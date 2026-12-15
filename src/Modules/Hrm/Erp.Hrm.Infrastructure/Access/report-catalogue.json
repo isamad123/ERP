@@ -423,6 +423,52 @@
       "listedBy": "S1.51a"
     },
     {
+      "code": "att.location_sites",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.att_location_sites.name",
+      "descriptionKey": "reports.hr.att_location_sites.description",
+      "permission": "hrm.attendance_reports.read",
+      "api": "/api/hrm/attendance/reports/location_sites",
+      "source": "hrm.rpt_att_location_sites",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "locationId"
+      ],
+      "exportType": "hrm.rpt_att_location_sites",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-09, FR-HRM-ATT-81",
+      "slice": "S1.64c"
+    },
+    {
+      "code": "att.location_weeks",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.att_location_weeks.name",
+      "descriptionKey": "reports.hr.att_location_weeks.description",
+      "permission": "hrm.attendance_reports.read",
+      "api": "/api/hrm/attendance/reports/location_weeks",
+      "source": "hrm.rpt_att_location_weeks",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "locationId"
+      ],
+      "exportType": "hrm.rpt_att_location_weeks",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-10, FR-HRM-ATT-81",
+      "slice": "S1.64c"
+    },
+    {
       "code": "pay.register",
       "module": "hrm",
       "kind": "report",

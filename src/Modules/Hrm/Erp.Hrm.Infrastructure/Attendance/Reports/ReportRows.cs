@@ -150,3 +150,34 @@ internal sealed class ExceptionRow
     /// <summary>Whole days from the work date to the company's today (set after reading; not a view column).</summary>
     [NotMapped] public int AgeDays { get; set; }
 }
+
+/// <summary>A row of <c>hrm.rpt_att_location_sites</c> (slice S1.64c, FR-HRM-RPT-09, R-978): counts of phone punches per company, site and day; no position, cell or person.</summary>
+internal sealed class LocationSiteRow
+{
+    [Column("company_id")] public Guid CompanyId { get; set; }
+    [Column("site_id")] public Guid? SiteId { get; set; }
+    [Column("location_id")] public Guid? LocationId { get; set; }
+    [Column("event_date")] public DateOnly EventDate { get; set; }
+    [Column("punches")] public long Punches { get; set; }
+    [Column("people")] public long People { get; set; }
+    [Column("inside")] public long Inside { get; set; }
+    [Column("outside")] public long Outside { get; set; }
+    [Column("accuracy_insufficient")] public long AccuracyInsufficient { get; set; }
+    [Column("unavailable")] public long Unavailable { get; set; }
+    [Column("suspect")] public long Suspect { get; set; }
+    [Column("exceptions")] public long Exceptions { get; set; }
+    [Column("sent_later")] public long SentLater { get; set; }
+}
+
+/// <summary>A row of <c>hrm.rpt_att_location_weeks</c> (slice S1.64c, FR-HRM-RPT-10, R-978): punches and the exception rate per company, site and week (Monday).</summary>
+internal sealed class LocationWeekRow
+{
+    [Column("company_id")] public Guid CompanyId { get; set; }
+    [Column("site_id")] public Guid? SiteId { get; set; }
+    [Column("location_id")] public Guid? LocationId { get; set; }
+    [Column("week_start")] public DateOnly WeekStart { get; set; }
+    [Column("punches")] public long Punches { get; set; }
+    [Column("people")] public long People { get; set; }
+    [Column("exceptions")] public long Exceptions { get; set; }
+    [Column("exception_share")] public decimal ExceptionShare { get; set; }
+}

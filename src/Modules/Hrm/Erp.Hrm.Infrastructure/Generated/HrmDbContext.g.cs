@@ -94,6 +94,8 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LocationAcknowledgementConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LocationEvidenceConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LocationNoticeConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LocationPurposeConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LocationUseAcknowledgementConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.MandatoryTrainingRuleConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.NominationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.OptionalHolidayChoiceConfiguration());
@@ -264,6 +266,8 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILocationAcknowledgementRepository, global::Erp.Hrm.Infrastructure.Generated.LocationAcknowledgementRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILocationEvidenceRepository, global::Erp.Hrm.Infrastructure.Generated.LocationEvidenceRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILocationNoticeRepository, global::Erp.Hrm.Infrastructure.Generated.LocationNoticeRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ILocationPurposeRepository, global::Erp.Hrm.Infrastructure.Generated.LocationPurposeRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ILocationUseAcknowledgementRepository, global::Erp.Hrm.Infrastructure.Generated.LocationUseAcknowledgementRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IMandatoryTrainingRuleRepository, global::Erp.Hrm.Infrastructure.Generated.MandatoryTrainingRuleRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.INominationRepository, global::Erp.Hrm.Infrastructure.Generated.NominationRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IOptionalHolidayChoiceRepository, global::Erp.Hrm.Infrastructure.Generated.OptionalHolidayChoiceRepository>();

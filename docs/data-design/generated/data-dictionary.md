@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 284 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 286 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 21 |
 | customer | doc | 7 |
-| customer | hrm | 163 |
+| customer | hrm | 165 |
 | customer | iam | 30 |
 | customer | itg | 14 |
 | customer | job | 5 |
@@ -41,6 +41,8 @@ Partitioned by range; 37 partitions.
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
 | correlation_id | uuid | yes |  | the request that showed the fields (spec 03 section 6.2; CR-028 P4) |
+| purpose | text | yes |  | why the viewer looked, when the module asks for one (S1.64c: location evidence, setting hrm.att.evidence_purpose_required) |
+| view_scope | text | yes |  | what the view covered, as the module describes it (S1.64c: company, site, unit, person and days of a map or evidence view) |
 
 Constraints:
 
@@ -4446,7 +4448,7 @@ Triggers:
 
 ### hrm.location_evidence
 
-Raw location and device facts of one phone punch, apart from the attendance result (FR-HRM-ATT-46, -49, -53, DAT-03, GHR-13). Requirements: ATT-46, ATT-47, ATT-48, ATT-49, ATT-53, ATT-54, DAT-01, DAT-03, DAT-06. Source: hrm-time.yaml.
+Raw location and device facts of one phone punch, apart from the attendance result (FR-HRM-ATT-46, -49, -53, DAT-03, GHR-13). Requirements: ATT-46, ATT-47, ATT-48, ATT-49, ATT-53, ATT-54, DAT-01, DAT-03, DAT-06. From S1.64c the evidence purge job and an approved erasure clear position and grid_cell once and record purged_at and purge_reason (rule hrm.tg_location_evidence_purge). Source: hrm-time.yaml.
 
 Partitioned by range; 37 partitions.
 
@@ -4482,6 +4484,8 @@ Partitioned by range; 37 partitions.
 | subject_kind | text | no | 'attendance_event'::text | default attendance_event; what the row is the evidence of (S1.67a) |
 | task_id | uuid | yes |  | the hrm.tasks row of a task event (plain uuid: tasks are never deleted, and a key cannot be added to the merged table; S1.67a) |
 | task_event_kind | text | yes |  | the task event that captured the position (S1.67a, TFA-37) |
+| purged_at | timestamp with time zone | yes |  | when the position and grid cell were cleared (S1.64c: the purge job after retention_until, or an approved erasure); the verdict stays |
+| purge_reason | text | yes |  | why the position was cleared (S1.64c) |
 
 Constraints:
 
@@ -4490,6 +4494,7 @@ Constraints:
 - `ck_location_evidence_mode` CHECK ((mode = ANY (ARRAY['A'::text, 'B'::text, 'C'::text, 'D'::text])))
 - `ck_location_evidence_network_status` CHECK ((network_status = ANY (ARRAY['online'::text, 'offline'::text])))
 - `ck_location_evidence_position_status` CHECK ((("position" IS NULL) OR (location_status = 'ok'::text)))
+- `ck_location_evidence_purge_reason` CHECK ((purge_reason = ANY (ARRAY['retention'::text, 'erasure'::text])))
 - `ck_location_evidence_result` CHECK ((result = ANY (ARRAY['inside'::text, 'outside'::text, 'accuracy_insufficient'::text, 'location_unavailable'::text, 'services_disabled'::text, 'mock_suspected'::text, 'unrecognized_location'::text, 'not_validated'::text])))
 - `ck_location_evidence_retention` CHECK ((("position" IS NULL) OR (retention_until IS NOT NULL)))
 - `ck_location_evidence_risk_flags` CHECK ((jsonb_typeof(risk_flags) = 'object'::text))
@@ -4513,8 +4518,9 @@ Indexes:
 
 Triggers:
 
-- `tg_location_evidence_append_only` CREATE TRIGGER tg_location_evidence_append_only BEFORE DELETE OR UPDATE ON hrm.location_evidence FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_location_evidence_append_only` CREATE TRIGGER tg_location_evidence_append_only BEFORE DELETE OR UPDATE ON hrm.location_evidence FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change('position', 'grid_cell', 'purged_at', 'purge_reason')
 - `tg_location_evidence_no_truncate` CREATE TRIGGER tg_location_evidence_no_truncate BEFORE TRUNCATE ON hrm.location_evidence FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_location_evidence_purge` CREATE TRIGGER tg_location_evidence_purge BEFORE UPDATE ON hrm.location_evidence FOR EACH ROW EXECUTE FUNCTION hrm.tg_location_evidence_purge()
 
 ### hrm.location_notices
 
@@ -4556,6 +4562,71 @@ Indexes:
 Triggers:
 
 - `tg_location_notices_rules` CREATE TRIGGER tg_location_notices_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.location_notices FOR EACH ROW EXECUTE FUNCTION hrm.tg_location_notices_rules()
+
+### hrm.location_purposes
+
+Purpose register of location data: category, purpose, legal or policy basis, retention, who may see it and when it is next reviewed (FR-HRM-PRV-08, GHR-11). Requirements: PRV-08, PRV-09, GHR-11. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| code | text | no |  | the data category's stable code (seeded rows: the categories of spec 06a section 34.2) |
+| data_category | text | no |  | what is kept, in plain words |
+| purpose | text | no |  | why it is kept |
+| legal_basis | text | yes |  | the legal or policy basis; empty until counsel fills it in (never shipped filled) |
+| retention_months | integer | yes |  | how long it is kept; empty means not decided (no default, AS-4) |
+| access_roles | jsonb | no |  | role codes that may see it, default [] |
+| review_date | date | yes |  | when the row is next reviewed |
+| note | text | yes |  |  |
+| reviewed_by | uuid | yes |  | fk iam.users; who last marked it reviewed |
+| reviewed_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_location_purposes_access_roles` CHECK ((jsonb_typeof(access_roles) = 'array'::text))
+- `ck_location_purposes_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_location_purposes_retention` CHECK (((retention_months IS NULL) OR ((retention_months >= 0) AND (retention_months <= 1200))))
+- `ck_location_purposes_reviewed_basis` CHECK (((status <> 'reviewed'::text) OR (legal_basis IS NOT NULL)))
+- `ck_location_purposes_status` CHECK ((status = ANY (ARRAY['to_review'::text, 'reviewed'::text, 'retired'::text])))
+- `fk_location_purposes_reviewed_by` FOREIGN KEY (reviewed_by) REFERENCES iam.users(id)
+- `pk_location_purposes` PRIMARY KEY (id)
+- `uq_location_purposes_code` UNIQUE (code)
+
+Indexes:
+
+- `ix_location_purposes_reviewed_by` CREATE INDEX ix_location_purposes_reviewed_by ON hrm.location_purposes USING btree (reviewed_by)
+
+### hrm.location_use_acknowledgements
+
+A viewer's acknowledgement of the acceptable use of location evidence before the first view (FR-HRM-ATT-72, PRV-11). Requirements: ATT-72, PRV-11. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| user_id | uuid | no |  | the viewer (iam.users id, plain uuid: D-10) |
+| text_version | integer | no |  | the version of the acceptable-use text acknowledged |
+| language | text | no |  | language the text was shown in |
+| acknowledged_at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_location_use_acknowledgements_language` CHECK ((language ~ '^[a-z]{2,3}$'::text))
+- `ck_location_use_acknowledgements_version` CHECK ((text_version >= 1))
+- `pk_location_use_acknowledgements` PRIMARY KEY (id)
+- `uq_location_use_acknowledgements_user_id_text_version` UNIQUE (user_id, text_version)
+
+Triggers:
+
+- `tg_location_use_acknowledgements_append_only` CREATE TRIGGER tg_location_use_acknowledgements_append_only BEFORE DELETE OR UPDATE ON hrm.location_use_acknowledgements FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_location_use_acknowledgements_no_truncate` CREATE TRIGGER tg_location_use_acknowledgements_no_truncate BEFORE TRUNCATE ON hrm.location_use_acknowledgements FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.mandatory_training_rules
 
@@ -10861,6 +10932,7 @@ Constraints:
 ### Functions
 
 - `aud.append_access` 
+- `aud.append_access_with_purpose` 
 - `aud.append_changes` 
 - `aud.append_name_list_access` 
 - `aud.append_security_event` 
@@ -10878,6 +10950,7 @@ Constraints:
 - `doc.tg_refuse_change` 
 - `hrm.attendance_explanation` 
 - `hrm.drop_expired_attendance_partitions` 
+- `hrm.drop_expired_location_evidence_partitions` 
 - `hrm.locked_attendance_period` 
 - `hrm.pay_allocation_key` 
 - `hrm.rebuild_attendance_month_totals` 
@@ -10931,6 +11004,7 @@ Constraints:
 - `hrm.tg_loan_installments_freeze` 
 - `hrm.tg_loan_transactions_recovery_within_balance` 
 - `hrm.tg_loans_rules` 
+- `hrm.tg_location_evidence_purge` 
 - `hrm.tg_location_notices_rules` 
 - `hrm.tg_overtime_entries_rules` 
 - `hrm.tg_parallel_run_differences_rules` 

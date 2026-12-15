@@ -614,6 +614,22 @@
       "manual": true,
       "request_permission": "job.runs.create",
       "schedule_editable": true
+    },
+    {
+      "code": "hrm.location_evidence_purge",
+      "name": {"en": "Punch positions: purge after retention", "ur": "حاضری کی جگہیں: مدتِ حفاظت کے بعد صفائی"},
+      "description": {"en": "Clears the exact position and map cell of every phone punch whose retention day (setting hrm.att.evidence_retention_months) has passed, unless the person's records are on legal hold; the result of the punch stays. Then removes whole months of punch evidence older than the punch retention (setting hrm.att.event_retention_years) that hold no kept position. Counts are written to the job log.", "ur": "ہر اس فون حاضری کی درست جگہ اور نقشے کا خانہ مٹاتا ہے جس کی مدتِ حفاظت کا دن (ترتیب hrm.att.evidence_retention_months) گزر چکا ہو، جب تک فرد کا ریکارڈ قانونی روک پر نہ ہو؛ حاضری کا نتیجہ برقرار رہتا ہے۔ پھر حاضری کے ثبوت کے وہ پورے مہینے ہٹاتا ہے جو حاضری کی مدتِ حفاظت (ترتیب hrm.att.event_retention_years) سے پرانے ہوں اور جن میں کوئی رکھی ہوئی جگہ نہ ہو۔ گنتی کام کے ریکارڈ میں لکھی جاتی ہے۔"},
+      "schedule": {"daily": {"at": "02:50"}},
+      "permissions": [],
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
+      "timeout_seconds": 900,
+      "priority": 70,
+      "concurrency": 1,
+      "runs_in": ["full"],
+      "entitlement": "hrm.core",
+      "manual": true,
+      "request_permission": "job.runs.create",
+      "schedule_editable": true
     }
   ]
 }

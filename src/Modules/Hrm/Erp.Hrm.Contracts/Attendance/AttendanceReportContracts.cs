@@ -27,11 +27,30 @@ public static class AttendanceReportCodes
     public const string DeviceSync = "device_sync";
     public const string ExceptionAgeing = "exception_ageing";
 
-    /// <summary>Every report built in 1.0. Overtime follows S1.29b's overtime entries (open item).</summary>
-    public static IReadOnlyList<string> All { get; } = [MusterDaily, MusterMonthly, Absenteeism, LateEarly, PunchLog, DeviceSync, ExceptionAgeing];
+    /// <summary>Phone punches with a location verdict counted per site and day (slice S1.64c, FR-HRM-RPT-09; no position).</summary>
+    public const string LocationSites = "location_sites";
+
+    /// <summary>Phone punches and the exception rate per site and week (slice S1.64c, FR-HRM-RPT-10; no position).</summary>
+    public const string LocationWeeks = "location_weeks";
+
+    /// <summary>Every report built in 1.0, and the two location reports of 1.1 (S1.64c). Overtime follows S1.29b's overtime entries (open item).</summary>
+    public static IReadOnlyList<string> All { get; } = [MusterDaily, MusterMonthly, Absenteeism, LateEarly, PunchLog, DeviceSync, ExceptionAgeing, LocationSites, LocationWeeks];
 
     /// <summary>The export type of a report (the key the export centre and the export button use).</summary>
     public static string ExportType(string code) => "hrm.rpt_att_" + code;
+}
+
+/// <summary>
+/// The location counts of the live dashboard (slice S1.64c Build item 13; FR-HRM-ATT-68, -75, -76; R-984): beside each person's status, whether a phone punch today was judged
+/// under mode C (remote), under mode D (field duty), or was sent later. A person may carry several.
+/// </summary>
+public static class DashboardLocationFlags
+{
+    public const string Remote = "remote";
+    public const string FieldDuty = "field_duty";
+    public const string SyncedLater = "synced_later";
+
+    public static IReadOnlyList<string> All { get; } = [Remote, FieldDuty, SyncedLater];
 }
 
 /// <summary>What a person on the live dashboard is doing now (FR-HRM-ATT-18, ruling Q2 of the slice).</summary>

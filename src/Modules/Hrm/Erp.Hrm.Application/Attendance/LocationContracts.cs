@@ -114,3 +114,58 @@ public interface ILocationSimulator
 {
     Task<PeopleResult> SimulateAsync(LocationSimulation simulation, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// A request for the map of attendance events (slice S1.64c Build item 13; FR-HRM-ATT-67 to -71): one day (<see cref="Date"/>) of event points, or a range of days
+/// (<see cref="From"/> to <see cref="To"/>, at most <see cref="LocationMapRules.MaxRangeDays"/>) answered with one point per person, day and site (never a trail);
+/// filtered by site, unit or one person. <see cref="Precision"/> is <c>site</c> (no position), <c>grid</c> or <c>exact</c> (both need the evidence permission and the
+/// acceptable-use acknowledgement, and a purpose while <c>hrm.att.evidence_purpose_required</c> is on).
+/// </summary>
+public sealed record LocationMapQuery(Guid? CompanyId, DateOnly? Date, DateOnly? From, DateOnly? To, Guid? SiteId, Guid? UnitId, Guid? EmploymentId, string? Precision, string? Purpose);
+
+/// <summary>The evidence of one phone punch (slice S1.64c Build item 14): the punch's id and, when the company asks for one, why it is looked at.</summary>
+public sealed record LocationEvidenceQuery(string? Purpose);
+
+/// <summary>The viewer's acknowledgement of the acceptable-use text (the version and the language shown).</summary>
+public sealed record LocationUseAcknowledge(int? Version, string? Language);
+
+/// <summary>
+/// The map of attendance events and the evidence of one punch (slice S1.64c Build items 13 and 14; FR-HRM-ATT-67 to -73, ROL-03, WSP-30; R-971, R-973 to R-976).
+/// A map viewer sees points by site with the verdict and the exception state; positions (gridded or exact) and one punch's evidence need
+/// <c>hrm.location_evidence.read</c>, the acceptable-use acknowledgement and, when the company asks, a purpose; every such answer is written to the access log with its
+/// scope and purpose. The executive summary counts per site only.
+/// </summary>
+public interface ILocationMapService
+{
+    Task<PeopleResult> MapAsync(LocationMapQuery query, CancellationToken cancellationToken);
+
+    /// <summary>Counts per site of a day across the company (executive map: its own permission and the switch <c>hrm.att.map_executive_enabled</c>).</summary>
+    Task<PeopleResult> SummaryAsync(Guid? companyId, DateOnly? day, CancellationToken cancellationToken);
+
+    Task<PeopleResult> EvidenceAsync(Guid eventId, LocationEvidenceQuery query, CancellationToken cancellationToken);
+
+    /// <summary>The acceptable-use text's version and whether the caller acknowledged it.</summary>
+    Task<PeopleResult> UseAsync(CancellationToken cancellationToken);
+
+    Task<PeopleResult> AcknowledgeUseAsync(LocationUseAcknowledge acknowledge, CancellationToken cancellationToken);
+}
+
+/// <summary>A change of one row of the purpose register (slice S1.64c Build item 17).</summary>
+public sealed record LocationPurposeWrite(string? DataCategory, string? Purpose, string? LegalBasis, int? RetentionMonths, IReadOnlyList<string>? AccessRoles, DateOnly? ReviewDate,
+    string? Note, string? Status, long? RowVersion);
+
+/// <summary>
+/// The purpose register of location data (slice S1.64c Build item 17; FR-HRM-PRV-08, -09, GHR-11; R-977): the rows, the sub-processors the customer listed, the shipped
+/// draft rows added by code (idempotent) and the DPIA document filled from the register. No legal basis is ever shipped filled in.
+/// </summary>
+public interface ILocationPurposeService
+{
+    Task<PeopleResult> RegisterAsync(CancellationToken cancellationToken);
+
+    Task<PeopleResult> AddSuggestedAsync(CancellationToken cancellationToken);
+
+    Task<PeopleResult> UpdateAsync(Guid id, LocationPurposeWrite write, CancellationToken cancellationToken);
+
+    /// <summary>The DPIA document (template <c>location_dpia</c>) filled from the register for a company, as a PDF.</summary>
+    Task<PeopleResult> DpiaAsync(Guid? companyId, string? language, CancellationToken cancellationToken);
+}

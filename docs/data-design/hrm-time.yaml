@@ -699,7 +699,6 @@
   # applies) and its result may be not_validated (accepted without validation, TFA-41); for a task row event_id is the hrm.task_activity row. Expand-only:
   # columns, a value and a check are added, mode and policy_version_id become optional (empty for a task event). The notes of the existing columns stay as
   # merged (they are the merged file's column comments).
-  added_in: {table: S1.64b, S1.67a: [subject_kind, task_id, task_event_kind]}
   optional_added_in: {S1.67a: [mode, policy_version_id]}
   enum_added_in: {S1.67a: {result: [not_validated]}}
   checks_added_in:
@@ -733,7 +732,16 @@
     - [subject_kind, "enum(attendance_event,task_event)", req, "default attendance_event; what the row is the evidence of (S1.67a)"]
     - [task_id, uuid, opt, "the hrm.tasks row of a task event (plain uuid: tasks are never deleted, and a key cannot be added to the merged table; S1.67a)"]
     - [task_event_kind, "enum(start,progress,checkpoint,submission,other)", opt, "the task event that captured the position (S1.67a, TFA-37)"]
+    - [purged_at, ts, opt, "when the position and grid cell were cleared (S1.64c: the purge job after retention_until, or an approved erasure); the verdict stays"]
+    - [purge_reason, "enum(retention,erasure)", opt, "why the position was cleared (S1.64c)"]
   checks: ["mode in ('A', 'B', 'C', 'D')", "jsonb_typeof(risk_flags) = 'object'", "position is null or retention_until is not null", "position is null or location_status = 'ok'", "distance_m is null or distance_m >= 0"]
+  # S1.64c (CR-150; slice S1.64 Build item 15, FR-HRM-ATT-77, FR-KRN-DOC-12, PRV-02; R-972): the purge clears a kept position and its grid cell, never the verdict,
+  # so a purged row looks like one written while no retention was set (R-871). Only these columns change, only once, only to empty (rule hrm.tg_location_evidence_purge).
+  added_in: {table: S1.64b, S1.67a: [subject_kind, task_id, task_event_kind], S1.64c: [purged_at, purge_reason]}
+  updatable_added_in:
+    S1.64c:
+      columns: [position, grid_cell, purged_at, purge_reason]
+      note: "From S1.64c the evidence purge job and an approved erasure clear position and grid_cell once and record purged_at and purge_reason (rule hrm.tg_location_evidence_purge)."
   indexes: [[employment_id, event_date], [company_id, event_date], [event_id]]
   scope: {company: company_id, employment: employment_id}
   field_class: {position: restricted, grid_cell: personal, reason: personal}
@@ -780,3 +788,45 @@
   audit: false
   audit_reason: "append-only: the row itself is the proof of transparency and is never changed (S1.64b)"
   reqs: [ATT-43, PRV-06]
+
+# S1.64c (CR-150; slice S1.64 Build item 17, FR-HRM-PRV-08, GHR-11; R-977): the customer's register of why location data is kept, one row per data category of spec
+# 06a section 34.2. Shipped as editable drafts marked "to review" with no legal basis filled in (open point 4 of the slice): counsel completes it before location is
+# switched on. Tenant-wide; no person. Generated writes closed: the purpose service writes (and seeds the draft rows by code, idempotent).
+- table: hrm.location_purposes
+  purpose: "Purpose register of location data: category, purpose, legal or policy basis, retention, who may see it and when it is next reviewed (FR-HRM-PRV-08, GHR-11)"
+  traits: [std]
+  added_in: S1.64c
+  status: [to_review, reviewed, retired]
+  columns:
+    - [code, code, req, "the data category's stable code (seeded rows: the categories of spec 06a section 34.2)"]
+    - [data_category, text, req, "what is kept, in plain words"]
+    - [purpose, text, req, "why it is kept"]
+    - [legal_basis, text, opt, "the legal or policy basis; empty until counsel fills it in (never shipped filled)"]
+    - [retention_months, int, opt, "how long it is kept; empty means not decided (no default, AS-4)"]
+    - [access_roles, json, req, "role codes that may see it, default []"]
+    - [review_date, date, opt, "when the row is next reviewed"]
+    - [note, text, opt]
+    - [reviewed_by, uuid, opt, "fk iam.users; who last marked it reviewed"]
+    - [reviewed_at, ts, opt]
+  unique: [[code]]
+  checks: ["jsonb_typeof(access_roles) = 'array'", "retention_months is null or retention_months between 0 and 1200", "status <> 'reviewed' or legal_basis is not null"]
+  api_actions: [read]
+  reqs: [PRV-08, PRV-09, GHR-11]
+
+# S1.64c (CR-150; slice S1.64 Build items 14 and 17, FR-HRM-ATT-72, PRV-11; R-975): a viewer's acknowledgement of the acceptable-use text before the first view of location
+# evidence; kept as the proof (append-only). One row per user and text version.
+- table: hrm.location_use_acknowledgements
+  purpose: "A viewer's acknowledgement of the acceptable use of location evidence before the first view (FR-HRM-ATT-72, PRV-11)"
+  traits: [app]
+  added_in: S1.64c
+  columns:
+    - [user_id, uuid, req, "the viewer (iam.users id, plain uuid: D-10)"]
+    - [text_version, int, req, "the version of the acceptable-use text acknowledged"]
+    - [language, text, req, "language the text was shown in"]
+    - [acknowledged_at, ts, req]
+  unique: [[user_id, text_version]]
+  checks: ["text_version >= 1", "language ~ '^[a-z]{2,3}$'"]
+  scope: {user: user_id}
+  audit: false
+  audit_reason: "append-only: the row itself is the proof of the acknowledgement and is never changed (S1.64c)"
+  reqs: [ATT-72, PRV-11]

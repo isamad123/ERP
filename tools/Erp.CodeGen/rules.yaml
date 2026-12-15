@@ -157,6 +157,23 @@ tables:
       - text: "length(body) between 1 and 20000"
         check: { name: ck_location_notices_body, sql: "length(body) between 1 and 20000" }
 
+  # S1.64c (CR-150; slice S1.64 Build items 14 and 17, FR-HRM-PRV-08, GHR-11, ATT-72): a purpose names its roles as a list and a retention in range, and a row marked reviewed
+  # carries its legal or policy basis (R-977); an acceptable-use acknowledgement names a text version and a language code (R-975).
+  hrm.location_purposes:
+    checks:
+      - text: "jsonb_typeof(access_roles) = 'array'"
+        check: { name: ck_location_purposes_access_roles, sql: "jsonb_typeof(access_roles) = 'array'" }
+      - text: "retention_months is null or retention_months between 0 and 1200"
+        check: { name: ck_location_purposes_retention, sql: "retention_months is null or retention_months between 0 and 1200" }
+      - text: "status <> 'reviewed' or legal_basis is not null"
+        check: { name: ck_location_purposes_reviewed_basis, sql: "status <> 'reviewed' or legal_basis is not null" }
+  hrm.location_use_acknowledgements:
+    checks:
+      - text: "text_version >= 1"
+        check: { name: ck_location_use_acknowledgements_version, sql: "text_version >= 1" }
+      - text: "language ~ '^[a-z]{2,3}$'"
+        check: { name: ck_location_use_acknowledgements_language, sql: "language ~ '^[a-z]{2,3}$'" }
+
   # S1.64a (CR-141; slice S1.64 Build items 2 and 3, FR-HRM-ATT-24, -25, -27, -29, -30): a site's administrators are a list, its effective dates run forward and a temporary site
   # has an expiry; a fence is boundary 1 to 20 of its site, versions count from one, a circle has a radius and no vertices and a polygon 3 to 200 vertices and no radius;
   # an applicability row names a rule or one employment, never both, with a precedence of 1 to 1000 and dates that run forward.
@@ -6275,6 +6292,144 @@ functions:
       drop trigger if exists tg_attendance_exceptions_location on hrm.attendance_exceptions;
       create trigger tg_attendance_exceptions_location before insert or update or delete on hrm.attendance_exceptions
           for each row execute function hrm.tg_attendance_exceptions_location();
+
+  # S1.64c (CR-150; slice S1.64 Build item 15, FR-HRM-ATT-77, FR-KRN-DOC-12, PRV-02, FR-XM-05; R-972): evidence is append-only except the purge of its position. A purge
+  # clears the sealed position and the grid cell once, records when and why (retention: not before the retention day; erasure: an approved privacy erasure), and
+  # changes nothing else, so the verdict, distance, site and times stay as captured. Refused with constraint ck_location_evidence_purge.
+  - slice: S1.64c
+    name: hrm.tg_location_evidence_purge
+    purpose: "Evidence changes only by the purge of its position: once, position and grid cell to empty, purged_at and purge_reason (retention not before retention_until, or erasure) set, nothing else; an update that changes nothing passes; refused with constraint ck_location_evidence_purge."
+    triggers:
+      - [hrm.location_evidence, tg_location_evidence_purge]
+    sql: |
+      create or replace function hrm.tg_location_evidence_purge() returns trigger
+      language plpgsql as $fn$
+      begin
+          if new is not distinct from old then
+              return new;
+          end if;
+          if old.purged_at is not null or old.position is null then
+              raise exception 'location evidence %: only a kept position is purged, and only once (FR-HRM-ATT-77)', old.id
+                  using errcode = '23514', constraint = 'ck_location_evidence_purge';
+          end if;
+          if new.position is not null or new.grid_cell is not null or new.purged_at is null or new.purge_reason is null
+             or new.purge_reason not in ('retention', 'erasure')
+             or (new.purge_reason = 'retention' and (old.retention_until is null or old.retention_until > (new.purged_at at time zone 'UTC')::date)) then
+              raise exception 'location evidence %: a purge clears the position and grid cell with its time and reason, never before the retention day', old.id
+                  using errcode = '23514', constraint = 'ck_location_evidence_purge';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_location_evidence_purge on hrm.location_evidence;
+      create trigger tg_location_evidence_purge before update on hrm.location_evidence
+          for each row execute function hrm.tg_location_evidence_purge();
+
+  # S1.64c (CR-150; slice S1.64 Build item 15, FR-HRM-ATT-77; R-972): whole months of evidence go with the punches' months (hrm.att.event_retention_years), as
+  # hrm.drop_expired_attendance_partitions does for the events; a month that still holds a kept position (on legal hold, the purge skipped it) is never dropped.
+  - slice: S1.64c
+    name: hrm.drop_expired_location_evidence_partitions
+    purpose: "Drops the monthly partitions of hrm.location_evidence whose whole month lies before p_before and that hold no kept position (a held row keeps its month). Only partitions named location_evidence_pYYYY_MM are touched, never the default partition; a row is never deleted on its own. Returns the names dropped and their row counts. Owned by the migration login and run with its rights."
+    sql: |
+      create or replace function hrm.drop_expired_location_evidence_partitions(p_before date)
+      returns table (partition_name text, row_count bigint)
+      language plpgsql security definer
+      set search_path = pg_catalog, pg_temp
+      as $fn$
+      declare
+          part record;
+          month_start date;
+          rows_held bigint;
+          kept bigint;
+      begin
+          if p_before is null then
+              raise exception 'drop_expired_location_evidence_partitions: a date is required' using errcode = '22004';
+          end if;
+          for part in
+              select c.relname as rel_name
+              from pg_inherits i
+              join pg_class c on c.oid = i.inhrelid
+              join pg_class p on p.oid = i.inhparent
+              join pg_namespace n on n.oid = p.relnamespace
+              where n.nspname = 'hrm' and p.relname = 'location_evidence'
+                and c.relname ~ '^location_evidence_p[0-9]{4}_[0-9]{2}$'
+              order by c.relname
+          loop
+              month_start := to_date(substr(part.rel_name, length('location_evidence_p') + 1), 'YYYY_MM');
+              if (month_start + interval '1 month')::date <= p_before then
+                  execute format('select count(*), count(*) filter (where position is not null) from hrm.%I', part.rel_name) into rows_held, kept;
+                  if kept = 0 then
+                      execute format('drop table hrm.%I', part.rel_name);
+                      partition_name := part.rel_name; row_count := rows_held;
+                      return next;
+                  end if;
+              end if;
+          end loop;
+      end
+      $fn$;
+      revoke all on function hrm.drop_expired_location_evidence_partitions(date) from public;
+      grant execute on function hrm.drop_expired_location_evidence_partitions(date) to app_rw;
+
+  # S1.64c (CR-150; slice S1.64 Build item 18, FR-HRM-RPT-09, -10, ATT-81; R-978): aggregated location reports read counts only, never a position or a grid cell. One
+  # row per company, site and day of phone punches with a location verdict; and one per company, site and week (Monday) with the exception rate. Site is the one judged.
+  - slice: S1.64c
+    name: hrm.rpt_att_location_sites
+    purpose: "Phone punches with a location verdict counted per company, site and day: punches, people, each verdict, exceptions and punches sent later (FR-HRM-RPT-09). No position, grid cell or person."
+    sql: |
+      create or replace view hrm.rpt_att_location_sites with (security_invoker = true) as
+      select v.company_id, v.site_id, s.location_id, v.event_date,
+             count(*)::bigint as punches,
+             count(distinct v.employment_id)::bigint as people,
+             count(*) filter (where v.result = 'inside')::bigint as inside,
+             count(*) filter (where v.result = 'outside')::bigint as outside,
+             count(*) filter (where v.result = 'accuracy_insufficient')::bigint as accuracy_insufficient,
+             count(*) filter (where v.result in ('location_unavailable', 'services_disabled'))::bigint as unavailable,
+             count(*) filter (where v.result in ('mock_suspected', 'unrecognized_location'))::bigint as suspect,
+             count(*) filter (where x.id is not null)::bigint as exceptions,
+             count(*) filter (where v.network_status = 'offline')::bigint as sent_later
+      from hrm.location_evidence v
+      left join hrm.attendance_sites s on s.id = v.site_id
+      left join hrm.attendance_exceptions x on x.event_id = v.event_id and x.event_date = v.event_date
+      where v.subject_kind = 'attendance_event'
+      group by v.company_id, v.site_id, s.location_id, v.event_date;
+      grant select on hrm.rpt_att_location_sites to app_rw, app_ro, backup;
+
+  - slice: S1.64c
+    name: hrm.rpt_att_location_weeks
+    purpose: "Phone punches with a location verdict per company, site and week (Monday): punches, exceptions and the exception rate to four places (FR-HRM-RPT-10). No position, grid cell or person."
+    sql: |
+      create or replace view hrm.rpt_att_location_weeks with (security_invoker = true) as
+      select v.company_id, v.site_id, s.location_id, date_trunc('week', v.event_date)::date as week_start,
+             count(*)::bigint as punches,
+             count(distinct v.employment_id)::bigint as people,
+             count(*) filter (where x.id is not null)::bigint as exceptions,
+             round(count(*) filter (where x.id is not null)::numeric / count(*), 4) as exception_share
+      from hrm.location_evidence v
+      left join hrm.attendance_sites s on s.id = v.site_id
+      left join hrm.attendance_exceptions x on x.event_id = v.event_id and x.event_date = v.event_date
+      where v.subject_kind = 'attendance_event'
+      group by v.company_id, v.site_id, s.location_id, date_trunc('week', v.event_date)::date;
+      grant select on hrm.rpt_att_location_weeks to app_rw, app_ro, backup;
+
+  # S1.64c (CR-150; slice S1.64 Build item 14, FR-HRM-ATT-72, ROL-03, KRN-AUD-02; R-976): a view of location evidence is logged with why (when the module asks) and what it
+  # covered. The S1.07 function stays as it is for every other caller.
+  - slice: S1.64c
+    name: aud.append_access_with_purpose
+    purpose: "Appends one aud.access_log row with the viewer's purpose and the scope of the view (S1.64c, R-976), with the owner's rights."
+    sql: |
+      create or replace function aud.append_access_with_purpose(
+          p_id uuid, p_occurred_at timestamptz, p_actor_user_id uuid, p_entity_type text, p_entity_id uuid, p_fields text[],
+          p_action text, p_row_count integer, p_correlation_id uuid, p_created_by uuid, p_purpose text, p_view_scope text)
+      returns void
+      language sql security definer
+      set search_path = pg_catalog, pg_temp
+      as $fn$
+          insert into aud.access_log (id, occurred_at, actor_user_id, entity_type, entity_id, fields, action, row_count, created_at, created_by, correlation_id, purpose, view_scope)
+          values (p_id, p_occurred_at, p_actor_user_id, p_entity_type, p_entity_id, coalesce(p_fields, '{}'), p_action, p_row_count, p_occurred_at, p_created_by, p_correlation_id,
+                  left(p_purpose, 500), left(p_view_scope, 1000));
+      $fn$;
+      revoke all on function aud.append_access_with_purpose(uuid, timestamptz, uuid, text, uuid, text[], text, integer, uuid, uuid, text, text) from public;
+      grant execute on function aud.append_access_with_purpose(uuid, timestamptz, uuid, text, uuid, text[], text, integer, uuid, uuid, text, text) to app_rw;
 
   # S1.67a (CR-151; slice S1.67 Build items 1 to 3, FR-HRM-TFA-17, FR-XM-05): task types, templates, tasks, their assignees, submissions and field-duty assignments are
   # never deleted (design key never_deleted): a type or template is retired, a task is cancelled or closed, an assignee is ended, a field-duty assignment is ended; the

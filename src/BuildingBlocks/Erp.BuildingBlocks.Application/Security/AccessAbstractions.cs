@@ -256,4 +256,19 @@ public interface ISensitiveAccessLog
     /// <param name="rowCount">Rows in the answer.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     Task RecordAsync(string resource, Guid? entityId, IReadOnlyList<string> fields, string action, int rowCount, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The same row with why the viewer looked and what the view covered (slice S1.64c, R-976: every use of location evidence). Additive: an implementation that keeps no
+    /// purpose records the plain row. Always written as its own row (never folded into a name list, R-600).
+    /// </summary>
+    /// <param name="resource">The table.</param>
+    /// <param name="entityId">The record for a single-record answer; null for a list.</param>
+    /// <param name="fields">The sensitive field keys shown unmasked.</param>
+    /// <param name="action"><c>view</c>, <c>export</c> or <c>print</c>.</param>
+    /// <param name="rowCount">Rows in the answer.</param>
+    /// <param name="purpose">The viewer's own words, or null when the module asks for none.</param>
+    /// <param name="viewScope">What the view covered as the module describes it (ids and dates only, never a value).</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    Task RecordAsync(string resource, Guid? entityId, IReadOnlyList<string> fields, string action, int rowCount, string? purpose, string? viewScope, CancellationToken cancellationToken) =>
+        RecordAsync(resource, entityId, fields, action, rowCount, cancellationToken);
 }

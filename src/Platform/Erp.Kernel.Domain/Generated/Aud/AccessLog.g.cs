@@ -39,6 +39,12 @@ public sealed partial class AccessLog : global::Erp.BuildingBlocks.Domain.Entiti
     /// <summary>correlation_id: the request that showed the fields (spec 03 section 6.2; CR-028 P4)</summary>
     public global::System.Guid? CorrelationId { get; set; }
 
+    /// <summary>purpose: why the viewer looked, when the module asks for one (S1.64c: location evidence, setting hrm.att.evidence_purpose_required)</summary>
+    public string? Purpose { get; set; }
+
+    /// <summary>view_scope: what the view covered, as the module describes it (S1.64c: company, site, unit, person and days of a map or evidence view)</summary>
+    public string? ViewScope { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

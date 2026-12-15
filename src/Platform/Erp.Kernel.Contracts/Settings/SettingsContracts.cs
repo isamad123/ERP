@@ -31,6 +31,17 @@ public interface ISettings
 }
 
 /// <summary>
+/// A setting's value for a company as it stood at a past time (slice S1.64c, review S1.64b L5 and S1.64c M1, R-981, R-989): each pack, tenant and company value is rebuilt
+/// from the settings history and resolved by the same layer rule as a live read (no role or user layer). Lets a module judge something captured earlier by the value then in
+/// force without reading the settings tables itself (D-10). Additive kernel contract.
+/// </summary>
+public interface ISettingChanges
+{
+    /// <summary>The effective value at <paramref name="at"/>; null when the key is unknown.</summary>
+    Task<JsonElement?> ValueAtAsync(string key, Guid? companyId, DateTimeOffset at, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// A module's rule on changing one of its settings (slice S1.22a, CR-078 S1.22a detail f): the settings service asks the guards of a
 /// key before it writes or holds a change, and refuses with the localization key a guard answers. The guard sees the layer's company
 /// (null for the tenant layer, which can reach every company) and the new value (null for a reset to the inherited value).

@@ -89,6 +89,7 @@ public static class HrmPermissions
         new("hrm.loan_types.read", "hrm", "permissions.hrm.loan_types.read", false),
         new("hrm.loans.read", "hrm", "permissions.hrm.loans.read", true),
         new("hrm.location_notices.read", "hrm", "permissions.hrm.location_notices.read", false),
+        new("hrm.location_purposes.read", "hrm", "permissions.hrm.location_purposes.read", false),
         new("hrm.mandatory_training_rules.read", "hrm", "permissions.hrm.mandatory_training_rules.read", false),
         new("hrm.nominations.read", "hrm", "permissions.hrm.nominations.read", false),
         new("hrm.optional_holiday_choices.read", "hrm", "permissions.hrm.optional_holiday_choices.read", false),

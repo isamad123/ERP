@@ -28,16 +28,22 @@ const APPLIES: Record<string, Applies[]> = {
   punch_log: ['dates', 'unit', 'location', 'search', 'kind'],
   device_sync: ['location', 'status'],
   exception_ageing: ['dates', 'unit', 'location', 'search', 'status', 'kind', 'minAge'],
+  // S1.64c (R-978): phone punches with a location check counted by site and day, and the exception rate by site and week; counts only.
+  location_sites: ['dates', 'location'],
+  location_weeks: ['dates', 'location'],
 };
 const EXCEPTION_STATUSES = ['open', 'regularized', 'accepted', 'rejected', 'closed'];
 const EXCEPTION_KINDS = ['missing_in', 'missing_out', 'late', 'early', 'absent', 'unscheduled', 'odd_count', 'outside_tolerance'];
 /** Columns that only carry an id the person cannot use (the name beside it is shown instead). */
-const HIDDEN = new Set(['employmentId', 'shiftId', 'deviceId', 'branchId']);
+const HIDDEN = new Set(['employmentId', 'shiftId', 'deviceId', 'branchId', 'siteId']);
 const UNIT_COLUMNS = new Set(['orgUnitId', 'unitId']);
-const DAY_COLUMNS = new Set(['workDate', 'eventDate']);
+const DAY_COLUMNS = new Set(['workDate', 'eventDate', 'weekStart']);
+/** Shares written as a decimal (a percentage or a fraction), shown as the exact decimal the server sent. */
+const DECIMAL_COLUMNS = new Set(['absencePercent', 'exceptionShare']);
 const KNOWN = new Set(['employeeNo', 'firstName', 'lastName', 'orgUnitId', 'unitId', 'locationId', 'workDate', 'dayType', 'result', 'firstIn', 'lastOut', 'workedMinutes', 'lateMinutes', 'earlyMinutes', 'overtimeMinutes',
   'month', 'presentDays', 'absentDays', 'lateDays', 'halfDays', 'leaveDays', 'holidayDays', 'weeklyOffDays', 'dutyDays', 'incompleteDays', 'scheduledDays', 'absencePercent', 'eventDate', 'eventAt', 'direction',
-  'source', 'deviceSerialNo', 'receivedAt', 'isDuplicate', 'serialNo', 'model', 'status', 'lastSeenAt', 'lastSyncAt', 'lastError', 'syncCursorAt', 'openUnmappedPunches', 'kind', 'ageDays', 'createdAt']);
+  'source', 'deviceSerialNo', 'receivedAt', 'isDuplicate', 'serialNo', 'model', 'status', 'lastSeenAt', 'lastSyncAt', 'lastError', 'syncCursorAt', 'openUnmappedPunches', 'kind', 'ageDays', 'createdAt',
+  'punches', 'people', 'inside', 'outside', 'accuracyInsufficient', 'unavailable', 'suspect', 'exceptions', 'sentLater', 'weekStart', 'exceptionShare']);
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_MONTH = /^\d{4}-\d{2}$/;
 
@@ -92,7 +98,7 @@ export default function ReportsScreen() {
     if (UNIT_COLUMNS.has(c)) return names.unitName(String(v));
     if (c === 'locationId') return names.locationName(String(v));
     if (typeof v === 'boolean') return v ? t('arep.yes') : t('arep.no');
-    if (typeof v === 'number') return c === 'absencePercent' ? formatDecimal(String(v), numbers) : text.count(v);
+    if (typeof v === 'number') return DECIMAL_COLUMNS.has(c) ? formatDecimal(String(v), numbers) : text.count(v);
     if (DAY_COLUMNS.has(c) && ISO_DAY.test(v)) return text.date(v);
     if (c === 'month' && (ISO_MONTH.test(v) || ISO_DAY.test(v))) return text.date(`${v.slice(0, 7)}-01`);
     if (/^\d{4}-\d{2}-\d{2}T/.test(v)) return text.dateTime(v);
