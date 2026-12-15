@@ -386,6 +386,7 @@ public static partial class ApiHost
         app.UseErpApiVersion(); // S1.53b (NFR-15): Api-Version request and answer headers; an unserved version is refused before any work
         app.UseErpAuditCorrelation();
         app.UseRouting();
+        app.UseErpWithheldClientAddresses(); // S1.72b: an anonymous report's request records no client address anywhere
         app.UseErpLimitResponses();
         app.UseErpTenantResolution(new TenantResolutionOptions { IsWebApplicationRequest = webRoot is null ? null : WebHosting.IsWebRequest, PlatformHosts = platformHosts });
         if (webRoot is not null)
@@ -407,6 +408,7 @@ public static partial class ApiHost
         app.MapBrandingEndpoints(); // S1.15a: the public sign-in page's branding
         Erp.Hrm.Api.Employments.IdCardEndpoints.MapHrmIdCardPublicEndpoints(app); // S1.73a: the public ID card check (anonymous, host-name tenant only, closed until its limits are set, reviewed list)
         Erp.Hrm.Api.Recruitment.CareersEndpoints.MapHrmCareersEndpoints(app); // S1.66a: the public careers page (anonymous, host-name tenant only, reviewed list)
+        Erp.Hrm.Api.Relations.RelationsPublicEndpoints.MapHrmRelationsPublicEndpoints(app); // S1.72b: the anonymous employee-relations report (anonymous, host-name tenant only, no address recorded, reviewed list)
         Erp.Kernel.Api.Platform.PlatformEndpoints.MapPlatformEndpoints(app); // S1.17a: the vendor platform console (platform hosts and tokens only)
         Erp.Kernel.Api.Platform.TenantEndpointEndpoints.MapTenantEndpointLookup(app); // S1.65b: the phone's company-code lookup (control-plane hosts only, anonymous, limited)
         Erp.Kernel.Api.Platform.PushRelayEndpoints.MapPushRelayEndpoints(app); // S1.77a: the vendor's push relay (platform hosts only, signed by the installation's key)

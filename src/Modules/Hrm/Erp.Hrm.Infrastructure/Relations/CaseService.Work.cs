@@ -31,6 +31,10 @@ internal sealed partial class CaseService
     public const string DeciderInvalid = "errors.hrm.case.decider_invalid";
     public const string SecondDeciderInvalid = "errors.hrm.case.second_decider_invalid";
     public const string NotDecided = "errors.hrm.case.not_decided";
+    public const string AppealDeciderInvalid = "errors.hrm.case.appeal_decider_invalid";
+
+    /// <summary>The neutral reference of a sensitive case in a workflow title: eight characters of its id, which say nothing to someone who is not on its team.</summary>
+    internal static string NeutralReference(Case c) => "#" + c.Id.ToString("N")[^8..];
 
     public const int MaxFiles = 20;
 
@@ -134,9 +138,10 @@ internal sealed partial class CaseService
                 return PeopleResult.Invalid(NotOpen);
             }
 
-            if ((await PartyUsersAsync(c.ComplainantEmploymentId, c.RespondentEmploymentId, ct).ConfigureAwait(false)).Contains(user))
+            if (await conflicts.RefusalAsync(c, user, ct).ConfigureAwait(false) is { } conflict)
             {
-                return PeopleResult.Fields(new Dictionary<string, string[]> { ["userId"] = [PartyMember] }); // nobody sits on a case they are a party to
+                // Nobody sits on a case they are a party to; S1.72b (R-1293): nor one they declared a conflict on, nor a sensitive case of their own team member.
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["userId"] = [conflict] });
             }
 
             if (!(await KnownUsersAsync([user], ct).ConfigureAwait(false)).Contains(user))
@@ -297,14 +302,23 @@ internal sealed partial class CaseService
             var deciders = await CaseEvents.MembersAsync(db, c.Id, [CaseRoles.Decider], ct).ConfigureAwait(false);
             // The HR person who opened the case is a subject too (review L2), so they never decide it either.
             Guid? opener = c.Source == "hr" ? c.OpenedBy : null;
+            // S1.72b (Build item 8, ERL-02): an appeal has deciders of its own: nobody who decided the case before (an author of an earlier decision note) decides the appeal.
+            var earlier = c.AppealedAt is null
+                ? []
+                : (await db.Set<CaseNote>().AsNoTracking().Where(n => n.CaseId == c.Id && n.Kind == CaseNoteKinds.Decision && n.AuthorUserId != null)
+                    .Select(n => n.AuthorUserId!.Value).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
             if (proposal.DeciderUserId is not { } decider || !deciders.Contains(decider) || owners.Contains(decider) || decider == actor.UserId || decider == opener)
             {
                 errors["deciderUserId"] = [DeciderInvalid];
             }
+            else if (earlier.Contains(decider))
+            {
+                errors["deciderUserId"] = [AppealDeciderInvalid];
+            }
 
             if (config.Routing.SecondStep
                 ? proposal.SecondDeciderUserId is not { } second || !deciders.Contains(second) || owners.Contains(second) || second == actor.UserId || second == proposal.DeciderUserId
-                    || second == opener
+                    || second == opener || earlier.Contains(second)
                 : proposal.SecondDeciderUserId is not null)
             {
                 errors["secondDeciderUserId"] = [SecondDeciderInvalid];
@@ -332,7 +346,8 @@ internal sealed partial class CaseService
             var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
             {
                 ["company"] = JsonSerializer.SerializeToElement(c.CompanyId.ToString()),
-                ["case_no"] = JsonSerializer.SerializeToElement(c.CaseNo),
+                // S1.72b (Build item 9): a sensitive case's request is titled by a neutral reference, never its number, since the monitor shows titles (R-1209).
+                ["case_no"] = JsonSerializer.SerializeToElement(c.Confidentiality == CaseLevels.Sensitive ? NeutralReference(c) : c.CaseNo),
                 ["decider"] = JsonSerializer.SerializeToElement(proposal.DeciderUserId!.Value.ToString()),
                 ["second_step"] = JsonSerializer.SerializeToElement(config.Routing.SecondStep),
             };

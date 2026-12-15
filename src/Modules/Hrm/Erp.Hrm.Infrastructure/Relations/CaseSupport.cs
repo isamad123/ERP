@@ -8,6 +8,7 @@ using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Org;
 using Erp.Kernel.Contracts.Settings;
+using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Relations;
@@ -20,6 +21,13 @@ internal static class CaseTypeRows
         ArgumentNullException.ThrowIfNull(type);
         var (config, _) = CaseTypeConfig.Read(type.Stages.RootElement, type.Outcomes.RootElement, type.Routing.RootElement, type.Confidentiality);
         return config ?? throw new InvalidOperationException($"Case type {type.Code} version {type.VersionNo} holds a configuration that no longer reads.");
+    }
+
+    /// <summary>The type's document templates by stage (S1.72b); empty when none are named.</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> Templates(CaseType type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        return CaseTemplates.Read(type.Templates.RootElement, Config(type).Stages) ?? new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
     }
 }
 
@@ -103,16 +111,20 @@ internal static class CaseSeal
 /// </summary>
 internal static class CaseEvents
 {
-    public static void Raise(HrmDbContext db, string type, Case c, DateTimeOffset now, Guid actor, IReadOnlyDictionary<string, object?>? extra = null)
+    public static void Raise(HrmDbContext db, string type, Case c, DateTimeOffset now, Guid actor, IReadOnlyDictionary<string, object?>? extra = null, bool withNumber = true)
     {
         var payload = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["case_id"] = c.Id,
-            ["case_no"] = c.CaseNo,
             ["company_id"] = c.CompanyId,
             ["status"] = c.Status,
             ["link"] = "/cases/" + c.Id.ToString("D"),
         };
+        if (withNumber)
+        {
+            payload["case_no"] = c.CaseNo;
+        }
+
         foreach (var (k, v) in extra ?? new Dictionary<string, object?>())
         {
             payload[k] = v;
@@ -130,12 +142,17 @@ internal static class CaseEvents
         });
     }
 
-    /// <summary>The neutral notice to each named user (the actor is never told of their own action).</summary>
+    /// <summary>
+    /// The neutral notice to each named user (the actor is never told of their own action). A sensitive case's notice (S1.72b Build item 9, finding 3: restricted
+    /// notification text) is its own event, <c>&lt;event&gt;_sensitive</c>, whose text says only that a confidential matter needs attention and whose payload carries no
+    /// case number, so even the delivered text names nothing.
+    /// </summary>
     public static void Notify(HrmDbContext db, string type, Case c, IEnumerable<Guid> users, DateTimeOffset now, Guid actor, bool includeActor = false)
     {
+        var sensitive = c.Confidentiality == CaseLevels.Sensitive;
         foreach (var user in users.Distinct().Where(u => includeActor || u != actor))
         {
-            Raise(db, type, c, now, actor, new Dictionary<string, object?> { ["user_id"] = user });
+            Raise(db, sensitive ? type + CaseNames.SensitiveSuffix : type, c, now, actor, new Dictionary<string, object?> { ["user_id"] = user }, withNumber: !sensitive);
         }
     }
 
@@ -198,7 +215,8 @@ internal static class CaseNoteRows
     public static CaseNoteFacts Facts(CaseNote n)
     {
         ArgumentNullException.ThrowIfNull(n);
-        return new CaseNoteFacts(n.Id, n.CompanyId, n.CaseId, n.Seq, n.Kind, n.CapturedAt, n.AuthorUserId, n.CorrectsNoteId, n.Body, FileIds(n), n.CreatedAt, n.CreatedBy, n.PrevHash, n.Hash);
+        return new CaseNoteFacts(n.Id, n.CompanyId, n.CaseId, n.Seq, n.Kind, n.CapturedAt, n.AuthorUserId, n.CorrectsNoteId, n.Body, FileIds(n), n.CreatedAt, n.CreatedBy, n.PrevHash, n.Hash,
+            n.PurgedAt is not null);
     }
 
     public static IReadOnlyList<string> FileIds(CaseNote n) =>
@@ -263,5 +281,56 @@ internal static class CaseNoteRows
         }
 
         return result;
+    }
+}
+
+/// <summary>
+/// The conflict-of-interest block of a case's team (slice S1.72b Build item 9; FR-HRM-ERL-03, FR-XM-32 as the slice applies it; R-1293): a user is refused as a member
+/// when they are a party (by person, S1.72a), when they already declared a conflict on this case, and, on a sensitive case, when they are today the direct line
+/// manager of a party. Applied when a member is added or invited by the type's intake or committee, and again when they declare.
+/// </summary>
+internal sealed class CaseConflicts(HrmDbContext db, IApproverDirectory directory, EmploymentApplier applier, Erp.BuildingBlocks.Domain.Time.IClock clock)
+{
+    public const string ManagerOfParty = "errors.hrm.case.manager_of_party";
+    public const string DeclaredConflict = "errors.hrm.case.declared_conflict";
+
+    /// <summary>The refusal for <paramref name="user"/> on <paramref name="c"/>, or null (a party answers <see cref="CaseService.PartyMember"/>).</summary>
+    public async Task<string?> RefusalAsync(Case c, Guid user, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        if ((await CaseParties.UsersAsync(db, c.ComplainantEmploymentId, c.RespondentEmploymentId, ct).ConfigureAwait(false)).Contains(user))
+        {
+            return CaseService.PartyMember;
+        }
+
+        if (await db.Set<CaseMember>().AsNoTracking().AnyAsync(m => m.CaseId == c.Id && m.UserId == user && m.RemovedReason != null && m.RemovedReason.StartsWith("declared_conflict"), ct)
+                .ConfigureAwait(false))
+        {
+            return DeclaredConflict;
+        }
+
+        return (await ManagersOfPartiesAsync(c, ct).ConfigureAwait(false)).Contains(user) ? ManagerOfParty : null;
+    }
+
+    /// <summary>The direct line managers of the parties today, on a sensitive case only (empty otherwise).</summary>
+    public async Task<HashSet<Guid>> ManagersOfPartiesAsync(Case c, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        var managers = new HashSet<Guid>();
+        if (c.Confidentiality != CaseLevels.Sensitive)
+        {
+            return managers;
+        }
+
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, await applier.ZoneAsync(c.CompanyId, ct).ConfigureAwait(false)).DateTime);
+        foreach (var party in new[] { c.ComplainantEmploymentId, c.RespondentEmploymentId })
+        {
+            if (party is { } employment)
+            {
+                managers.UnionWith(await directory.ManagersOfSubjectAsync(employment.ToString("D"), 1, today, ct).ConfigureAwait(false));
+            }
+        }
+
+        return managers;
     }
 }

@@ -51,6 +51,24 @@ public static class CaseNames
     /// <summary>The security event of a broken note chain (Build item 3).</summary>
     public const string ChainBrokenEvent = "hrm.case.chain_broken";
 
+    /// <summary>The suffix of a sensitive case's notices (S1.72b, Build item 9): their text names no case number.</summary>
+    public const string SensitiveSuffix = "_sensitive";
+
+    /// <summary>The template entity of a case's documents (S1.72b, Build item 8): a document is made of one note (notice, hearing, decision or appeal).</summary>
+    public const string NoteEntity = "hrm.case_notes";
+
+    /// <summary>The owner type of an approved case export's file (S1.72b, Build item 12): read by the person who asked, while it has not expired.</summary>
+    public const string ExportOwnerType = "hrm.case_exports";
+
+    /// <summary>The job that destroys the content of closed cases after their retention (S1.72b, Build item 12).</summary>
+    public const string RetentionJob = "hrm.case_retention";
+
+    /// <summary>The held change of a case type while <c>hrm.erl.case_types_need_approval</c> is on (S1.72b, review S1.72 L6).</summary>
+    public const string TypeChangeKind = "hrm.case_type.change";
+
+    /// <summary>The audit event of a case whose content the retention job destroyed (S1.72b): the head of its chain before the purge, numbers only.</summary>
+    public const string PurgedEvent = "hrm.case.purged";
+
     public const string OpenedEvent = "hrm.case.opened";
     public const string DecidedEvent = "hrm.case.decided";
     public const string ClosedEvent = "hrm.case.closed";
