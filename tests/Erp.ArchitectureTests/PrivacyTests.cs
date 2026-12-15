@@ -85,6 +85,8 @@ public sealed partial class PrivacyTests
         ["ntf.push_tokens.token"] = "a push provider's token (S1.61b), sealed and read only by the push sender; never answered, logged, audited or exported",
         ["hrm.geo_fences.geometry"] = "a workplace boundary (S1.64a, R-791), not a person's position: sealed at rest, answered only to fence readers, never logged; the change log keeps the sealed value",
         ["hrm.tasks.assigned_point"] = "a task's workplace (S1.67a, R-791 pattern): where the work is to be done, not a person's position; sealed at rest, answered only to people who see the task, never logged",
+        ["hrm.cases.summary"] = "what an employee-relations case is about (S1.72a, R-1202): sealed at rest under the customer's key and answered only to the case's declared members and designated auditors, every read access-logged (BR-14); no role reads a case, so a field class (which field security applies to role reads) would decide nothing; kept with the case (category cases, R-1200)",
+        ["hrm.case_notes.body"] = "as hrm.cases.summary: a case note's text, also covered by the note's hash chain (S1.72a, R-1194, R-1202)",
         ["hrm.field_duty_assignments.area_point"] = "the centre of an area where field duty is allowed (S1.67a), a workplace, not a person's position; sealed at rest, never answered or logged",
     };
 

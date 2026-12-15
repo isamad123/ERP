@@ -51,6 +51,8 @@
   "errors.workflow.not_requester": "درخواست صرف وہی شخص دوبارہ بھیج سکتا ہے جس نے اسے جمع کیا تھا۔",
   "errors.workflow.not_returned": "یہ درخواست درستی کے لیے واپس نہیں کی گئی تھی۔",
   "errors.workflow.own_request": "آپ اس درخواست پر کارروائی نہیں کر سکتے جو آپ نے دی ہو یا جو آپ کے بارے میں ہو۔",
+  "errors.workflow.confidential_approver": "خفیہ درخواست کے کسی مرحلے کا فیصلہ صرف وہی شخص کر سکتا ہے جس کا نام درخواست میں ہو: کوئی کردار، مینیجر، متبادل یا ایسکلیشن نہیں۔",
+  "errors.workflow.confidential": "منتظم کسی خفیہ درخواست کو منسوخ یا دوبارہ تفویض نہیں کر سکتا، اور اس کے کام کوئی دوبارہ تفویض یا نیابت میں نہیں دے سکتا۔",
   "errors.workflow.question_required": "سوال لکھیں۔",
   "errors.workflow.reason_required": "وجہ بتائیں۔",
   "errors.workflow.reassign_target_has_task": "اس شخص کے پاس درخواست کے اس مرحلے کا ایک کام پہلے سے موجود ہے۔",

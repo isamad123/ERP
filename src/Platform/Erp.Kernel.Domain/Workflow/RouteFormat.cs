@@ -98,6 +98,37 @@ public static partial class RouteFormat
     [GeneratedRegex("^[a-z][a-z0-9_]{0,39}$")]
     private static partial Regex KeyPattern();
 
+    /// <summary>
+    /// The extra rule of a confidential document type (S1.72a review H1, M1, R-1209): every step is decided by a person the
+    /// request names (<c>document_user</c>), with no fallback and no escalation, so nobody outside the request's own people
+    /// ever holds one of its tasks.
+    /// </summary>
+    public static IReadOnlyList<RouteProblem> ConfidentialProblems(Route route)
+    {
+        ArgumentNullException.ThrowIfNull(route);
+        var problems = new List<RouteProblem>();
+        for (var i = 0; i < route.Steps.Count; i++)
+        {
+            var step = route.Steps[i];
+            if (step.Approver.Kind != ApproverKinds.DocumentUser)
+            {
+                problems.Add(new RouteProblem($"steps[{i}].approver", "errors.workflow.confidential_approver"));
+            }
+
+            if (step.Fallback is not null)
+            {
+                problems.Add(new RouteProblem($"steps[{i}].fallback", "errors.workflow.confidential_approver"));
+            }
+
+            if (step.Escalation is not null)
+            {
+                problems.Add(new RouteProblem($"steps[{i}].escalation", "errors.workflow.confidential_approver"));
+            }
+        }
+
+        return problems;
+    }
+
     /// <summary>Reads a route. The route is returned only when there is no problem.</summary>
     public static (Route? Route, IReadOnlyList<RouteProblem> Problems) Parse(JsonElement json, IReadOnlyDictionary<string, RouteField> fields, bool bulkAllowed)
     {

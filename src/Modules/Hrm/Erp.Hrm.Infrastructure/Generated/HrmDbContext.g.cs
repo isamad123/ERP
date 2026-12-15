@@ -38,6 +38,11 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CandidateConsentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CandidateVerificationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CandidateConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CaseMemberConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CaseNoteConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CaseStageLogConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CaseTypeConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CaseConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CertificationReminderConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ChangeRequestConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ChecklistItemConfiguration());
@@ -228,6 +233,11 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICandidateConsentRepository, global::Erp.Hrm.Infrastructure.Generated.CandidateConsentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICandidateVerificationRepository, global::Erp.Hrm.Infrastructure.Generated.CandidateVerificationRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICandidateRepository, global::Erp.Hrm.Infrastructure.Generated.CandidateRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ICaseMemberRepository, global::Erp.Hrm.Infrastructure.Generated.CaseMemberRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ICaseNoteRepository, global::Erp.Hrm.Infrastructure.Generated.CaseNoteRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ICaseStageLogRepository, global::Erp.Hrm.Infrastructure.Generated.CaseStageLogRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ICaseTypeRepository, global::Erp.Hrm.Infrastructure.Generated.CaseTypeRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ICaseRepository, global::Erp.Hrm.Infrastructure.Generated.CaseRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICertificationReminderRepository, global::Erp.Hrm.Infrastructure.Generated.CertificationReminderRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IChangeRequestRepository, global::Erp.Hrm.Infrastructure.Generated.ChangeRequestRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IChecklistItemRepository, global::Erp.Hrm.Infrastructure.Generated.ChecklistItemRepository>();

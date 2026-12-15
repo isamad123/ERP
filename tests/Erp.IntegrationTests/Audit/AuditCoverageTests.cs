@@ -38,6 +38,10 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         ["hrm.geo_fences"] = "update hrm.geo_fences set withdrawn_at = now(), withdrawn_by = gen_random_uuid() where id = $1",
         // S1.67a: one active assignee row per task and employment, so the original is ended first (as removing an assignee does).
         ["hrm.task_assignees"] = "update hrm.task_assignees set active = false, ended_at = now() where id = $1",
+        // S1.72a: one live membership per case, user and role, so the original is removed first (the one change of a membership its rules allow besides the declaration);
+        // one active version of a case type per code, so the original is superseded first.
+        ["hrm.case_members"] = "update hrm.case_members set removed_at = now(), removed_by = gen_random_uuid() where id = $1",
+        ["hrm.case_types"] = "update hrm.case_types set status = 'superseded' where id = $1",
         // S1.66a: one application per candidate and posting, so the copy is the application of a copy of the candidate (its id with the first four digits 'cccc', its own e-mail hash).
         // S1.66b: one card per interview and interviewer, so the copy is the card of a copy of the interview (its id with the first four digits 'cccc').
         // S1.73a: one card in force per employment (the original is ended as the card rules allow); one item per batch and employment, so the copy is the item of a copy of the
@@ -69,6 +73,9 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
     private static readonly Dictionary<string, (string Column, Func<object?, object?> Value)[]> AllowedUpdate = new(StringComparer.Ordinal)
     {
         ["hrm.salary_holds"] = [("status", _ => "released"), ("released_at", _ => new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero)), ("released_by", _ => Guid.CreateVersion7())],
+        // S1.72a: a membership changes only by its declaration or its removal (tg_case_members_rules); a type version only by its status (tg_case_types_rules).
+        ["hrm.case_members"] = [("declared_no_conflict_at", _ => new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero))],
+        ["hrm.case_types"] = [("status", _ => "retired")],
     };
 
     public static TheoryData<string> AuditedTables()
