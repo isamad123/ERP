@@ -21,7 +21,8 @@ public sealed class SystemHealthService(
     ControlPlaneOptions controlPlane,
     IJobCentre jobs,
     IPermissionChecker permissions,
-    IClock clock) : ISystemHealth
+    IClock clock,
+    Erp.Kernel.Infrastructure.Notifications.Push.Relay.PushRelayRegistrar? pushRelay = null) : ISystemHealth
 {
     public async Task<SystemHealthView> ReadAsync(CancellationToken cancellationToken)
     {
@@ -69,6 +70,14 @@ public sealed class SystemHealthService(
             }
         }
 
-        return new SystemHealthView(health, unscanned, oldest, storage, database, backup, restore, clock.UtcNow);
+        PushRelayHealthItem? relay = null;
+        if (pushRelay is not null)
+        {
+            // S1.77b: the relay's state is the installation's, kept in the secret store beside its key (never a key, token or licence).
+            var status = await pushRelay.StatusAsync(cancellationToken).ConfigureAwait(false);
+            relay = new PushRelayHealthItem(status.Health, status.Since, status.CheckedAt, status.Fingerprint, status.NeedsPerson);
+        }
+
+        return new SystemHealthView(health, unscanned, oldest, storage, database, backup, restore, clock.UtcNow, relay);
     }
 }

@@ -124,7 +124,15 @@ public sealed record SystemHealthView(
     long DatabaseSizeBytes,
     DateTimeOffset? LastBackupAt,
     DateTimeOffset? LastRestoreTestAt,
-    DateTimeOffset At);
+    DateTimeOffset At,
+    PushRelayHealthItem? PushRelay = null);
+
+/// <summary>
+/// The push relay's state on an on-premises installation that sends push through the vendor's relay (slice S1.77b item 7; FR-KRN-NTF-09): one state word
+/// (<c>PushRelayClientHealth</c>: <c>ok</c>, <c>unreachable</c>, <c>key_revoked</c>, ...), since when, when it was last checked, the first 16 hex characters of the
+/// key's fingerprint (for reading out to the vendor) and whether a person must act. Absent when the installation does not use the relay. Never a key, token or licence.
+/// </summary>
+public sealed record PushRelayHealthItem(string Health, DateTimeOffset? Since, DateTimeOffset? CheckedAt, string? KeyFingerprint, bool NeedsPerson);
 
 /// <summary>Reads the system health page (permission <c>job.runs.read</c>).</summary>
 public interface ISystemHealth

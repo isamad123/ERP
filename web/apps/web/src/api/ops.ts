@@ -44,7 +44,10 @@ export interface JobHealth {
 export interface SystemHealth {
   jobs: JobHealth; filesNotScanned: number; oldestUnscannedAt: string | null; storageUsedBytes: number; databaseSizeBytes: number;
   lastBackupAt: string | null; lastRestoreTestAt: string | null; at: string;
+  /** S1.77b: present only on an on-premises installation that sends push through the vendor's relay. */
+  pushRelay?: PushRelayHealth | null;
 }
+export interface PushRelayHealth { health: string; since: string | null; checkedAt: string | null; keyFingerprint: string | null; needsPerson: boolean }
 
 /** Phone sync health (S1.61b, FR-KRN-SYN-08): `GET /api/jobs/sync-health`. */
 export interface SyncHealthDevice {

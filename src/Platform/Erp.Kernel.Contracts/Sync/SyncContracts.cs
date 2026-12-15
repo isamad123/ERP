@@ -132,8 +132,11 @@ public interface IClientActions
     ConflictOutcome ResolveConflict(string entity, long currentVersion, IReadOnlyCollection<string> changedFields, IReadOnlyCollection<string>? serverChangedFields);
 }
 
-/// <summary>One push message as a provider adapter receives it: the token, a title key and a link only (no personal or salary data, FR-HRM-NTF-06).</summary>
-public sealed record PushMessage(string Token, string TitleKey, string? Link, string Language);
+/// <summary>
+/// One push message as a provider adapter receives it: the token, a title key and a link only (no personal or salary data, FR-HRM-NTF-06).
+/// <paramref name="NotificationId"/> (S1.77b, CR-156, additive) is the queued message's id, the same on every retry: the push relay sends one id at most once.
+/// </summary>
+public sealed record PushMessage(string Token, string TitleKey, string? Link, string Language, Guid? NotificationId = null);
 
 /// <summary>A provider's answer for one message.</summary>
 public enum PushDelivery
