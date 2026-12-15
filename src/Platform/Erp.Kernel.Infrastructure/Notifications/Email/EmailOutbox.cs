@@ -25,10 +25,11 @@ public sealed record QueuedEmail(
     string? DedupKey,
     DateTimeOffset CreatedAt,
     DateTimeOffset? SendAt,
-    IReadOnlyDictionary<string, string>? Secret = null);
+    IReadOnlyDictionary<string, string>? Secret = null,
+    string? Calendar = null);
 
 /// <summary>What a queued message holds in <c>payload</c>: the rendered subject and body, the relative deep link and the language.</summary>
-public sealed record EmailPayload(string Subject, string Body, string? Link, string Language, Guid? ResendOf = null);
+public sealed record EmailPayload(string Subject, string Body, string? Link, string Language, Guid? ResendOf = null, string? Calendar = null);
 
 /// <summary>Writes rows of <c>ntf.outbound_messages</c> in the caller's transaction (the dispatcher's, or an identity service's).</summary>
 public static class EmailOutbox
@@ -58,7 +59,8 @@ public static class EmailOutbox
             NotificationText.Render(template.Subject, values, template.Language),
             NotificationText.Render(template.Body, values, template.Language),
             message.Link,
-            template.Language);
+            template.Language,
+            Calendar: message.Calendar);
         byte[]? secret = null;
         if (message.Secret is { Count: > 0 })
         {

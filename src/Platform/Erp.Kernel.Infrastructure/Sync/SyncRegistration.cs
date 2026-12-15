@@ -47,6 +47,11 @@ public static class SyncRegistration
             return services;
         }
 
+        if (provider == Notifications.Push.Relay.PushRelayClientOptions.ProviderCode)
+        {
+            return AddRelayPushProvider(services, config, secrets);
+        }
+
         if (provider != Notifications.Push.FcmPushProvider.ProviderCode)
         {
             throw new InvalidOperationException($"Push:Provider names an adapter this host does not have: {provider} (docs/runbooks/mobile-api.md).");
@@ -55,6 +60,26 @@ public static class SyncRegistration
         var fcm = Notifications.Push.FcmOptions.From(config)
             ?? throw new InvalidOperationException("Push:Provider is fcm but a Push:Fcm setting is missing or not an https address: ProjectId, CredentialRef, TokenEndpoint, ApiBaseAddress, Scope (docs/runbooks/mobile-api.md).");
         services.AddSingleton<IPushProvider>(sp => new Notifications.Push.FcmPushProvider(fcm, secrets, sp.GetRequiredService<Erp.BuildingBlocks.Domain.Time.IClock>()));
+        return services;
+    }
+
+    /// <summary>
+    /// <c>Push:Provider</c> = <c>relay</c> (S1.77b, R-1090): an on-premises installation sends push through the vendor's relay. <c>Push:Relay:BaseAddress</c> and
+    /// <c>Push:Relay:KeyRef</c> are required and have no default; the installation's signing key lives only in the secret store (docs/runbooks/push-relay.md).
+    /// The adapter's code is <c>fcm</c> (the tokens are FCM tokens), so a host never registers both.
+    /// </summary>
+    private static IServiceCollection AddRelayPushProvider(IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration config, Erp.BuildingBlocks.Application.Tenancy.ISecretStore secrets)
+    {
+        var relay = Notifications.Push.Relay.PushRelayClientOptions.From(config)
+            ?? throw new InvalidOperationException("Push:Provider is relay but Push:Relay:BaseAddress (an https address with no path) or Push:Relay:KeyRef is missing (docs/runbooks/push-relay.md).");
+        services.TryAddSingleton<Erp.BuildingBlocks.Infrastructure.Resilience.ConnectorBreakers>();
+        services.AddSingleton(relay);
+        services.AddSingleton(new Notifications.Push.Relay.InstallationKeyStore(relay, secrets));
+        services.AddSingleton<IPushProvider>(sp => new Notifications.Push.Relay.RelayPushProvider(relay, sp.GetRequiredService<Notifications.Push.Relay.InstallationKeyStore>(),
+            sp.GetRequiredService<Erp.BuildingBlocks.Domain.Time.IClock>(), sp.GetRequiredService<Erp.BuildingBlocks.Infrastructure.Resilience.ConnectorBreakers>()));
+        services.AddSingleton(sp => new Notifications.Push.Relay.PushRelayRegistrar(relay, sp.GetRequiredService<Notifications.Push.Relay.InstallationKeyStore>(),
+            sp.GetRequiredService<Erp.BuildingBlocks.Domain.Time.IClock>()));
+        services.AddSingleton<Notifications.Push.Relay.IPushRelayClient>(sp => sp.GetRequiredService<Notifications.Push.Relay.PushRelayRegistrar>());
         return services;
     }
 

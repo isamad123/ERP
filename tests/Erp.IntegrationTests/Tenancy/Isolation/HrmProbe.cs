@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -160,7 +161,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         {
             // S1.66a: A's requisitions, postings, candidate and application (made by SQL in the status the action needs, in A's company); the record routes are re-pointed at them,
             // the lists and creates name A's company and requisition.
-            var made = await RecruitmentSetupAsync(a, endpoint, tokenA, ct);
+            var made = IsRecruitmentPartB(endpoint.Pattern) ? await RecruitmentPartBSetupAsync(a, endpoint, ct) : await RecruitmentSetupAsync(a, endpoint, tokenA, ct);
             markers.AddRange(made.Markers);
             path = made.Path;
             body = made.Body;
@@ -341,7 +342,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         }
 
         var own = await SendAsync(fx.HostA, tokenA, method, path, body, hints: false, ct);
-        if ((int)own.Status is < 200 or >= 300)
+        // S1.66b: the isolation fixture has no file store, so A's own resume reading answers with its domain refusal (409: no resume, nothing suggested to take over): the control still shows the route reaches A's own application.
+        var domainRefusal = own.Status == HttpStatusCode.Conflict && endpoint.Pattern is "/api/hrm/recruitment/applications/{id:guid}/parse" or "/api/hrm/recruitment/applications/{id:guid}/parse/confirm";
+        if ((int)own.Status is < 200 or >= 300 && !domainRefusal)
         {
             failures.Add($"{endpoint}: positive control failed: A was not served on its own host ({(int)own.Status}). {Short(own.Body)}");
         }
@@ -1308,6 +1311,307 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 // GET my-locations, my-location-exceptions: the token user's own (none of A's ids in the path).
                 return (endpoint.Pattern, null, markers);
         }
+    }
+
+    private static bool IsRecruitmentPartB(string pattern)
+    {
+        var tail = pattern["/api/hrm/recruitment/".Length..];
+        return tail.StartsWith("pipelines", StringComparison.Ordinal) || tail.StartsWith("interviews", StringComparison.Ordinal) || tail.StartsWith("scorecard", StringComparison.Ordinal)
+            || tail.StartsWith("my/scorecards", StringComparison.Ordinal) || tail.StartsWith("assessments", StringComparison.Ordinal) || tail.StartsWith("reference-checks", StringComparison.Ordinal)
+            || tail.StartsWith("candidate-merges", StringComparison.Ordinal) || tail.Contains("/duplicates", StringComparison.Ordinal) || tail.EndsWith("/board", StringComparison.Ordinal)
+            || tail.EndsWith("/compare", StringComparison.Ordinal)
+            || (tail.StartsWith("applications/{id:guid}/", StringComparison.Ordinal) && !tail.EndsWith("/review", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A's recruitment part b material (slice S1.66b), made by SQL in A's company in the status the action needs: a default pipeline of two stages, a published posting with an application
+    /// whose review is done, a scorecard template, and interviews of the probe's own employment (the one linked to the token user) with draft scorecards. Each call makes what it needs again.
+    /// </summary>
+    private async Task<(string Path, string? Body, List<string> Markers)> RecruitmentPartBSetupAsync(Material a, ApiEndpoint endpoint, CancellationToken ct)
+    {
+        var key = endpoint.Method + " " + endpoint.Pattern;
+        var company = a.Org.Company;
+        var root = "/api/hrm/recruitment";
+        var markers = new List<string>();
+        var by = BaselineSeed.SystemUserId;
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        await Recruitment.CareersSupport.ExecAsync(c, "update org.org_units set is_active = true, is_deleted = false where id = $1 and (not is_active or is_deleted)", ct, a.Org.OrgUnit);
+        var interviewer = a.Punching; // the employment linked to the token user
+
+        async Task<long> VersionAsync(string table, Guid id) => await Recruitment.CareersSupport.ScalarAsync<long>(c, $"select row_version from hrm.{table} where id = $1", ct, id);
+
+        async Task<Guid> PipelineAsync(bool isDefault)
+        {
+            var id = Guid.CreateVersion7();
+            if (isDefault)
+            {
+                var existing = await Recruitment.CareersSupport.ScalarAsync<Guid?>(c, "select id from hrm.pipelines where company_id = $1 and is_default and not is_deleted", ct, company);
+                if (existing is { } found)
+                {
+                    markers.Add(found.ToString());
+                    return found;
+                }
+            }
+
+            await Recruitment.CareersSupport.ExecAsync(c, """
+                insert into hrm.pipelines (id, company_id, code, name_i18n, is_default, auto_reject_enabled, blind_scoring, is_active, is_deleted, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, $3, '{"en":"Probe pipeline"}'::jsonb, $4, false, false, true, false, now(), $5, now(), $5, 1)
+                """, ct, id, company, "pp" + Guid.NewGuid().ToString("N")[..10], isDefault, by);
+            for (var i = 1; i <= 2; i++)
+            {
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.pipeline_stages (id, pipeline_id, code, name_i18n, sort_order, notify_candidate, active, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, jsonb_build_object('en', $3::text), $4, false, true, now(), $5, now(), $5, 1)
+                    """, ct, Guid.CreateVersion7(), id, "stage" + i.ToString(CultureInfo.InvariantCulture), i, by);
+            }
+
+            markers.Add(id.ToString());
+            return id;
+        }
+
+        async Task<(Recruitment.CareersPosting Posting, Guid Application, Guid Candidate)> ApplicationAsync(string? title = null)
+        {
+            var posting = await Recruitment.CareersSupport.PostingAsync(c, company, ct, title: title ?? "Probe officer");
+            var candidate = await CandidateAsync(c, posting, markers, ct);
+            var application = await Recruitment.CareersSupport.ScalarAsync<Guid>(c, "select id from hrm.applications where candidate_id = $1", ct, candidate);
+            await Recruitment.CareersSupport.ExecAsync(c, "update hrm.applications set review_needed = false where id = $1", ct, application);
+            markers.AddRange([posting.Posting.ToString(), application.ToString()]);
+            return (posting, application, candidate);
+        }
+
+        async Task<Guid> TemplateAsync()
+        {
+            var id = Guid.CreateVersion7();
+            await Recruitment.CareersSupport.ExecAsync(c, """
+                insert into hrm.scorecard_templates (id, company_id, code, name_i18n, competencies, scale_min, scale_max, is_active, is_deleted, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, $3, '{"en":"Probe card"}'::jsonb, '[{"code":"skills","weight":3,"label":{"en":"Skills"}},{"code":"culture","weight":1,"label":{"en":"Culture"}}]'::jsonb, 1, 5, true, false, now(), $4, now(), $4, 1)
+                """, ct, id, company, "pt" + Guid.NewGuid().ToString("N")[..10], by);
+            markers.Add(id.ToString());
+            return id;
+        }
+
+        async Task<(Guid Interview, Guid Card, Guid Application, Guid Template)> InterviewAsync(bool past, bool withCard)
+        {
+            var (_, application, _) = await ApplicationAsync();
+            var template = await TemplateAsync();
+            var interview = Guid.CreateVersion7();
+            await Recruitment.CareersSupport.ExecAsync(c, """
+                insert into hrm.interviews (id, application_id, round, starts_at, ends_at, mode, link, reschedule_count, status, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, 1, $3, $4, 'virtual', 'https://meet.example.test/probe', 0, 'scheduled', now(), $5, now(), $5, 1)
+                """, ct, interview, application, past ? DateTimeOffset.UtcNow.AddHours(-3) : DateTimeOffset.UtcNow.AddDays(10), past ? DateTimeOffset.UtcNow.AddHours(-2) : DateTimeOffset.UtcNow.AddDays(10).AddHours(1), by);
+            await Recruitment.CareersSupport.ExecAsync(c, """
+                insert into hrm.interview_panel (id, interview_id, interviewer_employment_id, response, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, $3, 'pending', now(), $4, now(), $4, 1)
+                """, ct, Guid.CreateVersion7(), interview, interviewer, by);
+            var card = Guid.CreateVersion7();
+            if (withCard)
+            {
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.scorecards (id, application_id, interview_id, template_id, interviewer_employment_id, status, blind, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, $4, $5, 'draft', false, now(), $6, now(), $6, 1)
+                    """, ct, card, application, interview, template, interviewer, by);
+            }
+
+            markers.AddRange([interview.ToString(), card.ToString(), template.ToString()]);
+            return (interview, card, application, template);
+        }
+
+        string Fill(Guid id) => endpoint.Pattern.Replace("{id:guid}", id.ToString(), StringComparison.Ordinal);
+        const string Reason = "probe";
+
+        switch (key)
+        {
+            case "GET /api/hrm/recruitment/pipelines":
+                await PipelineAsync(isDefault: true);
+                return ($"{root}/pipelines?companyId={company}", null, markers);
+            case "GET /api/hrm/recruitment/pipelines/{id:guid}":
+                return (Fill(await PipelineAsync(isDefault: true)), null, markers);
+            case "POST /api/hrm/recruitment/pipelines":
+                return ($"{root}/pipelines", Json(new { companyId = company, code = "np" + Guid.NewGuid().ToString("N")[..10], name = new { en = "New pipeline" }, stages = new[] { new { code = "only", name = new { en = "Only" } } } }), markers);
+            case "PUT /api/hrm/recruitment/pipelines/{id:guid}":
+            {
+                var id = await PipelineAsync(isDefault: true);
+                return (Fill(id), Json(new { name = new { en = "Renamed" }, rowVersion = await VersionAsync("pipelines", id) }), markers);
+            }
+
+            case "POST /api/hrm/recruitment/pipelines/{id:guid}/archive":
+            {
+                var id = await PipelineAsync(isDefault: false);
+                return (Fill(id), Json(new { rowVersion = await VersionAsync("pipelines", id) }), markers);
+            }
+
+            case "GET /api/hrm/recruitment/postings/{id:guid}/board" or "GET /api/hrm/recruitment/postings/{id:guid}/compare":
+            {
+                await PipelineAsync(isDefault: true);
+                var made = await ApplicationAsync();
+                return (Fill(made.Posting.Posting), null, markers);
+            }
+
+            case "POST /api/hrm/recruitment/applications/{id:guid}/move" or "POST /api/hrm/recruitment/applications/{id:guid}/reject" or "POST /api/hrm/recruitment/applications/{id:guid}/withdraw"
+                or "POST /api/hrm/recruitment/applications/{id:guid}/reopen" or "GET /api/hrm/recruitment/applications/{id:guid}/history" or "POST /api/hrm/recruitment/applications/{id:guid}/parse"
+                or "POST /api/hrm/recruitment/applications/{id:guid}/parse/confirm":
+            {
+                await PipelineAsync(isDefault: true);
+                var made = await ApplicationAsync();
+                if (key.EndsWith("/reopen", StringComparison.Ordinal))
+                {
+                    await Recruitment.CareersSupport.ExecAsync(c, "update hrm.applications set status = 'rejected', reject_reason_code = 'not_a_fit', row_version = row_version + 1 where id = $1", ct, made.Application);
+                }
+
+                var version = await VersionAsync("applications", made.Application);
+                object? body = key switch
+                {
+                    _ when key.EndsWith("/reject", StringComparison.Ordinal) => new { reasonCode = "not_a_fit", reason = Reason, rowVersion = version },
+                    _ when key.EndsWith("/reopen", StringComparison.Ordinal) => new { reason = Reason, rowVersion = version },
+                    _ when key.EndsWith("/withdraw", StringComparison.Ordinal) => new { reason = Reason, rowVersion = version },
+                    _ when key.EndsWith("/move", StringComparison.Ordinal) => new { rowVersion = version },
+                    _ when key.EndsWith("/confirm", StringComparison.Ordinal) => new { fields = new[] { "skills" }, rowVersion = version },
+                    _ => null,
+                };
+                return (Fill(made.Application), body is null ? null : Json(body), markers);
+            }
+
+            case "GET /api/hrm/recruitment/candidates/{id:guid}/duplicates":
+            {
+                var made = await ApplicationAsync();
+                return (Fill(made.Candidate), null, markers);
+            }
+
+            case "GET /api/hrm/recruitment/candidate-merges/preview" or "POST /api/hrm/recruitment/candidate-merges":
+            {
+                var source = await ApplicationAsync();
+                var target = await ApplicationAsync();
+                return key.StartsWith("GET", StringComparison.Ordinal)
+                    ? ($"{root}/candidate-merges/preview?sourceId={source.Candidate}&targetId={target.Candidate}", null, markers)
+                    : ($"{root}/candidate-merges", Json(new { sourceId = source.Candidate, targetId = target.Candidate, reason = Reason }), markers);
+            }
+
+            case "GET /api/hrm/recruitment/interviews":
+                await InterviewAsync(past: false, withCard: true);
+                return ($"{root}/interviews", null, markers);
+            case "GET /api/hrm/recruitment/interviews/{id:guid}" or "GET /api/hrm/recruitment/interviews/{id:guid}/calendar" or "POST /api/hrm/recruitment/interviews/{id:guid}/respond":
+            {
+                var made = await InterviewAsync(past: false, withCard: true);
+                return (Fill(made.Interview), key.StartsWith("POST", StringComparison.Ordinal) ? Json(new { response = "accepted" }) : null, markers);
+            }
+
+            case "POST /api/hrm/recruitment/interviews/{id:guid}/reschedule" or "POST /api/hrm/recruitment/interviews/{id:guid}/cancel" or "POST /api/hrm/recruitment/interviews/{id:guid}/complete":
+            {
+                var made = await InterviewAsync(past: key.EndsWith("/complete", StringComparison.Ordinal), withCard: false);
+                var version = await VersionAsync("interviews", made.Interview);
+                var later = DateTimeOffset.UtcNow.AddDays(20);
+                return (Fill(made.Interview), Json(key.EndsWith("/reschedule", StringComparison.Ordinal)
+                    ? new { startsAt = later, endsAt = later.AddHours(1), mode = "virtual", link = "https://meet.example.test/moved", reason = Reason, rowVersion = version }
+                    : new { reason = Reason, rowVersion = version }), markers);
+            }
+
+            case "GET /api/hrm/recruitment/interviews/availability":
+            {
+                var made = await ApplicationAsync();
+                var from = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(5).ToString("O", CultureInfo.InvariantCulture));
+                var to = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(5).AddHours(2).ToString("O", CultureInfo.InvariantCulture));
+                return ($"{root}/interviews/availability?applicationId={made.Application}&employments={interviewer}&from={from}&to={to}", null, markers);
+            }
+
+            case "POST /api/hrm/recruitment/applications/{id:guid}/interviews":
+            {
+                var made = await ApplicationAsync();
+                var start = DateTimeOffset.UtcNow.AddDays(8);
+                return (Fill(made.Application), Json(new { startsAt = start, endsAt = start.AddHours(1), mode = "virtual", link = "https://meet.example.test/new", panel = new[] { interviewer } }), markers);
+            }
+
+            case "GET /api/hrm/recruitment/scorecard-templates":
+                await TemplateAsync();
+                return ($"{root}/scorecard-templates?companyId={company}", null, markers);
+            case "POST /api/hrm/recruitment/scorecard-templates":
+                return ($"{root}/scorecard-templates", Json(new
+                {
+                    companyId = company, code = "nt" + Guid.NewGuid().ToString("N")[..10], name = new { en = "New card" }, scaleMin = 1, scaleMax = 5,
+                    competencies = new[] { new { code = "a", weight = 1, label = new { en = "A" } } },
+                }), markers);
+            case "PUT /api/hrm/recruitment/scorecard-templates/{id:guid}":
+            {
+                var id = await TemplateAsync();
+                return (Fill(id), Json(new { name = new { en = "Renamed card" }, rowVersion = await VersionAsync("scorecard_templates", id) }), markers);
+            }
+
+            case "GET /api/hrm/recruitment/my/scorecards":
+                await InterviewAsync(past: false, withCard: true);
+                return ($"{root}/my/scorecards", null, markers);
+            case "GET /api/hrm/recruitment/scorecards/{id:guid}" or "PUT /api/hrm/recruitment/scorecards/{id:guid}" or "POST /api/hrm/recruitment/scorecards/{id:guid}/submit":
+            {
+                var made = await InterviewAsync(past: true, withCard: true);
+                var version = await VersionAsync("scorecards", made.Card);
+                return (Fill(made.Card), key switch
+                {
+                    "PUT /api/hrm/recruitment/scorecards/{id:guid}" => Json(new { comment = "Probe", rowVersion = version }),
+                    "POST /api/hrm/recruitment/scorecards/{id:guid}/submit" => Json(new
+                    {
+                        ratings = new[] { new { competency = "skills", rating = 4m }, new { competency = "culture", rating = 3m } }, recommendation = "yes", comment = "Probe", rowVersion = version,
+                    }),
+                    _ => null,
+                }, markers);
+            }
+
+            case "GET /api/hrm/recruitment/applications/{id:guid}/scorecards":
+            {
+                var made = await InterviewAsync(past: true, withCard: true);
+                return (Fill(made.Application), null, markers);
+            }
+
+            case "GET /api/hrm/recruitment/applications/{id:guid}/assessments" or "POST /api/hrm/recruitment/applications/{id:guid}/assessments":
+            {
+                await PipelineAsync(isDefault: true);
+                var made = await ApplicationAsync();
+                return (Fill(made.Application), key.StartsWith("POST", StringComparison.Ordinal) ? Json(new { kind = "probe_kind", provider = "Probe lab", score = 5m, maxScore = 10m }) : null, markers);
+            }
+
+            case "POST /api/hrm/recruitment/assessments/push":
+            {
+                await PipelineAsync(isDefault: true);
+                var made = await ApplicationAsync();
+                return ($"{root}/assessments/push", Json(new { applicationId = made.Application, kind = "probe_kind", provider = "Probe connector", score = 5m, maxScore = 10m }), markers);
+            }
+
+            case "GET /api/hrm/recruitment/applications/{id:guid}/reference-checks" or "POST /api/hrm/recruitment/applications/{id:guid}/reference-consents" or "POST /api/hrm/recruitment/applications/{id:guid}/reference-checks":
+            {
+                var made = await ApplicationAsync();
+                if (key.EndsWith("/reference-checks", StringComparison.Ordinal) && key.StartsWith("POST", StringComparison.Ordinal))
+                {
+                    await ConsentAsync(c, made.Candidate, made.Application, by, ct);
+                }
+
+                return (Fill(made.Application), key switch
+                {
+                    "POST /api/hrm/recruitment/applications/{id:guid}/reference-consents" => Json(new { action = "given", note = "Agreed by telephone, noted by the recruiter" }),
+                    "POST /api/hrm/recruitment/applications/{id:guid}/reference-checks" => Json(new { kind = "reference", contact = new { name = "Probe Referee", relationship = "Manager" } }),
+                    _ => null,
+                }, markers);
+            }
+
+            default: // PUT /reference-checks/{id}, POST /reference-checks/{id}/contact/reveal
+            {
+                var made = await ApplicationAsync();
+                var consent = await ConsentAsync(c, made.Candidate, made.Application, by, ct);
+                var check = Guid.CreateVersion7();
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.reference_checks (id, application_id, candidate_id, kind, consent_id, status, requested_at, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, 'reference', $4, 'requested', now(), now(), $5, now(), $5, 1)
+                    """, ct, check, made.Application, made.Candidate, consent, by);
+                markers.Add(check.ToString());
+                return (Fill(check), endpoint.Method == "PUT" ? Json(new { status = "in_progress", rowVersion = 1 }) : null, markers);
+            }
+        }
+    }
+
+    private static async Task<Guid> ConsentAsync(NpgsqlConnection c, Guid candidate, Guid application, Guid by, CancellationToken ct)
+    {
+        var id = Guid.CreateVersion7();
+        await Recruitment.CareersSupport.ExecAsync(c, """
+            insert into hrm.candidate_consents (id, candidate_id, kind, action, notice_version, application_id, given_at, channel, note, created_at, created_by)
+            values ($1, $2, 'reference_check', 'given', 'v1', $3, now(), 'recruiter', 'Probe', now(), $4)
+            """, ct, id, candidate, application, by);
+        return id;
     }
 
     /// <summary>A candidate of A with an application to the posting that waits for a recruiter's review (made by SQL).</summary>

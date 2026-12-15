@@ -633,6 +633,18 @@
       "sensitive": false
     },
     {
+      "code": "hrm.pipeline_stages.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.pipeline_stages.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.pipelines.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.pipelines.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.policies.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.policies.read",
@@ -756,6 +768,12 @@
       "code": "hrm.salary_structures.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.salary_structures.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.scorecard_templates.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.scorecard_templates.read",
       "sensitive": false
     },
     {

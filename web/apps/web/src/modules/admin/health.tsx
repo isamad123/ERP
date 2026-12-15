@@ -102,6 +102,8 @@ function Body({ h }: { h: SystemHealth }) {
         <p className="erp-small erp-muted">{t('hlt.backup.note')}</p>
       </section>
 
+      {h.pushRelay && <RelaySection relay={h.pushRelay} />}
+
       {can('ntf.subscriptions.read') && (
         <section className="erp-stack" aria-labelledby="hlt-alerts">
           <h2 id="hlt-alerts" className="erp-h3">{t('hlt.alerts')}</h2>
@@ -110,5 +112,40 @@ function Body({ h }: { h: SystemHealth }) {
         </section>
       )}
     </>
+  );
+}
+
+/** The state words of `PushRelayClientHealth` and their texts (static keys: the message catalogue is typed). */
+const RELAY_TEXTS = {
+  ok: { state: 'hlt.relay.state.ok', body: 'hlt.relay.body.ok' },
+  unreachable: { state: 'hlt.relay.state.unreachable', body: 'hlt.relay.body.unreachable' },
+  not_registered: { state: 'hlt.relay.state.not_registered', body: 'hlt.relay.body.not_registered' },
+  key_revoked: { state: 'hlt.relay.state.key_revoked', body: 'hlt.relay.body.key_revoked' },
+  licence_refused: { state: 'hlt.relay.state.licence_refused', body: 'hlt.relay.body.licence_refused' },
+  licence_stale: { state: 'hlt.relay.state.licence_stale', body: 'hlt.relay.body.licence_stale' },
+  signature_refused: { state: 'hlt.relay.state.signature_refused', body: 'hlt.relay.body.signature_refused' },
+  rate_limited: { state: 'hlt.relay.state.rate_limited', body: 'hlt.relay.body.rate_limited' },
+  provider_unavailable: { state: 'hlt.relay.state.provider_unavailable', body: 'hlt.relay.body.provider_unavailable' },
+  registration_closed: { state: 'hlt.relay.state.registration_closed', body: 'hlt.relay.body.registration_closed' },
+} as const;
+
+/** The push relay's state on an on-premises installation (S1.77b item 7): one state word with what to do; never a key, token or licence. */
+function RelaySection({ relay }: { relay: NonNullable<SystemHealth['pushRelay']> }) {
+  const { t } = useText();
+  const f = useFormats();
+  const texts = RELAY_TEXTS[relay.health as keyof typeof RELAY_TEXTS] ?? RELAY_TEXTS.provider_unavailable;
+  const word = relay.health;
+  return (
+    <section className="erp-stack" aria-labelledby="hlt-relay">
+      <h2 id="hlt-relay" className="erp-h3">{t('hlt.relay')}</h2>
+      <div className="erp-row erp-wrap">
+        <StatusChip status={word === 'ok' ? 'active' : 'blocked'} label={t(texts.state)} />
+        {relay.since && <span className="erp-muted">{t('hlt.relay.since', { when: f.when(relay.since) })}</span>}
+      </div>
+      {word !== 'ok' && <Banner tone="warning" title={t(texts.state)}>{t(texts.body)}</Banner>}
+      <p className="erp-small erp-muted">{t('hlt.relay.intro')}</p>
+      {relay.checkedAt && <p className="erp-small erp-muted">{t('hlt.relay.checked', { when: f.when(relay.checkedAt) })}</p>}
+      {relay.keyFingerprint && <p className="erp-small erp-muted"><bdi dir="ltr">{t('hlt.relay.fingerprint', { fingerprint: relay.keyFingerprint })}</bdi></p>}
+    </section>
   );
 }

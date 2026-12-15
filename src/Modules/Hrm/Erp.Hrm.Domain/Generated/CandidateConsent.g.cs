@@ -39,6 +39,9 @@ public sealed partial class CandidateConsent : global::Erp.BuildingBlocks.Domain
     /// <summary>channel: careers_page or recruiter</summary>
     public string Channel { get; set; } = null!;
 
+    /// <summary>note: S1.66b: the evidence a recruiter recorded of how and when the candidate agreed (channel recruiter); empty for the careers page</summary>
+    public string? Note { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

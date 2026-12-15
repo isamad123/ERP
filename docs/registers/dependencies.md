@@ -21,6 +21,7 @@ Only permissive licences (MIT, Apache-2.0, BSD, ISC, PostgreSQL, Zlib). Anything
 | Sylvan.Data.Excel | 0.5.8 | MIT | Erp.Kernel.Infrastructure (streaming .xlsx read and write for imports and exports, S1.16a, ruling Q3) | S1.16a |
 | Scriban | 7.6.1 | BSD-2-Clause | Erp.Kernel.Infrastructure (sandboxed document templates, S1.11c2, KRN-DOC-05); no dependencies | S1.11c2 |
 | PuppeteerSharp | 25.18.1 | MIT | Erp.Kernel.Infrastructure (drives the server's headless Chromium to print HTML to PDF, S1.11c2, ruling Q17); brings Microsoft.Bcl.AsyncInterfaces and Microsoft.Extensions.Logging.Abstractions (MIT) | S1.11c2 |
+| PdfPig | 0.1.16 | Apache-2.0 | Erp.Hrm.Infrastructure (reads the text of a candidate's PDF resume for the local resume reader, S1.66b item 10, R-935); no dependencies | S1.66b |
 | QRCoder | 1.8.1 | MIT | Erp.Kernel.Infrastructure (QR codes in documents as SVG, S1.11c2); no dependencies | S1.11c2 |
 | Noto Sans, Noto Nastaliq Urdu (font files) | 2017-2022 releases | SIL OFL 1.1 | Embedded in Erp.Kernel.Infrastructure for PDF output (S1.11c2, ruling Q18, CR-045: OFL allowed for fonts only); licence text beside the files | S1.11c2 |
 | Chromium (server tool, not a package) | any current stable | BSD-3-Clause with bundled open licences | Installed on API and worker servers like pg_dump; not built into the product (S1.11c2, ruling Q17; `docs/runbooks/pdf-rendering.md`) | S1.11c2 |
