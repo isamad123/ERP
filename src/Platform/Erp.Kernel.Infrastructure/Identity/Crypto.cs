@@ -348,6 +348,13 @@ public sealed class TokenSigningKeys
         return new TokenSigningKeys(keys.First(k => k.KeyId == index.Current), keys);
     }
 
+    /// <summary>The key ids of the folder, current first, without any key material (the keys page, FR-ADM-SEC-04); empty when none exists.</summary>
+    public static async Task<IReadOnlyList<string>> KeyIdsAsync(ISecretStore secrets, string prefix, CancellationToken cancellationToken)
+    {
+        var index = await ReadIndexAsync(secrets, prefix, cancellationToken).ConfigureAwait(false);
+        return index is null ? [] : [index.Current, .. index.Keys.Where(k => k != index.Current)];
+    }
+
     private static async Task<KeyIndex?> ReadIndexAsync(ISecretStore secrets, string prefix, CancellationToken cancellationToken)
     {
         var text = await secrets.GetAsync(prefix + "index", cancellationToken).ConfigureAwait(false);

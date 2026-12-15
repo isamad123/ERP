@@ -179,3 +179,19 @@ public interface IFieldClassifications
 
     Task<AccessResult> EndAsync(Guid id, string? reason, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// One key that protects the customer (FR-ADM-SEC-04): what it protects, its version, since when it is in use, when its rotation is due (from <c>iam.keys.rotation_days</c>)
+/// and who may rotate it (<c>operator</c>: the vendor's or the installation's operator, with the migrator; <c>not_rotated</c>: per-person keys, destroyed on erasure instead).
+/// Never key material.
+/// </summary>
+public sealed record KeyStatus(string Purpose, string Version, DateTimeOffset? Since, DateTimeOffset? RotationDue, bool Overdue, string RotatedBy, long? Count = null);
+
+/// <summary>The keys page (FR-ADM-SEC-04; slice S1.74a): the status of every key that protects the customer.</summary>
+public sealed record KeysPage(DateTimeOffset At, int RotationDays, IReadOnlyList<KeyStatus> Keys);
+
+public interface IKeyStatus
+{
+    /// <summary>The status of the customer's keys; null when the caller may not read it.</summary>
+    Task<KeysPage?> ReadAsync(CancellationToken cancellationToken);
+}

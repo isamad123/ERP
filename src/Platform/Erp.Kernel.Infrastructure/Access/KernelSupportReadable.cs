@@ -13,7 +13,7 @@ public static class KernelSupportReadable
     [
         "cfg.custom_field_defs.read", "cfg.feature_flag_overrides.read", "cfg.installed_packs.read", "cfg.labels.read", "cfg.licence.read", "cfg.numbering_schemes.read",
         "cfg.numbering_voids.read", "cfg.option_list_items.read", "cfg.option_lists.read", "cfg.pack_items.read", "cfg.setting_values.read", "cfg.setup_tasks.read",
-        "cfg.text_overrides.read",
+        "cfg.text_overrides.read", "cfg.field_classifications.read",
         "doc.retention_rules.read", "doc.template_versions.read", "doc.templates.read",
         "itg.account_mappings.read", "itg.import_templates.read",
         "job.definitions.read",

@@ -1348,6 +1348,38 @@
       }
     },
     {
+      "key": "iam.keys.rotation_days",
+      "module": "iam",
+      "type": "int",
+      "default": 365,
+      "validation": {
+        "min": 30,
+        "max": 1825
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security",
+      "unit": "days",
+      "name": {
+        "en": "Days between key rotations",
+        "ur": "کلیدوں کی تبدیلی کے درمیان دن"
+      },
+      "description": {
+        "en": "The keys page shows a key's rotation as due this many days after it came into use",
+        "ur": "کلیدوں کا صفحہ کسی کلید کی تبدیلی اس کے استعمال میں آنے کے اتنے دن بعد واجب دکھاتا ہے"
+      },
+      "help": {
+        "en": "Only a reminder: a key is rotated by the operator, never by this setting.",
+        "ur": "صرف یاد دہانی: کلید آپریٹر تبدیل کرتا ہے، یہ ترتیب کبھی نہیں۔"
+      }
+    },
+    {
       "key": "job.retention.run_days",
       "module": "job",
       "type": "int",

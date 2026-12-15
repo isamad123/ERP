@@ -131,6 +131,9 @@ public static class KernelSettingKeys
     /// <summary>Whole months of the audit log older than this are moved to verified archive files.</summary>
     public const string AudRetentionLiveMonths = "aud.retention.live_months";
 
+    /// <summary>The keys page shows a key's rotation as due this many days after it came into use.</summary>
+    public const string IamKeysRotationDays = "iam.keys.rotation_days";
+
     /// <summary>Days a finished background run and its log stay in the job centre.</summary>
     public const string JobRetentionRunDays = "job.retention.run_days";
 

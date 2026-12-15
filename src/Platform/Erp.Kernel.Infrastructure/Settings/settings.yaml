@@ -415,6 +415,17 @@ settings:
     name: {en: "Months the audit log stays live", ur: "آڈٹ لاگ کتنے مہینے فعال رہتا ہے"}
     description: {en: "Whole months of the audit log older than this are moved to verified archive files", ur: "اس سے پرانے آڈٹ لاگ کے پورے مہینے تصدیق شدہ آرکائیو فائلوں میں منتقل ہو جاتے ہیں"}
     help: {en: "Archived months are kept for ever as files in the customer's file store and can be verified at any time; nothing is deleted. At least 12 months always stay live. A change waits for a second person.", ur: "آرکائیو شدہ مہینے صارف کے فائل اسٹور میں ہمیشہ کے لیے فائلوں کی صورت میں رکھے جاتے ہیں اور کسی بھی وقت ان کی تصدیق کی جا سکتی ہے؛ کچھ حذف نہیں ہوتا۔ کم از کم 12 مہینے ہمیشہ فعال رہتے ہیں۔ تبدیلی دوسرے شخص کا انتظار کرتی ہے۔"}
+  # S1.74a (CR-164, R-1265; FR-ADM-SEC-04): when the keys page shows a key's rotation as due. A reminder only: it never rotates a key by itself.
+  - key: iam.keys.rotation_days
+    type: int
+    default: 365
+    validation: {min: 30, max: 1825}
+    layers: [tenant]
+    area: security
+    unit: days
+    name: {en: "Days between key rotations", ur: "کلیدوں کی تبدیلی کے درمیان دن"}
+    description: {en: "The keys page shows a key's rotation as due this many days after it came into use", ur: "کلیدوں کا صفحہ کسی کلید کی تبدیلی اس کے استعمال میں آنے کے اتنے دن بعد واجب دکھاتا ہے"}
+    help: {en: "Only a reminder: a key is rotated by the operator, never by this setting.", ur: "صرف یاد دہانی: کلید آپریٹر تبدیل کرتا ہے، یہ ترتیب کبھی نہیں۔"}
   # Slice S1.11a (P3; spec 03 section 8, FR-HRM-DAT-04): how long finished background runs are kept.
   - key: job.retention.run_days
     type: int

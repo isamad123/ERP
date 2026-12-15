@@ -185,6 +185,7 @@ public static partial class ApiHost
         // Security administration (S1.74a, CR-164): alert rules (FR-ADM-SEC-03).
         services.AddScoped<ISecurityAlertRules, SecurityAlertService>();
         services.AddScoped<ISecurityDashboard, SecurityDashboardService>();
+        services.AddScoped<IKeyStatus, KeyStatusService>();
         services.AddScoped<IFieldClassifications, Erp.Kernel.Infrastructure.Settings.FieldClassificationService>();
         Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Access.IHeldChangeHandler, Erp.Kernel.Infrastructure.Settings.FieldClassificationEndHandler>());
 

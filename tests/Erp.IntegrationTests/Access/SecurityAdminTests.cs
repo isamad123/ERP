@@ -180,6 +180,29 @@ public sealed class SecurityAdminTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains(Hrm.Infrastructure.Generated.HrmAuditCatalog.All, t => t.Table == "hrm.privacy_requests" && t.Audited);
     }
 
+    [Fact]
+    public async Task FR_ADM_SEC_04_the_keys_page_shows_versions_dates_and_due_rotations_and_never_key_material()
+    {
+        var code = await _h.ProvisionAsync("sk", Ct);
+        var admin = await _h.UserAsync(Ct, code, "tenant_admin");
+        var page = await _h.GetAsync(admin, "/api/iam/keys", Ct, code);
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        var keys = page.Json.GetProperty("keys").EnumerateArray().ToDictionary(k => k.GetProperty("purpose").GetString()!);
+        Assert.Equal("v1", keys["field_values"].GetProperty("version").GetString());
+        Assert.Equal(JsonValueKind.String, keys["field_values"].GetProperty("since").ValueKind);
+        Assert.Equal(JsonValueKind.String, keys["field_values"].GetProperty("rotationDue").ValueKind);
+        Assert.Equal("operator", keys["files"].GetProperty("rotatedBy").GetString());
+        Assert.False(string.IsNullOrEmpty(keys["sign_in_tokens"].GetProperty("version").GetString())); // the current key id (tk-yyyyMMddHHmmss when made by auth-key rotate)
+        Assert.Equal("not_rotated", keys["audit_person_keys"].GetProperty("rotatedBy").GetString());
+        Assert.Equal(365, page.Json.GetProperty("rotationDays").GetInt32());
+
+        // No key material: the customer's field key and the signing key's private part never appear in the answer.
+        var fieldKey = await fx.Secrets.GetAsync(Kernel.Infrastructure.Identity.TenantFieldKeys.Reference(code), Ct);
+        Assert.DoesNotContain(fieldKey!, page.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("PRIVATE KEY", page.Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(await _h.UserAsync(Ct, code), "/api/iam/keys", Ct, code)).Status);
+    }
+
     // ------------------------------------------------------------------ support
 
     private async Task<T> ScalarAsync<T>(string code, string sql, params object[] values)

@@ -43,6 +43,9 @@ public static class SecurityAdminEndpoints
         Tag(g.MapGet("/security-dashboard", async (ISecurityDashboard s, CancellationToken ct) =>
             await s.ReadAsync(ct).ConfigureAwait(false) is { } dashboard ? Results.Ok(dashboard) : Forbidden()),
             "query", Dashboard, SecurityAdminPermissions.DashboardRead);
+        Tag(g.MapGet("/keys", async (IKeyStatus s, CancellationToken ct) =>
+            await s.ReadAsync(ct).ConfigureAwait(false) is { } keys ? Results.Ok(keys) : Forbidden()),
+            "query", Dashboard, SecurityAdminPermissions.KeysRead);
         var cfg = app.MapGroup("/api/cfg").WithTags("cfg");
         Tag(cfg.MapGet("/field-classifications", async (IFieldClassifications s, CancellationToken ct) =>
             await s.ListAsync(ct).ConfigureAwait(false) is { } items ? Results.Ok(new { items }) : Forbidden()),
