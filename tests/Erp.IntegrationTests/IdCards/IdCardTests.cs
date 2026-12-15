@@ -145,7 +145,7 @@ public sealed class IdCardTests(TenancyFixture fx) : IAsyncLifetime
         var o = await OrgAsync();
         var hr = await _h.UserAsync(Ct, null, "hr_admin");
         var (employment, _) = await o.HireAsync("employee");
-        var id = (await IssueAsync(hr, employment, new { language = "en", validTo = _h.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) })).GetProperty("id").GetGuid();
+        var id = (await IssueAsync(hr, employment, new { language = "en", validTo = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_h.Clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) })).GetProperty("id").GetGuid();
         var reference = await ReferenceAsync(id);
 
         // Closed (a limit not set, shown here by 0): the uniform "not found", whatever the reference.
