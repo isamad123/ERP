@@ -255,6 +255,12 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = tax.Path;
             body = tax.Body;
         }
+        else if (endpoint.Pattern == "/api/hrm/pay/whatif")
+        {
+            // S1.75a: A's run is calculated (by SQL: the suite runs no worker) with a result of A's employee; the simulation of A's run then answers for A only, and the other customer's call names A's run.
+            await PayRunStageAsync(a, "calculated", ct);
+            await TraceRowAsync(a, ct);
+        }
         else if (endpoint.Pattern == "/api/hrm/pay/contributions/preview")
         {
             // S1.37b: A's run is calculated (by SQL: the suite runs no worker) and A has a TEST ONLY statutory table version to name; the preview of A's run then answers for A only.
@@ -2949,6 +2955,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/pay-runs/{id:guid}/cancel-calculation" => ($"/api/hrm/pay-runs/{m.PayRun}/cancel-calculation", null),
             "GET /api/hrm/pay-results/{id:guid}/trace" => ($"/api/hrm/pay-results/{m.PayRun}/trace", null),
             "POST /api/hrm/pay/retro/preview" => ("/api/hrm/pay/retro/preview", Json(new { employmentId = m.LockedEmployment })),
+            "POST /api/hrm/pay/whatif" => ("/api/hrm/pay/whatif", Json(new { runId = m.PayRun, changes = new[] { new { kind = "raise", percent = 5 } } })),
             // S1.38a: validation, the flags and their resolution, the variance report, review and the review document (the stage is set before, StageStates).
             "POST /api/hrm/pay-runs/{id:guid}/validate" => ($"/api/hrm/pay-runs/{m.PayRun}/validate", null),
             "GET /api/hrm/pay-runs/{id:guid}/flags" => ($"/api/hrm/pay-runs/{m.PayRun}/flags", null),

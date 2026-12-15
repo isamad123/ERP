@@ -342,7 +342,7 @@ internal sealed class PaySnapshotBuilder(
         return result;
     }
 
-    private static SnapshotVersion Version(PayComponentVersion v)
+    internal static SnapshotVersion Version(PayComponentVersion v)
     {
         var flags = new SortedDictionary<string, bool>(StringComparer.Ordinal);
         foreach (var p in v.StatutoryFlags.RootElement.EnumerateObject())

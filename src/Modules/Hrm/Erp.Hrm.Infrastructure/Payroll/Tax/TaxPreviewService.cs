@@ -157,7 +157,7 @@ internal sealed partial class TaxPreviewService(
         {
             var snapshot = PaySnapshotCodec.Read(PaySnapshotCodec.Unpack(row.Snapshot));
             var before = Tax(snapshot);
-            var changed = await SubstituteAsync(snapshot, rules.Count == 1 ? (rules[0].Id, rules[0].Code, rule!) : null, tables, tenantWide, run.CompanyId, tableDayCache, companyOwned, ct).ConfigureAwait(false);
+            var changed = await SubstituteAsync(db, snapshot, rules.Count == 1 ? (rules[0].Id, rules[0].Code, rule!) : null, tables, tenantWide, run.CompanyId, tableDayCache, companyOwned, ct).ConfigureAwait(false);
             var after = changed is null ? before : Tax(changed);
             if (before.Amount is { } o && after.Amount is { } n)
             {
@@ -256,7 +256,7 @@ internal sealed partial class TaxPreviewService(
         s.Statutory.TryGetValue(TaxCalculation.IncomeTaxFlag, out var f) && f.ValueKind == JsonValueKind.Object ? f.Deserialize<TaxFrozen>(PaySnapshotCodec.Options) : null;
 
     /// <summary>The snapshot with the given versions in place of the frozen ones; null when it froze no tax data (nothing to substitute).</summary>
-    private async Task<PaySnapshot?> SubstituteAsync(PaySnapshot s, (Guid Id, string Code, TaxRule Rule)? rule, IReadOnlyList<SnapshotTable> tables, HashSet<Guid> tenantWide, Guid company,
+    internal static async Task<PaySnapshot?> SubstituteAsync(HrmDbContext db, PaySnapshot s, (Guid Id, string Code, TaxRule Rule)? rule, IReadOnlyList<SnapshotTable> tables, HashSet<Guid> tenantWide, Guid company,
         Dictionary<(string Code, DateOnly On), FrozenStatutoryTable?> cache, Dictionary<Guid, bool> companyOwned, CancellationToken ct)
     {
         if (Frozen(s) is not { Problem: null, Rule: not null } frozen)
