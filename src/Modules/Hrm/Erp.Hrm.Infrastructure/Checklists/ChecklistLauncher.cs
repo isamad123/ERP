@@ -100,6 +100,8 @@ internal sealed class ChecklistLauncher(HrmDbContext db, EmploymentApplier appli
                 OwnerUserId = owner,
                 DueDate = ChecklistRules.DueDate(anchor, t.DueOffsetDays),
                 IsClearance = t.IsClearance,
+                ActionKind = t.ActionKind,
+                ActionRef = t.ActionRef,
                 Status = ChecklistStatuses.Pending,
                 CreatedAt = now,
                 CreatedBy = actor,

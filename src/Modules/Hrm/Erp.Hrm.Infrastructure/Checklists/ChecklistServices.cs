@@ -14,6 +14,7 @@ public static class ChecklistServices
         services.AddScoped<ChecklistLauncher>();
         services.AddScoped<IChecklistTemplateService, ChecklistTemplateService>();
         services.AddScoped<IChecklistService, ChecklistService>();
+        services.AddScoped<IOnboardingService, Onboarding.OnboardingService>(); // S1.73b: buddy and pre-boarding (ONB-02, ONB-10)
         return services;
     }
 

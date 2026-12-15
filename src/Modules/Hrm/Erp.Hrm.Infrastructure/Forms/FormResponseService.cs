@@ -48,7 +48,7 @@ internal sealed class FormResponseService(
     public const string SchemaBroken = "errors.hrm.form.response.schema_broken";
     public const string ReviewAnswerElsewhere = "errors.hrm.performance.review_answer_elsewhere";
 
-    private static readonly string[] Contexts = [FormValues.ContextReview, FormValues.ContextProbation];
+    private static readonly string[] Contexts = [FormValues.ContextReview, FormValues.ContextProbation, FormValues.ContextOnboarding];
 
     private DbContextScopeSource Source => new(db);
 

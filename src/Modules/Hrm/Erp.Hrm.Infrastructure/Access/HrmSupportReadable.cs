@@ -25,11 +25,12 @@ public static class HrmSupportReadable
         "hrm.regularization_requests.read", "hrm.reports.hr.read", "hrm.requisitions.read", "hrm.review_cycles.read", "hrm.review_participants.read",
         "hrm.roster_lines.read", "hrm.rosters.read", "hrm.salary_structures.read", "hrm.separations.read", "hrm.shift_effective.read", "hrm.shift_patterns.read",
         "hrm.scorecard_templates.read", "hrm.shifts.read", "hrm.site_applicability.read", "hrm.statutory_return_templates.read", "hrm.statutory_tables.read", "hrm.strength_exceptions.read", "hrm.team.read",
-        "hrm.training_requirements.read", "hrm.unmapped_punches.read",
+        "hrm.training_requirements.read", "hrm.unmapped_punches.read", "hrm.leave_restrictions.read",
     ],
     new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["hrm.id_cards.read"] = "the card's file carries a person's name and photograph, and its reference is what the card's QR code holds",
+        ["hrm.onboarding_buddies.read"] = "it names a new hire's buddy and the reason a buddy was replaced, which is HR's note about two people",
         ["hrm.change_requests.read"] = "a change request keeps the person's current and proposed values as text",
         ["hrm.service_requests.read"] = "free text the employee typed",
         ["hrm.privacy_requests.read"] = "a data subject's own requests",

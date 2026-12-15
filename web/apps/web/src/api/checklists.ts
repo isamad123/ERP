@@ -4,11 +4,16 @@ import { requestJson } from './client';
 
 export type ChecklistKind = 'onboarding' | 'offboarding';
 export type TaskStatus = 'pending' | 'done' | 'not_applicable' | 'waived';
+export const ACTION_KINDS = ['form', 'document', 'policy', 'bank_details', 'survey', 'check_in'] as const;
+/** The action kinds that must name a form code, a document type code or a policy code. */
+export const ACTION_NEEDS_REF: readonly string[] = ['form', 'document', 'policy', 'survey'];
 export const OWNER_KINDS = ['hr', 'it', 'admin', 'manager', 'employee', 'finance', 'department'] as const;
 export const ROLE_KINDS: readonly string[] = ['hr', 'it', 'admin', 'finance', 'department'];
 
 export interface TemplateItem {
   id?: string | null; seq?: number | null; title: Record<string, string>; ownerKind: string; ownerRoleId: string | null; ownerRoleCode?: string | null; dueOffsetDays: number; isClearance: boolean;
+  /** S1.73b (ONB-02, ONB-10): what the person does to close the item, and the form, document type or policy code it names. */
+  actionKind?: string | null; actionRef?: string | null;
 }
 export interface TemplateRow {
   id: string; companyId: string; code: string; name: Record<string, string>; kind: ChecklistKind; appliesRule: { conditions?: RuleCondition[] }; seq: number | null; isActive: boolean; rowVersion: number;
@@ -21,6 +26,7 @@ export interface TemplateWrite {
 export interface Task {
   id: string; checklistId: string; employmentId: string; employeeNo: string; kind: ChecklistKind; seq: number; title: Record<string, string>; ownerKind: string; ownerUserId: string | null;
   unclaimed: boolean; mine: boolean; dueDate: string; isClearance: boolean; status: TaskStatus; overdue: boolean; notes: string | null; completedAt: string | null; rowVersion: number;
+  actionKind?: string | null; actionRef?: string | null;
 }
 export interface Progress { total: number; closed: number; overdue: number }
 export interface ChecklistRow {
@@ -48,4 +54,21 @@ export const checklistsApi = {
   done: (id: string, rowVersion: number) => requestJson<Task>('POST', `/api/hrm/checklist-tasks/${id}/done`, { body: { rowVersion } }),
   notApplicable: (id: string, rowVersion: number, note: string) => requestJson<Task>('POST', `/api/hrm/checklist-tasks/${id}/not-applicable`, { body: { rowVersion, note } }),
   waive: (id: string, rowVersion: number, note: string) => requestJson<Task>('POST', `/api/hrm/checklist-tasks/${id}/waive`, { body: { rowVersion, note } }),
+  // S1.73b: pre-boarding and the buddy of a new hire.
+  preboarding: (signal?: AbortSignal) => requestJson<{ employments: Preboarding[] }>('GET', '/api/hrm/me/preboarding', { signal }),
+  startForm: (itemId: string) => requestJson<{ responseId: string; started: boolean }>('POST', `/api/hrm/checklist-tasks/${itemId}/start-form`, { body: {} }),
+  myBuddies: (signal?: AbortSignal) => requestJson<{ items: BuddyOf[] }>('GET', '/api/hrm/my/buddy-of', { signal }),
+  buddiesOf: (employmentId: string, signal?: AbortSignal) => requestJson<{ items: BuddyRow[] }>('GET', `/api/hrm/employments/${employmentId}/buddies`, { signal }),
+  assignBuddy: (employmentId: string, buddyEmploymentId: string) => requestJson<{ status: string }>('POST', `/api/hrm/employments/${employmentId}/buddies`, { body: { buddyEmploymentId } }),
+  endBuddy: (employmentId: string, reason: string) => requestJson<{ status: string }>('POST', `/api/hrm/employments/${employmentId}/buddies/end`, { body: { reason } }),
 };
+
+export interface PreboardingItem {
+  id: string; title: Record<string, string>; dueDate: string; status: TaskStatus; overdue: boolean; actionKind: string | null; actionRef: string | null; actionDone: boolean | null; rowVersion: number;
+}
+export interface Preboarding {
+  employmentId: string; employeeNo: string; status: string; joiningDate: string; daysToJoining: number; checklistId: string;
+  buddy: { employeeNo: string; name: string; since: string } | null; progress: { total: number; closed: number }; items: PreboardingItem[];
+}
+export interface BuddyOf { employmentId: string; employeeNo: string; name: string; joiningDate: string; status: string; openItems: number; overdueItems: number; nextDue: string | null }
+export interface BuddyRow { id: string; buddyEmploymentId: string; buddyEmployeeNo: string; buddyName: string; assignedOn: string; endedOn: string | null; endReason: string | null; status: 'active' | 'ended' }
