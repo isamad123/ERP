@@ -242,5 +242,5 @@ grant's data scope; otherwise `deviceDetails` is false and the list is empty (R-
 - **Masking.** Pay screens hold the secure-window flag (no screenshot, blank in recent apps). Amounts hide when the app leaves the foreground and after `hrm.mobile.payroll_idle_mask_seconds` without a touch (tenant and company; 0 = not set; 30 is the suggestion);
   a tap shows them again.
 - **Notice.** `hrm.payslip.available` is pushed: `titleKey` `notifications.push.hrm.payslip.available`, `link` `/me/payslips?slip=<payslip id>`, `language`; never an amount, period or name. The app opens the payslips function with that payslip.
-- Not on the phone (R-1217): sending an expense claim or a loan request (FR-HRM-MOB-83, release `later`); the web does both.
+- Not on the phone (R-1217): sending an expense claim or a loan request (FR-HRM-MOB-83: out of Release 1.1, R-1222); the web does both.
 - Contract tests: `mobile/tests/contract/pay.ts` with `tests/Erp.IntegrationTests/Mobile/PayContractTests.cs`.
