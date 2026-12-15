@@ -114,6 +114,21 @@ public sealed partial class HrmProbe
             return id;
         }
 
+        // A's restructure draft (no steps: the routes are probed for access, publishing is tested elsewhere), in the status the route needs (set directly).
+        async Task<Guid> RestructureAsync(string status)
+        {
+            var made = await CallAsync(HttpMethod.Post, "/api/hrm/restructures", new { companyId = company, name = "Probe " + Guid.NewGuid().ToString("N")[..6], effectiveDate = "2099-01-01", reasonCode = "business_need", reason = "Probe" });
+            var id = made.GetProperty("id").GetGuid();
+            markers.Add(id.ToString());
+            if (status != "draft")
+            {
+                await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+                await CareersSupport.ExecAsync(c, "update hrm.restructures set status = $2, row_version = row_version + 1 where id = $1", ct, id, status);
+            }
+
+            return id;
+        }
+
         var key = endpoint.Method + " " + endpoint.Pattern;
         switch (key)
         {
@@ -179,6 +194,18 @@ public sealed partial class HrmProbe
                 return ($"/api/hrm/bulk-updates/{await BatchAsync("approved")}/apply", Json(new { limit = 10 }), markers);
             case "POST /api/hrm/bulk-updates/{id:guid}/rollback":
                 return ($"/api/hrm/bulk-updates/{await BatchAsync("applied")}/rollback", Json(new { reasonCode = "vacancy" }), markers);
+            case "POST /api/hrm/restructures":
+                return ("/api/hrm/restructures", Json(new { companyId = company, name = "Probe " + Guid.NewGuid().ToString("N")[..6], effectiveDate = "2099-01-01", reasonCode = "business_need", reason = "Probe" }), markers);
+            case "PUT /api/hrm/restructures/{id:guid}/steps":
+                return ($"/api/hrm/restructures/{await RestructureAsync("draft")}/steps", Json(new { steps = Array.Empty<object>() }), markers);
+            case "GET /api/hrm/restructures/{id:guid}/impact":
+                return ($"/api/hrm/restructures/{await RestructureAsync("draft")}/impact", null, markers);
+            case "POST /api/hrm/restructures/{id:guid}/submit":
+                return ($"/api/hrm/restructures/{await RestructureAsync("draft")}/submit", Json(new { }), markers);
+            case "POST /api/hrm/restructures/{id:guid}/cancel":
+                return ($"/api/hrm/restructures/{await RestructureAsync("draft")}/cancel", Json(new { }), markers);
+            case "POST /api/hrm/restructures/{id:guid}/publish":
+                return ($"/api/hrm/restructures/{await RestructureAsync("approved")}/publish", Json(new { }), markers);
             default:
                 throw new InvalidOperationException($"No probe material for record endpoint {key}; extend HrmProbe.Records.");
         }

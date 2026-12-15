@@ -687,6 +687,20 @@
         }
       }
     },
+    "hrm.restructures": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.restructure_steps": {
+      "columns": {
+        "plan": {
+          "strategy": "json_text"
+        }
+      }
+    },
     "hrm.bulk_updates": {
       "columns": {
         "reason": {

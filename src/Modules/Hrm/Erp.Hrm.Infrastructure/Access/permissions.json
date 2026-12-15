@@ -183,6 +183,18 @@
       "sensitive": false
     },
     {
+      "code": "hrm.restructures.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.restructures.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.restructures.publish",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.restructures.publish",
+      "sensitive": true
+    },
+    {
       "code": "hrm.jobs.create",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.jobs.create",

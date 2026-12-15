@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 291 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 293 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 21 |
 | customer | doc | 7 |
-| customer | hrm | 170 |
+| customer | hrm | 172 |
 | customer | iam | 30 |
 | customer | itg | 14 |
 | customer | job | 5 |
@@ -6873,6 +6873,81 @@ Triggers:
 
 - `tg_requisitions_rules` CREATE TRIGGER tg_requisitions_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.requisitions FOR EACH ROW EXECUTE FUNCTION hrm.tg_requisitions_rules()
 
+### hrm.restructure_steps
+
+One step of a restructure: move, merge, split or reassign, with its plan (FR-HRM-POS-05). Requirements: POS-05. Source: hrm-people.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| restructure_id | uuid | no |  | fk hrm.restructures |
+| step_no | integer | no |  | 1, 2, 3: the order the steps run in |
+| kind | text | no |  |  |
+| plan | jsonb | no |  | the step's parameters: positions by code, units, people, budgets |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_restructure_steps_kind` CHECK ((kind = ANY (ARRAY['move'::text, 'merge'::text, 'split'::text, 'reassign'::text])))
+- `ck_restructure_steps_plan` CHECK ((jsonb_typeof(plan) = 'object'::text))
+- `ck_restructure_steps_step_no` CHECK ((step_no >= 1))
+- `fk_restructure_steps_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_restructure_steps_restructure_id` FOREIGN KEY (company_id, restructure_id) REFERENCES hrm.restructures(company_id, id)
+- `pk_restructure_steps` PRIMARY KEY (id)
+- `uq_restructure_steps_restructure_id_step_no` UNIQUE (restructure_id, step_no)
+
+Indexes:
+
+- `ix_restructure_steps_company_id` CREATE INDEX ix_restructure_steps_company_id ON hrm.restructure_steps USING btree (company_id)
+- `ix_restructure_steps_company_id_restructure_id` CREATE INDEX ix_restructure_steps_company_id_restructure_id ON hrm.restructure_steps USING btree (company_id, restructure_id)
+
+Triggers:
+
+- `tg_restructure_steps_fixed` CREATE TRIGGER tg_restructure_steps_fixed BEFORE INSERT OR DELETE OR UPDATE ON hrm.restructure_steps FOR EACH ROW EXECUTE FUNCTION hrm.tg_restructures_fixed()
+
+### hrm.restructures
+
+A staged restructure of positions and the people in them, to be published atomically on an effective date (FR-HRM-POS-05). Requirements: POS-05. Source: hrm-people.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| name | text | no |  | what the restructure is called |
+| effective_date | date | no |  | the day it takes effect (today or later when made and when published) |
+| reason_code | text | no |  | the transfer reason code used for the people it moves (employment catalogue) |
+| reason | text | yes |  | why (shown to the approver) |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
+| published_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_restructures_reason_code_code` CHECK ((((length(reason_code) >= 1) AND (length(reason_code) <= 40)) AND (reason_code = btrim(reason_code))))
+- `ck_restructures_status` CHECK ((status = ANY (ARRAY['draft'::text, 'pending_approval'::text, 'approved'::text, 'published'::text, 'rejected'::text, 'cancelled'::text])))
+- `fk_restructures_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_restructures_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
+- `pk_restructures` PRIMARY KEY (id)
+- `uq_restructures_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_restructures_company_id_workflow_instance_id` CREATE INDEX ix_restructures_company_id_workflow_instance_id ON hrm.restructures USING btree (company_id, workflow_instance_id)
+
+Triggers:
+
+- `tg_restructures_fixed` CREATE TRIGGER tg_restructures_fixed BEFORE DELETE OR UPDATE ON hrm.restructures FOR EACH ROW EXECUTE FUNCTION hrm.tg_restructures_fixed()
+
 ### hrm.retro_adjustments
 
 Changes discovered after lock (attendance, salary, leave) carried to the next open run (PAY-16, FR-XM-26). Requirements: PAY-06, PAY-16, FR-XM-26. Rule (implemented in S1.39a): applied_in_run_id may be set once (trigger); status pending -> applied is one-way. Source: hrm-pay.yaml.
@@ -11267,6 +11342,7 @@ Constraints:
 - `hrm.tg_provident_fund_ledger_balance` 
 - `hrm.tg_refuse_change` 
 - `hrm.tg_requisitions_rules` 
+- `hrm.tg_restructures_fixed` 
 - `hrm.tg_retro_adjustments_apply_once` 
 - `hrm.tg_review_assignments_rules` 
 - `hrm.tg_review_cycle_closed` 

@@ -23,6 +23,8 @@ public static class PositionServices
     {
         services.AddScoped<IPositionService, PositionService>();
         services.AddScoped<IJobService, JobService>();
+        services.AddScoped<IRestructureService, Restructure.RestructureService>();
+        services.AddScoped<Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, Restructure.RestructureHandler>();
         services.AddScoped<IStrengthExceptionService, StrengthExceptionService>();
         services.AddScoped<IStrengthReportService, StrengthReportService>();
         services.AddScoped<IOrgChartService, OrgChartService>();

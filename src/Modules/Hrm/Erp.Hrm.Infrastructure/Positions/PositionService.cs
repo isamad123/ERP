@@ -510,7 +510,8 @@ internal sealed class PositionService(
     {
         try
         {
-            await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+            // A savepoint inside a transaction the caller already holds (S1.73a: a restructure publishes its steps atomically), else a transaction of its own.
+            await using var tx = await Employments.HrmTransactions.BeginAsync(db, ct).ConfigureAwait(false);
             var result = await work().ConfigureAwait(false);
             if (result.Outcome is PeopleOutcome.Created or PeopleOutcome.Done)
             {

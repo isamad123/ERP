@@ -87,3 +87,30 @@ create trigger tg_bulk_updates_fixed before update or delete on hrm.bulk_updates
 drop trigger if exists tg_bulk_update_items_fixed on hrm.bulk_update_items;
 create trigger tg_bulk_update_items_fixed before insert or update or delete on hrm.bulk_update_items
     for each row execute function hrm.tg_bulk_updates_fixed();
+
+-- hrm.tg_restructures_fixed: A restructure is never deleted; after draft its request and steps are fixed; refused with constraint ck_restructures_fixed.
+create or replace function hrm.tg_restructures_fixed() returns trigger
+language plpgsql as $fn$
+begin
+    if tg_table_name = 'restructures' then
+        if tg_op = 'DELETE' then
+            raise exception 'restructure % is never deleted; cancel it (FR-XM-05)', old.id using errcode = '23514', constraint = 'ck_restructures_fixed';
+        end if;
+        if old.status <> 'draft' and (new.company_id, new.name, new.effective_date, new.reason_code, new.reason, new.created_at, new.created_by)
+                is distinct from (old.company_id, old.name, old.effective_date, old.reason_code, old.reason, old.created_at, old.created_by) then
+            raise exception 'restructure % is fixed once it has left draft', old.id using errcode = '23514', constraint = 'ck_restructures_fixed';
+        end if;
+        return new;
+    end if;
+    if (select status from hrm.restructures where id = case when tg_op = 'DELETE' then old.restructure_id else new.restructure_id end) <> 'draft' then
+        raise exception 'the steps of a restructure are fixed once it has left draft' using errcode = '23514', constraint = 'ck_restructures_fixed';
+    end if;
+    return case when tg_op = 'DELETE' then old else new end;
+end
+$fn$;
+drop trigger if exists tg_restructures_fixed on hrm.restructures;
+create trigger tg_restructures_fixed before update or delete on hrm.restructures
+    for each row execute function hrm.tg_restructures_fixed();
+drop trigger if exists tg_restructure_steps_fixed on hrm.restructure_steps;
+create trigger tg_restructure_steps_fixed before insert or update or delete on hrm.restructure_steps
+    for each row execute function hrm.tg_restructures_fixed();

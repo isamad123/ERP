@@ -145,6 +145,8 @@ public static class HrmAuditCatalog
         new(typeof(global::Erp.Hrm.Domain.Generated.PublicRateWindow), "hrm.public_rate_windows", false, "a counter of calls per minute holding no personal value (the address is a keyed hash); rows older than an hour are deleted (S1.66a)", "id", null, null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.RegularizationRequest), "hrm.regularization_requests", true, null, "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.Requisition), "hrm.requisitions", true, null, "id", "company_id", null, "hiring_manager_employment_id", null, true),
+        new(typeof(global::Erp.Hrm.Domain.Generated.RestructureStep), "hrm.restructure_steps", true, null, "id", "company_id", null, null, null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.Restructure), "hrm.restructures", true, null, "id", "company_id", null, null, null, true),
         new(typeof(global::Erp.Hrm.Domain.Generated.RetroAdjustment), "hrm.retro_adjustments", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["amount"] = "salary" }, true),
         new(typeof(global::Erp.Hrm.Domain.Generated.ReviewAssignment), "hrm.review_assignments", true, null, "id", "company_id", null, "subject_employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["reviewer_employment_id"] = "restricted" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.ReviewCycle), "hrm.review_cycles", true, null, "id", "company_id", null, null, null),

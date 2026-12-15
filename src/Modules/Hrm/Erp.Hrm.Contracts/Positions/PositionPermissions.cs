@@ -30,8 +30,14 @@ public static class PositionPermissions
     /// <summary>Make a new version of a job from a date, retire or bring back a job.</summary>
     public const string JobsUpdate = "hrm.jobs.update";
 
+    /// <summary>Draft, change the steps of, submit and cancel a restructure of positions and the people in them (FR-HRM-POS-05, S1.73a).</summary>
+    public const string RestructuresCreate = "hrm.restructures.create";
+
+    /// <summary>Publish an approved restructure (FR-HRM-POS-05): each step is written through the position and employment services the caller may use. Sensitive.</summary>
+    public const string RestructuresPublish = "hrm.restructures.publish";
+
     /// <summary>Every code declared in permissions.json for the position services (kept in step by a unit test).</summary>
-    public static IReadOnlyList<string> HandWritten { get; } = [PositionsCreate, PositionsUpdate, PositionsClose, ExceptionsCreate, JobsCreate, JobsUpdate];
+    public static IReadOnlyList<string> HandWritten { get; } = [PositionsCreate, PositionsUpdate, PositionsClose, ExceptionsCreate, JobsCreate, JobsUpdate, RestructuresCreate, RestructuresPublish];
 }
 
 /// <summary>The two ways a company plans its strength (FR-HRM-POS-01), the values of the company setting <see cref="SettingKey"/>.</summary>

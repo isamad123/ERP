@@ -1555,6 +1555,26 @@
       "default_route": {"steps": [
         {"key": "hr", "name": {"en": "HR approval", "ur": "ایچ آر کی منظوری"}, "approver": {"kind": "role", "role": "hr_admin"}}
       ]}
+    },
+    {
+      "code": "hrm.restructure",
+      "entitlement_key": "hrm.core",
+      "name": {"en": "Restructure of positions and people", "ur": "عہدوں اور افراد کی تنظیمِ نو"},
+      "fields": [
+        {"name": "company", "type": "company", "label": {"en": "Company", "ur": "کمپنی"}},
+        {"name": "effective_date", "type": "date", "label": {"en": "Effective date", "ur": "مؤثر تاریخ"}},
+        {"name": "name", "type": "text", "label": {"en": "Name of the restructure", "ur": "تنظیمِ نو کا نام"}},
+        {"name": "steps", "type": "text", "label": {"en": "Number of steps", "ur": "مراحل کی تعداد"}}
+      ],
+      "company_field": "company",
+      "subject_fields": [],
+      "title": {"en": "Restructure {name} ({steps} steps) from {effective_date}", "ur": "تنظیمِ نو {name} ({steps} مراحل)، {effective_date} سے"},
+      "link": "/hr/positions/restructures/{document_id}",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "default_route": {"steps": [
+        {"key": "hr", "name": {"en": "HR approval", "ur": "ایچ آر کی منظوری"}, "approver": {"kind": "role", "role": "hr_admin"}}
+      ]}
     }
   ]
 }

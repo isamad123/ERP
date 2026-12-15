@@ -149,6 +149,8 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PublicRateWindowConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RegularizationRequestConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RequisitionConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RestructureStepConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RestructureConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RetroAdjustmentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ReviewAssignmentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ReviewCycleConfiguration());
@@ -324,6 +326,8 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPublicRateWindowRepository, global::Erp.Hrm.Infrastructure.Generated.PublicRateWindowRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRegularizationRequestRepository, global::Erp.Hrm.Infrastructure.Generated.RegularizationRequestRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRequisitionRepository, global::Erp.Hrm.Infrastructure.Generated.RequisitionRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IRestructureStepRepository, global::Erp.Hrm.Infrastructure.Generated.RestructureStepRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IRestructureRepository, global::Erp.Hrm.Infrastructure.Generated.RestructureRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRetroAdjustmentRepository, global::Erp.Hrm.Infrastructure.Generated.RetroAdjustmentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IReviewAssignmentRepository, global::Erp.Hrm.Infrastructure.Generated.ReviewAssignmentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IReviewCycleRepository, global::Erp.Hrm.Infrastructure.Generated.ReviewCycleRepository>();

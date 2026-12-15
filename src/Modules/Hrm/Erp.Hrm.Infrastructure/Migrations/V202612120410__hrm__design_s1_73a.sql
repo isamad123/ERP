@@ -156,6 +156,51 @@ create table if not exists hrm.jobs (
     constraint ck_jobs_status check (status in ('active', 'retired'))
 );
 
+-- hrm.restructure_steps: One step of a restructure: move, merge, split or reassign, with its plan (FR-HRM-POS-05) [POS-05]
+create table if not exists hrm.restructure_steps (
+    id uuid not null,
+    company_id uuid not null,
+    restructure_id uuid not null,
+    step_no integer not null,
+    kind text not null,
+    plan jsonb not null,
+    created_at timestamptz not null,
+    created_by uuid not null,
+    updated_at timestamptz not null,
+    updated_by uuid not null,
+    row_version bigint not null default 1,
+    constraint pk_restructure_steps primary key (id),
+    constraint uq_restructure_steps_restructure_id_step_no unique (restructure_id, step_no),
+    constraint ck_restructure_steps_kind check (kind in ('move', 'merge', 'split', 'reassign')),
+    constraint ck_restructure_steps_step_no check (step_no >= 1),
+    constraint ck_restructure_steps_plan check (jsonb_typeof(plan) = 'object')
+);
+create index if not exists ix_restructure_steps_company_id on hrm.restructure_steps (company_id); -- foreign key fk_restructure_steps_company_id
+create index if not exists ix_restructure_steps_company_id_restructure_id on hrm.restructure_steps (company_id, restructure_id); -- foreign key fk_restructure_steps_restructure_id
+
+-- hrm.restructures: A staged restructure of positions and the people in them, to be published atomically on an effective date (FR-HRM-POS-05) [POS-05]
+create table if not exists hrm.restructures (
+    id uuid not null,
+    company_id uuid not null,
+    name text not null,
+    effective_date date not null,
+    reason_code text not null,
+    reason text,
+    workflow_instance_id uuid,
+    published_at timestamptz,
+    status text not null,
+    created_at timestamptz not null,
+    created_by uuid not null,
+    updated_at timestamptz not null,
+    updated_by uuid not null,
+    row_version bigint not null default 1,
+    constraint pk_restructures primary key (id),
+    constraint uq_restructures_company_id_id unique (company_id, id),
+    constraint ck_restructures_reason_code_code check (length(reason_code) between 1 and 40 and reason_code = btrim(reason_code)),
+    constraint ck_restructures_status check (status in ('draft', 'pending_approval', 'approved', 'published', 'rejected', 'cancelled'))
+);
+create index if not exists ix_restructures_company_id_workflow_instance_id on hrm.restructures (company_id, workflow_instance_id); -- foreign key fk_restructures_workflow_instance_id
+
 alter table hrm.positions add column if not exists job_id uuid;
 create index if not exists ix_positions_company_id_job_id on hrm.positions (company_id, job_id); -- foreign key fk_positions_job_id
 do $do$ begin
@@ -214,6 +259,26 @@ do $do$ begin
     end if;
 end $do$;
 do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_restructure_steps_company_id' and conrelid = 'hrm.restructure_steps'::regclass) then
+        alter table hrm.restructure_steps add constraint fk_restructure_steps_company_id foreign key (company_id) references org.companies (id);
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_restructure_steps_restructure_id' and conrelid = 'hrm.restructure_steps'::regclass) then
+        alter table hrm.restructure_steps add constraint fk_restructure_steps_restructure_id foreign key (company_id, restructure_id) references hrm.restructures (company_id, id);
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_restructures_company_id' and conrelid = 'hrm.restructures'::regclass) then
+        alter table hrm.restructures add constraint fk_restructures_company_id foreign key (company_id) references org.companies (id);
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_restructures_workflow_instance_id' and conrelid = 'hrm.restructures'::regclass) then
+        alter table hrm.restructures add constraint fk_restructures_workflow_instance_id foreign key (company_id, workflow_instance_id) references wf.workflow_instances (company_id, id);
+    end if;
+end $do$;
+do $do$ begin
     if not exists (select 1 from pg_constraint where conname = 'fk_positions_job_id' and conrelid = 'hrm.positions'::regclass) then
         alter table hrm.positions add constraint fk_positions_job_id foreign key (company_id, job_id) references hrm.jobs (company_id, id);
     end if;
@@ -223,6 +288,8 @@ grant select, insert, update, delete on hrm.bulk_updates to app_rw;
 grant select, insert, update, delete on hrm.id_cards to app_rw;
 grant select, insert, update, delete on hrm.job_versions to app_rw;
 grant select, insert, update, delete on hrm.jobs to app_rw;
+grant select, insert, update, delete on hrm.restructure_steps to app_rw;
+grant select, insert, update, delete on hrm.restructures to app_rw;
 grant select on all tables in schema hrm to app_ro, backup;
 
 comment on table hrm.bulk_update_items is 'One person of a bulk update: the old and the new value, what happened and the employment events written (FR-HRM-EMP-12). Requirements: EMP-12. Source: hrm-people.yaml.';
@@ -274,3 +341,13 @@ comment on column hrm.positions.grade_id is 'fk hrm.grades';
 comment on column hrm.positions.reports_to_position_id is 'fk hrm.positions';
 comment on column hrm.positions.location_id is 'fk org.locations';
 comment on column hrm.positions.job_id is 'fk hrm.jobs; the job of the catalogue this position is an instance of (S1.73a, FR-HRM-POS-07, R-960); the job''s own description is read through its version in force';
+comment on table hrm.restructure_steps is 'One step of a restructure: move, merge, split or reassign, with its plan (FR-HRM-POS-05). Requirements: POS-05. Source: hrm-people.yaml.';
+comment on column hrm.restructure_steps.restructure_id is 'fk hrm.restructures';
+comment on column hrm.restructure_steps.step_no is '1, 2, 3: the order the steps run in';
+comment on column hrm.restructure_steps.plan is 'the step''s parameters: positions by code, units, people, budgets';
+comment on table hrm.restructures is 'A staged restructure of positions and the people in them, to be published atomically on an effective date (FR-HRM-POS-05). Requirements: POS-05. Source: hrm-people.yaml.';
+comment on column hrm.restructures.name is 'what the restructure is called';
+comment on column hrm.restructures.effective_date is 'the day it takes effect (today or later when made and when published)';
+comment on column hrm.restructures.reason_code is 'the transfer reason code used for the people it moves (employment catalogue)';
+comment on column hrm.restructures.reason is 'why (shown to the approver)';
+comment on column hrm.restructures.workflow_instance_id is 'fk wf.workflow_instances';

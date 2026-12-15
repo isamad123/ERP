@@ -735,6 +735,18 @@
       "sensitive": false
     },
     {
+      "code": "hrm.restructure_steps.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.restructure_steps.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.restructures.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.restructures.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.retro_adjustments.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.retro_adjustments.read",

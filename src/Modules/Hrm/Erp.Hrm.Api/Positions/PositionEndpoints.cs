@@ -22,6 +22,7 @@ public static class PositionEndpoints
     private const string Positions = "hrm.positions";
     private const string Exceptions = "hrm.strength_exceptions";
     private const string Jobs = "hrm.jobs";
+    private const string Restructures = "hrm.restructures";
     private static readonly EntitlementMetadata Core = new("hrm.core", "hrm");
 
     public static IEndpointRouteBuilder MapHrmPositionEndpoints(this IEndpointRouteBuilder app)
@@ -52,6 +53,20 @@ public static class PositionEndpoints
             PersonEndpoints.Answer(await s.DescriptionAsync(id, asOf, ct).ConfigureAwait(false))), "record_action", Jobs, PositionPermissions.JobsRead);
         Tag(app.MapGet("/api/hrm/jobs/{id:guid}/positions", async (Guid id, [FromQuery] DateOnly? asOf, IJobService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.PositionsAsync(id, asOf, ct).ConfigureAwait(false))), "record_action", Jobs, PositionPermissions.JobsRead);
+
+        // The restructure tool (slice S1.73a instalment 2, FR-HRM-POS-05, R-959): a draft of steps, its impact, approval and one atomic publish.
+        Tag(app.MapPost("/api/hrm/restructures", async (RestructureCreateRequest body, IRestructureService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))), "create", Restructures, PositionPermissions.RestructuresCreate);
+        Tag(app.MapPut("/api/hrm/restructures/{id:guid}/steps", async (Guid id, RestructureStepsRequest body, IRestructureService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ReplaceStepsAsync(id, body, ct).ConfigureAwait(false))), "record_action", Restructures, PositionPermissions.RestructuresCreate);
+        Tag(app.MapGet("/api/hrm/restructures/{id:guid}/impact", async (Guid id, IRestructureService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ImpactAsync(id, ct).ConfigureAwait(false))), "record_action", Restructures, PositionPermissions.PositionsRead);
+        Tag(app.MapPost("/api/hrm/restructures/{id:guid}/submit", async (Guid id, IRestructureService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.SubmitAsync(id, ct).ConfigureAwait(false))), "record_action", Restructures, PositionPermissions.RestructuresCreate);
+        Tag(app.MapPost("/api/hrm/restructures/{id:guid}/cancel", async (Guid id, IRestructureService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CancelAsync(id, ct).ConfigureAwait(false))), "record_action", Restructures, PositionPermissions.RestructuresCreate);
+        Tag(app.MapPost("/api/hrm/restructures/{id:guid}/publish", async (Guid id, IRestructureService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.PublishAsync(id, ct).ConfigureAwait(false))), "record_action", Restructures, PositionPermissions.RestructuresPublish);
 
         // Strength report and org chart (slice S1.22b, FR-HRM-POS-03, -04): reads of the caller's data scope, under hrm.positions.read.
         Tag(app.MapGet("/api/hrm/strength-report", async ([FromQuery] Guid? companyId, [FromQuery] DateOnly? asOf, [FromQuery] string? groupBy, [FromQuery] Guid? unitId, [FromQuery] Guid? gradeId, [FromQuery] Guid? locationId, IStrengthReportService s, CancellationToken ct) =>

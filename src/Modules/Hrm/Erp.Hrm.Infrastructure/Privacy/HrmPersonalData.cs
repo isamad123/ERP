@@ -114,7 +114,9 @@ internal sealed partial class HrmPersonalData(
              // S1.73a (CR-149, R-957): an ID card is a record of the employment (its number, dates and status); its file and reference identify nobody once the identity is anonymised.
              "hrm.id_cards",
              // S1.73a (CR-149, R-955): a bulk update names the employees it changes and what it changed (FR-HRM-EMP-12), a record of their employment.
-             "hrm.bulk_updates", "hrm.bulk_update_items"],
+             "hrm.bulk_updates", "hrm.bulk_update_items",
+             // S1.73a (CR-149): a restructure plan names positions and the people they hold at publication; a record of the organisation, kept with the employment history.
+             "hrm.restructures", "hrm.restructure_steps"],
             EmploymentRecords, "privacy.keep.employment", AttributesIdentity: true),
         new(Time, PersonalDataActions.Keep,
             ["hrm.device_user_maps", "hrm.roster_lines", "hrm.optional_holiday_choices", "hrm.attendance_events", "hrm.attendance_days", "hrm.attendance_month_totals", "hrm.attendance_exceptions",

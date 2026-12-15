@@ -610,6 +610,44 @@
   api_actions: [read]
   reqs: [EMP-12]
 
+# S1.73a instalment 2 (CR-149; FR-HRM-POS-05, R-959; data design D-35): the restructure tool. A restructure is a draft of steps over positions and the people in them (move a position to
+# another unit or reporting line, merge a position into another, split a position into parts, reassign people to a position) with an impact view (strength before and after, reporting
+# lines that would break, people whose position would end) and one atomic publish on an effective date that is today or later. A second person approves it first (document type
+# hrm.restructure). Publishing runs the steps through the same writers the single changes use (the position service and the employment service) in one transaction: if any step is
+# refused, nothing is written. Kernel organization units are never written here: the organization-unit contract (IOrgStructure) is read only, so a unit move stays with the kernel
+# organization screens. The steps are plan data (they may be replaced while the restructure is a draft); after draft the restructure and its steps are fixed and never deleted.
+- table: hrm.restructures
+  purpose: "A staged restructure of positions and the people in them, to be published atomically on an effective date (FR-HRM-POS-05)"
+  traits: [std, co]
+  added_in: S1.73a
+  never_deleted: true
+  status: [draft, pending_approval, approved, published, rejected, cancelled]
+  columns:
+    - [name, text, req, "what the restructure is called"]
+    - [effective_date, date, req, "the day it takes effect (today or later when made and when published)"]
+    - [reason_code, code, req, "the transfer reason code used for the people it moves (employment catalogue)"]
+    - [reason, text, opt, "why (shown to the approver)"]
+    - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+    - [published_at, ts, opt]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [POS-05]
+
+- table: hrm.restructure_steps
+  purpose: "One step of a restructure: move, merge, split or reassign, with its plan (FR-HRM-POS-05)"
+  traits: [std, co]
+  added_in: S1.73a
+  columns:
+    - [restructure_id, uuid, req, fk hrm.restructures]
+    - [step_no, int, req, "1, 2, 3: the order the steps run in"]
+    - [kind, "enum(move,merge,split,reassign)", req]
+    - [plan, json, req, "the step's parameters: positions by code, units, people, budgets"]
+  unique: [[restructure_id, step_no]]
+  checks: ["step_no >= 1", "jsonb_typeof(plan) = 'object'"]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [POS-05]
+
 # S1.73a instalment 2 (CR-149; FR-HRM-POS-07, R-960; slice docs/slices/S1.73-remaining-hr.md, data design D-35): the job catalogue. A job is its code
 # (hrm.jobs); what it says (title, description, responsibilities, qualifications, competencies) is a version (hrm.job_versions) that holds from a date. A version
 # in force is never edited (FR-XM-05): a change is a new version from a later date, which ends the earlier one. Competencies are the customer's own free codes

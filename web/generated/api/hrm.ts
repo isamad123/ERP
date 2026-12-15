@@ -4228,6 +4228,73 @@ export const requisitions =
     get: (id: string) => request<Requisition>('GET', `/api/hrm/requisitions/${id}`),
 };
 
+/** hrm.restructure_steps: One step of a restructure: move, merge, split or reassign, with its plan (FR-HRM-POS-05). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface RestructureStep
+{
+    id: string;
+    companyId: string;
+    restructureId: string;
+    stepNo: number;
+    kind: 'move' | 'merge' | 'split' | 'reassign';
+    plan: unknown;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface RestructureStepListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    restructureId?: string;
+    /** stepNo; a leading minus sorts descending. */
+    sort?: 'stepNo' | '-stepNo';
+}
+
+export const restructureSteps =
+{
+    list: (query: RestructureStepListQuery = {}) => request<PagedResult<RestructureStep>>('GET', '/api/hrm/restructure-steps', { query }),
+    get: (id: string) => request<RestructureStep>('GET', `/api/hrm/restructure-steps/${id}`),
+};
+
+/** hrm.restructures: A staged restructure of positions and the people in them, to be published atomically on an effective date (FR-HRM-POS-05). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface Restructure
+{
+    id: string;
+    companyId: string;
+    name: string;
+    effectiveDate: string;
+    reasonCode: string;
+    reason: string | null;
+    workflowInstanceId: string | null;
+    publishedAt: string | null;
+    status: 'draft' | 'pending_approval' | 'approved' | 'published' | 'rejected' | 'cancelled';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface RestructureListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    workflowInstanceId?: string;
+    status?: 'draft' | 'pending_approval' | 'approved' | 'published' | 'rejected' | 'cancelled';
+    search?: string;
+}
+
+export const restructures =
+{
+    list: (query: RestructureListQuery = {}) => request<PagedResult<Restructure>>('GET', '/api/hrm/restructures', { query }),
+    get: (id: string) => request<Restructure>('GET', `/api/hrm/restructures/${id}`),
+};
+
 /** hrm.retro_adjustments: Changes discovered after lock (attendance, salary, leave) carried to the next open run (PAY-16, FR-XM-26). Field rules (S1.06) may leave a field out or mask it as text. */
 export interface RetroAdjustment
 {
