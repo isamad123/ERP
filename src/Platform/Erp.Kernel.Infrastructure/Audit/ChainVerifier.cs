@@ -66,7 +66,9 @@ public static class ChainVerifier
         await using (var head = new NpgsqlCommand("select row_hash from aud.change_log where occurred_at < $1 order by occurred_at desc limit 1", connection))
         {
             head.Parameters.Add(new NpgsqlParameter { Value = start });
-            expected = await head.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as byte[] ?? Genesis;
+            expected = await head.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as byte[]
+                ?? await AuditArchives.ArchivedHeadBeforeAsync(connection, start, cancellationToken).ConfigureAwait(false) // S1.74a (R-1268): the rows before were archived
+                ?? Genesis;
         }
 
         var lastOfDay = new SortedDictionary<DateOnly, (Guid Id, DateTimeOffset At, byte[] Hash)>();
@@ -124,7 +126,9 @@ public static class ChainVerifier
             }
         }
 
-        foreach (var day in anchors.Keys.Where(d => !lastOfDay.ContainsKey(d)).Order())
+        // S1.74a (R-1268): the anchors of a month whose rows were archived and removed are checked with the archive file, not here.
+        var dropped = await AuditArchives.DroppedMonthsAsync(connection, cancellationToken).ConfigureAwait(false);
+        foreach (var day in anchors.Keys.Where(d => !lastOfDay.ContainsKey(d) && !dropped.Contains(new DateOnly(d.Year, d.Month, 1))).Order())
         {
             findings.Add($"{RowsMissing}: {day:yyyy-MM-dd} has an anchor but no rows");
             first ??= (Guid.Empty, new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero), RowsMissing);

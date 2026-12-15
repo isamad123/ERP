@@ -1316,6 +1316,38 @@
       }
     },
     {
+      "key": "aud.retention.live_months",
+      "module": "aud",
+      "type": "int",
+      "default": 120,
+      "validation": {
+        "min": 12,
+        "max": 1200
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "security.audit",
+      "unit": "months",
+      "name": {
+        "en": "Months the audit log stays live",
+        "ur": "آڈٹ لاگ کتنے مہینے فعال رہتا ہے"
+      },
+      "description": {
+        "en": "Whole months of the audit log older than this are moved to verified archive files",
+        "ur": "اس سے پرانے آڈٹ لاگ کے پورے مہینے تصدیق شدہ آرکائیو فائلوں میں منتقل ہو جاتے ہیں"
+      },
+      "help": {
+        "en": "Archived months are kept for ever as files in the customer's file store and can be verified at any time; nothing is deleted. At least 12 months always stay live. A change waits for a second person.",
+        "ur": "آرکائیو شدہ مہینے صارف کے فائل اسٹور میں ہمیشہ کے لیے فائلوں کی صورت میں رکھے جاتے ہیں اور کسی بھی وقت ان کی تصدیق کی جا سکتی ہے؛ کچھ حذف نہیں ہوتا۔ کم از کم 12 مہینے ہمیشہ فعال رہتے ہیں۔ تبدیلی دوسرے شخص کا انتظار کرتی ہے۔"
+      }
+    },
+    {
       "key": "job.retention.run_days",
       "module": "job",
       "type": "int",

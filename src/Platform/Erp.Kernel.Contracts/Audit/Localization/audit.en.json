@@ -20,5 +20,6 @@
   "audit.verify.rows_missing": "Entries of this day are missing.",
   "errors.audit.range_invalid": "Choose a start date on or before the end date, at most one year apart.",
   "errors.audit.filter_invalid": "One of the search filters is not valid.",
-  "errors.audit.not_found": "The record does not exist or you are not allowed to see its history."
+  "errors.audit.not_found": "The record does not exist or you are not allowed to see its history.",
+  "errors.audit.archive_not_found": "The archive does not exist."
 }

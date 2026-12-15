@@ -78,5 +78,21 @@
   "errors.sod.rule_exists": "A rule with this code is already in force. Change it or end it first.",
   "errors.sod.not_active": "This rule is not in force.",
   "errors.sod.date_invalid": "The date is not valid.",
-  "errors.sod.no_conflict": "This person no longer holds both sides of the rule."
+  "errors.sod.no_conflict": "This person no longer holds both sides of the rule.",
+  "permissions.iam.security_dashboard.read": "See the security dashboard",
+  "permissions.iam.security_alerts.read": "See the security alert rules",
+  "permissions.iam.security_alerts.manage": "Add, change and end security alert rules",
+  "permissions.iam.keys.read": "See the status of the encryption and signing keys",
+  "permissions.iam.access.explain": "Check what a user can do on a record and why",
+  "permissions.cfg.field_classifications.read": "See the classes administrators gave to fields",
+  "permissions.cfg.field_classifications.manage": "Mark fields as personal, restricted or salary and end such a mark",
+  "permissions.cfg.licence.upload": "Upload a new signed licence file",
+  "errors.security_alerts.code_invalid": "Give the rule a code of 1 to 40 characters without spaces at either end.",
+  "errors.security_alerts.name_invalid": "Give the rule a name of 1 to 200 characters.",
+  "errors.security_alerts.kind_invalid": "Choose what the rule watches from the list.",
+  "errors.security_alerts.threshold_invalid": "Repeated failures need a count of 2 to 1,000 and a window of 1 to 1,440 minutes; a large export needs a row count of 1 to 50,000; other kinds take neither.",
+  "errors.security_alerts.recipients_invalid": "Name at least one active person or role to tell (at most 50 of each, each once).",
+  "errors.security_alerts.code_taken": "Another rule already has this code.",
+  "errors.security_alerts.ended": "This rule has ended; add a new one instead.",
+  "errors.security_alerts.code_kind_fixed": "The code and the kind of a rule never change; end it and add another."
 }

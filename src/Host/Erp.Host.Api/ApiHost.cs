@@ -182,6 +182,8 @@ public static partial class ApiHost
         services.AddSingleton(new SodSuggestionSource(SodCatalog.KernelManifest));
         services.AddSingleton(new SodSuggestionSource(SodCatalog.Embedded(typeof(EmploymentServices).Assembly, "Erp.Hrm.Infrastructure.Access.sod-rules.json")));
         services.AddSingleton(sp => new SodCatalog(sp.GetServices<SodSuggestionSource>()));
+        // Security administration (S1.74a, CR-164): alert rules (FR-ADM-SEC-03).
+        services.AddScoped<ISecurityAlertRules, SecurityAlertService>();
 
         // Identity (S1.05): the API trusts only tokens signed with the keys in the secret store (created by the migrator's
         // `migrate` command). Auth:SigningPublicKeys may add further public keys (the integration tests use one).
@@ -425,6 +427,7 @@ public static partial class ApiHost
         api.MapSessionContextEndpoints();
         api.MapSupportGrantEndpoints(); // S1.63b
         api.MapSodEndpoints(); // S1.63c segregation of duties
+        api.MapSecurityAdminEndpoints(); // S1.74a security administration
         api.MapViewEndpoints();
         api.MapDraftEndpoints();
         api.MapMetadataEndpoints();

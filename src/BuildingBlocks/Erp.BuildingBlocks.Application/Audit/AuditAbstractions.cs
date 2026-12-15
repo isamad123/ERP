@@ -43,6 +43,9 @@ public static class AuditSources
     public const string Import = "import";
     public const string Job = "job";
     public const string System = "system";
+
+    /// <summary>A change made through AI and confirmed by the signed-in person, who is the entry's actor (FR-KRN-AUD-06; slice S1.74a, R-1269).</summary>
+    public const string Ai = "ai";
 }
 
 /// <summary>Who acted (aud.change_log.actor_kind).</summary>

@@ -128,6 +128,9 @@ public static class KernelSettingKeys
     /// <summary>Sensitive records one user may open or export in an hour before administrators are alerted.</summary>
     public const string AudAlertsSensitivePeoplePerHour = "aud.alerts.sensitive_people_per_hour";
 
+    /// <summary>Whole months of the audit log older than this are moved to verified archive files.</summary>
+    public const string AudRetentionLiveMonths = "aud.retention.live_months";
+
     /// <summary>Days a finished background run and its log stay in the job centre.</summary>
     public const string JobRetentionRunDays = "job.retention.run_days";
 

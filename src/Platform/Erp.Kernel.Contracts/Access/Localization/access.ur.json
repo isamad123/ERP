@@ -78,5 +78,21 @@
   "errors.sod.rule_exists": "اس کوڈ کا ایک اصول پہلے سے نافذ ہے۔ پہلے اسے بدلیں یا ختم کریں۔",
   "errors.sod.not_active": "یہ اصول نافذ نہیں ہے۔",
   "errors.sod.date_invalid": "تاریخ درست نہیں۔",
-  "errors.sod.no_conflict": "اس شخص کے پاس اب اصول کے دونوں رخ نہیں ہیں۔"
+  "errors.sod.no_conflict": "اس شخص کے پاس اب اصول کے دونوں رخ نہیں ہیں۔",
+  "permissions.iam.security_dashboard.read": "سیکیورٹی ڈیش بورڈ دیکھیں",
+  "permissions.iam.security_alerts.read": "سیکیورٹی انتباہ کے اصول دیکھیں",
+  "permissions.iam.security_alerts.manage": "سیکیورٹی انتباہ کے اصول شامل کریں، بدلیں اور ختم کریں",
+  "permissions.iam.keys.read": "خفیہ کاری اور دستخطی کلیدوں کی حالت دیکھیں",
+  "permissions.iam.access.explain": "جانچیں کہ صارف کسی ریکارڈ پر کیا کر سکتا ہے اور کیوں",
+  "permissions.cfg.field_classifications.read": "منتظمین کی طرف سے فیلڈز کو دی گئی درجہ بندیاں دیکھیں",
+  "permissions.cfg.field_classifications.manage": "فیلڈز کو ذاتی، محدود یا تنخواہ کے طور پر نشان زد کریں اور ایسا نشان ختم کریں",
+  "permissions.cfg.licence.upload": "نئی دستخط شدہ لائسنس فائل اپ لوڈ کریں",
+  "errors.security_alerts.code_invalid": "اصول کو 1 سے 40 حروف کا کوڈ دیں جس کے دونوں سروں پر خالی جگہ نہ ہو۔",
+  "errors.security_alerts.name_invalid": "اصول کو 1 سے 200 حروف کا نام دیں۔",
+  "errors.security_alerts.kind_invalid": "فہرست سے منتخب کریں کہ اصول کس چیز پر نظر رکھتا ہے۔",
+  "errors.security_alerts.threshold_invalid": "بار بار ناکامی کے لیے 2 سے 1,000 تک گنتی اور 1 سے 1,440 منٹ کا وقفہ ضروری ہے؛ بڑی برآمد کے لیے 1 سے 50,000 تک قطاروں کی گنتی؛ باقی اقسام میں ان میں سے کوئی نہیں۔",
+  "errors.security_alerts.recipients_invalid": "بتانے کے لیے کم از کم ایک فعال شخص یا کردار نامزد کریں (ہر ایک کے زیادہ سے زیادہ 50، ہر ایک صرف ایک بار)۔",
+  "errors.security_alerts.code_taken": "کسی دوسرے اصول کا یہی کوڈ پہلے سے ہے۔",
+  "errors.security_alerts.ended": "یہ اصول ختم ہو چکا ہے؛ اس کے بجائے نیا شامل کریں۔",
+  "errors.security_alerts.code_kind_fixed": "اصول کا کوڈ اور قسم کبھی نہیں بدلتے؛ اسے ختم کر کے نیا شامل کریں۔"
 }

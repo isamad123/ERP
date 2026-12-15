@@ -21,7 +21,7 @@ const exportApi: EngineApi = { send: sendText };
 export const AUDIT_PATH = '/admin/audit';
 const PAGE = 50;
 const ACTIONS = ['create', 'update', 'delete', 'status'] as const;
-const SOURCES = ['ui', 'api', 'import', 'job', 'system'] as const;
+const SOURCES = ['ui', 'api', 'import', 'job', 'system', 'ai'] as const;
 const SEVERITIES = ['info', 'warning', 'critical'] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
