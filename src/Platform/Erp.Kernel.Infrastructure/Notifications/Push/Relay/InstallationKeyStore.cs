@@ -17,6 +17,26 @@ public sealed record InstallationKey(string KeyId, string PrivateKey, string Sta
 
     public bool IsActive => State == Active;
 
+    /// <summary>Never prints the private key (review S1.77b L2).</summary>
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append(CultureInfo.InvariantCulture, $"KeyId = {KeyId}, PrivateKey = ***, State = {State}");
+        return true;
+    }
+
+    /// <summary>The fingerprint, or null when the stored key does not open (a damaged entry must not stop the health page, review S1.77b L3).</summary>
+    public string? TryFingerprint()
+    {
+        try
+        {
+            return Fingerprint();
+        }
+        catch (Exception e) when (e is FormatException or CryptographicException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>The public key (SubjectPublicKeyInfo, DER).</summary>
     public byte[] PublicKey()
     {

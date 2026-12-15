@@ -52,7 +52,7 @@ internal static class PushRelayCommands
         PushRelayClientHealth.Ok => "The relay accepts this installation.",
         PushRelayClientHealth.NotRegistered => "No key is registered yet: run 'push relay register --tenant <code>', then ask the vendor to open the registration window for this licence, quoting the fingerprint.",
         PushRelayClientHealth.RegistrationClosed => "The relay will take this key only through a registration window: ask the vendor to open one for this licence, quoting the fingerprint, then run the command again.",
-        PushRelayClientHealth.KeyRevoked => "The relay revoked this installation's key. Nothing registers by itself: tell the vendor, and after they open a registration window run 'push relay register --tenant <code> --new-key yes'.",
+        PushRelayClientHealth.KeyRevoked => "The relay revoked this installation's key. Nothing registers by itself: tell the vendor, and after they open a registration window run 'push relay register --tenant <code> --new-key yes'. (If a '--new-key yes' run ended without an answer, run it again first: the relay may already hold the new key and need no window; ask the vendor only for 'registration_closed'.)",
         PushRelayClientHealth.LicenceRefused => "The relay refuses the licence (the mobile apps add-on, its end date or a block): see the vendor.",
         PushRelayClientHealth.LicenceStale => "The relay wants a newer licence check: run 'licence refresh' or wait for the hourly one.",
         PushRelayClientHealth.SignatureRefused => "The relay refuses the signature: check this server's clock, and that the key is the one registered.",

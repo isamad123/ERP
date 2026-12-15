@@ -73,10 +73,19 @@ public sealed class RelayClientTests(TenancyFixture fx) : IAsyncLifetime
         public int Calls;
         public bool Down;
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        /// <summary>The request reaches the relay and is committed, but the answer is lost on the way back.</summary>
+        public bool DropReply;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref Calls);
-            return Down ? throw new HttpRequestException("connection refused (device-token-0001)") : base.SendAsync(request, cancellationToken);
+            if (Down)
+            {
+                throw new HttpRequestException("connection refused (device-token-0001)");
+            }
+
+            var response = await base.SendAsync(request, cancellationToken);
+            return DropReply ? throw new HttpRequestException("connection reset after the relay answered") : response;
         }
     }
 
@@ -273,6 +282,49 @@ public sealed class RelayClientTests(TenancyFixture fx) : IAsyncLifetime
             rig.Clock.Advance(RelayPushProvider.KeyCheck + TimeSpan.FromSeconds(1));
             Assert.Equal(PushDelivery.Delivered, await site.Provider.SendAsync(Message(), Ct));
             Assert.Null(await site.Keys.GetNextAsync(Ct));
+        }
+    }
+
+    [Fact]
+    public async Task FR_KRN_NTF_09_S177b_review_M1_a_rotation_the_relay_accepted_but_answered_403_for_the_licence_makes_the_new_key_the_key()
+    {
+        var (site, code, _) = await RegisteredAsync();
+        using (site)
+        {
+            var old = (await site.Keys.GetAsync(Ct))!;
+            // The vendor issued version 2 without the add-on: the relay registers the new key and answers 403 with the registration in the body.
+            var rotated = await site.Registrar.RegisterAsync(rig.Licence(code, version: 2, mobileApps: false), newKey: true, Ct);
+            Assert.True(rotated.Accepted);
+            Assert.Equal(PushRelayClientHealth.LicenceRefused, rotated.Health);
+            var key = (await site.Keys.GetAsync(Ct))!;
+            Assert.Equal(rotated.KeyId, key.KeyId);
+            Assert.NotEqual(old.KeyId, key.KeyId);
+            Assert.True(key.IsActive);
+            Assert.Null(await site.Keys.GetNextAsync(Ct)); // nothing left pending, so no false key_revoked after the old key's hour
+            Assert.Equal(2, await InstallationRowsAsync(code));
+        }
+    }
+
+    [Fact]
+    public async Task FR_KRN_NTF_09_S177b_review_M1_a_lost_answer_after_the_relay_committed_is_finished_by_running_the_command_again_without_a_window()
+    {
+        var (site, code, licence) = await RegisteredAsync();
+        using (site)
+        {
+            site.Handler.DropReply = true;
+            var lost = await site.Registrar.RegisterAsync(licence, newKey: true, Ct);
+            Assert.Equal(PushRelayClientHealth.Unreachable, lost.Health);
+            Assert.False(lost.Accepted);
+            Assert.Equal(2, await InstallationRowsAsync(code)); // the relay did commit it
+            var pending = (await site.Keys.GetNextAsync(Ct))!;
+
+            site.Handler.DropReply = false;
+            var again = await site.Registrar.RegisterAsync(licence, newKey: true, Ct); // no window is open: none is needed
+            Assert.Equal(PushRelayClientHealth.Ok, again.Health);
+            Assert.Equal(pending.KeyId, again.KeyId);
+            Assert.Equal(pending.KeyId, (await site.Keys.GetAsync(Ct))!.KeyId);
+            Assert.Null(await site.Keys.GetNextAsync(Ct));
+            Assert.Equal(2, await InstallationRowsAsync(code));
         }
     }
 

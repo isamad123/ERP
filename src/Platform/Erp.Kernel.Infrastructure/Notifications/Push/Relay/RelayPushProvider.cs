@@ -22,7 +22,7 @@ public sealed class RelayPushProvider(PushRelayClientOptions options, Installati
     /// <summary>How often the key is read again from the secret store, so a rotated-in key is used within minutes.</summary>
     public static readonly TimeSpan KeyCheck = TimeSpan.FromMinutes(5);
 
-    private readonly HttpClient _http = new(handler ?? new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }, disposeHandler: handler is null)
+    private readonly HttpClient _http = new(handler ?? new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = false }, disposeHandler: handler is null)
     {
         Timeout = TimeSpan.FromSeconds(15),
     };

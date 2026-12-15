@@ -140,6 +140,28 @@ public sealed class PushRelayClientUnitTests
     }
 
     [Fact]
+    public void FR_KRN_NTF_09_S177b_review_M1_a_403_that_carries_the_registration_of_this_key_counts_as_accepted_and_nothing_else_does()
+    {
+        const string withResult = """{"title":"errors.push_relay.not_licensed","result":{"licenceCode":"x","keyId":"inst-0123456789abcdef","licenceVersion":2}}""";
+        Assert.True(PushRelayClientRules.RegistrationAccepted(201, null, "inst-0123456789abcdef"));
+        Assert.True(PushRelayClientRules.RegistrationAccepted(403, withResult, "inst-0123456789abcdef"));
+        Assert.False(PushRelayClientRules.RegistrationAccepted(403, withResult, "inst-ffffffffffffffff")); // another key
+        Assert.False(PushRelayClientRules.RegistrationAccepted(403, """{"title":"errors.push_relay.registration_closed"}""", "inst-0123456789abcdef"));
+        Assert.False(PushRelayClientRules.RegistrationAccepted(409, withResult, "inst-0123456789abcdef"));
+        Assert.False(PushRelayClientRules.RegistrationAccepted(403, "not json", "inst-0123456789abcdef"));
+    }
+
+    [Fact]
+    public void FR_KRN_NTF_09_S177b_review_L2_L3_a_key_never_prints_its_private_part_and_a_damaged_key_has_no_fingerprint_instead_of_an_error()
+    {
+        var key = InstallationKey.Generate();
+        Assert.DoesNotContain(key.PrivateKey, key.ToString(), StringComparison.Ordinal);
+        Assert.NotNull(key.TryFingerprint());
+        Assert.Null((key with { PrivateKey = "not base64 !" }).TryFingerprint());
+        Assert.Null((key with { PrivateKey = Convert.ToBase64String([1, 2, 3]) }).TryFingerprint());
+    }
+
+    [Fact]
     public void FR_KRN_NTF_09_S177b_the_signature_is_the_one_the_relay_verifies_and_a_nonce_is_always_valid_and_new()
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);

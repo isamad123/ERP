@@ -5,7 +5,7 @@ using Erp.Kernel.Infrastructure.ControlPlane.Entitlements;
 namespace Erp.Kernel.Infrastructure.Notifications.Push.Relay;
 
 /// <summary>What a registration or a presentation of the licence came to: the state word, the relay's answer and the key it was done with. Never a key or a licence text.</summary>
-public sealed record PushRelayRegistration(string Health, int? Status, string? Error, string KeyId, string Fingerprint, int LicenceVersion, bool Reached);
+public sealed record PushRelayRegistration(string Health, int? Status, string? Error, string KeyId, string Fingerprint, int LicenceVersion, bool Reached, bool Accepted = false);
 
 /// <summary>The relay state as the status command and the health screen show it.</summary>
 public sealed record PushRelayStatusView(bool Configured, string Health, DateTimeOffset? Since, DateTimeOffset? CheckedAt, string? KeyId, string? Fingerprint, string? KeyState,
@@ -27,7 +27,7 @@ public interface IPushRelayClient
 /// </summary>
 public sealed class PushRelayRegistrar(PushRelayClientOptions options, InstallationKeyStore keys, IClock clock, HttpMessageHandler? handler = null) : IPushRelayClient, IDisposable
 {
-    private readonly HttpClient _http = new(handler ?? new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }, disposeHandler: handler is null)
+    private readonly HttpClient _http = new(handler ?? new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = false }, disposeHandler: handler is null)
     {
         Timeout = TimeSpan.FromSeconds(30),
     };
@@ -69,10 +69,11 @@ public sealed class PushRelayRegistrar(PushRelayClientOptions options, Installat
         var status = await keys.StatusAsync(cancellationToken).ConfigureAwait(false);
         var currentUsable = current is { IsActive: true } && status?.Health != PushRelayClientHealth.KeyRevoked;
         var result = await CallAsync(licenceFile, next, currentUsable ? current : null, cancellationToken).ConfigureAwait(false);
-        if (result.Health == PushRelayClientHealth.Ok)
+        if (result.Accepted)
         {
+            // The relay holds the new key (also when it refuses the licence with it, review S1.77b M1): it is the key now; the word says what is wrong with the licence.
             await keys.PromoteNextAsync(next, cancellationToken).ConfigureAwait(false);
-            await keys.SetStatusAsync(PushRelayClientHealth.Ok, clock.UtcNow, next.KeyId, result.LicenceVersion, null, cancellationToken).ConfigureAwait(false);
+            await keys.SetStatusAsync(result.Health, clock.UtcNow, next.KeyId, result.LicenceVersion, result.Error, cancellationToken).ConfigureAwait(false);
         }
 
         return result;
@@ -84,7 +85,7 @@ public sealed class PushRelayRegistrar(PushRelayClientOptions options, Installat
         var key = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
         var status = await keys.StatusAsync(cancellationToken).ConfigureAwait(false);
         var health = key is null ? PushRelayClientHealth.NotRegistered : status?.Health ?? (key.IsActive ? PushRelayClientHealth.Ok : PushRelayClientHealth.NotRegistered);
-        return new PushRelayStatusView(true, health, status?.Since, status?.CheckedAt, key?.KeyId, key?.Fingerprint(), key?.State, status?.LicenceVersion, status?.Error,
+        return new PushRelayStatusView(true, health, status?.Since, status?.CheckedAt, key?.KeyId, key?.TryFingerprint(), key?.State, status?.LicenceVersion, status?.Error,
             PushRelayClientHealth.NeedsPerson(health));
     }
 
@@ -118,14 +119,15 @@ public sealed class PushRelayRegistrar(PushRelayClientOptions options, Installat
 
         var (error, _) = PushRelayClientRules.ReadProblem(reply.Text);
         var health = PushRelayClientRules.ReadRegistration(reply.Status, error);
-        if (health == PushRelayClientHealth.Ok && !key.IsActive && replaces is null)
+        var accepted = PushRelayClientRules.RegistrationAccepted(reply.Status, reply.Text, key.KeyId);
+        if (accepted && !key.IsActive && replaces is null)
         {
             await keys.PutAsync(key with { State = InstallationKey.Active }, ct).ConfigureAwait(false); // the relay accepted the first key
         }
 
         // A licence that no longer carries the add-on (or has ended) is answered 403 with the key registered: the word says so; the key stays.
         await keys.SetStatusAsync(health, now, key.KeyId, version, error, ct).ConfigureAwait(false);
-        return new PushRelayRegistration(health, reply.Status, error, key.KeyId, key.Fingerprint(), version, true);
+        return new PushRelayRegistration(health, reply.Status, error, key.KeyId, key.Fingerprint(), version, true, accepted);
     }
 
     private static int LicenceVersion(string licenceFile)

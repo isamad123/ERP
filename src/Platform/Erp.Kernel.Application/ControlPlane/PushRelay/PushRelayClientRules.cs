@@ -193,6 +193,35 @@ public static class PushRelayClientRules
             _ => PushRelayClientHealth.Unreachable,
         };
 
+    /// <summary>
+    /// True when the relay <b>accepted</b> the registration (review S1.77b M1): 200 or 201, or the 403 the relay answers when it registered the key but the
+    /// licence no longer carries the add-on or has ended (the problem then holds the registration as <c>result</c> with the key id). Such a key is the installation's
+    /// key; only the licence is refused.
+    /// </summary>
+    public static bool RegistrationAccepted(int status, string? text, string keyId)
+    {
+        if (status is 200 or 201)
+        {
+            return true;
+        }
+
+        if (status != 403 || string.IsNullOrEmpty(text) || text.Length > 16 * 1024)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("result", out var result) && result.ValueKind == JsonValueKind.Object
+                && result.TryGetProperty("keyId", out var id) && id.ValueKind == JsonValueKind.String && string.Equals(id.GetString(), keyId, StringComparison.Ordinal);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>The seconds the relay asks to wait, within one hour; null when it asked nothing sensible.</summary>
     public static int? RetryAfter(string? header) =>
         int.TryParse(header, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seconds) && seconds is > 0 and <= 3600 ? seconds : null;
