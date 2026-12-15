@@ -66,6 +66,11 @@ public static class LeaveEndpoints
             PersonEndpoints.Answer(await s.CalendarAsync(new LeaveCalendarQuery(companyId, from, to, unitId, leaveTypeId, limit, offset), ct).ConfigureAwait(false))), "catalog", Requests, LeavePermissions.RequestsRead);
         Tag(app.MapGet("/api/hrm/leave-requests/{id:guid}/coverage", async (Guid id, ILeaveCalendarService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CoverageAsync(id, ct).ConfigureAwait(false))), "record_action", Requests, LeavePermissions.RequestsRead);
+        // S1.68b (R-1070): the person's own leave summary and history for the phone, one answer per screen (MUX-09); also usable by the web.
+        Tag(app.MapGet("/api/hrm/me/leave/summary", async ([FromQuery] Guid? employmentId, IMyLeaveService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.SummaryAsync(employmentId, ct).ConfigureAwait(false))), "catalog", Ledger, LeavePermissions.LedgerRead);
+        Tag(app.MapGet("/api/hrm/me/leave/requests", async ([FromQuery] Guid? employmentId, [FromQuery] string? status, [FromQuery] Guid? leaveTypeId, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] int? limit, [FromQuery] int? offset, IMyLeaveService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.RequestsAsync(new MyLeaveRequestsQuery(employmentId, status, leaveTypeId, from, to, limit, offset), ct).ConfigureAwait(false))), "catalog", Requests, LeavePermissions.RequestsRead);
         Tag(app.MapPost("/api/hrm/leave-year-end-runs/{id:guid}/confirm", async (Guid id, LeaveYearEndDecision body, ILeaveYearEndService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ConfirmAsync(id, body, ct).ConfigureAwait(false))), "record_action", YearEnds, LeavePermissions.YearEndConfirm);
         Tag(app.MapPost("/api/hrm/leave-year-end-runs/{id:guid}/rollback", async (Guid id, LeaveYearEndDecision body, ILeaveYearEndService s, CancellationToken ct) =>
