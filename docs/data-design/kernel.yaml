@@ -893,6 +893,7 @@
     - [ended_by, uuid, opt, fk iam.users]
   indexes: [[resource_type, field_key]]
   api_actions: [read]
+  never_deleted: true
   reqs: [ADM-SEC-05]
 
 - table: cfg.saved_views

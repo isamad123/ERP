@@ -116,6 +116,10 @@
       "action": "clear",
       "reason": "per-person keys of production's audit values"
     },
+    "aud.archives": {
+      "action": "clear",
+      "reason": "archives of production's chain (S1.74a, FR-KRN-AUD-05): the copy's audit is restarted and its files are production's"
+    },
     "cfg.form_drafts": {
       "action": "clear",
       "reason": "users' unsaved forms, encrypted with production's key"

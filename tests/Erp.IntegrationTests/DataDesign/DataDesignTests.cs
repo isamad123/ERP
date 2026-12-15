@@ -56,7 +56,8 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.67b (CR-154): the reminders already raised for a task and an assignee (hrm.task_reminders).
         // S1.73a instalment 2 (CR-149): the job catalogue (hrm.jobs, hrm.job_versions) ID cards (hrm.id_cards) and bulk updates (hrm.bulk_updates, hrm.bulk_update_items) and restructures (hrm.restructures, hrm.restructure_steps).
         // S1.66b (CR-148): recruitment part b, ten tables (pipelines, stages, stage history, interviews, panels, scorecard templates, scorecards, ratings, assessments, reference checks).
-        Assert.Equal(310, design.Count);
+        // S1.74a (CR-164): cp.tenant_moves, cp.licence_revocations (used from S1.74a2), aud.archives, iam.security_alert_rules, cfg.field_classifications.
+        Assert.Equal(315, design.Count);
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_licences");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_windows");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "location_purposes");
@@ -100,7 +101,7 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "one_time_tokens");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "mfa_recovery_codes");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "user_group_roles");
-        Assert.Equal(31, design.Count(t => t.Database == "control_plane")); // 15 before S1.17a, which added the four platform sign-in tables, S1.17b two more, S1.63a the two fleet tables, S1.63b the masking profiles and support grants, and S1.77a the six push relay tables
+        Assert.Equal(33, design.Count(t => t.Database == "control_plane")); // S1.74a added cp.tenant_moves and cp.licence_revocations; 15 before S1.17a, which added the four platform sign-in tables, S1.17b two more, S1.63a the two fleet tables, S1.63b the masking profiles and support grants, and S1.77a the six push relay tables
         Assert.Equal(24, MigratedDatabases.Catalog.Tables.Count(t => t.Name is "outbox_messages" or "inbox_messages"));
     }
 

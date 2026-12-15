@@ -105,7 +105,7 @@ public sealed class SecurityAlertService(ITenantConnectionProvider tenant, ICloc
 
         if (request.RowVersion != current.RowVersion)
         {
-            return AccessResult.Conflict("errors.data.concurrency");
+            return AccessResult.Conflict(AccessAdministrationService.ConcurrencyConflict);
         }
 
         var merged = new SecurityAlertRuleRequest(current.Code, request.Name ?? current.Name, current.Kind,

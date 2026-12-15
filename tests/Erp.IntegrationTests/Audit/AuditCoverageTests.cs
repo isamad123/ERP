@@ -38,6 +38,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         ["hrm.geo_fences"] = "update hrm.geo_fences set withdrawn_at = now(), withdrawn_by = gen_random_uuid() where id = $1",
         // S1.67a: one active assignee row per task and employment, so the original is ended first (as removing an assignee does).
         ["hrm.task_assignees"] = "update hrm.task_assignees set active = false, ended_at = now() where id = $1",
+        // S1.74a: one class in force per field, so the original is ended first (the one change its rules allow).
+        ["cfg.field_classifications"] = $"update cfg.field_classifications set ended_at = now(), ended_by = '{Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId}' where id = $1",
         // S1.66a: one application per candidate and posting, so the copy is the application of a copy of the candidate (its id with the first four digits 'cccc', its own e-mail hash).
         // S1.66b: one card per interview and interviewer, so the copy is the card of a copy of the interview (its id with the first four digits 'cccc').
         // S1.73a: one card in force per employment (the original is ended as the card rules allow); one item per batch and employment, so the copy is the item of a copy of the
@@ -69,6 +71,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
     private static readonly Dictionary<string, (string Column, Func<object?, object?> Value)[]> AllowedUpdate = new(StringComparer.Ordinal)
     {
         ["hrm.salary_holds"] = [("status", _ => "released"), ("released_at", _ => new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero)), ("released_by", _ => Guid.CreateVersion7())],
+        // S1.74a (FR-ADM-SEC-05): an administrator's field class only ever changes by being ended, both columns together (rules.yaml cfg.tg_field_classifications_rules).
+        ["cfg.field_classifications"] = [("ended_at", _ => new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero)), ("ended_by", _ => Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId)],
     };
 
     public static TheoryData<string> AuditedTables()
