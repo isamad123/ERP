@@ -24,9 +24,6 @@ internal sealed class RequisitionHireConfiguration : IEntityTypeConfiguration<gl
         builder.Property(e => e.FilledAt).HasColumnName("filled_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
-        builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");
-        builder.Property(e => e.UpdatedBy).HasColumnName("updated_by").HasColumnType("uuid");
-        builder.Property(e => e.RowVersion).HasColumnName("row_version").HasColumnType("bigint").IsConcurrencyToken();
     }
 }
 
@@ -36,7 +33,7 @@ internal sealed class RequisitionHireRepository(
     global::Erp.BuildingBlocks.Domain.Time.IClock clock,
     global::Erp.BuildingBlocks.Application.Security.ICurrentActor actor,
     global::Erp.BuildingBlocks.Application.Security.IDataScopeFilter scope)
-    : global::Erp.BuildingBlocks.Infrastructure.Persistence.GeneratedMutableRepository<global::Erp.Hrm.Domain.Generated.RequisitionHire>(context, clock, actor, scope, global::Erp.Hrm.Application.Generated.RequisitionHireAccess.Scope),
+    : global::Erp.BuildingBlocks.Infrastructure.Persistence.GeneratedRepository<global::Erp.Hrm.Domain.Generated.RequisitionHire>(context, clock, actor, scope, global::Erp.Hrm.Application.Generated.RequisitionHireAccess.Scope),
     global::Erp.Hrm.Application.Generated.IRequisitionHireRepository
 {
     public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.RequisitionHire>> ListAsync(global::Erp.Hrm.Application.Generated.RequisitionHireFilter filter, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken)

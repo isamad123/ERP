@@ -104,18 +104,6 @@ drop trigger if exists tg_offer_lines_rules on hrm.offer_lines;
 create trigger tg_offer_lines_rules before insert or update or delete on hrm.offer_lines
     for each row execute function hrm.tg_offer_lines_rules();
 
--- hrm.tg_requisition_hires_rules: A hire record is written once and never changes or goes; refused with constraint ck_requisition_hires_rules.
-create or replace function hrm.tg_requisition_hires_rules() returns trigger
-language plpgsql as $fn$
-begin
-    raise exception 'requisition hire %: a hire record is never changed or deleted', coalesce(old.id, new.id)
-        using errcode = '23514', constraint = 'ck_requisition_hires_rules';
-end
-$fn$;
-drop trigger if exists tg_requisition_hires_rules on hrm.requisition_hires;
-create trigger tg_requisition_hires_rules before update or delete on hrm.requisition_hires
-    for each row execute function hrm.tg_requisition_hires_rules();
-
 -- hrm.tg_talent_pool_members_rules: A pool member rests on a given talent_pool consent of the same candidate and keeps its pool, candidate and consent; refused with constraint ck_talent_pool_members_rules.
 create or replace function hrm.tg_talent_pool_members_rules() returns trigger
 language plpgsql as $fn$

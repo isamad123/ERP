@@ -6970,9 +6970,6 @@ Which hire filled which requisition: the application, the offer and the employme
 | filled_at | timestamp with time zone | no |  |  |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
-| updated_at | timestamp with time zone | no |  |  |
-| updated_by | uuid | no |  |  |
-| row_version | bigint | no | 1 |  |
 
 Constraints:
 
@@ -6991,7 +6988,8 @@ Indexes:
 
 Triggers:
 
-- `tg_requisition_hires_rules` CREATE TRIGGER tg_requisition_hires_rules BEFORE DELETE OR UPDATE ON hrm.requisition_hires FOR EACH ROW EXECUTE FUNCTION hrm.tg_requisition_hires_rules()
+- `tg_requisition_hires_append_only` CREATE TRIGGER tg_requisition_hires_append_only BEFORE DELETE OR UPDATE ON hrm.requisition_hires FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_requisition_hires_no_truncate` CREATE TRIGGER tg_requisition_hires_no_truncate BEFORE TRUNCATE ON hrm.requisition_hires FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.requisitions
 
@@ -11627,7 +11625,6 @@ Constraints:
 - `hrm.tg_provident_fund_ledger_balance` 
 - `hrm.tg_reference_checks_rules` 
 - `hrm.tg_refuse_change` 
-- `hrm.tg_requisition_hires_rules` 
 - `hrm.tg_requisitions_rules` 
 - `hrm.tg_retro_adjustments_apply_once` 
 - `hrm.tg_review_assignments_rules` 

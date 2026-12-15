@@ -4,6 +4,19 @@
 -- </auto-generated>
 -- Data design changes of slice S1.66c (expand only; earlier migrations are frozen)
 
+-- Append-only guard (README rule 7, spec 03 section 3.6): refuses UPDATE, DELETE and TRUNCATE. Trigger arguments
+-- name columns a documented service may still update (for example iam.sessions.last_seen_at).
+create or replace function hrm.tg_refuse_change() returns trigger
+language plpgsql as $fn$
+begin
+    if tg_op = 'UPDATE' and tg_nargs > 0 and (to_jsonb(new) - tg_argv) = (to_jsonb(old) - tg_argv) then
+        return new;
+    end if;
+    raise exception 'append-only table %.%: % is not allowed', tg_table_schema, tg_table_name, tg_op
+        using errcode = 'ER001';
+end
+$fn$;
+
 -- hrm.offer_lines: A pay component code and the amount the offer owner typed for it; no tax or contribution is worked out and no salary structure is looked up (REC-10, finding 7) [REC-10]
 create table if not exists hrm.offer_lines (
     id uuid not null,
@@ -87,15 +100,14 @@ create table if not exists hrm.requisition_hires (
     filled_at timestamptz not null,
     created_at timestamptz not null,
     created_by uuid not null,
-    updated_at timestamptz not null,
-    updated_by uuid not null,
-    row_version bigint not null default 1,
     constraint pk_requisition_hires primary key (id),
     constraint uq_requisition_hires_application_id unique (application_id),
     constraint uq_requisition_hires_employment_id unique (employment_id)
 );
 create index if not exists ix_requisition_hires_requisition_id on hrm.requisition_hires (requisition_id); -- listed in the data design
 create index if not exists ix_requisition_hires_offer_id on hrm.requisition_hires (offer_id); -- foreign key fk_requisition_hires_offer_id
+create or replace trigger tg_requisition_hires_append_only before update or delete on hrm.requisition_hires for each row execute function hrm.tg_refuse_change();
+create or replace trigger tg_requisition_hires_no_truncate before truncate on hrm.requisition_hires for each statement execute function hrm.tg_refuse_change();
 
 -- hrm.talent_pool_members: A candidate in a pool, with the talent-pool consent it rests on and the date it is reviewed; removed when the consent is withdrawn or has run out (REC-12, BR-12) [REC-12]
 create table if not exists hrm.talent_pool_members (
@@ -220,7 +232,7 @@ do $do$ begin
 end $do$;
 grant select, insert, update, delete on hrm.offer_lines to app_rw;
 grant select, insert, update, delete on hrm.offers to app_rw;
-grant select, insert, update, delete on hrm.requisition_hires to app_rw;
+grant select, insert on hrm.requisition_hires to app_rw;
 grant select, insert, update, delete on hrm.talent_pool_members to app_rw;
 grant select, insert, update, delete on hrm.talent_pools to app_rw;
 grant select on all tables in schema hrm to app_ro, backup;

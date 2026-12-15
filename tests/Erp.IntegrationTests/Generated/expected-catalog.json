@@ -45792,7 +45792,7 @@
       "name": "requisition_hires",
       "module": "hrm",
       "traits": [
-        "std"
+        "app"
       ],
       "requirements": [
         "REC-11"
@@ -45881,36 +45881,6 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
-        },
-        {
-          "name": "updated_at",
-          "kind": "Timestamp",
-          "type": "timestamp with time zone",
-          "not_null": true,
-          "has_default": false,
-          "generated": false,
-          "sensitive": false,
-          "enum_values": []
-        },
-        {
-          "name": "updated_by",
-          "kind": "Uuid",
-          "type": "uuid",
-          "not_null": true,
-          "has_default": false,
-          "generated": false,
-          "sensitive": false,
-          "enum_values": []
-        },
-        {
-          "name": "row_version",
-          "kind": "BigInteger",
-          "type": "bigint",
-          "not_null": true,
-          "has_default": true,
-          "generated": false,
-          "sensitive": false,
-          "enum_values": []
         }
       ],
       "uniques": [
@@ -45966,7 +45936,8 @@
         "ix_requisition_hires_offer_id"
       ],
       "triggers": [
-        "tg_requisition_hires_rules"
+        "tg_requisition_hires_append_only",
+        "tg_requisition_hires_no_truncate"
       ],
       "append_only_updatable": [],
       "has_api": false,

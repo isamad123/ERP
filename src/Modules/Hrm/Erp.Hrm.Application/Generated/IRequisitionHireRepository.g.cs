@@ -16,7 +16,7 @@ public sealed record RequisitionHireFilter
 }
 
 /// <summary>Generated repository of hrm.requisition_hires.</summary>
-public interface IRequisitionHireRepository : global::Erp.BuildingBlocks.Application.Data.IMutableRepository<global::Erp.Hrm.Domain.Generated.RequisitionHire>
+public interface IRequisitionHireRepository : global::Erp.BuildingBlocks.Application.Data.IRepository<global::Erp.Hrm.Domain.Generated.RequisitionHire>
 {
     global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.RequisitionHire>> ListAsync(RequisitionHireFilter filter, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken);
 
@@ -49,8 +49,5 @@ public static class RequisitionHireAccess
         new("filled_at", "FilledAt", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
-        new("updated_at", "UpdatedAt", null),
-        new("updated_by", "UpdatedBy", null),
-        new("row_version", "RowVersion", null),
     ]);
 }

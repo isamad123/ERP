@@ -10,7 +10,7 @@ namespace Erp.Hrm.Domain.Generated;
 /// hrm.requisition_hires: Which hire filled which requisition: the application, the offer and the employment the hire made (REC-11); never deleted.
 /// Requirements: REC-11.
 /// </summary>
-public sealed partial class RequisitionHire : global::Erp.BuildingBlocks.Domain.Entities.IEntity, global::Erp.BuildingBlocks.Domain.Entities.ICreationAudited, global::Erp.BuildingBlocks.Domain.Entities.IVersioned
+public sealed partial class RequisitionHire : global::Erp.BuildingBlocks.Domain.Entities.IEntity, global::Erp.BuildingBlocks.Domain.Entities.ICreationAudited, global::Erp.BuildingBlocks.Domain.Entities.IAppendOnly
 {
     /// <summary>id</summary>
     public global::System.Guid Id { get; set; }
@@ -35,13 +35,4 @@ public sealed partial class RequisitionHire : global::Erp.BuildingBlocks.Domain.
 
     /// <summary>created_by</summary>
     public global::System.Guid CreatedBy { get; set; }
-
-    /// <summary>updated_at</summary>
-    public global::System.DateTimeOffset UpdatedAt { get; set; }
-
-    /// <summary>updated_by</summary>
-    public global::System.Guid UpdatedBy { get; set; }
-
-    /// <summary>row_version</summary>
-    public long RowVersion { get; set; } = 1;
 }
