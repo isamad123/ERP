@@ -300,6 +300,23 @@ describe('FR-ADM-OPS-05 and FR-ADM-DAT-08 system health', () => {
     expect(screen.getByText('Open the notification rules')).toBeTruthy();
   });
 
+  it('FR-KRN-NTF-09 shows no push relay section on an installation that does not use the relay', async () => {
+    serve(() => undefined);
+    health();
+    await screen.findByText('Working');
+    expect(screen.queryByText('Push relay')).toBeNull();
+  });
+
+  it('FR-KRN-NTF-09 shows "Push relay unreachable" with what to do, and the key fingerprint to read to the vendor', async () => {
+    const relay = { health: 'unreachable', since: '2026-11-24T09:00:00Z', checkedAt: '2026-11-24T09:55:00Z', keyFingerprint: 'fingerprint-demo', needsPerson: false };
+    serve((path) => (path === '/api/jobs/system-health' ? json({ ...HEALTH, pushRelay: relay }) : undefined));
+    health();
+    expect(await screen.findByRole('heading', { name: 'Push relay' })).toBeTruthy();
+    expect(screen.getAllByText('Push relay unreachable').length).toBeGreaterThan(0);
+    expect(screen.getByText(/cannot be reached from this server/)).toBeTruthy();
+    expect(screen.getByText(/fingerprint-demo/)).toBeTruthy();
+  });
+
   it('warns when the worker was not seen and says no backup was recorded', async () => {
     serve((path) => (path === '/api/jobs/system-health' ? json({ ...HEALTH, filesNotScanned: 0, lastBackupAt: null, jobs: { ...HEALTH.jobs, workerSeenRecently: false } }) : undefined));
     health();
