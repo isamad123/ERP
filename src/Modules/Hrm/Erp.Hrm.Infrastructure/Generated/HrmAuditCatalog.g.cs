@@ -161,6 +161,7 @@ public static class HrmAuditCatalog
         new(typeof(global::Erp.Hrm.Domain.Generated.TaskActivity), "hrm.task_activity", false, "append-only: the row itself is the task's history and is never changed (TFA-17, DAT-01, S1.67a)", "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.TaskAssignee), "hrm.task_assignees", true, null, "id", "company_id", null, "employment_id", null, true),
         new(typeof(global::Erp.Hrm.Domain.Generated.TaskCheckpoint), "hrm.task_checkpoints", true, null, "id", "company_id", null, null, null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.TaskReminder), "hrm.task_reminders", false, "append-only: the row itself is the record of a reminder raised and is never changed (S1.07 Q4)", "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.TaskSubmission), "hrm.task_submissions", true, null, "id", "company_id", null, "employment_id", null, true),
         new(typeof(global::Erp.Hrm.Domain.Generated.TaskTemplate), "hrm.task_templates", true, null, "id", "company_id", null, null, null, true),
         new(typeof(global::Erp.Hrm.Domain.Generated.TaskType), "hrm.task_types", true, null, "id", "company_id", null, null, null, true),

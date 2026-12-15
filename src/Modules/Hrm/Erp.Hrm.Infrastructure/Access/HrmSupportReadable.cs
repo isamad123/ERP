@@ -41,6 +41,7 @@ public static class HrmSupportReadable
         ["hrm.employee_letters.read"] = "letters merge pay and personal fields",
         ["hrm.device_user_maps.read"] = "biometric enrolment and its consent",
         ["hrm.location_indicators.read"] = "counts of one person's location exceptions (advice about individuals, S1.64b)",
+        ["hrm.tasks.reports.read"] = "task reports name people and their work (S1.67b)",
         ["hrm.tasks.read"] = "task comments, progress notes, reasons and submissions are free text people wrote about their own work (S1.67a)",
     });
 }

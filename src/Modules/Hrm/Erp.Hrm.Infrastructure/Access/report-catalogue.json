@@ -822,6 +822,203 @@
       "slice": "S1.44a",
       "listedBy": "S1.44a",
       "needs": "companyId"
+    },
+    {
+      "code": "tasks.assignment_completion",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.tasks.assignment_completion.name",
+      "descriptionKey": "reports.tasks.assignment_completion.description",
+      "permission": "hrm.tasks.reports.read",
+      "api": "/api/hrm/task-reports/assignment-completion",
+      "source": "hrm.rpt_tfa_tasks",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "unitId",
+        "branchId",
+        "locationId",
+        "typeCode",
+        "groupBy",
+        "search",
+        "limit",
+        "offset"
+      ],
+      "exportType": "hrm.rpt_tfa_assignment_completion",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-TFA-55",
+      "slice": "S1.67b"
+    },
+    {
+      "code": "tasks.overdue",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.tasks.overdue.name",
+      "descriptionKey": "reports.tasks.overdue.description",
+      "permission": "hrm.tasks.reports.read",
+      "api": "/api/hrm/task-reports/overdue",
+      "source": "hrm.rpt_tfa_tasks",
+      "filters": [
+        "companyId",
+        "unitId",
+        "branchId",
+        "locationId",
+        "typeCode",
+        "employmentId",
+        "search",
+        "limit",
+        "offset"
+      ],
+      "exportType": "hrm.rpt_tfa_overdue",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-TFA-55",
+      "slice": "S1.67b"
+    },
+    {
+      "code": "tasks.employee_activity",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.tasks.employee_activity.name",
+      "descriptionKey": "reports.tasks.employee_activity.description",
+      "permission": "hrm.tasks.reports.read",
+      "api": "/api/hrm/task-reports/employee-activity",
+      "source": "hrm.rpt_tfa_activity",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "employmentId",
+        "limit",
+        "offset"
+      ],
+      "exportType": "hrm.rpt_tfa_employee_activity",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-TFA-55",
+      "slice": "S1.67b"
+    },
+    {
+      "code": "tasks.department_performance",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.tasks.department_performance.name",
+      "descriptionKey": "reports.tasks.department_performance.description",
+      "permission": "hrm.tasks.reports.read",
+      "api": "/api/hrm/task-reports/department-performance",
+      "source": "hrm.rpt_tfa_tasks",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "unitId",
+        "branchId",
+        "locationId",
+        "typeCode",
+        "groupBy",
+        "limit",
+        "offset"
+      ],
+      "exportType": "hrm.rpt_tfa_department_performance",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-TFA-55",
+      "slice": "S1.67b"
+    },
+    {
+      "code": "tasks.field_activity_area",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.tasks.field_activity_area.name",
+      "descriptionKey": "reports.tasks.field_activity_area.description",
+      "permission": "hrm.tasks.reports.read",
+      "api": "/api/hrm/task-reports/field-activity-area",
+      "source": "hrm.rpt_tfa_events",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "unitId",
+        "branchId",
+        "locationId",
+        "typeCode",
+        "groupBy",
+        "limit",
+        "offset"
+      ],
+      "exportType": "hrm.rpt_tfa_field_activity_area",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-TFA-55",
+      "slice": "S1.67b"
+    },
+    {
+      "code": "tasks.completion_turnaround",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.tasks.completion_turnaround.name",
+      "descriptionKey": "reports.tasks.completion_turnaround.description",
+      "permission": "hrm.tasks.reports.read",
+      "api": "/api/hrm/task-reports/completion-turnaround",
+      "source": "hrm.rpt_tfa_tasks",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "unitId",
+        "branchId",
+        "locationId",
+        "typeCode",
+        "groupBy",
+        "limit",
+        "offset"
+      ],
+      "exportType": "hrm.rpt_tfa_completion_turnaround",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-TFA-55",
+      "slice": "S1.67b"
+    },
+    {
+      "code": "tasks.review_turnaround",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.tasks.review_turnaround.name",
+      "descriptionKey": "reports.tasks.review_turnaround.description",
+      "permission": "hrm.tasks.reports.read",
+      "api": "/api/hrm/task-reports/review-turnaround",
+      "source": "hrm.rpt_tfa_submissions",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "unitId",
+        "typeCode",
+        "groupBy",
+        "limit",
+        "offset"
+      ],
+      "exportType": "hrm.rpt_tfa_review_turnaround",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-TFA-55",
+      "slice": "S1.67b"
     }
   ]
 }

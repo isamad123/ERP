@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 283 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 284 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 21 |
 | customer | doc | 7 |
-| customer | hrm | 162 |
+| customer | hrm | 163 |
 | customer | iam | 30 |
 | customer | itg | 14 |
 | customer | job | 5 |
@@ -7586,6 +7586,42 @@ Indexes:
 
 - `ix_task_checkpoints_company_id` CREATE INDEX ix_task_checkpoints_company_id ON hrm.task_checkpoints USING btree (company_id)
 - `ix_task_checkpoints_company_id_task_id` CREATE INDEX ix_task_checkpoints_company_id_task_id ON hrm.task_checkpoints USING btree (company_id, task_id)
+
+### hrm.task_reminders
+
+A reminder or escalation already raised for a task and one of its assignees, so the job raises each once (TFA-18, -50, -61). Requirements: TFA-18, TFA-50, TFA-61. Source: hrm-tasks.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| task_id | uuid | no |  | fk hrm.tasks |
+| employment_id | uuid | no |  | fk hrm.employments; the assignee the reminder is about |
+| kind | text | no |  |  |
+| raised_at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_task_reminders_kind` CHECK ((kind = ANY (ARRAY['ack_reminder'::text, 'ack_escalation'::text, 'deadline_reminder'::text, 'overdue'::text, 'overdue_escalation'::text])))
+- `fk_task_reminders_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_task_reminders_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_task_reminders_task_id` FOREIGN KEY (company_id, task_id) REFERENCES hrm.tasks(company_id, id)
+- `pk_task_reminders` PRIMARY KEY (id)
+- `uq_task_reminders_task_id_employment_id_kind` UNIQUE (task_id, employment_id, kind)
+
+Indexes:
+
+- `ix_task_reminders_company_id` CREATE INDEX ix_task_reminders_company_id ON hrm.task_reminders USING btree (company_id)
+- `ix_task_reminders_company_id_employment_id` CREATE INDEX ix_task_reminders_company_id_employment_id ON hrm.task_reminders USING btree (company_id, employment_id)
+- `ix_task_reminders_company_id_task_id` CREATE INDEX ix_task_reminders_company_id_task_id ON hrm.task_reminders USING btree (company_id, task_id)
+- `ix_task_reminders_employment_id` CREATE INDEX ix_task_reminders_employment_id ON hrm.task_reminders USING btree (employment_id)
+
+Triggers:
+
+- `tg_task_reminders_append_only` CREATE TRIGGER tg_task_reminders_append_only BEFORE DELETE OR UPDATE ON hrm.task_reminders FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_task_reminders_no_truncate` CREATE TRIGGER tg_task_reminders_no_truncate BEFORE TRUNCATE ON hrm.task_reminders FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.task_submissions
 

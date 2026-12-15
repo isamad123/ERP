@@ -322,6 +322,7 @@ internal sealed partial class TaskService
 
         var now = clock.UtcNow;
         var row = TaskHistory.Add(db, task, "comment", actor.UserId, now, now, now, comment: comment.Text, visibility: visibility);
+        TaskHistory.Raise(db, TaskNames.CommentedEvent, task, now, actor.UserId, new Dictionary<string, object?> { ["visibility"] = visibility }); // ids and codes only: the notice names no text (S1.67b)
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Created, Body: new { id = row.Id, taskId = task.Id, visibility, at = now });
     }

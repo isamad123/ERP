@@ -119,6 +119,20 @@ public static class TaskEndpoints
             PersonEndpoints.Answer(await s.CannotPerformAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.tasks", TaskPermissions.Update)
             .WithMetadata(new MobileCommandMetadata(TaskNames.CannotPerformCommand));
 
+        // Part b (S1.67b): the employee's own views, the supervisor's views, the map, the reports and "refresh assignees"
+        Tag(app.MapGet(Tasks + "/{id:guid}/visibility", async (Guid id, ITaskInsight s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.VisibilityAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.tasks", TaskPermissions.Update);
+        Tag(app.MapGet("/api/hrm/my/task-activity", async ([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] int? limit, [FromQuery] int? offset, ITaskInsight s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ActivityAsync(null, from, to, limit, offset, ct).ConfigureAwait(false))), "catalog", "hrm.tasks", TaskPermissions.Update);
+        Tag(app.MapGet("/api/hrm/employments/{id:guid}/task-activity", async (Guid id, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] int? limit, [FromQuery] int? offset, ITaskInsight s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ActivityAsync(id, from, to, limit, offset, ct).ConfigureAwait(false))), "record_action", "hrm.tasks", TaskPermissions.AnalyticsIndividual);
+        Tag(app.MapGet("/api/hrm/task-map", async ([AsParameters] TaskMapParameters p, ITaskInsight s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.MapAsync(p.ToQuery(), ct).ConfigureAwait(false))), "catalog", "hrm.tasks", TaskPermissions.Map);
+        Tag(app.MapPost(Tasks + "/{id:guid}/refresh-assignees", async (Guid id, TaskRefresh body, ITaskInsight s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.RefreshAssigneesAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.tasks", TaskPermissions.Assign);
+        Tag(app.MapGet("/api/hrm/task-reports/{code}", async (string code, [AsParameters] TaskReportParameters p, ITaskReportService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.RunAsync(code.Replace('-', '_'), p.ToQuery(), ct).ConfigureAwait(false))), "catalog", "hrm.tasks", TaskPermissions.ReportsRead);
+
         // Field-duty assignments of attendance mode D (Build item 9)
         app.MapGet(Duty, async ([FromQuery] Guid? employmentId, [FromQuery] Guid? companyId, IFieldDutyService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ListAsync(employmentId, companyId, ct).ConfigureAwait(false)))
@@ -145,7 +159,46 @@ public sealed record TaskListQuery(
     [FromQuery] string? TypeCode,
     [FromQuery] string? Search,
     [FromQuery] int? Limit,
+    [FromQuery] int? Offset,
+    [FromQuery] string? Priority = null,
+    [FromQuery] DateOnly? DueFrom = null,
+    [FromQuery] DateOnly? DueTo = null,
+    [FromQuery] Guid? LocationId = null,
+    [FromQuery] Guid? OrgUnitId = null,
+    [FromQuery] Guid? AssignerUserId = null)
+{
+    public TaskQuery ToQuery() => new(CompanyId, Status, Overdue, EmploymentId, TypeCode, Search, Limit, Offset, Priority, DueFrom, DueTo, LocationId, OrgUnitId, AssignerUserId);
+}
+
+/// <summary>The query of the task map (FR-HRM-TFA-47, -52, -54).</summary>
+public sealed record TaskMapParameters(
+    [FromQuery] Guid? CompanyId,
+    [FromQuery] Guid? LocationId,
+    [FromQuery] Guid? OrgUnitId,
+    [FromQuery] DateOnly? From,
+    [FromQuery] DateOnly? To,
+    [FromQuery] string? Result,
+    [FromQuery] string? EventKind,
+    [FromQuery] bool? Detail,
+    [FromQuery] int? Limit)
+{
+    public TaskMapQuery ToQuery() => new(CompanyId, LocationId, OrgUnitId, From, To, Result, EventKind, Detail, Limit);
+}
+
+/// <summary>The query of a task report (FR-HRM-TFA-55).</summary>
+public sealed record TaskReportParameters(
+    [FromQuery] Guid? CompanyId,
+    [FromQuery] DateOnly? From,
+    [FromQuery] DateOnly? To,
+    [FromQuery] Guid? UnitId,
+    [FromQuery] Guid? BranchId,
+    [FromQuery] Guid? LocationId,
+    [FromQuery] string? TypeCode,
+    [FromQuery] Guid? EmploymentId,
+    [FromQuery] string? GroupBy,
+    [FromQuery] string? Search,
+    [FromQuery] int? Limit,
     [FromQuery] int? Offset)
 {
-    public TaskQuery ToQuery() => new(CompanyId, Status, Overdue, EmploymentId, TypeCode, Search, Limit, Offset);
+    public TaskReportQuery ToQuery() => new(CompanyId, From, To, UnitId, BranchId, LocationId, TypeCode, EmploymentId, GroupBy, Search, Limit, Offset);
 }

@@ -114,4 +114,43 @@ public sealed class RecordFiles(ITenantConnectionProvider tenant, IClock clock, 
                 new System.Text.Json.Nodes.JsonObject { ["file_id"] = id.ToString(), ["reason"] = text }, actor.UserId), cancellationToken).ConfigureAwait(false);
         }
     }
+
+    public async Task ReleaseHoldAsync(IReadOnlyCollection<Guid> fileIds, string reasonPrefix, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fileIds);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reasonPrefix);
+        if (fileIds.Count == 0)
+        {
+            return;
+        }
+
+        var tx = (NpgsqlTransaction)transaction;
+        var c = tx.Connection!;
+        var chain = new HashSet<Guid>();
+        foreach (var id in fileIds.Distinct())
+        {
+            chain.UnionWith(await FileRows.ChainAsync(c, tx, id, cancellationToken).ConfigureAwait(false));
+        }
+
+        var now = clock.UtcNow;
+        var prefix = reasonPrefix.Trim();
+        var held = await Notifications.NotificationConsumer.ReadAsync(c, tx, """
+            select id, legal_hold_reason from doc.files where id = any($1) and legal_hold and left(legal_hold_reason, length($2)) = $2 order by id for update
+            """, r => (Id: r.GetGuid(0), Reason: r.IsDBNull(1) ? null : r.GetString(1)), cancellationToken, chain.ToArray(), prefix).ConfigureAwait(false);
+        if (held.Count == 0)
+        {
+            return;
+        }
+
+        await IdentityDb.ExecuteAsync(c, tx, """
+            update doc.files set legal_hold = false, legal_hold_reason = null, updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = any($1)
+            """, cancellationToken, held.Select(h => h.Id).ToArray(), now, actor.UserId).ConfigureAwait(false);
+        foreach (var (id, reason) in held)
+        {
+            var row = (await FileRows.FindAsync(c, tx, id, cancellationToken).ConfigureAwait(false))!;
+            await FileRows.LogAsync(c, tx, row, "update", [("legal_hold", true, false), ("legal_hold_reason", reason, null)], actor.UserId, audit.ActorKind, audit.Source, audit.CorrelationId, audit.IpAddress, now, cancellationToken).ConfigureAwait(false);
+            await AuditDb.AppendSecurityEventAsync(c, tx, new SecurityEventRecord(now, DocumentEvents.LegalHoldReleased, actor.UserId.ToString(), id.ToString(), Severities.Info,
+                new System.Text.Json.Nodes.JsonObject { ["file_id"] = id.ToString(), ["reason"] = reason }, actor.UserId), cancellationToken).ConfigureAwait(false);
+        }
+    }
 }
