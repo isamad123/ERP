@@ -27,6 +27,10 @@ import { ShellRuntime } from './shell/runtime';
 import { attendanceOfflineFeatures, registerAttendance } from './attendance/register';
 import { phoneLocation } from './attendance/location';
 import { leaveOfflineFeatures, registerLeave } from './leave/register';
+import { CaptureHost } from './files/camera';
+import { phoneFiles } from './files/phone';
+import { documentsOfflineFeatures, makeProof, registerDocuments } from './documents/register';
+import { profileOfflineFeatures, registerProfile } from './profile/register';
 import { Shell } from './shell/Shell';
 import { LookProvider } from './shell/ui';
 
@@ -80,9 +84,13 @@ export function App() {
     });
     const shell = new ShellRuntime({ controller: session, keeper, clock: systemClock, newKey: () => Crypto.randomUUID(), requestPushToken: requestToken, syncEveryMs: 5 * 60_000, schedule });
     // S1.68a: the attendance function registers its screen with the shell; the notice is asked in the person's chosen language.
-    registerAttendance(shell, { location: phoneLocation, clock: systemClock, language: () => languageRef.current });
+    const proof = makeProof(shell, phoneFiles);
+    registerAttendance(shell, { location: phoneLocation, clock: systemClock, language: () => languageRef.current, proof });
     // S1.68b: the leave function registers its screens (balances, requests, apply) and the approver's decision page.
-    registerLeave(shell, { clock: systemClock, newId: () => Crypto.randomUUID() });
+    registerLeave(shell, { clock: systemClock, newId: () => Crypto.randomUUID(), proof });
+    // S1.68c: the profile (with the payment accounts, the change requests and the photo) and the documents and letters; the files are picked or taken through the phone's own chooser and camera.
+    registerProfile(shell, { clock: systemClock, newId: () => Crypto.randomUUID(), files: phoneFiles });
+    registerDocuments(shell, { clock: systemClock, files: phoneFiles, language: () => languageRef.current, proof });
     return { controller: session, runtime: shell, vault };
   }, [version, extra.endpointLookupHost]);
 
@@ -164,7 +172,7 @@ export function App() {
         <Shell
           runtime={runtime}
           policy={screen.policy}
-          features={[...attendanceOfflineFeatures, ...leaveOfflineFeatures]}
+          features={[...attendanceOfflineFeatures, ...leaveOfflineFeatures, ...profileOfflineFeatures, ...documentsOfflineFeatures]}
           link={link}
           onLinkOpened={() => setLink(null)}
           now={() => systemClock.now()}
@@ -189,6 +197,7 @@ export function App() {
       ) : (
         <SessionScreens controller={controller} language={language} onTechnologyCheck={() => setSpike(true)} />
       )}
+      <CaptureHost />
     </LookProvider>
   );
 }

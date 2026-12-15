@@ -3,7 +3,10 @@ using System.Globalization;
 using System.Text.Json;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Infrastructure.People;
+using Erp.Kernel.Contracts.Documents;
+using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using Erp.Hrm.Application.SelfService;
 using Erp.Hrm.Domain.Generated;
 using Erp.Kernel.Contracts.Workflow;
@@ -91,12 +94,19 @@ internal sealed partial class MeService
     /// </summary>
     private async Task<PeopleResult> CreateChangeAsync(Employment employment, string? kind, Guid? entityId, JsonElement? proposedValues, bool onBehalf, CancellationToken cancellationToken)
     {
-        if (kind is null || !ChangeKinds.All.Contains(kind))
+        if (kind is null || !ChangeKinds.Accepted.Contains(kind))
         {
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["kind"] = [kind is null ? ChangeApplier.Required : SelfServiceErrors.KindUnknown] });
         }
 
-        var mode = (await ModesAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false))[kind];
+        if (kind == ChangeKinds.Photo && onBehalf)
+        {
+            return PeopleResult.Forbidden(SelfServiceErrors.KindNotAllowed); // a profile picture is the person's own to send
+        }
+
+        var mode = kind == ChangeKinds.Photo
+            ? await PhotoModeAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false)
+            : (await ModesAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false))[kind];
         if (onBehalf && mode == ChangeModes.Direct)
         {
             mode = ChangeModes.Approval; // somebody else's data never changes without a second person's decision
@@ -115,6 +125,11 @@ internal sealed partial class MeService
         var today = await TodayAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false);
         var changes = new ChangeApplier(db);
         var (errors, before) = await changes.CheckAsync(employment.PersonId, kind, entityId, proposed, today, cancellationToken).ConfigureAwait(false);
+        if (errors.Count == 0 && kind == ChangeKinds.Photo)
+        {
+            await CheckPhotoFileAsync(employment.PersonId, proposed, errors, cancellationToken).ConfigureAwait(false);
+        }
+
         if (errors.Count > 0)
         {
             return PeopleResult.Fields(errors);
@@ -189,6 +204,33 @@ internal sealed partial class MeService
         {
             db.ChangeTracker.Clear();
             return Refused(pg);
+        }
+    }
+
+    /// <summary>The mode of a profile photo change (slice S1.68c, R-1111): HR approves it while <c>hrm.ssp.photo_requires_approval</c> is on (the default), else it applies at once.</summary>
+    private async Task<string> PhotoModeAsync(Guid companyId, CancellationToken ct)
+    {
+        var value = (await settings.GetAsync(SelfServiceNames.PhotoRequiresApprovalSetting, new SettingContext(companyId, null), ct).ConfigureAwait(false)).Value;
+        return value.ValueKind == JsonValueKind.False ? ChangeModes.Direct : ChangeModes.Approval;
+    }
+
+    /// <summary>The file of a photo change must be a clean image the person uploaded to their own photo owner (<c>hrm.person_photos</c>) and not yet refused by the scan.</summary>
+    private async Task CheckPhotoFileAsync(Guid personId, JsonElement proposed, Dictionary<string, string[]> errors, CancellationToken ct)
+    {
+        var current = await services.GetRequiredService<IRecordFiles>().CurrentDetailsAsync(PersonPhotoNames.OwnerType, personId, null, ct).ConfigureAwait(false);
+        var id = proposed.TryGetProperty("fileId", out var f) && f.ValueKind == JsonValueKind.String && Guid.TryParse(f.GetString(), out var parsed) ? parsed : (Guid?)null;
+        var file = id is { } wanted ? current.FirstOrDefault(c => c.Id == wanted) : null;
+        if (file is null)
+        {
+            errors["fileId"] = [SelfServiceErrors.PhotoFileMissing];
+        }
+        else if (file.Status is FileStatuses.Infected or FileStatuses.Quarantined)
+        {
+            errors["fileId"] = [SelfServiceErrors.PhotoFileRefused];
+        }
+        else if (!PersonPhotoNames.ImageTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase))
+        {
+            errors["fileId"] = [SelfServiceErrors.PhotoNotImage];
         }
     }
 

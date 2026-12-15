@@ -1,0 +1,22 @@
+{
+  "_comment": "Texts of the file picker, the camera, the viewer and the supporting-files block (slice S1.68c); every text is English and Urdu.",
+  "fl.title": "معاون فائلیں",
+  "fl.loading": "فائلیں لوڈ ہو رہی ہیں…",
+  "fl.none": "ابھی کوئی فائل نہیں۔",
+  "fl.take_photo": "تصویر لیں",
+  "fl.choose_file": "فائل منتخب کریں",
+  "fl.limits": "تصویر، پی ڈی ایف یا تصویری فائل۔ بڑی تصاویر پہلے چھوٹی کی جاتی ہیں؛ بہت بڑی فائل کمپنی قبول نہیں کر سکتی۔",
+  "fl.added": "شامل ہو گئی: {name}",
+  "fl.too_large": "فائل بہت بڑی ہے۔ دوبارہ تصویر لیں یا چھوٹی فائل منتخب کریں۔",
+  "fl.needs_connection": "فائلیں شامل کرنے یا دیکھنے کے لیے کنکشن درکار ہے۔",
+  "fl.camera.denied": "کیمرہ استعمال نہیں ہو سکتا۔ فون کی سیٹنگز میں اس ایپ کو کیمرے کی اجازت دیں، یا اس کی جگہ فائل منتخب کریں۔",
+  "fl.camera.take": "تصویر کھینچیں",
+  "fl.camera.cancel": "منسوخ کریں",
+  "fl.viewer.picture": "تصویر",
+  "fl.viewer.page": "صفحہ {page} از {count}",
+  "fl.viewer.previous": "پچھلا صفحہ",
+  "fl.viewer.next": "اگلا صفحہ",
+  "fl.viewer.loading": "فائل کھل رہی ہے…",
+  "fl.viewer.unavailable": "یہ فون اس فائل کو نہیں دکھا سکتا۔ ہو سکتا ہے فائل خراب ہو۔",
+  "fl.viewer.unsupported": "اس قسم کی فائل ایپ میں نہیں دکھائی جا سکتی۔"
+}

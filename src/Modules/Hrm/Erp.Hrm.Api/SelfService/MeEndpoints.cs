@@ -1,6 +1,7 @@
 using Erp.Hrm.Contracts.SelfService;
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Hrm.Api.People;
+using Erp.Hrm.Application.Employments;
 using Erp.Hrm.Application.SelfService;
 using Erp.Hrm.Contracts;
 using Microsoft.AspNetCore.Builder;
@@ -27,6 +28,13 @@ public static class MeEndpoints
             "catalog", "hrm.employments", "hrm.employments.read");
         Tag(app.MapGet("/api/hrm/me/profile", async (Guid? employmentId, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.ProfileAsync(employmentId, ct).ConfigureAwait(false))),
             "catalog", "hrm.persons", "hrm.persons.read");
+        // S1.68c (R-1110, R-1113): the phone's profile in one answer, and the person's own payment accounts (masked; the full value needs the phone's fresh proof and is access-logged).
+        Tag(app.MapGet("/api/hrm/me/profile/summary", async (Guid? employmentId, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.ProfileSummaryAsync(employmentId, ct).ConfigureAwait(false))),
+            "catalog", "hrm.persons", "hrm.persons.read");
+        Tag(app.MapGet("/api/hrm/me/bank-accounts", async (Guid? employmentId, IEmployeeBankAccountService s, CancellationToken ct) => PersonEndpoints.Answer(await s.OwnAsync(employmentId, ct).ConfigureAwait(false))),
+            "catalog", "hrm.employee_bank_accounts", "hrm.persons.read");
+        Tag(app.MapGet("/api/hrm/me/bank-accounts/{id:guid}/reveal", async (Guid id, IEmployeeBankAccountService s, CancellationToken ct) => PersonEndpoints.Answer(await s.RevealOwnAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.BankAccountReveal),
+            "record_action", "hrm.employee_bank_accounts", "hrm.persons.read");
         Tag(app.MapGet("/api/hrm/me/home", async (Guid? employmentId, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.HomeAsync(employmentId, ct).ConfigureAwait(false))),
             "catalog", "hrm.employments", "hrm.employments.read");
 
