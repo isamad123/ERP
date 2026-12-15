@@ -43,6 +43,7 @@ internal sealed class CandidateRetention(
     public const string LegalHold = "errors.hrm.candidate.legal_hold";
     public const string AlreadyErased = "errors.hrm.candidate.already_erased";
     private const int Batch = 200;
+    private const int RepairDays = 90;
     private static readonly string[] LiveOffers = [OfferCodes.Pending, OfferCodes.Approved, OfferCodes.Sent, OfferCodes.Accepted];
 
     public async Task<RetentionOutcome> RunAsync(CancellationToken cancellationToken)
@@ -69,6 +70,7 @@ internal sealed class CandidateRetention(
         }
 
         var removed = await RemoveEndedMembersAsync(now, cancellationToken).ConfigureAwait(false);
+        await RepairAuditKeysAsync(now, cancellationToken).ConfigureAwait(false);
         return new RetentionOutcome(candidates, destroyed, held, removed, due.Count);
     }
 
@@ -98,18 +100,28 @@ internal sealed class CandidateRetention(
                           join p in db.Set<JobPosting>().AsNoTracking() on a.PostingId equals p.Id
                           join c in db.Set<Candidate>().AsNoTracking() on a.CandidateId equals c.Id
                           where c.AnonymisedAt == null
-                          select new { a.CandidateId, a.Status, a.WithdrawnAt, PostingClosed = p.ClosedAt ?? (p.Status == RecruitmentCodes.Closed ? p.ClosesAt : null) }).ToListAsync(ct).ConfigureAwait(false);
+                          select new
+                          {
+                              a.CandidateId, a.Status, a.WithdrawnAt,
+                              PostingClosed = p.ClosedAt ?? (p.Status == RecruitmentCodes.Closed ? p.ClosesAt : null),
+                              NeverCloses = p.ClosedAt == null && p.Status != RecruitmentCodes.Closed && p.ClosesAt == null,
+                              Ended = db.Set<ApplicationStageHistory>().Where(h => h.ApplicationId == a.Id && (h.Kind == PipelineCodes.Reject || h.Kind == PipelineCodes.AutoReject || h.Kind == PipelineCodes.Withdraw)).Max(h => (DateTimeOffset?)h.At),
+                              a.UpdatedAt,
+                          }).ToListAsync(ct).ConfigureAwait(false);
         // The exclusions (a talent-pool consent in force, a hire or a live offer, a file on legal hold) are applied before the batch is cut, so that candidates who cannot be erased never
         // use up the batch and starve the others (review S1.66c H2). The oldest retention dates go first.
         var ready = new List<(Guid Id, DateTimeOffset Due)>();
         foreach (var group in rows.GroupBy(r => r.CandidateId))
         {
-            if (group.Any(r => r.Status is RecruitmentCodes.Active or OfferCodes.Offered or OfferCodes.Hired || r.PostingClosed is null))
+            // A rejected or withdrawn application on a posting that never closes is due by its own end (review S1.66c L9); one on a posting that will still close waits for the close.
+            if (group.Any(r => r.Status is RecruitmentCodes.Active or OfferCodes.Offered or OfferCodes.Hired || (r.PostingClosed is null && !r.NeverCloses)))
             {
                 continue;
             }
 
-            var dates = group.Select(r => OfferRules.RetentionDate(r.PostingClosed!.Value, r.WithdrawnAt, configuredDays)).ToList();
+            var dates = group.Select(r => r.PostingClosed is { } closed
+                ? OfferRules.RetentionDate(closed, r.WithdrawnAt, configuredDays)
+                : OfferRules.RetentionDateOfEnded(r.WithdrawnAt ?? r.Ended ?? r.UpdatedAt, configuredDays)).ToList();
             if (now < dates.Max())
             {
                 continue;
@@ -332,6 +344,24 @@ internal sealed class CandidateRetention(
 
             foreach (var application in await db.Set<JobApplication>().Where(a => applicationIds.Contains(a.Id)).ToListAsync(ct).ConfigureAwait(false))
             {
+                if (application.Status == RecruitmentCodes.Active)
+                {
+                    // An erased candidate's open applications end with the erasure (review S1.66c L8, R-1321): nobody works an "Erased" application through the pipeline.
+                    application.Status = RecruitmentCodes.Withdrawn;
+                    application.WithdrawnAt = now;
+                    db.Add(new ApplicationStageHistory
+                    {
+                        Id = Guid.CreateVersion7(now),
+                        ApplicationId = application.Id,
+                        FromStageId = application.StageId,
+                        Kind = PipelineCodes.Withdraw,
+                        ReasonCode = "erasure",
+                        At = now,
+                        CreatedAt = now,
+                        CreatedBy = actorId,
+                    });
+                }
+
                 application.Parsed = null;
                 application.Knockout = null;
                 application.DispositionReason = null;
@@ -410,6 +440,26 @@ internal sealed class CandidateRetention(
         }
 
         return (null, destroyed.Count, 0);
+    }
+
+    /// <summary>
+    /// Destroys the audit key of candidates anonymised in the last 90 days whose key is still live: the erasure destroys it after its commit, and a failure there would otherwise never be tried
+    /// again (review S1.66c L10, R-1322). Destroying a key is idempotent; the security event is written only when a key is destroyed.
+    /// </summary>
+    internal async Task<int> RepairAuditKeysAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var since = now.AddDays(-RepairDays);
+        var ids = await db.Set<Candidate>().AsNoTracking().Where(c => c.AnonymisedAt != null && c.AnonymisedAt >= since).OrderBy(c => c.AnonymisedAt).Select(c => c.Id).Take(2000).ToListAsync(ct).ConfigureAwait(false);
+        var repaired = 0;
+        foreach (var id in await auditKeys.LiveAsync(ids, ct).ConfigureAwait(false))
+        {
+            if (await auditKeys.DestroyAsync(id, "retention_repair", ct).ConfigureAwait(false))
+            {
+                repaired++;
+            }
+        }
+
+        return repaired;
     }
 
     /// <summary>Removes the members whose consent has run out or was withdrawn (the careers page removes them at the moment of withdrawal; this catches expiry).</summary>

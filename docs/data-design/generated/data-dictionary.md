@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 313 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 314 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 21 |
 | customer | doc | 7 |
-| customer | hrm | 192 |
+| customer | hrm | 193 |
 | customer | iam | 30 |
 | customer | itg | 14 |
 | customer | job | 5 |
@@ -1996,6 +1996,7 @@ A one-time code sent to an e-mail address before an application is stored or a c
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| offer_id | uuid | yes |  | the offer a purpose offer code was asked for (S1.66d, review S1.66c L1): the code decides that offer only; plain uuid, a column added later has no foreign key |
 
 Constraints:
 
@@ -2036,6 +2037,7 @@ A person who applied through the careers page; not an hrm.persons row until the 
 | row_version | bigint | no | 1 |  |
 | merged_into_id | uuid | yes |  | plain uuid of hrm.candidates (a foreign key cannot be added to a table of an earlier slice); the candidate this one was merged into (S1.66b, R-936): its applications moved there, its consent history stays here |
 | merged_at | timestamp with time zone | yes |  | when the merge was applied (S1.66b) |
+| employment_id | uuid | yes |  | plain uuid of hrm.employments (a column added later has no foreign key); the employment of an employee who applied through the internal postings (S1.66d, item 22): the candidate row is made from the person's own data and linked here for reporting |
 
 Constraints:
 
@@ -5415,6 +5417,7 @@ An offer of employment to a candidate for one application: terms, lines, approva
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| wrong_codes | integer | no | 0 | default 0; wrong one-time codes tried on this offer's link in all (S1.66d, review S1.66c L2); the link ends at the cap |
 
 Constraints:
 
@@ -7454,6 +7457,36 @@ Indexes:
 Triggers:
 
 - `tg_regularization_requests_lock` CREATE TRIGGER tg_regularization_requests_lock BEFORE INSERT OR UPDATE ON hrm.regularization_requests FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_lock_guard()
+
+### hrm.requisition_costs
+
+A cost of hiring for one requisition, typed by a recruiter or HR (agency fee, advertising, test fee, travel and the like): the only source of cost per hire, no cost is read from anywhere else (REC-14, S1.66d item 21). Requirements: REC-14. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| requisition_id | uuid | no |  | fk hrm.requisitions |
+| kind | text | no |  | a free code of the customer's naming (for example agency, advertising); no list is shipped |
+| amount | numeric(19,4) | no |  | check >= 0; in the company's own currency (the service checks it) |
+| currency_code | text | no |  | three upper-case letters |
+| incurred_on | date | no |  |  |
+| note | text | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_requisition_costs_amount_rule` CHECK ((amount >= (0)::numeric))
+- `ck_requisition_costs_kind_code` CHECK ((((length(kind) >= 1) AND (length(kind) <= 40)) AND (kind = btrim(kind))))
+- `fk_requisition_costs_requisition_id` FOREIGN KEY (requisition_id) REFERENCES hrm.requisitions(id)
+- `pk_requisition_costs` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_requisition_costs_requisition_id` CREATE INDEX ix_requisition_costs_requisition_id ON hrm.requisition_costs USING btree (requisition_id)
 
 ### hrm.requisition_hires
 

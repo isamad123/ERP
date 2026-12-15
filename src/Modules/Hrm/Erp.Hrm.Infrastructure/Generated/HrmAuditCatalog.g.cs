@@ -158,6 +158,7 @@ public static class HrmAuditCatalog
         new(typeof(global::Erp.Hrm.Domain.Generated.PublicRateWindow), "hrm.public_rate_windows", false, "a counter of calls per minute holding no personal value (the address is a keyed hash); rows older than an hour are deleted (S1.66a)", "id", null, null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.ReferenceCheck), "hrm.reference_checks", true, null, "id", null, "candidate_id", null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["subject_contact"] = "restricted", ["result_summary"] = "restricted" }, true),
         new(typeof(global::Erp.Hrm.Domain.Generated.RegularizationRequest), "hrm.regularization_requests", true, null, "id", "company_id", null, "employment_id", null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.RequisitionCost), "hrm.requisition_costs", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.RequisitionHire), "hrm.requisition_hires", false, "append-only: the row is the record of a hire and is never changed or deleted (a database rule); the offer and the employment it names carry the change log (S1.66c)", "id", null, null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.Requisition), "hrm.requisitions", true, null, "id", "company_id", null, "hiring_manager_employment_id", null, true),
         new(typeof(global::Erp.Hrm.Domain.Generated.RestructureStep), "hrm.restructure_steps", true, null, "id", "company_id", null, null, null),

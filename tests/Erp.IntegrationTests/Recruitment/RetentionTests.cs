@@ -17,7 +17,7 @@ namespace Erp.IntegrationTests.Recruitment;
 /// </summary>
 [Collection(TenancyGroup.Name)]
 [Trait("Requirement", "BR-12")]
-public sealed class RetentionTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class RetentionTests(TenancyFixture fx) : IAsyncLifetime
 {
     private AccessHarness _h = null!;
 

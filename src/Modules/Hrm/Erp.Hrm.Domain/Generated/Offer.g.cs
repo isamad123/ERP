@@ -102,6 +102,9 @@ public sealed partial class Offer : global::Erp.BuildingBlocks.Domain.Entities.I
     /// <summary>hired_by</summary>
     public global::System.Guid? HiredBy { get; set; }
 
+    /// <summary>wrong_codes: default 0; wrong one-time codes tried on this offer's link in all (S1.66d, review S1.66c L2); the link ends at the cap</summary>
+    public int WrongCodes { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

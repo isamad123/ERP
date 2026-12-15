@@ -13,6 +13,7 @@ namespace Erp.Hrm.Infrastructure.Recruitment;
 /// </summary>
 internal sealed partial class CareersService
 {
+    private const int MessageLimit = 500;
     private static readonly string[] Withheld = ["national_identifier", "interview_scorecards", "reference_check_results", "recruiter_notes"];
 
     public async Task<CareersResult> ReferenceConsentAsync(CareersCaller caller, string? session, ReferenceConsentRequest request, CancellationToken cancellationToken)
@@ -90,6 +91,8 @@ internal sealed partial class CareersService
         var offers = await db.Set<Offer>().AsNoTracking().Where(o => ring.Contains(o.CandidateId)).OrderBy(o => o.CreatedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
         var offerIds = offers.Select(o => o.Id).ToList();
         var lines = await db.Set<OfferLine>().AsNoTracking().Where(l => offerIds.Contains(l.OfferId)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // The messages sent to the candidate's address(es): the event, the way, how it ended and when; never a link or code (review S1.66c M1, R-1323).
+        var sent = await messageLog.ForRecipientsAsync([.. candidates.Select(c => c.Email)], MessageLimit, cancellationToken).ConfigureAwait(false);
         return new CareersResult(200, new
         {
             candidates = candidates.Select(c => new
@@ -107,6 +110,7 @@ internal sealed partial class CareersService
                 o.Version, o.Status, o.JobTitle, o.StartDate, o.ExpiresAt, terms = o.TermsText, o.SentAt, o.RespondedAt, declineReason = o.DeclineReason,
                 lines = lines.Where(l => l.OfferId == o.Id).Select(l => new { l.ComponentCode, amount = l.Amount.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture), l.CurrencyCode }),
             }),
+            messages = sent.Select(m => new { eventCode = m.EventCode, channel = m.Channel, status = m.Status, at = m.At }),
             withheld = Withheld,
         });
     }

@@ -113,7 +113,9 @@
         "hrm.comp.rewards.read",
         "doc.templates.generate_salary",
         "hrm.tasks.update",
-        "hrm.scorecards.submit"
+        "hrm.scorecards.submit",
+        "hrm.internal_jobs.read",
+        "hrm.internal_jobs.apply"
       ],
       "scopes": {
         "*": "own",
@@ -671,7 +673,9 @@
         "hrm.offers.hire",
         "hrm.talent_pools.read",
         "hrm.talent_pools.manage",
-        "hrm.candidates.erase"
+        "hrm.candidates.erase",
+        "hrm.recruitment_reports.read",
+        "hrm.requisition_costs.manage"
       ],
       "scopes": {
         "*": "all",
@@ -744,7 +748,9 @@
         "hrm.offers.read_amounts",
         "hrm.offers.manage",
         "hrm.talent_pools.read",
-        "hrm.talent_pools.manage"
+        "hrm.talent_pools.manage",
+        "hrm.recruitment_reports.read",
+        "hrm.requisition_costs.manage"
       ],
       "scopes": {
         "*": "all",

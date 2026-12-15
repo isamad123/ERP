@@ -66,6 +66,9 @@ public sealed partial class Candidate : global::Erp.BuildingBlocks.Domain.Entiti
     /// <summary>merged_at: when the merge was applied (S1.66b)</summary>
     public global::System.DateTimeOffset? MergedAt { get; set; }
 
+    /// <summary>employment_id: plain uuid of hrm.employments (a column added later has no foreign key); the employment of an employee who applied through the internal postings (S1.66d, item 22): the candidate row is made from the person's own data and linked here for reporting</summary>
+    public global::System.Guid? EmploymentId { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

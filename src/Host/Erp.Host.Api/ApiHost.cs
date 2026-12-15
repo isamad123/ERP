@@ -479,6 +479,7 @@ public static partial class ApiHost
         Erp.Hrm.Api.Compensation.CompensationEndpoints.MapHrmCompensationEndpoints(api); // S1.44a bands, increment cycles, benefits
         Erp.Hrm.Api.Payroll.ParallelEndpoints.MapHrmParallelEndpoints(api); // S1.62a the parallel-run comparison
         Erp.Hrm.Api.Recruitment.RecruitmentEndpoints.MapHrmRecruitmentEndpoints(api); // S1.66a requisitions, postings, candidates and applications
+        Erp.Hrm.Api.Recruitment.RecruitmentReportEndpoints.MapHrmRecruitmentReportEndpoints(api); // S1.66d recruitment reports, typed costs of hiring, internal postings of the employee
         Erp.Hrm.Api.Attendance.SiteEndpoints.MapHrmSiteEndpoints(api); // S1.64a attendance sites, geo-fences and applicability
         Erp.Hrm.Api.Attendance.LocationEndpoints.MapHrmLocationEndpoints(api); // S1.64b phone punches with location, notices, exceptions, simulator
         Erp.Hrm.Api.Tasks.TaskEndpoints.MapHrmTaskEndpoints(api); // S1.67a field tasks, task types and templates, field-duty assignments

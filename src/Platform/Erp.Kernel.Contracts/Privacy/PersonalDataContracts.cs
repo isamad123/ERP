@@ -120,6 +120,12 @@ public sealed record PersonalFile(Guid Id, string OwnerType, Guid OwnerId, strin
 public interface ISubjectAuditKeys
 {
     Task<bool> DestroyAsync(Guid subjectId, string reason, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The subjects among <paramref name="subjectIds"/> whose key has not been destroyed (it exists and is live). A module that anonymised a subject and could not destroy the key at the time
+    /// asks this to find them again (slice S1.66d, review S1.66c L10); a subject with no key at all is not listed, there is nothing to read.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> LiveAsync(IReadOnlyCollection<Guid> subjectIds, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -129,4 +135,16 @@ public interface ISubjectAuditKeys
 public interface IOutboundErasure
 {
     Task<int> EraseRecipientsAsync(IReadOnlyCollection<string> addresses, string replacement, CancellationToken cancellationToken);
+}
+
+/// <summary>One message the system sent to an address, as a person may be told of it: the event, the way it went, how it ended and when (never its content, link or code).</summary>
+public sealed record OutboundMessageSummary(string? EventCode, string Channel, string Status, DateTimeOffset At);
+
+/// <summary>
+/// The messages the system sent to a person's e-mail address, for a data subject's own copy (slice S1.66d, review S1.66c M1, R-1323): the newest first, at most <c>limit</c>. The address is
+/// matched without regard to case. A message that was erased (<see cref="IOutboundErasure"/>) no longer matches.
+/// </summary>
+public interface IOutboundMessageLog
+{
+    Task<IReadOnlyList<OutboundMessageSummary>> ForRecipientsAsync(IReadOnlyCollection<string> addresses, int limit, CancellationToken cancellationToken);
 }

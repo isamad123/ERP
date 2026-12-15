@@ -400,6 +400,9 @@ public static class EndpointInventory
         "GET /api/public/careers/offers/{token}",
         "POST /api/public/careers/offers/{token}/code",
         "POST /api/public/careers/offers/{token}/decision",
+        // S1.66d (CR-167): the terms and amounts behind the code, and the posting feed for job boards.
+        "POST /api/public/careers/offers/{token}/read",
+        "GET /api/public/careers/feed",
         "POST /api/public/careers/me/reference-consent",
         "GET /api/public/careers/me/data",
         "POST /api/public/careers/me/erasure",

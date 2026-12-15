@@ -24,6 +24,7 @@ public static class RecruitmentCodes
     public const string WithdrawnAction = "withdrawn";
 
     public const string SourceCareers = "careers_page";
+    public const string SourceInternal = "internal";
 
     public const string PurposeApply = "apply";
     public const string PurposeSignIn = "sign_in";
@@ -311,4 +312,8 @@ public static class RecruitmentRules
     /// <summary>Whether the posting takes applications at <paramref name="now"/>: published, public, opened and not closed.</summary>
     public static bool Accepting(string status, bool internalOnly, DateTimeOffset? opensAt, DateTimeOffset? closesAt, DateTimeOffset now) =>
         status == RecruitmentCodes.Published && !internalOnly && (opensAt is null || opensAt <= now) && (closesAt is null || closesAt > now);
+
+    /// <summary>Whether an internal posting (shown to employees only) takes applications now (S1.66d, item 22): published, <c>internal_only</c> and inside its dates.</summary>
+    public static bool AcceptingInternal(string status, bool internalOnly, DateTimeOffset? opensAt, DateTimeOffset? closesAt, DateTimeOffset now) =>
+        status == RecruitmentCodes.Published && internalOnly && (opensAt is null || opensAt <= now) && (closesAt is null || closesAt > now);
 }
