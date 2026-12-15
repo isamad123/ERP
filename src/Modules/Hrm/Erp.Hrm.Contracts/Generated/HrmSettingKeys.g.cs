@@ -317,6 +317,9 @@ public static class HrmSettingKeys
     /// <summary>Months after the end of the last employment before this data may be erased: Attendance and leave (kept; the identity waits for this period); 0 means not set.</summary>
     public const string HrmPrivacyRetentionTime = "hrm.privacy.retention.time";
 
+    /// <summary>Months after the end of the last employment before this data may be erased: Field tasks, their submissions and reminders (kept; the identity waits for this period); 0 means not set.</summary>
+    public const string HrmPrivacyRetentionTasks = "hrm.privacy.retention.tasks";
+
     /// <summary>Months after the end of the last employment before this data may be erased: Pay, tax, loans and settlement (kept; the identity waits for this period); 0 means not set.</summary>
     public const string HrmPrivacyRetentionPayroll = "hrm.privacy.retention.payroll";
 
@@ -376,6 +379,21 @@ public static class HrmSettingKeys
 
     /// <summary>On: people with the cross-company assignment permission may assign tasks to this company's employees from another company. Off: such assignments are refused.</summary>
     public const string HrmTfaCrossEntityAllowed = "hrm.tfa.cross_entity_allowed";
+
+    /// <summary>A task its assignee has not acknowledged this many hours after it was given sends them one reminder; 0 means not set (no reminder).</summary>
+    public const string HrmTfaAckReminderHours = "hrm.tfa.ack_reminder_hours";
+
+    /// <summary>A task still not acknowledged this many hours after it was given is reported once to the person who assigned it and to the assignee's line manager; 0 means not set.</summary>
+    public const string HrmTfaAckEscalationHours = "hrm.tfa.ack_escalation_hours";
+
+    /// <summary>An open task sends its assignee one reminder this many hours before it is due; 0 means not set (no deadline reminder). An overdue task is always reported once.</summary>
+    public const string HrmTfaDeadlineReminderHours = "hrm.tfa.deadline_reminder_hours";
+
+    /// <summary>On: holders of the senior-management map permission see where task events happened, aggregated by area. Off (the default): they see nothing, whatever their role.</summary>
+    public const string HrmTfaExecutiveMapEnabled = "hrm.tfa.executive_map_enabled";
+
+    /// <summary>How many months after a task is closed its evidence files (photographs, documents, signatures) are kept before the nightly job destroys them; a task type may name its own period; 0 means not set, and then no evidence file is destroyed.</summary>
+    public const string HrmTfaEvidenceRetentionMonths = "hrm.tfa.evidence_retention_months";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

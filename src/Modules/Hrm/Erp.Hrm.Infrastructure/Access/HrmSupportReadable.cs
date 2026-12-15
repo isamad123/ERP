@@ -41,6 +41,7 @@ public static class HrmSupportReadable
         ["hrm.employee_letters.read"] = "letters merge pay and personal fields",
         ["hrm.device_user_maps.read"] = "biometric enrolment and its consent",
         ["hrm.location_indicators.read"] = "counts of one person's location exceptions (advice about individuals, S1.64b)",
+        ["hrm.tasks.reports.read"] = "task reports name people and their work (S1.67b)",
         ["hrm.location_map.read"] = "where named people punched, by site and day (S1.64c, R-985): people-level location data, never for support",
         ["hrm.location_evidence.read"] = "exact punch positions and the evidence of a punch (S1.64c, R-985): restricted location data, never for support",
         ["hrm.tasks.read"] = "task comments, progress notes, reasons and submissions are free text people wrote about their own work (S1.67a)",

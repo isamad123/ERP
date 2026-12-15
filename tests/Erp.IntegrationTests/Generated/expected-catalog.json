@@ -49986,6 +49986,169 @@
     {
       "database": "tenant",
       "schema": "hrm",
+      "name": "task_reminders",
+      "module": "hrm",
+      "traits": [
+        "app",
+        "co"
+      ],
+      "requirements": [
+        "TFA-18",
+        "TFA-50",
+        "TFA-61"
+      ],
+      "partition_column": null,
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "company_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "task_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "employment_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "kind",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "ack_reminder",
+            "ack_escalation",
+            "deadline_reminder",
+            "overdue",
+            "overdue_escalation"
+          ]
+        },
+        {
+          "name": "raised_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "created_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "created_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        }
+      ],
+      "uniques": [
+        "uq_task_reminders_task_id_employment_id_kind"
+      ],
+      "checks": [
+        "ck_task_reminders_kind"
+      ],
+      "exclusions": [],
+      "foreign_keys": [
+        {
+          "name": "fk_task_reminders_company_id",
+          "columns": [
+            "company_id"
+          ],
+          "target": "org.companies",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_task_reminders_task_id",
+          "columns": [
+            "company_id",
+            "task_id"
+          ],
+          "target": "hrm.tasks",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_task_reminders_employment_id",
+          "columns": [
+            "company_id",
+            "employment_id"
+          ],
+          "target": "hrm.employments",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        }
+      ],
+      "indexes": [
+        "ix_task_reminders_employment_id",
+        "ix_task_reminders_company_id",
+        "ix_task_reminders_company_id_task_id",
+        "ix_task_reminders_company_id_employment_id"
+      ],
+      "triggers": [
+        "tg_task_reminders_append_only",
+        "tg_task_reminders_no_truncate"
+      ],
+      "append_only_updatable": [],
+      "has_api": false,
+      "full_name": "hrm.task_reminders"
+    },
+    {
+      "database": "tenant",
+      "schema": "hrm",
       "name": "task_submissions",
       "module": "hrm",
       "traits": [

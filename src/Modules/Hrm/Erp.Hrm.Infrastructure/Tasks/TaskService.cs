@@ -54,7 +54,8 @@ internal sealed partial class TaskService(
     IApprovedLeaveDays leave,
     IEffectiveShiftReader shifts,
     TaskLocationCapture capture,
-    IFieldEncryptorProvider keys) : ITaskService
+    IFieldEncryptorProvider keys,
+    ISensitiveAccessLog accessLog) : ITaskService
 {
     public const string Stale = "errors.data.concurrency";
     public const string GroupTask = "errors.hrm.task.group";
@@ -113,7 +114,7 @@ internal sealed partial class TaskService(
         await strategy.ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
-            await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+            await using var tx = await HrmTransactions.BeginAsync(db, ct).ConfigureAwait(false);
             var task = await LockAsync(id, ct).ConfigureAwait(false);
             if (task is null)
             {

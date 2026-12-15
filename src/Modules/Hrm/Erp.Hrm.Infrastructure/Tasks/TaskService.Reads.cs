@@ -171,6 +171,8 @@ internal sealed partial class TaskService
     {
         var now = clock.UtcNow;
         var open = Machine.Open.ToList();
+        var listCompany = query.CompanyId ?? (await MyCompanyAsync(ct).ConfigureAwait(false));
+        var zone = listCompany is { } lc ? await applier.ZoneAsync(lc, ct).ConfigureAwait(false) : TimeZoneInfo.Utc;
         if (query.CompanyId is { } company)
         {
             tasks = tasks.Where(t => t.CompanyId == company);
@@ -196,10 +198,47 @@ internal sealed partial class TaskService
             tasks = tasks.Where(t => db.Set<TaskType>().Any(x => x.Id == t.TypeId && x.Code == typeCode));
         }
 
+        if (query.Priority is { Length: > 0 } priority)
+        {
+            tasks = tasks.Where(t => t.Priority == priority);
+        }
+
+        if (query.DueFrom is not null || query.DueTo is not null)
+        {
+            // Company dates (FR-HRM-TFA-25): a day is the span of the company's calendar day, both ends included.
+            if (query.DueFrom is { } dueFrom)
+            {
+                var start = StartOf(dueFrom, zone);
+                tasks = tasks.Where(t => t.DueAt != null && t.DueAt >= start);
+            }
+
+            if (query.DueTo is { } dueTo)
+            {
+                var end = StartOf(dueTo.AddDays(1), zone);
+                tasks = tasks.Where(t => t.DueAt != null && t.DueAt < end);
+            }
+        }
+
+        if (query.LocationId is { } locationId)
+        {
+            tasks = tasks.Where(t => t.LocationId == locationId);
+        }
+
+        if (query.OrgUnitId is { } unitId)
+        {
+            tasks = tasks.Where(t => t.OrgUnitId == unitId);
+        }
+
+        if (query.AssignerUserId is { } assignerId)
+        {
+            tasks = tasks.Where(t => t.AssignerUserId == assignerId);
+        }
+
         if (query.Search is { Length: > 0 } search)
         {
             var pattern = "%" + search.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
-            tasks = tasks.Where(t => EF.Functions.ILike(t.Title, pattern) || EF.Functions.ILike(t.TaskNo, pattern));
+            tasks = tasks.Where(t => EF.Functions.ILike(t.Title, pattern) || EF.Functions.ILike(t.TaskNo, pattern)
+                || db.Set<TaskAssignee>().Any(a => a.TaskId == t.Id && a.Active && db.Set<Employment>().Any(e => e.Id == a.EmploymentId && EF.Functions.ILike(e.EmployeeNo, pattern)))); // title, number or an assignee's employee number (TFA-67)
         }
 
         var limit = Math.Clamp(query.Limit ?? 50, 1, MaxPage);
@@ -228,6 +267,7 @@ internal sealed partial class TaskService
                 overdue = Machine.IsOverdue(t.Status, t.DueAt, now),
                 startDate = t.StartDate,
                 dueAt = t.DueAt,
+                dueDate = t.DueAt == null ? (DateOnly?)null : DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(t.DueAt.Value, zone).DateTime),
                 parentTaskId = t.ParentTaskId,
                 blockedReason = t.BlockedReason,
                 reassignFlagged = t.ReassignFlaggedAt is not null,
@@ -305,5 +345,16 @@ internal sealed partial class TaskService
             rowVersion = t.RowVersion,
         }, JsonSerializerOptions.Web)!.AsObject();
         return body;
+    }
+
+    /// <summary>The company of the caller's current employment (the zone company dates are read in when no company is named).</summary>
+    private async Task<Guid?> MyCompanyAsync(CancellationToken ct) =>
+        await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId && CurrentEmployment.Contains(e.Status)).OrderBy(e => e.Id).Select(e => (Guid?)e.CompanyId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+
+    /// <summary>The first instant of a company calendar day.</summary>
+    private static DateTimeOffset StartOf(DateOnly day, TimeZoneInfo zone)
+    {
+        var local = DateTime.SpecifyKind(day.ToDateTime(TimeOnly.MinValue), DateTimeKind.Unspecified);
+        return new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
     }
 }

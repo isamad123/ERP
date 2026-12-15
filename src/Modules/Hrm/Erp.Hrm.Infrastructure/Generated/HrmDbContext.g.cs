@@ -167,6 +167,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaskActivityConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaskAssigneeConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaskCheckpointConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaskReminderConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaskSubmissionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaskTemplateConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaskTypeConfiguration());
@@ -336,6 +337,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITaskActivityRepository, global::Erp.Hrm.Infrastructure.Generated.TaskActivityRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITaskAssigneeRepository, global::Erp.Hrm.Infrastructure.Generated.TaskAssigneeRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITaskCheckpointRepository, global::Erp.Hrm.Infrastructure.Generated.TaskCheckpointRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITaskReminderRepository, global::Erp.Hrm.Infrastructure.Generated.TaskReminderRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITaskSubmissionRepository, global::Erp.Hrm.Infrastructure.Generated.TaskSubmissionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITaskTemplateRepository, global::Erp.Hrm.Infrastructure.Generated.TaskTemplateRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITaskTypeRepository, global::Erp.Hrm.Infrastructure.Generated.TaskTypeRepository>();

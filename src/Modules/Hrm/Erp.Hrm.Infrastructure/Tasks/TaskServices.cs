@@ -21,20 +21,30 @@ public static class TaskServices
         services.TryAddScoped<ITaskSetupService, TaskSetupService>();
         services.TryAddScoped<TaskLocationCapture>();
         services.TryAddScoped<ITaskService, TaskService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Itg.IModuleImportWriter, TaskImportWriter>()); // S1.67b, TFA-12
+        services.TryAddScoped<ITaskInsight>(sp => (TaskService)sp.GetRequiredService<ITaskService>());
         services.TryAddScoped<IFieldDutyService, FieldDutyService>();
+        services.TryAddScoped<ITaskReportService, Reports.TaskReportService>(); // S1.67b item 14
+        foreach (var code in TaskReportCodes.All)
+        {
+            services.AddScoped<Erp.Kernel.Contracts.Itg.IExportRowReader>(sp => new Reports.TaskReportExportReader(sp, code));
+        }
         services.Replace(ServiceDescriptor.Scoped<IFieldDutyAssignments, FieldDutyAssignments>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IWorkflowOutcomeHandler, TaskReviewHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAttachmentOwner, TaskFileOwner>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IEventConsumer, TaskSeparationConsumer>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IEventConsumer, TaskNoticeConsumer>());
         return services;
     }
 
-    /// <summary>The worker host: everything of <see cref="AddHrmTasks"/> and the job <c>hrm.task_auto_close</c>.</summary>
+    /// <summary>The worker host: everything of <see cref="AddHrmTasks"/> and the jobs <c>hrm.task_auto_close</c>, <c>hrm.task_reminders</c> and <c>hrm.task_evidence_purge</c> (S1.67b).</summary>
     public static IServiceCollection AddHrmTasksWorker(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddHrmTasks();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, TaskAutoCloseJob>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, TaskReminderJob>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, TaskEvidencePurgeJob>());
         return services;
     }
 }

@@ -6470,3 +6470,67 @@ functions:
       drop trigger if exists tg_field_duty_assignments_never_deleted on hrm.field_duty_assignments;
       create trigger tg_field_duty_assignments_never_deleted before delete on hrm.field_duty_assignments
           for each row execute function hrm.tg_tasks_never_deleted();
+
+  # S1.67b (CR-154; slice S1.67 Build item 14, FR-HRM-TFA-55 to -58, RPT-06; R-1055): the read-only views of the seven task reports of spec section 13A.2, in the HR schema over
+  # HR tables only, expand-only, run with the rights of the reader (security_invoker). The data scope (the assignees' employments), the permission and the names of units,
+  # branches and locations are applied by the task report service. No view has a column of a position, a comment, a reason, an answer or a file, and none counts events per
+  # person (FR-HRM-TFA-56): rpt_tfa_events is grouped only by place, never by employee.
+  - slice: S1.67b
+    name: hrm.rpt_tfa_tasks
+    purpose: "Tasks by assignee (FR-HRM-TFA-55): one row per task and active assignee of a task that is not a draft or a group, with the task's type, dates and counts and the assignee's unit, branch, location and line manager."
+    sql: |
+      create or replace view hrm.rpt_tfa_tasks with (security_invoker = true) as
+      select t.company_id, t.id as task_id, t.task_no, ty.code as type_code, t.status, t.priority, t.due_at, t.created_at, t.acknowledged_at, t.started_at, t.submitted_at,
+             t.completed_at, t.closed_at, t.closure_reason, t.rework_count, t.assigner_user_id, t.reviewer_employment_id, t.org_unit_id as task_org_unit_id,
+             t.location_id as task_location_id, a.id as assignee_id, a.created_at as assigned_at, a.employment_id, e.employee_no, g.org_unit_id, g.branch_id, g.location_id,
+             g.manager_employment_id
+      from hrm.tasks t
+      join hrm.task_types ty on ty.id = t.type_id
+      join hrm.task_assignees a on a.task_id = t.id and a.active
+      join hrm.employments e on e.id = a.employment_id
+      left join hrm.employment_assignments g on g.employment_id = a.employment_id and g.valid_to is null
+      where not t.is_group and t.status <> 'draft';
+      grant select on hrm.rpt_tfa_tasks to app_rw, app_ro, backup;
+
+  - slice: S1.67b
+    name: hrm.rpt_tfa_submissions
+    purpose: "Submissions and their decisions (FR-HRM-TFA-55): one row per submission of a task, with the moments of submission and decision, so review turnaround and rework cycles are read from recorded times; no text, answer or file."
+    sql: |
+      create or replace view hrm.rpt_tfa_submissions with (security_invoker = true) as
+      select s.company_id, s.task_id, t.task_no, ty.code as type_code, s.revision_no, s.status, s.submitted_at, s.decided_at, s.decided_by, s.employment_id, e.employee_no,
+             t.reviewer_employment_id, t.org_unit_id as task_org_unit_id, t.location_id as task_location_id, g.org_unit_id, g.branch_id, g.location_id
+      from hrm.task_submissions s
+      join hrm.tasks t on t.id = s.task_id
+      join hrm.task_types ty on ty.id = t.type_id
+      join hrm.employments e on e.id = s.employment_id
+      left join hrm.employment_assignments g on g.employment_id = s.employment_id and g.valid_to is null;
+      grant select on hrm.rpt_tfa_submissions to app_rw, app_ro, backup;
+
+  - slice: S1.67b
+    name: hrm.rpt_tfa_activity
+    purpose: "An employee's task activity (FR-HRM-TFA-49, -55): the status changes of the tasks an employee is or was an assignee of, by time, without any comment, reason or detail."
+    sql: |
+      create or replace view hrm.rpt_tfa_activity with (security_invoker = true) as
+      select a.company_id, a.task_id, t.task_no, x.employment_id, e.employee_no, a.captured_at, a.kind, a.from_status, a.to_status, a.work_minutes,
+             g.org_unit_id, g.branch_id, g.location_id
+      from hrm.task_activity a
+      join hrm.tasks t on t.id = a.task_id
+      join hrm.task_assignees x on x.task_id = a.task_id and a.captured_at >= x.created_at and (x.ended_at is null or a.captured_at <= x.ended_at)
+      join hrm.employments e on e.id = x.employment_id
+      left join hrm.employment_assignments g on g.employment_id = x.employment_id and g.valid_to is null
+      where a.kind in ('status', 'assignment', 'progress', 'checkpoint') and not t.is_group;
+      grant select on hrm.rpt_tfa_activity to app_rw, app_ro, backup;
+
+  - slice: S1.67b
+    name: hrm.rpt_tfa_events
+    purpose: "Results of task events by place (FR-HRM-TFA-55, -56): one row per task event with its judged result and kind, the rounded cell kept for aggregates, the task's place and the assignee's unit and branch; no position, no distance, and never grouped by employee."
+    sql: |
+      create or replace view hrm.rpt_tfa_events with (security_invoker = true) as
+      select v.company_id, v.task_id, t.task_no, ty.code as type_code, v.event_date, v.task_event_kind, v.result, v.site_id, v.grid_cell, t.org_unit_id as task_org_unit_id,
+             t.location_id as task_location_id, v.employment_id, g.org_unit_id, g.branch_id, g.location_id
+      from hrm.location_evidence v
+      join hrm.tasks t on t.id = v.task_id
+      join hrm.task_types ty on ty.id = t.type_id
+      left join hrm.employment_assignments g on g.employment_id = v.employment_id and g.valid_to is null
+      where v.subject_kind = 'task_event';
+      grant select on hrm.rpt_tfa_events to app_rw, app_ro, backup;

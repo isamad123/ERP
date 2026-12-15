@@ -45,6 +45,7 @@ internal sealed partial class HrmPersonalData(
     public const string Requests = "requests";
     public const string EmploymentRecords = "employment";
     public const string Time = "time";
+    public const string Tasks = "tasks";
     public const string Payroll = "payroll";
     public const string Talent = "talent";
     public const string Recruitment = "recruitment";
@@ -114,11 +115,13 @@ internal sealed partial class HrmPersonalData(
         new(Time, PersonalDataActions.Keep,
             ["hrm.device_user_maps", "hrm.roster_lines", "hrm.optional_holiday_choices", "hrm.attendance_events", "hrm.attendance_days", "hrm.attendance_month_totals", "hrm.attendance_exceptions",
              "hrm.regularization_requests", "hrm.duty_requests", "hrm.overtime_entries", "hrm.attendance_penalties", "hrm.attendance_adjustments", "hrm.leave_ledger",
-             "hrm.leave_requests", "hrm.leave_request_days", "hrm.site_applicability",
-             // S1.67a (CR-151, R-998): who a task is for, what they submitted and their field-duty allowances follow the time records until part b gives tasks a category,
-             // retention and erase path of their own (slice S1.67 item 15); the task history and the task are located through these rows.
-             "hrm.task_assignees", "hrm.task_submissions", "hrm.field_duty_assignments"],
+             "hrm.leave_requests", "hrm.leave_request_days", "hrm.site_applicability"],
             Time, "privacy.keep.time", AttributesIdentity: true),
+        // S1.67b (CR-154, R-1056; slice S1.67 item 15): field tasks have a category of their own. Who a task is for, what they submitted, the reminders raised for them and their
+        // field-duty allowances are kept for the period set in hrm.privacy.retention.tasks (no default) and become anonymous with the identity; the task itself and its history are
+        // exported with them (ExportTasksAsync). The evidence files of a task follow their own retention (hrm.tfa.evidence_retention_months, job hrm.task_evidence_purge), and the
+        // positions of task events follow hrm.att.evidence_retention_months with the rest of the location evidence (the Location category of S1.64c).
+        new(Tasks, PersonalDataActions.Keep, ["hrm.task_assignees", "hrm.task_submissions", "hrm.task_reminders", "hrm.field_duty_assignments"], Tasks, "privacy.keep.tasks", AttributesIdentity: true),
 
         // S1.64c (R-980; slice item 15, FR-HRM-ATT-77, PRV-02, GHR-05): the evidence of a phone punch. Erasing it clears the kept position and grid cell (the verdict, distance
         // and times stay with the punch, as time records, FR-XM-05); its period is hrm.att.evidence_retention_months, counted from the end of the last employment. The daily
@@ -180,7 +183,46 @@ internal sealed partial class HrmPersonalData(
             }
         }
 
+        tables.AddRange(await ExportTasksAsync(subject, ct).ConfigureAwait(false));
         return new PersonalDataSection(ModuleCode, tables);
+    }
+
+    /// <summary>
+    /// The tasks the person is or was an assignee of (their number, title, status, dates and rework count; the instructions are the assigner's words, not the person's) and
+    /// the history rows the person wrote themself (a status they set, a progress note, a comment): both belong to the <c>tasks</c> category (S1.67b, R-1056, FR-HRM-TFA-62). What
+    /// others wrote is not exported.
+    /// </summary>
+    private async Task<List<PersonalDataTable>> ExportTasksAsync(PersonalDataSubject subject, CancellationToken ct)
+    {
+        var tables = new List<PersonalDataTable>();
+        var tasks = await ReadAsync("""
+            select jsonb_build_object('task_no', t.task_no, 'title', t.title, 'status', t.status, 'priority', t.priority, 'due_at', t.due_at, 'created_at', t.created_at,
+                   'completed_at', t.completed_at, 'closed_at', t.closed_at, 'closure_reason', t.closure_reason, 'rework_count', t.rework_count)::text
+            from hrm.tasks t
+            where exists (select 1 from hrm.task_assignees a where a.task_id = t.id and a.employment_id = any($1))
+            order by t.created_at, t.id
+            """, r => (JsonObject)JsonNode.Parse(r.GetString(0))!, ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false);
+        if (tasks.Count > 0)
+        {
+            tables.Add(new PersonalDataTable("hrm.tasks", Tasks, [.. tasks.Take(RowLimit)], new Dictionary<string, string>(StringComparer.Ordinal), tasks.Count > RowLimit));
+        }
+
+        if (subject.UserIds.Count > 0)
+        {
+            var activity = await ReadAsync("""
+                select jsonb_build_object('task_no', t.task_no, 'kind', a.kind, 'captured_at', a.captured_at, 'from_status', a.from_status, 'to_status', a.to_status,
+                       'reason', a.reason, 'comment', a.comment, 'work_minutes', a.work_minutes)::text
+                from hrm.task_activity a join hrm.tasks t on t.id = a.task_id
+                where a.actor_user_id = any($1) and a.visibility = 'all'
+                order by a.captured_at, a.id
+                """, r => (JsonObject)JsonNode.Parse(r.GetString(0))!, ct, subject.UserIds.ToArray()).ConfigureAwait(false);
+            if (activity.Count > 0)
+            {
+                tables.Add(new PersonalDataTable("hrm.task_activity", Tasks, [.. activity.Take(RowLimit)], new Dictionary<string, string>(StringComparer.Ordinal), activity.Count > RowLimit));
+            }
+        }
+
+        return tables;
     }
 
     /// <summary>Withholds or decrypts the columns of one exported row (the rules in the class summary).</summary>

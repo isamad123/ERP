@@ -47,7 +47,21 @@ public sealed partial class TaskManifestTests
         Assert.DoesNotContain(TaskPermissions.Reopen, manager); // only HR reopens (slice open point 4: no supervisor role)
         Assert.DoesNotContain(TaskPermissions.AssignCrossEntity, manager);
         Assert.DoesNotContain(TaskPermissions.FieldDutyManage, manager);
-        Assert.True(TaskPermissions.HandWritten.Where(p => p != TaskPermissions.Update).All(Of("hr_admin").Contains));
+        Assert.True(TaskPermissions.HandWritten.Where(p => p != TaskPermissions.Update && p != TaskPermissions.MapExecutive).All(Of("hr_admin").Contains));
+
+        // S1.67b (R-1053, R-1054): the senior-management map permission is in no baseline role; event positions and the spreadsheet import are HR's alone; the line manager
+        // reads the reports, the aggregated map and one person's analytics inside the direct team only.
+        foreach (var role in doc.RootElement.GetProperty("roles").EnumerateArray())
+        {
+            Assert.DoesNotContain(TaskPermissions.MapExecutive, role.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
+        }
+
+        Assert.Contains(TaskPermissions.ReportsRead, manager);
+        Assert.Contains(TaskPermissions.AnalyticsIndividual, manager);
+        Assert.Contains(TaskPermissions.Map, manager);
+        Assert.DoesNotContain(TaskPermissions.ViewLocation, manager);
+        Assert.DoesNotContain(TaskPermissions.Import, manager);
+        Assert.DoesNotContain(TaskPermissions.ReportsRead, Of("employee"));
     }
 
     [Fact]

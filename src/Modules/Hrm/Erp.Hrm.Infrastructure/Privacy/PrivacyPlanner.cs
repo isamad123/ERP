@@ -29,7 +29,7 @@ internal sealed class PrivacyPlanner(HrmDbContext db, IEnumerable<IPersonalDataS
     public static readonly string[] RetentionKeys =
     [
         PrivacyRules.Identity, HrmPersonalData.Contact, HrmPersonalData.Family, HrmPersonalData.Qualifications, HrmPersonalData.Documents, HrmPersonalData.Requests,
-        HrmPersonalData.EmploymentRecords, HrmPersonalData.Time, HrmPersonalData.Payroll,
+        HrmPersonalData.EmploymentRecords, HrmPersonalData.Time, HrmPersonalData.Tasks, HrmPersonalData.Payroll,
     ];
 
     public const string SettingPrefix = "hrm.privacy.retention.";

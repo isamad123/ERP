@@ -34,9 +34,9 @@ public sealed class ImportRig : IAsyncDisposable
 
     public Guid Admin { get; private set; }
 
-    public static async Task<ImportRig> StartAsync(TenancyFixture fx, CancellationToken ct)
+    public static async Task<ImportRig> StartAsync(TenancyFixture fx, CancellationToken ct, string prefix = "dc")
     {
-        var docs = await DocumentRig.StartAsync(fx, ct);
+        var docs = await DocumentRig.StartAsync(fx, ct, prefix: prefix);
         var jobs = await JobRig.ForExistingAsync(fx, docs.Code, docs.Clock, ct);
         var rig = new ImportRig(fx, docs, jobs);
         rig.Admin = await docs.UserAsync(ct, "tenant_admin");

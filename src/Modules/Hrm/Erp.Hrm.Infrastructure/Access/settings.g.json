@@ -3421,6 +3421,40 @@
       }
     },
     {
+      "key": "hrm.privacy.retention.tasks",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 1200
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "hr.people",
+      "unit": "months",
+      "name": {
+        "en": "Retention: Field tasks",
+        "ur": "مدتِ حفاظت: فیلڈ کے کام"
+      },
+      "description": {
+        "en": "Months after the end of the last employment before this data may be erased: Field tasks, their submissions and reminders (kept; the identity waits for this period); 0 means not set",
+        "ur": "آخری ملازمت ختم ہونے کے بعد کتنے مہینے تک یہ کوائف مٹائے نہیں جا سکتے: فیلڈ کے کام، ان کی جمع کاریاں اور یاد دہانیاں (رکھی جاتی ہیں؛ شناخت اس مدت کا انتظار کرتی ہے)؛ 0 کا مطلب مقرر نہیں"
+      },
+      "help": {
+        "en": "Set by the customer or the country pack, never by the product, and confirmed against the law by a professional. Until it is set, the longest period set for another category applies, with a warning; with no period at all nothing is ever erased.",
+        "ur": "یہ قدر صارف یا ملکی پیک طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ جب تک یہ مقرر نہ ہو، کسی دوسری قسم کے لیے مقرر سب سے طویل مدت تنبیہ کے ساتھ لاگو ہوتی ہے؛ کوئی مدت مقرر نہ ہو تو کچھ بھی نہیں مٹایا جاتا۔"
+      }
+    },
+    {
       "key": "hrm.privacy.retention.payroll",
       "module": "hrm",
       "type": "int",
@@ -4060,6 +4094,167 @@
       "help": {
         "en": "Set it per company: the company whose employees receive the task decides.",
         "ur": "اسے ہر کمپنی کے لیے مقرر کریں: جس کمپنی کے ملازمین کو کام ملتا ہے وہی فیصلہ کرتی ہے۔"
+      }
+    },
+    {
+      "key": "hrm.tfa.ack_reminder_hours",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 720
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.tasks",
+      "unit": "hours",
+      "name": {
+        "en": "Remind about an unacknowledged task after (hours)",
+        "ur": "تسلیم نہ کیے گئے کام کی یاد دہانی (گھنٹے)"
+      },
+      "description": {
+        "en": "A task its assignee has not acknowledged this many hours after it was given sends them one reminder; 0 means not set (no reminder)",
+        "ur": "جس کام کو تفویض کے اتنے گھنٹے بعد بھی تسلیم نہ کیا جائے اس کے مکلف کو ایک یاد دہانی بھیجی جاتی ہے؛ 0 کا مطلب مقرر نہیں (کوئی یاد دہانی نہیں)"
+      },
+      "help": {
+        "en": "Reminders are not sent on a person's approved leave, rest day or holiday; they wait for the next working day.",
+        "ur": "منظور شدہ چھٹی، آرام کے دن یا تعطیل پر یاد دہانی نہیں بھیجی جاتی؛ وہ اگلے کام کے دن کا انتظار کرتی ہے۔"
+      }
+    },
+    {
+      "key": "hrm.tfa.ack_escalation_hours",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 720
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.tasks",
+      "unit": "hours",
+      "name": {
+        "en": "Tell the supervisor about an unacknowledged task after (hours)",
+        "ur": "تسلیم نہ کیے گئے کام کی سپروائزر کو اطلاع (گھنٹے)"
+      },
+      "description": {
+        "en": "A task still not acknowledged this many hours after it was given is reported once to the person who assigned it and to the assignee's line manager; 0 means not set",
+        "ur": "جو کام تفویض کے اتنے گھنٹے بعد بھی تسلیم نہ ہو اس کی اطلاع ایک بار کام دینے والے اور مکلف کے لائن مینیجر کو دی جاتی ہے؛ 0 کا مطلب مقرر نہیں"
+      },
+      "help": {
+        "en": "Nothing is reassigned or cancelled by itself: the supervisor decides.",
+        "ur": "کچھ خود بخود دوبارہ تفویض یا منسوخ نہیں ہوتا؛ فیصلہ سپروائزر کرتا ہے۔"
+      }
+    },
+    {
+      "key": "hrm.tfa.deadline_reminder_hours",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 720
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.tasks",
+      "unit": "hours",
+      "name": {
+        "en": "Remind before the due time (hours)",
+        "ur": "مقررہ وقت سے پہلے یاد دہانی (گھنٹے)"
+      },
+      "description": {
+        "en": "An open task sends its assignee one reminder this many hours before it is due; 0 means not set (no deadline reminder). An overdue task is always reported once",
+        "ur": "کھلا کام اپنے مقررہ وقت سے اتنے گھنٹے پہلے مکلف کو ایک یاد دہانی بھیجتا ہے؛ 0 کا مطلب مقرر نہیں۔ تاخیر کا شکار کام کی اطلاع ہمیشہ ایک بار دی جاتی ہے"
+      },
+      "help": {
+        "en": "Reminders are not sent on a person's approved leave, rest day or holiday.",
+        "ur": "منظور شدہ چھٹی، آرام کے دن یا تعطیل پر یاد دہانی نہیں بھیجی جاتی۔"
+      }
+    },
+    {
+      "key": "hrm.tfa.executive_map_enabled",
+      "module": "hrm",
+      "type": "bool",
+      "default": false,
+      "validation": {},
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "hr.tasks",
+      "unit": null,
+      "name": {
+        "en": "Allow the senior-management task map",
+        "ur": "اعلیٰ انتظامیہ کے لیے کام کا نقشہ اجازت دیں"
+      },
+      "description": {
+        "en": "On: holders of the senior-management map permission see where task events happened, aggregated by area. Off (the default): they see nothing, whatever their role",
+        "ur": "آن: اعلیٰ انتظامیہ کے نقشے کی اجازت والے دیکھتے ہیں کہ کام کے واقعات کہاں ہوئے، علاقے کے حساب سے مجموعی۔ آف (پہلے سے): وہ کچھ نہیں دیکھتے، چاہے کوئی بھی کردار ہو"
+      },
+      "help": {
+        "en": "Individual event positions are never part of this map: they need the separate task location permission, in scope, and each view is logged. A change waits for a second person.",
+        "ur": "انفرادی واقعات کی جگہیں اس نقشے کا حصہ نہیں: ان کے لیے کام کی جگہ کی الگ اجازت درکار ہے، دائرہ کار کے اندر، اور ہر دیکھنا درج ہوتا ہے۔ تبدیلی کے لیے دوسرے شخص کی منظوری درکار ہے۔"
+      }
+    },
+    {
+      "key": "hrm.tfa.evidence_retention_months",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 240
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "hr.tasks",
+      "unit": "months",
+      "name": {
+        "en": "Keep task evidence files (months)",
+        "ur": "کام کے ثبوتی فائلیں رکھنے کی مدت (مہینے)"
+      },
+      "description": {
+        "en": "How many months after a task is closed its evidence files (photographs, documents, signatures) are kept before the nightly job destroys them; a task type may name its own period; 0 means not set, and then no evidence file is destroyed",
+        "ur": "کام بند ہونے کے بعد اس کی ثبوتی فائلیں (تصاویر، دستاویزات، دستخط) رات کا کام مٹانے سے پہلے کتنے مہینے رکھی جاتی ہیں؛ کام کی قسم اپنی مدت بتا سکتی ہے؛ 0 کا مطلب مقرر نہیں اور تب کوئی ثبوتی فائل نہیں مٹتی"
+      },
+      "help": {
+        "en": "Set by the customer, never by the product, and confirmed against the law by a professional. A file under a legal hold set by a person is never destroyed. The task's history and its check results stay.",
+        "ur": "یہ قدر صارف طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ کسی شخص کی لگائی قانونی روک والی فائل کبھی نہیں مٹتی۔ کام کی تاریخ اور جانچ کے نتائج برقرار رہتے ہیں۔"
       }
     }
   ],

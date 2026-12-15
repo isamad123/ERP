@@ -1702,6 +1702,42 @@
       "sensitive": false
     },
     {
+      "code": "hrm.tasks.reports.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.tasks.reports.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.tasks.analytics_individual",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.tasks.analytics_individual",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.tasks.view_location",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.tasks.view_location",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.tasks.map",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.tasks.map",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.tasks.map_executive",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.tasks.map_executive",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.tasks.import",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.tasks.import",
+      "sensitive": false
+    },
+    {
       "code": "hrm.field_duty_assignments.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.field_duty_assignments.read",

@@ -584,6 +584,38 @@
       "schedule_editable": true
     },
     {
+      "code": "hrm.task_evidence_purge",
+      "name": {"en": "Destroy old task evidence files", "ur": "پرانی کام کی ثبوتی فائلیں مٹائیں"},
+      "description": {"en": "Destroys the photographs, documents and signatures of a closed task once the retention period has passed (hrm.tfa.evidence_retention_months, or the task type's own period). With no period set nothing is destroyed; a file under a legal hold set by a person is never destroyed. The task's history and results stay.", "ur": "بند کام کی تصاویر، دستاویزات اور دستخط مدتِ حفاظت گزرنے پر مٹاتا ہے (hrm.tfa.evidence_retention_months، یا کام کی قسم کی اپنی مدت)۔ مدت مقرر نہ ہو تو کچھ نہیں مٹتا؛ کسی شخص کی لگائی قانونی روک والی فائل کبھی نہیں مٹتی۔ کام کی تاریخ اور نتائج برقرار رہتے ہیں۔"},
+      "schedule": {"daily": {"at": "01:40"}},
+      "permissions": [],
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
+      "timeout_seconds": 1800,
+      "priority": 50,
+      "concurrency": 1,
+      "runs_in": ["full"],
+      "entitlement": "hrm.tasks",
+      "manual": true,
+      "request_permission": "job.runs.create",
+      "schedule_editable": true
+    },
+    {
+      "code": "hrm.task_reminders",
+      "name": {"en": "Task reminders and escalation", "ur": "کام کی یاد دہانیاں اور اطلاع"},
+      "description": {"en": "Reminds assignees about tasks they have not acknowledged, tasks due soon and overdue tasks, and tells the person who assigned a task and the assignee's line manager once about a task that stays unacknowledged or overdue. Each is sent once; none is sent on approved leave or a rest day. The reminder settings (hrm.tfa.ack_reminder_hours, hrm.tfa.ack_escalation_hours, hrm.tfa.deadline_reminder_hours) have no defaults: at 0 that reminder is off.", "ur": "مکلف کو ان کاموں کی یاد دہانی کراتا ہے جو تسلیم نہیں کیے گئے، جن کی مقررہ تاریخ قریب ہے اور جو تاخیر کا شکار ہیں، اور کام دینے والے اور مکلف کے لائن مینیجر کو ایک بار اس کام کی اطلاع دیتا ہے جو تسلیم نہ ہو یا تاخیر کا شکار رہے۔ ہر ایک ایک بار بھیجی جاتی ہے؛ منظور شدہ چھٹی یا آرام کے دن نہیں بھیجی جاتی۔ یاد دہانی کی ترتیبات کی کوئی پہلے سے قدر نہیں: 0 پر وہ یاد دہانی بند ہے۔"},
+      "schedule": {"every_minutes": 60},
+      "permissions": [],
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
+      "timeout_seconds": 900,
+      "priority": 50,
+      "concurrency": 1,
+      "runs_in": ["full"],
+      "entitlement": "hrm.tasks",
+      "manual": true,
+      "request_permission": "job.runs.create",
+      "schedule_editable": true
+    },
+    {
       "code": "hrm.location_evidence_purge",
       "name": {"en": "Punch positions: purge after retention", "ur": "حاضری کی جگہیں: مدتِ حفاظت کے بعد صفائی"},
       "description": {"en": "Clears the exact position and map cell of every phone punch whose retention day (setting hrm.att.evidence_retention_months) has passed, unless the person's records are on legal hold; the result of the punch stays. Then removes whole months of punch evidence older than the punch retention (setting hrm.att.event_retention_years) that hold no kept position. Counts are written to the job log.", "ur": "ہر اس فون حاضری کی درست جگہ اور نقشے کا خانہ مٹاتا ہے جس کی مدتِ حفاظت کا دن (ترتیب hrm.att.evidence_retention_months) گزر چکا ہو، جب تک فرد کا ریکارڈ قانونی روک پر نہ ہو؛ حاضری کا نتیجہ برقرار رہتا ہے۔ پھر حاضری کے ثبوت کے وہ پورے مہینے ہٹاتا ہے جو حاضری کی مدتِ حفاظت (ترتیب hrm.att.event_retention_years) سے پرانے ہوں اور جن میں کوئی رکھی ہوئی جگہ نہ ہو۔ گنتی کام کے ریکارڈ میں لکھی جاتی ہے۔"},
