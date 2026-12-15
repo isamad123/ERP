@@ -224,7 +224,7 @@ internal sealed partial class CaseService
         var now = clock.UtcNow;
         var watermark = new List<string>
         {
-            "CONFIDENTIAL case record " + c.CaseNo + " (" + c.Kind + ", " + c.Confidentiality + ")",
+            "CONFIDENTIAL case record " + c.CaseNo + " (" + c.Kind + "; " + c.Confidentiality + ")",
             "Requested by " + Who(export.RequestedBy) + " at " + CaseExportCsv.Time(export.RequestedAt),
             "Approved by " + Who(approver) + " at " + CaseExportCsv.Time(now),
             "Reason: " + export.Reason,
@@ -247,7 +247,7 @@ internal sealed partial class CaseService
 
 /// <summary>
 /// The file of an approved case export (owner type <c>hrm.case_exports</c>; S1.72b Build item 12): read only by the person who asked, while it has not expired and the
-/// case is not purged; stored only by an eligible second person while the export waits. Every file is sensitive, so every download is in the access log.
+/// case is not purged; stored only by an eligible second person while the export waits (who may read the case anyway; the file service asks for both). Every file is sensitive, so every download is in the access log.
 /// </summary>
 internal sealed class CaseExportFileOwner(HrmDbContext db, IServiceProvider services, Erp.BuildingBlocks.Application.Security.ICurrentActor me, Erp.BuildingBlocks.Domain.Time.IClock clock) : IAttachmentOwner, ISensitiveFilesOwner
 {
@@ -271,6 +271,6 @@ internal sealed class CaseExportFileOwner(HrmDbContext db, IServiceProvider serv
         }
 
         var access = await ((CaseService)services.GetRequiredService<ICaseService>()).AccessAsync(c, cancellationToken).ConfigureAwait(false);
-        return access.MayRead && CaseService.MayExport(access) && export.Status == "awaiting_approval" ? new AttachmentOwnerAccess(c.CompanyId, false, true, true) : null;
+        return access.MayRead && CaseService.MayExport(access) && export.Status == "awaiting_approval" ? new AttachmentOwnerAccess(c.CompanyId, true, true, true) : null;
     }
 }

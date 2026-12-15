@@ -17,7 +17,7 @@ namespace Erp.Hrm.Infrastructure.Relations;
 /// The data of a case document (slice S1.72b Build item 8; FR-HRM-ERL-02; S1.24b template facility, entity <c>hrm.case_notes</c>): one note of the case (a show-cause
 /// or hearing notice, a hearing record, a decision or an appeal) with the case's number, type, stage, the parties' names and employee numbers, the notice's reply date,
 /// the hearing's time and place and the decided outcome with the proposal's reasons. Loaded only for an owner of the case, and never for a purged case, so a template
-/// cannot be used to read a case one may not see. Party names and the note's text are personal fields: every printed document is in the access log.
+/// cannot be used to read a case one may not see. The case's own fields are under <c>matter</c> (<c>case</c> is a keyword of the template language, Scriban). Party names and the note's text are personal fields: every printed document is in the access log.
 /// </summary>
 internal sealed class CaseNoteTemplateData(HrmDbContext db, IServiceProvider services, IOrgStructure org, IFieldEncryptorProvider keys, EmploymentApplier applier) : ITemplateDataProvider
 {
@@ -26,13 +26,13 @@ internal sealed class CaseNoteTemplateData(HrmDbContext db, IServiceProvider ser
     public IReadOnlyList<TemplateFieldDefinition> Fields { get; } =
     [
         new("company.name", "text", TemplateFieldClasses.General),
-        new("case.number", "text", TemplateFieldClasses.General),
-        new("case.kind", "text", TemplateFieldClasses.General),
-        new("case.type", "text", TemplateFieldClasses.General),
-        new("case.type_ur", "text", TemplateFieldClasses.General),
-        new("case.stage", "text", TemplateFieldClasses.General),
-        new("case.stage_ur", "text", TemplateFieldClasses.General),
-        new("case.opened_on", "date", TemplateFieldClasses.General),
+        new("matter.number", "text", TemplateFieldClasses.General),
+        new("matter.kind", "text", TemplateFieldClasses.General),
+        new("matter.type", "text", TemplateFieldClasses.General),
+        new("matter.type_ur", "text", TemplateFieldClasses.General),
+        new("matter.stage", "text", TemplateFieldClasses.General),
+        new("matter.stage_ur", "text", TemplateFieldClasses.General),
+        new("matter.opened_on", "date", TemplateFieldClasses.General),
         new("note.kind", "text", TemplateFieldClasses.General),
         new("note.date", "date", TemplateFieldClasses.General),
         new("note.text", "text", TemplateFieldClasses.Personal),
@@ -98,7 +98,7 @@ internal sealed class CaseNoteTemplateData(HrmDbContext db, IServiceProvider ser
         return new TemplateData(c.CompanyId, new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["company"] = new Dictionary<string, object?> { ["name"] = companies.Count > 0 && companies[0].Name.TryGetValue("en", out var en) ? en : string.Empty },
-            ["case"] = new Dictionary<string, object?>
+            ["matter"] = new Dictionary<string, object?>
             {
                 ["number"] = c.CaseNo,
                 ["kind"] = c.Kind,

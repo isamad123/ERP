@@ -81,6 +81,11 @@ internal sealed partial class CaseService
             }
 
             var c = access.Case;
+            if (c.PurgedAt is not null)
+            {
+                return PeopleResult.Invalid(Purged); // S1.72b: a purged case takes no note, not even an addendum
+            }
+
             if (kind == CaseNoteKinds.Note && !CaseStatuses.Working.Contains(c.Status))
             {
                 return PeopleResult.Invalid(NotOpen); // a decided, closed or withdrawn case takes only addenda (FR-XM-05)

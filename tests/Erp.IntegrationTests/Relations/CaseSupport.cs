@@ -123,6 +123,49 @@ internal sealed class CaseRig
     public Task<Answer> NoteAsync(Guid user, Guid caseId, string text, string kind = "note", Guid? corrects = null) =>
         _h.PostAsync(user, $"{Cases}/{caseId}/notes", new { kind, text, correctsNoteId = corrects }, Ct);
 
+    /// <summary>
+    /// A disciplinary type of S1.72b: allegation, show cause (with the show-cause and hearing templates), a decision stage (decision letter) and an appeal stage; outcomes
+    /// warning (proposes a warning), dismissal (proposes a termination) and cleared (proposes nothing). Deadlines are TEST values, never a legal timeline (AS-4).
+    /// </summary>
+    public async Task<Guid> DisciplinaryTypeAsync(string confidentiality = "restricted", string kind = "disciplinary", Guid[]? intake = null, Guid[]? committee = null,
+        bool anonymous = false, bool employeeMayRaise = false)
+    {
+        var code = "d" + Guid.NewGuid().ToString("N")[..10];
+        var made = await _h.PostAsync(Intake, "/api/hrm/case-types", new
+        {
+            companyId = Org.Company, code, name = new { en = "Discipline " + code, ur = "تادیب " + code }, kind, confidentiality,
+            stages = new object[]
+            {
+                new { code = "allegation", name = new { en = "Allegation", ur = "الزام" } },
+                new { code = "show_cause", name = new { en = "Show cause", ur = "وجہ بتاؤ" }, deadlineDays = 7, deadlineBasis = "calendar" },
+                new { code = "decision", name = new { en = "Decision", ur = "فیصلہ" }, decision = true },
+                new { code = "appeal", name = new { en = "Appeal", ur = "اپیل" }, appeal = true },
+            },
+            outcomes = new object[]
+            {
+                new { code = "warning", name = new { en = "Written warning", ur = "تحریری تنبیہ" }, action = "warning" },
+                new { code = "dismissal", name = new { en = "Dismissal", ur = "برطرفی" }, action = "termination" },
+                new { code = "cleared", name = new { en = "Cleared", ur = "بری" } },
+            },
+            templates = new Dictionary<string, string[]> { ["show_cause"] = ["case_show_cause", "case_hearing_notice"], ["decision"] = ["case_outcome_letter"] },
+            routing = new { intake = intake ?? [], committee = committee ?? [] },
+            employeeMayRaise,
+            anonymousAllowed = anonymous,
+        }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        return made.Json.GetProperty("id").GetGuid();
+    }
+
+    /// <summary>The owner proposes an outcome for the named decider (a declared member of role decider), who approves it through the workflow.</summary>
+    public async Task DecideAsync(Guid caseId, string outcome, Guid decider)
+    {
+        var proposed = await _h.PostAsync(Intake, $"{Cases}/{caseId}/decision", new { outcome, reasons = "The evidence supports " + outcome + ".", deciderUserId = decider }, Ct);
+        Assert.True(proposed.Status == HttpStatusCode.OK, proposed.Body);
+        var (task, _) = await DecisionTaskAsync(caseId);
+        var approved = await _h.PostAsync(decider, $"/api/wf/tasks/{task}/approve", new { comment = "Agreed" }, Ct);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+    }
+
     /// <summary>The pending approval task of the case's decision and who holds it.</summary>
     public async Task<(Guid WfTask, Guid? Assignee)> DecisionTaskAsync(Guid caseId)
     {
