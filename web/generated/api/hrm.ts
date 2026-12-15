@@ -2607,6 +2607,45 @@ export const locationNotices =
     get: (id: string) => request<LocationNotice>('GET', `/api/hrm/location-notices/${id}`),
 };
 
+/** hrm.location_purposes: Purpose register of location data: category, purpose, legal or policy basis, retention, who may see it and when it is next reviewed (FR-HRM-PRV-08, GHR-11). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface LocationPurpose
+{
+    id: string;
+    code: string;
+    dataCategory: string;
+    purpose: string;
+    legalBasis: string | null;
+    retentionMonths: number | null;
+    accessRoles: unknown;
+    reviewDate: string | null;
+    note: string | null;
+    reviewedBy: string | null;
+    reviewedAt: string | null;
+    status: 'to_review' | 'reviewed' | 'retired';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface LocationPurposeListQuery
+{
+    after?: string;
+    limit?: number;
+    reviewedBy?: string;
+    status?: 'to_review' | 'reviewed' | 'retired';
+    /** code; a leading minus sorts descending. */
+    sort?: 'code' | '-code';
+    search?: string;
+}
+
+export const locationPurposes =
+{
+    list: (query: LocationPurposeListQuery = {}) => request<PagedResult<LocationPurpose>>('GET', '/api/hrm/location-purposes', { query }),
+    get: (id: string) => request<LocationPurpose>('GET', `/api/hrm/location-purposes/${id}`),
+};
+
 /** hrm.mandatory_training_rules: MandatoryTrainingRule. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface MandatoryTrainingRule
 {

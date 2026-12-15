@@ -29,6 +29,9 @@ public static class AttendanceReportEndpoints
             PersonEndpoints.Answer(await s.DashboardAsync(companyId, unitId, locationId, ct).ConfigureAwait(false))), AttendanceReportPermissions.Dashboard);
         Tag(app.MapGet("/api/hrm/attendance/dashboard/people", async ([FromQuery] Guid? companyId, [FromQuery] string? status, [FromQuery] Guid? unitId, [FromQuery] Guid? locationId, [FromQuery] int? limit, [FromQuery] int? offset, IAttendanceDashboardService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.PeopleAsync(companyId, status, unitId, locationId, limit, offset, ct).ConfigureAwait(false))), AttendanceReportPermissions.Dashboard);
+        // S1.64c (R-984): the people behind a location count of the dashboard (remote, field duty, sent later).
+        Tag(app.MapGet("/api/hrm/attendance/dashboard/location-people", async ([FromQuery] Guid? companyId, [FromQuery] string? flag, [FromQuery] Guid? unitId, [FromQuery] Guid? locationId, [FromQuery] int? limit, [FromQuery] int? offset, IAttendanceDashboardService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.LocationPeopleAsync(companyId, flag, unitId, locationId, limit, offset, ct).ConfigureAwait(false))), AttendanceReportPermissions.Dashboard);
         Tag(app.MapGet("/api/hrm/attendance/reports", async (IAttendanceReportService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CatalogueAsync(ct).ConfigureAwait(false))), AttendanceReportPermissions.Reports);
         Tag(app.MapGet("/api/hrm/attendance/reports/{code}", async (string code, [AsParameters] ReportParameters p, IAttendanceReportService s, CancellationToken ct) =>

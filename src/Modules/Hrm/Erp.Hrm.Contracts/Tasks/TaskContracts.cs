@@ -16,6 +16,24 @@ public static class TaskPermissions
     public const string Cancel = "hrm.tasks.cancel";
     public const string Update = "hrm.tasks.update";
     public const string ViewEvidence = "hrm.tasks.view_evidence";
+
+    /// <summary>The task reports and dashboards (S1.67b, FR-HRM-TFA-55 to -58, RPT-06), by data scope.</summary>
+    public const string ReportsRead = "hrm.tasks.reports.read";
+
+    /// <summary>One person's task analytics and activity history: the person themself, their reporting line and authorised HR (S1.67b, TFA-49, -57, R-1054).</summary>
+    public const string AnalyticsIndividual = "hrm.tasks.analytics_individual";
+
+    /// <summary>The positions of single task events (S1.67b, TFA-47, -52, ROL-03, R-1053); every view is logged.</summary>
+    public const string ViewLocation = "hrm.tasks.view_location";
+
+    /// <summary>The aggregated task map (S1.67b, TFA-47, -52, -54).</summary>
+    public const string Map = "hrm.tasks.map";
+
+    /// <summary>The senior-management map: works only while the tenant setting <c>hrm.tfa.executive_map_enabled</c> is on (TFA-54, MD-17).</summary>
+    public const string MapExecutive = "hrm.tasks.map_executive";
+
+    /// <summary>Spreadsheet import of tasks through the import centre (S1.67b, TFA-12).</summary>
+    public const string Import = "hrm.tasks.import";
     public const string TypesManage = "hrm.task_types.manage";
     public const string TemplatesManage = "hrm.task_templates.manage";
     public const string FieldDutyRead = "hrm.field_duty_assignments.read";
@@ -23,7 +41,7 @@ public static class TaskPermissions
 
     /// <summary>The codes of the HR permission manifest this slice adds.</summary>
     public static IReadOnlyList<string> HandWritten { get; } =
-        [Read, Create, Assign, AssignCrossEntity, Review, Reopen, Cancel, Update, ViewEvidence, TypesManage, TemplatesManage, FieldDutyRead, FieldDutyManage];
+        [Read, Create, Assign, AssignCrossEntity, Review, Reopen, Cancel, Update, ViewEvidence, ReportsRead, AnalyticsIndividual, ViewLocation, Map, MapExecutive, Import, TypesManage, TemplatesManage, FieldDutyRead, FieldDutyManage];
 }
 
 /// <summary>Codes field tasks share with the kernel, the phone app and the web (slice S1.67a).</summary>
@@ -71,4 +89,10 @@ public static class TaskNames
     public const string ClosedEvent = "hrm.task.closed";
     public const string ReassignFlaggedEvent = "hrm.task.reassign_flagged";
     public const string CannotPerformEvent = "hrm.task.cannot_perform";
+
+    /// <summary>A comment between reviewer and assignee (S1.67b, TFA-53, -61): ids and codes only.</summary>
+    public const string CommentedEvent = "hrm.task.commented";
+
+    /// <summary>The notices of part b (one per recipient, raised by the consumer of the events above; R-1050): the catalogue codes of <c>notification-events.json</c>.</summary>
+    public const string NoticePrefix = "hrm.task.notice.";
 }

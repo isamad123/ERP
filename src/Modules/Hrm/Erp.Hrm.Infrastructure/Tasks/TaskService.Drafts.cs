@@ -62,14 +62,16 @@ internal sealed partial class TaskService
         await strategy.ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
-            await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            await using var tx = await HrmTransactions.BeginAsync(db, cancellationToken).ConfigureAwait(false); // a savepoint inside the import engine's transaction (S1.67b, TFA-12)
             var now = clock.UtcNow;
             var today = await TodayAsync(company, now, cancellationToken).ConfigureAwait(false);
+            var newId = Guid.CreateVersion7(now);
             var task = new WorkTask
             {
-                Id = Guid.CreateVersion7(now),
+                Id = newId,
                 CompanyId = company,
-                TaskNo = await numbers.AssignAsync(new NumberRequest(TaskNames.NumberType, company, null, today), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false),
+                TaskNo = HrmImportMode.DryRun ? HrmImportMode.Placeholder(newId) // a check run takes no number from the series
+                    : await numbers.AssignAsync(new NumberRequest(TaskNames.NumberType, company, null, today), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false),
                 Status = TaskStatuses.Draft,
                 Custom = custom.Check is { } c ? JsonDocument.Parse(c.Values.RootElement.GetRawText()) : JsonDocument.Parse("{}"),
                 CreatedAt = now,

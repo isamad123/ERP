@@ -11,6 +11,8 @@ import { attendanceReportsApi } from '../../api/attendance-reports';
 import { useShell } from '../../shell/context';
 import { useRefusal } from './requests-forms';
 import { CountCards, CountsTable, PeopleList, isDenied, useCompanyChoice, useNumberText, useOrgNames } from './live-parts';
+import { LocationCards, LocationPeopleList } from './location-dashboard';
+import type { LocationFlag } from '../../api/location';
 import './attendance-reports-messages';
 import './live.css';
 
@@ -29,6 +31,7 @@ export default function DashboardScreen() {
   const [unit, setUnit] = useState(ALL);
   const [location, setLocation] = useState(ALL);
   const [status, setStatus] = useState<string | null>(null);
+  const [flag, setFlag] = useState<LocationFlag | null>(null);
   const names = useOrgNames(company, allowed);
   const filter = { companyId: company || undefined, unitId: unit === ALL ? undefined : unit, locationId: location === ALL ? undefined : location };
   const dashboard = useQuery({
@@ -46,7 +49,7 @@ export default function DashboardScreen() {
       <PageHeader title={t('alive.title')} description={t('alive.description')} />
       <div className="erp-stack">
         <div className="erp-row erp-wrap erp-pos-controls">
-          {options.length > 1 && <SelectField label={t('alive.company')} options={options} value={company} onChange={(v) => { setCompany(v); setUnit(ALL); setLocation(ALL); setStatus(null); }} />}
+          {options.length > 1 && <SelectField label={t('alive.company')} options={options} value={company} onChange={(v) => { setCompany(v); setUnit(ALL); setLocation(ALL); setStatus(null); setFlag(null); }} />}
           <SelectField label={t('alive.unit')} options={[{ id: ALL, label: t('alive.all') }, ...names.units]} value={unit} onChange={setUnit} />
           <SelectField label={t('alive.location')} options={[{ id: ALL, label: t('alive.all') }, ...names.locations]} value={location} onChange={setLocation} />
           <Button variant="secondary" icon={<RefreshCw size={16} aria-hidden="true" />} isPending={dashboard.isFetching && !dashboard.isPending} onPress={() => { void dashboard.refetch(); }}>{t('alive.refresh')}</Button>
@@ -59,8 +62,10 @@ export default function DashboardScreen() {
         )}
         {data && (data.totals.headcount === 0 ? <EmptyState title={t('alive.empty')}>{t('alive.empty.body')}</EmptyState> : (
           <>
-            <CountCards counts={data.totals} selected={status} onOpen={(s) => setStatus(status === s ? null : s)} />
+            <CountCards counts={data.totals} selected={status} onOpen={(s) => { setFlag(null); setStatus(status === s ? null : s); }} />
             {status && <PeopleList filter={peopleFilter} status={status} refetchMs={seconds * 1000} names={names} onClose={() => setStatus(null)} />}
+            <LocationCards counts={data.totals} selected={flag} onOpen={(f) => { setStatus(null); setFlag(flag === f ? null : f); }} />
+            {flag && <LocationPeopleList filter={peopleFilter} flag={flag} refetchMs={seconds * 1000} names={names} onClose={() => setFlag(null)} />}
             {data.byUnit.length > 0 && <CountsTable caption={t('alive.byUnit')} labelHeader={t('alive.col.unit')} rows={data.byUnit.map((u) => ({ key: u.unitId, label: names.unitName(u.unitId), counts: u.counts }))} />}
             {data.byLocation.length > 0 && <CountsTable caption={t('alive.byLocation')} labelHeader={t('alive.col.location')} rows={data.byLocation.map((l) => ({ key: l.locationId, label: names.locationName(l.locationId), counts: l.counts }))} />}
           </>

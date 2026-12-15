@@ -353,7 +353,8 @@ public static class SqlEmitter
         {
             foreach (var table in added.Where(t => t.Schema == schema))
             {
-                b.Append(TableGrants(table, table.AppendOnlyUpdatable));
+                // Only the columns updatable as of this slice (S1.64c): a later slice's exceptions are granted by that slice's own file, so a merged file never changes.
+                b.Append(TableGrants(table, [.. table.AppendOnlyUpdatable.Where(c => table.UpdatableAddedIn.Find(u => u.Column == c) is not { Slice: { } later } || UpTo(later, slice))]));
             }
 
             b.Append(CultureInfo.InvariantCulture, $"grant select on all tables in schema {schema} to app_ro, backup;\n");
@@ -673,6 +674,9 @@ public static class SqlEmitter
 
         """.Replace("\r", string.Empty, StringComparison.Ordinal);
 
+    /// <summary>The place of a slice's design file in the migration sequence (S1.64c, R-989): columns added by later slices appear in the database in this order.</summary>
+    internal static int FileOrder(string slice) => DesignSequence(slice.Split('-')[0]);
+
     /// <summary>
     /// True when <paramref name="item"/> (a slice id, optionally with a revision such as S1.05-r1) comes no later than
     /// <paramref name="slice"/>, so a design file describes the database exactly as of its own slice.
@@ -681,6 +685,13 @@ public static class SqlEmitter
     {
         static (int Order, int Revision) Key(string id) =>
             (RuleSliceOrder(id.Split('-')[0]) * 10 + SlicePart(id), id.Contains("-r", StringComparison.Ordinal) ? int.Parse(id[^1..], CultureInfo.InvariantCulture) : 0);
+        // S1.64c (merge with S1.67a, R-989): a slice whose design file runs later (a later part placed after another slice's file) is never "up to" that file, even
+        // when its number is lower: S1.64c's file (part c, 24xx) runs after S1.67a's (placed as a second part, 14xx), so S1.67a's file never names S1.64c's columns.
+        if (DesignSequence(item.Split('-')[0]) > DesignSequence(slice.Split('-')[0]) && RuleSliceOrder(item.Split('-')[0]) < RuleSliceOrder(slice.Split('-')[0]))
+        {
+            return false;
+        }
+
         return Key(item).CompareTo(Key(slice)) <= 0;
     }
 

@@ -11,7 +11,8 @@ public sealed partial class HrmProbe
 {
     private static bool TaskRoute(string pattern) =>
         pattern.StartsWith("/api/hrm/tasks", StringComparison.Ordinal) || pattern.StartsWith("/api/hrm/task-", StringComparison.Ordinal)
-        || pattern == "/api/hrm/my/tasks" || pattern.StartsWith("/api/hrm/field-duty-assignments", StringComparison.Ordinal);
+        || pattern == "/api/hrm/my/tasks" || pattern == "/api/hrm/my/task-activity" || pattern.EndsWith("/task-activity", StringComparison.Ordinal)
+        || pattern.StartsWith("/api/hrm/field-duty-assignments", StringComparison.Ordinal);
 
     /// <summary>The status each task action needs (set by SQL after the task is assigned).</summary>
     private static readonly Dictionary<string, string> TaskStates = new(StringComparer.Ordinal)
@@ -22,6 +23,7 @@ public sealed partial class HrmProbe
         ["cannot-perform"] = "assigned",
         ["reassign"] = "assigned",
         ["comments"] = "assigned",
+        ["visibility"] = "assigned",
         ["submissions"] = "assigned",
         ["start"] = "acknowledged",
         ["resume"] = "on_hold",
@@ -162,6 +164,31 @@ public sealed partial class HrmProbe
                 return ($"/api/hrm/tasks/{task}/checkpoints/{checkpoint}/complete", Json(new { note = "Probe" }), markers);
             }
 
+            case "POST /api/hrm/tasks/{id:guid}/refresh-assignees":
+            {
+                // A team task (the token user's direct team: one employee) and a second employee who joins the team afterwards, so the refresh has somebody to add.
+                var (_, typeCode) = await TypeAsync();
+                var draft = await DraftAsync(typeCode);
+                await Recruitment.CareersSupport.ExecAsync(c, "update hrm.employment_assignments set manager_employment_id = $1 where employment_id = $2 and valid_to is null", ct, a.Punching, other);
+                await CallAsync(HttpMethod.Post, $"/api/hrm/tasks/{draft}/assign", new { assignees = new[] { new { kind = "team", id = a.Punching } } });
+                var joiner = await Recruitment.CareersSupport.ScalarAsync<Guid>(c,
+                    "select id from hrm.employments where company_id = $1 and id not in ($2, $3) and status in ('active', 'on_notice') order by employee_no limit 1", ct, company, a.Punching, other);
+                await Recruitment.CareersSupport.ExecAsync(c, "update hrm.employment_assignments set manager_employment_id = $1 where employment_id = $2 and valid_to is null", ct, a.Punching, joiner);
+                markers.Add(joiner.ToString());
+                return ($"/api/hrm/tasks/{draft}/refresh-assignees", Json(new { }), markers);
+            }
+
+            case "GET /api/hrm/my/task-activity":
+                await TaskAsync("assigned");
+                return ("/api/hrm/my/task-activity", null, markers);
+            case "GET /api/hrm/employments/{id:guid}/task-activity":
+                await TaskAsync("assigned");
+                return ($"/api/hrm/employments/{a.Punching}/task-activity", null, markers);
+            case "GET /api/hrm/task-map":
+                return ($"/api/hrm/task-map?companyId={company}", null, markers);
+            case "GET /api/hrm/task-reports/{code}":
+                await TaskAsync("assigned");
+                return ($"/api/hrm/task-reports/department-performance?companyId={company}", null, markers);
             case "GET /api/hrm/field-duty-assignments":
             case "POST /api/hrm/field-duty-assignments":
             case "POST /api/hrm/field-duty-assignments/{id:guid}/cancel":

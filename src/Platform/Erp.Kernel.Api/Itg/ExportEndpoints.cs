@@ -54,6 +54,11 @@ public static class ExportEndpoints
         {
             return Results.Problem(statusCode: e.Status, title: e.ErrorKey, detail: e.Detail);
         }
+        catch (ExportReaderRefusalException e)
+        {
+            // Review S1.64c N1: a module reader's refusal (for example a gate the caller has not passed) is the caller's 400 with its key, never a server error.
+            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: e.ErrorKey);
+        }
     }
 
     /// <summary>Marks the endpoint for the isolation suite and allows it in read-only and locked states (FR-KRN-ENT-04); the service checks the permission.</summary>

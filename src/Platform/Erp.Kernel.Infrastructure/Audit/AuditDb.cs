@@ -92,6 +92,27 @@ public static class AuditDb
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>One access-log row with the viewer's purpose and the scope of the view (slice S1.64c, R-976).</summary>
+    public static async Task AppendAccessWithPurposeAsync(NpgsqlConnection connection, Guid actorUserId, string entityType, Guid? entityId, IReadOnlyList<string> fields, string action, int rowCount,
+        Guid? correlationId, DateTimeOffset now, string? purpose, string? viewScope, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        await using var command = new NpgsqlCommand("select aud.append_access_with_purpose($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)", connection);
+        command.Parameters.Add(new NpgsqlParameter { Value = Guid.CreateVersion7(now) });
+        command.Parameters.Add(new NpgsqlParameter { Value = now });
+        command.Parameters.Add(new NpgsqlParameter { Value = actorUserId });
+        command.Parameters.Add(new NpgsqlParameter { Value = entityType });
+        command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)entityId ?? DBNull.Value });
+        command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text, Value = fields.ToArray() });
+        command.Parameters.Add(new NpgsqlParameter { Value = action });
+        command.Parameters.Add(new NpgsqlParameter { Value = rowCount });
+        command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)correlationId ?? DBNull.Value });
+        command.Parameters.Add(new NpgsqlParameter { Value = actorUserId });
+        command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)purpose ?? DBNull.Value });
+        command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)viewScope ?? DBNull.Value });
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Appends the access-log row of a list that showed only names (R-533, R-600) unless the same user already has a list row of
     /// that table today (UTC) holding all those fields; true when a row was written. The database function decides, under a lock per

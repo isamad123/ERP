@@ -6,11 +6,13 @@ export interface Counts {
   headcount: number; scheduled: number; present: number; late: number; absent: number; onLeave: number; onDuty: number;
   notYetPunched: number; notDue: number; notScheduled: number; noPolicy: number;
 }
+/** S1.64c (R-984): today's people with a phone punch under mode C (remote), under mode D (field duty), or sent later; beside the status, not a status. */
+export interface LocationTotals { remote?: number; fieldDuty?: number; syncedLater?: number }
 export interface Dashboard {
   asOf: string;
   refreshSeconds: number;
   companies: { companyId: string; date: string }[];
-  totals: Counts;
+  totals: Counts & LocationTotals;
   byUnit: { unitId: string; counts: Counts }[];
   byLocation: { locationId: string; counts: Counts }[];
 }
@@ -32,7 +34,7 @@ export interface ReportFilter {
 export type ReportRow = Record<string, string | number | boolean | null>;
 export interface ReportPage { code: string; from: string | null; to: string | null; items: ReportRow[]; more: boolean; next: number | null; total: number | null; summary: Record<string, number> }
 
-export const REPORT_CODES = ['muster_daily', 'muster_monthly', 'absenteeism', 'late_early', 'punch_log', 'device_sync', 'exception_ageing'] as const;
+export const REPORT_CODES = ['muster_daily', 'muster_monthly', 'absenteeism', 'late_early', 'punch_log', 'device_sync', 'exception_ageing', 'location_sites', 'location_weeks'] as const;
 
 const query = (values: Record<string, string | number | undefined | null>) => {
   const q = Object.entries(values).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');

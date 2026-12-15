@@ -59,7 +59,8 @@ public sealed class ExportService(
         var approvalOn = await FlagAsync(KernelSettingKeys.ItgExportRequiresApproval, companyId, cancellationToken).ConfigureAwait(false);
         var approvalRows = await IntAsync(KernelSettingKeys.ItgExportApprovalRows, companyId, 5000, cancellationToken).ConfigureAwait(false);
         var maxRows = await IntAsync(KernelSettingKeys.ItgExportMaxRows, companyId, 50000, cancellationToken).ConfigureAwait(false);
-        var rows = approvalOn ? await CountAsync(plan, request, approvalRows + 1, cancellationToken).ConfigureAwait(false) : 0;
+        // Review S1.64c N1: an export with sensitive classes needs approval whatever its size (as StartAsync decides), so the check reads no rows for it.
+        var rows = approvalOn && plan.SensitiveClasses.Count == 0 ? await CountAsync(plan, request, approvalRows + 1, cancellationToken).ConfigureAwait(false) : 0;
         var needsApproval = approvalOn && (plan.SensitiveClasses.Count > 0 || rows > approvalRows);
         return new ExportCheck(plan.Reader.Code, plan.SensitiveClasses, plan.SensitiveClasses.Count > 0, needsApproval, approvalOn, rows, approvalOn && rows > approvalRows, maxRows, approvalRows,
             plan.Hidden, [.. plan.Columns.Select(c => c.Column.JsonName)]);

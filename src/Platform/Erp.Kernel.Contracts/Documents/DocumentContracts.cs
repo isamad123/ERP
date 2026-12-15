@@ -179,6 +179,14 @@ public interface IRecordFiles
     /// a hold set by hand, with the acting user. Releasing stays the legal-hold permission's (<c>/api/doc/attachments/{id}/legal-hold</c>). No access check: the caller has its own.
     /// </summary>
     Task HoldAsync(IReadOnlyCollection<Guid> fileIds, string reason, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Releases the hold a module set itself (S1.67b, CR-154, R-1056; additive): only versions of the named files whose hold reason starts with <paramref name="reasonPrefix"/> (the
+    /// reason the module gave to <see cref="HoldAsync"/>), so a hold a person set by hand, with another reason, is never touched. For a module whose retention period for a
+    /// decided record has ended: it releases its own protection, then destroys the files through the privacy file contract, which still honours every remaining legal hold.
+    /// Each change is in the change log and the security events like a release by hand, with the acting user. No access check: the caller has its own.
+    /// </summary>
+    Task ReleaseHoldAsync(IReadOnlyCollection<Guid> fileIds, string reasonPrefix, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken);
 }
 
 /// <summary>One current file of a record as <see cref="IRecordFiles.CurrentDetailsAsync"/> answers (status as in <see cref="FileStatuses"/>).</summary>

@@ -236,3 +236,23 @@
   indexes: [[company_id, employment_id, valid_from], [employment_id], [task_id]]
   scope: {company: company_id, employment: employment_id}
   reqs: [ATT-39]
+
+# S1.67b (CR-154; slice S1.67 part b, Build items 11 to 16; data design addendum, D-35): the reminders already sent for a task, so each one goes once (FR-HRM-TFA-18, -50, -61).
+# Expand-only: one table. The reports of item 14 are read-only views in rules.yaml (hrm.rpt_tfa_*), not tables.
+- table: hrm.task_reminders
+  purpose: "A reminder or escalation already raised for a task and one of its assignees, so the job raises each once (TFA-18, -50, -61)"
+  traits: [app, co]
+  added_in: S1.67b
+  entitlement: hrm.tasks
+  columns:
+    - [task_id, uuid, req, fk hrm.tasks]
+    - [employment_id, uuid, req, "fk hrm.employments; the assignee the reminder is about"]
+    - [kind, "enum(ack_reminder,ack_escalation,deadline_reminder,overdue,overdue_escalation)", req]
+    - [raised_at, ts, req]
+  unique: [[task_id, employment_id, kind]]
+  indexes: [[employment_id]]
+  scope: {company: company_id, employment: employment_id}
+  api_actions: [read]
+  audit: false
+  audit_reason: "append-only: the row itself is the record of a reminder raised and is never changed (S1.07 Q4)"
+  reqs: [TFA-18, TFA-50, TFA-61]

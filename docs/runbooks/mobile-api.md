@@ -139,6 +139,10 @@ grant's data scope; otherwise `deviceDetails` is false and the list is empty (R-
   corrected capture time, makes it offline for the policy. A punch sent later is judged by the notice in force when it was captured (M2, R-872): a version published
   while the phone was offline does not refuse it. A notice refusal (409) is the final answer of its key: once the person has acknowledged, send the punch again under
   a **new** key (the same key answers the same 409).
+- The switch is judged as at capture for a punch sent later (S1.64c, review S1.64b L5, R-981): a punch the phone held while it was told `locationEnabled` false, sent
+  with no position after location was switched on, is accepted as time and device only (`punch.locationChecked` false) when the switch was off at its capture (judged by
+  its value then, review S1.64c M1, R-989). A punch with a position, or one held while the switch was on, is judged by today's policy as usual.
+- The receipt keeps a keyed hash of the request (S1.64c, R-970); nothing changes for the app: the same key with the same body answers the same receipt.
 - The person may not withdraw the review of their own flagged punch (`POST /api/wf/instances/{id}/withdraw` answers 400 `errors.hrm.location.review_not_withdrawable`).
 - The person's own view: `GET /api/hrm/attendance/my-locations?from&to` (own position while it is kept), `GET /my-location-exceptions`, and the answer to a returned
   review `POST /location-exceptions/{id}/resubmit` {reason, rowVersion} (proof files are attached to the exception first through `/api/doc/attachments`, owner type `hrm.attendance_exceptions`).
@@ -189,3 +193,17 @@ grant's data scope; otherwise `deviceDetails` is false and the list is empty (R-
 - The `location-notice` answer also names `accuracyThresholdM` (the accuracy the person's location policy of today asks for, null without one; review S1.68 M5): the app
   listens for a fix until it reaches the smaller of it and 20 m (5 m when unknown), at most 20 seconds, and keeps no coordinate after the server answered.
 - A punch on a locked day is kept (a late event for HR, S1.31) and does not change the locked result.
+## 13. The person's own leave (S1.68b, CR-155; FR-HRM-MOB-50 to -52, LVE-04 to -06, LVE-17)
+- `GET /api/hrm/me/leave/summary`: one answer per screen. Each leave type of the company that is active or was used: `unit` (`day`, `half_day`, `hour`: the step; the balance is in days, or in hours for `hour`),
+  `balance` of the leave year in force today (the ledger's sum, as the web's balances), `pending` (requests waiting for a decision that start in the year; `null` without `hrm.leave_requests.read`),
+  `expiring` (open lots with a last day this leave year), `policy` (`code`, `version`, `model`) or `noPolicy` (`reason`: `type_not_in_policy`, `policy_invalid`, `no_policy`: the server then refuses a request),
+  `requiresDocument`; and `holidays` (the employment's calendar for the year; `null` when not readable). Balances are the company's number now: the app never keeps them (R-1078).
+- `GET /api/hrm/me/leave/requests`: the person's own requests, newest first, filters `status`, `leaveTypeId`, `from`, `to`, page `limit` (20, at most 100) and `offset`; each row has `chip` (`pending` for a waiting request,
+  `cancel_pending` for approved leave whose cancellation waits) and `actions`, what the web offers on that row now. `errors.hrm.leave.my.status_invalid` and `.range_invalid` are 400 with the field.
+- Everything else is the S1.32b, S1.33a and workflow endpoints unchanged and **online only** (no Idempotency-Key, no queue): `POST /api/hrm/leave-requests/preview` (balance before and after, each day's counting
+  reason `hrm.leave.day.*`, `allowed` false with `error` or `errors` when refused), `POST /api/hrm/leave-requests` with `submit` true or false, `PUT .../{id}/draft`, `POST .../{id}/submit|cancel|change`,
+  `GET .../{id}/details`, `GET .../{id}/coverage`, `POST /api/wf/instances/{id}/withdraw`, and for an approver `GET /api/wf/tasks/{id}` and `POST /api/wf/tasks/{id}/approve|reject|return`. The approvers' comments on
+  the person's own request are `tasks[].comment` of `GET /api/wf/instances/{id}` (R-1073). A person's own request is refused to them as approver (FR-XM-32); the server's reason is shown in plain words.
+- Refusal codes the app maps to text (`lv.reason.*`): `errors.hrm.leave.request.*` (overlap, notice, longest, probation, tenure, gender, combined, half_not_allowed, hours_*, document_required, not_draft, not_cancellable,
+  change_open, withdraw, …), `errors.hrm.leave.below_allowed`, `.no_policy`, `.period_locked`, `errors.workflow.sod_conflict` (own request); unknown codes show the generic text, never the code.
+- Deep links: the workflow's own link `/time/leave/requests/<id>` opens that request in the leave tab; `erpmobile://leave.decision/<taskId>` opens the approver's page.

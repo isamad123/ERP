@@ -119,8 +119,10 @@ public sealed record TaskCannotPerform(string? Blocker, string? Comment);
 /// <summary>A comment between reviewer and assignee (FR-HRM-TFA-53): <c>all</c> (everyone who sees the task) or <c>reviewers</c> (not the assignee).</summary>
 public sealed record TaskComment(string? Text, string? Visibility);
 
-/// <summary>A filter of task lists (FR-HRM-TFA-45, -67): company, status, overdue only, an assignee, a type, text in the title or number, a page.</summary>
-public sealed record TaskQuery(Guid? CompanyId, string? Status, bool? Overdue, Guid? EmploymentId, string? TypeCode, string? Search, int? Limit, int? Offset);
+/// <summary>A filter of task lists (FR-HRM-TFA-25, -45, -67): company, status, priority, due date range (company dates, both ends included), overdue only, an assignee, a type, the task's location or unit, who assigned it, text in the title or number, a page.</summary>
+public sealed record TaskQuery(
+    Guid? CompanyId, string? Status, bool? Overdue, Guid? EmploymentId, string? TypeCode, string? Search, int? Limit, int? Offset,
+    string? Priority = null, DateOnly? DueFrom = null, DateOnly? DueTo = null, Guid? LocationId = null, Guid? OrgUnitId = null, Guid? AssignerUserId = null);
 
 /// <summary>A field-duty assignment of attendance mode D (FR-HRM-ATT-39): the employee, dates, the sites and optionally an area, and the task it is for.</summary>
 public sealed record FieldDutyWrite(Guid? EmploymentId, DateOnly? ValidFrom, DateOnly? ValidTo, IReadOnlyList<Guid>? SiteIds, TaskPlaceWrite? Area, Guid? TaskId, string? Note);
@@ -212,4 +214,49 @@ public interface IFieldDutyService
     Task<PeopleResult> CreateAsync(FieldDutyWrite write, CancellationToken cancellationToken);
 
     Task<PeopleResult> CancelAsync(Guid id, FieldDutyCancel cancel, CancellationToken cancellationToken);
+}
+
+/// <summary>The filter of the task map (FR-HRM-TFA-47, -52, -54): a company, the task's location or unit, the event dates, a result or event kind; <c>Detail</c> asks for single event points.</summary>
+public sealed record TaskMapQuery(Guid? CompanyId, Guid? LocationId, Guid? OrgUnitId, DateOnly? From, DateOnly? To, string? Result, string? EventKind, bool? Detail, int? Limit);
+
+/// <summary>
+/// What the signed-in assignee, the task's supervisors and reviewers, and the map and analytics permissions let others see (slice S1.67b items 12, 13, 16; FR-HRM-TFA-25, -33,
+/// -45, -47, -49, -52, -54, -57, -67, -68): the page "what my supervisor can see", an employee's activity history inside the caller's scope, the aggregated task map and its
+/// single points, and the explicit "refresh assignees" of a team or department assignment (finding 8).
+/// </summary>
+public interface ITaskInsight
+{
+    /// <summary>The page "who sees what of this task" for one of its assignees (TFA-68): each item of <see cref="TaskVisibilityRules.Items"/> with the people it is shown to.</summary>
+    Task<PeopleResult> VisibilityAsync(Guid taskId, CancellationToken cancellationToken);
+
+    /// <summary>One person's task activity (TFA-49, -57): the person themself (no employment named: the caller's own), or a holder of <c>hrm.tasks.analytics_individual</c> whose scope covers them.</summary>
+    Task<PeopleResult> ActivityAsync(Guid? employmentId, DateOnly? firstDay, DateOnly? lastDay, int? limit, int? offset, CancellationToken cancellationToken);
+
+    /// <summary>The map of task events: aggregated by area by default (a cell count by result), single points only with <c>hrm.tasks.view_location</c> in scope (every view logged).</summary>
+    Task<PeopleResult> MapAsync(TaskMapQuery query, CancellationToken cancellationToken);
+
+    /// <summary>Adds the people who joined a team or department since it was assigned (finding 8): the same checks as an assignment; nobody is removed or added twice.</summary>
+    Task<PeopleResult> RefreshAssigneesAsync(Guid taskId, TaskRefresh refresh, CancellationToken cancellationToken);
+}
+
+/// <summary>The "refresh assignees" action: only the row version the caller saw.</summary>
+public sealed record TaskRefresh(long? RowVersion);
+
+/// <summary>A task report's filter (FR-HRM-TFA-55): company, creation dates, unit, branch, location, type, one employee, how to group, a search and a page.</summary>
+public sealed record TaskReportQuery(
+    Guid? CompanyId, DateOnly? From, DateOnly? To, Guid? UnitId, Guid? BranchId, Guid? LocationId, string? TypeCode, Guid? EmploymentId, string? GroupBy, string? Search, int? Limit, int? Offset);
+
+/// <summary>One column of a task report as the export lists it.</summary>
+public sealed record TaskReportColumn(string Key, string JsonName, string? FieldClass);
+
+/// <summary>The seven task reports of section 13A.2 (slice S1.67b item 14; FR-HRM-TFA-55 to -58, RPT-06).</summary>
+public interface ITaskReportService
+{
+    /// <summary>One report: its definitions (what each measure means, TFA-56), its rows (aggregated by default) and the page.</summary>
+    Task<PeopleResult> RunAsync(string code, TaskReportQuery query, CancellationToken cancellationToken);
+
+    /// <summary>The rows of a report for the export engine (as the caller): rows as JSON objects with the columns of <see cref="ColumnsOf"/>, from <paramref name="offset"/>.</summary>
+    Task<(IReadOnlyList<System.Text.Json.Nodes.JsonObject> Rows, int? Next)?> ReadRowsAsync(string code, TaskReportQuery query, int offset, int limit, CancellationToken cancellationToken);
+
+    IReadOnlyList<TaskReportColumn>? ColumnsOf(string code);
 }

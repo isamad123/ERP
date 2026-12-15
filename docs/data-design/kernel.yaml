@@ -1142,9 +1142,12 @@
     - [action, "enum(view,export,print)", req]
     - [row_count, int, opt]
     - [correlation_id, uuid, opt, "the request that showed the fields (spec 03 section 6.2; CR-028 P4)"]
+    - [purpose, text, opt, "why the viewer looked, when the module asks for one (S1.64c: location evidence, setting hrm.att.evidence_purpose_required)"]
+    - [view_scope, text, opt, "what the view covered, as the module describes it (S1.64c: company, site, unit, person and days of a map or evidence view)"]
   indexes: [[actor_user_id, occurred_at], [entity_type, entity_id]]
   # S1.07 (CR-028 P4): correlation_id listed in spec 03 section 6.2 but missing from the first design.
-  added_in: {S1.07: [correlation_id]}
+  # S1.64c (CR-150; slice S1.64 Build item 14, FR-HRM-ATT-72, ROL-03; R-976): a use of location evidence records its purpose and scope.
+  added_in: {S1.07: [correlation_id], S1.64c: [purpose, view_scope]}
   # S1.07 audit key (CR-026): the change log skips this table, for the reason given.
   audit: false
   audit_reason: "the audit tables themselves (S1.07 Q4)"
