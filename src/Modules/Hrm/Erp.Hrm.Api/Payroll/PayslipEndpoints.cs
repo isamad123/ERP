@@ -43,6 +43,9 @@ public static class PayslipEndpoints
             PersonEndpoints.Answer(await s.ResendAsync(id, ct).ConfigureAwait(false))), "record_action", Slips, PayslipPermissions.Resend);
         Tag(app.MapGet("/api/hrm/my/payslips", async (IPayslipService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.MineAsync(ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Slips, PayResultsRead); // the net of every slip (review S1.61a M1)
+        // S1.68d (R-1210): the phone's pay summary in one answer, own employment only, behind the same phone gate as the payslips (a fresh step-up on a phone).
+        Tag(app.MapGet("/api/hrm/me/pay/summary", async ([FromQuery] Guid? employmentId, [FromQuery] Guid? payslipId, IMyPayService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.SummaryAsync(employmentId, payslipId, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Slips, PayResultsRead);
         Tag(app.MapGet("/api/hrm/my/payslip-password", async (IPayslipService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.PasswordStatusAsync(ct).ConfigureAwait(false))), "catalog", Slips, PayResultsRead);
         Tag(app.MapPut("/api/hrm/my/payslip-password", async (PayslipPasswordRequest body, IPayslipService s, CancellationToken ct) =>
