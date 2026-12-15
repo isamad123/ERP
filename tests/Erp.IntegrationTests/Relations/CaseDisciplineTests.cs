@@ -95,6 +95,8 @@ public sealed class CaseDisciplineTests(TenancyFixture fx) : IAsyncLifetime
 
         var reply = await _h.PostAsync(r.Investigator, $"{CaseRig.Cases}/{id}/records", new { kind = "reply", from = "respondent", text = "The stock was moved to the second store on instruction." }, Ct);
         Assert.True(reply.Status == HttpStatusCode.Created, reply.Body);
+        Assert.Equal("reply", reply.Json.GetProperty("note").GetProperty("kind").GetString()); // one answer shape, with or without a document
+        Assert.Equal(JsonValueKind.Null, reply.Json.GetProperty("document").ValueKind);
         var hearing = await _h.PostAsync(r.Investigator, $"{CaseRig.Cases}/{id}/records", new { kind = "hearing", text = "Both sides heard; the store keeper confirmed the move.", heldAt = _h.Clock.UtcNow, place = "Meeting room 2" }, Ct);
         Assert.True(hearing.Status == HttpStatusCode.Created, hearing.Body);
         Assert.Contains("errors.hrm.case.hearing_invalid", (await _h.PostAsync(r.Investigator, $"{CaseRig.Cases}/{id}/records", new { kind = "hearing", text = "no date" }, Ct)).Body, StringComparison.Ordinal);

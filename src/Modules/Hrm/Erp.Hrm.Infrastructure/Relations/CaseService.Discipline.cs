@@ -147,9 +147,14 @@ internal sealed partial class CaseService
             return new PeopleResult(PeopleOutcome.Created, Body: new { id = note.Id, seq = note.Seq, kind = note.Kind, capturedAt = note.CapturedAt, hash = Convert.ToHexStringLower(note.Hash) });
         }, cancellationToken).ConfigureAwait(false);
 
-        if (answer.Outcome != PeopleOutcome.Created || write.Template is not { } template || noteId is not { } made)
+        if (answer.Outcome != PeopleOutcome.Created)
         {
             return answer;
+        }
+
+        if (write.Template is not { } template || noteId is not { } made)
+        {
+            return new PeopleResult(PeopleOutcome.Created, Body: new { note = answer.Body, document = (object?)null, documentError = (string?)null }); // one shape with or without a document
         }
 
         // The document is made after the note is in the chain (its text is what the template prints); a failure leaves the note and says why, and the owner may

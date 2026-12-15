@@ -16,7 +16,7 @@ namespace Erp.IntegrationTests.Relations;
 [Trait("Requirement", "BR-14")]
 public sealed class AnonymousReportTests(TenancyFixture fx) : IAsyncLifetime
 {
-    private const string B = "/api/public/relations";
+    private const string B = RelationsSupport.Base;
     private AccessHarness _h = null!;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -34,16 +34,7 @@ public sealed class AnonymousReportTests(TenancyFixture fx) : IAsyncLifetime
     private async Task EnableAsync(bool enabled = true, int perAddress = 1_000, int perCustomer = 10_000)
     {
         await using var c = await _h.OwnerAsync(ct: Ct);
-        foreach (var (key, json) in new[]
-        {
-            ("hrm.erl.anonymous_reporting_enabled", enabled ? "true" : "false"), ("hrm.erl.anonymous_address_rate_per_minute", perAddress.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-            ("hrm.erl.anonymous_rate_per_minute", perCustomer.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-            ("hrm.erl.anonymous_notice_en", "\"Your report reaches the company's case team. We never store who you are. TEST notice.\""),
-            ("hrm.erl.anonymous_notice_ur", "\"آپ کی رپورٹ کمپنی کی ٹیم تک پہنچتی ہے۔\""),
-        })
-        {
-            await CareersSupport.SetAsync(c, key, json, Ct);
-        }
+        await RelationsSupport.EnableAsync(c, Ct, enabled, perAddress, perCustomer);
     }
 
     private Task<CareersReply> Send(HttpMethod method, string path, object? json = null, string address = "198.51.100.61", string? token = null) =>
@@ -87,7 +78,7 @@ public sealed class AnonymousReportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("no-store", site.Raw!.Headers.CacheControl!.ToString());
         Assert.Contains("noindex", string.Join(",", site.Raw.Headers.GetValues("X-Robots-Tag")), StringComparison.Ordinal);
         Assert.Equal("no-referrer", string.Join(",", site.Raw.Headers.GetValues("Referrer-Policy")));
-        Assert.Equal("آپ کی رپورٹ کمپنی کی ٹیم تک پہنچتی ہے۔", (await Send(HttpMethod.Get, B + "?lang=ur")).Json.GetProperty("notice").GetString());
+        Assert.Equal(RelationsSupport.NoticeUr, (await Send(HttpMethod.Get, B + "?lang=ur")).Json.GetProperty("notice").GetString());
 
         // A form token younger than 3 seconds is refused; a type that does not allow anonymous reports too.
         var young = await Send(HttpMethod.Post, B + "/reports", new { typeId = type, summary = "Too quick", formToken = site.Json.GetProperty("formToken").GetString() });
