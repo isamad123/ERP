@@ -95,7 +95,9 @@ const LINK_MAP: readonly (readonly [RegExp, string])[] = [
   [/^\/(leave|me\/leave)(\/|$)/, 'leave'],
   [/^\/me\/(profile|requests|delegation)(\/|$)/, 'profile'],
   [/^\/me\/payslips(\/|$)/, 'payslips'],
-  [/^\/me\/(documents|letters)(\/|$)/, 'documents'],
+  // S1.68c: the vault's and the letters' own links (`/me/documents?paper=<id>`, `/me/letters?letter=<id>`) open the documents function; a letter opens on its letters tab.
+  [/^\/me\/letters(\/|$)/, 'documents.letters'],
+  [/^\/me\/documents(\/|$)/, 'documents'],
   [/^\/learning(\/|$)/, 'learning'],
   [/^\/performance(\/|$)/, 'performance'],
 ];

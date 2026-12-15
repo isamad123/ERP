@@ -65,7 +65,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         Guid TrainingRule, long TrainingRuleVersion, Guid TrainingRequirement, Guid TrainingWaive, Guid TrainingRuleOff,
         Guid RvCycle, Guid RvParticipant, Guid RvRater, Guid RvProposed, Guid RvCancel, Guid RvSignParticipant, Guid RvSigned,
         Guid CompGrade,
-        Guid BondRead, Guid BondWaive);
+        Guid BondRead, Guid BondWaive,
+        Guid OwnAccount);
 
     /// <summary>Where the probe hires (slice S1.20b): an org unit of a company and that company's branch.</summary>
     private sealed record Hire(Guid Company, Guid OrgUnit, Guid Branch);
@@ -82,7 +83,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         packId = await PackProbe.PublishedPackAsync(fx.Tenancy);
         var a = await MaterialAsync(fx.HostA, tokenA, ct);
         await MaterialAsync(fx.HostB, tokenB, ct); // B's own records, so B's calls have real rows of their own to hit
-        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.PubRead, a.PubWithdraw, a.PubNewVersion, a.PubAck, a.PubUpdate, a.PubPublish, a.CkTemplate, a.CkChecklist, a.CkEmployment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment, a.SvcHandle, a.SvcCancel, a.CplObligation, a.CplRetire, a.CplFile, a.CplNa, a.CplAssign, a.CplTemplate, a.CplTemplateRetire, a.TrainingRule, a.TrainingRequirement, a.TrainingWaive, a.TrainingRuleOff, a.CompGrade, a.BondRead, a.BondWaive }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
+        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.PubRead, a.PubWithdraw, a.PubNewVersion, a.PubAck, a.PubUpdate, a.PubPublish, a.CkTemplate, a.CkChecklist, a.CkEmployment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment, a.SvcHandle, a.SvcCancel, a.CplObligation, a.CplRetire, a.CplFile, a.CplNa, a.CplAssign, a.CplTemplate, a.CplTemplateRetire, a.TrainingRule, a.TrainingRequirement, a.TrainingWaive, a.TrainingRuleOff, a.CompGrade, a.BondRead, a.BondWaive, a.OwnAccount }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
         var method = new HttpMethod(endpoint.Method);
         var (path, body) = Target(endpoint, a);
         if (endpoint.Pattern == "/api/hrm/pay-runs/{id:guid}/cancel-calculation")
@@ -3101,6 +3102,10 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/me/employments" => ("/api/hrm/me/employments", null),
             "GET /api/hrm/me/profile" => ("/api/hrm/me/profile", null),
             "GET /api/hrm/me/home" => ("/api/hrm/me/home", null),
+            // S1.68c: the phone's profile summary and the person's own payment accounts (the token user's own; the reveal names A's account, which B's token must not reach).
+            "GET /api/hrm/me/profile/summary" => ("/api/hrm/me/profile/summary", null),
+            "GET /api/hrm/me/bank-accounts" => ("/api/hrm/me/bank-accounts", null),
+            "GET /api/hrm/me/bank-accounts/{id:guid}/reveal" => ($"/api/hrm/me/bank-accounts/{m.OwnAccount}/reveal", null),
             // S1.68a: the person's own attendance month and day (the token user's own; none of A's ids in the path).
             // The suite calls the same path as B's own control call, so no id of A is named (review S1.68 L6: naming A's employment would refuse B's own call by design).
             "GET /api/hrm/me/attendance/month" => ("/api/hrm/me/attendance/month", null),
@@ -3431,6 +3436,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var registration = await PostAsync(host, token, $"/api/hrm/employments/{employment}/statutory-registrations", new { scheme = "eobi", isApplicable = true, registrationNo = "EOBI-" + cnic, validFrom = "2024-01-01" }, ct);
         // S1.27a: a third employment linked to the probe's own token user (web and QR punches), a badge number mapped for all devices (kiosk), A's location and its QR code.
         var punching = (await PostAsync(host, token, "/api/hrm/employments", HireBody(org, "Punching"), ct)).GetProperty("employment");
+        var ownAccount = Guid.CreateVersion7();
         var badge = "PB" + Guid.NewGuid().ToString("N")[..8];
         Guid location;
         await using (var c = await fx.OpenAdminAsync(code, ct))
@@ -3447,6 +3453,18 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 link.Parameters.Add(new NpgsqlParameter { Value = BaselineSeed.SystemUserId });
                 link.Parameters.Add(new NpgsqlParameter { Value = punching.GetProperty("id").GetGuid() });
                 await link.ExecuteNonQueryAsync(ct);
+            }
+
+            // S1.68c: the token user's own payment account (the reveal of one's own accounts names it; A's other account belongs to another employment).
+            await using (var own = new NpgsqlCommand("""
+                insert into hrm.employee_bank_accounts (id, company_id, employment_id, payment_mode, split_kind, priority, valid_from, created_at, created_by, updated_at, updated_by)
+                select $1, company_id, id, 'cash', 'remainder', 1, '2024-01-01', now(), $2, now(), $2 from hrm.employments where id = $3
+                """, c))
+            {
+                own.Parameters.Add(new NpgsqlParameter { Value = ownAccount });
+                own.Parameters.Add(new NpgsqlParameter { Value = BaselineSeed.SystemUserId });
+                own.Parameters.Add(new NpgsqlParameter { Value = punching.GetProperty("id").GetGuid() });
+                await own.ExecuteNonQueryAsync(ct);
             }
 
             await using (var command = new NpgsqlCommand("""
@@ -4306,7 +4324,8 @@ ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").Get
             trainingRule.GetProperty("id").GetGuid(), trainingRule.GetProperty("rowVersion").GetInt64(), trainingPair[0], trainingPair[1], trainingRuleOff.GetProperty("id").GetGuid(),
             rvCycle, rvParticipant, rvRater, rvProposed, rvCancel, rvSignParticipant, rvSigned,
             compGrade,
-            bondRead.GetProperty("id").GetGuid(), bondWaive.GetProperty("id").GetGuid());
+            bondRead.GetProperty("id").GetGuid(), bondWaive.GetProperty("id").GetGuid(),
+            ownAccount);
     }
 
     private static object ClaimLine(Material m) =>

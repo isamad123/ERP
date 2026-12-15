@@ -515,3 +515,32 @@ export function reasonCode(code: string | null): string {
   const location = /^errors\.hrm\.location\.([a-z_]+)$/.exec(code);
   return location ? (location[1] as string) : 'generic';
 }
+
+// ------------------------------------------------------------------ a returned location review (slice S1.68c, R-1020, review S1.68 L2)
+/** A location exception whose review the reviewer sent back to the person: they answer with a reason and, if they like, proof files, then it goes to the reviewer again. */
+export interface ReturnedReview {
+  id: string;
+  workDate: string;
+  kind: string;
+  /** What the person said last time. */
+  reason: string | null;
+  rowVersion: number;
+}
+
+export const EXCEPTION_OWNER_TYPE = 'hrm.attendance_exceptions';
+export const REGULARIZATION_OWNER_TYPE = 'hrm.regularization_requests';
+
+export function readReturnedReviews(raw: unknown): ReturnedReview[] {
+  return list((raw as Record<string, unknown> | null)?.items)
+    .filter((x) => x.status === 'open' && x.reviewStatus === 'returned')
+    .map((x) => ({ id: str(x.id) ?? '', workDate: str(x.workDate) ?? '', kind: str(x.kind) ?? '', reason: str(x.reason), rowVersion: num(x.rowVersion) ?? 0 }));
+}
+
+export async function fetchReturnedReviews(api: ApiClient): Promise<ReturnedReview[]> {
+  return readReturnedReviews((await api.json<unknown>('GET', `${ROOT}/my-location-exceptions`)).body);
+}
+
+/** Answers a returned review (needs a connection): the server wants a reason and sends it to the reviewer again. */
+export async function answerReturnedReview(api: ApiClient, review: Pick<ReturnedReview, 'id' | 'rowVersion'>, reason: string): Promise<void> {
+  await api.json('POST', `${ROOT}/location-exceptions/${encodeURIComponent(review.id)}/resubmit`, { reason: reason.trim(), rowVersion: review.rowVersion });
+}

@@ -1,4 +1,4 @@
-// The app's own native module (slice S1.65b): managed configuration, the secure-window flag and risk signals; since S1.68a one foreground position fix for a punch. When the native part is absent (unit tests,
+// The app's own native module (slice S1.65b): managed configuration, the secure-window flag and risk signals; since S1.68a one foreground position fix for a punch; since S1.68c one page of a PDF drawn as a picture. When the native part is absent (unit tests,
 // a build without it) every call answers the safe value: no configuration, no flag change reported, no signals.
 import { requireOptionalNativeModule } from 'expo';
 
@@ -8,6 +8,7 @@ interface ErpSecurityNative {
   riskSignals(): { rooted: boolean; emulator: boolean };
   locationServicesEnabled(): boolean;
   currentPosition(timeoutMs: number, goodEnoughM: number): Promise<{ latitude: number; longitude: number; accuracyM: number; mock: boolean } | null>;
+  renderPdfPage(pdfBase64: string, page: number, widthPx: number): Promise<{ pageCount: number; png: string } | null>;
 }
 
 const native = requireOptionalNativeModule<ErpSecurityNative>('ErpSecurity');
@@ -57,6 +58,19 @@ export async function currentPosition(timeoutMs: number, goodEnoughM: number): P
   try {
     const fix = await native?.currentPosition(timeoutMs, goodEnoughM);
     return fix && Number.isFinite(fix.latitude) && Number.isFinite(fix.longitude) ? fix : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One page of a PDF drawn as a PNG by Android's own renderer (slice S1.68c, R-1117): the file goes in as base64 and leaves the module as a picture of the page and the page count. Null when the
+ * native part is absent, the file is damaged or the page does not exist. The module keeps nothing: it writes a private temporary file for the renderer and deletes it before it answers.
+ */
+export async function renderPdfPage(pdfBase64: string, page: number, widthPx: number): Promise<{ pageCount: number; png: string } | null> {
+  try {
+    const answer = await native?.renderPdfPage(pdfBase64, page, widthPx);
+    return answer && typeof answer.png === 'string' && Number.isInteger(answer.pageCount) ? answer : null;
   } catch {
     return null;
   }

@@ -1,5 +1,6 @@
 using Erp.Hrm.Application.SelfService;
 using Erp.Hrm.Infrastructure.SelfService.Workspaces;
+using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -16,6 +17,7 @@ public static class SelfServiceServices
         services.AddScoped<IMeService>(sp => sp.GetRequiredService<MeService>());
         services.AddScoped<ITeamPortal>(sp => sp.GetRequiredService<MeService>());
         services.AddScoped<ITeamDay, TeamDayService>(); // S1.69a: the manager's day view
+        services.AddScoped<IAttachmentOwner, PersonPhotoAttachmentOwner>(); // S1.68c: the profile photo's file
 
         // S1.26b: the workspaces. A module adds a source by registering an IWorkspaceSource here or next to its own services.
         services.AddScoped<WorkspaceReader>();

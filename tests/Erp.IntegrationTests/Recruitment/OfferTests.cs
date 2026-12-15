@@ -283,14 +283,14 @@ public sealed class OfferTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task FR_HRM_REC_10_a_cancelled_or_full_requisition_takes_no_hire()
+    public async Task FR_HRM_REC_10_a_closed_or_full_requisition_takes_no_hire()
     {
         // Review S1.66c M4.
         var (c, offer) = await CountersignedAsync();
         var requisition = c.Rig.Posting.Requisition;
         await using (var o = await OwnerAsync(_h))
         {
-            await CareersSupport.ExecAsync(o, "update hrm.requisitions set status = 'cancelled' where id = $1", Ct, requisition);
+            await CareersSupport.ExecAsync(o, "update hrm.requisitions set status = 'closed' where id = $1", Ct, requisition);
         }
 
         var closed = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/hire", HireBody(c, await VersionAsync(_h, offer), await StructureAsync(c)), Ct);

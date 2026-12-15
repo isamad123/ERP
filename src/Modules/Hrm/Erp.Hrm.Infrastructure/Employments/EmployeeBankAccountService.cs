@@ -217,6 +217,90 @@ internal sealed class EmployeeBankAccountService(
         return new PeopleResult(PeopleOutcome.Done, Body: new { id = row.Id, accountNumber = number, iban });
     }
 
+    // ================================================================== the person's own accounts (S1.68c, R-1113)
+
+    public async Task<PeopleResult> OwnAsync(Guid? employmentId, CancellationToken cancellationToken)
+    {
+        var employment = await OwnEmploymentAsync(employmentId, cancellationToken).ConfigureAwait(false);
+        if (employment is null)
+        {
+            return PeopleResult.NotFound;
+        }
+
+        var zone = await applier.ZoneAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, zone).DateTime);
+        var rows = await db.Set<EmployeeBankAccount>().AsNoTracking().Where(a => a.EmploymentId == employment.Id && a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today))
+            .OrderBy(a => a.Priority).ThenBy(a => a.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            employmentId = employment.Id,
+            items = rows.Select(r => new
+            {
+                id = r.Id,
+                paymentMode = r.PaymentMode,
+                bankId = r.BankId,
+                accountTitle = r.AccountTitle,
+                accountNumber = Masked(r.AccountNumber, BankAccountPlanner.NumberPurpose, enc),
+                iban = Masked(r.Iban, BankAccountPlanner.IbanPurpose, enc),
+                validFrom = r.ValidFrom,
+            }),
+        });
+    }
+
+    public async Task<PeopleResult> RevealOwnAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        var row = await db.Set<EmployeeBankAccount>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, cancellationToken).ConfigureAwait(false);
+        var employment = row is null ? null : await OwnEmploymentAsync(row.EmploymentId, cancellationToken).ConfigureAwait(false);
+        if (row is null || employment is null)
+        {
+            return PeopleResult.NotFound; // another person's account is "not found", never "forbidden"
+        }
+
+        var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
+        string? Plain(byte[]? value, string purpose) => value is null ? null : Encoding.UTF8.GetString(enc.Decrypt(value, purpose));
+        string? number, iban;
+        try
+        {
+            number = Plain(row.AccountNumber, BankAccountPlanner.NumberPurpose);
+            iban = Plain(row.Iban, BankAccountPlanner.IbanPurpose);
+        }
+        catch (System.Security.Cryptography.CryptographicException)
+        {
+            return PeopleResult.Conflict(Unreadable);
+        }
+
+        var shown = new List<string>();
+        if (row.AccountNumber is not null)
+        {
+            shown.Add("account_number");
+        }
+
+        if (row.Iban is not null)
+        {
+            shown.Add("iban");
+        }
+
+        if (shown.Count > 0)
+        {
+            await accessLog.RecordAsync(EmployeeBankAccountAccess.Fields.Resource, row.Id, shown, "view", 1, cancellationToken).ConfigureAwait(false); // before the answer (GHR-02)
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: new { id = row.Id, accountNumber = number, iban });
+    }
+
+    private async Task<Employment?> OwnEmploymentAsync(Guid? employmentId, CancellationToken ct)
+    {
+        var user = actor.UserId;
+        var query = db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == user && CurrentStatuses.Contains(e.Status));
+        if (employmentId is { } id && id != Guid.Empty)
+        {
+            query = query.Where(e => e.Id == id);
+        }
+
+        return await query.OrderByDescending(e => e.IsPrimary).ThenBy(e => e.EmployeeNo).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+    }
+
     // ================================================================== changes
 
     public async Task<PeopleResult> ChangeAsync(Guid employmentId, BankAccountsRequest request, CancellationToken cancellationToken)

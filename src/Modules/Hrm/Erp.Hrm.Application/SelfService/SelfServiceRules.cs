@@ -19,7 +19,13 @@ public static class ChangeKinds
     public const string Dependent = "dependent";
     public const string MaritalStatus = "marital_status";
 
+    /// <summary>The profile photo (slice S1.68c, R-1111): not a kind of the setting list; its mode comes from <c>hrm.ssp.photo_requires_approval</c>. Asked from the phone app only.</summary>
+    public const string Photo = "photo";
+
     public static IReadOnlyList<string> All { get; } = [Contact, EmergencyContact, Address, Dependent, MaritalStatus];
+
+    /// <summary>Every kind a request may name: the kinds of the setting list and the photo.</summary>
+    public static IReadOnlyList<string> Accepted { get; } = [.. All, Photo];
 
     /// <summary>The setting's entries: <c>kind:direct</c> or <c>kind:approval</c>, every kind in both forms.</summary>
     public static IReadOnlyList<string> SettingChoices { get; } = [.. All.SelectMany(k => new[] { $"{k}:{ChangeModes.Direct}", $"{k}:{ChangeModes.Approval}" })];
@@ -60,6 +66,11 @@ public static class SelfServiceRules
     public static string Summary(string kind, JsonElement proposed)
     {
         ArgumentNullException.ThrowIfNull(kind);
+        if (kind == ChangeKinds.Photo)
+        {
+            return "photo"; // never the id of the file
+        }
+
         if (proposed.ValueKind != JsonValueKind.Object)
         {
             return string.Empty;

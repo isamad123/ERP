@@ -119,6 +119,9 @@ public static class TaskEndpoints
             PersonEndpoints.Answer(await s.CannotPerformAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.tasks", TaskPermissions.Update)
             .WithMetadata(new MobileCommandMetadata(TaskNames.CannotPerformCommand));
 
+        Tag(app.MapGet("/api/hrm/task-blockers", async (ITaskService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.BlockersAsync(ct).ConfigureAwait(false))), "catalog", "hrm.tasks", TaskPermissions.Update);
+
         // Part b (S1.67b): the employee's own views, the supervisor's views, the map, the reports and "refresh assignees"
         Tag(app.MapGet(Tasks + "/{id:guid}/visibility", async (Guid id, ITaskInsight s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.VisibilityAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.tasks", TaskPermissions.Update);

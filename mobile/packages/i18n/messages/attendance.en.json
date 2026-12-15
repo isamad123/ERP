@@ -188,5 +188,12 @@
   "att.reason.times_order": "The time out must be after the time in.",
   "att.reason.time_off_day": "A time is more than a day away from the day you are correcting.",
   "att.reason.future": "That day has not come yet.",
-  "att.reason.required": "Something the request needs is missing. Ask HR if you work for more than one company."
+  "att.reason.required": "Something the request needs is missing. Ask HR if you work for more than one company.",
+  "att.proof.add": "Add proof",
+  "att.proof.hide": "Hide proof",
+  "att.returned.title": "Sent back to you",
+  "att.returned.note": "The reviewer asked you to explain again. Write your answer and add proof if you can.",
+  "att.returned.answer": "Answer",
+  "att.returned.send": "Send my answer",
+  "att.returned.sent": "Your answer was sent to the reviewer."
 }

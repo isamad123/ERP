@@ -1955,6 +1955,106 @@
       }
     },
     {
+      "key": "hrm.mobile.documents_cache_allowed",
+      "module": "hrm",
+      "type": "bool",
+      "default": false,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.employment",
+      "unit": null,
+      "name": {
+        "en": "Phone may keep documents offline",
+        "ur": "فون دستاویزات آف لائن رکھ سکتا ہے"
+      },
+      "description": {
+        "en": "On: a person may mark their own non-sensitive documents and letters as 'keep on this device' in the phone app, and they are kept in its encrypted store. Off: nothing of a document is kept on the phone",
+        "ur": "آن: کوئی شخص فون ایپ میں اپنی غیر حساس دستاویزات اور خطوط کو 'اس ڈیوائس پر رکھیں' کر سکتا ہے اور وہ ایپ کے خفیہ اسٹور میں رکھے جاتے ہیں۔ آف: دستاویز کا کوئی حصہ فون پر نہیں رکھا جاتا"
+      },
+      "help": {
+        "en": "Sensitive document types (personal or restricted) are never kept, whatever this says. Kept files are erased at sign-out and when the phone is wiped.",
+        "ur": "حساس قسم کی دستاویزات (ذاتی یا محدود) اس ترتیب سے قطع نظر کبھی نہیں رکھی جاتیں۔ رکھی گئی فائلیں سائن آؤٹ پر اور فون وائپ ہونے پر مٹا دی جاتی ہیں۔"
+      }
+    },
+    {
+      "key": "hrm.mobile.download_allowed_types",
+      "module": "hrm",
+      "type": "list",
+      "default": [],
+      "validation": {
+        "choices": [
+          "pdf",
+          "jpeg",
+          "png"
+        ],
+        "max_items": 3
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.employment",
+      "unit": null,
+      "name": {
+        "en": "File types the phone may hand to another app",
+        "ur": "فائل کی وہ اقسام جو فون دوسری ایپ کو دے سکتا ہے"
+      },
+      "description": {
+        "en": "A document or letter is always opened inside the app. Only the file types listed here may also be saved or shared with another app on the phone; empty means none",
+        "ur": "دستاویز یا خط ہمیشہ ایپ کے اندر کھلتا ہے۔ صرف یہاں درج اقسام فون کی دوسری ایپ کے ساتھ محفوظ یا شیئر کی جا سکتی ہیں؛ خالی کا مطلب کوئی نہیں"
+      },
+      "help": {
+        "en": "Default none. Documents of a sensitive type are never handed to another app. Choose from pdf, jpeg, png.",
+        "ur": "ڈیفالٹ کوئی نہیں۔ حساس قسم کی دستاویزات کبھی دوسری ایپ کو نہیں دی جاتیں۔ pdf، jpeg، png میں سے منتخب کریں۔"
+      }
+    },
+    {
+      "key": "hrm.mobile.bank_reveal_seconds",
+      "module": "hrm",
+      "type": "int",
+      "default": 15,
+      "validation": {
+        "min": 5,
+        "max": 120
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.employment",
+      "unit": "seconds",
+      "name": {
+        "en": "Seconds a revealed bank number stays on the phone screen",
+        "ur": "ظاہر کیا گیا بینک نمبر فون اسکرین پر کتنے سیکنڈ رہے"
+      },
+      "description": {
+        "en": "After the person proves it is them again, the full account number shows for this many seconds and then masks itself; it is never copied to the clipboard by the app",
+        "ur": "شخص کے دوبارہ ثبوت دینے کے بعد مکمل اکاؤنٹ نمبر اتنے سیکنڈ نظر آتا ہے اور پھر خود چھپ جاتا ہے؛ ایپ اسے کبھی کلپ بورڈ میں کاپی نہیں کرتی"
+      },
+      "help": {
+        "en": "Every reveal is written to the access log.",
+        "ur": "ہر بار ظاہر کرنا رسائی کے لاگ میں لکھا جاتا ہے۔"
+      }
+    },
+    {
       "key": "hrm.att.map_grid_decimals",
       "module": "hrm",
       "type": "int",
@@ -2873,6 +2973,36 @@
       "help": {
         "en": "Entries look like contact:direct or address:approval. A kind that is not listed cannot be changed by the employee. Kinds: contact (phone, personal e-mail), emergency_contact, address, dependent, marital_status. Names, identifiers and employment data are never changed here. Changing this setting needs a second person.",
         "ur": "اندراجات contact:direct یا address:approval کی طرح ہیں۔ جو قسم درج نہ ہو اسے ملازم نہیں بدل سکتا۔ قسمیں: contact (فون، ذاتی ای میل)، emergency_contact، address، dependent، marital_status۔ نام، شناختی نمبر اور ملازمت کا ڈیٹا یہاں کبھی نہیں بدلتا۔ اس ترتیب کی تبدیلی کے لیے دوسرا شخص درکار ہے۔"
+      }
+    },
+    {
+      "key": "hrm.ssp.photo_requires_approval",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.employment",
+      "unit": null,
+      "name": {
+        "en": "A new profile photo waits for HR's approval",
+        "ur": "نئی پروفائل تصویر کے لیے ایچ آر کی منظوری ضروری ہے"
+      },
+      "description": {
+        "en": "On: a photo an employee sends from the phone app becomes their profile photo only after HR approves it (the change request route). Off: it applies at once",
+        "ur": "آن: فون ایپ سے بھیجی گئی تصویر ایچ آر کی منظوری کے بعد ہی پروفائل تصویر بنتی ہے (تبدیلی کی درخواست کا راستہ)۔ آف: وہ فوراً نافذ ہو جاتی ہے"
+      },
+      "help": {
+        "en": "Default on, so nobody's picture changes without a second person looking at it. Names, identifiers and employment data are never changed from the phone.",
+        "ur": "ڈیفالٹ آن ہے تاکہ کسی کی تصویر دوسرے شخص کے دیکھے بغیر نہ بدلے۔ نام، شناختی نمبر اور ملازمت کا ڈیٹا فون سے کبھی نہیں بدلتا۔"
       }
     },
     {

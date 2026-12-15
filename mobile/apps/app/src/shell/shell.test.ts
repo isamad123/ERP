@@ -51,6 +51,10 @@ describe('navigation (FR-HRM-MUX-01 to -04, MOB-11 to -14, GHR-16)', () => {
     expect(parseDeepLink('/approvals')).toEqual({ destination: 'tasks', id: null });
     expect(parseDeepLink('erpmobile://leave/abc-123')).toEqual({ destination: 'leave', id: 'abc-123' });
     expect(parseDeepLink('/something/unmapped')).toEqual({ destination: 'home', id: null });
+    // S1.68c item 17: the links of the change-request, document and letter notices (no id of a person or a file travels beyond the record's own id)
+    expect(parseDeepLink('/me/requests')).toEqual({ destination: 'profile', id: null });
+    expect(parseDeepLink('/me/documents?paper=0a1b2c3d-0000-4000-8000-000000000001')).toEqual({ destination: 'documents', id: null });
+    expect(parseDeepLink('/me/letters?letter=0a1b2c3d-0000-4000-8000-000000000001')).toEqual({ destination: 'documents.letters', id: null });
     for (const bad of ['https://evil.example/x', '//evil.example', 'javascript:alert(1)', '/me/../admin', 'erpmobile://x/../y', '', null, undefined, '/a\nb', 'file:///etc/passwd']) {
       expect(parseDeepLink(bad as string)).toBeNull();
     }

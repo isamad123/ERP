@@ -114,6 +114,12 @@ public interface IEmployeeBankAccountService
 
     /// <summary>Checks the changes and applies them, or holds them for a second person.</summary>
     Task<PeopleResult> ChangeAsync(Guid employmentId, BankAccountsRequest request, CancellationToken cancellationToken);
+
+    /// <summary>The caller's own payment accounts in force today, numbers masked (slice S1.68c, R-1113; FR-HRM-MOB-61): the employment is found from the token, never from input.</summary>
+    Task<PeopleResult> OwnAsync(Guid? employmentId, CancellationToken cancellationToken);
+
+    /// <summary>The full number and IBAN of one of the caller's own accounts, access-logged; the phone's device gate asks for a fresh proof first (FR-HRM-MOB-61).</summary>
+    Task<PeopleResult> RevealOwnAsync(Guid accountId, CancellationToken cancellationToken);
 }
 
 /// <summary>The statutory registrations of employments (slice S1.20d Build item 15).</summary>
