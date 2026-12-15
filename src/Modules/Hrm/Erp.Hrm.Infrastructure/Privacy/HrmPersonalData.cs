@@ -46,6 +46,9 @@ internal sealed partial class HrmPersonalData(
     public const string EmploymentRecords = "employment";
     public const string Time = "time";
     public const string Tasks = "tasks";
+
+    /// <summary>Employee-relations cases (slice S1.72a, R-1200): kept, never erased or anonymised away by the generic tools; part b adds their retention and export.</summary>
+    public const string Cases = "cases";
     public const string Payroll = "payroll";
     public const string Talent = "talent";
     public const string Recruitment = "recruitment";
@@ -122,6 +125,12 @@ internal sealed partial class HrmPersonalData(
         // exported with them (ExportTasksAsync). The evidence files of a task follow their own retention (hrm.tfa.evidence_retention_months, job hrm.task_evidence_purge), and the
         // positions of task events follow hrm.att.evidence_retention_months with the rest of the location evidence (the Location category of S1.64c).
         new(Tasks, PersonalDataActions.Keep, ["hrm.task_assignees", "hrm.task_submissions", "hrm.task_reminders", "hrm.field_duty_assignments"], Tasks, "privacy.keep.tasks", AttributesIdentity: true),
+
+        // S1.72a (CR-161, R-1200; slice finding 12): employee-relations cases are restricted records kept as they are: the case, its team, its sealed notes and its stage
+        // history are never erased or anonymised by the generic privacy tools, and the identity of a party or member waits for the period set in hrm.privacy.retention.cases
+        // (no default). Part b adds "open cases are never purged", the closed-case retention with legal hold and the person's own submissions in their copy (never another
+        // person's case content).
+        new(Cases, PersonalDataActions.Keep, ["hrm.cases", "hrm.case_members", "hrm.case_notes", "hrm.case_stage_log"], Cases, "privacy.keep.cases", AttributesIdentity: true),
 
         // S1.64c (R-980; slice item 15, FR-HRM-ATT-77, PRV-02, GHR-05): the evidence of a phone punch. Erasing it clears the kept position and grid cell (the verdict, distance
         // and times stay with the punch, as time records, FR-XM-05); its period is hrm.att.evidence_retention_months, counted from the end of the last employment. The daily
