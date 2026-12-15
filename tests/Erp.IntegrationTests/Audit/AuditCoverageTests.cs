@@ -42,6 +42,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         // one active version of a case type per code, so the original is superseded first.
         ["hrm.case_members"] = "update hrm.case_members set removed_at = now(), removed_by = gen_random_uuid() where id = $1",
         ["hrm.case_types"] = "update hrm.case_types set status = 'superseded' where id = $1",
+        // S1.72b: one live proposed action per decision note, so the original is superseded first (as an appeal supersedes it).
+        ["hrm.case_actions"] = "update hrm.case_actions set status = 'superseded', resolved_at = now(), resolved_by = gen_random_uuid() where id = $1",
         // S1.66a: one application per candidate and posting, so the copy is the application of a copy of the candidate (its id with the first four digits 'cccc', its own e-mail hash).
         // S1.66b: one card per interview and interviewer, so the copy is the card of a copy of the interview (its id with the first four digits 'cccc').
         // S1.73a: one card in force per employment (the original is ended as the card rules allow); one item per batch and employment, so the copy is the item of a copy of the

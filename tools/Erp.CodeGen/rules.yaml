@@ -7262,6 +7262,12 @@ functions:
       create or replace function hrm.tg_case_purge_rules() returns trigger
       language plpgsql as $fn$
       begin
+          -- Only a change of what a purge empties is this rule's; any other update is the append-only rule's (it refuses all but the columns a purge empties).
+          if (tg_table_name = 'case_notes' and (to_jsonb(new) -> 'body', to_jsonb(new) -> 'file_ids', to_jsonb(new) -> 'purged_at')
+                  is not distinct from (to_jsonb(old) -> 'body', to_jsonb(old) -> 'file_ids', to_jsonb(old) -> 'purged_at'))
+             or (tg_table_name = 'case_stage_log' and to_jsonb(new) -> 'reason' is not distinct from to_jsonb(old) -> 'reason') then
+              return new;
+          end if;
           if not exists (select 1 from hrm.cases c where c.id = old.case_id and c.purged_at is not null) then
               raise exception '%.% %: only the purge of a case after its retention changes this row', tg_table_schema, tg_table_name, old.id
                   using errcode = '23514', constraint = 'ck_case_purge_rules';

@@ -199,7 +199,7 @@
     - [resolution_kind, "enum(letter,separation,employment_event,other)", opt, "the existing flow the owner started (S1.24b letter, S1.25b separation, S1.20b employment event) or other"]
     - [resolution_ref, uuid, opt, "the record of that flow (a letter, separation or employment event of the respondent); empty for other or dismissed"]
     - [resolution_note, text, opt, "why it was dismissed or what was started; cleared when the case is purged"]
-  unique: [[case_id, decision_note_id]]
+  unique: [[case_id, decision_note_id, "where status <> 'superseded'"]]
   checks: ["(status = 'proposed') = (resolved_at is null)", "(resolved_at is null) = (resolved_by is null)", "status = 'started' or (resolution_kind is null and resolution_ref is null)", "status <> 'started' or resolution_kind is not null"]
   indexes: [[decision_note_id], [employment_id]]
   scope: {company: company_id}

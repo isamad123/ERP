@@ -25,7 +25,6 @@ create table if not exists hrm.case_actions (
     updated_by uuid not null,
     row_version bigint not null default 1,
     constraint pk_case_actions primary key (id),
-    constraint uq_case_actions_case_id_decision_note_id unique (case_id, decision_note_id),
     constraint ck_case_actions_outcome_code check (length(outcome) between 1 and 40 and outcome = btrim(outcome)),
     constraint ck_case_actions_action check (action in ('warning', 'suspension', 'termination', 'other')),
     constraint ck_case_actions_resolution_kind check (resolution_kind in ('letter', 'separation', 'employment_event', 'other')),
@@ -35,6 +34,7 @@ create table if not exists hrm.case_actions (
     constraint ck_case_actions_resolution check (status = 'started' or (resolution_kind is null and resolution_ref is null)),
     constraint ck_case_actions_started check (status <> 'started' or resolution_kind is not null)
 );
+create unique index if not exists uq_case_actions_case_id_decision_note_id on hrm.case_actions (case_id, decision_note_id) where (status <> 'superseded');
 create index if not exists ix_case_actions_decision_note_id on hrm.case_actions (decision_note_id); -- listed in the data design
 create index if not exists ix_case_actions_employment_id on hrm.case_actions (employment_id); -- listed in the data design
 create index if not exists ix_case_actions_company_id on hrm.case_actions (company_id); -- foreign key fk_case_actions_company_id

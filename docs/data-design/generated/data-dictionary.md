@@ -2089,7 +2089,6 @@ Constraints:
 - `fk_case_actions_decision_note_id` FOREIGN KEY (company_id, decision_note_id) REFERENCES hrm.case_notes(company_id, id)
 - `fk_case_actions_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
 - `pk_case_actions` PRIMARY KEY (id)
-- `uq_case_actions_case_id_decision_note_id` UNIQUE (case_id, decision_note_id)
 
 Indexes:
 
@@ -2099,6 +2098,7 @@ Indexes:
 - `ix_case_actions_company_id_employment_id` CREATE INDEX ix_case_actions_company_id_employment_id ON hrm.case_actions USING btree (company_id, employment_id)
 - `ix_case_actions_decision_note_id` CREATE INDEX ix_case_actions_decision_note_id ON hrm.case_actions USING btree (decision_note_id)
 - `ix_case_actions_employment_id` CREATE INDEX ix_case_actions_employment_id ON hrm.case_actions USING btree (employment_id)
+- `uq_case_actions_case_id_decision_note_id` CREATE UNIQUE INDEX uq_case_actions_case_id_decision_note_id ON hrm.case_actions USING btree (case_id, decision_note_id) WHERE (status <> 'superseded'::text)
 
 Triggers:
 
