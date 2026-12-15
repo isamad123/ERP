@@ -267,6 +267,17 @@ internal sealed partial class TaskService
         }, cancellationToken, keepAsComment: submit.Summary).ConfigureAwait(false);
     }
 
+    public async Task<PeopleResult> BlockersAsync(CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(TaskPermissions.Update, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var items = await optionLists.ItemsAsync(TaskNames.BlockerList, true, cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new { items = items.OrderBy(i => i.Seq).Select(i => new { code = i.Code, label = new { en = i.Label.En, ur = i.Label.Ur } }) });
+    }
+
     public async Task<PeopleResult> CannotPerformAsync(Guid id, TaskCannotPerform report, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(report);

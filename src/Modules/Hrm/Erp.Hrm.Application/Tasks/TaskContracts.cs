@@ -190,6 +190,9 @@ public interface ITaskService
 
     Task<PeopleResult> CannotPerformAsync(Guid id, TaskCannotPerform report, CancellationToken cancellationToken);
 
+    /// <summary>The reasons an assignee may give when a task cannot be performed (the option list <c>hrm.task_blockers</c>, FR-HRM-TFA-36): configuration, no personal data, read by anyone who may act on tasks (S1.67c, R-1130).</summary>
+    Task<PeopleResult> BlockersAsync(CancellationToken cancellationToken);
+
     Task<PeopleResult> CommentAsync(Guid id, TaskComment comment, CancellationToken cancellationToken);
 
     Task<PeopleResult> ListAsync(TaskQuery query, CancellationToken cancellationToken);

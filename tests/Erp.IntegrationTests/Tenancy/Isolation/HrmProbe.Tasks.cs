@@ -137,6 +137,8 @@ public sealed partial class HrmProbe
             case "GET /api/hrm/my/tasks":
                 await TaskAsync("assigned");
                 return ("/api/hrm/my/tasks", null, markers);
+            case "GET /api/hrm/task-blockers":
+                return ("/api/hrm/task-blockers", null, markers);
             case "POST /api/hrm/tasks":
                 return ("/api/hrm/tasks", Json(new { companyId = company, typeCode = (await TypeAsync()).Code, title = "Probe", dueAt = DateTimeOffset.UtcNow.AddDays(3) }), markers);
             case "GET /api/hrm/tasks/{id:guid}":
