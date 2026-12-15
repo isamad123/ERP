@@ -67,3 +67,5 @@ export type {
   Blocker, Checkpoint, ClearanceList, ClearanceTask, EvidenceRules, ProgressInput, QueuedState, QueuedView, SubmitGap, SubmitInput, TaskAction, TaskBadge, TaskCommandCode, TaskDetail, TaskFilter,
   TaskHistoryEntry, TaskPage, TaskRow, TaskStatus,
 } from './tasks.ts';
+export { DECIMAL_MEMBERS, exactJson, fetchCertificateFile, fetchPaySummary, fetchPaySummaryText, fetchPayslipFile, PayCache, payReason, readPaySummary } from './pay.ts';
+export type { Breakdown, CertificateRow, ClaimRow, LoanRow, PayLine, PayPhoneSettings, PayReason, PaySummary, PayslipRow, SalaryRow } from './pay.ts';

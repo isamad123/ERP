@@ -194,6 +194,12 @@ public static class HrmSettingKeys
     /// <summary>After the person proves it is them again, the full account number shows for this many seconds and then masks itself; it is never copied to the clipboard by the app.</summary>
     public const string HrmMobileBankRevealSeconds = "hrm.mobile.bank_reveal_seconds";
 
+    /// <summary>0 (the default) means the phone app never keeps payslips or other pay data: every pay screen is read from the company each time. A number keeps the last pay summary in the app's encrypted store for that many minutes, so it opens without a connection.</summary>
+    public const string HrmMobileCachePayrollMinutes = "hrm.mobile.cache_payroll_minutes";
+
+    /// <summary>When set, the phone's pay screens hide every amount after this many seconds without a touch; a tap shows them again. 0 (the default) means not set: amounts still hide whenever the app goes to the background.</summary>
+    public const string HrmMobilePayrollIdleMaskSeconds = "hrm.mobile.payroll_idle_mask_seconds";
+
     /// <summary>Reports that count punches by area use the position rounded to this many decimals of a degree (2 is about one kilometre, 3 about one hundred metres); 0 means not set, and then no rounded copy is kept.</summary>
     public const string HrmAttMapGridDecimals = "hrm.att.map_grid_decimals";
 

@@ -44,6 +44,7 @@ public static class PayServices
         services.AddHrmPayslips(); // S1.40b payslips, the protected copy, notices and the payroll reports
         services.AddHrmParallelRuns(); // S1.62a the parallel-run comparison, its mappings, sign-off and readiness item
         services.AddScoped<IPayslipService, Payslips.PayslipService>();
+        services.AddScoped<IMyPayService, Payslips.MyPayService>(); // S1.68d: the phone's own pay summary
         services.AddScoped<IPayrollReportService>(sp => sp.GetRequiredService<Payslips.PayrollReportService>());
 
         // S1.38b: lock and finalize, the reopen request and its second person, close; the HR go-live milestone that the lock needs (S1.18 ruling Q4).

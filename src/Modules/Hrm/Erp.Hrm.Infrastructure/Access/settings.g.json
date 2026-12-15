@@ -2055,6 +2055,71 @@
       }
     },
     {
+      "key": "hrm.mobile.cache_payroll_minutes",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 60
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": "minutes",
+      "name": {
+        "en": "Minutes the phone may keep pay data",
+        "ur": "فون تنخواہ کا ڈیٹا کتنے منٹ رکھ سکتا ہے"
+      },
+      "description": {
+        "en": "0 (the default) means the phone app never keeps payslips or other pay data: every pay screen is read from the company each time. A number keeps the last pay summary in the app's encrypted store for that many minutes, so it opens without a connection",
+        "ur": "0 (طے شدہ) کا مطلب ہے فون ایپ کبھی پے سلپ یا تنخواہ کا کوئی ڈیٹا نہیں رکھتی: ہر بار کمپنی سے پڑھا جاتا ہے۔ کوئی عدد آخری خلاصہ ایپ کے خفیہ اسٹور میں اتنے منٹ رکھتا ہے تاکہ وہ کنکشن کے بغیر کھل سکے"
+      },
+      "help": {
+        "en": "Payslip files are never kept on the phone, whatever this says. A kept summary is removed when the minutes pass, at sign-out and when the phone is wiped.",
+        "ur": "پے سلپ کی فائلیں اس ترتیب سے قطع نظر کبھی فون پر نہیں رکھی جاتیں۔ رکھا گیا خلاصہ منٹ گزرنے پر، سائن آؤٹ پر اور فون صاف ہونے پر مٹا دیا جاتا ہے۔"
+      }
+    },
+    {
+      "key": "hrm.mobile.payroll_idle_mask_seconds",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 600
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": "seconds",
+      "name": {
+        "en": "Seconds before pay amounts hide on an idle phone",
+        "ur": "بے کار فون پر تنخواہ کی رقوم کتنے سیکنڈ بعد چھپیں"
+      },
+      "description": {
+        "en": "When set, the phone's pay screens hide every amount after this many seconds without a touch; a tap shows them again. 0 (the default) means not set: amounts still hide whenever the app goes to the background",
+        "ur": "اگر مقرر ہو تو فون کی تنخواہ کی اسکرینیں اتنے سیکنڈ بغیر چھوئے ہر رقم چھپا دیتی ہیں؛ ایک ٹیپ انہیں دوبارہ دکھاتا ہے۔ 0 (طے شدہ) کا مطلب مقرر نہیں: ایپ کے پس منظر میں جانے پر رقوم پھر بھی چھپ جاتی ہیں"
+      },
+      "help": {
+        "en": "A suggestion is 30 seconds. Pay screens also block screenshots and show nothing in the list of recent apps.",
+        "ur": "تجویز 30 سیکنڈ ہے۔ تنخواہ کی اسکرینیں اسکرین شاٹ بھی روکتی ہیں اور حالیہ ایپس کی فہرست میں کچھ نہیں دکھاتیں۔"
+      }
+    },
+    {
       "key": "hrm.att.map_grid_decimals",
       "module": "hrm",
       "type": "int",

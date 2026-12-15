@@ -51,6 +51,10 @@ describe('navigation (FR-HRM-MUX-01 to -04, MOB-11 to -14, GHR-16)', () => {
 
   it('MUX-10: deep links from a push or notification are read strictly', () => {
     expect(parseDeepLink('/me/payslips/0a1b2c3d-0000-4000-8000-000000000001')).toEqual({ destination: 'payslips', id: '0a1b2c3d-0000-4000-8000-000000000001' });
+    // S1.68d (MOB-82): the payslip notice's own link names the payslip in its query; nothing else of a query is read.
+    expect(parseDeepLink('/me/payslips?slip=0a1b2c3d-0000-4000-8000-000000000002')).toEqual({ destination: 'payslips', id: '0a1b2c3d-0000-4000-8000-000000000002' });
+    expect(parseDeepLink('/me/payslips?slip=not-an-id')).toEqual({ destination: 'payslips', id: null });
+    expect(parseDeepLink('/me/documents?slip=0a1b2c3d-0000-4000-8000-000000000002')).toEqual({ destination: 'documents', id: null });
     expect(parseDeepLink('/approvals')).toEqual({ destination: 'tasks', id: null });
     // S1.70a: the task notices' own link (`/tasks/<id>`) and the app's scheme open that task.
     expect(parseDeepLink('/tasks/0192a000-0000-7000-8000-000000000001')).toEqual({ destination: 'tasks', id: '0192a000-0000-7000-8000-000000000001' });

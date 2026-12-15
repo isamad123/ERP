@@ -361,8 +361,24 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         var endpoints = ((IEndpointRouteBuilder)h.App).DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>().ToList();
         var guarded = endpoints.Where(e => e.RoutePattern.RawText!.EndsWith("/reveal", StringComparison.Ordinal)
             || (e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Contains("GET") == true
-                && (e.RoutePattern.RawText!.StartsWith("/api/hrm/payslips/", StringComparison.Ordinal) || e.RoutePattern.RawText == "/api/hrm/my/payslips"))).ToList();
-        Assert.True(guarded.Count >= 7, string.Join(", ", guarded.Select(e => e.RoutePattern.RawText)));
+                && (e.RoutePattern.RawText!.StartsWith("/api/hrm/payslips/", StringComparison.Ordinal) || e.RoutePattern.RawText == "/api/hrm/my/payslips"
+                    // S1.68d (R-1210, R-1214): the phone's pay summary and a person's tax certificates are pay data too.
+                    || e.RoutePattern.RawText.StartsWith("/api/hrm/me/pay/", StringComparison.Ordinal) || e.RoutePattern.RawText == "/api/hrm/my/tax-certificates"
+                    || e.RoutePattern.RawText.StartsWith("/api/hrm/tax-certificates/{id:guid}", StringComparison.Ordinal)))).ToList();
+        Assert.True(guarded.Count >= 11, string.Join(", ", guarded.Select(e => e.RoutePattern.RawText)));
+        Assert.Contains(guarded, e => e.RoutePattern.RawText == "/api/hrm/me/pay/summary");
+        // Review S1.68d M3 (R-1224): the person's own pay figures outside the summary are named one by one, so a later own-pay read cannot forget the gate.
+        string[] ownPay =
+        [
+            "/api/hrm/me/pay/summary", "/api/hrm/my/payslips", "/api/hrm/my/tax-certificates", "/api/hrm/my/rewards", "/api/hrm/my/provident-fund", "/api/hrm/my/benefits", "/api/hrm/me/settlement",
+            "/api/hrm/me/tax-declarations", "/api/hrm/pay-results/{id:guid}/tax-explanation", "/api/hrm/loans/{id:guid}/detail", "/api/hrm/expense-claims/{id:guid}/detail",
+        ];
+        foreach (var route in ownPay)
+        {
+            var reads = endpoints.Where(e => e.RoutePattern.RawText == route && e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Contains("GET") == true).ToList();
+            Assert.True(reads.Count == 1, route + " is not a GET route");
+            Assert.True(reads[0].Metadata.GetMetadata<DeviceGateMetadata>()?.FunctionCode == "hrm.payslip.view", route + " does not ask the payslip gate");
+        }
         Assert.Contains(guarded, e => e.RoutePattern.RawText == "/api/hrm/recruitment/candidates/{id:guid}/national-id/reveal");
         Assert.All(guarded, e => Assert.True(e.Metadata.GetMetadata<DeviceGateMetadata>() is not null, e.RoutePattern.RawText + " has no device gate"));
         // The payslip files' owner is a gated attachment owner (the refusal itself is shown over HTTP in the step-up test).
