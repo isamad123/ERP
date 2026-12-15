@@ -23,6 +23,8 @@ export interface ScreenDeclaration {
   group?: MenuGroup;
   /** The permission the screen needs (any company). Absent: the screen's own data decides (the server answers). */
   permission?: string;
+  /** Other permissions that open the screen as well (S1.67c: the task map opens for the ordinary or the senior-management permission); the screen's own data still decides what it shows. */
+  orPermissions?: readonly string[];
   /** The licensed feature (D-24 key); absent: kernel screens, always licensed. */
   feature?: string;
   /** Still opens while the licence is locked (the licence page and exports, ruling Q17). */
@@ -63,7 +65,7 @@ export type Decision = 'show' | 'notFound' | 'locked' | 'denied' | 'notYet';
 export function decide(screen: ScreenDeclaration, facts: AccessFacts): Decision {
   if (screen.feature && !facts.features.has(screen.feature)) return 'notFound';
   if (facts.state === 'locked' && !screen.allowedWhenLocked) return 'locked';
-  if (screen.permission && !holds(facts, screen.permission)) return 'denied';
+  if (screen.permission && !holds(facts, screen.permission) && !(screen.orPermissions ?? []).some((p) => holds(facts, p))) return 'denied';
   return screen.component ? 'show' : 'notYet';
 }
 
