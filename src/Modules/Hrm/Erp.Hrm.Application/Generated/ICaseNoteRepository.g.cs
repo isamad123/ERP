@@ -54,6 +54,7 @@ public static class CaseNoteAccess
         new("file_ids", "FileIds", null),
         new("prev_hash", "PrevHash", null),
         new("hash", "Hash", null),
+        new("purged_at", "PurgedAt", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
     ]);

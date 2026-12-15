@@ -47,6 +47,12 @@ internal sealed class CaseConfiguration : IEntityTypeConfiguration<global::Erp.H
         builder.Property(e => e.NotesCount).HasColumnName("notes_count").HasColumnType("integer");
         builder.Property(e => e.NotesHeadHash).HasColumnName("notes_head_hash").HasColumnType("bytea");
         builder.Property(e => e.NotesHeadSeal).HasColumnName("notes_head_seal").HasColumnType("bytea");
+        builder.Property(e => e.AppealedAt).HasColumnName("appealed_at").HasColumnType("timestamptz");
+        builder.Property(e => e.AppealedBy).HasColumnName("appealed_by").HasColumnType("uuid");
+        builder.Property(e => e.LegalHoldAt).HasColumnName("legal_hold_at").HasColumnType("timestamptz");
+        builder.Property(e => e.LegalHoldBy).HasColumnName("legal_hold_by").HasColumnType("uuid");
+        builder.Property(e => e.LegalHoldReason).HasColumnName("legal_hold_reason").HasColumnType("text");
+        builder.Property(e => e.PurgedAt).HasColumnName("purged_at").HasColumnType("timestamptz");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

@@ -74,6 +74,18 @@
     - [notes_count, int, req, "default 0; the number of notes in the chain (the case's head, S1.07 anchor pattern)"]
     - [notes_head_hash, bytea, opt, "the hash of the last note; empty while there is none"]
     - [notes_head_seal, bytea, opt, "S1.72a review M7 (R-1209): HMAC-SHA-256 of case id, notes_count and notes_head_hash under the customer's field key (blind-index purpose hrm.cases.notes_head_seal), written by the application in the note's transaction outside the change log; cleared by the note trigger, so a head the database moved without the key is found"]
+    - [appealed_at, ts, opt, "S1.72b: when the decision was appealed; the case went back to open in the type's appeal stage (one appeal per case, ERL-02)"]
+    - [appealed_by, uuid, opt, "S1.72b: the owner who recorded the appeal"]
+    - [legal_hold_at, ts, opt, "S1.72b: the case is on legal hold: its content is never purged while set (item 12)"]
+    - [legal_hold_by, uuid, opt, "S1.72b: who set the hold"]
+    - [legal_hold_reason, text, opt, "S1.72b: why the case is held"]
+    - [purged_at, ts, opt, "S1.72b: when the retention job destroyed the case's content (summary, note bodies, files and free-text reasons) after hrm.erl.closed_case_retention_months; the numbers, dates, statuses and the chain's hashes stay"]
+  added_in: {table: S1.72a, S1.72b: [appealed_at, appealed_by, legal_hold_at, legal_hold_by, legal_hold_reason, purged_at]}
+  checks_added_in:
+    S1.72b:
+      - "(appealed_at is null) = (appealed_by is null)"
+      - "(legal_hold_at is null) = (legal_hold_by is null)"
+      - "purged_at is null or (status in ('closed', 'withdrawn') and legal_hold_at is null)"
   numbering: {column: case_no, type: hrm.case_no, assign: post, default: "CASE-{yyyy}-{seq:6}", reset: yearly}
   checks: ["notes_count >= 0", "(notes_count = 0) = (notes_head_hash is null)", "notes_head_hash is null or octet_length(notes_head_hash) = 32", "notes_head_seal is null or octet_length(notes_head_seal) = 32", "(status in ('decided', 'closed') and outcome is not null) or (status not in ('decided', 'closed'))", "(status in ('closed', 'withdrawn')) = (closed_at is not null)", "(source = 'anonymous') = (opened_by is null)"]
   indexes: [[company_id, status, opened_at], [type_id], [complainant_employment_id], [respondent_employment_id], [workflow_instance_id], [owner_user_id], [opened_by]]
@@ -117,6 +129,12 @@
     - [file_ids, json, req, "the clean files of the case the note carries (kernel attachments of owner type hrm.cases, on legal hold), default []"]
     - [prev_hash, bytea, req, "the previous note's hash; 32 zero bytes for the first note"]
     - [hash, bytea, req, "sha256(prev_hash || the note's canonical text), checked by the database"]
+    - [purged_at, ts, opt, "S1.72b: the retention job cleared body and file_ids (the case's purged_at is set); the hash, numbers and links stay, so the chain's order still verifies"]
+  added_in: {table: S1.72a, S1.72b: [purged_at]}
+  updatable_added_in:
+    S1.72b:
+      columns: [body, file_ids, purged_at]
+      note: "From S1.72b the case retention job clears a purged case's note bodies and file lists once and records purged_at (rule hrm.tg_case_purge_rules); nothing else ever changes."
   unique: [[case_id, seq]]
   checks: ["seq >= 1", "octet_length(prev_hash) = 32 and octet_length(hash) = 32", "jsonb_typeof(file_ids) = 'array'", "(kind = 'addendum') = (corrects_note_id is not null)"]
   indexes: [[corrects_note_id]]
@@ -137,8 +155,74 @@
     - [by_user_id, uuid, opt, "empty for the system"]
     - [reason, text, opt]
     - [deadline_at, ts, opt, "the new stage's deadline"]
+  updatable_added_in:
+    S1.72b:
+      columns: [reason]
+      note: "From S1.72b the case retention job clears the free-text reason of a purged case's stage moves once (rule hrm.tg_case_purge_rules)."
   indexes: [[case_id, at]]
   scope: {company: company_id}
   audit: false
   audit_reason: "append-only: the row is the case's stage history and is never changed (ERL-02, S1.72a)"
   reqs: [ERL-02]
+
+# S1.72b (CR-166; slice S1.72 Part S1.72b, items 8 to 12; data design addendum, D-35, expand only): disciplinary action proposals, anonymous reporters and case exports.
+# Every table: generated API excluded, licence hrm.relations, privacy category cases, cleared in test copies, listed only to designated auditors in the change log
+# (IRestrictedAuditEntities, R-1209 M8).
+- table: hrm.case_anonymous_reporters
+  purpose: "The follow-up of an anonymous report (ERL-03, finding 5): the keyed hash of the reporter's one-time-shown code, nothing that could identify the reporter (no address, agent, account or time of day beyond the row's own)"
+  traits: [std, co]
+  added_in: S1.72b
+  columns:
+    - [case_id, uuid, req, fk hrm.cases]
+    - [code_hash, hmac, req, "keyed hash (customer's field key, purpose hrm.case_anonymous_reporters.code_hash) of the 128-bit random code shown once to the reporter; never the code"]
+    - [last_checked_on, date, opt, "the day the reporter last looked (a date, never a time, so a visit cannot be matched with an office log)"]
+  unique: [[case_id], [code_hash]]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "holds only the keyed hash of the anonymous reporter's code; a change-log row would copy it and the reporter's visits (S1.72b, finding 5)"
+  reqs: [ERL-03, BR-14]
+
+- table: hrm.case_actions
+  purpose: "A disciplinary action a decided outcome proposes (warning, suspension, termination): a proposal only, which the case owner starts in the existing HR flows or dismisses; nothing is applied by the case (ERL-02, finding 6)"
+  traits: [std, co]
+  added_in: S1.72b
+  never_deleted: true
+  status: [proposed, started, dismissed, superseded]
+  columns:
+    - [case_id, uuid, req, fk hrm.cases]
+    - [decision_note_id, uuid, req, "fk hrm.case_notes; the decision note that proposed it"]
+    - [outcome, code, req, "the decided outcome (one of the type's outcomes)"]
+    - [action, "enum(warning,suspension,termination,other)", req, "the action the type's outcome proposes"]
+    - [employment_id, uuid, opt, "fk hrm.employments; the respondent's employment the action would concern"]
+    - [resolved_at, ts, opt]
+    - [resolved_by, uuid, opt]
+    - [resolution_kind, "enum(letter,separation,employment_event,other)", opt, "the existing flow the owner started (S1.24b letter, S1.25b separation, S1.20b employment event) or other"]
+    - [resolution_ref, uuid, opt, "the record of that flow (a letter, separation or employment event of the respondent); empty for other or dismissed"]
+    - [resolution_note, text, opt, "why it was dismissed or what was started; cleared when the case is purged"]
+  unique: [[case_id, decision_note_id]]
+  checks: ["(status = 'proposed') = (resolved_at is null)", "(resolved_at is null) = (resolved_by is null)", "status = 'started' or (resolution_kind is null and resolution_ref is null)", "status <> 'started' or resolution_kind is not null"]
+  indexes: [[decision_note_id], [employment_id]]
+  scope: {company: company_id}
+  reqs: [ERL-02]
+
+- table: hrm.case_exports
+  purpose: "An export of one case's record, held for a second person who may read the case; the file carries a watermark with the case, the requester, the approver and the case-specific reason (item 12, BR-14)"
+  traits: [std, co]
+  added_in: S1.72b
+  never_deleted: true
+  status: [awaiting_approval, approved, refused]
+  columns:
+    - [case_id, uuid, req, fk hrm.cases]
+    - [requested_by, uuid, req, "the owner or designated auditor who asked"]
+    - [requested_at, ts, req]
+    - [reason, text, req, "the case-specific reason (shown in the watermark); cleared when the case is purged"]
+    - [decided_by, uuid, opt, "the other owner or designated auditor who approved or refused (never the requester, FR-XM-32)"]
+    - [decided_at, ts, opt]
+    - [decision_note, text, opt]
+    - [file_id, uuid, opt, "the CSV made on approval (kernel attachment of owner type hrm.case_exports, sensitive, read by the requester only)"]
+    - [expires_at, ts, opt, "after this the file is no longer served (hrm.erl.case_export_days)"]
+    - [row_count, int, opt]
+  checks: ["decided_by is null or decided_by <> requested_by", "(status = 'awaiting_approval') = (decided_at is null)", "(decided_at is null) = (decided_by is null)", "status <> 'approved' or (file_id is not null and expires_at is not null)"]
+  indexes: [[case_id, requested_at]]
+  scope: {company: company_id}
+  reqs: [BR-14]

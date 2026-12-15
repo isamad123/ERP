@@ -169,6 +169,12 @@ tables:
         check: { name: ck_cases_closed, sql: "(status in ('closed', 'withdrawn')) = (closed_at is not null)" }
       - text: "(source = 'anonymous') = (opened_by is null)"
         check: { name: ck_cases_source_opener, sql: "(source = 'anonymous') = (opened_by is null)" }
+      - text: "(appealed_at is null) = (appealed_by is null)"
+        check: { name: ck_cases_appealed, sql: "(appealed_at is null) = (appealed_by is null)" }
+      - text: "(legal_hold_at is null) = (legal_hold_by is null)"
+        check: { name: ck_cases_legal_hold, sql: "(legal_hold_at is null) = (legal_hold_by is null)" }
+      - text: "purged_at is null or (status in ('closed', 'withdrawn') and legal_hold_at is null)"
+        check: { name: ck_cases_purged, sql: "purged_at is null or (status in ('closed', 'withdrawn') and legal_hold_at is null)" }
   hrm.case_members:
     checks:
       - text: "(removed_at is null) = (removed_by is null)"
@@ -185,6 +191,27 @@ tables:
         check: { name: ck_case_notes_file_ids, sql: "jsonb_typeof(file_ids) = 'array'" }
       - text: "(kind = 'addendum') = (corrects_note_id is not null)"
         check: { name: ck_case_notes_addendum, sql: "(kind = 'addendum') = (corrects_note_id is not null)" }
+  # S1.72b (CR-166; slice S1.72 Part S1.72b, data design docs/data-design/hrm-relations.yaml): the literal checks of the action proposals and case exports.
+  hrm.case_actions:
+    checks:
+      - text: "(status = 'proposed') = (resolved_at is null)"
+        check: { name: ck_case_actions_resolved, sql: "(status = 'proposed') = (resolved_at is null)" }
+      - text: "(resolved_at is null) = (resolved_by is null)"
+        check: { name: ck_case_actions_resolver, sql: "(resolved_at is null) = (resolved_by is null)" }
+      - text: "status = 'started' or (resolution_kind is null and resolution_ref is null)"
+        check: { name: ck_case_actions_resolution, sql: "status = 'started' or (resolution_kind is null and resolution_ref is null)" }
+      - text: "status <> 'started' or resolution_kind is not null"
+        check: { name: ck_case_actions_started, sql: "status <> 'started' or resolution_kind is not null" }
+  hrm.case_exports:
+    checks:
+      - text: "decided_by is null or decided_by <> requested_by"
+        check: { name: ck_case_exports_second_person, sql: "decided_by is null or decided_by <> requested_by" }
+      - text: "(status = 'awaiting_approval') = (decided_at is null)"
+        check: { name: ck_case_exports_decided, sql: "(status = 'awaiting_approval') = (decided_at is null)" }
+      - text: "(decided_at is null) = (decided_by is null)"
+        check: { name: ck_case_exports_decider, sql: "(decided_at is null) = (decided_by is null)" }
+      - text: "status <> 'approved' or (file_id is not null and expires_at is not null)"
+        check: { name: ck_case_exports_file, sql: "status <> 'approved' or (file_id is not null and expires_at is not null)" }
 
   hrm.location_notices:
     checks:
@@ -7031,6 +7058,295 @@ functions:
       drop trigger if exists tg_case_types_rules on hrm.case_types;
       create trigger tg_case_types_rules before update or delete on hrm.case_types
           for each row execute function hrm.tg_case_types_rules();
+
+  # S1.72b (CR-166; slice S1.72 Build items 8 and 12, FR-HRM-ERL-01, -02, FR-XM-05, R-1290 to R-1309): replaces S1.72a's rule of a note's chain (expand only, a new file)
+  # with one more refusal: a case whose content the retention job destroyed takes no note at all, not even an addendum. Everything else is S1.72a's rule.
+  - slice: S1.72b
+    name: hrm.tg_case_notes_chain
+    purpose: "A case note continues its case's hash chain (next number, previous hash, own hash) or is refused (ck_case_notes_chain); after a decision only addenda; a purged case takes none; the case's head follows."
+    triggers:
+      - [hrm.case_notes, tg_case_notes_chain]
+      - [hrm.case_notes, tg_case_notes_head]
+    sql: |
+      create or replace function hrm.tg_case_notes_chain() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_case hrm.cases%rowtype;
+          v_prev bytea;
+          v_seq integer;
+      begin
+          select * into v_case from hrm.cases c where c.id = new.case_id and c.company_id = new.company_id for update;
+          if v_case.id is null then
+              raise exception 'case note: the case % does not exist in this company', new.case_id
+                  using errcode = '23514', constraint = 'ck_case_notes_chain';
+          end if;
+          if v_case.purged_at is not null or new.purged_at is not null then
+              raise exception 'case note: the content of case % was destroyed after its retention; it takes no note', v_case.case_no
+                  using errcode = '23514', constraint = 'ck_case_notes_after_decision';
+          end if;
+          if v_case.status in ('decided', 'closed', 'withdrawn') and new.kind <> 'addendum' then
+              raise exception 'case note: case % is %; only an addendum may be added (FR-XM-05)', v_case.case_no, v_case.status
+                  using errcode = '23514', constraint = 'ck_case_notes_after_decision';
+          end if;
+          if new.kind = 'addendum' and not exists (select 1 from hrm.case_notes n where n.id = new.corrects_note_id and n.case_id = new.case_id) then
+              raise exception 'case note: an addendum corrects an earlier note of the same case'
+                  using errcode = '23514', constraint = 'ck_case_notes_chain';
+          end if;
+          select n.seq, n.hash into v_seq, v_prev from hrm.case_notes n where n.case_id = new.case_id order by n.seq desc limit 1;
+          v_seq := coalesce(v_seq, 0) + 1;
+          v_prev := coalesce(v_prev, '\x0000000000000000000000000000000000000000000000000000000000000000'::bytea);
+          if new.seq <> v_seq or new.prev_hash <> v_prev or new.hash <> sha256(new.prev_hash || convert_to(hrm.case_note_canonical(new), 'UTF8')) then
+              raise exception 'case note: note % of case % does not continue the chain', new.seq, v_case.case_no
+                  using errcode = '23514', constraint = 'ck_case_notes_chain';
+          end if;
+          return new;
+      end
+      $fn$;
+      create or replace function hrm.tg_case_notes_head() returns trigger
+      language plpgsql as $fn$
+      begin
+          update hrm.cases set notes_count = new.seq, notes_head_hash = new.hash, notes_head_seal = null where id = new.case_id;
+          return null;
+      end
+      $fn$;
+      drop trigger if exists tg_case_notes_chain on hrm.case_notes;
+      create trigger tg_case_notes_chain before insert on hrm.case_notes
+          for each row execute function hrm.tg_case_notes_chain();
+      drop trigger if exists tg_case_notes_head on hrm.case_notes;
+      create trigger tg_case_notes_head after insert on hrm.case_notes
+          for each row execute function hrm.tg_case_notes_head();
+
+  # S1.72b (CR-166; slice S1.72 Build items 8 and 12, FR-XM-05, R-1290 to R-1309): replaces S1.72a's rule of a case. Added: (1) an appeal moves a decided case back to open
+  # once (appealed_at and appealed_by are set, the stage and its deadline move, the proposal and deciders of the first round are cleared; the outcome stays until the
+  # appeal decision records the next one); (2) a legal hold is set or released in any status of a case not yet purged; (3) the retention job purges a closed or withdrawn
+  # case once, with no legal hold: only the sealed summary (to empty), the closing reason (to empty) and purged_at change; (4) a purged case changes no more.
+  - slice: S1.72b
+    name: hrm.tg_cases_rules
+    purpose: "A case is never deleted, keeps what it is about, moves only along its lifecycle (one appeal reopens a decided case), is immutable once decided except to close, hold or appeal, is purged once after retention with no hold and then changes no more; its note head is written only by the note trigger (ck_cases_rules)."
+    triggers:
+      - [hrm.cases, tg_cases_rules]
+    sql: |
+      create or replace function hrm.tg_cases_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_fixed text[] := array['status', 'closed_at', 'closed_by', 'close_reason', 'updated_at', 'updated_by', 'row_version', 'notes_count', 'notes_head_hash', 'notes_head_seal',
+                                  'legal_hold_at', 'legal_hold_by', 'legal_hold_reason'];
+          v_appeal text[] := array['status', 'updated_at', 'updated_by', 'row_version', 'notes_count', 'notes_head_hash', 'notes_head_seal', 'legal_hold_at', 'legal_hold_by',
+                                   'legal_hold_reason', 'appealed_at', 'appealed_by', 'stage', 'stage_entered_at', 'stage_due_at', 'stage_warned_at', 'proposed_outcome',
+                                   'proposal_note_id', 'decider_user_id', 'second_decider_user_id', 'workflow_instance_id'];
+          v_purge text[] := array['summary', 'close_reason', 'purged_at', 'updated_at', 'updated_by', 'row_version'];
+          v_appealing boolean;
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'hrm.cases %: a case is never deleted; withdraw or close it (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_cases_rules';
+          end if;
+          if old.purged_at is not null then
+              raise exception 'hrm.cases %: the content of this case was destroyed after its retention; it changes no more', old.case_no
+                  using errcode = '23514', constraint = 'ck_cases_rules';
+          end if;
+          if new.purged_at is not null then
+              if old.status not in ('closed', 'withdrawn') or old.legal_hold_at is not null or new.summary <> '\x'::bytea or new.close_reason is not null
+                 or (to_jsonb(new) - v_purge) <> (to_jsonb(old) - v_purge) then
+                  raise exception 'hrm.cases %: a purge clears only the content of a closed or withdrawn case with no legal hold', old.case_no
+                      using errcode = '23514', constraint = 'ck_cases_purge';
+              end if;
+              return new;
+          end if;
+          v_appealing := old.status = 'decided' and new.status = 'open' and old.appealed_at is null and new.appealed_at is not null;
+          if new.company_id <> old.company_id or new.type_id <> old.type_id or new.kind <> old.kind or new.confidentiality <> old.confidentiality
+             or new.source <> old.source or new.opened_at <> old.opened_at or new.opened_by is distinct from old.opened_by
+             or new.complainant_employment_id is distinct from old.complainant_employment_id or new.respondent_employment_id is distinct from old.respondent_employment_id
+             or new.summary <> old.summary or (old.case_no <> '' and new.case_no <> old.case_no) then
+              raise exception 'hrm.cases %: what a case is about never changes; add a note or an addendum', old.case_no
+                  using errcode = '23514', constraint = 'ck_cases_rules';
+          end if;
+          if (new.notes_count <> old.notes_count or new.notes_head_hash is distinct from old.notes_head_hash) and pg_trigger_depth() < 2 then
+              raise exception 'hrm.cases %: the note head is written only when a note is added', old.case_no
+                  using errcode = '23514', constraint = 'ck_cases_rules';
+          end if;
+          if new.status <> old.status and not (
+                 (old.status = 'open' and new.status in ('decision_pending', 'withdrawn'))
+              or (old.status = 'decision_pending' and new.status in ('open', 'decided'))
+              or (old.status = 'decided' and new.status = 'closed')
+              or v_appealing) then
+              raise exception 'hrm.cases %: a case does not move from % to %', old.case_no, old.status, new.status
+                  using errcode = '23514', constraint = 'ck_cases_rules';
+          end if;
+          if (new.appealed_at is distinct from old.appealed_at or new.appealed_by is distinct from old.appealed_by) and not v_appealing then
+              raise exception 'hrm.cases %: an appeal is recorded once, when a decided case is reopened', old.case_no
+                  using errcode = '23514', constraint = 'ck_cases_rules';
+          end if;
+          if (new.outcome is distinct from old.outcome or new.decided_at is distinct from old.decided_at or new.decided_by is distinct from old.decided_by)
+             and not (old.status = 'decision_pending' and new.status = 'decided') then
+              raise exception 'hrm.cases %: an outcome is recorded only by the decision', old.case_no
+                  using errcode = '23514', constraint = 'ck_cases_rules';
+          end if;
+          if old.status in ('decided', 'closed', 'withdrawn')
+             and (to_jsonb(new) - (case when v_appealing then v_appeal else v_fixed end)) <> (to_jsonb(old) - (case when v_appealing then v_appeal else v_fixed end)) then
+              raise exception 'hrm.cases %: a % case changes no more (FR-XM-05); add an addendum', old.case_no, old.status
+                  using errcode = '23514', constraint = 'ck_cases_rules';
+          end if;
+          if old.status in ('closed', 'withdrawn') and (new.closed_at is distinct from old.closed_at or new.closed_by is distinct from old.closed_by
+             or new.close_reason is distinct from old.close_reason) then
+              raise exception 'hrm.cases %: a % case changes no more (FR-XM-05)', old.case_no, old.status
+                  using errcode = '23514', constraint = 'ck_cases_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_cases_rules on hrm.cases;
+      create trigger tg_cases_rules before update or delete on hrm.cases
+          for each row execute function hrm.tg_cases_rules();
+
+  # S1.72b (CR-166; slice S1.72 Build items 9 and 12, FR-XM-32 as the slice applies it, BR-14): replaces S1.72a's rule of a membership with one more allowance: once the
+  # retention job purged the case, a removed member's free-text reason becomes 'purged' (once). Everything else is S1.72a's rule (a party never sits on the team; a
+  # membership keeps who, case and role, is declared once and removed once; a closed case takes no new member).
+  - slice: S1.72b
+    name: hrm.tg_case_members_rules
+    purpose: "A party is never a member of its case's team; memberships are never deleted, keep who, case and role, are declared once and removed once (a purge may blank the reason); a closed case takes no new member (ck_case_members_rules)."
+    triggers:
+      - [hrm.case_members, tg_case_members_rules]
+    sql: |
+      create or replace function hrm.tg_case_members_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_case hrm.cases%rowtype;
+          v_purge boolean;
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'hrm.case_members %: a membership is never deleted; remove the member', old.id
+                  using errcode = '23514', constraint = 'ck_case_members_rules';
+          end if;
+          if tg_op = 'UPDATE' then
+              v_purge := old.removed_at is not null and new.removed_reason = 'purged' and old.removed_reason is distinct from 'purged'
+                  and exists (select 1 from hrm.cases c where c.id = old.case_id and c.purged_at is not null);
+              if new.case_id <> old.case_id or new.user_id <> old.user_id or new.role <> old.role or new.company_id <> old.company_id
+                 or new.employment_id is distinct from old.employment_id or new.added_by <> old.added_by or new.added_at <> old.added_at
+                 or (old.declared_no_conflict_at is not null and new.declared_no_conflict_at is distinct from old.declared_no_conflict_at)
+                 or (old.removed_at is not null and (new.removed_at is distinct from old.removed_at or new.removed_by is distinct from old.removed_by
+                     or (new.removed_reason is distinct from old.removed_reason and not v_purge) or new.declared_no_conflict_at is distinct from old.declared_no_conflict_at)) then
+                  raise exception 'hrm.case_members %: a membership keeps who, case and role; it is declared once and removed once', old.id
+                      using errcode = '23514', constraint = 'ck_case_members_rules';
+              end if;
+              return new;
+          end if;
+          select * into v_case from hrm.cases c where c.id = new.case_id and c.company_id = new.company_id;
+          if v_case.id is null or v_case.status in ('closed', 'withdrawn') then
+              raise exception 'hrm.case_members: case % takes no new member', new.case_id
+                  using errcode = '23514', constraint = 'ck_case_members_rules';
+          end if;
+          if exists (select 1 from hrm.employments p join hrm.employments e on e.person_id = p.person_id
+                      where p.id in (v_case.complainant_employment_id, v_case.respondent_employment_id)
+                        and (e.user_ref = new.user_id or e.id = new.employment_id)) then
+              raise exception 'hrm.case_members: a party to case % cannot sit on its team', v_case.case_no
+                  using errcode = '23514', constraint = 'ck_case_members_party';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_case_members_rules on hrm.case_members;
+      create trigger tg_case_members_rules before insert or update or delete on hrm.case_members
+          for each row execute function hrm.tg_case_members_rules();
+
+  # S1.72b (CR-166; slice S1.72 Build item 12, R-1290 to R-1309): the only change a note or a stage move ever takes is the purge of a case whose retention ended: once the
+  # case row carries purged_at (written first, in the same transaction), its notes' bodies become empty, their file lists empty and their purged_at set, once; its stage
+  # moves' reasons become empty. The append-only guard lets only these columns change; this rule says to what, and when.
+  - slice: S1.72b
+    name: hrm.tg_case_purge_rules
+    purpose: "A case note or stage move changes only when the retention job purges its case: a note's body and files are emptied once (purged_at), a stage move's reason is emptied (ck_case_purge_rules)."
+    triggers:
+      - [hrm.case_notes, tg_case_notes_purge]
+      - [hrm.case_stage_log, tg_case_stage_log_purge]
+    sql: |
+      create or replace function hrm.tg_case_purge_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if not exists (select 1 from hrm.cases c where c.id = old.case_id and c.purged_at is not null) then
+              raise exception '%.% %: only the purge of a case after its retention changes this row', tg_table_schema, tg_table_name, old.id
+                  using errcode = '23514', constraint = 'ck_case_purge_rules';
+          end if;
+          if tg_table_name = 'case_notes' then
+              if old.purged_at is not null or new.purged_at is null or new.body <> '\x'::bytea or new.file_ids <> '[]'::jsonb then
+                  raise exception 'hrm.case_notes %: a purge empties the body and files once', old.id
+                      using errcode = '23514', constraint = 'ck_case_purge_rules';
+              end if;
+          elsif new.reason is not null then
+              raise exception 'hrm.case_stage_log %: a purge empties the reason', old.id
+                  using errcode = '23514', constraint = 'ck_case_purge_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_case_notes_purge on hrm.case_notes;
+      create trigger tg_case_notes_purge before update on hrm.case_notes
+          for each row execute function hrm.tg_case_purge_rules();
+      drop trigger if exists tg_case_stage_log_purge on hrm.case_stage_log;
+      create trigger tg_case_stage_log_purge before update on hrm.case_stage_log
+          for each row execute function hrm.tg_case_purge_rules();
+
+  # S1.72b (CR-166; slice S1.72 Build item 8, finding 6, FR-XM-05): an action a decided outcome proposes is never deleted and keeps what it is about (case, decision note,
+  # outcome, action, employment); it is resolved once (proposed to started, dismissed or superseded) with who and when, and a started one names the flow; after the
+  # case is purged only its note may be emptied.
+  - slice: S1.72b
+    name: hrm.tg_case_actions_rules
+    purpose: "A proposed case action is never deleted, keeps what it proposes and is resolved once (started, dismissed or superseded); a purge may empty its note (ck_case_actions_rules)."
+    triggers:
+      - [hrm.case_actions, tg_case_actions_rules]
+    sql: |
+      create or replace function hrm.tg_case_actions_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'hrm.case_actions %: a proposed action is never deleted; dismiss it', old.id
+                  using errcode = '23514', constraint = 'ck_case_actions_rules';
+          end if;
+          if (new.company_id, new.case_id, new.decision_note_id, new.outcome, new.action, new.employment_id, new.created_at, new.created_by)
+                 is distinct from (old.company_id, old.case_id, old.decision_note_id, old.outcome, old.action, old.employment_id, old.created_at, old.created_by)
+             or (old.status <> 'proposed' and ((new.status, new.resolved_at, new.resolved_by, new.resolution_kind, new.resolution_ref)
+                 is distinct from (old.status, old.resolved_at, old.resolved_by, old.resolution_kind, old.resolution_ref)
+                 or (new.resolution_note is distinct from old.resolution_note
+                     and not (new.resolution_note is null and exists (select 1 from hrm.cases c where c.id = old.case_id and c.purged_at is not null))))) then
+              raise exception 'hrm.case_actions %: a proposed action keeps what it proposes and is resolved once', old.id
+                  using errcode = '23514', constraint = 'ck_case_actions_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_case_actions_rules on hrm.case_actions;
+      create trigger tg_case_actions_rules before update or delete on hrm.case_actions
+          for each row execute function hrm.tg_case_actions_rules();
+
+  # S1.72b (CR-166; slice S1.72 Build item 12, BR-14, FR-XM-32): a case export is never deleted and keeps who asked, when and why; it is decided once (approved or
+  # refused) by someone else; an approved one keeps its file and expiry; after the case is purged its reason becomes 'purged'.
+  - slice: S1.72b
+    name: hrm.tg_case_exports_rules
+    purpose: "A case export is never deleted, keeps who asked, when and why, and is decided once by another person; a purge may blank the reason (ck_case_exports_rules)."
+    triggers:
+      - [hrm.case_exports, tg_case_exports_rules]
+    sql: |
+      create or replace function hrm.tg_case_exports_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'hrm.case_exports %: a case export is never deleted', old.id
+                  using errcode = '23514', constraint = 'ck_case_exports_rules';
+          end if;
+          if (new.company_id, new.case_id, new.requested_by, new.requested_at, new.created_at, new.created_by)
+                 is distinct from (old.company_id, old.case_id, old.requested_by, old.requested_at, old.created_at, old.created_by)
+             or (new.reason is distinct from old.reason
+                 and not (new.reason = 'purged' and exists (select 1 from hrm.cases c where c.id = old.case_id and c.purged_at is not null)))
+             or (old.status <> 'awaiting_approval' and (new.status, new.decided_by, new.decided_at, new.decision_note, new.file_id, new.expires_at, new.row_count)
+                 is distinct from (old.status, old.decided_by, old.decided_at, old.decision_note, old.file_id, old.expires_at, old.row_count)) then
+              raise exception 'hrm.case_exports %: a case export keeps who asked and why, and is decided once', old.id
+                  using errcode = '23514', constraint = 'ck_case_exports_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_case_exports_rules on hrm.case_exports;
+      create trigger tg_case_exports_rules before update or delete on hrm.case_exports
+          for each row execute function hrm.tg_case_exports_rules();
 
   # S1.73a instalment 2 (CR-149, R-960; FR-HRM-POS-07, FR-XM-05): the job catalogue. A job's code never changes and neither job nor version is deleted. A version says what a job
   # was in a period: only its end date may be set, once (a later version ends it), nothing else is edited; a correction is a new version from a later date.

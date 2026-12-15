@@ -105,6 +105,24 @@ public sealed partial class Case : global::Erp.BuildingBlocks.Domain.Entities.IE
     /// <summary>notes_head_seal: S1.72a review M7 (R-1209): HMAC-SHA-256 of case id, notes_count and notes_head_hash under the customer's field key (blind-index purpose hrm.cases.notes_head_seal), written by the application in the note's transaction outside the change log; cleared by the note trigger, so a head the database moved without the key is found</summary>
     public byte[]? NotesHeadSeal { get; set; }
 
+    /// <summary>appealed_at: S1.72b: when the decision was appealed; the case went back to open in the type's appeal stage (one appeal per case, ERL-02)</summary>
+    public global::System.DateTimeOffset? AppealedAt { get; set; }
+
+    /// <summary>appealed_by: S1.72b: the owner who recorded the appeal</summary>
+    public global::System.Guid? AppealedBy { get; set; }
+
+    /// <summary>legal_hold_at: S1.72b: the case is on legal hold: its content is never purged while set (item 12)</summary>
+    public global::System.DateTimeOffset? LegalHoldAt { get; set; }
+
+    /// <summary>legal_hold_by: S1.72b: who set the hold</summary>
+    public global::System.Guid? LegalHoldBy { get; set; }
+
+    /// <summary>legal_hold_reason: S1.72b: why the case is held</summary>
+    public string? LegalHoldReason { get; set; }
+
+    /// <summary>purged_at: S1.72b: when the retention job destroyed the case's content (summary, note bodies, files and free-text reasons) after hrm.erl.closed_case_retention_months; the numbers, dates, statuses and the chain's hashes stay</summary>
+    public global::System.DateTimeOffset? PurgedAt { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 
