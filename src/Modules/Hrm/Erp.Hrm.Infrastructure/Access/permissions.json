@@ -988,6 +988,18 @@
       "sensitive": false
     },
     {
+      "code": "hrm.onboarding_buddies.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.onboarding_buddies.manage",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.onboarding_buddies.read_own",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.onboarding_buddies.read_own",
+      "sensitive": false
+    },
+    {
       "code": "hrm.policy_publications.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.policy_publications.read",

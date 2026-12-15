@@ -93,6 +93,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LeaveLedgerConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LeaveRequestDayConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LeaveRequestConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LeaveRestrictionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LeaveTypeConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LeaveYearEndRunConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LiabilityAccrualConfiguration());
@@ -107,6 +108,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LocationUseAcknowledgementConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.MandatoryTrainingRuleConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.NominationConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.OnboardingBuddyConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.OptionalHolidayChoiceConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.OutboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.OvertimeEntryConfiguration());
@@ -282,6 +284,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILeaveLedgerRepository, global::Erp.Hrm.Infrastructure.Generated.LeaveLedgerRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILeaveRequestDayRepository, global::Erp.Hrm.Infrastructure.Generated.LeaveRequestDayRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILeaveRequestRepository, global::Erp.Hrm.Infrastructure.Generated.LeaveRequestRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ILeaveRestrictionRepository, global::Erp.Hrm.Infrastructure.Generated.LeaveRestrictionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILeaveTypeRepository, global::Erp.Hrm.Infrastructure.Generated.LeaveTypeRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILeaveYearEndRunRepository, global::Erp.Hrm.Infrastructure.Generated.LeaveYearEndRunRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILiabilityAccrualRepository, global::Erp.Hrm.Infrastructure.Generated.LiabilityAccrualRepository>();
@@ -296,6 +299,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILocationUseAcknowledgementRepository, global::Erp.Hrm.Infrastructure.Generated.LocationUseAcknowledgementRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IMandatoryTrainingRuleRepository, global::Erp.Hrm.Infrastructure.Generated.MandatoryTrainingRuleRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.INominationRepository, global::Erp.Hrm.Infrastructure.Generated.NominationRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IOnboardingBuddyRepository, global::Erp.Hrm.Infrastructure.Generated.OnboardingBuddyRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IOptionalHolidayChoiceRepository, global::Erp.Hrm.Infrastructure.Generated.OptionalHolidayChoiceRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IOvertimeEntryRepository, global::Erp.Hrm.Infrastructure.Generated.OvertimeEntryRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IParallelRunDifferenceRepository, global::Erp.Hrm.Infrastructure.Generated.ParallelRunDifferenceRepository>();

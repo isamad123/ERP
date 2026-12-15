@@ -60,6 +60,12 @@ public sealed partial class ChecklistItem : global::Erp.BuildingBlocks.Domain.En
     /// <summary>reminded_on: (S1.25a)</summary>
     public global::System.DateOnly? RemindedOn { get; set; }
 
+    /// <summary>action_kind: copied from the template item when the checklist was made (S1.73b, ONB-02, ONB-10)</summary>
+    public string? ActionKind { get; set; }
+
+    /// <summary>action_ref: copied from the template item (S1.73b)</summary>
+    public string? ActionRef { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

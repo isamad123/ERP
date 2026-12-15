@@ -34,5 +34,17 @@
   "permissions.hrm.checklist_templates.delete": "چیک لسٹ کا سانچہ ریٹائر کرنا",
   "permissions.hrm.checklist_templates.update": "چیک لسٹ کا سانچہ اور اس کے کام بدلنا",
   "permissions.hrm.checklists.create": "ملازم کے لیے آن بورڈنگ چیک لسٹ شروع کرنا",
-  "permissions.hrm.checklists.update": "چیک لسٹ منسوخ کرنا"
+  "permissions.hrm.checklists.update": "چیک لسٹ منسوخ کرنا",
+  "errors.hrm.checklists.action_kind_invalid": "اس کام کی کارروائی معلوم اقسام میں سے نہیں۔",
+  "errors.hrm.checklists.action_ref_required": "اس قسم کی کارروائی میں مطلوبہ فارم، دستاویز کی قسم یا پالیسی کا نام دینا لازمی ہے۔",
+  "errors.hrm.checklists.action_not_done": "اس کام میں جو مانگا گیا ہے وہ ابھی مکمل نہیں ہوا۔ پہلے اسے مکمل کریں، یا HR سے کام معاف کرنے کو کہیں۔",
+  "permissions.hrm.onboarding_buddies.manage": "نئے ملازم کا ساتھی مقرر کرنا یا ختم کرنا",
+  "permissions.hrm.onboarding_buddies.read_own": "وہ نئے ملازمین دیکھنا جن کا میں ساتھی ہوں",
+  "errors.hrm.onboarding.buddy_self": "نیا ملازم اپنا ساتھی خود نہیں ہو سکتا۔",
+  "errors.hrm.onboarding.buddy_company": "ساتھی اسی کمپنی میں کام کرتا ہو جس میں نیا ملازم ہے۔",
+  "errors.hrm.onboarding.buddy_not_active": "ساتھی اس وقت کام پر ہونا چاہیے۔",
+  "errors.hrm.onboarding.hire_not_current": "ساتھی صرف اس شخص کے لیے مقرر ہو سکتا ہے جو ابھی رخصت نہیں ہوا۔",
+  "errors.hrm.onboarding.no_active_buddy": "اس شخص کا کوئی ساتھی نہیں جسے ختم کیا جائے۔",
+  "errors.hrm.onboarding.not_a_form": "یہ کام کسی فارم یا سروے کا تقاضا نہیں کرتا۔",
+  "errors.hrm.onboarding.form_missing": "جو فارم اس کام میں مانگا گیا ہے وہ ترتیب نہیں دیا گیا۔ HR کو بتائیں۔"
 }

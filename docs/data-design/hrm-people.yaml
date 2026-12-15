@@ -913,8 +913,10 @@
     - [due_offset_days, int, req, relative to joining or separation date]
     - [is_clearance, bool, req, blocks final settlement until done (FR-XM-29)]
     - [retired_at, ts, opt, "set when a template change drops an item that checklists already made refer to; the item is then left out of new checklists (S1.25a)"]
+    - [action_kind, "enum(form,document,policy,bank_details,survey,check_in)", opt, "what the person does to close the item: fill a form, hand in a document, accept a policy, give bank details, answer a survey, hold a check-in; empty = a plain task (S1.73b, ONB-02, ONB-10)"]
+    - [action_ref, text, opt, "the form code, document type code or policy code the action names; empty for bank details and check-ins (S1.73b)"]
   # S1.25a (CR-081 S1.25a detail): written by the checklist template service; reads follow the template's company (a template item has no company column of its own).
-  added_in: {S1.25a: [retired_at]}
+  added_in: {S1.25a: [retired_at], S1.73b: [action_kind, action_ref]}
   api_actions: [read]
   reqs: [ONB-01, ONB-04]
 
@@ -955,9 +957,11 @@
     - [claimed_at, ts, opt, "(S1.25a)"]
     - [reminder_stage, text, opt, "the last reminder sent: before:<days>, due or overdue (S1.25a)"]
     - [reminded_on, date, opt, "(S1.25a)"]
+    - [action_kind, "enum(form,document,policy,bank_details,survey,check_in)", opt, "copied from the template item when the checklist was made (S1.73b, ONB-02, ONB-10)"]
+    - [action_ref, text, opt, "copied from the template item (S1.73b)"]
   # S1.25a (CR-081 S1.25a detail; Q3): an item of a role-owned kind has no owner user until one holder claims it (first to claim takes it); the checklist service decides who sees it
   # (the generated list would hide unclaimed items), so the generated reads are closed.
-  added_in: {S1.25a: [seq, title_i18n, owner_kind, owner_role_id, claimed_at, reminder_stage, reminded_on]}
+  added_in: {S1.25a: [seq, title_i18n, owner_kind, owner_role_id, claimed_at, reminder_stage, reminded_on], S1.73b: [action_kind, action_ref]}
   indexes: [[checklist_id], [owner_user_id, status]]
   indexes_added_in: {S1.25a: [[owner_role_id, status]]}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
@@ -999,3 +1003,27 @@
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   reqs: [ONB-03, ONB-06, ONB-13, ONB-14]
+
+# S1.73b (CR-165; FR-HRM-ONB-10, R-1275 to R-1278; data design D-35): a buddy of a new hire. One person (a current employment of the same company, never the new hire) is named as the buddy of
+# a new hire for a time; one buddy at a time. The 30-60-90 day plan, the scheduled check-ins and the new-hire surveys are items of the onboarding checklist (owner kinds, due dates
+# relative to joining, reminders and clearance are the S1.25a mechanism; an item may name an action, see hrm.checklist_items.action_kind): no table of their own. Written by the buddy
+# service (generated writes closed). A buddy row is never deleted; ending it keeps the history.
+- table: hrm.onboarding_buddies
+  purpose: "The buddy of a new hire, from a date to a date, one at a time (FR-HRM-ONB-10)"
+  traits: [std, co]
+  added_in: S1.73b
+  never_deleted: true
+  status: [active, ended]
+  columns:
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [buddy_employment_id, uuid, req, fk hrm.employments]
+    - [assigned_on, date, req]
+    - [ended_on, date, opt]
+    - [end_reason, text, opt]
+  unique: [[employment_id, "where status = 'active'"]]
+  checks: ["employment_id <> buddy_employment_id", "(status = 'active') = (ended_on is null)", "ended_on is null or ended_on >= assigned_on"]
+  indexes: [[buddy_employment_id]]
+  scope: {company: company_id, employment: employment_id}
+  api_actions: [read]
+  reqs: [ONB-10]
+

@@ -410,7 +410,7 @@ public sealed class FundTests(TenancyFixture fx) : IAsyncLifetime
         await RunAccrualJobAsync();
         Assert.Equal((100_000m, 100_000m, 1), await RowAsync(a, "gratuity"));
         Assert.Equal((50_000m, 50_000m, 1), await RowAsync(b, "gratuity"));
-        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.liability_accruals where kind = 'leave_encashment' and pay_period_id = $1", Ct, period)); // no rule: never accrued as zero
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.liability_accruals where kind = 'leave_encashment' and pay_period_id = $1", Ct, period)); // no balance and no leave policy: nothing to accrue (S1.73b: the leave kind has a calculator since LVE-13)
         var evt = await JsonOfAsync("select payload::text from hrm.outbox_messages where event_type = 'hrm.liability.accrued' and aggregate_id = $1", period);
         Assert.Equal(150_000m, evt.GetProperty("byKind").EnumerateArray().Single(k => k.GetProperty("kind").GetString() == "gratuity").GetProperty("movement").GetDecimal());
         Assert.DoesNotContain(a.ToString(), evt.GetRawText(), StringComparison.Ordinal); // no employee in the event
@@ -421,7 +421,7 @@ public sealed class FundTests(TenancyFixture fx) : IAsyncLifetime
         var gratuity = rerun.Json.GetProperty("kinds").EnumerateArray().Single(k => k.GetProperty("kind").GetString() == "gratuity");
         Assert.Equal((0, 0, 2), (gratuity.GetProperty("added").GetInt32(), gratuity.GetProperty("corrected").GetInt32(), gratuity.GetProperty("unchanged").GetInt32()));
         var leave = rerun.Json.GetProperty("kinds").EnumerateArray().Single(k => k.GetProperty("kind").GetString() == "leave_encashment");
-        Assert.Equal((false, 2), (leave.GetProperty("hasCalculator").GetBoolean(), leave.GetProperty("notConfigured").GetInt32()));
+        Assert.Equal((true, 0), (leave.GetProperty("hasCalculator").GetBoolean(), leave.GetProperty("notConfigured").GetInt32())); // S1.73b (R-1270): the leave kind has its calculator; nobody here holds leave
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.liability.accrued' and aggregate_id = $1", Ct, period));
 
         // A recalculation of the newest period after A's pay changed: a reversal of the live row, then a new row; balance and chain stay the sum of the movements.
@@ -450,7 +450,7 @@ public sealed class FundTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(3, list.Json.GetProperty("accruals").GetArrayLength());
         Assert.Equal(1, list.Json.GetProperty("accruals").EnumerateArray().Count(r => r.GetProperty("live").GetBoolean()));
         var summary = await _h.GetAsync(manager, $"/api/hrm/liabilities/summary?companyId={s.Rig.Company}", Ct);
-        Assert.Equal("leave_encashment", Assert.Single(summary.Json.GetProperty("kindsWithoutRule").EnumerateArray()).GetString());
+        Assert.Empty(summary.Json.GetProperty("kindsWithoutRule").EnumerateArray()); // S1.73b (R-1270): both kinds now have a calculator
         var plain = await _h.UserAsync(Ct);
         await _h.AssignAsync(plain, await _h.RoleAsync(Ct, NoSalaryRights, [("*", "all")]), null, DateOnly.FromDateTime(_h.Clock.UtcNow.UtcDateTime).AddDays(-1), null, Ct);
         var hidden = await _h.GetAsync(plain, $"/api/hrm/liabilities?companyId={s.Rig.Company}", Ct);

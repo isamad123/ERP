@@ -47,6 +47,7 @@ public static class PayEngineServices
         // S1.44b: the liability accrual (the job in the worker, the endpoints in the API) and the gratuity as its first calculator; a kind without a calculator is reported as rule not configured.
         services.TryAddScoped<Erp.Hrm.Application.Compensation.ILiabilityService, Compensation.LiabilityService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Hrm.Contracts.Compensation.ILiabilityCalculator, Compensation.GratuityLiabilityCalculator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Hrm.Contracts.Compensation.ILiabilityCalculator, Leave.LeaveLiabilityCalculator>()); // S1.73b: leave encashment liability per period (LVE-13)
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISettlementCalculator, Gratuity.GratuityCalculator>(sp => sp.GetRequiredService<Gratuity.GratuityCalculator>()));
         services.TryAddScoped<IGratuityService, Gratuity.GratuityService>();
         services.TryAddScoped<IContributionPreviewService, Contributions.ContributionPreviewService>(); // S1.37b: the impact preview of new scheme and table versions

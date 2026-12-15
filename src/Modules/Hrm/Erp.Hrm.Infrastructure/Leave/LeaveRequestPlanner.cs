@@ -87,7 +87,8 @@ internal sealed class LeaveRequestPlanner(
     LeavePolicyReader policies,
     LeaveYearSetting years,
     IAttendancePeriodLock locks,
-    ISettings settings)
+    ISettings settings,
+    LeaveRestrictionChecker restrictions)
 {
     public const string AcrossYears = "errors.hrm.leave.request.across_years";
     public const string Overlap = "errors.hrm.leave.request.overlap";
@@ -188,6 +189,14 @@ internal sealed class LeaveRequestPlanner(
                 LeaveRequestChecks.Tenure => new Dictionary<string, object?> { ["minServiceMonths"] = rules.MinServiceMonths },
                 _ => null,
             };
+            return plan;
+        }
+
+        // S1.73b (FR-HRM-LVE-09): blackout periods and the most people of one team on leave on one day.
+        if (await restrictions.CheckAsync(e, type, taken, self, modifies?.Id, ct).ConfigureAwait(false) is { } restricted)
+        {
+            plan.Conflict = restricted.Key;
+            plan.Details = new Dictionary<string, object?> { ["restriction"] = restricted.RestrictionCode, ["date"] = restricted.Day, ["maxPeople"] = restricted.MaxPeople, ["reason"] = restricted.Reason };
             return plan;
         }
 

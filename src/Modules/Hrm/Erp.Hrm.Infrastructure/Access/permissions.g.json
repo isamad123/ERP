@@ -453,6 +453,30 @@
       "sensitive": false
     },
     {
+      "code": "hrm.leave_restrictions.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.leave_restrictions.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.leave_restrictions.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.leave_restrictions.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.leave_restrictions.update",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.leave_restrictions.update",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.leave_restrictions.delete",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.leave_restrictions.delete",
+      "sensitive": false
+    },
+    {
       "code": "hrm.leave_types.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.leave_types.read",
@@ -516,6 +540,12 @@
       "code": "hrm.nominations.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.nominations.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.onboarding_buddies.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.onboarding_buddies.read",
       "sensitive": false
     },
     {
