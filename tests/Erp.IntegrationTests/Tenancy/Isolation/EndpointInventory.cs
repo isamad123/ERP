@@ -403,6 +403,8 @@ public static class EndpointInventory
         "POST /api/public/careers/me/reference-consent",
         "GET /api/public/careers/me/data",
         "POST /api/public/careers/me/erasure",
+        // S1.73a (CR-149, R-957; FR-HRM-EMP-14): the public ID card check, probed by CareersProbe.RunIdCardAsync (one word answer, no personal data, closed until its limits are set).
+        "GET /api/public/id-cards/{reference}",
     };
 
     private static readonly Lazy<IReadOnlyList<ApiEndpoint>> Discovered = new(DiscoverFromHost);

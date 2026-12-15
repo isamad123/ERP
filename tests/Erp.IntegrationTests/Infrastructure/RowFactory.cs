@@ -221,6 +221,8 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.task_checkpoints.evidence_kinds"] = _ => new Json("[]"),
         ["hrm.task_submissions.file_ids"] = _ => new Json("[]"),
         ["hrm.field_duty_assignments.site_ids"] = _ => new Json("[\"" + Guid.CreateVersion7() + "\"]"),
+        // S1.73a instalment 2: the competencies of a job version are a JSON array (ck_job_versions_competencies).
+        ["hrm.job_versions.competencies"] = _ => new Json("[]"),
     };
 
     /// <summary>

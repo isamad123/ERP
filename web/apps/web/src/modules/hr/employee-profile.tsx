@@ -23,6 +23,7 @@ import { nameOf } from './employee-pickers';
 import './employee-changes-messages';
 import { EMPLOYEES_PATH, EmploymentStatus, useRefusal } from './employees-common';
 import { profileTabs } from './profile-tabs';
+import './employee-card-tab';
 import './employees-messages';
 import './employees.css';
 

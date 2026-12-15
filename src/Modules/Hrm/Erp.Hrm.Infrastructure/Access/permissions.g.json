@@ -69,6 +69,18 @@
       "sensitive": false
     },
     {
+      "code": "hrm.bulk_update_items.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.bulk_update_items.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.bulk_updates.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.bulk_updates.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.certification_reminders.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.certification_reminders.read",
@@ -381,6 +393,12 @@
       "sensitive": false
     },
     {
+      "code": "hrm.id_cards.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.id_cards.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.increment_cycles.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.increment_cycles.read",
@@ -396,6 +414,18 @@
       "code": "hrm.job_postings.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.job_postings.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.job_versions.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.job_versions.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.jobs.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.jobs.read",
       "sensitive": false
     },
     {
@@ -714,6 +744,18 @@
       "code": "hrm.requisitions.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.requisitions.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.restructure_steps.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.restructure_steps.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.restructures.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.restructures.read",
       "sensitive": false
     },
     {

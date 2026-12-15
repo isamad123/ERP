@@ -19,9 +19,19 @@ public static class PositionServices
         return services;
     }
 
+    /// <summary>The worker host's part (S1.73a): the end of the restructure approval, which the startup check of the workflow registry asks every host for.</summary>
+    public static IServiceCollection AddHrmRestructuresWorker(this IServiceCollection services)
+    {
+        services.AddScoped<Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, Restructure.RestructureHandler>();
+        return services;
+    }
+
     public static IServiceCollection AddHrmPositionsApi(this IServiceCollection services)
     {
         services.AddScoped<IPositionService, PositionService>();
+        services.AddScoped<IJobService, JobService>();
+        services.AddScoped<IRestructureService, Restructure.RestructureService>();
+        services.AddScoped<Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, Restructure.RestructureHandler>();
         services.AddScoped<IStrengthExceptionService, StrengthExceptionService>();
         services.AddScoped<IStrengthReportService, StrengthReportService>();
         services.AddScoped<IOrgChartService, OrgChartService>();

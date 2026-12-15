@@ -11,12 +11,12 @@ public static class HrmSupportReadable
 {
     public static SupportReadable List { get; } = new("hrm",
     [
-        "hrm.attendance_adjustments.read", "hrm.attendance_dashboard.read", "hrm.attendance_days.read", "hrm.attendance_devices.read", "hrm.attendance_events.read",
+        "hrm.attendance_adjustments.read", "hrm.bulk_update_items.read", "hrm.bulk_updates.read", "hrm.attendance_dashboard.read", "hrm.attendance_days.read", "hrm.attendance_devices.read", "hrm.attendance_events.read",
         "hrm.attendance_exceptions.read", "hrm.attendance_penalties.read", "hrm.attendance_periods.read", "hrm.attendance_reports.read", "hrm.attendance_sites.read", "hrm.benefit_plans.read",
         "hrm.certification_reminders.read", "hrm.checklist_items.read", "hrm.checklist_templates.read", "hrm.checklists.read", "hrm.compliance_obligations.read",
         "hrm.compliance_tasks.read", "hrm.contracts.read", "hrm.course_sessions.read", "hrm.duty_requests.read", "hrm.employment_assignments.read", "hrm.field_duty_assignments.read", "hrm.employments.read",
         "hrm.exchange_rates.read", "hrm.expense_categories.read", "hrm.form_definitions.read", "hrm.form_versions.read", "hrm.goal_updates.read", "hrm.goals.read",
-        "hrm.grades.read", "hrm.headcount_budgets.read", "hrm.holidays.read", "hrm.job_postings.read", "hrm.learning_records.read", "hrm.leave_ledger.read",
+        "hrm.grades.read", "hrm.headcount_budgets.read", "hrm.holidays.read", "hrm.job_postings.read", "hrm.job_versions.read", "hrm.jobs.read", "hrm.restructure_steps.read", "hrm.restructures.read", "hrm.learning_records.read", "hrm.leave_ledger.read",
         "hrm.leave_reports.read", "hrm.leave_request_days.read", "hrm.location_notices.read", "hrm.location_purposes.read", "hrm.leave_requests.read", "hrm.leave_types.read", "hrm.leave_year_end_runs.read", "hrm.loan_types.read",
         "hrm.mandatory_training_rules.read", "hrm.nominations.read", "hrm.optional_holiday_choices.read", "hrm.overtime_entries.read", "hrm.pay_component_versions.read",
         "hrm.pay_components.read", "hrm.pay_periods.read", "hrm.pay_readiness.read", "hrm.pipeline_stages.read", "hrm.pipelines.read", "hrm.person_addresses.read", "hrm.person_contacts.read",
@@ -29,6 +29,7 @@ public static class HrmSupportReadable
     ],
     new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["hrm.id_cards.read"] = "the card's file carries a person's name and photograph, and its reference is what the card's QR code holds",
         ["hrm.change_requests.read"] = "a change request keeps the person's current and proposed values as text",
         ["hrm.service_requests.read"] = "free text the employee typed",
         ["hrm.privacy_requests.read"] = "a data subject's own requests",

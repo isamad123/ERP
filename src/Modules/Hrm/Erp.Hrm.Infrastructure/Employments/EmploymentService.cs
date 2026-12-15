@@ -9,6 +9,7 @@ using Erp.Hrm.Application.Employments;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Employments;
+using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
@@ -131,10 +132,22 @@ internal sealed partial class EmploymentService(
             errors.Add("personId", PersonOrNew);
         }
 
+        // A concurrent employment (S1.73a, FR-HRM-EMP-13, R-956) is an addition to an existing person's current one, never a new person and never a rehire.
+        var concurrent = request.Concurrent == true;
+        if (concurrent && (request.PersonId is null || request.Person is not null || previous is not null))
+        {
+            errors.Add("concurrent", ConcurrencyRules.NeedsPerson);
+        }
+
         if (request.CompanyId is not { } company)
         {
             errors.Add("companyId", Required);
             return PeopleResult.Fields(errors.ToDictionary());
+        }
+
+        if (concurrent && !errors.Any && (await settings.GetAsync(HrmSettingKeys.HrmEmploymentsConcurrentAllowed, new SettingContext(company, null), cancellationToken).ConfigureAwait(false)).Value.ValueKind != JsonValueKind.True)
+        {
+            return PeopleResult.Conflict(ConcurrencyRules.Off);
         }
 
         var today = await applier.TodayAsync(company, clock.UtcNow, cancellationToken).ConfigureAwait(false);
@@ -144,7 +157,7 @@ internal sealed partial class EmploymentService(
             EmployeeNo = string.Empty,
             EmployeeType = string.Empty,
             Status = "pre_joining",
-            IsPrimary = true,
+            IsPrimary = !concurrent,
             PreviousEmploymentId = previous,
         };
         if (!Catalogue.IsEmployeeType(request.EmployeeType))
@@ -322,9 +335,22 @@ internal sealed partial class EmploymentService(
 
     private async Task<PeopleResult> HireRowsAsync(Employment employment, EmploymentEvent hire, CancellationToken ct)
     {
-        if (await db.Set<Employment>().AnyAsync(e => e.PersonId == employment.PersonId && e.IsPrimary && CurrentStatuses.Contains(e.Status), ct).ConfigureAwait(false))
+        if (employment.IsPrimary)
         {
-            return PeopleResult.Conflict(AlreadyEmployed);
+            if (await db.Set<Employment>().AnyAsync(e => e.PersonId == employment.PersonId && e.IsPrimary && CurrentStatuses.Contains(e.Status), ct).ConfigureAwait(false))
+            {
+                return PeopleResult.Conflict(AlreadyEmployed);
+            }
+        }
+        else
+        {
+            // A concurrent employment (S1.73a, R-956): the person holds a current one, in another company or of another employee type.
+            var held = await db.Set<Employment>().AsNoTracking().Where(e => e.PersonId == employment.PersonId && CurrentStatuses.Contains(e.Status))
+                .Select(e => new CurrentEmployment(e.Id, e.CompanyId, e.EmployeeType, e.IsPrimary)).ToListAsync(ct).ConfigureAwait(false);
+            if (ConcurrencyRules.CheckNew(employment.CompanyId, employment.EmployeeType, held) is { } refused)
+            {
+                return PeopleResult.Conflict(refused);
+            }
         }
 
         try
