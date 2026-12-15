@@ -227,4 +227,18 @@ public sealed partial class RouteFormatTests
         Assert.True(used.Count > 40, $"only {used.Count} keys found");
         Assert.DoesNotContain(used, k => !en.ContainsKey(k));
     }
+
+    [Trait("Requirement", "FR-XM-32")]
+    [Trait("Requirement", "BR-14")]
+    [Fact]
+    public void FR_XM_32_a_confidential_route_names_its_approvers_on_the_request_with_no_fallback_or_escalation()
+    {
+        var (named, _) = Parse("""{"steps": [{"key": "decide", "name": {"en": "Decide", "ur": "فیصلہ"}, "approver": {"kind": "document_user", "field": "partner"}}]}""");
+        Assert.Empty(RouteFormat.ConfidentialProblems(named!));
+        var (route, _) = Parse(Valid);
+        var problems = RouteFormat.ConfidentialProblems(route!);
+        Assert.Contains(problems, p => p.Path == "steps[0].approver" && p.ErrorKey == "errors.workflow.confidential_approver");
+        Assert.Contains(problems, p => p.Path == "steps[0].fallback");
+        Assert.Contains(problems, p => p.Path == "steps[1].escalation");
+    }
 }

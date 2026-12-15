@@ -172,6 +172,7 @@ create table if not exists hrm.cases (
     close_reason text,
     notes_count integer not null default 0,
     notes_head_hash bytea,
+    notes_head_seal bytea,
     status text not null,
     created_at timestamptz not null,
     created_by uuid not null,
@@ -190,6 +191,7 @@ create table if not exists hrm.cases (
     constraint ck_cases_notes_count check (notes_count >= 0),
     constraint ck_cases_notes_head check ((notes_count = 0) = (notes_head_hash is null)),
     constraint ck_cases_notes_head_length check (notes_head_hash is null or octet_length(notes_head_hash) = 32),
+    constraint ck_cases_notes_seal_length check (notes_head_seal is null or octet_length(notes_head_seal) = 32),
     constraint ck_cases_outcome check ((status in ('decided', 'closed') and outcome is not null) or (status not in ('decided', 'closed'))),
     constraint ck_cases_closed check ((status in ('closed', 'withdrawn')) = (closed_at is not null)),
     constraint ck_cases_source_opener check ((source = 'anonymous') = (opened_by is null))
@@ -343,3 +345,4 @@ comment on column hrm.cases.outcome is 'the decided outcome';
 comment on column hrm.cases.close_reason is 'why a case was withdrawn or closed';
 comment on column hrm.cases.notes_count is 'default 0; the number of notes in the chain (the case''s head, S1.07 anchor pattern)';
 comment on column hrm.cases.notes_head_hash is 'the hash of the last note; empty while there is none';
+comment on column hrm.cases.notes_head_seal is 'S1.72a review M7 (R-1209): HMAC-SHA-256 of case id, notes_count and notes_head_hash under the customer''s field key (blind-index purpose hrm.cases.notes_head_seal), written by the application in the note''s transaction outside the change log; cleared by the note trigger, so a head the database moved without the key is found';

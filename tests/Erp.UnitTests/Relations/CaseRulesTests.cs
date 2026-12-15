@@ -169,4 +169,18 @@ public sealed class CaseRulesTests
         Assert.False(tail.Intact);
         Assert.Equal(CaseChain.HeadMismatch, tail.Problem);
     }
+
+    [Trait("Requirement", "FR-HRM-ERL-01")]
+    [Fact]
+    public void FR_HRM_ERL_01_the_head_seal_covers_the_case_the_count_and_the_head_hash()
+    {
+        var id = Guid.CreateVersion7();
+        var head = SHA256.HashData(Encoding.UTF8.GetBytes("head"));
+        var input = CaseChain.SealInput(id, 3, head);
+        Assert.Equal(input, CaseChain.SealInput(id, 3, head));
+        Assert.NotEqual(input, CaseChain.SealInput(id, 2, head));
+        Assert.NotEqual(input, CaseChain.SealInput(Guid.CreateVersion7(), 3, head));
+        Assert.NotEqual(input, CaseChain.SealInput(id, 3, SHA256.HashData(Encoding.UTF8.GetBytes("other"))));
+        Assert.Equal("head_unsealed", CaseChain.HeadUnsealed);
+    }
 }

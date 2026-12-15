@@ -301,6 +301,11 @@ internal sealed partial class HrmPersonalData(
                 Family => await CountAsync($"select count(*) from hrm.person_relations where person_id = any($1) and full_name <> '{ErasedName}'", ct, subject.PersonIds.ToArray()).ConfigureAwait(false),
                 Location => await CountAsync("select count(*) from hrm.location_evidence where employment_id = any($1) and position is not null", ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false),
                 Documents => await CountAsync("select count(*) from hrm.employee_documents where employment_id = any($1) and status <> 'removed'", ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false),
+                // S1.72a review M6 (R-1200): the cases a person is a party to and their memberships of case teams, so their identity waits for the case period.
+                Cases => await CountAsync("""
+                    select (select count(*) from hrm.cases where complainant_employment_id = any($1) or respondent_employment_id = any($1))
+                         + (select count(*) from hrm.case_members where user_id = any($2) or employment_id = any($1))
+                    """, ct, subject.EmploymentIds.ToArray(), subject.UserIds.ToArray()).ConfigureAwait(false),
                 Requests => await CountAsync("""
                     select (select count(*) from hrm.change_requests where employment_id = any($1) and not (proposed ? 'erased'))
                          + (select count(*) from hrm.service_requests where employment_id = any($1) and not (details ? 'erased'))

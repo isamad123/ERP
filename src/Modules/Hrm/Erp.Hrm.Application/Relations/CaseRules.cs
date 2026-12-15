@@ -355,6 +355,22 @@ public static class CaseChain
     public const string NumberGap = "number_gap";
     public const string HeadMismatch = "head_mismatch";
 
+    /// <summary>The head is not sealed with the customer's key (review M7): the database moved it without the application.</summary>
+    public const string HeadUnsealed = "head_unsealed";
+
+    /// <summary>The blind-index purpose of the head seal (the key is the customer's field key in the secret store, never in the database).</summary>
+    public const string SealPurpose = "hrm.cases.notes_head_seal";
+
+    /// <summary>What the head seal covers: the case, the number of notes and the head hash (S1.07 canonical layout).</summary>
+    public static byte[] SealInput(Guid caseId, int count, byte[]? head)
+    {
+        var b = new StringBuilder();
+        Append(b, caseId.ToString("D"));
+        Append(b, count.ToString(CultureInfo.InvariantCulture));
+        Append(b, head is null ? null : Convert.ToHexStringLower(head));
+        return Encoding.UTF8.GetBytes(b.ToString());
+    }
+
     private const string UtcFormat = "yyyy-MM-dd'T'HH:mm:ss.ffffff'Z'";
 
     /// <summary>The previous hash of a case's first note.</summary>

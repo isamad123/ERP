@@ -59,7 +59,7 @@ $fn$;
 create or replace function hrm.tg_case_notes_head() returns trigger
 language plpgsql as $fn$
 begin
-    update hrm.cases set notes_count = new.seq, notes_head_hash = new.hash where id = new.case_id;
+    update hrm.cases set notes_count = new.seq, notes_head_hash = new.hash, notes_head_seal = null where id = new.case_id;
     return null;
 end
 $fn$;
@@ -74,7 +74,7 @@ create trigger tg_case_notes_head after insert on hrm.case_notes
 create or replace function hrm.tg_cases_rules() returns trigger
 language plpgsql as $fn$
 declare
-    v_fixed text[] := array['status', 'closed_at', 'closed_by', 'close_reason', 'updated_at', 'updated_by', 'row_version', 'notes_count', 'notes_head_hash'];
+    v_fixed text[] := array['status', 'closed_at', 'closed_by', 'close_reason', 'updated_at', 'updated_by', 'row_version', 'notes_count', 'notes_head_hash', 'notes_head_seal'];
 begin
     if tg_op = 'DELETE' then
         raise exception 'hrm.cases %: a case is never deleted; withdraw or close it (FR-XM-05)', old.id
@@ -145,9 +145,9 @@ begin
         raise exception 'hrm.case_members: case % takes no new member', new.case_id
             using errcode = '23514', constraint = 'ck_case_members_rules';
     end if;
-    if exists (select 1 from hrm.employments e
-                where e.id in (v_case.complainant_employment_id, v_case.respondent_employment_id) and e.user_ref = new.user_id)
-       or (new.employment_id is not null and new.employment_id in (v_case.complainant_employment_id, v_case.respondent_employment_id)) then
+    if exists (select 1 from hrm.employments p join hrm.employments e on e.person_id = p.person_id
+                where p.id in (v_case.complainant_employment_id, v_case.respondent_employment_id)
+                  and (e.user_ref = new.user_id or e.id = new.employment_id)) then
         raise exception 'hrm.case_members: a party to case % cannot sit on its team', v_case.case_no
             using errcode = '23514', constraint = 'ck_case_members_party';
     end if;

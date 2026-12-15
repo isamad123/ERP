@@ -51,6 +51,8 @@
   "errors.workflow.not_requester": "Only the person who raised the request can send it back.",
   "errors.workflow.not_returned": "This request was not returned for correction.",
   "errors.workflow.own_request": "You cannot act on a request that you raised or that is about you.",
+  "errors.workflow.confidential_approver": "Only a person the request names may decide a step of a confidential request: no role, manager, fallback or escalation.",
+  "errors.workflow.confidential": "An administrator cannot cancel or reassign a confidential request, and nobody can reassign or delegate its tasks.",
   "errors.workflow.question_required": "Write the question.",
   "errors.workflow.reason_required": "Give a reason.",
   "errors.workflow.reassign_target_has_task": "This person already holds a task of this step of the request.",

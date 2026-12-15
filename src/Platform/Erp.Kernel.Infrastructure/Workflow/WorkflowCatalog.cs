@@ -34,7 +34,8 @@ public static class WorkflowManifest
             t.RequiresApproval,
             t.DecidePermission,
             t.DefaultRoute.ValueKind == JsonValueKind.Undefined ? default : t.DefaultRoute.Clone(),
-            t.SubjectEmploymentField))];
+            t.SubjectEmploymentField,
+            t.Confidential))];
     }
 
     /// <summary>The document types of the manifest folders (one <c>workflow.json</c> per module that has any).</summary>
@@ -88,6 +89,8 @@ public static class WorkflowManifest
         public string? DecidePermission { get; init; }
 
         public JsonElement DefaultRoute { get; init; }
+
+        public bool Confidential { get; init; }
     }
 
     private sealed class FieldEntry
@@ -253,8 +256,12 @@ public sealed partial class WorkflowCatalog
         }
 
         var fields = type.Fields.ToDictionary(f => f.Name, f => new RouteField(f.Name, f.Type, f.Choices), StringComparer.Ordinal);
-        var (_, routeProblems) = RouteFormat.Parse(type.DefaultRoute, fields, type.BulkApproval);
+        var (route, routeProblems) = RouteFormat.Parse(type.DefaultRoute, fields, type.BulkApproval);
         problems.AddRange(routeProblems.Select(p => "default_route " + p));
+        if (type.Confidential && route is not null)
+        {
+            problems.AddRange(RouteFormat.ConfidentialProblems(route).Select(p => "default_route " + p));
+        }
         return problems;
     }
 

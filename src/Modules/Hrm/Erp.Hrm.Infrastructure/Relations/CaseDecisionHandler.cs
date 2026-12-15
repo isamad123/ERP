@@ -24,6 +24,13 @@ namespace Erp.Hrm.Infrastructure.Relations;
 /// chain as a decision note before the case moves: approved, the case is decided with the proposed outcome; rejected, returned or cancelled, it is open again.
 /// Nothing else is applied: a disciplinary action is never taken here (finding 6).
 /// </summary>
+/// <summary>The step keys of the route of <c>hrm.case_decision</c> (<c>workflow.json</c>).</summary>
+internal static class CaseDecisionSteps
+{
+    public const string Decide = "decide";
+    public const string Second = "second";
+}
+
 internal sealed class CaseDecisionHandler(IServiceProvider services, IClock clock) : IWorkflowOutcomeHandler
 {
     public const string DeciderNotMember = "errors.hrm.case.decider_not_member";
@@ -46,13 +53,32 @@ internal sealed class CaseDecisionHandler(IServiceProvider services, IClock cloc
         var now = CaseChain.Micro(clock.UtcNow);
         if (outcome.Outcome != WorkflowOutcomes.Cancelled)
         {
-            // Approving, returning and rejecting are decisions: only a declared decider on the team who is neither a party nor an owner makes them (BR-14, FR-XM-32).
+            // Approving, returning and rejecting are decisions: only the deciders the proposal named, each on their own step, never through a delegate, each a
+            // live declared decider on the team who is neither a party (by person) nor an owner (BR-14, FR-XM-32; review M3, M4, M5).
             var deciders = await CaseEvents.MembersAsync(db, c.Id, [CaseRoles.Decider], cancellationToken).ConfigureAwait(false);
             var owners = await CaseEvents.MembersAsync(db, c.Id, [CaseRoles.Owner], cancellationToken).ConfigureAwait(false);
-            var parties = new[] { c.ComplainantEmploymentId, c.RespondentEmploymentId }.Where(p => p is not null).Select(p => p!.Value).ToList();
-            var partyUsers = await db.Set<Employment>().AsNoTracking().Where(e => parties.Contains(e.Id) && e.UserRef != null).Select(e => e.UserRef!.Value).ToListAsync(cancellationToken).ConfigureAwait(false);
-            var approvers = (outcome.Approvals ?? []).Select(a => a.ApprovedBy).Append(outcome.DecidedBy).Distinct().ToList();
-            if (approvers.Any(u => !deciders.Contains(u) || owners.Contains(u) || partyUsers.Contains(u)))
+            var partyUsers = await CaseParties.UsersAsync(db, c.ComplainantEmploymentId, c.RespondentEmploymentId, cancellationToken).ConfigureAwait(false);
+            bool Allowed(Guid u) => deciders.Contains(u) && !owners.Contains(u) && !partyUsers.Contains(u);
+            Guid? Named(string step) => step switch
+            {
+                CaseDecisionSteps.Decide => c.DeciderUserId,
+                CaseDecisionSteps.Second => c.SecondDeciderUserId,
+                _ => null,
+            };
+
+            var approvals = outcome.Approvals ?? [];
+            if (outcome.ActingFor is not null
+                || approvals.Any(a => a.ActingFor is not null || Named(a.StepKey) != a.ApprovedBy || !Allowed(a.ApprovedBy))
+                || (outcome.DecidedBy != c.DeciderUserId && outcome.DecidedBy != c.SecondDeciderUserId)
+                || !Allowed(outcome.DecidedBy))
+            {
+                throw new WorkflowException(DeciderNotMember);
+            }
+
+            // With a second step, two different people decide (R-1197, review M3; as PayApprovalRules.TwoDistinct).
+            if (outcome.Outcome == WorkflowOutcomes.Approved && c.SecondDeciderUserId is { } second
+                && (c.DeciderUserId == second || !approvals.Any(a => a.StepKey == CaseDecisionSteps.Second && a.ApprovedBy == second)
+                    || !approvals.Any(a => a.StepKey == CaseDecisionSteps.Decide && a.ApprovedBy == c.DeciderUserId)))
             {
                 throw new WorkflowException(DeciderNotMember);
             }
@@ -94,7 +120,7 @@ internal sealed class CaseDecisionHandler(IServiceProvider services, IClock cloc
         EmploymentApplier.Bump(c, now, outcome.DecidedBy);
         if (result == "approved")
         {
-            CaseEvents.Raise(db, CaseNames.DecidedEvent, c, now, outcome.DecidedBy, new Dictionary<string, object?> { ["outcome"] = c.Outcome });
+            CaseEvents.Raise(db, CaseNames.DecidedEvent, c, now, outcome.DecidedBy); // ids, number and status only, never the outcome code (review L7)
         }
 
         var members = await CaseEvents.MembersAsync(db, c.Id, CaseRoles.Notified, cancellationToken).ConfigureAwait(false);
@@ -163,10 +189,11 @@ internal sealed class CaseChainVerifyJob(IClock clock) : IJobHandler
                 await using var __ = db;
                 await db.Database.UseTransactionAsync(transaction, ct).ConfigureAwait(false);
                 var events = job.Services.GetRequiredService<IAuditEvents>();
+                var enc = await job.Services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false);
                 foreach (var id in chunk)
                 {
                     var c = await db.Set<Case>().AsNoTracking().FirstAsync(x => x.Id == id, ct).ConfigureAwait(false);
-                    var result = await CaseNoteRows.VerifyAsync(db, c, ct).ConfigureAwait(false);
+                    var result = await CaseNoteRows.VerifyAsync(db, c, enc, ct).ConfigureAwait(false);
                     if (result.Intact)
                     {
                         continue;

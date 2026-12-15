@@ -2170,6 +2170,7 @@ A confidential case: grievance, complaint, incident or (part b) disciplinary or 
 | close_reason | text | yes |  | why a case was withdrawn or closed |
 | notes_count | integer | no | 0 | default 0; the number of notes in the chain (the case's head, S1.07 anchor pattern) |
 | notes_head_hash | bytea | yes |  | the hash of the last note; empty while there is none |
+| notes_head_seal | bytea | yes |  | S1.72a review M7 (R-1209): HMAC-SHA-256 of case id, notes_count and notes_head_hash under the customer's field key (blind-index purpose hrm.cases.notes_head_seal), written by the application in the note's transaction outside the change log; cleared by the note trigger, so a head the database moved without the key is found |
 | status | text | no |  |  |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
@@ -2185,6 +2186,7 @@ Constraints:
 - `ck_cases_notes_count` CHECK ((notes_count >= 0))
 - `ck_cases_notes_head` CHECK (((notes_count = 0) = (notes_head_hash IS NULL)))
 - `ck_cases_notes_head_length` CHECK (((notes_head_hash IS NULL) OR (octet_length(notes_head_hash) = 32)))
+- `ck_cases_notes_seal_length` CHECK (((notes_head_seal IS NULL) OR (octet_length(notes_head_seal) = 32)))
 - `ck_cases_outcome` CHECK ((((status = ANY (ARRAY['decided'::text, 'closed'::text])) AND (outcome IS NOT NULL)) OR (status <> ALL (ARRAY['decided'::text, 'closed'::text]))))
 - `ck_cases_outcome_code` CHECK ((((length(outcome) >= 1) AND (length(outcome) <= 40)) AND (outcome = btrim(outcome))))
 - `ck_cases_proposed_outcome_code` CHECK ((((length(proposed_outcome) >= 1) AND (length(proposed_outcome) <= 40)) AND (proposed_outcome = btrim(proposed_outcome))))

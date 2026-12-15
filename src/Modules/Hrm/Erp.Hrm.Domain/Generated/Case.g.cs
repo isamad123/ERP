@@ -102,6 +102,9 @@ public sealed partial class Case : global::Erp.BuildingBlocks.Domain.Entities.IE
     /// <summary>notes_head_hash: the hash of the last note; empty while there is none</summary>
     public byte[]? NotesHeadHash { get; set; }
 
+    /// <summary>notes_head_seal: S1.72a review M7 (R-1209): HMAC-SHA-256 of case id, notes_count and notes_head_hash under the customer's field key (blind-index purpose hrm.cases.notes_head_seal), written by the application in the note's transaction outside the change log; cleared by the note trigger, so a head the database moved without the key is found</summary>
+    public byte[]? NotesHeadSeal { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

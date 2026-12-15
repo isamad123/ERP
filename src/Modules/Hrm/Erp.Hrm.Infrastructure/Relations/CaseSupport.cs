@@ -141,9 +141,55 @@ internal static class CaseEvents
 
     /// <summary>The users of the case's active, declared members in the given roles.</summary>
     public static Task<List<Guid>> MembersAsync(HrmDbContext db, Guid caseId, IReadOnlyList<string> roles, CancellationToken ct) =>
-        db.Set<CaseMember>().AsNoTracking()
-            .Where(m => m.CaseId == caseId && m.RemovedAt == null && m.DeclaredNoConflictAt != null && roles.Contains(m.Role))
+        CaseParties.Live(db, db.Set<CaseMember>().AsNoTracking().Where(m => m.CaseId == caseId && roles.Contains(m.Role)))
             .Select(m => m.UserId).Distinct().ToListAsync(ct);
+}
+
+/// <summary>
+/// Who is a party and who is a live member (S1.72a review M4, M5; R-1192, R-1193, R-1209). A party is recognised by the person: any user linked to any
+/// employment of the complainant's or the respondent's person, in any company, whatever link the case's own employment has today. A membership counts
+/// only while it is declared, not removed, and its user has a current employment (a leaver keeps no access).
+/// </summary>
+internal static class CaseParties
+{
+    public static readonly string[] Current = ["active", "on_notice"];
+
+    /// <summary>The live memberships among <paramref name="rows"/>: declared, not removed, held by a user with a current employment.</summary>
+    public static IQueryable<CaseMember> Live(HrmDbContext db, IQueryable<CaseMember> rows) =>
+        rows.Where(m => m.RemovedAt == null && m.DeclaredNoConflictAt != null
+            && db.Set<Employment>().Any(e => e.UserRef == m.UserId && Current.Contains(e.Status)));
+
+    /// <summary>The users linked to any employment of the parties' persons.</summary>
+    public static async Task<HashSet<Guid>> UsersAsync(HrmDbContext db, Guid? complainant, Guid? respondent, CancellationToken ct)
+    {
+        var ids = new[] { complainant, respondent }.Where(p => p is not null).Select(p => p!.Value).ToList();
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var persons = db.Set<Employment>().Where(e => ids.Contains(e.Id)).Select(e => e.PersonId);
+        return (await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef != null && persons.Contains(e.PersonId)).Select(e => e.UserRef!.Value)
+            .Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+    }
+
+    /// <summary>The cases among <paramref name="rows"/> the user is not a party to (by person).</summary>
+    public static IQueryable<Case> NotPartyTo(HrmDbContext db, IQueryable<Case> rows, Guid userId) =>
+        rows.Where(c => !db.Set<Employment>().Any(me => me.UserRef == userId
+            && db.Set<Employment>().Any(pe => (pe.Id == c.ComplainantEmploymentId || pe.Id == c.RespondentEmploymentId) && pe.PersonId == me.PersonId)));
+
+    /// <summary>The employments of the parties' persons (a member's own employment must not be one of them).</summary>
+    public static async Task<HashSet<Guid>> EmploymentsAsync(HrmDbContext db, Guid? complainant, Guid? respondent, CancellationToken ct)
+    {
+        var ids = new[] { complainant, respondent }.Where(p => p is not null).Select(p => p!.Value).ToList();
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var persons = db.Set<Employment>().Where(e => ids.Contains(e.Id)).Select(e => e.PersonId);
+        return (await db.Set<Employment>().AsNoTracking().Where(e => persons.Contains(e.PersonId)).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+    }
 }
 
 /// <summary>Reading a case's notes in number order as the chain covers them.</summary>
@@ -188,12 +234,34 @@ internal static class CaseNoteRows
         note.Hash = CaseChain.HashOf(note.PrevHash, Facts(note));
         db.Add(note);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        // Review M7 (R-1209): the trigger moved the head and cleared its seal; the application seals the new head with the customer's key, in the same
+        // transaction and outside the change log (raw SQL), so a head the database owner rewrites without the key is found by the check.
+        var seal = Seal(enc, c.Id, note.Seq, note.Hash);
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"update hrm.cases set notes_head_seal = {seal} where id = {c.Id} and notes_count = {note.Seq} and notes_head_hash = {note.Hash}", ct).ConfigureAwait(false);
         return note;
     }
 
-    public static async Task<CaseChainResult> VerifyAsync(HrmDbContext db, Case c, CancellationToken ct)
+    /// <summary>The head seal: HMAC-SHA-256 under the customer's field key (blind-index purpose <see cref="CaseChain.SealPurpose"/>).</summary>
+    public static byte[] Seal(IFieldEncryptor enc, Guid caseId, int count, byte[]? head)
     {
+        ArgumentNullException.ThrowIfNull(enc);
+        return enc.BlindIndex(CaseChain.SealInput(caseId, count, head), CaseChain.SealPurpose);
+    }
+
+    public static async Task<CaseChainResult> VerifyAsync(HrmDbContext db, Case c, IFieldEncryptor enc, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        var head = await db.Set<Case>().AsNoTracking().Where(x => x.Id == c.Id).Select(x => new { x.NotesCount, x.NotesHeadHash, x.NotesHeadSeal }).FirstAsync(ct).ConfigureAwait(false);
         var notes = await db.Set<CaseNote>().AsNoTracking().Where(n => n.CaseId == c.Id).OrderBy(n => n.Seq).ToListAsync(ct).ConfigureAwait(false);
-        return CaseChain.Verify([.. notes.Select(Facts)], c.NotesCount, c.NotesHeadHash);
+        var result = CaseChain.Verify([.. notes.Select(Facts)], head.NotesCount, head.NotesHeadHash);
+        if (head.NotesCount > 0 && !(head.NotesHeadSeal ?? []).AsSpan().SequenceEqual(Seal(enc, c.Id, head.NotesCount, head.NotesHeadHash)))
+        {
+            var text = $"{CaseChain.HeadUnsealed}: the case's head ({head.NotesCount} notes) does not carry the seal of the customer's key (the database moved it)";
+            return new CaseChainResult(false, result.Notes, result.FirstBrokenSeq ?? head.NotesCount, result.Problem ?? CaseChain.HeadUnsealed, [.. result.Findings, text]);
+        }
+
+        return result;
     }
 }

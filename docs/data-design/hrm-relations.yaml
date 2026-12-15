@@ -73,8 +73,9 @@
     - [close_reason, text, opt, "why a case was withdrawn or closed"]
     - [notes_count, int, req, "default 0; the number of notes in the chain (the case's head, S1.07 anchor pattern)"]
     - [notes_head_hash, bytea, opt, "the hash of the last note; empty while there is none"]
+    - [notes_head_seal, bytea, opt, "S1.72a review M7 (R-1209): HMAC-SHA-256 of case id, notes_count and notes_head_hash under the customer's field key (blind-index purpose hrm.cases.notes_head_seal), written by the application in the note's transaction outside the change log; cleared by the note trigger, so a head the database moved without the key is found"]
   numbering: {column: case_no, type: hrm.case_no, assign: post, default: "CASE-{yyyy}-{seq:6}", reset: yearly}
-  checks: ["notes_count >= 0", "(notes_count = 0) = (notes_head_hash is null)", "notes_head_hash is null or octet_length(notes_head_hash) = 32", "(status in ('decided', 'closed') and outcome is not null) or (status not in ('decided', 'closed'))", "(status in ('closed', 'withdrawn')) = (closed_at is not null)", "(source = 'anonymous') = (opened_by is null)"]
+  checks: ["notes_count >= 0", "(notes_count = 0) = (notes_head_hash is null)", "notes_head_hash is null or octet_length(notes_head_hash) = 32", "notes_head_seal is null or octet_length(notes_head_seal) = 32", "(status in ('decided', 'closed') and outcome is not null) or (status not in ('decided', 'closed'))", "(status in ('closed', 'withdrawn')) = (closed_at is not null)", "(source = 'anonymous') = (opened_by is null)"]
   indexes: [[company_id, status, opened_at], [type_id], [complainant_employment_id], [respondent_employment_id], [workflow_instance_id], [owner_user_id], [opened_by]]
   scope: {company: company_id}
   reqs: [ERL-01, ERL-02, ERL-03, BR-14]

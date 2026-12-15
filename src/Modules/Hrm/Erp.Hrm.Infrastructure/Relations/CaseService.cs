@@ -86,11 +86,10 @@ internal sealed partial class CaseService(
     /// <summary>The caller's standing on a case (BR-14). Never consults a role's data scope except for the designated auditor's company.</summary>
     internal async Task<CaseAccessFacts> AccessAsync(Case c, CancellationToken ct)
     {
-        var roles = (await db.Set<CaseMember>().AsNoTracking()
-            .Where(m => m.CaseId == c.Id && m.UserId == actor.UserId && m.RemovedAt == null && m.DeclaredNoConflictAt != null)
+        // A membership counts only while its user has a current employment (review M5); a party is recognised by the person (review M4).
+        var roles = (await CaseParties.Live(db, db.Set<CaseMember>().AsNoTracking().Where(m => m.CaseId == c.Id && m.UserId == actor.UserId))
             .Select(m => m.Role).ToListAsync(ct).ConfigureAwait(false)).ToHashSet(StringComparer.Ordinal);
-        var parties = new[] { c.ComplainantEmploymentId, c.RespondentEmploymentId }.Where(p => p is not null).Select(p => p!.Value).ToList();
-        var party = parties.Count > 0 && await db.Set<Employment>().AsNoTracking().AnyAsync(e => parties.Contains(e.Id) && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
+        var party = (await CaseParties.UsersAsync(db, c.ComplainantEmploymentId, c.RespondentEmploymentId, ct).ConfigureAwait(false)).Contains(actor.UserId);
         if (party)
         {
             return new CaseAccessFacts(c, roles, false, false, true);
@@ -308,7 +307,7 @@ internal sealed partial class CaseService(
                 db.Add(await MemberAsync(c, user, CaseRoles.HrSupport, now, null, ct).ConfigureAwait(false));
             }
 
-            CaseEvents.Raise(db, CaseNames.OpenedEvent, c, now, actor.UserId, new Dictionary<string, object?> { ["source"] = source, ["type_id"] = c.TypeId });
+            CaseEvents.Raise(db, CaseNames.OpenedEvent, c, now, actor.UserId); // ids, number and status only (review L7)
             CaseEvents.Notify(db, CaseNames.AttentionEvent, c, [owner, .. intake], now, actor.UserId);
             try
             {
@@ -443,6 +442,23 @@ internal sealed partial class CaseService(
 
             if (!noConflict)
             {
+                // A case always keeps an owner (R-1193, review M2): when the last owner declares a conflict, ownership is offered to the next person of the
+                // type's intake, the case's HR support or the HR person who opened it; with nobody, the declaration is refused and the owner stays named.
+                if (rows.Any(r => r.Role == CaseRoles.Owner)
+                    && !await db.Set<CaseMember>().AnyAsync(m => m.CaseId == caseId && m.Role == CaseRoles.Owner && m.RemovedAt == null && m.UserId != actor.UserId, cancellationToken)
+                        .ConfigureAwait(false))
+                {
+                    if (await NextOwnerAsync(c!, cancellationToken).ConfigureAwait(false) is not { } next)
+                    {
+                        await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                        answer = PeopleResult.Conflict(LastOwner);
+                        return;
+                    }
+
+                    db.Add(await MemberAsync(c!, next, CaseRoles.Owner, now, null, cancellationToken).ConfigureAwait(false));
+                    CaseEvents.Notify(db, CaseNames.AttentionEvent, c!, [next], now, actor.UserId);
+                }
+
                 var owners = await CaseEvents.MembersAsync(db, caseId, [CaseRoles.Owner], cancellationToken).ConfigureAwait(false);
                 CaseEvents.Notify(db, CaseNames.AttentionEvent, c!, owners, now, actor.UserId);
             }
@@ -452,6 +468,28 @@ internal sealed partial class CaseService(
             answer = new PeopleResult(PeopleOutcome.Done, Body: new { caseId, declared = noConflict, roles = rows.Select(r => r.Role).ToList() });
         }).ConfigureAwait(false);
         return answer!;
+    }
+
+    /// <summary>
+    /// Who takes over a case whose last owner declared a conflict (review M2): the intake of the case's type version, then of the type's active version, then
+    /// the case's live HR support members, then the HR person who opened it; never the caller, a party, someone who already declared a conflict on this case, or
+    /// a user without a current employment.
+    /// </summary>
+    private async Task<Guid?> NextOwnerAsync(Case c, CancellationToken ct)
+    {
+        var type = await db.Set<CaseType>().AsNoTracking().FirstAsync(t => t.Id == c.TypeId, ct).ConfigureAwait(false);
+        var active = await db.Set<CaseType>().AsNoTracking().FirstOrDefaultAsync(t => t.CompanyId == type.CompanyId && t.Code == type.Code && t.Status == "active", ct).ConfigureAwait(false);
+        var support = await CaseEvents.MembersAsync(db, c.Id, [CaseRoles.HrSupport], ct).ConfigureAwait(false);
+        var candidates = CaseTypeRows.Config(type).Routing.Intake
+            .Concat(active is null ? [] : CaseTypeRows.Config(active).Routing.Intake)
+            .Concat(support)
+            .Concat(c.Source == "hr" && c.OpenedBy is { } opener ? [opener] : [])
+            .Where(u => u != actor.UserId).Distinct().ToList();
+        var parties = await PartyUsersAsync(c.ComplainantEmploymentId, c.RespondentEmploymentId, ct).ConfigureAwait(false);
+        var conflicted = (await db.Set<CaseMember>().AsNoTracking().Where(m => m.CaseId == c.Id && m.RemovedReason != null && m.RemovedReason.StartsWith("declared_conflict"))
+            .Select(m => m.UserId).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+        var known = await KnownUsersAsync(candidates, ct).ConfigureAwait(false);
+        return candidates.Where(u => !parties.Contains(u) && !conflicted.Contains(u) && known.Contains(u)).Select(u => (Guid?)u).FirstOrDefault();
     }
 
     // ================================================================== reads
@@ -473,11 +511,12 @@ internal sealed partial class CaseService(
         }
         else
         {
-            rows = db.Set<Case>().AsNoTracking().Where(c => db.Set<CaseMember>().Any(m => m.CaseId == c.Id && m.UserId == actor.UserId && m.RemovedAt == null && m.DeclaredNoConflictAt != null));
+            var live = CaseParties.Live(db, db.Set<CaseMember>().Where(m => m.UserId == actor.UserId));
+            rows = db.Set<Case>().AsNoTracking().Where(c => live.Any(m => m.CaseId == c.Id));
         }
 
-        // A party never sees the case through any door (R-1192).
-        rows = rows.Where(c => !db.Set<Employment>().Any(e => (e.Id == c.ComplainantEmploymentId || e.Id == c.RespondentEmploymentId) && e.UserRef == actor.UserId));
+        // A party never sees the case through any door (R-1192), whichever of the person's users asks (review M4).
+        rows = CaseParties.NotPartyTo(db, rows, actor.UserId);
         if (query.CompanyId is { } company)
         {
             rows = rows.Where(c => c.CompanyId == company);
@@ -596,11 +635,16 @@ internal sealed partial class CaseService(
         });
     }
 
-    public async Task<PeopleResult> MembersAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<PeopleResult> MembersAsync(Guid id, string? purpose, CancellationToken cancellationToken)
     {
         if (await ReadableAsync(id, cancellationToken).ConfigureAwait(false) is not { } access)
         {
             return PeopleResult.NotFound;
+        }
+
+        if (PurposeCheck(access, purpose) is { } refusal)
+        {
+            return refusal; // review L1: a designated auditor gives a purpose for the team and the stage log too
         }
 
         var rows = await db.Set<CaseMember>().AsNoTracking().Where(m => m.CaseId == id).OrderBy(m => m.AddedAt).ThenBy(m => m.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -609,7 +653,7 @@ internal sealed partial class CaseService(
                             join p in db.Set<Person>().AsNoTracking() on e.PersonId equals p.Id
                             where e.UserRef != null && users.Contains(e.UserRef.Value) && e.CompanyId == access.Case.CompanyId
                             select new { User = e.UserRef!.Value, e.EmployeeNo, p.FirstName, p.LastName }).ToListAsync(cancellationToken).ConfigureAwait(false);
-        await LogReadAsync(access, ["members"], rows.Count, null, cancellationToken).ConfigureAwait(false);
+        await LogReadAsync(access, ["members"], rows.Count, purpose, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             items = rows.Select(m =>
@@ -633,15 +677,20 @@ internal sealed partial class CaseService(
         });
     }
 
-    public async Task<PeopleResult> StageLogAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<PeopleResult> StageLogAsync(Guid id, string? purpose, CancellationToken cancellationToken)
     {
         if (await ReadableAsync(id, cancellationToken).ConfigureAwait(false) is not { } access)
         {
             return PeopleResult.NotFound;
         }
 
+        if (PurposeCheck(access, purpose) is { } refusal)
+        {
+            return refusal; // review L1: a designated auditor gives a purpose for the team and the stage log too
+        }
+
         var rows = await db.Set<CaseStageLog>().AsNoTracking().Where(s => s.CaseId == id).OrderBy(s => s.At).ThenBy(s => s.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
-        await LogReadAsync(access, ["stage_log"], rows.Count, null, cancellationToken).ConfigureAwait(false);
+        await LogReadAsync(access, ["stage_log"], rows.Count, purpose, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             items = rows.Select(s => new { id = s.Id, from = s.FromStage, to = s.ToStage, at = s.At, byUserId = s.ByUserId, reason = s.Reason, deadlineAt = s.DeadlineAt }).ToList(),
@@ -673,14 +722,9 @@ internal sealed partial class CaseService(
 
     private static string Display(string first, string? last) => string.IsNullOrWhiteSpace(last) ? first : first + " " + last;
 
-    /// <summary>The users of the case's parties (their employments' linked users).</summary>
-    private async Task<HashSet<Guid>> PartyUsersAsync(Guid? complainant, Guid? respondent, CancellationToken ct)
-    {
-        var ids = new[] { complainant, respondent }.Where(p => p is not null).Select(p => p!.Value).ToList();
-        return ids.Count == 0
-            ? []
-            : (await db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id) && e.UserRef != null).Select(e => e.UserRef!.Value).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
-    }
+    /// <summary>The users of the case's parties: every user linked to an employment of the complainant's or respondent's person (review M4).</summary>
+    private Task<HashSet<Guid>> PartyUsersAsync(Guid? complainant, Guid? respondent, CancellationToken ct) =>
+        CaseParties.UsersAsync(db, complainant, respondent, ct);
 
     /// <summary>The users HR knows (a linked user of a current employment of any company): a case's team is made of them (R-1193).</summary>
     private async Task<HashSet<Guid>> KnownUsersAsync(IReadOnlyCollection<Guid> users, CancellationToken ct) =>

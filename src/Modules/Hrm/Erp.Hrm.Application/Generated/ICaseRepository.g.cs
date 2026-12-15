@@ -90,6 +90,7 @@ public static class CaseAccess
         new("close_reason", "CloseReason", null),
         new("notes_count", "NotesCount", null),
         new("notes_head_hash", "NotesHeadHash", null),
+        new("notes_head_seal", "NotesHeadSeal", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

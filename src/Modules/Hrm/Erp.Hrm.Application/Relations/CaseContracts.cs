@@ -97,13 +97,13 @@ public interface ICaseService
 
     Task<PeopleResult> AddNoteAsync(Guid id, CaseNoteWrite write, CancellationToken cancellationToken);
 
-    Task<PeopleResult> MembersAsync(Guid id, CancellationToken cancellationToken);
+    Task<PeopleResult> MembersAsync(Guid id, string? purpose, CancellationToken cancellationToken);
 
     Task<PeopleResult> AddMemberAsync(Guid id, CaseMemberWrite write, CancellationToken cancellationToken);
 
     Task<PeopleResult> RemoveMemberAsync(Guid id, Guid memberId, CaseReason reason, CancellationToken cancellationToken);
 
-    Task<PeopleResult> StageLogAsync(Guid id, CancellationToken cancellationToken);
+    Task<PeopleResult> StageLogAsync(Guid id, string? purpose, CancellationToken cancellationToken);
 
     Task<PeopleResult> MoveStageAsync(Guid id, CaseStageMove move, CancellationToken cancellationToken);
 

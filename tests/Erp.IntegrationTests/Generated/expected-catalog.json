@@ -17998,6 +17998,16 @@
           "enum_values": []
         },
         {
+          "name": "notes_head_seal",
+          "kind": "Bytea",
+          "type": "bytea",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
           "name": "status",
           "kind": "Enum",
           "type": "text",
@@ -18078,6 +18088,7 @@
         "ck_cases_notes_count",
         "ck_cases_notes_head",
         "ck_cases_notes_head_length",
+        "ck_cases_notes_seal_length",
         "ck_cases_outcome",
         "ck_cases_closed",
         "ck_cases_source_opener"

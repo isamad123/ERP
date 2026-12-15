@@ -179,6 +179,26 @@ public sealed class CaseTests(TenancyFixture fx) : IAsyncLifetime
         var tail = await _h.GetAsync(r.Intake, $"{CaseRig.Cases}/{other}/verify", Ct);
         Assert.Equal("head_mismatch", tail.Text("problem"));
 
+        // Review M7 (R-1209): the owner removes the last note and rewrites the case's head to match the note before it: every link and the head agree, but the
+        // head carries no seal of the customer's key (kept outside the database), so the check still finds it.
+        var third = await r.OpenAsync(await r.TypeAsync());
+        Assert.Equal(HttpStatusCode.Created, (await r.NoteAsync(r.Intake, third, "Kept note.")).Status);
+        Assert.Equal(HttpStatusCode.Created, (await r.NoteAsync(r.Intake, third, "Removed note.")).Status);
+        Assert.True((await _h.GetAsync(r.Intake, $"{CaseRig.Cases}/{third}/verify", Ct)).Json.GetProperty("intact").GetBoolean());
+        await using (var owner = await _h.OwnerAsync(ct: Ct))
+        {
+            await AccessHarness.ExecAsync(owner, "alter table hrm.case_notes disable trigger user", Ct);
+            await AccessHarness.ExecAsync(owner, "alter table hrm.cases disable trigger user", Ct);
+            await AccessHarness.ExecAsync(owner, "delete from hrm.case_notes where case_id = $1 and seq = 2", Ct, third);
+            await AccessHarness.ExecAsync(owner, "update hrm.cases set notes_count = 1, notes_head_hash = (select hash from hrm.case_notes where case_id = $1 and seq = 1) where id = $1", Ct, third);
+            await AccessHarness.ExecAsync(owner, "alter table hrm.cases enable trigger user", Ct);
+            await AccessHarness.ExecAsync(owner, "alter table hrm.case_notes enable trigger user", Ct);
+        }
+
+        var rewritten = await _h.GetAsync(r.Intake, $"{CaseRig.Cases}/{third}/verify", Ct);
+        Assert.False(rewritten.Json.GetProperty("intact").GetBoolean(), rewritten.Body);
+        Assert.Equal("head_unsealed", rewritten.Text("problem"));
+
         // The daily integrity job finds both and tells the owners, with the neutral notice only.
         await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
         var worker = rig.Worker();
@@ -213,11 +233,11 @@ public sealed class CaseTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(proposed.Status == HttpStatusCode.OK, proposed.Body);
         Assert.Equal("decision_pending", proposed.Text("status"));
 
-        // The parties and the owner are subjects of the request; its title carries the number only.
+        // The parties are never named to the workflow engine (review H1: its monitor would show them); its title carries the number only.
         var instance = proposed.Json.GetProperty("workflowInstanceId").GetGuid();
         var subjects = await _h.ScalarAsync<Guid[]>("select subject_user_ids from wf.workflow_instances where id = $1", Ct, instance);
-        Assert.Contains(r.ComplainantUser, subjects);
-        Assert.Contains(r.RespondentUser, subjects);
+        Assert.DoesNotContain(r.ComplainantUser, subjects);
+        Assert.DoesNotContain(r.RespondentUser, subjects);
         var (step1, assignee1) = await r.DecisionTaskAsync(id);
         Assert.Equal(r.Decider, assignee1);
         var inbox = await _h.GetAsync(r.Decider, $"/api/wf/tasks/{step1}", Ct);

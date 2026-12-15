@@ -48,6 +48,7 @@ public sealed partial class WorkflowEngine(
 {
     public const string TaskNotFound = "errors.workflow.task_not_found";
     public const string RequestNotFound = "errors.workflow.request_not_found";
+    public const string ConfidentialRefused = "errors.workflow.confidential";
     public const string NotRequester = "errors.workflow.not_requester";
 
     private readonly ApproverResolution _people = new(directory);
@@ -194,6 +195,12 @@ public sealed partial class WorkflowEngine(
             if (target.IsEmpty)
             {
                 return [await CannotAssignAsync(work, request, step, "no_approver", ct).ConfigureAwait(false)];
+            }
+
+            // A confidential request never skips its named approver's step nor moves it to their manager (S1.72a review H1, M1).
+            if (request.Type.Confidential)
+            {
+                return [await CannotAssignAsync(work, request, step, "only_excluded", ct).ConfigureAwait(false)];
             }
 
             // Only the requester or people the document is about were found (ruling Q6).
@@ -396,6 +403,11 @@ public sealed partial class WorkflowEngine(
         if (reason is null)
         {
             throw new WorkflowException("errors.workflow.reason_required");
+        }
+
+        if (req.Type.Confidential)
+        {
+            throw new WorkflowException(ConfidentialRefused); // S1.72a review H1, M1: the module changes the named approver itself
         }
 
         var to = toUserId ?? throw new WorkflowException("errors.workflow.reassign_target_required");
@@ -840,7 +852,10 @@ public sealed partial class WorkflowEngine(
                 return new Capacity(null);
             }
 
-            return await DelegatedAsync(work, assignee, userId, request.Instance.DocumentType, request.Instance.CompanyId, ct).ConfigureAwait(false) ? new Capacity(assignee) : null;
+            // Delegations never reach a confidential request (S1.72a review H1, M3).
+            return !request.Type.Confidential && await DelegatedAsync(work, assignee, userId, request.Instance.DocumentType, request.Instance.CompanyId, ct).ConfigureAwait(false)
+                ? new Capacity(assignee)
+                : null;
         }
 
         return task.AssigneeRoleId is { } role && await MayTakeFromQueueAsync(work, request, task, role, userId, ct).ConfigureAwait(false)

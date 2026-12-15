@@ -295,13 +295,16 @@ internal sealed partial class CaseService
             // The deciders are declared members of role decider, never the owner who proposes and never a party (FR-XM-32 as the slice applies it).
             var owners = await CaseEvents.MembersAsync(db, c.Id, [CaseRoles.Owner], ct).ConfigureAwait(false);
             var deciders = await CaseEvents.MembersAsync(db, c.Id, [CaseRoles.Decider], ct).ConfigureAwait(false);
-            if (proposal.DeciderUserId is not { } decider || !deciders.Contains(decider) || owners.Contains(decider) || decider == actor.UserId)
+            // The HR person who opened the case is a subject too (review L2), so they never decide it either.
+            Guid? opener = c.Source == "hr" ? c.OpenedBy : null;
+            if (proposal.DeciderUserId is not { } decider || !deciders.Contains(decider) || owners.Contains(decider) || decider == actor.UserId || decider == opener)
             {
                 errors["deciderUserId"] = [DeciderInvalid];
             }
 
             if (config.Routing.SecondStep
                 ? proposal.SecondDeciderUserId is not { } second || !deciders.Contains(second) || owners.Contains(second) || second == actor.UserId || second == proposal.DeciderUserId
+                    || second == opener
                 : proposal.SecondDeciderUserId is not null)
             {
                 errors["secondDeciderUserId"] = [SecondDeciderInvalid];
@@ -317,12 +320,12 @@ internal sealed partial class CaseService
             var body = JsonSerializer.Serialize(new { outcome = proposal.Outcome, reasons }, JsonSerializerOptions.Web);
             var note = await CaseNoteRows.AppendAsync(db, c, CaseNoteKinds.Proposal, body, actor.UserId, null, [], enc, now, ct).ConfigureAwait(false);
 
-            // Subjects never decide: the parties' users, every owner, and the person who raised it (R-1197).
+            // Subjects never decide: every owner and the HR person who opened it (review L2). The parties are not named to the engine at all (review H1): the
+            // route names only the deciders, and the handler refuses a party by person.
             var subjects = new HashSet<Guid>(owners);
-            subjects.UnionWith(await PartyUsersAsync(c.ComplainantEmploymentId, c.RespondentEmploymentId, ct).ConfigureAwait(false));
-            if (c.OpenedBy is { } opener && c.Source == "employee")
+            if (opener is { } hrOpener)
             {
-                subjects.Add(opener);
+                subjects.Add(hrOpener);
             }
 
             subjects.Remove(actor.UserId); // the requester is excluded by the engine already
@@ -421,12 +424,13 @@ internal sealed partial class CaseService
             return PeopleResult.NotFound;
         }
 
-        if (!access.IsOwner && !access.Auditor)
+        // An owner, the designated auditor, or a team member of role auditor (review L3: the daily job tells them of a break).
+        if (!access.IsOwner && !access.Auditor && !access.Roles.Contains(CaseRoles.Auditor))
         {
             return PeopleResult.Forbidden(OwnerOnly);
         }
 
-        var result = await CaseNoteRows.VerifyAsync(db, access.Case, cancellationToken).ConfigureAwait(false);
+        var result = await CaseNoteRows.VerifyAsync(db, access.Case, await keys.GetAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
         if (!result.Intact)
         {
             await CaseChainRecording.RecordAsync(db, auditEvents, access.Case, result, cancellationToken).ConfigureAwait(false);
@@ -458,9 +462,9 @@ internal sealed partial class CaseService
             {
                 answer = PeopleResult.Fields(new Dictionary<string, string[]> { ["userId"] = [PartyMember] });
             }
-            catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "uq_case_members_case_id_user_id_role" })
             {
-                answer = PeopleResult.Fields(new Dictionary<string, string[]> { ["userId"] = [MemberDuplicate] });
+                answer = PeopleResult.Fields(new Dictionary<string, string[]> { ["userId"] = [MemberDuplicate] }); // review L4: only the membership's own constraint
             }
 
             if (answer.Outcome is PeopleOutcome.Done or PeopleOutcome.Created)

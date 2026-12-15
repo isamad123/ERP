@@ -65,14 +65,14 @@ public static class CaseEndpoints
             PersonEndpoints.Answer(await s.NotesAsync(id, purpose, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
         Tag(app.MapPost(Cases + "/{id:guid}/notes", async (Guid id, CaseNoteWrite body, ICaseService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AddNoteAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
-        Tag(app.MapGet(Cases + "/{id:guid}/members", async (Guid id, ICaseService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.MembersAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
+        Tag(app.MapGet(Cases + "/{id:guid}/members", async (Guid id, [FromQuery] string? purpose, ICaseService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.MembersAsync(id, purpose, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
         Tag(app.MapPost(Cases + "/{id:guid}/members", async (Guid id, CaseMemberWrite body, ICaseService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AddMemberAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
         Tag(app.MapPost(Cases + "/{id:guid}/members/{memberId:guid}/remove", async (Guid id, Guid memberId, CaseReason body, ICaseService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RemoveMemberAsync(id, memberId, body, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
-        Tag(app.MapGet(Cases + "/{id:guid}/stage-log", async (Guid id, ICaseService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.StageLogAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
+        Tag(app.MapGet(Cases + "/{id:guid}/stage-log", async (Guid id, [FromQuery] string? purpose, ICaseService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.StageLogAsync(id, purpose, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
         Tag(app.MapPost(Cases + "/{id:guid}/stage", async (Guid id, CaseStageMove body, ICaseService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.MoveStageAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
         Tag(app.MapPost(Cases + "/{id:guid}/decision", async (Guid id, CaseDecisionProposal body, ICaseService s, CancellationToken ct) =>

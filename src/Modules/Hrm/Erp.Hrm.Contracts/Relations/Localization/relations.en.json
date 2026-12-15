@@ -5,7 +5,7 @@
   "errors.hrm.case.decider_not_member": "Only a decider on the case's team who is not a party or an owner may decide it. A delegate who is not on the team cannot.",
   "errors.hrm.case.employment_required": "Choose which of your employments the matter is about.",
   "errors.hrm.case.files_invalid": "Attach up to 20 files you uploaded to this case that have passed the virus scan.",
-  "errors.hrm.case.last_owner": "A case always has an owner who has declared no conflict: add the new owner before removing this one.",
+  "errors.hrm.case.last_owner": "A case always has an owner: add the new owner before removing this one. A last owner's declaration of a conflict is refused while nobody of the type's intake, the case's HR support or the HR person who opened it can take the case over.",
   "errors.hrm.case.member_duplicate": "This person already has this role on the case's team.",
   "errors.hrm.case.member_invalid": "Choose a person with a current employment and a sign-in.",
   "errors.hrm.case.no_intake": "This kind of case cannot be raised yet: nobody has been named to take it in. Contact HR.",
