@@ -15,7 +15,9 @@ public sealed partial class HrmProbe
         pattern == "/api/hrm/jobs" || pattern.StartsWith("/api/hrm/jobs/", StringComparison.Ordinal)
         || pattern.StartsWith("/api/hrm/id-cards", StringComparison.Ordinal) || pattern.EndsWith("/id-cards", StringComparison.Ordinal)
         || pattern == "/api/hrm/employments/{id:guid}/primary"
-        || pattern == "/api/hrm/bulk-updates" || pattern.StartsWith("/api/hrm/bulk-updates/", StringComparison.Ordinal);
+        || pattern == "/api/hrm/bulk-updates" || pattern.StartsWith("/api/hrm/bulk-updates/", StringComparison.Ordinal)
+        || pattern == "/api/hrm/restructures" || pattern.EndsWith("/steps", StringComparison.Ordinal) && pattern.StartsWith("/api/hrm/restructures/", StringComparison.Ordinal)
+        || pattern.StartsWith("/api/hrm/restructures/{id:guid}/", StringComparison.Ordinal) && !pattern.EndsWith("/steps", StringComparison.Ordinal);
 
     /// <summary>
     /// For the public ID card check (S1.73a, probed by <see cref="CareersProbe"/>): in one customer, a hired employee with an ID card in force (written directly with a file id: the
