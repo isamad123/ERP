@@ -106,3 +106,31 @@ public sealed class SubjectKeyService(ITenantConnectionProvider tenant, IClock c
         return destroyed;
     }
 }
+
+/// <summary>The kernel contract <see cref="Erp.Kernel.Contracts.Privacy.ISubjectAuditKeys"/> over <see cref="SubjectKeyService"/> (slice S1.66c).</summary>
+public sealed class SubjectAuditKeys(SubjectKeyService keys) : Erp.Kernel.Contracts.Privacy.ISubjectAuditKeys
+{
+    public Task<bool> DestroyAsync(Guid subjectId, string reason, CancellationToken cancellationToken) => keys.DestroyAsync(subjectId, reason, cancellationToken);
+}
+
+/// <summary>The kernel contract <see cref="Erp.Kernel.Contracts.Privacy.IOutboundErasure"/> over the customer's outbound queue (slice S1.66c, review M1).</summary>
+public sealed class OutboundErasure(ITenantConnectionProvider tenant, IClock clock) : Erp.Kernel.Contracts.Privacy.IOutboundErasure
+{
+    public async Task<int> EraseRecipientsAsync(IReadOnlyCollection<string> addresses, string replacement, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(addresses);
+        ArgumentException.ThrowIfNullOrWhiteSpace(replacement);
+        var lower = addresses.Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim().ToLowerInvariant()).Distinct(StringComparer.Ordinal).ToArray();
+        if (lower.Length == 0)
+        {
+            return 0;
+        }
+
+        await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand("update ntf.outbound_messages set recipient = $2, secret = null, updated_at = $3, row_version = row_version + 1 where lower(recipient) = any($1)", connection);
+        command.Parameters.Add(new NpgsqlParameter { Value = lower });
+        command.Parameters.Add(new NpgsqlParameter { Value = replacement });
+        command.Parameters.Add(new NpgsqlParameter { Value = clock.UtcNow });
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+}

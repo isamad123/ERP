@@ -26,7 +26,7 @@ internal sealed class PartBRig
 
     public Guid Recruiter { get; init; }
 
-    public Guid Admin { get; init; }
+    public Guid Admin { get; set; }
 
     public Guid Hr { get; init; }
 

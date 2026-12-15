@@ -56,8 +56,10 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.67b (CR-154): the reminders already raised for a task and an assignee (hrm.task_reminders).
         // S1.73a instalment 2 (CR-149): the job catalogue (hrm.jobs, hrm.job_versions) ID cards (hrm.id_cards) and bulk updates (hrm.bulk_updates, hrm.bulk_update_items) and restructures (hrm.restructures, hrm.restructure_steps).
         // S1.66b (CR-148): recruitment part b, ten tables (pipelines, stages, stage history, interviews, panels, scorecard templates, scorecards, ratings, assessments, reference checks).
+        // S1.66c (CR-160): recruitment part c, five tables (offers, offer lines, requisition hires, talent pools, pool members); S1.73a: the job catalogue and bulk updates; S1.72a: five case tables.
         // S1.74a (CR-164): cp.tenant_moves, cp.licence_revocations (used from S1.74a2), aud.archives, iam.security_alert_rules, cfg.field_classifications.
-        Assert.Equal(315, design.Count);
+        Assert.Equal(325, design.Count);
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "case_notes");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_licences");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_windows");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "location_purposes");

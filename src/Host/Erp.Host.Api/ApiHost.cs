@@ -161,6 +161,7 @@ public static partial class ApiHost
         Erp.Hrm.Infrastructure.Recruitment.RecruitmentServices.AddHrmRecruitment(services); // S1.66a requisitions, postings, candidates, the public careers page
         Erp.Hrm.Infrastructure.Attendance.Sites.SiteServices.AddHrmSites(services); // S1.64a attendance sites, geo-fences, applicability, the temporary-site approval
         Erp.Hrm.Infrastructure.Tasks.TaskServices.AddHrmTasks(services); // S1.67a field tasks, their review, files and field-duty assignments (mode D)
+        Erp.Hrm.Infrastructure.Relations.CaseServices.AddHrmCases(services); // S1.72a employee-relations cases, their decision's end and files
         services.AddScoped<Erp.Kernel.Contracts.Identity.IRoleDirectory, Erp.Kernel.Infrastructure.Identity.RoleDirectory>(); // S1.25a owners by role
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDisabling, Erp.Kernel.Infrastructure.Identity.UserDisabling>(); // S1.25b the user is disabled at separation
         services.AddSingleton<Erp.Kernel.Contracts.Workflow.IWorkflowDocumentTypeSource>(new WorkflowManifestSource(EmploymentServices.WorkflowManifest));
@@ -494,6 +495,7 @@ public static partial class ApiHost
         Erp.Hrm.Api.Attendance.SiteEndpoints.MapHrmSiteEndpoints(api); // S1.64a attendance sites, geo-fences and applicability
         Erp.Hrm.Api.Attendance.LocationEndpoints.MapHrmLocationEndpoints(api); // S1.64b phone punches with location, notices, exceptions, simulator
         Erp.Hrm.Api.Tasks.TaskEndpoints.MapHrmTaskEndpoints(api); // S1.67a field tasks, task types and templates, field-duty assignments
+        Erp.Hrm.Api.Relations.CaseEndpoints.MapHrmCaseEndpoints(api); // S1.72a case types and cases
         Erp.Hrm.Api.Compensation.FundEndpoints.MapHrmFundEndpoints(api); // S1.44b provident fund, liabilities, total rewards
         Erp.Hrm.Api.Learning.TrainingEndpoints.MapHrmTrainingEndpoints(api); // S1.50b mandatory training, certifications, learning reports
         Erp.Hrm.Api.Learning.BondEndpoints.MapHrmBondEndpoints(api); // S1.50b training bonds

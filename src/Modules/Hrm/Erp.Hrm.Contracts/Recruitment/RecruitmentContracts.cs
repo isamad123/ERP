@@ -28,10 +28,20 @@ public static class RecruitmentPermissions
     public const string CandidatesMerge = "hrm.candidates.merge";
     public const string CandidatesMergeApprove = "hrm.candidates.merge_approve";
 
+    // Part c (slice S1.66c): offers, hires, talent pools and erasure. The read of talent pools is generated (hrm.talent_pools.read).
+    public const string OffersRead = "hrm.offers.read";
+    public const string OffersReadAmounts = "hrm.offers.read_amounts";
+    public const string OffersManage = "hrm.offers.manage";
+    public const string OffersCountersign = "hrm.offers.countersign";
+    public const string OffersHire = "hrm.offers.hire";
+    public const string TalentPoolsRead = "hrm.talent_pools.read";
+    public const string TalentPoolsManage = "hrm.talent_pools.manage";
+    public const string CandidatesErase = "hrm.candidates.erase";
+
     /// <summary>The hand-written codes of the HR permission manifest (the two reads of requisitions and postings are generated).</summary>
     public static IReadOnlyList<string> HandWritten { get; } = [RequisitionsManage, RequisitionsApprove, PostingsManage, CandidatesRead, CandidatesRevealId, ApplicationsRead, ApplicationsManage,
         PipelinesManage, ScorecardTemplatesManage, InterviewsRead, InterviewsManage, ScorecardsSubmit, ScorecardsReadAll, AssessmentsRead, AssessmentsManage, AssessmentsPush, ReferenceChecksManage, ReferenceChecksReadResult,
-        CandidatesMerge, CandidatesMergeApprove];
+        CandidatesMerge, CandidatesMergeApprove, OffersRead, OffersReadAmounts, OffersManage, OffersCountersign, OffersHire, TalentPoolsManage, CandidatesErase];
 }
 
 /// <summary>Codes recruitment shares with the kernel and the web (slice S1.66a).</summary>
@@ -55,6 +65,16 @@ public static class RecruitmentNames
     public const string AssessmentOwnerType = "hrm.assessments";
     public const string ReferenceOwnerType = "hrm.reference_checks";
     public const string MergeKind = "hrm.candidate.merge";
+
+    // Part c (slice S1.66c): offers and their e-mails to the candidate, the retention and expiry jobs.
+    public const string OfferDocumentType = "hrm.offer";
+    public const string OfferOwnerType = "hrm.offers";
+    public const string OfferLinkEvent = "hrm.candidate.offer_link";
+    public const string OfferCodeEvent = "hrm.candidate.offer_code";
+    public const string OfferDecidedEvent = "hrm.candidate.offer_decided";
+    public const string OfferTemplateList = "hrm.offer_templates";
+    public const string RetentionJob = "hrm.rec_retention";
+    public const string OfferExpiryJob = "hrm.offer_expiry";
 
     /// <summary>The request header that carries a candidate's session (never a cookie, so a candidate page cannot be driven by another site).</summary>
     public const string SessionHeader = "X-Candidate-Session";

@@ -151,6 +151,46 @@ tables:
       - text: "jsonb_array_length(site_ids) > 0 or area_point is not null"
         check: { name: ck_field_duty_assignments_place, sql: "jsonb_array_length(site_ids) > 0 or area_point is not null" }
 
+  # S1.72a (CR-161; slice S1.72, data design docs/data-design/hrm-relations.yaml): the literal checks of the case tables.
+  hrm.case_types:
+    checks:
+      - text: "version_no >= 1"
+        check: { name: ck_case_types_version_no, sql: "version_no >= 1" }
+      - text: "jsonb_typeof(stages) = 'array' and jsonb_array_length(stages) between 1 and 30 and jsonb_typeof(outcomes) = 'array' and jsonb_typeof(templates) = 'object' and jsonb_typeof(routing) = 'object' and jsonb_typeof(forms) = 'object'"
+        check: { name: ck_case_types_json, sql: "jsonb_typeof(stages) = 'array' and jsonb_array_length(stages) between 1 and 30 and jsonb_typeof(outcomes) = 'array' and jsonb_typeof(templates) = 'object' and jsonb_typeof(routing) = 'object' and jsonb_typeof(forms) = 'object'" }
+  hrm.cases:
+    checks:
+      - text: "notes_count >= 0"
+        check: { name: ck_cases_notes_count, sql: "notes_count >= 0" }
+      - text: "(notes_count = 0) = (notes_head_hash is null)"
+        check: { name: ck_cases_notes_head, sql: "(notes_count = 0) = (notes_head_hash is null)" }
+      - text: "notes_head_hash is null or octet_length(notes_head_hash) = 32"
+        check: { name: ck_cases_notes_head_length, sql: "notes_head_hash is null or octet_length(notes_head_hash) = 32" }
+      - text: "notes_head_seal is null or octet_length(notes_head_seal) = 32"
+        check: { name: ck_cases_notes_seal_length, sql: "notes_head_seal is null or octet_length(notes_head_seal) = 32" }
+      - text: "(status in ('decided', 'closed') and outcome is not null) or (status not in ('decided', 'closed'))"
+        check: { name: ck_cases_outcome, sql: "(status in ('decided', 'closed') and outcome is not null) or (status not in ('decided', 'closed'))" }
+      - text: "(status in ('closed', 'withdrawn')) = (closed_at is not null)"
+        check: { name: ck_cases_closed, sql: "(status in ('closed', 'withdrawn')) = (closed_at is not null)" }
+      - text: "(source = 'anonymous') = (opened_by is null)"
+        check: { name: ck_cases_source_opener, sql: "(source = 'anonymous') = (opened_by is null)" }
+  hrm.case_members:
+    checks:
+      - text: "(removed_at is null) = (removed_by is null)"
+        check: { name: ck_case_members_removed, sql: "(removed_at is null) = (removed_by is null)" }
+      - text: "declared_no_conflict_at is null or declared_no_conflict_at >= added_at"
+        check: { name: ck_case_members_declared, sql: "declared_no_conflict_at is null or declared_no_conflict_at >= added_at" }
+  hrm.case_notes:
+    checks:
+      - text: "seq >= 1"
+        check: { name: ck_case_notes_seq, sql: "seq >= 1" }
+      - text: "octet_length(prev_hash) = 32 and octet_length(hash) = 32"
+        check: { name: ck_case_notes_hash_length, sql: "octet_length(prev_hash) = 32 and octet_length(hash) = 32" }
+      - text: "jsonb_typeof(file_ids) = 'array'"
+        check: { name: ck_case_notes_file_ids, sql: "jsonb_typeof(file_ids) = 'array'" }
+      - text: "(kind = 'addendum') = (corrects_note_id is not null)"
+        check: { name: ck_case_notes_addendum, sql: "(kind = 'addendum') = (corrects_note_id is not null)" }
+
   hrm.location_notices:
     checks:
       - text: "version_no >= 1"
@@ -6788,6 +6828,221 @@ functions:
       create trigger tg_applications_rules before insert or update or delete on hrm.applications
           for each row execute function hrm.tg_applications_rules();
 
+  # S1.72a (CR-161; slice S1.72 Build items 1 to 4, FR-HRM-ERL-01, -02, BR-14, FR-XM-05, R-1194): the canonical text of a case note, the same layout as the
+  # application's CaseChain.Canonical (each part as its UTF-8 length, a colon, the text and a semicolon; a missing part as "~;"). The verifier recomputes it in the
+  # application from the stored columns, so a changed function cannot hide a changed note.
+  - slice: S1.72a
+    name: hrm.case_note_canonical
+    purpose: "The canonical text of a case note that its hash covers (S1.07 layout); used by the chain trigger, recomputed independently by the application's verifier."
+    sql: |
+      create or replace function hrm.case_note_part(p_value text) returns text
+      language sql immutable as $fn$
+          select case when p_value is null then '~;' else octet_length(convert_to(p_value, 'UTF8'))::text || ':' || p_value || ';' end
+      $fn$;
+      create or replace function hrm.case_note_canonical(p_note hrm.case_notes) returns text
+      language sql stable as $fn$
+          select hrm.case_note_part(p_note.id::text)
+              || hrm.case_note_part(p_note.company_id::text)
+              || hrm.case_note_part(p_note.case_id::text)
+              || hrm.case_note_part(p_note.seq::text)
+              || hrm.case_note_part(p_note.kind)
+              || hrm.case_note_part(to_char(p_note.captured_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
+              || hrm.case_note_part(p_note.author_user_id::text)
+              || hrm.case_note_part(p_note.corrects_note_id::text)
+              || hrm.case_note_part(encode(p_note.body, 'hex'))
+              || hrm.case_note_part(coalesce((select string_agg(f.value, ',' order by f.ordinality) from jsonb_array_elements_text(p_note.file_ids) with ordinality f), ''))
+              || hrm.case_note_part(to_char(p_note.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
+              || hrm.case_note_part(p_note.created_by::text)
+      $fn$;
+
+  # S1.72a (CR-161; R-1194): a note continues its case's chain or is refused: its number is the next one, its previous hash is the hash of the note before it (32 zero
+  # bytes for the first) and its hash is sha256(previous hash || canonical text). The case row is locked first, so two notes never race for one number. Once a case is
+  # decided, closed or withdrawn only addenda are taken (FR-XM-05: correction by an addendum); an addendum corrects an earlier note of the same case. After the insert
+  # the case's head (count and last hash) follows, written only from here. Updates and deletes are refused by the append-only guard of the app trait.
+  - slice: S1.72a
+    name: hrm.tg_case_notes_chain
+    purpose: "A case note continues its case's hash chain (next number, previous hash, own hash) or is refused (ck_case_notes_chain); after a decision only addenda; the case's head follows."
+    triggers:
+      - [hrm.case_notes, tg_case_notes_chain]
+      - [hrm.case_notes, tg_case_notes_head]
+    sql: |
+      create or replace function hrm.tg_case_notes_chain() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_case hrm.cases%rowtype;
+          v_prev bytea;
+          v_seq integer;
+      begin
+          select * into v_case from hrm.cases c where c.id = new.case_id and c.company_id = new.company_id for update;
+          if v_case.id is null then
+              raise exception 'case note: the case % does not exist in this company', new.case_id
+                  using errcode = '23514', constraint = 'ck_case_notes_chain';
+          end if;
+          if v_case.status in ('decided', 'closed', 'withdrawn') and new.kind <> 'addendum' then
+              raise exception 'case note: case % is %; only an addendum may be added (FR-XM-05)', v_case.case_no, v_case.status
+                  using errcode = '23514', constraint = 'ck_case_notes_after_decision';
+          end if;
+          if new.kind = 'addendum' and not exists (select 1 from hrm.case_notes n where n.id = new.corrects_note_id and n.case_id = new.case_id) then
+              raise exception 'case note: an addendum corrects an earlier note of the same case'
+                  using errcode = '23514', constraint = 'ck_case_notes_chain';
+          end if;
+          select n.seq, n.hash into v_seq, v_prev from hrm.case_notes n where n.case_id = new.case_id order by n.seq desc limit 1;
+          v_seq := coalesce(v_seq, 0) + 1;
+          v_prev := coalesce(v_prev, '\x0000000000000000000000000000000000000000000000000000000000000000'::bytea);
+          if new.seq <> v_seq or new.prev_hash <> v_prev or new.hash <> sha256(new.prev_hash || convert_to(hrm.case_note_canonical(new), 'UTF8')) then
+              raise exception 'case note: note % of case % does not continue the chain', new.seq, v_case.case_no
+                  using errcode = '23514', constraint = 'ck_case_notes_chain';
+          end if;
+          return new;
+      end
+      $fn$;
+      create or replace function hrm.tg_case_notes_head() returns trigger
+      language plpgsql as $fn$
+      begin
+          update hrm.cases set notes_count = new.seq, notes_head_hash = new.hash, notes_head_seal = null where id = new.case_id;
+          return null;
+      end
+      $fn$;
+      drop trigger if exists tg_case_notes_chain on hrm.case_notes;
+      create trigger tg_case_notes_chain before insert on hrm.case_notes
+          for each row execute function hrm.tg_case_notes_chain();
+      drop trigger if exists tg_case_notes_head on hrm.case_notes;
+      create trigger tg_case_notes_head after insert on hrm.case_notes
+          for each row execute function hrm.tg_case_notes_head();
+
+  # S1.72a (CR-161; slice S1.72 Build items 1 to 5, FR-XM-05, R-1193, R-1195): a case is never deleted; what it is about (company, type, kind, level, source, parties,
+  # summary, number once given) never changes; its head changes only from the note trigger; it moves only along open -> decision_pending -> open | decided -> closed,
+  # or open -> withdrawn; a decided case changes only to closed, a closed or withdrawn one never again (correction by an addendum note).
+  - slice: S1.72a
+    name: hrm.tg_cases_rules
+    purpose: "A case is never deleted, keeps what it is about, moves only along its lifecycle and is immutable once decided except to close; its note head is written only by the note trigger (ck_cases_rules)."
+    triggers:
+      - [hrm.cases, tg_cases_rules]
+    sql: |
+      create or replace function hrm.tg_cases_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_fixed text[] := array['status', 'closed_at', 'closed_by', 'close_reason', 'updated_at', 'updated_by', 'row_version', 'notes_count', 'notes_head_hash', 'notes_head_seal'];
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'hrm.cases %: a case is never deleted; withdraw or close it (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_cases_rules';
+          end if;
+          if new.company_id <> old.company_id or new.type_id <> old.type_id or new.kind <> old.kind or new.confidentiality <> old.confidentiality
+             or new.source <> old.source or new.opened_at <> old.opened_at or new.opened_by is distinct from old.opened_by
+             or new.complainant_employment_id is distinct from old.complainant_employment_id or new.respondent_employment_id is distinct from old.respondent_employment_id
+             or new.summary <> old.summary or (old.case_no <> '' and new.case_no <> old.case_no) then
+              raise exception 'hrm.cases %: what a case is about never changes; add a note or an addendum', old.case_no
+                  using errcode = '23514', constraint = 'ck_cases_rules';
+          end if;
+          if (new.notes_count <> old.notes_count or new.notes_head_hash is distinct from old.notes_head_hash) and pg_trigger_depth() < 2 then
+              raise exception 'hrm.cases %: the note head is written only when a note is added', old.case_no
+                  using errcode = '23514', constraint = 'ck_cases_rules';
+          end if;
+          if new.status <> old.status and not (
+                 (old.status = 'open' and new.status in ('decision_pending', 'withdrawn'))
+              or (old.status = 'decision_pending' and new.status in ('open', 'decided'))
+              or (old.status = 'decided' and new.status = 'closed')) then
+              raise exception 'hrm.cases %: a case does not move from % to %', old.case_no, old.status, new.status
+                  using errcode = '23514', constraint = 'ck_cases_rules';
+          end if;
+          if (new.outcome is distinct from old.outcome or new.decided_at is distinct from old.decided_at or new.decided_by is distinct from old.decided_by)
+             and not (old.status = 'decision_pending' and new.status = 'decided') then
+              raise exception 'hrm.cases %: an outcome is recorded only by the decision', old.case_no
+                  using errcode = '23514', constraint = 'ck_cases_rules';
+          end if;
+          if old.status in ('decided', 'closed', 'withdrawn') and (to_jsonb(new) - v_fixed) <> (to_jsonb(old) - v_fixed) then
+              raise exception 'hrm.cases %: a % case changes no more (FR-XM-05); add an addendum', old.case_no, old.status
+                  using errcode = '23514', constraint = 'ck_cases_rules';
+          end if;
+          if old.status in ('closed', 'withdrawn') and (new.closed_at is distinct from old.closed_at or new.closed_by is distinct from old.closed_by
+             or new.close_reason is distinct from old.close_reason) then
+              raise exception 'hrm.cases %: a % case changes no more (FR-XM-05)', old.case_no, old.status
+                  using errcode = '23514', constraint = 'ck_cases_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_cases_rules on hrm.cases;
+      create trigger tg_cases_rules before update or delete on hrm.cases
+          for each row execute function hrm.tg_cases_rules();
+
+  # S1.72a (CR-161; slice S1.72 Build item 1, FR-XM-32 as the slice applies it, BR-14, R-1193): nobody sits on the team of a case they are a party to (the complainant's or
+  # the respondent's user); a membership is never deleted and never changes who, which case or which role; a declaration and a removal are each made once, and a removed
+  # member is never reinstated (a new row is added instead); a closed or withdrawn case takes no new member.
+  - slice: S1.72a
+    name: hrm.tg_case_members_rules
+    purpose: "A party is never a member of its case's team; memberships are never deleted, keep who, case and role, are declared once and removed once; a closed case takes no new member (ck_case_members_rules)."
+    triggers:
+      - [hrm.case_members, tg_case_members_rules]
+    sql: |
+      create or replace function hrm.tg_case_members_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_case hrm.cases%rowtype;
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'hrm.case_members %: a membership is never deleted; remove the member', old.id
+                  using errcode = '23514', constraint = 'ck_case_members_rules';
+          end if;
+          if tg_op = 'UPDATE' then
+              if new.case_id <> old.case_id or new.user_id <> old.user_id or new.role <> old.role or new.company_id <> old.company_id
+                 or new.employment_id is distinct from old.employment_id or new.added_by <> old.added_by or new.added_at <> old.added_at
+                 or (old.declared_no_conflict_at is not null and new.declared_no_conflict_at is distinct from old.declared_no_conflict_at)
+                 or (old.removed_at is not null and (new.removed_at is distinct from old.removed_at or new.removed_by is distinct from old.removed_by
+                     or new.removed_reason is distinct from old.removed_reason or new.declared_no_conflict_at is distinct from old.declared_no_conflict_at)) then
+                  raise exception 'hrm.case_members %: a membership keeps who, case and role; it is declared once and removed once', old.id
+                      using errcode = '23514', constraint = 'ck_case_members_rules';
+              end if;
+              return new;
+          end if;
+          select * into v_case from hrm.cases c where c.id = new.case_id and c.company_id = new.company_id;
+          if v_case.id is null or v_case.status in ('closed', 'withdrawn') then
+              raise exception 'hrm.case_members: case % takes no new member', new.case_id
+                  using errcode = '23514', constraint = 'ck_case_members_rules';
+          end if;
+          if exists (select 1 from hrm.employments p join hrm.employments e on e.person_id = p.person_id
+                      where p.id in (v_case.complainant_employment_id, v_case.respondent_employment_id)
+                        and (e.user_ref = new.user_id or e.id = new.employment_id)) then
+              raise exception 'hrm.case_members: a party to case % cannot sit on its team', v_case.case_no
+                  using errcode = '23514', constraint = 'ck_case_members_party';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_case_members_rules on hrm.case_members;
+      create trigger tg_case_members_rules before insert or update or delete on hrm.case_members
+          for each row execute function hrm.tg_case_members_rules();
+
+  # S1.72a (CR-161; slice S1.72 Build item 1, FR-XM-05, R-1191): a case type version is never deleted and its configuration never changes (a change is a new version);
+  # only its status moves, active to superseded or retired, and never back.
+  - slice: S1.72a
+    name: hrm.tg_case_types_rules
+    purpose: "A case type version is never deleted and only its status moves (active to superseded or retired); a change is a new version (ck_case_types_rules)."
+    triggers:
+      - [hrm.case_types, tg_case_types_rules]
+    sql: |
+      create or replace function hrm.tg_case_types_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_fixed text[] := array['status', 'updated_at', 'updated_by', 'row_version'];
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'hrm.case_types %: a case type is never deleted; retire it', old.id
+                  using errcode = '23514', constraint = 'ck_case_types_rules';
+          end if;
+          if (to_jsonb(new) - v_fixed) <> (to_jsonb(old) - v_fixed)
+             or (new.status <> old.status and not (old.status = 'active' and new.status in ('superseded', 'retired'))) then
+              raise exception 'hrm.case_types % version %: a version never changes; make a new version or retire it', old.code, old.version_no
+                  using errcode = '23514', constraint = 'ck_case_types_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_case_types_rules on hrm.case_types;
+      create trigger tg_case_types_rules before update or delete on hrm.case_types
+          for each row execute function hrm.tg_case_types_rules();
+
   # S1.73a instalment 2 (CR-149, R-960; FR-HRM-POS-07, FR-XM-05): the job catalogue. A job's code never changes and neither job nor version is deleted. A version says what a job
   # was in a period: only its end date may be set, once (a later version ends it), nothing else is edited; a correction is a new version from a later date.
   - slice: S1.73a
@@ -6931,6 +7186,249 @@ functions:
       drop trigger if exists tg_restructure_steps_fixed on hrm.restructure_steps;
       create trigger tg_restructure_steps_fixed before insert or update or delete on hrm.restructure_steps
           for each row execute function hrm.tg_restructures_fixed();
+  # S1.66c (CR-160; slice S1.66 Build items 16 and 17, FR-HRM-REC-10, FR-XM-05): an offer starts as a draft, is never deleted, keeps its application, candidate and version, moves only forward
+  # (draft to pending; pending to approved, rejected or back to draft; approved to sent, withdrawn or superseded; sent to accepted, declined, expired, withdrawn or superseded; a declined, expired,
+  # rejected or approved one to superseded by a new version), has its terms fixed once it leaves draft, its document and link fixed once sent, and once accepted changes only by the company's
+  # countersignature and by the hire's stamps. Retention's erasure (transaction setting erp.candidate_erasure) may clear the decline reason, the evidence, the terms text and the document and
+  # nothing else. Refused with constraint ck_offers_rules.
+  - slice: S1.66c
+    name: hrm.tg_offers_rules
+    purpose: "An offer starts as a draft, is never deleted, moves only forward, is fixed once it leaves draft and, once accepted, changes only by countersignature and the hire's stamps; refused with constraint ck_offers_rules."
+    triggers:
+      - [hrm.offers, tg_offers_rules]
+    sql: |
+      create or replace function hrm.tg_offers_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_erasure boolean := coalesce(current_setting('erp.candidate_erasure', true), '') = 'on';
+          v_ok boolean;
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'offer %: an offer is never deleted; withdraw it', old.id
+                  using errcode = '23514', constraint = 'ck_offers_rules';
+          end if;
+          if tg_op = 'INSERT' then
+              if new.status <> 'draft' or new.version < 1 or new.submitted_at is not null or new.sent_at is not null or new.responded_at is not null then
+                  raise exception 'offer: an offer starts as a draft of version one or later'
+                      using errcode = '23514', constraint = 'ck_offers_rules';
+              end if;
+              return new;
+          end if;
+          if new.application_id <> old.application_id or new.candidate_id <> old.candidate_id or new.version <> old.version
+             or new.previous_offer_id is distinct from old.previous_offer_id then
+              raise exception 'offer %: its application, candidate and version never change', old.id
+                  using errcode = '23514', constraint = 'ck_offers_rules';
+          end if;
+          if v_erasure then
+              if new.status <> old.status or new.job_title <> old.job_title or new.start_date <> old.start_date or new.expires_at <> old.expires_at
+                 or new.employment_id is distinct from old.employment_id or new.token_hash is distinct from old.token_hash then
+                  raise exception 'offer %: erasure clears only the personal text and the document', old.id
+                      using errcode = '23514', constraint = 'ck_offers_rules';
+              end if;
+              return new;
+          end if;
+          if new.status <> old.status then
+              v_ok := (old.status = 'draft' and new.status in ('pending', 'superseded'))
+                   or (old.status = 'pending' and new.status in ('approved', 'rejected', 'draft'))
+                   or (old.status = 'approved' and new.status in ('sent', 'withdrawn', 'superseded'))
+                   or (old.status = 'sent' and new.status in ('accepted', 'declined', 'expired', 'withdrawn', 'superseded'))
+                   or (old.status in ('declined', 'expired', 'rejected') and new.status = 'superseded');
+              if not v_ok then
+                  raise exception 'offer %: a % offer cannot become %', old.id, old.status, new.status
+                      using errcode = '23514', constraint = 'ck_offers_rules';
+              end if;
+          end if;
+          if old.status = 'accepted' then
+              if new.status <> 'accepted' or new.job_title <> old.job_title or new.start_date <> old.start_date or new.expires_at <> old.expires_at
+                 or new.terms_text is distinct from old.terms_text or new.document_file_id is distinct from old.document_file_id
+                 or new.document_sha256 is distinct from old.document_sha256 or new.evidence is distinct from old.evidence
+                 or new.responded_at is distinct from old.responded_at or new.sent_at is distinct from old.sent_at
+                 or (old.employment_id is not null and new.employment_id is distinct from old.employment_id)
+                 or (old.countersigned_at is not null and new.countersigned_at is distinct from old.countersigned_at) then
+                  raise exception 'offer %: an accepted offer changes only by countersignature and the hire', old.id
+                      using errcode = '23514', constraint = 'ck_offers_rules';
+              end if;
+              return new;
+          end if;
+          if old.status <> 'draft' and (new.job_title <> old.job_title or new.start_date <> old.start_date or new.expires_at <> old.expires_at
+             or new.language <> old.language or new.terms_template_code is distinct from old.terms_template_code) then
+              raise exception 'offer %: the terms of an offer that left draft never change; make a new version', old.id
+                  using errcode = '23514', constraint = 'ck_offers_rules';
+          end if;
+          if old.status in ('sent', 'declined', 'expired', 'withdrawn', 'superseded')
+             and (new.terms_text is distinct from old.terms_text or new.document_file_id is distinct from old.document_file_id
+                  or new.document_sha256 is distinct from old.document_sha256) then
+              raise exception 'offer %: the document of a sent offer never changes', old.id
+                  using errcode = '23514', constraint = 'ck_offers_rules';
+          end if;
+          if new.status = 'accepted' and (new.responded_at is null or new.evidence is null) then
+              raise exception 'offer %: an accepted offer has its time and its evidence', old.id
+                  using errcode = '23514', constraint = 'ck_offers_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_offers_rules on hrm.offers;
+      create trigger tg_offers_rules before insert or update or delete on hrm.offers
+          for each row execute function hrm.tg_offers_rules();
+
+  # S1.66c (CR-160; FR-HRM-REC-10, FR-XM-05): the lines of an offer are written only while the offer is a draft and never deleted afterwards; the amount is above zero and the currency is
+  # three upper-case letters. Refused with constraint ck_offer_lines_rules.
+  - slice: S1.66c
+    name: hrm.tg_offer_lines_rules
+    purpose: "The lines of an offer change only while the offer is a draft; refused with constraint ck_offer_lines_rules."
+    triggers:
+      - [hrm.offer_lines, tg_offer_lines_rules]
+    sql: |
+      create or replace function hrm.tg_offer_lines_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_offer_id uuid;
+          v_status text;
+      begin
+          v_offer_id := case when tg_op = 'DELETE' then old.offer_id else new.offer_id end;
+          select o.status into v_status from hrm.offers o where o.id = v_offer_id;
+          if v_status is distinct from 'draft' then
+              raise exception 'offer %: the lines of an offer that left draft never change; make a new version', v_offer_id
+                  using errcode = '23514', constraint = 'ck_offer_lines_rules';
+          end if;
+          if tg_op <> 'DELETE' and (new.amount <= 0 or new.currency_code !~ '^[A-Z]{3}$') then
+              raise exception 'offer %: an amount is above zero and a currency is three upper-case letters', v_offer_id
+                  using errcode = '23514', constraint = 'ck_offer_lines_rules';
+          end if;
+          return case when tg_op = 'DELETE' then old else new end;
+      end
+      $fn$;
+      drop trigger if exists tg_offer_lines_rules on hrm.offer_lines;
+      create trigger tg_offer_lines_rules before insert or update or delete on hrm.offer_lines
+          for each row execute function hrm.tg_offer_lines_rules();
+
+  # S1.66c (CR-160; slice S1.66 Build item 19, FR-HRM-REC-12, BR-12): a candidate joins a pool only on a talent_pool consent of its own that was given (not a withdrawal), and a member keeps its
+  # pool, candidate and consent. Refused with constraint ck_talent_pool_members_rules.
+  - slice: S1.66c
+    name: hrm.tg_talent_pool_members_rules
+    purpose: "A pool member rests on a given talent_pool consent of the same candidate and keeps its pool, candidate and consent; refused with constraint ck_talent_pool_members_rules."
+    triggers:
+      - [hrm.talent_pool_members, tg_talent_pool_members_rules]
+    sql: |
+      create or replace function hrm.tg_talent_pool_members_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_consent hrm.candidate_consents%rowtype;
+      begin
+          if tg_op = 'UPDATE' then
+              if new.pool_id <> old.pool_id or new.candidate_id <> old.candidate_id or new.consent_id <> old.consent_id then
+                  raise exception 'pool member %: its pool, candidate and consent never change', old.id
+                      using errcode = '23514', constraint = 'ck_talent_pool_members_rules';
+              end if;
+              return new;
+          end if;
+          select * into v_consent from hrm.candidate_consents c where c.id = new.consent_id;
+          if v_consent.id is null or v_consent.candidate_id <> new.candidate_id or v_consent.kind <> 'talent_pool' or v_consent.action <> 'given' then
+              raise exception 'pool member: the candidate has not given consent to the talent pool'
+                  using errcode = '23514', constraint = 'ck_talent_pool_members_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_talent_pool_members_rules on hrm.talent_pool_members;
+      create trigger tg_talent_pool_members_rules before insert or update on hrm.talent_pool_members
+          for each row execute function hrm.tg_talent_pool_members_rules();
+
+  # S1.66c (CR-160, R-1177; replaces S1.66b's rule, expand only, a new file): retention's erasure (transaction setting erp.candidate_erasure) may clear the comment of a submitted scorecard
+  # and of its ratings, and nothing else; every other rule of S1.66b stands. Refused with constraint ck_scorecards_rules.
+  - slice: S1.66c
+    name: hrm.tg_scorecards_rules
+    purpose: "A scorecard keeps its interview, application, template and interviewer, is never deleted, and once submitted never changes (but for retention's erasure of the comment); refused with constraint ck_scorecards_rules."
+    triggers:
+      - [hrm.scorecards, tg_scorecards_rules]
+    sql: |
+      create or replace function hrm.tg_scorecards_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_erasure boolean := coalesce(current_setting('erp.candidate_erasure', true), '') = 'on';
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'scorecard %: a scorecard is never deleted', old.id
+                  using errcode = '23514', constraint = 'ck_scorecards_rules';
+          end if;
+          if tg_op = 'INSERT' then
+              if new.status <> 'draft' or new.submitted_at is not null then
+                  raise exception 'scorecard: a scorecard starts as a draft'
+                      using errcode = '23514', constraint = 'ck_scorecards_rules';
+              end if;
+              return new;
+          end if;
+          if old.status = 'submitted' then
+              if v_erasure and new.status = old.status and new.application_id = old.application_id and new.interview_id = old.interview_id
+                 and new.template_id = old.template_id and new.interviewer_employment_id = old.interviewer_employment_id
+                 and new.recommendation is not distinct from old.recommendation and new.overall is not distinct from old.overall
+                 and new.submitted_at is not distinct from old.submitted_at then
+                  return new;
+              end if;
+              raise exception 'scorecard %: a submitted scorecard never changes (BR-13)', old.id
+                  using errcode = '23514', constraint = 'ck_scorecards_rules';
+          end if;
+          if new.application_id <> old.application_id or new.interview_id <> old.interview_id or new.template_id <> old.template_id
+             or new.interviewer_employment_id <> old.interviewer_employment_id then
+              raise exception 'scorecard %: its interview, template and interviewer never change', old.id
+                  using errcode = '23514', constraint = 'ck_scorecards_rules';
+          end if;
+          if new.status = 'submitted' and (new.submitted_at is null or new.overall is null or new.recommendation is null) then
+              raise exception 'scorecard %: a submitted scorecard has its time, its weighted result and a recommendation', old.id
+                  using errcode = '23514', constraint = 'ck_scorecards_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_scorecards_rules on hrm.scorecards;
+      create trigger tg_scorecards_rules before insert or update or delete on hrm.scorecards
+          for each row execute function hrm.tg_scorecards_rules();
+
+  - slice: S1.66c
+    name: hrm.tg_scorecard_scores_rules
+    purpose: "A rating is written only on a draft scorecard, for a competency of its template and inside the template's scale (retention's erasure may clear its comment); refused with constraint ck_scorecard_scores_rules."
+    triggers:
+      - [hrm.scorecard_scores, tg_scorecard_scores_rules]
+    sql: |
+      create or replace function hrm.tg_scorecard_scores_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_card_id uuid;
+          v_card hrm.scorecards%rowtype;
+          v_template hrm.scorecard_templates%rowtype;
+          v_erasure boolean := coalesce(current_setting('erp.candidate_erasure', true), '') = 'on';
+      begin
+          v_card_id := case when tg_op = 'DELETE' then old.scorecard_id else new.scorecard_id end;
+          select * into v_card from hrm.scorecards c where c.id = v_card_id;
+          if v_card.id is null then
+              return case when tg_op = 'DELETE' then old else new end;
+          end if;
+          if v_card.status = 'submitted' then
+              if v_erasure and tg_op = 'UPDATE' and new.scorecard_id = old.scorecard_id and new.competency_code = old.competency_code and new.rating = old.rating then
+                  return new;
+              end if;
+              raise exception 'scorecard %: the ratings of a submitted scorecard never change (BR-13)', v_card.id
+                  using errcode = '23514', constraint = 'ck_scorecard_scores_rules';
+          end if;
+          if tg_op = 'DELETE' then
+              return old;
+          end if;
+          select * into v_template from hrm.scorecard_templates t where t.id = v_card.template_id;
+          if not exists (select 1 from jsonb_array_elements(v_template.competencies) e where e ->> 'code' = new.competency_code) then
+              raise exception 'scorecard %: % is not a competency of its template', v_card.id, new.competency_code
+                  using errcode = '23514', constraint = 'ck_scorecard_scores_rules';
+          end if;
+          if new.rating < v_template.scale_min or new.rating > v_template.scale_max then
+              raise exception 'scorecard %: a rating lies between % and %', v_card.id, v_template.scale_min, v_template.scale_max
+                  using errcode = '23514', constraint = 'ck_scorecard_scores_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_scorecard_scores_rules on hrm.scorecard_scores;
+      create trigger tg_scorecard_scores_rules before insert or update or delete on hrm.scorecard_scores
+          for each row execute function hrm.tg_scorecard_scores_rules();
 
   # S1.74a (CR-164, R-1268; FR-KRN-AUD-05): archival of whole months of the audit tables. The archive job writes the month to a file in the customer's file store,
   # records it here, verifies the file against the hashes and the control-plane anchors, and only then may the month's partition be dropped. The database keeps the floor:

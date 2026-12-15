@@ -46,6 +46,9 @@ internal sealed partial class HrmPersonalData(
     public const string EmploymentRecords = "employment";
     public const string Time = "time";
     public const string Tasks = "tasks";
+
+    /// <summary>Employee-relations cases (slice S1.72a, R-1200): kept, never erased or anonymised away by the generic tools; part b adds their retention and export.</summary>
+    public const string Cases = "cases";
     public const string Payroll = "payroll";
     public const string Talent = "talent";
     public const string Recruitment = "recruitment";
@@ -129,6 +132,12 @@ internal sealed partial class HrmPersonalData(
         // positions of task events follow hrm.att.evidence_retention_months with the rest of the location evidence (the Location category of S1.64c).
         new(Tasks, PersonalDataActions.Keep, ["hrm.task_assignees", "hrm.task_submissions", "hrm.task_reminders", "hrm.field_duty_assignments"], Tasks, "privacy.keep.tasks", AttributesIdentity: true),
 
+        // S1.72a (CR-161, R-1200; slice finding 12): employee-relations cases are restricted records kept as they are: the case, its team, its sealed notes and its stage
+        // history are never erased or anonymised by the generic privacy tools, and the identity of a party or member waits for the period set in hrm.privacy.retention.cases
+        // (no default). Part b adds "open cases are never purged", the closed-case retention with legal hold and the person's own submissions in their copy (never another
+        // person's case content).
+        new(Cases, PersonalDataActions.Keep, ["hrm.cases", "hrm.case_members", "hrm.case_notes", "hrm.case_stage_log"], Cases, "privacy.keep.cases", AttributesIdentity: true),
+
         // S1.64c (R-980; slice item 15, FR-HRM-ATT-77, PRV-02, GHR-05): the evidence of a phone punch. Erasing it clears the kept position and grid cell (the verdict, distance
         // and times stay with the punch, as time records, FR-XM-05); its period is hrm.att.evidence_retention_months, counted from the end of the last employment. The daily
         // purge job clears positions earlier, from each punch's own retention day. The copy for the person decrypts their own positions (review S1.64b L3).
@@ -145,9 +154,11 @@ internal sealed partial class HrmPersonalData(
             Talent, "privacy.keep.talent"),
 
         // S1.66a (CR-136, R-691): a candidate is not a person of HR; the candidate's own id is the data subject of these rows, so an employee's privacy request never
-        // reaches them. Recruitment's retention (BR-12) and the candidate as a privacy subject are part c (slice S1.66 item 20).
+        // reaches them. S1.66c (CR-160, R-1175): recruitment's retention and erasure (BR-12) are their own path, CandidateRetention (job hrm.rec_retention, the careers page's
+        // erasure and POST /api/hrm/recruitment/candidates/{id}/erase), which clears these tables as the slice describes; the category stays Keep for an employee's request.
         new(Recruitment, PersonalDataActions.Keep, ["hrm.candidates", "hrm.candidate_accounts", "hrm.candidate_consents", "hrm.applications", "hrm.application_answers", "hrm.application_files",
-                "hrm.application_stage_history", "hrm.interviews", "hrm.interview_panel", "hrm.scorecards", "hrm.scorecard_scores", "hrm.assessments", "hrm.reference_checks"], Recruitment, "privacy.keep.recruitment"),
+                "hrm.application_stage_history", "hrm.interviews", "hrm.interview_panel", "hrm.scorecards", "hrm.scorecard_scores", "hrm.assessments", "hrm.reference_checks",
+                "hrm.offers", "hrm.offer_lines", "hrm.requisition_hires", "hrm.talent_pool_members"], Recruitment, "privacy.keep.recruitment"),
     ];
 
     // ------------------------------------------------------------------ export
@@ -298,6 +309,11 @@ internal sealed partial class HrmPersonalData(
                 Family => await CountAsync($"select count(*) from hrm.person_relations where person_id = any($1) and full_name <> '{ErasedName}'", ct, subject.PersonIds.ToArray()).ConfigureAwait(false),
                 Location => await CountAsync("select count(*) from hrm.location_evidence where employment_id = any($1) and position is not null", ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false),
                 Documents => await CountAsync("select count(*) from hrm.employee_documents where employment_id = any($1) and status <> 'removed'", ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false),
+                // S1.72a review M6 (R-1200): the cases a person is a party to and their memberships of case teams, so their identity waits for the case period.
+                Cases => await CountAsync("""
+                    select (select count(*) from hrm.cases where complainant_employment_id = any($1) or respondent_employment_id = any($1))
+                         + (select count(*) from hrm.case_members where user_id = any($2) or employment_id = any($1))
+                    """, ct, subject.EmploymentIds.ToArray(), subject.UserIds.ToArray()).ConfigureAwait(false),
                 Requests => await CountAsync("""
                     select (select count(*) from hrm.change_requests where employment_id = any($1) and not (proposed ? 'erased'))
                          + (select count(*) from hrm.service_requests where employment_id = any($1) and not (details ? 'erased'))

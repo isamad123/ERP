@@ -48,6 +48,11 @@ api_excluded:
   - hrm.scorecard_scores
   - hrm.assessments
   - hrm.reference_checks
+  # S1.66c (CR-160): offers, their lines, hires and pool members reach a candidate or an amount of the salary class: read only through the recruitment services; talent pools hold no personal value and keep their generated read.
+  - hrm.offers
+  - hrm.offer_lines
+  - hrm.requisition_hires
+  - hrm.talent_pool_members
   # S1.64c (CR-150, R-975): a viewer's acceptable-use acknowledgements are read and written only through /api/hrm/attendance/location-use (the caller's own).
   - hrm.location_use_acknowledgements
   # S1.67a (CR-151, R-992): task types, templates, tasks and their parts are read only through the task services (/api/hrm/task-types, /task-templates, /tasks,
@@ -63,6 +68,13 @@ api_excluded:
   - hrm.field_duty_assignments
   # S1.67b (CR-154): the reminders already raised are read by no screen.
   - hrm.task_reminders
+  # S1.72a (CR-161, R-1192): case types, cases, members, notes and the stage log are read only through the case services (/api/hrm/case-types, /api/hrm/cases,
+  # /api/hrm/my/cases): a case is seen by its declared members and the designated auditors only, which a generated list cannot apply, and the summary and notes are sealed.
+  - hrm.case_types
+  - hrm.cases
+  - hrm.case_members
+  - hrm.case_notes
+  - hrm.case_stage_log
   # S1.62a (R-650): the parallel-run tool serves its own reads under /api/hrm/parallel-runs and /api/hrm/parallel-mappings (the generated list of the same address would be ambiguous), with the salary class and the audit of what is shown.
   - hrm.parallel_runs
   - hrm.parallel_run_lines

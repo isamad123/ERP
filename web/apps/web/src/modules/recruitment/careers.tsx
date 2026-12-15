@@ -13,24 +13,25 @@ import { useBranding } from '../../app/branding';
 import { useDisplay } from '../../app/display-context';
 import { RichTextView } from './rich-text';
 import './recruitment-messages';
+import './recruitment-offers-messages';
 import './careers.css';
 
 /**
  * The careers pages keep their own query cache: the shell forgets its cache whenever nobody is signed in (SessionWatch), which would cancel a visitor's requests,
  * and a candidate's answers never share a cache with a staff session in the same tab.
  */
-function Isolated({ children }: { children: ReactNode }) {
+export function Isolated({ children }: { children: ReactNode }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000, refetchOnWindowFocus: false } } }));
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
-function useLang() {
+export function useLang() {
   const { locale } = useLocaleSettings();
   return locale === 'ur' ? 'ur' : 'en';
 }
 
 /** A refusal in the server's words (its key is a server text), else a plain web text. */
-function useProblem() {
+export function useProblem() {
   const { t, server } = useText();
   return (e: unknown): string => {
     if (e instanceof ApiProblem) {
@@ -42,7 +43,7 @@ function useProblem() {
   };
 }
 
-function CareersFrame({ title, children }: { title: string; children: ReactNode }) {
+export function CareersFrame({ title, children }: { title: string; children: ReactNode }) {
   const { t } = useText();
   const brand = useBranding();
   const { display, setDisplay } = useDisplay();
@@ -319,6 +320,8 @@ function CareersAccountPageBody() {
   const [asked, setAsked] = useState(false);
   const [session, setSession] = useState<string | null>(null);
   const [page, setPage] = useState<MyPage | null>(null);
+  const [confirmErase, setConfirmErase] = useState(false);
+  const [erased, setErased] = useState(false);
   const load = async (s: string) => setPage(await careersApi.me(s, lang));
   const ask = useMutation({ mutationFn: () => careersApi.code({ email: email.trim(), purpose: 'sign_in', for: 'account', formToken: site.data?.accountToken ?? '', website }, lang), onSuccess: () => setAsked(true) });
   const signIn = useMutation({
@@ -352,6 +355,7 @@ function CareersAccountPageBody() {
           {(ask.isError || signIn.isError) && <Banner tone="danger">{problem(ask.error ?? signIn.error)}</Banner>}
         </div>
       )}
+      {erased && <Banner tone="success">{t('cof.erase.done')}</Banner>}
       {session && page && (
         <div className="erp-stack">
           <p>{t('car.account.hello', { name: page.firstName })}</p>
@@ -379,9 +383,46 @@ function CareersAccountPageBody() {
               </div>
             </section>
           )}
+          <section className="erp-careers-notice erp-stack" aria-labelledby="ref-title">
+            <h2 id="ref-title">{t('cof.reference.title')}</h2>
+            <p>{page.referenceCheck?.given ? t('cof.reference.given') : t('cof.reference.none')}</p>
+            <div>
+              <Button variant="secondary" isPending={act.isPending} onPress={() => act.mutate((s) => careersApi.referenceConsent(s, page.referenceCheck?.given ? 'withdraw' : 'give', page.noticeVersion, lang))}>
+                {page.referenceCheck?.given ? t('cof.reference.withdraw') : t('cof.reference.give')}
+              </Button>
+            </div>
+          </section>
+          <section className="erp-careers-notice erp-stack" aria-labelledby="data-title">
+            <h2 id="data-title">{t('cof.data.title')}</h2>
+            <p>{t('cof.data.text')}</p>
+            <div className="erp-careers-actions">
+              <Button variant="secondary" isPending={act.isPending} onPress={() => act.mutate(async (s) => { saveJson(await careersApi.myData(s, lang), 'my-data.json'); })}>{t('cof.data.download')}</Button>
+              <Button variant="danger" isPending={act.isPending} onPress={() => setConfirmErase(true)}>{t('cof.erase.button')}</Button>
+            </div>
+            {confirmErase && (
+              <Banner tone="warning" title={t('cof.erase.title')}>
+                <p>{t('cof.erase.text')}</p>
+                <div className="erp-careers-actions">
+                  <Button variant="danger" isPending={act.isPending} onPress={() => act.mutate(async (s) => { await careersApi.erase(s, lang); setConfirmErase(false); setErased(true); })}>{t('cof.erase.confirm')}</Button>
+                  <Button variant="quiet" onPress={() => setConfirmErase(false)}>{t('cof.erase.cancel')}</Button>
+                </div>
+              </Banner>
+            )}
+          </section>
           <div><Button variant="quiet" onPress={() => { const s = session; setSession(null); setPage(null); setAsked(false); setCode(''); void careersApi.signOut(s, lang).catch(() => undefined); }}>{t('car.account.signOut')}</Button></div>
         </div>
       )}
     </CareersFrame>
   );
+}
+
+/** Saves the candidate's own data as a file in their browser (nothing is kept in storage). */
+function saveJson(data: unknown, name: string) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.rel = 'noopener';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }

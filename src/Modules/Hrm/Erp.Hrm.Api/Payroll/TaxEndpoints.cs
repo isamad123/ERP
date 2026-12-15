@@ -24,7 +24,7 @@ public static class TaxEndpoints
         ArgumentNullException.ThrowIfNull(app);
         const string Declarations = "hrm.tax_declarations";
         Tag(app.MapGet("/api/hrm/me/tax-declarations", async (Guid? employmentId, ITaxDeclarationService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.MineAsync(employmentId, ct).ConfigureAwait(false))), "catalog", Declarations, TaxPermissions.Declare);
+            PersonEndpoints.Answer(await s.MineAsync(employmentId, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Declarations, TaxPermissions.Declare); // S1.68d review M3 (R-1224): own pay figures, behind the payslip gate on a phone
         Tag(app.MapPut("/api/hrm/me/tax-declarations/{taxYear:int}", async (int taxYear, TaxDeclarationInput body, ITaxDeclarationService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.SaveAsync(taxYear, body, ct).ConfigureAwait(false))), "create", Declarations, TaxPermissions.Declare);
         Tag(app.MapPost("/api/hrm/me/tax-declarations/{taxYear:int}/submit", async (int taxYear, Guid? employmentId, ITaxDeclarationService s, CancellationToken ct) =>
@@ -45,7 +45,7 @@ public static class TaxEndpoints
         Tag(app.MapPost("/api/hrm/pay/tax/preview", async (TaxPreviewInput body, ITaxPreviewService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.PreviewAsync(body, ct).ConfigureAwait(false))), "record_action", "hrm.pay_runs", TaxPermissions.Preview);
         Tag(app.MapGet("/api/hrm/pay-results/{id:guid}/tax-explanation", async (Guid id, ITaxPreviewService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ExplainAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.pay_results", PayRunPermissions.TraceRead);
+            PersonEndpoints.Answer(await s.ExplainAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.pay_results", PayRunPermissions.TraceRead); // S1.68d review M3 (R-1224): own pay figures, behind the payslip gate on a phone
         Tag(app.MapGet("/api/hrm/pay/tax/tables", async (string? code, ITaxPreviewService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.TablesAsync(code, ct).ConfigureAwait(false))), "catalog", "hrm.statutory_tables", TaxPermissions.TablesRead);
         Tag(app.MapPost("/api/hrm/pay/tax/tables", async (TaxTableInput body, ITaxPreviewService s, CancellationToken ct) =>

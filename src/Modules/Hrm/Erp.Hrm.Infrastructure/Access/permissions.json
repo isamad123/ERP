@@ -1887,6 +1887,78 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.candidates.merge_approve",
       "sensitive": true
+    },
+    {
+      "code": "hrm.case_types.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.case_types.manage",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.cases.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.cases.create",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.cases.raise",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.cases.raise",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.cases.member_access",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.cases.member_access",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.cases.audit",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.cases.audit",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.offers.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.offers.read",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.offers.read_amounts",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.offers.read_amounts",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.offers.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.offers.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.offers.countersign",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.offers.countersign",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.offers.hire",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.offers.hire",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.talent_pools.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.talent_pools.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.candidates.erase",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.candidates.erase",
+      "sensitive": true
     }
   ]
 }

@@ -150,6 +150,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 tokenB = await PhoneTokenAsync(fx.CodeB, ct);
             }
         }
+        else if (CaseRoute(endpoint.Pattern))
+        {
+            // S1.72a: A's case type and a case of A owned by the token user (a declared member, so membership lets the positive control in), in the status the action needs.
+            var made = await CaseSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
         else if (RecordRoute(endpoint.Pattern))
         {
             // S1.73a instalment 2: A's job (and, as the part grows, A's ID card, bulk update and restructure) made through A's API; the record routes are re-pointed at them.
@@ -352,7 +360,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
 
         var own = await SendAsync(fx.HostA, tokenA, method, path, body, hints: false, ct);
         // S1.66b: the isolation fixture has no file store, so A's own resume reading answers with its domain refusal (409: no resume, nothing suggested to take over): the control still shows the route reaches A's own application.
-        var domainRefusal = own.Status == HttpStatusCode.Conflict && endpoint.Pattern is "/api/hrm/recruitment/applications/{id:guid}/parse" or "/api/hrm/recruitment/applications/{id:guid}/parse/confirm";
+        var domainRefusal = own.Status == HttpStatusCode.Conflict && endpoint.Pattern is "/api/hrm/recruitment/applications/{id:guid}/parse" or "/api/hrm/recruitment/applications/{id:guid}/parse/confirm" or "/api/hrm/recruitment/offers/{id:guid}/compensation";
         if ((int)own.Status is < 200 or >= 300 && !domainRefusal)
         {
             failures.Add($"{endpoint}: positive control failed: A was not served on its own host ({(int)own.Status}). {Short(own.Body)}");
@@ -1329,6 +1337,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             || tail.StartsWith("my/scorecards", StringComparison.Ordinal) || tail.StartsWith("assessments", StringComparison.Ordinal) || tail.StartsWith("reference-checks", StringComparison.Ordinal)
             || tail.StartsWith("candidate-merges", StringComparison.Ordinal) || tail.Contains("/duplicates", StringComparison.Ordinal) || tail.EndsWith("/board", StringComparison.Ordinal)
             || tail.EndsWith("/compare", StringComparison.Ordinal)
+            || tail.StartsWith("offers", StringComparison.Ordinal) || tail.StartsWith("talent-", StringComparison.Ordinal) || tail.EndsWith("/erase", StringComparison.Ordinal)
             || (tail.StartsWith("applications/{id:guid}/", StringComparison.Ordinal) && !tail.EndsWith("/review", StringComparison.Ordinal));
     }
 
@@ -1346,6 +1355,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
         await Recruitment.CareersSupport.ExecAsync(c, "update org.org_units set is_active = true, is_deleted = false where id = $1 and (not is_active or is_deleted)", ct, a.Org.OrgUnit);
         var interviewer = a.Punching; // the employment linked to the token user
+        var currency = await Recruitment.CareersSupport.ScalarAsync<string>(c, "select base_currency_code::text from org.companies where id = $1", ct, company); // an offer line is in the company's own currency
 
         async Task<long> VersionAsync(string table, Guid id) => await Recruitment.CareersSupport.ScalarAsync<long>(c, $"select row_version from hrm.{table} where id = $1", ct, id);
 
@@ -1596,6 +1606,143 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     "POST /api/hrm/recruitment/applications/{id:guid}/reference-checks" => Json(new { kind = "reference", contact = new { name = "Probe Referee", relationship = "Manager" } }),
                     _ => null,
                 }, markers);
+            }
+
+            case var k when k.Contains("/recruitment/offers", StringComparison.Ordinal):
+            {
+                await PipelineAsync(isDefault: true);
+                var made = await ApplicationAsync();
+                await Recruitment.CareersSupport.ExecAsync(c, "update hrm.applications set recruiter_user_id = null where id = $1", ct, made.Application);
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.pay_components (id, company_id, code, name_i18n, kind, payslip_order, source, created_at, created_by, updated_at, updated_by, row_version)
+                    select gen_random_uuid(), $1, 'BASIC', '{"en":"Basic"}'::jsonb, 'earning', 1, 'tenant', now(), $2, now(), $2, 1
+                    where not exists (select 1 from hrm.pay_components where company_id = $1 and code = 'BASIC' and not is_deleted)
+                    """, ct, company, by);
+                var offer = Guid.CreateVersion7();
+                var stage = key switch
+                {
+                    _ when key.EndsWith("/submit", StringComparison.Ordinal) || key.StartsWith("PUT", StringComparison.Ordinal) => "draft",
+                    _ when key.EndsWith("/send", StringComparison.Ordinal) => "approved",
+                    _ when key.EndsWith("/countersign", StringComparison.Ordinal) => "accepted",
+                    _ when key.EndsWith("/hire", StringComparison.Ordinal) || key.EndsWith("/compensation", StringComparison.Ordinal) => "countersigned",
+                    _ => "sent",
+                };
+                if (key == "POST /api/hrm/recruitment/offers")
+                {
+                    return ($"{root}/offers", Json(new { applicationId = made.Application, jobTitle = "Probe officer", startDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)), expiresAt = DateTimeOffset.UtcNow.AddDays(20), language = "en", lines = new[] { new { componentCode = "BASIC", amount = 1000m, currencyCode = currency } } }), markers);
+                }
+
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.offers (id, application_id, candidate_id, version, job_title, start_date, expires_at, language, status, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, 1, 'Probe officer', current_date + 30, now() + interval '30 days', 'en', 'draft', now(), $4, now(), $4, 1)
+                    """, ct, offer, made.Application, made.Candidate, by);
+                markers.Add(offer.ToString());
+                var hasLines = stage == "draft";
+                if (hasLines)
+                {
+                    await Recruitment.CareersSupport.ExecAsync(c, "insert into hrm.offer_lines (id, offer_id, component_code, amount, currency_code, created_at, created_by, updated_at, updated_by, row_version) values (gen_random_uuid(), $1, 'BASIC', 1000, $3, now(), $2, now(), $2, 1)", ct, offer, by, currency);
+                }
+
+                var order = new[] { "draft", "approved", "sent", "accepted", "countersigned" };
+                var reached = Array.IndexOf(order, stage);
+                if (reached >= 1)
+                {
+                    await Recruitment.CareersSupport.ExecAsync(c, "update hrm.offers set status = 'pending', submitted_at = now() where id = $1", ct, offer);
+                    await Recruitment.CareersSupport.ExecAsync(c, "update hrm.offers set status = 'approved', decided_at = now() where id = $1", ct, offer);
+                }
+
+                if (reached >= 2)
+                {
+                    await Recruitment.CareersSupport.ExecAsync(c, "update hrm.offers set status = 'sent', sent_at = now(), terms_text = 'Probe terms', document_sha256 = repeat('a', 64), token_hash = decode(md5(random()::text), 'hex') where id = $1", ct, offer);
+                }
+
+                if (reached >= 3)
+                {
+                    await Recruitment.CareersSupport.ExecAsync(c, "update hrm.offers set status = 'accepted', responded_at = now(), evidence = '{}'::jsonb where id = $1", ct, offer);
+                }
+
+                if (reached >= 4)
+                {
+                    await Recruitment.CareersSupport.ExecAsync(c, "update hrm.offers set countersigned_by = $2, countersigned_at = now() where id = $1", ct, offer, by);
+                }
+
+                if (key.EndsWith("/countersign", StringComparison.Ordinal))
+                {
+                    // the probe's token user stands in for the system user: the offer was made by somebody else, so the countersignature is allowed (FR-XM-32)
+                    await Recruitment.CareersSupport.ExecAsync(c, "update hrm.offers set created_by = gen_random_uuid() where id = $1", ct, offer);
+                }
+
+                var version = await VersionAsync("offers", offer);
+                object? body = key switch
+                {
+                    "PUT /api/hrm/recruitment/offers/{id:guid}" => new
+                    {
+                        jobTitle = "Probe officer II", startDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)), expiresAt = DateTimeOffset.UtcNow.AddDays(20), language = "en",
+                        lines = new[] { new { componentCode = "BASIC", amount = 1000m, currencyCode = currency } }, rowVersion = version,
+                    },
+                    _ when key.EndsWith("/hire", StringComparison.Ordinal) && key.StartsWith("POST", StringComparison.Ordinal) => new
+                    {
+                        hire = new { person = new { firstName = "Hired" + Guid.NewGuid().ToString("N")[..8], gender = "unspecified" }, employeeType = "permanent", assignment = new { orgUnitId = a.Org.OrgUnit, branchId = a.Org.Branch, title = "Probe officer" } },
+                        rowVersion = version,
+                    },
+                    _ when key.EndsWith("/compensation", StringComparison.Ordinal) => new { rowVersion = version },
+                    _ when key.StartsWith("POST", StringComparison.Ordinal) => new { rowVersion = version, reason = Reason },
+                    _ => null,
+                };
+                if (key.EndsWith("/compensation", StringComparison.Ordinal))
+                {
+                    // the route needs the offer's own employment: use A's unlinked one (it has no pay yet and the offer has no lines, so the answer is the service's own refusal)
+                    await Recruitment.CareersSupport.ExecAsync(c, "update hrm.offers set employment_id = $2, hired_at = now(), hired_by = $3 where id = $1", ct, offer, a.Unlinked, by);
+                    body = new { rowVersion = await VersionAsync("offers", offer) };
+                }
+
+                return (Fill(offer), body is null ? null : Json(body), markers);
+            }
+
+            case "GET /api/hrm/recruitment/talent-pools" or "POST /api/hrm/recruitment/talent-pools" or "GET /api/hrm/recruitment/talent-search":
+            {
+                if (key.StartsWith("POST", StringComparison.Ordinal))
+                {
+                    return ($"{root}/talent-pools", Json(new { companyId = company, code = "tp" + Guid.NewGuid().ToString("N")[..10], name = "Probe pool" }), markers);
+                }
+
+                return (key.EndsWith("search", StringComparison.Ordinal) ? $"{root}/talent-search" : $"{root}/talent-pools", null, markers);
+            }
+
+            case "GET /api/hrm/recruitment/talent-pools/{id:guid}/members" or "POST /api/hrm/recruitment/talent-pools/{id:guid}/members" or "POST /api/hrm/recruitment/talent-pools/{id:guid}/members/{candidateId:guid}/remove":
+            {
+                await PipelineAsync(isDefault: true);
+                var made = await ApplicationAsync();
+                var pool = Guid.CreateVersion7();
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.talent_pools (id, company_id, code, name_i18n, is_active, is_deleted, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, '{"en":"Probe pool"}'::jsonb, true, false, now(), $4, now(), $4, 1)
+                    """, ct, pool, company, "tp" + Guid.NewGuid().ToString("N")[..10], by);
+                var consent = Guid.CreateVersion7();
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.candidate_consents (id, candidate_id, kind, action, notice_version, given_at, expires_at, channel, created_at, created_by)
+                    values ($1, $2, 'talent_pool', 'given', 'v1', now(), now() + interval '300 days', 'careers_page', now(), $3)
+                    """, ct, consent, made.Candidate, by);
+                markers.AddRange([pool.ToString(), consent.ToString()]);
+                var path = Fill(pool).Replace("{candidateId:guid}", made.Candidate.ToString(), StringComparison.Ordinal);
+                if (key.EndsWith("/remove", StringComparison.Ordinal))
+                {
+                    var member = Guid.CreateVersion7();
+                    await Recruitment.CareersSupport.ExecAsync(c, """
+                        insert into hrm.talent_pool_members (id, pool_id, candidate_id, consent_id, added_by, created_at, created_by, updated_at, updated_by, row_version)
+                        values ($1, $2, $3, $4, $5, now(), $5, now(), $5, 1)
+                        """, ct, member, pool, made.Candidate, consent, by);
+                    markers.Add(member.ToString());
+                    return (path, Json(new { reason = Reason, rowVersion = 1L }), markers);
+                }
+
+                return (path, key.StartsWith("POST", StringComparison.Ordinal) ? Json(new { candidateId = made.Candidate, note = "Probe" }) : null, markers);
+            }
+
+            case "POST /api/hrm/recruitment/candidates/{id:guid}/erase":
+            {
+                var made = await ApplicationAsync();
+                return (Fill(made.Candidate), Json(new { reason = Reason }), markers);
             }
 
             default: // PUT /reference-checks/{id}, POST /reference-checks/{id}/contact/reveal
@@ -2982,6 +3129,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             // S1.68b: the person's own leave summary and history (the token user's own; none of A's ids in the path).
             "GET /api/hrm/me/leave/summary" => ("/api/hrm/me/leave/summary", null),
             "GET /api/hrm/me/leave/requests" => ("/api/hrm/me/leave/requests", null),
+            // S1.68d: the person's own pay summary for the phone (the token user's own; none of A's ids in the path, as the attendance and leave reads above).
+            "GET /api/hrm/me/pay/summary" => ("/api/hrm/me/pay/summary", null),
             "GET /api/hrm/me/change-rules" => ("/api/hrm/me/change-rules", null),
             "GET /api/hrm/me/change-requests" => ("/api/hrm/me/change-requests", null),
             "POST /api/hrm/me/change-requests" => ("/api/hrm/me/change-requests", Json(new { kind = "contact", proposed = new { kind = "mobile", value = "0300" + Guid.NewGuid().ToString("N")[..7] } })),
@@ -3107,6 +3256,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             var key when key.Contains("/api/hrm/recruitment/", StringComparison.Ordinal) => (endpoint.Pattern, null),
             // S1.67a: placeholder; TaskSetupAsync makes A's own material and replaces it.
             var key when TaskRoute(endpoint.Pattern) => (endpoint.Pattern, null),
+            // S1.72a: placeholder; CaseSetupAsync makes A's own material and replaces it.
+            var key when CaseRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.73a instalment 2: placeholder; RecordSetupAsync makes A's own material and replaces it.
             var key when RecordRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             var key => throw new InvalidOperationException($"No probe target for HR endpoint {key}; extend HrmProbe."),

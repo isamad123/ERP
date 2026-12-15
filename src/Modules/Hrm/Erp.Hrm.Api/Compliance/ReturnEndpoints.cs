@@ -40,14 +40,14 @@ public static class ReturnEndpoints
         Tag(app.MapPost(certificates + "/generate", async (CertificateGenerateRequest body, ITaxCertificateService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.GenerateAsync(body, ct).ConfigureAwait(false))), "record_action", ReturnPermissions.CertificateGenerate);
         Tag(app.MapGet(certificates + "/{id:guid}", async (Guid id, ITaxCertificateService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", ReturnPermissions.OwnRead);
+            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", ReturnPermissions.OwnRead); // S1.68d (R-1214)
         Tag(app.MapGet(certificates + "/{id:guid}/file", async (Guid id, ITaxCertificateService s, CancellationToken ct) =>
         {
             var result = await s.FileAsync(id, ct).ConfigureAwait(false);
             return result.Body is ReturnFile file ? Results.File(file.Content, file.ContentType, file.FileName) : PersonEndpoints.Answer(result);
-        }), "record_action", ReturnPermissions.OwnRead);
+        }).RequireDeviceGate(DeviceGate.PayslipView), "record_action", ReturnPermissions.OwnRead); // S1.68d (R-1214): a tax certificate is pay data, behind the payslip gate on a phone
         Tag(app.MapGet("/api/hrm/my/tax-certificates", async (ITaxCertificateService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.MineAsync(ct).ConfigureAwait(false))), "catalog", ReturnPermissions.OwnRead);
+            PersonEndpoints.Answer(await s.MineAsync(ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", ReturnPermissions.OwnRead);
         return app;
     }
 

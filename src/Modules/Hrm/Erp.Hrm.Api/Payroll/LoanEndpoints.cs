@@ -36,7 +36,7 @@ public static class LoanEndpoints
         Tag(app.MapPost("/api/hrm/loans", async (LoanApplicationRequest body, ILoanService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ApplyAsync(body, ct).ConfigureAwait(false))), "create", Loans, LoanPermissions.Apply);
         Tag(app.MapGet("/api/hrm/loans/{id:guid}/detail", async (Guid id, ILoanService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.DetailAsync(id, ct).ConfigureAwait(false))), "record_action", Loans, LoanPermissions.LoansRead);
+            PersonEndpoints.Answer(await s.DetailAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Loans, LoanPermissions.LoansRead); // S1.68d review M3 (R-1224): own pay figures, behind the payslip gate on a phone
         Tag(app.MapPost("/api/hrm/loans/{id:guid}/cancel", async (Guid id, ILoanService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CancelAsync(id, ct).ConfigureAwait(false))), "record_action", Loans, LoanPermissions.Cancel);
         Tag(app.MapPost("/api/hrm/loans/{id:guid}/disburse", async (Guid id, LoanDisbursementRequest body, ILoanService s, CancellationToken ct) =>

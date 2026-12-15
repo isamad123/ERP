@@ -38,6 +38,10 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         ["hrm.geo_fences"] = "update hrm.geo_fences set withdrawn_at = now(), withdrawn_by = gen_random_uuid() where id = $1",
         // S1.67a: one active assignee row per task and employment, so the original is ended first (as removing an assignee does).
         ["hrm.task_assignees"] = "update hrm.task_assignees set active = false, ended_at = now() where id = $1",
+        // S1.72a: one live membership per case, user and role, so the original is removed first (the one change of a membership its rules allow besides the declaration);
+        // one active version of a case type per code, so the original is superseded first.
+        ["hrm.case_members"] = "update hrm.case_members set removed_at = now(), removed_by = gen_random_uuid() where id = $1",
+        ["hrm.case_types"] = "update hrm.case_types set status = 'superseded' where id = $1",
         // S1.74a: one class in force per field, so the original is ended first (the one change its rules allow).
         ["cfg.field_classifications"] = $"update cfg.field_classifications set ended_at = now(), ended_by = '{Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId}' where id = $1",
         // S1.66a: one application per candidate and posting, so the copy is the application of a copy of the candidate (its id with the first four digits 'cccc', its own e-mail hash).
@@ -58,6 +62,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
                  lateral jsonb_populate_record(null::hrm.interviews, to_jsonb(i) || jsonb_build_object('id', overlay(i.id::text placing 'cccc' from 1 for 4)::uuid)) r
             where s.id = $1
             """,
+        // S1.66c: an offer is never deleted and a copy is the next version of its application, so the original is first moved aside the way a withdrawal does (draft to superseded).
+        ["hrm.offers"] = "update hrm.offers set status = 'superseded' where id = $1",
         ["hrm.applications"] = """
             insert into hrm.candidates
             select r.* from hrm.candidates c join hrm.applications a on a.candidate_id = c.id,
@@ -71,6 +77,9 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
     private static readonly Dictionary<string, (string Column, Func<object?, object?> Value)[]> AllowedUpdate = new(StringComparer.Ordinal)
     {
         ["hrm.salary_holds"] = [("status", _ => "released"), ("released_at", _ => new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero)), ("released_by", _ => Guid.CreateVersion7())],
+        // S1.72a: a membership changes only by its declaration or its removal (tg_case_members_rules); a type version only by its status (tg_case_types_rules).
+        ["hrm.case_members"] = [("declared_no_conflict_at", _ => new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero))],
+        ["hrm.case_types"] = [("status", _ => "retired")],
         // S1.74a (FR-ADM-SEC-05): an administrator's field class only ever changes by being ended, both columns together (rules.yaml cfg.tg_field_classifications_rules).
         ["cfg.field_classifications"] = [("ended_at", _ => new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero)), ("ended_by", _ => Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId)],
     };
@@ -289,6 +298,10 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
             else if (table.Table == "hrm.scorecards" && property.Metadata.Name == "InterviewId" && property.CurrentValue is Guid interview)
             {
                 property.CurrentValue = Guid.Parse("cccc" + interview.ToString()[4..]); // S1.66b: the copy of the interview NeverDeletedRetire made (one card per interview and interviewer)
+            }
+            else if (table.Table == "hrm.offers" && property.Metadata.Name == "Version" && property.CurrentValue is int offerVersion)
+            {
+                property.CurrentValue = offerVersion + 1; // S1.66c: a copy of an offer is its next version (unique per application)
             }
             else if (table.Table == "hrm.bulk_update_items" && property.Metadata.Name == "BulkUpdateId" && property.CurrentValue is Guid batch)
             {

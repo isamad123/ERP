@@ -623,6 +623,27 @@ settings:
     name: {en: "Seconds a revealed bank number stays on the phone screen", ur: "ظاہر کیا گیا بینک نمبر فون اسکرین پر کتنے سیکنڈ رہے"}
     description: {en: "After the person proves it is them again, the full account number shows for this many seconds and then masks itself; it is never copied to the clipboard by the app", ur: "شخص کے دوبارہ ثبوت دینے کے بعد مکمل اکاؤنٹ نمبر اتنے سیکنڈ نظر آتا ہے اور پھر خود چھپ جاتا ہے؛ ایپ اسے کبھی کلپ بورڈ میں کاپی نہیں کرتی"}
     help: {en: "Every reveal is written to the access log.", ur: "ہر بار ظاہر کرنا رسائی کے لاگ میں لکھا جاتا ہے۔"}
+  # S1.68d (CR-162, R-1213; FR-HRM-MOB-81, MD-27): payroll data on the phone is never kept unless the customer sets minutes; amounts mask themselves after the idle seconds when set.
+  - key: hrm.mobile.cache_payroll_minutes
+    type: int
+    default: 0
+    validation: {min: 0, max: 60}
+    layers: [tenant]
+    area: hr.payroll
+    unit: minutes
+    name: {en: "Minutes the phone may keep pay data", ur: "فون تنخواہ کا ڈیٹا کتنے منٹ رکھ سکتا ہے"}
+    description: {en: "0 (the default) means the phone app never keeps payslips or other pay data: every pay screen is read from the company each time. A number keeps the last pay summary in the app's encrypted store for that many minutes, so it opens without a connection", ur: "0 (طے شدہ) کا مطلب ہے فون ایپ کبھی پے سلپ یا تنخواہ کا کوئی ڈیٹا نہیں رکھتی: ہر بار کمپنی سے پڑھا جاتا ہے۔ کوئی عدد آخری خلاصہ ایپ کے خفیہ اسٹور میں اتنے منٹ رکھتا ہے تاکہ وہ کنکشن کے بغیر کھل سکے"}
+    help: {en: "Payslip files are never kept on the phone, whatever this says. A kept summary is removed when the minutes pass, at sign-out and when the phone is wiped.", ur: "پے سلپ کی فائلیں اس ترتیب سے قطع نظر کبھی فون پر نہیں رکھی جاتیں۔ رکھا گیا خلاصہ منٹ گزرنے پر، سائن آؤٹ پر اور فون صاف ہونے پر مٹا دیا جاتا ہے۔"}
+  - key: hrm.mobile.payroll_idle_mask_seconds
+    type: int
+    default: 0
+    validation: {min: 0, max: 600}
+    layers: [tenant, company]
+    area: hr.payroll
+    unit: seconds
+    name: {en: "Seconds before pay amounts hide on an idle phone", ur: "بے کار فون پر تنخواہ کی رقوم کتنے سیکنڈ بعد چھپیں"}
+    description: {en: "When set, the phone's pay screens hide every amount after this many seconds without a touch; a tap shows them again. 0 (the default) means not set: amounts still hide whenever the app goes to the background", ur: "اگر مقرر ہو تو فون کی تنخواہ کی اسکرینیں اتنے سیکنڈ بغیر چھوئے ہر رقم چھپا دیتی ہیں؛ ایک ٹیپ انہیں دوبارہ دکھاتا ہے۔ 0 (طے شدہ) کا مطلب مقرر نہیں: ایپ کے پس منظر میں جانے پر رقوم پھر بھی چھپ جاتی ہیں"}
+    help: {en: "A suggestion is 30 seconds. Pay screens also block screenshots and show nothing in the list of recent apps.", ur: "تجویز 30 سیکنڈ ہے۔ تنخواہ کی اسکرینیں اسکرین شاٹ بھی روکتی ہیں اور حالیہ ایپس کی فہرست میں کچھ نہیں دکھاتیں۔"}
   - key: hrm.att.map_grid_decimals
     type: int
     default: 0
@@ -1068,6 +1089,17 @@ settings:
     name: {en: "Retention: Field tasks", ur: "مدتِ حفاظت: فیلڈ کے کام"}
     description: {en: "Months after the end of the last employment before this data may be erased: Field tasks, their submissions and reminders (kept; the identity waits for this period); 0 means not set", ur: "آخری ملازمت ختم ہونے کے بعد کتنے مہینے تک یہ کوائف مٹائے نہیں جا سکتے: فیلڈ کے کام، ان کی جمع کاریاں اور یاد دہانیاں (رکھی جاتی ہیں؛ شناخت اس مدت کا انتظار کرتی ہے)؛ 0 کا مطلب مقرر نہیں"}
     help: {en: "Set by the customer or the country pack, never by the product, and confirmed against the law by a professional. Until it is set, the longest period set for another category applies, with a warning; with no period at all nothing is ever erased.", ur: "یہ قدر صارف یا ملکی پیک طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ جب تک یہ مقرر نہ ہو، کسی دوسری قسم کے لیے مقرر سب سے طویل مدت تنبیہ کے ساتھ لاگو ہوتی ہے؛ کوئی مدت مقرر نہ ہو تو کچھ بھی نہیں مٹایا جاتا۔"}
+  - key: hrm.privacy.retention.cases
+    type: int
+    default: 0
+    validation: {min: 0, max: 1200}
+    layers: [pack, tenant, company]
+    requires_approval: true
+    area: hr.people
+    unit: months
+    name: {en: "Retention: Employee-relations cases", ur: "مدتِ حفاظت: ملازمین کے تعلقات کے کیس"}
+    description: {en: "Months after the end of the last employment before the identity of a party or team member of an employee-relations case may be erased (the cases themselves are kept); 0 means not set", ur: "آخری ملازمت ختم ہونے کے بعد کتنے مہینے تک ملازمین کے تعلقات کے کیس کے فریق یا ٹیم کے رکن کی شناخت مٹائی نہیں جا سکتی (کیس خود رکھے جاتے ہیں)؛ 0 کا مطلب مقرر نہیں"}
+    help: {en: "Set by the customer or the country pack, never by the product, and confirmed against the law by a professional. Until it is set, the longest period set for another category applies, with a warning; with no period at all nothing is ever erased.", ur: "یہ قدر صارف یا ملکی پیک طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ جب تک یہ مقرر نہ ہو، کسی دوسری قسم کے لیے مقرر سب سے طویل مدت تنبیہ کے ساتھ لاگو ہوتی ہے؛ کوئی مدت مقرر نہ ہو تو کچھ بھی نہیں مٹایا جاتا۔"}
   - key: hrm.privacy.retention.payroll
     type: int
     default: 0
@@ -1403,3 +1435,14 @@ settings:
     name: {en: "Approval of a change of the main employment", ur: "مرکزی ملازمت کی تبدیلی کی منظوری"}
     description: {en: "Choosing another of a person's current employments as the main one needs a second person's approval", ur: "شخص کی کسی دوسری موجودہ ملازمت کو مرکزی بنانے کے لیے دوسرے شخص کی منظوری درکار ہے"}
     help: {en: "The person who asked can never approve it. Changing the setting waits for a second person too.", ur: "جس نے درخواست کی وہ کبھی منظوری نہیں دے سکتا۔ ترتیب بدلنے کے لیے بھی دوسرے شخص کا انتظار کرنا پڑتا ہے۔"}
+  # S1.66c (CR-160, R-1173; slice S1.66 Build item 16): the finance approver's step of an offer.
+  - key: hrm.rec.offer_finance_threshold
+    type: decimal
+    default: 0
+    validation: {min: 0, max: 1000000000000}
+    layers: [tenant, company]
+    requires_approval: true
+    area: hr.recruitment
+    name: {en: "Offer total that needs the finance approver", ur: "پیشکش کا کل جس کے لیے مالیاتی منظور کنندہ درکار ہے"}
+    description: {en: "An offer whose lines add up to at least this amount goes to the finance approver after HR; 0 means not set and then every offer goes to the finance approver", ur: "جس پیشکش کی لائنوں کا مجموعہ کم از کم اتنا ہو وہ ایچ آر کے بعد مالیاتی منظور کنندہ کے پاس جاتی ہے؛ 0 کا مطلب مقرر نہیں اور تب ہر پیشکش مالیاتی منظور کنندہ کے پاس جاتی ہے"}
+    help: {en: "The customer sets this, never the product. The lines are added as typed (one currency per offer). Changing it needs a second person.", ur: "یہ حد صارف طے کرتا ہے، پروڈکٹ نہیں۔ لائنیں جیسی لکھی ہوں ویسی جمع ہوتی ہیں (ہر پیشکش میں ایک کرنسی)۔ اسے بدلنے کے لیے دوسرے شخص کی منظوری درکار ہے۔"}

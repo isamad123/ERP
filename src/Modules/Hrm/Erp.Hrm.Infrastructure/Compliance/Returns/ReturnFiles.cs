@@ -65,9 +65,12 @@ internal sealed class ReturnAccess(HrmDbContext db, ICurrentActor actor, IPermis
 }
 
 /// <summary>Files of a return or certificate (owner type <c>hrm.statutory_returns</c>): read by whoever may see the row, written only by the generator while it makes one. Stored as sensitive: each download is in the access log.</summary>
-internal sealed class StatutoryReturnFileOwner(HrmDbContext db, ReturnAccess access, ReturnFiles files) : IAttachmentOwner
+internal sealed class StatutoryReturnFileOwner(HrmDbContext db, ReturnAccess access, ReturnFiles files) : IAttachmentOwner, IDeviceGatedAttachmentOwner
 {
     public string OwnerType => ReturnEvents.OwnerType;
+
+    /// <summary>S1.68d (R-1214): on a phone a return's or tax certificate's file is pay data, behind the payslip gate (a fresh step-up), as the certificate routes are.</summary>
+    public string DeviceFunction => "hrm.payslip.view";
 
     public async Task<AttachmentOwnerAccess?> AccessAsync(Guid ownerId, CancellationToken cancellationToken)
     {

@@ -171,6 +171,47 @@ public static class RecruitmentEndpoints
             PersonEndpoints.Answer(await s.UpdateAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.reference_checks", RecruitmentPermissions.ReferenceChecksManage);
         Tag(app.MapPost(Base + "/reference-checks/{id:guid}/contact/reveal", async (Guid id, IReferenceCheckService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RevealContactAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.RegistrationReveal), "record_action", "hrm.reference_checks", RecruitmentPermissions.ReferenceChecksManage);
+
+        // Offers, hires, talent pools and erasure (slice S1.66c; FR-HRM-REC-10 to -12, BR-12)
+        Tag(app.MapGet(Base + "/offers", async (Guid? applicationId, string? status, int? page, int? pageSize, IOfferService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ListAsync(new OfferQuery(applicationId, status, page ?? 1, pageSize ?? 50), ct).ConfigureAwait(false))), "catalog", "hrm.offers", RecruitmentPermissions.OffersRead);
+        Tag(app.MapGet(Base + "/offers/{id:guid}", async (Guid id, IOfferService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.offers", RecruitmentPermissions.OffersRead);
+        Tag(app.MapPost(Base + "/offers", async (OfferWrite body, IOfferService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))), "create", "hrm.offers", RecruitmentPermissions.OffersManage);
+        Tag(app.MapPut(Base + "/offers/{id:guid}", async (Guid id, OfferWrite body, IOfferService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.UpdateAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.offers", RecruitmentPermissions.OffersManage);
+        Tag(app.MapPost(Base + "/offers/{id:guid}/submit", async (Guid id, OfferAction body, IOfferService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.SubmitAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.offers", RecruitmentPermissions.OffersManage);
+        Tag(app.MapPost(Base + "/offers/{id:guid}/send", async (Guid id, OfferAction body, IOfferService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.SendAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.offers", RecruitmentPermissions.OffersManage);
+        Tag(app.MapPost(Base + "/offers/{id:guid}/withdraw", async (Guid id, OfferAction body, IOfferService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.WithdrawAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.offers", RecruitmentPermissions.OffersManage);
+        Tag(app.MapPost(Base + "/offers/{id:guid}/new-version", async (Guid id, OfferAction body, IOfferService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.NewVersionAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.offers", RecruitmentPermissions.OffersManage);
+        Tag(app.MapPost(Base + "/offers/{id:guid}/countersign", async (Guid id, OfferAction body, IOfferService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CountersignAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.offers", RecruitmentPermissions.OffersCountersign);
+        Tag(app.MapGet(Base + "/offers/{id:guid}/hire", async (Guid id, IOfferService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.HirePrefillAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.offers", RecruitmentPermissions.OffersHire);
+        Tag(app.MapPost(Base + "/offers/{id:guid}/hire", async (Guid id, OfferHire body, IOfferService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.HireAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.offers", RecruitmentPermissions.OffersHire);
+        Tag(app.MapPost(Base + "/offers/{id:guid}/compensation", async (Guid id, OfferHire body, IOfferService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CompensationAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.offers", RecruitmentPermissions.OffersHire);
+
+        Tag(app.MapGet(Base + "/talent-pools", async (ITalentPoolService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.PoolsAsync(ct).ConfigureAwait(false))), "catalog", "hrm.talent_pools", RecruitmentPermissions.TalentPoolsRead);
+        Tag(app.MapPost(Base + "/talent-pools", async (TalentPoolWrite body, ITalentPoolService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))), "create", "hrm.talent_pools", RecruitmentPermissions.TalentPoolsManage);
+        Tag(app.MapGet(Base + "/talent-pools/{id:guid}/members", async (Guid id, string? skill, string? role, string? location, int? page, int? pageSize, ITalentPoolService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.MembersAsync(id, new PoolSearch(id, skill, role, location, page ?? 1, pageSize ?? 50), ct).ConfigureAwait(false))), "record_action", "hrm.talent_pools", RecruitmentPermissions.TalentPoolsRead);
+        Tag(app.MapPost(Base + "/talent-pools/{id:guid}/members", async (Guid id, PoolMemberWrite body, ITalentPoolService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.AddAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.talent_pools", RecruitmentPermissions.TalentPoolsManage);
+        Tag(app.MapPost(Base + "/talent-pools/{id:guid}/members/{candidateId:guid}/remove", async (Guid id, Guid candidateId, OfferAction body, ITalentPoolService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.RemoveAsync(id, candidateId, body, ct).ConfigureAwait(false))), "record_action", "hrm.talent_pools", RecruitmentPermissions.TalentPoolsManage);
+        Tag(app.MapGet(Base + "/talent-search", async (string? skill, string? role, string? location, int? page, int? pageSize, ITalentPoolService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.SearchAsync(new PoolSearch(null, skill, role, location, page ?? 1, pageSize ?? 50), ct).ConfigureAwait(false))), "catalog", "hrm.talent_pools", RecruitmentPermissions.TalentPoolsRead);
+        Tag(app.MapPost(Base + "/candidates/{id:guid}/erase", async (Guid id, OfferAction body, ICandidateRetention s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.EraseAsync(id, body?.Reason ?? string.Empty, ct).ConfigureAwait(false))), "record_action", "hrm.candidates", RecruitmentPermissions.CandidatesErase);
         return app;
     }
 

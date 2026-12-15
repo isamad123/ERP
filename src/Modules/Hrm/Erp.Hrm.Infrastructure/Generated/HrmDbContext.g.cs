@@ -38,6 +38,11 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CandidateConsentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CandidateVerificationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CandidateConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CaseMemberConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CaseNoteConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CaseStageLogConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CaseTypeConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CaseConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CertificationReminderConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ChangeRequestConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ChecklistItemConfiguration());
@@ -107,6 +112,8 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LocationUseAcknowledgementConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.MandatoryTrainingRuleConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.NominationConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.OfferLineConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.OfferConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.OptionalHolidayChoiceConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.OutboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.OvertimeEntryConfiguration());
@@ -155,6 +162,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PublicRateWindowConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ReferenceCheckConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RegularizationRequestConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RequisitionHireConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RequisitionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RestructureStepConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RestructureConfiguration());
@@ -181,6 +189,8 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StatutoryTableRowConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StatutoryTableConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StrengthExceptionConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TalentPoolMemberConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TalentPoolConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaskActivityConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaskAssigneeConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaskCheckpointConfiguration());
@@ -228,6 +238,11 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICandidateConsentRepository, global::Erp.Hrm.Infrastructure.Generated.CandidateConsentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICandidateVerificationRepository, global::Erp.Hrm.Infrastructure.Generated.CandidateVerificationRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICandidateRepository, global::Erp.Hrm.Infrastructure.Generated.CandidateRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ICaseMemberRepository, global::Erp.Hrm.Infrastructure.Generated.CaseMemberRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ICaseNoteRepository, global::Erp.Hrm.Infrastructure.Generated.CaseNoteRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ICaseStageLogRepository, global::Erp.Hrm.Infrastructure.Generated.CaseStageLogRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ICaseTypeRepository, global::Erp.Hrm.Infrastructure.Generated.CaseTypeRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ICaseRepository, global::Erp.Hrm.Infrastructure.Generated.CaseRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICertificationReminderRepository, global::Erp.Hrm.Infrastructure.Generated.CertificationReminderRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IChangeRequestRepository, global::Erp.Hrm.Infrastructure.Generated.ChangeRequestRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IChecklistItemRepository, global::Erp.Hrm.Infrastructure.Generated.ChecklistItemRepository>();
@@ -296,6 +311,8 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILocationUseAcknowledgementRepository, global::Erp.Hrm.Infrastructure.Generated.LocationUseAcknowledgementRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IMandatoryTrainingRuleRepository, global::Erp.Hrm.Infrastructure.Generated.MandatoryTrainingRuleRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.INominationRepository, global::Erp.Hrm.Infrastructure.Generated.NominationRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IOfferLineRepository, global::Erp.Hrm.Infrastructure.Generated.OfferLineRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IOfferRepository, global::Erp.Hrm.Infrastructure.Generated.OfferRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IOptionalHolidayChoiceRepository, global::Erp.Hrm.Infrastructure.Generated.OptionalHolidayChoiceRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IOvertimeEntryRepository, global::Erp.Hrm.Infrastructure.Generated.OvertimeEntryRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IParallelRunDifferenceRepository, global::Erp.Hrm.Infrastructure.Generated.ParallelRunDifferenceRepository>();
@@ -342,6 +359,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPublicRateWindowRepository, global::Erp.Hrm.Infrastructure.Generated.PublicRateWindowRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IReferenceCheckRepository, global::Erp.Hrm.Infrastructure.Generated.ReferenceCheckRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRegularizationRequestRepository, global::Erp.Hrm.Infrastructure.Generated.RegularizationRequestRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IRequisitionHireRepository, global::Erp.Hrm.Infrastructure.Generated.RequisitionHireRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRequisitionRepository, global::Erp.Hrm.Infrastructure.Generated.RequisitionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRestructureStepRepository, global::Erp.Hrm.Infrastructure.Generated.RestructureStepRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRestructureRepository, global::Erp.Hrm.Infrastructure.Generated.RestructureRepository>();
@@ -368,6 +386,8 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IStatutoryTableRowRepository, global::Erp.Hrm.Infrastructure.Generated.StatutoryTableRowRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IStatutoryTableRepository, global::Erp.Hrm.Infrastructure.Generated.StatutoryTableRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IStrengthExceptionRepository, global::Erp.Hrm.Infrastructure.Generated.StrengthExceptionRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITalentPoolMemberRepository, global::Erp.Hrm.Infrastructure.Generated.TalentPoolMemberRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITalentPoolRepository, global::Erp.Hrm.Infrastructure.Generated.TalentPoolRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITaskActivityRepository, global::Erp.Hrm.Infrastructure.Generated.TaskActivityRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITaskAssigneeRepository, global::Erp.Hrm.Infrastructure.Generated.TaskAssigneeRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITaskCheckpointRepository, global::Erp.Hrm.Infrastructure.Generated.TaskCheckpointRepository>();

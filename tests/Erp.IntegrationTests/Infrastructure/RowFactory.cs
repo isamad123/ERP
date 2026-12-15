@@ -101,6 +101,8 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         // S1.67a: a task event's evidence names its task (a plain uuid, no key) and the event (ck_location_evidence_subject).
         ["hrm.location_evidence.task_id"] = Guid.Parse("01930000-0000-7000-8000-000000000067"),
         ["hrm.location_evidence.task_event_kind"] = "start",
+        // S1.72a: a case opened by HR names who opened it (ck_cases_source_opener: only an anonymous report has none).
+        ["hrm.cases.opened_by"] = Guid.Parse("01930000-0000-7000-8000-000000000072"),
     };
 
     private static readonly Dictionary<string, Func<int, object>> KnownFormats = new(StringComparer.Ordinal)
@@ -205,6 +207,9 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.scorecard_templates.scale_max"] = _ => 5,
         ["hrm.scorecard_scores.competency_code"] = _ => "probe",
         ["hrm.scorecard_scores.rating"] = _ => 3m,
+        // S1.66c: the lines of a draft offer have an amount above zero and a currency of three capital letters (tg_offer_lines_rules).
+        ["hrm.offer_lines.amount"] = _ => 1m,
+        ["hrm.offer_lines.currency_code"] = _ => "TST",
         // S1.67a: mode and policy version are optional since tasks share the table; the generated row is a task event, which names its task and the event and leaves the
         // mode and policy empty (ck_location_evidence_subject).
         ["hrm.location_evidence.subject_kind"] = _ => "task_event",
@@ -218,6 +223,17 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.task_checkpoints.evidence_kinds"] = _ => new Json("[]"),
         ["hrm.task_submissions.file_ids"] = _ => new Json("[]"),
         ["hrm.field_duty_assignments.site_ids"] = _ => new Json("[\"" + Guid.CreateVersion7() + "\"]"),
+        // S1.72a: a case type has at least one stage and lists of outcomes, its other settings are objects (ck_case_types_json); a case starts with no note (ck_cases_notes_head);
+        // a note is the first of its new case, following 32 zero bytes, with a list of files (ck_case_notes_file_ids); its hash is worked out in InsertRowAsync (tg_case_notes_chain).
+        ["hrm.case_types.stages"] = _ => new Json("[{\"code\": \"intake\", \"name\": {\"en\": \"Intake\", \"ur\": \"Intake\"}}]"),
+        ["hrm.case_types.outcomes"] = _ => new Json("[]"),
+        ["hrm.case_types.templates"] = _ => new Json("{}"),
+        ["hrm.case_types.routing"] = _ => new Json("{}"),
+        ["hrm.case_types.forms"] = _ => new Json("{}"),
+        ["hrm.cases.notes_count"] = _ => 0,
+        ["hrm.case_notes.seq"] = _ => 1,
+        ["hrm.case_notes.prev_hash"] = _ => new byte[32],
+        ["hrm.case_notes.file_ids"] = _ => new Json("[]"),
         // S1.73a instalment 2: the competencies of a job version are a JSON array (ck_job_versions_competencies).
         ["hrm.job_versions.competencies"] = _ => new Json("[]"),
     };
@@ -231,6 +247,8 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.attendance_adjustments.period_id"] = new Dictionary<string, object?> { ["status"] = "locked" },
         // S1.66b: a reference check rests on a given reference_check consent (tg_reference_checks_rules).
         ["hrm.reference_checks.consent_id"] = new Dictionary<string, object?> { ["kind"] = "reference_check", ["action"] = "given" },
+        // S1.66c: a pool member rests on a given talent_pool consent of its own candidate (tg_talent_pool_members_rules).
+        ["hrm.talent_pool_members.consent_id"] = new Dictionary<string, object?> { ["kind"] = "talent_pool", ["action"] = "given" },
         // S1.62a: differences are written only for an imported or compared comparison (tg_parallel_run_differences_rules).
         ["hrm.parallel_run_differences.parallel_run_id"] = new Dictionary<string, object?> { ["status"] = "imported", ["compare_no"] = 0 },
         // S1.38b: a payment line is made only for a finalized run (tg_payment_lines_final_run).
@@ -301,6 +319,15 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
 
     private async Task InsertRowAsync(ExpectedTable table, Dictionary<string, object?> values, CancellationToken ct)
     {
+        if (table.FullName == "hrm.case_notes")
+        {
+            // S1.72a: a note continues its case's hash chain (tg_case_notes_chain): its hash covers the previous hash and the note's canonical text.
+            var facts = new Erp.Hrm.Application.Relations.CaseNoteFacts((Guid)values["id"]!, (Guid)values["company_id"]!, (Guid)values["case_id"]!, (int)values["seq"]!, (string)values["kind"]!,
+                (DateTimeOffset)values["captured_at"]!, values["author_user_id"] as Guid?, values["corrects_note_id"] as Guid?, (byte[])values["body"]!, [], (DateTimeOffset)values["created_at"]!,
+                (Guid)values["created_by"]!, (byte[])values["prev_hash"]!, []);
+            values["hash"] = Erp.Hrm.Application.Relations.CaseChain.HashOf(facts.PrevHash, facts);
+        }
+
         if (table.FullName == "hrm.policy_acknowledgements" && values.TryGetValue("publication_id", out var publication))
         {
             // S1.24c: an acknowledgement needs a published publication that asks for one (tg_policy_acknowledgements_rules); the generated parent starts as a draft.
@@ -344,6 +371,14 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
             align.Parameters.Add(new NpgsqlParameter("consent", NpgsqlDbType.Uuid) { Value = consent });
             align.Parameters.Add(new NpgsqlParameter("application", NpgsqlDbType.Uuid) { Value = checkedApplication });
             values["candidate_id"] = await align.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        }
+
+        if (table.FullName == "hrm.talent_pool_members" && values.TryGetValue("consent_id", out var poolConsent))
+        {
+            // S1.66c: the member is the candidate of the consent it rests on.
+            await using var owner = new NpgsqlCommand("select candidate_id from hrm.candidate_consents where id = @consent", connection, transaction);
+            owner.Parameters.Add(new NpgsqlParameter("consent", NpgsqlDbType.Uuid) { Value = poolConsent });
+            values["candidate_id"] = await owner.ExecuteScalarAsync(ct).ConfigureAwait(false);
         }
 
         if (table.FullName == "hrm.retro_adjustments" && values.TryGetValue("original_run_id", out var run) && values.TryGetValue("employment_id", out var employment))
