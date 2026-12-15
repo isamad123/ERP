@@ -59,7 +59,7 @@ public sealed class WorkflowRig
            "company_field": "company", "subject_fields": [], "title": {"en": "Guarded", "ur": "محفوظ"}, "link": "/test/guarded/{document_id}",
            "bulk_approval": false, "requires_approval": false, "decide_permission": "org.companies.update",
            "default_route": {"steps": [{"key": "admin", "name": {"en": "Administrator", "ur": "منتظم"}, "approver": {"kind": "role", "role": "tenant_admin"}}]}},
-          {"code": "test.unlicensed", "entitlement_key": "hrm.relations", "name": {"en": "Unlicensed", "ur": "غیر لائسنس یافتہ"},
+          {"code": "test.unlicensed", "entitlement_key": "hrm.us", "name": {"en": "Unlicensed", "ur": "غیر لائسنس یافتہ"},
            "fields": [{"name": "company", "type": "company", "label": {"en": "Company", "ur": "کمپنی"}}],
            "company_field": "company", "subject_fields": [], "title": {"en": "Unlicensed", "ur": "غیر لائسنس یافتہ"}, "link": "/test/unlicensed/{document_id}",
            "bulk_approval": false, "requires_approval": false,

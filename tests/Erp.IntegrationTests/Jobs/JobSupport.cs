@@ -89,7 +89,7 @@ public sealed class JobRig : IAsyncDisposable
           {"code": "test.unlicensed", "name": {"en": "Unlicensed", "ur": "غیر لائسنس یافتہ"}, "description": {"en": "Feature not licensed", "ur": "فیچر لائسنس میں نہیں"},
            "schedule": {"every_minutes": 1}, "enabled": true,
            "permissions": [], "retry": {"max_attempts": 1, "backoff_seconds": [5]}, "timeout_seconds": 60, "concurrency": 1,
-           "runs_in": ["full"], "entitlement": "hrm.relations"}
+           "runs_in": ["full"], "entitlement": "hrm.us"}
         ]}
         """;
 
