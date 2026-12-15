@@ -198,6 +198,8 @@ public static partial class ApiHost
         services.AddSingleton(signing);
         var tokenIssuer = new JwtAccessTokenIssuer(signing, issuer, audience);
         services.AddSingleton<IAccessTokenIssuer>(tokenIssuer);
+        services.AddSingleton(tokenIssuer); // S1.74a: client-credentials tokens (FR-KRN-IAM-05)
+        services.AddScoped<Erp.Kernel.Contracts.Access.IApiClientTokens, ApiClientTokenService>();
         services.AddSingleton(tokenIssuer); // S1.63b: also issues support tokens
         services.AddSingleton<IPasswordHasher, Argon2idPasswordHasher>();
         services.AddSingleton<FieldKeyCache>();
@@ -405,6 +407,7 @@ public static partial class ApiHost
         app.UseErpDeviceSessions(); // S1.61a: every request of a device-bound session is checked against the registry
         app.UseErpSupportGrants(); // S1.63b: a support grant reads only, only its areas, only while the control plane says it is approved
         Erp.Kernel.Api.Sync.SyncPipeline.UseErpMobileConventions(app); // S1.61b: phone rate limits, the receipt filter of mobile commands, conditional reads
+        app.UseErpApiClientTokens(); // S1.74a: a client-credentials token is checked against its client, then gated like a key
         app.UseErpApiClientGate();
         app.UseAuthorization();
         app.MapHealthChecks("/health");

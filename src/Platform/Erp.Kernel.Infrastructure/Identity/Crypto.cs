@@ -393,6 +393,38 @@ public sealed class JwtAccessTokenIssuer(TokenSigningKeys keys, string issuer, s
 
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
 
+    /// <summary>
+    /// An OAuth client-credentials access token (FR-KRN-IAM-05; slice S1.74a, R-1261): <c>sub</c> and <see cref="Erp.Kernel.Contracts.Access.ApiClientCodes.TokenClaim"/> are the
+    /// client row's id (never a user), the actor claim marks a client, and the scopes it was issued for travel with it; every call is checked again against the client.
+    /// </summary>
+    public (string Token, DateTimeOffset ExpiresAt) IssueClient(Guid clientRowId, string clientId, string name, string tenantCode, IReadOnlyList<string> scopes, DateTimeOffset now, TimeSpan lifetime)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        ArgumentNullException.ThrowIfNull(scopes);
+        var expires = now + lifetime;
+        List<Claim> claims =
+        [
+            new Claim("sub", clientRowId.ToString()),
+            new Claim("tenant", tenantCode),
+            new Claim(Erp.Kernel.Contracts.Access.ApiClientCodes.ActorClaim, Erp.Kernel.Contracts.Access.ApiClientCodes.ActorClaimValue),
+            new Claim(Erp.Kernel.Contracts.Access.ApiClientCodes.TokenClaim, clientRowId.ToString()),
+            new Claim("client_id", clientId),
+            new Claim("name", name),
+        ];
+        claims.AddRange(scopes.Select(s => new Claim(Erp.Kernel.Contracts.Access.ApiClientCodes.ScopeClaim, s)));
+        var token = new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = issuer,
+            Audience = audience,
+            Subject = new ClaimsIdentity(claims),
+            IssuedAt = now.UtcDateTime,
+            NotBefore = now.UtcDateTime,
+            Expires = expires.UtcDateTime,
+            SigningCredentials = new SigningCredentials(keys.Current, SecurityAlgorithms.EcdsaSha256),
+        });
+        return (token, expires);
+    }
+
     public (string Token, DateTimeOffset ExpiresAt) Issue(Guid userId, string tenantCode, Guid sessionId, DateTimeOffset now, Guid? deviceId = null)
     {
         ArgumentNullException.ThrowIfNull(keys);

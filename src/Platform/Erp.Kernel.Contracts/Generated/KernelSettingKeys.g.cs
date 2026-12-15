@@ -134,6 +134,9 @@ public static class KernelSettingKeys
     /// <summary>The keys page shows a key's rotation as due this many days after it came into use.</summary>
     public const string IamKeysRotationDays = "iam.keys.rotation_days";
 
+    /// <summary>An access token of the client-credentials grant ends this many minutes after it was issued.</summary>
+    public const string IamApiClientTokenMinutes = "iam.api_client.token_minutes";
+
     /// <summary>Days a finished background run and its log stay in the job centre.</summary>
     public const string JobRetentionRunDays = "job.retention.run_days";
 

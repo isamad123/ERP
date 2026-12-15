@@ -1380,6 +1380,38 @@
       }
     },
     {
+      "key": "iam.api_client.token_minutes",
+      "module": "iam",
+      "type": "int",
+      "default": 5,
+      "validation": {
+        "min": 1,
+        "max": 60
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security",
+      "unit": "minutes",
+      "name": {
+        "en": "Minutes an API client's access token lives",
+        "ur": "API کلائنٹ کا رسائی ٹوکن کتنے منٹ چلتا ہے"
+      },
+      "description": {
+        "en": "An access token of the client-credentials grant ends this many minutes after it was issued",
+        "ur": "کلائنٹ کریڈنشلز سے جاری رسائی ٹوکن اتنے منٹ بعد ختم ہو جاتا ہے"
+      },
+      "help": {
+        "en": "Every call with the token is still checked against the client, so revoking the client stops its tokens at once.",
+        "ur": "ٹوکن کی ہر کال کلائنٹ کے خلاف دوبارہ جانچی جاتی ہے، اس لیے کلائنٹ منسوخ کرنے سے اس کے ٹوکن فوراً رک جاتے ہیں۔"
+      }
+    },
+    {
       "key": "job.retention.run_days",
       "module": "job",
       "type": "int",
