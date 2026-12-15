@@ -1648,6 +1648,12 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     await Recruitment.CareersSupport.ExecAsync(c, "update hrm.offers set countersigned_by = $2, countersigned_at = now() where id = $1", ct, offer, by);
                 }
 
+                if (key.EndsWith("/countersign", StringComparison.Ordinal))
+                {
+                    // the probe's token user stands in for the system user: the offer was made by somebody else, so the countersignature is allowed (FR-XM-32)
+                    await Recruitment.CareersSupport.ExecAsync(c, "update hrm.offers set created_by = gen_random_uuid() where id = $1", ct, offer);
+                }
+
                 var version = await VersionAsync("offers", offer);
                 object? body = key switch
                 {
