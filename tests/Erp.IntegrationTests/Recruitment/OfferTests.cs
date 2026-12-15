@@ -251,6 +251,75 @@ public sealed class OfferTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("append", ex.Message, StringComparison.OrdinalIgnoreCase); // the generated append-only rule of an app table
     }
 
+    private async Task<(OfferCase Case, Guid Offer)> CountersignedAsync()
+    {
+        var c = await DraftedAsync(_h, fx);
+        var (offer, token) = await SentAsync(_h, fx, c);
+        Assert.Equal(HttpStatusCode.OK, (await AcceptAsync(_h, fx, token, c.Email)).Status);
+        var signed = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/countersign", new { rowVersion = await VersionAsync(_h, offer) }, Ct);
+        Assert.True(signed.Status == HttpStatusCode.OK, signed.Body);
+        return (c, offer);
+    }
+
+    private static object HireBody(OfferCase c, long version, Guid? structure) => new
+    {
+        hire = new { person = new { firstName = "Ayesha", lastName = "Khan", gender = "female" }, employeeType = "permanent", assignment = new { branchId = c.Rig.Place.Branch } },
+        structureId = structure, reasonCode = "initial_pay", rowVersion = version,
+    };
+
+    [Fact]
+    public async Task FR_HRM_REC_10_an_offer_line_must_be_in_the_companys_own_currency()
+    {
+        // Review S1.66c M3: the finance threshold and the pay step read amounts in the company's currency, so another currency is refused at submission.
+        var c = await DraftedAsync(_h, fx);
+        await using (var o = await OwnerAsync(_h))
+        {
+            await CareersSupport.ExecAsync(o, "update hrm.offer_lines set currency_code = 'XXX' where offer_id = $1", Ct, c.Offer);
+        }
+
+        var submitted = await _h.PostAsync(c.Rig.Recruiter, $"{Staff}/offers/{c.Offer}/submit", new { rowVersion = await VersionAsync(_h, c.Offer) }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, submitted.Status);
+        Assert.Equal("errors.hrm.offer.currency_not_company", submitted.Json.GetProperty("errors").GetProperty("lines")[0].GetString());
+    }
+
+    [Fact]
+    public async Task FR_HRM_REC_10_a_cancelled_or_full_requisition_takes_no_hire()
+    {
+        // Review S1.66c M4.
+        var (c, offer) = await CountersignedAsync();
+        var requisition = c.Rig.Posting.Requisition;
+        await using (var o = await OwnerAsync(_h))
+        {
+            await CareersSupport.ExecAsync(o, "update hrm.requisitions set status = 'cancelled' where id = $1", Ct, requisition);
+        }
+
+        var closed = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/hire", HireBody(c, await VersionAsync(_h, offer), await StructureAsync(c)), Ct);
+        Assert.Equal(HttpStatusCode.Conflict, closed.Status);
+        Assert.Equal("errors.hrm.offer.requisition_not_open", closed.Json.GetProperty("title").GetString());
+        Assert.Equal(0, await OwnerScalarAsync<int>(_h, "select count(*)::int from hrm.requisition_hires where requisition_id = $1", requisition));
+    }
+
+    [Fact]
+    public async Task FR_HRM_REC_10_FR_XM_32_a_second_pay_request_is_refused_while_the_first_waits_for_its_second_person()
+    {
+        // Review S1.66c M5: with the pay change held for a second person, asking for the pay step again makes no second request.
+        var (c, offer) = await CountersignedAsync();
+        var structure = await StructureAsync(c);
+        await using (var o = await OwnerAsync(_h))
+        {
+            await CareersSupport.SetAsync(o, "hrm.pay.change_approval", "true", Ct);
+        }
+
+        var hired = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/hire", HireBody(c, await VersionAsync(_h, offer), structure), Ct);
+        Assert.True(hired.Status == HttpStatusCode.Created, hired.Body);
+        Assert.Equal("waiting_for_approval", hired.Json.GetProperty("compensation").GetString());
+        var again = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/compensation", new { structureId = structure, reasonCode = "initial_pay", rowVersion = await VersionAsync(_h, offer) }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, again.Status);
+        Assert.Equal("errors.hrm.offer.compensation_pending", again.Json.GetProperty("title").GetString());
+        await using var reset = await OwnerAsync(_h);
+        await CareersSupport.SetAsync(reset, "hrm.pay.change_approval", "false", Ct);
+    }
+
     /// <summary>A salary structure with the offer's pay component in it, made through the real pay set-up API.</summary>
     private async Task<Guid> StructureAsync(OfferCase c)
     {

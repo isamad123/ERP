@@ -18,6 +18,9 @@ namespace Erp.Hrm.Infrastructure.Recruitment;
 // hrm.employee_hired launches the onboarding checklist; the position is filled by the assignment the hire writes (the strength guard counts it).
 internal sealed partial class OfferService
 {
+    public const string CompensationPending = "errors.hrm.offer.compensation_pending";
+    public const string RequisitionNotOpen = "errors.hrm.offer.requisition_not_open";
+    public const string RequisitionFull = "errors.hrm.offer.requisition_full";
     public const string NotAccepted = "errors.hrm.offer.not_accepted";
     public const string NotCountersigned = "errors.hrm.offer.not_countersigned";
     public const string AlreadyHired = "errors.hrm.offer.already_hired";
@@ -42,6 +45,7 @@ internal sealed partial class OfferService
 
         var candidate = await db.Set<Candidate>().AsNoTracking().FirstAsync(c => c.Id == offer.CandidateId, cancellationToken).ConfigureAwait(false);
         var requisition = await db.Set<Requisition>().AsNoTracking().FirstAsync(r => r.Id == application.RequisitionId, cancellationToken).ConfigureAwait(false);
+        await accessLog.RecordAsync("hrm.candidates", candidate.Id, ["first_name", "last_name", "email", "phone", "profile"], "view", 1, cancellationToken).ConfigureAwait(false); // review S1.66c M2: the contacts are logged
         var profile = candidate.Profile?.RootElement.Clone();
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
@@ -106,6 +110,24 @@ internal sealed partial class OfferService
             var app = await db.Set<JobApplication>().FirstAsync(a => a.Id == offer.ApplicationId, cancellationToken).ConfigureAwait(false);
             var requisition = await db.Set<Requisition>().FirstAsync(r => r.Id == app.RequisitionId, cancellationToken).ConfigureAwait(false);
             offerLines = await db.Set<OfferLine>().AsNoTracking().Where(l => l.OfferId == id).ToListAsync(cancellationToken).ConfigureAwait(false);
+            // The requisition is locked and looked at: a filled, cancelled or closed one takes no hire, and never beyond its headcount (review S1.66c M4).
+            await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.requisitions where id = {requisition.Id} for update", cancellationToken).ConfigureAwait(false);
+            await db.Entry(requisition).ReloadAsync(cancellationToken).ConfigureAwait(false);
+            if (requisition.Status != RecruitmentCodes.Open)
+            {
+                return PeopleResult.Conflict(RequisitionNotOpen);
+            }
+
+            if (await db.Set<RequisitionHire>().CountAsync(h => h.RequisitionId == requisition.Id, cancellationToken).ConfigureAwait(false) >= requisition.Headcount)
+            {
+                return PeopleResult.Conflict(RequisitionFull);
+            }
+
+            if (await CurrencyRefusalAsync(app.CompanyId, offerLines.Select(l => l.CurrencyCode), cancellationToken).ConfigureAwait(false) is { } wrongCurrency)
+            {
+                return wrongCurrency;
+            }
+
             if (hire.StructureId is null && offerLines.Count > 0)
             {
                 return PeopleResult.Fields(new Dictionary<string, string[]> { ["structureId"] = [StructureRequired] });
@@ -236,8 +258,33 @@ internal sealed partial class OfferService
             return PeopleResult.Conflict(AlreadyHired);
         }
 
-        var result = await AssignCompensationAsync(offer, employment, hire.StructureId, hire.ReasonCode, cancellationToken).ConfigureAwait(false);
-        return result ?? PeopleResult.Conflict(NotAccepted);
+        // One request at a time: the offer row is locked for the step and a request still waiting for its second person stops a second one (review S1.66c M5).
+        PeopleResult? outcome = null;
+        await using (var tx = await HrmTransactions.BeginAsync(db, cancellationToken).ConfigureAwait(false))
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.offers where id = {id} for update", cancellationToken).ConfigureAwait(false);
+            if ((await held.PendingAsync(Payroll.PayHeldChanges.CompensationKind, employment, cancellationToken).ConfigureAwait(false)).Count > 0)
+            {
+                outcome = PeopleResult.Conflict(CompensationPending);
+            }
+            else
+            {
+                outcome = await AssignCompensationAsync(offer, employment, hire.StructureId, hire.ReasonCode, cancellationToken).ConfigureAwait(false) ?? PeopleResult.Conflict(NotAccepted);
+            }
+
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return outcome;
+    }
+
+    /// <summary>Refuses (409) lines in any currency but the company's: the threshold, the approval and the pay step all read amounts in the company's currency (review S1.66c M3).</summary>
+    private async Task<PeopleResult?> CurrencyRefusalAsync(Guid companyId, IEnumerable<string> currencies, CancellationToken ct)
+    {
+        var baseCode = (await db.Database.SqlQuery<string>($"select base_currency_code::text as \"Value\" from org.companies where id = {companyId}").ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault()?.Trim();
+        return baseCode is null || currencies.Any(c => !string.Equals(c, baseCode, StringComparison.Ordinal))
+            ? PeopleResult.Fields(new Dictionary<string, string[]> { ["lines"] = [CurrencyNotCompany] })
+            : null;
     }
 
     private async Task<PeopleResult?> AssignCompensationAsync(Offer offer, Guid employmentId, Guid? structureId, string? reasonCode, CancellationToken ct)

@@ -50,7 +50,7 @@ public static class TalentPoolMemberAccess
         new("note", "Note", "personal"),
         new("added_by", "AddedBy", null),
         new("removed_at", "RemovedAt", null),
-        new("removed_reason", "RemovedReason", null),
+        new("removed_reason", "RemovedReason", "personal"),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),

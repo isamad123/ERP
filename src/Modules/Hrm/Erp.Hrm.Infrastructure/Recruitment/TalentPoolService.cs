@@ -28,7 +28,8 @@ internal sealed class TalentPoolService(
     ICurrentActor actor,
     IPermissionChecker permissions,
     IDataScopeFilter scope,
-    CandidateRetention retention) : ITalentPoolService
+    CandidateRetention retention,
+    ISensitiveAccessLog accessLog) : ITalentPoolService
 {
     public const string PoolUnknown = "errors.hrm.pool.unknown";
     public const string NoConsent = "errors.hrm.pool.no_consent";
@@ -315,6 +316,11 @@ internal sealed class TalentPoolService(
                 memberId = x.Member.Id, poolId = x.Pool.Id, poolCode = x.Pool.Code, candidateId = candidate.Id, name = candidate.FirstName + " " + candidate.LastName, city = candidate.City,
                 skills = List(profile, "skills"), experience = List(profile, "experience"), reviewAt = x.Member.ReviewAt, addedAt = x.Member.CreatedAt,
             });
+        }
+
+        if (items.Count > 0)
+        {
+            await accessLog.RecordAsync("hrm.candidates", null, ["first_name", "last_name", "city", "profile"], "view", items.Count, ct).ConfigureAwait(false); // review S1.66c M2
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: new { total = items.Count, page, pageSize = size, items = items.Skip((page - 1) * size).Take(size) });

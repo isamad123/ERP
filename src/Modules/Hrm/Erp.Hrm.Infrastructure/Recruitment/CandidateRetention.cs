@@ -34,7 +34,8 @@ internal sealed class CandidateRetention(
     IPermissionChecker permissions,
     ISettings settings,
     IPersonalFiles files,
-    ISubjectAuditKeys auditKeys) : ICandidateRetention
+    ISubjectAuditKeys auditKeys,
+    IOutboundErasure outbound) : ICandidateRetention
 {
     public const string Erased = "Erased";
     public const string Hired = "errors.hrm.candidate.hired";
@@ -98,7 +99,9 @@ internal sealed class CandidateRetention(
                           join c in db.Set<Candidate>().AsNoTracking() on a.CandidateId equals c.Id
                           where c.AnonymisedAt == null
                           select new { a.CandidateId, a.Status, a.WithdrawnAt, PostingClosed = p.ClosedAt ?? (p.Status == RecruitmentCodes.Closed ? p.ClosesAt : null) }).ToListAsync(ct).ConfigureAwait(false);
-        var candidates = new List<Guid>();
+        // The exclusions (a talent-pool consent in force, a hire or a live offer, a file on legal hold) are applied before the batch is cut, so that candidates who cannot be erased never
+        // use up the batch and starve the others (review S1.66c H2). The oldest retention dates go first.
+        var ready = new List<(Guid Id, DateTimeOffset Due)>();
         foreach (var group in rows.GroupBy(r => r.CandidateId))
         {
             if (group.Any(r => r.Status is RecruitmentCodes.Active or OfferCodes.Offered or OfferCodes.Hired || r.PostingClosed is null))
@@ -106,28 +109,45 @@ internal sealed class CandidateRetention(
                 continue;
             }
 
-            if (group.Any(r => now < OfferRules.RetentionDate(r.PostingClosed!.Value, r.WithdrawnAt, configuredDays)))
+            var dates = group.Select(r => OfferRules.RetentionDate(r.PostingClosed!.Value, r.WithdrawnAt, configuredDays)).ToList();
+            if (now < dates.Max())
             {
                 continue;
             }
 
-            candidates.Add(group.Key);
-            if (candidates.Count >= Batch)
+            ready.Add((group.Key, dates.Max()));
+        }
+
+        var due = new List<Guid>();
+        foreach (var (id, _) in ready.OrderBy(r => r.Due).ThenBy(r => r.Id))
+        {
+            if (await PoolInForceAsync(id, now, ct).ConfigureAwait(false) || await HiredOrLiveAsync(id, ct).ConfigureAwait(false) || await HeldFilesAsync(id, ct).ConfigureAwait(false))
+            {
+                continue;
+            }
+
+            due.Add(id);
+            if (due.Count >= Batch)
             {
                 break;
             }
         }
 
-        var due = new List<Guid>();
-        foreach (var id in candidates)
-        {
-            if (!await PoolInForceAsync(id, now, ct).ConfigureAwait(false) && !await HiredOrLiveAsync(id, ct).ConfigureAwait(false))
-            {
-                due.Add(id);
-            }
-        }
-
         return due;
+    }
+
+    /// <summary>True when any file of the candidate's applications, assessments, checks or offers is on legal hold (the erasure would refuse it).</summary>
+    private async Task<bool> HeldFilesAsync(Guid candidateId, CancellationToken ct)
+    {
+        var group = await GroupAsync(candidateId, ct).ConfigureAwait(false);
+        var applicationIds = await db.Set<JobApplication>().AsNoTracking().Where(a => group.Contains(a.CandidateId)).Select(a => a.Id).ToListAsync(ct).ConfigureAwait(false);
+        var assessmentIds = await db.Set<Assessment>().AsNoTracking().Where(a => applicationIds.Contains(a.ApplicationId)).Select(a => a.Id).ToListAsync(ct).ConfigureAwait(false);
+        var checkIds = await db.Set<ReferenceCheck>().AsNoTracking().Where(c => applicationIds.Contains(c.ApplicationId)).Select(c => c.Id).ToListAsync(ct).ConfigureAwait(false);
+        var offerIds = await db.Set<Offer>().AsNoTracking().Where(o => group.Contains(o.CandidateId)).Select(o => o.Id).ToListAsync(ct).ConfigureAwait(false);
+        var fileIds = await db.Set<ApplicationFile>().AsNoTracking().Where(f => applicationIds.Contains(f.ApplicationId)).Select(f => f.FileId).ToListAsync(ct).ConfigureAwait(false);
+        fileIds.AddRange(await db.Set<ApplicationAnswer>().AsNoTracking().Where(a => applicationIds.Contains(a.ApplicationId) && a.FileId != null).Select(a => a.FileId!.Value).ToListAsync(ct).ConfigureAwait(false));
+        var stored = await files.ListAsync(applicationIds.Concat(assessmentIds).Concat(checkIds).Concat(offerIds).ToList(), fileIds, ct).ConfigureAwait(false);
+        return stored.Any(f => f.LegalHold);
     }
 
     /// <summary>The candidate's own rows and every row merged into them, as one subject (R-936).</summary>
@@ -275,6 +295,7 @@ internal sealed class CandidateRetention(
         var destroyed = stored.Count == 0 ? [] : await files.DestroyAsync([.. stored.Select(f => f.Id)], reason, actorId, ct).ConfigureAwait(false);
 
         var now = clock.UtcNow;
+        var oldAddresses = new List<string>();
         await using (var tx = await HrmTransactions.BeginAsync(db, ct).ConfigureAwait(false))
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"select set_config('erp.candidate_erasure', 'on', true)", ct).ConfigureAwait(false);
@@ -282,6 +303,11 @@ internal sealed class CandidateRetention(
             foreach (var row in await db.Set<Candidate>().Where(c => group.Contains(c.Id)).ToListAsync(ct).ConfigureAwait(false))
             {
                 oldHashes.Add(row.EmailHash);
+                if (!string.IsNullOrWhiteSpace(row.Email))
+                {
+                    oldAddresses.Add(row.Email);
+                }
+
                 row.FirstName = Erased;
                 row.LastName = Erased;
                 row.Email = "erased-" + row.Id.ToString("N") + "@erased.invalid";
@@ -358,6 +384,7 @@ internal sealed class CandidateRetention(
             {
                 offer.TermsText = null;
                 offer.DeclineReason = null;
+                offer.EndReason = null;
                 offer.Evidence = null;
                 offer.DocumentFileId = null;
                 EmploymentApplier.Bump(offer, now, actorId);
@@ -375,6 +402,8 @@ internal sealed class CandidateRetention(
             await tx.CommitAsync(ct).ConfigureAwait(false);
         }
 
+        // The address leaves the outbound queue and the notification log too (review S1.66c M1, R-702).
+        await outbound.EraseRecipientsAsync(oldAddresses, "erased-" + candidateId.ToString("N") + "@erased.invalid", ct).ConfigureAwait(false);
         foreach (var id in group)
         {
             await auditKeys.DestroyAsync(id, reason, ct).ConfigureAwait(false);

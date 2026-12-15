@@ -121,3 +121,12 @@ public interface ISubjectAuditKeys
 {
     Task<bool> DestroyAsync(Guid subjectId, string reason, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Takes a person's e-mail address out of the outbound queue (slice S1.66c, review M1, R-702): the recipient of every queued, sent or failed message to one of the addresses is replaced and
+/// any sealed link or code is dropped, so the notification log no longer shows the address after an erasure. The messages themselves (event, time, status) stay. Returns how many were changed.
+/// </summary>
+public interface IOutboundErasure
+{
+    Task<int> EraseRecipientsAsync(IReadOnlyCollection<string> addresses, string replacement, CancellationToken cancellationToken);
+}

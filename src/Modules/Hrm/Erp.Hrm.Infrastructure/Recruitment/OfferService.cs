@@ -17,6 +17,7 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Leave;
+using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Metadata;
 using Erp.Kernel.Contracts.Notifications;
 using Erp.Kernel.Contracts.Settings;
@@ -47,10 +48,12 @@ internal sealed partial class OfferService(
     IDirectEmails emails,
     IEmploymentService employments,
     ICompensationService compensation,
+    IHeldChanges held,
     ISensitiveAccessLog accessLog,
     CareersKeys keys,
     EmploymentApplier applier) : IOfferService
 {
+    public const string CurrencyNotCompany = "errors.hrm.offer.currency_not_company";
     public const string LiveExists = "errors.hrm.offer.live_exists";
     public const string NotOpen = "errors.hrm.offer.application_not_open";
     public const string BadStatus = "errors.hrm.offer.bad_status";
@@ -89,6 +92,11 @@ internal sealed partial class OfferService(
         var total = await visible.CountAsync(cancellationToken).ConfigureAwait(false);
         var rows = await visible.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id).Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken).ConfigureAwait(false);
         var names = await NamesAsync(rows.Select(r => r.CandidateId), cancellationToken).ConfigureAwait(false);
+        if (names.Count > 0)
+        {
+            await accessLog.RecordAsync("hrm.candidates", null, ["first_name", "last_name"], "view", names.Count, cancellationToken).ConfigureAwait(false); // a list of names is logged once a day (R-533, review M2)
+        }
+
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             total, page, pageSize = size,
@@ -254,6 +262,11 @@ internal sealed partial class OfferService(
                 if (offer.ExpiresAt <= now)
                 {
                     return PeopleResult.Fields(new Dictionary<string, string[]> { ["expiresAt"] = [TooLate] });
+                }
+
+                if (await CurrencyRefusalAsync(application.CompanyId, lines.Select(l => l.CurrencyCode), cancellationToken).ConfigureAwait(false) is { } wrongCurrency)
+                {
+                    return wrongCurrency;
                 }
 
                 var threshold = Decimal(await settings.GetAsync(HrmSettingKeys.HrmRecOfferFinanceThreshold, new SettingContext(application.CompanyId, null), cancellationToken).ConfigureAwait(false));

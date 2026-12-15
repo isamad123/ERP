@@ -1,3 +1,4 @@
+using Erp.BuildingBlocks.Application.Audit;
 using Erp.Hrm.Application.Recruitment;
 using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Documents;
@@ -60,6 +61,7 @@ public static class RecruitmentServices
     {
         services.AddScoped<CandidateRetention>();
         services.AddScoped<ICandidateRetention>(p => p.GetRequiredService<CandidateRetention>());
+        services.AddSingleton<IAuditAnonymity, RecruitmentAuditAnonymity>(); // the free text of interviews, scorecards and assessments never reaches the change log (review S1.66c H1)
         return services;
     }
 

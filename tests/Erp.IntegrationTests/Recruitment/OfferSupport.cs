@@ -27,6 +27,9 @@ internal static class OfferSupport
     public static string Iso(DateTimeOffset d) => d.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 
     /// <summary>A rig, an application (recruiter set on it) and a pay component of the company; the careers page is switched on.</summary>
+    /// <summary>The currency of the test customer's companies (an offer line is in the company's own currency, review S1.66c M3); read once the rig exists.</summary>
+    public static string Currency { get; private set; } = "USD";
+
     public static async Task<(PartBRig Rig, Guid Application, Guid Candidate, string Email, string Component)> SetUpAsync(AccessHarness h, TenancyFixture fx)
     {
         ArgumentNullException.ThrowIfNull(fx);
@@ -37,6 +40,7 @@ internal static class OfferSupport
         }
 
         // The offer's budget step goes to the finance approvers when the customer has any (other tests in the namespace make them), so the approver holds both roles.
+        Currency = await h.ScalarAsync<string>("select base_currency_code::text from org.companies where id = $1", Ct, rig.Company);
         rig.Admin = await h.UserAsync(Ct, null, "hr_admin", "finance_approver");
         var (application, candidate, email) = await rig.ApplyAsync();
         await h.ExecAsync("update hrm.applications set recruiter_user_id = $1 where id = $2", Ct, rig.Recruiter, application);
@@ -55,7 +59,7 @@ internal static class OfferSupport
     {
         applicationId = application, jobTitle = title, startDate = DateOnly.FromDateTime(expires.UtcDateTime).AddDays(30).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         expiresAt = Iso(expires), language = "en", termsTemplateCode = "standard",
-        lines = new[] { new { componentCode = component, amount, currencyCode = "TST", note = (string?)null } },
+        lines = new[] { new { componentCode = component, amount, currencyCode = Currency, note = (string?)null } },
     };
 
     public static async Task<Guid> CreateAsync(AccessHarness h, Guid user, object body)
@@ -69,7 +73,7 @@ internal static class OfferSupport
     public static async Task<object> ChangeAsync(AccessHarness h, Guid offer, string component, DateTimeOffset expires) => new
     {
         rowVersion = await VersionAsync(h, offer), jobTitle = "Changed title", startDate = DateOnly.FromDateTime(expires.UtcDateTime).AddDays(30).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-        expiresAt = Iso(expires), language = "en", lines = new[] { new { componentCode = component, amount = 1m, currencyCode = "TST", note = (string?)null } },
+        expiresAt = Iso(expires), language = "en", lines = new[] { new { componentCode = component, amount = 1m, currencyCode = Currency, note = (string?)null } },
     };
 
     public static async Task<long> VersionAsync(AccessHarness h, Guid offer) => await h.ScalarAsync<long>("select row_version from hrm.offers where id = $1", Ct, offer);

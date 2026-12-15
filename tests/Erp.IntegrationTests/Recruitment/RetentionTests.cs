@@ -80,8 +80,12 @@ public sealed class RetentionTests(TenancyFixture fx) : IAsyncLifetime
     {
         var rig = await PartBRig.CreateAsync(_h);
         var closed = await ClosedAsync(rig, daysAgo: 45);
+        await _h.ExecAsync("insert into ntf.outbound_messages (id, channel, recipient, payload, attempts, status, created_at, created_by, updated_at, updated_by) values (gen_random_uuid(), 'email', $1, '{}'::jsonb, 1, 'sent', now(), $2, now(), $2)", Ct, closed.Email, Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId);
         await RunAsync("hrm.rec_retention");
 
+        // Review S1.66c M1 (R-702): the address leaves the outbound queue, the message itself stays.
+        Assert.Equal(0, await OwnerScalarAsync<int>(_h, "select count(*)::int from ntf.outbound_messages where lower(recipient) = lower($1)", closed.Email));
+        Assert.True(await OwnerScalarAsync<int>(_h, "select count(*)::int from ntf.outbound_messages where recipient like 'erased-%@erased.invalid' and status = 'sent'") >= 1);
         Assert.True("Erased" == await NameOfAsync(closed.Candidate), _log);
         Assert.StartsWith("erased-", await _h.ScalarAsync<string>("select email from hrm.candidates where id = $1", Ct, closed.Candidate), StringComparison.Ordinal);
         Assert.Equal(0, await _h.ScalarAsync<int>("select count(*)::int from hrm.candidates where id = $1 and (phone is not null or city is not null or national_id_last4 is not null or profile is not null or phone_hash is not null)", Ct, closed.Candidate));
@@ -98,6 +102,12 @@ public sealed class RetentionTests(TenancyFixture fx) : IAsyncLifetime
 
         // The change log's values for the candidate read as erased: the subject's key is destroyed.
         Assert.Equal(1, await OwnerScalarAsync<int>(_h, "select count(*)::int from aud.subject_keys where person_id = $1 and destroyed_at is not null", closed.Candidate));
+        // Review S1.66c H1: the erasure's own changes read no value of the cleared free text in the change log (it is classed, so only "changed" is kept).
+        foreach (var seeded in new[] { "Looked nervous", "meet.example.test/abc", "Room 4", "Candidate asked", "Seemed nervous but clever", "Typed test result", "\"parser\"" })
+        {
+            Assert.Equal(0, await OwnerScalarAsync<int>(_h, "select count(*)::int from aud.change_log where changes::text like '%' || $1 || '%'", seeded));
+        }
+
         // The address is free again: the same address can apply anew as somebody new.
         Assert.NotEqual(await CareersSupport.EmailHashAsync(fx, _h.Code, closed.Email, Ct), await _h.ScalarAsync<byte[]>("select email_hash from hrm.candidates where id = $1", Ct, closed.Candidate));
     }
@@ -207,5 +217,37 @@ public sealed class RetentionTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(ex.ConstraintName == "ck_scorecards_rules", ex.Message);
         var offer = await Assert.ThrowsAsync<PostgresException>(() => AccessHarness.ExecAsync(o, $"do $do$ begin perform set_config('erp.candidate_erasure', 'on', true); update hrm.scorecards set overall = 5 where application_id = '{closed.Application}'; end $do$", Ct));
         Assert.True(offer.ConstraintName == "ck_scorecards_rules", offer.Message); // even in an erasure only the comment may be cleared
+    }
+
+    [Fact]
+    public async Task BR_12_candidates_who_cannot_be_erased_never_use_up_the_batch_of_those_who_can()
+    {
+        // Review S1.66c H2: more than a batch (200) of candidates with a talent-pool consent in force, then one due candidate: the due one is still anonymised.
+        var rig = await PartBRig.CreateAsync(_h);
+        var pooled = await ClosedAsync(rig, daysAgo: 400);
+        await using (var o = await OwnerAsync(_h))
+        {
+            await CareersSupport.ExecAsync(o, "insert into hrm.candidate_consents (id, candidate_id, kind, action, notice_version, given_at, expires_at, channel, created_at, created_by) values (gen_random_uuid(), $1, 'talent_pool', 'given', 'v1', now(), now() + interval '300 days', 'careers_page', now(), $2)", Ct, pooled.Candidate, Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId);
+            await CareersSupport.ExecAsync(o, "alter table hrm.candidates disable trigger user; alter table hrm.applications disable trigger user", Ct);
+            await CareersSupport.ExecAsync(o, """
+                insert into hrm.candidates (id, first_name, last_name, email, email_hash, source, last_applied_at, created_at, created_by, updated_at, updated_by, row_version)
+                select md5('pool' || g)::uuid, 'Pooled', 'Copy', 'p' || g || '@probe.test', decode(md5('ph' || g), 'hex') || decode(md5('qh' || g), 'hex'), 'careers_page', now(), now(), $1, now(), $1, 1 from generate_series(1, 210) g
+                """, Ct, Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId);
+            await CareersSupport.ExecAsync(o, """
+                insert into hrm.applications (id, company_id, candidate_id, posting_id, requisition_id, org_unit_id, source, submitted_at, review_needed, knockout, status, created_at, created_by, updated_at, updated_by, row_version)
+                select md5('pa' || g)::uuid, a.company_id, md5('pool' || g)::uuid, a.posting_id, a.requisition_id, a.org_unit_id, 'careers_page', now(), false, '[]'::jsonb, 'rejected', now(), $2, now(), $2, 1
+                from generate_series(1, 210) g, hrm.applications a where a.id = $1
+                """, Ct, pooled.Application, Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId);
+            await CareersSupport.ExecAsync(o, """
+                insert into hrm.candidate_consents (id, candidate_id, kind, action, notice_version, given_at, expires_at, channel, created_at, created_by)
+                select gen_random_uuid(), md5('pool' || g)::uuid, 'talent_pool', 'given', 'v1', now(), now() + interval '300 days', 'careers_page', now(), $1 from generate_series(1, 210) g
+                """, Ct, Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId);
+            await CareersSupport.ExecAsync(o, "alter table hrm.candidates enable trigger user; alter table hrm.applications enable trigger user", Ct);
+        }
+
+        var due = await ClosedAsync(rig, daysAgo: 45);
+        await RunAsync("hrm.rec_retention");
+        Assert.True("Erased" == await NameOfAsync(due.Candidate), _log);
+        Assert.NotEqual("Erased", await NameOfAsync(pooled.Candidate)); // the pooled one stays
     }
 }

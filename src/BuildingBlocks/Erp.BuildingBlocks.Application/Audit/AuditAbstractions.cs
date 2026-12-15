@@ -74,9 +74,9 @@ public interface IAuditContext
 
 /// <summary>
 /// What the change log must not record about one row (slice S1.49b, CR-113: the rater of an anonymous review is never derivable). <see cref="HiddenColumns"/> are left out of the entry
-/// altogether, and the entry names the system as its actor, with no client address and no correlation id, so a reader of the log cannot tell who wrote the row.
+/// altogether, and (unless <see cref="KeepActor"/> is set: a rule that only hides free text, S1.66c) the entry names the system as its actor, with no client address and no correlation id, so a reader of the log cannot tell who wrote the row.
 /// </summary>
-public sealed record AuditAnonymised(IReadOnlySet<string> HiddenColumns);
+public sealed record AuditAnonymised(IReadOnlySet<string> HiddenColumns, bool KeepActor = false);
 
 /// <summary>
 /// A module's rule for rows whose writer must stay unknown (slice S1.49b). The change-log writer asks it, inside the saving transaction and after the row is written, for every audited row of the

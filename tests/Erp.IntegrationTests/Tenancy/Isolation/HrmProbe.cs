@@ -1338,6 +1338,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
         await Recruitment.CareersSupport.ExecAsync(c, "update org.org_units set is_active = true, is_deleted = false where id = $1 and (not is_active or is_deleted)", ct, a.Org.OrgUnit);
         var interviewer = a.Punching; // the employment linked to the token user
+        var currency = await Recruitment.CareersSupport.ScalarAsync<string>(c, "select base_currency_code::text from org.companies where id = $1", ct, company); // an offer line is in the company's own currency
 
         async Task<long> VersionAsync(string table, Guid id) => await Recruitment.CareersSupport.ScalarAsync<long>(c, $"select row_version from hrm.{table} where id = $1", ct, id);
 
@@ -1611,7 +1612,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 };
                 if (key == "POST /api/hrm/recruitment/offers")
                 {
-                    return ($"{root}/offers", Json(new { applicationId = made.Application, jobTitle = "Probe officer", startDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)), expiresAt = DateTimeOffset.UtcNow.AddDays(20), language = "en", lines = new[] { new { componentCode = "BASIC", amount = 1000m, currencyCode = "TST" } } }), markers);
+                    return ($"{root}/offers", Json(new { applicationId = made.Application, jobTitle = "Probe officer", startDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)), expiresAt = DateTimeOffset.UtcNow.AddDays(20), language = "en", lines = new[] { new { componentCode = "BASIC", amount = 1000m, currencyCode = currency } } }), markers);
                 }
 
                 await Recruitment.CareersSupport.ExecAsync(c, """
@@ -1622,7 +1623,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 var hasLines = stage == "draft";
                 if (hasLines)
                 {
-                    await Recruitment.CareersSupport.ExecAsync(c, "insert into hrm.offer_lines (id, offer_id, component_code, amount, currency_code, created_at, created_by, updated_at, updated_by, row_version) values (gen_random_uuid(), $1, 'BASIC', 1000, 'TST', now(), $2, now(), $2, 1)", ct, offer, by);
+                    await Recruitment.CareersSupport.ExecAsync(c, "insert into hrm.offer_lines (id, offer_id, component_code, amount, currency_code, created_at, created_by, updated_at, updated_by, row_version) values (gen_random_uuid(), $1, 'BASIC', 1000, $3, now(), $2, now(), $2, 1)", ct, offer, by, currency);
                 }
 
                 var order = new[] { "draft", "approved", "sent", "accepted", "countersigned" };
@@ -1660,7 +1661,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     "PUT /api/hrm/recruitment/offers/{id:guid}" => new
                     {
                         jobTitle = "Probe officer II", startDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)), expiresAt = DateTimeOffset.UtcNow.AddDays(20), language = "en",
-                        lines = new[] { new { componentCode = "BASIC", amount = 1000m, currencyCode = "TST" } }, rowVersion = version,
+                        lines = new[] { new { componentCode = "BASIC", amount = 1000m, currencyCode = currency } }, rowVersion = version,
                     },
                     _ when key.EndsWith("/hire", StringComparison.Ordinal) && key.StartsWith("POST", StringComparison.Ordinal) => new
                     {

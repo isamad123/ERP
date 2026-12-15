@@ -70,7 +70,7 @@ public static class OfferAccess
         new("submitted_by", "SubmittedBy", null),
         new("decided_at", "DecidedAt", null),
         new("decided_by", "DecidedBy", null),
-        new("end_reason", "EndReason", null),
+        new("end_reason", "EndReason", "personal"),
         new("document_file_id", "DocumentFileId", null),
         new("document_sha256", "DocumentSha256", null),
         new("sent_at", "SentAt", null),

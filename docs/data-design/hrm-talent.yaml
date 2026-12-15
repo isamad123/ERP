@@ -556,6 +556,7 @@
   purpose: "One candidate's application to one posting (REC-03, REC-05)"
   entitlement: hrm.recruitment
   traits: [std, co]
+  field_class: {disposition_reason: personal, parsed: personal}  # S1.66c review H1: values go under the candidate's audit key, destroyed at erasure
   never_deleted: true
   status: [active, rejected, withdrawn, offered, hired]
   columns:
@@ -871,7 +872,7 @@
     - [hired_by, uuid, opt]
   unique: [[application_id, version]]
   indexes: [[status], [candidate_id], [application_id], [employment_id], [token_hash]]
-  field_class: {terms_text: personal, decline_reason: personal, evidence: restricted}
+  field_class: {terms_text: personal, decline_reason: personal, end_reason: personal, evidence: restricted}
   scope: {person: candidate_id}
   api_actions: [read]
   reqs: [REC-10, REC-11, FR-XM-05]
@@ -938,7 +939,7 @@
     - [removed_reason, text, opt, "consent_withdrawn, consent_expired, erased or the recruiter's reason"]
   unique: [[pool_id, candidate_id]]
   indexes: [[candidate_id], [consent_id]]
-  field_class: {note: personal}
+  field_class: {note: personal, removed_reason: personal}
   scope: {person: candidate_id}
   api_actions: [read]
   reqs: [REC-12]

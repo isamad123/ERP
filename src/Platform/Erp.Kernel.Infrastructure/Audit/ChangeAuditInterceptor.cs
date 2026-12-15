@@ -248,7 +248,7 @@ public sealed class ChangeAuditInterceptor(AuditCatalog catalog) : SaveChangesIn
             }
 
             var usesSubject = fieldsToLog.Exists(f => IsPersonal(row.Table.ClassOf(f.Column))) && subject is not null;
-            if (anonymised is not null)
+            if (anonymised is not null && !anonymised.KeepActor)
             {
                 entries.Add(new ChangeEntry(Guid.CreateVersion7(now), now, null, ActorKinds.System, row.Table.Table, row.EntityId, row.CompanyId,
                     row.Action, changes, usesSubject ? subject : null, null, null, AuditSources.System, BaselineSeed.SystemUserId));
