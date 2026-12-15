@@ -1769,7 +1769,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     },
                     _ when key.EndsWith("/hire", StringComparison.Ordinal) && key.StartsWith("POST", StringComparison.Ordinal) => new
                     {
-                        hire = new { person = new { firstName = "Hired" + Guid.NewGuid().ToString("N")[..8], gender = "unspecified" }, employeeType = "permanent", assignment = new { orgUnitId = a.Org.OrgUnit, branchId = a.Org.Branch, title = "Probe officer" } },
+                        hire = new { person = new { firstName = "Hired" + Guid.NewGuid().ToString("N")[..8], gender = "unspecified" }, employeeType = "permanent", assignment = new { branchId = a.Org.Branch, title = "Probe officer" } }, // the unit is the requisition's (S1.66d L7)
                         rowVersion = version,
                     },
                     _ when key.EndsWith("/compensation", StringComparison.Ordinal) => new { rowVersion = version },
@@ -2905,6 +2905,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/comp/benefit-claims/{id:guid}/decide" => ($"/api/hrm/comp/benefit-claims/{Guid.Empty}/decide", Json(new { decision = "approve", amountApproved = 100m })),
             "POST /api/hrm/comp/benefit-claims/{id:guid}/paid" => ($"/api/hrm/comp/benefit-claims/{Guid.Empty}/paid", null),
             "GET /api/hrm/my/benefits" => ("/api/hrm/my/benefits", null),
+            // S1.66d: the employee's internal postings; the real path and body come from InternalJobSetupAsync.
+            "GET /api/hrm/me/internal-jobs" or "GET /api/hrm/me/internal-jobs/{id:guid}" or "POST /api/hrm/me/internal-jobs/{id:guid}/apply"
+                or "GET /api/hrm/me/internal-applications" or "POST /api/hrm/me/internal-applications/{id:guid}/withdraw" => (endpoint.Pattern, null),
             // S1.44b: the provident fund, the liability accruals and the total rewards statements of A's unlinked employment.
             "POST /api/hrm/pf/accounts/{id:guid}/close" => ($"/api/hrm/pf/accounts/{Guid.Empty}/close", null),
             "GET /api/hrm/pf/accounts/{id:guid}/statement" => ($"/api/hrm/pf/accounts/{Guid.Empty}/statement", null),
