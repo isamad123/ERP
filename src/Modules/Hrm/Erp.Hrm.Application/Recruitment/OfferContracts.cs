@@ -102,8 +102,8 @@ public interface ITalentPoolService
     Task<PeopleResult> SearchAsync(PoolSearch search, CancellationToken cancellationToken);
 }
 
-/// <summary>What one retention run did: candidates anonymised, files destroyed, files kept on legal hold, members removed.</summary>
-public sealed record RetentionOutcome(int Candidates, int FilesDestroyed, int FilesHeld, int MembersRemoved);
+/// <summary>What one retention run did: candidates anonymised (of those due), files destroyed, files kept on legal hold, members removed.</summary>
+public sealed record RetentionOutcome(int Candidates, int FilesDestroyed, int FilesHeld, int MembersRemoved, int Due = 0);
 
 /// <summary>Retention and erasure of candidate data (slice S1.66 Build item 20; BR-12): the daily run, and the erasure of one candidate on request.</summary>
 public interface ICandidateRetention

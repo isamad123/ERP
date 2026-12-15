@@ -68,7 +68,7 @@ internal sealed class CandidateRetention(
         }
 
         var removed = await RemoveEndedMembersAsync(now, cancellationToken).ConfigureAwait(false);
-        return new RetentionOutcome(candidates, destroyed, held, removed);
+        return new RetentionOutcome(candidates, destroyed, held, removed, due.Count);
     }
 
     public async Task<PeopleResult> EraseAsync(Guid candidateId, string reason, CancellationToken cancellationToken)
@@ -360,6 +360,6 @@ internal sealed class CandidateRetentionJob : IJobHandler
     {
         ArgumentNullException.ThrowIfNull(job);
         var outcome = await job.Services.GetRequiredService<ICandidateRetention>().RunAsync(cancellationToken).ConfigureAwait(false);
-        await job.LogAsync("info", $"{outcome.Candidates} candidates anonymised, {outcome.FilesDestroyed} files destroyed, {outcome.FilesHeld} files on legal hold, {outcome.MembersRemoved} pool members removed.", cancellationToken).ConfigureAwait(false);
+        await job.LogAsync("info", $"{outcome.Due} candidates due, {outcome.Candidates} candidates anonymised, {outcome.FilesDestroyed} files destroyed, {outcome.FilesHeld} files on legal hold, {outcome.MembersRemoved} pool members removed.", cancellationToken).ConfigureAwait(false);
     }
 }
