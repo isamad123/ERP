@@ -355,14 +355,17 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
             levels[field.Key] = roles.Count == 0 ? FieldAccessLevel.Hidden : roles.Max(r => r.FieldLevel(catalog.Resource, field.Key, field.FieldClass));
         }
 
-        // Custom fields with their own rule in any of the roles (FR-KRN-MET-02).
+        // Custom fields with their own rule in any of the roles (FR-KRN-MET-02), and those an administrator gave a class (FR-ADM-SEC-05, S1.74a): their class rules apply.
+        var overlay = FieldClassOverlay.Current;
         var customKeys = roles.SelectMany(r => r.Fields.Keys)
             .Where(k => k.Resource == catalog.Resource && k.Field.StartsWith(FieldAccessMap.CustomPrefix, StringComparison.Ordinal))
             .Select(k => k.Field)
+            .Concat(overlay?.CustomKeys(catalog.Resource) ?? [])
             .Distinct(StringComparer.Ordinal);
         foreach (var key in customKeys)
         {
-            levels[key] = roles.Max(r => r.FieldLevel(catalog.Resource, key, null));
+            var given = overlay?.ClassOf(catalog.Resource, key);
+            levels[key] = roles.Count == 0 ? FieldAccessLevel.Hidden : roles.Max(r => r.FieldLevel(catalog.Resource, key, given));
         }
 
         return new FieldAccessMap(levels);

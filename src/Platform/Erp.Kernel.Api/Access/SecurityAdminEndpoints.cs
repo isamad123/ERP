@@ -7,17 +7,22 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Erp.Kernel.Api.Access;
 
+/// <summary>Body of a new field class (FR-ADM-SEC-05).</summary>
+public sealed record FieldClassificationBody(string? Resource, string? FieldKey, string? FieldClass, string? Reason);
+
 /// <summary>Body of a security alert rule (FR-ADM-SEC-03).</summary>
 public sealed record SecurityAlertRuleBody(
     string? Code, string? Name, string? Kind, int? Threshold, int? WindowMinutes, List<Guid>? RecipientUserIds, List<string>? RecipientRoleCodes, bool? Active, long? RowVersion);
 
 /// <summary>
-/// Security administration endpoints of slice S1.74a (CR-164) under <c>/api/iam</c>: the security alert rules (FR-ADM-SEC-03). Every endpoint carries its
+/// Security administration endpoints of slice S1.74a (CR-164) under <c>/api/iam</c>: the security alert rules (FR-ADM-SEC-03) the security dashboard (FR-ADM-SEC-01) and, under <c>/api/cfg</c>, administrators' field classes (FR-ADM-SEC-05). Every endpoint carries its
 /// permission in <see cref="AccessEndpointMetadata"/> for the tenant-isolation suite.
 /// </summary>
 public static class SecurityAdminEndpoints
 {
     public const string AlertRules = "iam.security_alert_rules";
+    public const string Dashboard = "iam.users";
+    public const string Classifications = "cfg.field_classifications";
 
     public static IEndpointRouteBuilder MapSecurityAdminEndpoints(this IEndpointRouteBuilder app)
     {
@@ -35,6 +40,19 @@ public static class SecurityAdminEndpoints
         Tag(g.MapPost("/security-alert-rules/{id:guid}/end", (Guid id, ISecurityAlertRules s, CancellationToken ct) =>
             AccessEndpoints.Answer(s.EndAsync(id, ct))),
             "record_action", AlertRules, SecurityAdminPermissions.AlertsManage);
+        Tag(g.MapGet("/security-dashboard", async (ISecurityDashboard s, CancellationToken ct) =>
+            await s.ReadAsync(ct).ConfigureAwait(false) is { } dashboard ? Results.Ok(dashboard) : Forbidden()),
+            "query", Dashboard, SecurityAdminPermissions.DashboardRead);
+        var cfg = app.MapGroup("/api/cfg").WithTags("cfg");
+        Tag(cfg.MapGet("/field-classifications", async (IFieldClassifications s, CancellationToken ct) =>
+            await s.ListAsync(ct).ConfigureAwait(false) is { } items ? Results.Ok(new { items }) : Forbidden()),
+            "catalog", Classifications, SecurityAdminPermissions.ClassificationsRead);
+        Tag(cfg.MapPost("/field-classifications", (FieldClassificationBody body, IFieldClassifications s, CancellationToken ct) =>
+            AccessEndpoints.Answer(s.AddAsync(new FieldClassificationRequest(body.Resource, body.FieldKey, body.FieldClass, body.Reason), ct), created: "/api/cfg/field-classifications/")),
+            "create", Classifications, SecurityAdminPermissions.ClassificationsManage);
+        Tag(cfg.MapPost("/field-classifications/{id:guid}/end", (Guid id, ReasonBody body, IFieldClassifications s, CancellationToken ct) =>
+            AccessEndpoints.Answer(s.EndAsync(id, body.Reason, ct))),
+            "record_action", Classifications, SecurityAdminPermissions.ClassificationsManage);
         return app;
     }
 

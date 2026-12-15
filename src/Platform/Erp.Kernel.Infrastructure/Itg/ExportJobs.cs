@@ -141,7 +141,9 @@ public sealed class ExportRunJob : IJobHandler
         var body = keep.Length == columns.Count ? rows : rows.Select(r => keep.Select(i => r[i]).ToArray()).ToList();
         var now = clock.UtcNow;
         var name = await c.QueryName(by, ct).ConfigureAwait(false);
-        var watermark = ExportTexts.Text("export.watermark", language)
+        // S1.74a (FR-ADM-SEC-07, R-1266): the watermark is on unless the customer switched it off, which waits for a second person (requires_approval).
+        var watermarkOn = (await settings.GetAsync(KernelSettingKeys.ItgExportWatermark, company, ct).ConfigureAwait(false)).Value.ValueKind != JsonValueKind.False;
+        var watermark = !watermarkOn ? null : ExportTexts.Text("export.watermark", language)
             .Replace("{name}", name, StringComparison.Ordinal)
             .Replace("{date}", now.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC", StringComparison.Ordinal)
             .Replace("{customer}", sp.GetRequiredService<ITenantContext>().TenantCode, StringComparison.Ordinal);

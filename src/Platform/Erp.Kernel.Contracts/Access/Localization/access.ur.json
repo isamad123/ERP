@@ -94,5 +94,16 @@
   "errors.security_alerts.recipients_invalid": "بتانے کے لیے کم از کم ایک فعال شخص یا کردار نامزد کریں (ہر ایک کے زیادہ سے زیادہ 50، ہر ایک صرف ایک بار)۔",
   "errors.security_alerts.code_taken": "کسی دوسرے اصول کا یہی کوڈ پہلے سے ہے۔",
   "errors.security_alerts.ended": "یہ اصول ختم ہو چکا ہے؛ اس کے بجائے نیا شامل کریں۔",
-  "errors.security_alerts.code_kind_fixed": "اصول کا کوڈ اور قسم کبھی نہیں بدلتے؛ اسے ختم کر کے نیا شامل کریں۔"
+  "errors.security_alerts.code_kind_fixed": "اصول کا کوڈ اور قسم کبھی نہیں بدلتے؛ اسے ختم کر کے نیا شامل کریں۔",
+  "errors.field_classes.reason_required": "زیادہ سے زیادہ 500 حروف میں وجہ بتائیں۔",
+  "errors.field_classes.field_unknown": "اس فہرست میں ایسی کوئی فیلڈ نہیں۔",
+  "errors.field_classes.not_tighter": "فیلڈ کو درجہ صرف اسی وقت دیا جا سکتا ہے جب اس کا کوئی درجہ نہ ہو، یا ذاتی سے محدود کیا جا سکتا ہے۔ مصنوعات کا دیا ہوا درجہ کبھی ہٹایا یا کم نہیں کیا جاتا۔",
+  "errors.field_classes.already_classed": "اس فیلڈ کو منتظم پہلے ہی درجہ دے چکا ہے۔",
+  "errors.field_classes.ended": "یہ درجہ پہلے ہی ختم ہو چکا ہے۔",
+  "errors.field_classes.end_pending": "اس درجے کو ختم کرنا پہلے ہی دوسرے شخص کا انتظار کر رہا ہے۔",
+  "fieldClasses.held.field": "فیلڈ",
+  "fieldClasses.held.class": "درجہ",
+  "fieldClasses.class.personal": "ذاتی",
+  "fieldClasses.class.restricted": "محدود",
+  "fieldClasses.class.salary": "تنخواہ"
 }

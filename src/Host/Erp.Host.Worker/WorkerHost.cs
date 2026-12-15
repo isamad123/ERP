@@ -93,6 +93,7 @@ public static class WorkerHost
 
         services.AddSingleton(new SettingsCacheOptions(TimeSpan.FromMilliseconds(config.GetValue("Settings:RefreshMilliseconds", 1000))));
         services.AddSingleton<SettingsCache>();
+        services.AddScoped<Erp.Kernel.Application.Access.IFieldClassOverlaySource, Erp.Kernel.Infrastructure.Settings.FieldClassOverlaySource>(); // S1.74a (FR-ADM-SEC-05)
         services.AddSingleton<ILicenceResolver, LicenceResolver>();
         services.AddScoped<ILicensedFeatures, EntitlementFeatures>();
         services.AddSingleton<ILimitCounter, NamedUserCounter>();

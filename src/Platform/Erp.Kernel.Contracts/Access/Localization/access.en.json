@@ -94,5 +94,16 @@
   "errors.security_alerts.recipients_invalid": "Name at least one active person or role to tell (at most 50 of each, each once).",
   "errors.security_alerts.code_taken": "Another rule already has this code.",
   "errors.security_alerts.ended": "This rule has ended; add a new one instead.",
-  "errors.security_alerts.code_kind_fixed": "The code and the kind of a rule never change; end it and add another."
+  "errors.security_alerts.code_kind_fixed": "The code and the kind of a rule never change; end it and add another.",
+  "errors.field_classes.reason_required": "Say why, in at most 500 characters.",
+  "errors.field_classes.field_unknown": "There is no such field on this list.",
+  "errors.field_classes.not_tighter": "A field can be given a class only when it has none, or raised from personal to restricted. A class from the product is never removed or lowered.",
+  "errors.field_classes.already_classed": "This field already has a class given by an administrator.",
+  "errors.field_classes.ended": "This class has already ended.",
+  "errors.field_classes.end_pending": "Ending this class already waits for a second person.",
+  "fieldClasses.held.field": "Field",
+  "fieldClasses.held.class": "Class",
+  "fieldClasses.class.personal": "Personal",
+  "fieldClasses.class.restricted": "Restricted",
+  "fieldClasses.class.salary": "Salary"
 }

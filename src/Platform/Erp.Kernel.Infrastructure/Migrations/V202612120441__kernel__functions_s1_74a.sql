@@ -93,3 +93,29 @@ end
 $fn$;
 revoke all on function aud.drop_archived_partition(text, date) from public;
 grant execute on function aud.drop_archived_partition(text, date) to app_rw;
+
+-- cfg.tg_field_classifications_rules: An administrator's field class is never deleted, and its table, field, class and reason never change; it is ended once (ended_at and ended_by set together and never cleared). Refused with constraint ck_field_classifications_fixed. Every change raises the settings change counter (cfg.tg_config_version).
+create or replace function cfg.tg_field_classifications_rules() returns trigger
+language plpgsql as $fn$
+begin
+    if tg_op = 'DELETE' then
+        raise exception 'a field class is never deleted; end it' using errcode = '23514', constraint = 'ck_field_classifications_fixed';
+    end if;
+    if tg_op = 'UPDATE' and ((new.resource_type, new.field_key, new.field_class, new.reason, new.created_at, new.created_by)
+            is distinct from (old.resource_type, old.field_key, old.field_class, old.reason, old.created_at, old.created_by)
+         or old.ended_at is not null
+         or (new.ended_at is null) <> (new.ended_by is null)) then
+        raise exception 'a field class never changes; it is ended once' using errcode = '23514', constraint = 'ck_field_classifications_fixed';
+    end if;
+    if tg_op = 'INSERT' and (new.ended_at is not null or exists (select 1 from cfg.field_classifications f
+            where f.resource_type = new.resource_type and f.field_key = new.field_key and f.ended_at is null and f.id <> new.id)) then
+        raise exception 'field %.% already has a class in force', new.resource_type, new.field_key using errcode = '23514', constraint = 'ck_field_classifications_fixed';
+    end if;
+    return new;
+end
+$fn$;
+drop trigger if exists tg_field_classifications_rules on cfg.field_classifications;
+create trigger tg_field_classifications_rules before insert or update or delete on cfg.field_classifications
+    for each row execute function cfg.tg_field_classifications_rules();
+create or replace trigger tg_field_classifications_config_version after insert or update or delete or truncate on cfg.field_classifications
+    for each statement execute function cfg.tg_config_version('settings');

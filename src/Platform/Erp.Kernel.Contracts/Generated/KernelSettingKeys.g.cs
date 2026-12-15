@@ -185,6 +185,12 @@ public static class KernelSettingKeys
     /// <summary>An export above the row limit for approval, or with salary, personal or restricted fields, waits for a second person's approval.</summary>
     public const string ItgExportRequiresApproval = "itg.export.requires_approval";
 
+    /// <summary>Exports of these lists always wait for a second person's approval, whatever their size.</summary>
+    public const string ItgExportApprovalTypes = "itg.export.approval_types";
+
+    /// <summary>Every export file carries a line with who made it, when and for which customer.</summary>
+    public const string ItgExportWatermark = "itg.export.watermark";
+
     /// <summary>The kinds of file that may be attached.</summary>
     public const string DocUploadAllowedTypes = "doc.upload.allowed_types";
 

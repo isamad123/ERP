@@ -1748,7 +1748,10 @@
         "ix_field_classifications_resource_type_field_key",
         "ix_field_classifications_ended_by"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_field_classifications_rules",
+        "tg_field_classifications_config_version"
+      ],
       "append_only_updatable": [],
       "has_api": false,
       "full_name": "cfg.field_classifications"

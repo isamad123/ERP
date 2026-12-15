@@ -184,6 +184,9 @@ public static partial class ApiHost
         services.AddSingleton(sp => new SodCatalog(sp.GetServices<SodSuggestionSource>()));
         // Security administration (S1.74a, CR-164): alert rules (FR-ADM-SEC-03).
         services.AddScoped<ISecurityAlertRules, SecurityAlertService>();
+        services.AddScoped<ISecurityDashboard, SecurityDashboardService>();
+        services.AddScoped<IFieldClassifications, Erp.Kernel.Infrastructure.Settings.FieldClassificationService>();
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Access.IHeldChangeHandler, Erp.Kernel.Infrastructure.Settings.FieldClassificationEndHandler>());
 
         // Identity (S1.05): the API trusts only tokens signed with the keys in the secret store (created by the migrator's
         // `migrate` command). Auth:SigningPublicKeys may add further public keys (the integration tests use one).
@@ -219,6 +222,7 @@ public static partial class ApiHost
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(new SettingsCacheOptions(TimeSpan.FromMilliseconds(config.GetValue("Settings:RefreshMilliseconds", 1000))));
         services.AddSingleton<SettingsCache>();
+        services.AddScoped<Erp.Kernel.Application.Access.IFieldClassOverlaySource, Erp.Kernel.Infrastructure.Settings.FieldClassOverlaySource>(); // S1.74a (FR-ADM-SEC-05)
         // Entitlements (S1.09b): the licence of each request is worked out from the stored entitlements and the customer's day.
         services.AddSingleton<ILicenceResolver, LicenceResolver>();
         services.AddScoped<ILicensedFeatures, EntitlementFeatures>();

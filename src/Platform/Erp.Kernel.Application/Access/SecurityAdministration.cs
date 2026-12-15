@@ -116,3 +116,66 @@ public static class SecurityAlertRuleChecks
         return crossings;
     }
 }
+
+/// <summary>A count over the last day and the last seven days.</summary>
+public sealed record SecurityCount(long LastDay, long LastWeek);
+
+/// <summary>Multi-factor coverage of the active users, and of the privileged ones (holding a sensitive permission).</summary>
+public sealed record MfaCoverage(long ActiveUsers, long WithMfa, long PrivilegedUsers, long PrivilegedWithoutMfa);
+
+/// <summary>The licence as the dashboard shows it.</summary>
+public sealed record LicenceTile(string State, DateOnly? ExpiresOn, DateOnly? NextChange, string? NextState);
+
+/// <summary>One recent security event (shown only to a viewer who may read security events).</summary>
+public sealed record SecurityEventLine(Guid Id, DateTimeOffset At, string Type, string Severity, string? Subject);
+
+/// <summary>
+/// The security dashboard (FR-ADM-SEC-01; slice S1.74a): failed sign-ins, locked accounts, multi-factor coverage, privileged users, API keys near their end,
+/// accounts not used for the report's inactive days, the licence state and recent security events (null when the viewer may not read security events).
+/// </summary>
+public sealed record SecurityDashboard(
+    DateTimeOffset At,
+    SecurityCount FailedSignIns,
+    long LockedAccounts,
+    MfaCoverage Mfa,
+    long ApiKeysNearExpiry,
+    int ApiKeyNoticeDays,
+    long StaleAccounts,
+    int StaleDays,
+    LicenceTile Licence,
+    IReadOnlyList<SecurityEventLine>? RecentEvents);
+
+public interface ISecurityDashboard
+{
+    /// <summary>The dashboard now; null when the caller may not read it.</summary>
+    Task<SecurityDashboard?> ReadAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The classes the bound customer's administrators gave to fields (FR-ADM-SEC-05), read from the cached settings snapshot; the hosts put it in
+/// <see cref="Erp.BuildingBlocks.Application.Security.FieldClassOverlay.Current"/> for each request and job.
+/// </summary>
+public interface IFieldClassOverlaySource
+{
+    Task<Erp.BuildingBlocks.Application.Security.FieldClassOverlay?> CurrentAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>A class an administrator gave a field (FR-ADM-SEC-05), with the class the data design gives it.</summary>
+public sealed record FieldClassificationView(Guid Id, string Resource, string FieldKey, string? DesignClass, string FieldClass, string Reason, DateTimeOffset CreatedAt, Guid CreatedBy,
+    DateTimeOffset? EndedAt, Guid? PendingEndRequestId);
+
+/// <summary>A new class for a field: the resource, the field key (custom fields as <c>custom.&lt;code&gt;</c>), the class and why.</summary>
+public sealed record FieldClassificationRequest(string? Resource, string? FieldKey, string? FieldClass, string? Reason);
+
+/// <summary>
+/// Administrators' field classes (FR-ADM-SEC-05; slice S1.74a, R-1266): read with <see cref="SecurityAdminPermissions.ClassificationsRead"/>; adding a class (a
+/// tightening) is immediate with <see cref="SecurityAdminPermissions.ClassificationsManage"/>; ending one (a loosening) waits for a second person.
+/// </summary>
+public interface IFieldClassifications
+{
+    Task<IReadOnlyList<FieldClassificationView>?> ListAsync(CancellationToken cancellationToken);
+
+    Task<AccessResult> AddAsync(FieldClassificationRequest request, CancellationToken cancellationToken);
+
+    Task<AccessResult> EndAsync(Guid id, string? reason, CancellationToken cancellationToken);
+}

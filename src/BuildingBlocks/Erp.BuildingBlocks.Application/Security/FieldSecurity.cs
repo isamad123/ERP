@@ -27,12 +27,19 @@ public sealed record FieldInfo(string Key, string PropertyName, string? FieldCla
     public string JsonName { get; } = JsonNamingPolicy.CamelCase.ConvertName(PropertyName);
 }
 
-/// <summary>The fields of one resource as the API shows them (generated from the data design).</summary>
+/// <summary>
+/// The fields of one resource as the API shows them (generated from the data design). Inside a request or job whose customer gave fields a class of their own
+/// (<see cref="FieldClassOverlay.Current"/>, FR-ADM-SEC-05), <see cref="Fields"/> carries those classes, so field rules by class, the access log and export approval
+/// follow them everywhere the catalogue is read.
+/// </summary>
 public sealed class FieldCatalog(string resource, IReadOnlyList<FieldInfo> fields)
 {
     public string Resource { get; } = resource;
 
-    public IReadOnlyList<FieldInfo> Fields { get; } = fields;
+    /// <summary>The fields as the data design made them, without a customer's classes.</summary>
+    public IReadOnlyList<FieldInfo> DesignFields { get; } = fields;
+
+    public IReadOnlyList<FieldInfo> Fields => FieldClassOverlay.Current is { } overlay ? overlay.Apply(this) : DesignFields;
 
     public FieldInfo? Find(string key) => Fields.FirstOrDefault(f => string.Equals(f.Key, key, StringComparison.Ordinal));
 }
@@ -433,4 +440,63 @@ public sealed class ResourceCatalog(IEnumerable<ResourceAccess> resources)
     public IReadOnlyCollection<ResourceAccess> All => _byName.Values;
 
     public ResourceAccess? Find(string resource) => _byName.GetValueOrDefault(resource);
+}
+
+/// <summary>
+/// The classes a customer's administrators gave to fields (FR-ADM-SEC-05; slice S1.74a, R-1266), keyed by resource and field key (a custom field as
+/// <c>custom.&lt;code&gt;</c>). It only adds a class to a field that has none or raises personal to restricted (<see cref="MayGive"/>): the service refuses
+/// anything else, and <see cref="Apply"/> ignores it too. Set for the current request or job (<see cref="Current"/>) by the host from the customer's cached settings snapshot.
+/// </summary>
+public sealed class FieldClassOverlay
+{
+    private static readonly AsyncLocal<FieldClassOverlay?> CurrentValue = new();
+    private readonly IReadOnlyDictionary<(string Resource, string Key), string> _classes;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<FieldCatalog, IReadOnlyList<FieldInfo>> _applied = new(ReferenceEqualityComparer.Instance);
+
+    public FieldClassOverlay(IReadOnlyDictionary<(string Resource, string Key), string> classes)
+    {
+        ArgumentNullException.ThrowIfNull(classes);
+        _classes = classes;
+    }
+
+    /// <summary>The overlay of the request or job in progress (null: the design's classes only).</summary>
+    public static FieldClassOverlay? Current
+    {
+        get => CurrentValue.Value;
+        set => CurrentValue.Value = value;
+    }
+
+    public bool IsEmpty => _classes.Count == 0;
+
+    /// <summary>
+    /// Whether an administrator may give <paramref name="given"/> to a field whose design class is <paramref name="designClass"/> (R-1266): any class to a field
+    /// without one, and restricted to a personal field (restricted is hidden wherever personal is masked). A salary or restricted class from the design never
+    /// changes, and personal never becomes salary: the salary class opens the field to the payroll roles, which would loosen it for them.
+    /// </summary>
+    public static bool MayGive(string? designClass, string given) => designClass switch
+    {
+        null => given is "personal" or "restricted" or "salary",
+        "personal" => given == "restricted",
+        _ => false,
+    };
+
+    /// <summary>The administrator's class of a field, or null.</summary>
+    public string? ClassOf(string resource, string key) => _classes.TryGetValue((resource, key), out var c) ? c : null;
+
+    /// <summary>The custom-field keys of a resource the administrators classed.</summary>
+    public IEnumerable<string> CustomKeys(string resource) =>
+        _classes.Keys.Where(k => k.Resource == resource && k.Key.StartsWith(FieldAccessMap.CustomPrefix, StringComparison.Ordinal)).Select(k => k.Key);
+
+    /// <summary>The catalogue's fields with the administrators' classes in place where <see cref="MayGive"/> allows them.</summary>
+    public IReadOnlyList<FieldInfo> Apply(FieldCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        if (_classes.Count == 0)
+        {
+            return catalog.DesignFields;
+        }
+
+        return _applied.GetOrAdd(catalog, c => [.. c.DesignFields.Select(f =>
+            ClassOf(c.Resource, f.Key) is { } given && MayGive(f.FieldClass, given) && !f.IsCustom ? f with { FieldClass = given } : f)]);
+    }
 }

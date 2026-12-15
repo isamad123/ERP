@@ -602,6 +602,26 @@ settings:
     name: {en: "Approval of large and sensitive exports", ur: "بڑی اور حساس برآمدات کی منظوری"}
     description: {en: "An export above the row limit for approval, or with salary, personal or restricted fields, waits for a second person's approval", ur: "منظوری کی قطار حد سے بڑی برآمد، یا تنخواہ، ذاتی یا محدود فیلڈ والی برآمد، دوسرے شخص کی منظوری کا انتظار کرتی ہے"}
     help: {en: "The export file is made only after another person with the approval permission approves it. The person who asked can never approve it.", ur: "برآمدی فائل اسی وقت بنتی ہے جب منظوری کی اجازت والا کوئی دوسرا شخص اسے منظور کرے۔ درخواست کرنے والا اسے کبھی منظور نہیں کر سکتا۔"}
+  # S1.74a (CR-164, R-1266; FR-ADM-SEC-07): export controls beyond release 1.0. The list only adds approvals (the 1.0 rules stay: a sensitive export always needs a reason,
+  # and with approval of exports on, large and sensitive exports wait); the watermark is on as in 1.0 and switching it off waits for a second person (requires_approval).
+  - key: itg.export.approval_types
+    type: list
+    default: []
+    validation: {max_items: 200}
+    layers: [tenant]
+    area: integration
+    name: {en: "Export types that always need approval", ur: "برآمد کی وہ اقسام جنہیں ہمیشہ منظوری درکار ہے"}
+    description: {en: "Exports of these lists always wait for a second person's approval, whatever their size", ur: "ان فہرستوں کی برآمدات ہمیشہ دوسرے شخص کی منظوری کا انتظار کرتی ہیں، چاہے ان کا حجم کچھ بھی ہو"}
+    help: {en: "Name each list by its export code, for example hrm.rpt_pay_register. The person who asked can never approve it.", ur: "ہر فہرست کو اس کے برآمدی کوڈ سے نامزد کریں، مثلاً hrm.rpt_pay_register۔ درخواست کرنے والا اسے کبھی منظور نہیں کر سکتا۔"}
+  - key: itg.export.watermark
+    type: bool
+    default: true
+    layers: [tenant]
+    requires_approval: true
+    area: integration
+    name: {en: "Watermark on exports", ur: "برآمدات پر واٹر مارک"}
+    description: {en: "Every export file carries a line with who made it, when and for which customer", ur: "ہر برآمدی فائل میں ایک سطر ہوتی ہے کہ اسے کس نے، کب اور کس صارف کے لیے بنایا"}
+    help: {en: "Switching the watermark off waits for a second person's approval.", ur: "واٹر مارک بند کرنا دوسرے شخص کی منظوری کا انتظار کرتا ہے۔"}
   - key: doc.upload.allowed_types
     type: list
     default: ["pdf", "jpeg", "png", "word", "excel", "text", "csv"]
