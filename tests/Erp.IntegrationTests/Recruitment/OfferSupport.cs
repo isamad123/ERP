@@ -96,13 +96,12 @@ internal static class OfferSupport
     }
 
     /// <summary>The offer drafted, approved and sent; returns the offer's id and the token of its link.</summary>
-    public static async Task<(Guid Offer, string Token)> SentAsync(AccessHarness h, TenancyFixture fx, OfferCase c, DateTimeOffset? expires = null)
+    public static async Task<(Guid Offer, string Token)> SentAsync(AccessHarness h, TenancyFixture fx, OfferCase c)
     {
         var offer = c.Offer;
         await ApproveAsync(h, c.Rig.Recruiter, c.Rig.Admin, offer);
         var sent = await h.PostAsync(c.Rig.Recruiter, $"{Staff}/offers/{offer}/send", new { rowVersion = await VersionAsync(h, offer) }, Ct);
         Assert.True(sent.Status == HttpStatusCode.OK, sent.Body);
-        _ = expires;
         return (offer, await TokenAsync(h, fx, c.Email));
     }
 

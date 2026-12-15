@@ -26,7 +26,9 @@ internal sealed partial class OfferService
 
     public async Task<PeopleResult> HirePrefillAsync(Guid id, CancellationToken cancellationToken)
     {
-        if (!await permissions.HasPermissionAsync(RecruitmentPermissions.OffersHire, cancellationToken).ConfigureAwait(false))
+        // The prefill shows the candidate's contact values, so it also needs the right to read candidates (their field security is the candidate service's).
+        if (!await permissions.HasPermissionAsync(RecruitmentPermissions.OffersHire, cancellationToken).ConfigureAwait(false)
+            || !await permissions.HasPermissionAsync(RecruitmentPermissions.CandidatesRead, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
         }
