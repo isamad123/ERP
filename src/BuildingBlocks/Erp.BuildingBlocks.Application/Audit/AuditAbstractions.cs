@@ -90,3 +90,17 @@ public interface IAuditAnonymity
     /// <summary>What to leave out for this row, or null when the row is audited as usual. Runs on the saving transaction's connection.</summary>
     Task<AuditAnonymised?> CheckAsync(string table, Guid entityId, System.Data.Common.DbConnection connection, System.Data.Common.DbTransaction? transaction, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Entity types whose change-log and access-log entries are listed only to holders of <see cref="Permission"/> (slice S1.72a review M8, R-1209; additive): the
+/// entries stay in the audit chain, complete, but a reader without the permission (an administrator or auditor who is not designated for these records) finds
+/// no entry of them, so the log does not reveal that such a record exists or who worked on it. Registered per module; absent means every type is listed as usual.
+/// </summary>
+public interface IRestrictedAuditEntities
+{
+    /// <summary>Full entity types as the logs name them, such as <c>hrm.cases</c>.</summary>
+    IReadOnlySet<string> EntityTypes { get; }
+
+    /// <summary>The permission that lists them.</summary>
+    string Permission { get; }
+}

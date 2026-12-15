@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Text;
+using System.Text.Json;
 using Erp.Kernel.Application.Workflow;
 using Erp.Kernel.Contracts.Workflow;
 using Erp.Kernel.Infrastructure.Identity;
@@ -116,7 +117,18 @@ public sealed partial class WorkflowEngine
         }
 
         var tasks = (await work.TasksOfAsync(instance.Id, cancellationToken).ConfigureAwait(false)).Select(t => TaskView(request, t)).ToList();
-        return new RequestDetail(InstanceView(request), tasks, await HistoryAsync(work, instance.Id, cancellationToken).ConfigureAwait(false));
+        var history = await HistoryAsync(work, instance.Id, cancellationToken).ConfigureAwait(false);
+        if (request.Type.Confidential && instance.RequesterUserId != work.Actor)
+        {
+            // S1.72a review H1 (BR-14): an administrator sees that a confidential request exists, its title, link and status,
+            // never who it is about, its values, the people of its tasks, comments or history details.
+            var empty = JsonSerializer.SerializeToElement(new Dictionary<string, string>());
+            return new RequestDetail(InstanceView(request) with { SubjectUserIds = [], Values = empty },
+                [.. tasks.Select(t => t with { AssigneeUserId = null, AssigneeRoleId = null, ActingForUserId = null, ActedBy = null, Comment = null, InfoRequestedBy = null })],
+                [.. history.Select(h => h with { ActorId = null, ActingForUserId = null, Details = empty, ActorName = null, ActingForName = null })]);
+        }
+
+        return new RequestDetail(InstanceView(request), tasks, history);
     }
 
     /// <summary>
@@ -149,6 +161,11 @@ public sealed partial class WorkflowEngine
         if (instance.Excludes(work.Actor))
         {
             throw new WorkflowException("errors.workflow.own_request");
+        }
+
+        if (req.Type.Confidential)
+        {
+            throw new WorkflowException(ConfidentialRefused); // S1.72a review H1: only the requester's withdrawal ends it
         }
 
         await CloseOthersAsync(work, req, null, "cancelled", cancellationToken).ConfigureAwait(false);

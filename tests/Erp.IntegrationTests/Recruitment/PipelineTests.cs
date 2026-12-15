@@ -205,7 +205,8 @@ public sealed class PipelineTests(TenancyFixture fx) : IAsyncLifetime
         // A stage that applications refer to is retired, never deleted.
         var (application, _, _) = await rig.ApplyAsync();
         var current = await _h.GetAsync(rig.Admin, $"{R}/pipelines/{rig.Pipeline}", Ct);
-        Assert.True((await _h.PutAsync(rig.Admin, $"{R}/pipelines/{rig.Pipeline}", new { isDefault = true, rowVersion = current.Json.GetProperty("rowVersion").GetInt64() }, Ct)).Status == HttpStatusCode.OK);
+        var madeDefault = await _h.PutAsync(rig.Admin, $"{R}/pipelines/{rig.Pipeline}", new { isDefault = true, rowVersion = current.Json.GetProperty("rowVersion").GetInt64() }, Ct);
+        Assert.True(madeDefault.Status == HttpStatusCode.OK, madeDefault.Body);
         Assert.True((await _h.PostAsync(rig.Recruiter, $"{R}/applications/{application}/move", new { rowVersion = await rig.VersionAsync("applications", application) }, Ct)).Status == HttpStatusCode.OK);
         var latest = await _h.GetAsync(rig.Admin, $"{R}/pipelines/{rig.Pipeline}", Ct);
         var keep = latest.Json.GetProperty("stages").EnumerateArray().Skip(1).Select(s => new { id = s.GetProperty("id").GetGuid(), code = s.GetProperty("code").GetString(), name = new { en = s.GetProperty("code").GetString() } }).ToArray();

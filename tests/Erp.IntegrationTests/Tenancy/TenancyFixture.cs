@@ -273,7 +273,7 @@ public sealed class TenancyFixture : IAsyncLifetime
     {
         ["deployment"] = "saas",
         ["modules"] = new JsonArray([.. modules.Select(m => (JsonNode)m)]),
-        ["features"] = new JsonArray([.. (features ?? (modules.Contains("hrm") ? ["platform.base", "hrm.core", "hrm.payroll", "hrm.performance", "hrm.learning", "hrm.recruitment", "hrm.tasks"] : ["platform.base"])).Select(f => (JsonNode)f)]),
+        ["features"] = new JsonArray([.. (features ?? (modules.Contains("hrm") ? ["platform.base", "hrm.core", "hrm.payroll", "hrm.performance", "hrm.learning", "hrm.recruitment", "hrm.tasks", "hrm.relations"] : ["platform.base"])).Select(f => (JsonNode)f)]),
         ["packs"] = new JsonArray("pack.country.pk"),
         ["limits"] = limits ?? [],
     };
