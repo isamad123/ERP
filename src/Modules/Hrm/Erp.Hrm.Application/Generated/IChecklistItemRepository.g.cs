@@ -58,6 +58,8 @@ public static class ChecklistItemAccess
         new("claimed_at", "ClaimedAt", null),
         new("reminder_stage", "ReminderStage", null),
         new("reminded_on", "RemindedOn", null),
+        new("action_kind", "ActionKind", null),
+        new("action_ref", "ActionRef", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

@@ -28,6 +28,11 @@ public sealed class IdCardTests(TenancyFixture fx) : IAsyncLifetime
         ReportOrg.AvoidMidnight(_h);
     }
 
+    private static readonly TimeZoneInfo Karachi = TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi");
+
+    /// <summary>The company's date (Asia/Karachi), which the services count days by; the harness's own <c>Today</c> is the UTC date and differs from it for five hours of every day.</summary>
+    private DateOnly CompanyToday => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_h.Clock.UtcNow, Karachi).DateTime);
+
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private async Task<ReportOrg> OrgAsync() => await ReportOrg.CreateAsync(_h, withPolicy: false);
@@ -145,7 +150,7 @@ public sealed class IdCardTests(TenancyFixture fx) : IAsyncLifetime
         var o = await OrgAsync();
         var hr = await _h.UserAsync(Ct, null, "hr_admin");
         var (employment, _) = await o.HireAsync("employee");
-        var id = (await IssueAsync(hr, employment, new { language = "en", validTo = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_h.Clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) })).GetProperty("id").GetGuid();
+        var id = (await IssueAsync(hr, employment, new { language = "en", validTo = CompanyToday.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) })).GetProperty("id").GetGuid();
         var reference = await ReferenceAsync(id);
 
         // Closed (a limit not set, shown here by 0): the uniform "not found", whatever the reference.

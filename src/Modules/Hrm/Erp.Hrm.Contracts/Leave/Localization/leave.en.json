@@ -121,5 +121,7 @@
   "errors.hrm.leave.report.range_order": "The end date is before the start date.",
   "errors.hrm.leave.report.range_too_long": "A leave report covers at most one year.",
   "errors.hrm.leave.report.unknown": "There is no such leave report.",
-  "errors.hrm.leave.value.no_leave_policy": "No leave policy names this leave type, so what is paid out cannot be known and it cannot be valued."
+  "errors.hrm.leave.value.no_leave_policy": "No leave policy names this leave type, so what is paid out cannot be known and it cannot be valued.",
+  "errors.hrm.leave.request.blackout": "Leave cannot be taken on these days: a blackout period applies.",
+  "errors.hrm.leave.request.team_full": "Too many people of your team are already on leave on one of these days."
 }

@@ -55,6 +55,20 @@ public static class ChecklistEndpoints
             PersonEndpoints.Answer(await s.NotApplicableAsync(id, body, ct).ConfigureAwait(false))), "record_action", Items, ChecklistPermissions.ItemsUpdate);
         Tag(app.MapPost("/api/hrm/checklist-tasks/{id:guid}/waive", async (Guid id, TaskDecision body, IChecklistService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.WaiveAsync(id, body, ct).ConfigureAwait(false))), "record_action", Items, ChecklistPermissions.ItemsWaive);
+
+        // S1.73b (FR-HRM-ONB-02, ONB-10): the buddy of a new hire, the buddy's own list, the pre-boarding page and starting the form of an item.
+        Tag(app.MapGet("/api/hrm/employments/{id:guid}/buddies", async (Guid id, IOnboardingService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.BuddiesOfAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.employments", OnboardingPermissions.BuddiesRead);
+        Tag(app.MapPost("/api/hrm/employments/{id:guid}/buddies", async (Guid id, BuddyAssign body, IOnboardingService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.AssignBuddyAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.employments", OnboardingPermissions.BuddiesManage);
+        Tag(app.MapPost("/api/hrm/employments/{id:guid}/buddies/end", async (Guid id, BuddyEnd body, IOnboardingService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.EndBuddyAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.employments", OnboardingPermissions.BuddiesManage);
+        Tag(app.MapGet("/api/hrm/my/buddy-of", async (IOnboardingService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.MyBuddiesAsync(ct).ConfigureAwait(false))), "catalog", "hrm.onboarding_buddies", OnboardingPermissions.BuddiesReadOwn);
+        Tag(app.MapGet("/api/hrm/me/preboarding", async (IOnboardingService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.MyPreboardingAsync(ct).ConfigureAwait(false))), "catalog", Items, ChecklistPermissions.ItemsRead);
+        Tag(app.MapPost("/api/hrm/checklist-tasks/{id:guid}/start-form", async (Guid id, IOnboardingService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.StartFormAsync(id, ct).ConfigureAwait(false))), "record_action", Items, ChecklistPermissions.ItemsUpdate);
         return app;
     }
 
