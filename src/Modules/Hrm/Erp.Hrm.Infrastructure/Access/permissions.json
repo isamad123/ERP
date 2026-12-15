@@ -147,6 +147,18 @@
       "sensitive": false
     },
     {
+      "code": "hrm.jobs.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.jobs.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.jobs.update",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.jobs.update",
+      "sensitive": false
+    },
+    {
       "code": "hrm.positions.create",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.positions.create",

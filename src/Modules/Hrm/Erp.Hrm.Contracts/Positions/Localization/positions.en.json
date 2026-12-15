@@ -27,5 +27,17 @@
   "errors.hrm.chart.bad_format": "The chart exports as PDF or CSV only.",
   "errors.hrm.chart.too_large_for_pdf": "The chart has too many boxes for a PDF. Export the reporting lines as CSV, or filter by unit or location.",
   "errors.hrm.org_unit.has_positions": "This unit still has active positions. Move or close them first.",
-  "errors.hrm.org_unit.has_people": "People still work in this unit. Move them to another unit first."
+  "errors.hrm.org_unit.has_people": "People still work in this unit. Move them to another unit first.",
+  "permissions.hrm.jobs.create": "Add jobs to the job catalogue",
+  "permissions.hrm.jobs.update": "Change, retire and reopen jobs of the job catalogue",
+  "errors.hrm.job.code_taken": "This job code is already used in the company.",
+  "errors.hrm.job.not_latest": "A newer version of this job exists. Reload and try again.",
+  "errors.hrm.job.retired": "The job is retired. Bring it back before changing it or naming it on a position.",
+  "errors.hrm.job.nothing_changes": "Nothing changes: the new version would be the same as the one in force.",
+  "errors.hrm.job.bad_status": "The status must be active or retired.",
+  "errors.hrm.job.date_after_start": "The new version must start after the version in force starts.",
+  "errors.hrm.job.competency_code": "A competency code uses letters, digits, dot, dash or underscore, up to 40 characters.",
+  "errors.hrm.job.competency_duplicate": "A competency code appears twice.",
+  "errors.hrm.job.competency_too_many": "A job has at most 60 competencies.",
+  "errors.hrm.job.not_in_company": "The job does not exist in this company."
 }

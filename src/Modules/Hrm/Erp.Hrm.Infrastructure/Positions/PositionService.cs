@@ -46,7 +46,7 @@ internal sealed class PositionService(
     private const int CodeLength = 40;
     private const int TitleLength = 200;
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
-    private static readonly string[] Clearable = ["gradeId", "reportsToPositionId", "locationId", "costCenterRef"];
+    private static readonly string[] Clearable = ["gradeId", "reportsToPositionId", "locationId", "costCenterRef", "jobId"];
 
     private DbContextScopeSource Source => new(db);
 
@@ -115,6 +115,7 @@ internal sealed class PositionService(
             LocationId = request.LocationId,
             CostCenterRef = request.CostCenterRef,
             BudgetedFte = request.BudgetedFte ?? 1m,
+            JobId = request.JobId,
             Status = PositionRules.Open,
             ValidFrom = request.ValidFrom ?? await TodayAsync(company, now, cancellationToken).ConfigureAwait(false),
             CreatedAt = now,
@@ -126,6 +127,11 @@ internal sealed class PositionService(
         if (!await scope.AllowsAsync(row, PositionAccess.Scope, "create", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
+        }
+
+        if (request.JobId is { } jobId && await JobRefusalAsync(jobId, company, cancellationToken).ConfigureAwait(false) is { } jobRefusal)
+        {
+            return jobRefusal;
         }
 
         // Custom values (S1.15b, FR-KRN-MET-02): field security first, then the active definitions; the check holds the locks of
@@ -222,6 +228,11 @@ internal sealed class PositionService(
                 return PeopleResult.Fields(new Dictionary<string, string[]> { ["effectiveDate"] = [DateAfterStart] });
             }
 
+            if (request.JobId is { } jobId && jobId != old.JobId && await JobRefusalAsync(jobId, old.CompanyId, cancellationToken).ConfigureAwait(false) is { } jobRefusal)
+            {
+                return jobRefusal;
+            }
+
             await using var customCheck = await CustomAsync(old.CompanyId, old.Id, request.Custom, old.Custom, update: true, cancellationToken).ConfigureAwait(false);
             if (customCheck.Refusal is not null)
             {
@@ -240,6 +251,7 @@ internal sealed class PositionService(
                 LocationId = clear.Contains("locationId") ? null : request.LocationId ?? old.LocationId,
                 CostCenterRef = clear.Contains("costCenterRef") ? null : request.CostCenterRef ?? old.CostCenterRef,
                 BudgetedFte = request.BudgetedFte ?? old.BudgetedFte,
+                JobId = clear.Contains("jobId") ? null : request.JobId ?? old.JobId,
                 Status = request.Status ?? old.Status,
                 ValidFrom = date,
                 Custom = customCheck.Check!.Values,
@@ -270,8 +282,8 @@ internal sealed class PositionService(
     }
 
     private static bool Same(Position a, Position b) =>
-        (a.Title, a.OrgUnitId, a.GradeId, a.ReportsToPositionId, a.LocationId, a.CostCenterRef, a.BudgetedFte, a.Status)
-        == (b.Title, b.OrgUnitId, b.GradeId, b.ReportsToPositionId, b.LocationId, b.CostCenterRef, b.BudgetedFte, b.Status);
+        (a.Title, a.OrgUnitId, a.GradeId, a.ReportsToPositionId, a.LocationId, a.CostCenterRef, a.BudgetedFte, a.Status, a.JobId)
+        == (b.Title, b.OrgUnitId, b.GradeId, b.ReportsToPositionId, b.LocationId, b.CostCenterRef, b.BudgetedFte, b.Status, b.JobId);
 
     // ================================================================== close
 
@@ -463,6 +475,7 @@ internal sealed class PositionService(
         locationId = p.LocationId,
         costCenterRef = p.CostCenterRef,
         budgetedFte = p.BudgetedFte,
+        jobId = p.JobId,
         status = p.Status,
         validFrom = p.ValidFrom,
         validTo = p.ValidTo,
@@ -474,6 +487,18 @@ internal sealed class PositionService(
     {
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.positions where id = {id} for update", ct).ConfigureAwait(false);
         return await db.Set<Position>().FirstOrDefaultAsync(p => p.Id == id, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>A job named on a position must exist in the position's company and be active (FR-HRM-POS-07).</summary>
+    private async Task<PeopleResult?> JobRefusalAsync(Guid jobId, Guid companyId, CancellationToken ct)
+    {
+        var status = await db.Set<Job>().AsNoTracking().Where(j => j.Id == jobId && j.CompanyId == companyId).Select(j => j.Status).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (status is null)
+        {
+            return Field("jobId", JobService.NotInCompany);
+        }
+
+        return status == JobRules.Retired ? Field("jobId", JobService.IsRetired) : null;
     }
 
     private Task<List<Guid>> IdsOfCodeAsync(Guid company, string codeLower, CancellationToken ct) =>
@@ -521,6 +546,7 @@ internal sealed class PositionService(
         "fk_positions_grade_id" => Field("gradeId", NotInCompany),
         "fk_positions_reports_to_position_id" => Field("reportsToPositionId", NotInCompany),
         "fk_positions_location_id" => Field("locationId", NotInCompany),
+        "fk_positions_job_id" => Field("jobId", JobService.NotInCompany),
         "fk_positions_company_id" => Field("companyId", "errors.data.not_found"),
         _ => PersonService.Refusal(pg),
     };

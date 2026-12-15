@@ -80,6 +80,8 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.IncrementCycleConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.IncrementProposalConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.JobPostingConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.JobVersionConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.JobConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LearningRecordConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LeaveLedgerConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LeaveRequestDayConfiguration());
@@ -252,6 +254,8 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IIncrementCycleRepository, global::Erp.Hrm.Infrastructure.Generated.IncrementCycleRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IIncrementProposalRepository, global::Erp.Hrm.Infrastructure.Generated.IncrementProposalRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IJobPostingRepository, global::Erp.Hrm.Infrastructure.Generated.JobPostingRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IJobVersionRepository, global::Erp.Hrm.Infrastructure.Generated.JobVersionRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IJobRepository, global::Erp.Hrm.Infrastructure.Generated.JobRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILearningRecordRepository, global::Erp.Hrm.Infrastructure.Generated.LearningRecordRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILeaveLedgerRepository, global::Erp.Hrm.Infrastructure.Generated.LeaveLedgerRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILeaveRequestDayRepository, global::Erp.Hrm.Infrastructure.Generated.LeaveRequestDayRepository>();

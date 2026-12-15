@@ -510,6 +510,8 @@
     - [location_id, uuid, opt, fk org.locations]
     - [cost_center_ref, uuid, opt]
     - [budgeted_fte, pct, req]
+    - [job_id, uuid, opt, "fk hrm.jobs; the job of the catalogue this position is an instance of (S1.73a, FR-HRM-POS-07, R-960); the job's own description is read through its version in force"]
+  added_in: {S1.73a: [job_id]}
   indexes: [[org_unit_id], [reports_to_position_id]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, org_unit: org_unit_id}
@@ -518,6 +520,46 @@
   api_actions: [read]
   reqs: [POS-01, POS-02, POS-03, POS-04, POS-08]
   notes: Cycle check trigger on reports_to_position_id.
+
+# S1.73a instalment 2 (CR-149; FR-HRM-POS-07, R-960; slice docs/slices/S1.73-remaining-hr.md, data design D-35): the job catalogue. A job is its code
+# (hrm.jobs); what it says (title, description, responsibilities, qualifications, competencies) is a version (hrm.job_versions) that holds from a date. A version
+# in force is never edited (FR-XM-05): a change is a new version from a later date, which ends the earlier one. Competencies are the customer's own free codes
+# (no competency library is built; the review and learning modules keep theirs). The text of a job is the employer's description of work, not a person's data, so no
+# column is classed; a position names a job through the additive column hrm.positions.job_id. Generated writes are closed: the job service writes both tables.
+- table: hrm.jobs
+  purpose: "A job of the job catalogue, known by its code; its descriptions are versions (FR-HRM-POS-07)"
+  traits: [std, co]
+  added_in: S1.73a
+  never_deleted: true
+  status: [active, retired]
+  columns:
+    - [job_code, text, req, "the job's code, unique per company without regard to case"]
+    - [job_code_lower, text, req, generated always as lower(job_code) stored]
+  unique: [[company_id, job_code_lower]]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [POS-07]
+
+- table: hrm.job_versions
+  purpose: "One version of a job's title, description, responsibilities, qualifications and competencies, in force from a date; a version is never edited (FR-HRM-POS-07, FR-XM-05)"
+  traits: [std, co, eff]
+  added_in: S1.73a
+  never_deleted: true
+  eff_key: [job_id]
+  columns:
+    - [job_id, uuid, req, fk hrm.jobs]
+    - [version_no, int, req, "1, then one more per change"]
+    - [title, text, req]
+    - [description, text, opt]
+    - [responsibilities, text, opt]
+    - [qualifications, text, opt]
+    - [competencies, json, req, "customer-entered free codes: [{code, level}] (level optional text), default []"]
+    - [change_reason, text, opt, "why this version was made"]
+  unique: [[job_id, version_no]]
+  checks: ["version_no >= 1", "jsonb_typeof(competencies) = 'array'"]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [POS-07]
 
 - table: hrm.headcount_budgets
   purpose: Headcount-based model (POS-01) — sanctioned strength per unit and grade

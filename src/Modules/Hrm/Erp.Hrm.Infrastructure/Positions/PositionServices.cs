@@ -22,6 +22,7 @@ public static class PositionServices
     public static IServiceCollection AddHrmPositionsApi(this IServiceCollection services)
     {
         services.AddScoped<IPositionService, PositionService>();
+        services.AddScoped<IJobService, JobService>();
         services.AddScoped<IStrengthExceptionService, StrengthExceptionService>();
         services.AddScoped<IStrengthReportService, StrengthReportService>();
         services.AddScoped<IOrgChartService, OrgChartService>();

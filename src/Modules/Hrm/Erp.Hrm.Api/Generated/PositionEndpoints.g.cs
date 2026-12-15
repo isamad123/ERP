@@ -24,6 +24,7 @@ public sealed class PositionResponse
     public global::System.Guid? LocationId { get; init; }
     public global::System.Guid? CostCenterRef { get; init; }
     public decimal BudgetedFte { get; init; }
+    public global::System.Guid? JobId { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateOnly ValidFrom { get; init; }
     public global::System.DateOnly? ValidTo { get; init; }
@@ -52,6 +53,8 @@ public sealed class PositionListQuery
 
     public global::System.Guid? LocationId { get; init; }
 
+    public global::System.Guid? JobId { get; init; }
+
     public string? Status { get; init; }
 
     /// <summary>Only the rows valid on this date (valid_from on or before it, valid_to after it or open).</summary>
@@ -74,7 +77,7 @@ internal static class PositionEndpoints
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.positions.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.PositionFilter { CompanyId = query.CompanyId, OrgUnitId = query.OrgUnitId, GradeId = query.GradeId, ReportsToPositionId = query.ReportsToPositionId, LocationId = query.LocationId, Status = query.Status, AsOf = query.AsOf }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.PositionFilter { CompanyId = query.CompanyId, OrgUnitId = query.OrgUnitId, GradeId = query.GradeId, ReportsToPositionId = query.ReportsToPositionId, LocationId = query.LocationId, JobId = query.JobId, Status = query.Status, AsOf = query.AsOf }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.PositionAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -99,6 +102,7 @@ internal static class PositionEndpoints
         LocationId = row.LocationId,
         CostCenterRef = row.CostCenterRef,
         BudgetedFte = row.BudgetedFte,
+        JobId = row.JobId,
         Status = row.Status,
         ValidFrom = row.ValidFrom,
         ValidTo = row.ValidTo,
@@ -130,7 +134,7 @@ internal static class PositionEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<PositionListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new PositionListQuery() : new PositionListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.PositionFilter { CompanyId = query.CompanyId, OrgUnitId = query.OrgUnitId, GradeId = query.GradeId, ReportsToPositionId = query.ReportsToPositionId, LocationId = query.LocationId, Status = query.Status, AsOf = query.AsOf }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.PositionFilter { CompanyId = query.CompanyId, OrgUnitId = query.OrgUnitId, GradeId = query.GradeId, ReportsToPositionId = query.ReportsToPositionId, LocationId = query.LocationId, JobId = query.JobId, Status = query.Status, AsOf = query.AsOf }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.PositionAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)

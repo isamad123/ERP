@@ -77,6 +77,8 @@ public static class HrmPermissions
         new("hrm.increment_cycles.read", "hrm", "permissions.hrm.increment_cycles.read", true),
         new("hrm.increment_proposals.read", "hrm", "permissions.hrm.increment_proposals.read", true),
         new("hrm.job_postings.read", "hrm", "permissions.hrm.job_postings.read", false),
+        new("hrm.job_versions.read", "hrm", "permissions.hrm.job_versions.read", false),
+        new("hrm.jobs.read", "hrm", "permissions.hrm.jobs.read", false),
         new("hrm.learning_records.read", "hrm", "permissions.hrm.learning_records.read", false),
         new("hrm.leave_ledger.read", "hrm", "permissions.hrm.leave_ledger.read", false),
         new("hrm.leave_request_days.read", "hrm", "permissions.hrm.leave_request_days.read", false),

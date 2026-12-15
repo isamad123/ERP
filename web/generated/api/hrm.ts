@@ -2129,6 +2129,75 @@ export const jobPostings =
     get: (id: string) => request<JobPosting>('GET', `/api/hrm/job-postings/${id}`),
 };
 
+/** hrm.job_versions: One version of a job's title, description, responsibilities, qualifications and competencies, in force from a date; a version is never edited (FR-HRM-POS-07, FR-XM-05). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface JobVersion
+{
+    id: string;
+    companyId: string;
+    jobId: string;
+    versionNo: number;
+    title: string;
+    description: string | null;
+    responsibilities: string | null;
+    qualifications: string | null;
+    competencies: unknown;
+    changeReason: string | null;
+    validFrom: string;
+    validTo: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface JobVersionListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    jobId?: string;
+    /** versionNo; a leading minus sorts descending. */
+    sort?: 'versionNo' | '-versionNo';
+    /** Only the rows valid on this date (YYYY-MM-DD). */
+    asOf?: string;
+}
+
+export const jobVersions =
+{
+    list: (query: JobVersionListQuery = {}) => request<PagedResult<JobVersion>>('GET', '/api/hrm/job-versions', { query }),
+    get: (id: string) => request<JobVersion>('GET', `/api/hrm/job-versions/${id}`),
+};
+
+/** hrm.jobs: A job of the job catalogue, known by its code; its descriptions are versions (FR-HRM-POS-07). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface Job
+{
+    id: string;
+    companyId: string;
+    jobCode: string;
+    jobCodeLower: string;
+    status: 'active' | 'retired';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface JobListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    status?: 'active' | 'retired';
+}
+
+export const jobs =
+{
+    list: (query: JobListQuery = {}) => request<PagedResult<Job>>('GET', '/api/hrm/jobs', { query }),
+    get: (id: string) => request<Job>('GET', `/api/hrm/jobs/${id}`),
+};
+
 /** hrm.learning_records: Completed learning per employee, including external training and certificates. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface LearningRecord
 {
@@ -3686,6 +3755,7 @@ export interface Position
     locationId: string | null;
     costCenterRef: string | null;
     budgetedFte: number;
+    jobId: string | null;
     status: 'planned' | 'open' | 'filled' | 'frozen' | 'closed';
     validFrom: string;
     validTo: string | null;
@@ -3706,6 +3776,7 @@ export interface PositionListQuery
     gradeId?: string;
     reportsToPositionId?: string;
     locationId?: string;
+    jobId?: string;
     status?: 'planned' | 'open' | 'filled' | 'frozen' | 'closed';
     /** Only the rows valid on this date (YYYY-MM-DD). */
     asOf?: string;

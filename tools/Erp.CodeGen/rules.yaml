@@ -1900,6 +1900,14 @@ tables:
         text: "lower-case unique"
         check: { name: ck_platform_users_email_lower_case, sql: "email = lower(email)" }
 
+  # S1.73a instalment 2 (CR-149, R-960; FR-HRM-POS-07): the literal checks of the job catalogue.
+  hrm.job_versions:
+    checks:
+      - text: "version_no >= 1"
+        check: { name: ck_job_versions_version_no, sql: "version_no >= 1" }
+      - text: "jsonb_typeof(competencies) = 'array'"
+        check: { name: ck_job_versions_competencies, sql: "jsonb_typeof(competencies) = 'array'" }
+
 # Database functions written by a slice (S1.07). Reviewed SQL, emitted as V…03(30+n)__kernel__functions_<slice>.sql after
 # the slice's design file. Never edit a merged entry: a later change is a new entry with a new name or slice.
 functions:
@@ -6534,3 +6542,41 @@ functions:
       left join hrm.employment_assignments g on g.employment_id = v.employment_id and g.valid_to is null
       where v.subject_kind = 'task_event';
       grant select on hrm.rpt_tfa_events to app_rw, app_ro, backup;
+
+  # S1.73a instalment 2 (CR-149, R-960; FR-HRM-POS-07, FR-XM-05): the job catalogue. A job's code never changes and neither job nor version is deleted. A version says what a job
+  # was in a period: only its end date may be set, once (a later version ends it), nothing else is edited; a correction is a new version from a later date.
+  - slice: S1.73a
+    name: hrm.tg_jobs_fixed
+    purpose: "A job keeps its code and is never deleted; a job version keeps its content, is never deleted and changes only by an end date set once; refused with constraint ck_jobs_fixed."
+    triggers:
+      - [hrm.jobs, tg_jobs_fixed]
+      - [hrm.job_versions, tg_job_versions_fixed]
+    sql: |
+      create or replace function hrm.tg_jobs_fixed() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              raise exception '%.% %: a job and its versions are never deleted; retire the job or make a new version (FR-XM-05)', tg_table_schema, tg_table_name, old.id
+                  using errcode = '23514', constraint = 'ck_jobs_fixed';
+          end if;
+          if tg_table_name = 'jobs' then
+              if new.job_code is distinct from old.job_code then
+                  raise exception 'job % keeps its code', old.id using errcode = '23514', constraint = 'ck_jobs_fixed';
+              end if;
+          else
+              if (new.company_id, new.job_id, new.version_no, new.title, new.description, new.responsibilities, new.qualifications, new.competencies, new.change_reason, new.valid_from, new.created_at, new.created_by)
+                      is distinct from
+                      (old.company_id, old.job_id, old.version_no, old.title, old.description, old.responsibilities, old.qualifications, old.competencies, old.change_reason, old.valid_from, old.created_at, old.created_by)
+                      or (old.valid_to is not null and new.valid_to is distinct from old.valid_to) then
+                  raise exception 'job version % is fixed; make a new version from a later date (FR-XM-05)', old.id using errcode = '23514', constraint = 'ck_jobs_fixed';
+              end if;
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_jobs_fixed on hrm.jobs;
+      create trigger tg_jobs_fixed before update or delete on hrm.jobs
+          for each row execute function hrm.tg_jobs_fixed();
+      drop trigger if exists tg_job_versions_fixed on hrm.job_versions;
+      create trigger tg_job_versions_fixed before update or delete on hrm.job_versions
+          for each row execute function hrm.tg_jobs_fixed();

@@ -21,6 +21,7 @@ public static class PositionEndpoints
 {
     private const string Positions = "hrm.positions";
     private const string Exceptions = "hrm.strength_exceptions";
+    private const string Jobs = "hrm.jobs";
     private static readonly EntitlementMetadata Core = new("hrm.core", "hrm");
 
     public static IEndpointRouteBuilder MapHrmPositionEndpoints(this IEndpointRouteBuilder app)
@@ -39,6 +40,18 @@ public static class PositionEndpoints
             PersonEndpoints.Answer(await s.OrgModelsAsync(ct).ConfigureAwait(false))), "catalog", Positions, PositionPermissions.PositionsRead);
         Tag(app.MapPost("/api/hrm/strength-exceptions", async (StrengthExceptionRequest body, IStrengthExceptionService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RequestAsync(body, ct).ConfigureAwait(false))), "create", Exceptions, PositionPermissions.ExceptionsCreate);
+
+        // The job catalogue (slice S1.73a instalment 2, FR-HRM-POS-07, R-960): reads of the rows stay generated (/api/hrm/jobs, /api/hrm/job-versions).
+        Tag(app.MapPost("/api/hrm/jobs", async (JobCreateRequest body, IJobService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))), "create", Jobs, PositionPermissions.JobsCreate);
+        Tag(app.MapPost("/api/hrm/jobs/{id:guid}/versions", async (Guid id, JobVersionRequest body, IJobService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.NewVersionAsync(id, body, ct).ConfigureAwait(false))), "record_action", Jobs, PositionPermissions.JobsUpdate);
+        Tag(app.MapPost("/api/hrm/jobs/{id:guid}/status", async (Guid id, JobStatusRequest body, IJobService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.SetStatusAsync(id, body, ct).ConfigureAwait(false))), "record_action", Jobs, PositionPermissions.JobsUpdate);
+        Tag(app.MapGet("/api/hrm/jobs/{id:guid}/description", async (Guid id, [FromQuery] DateOnly? asOf, IJobService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.DescriptionAsync(id, asOf, ct).ConfigureAwait(false))), "record_action", Jobs, PositionPermissions.JobsRead);
+        Tag(app.MapGet("/api/hrm/jobs/{id:guid}/positions", async (Guid id, [FromQuery] DateOnly? asOf, IJobService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.PositionsAsync(id, asOf, ct).ConfigureAwait(false))), "record_action", Jobs, PositionPermissions.JobsRead);
 
         // Strength report and org chart (slice S1.22b, FR-HRM-POS-03, -04): reads of the caller's data scope, under hrm.positions.read.
         Tag(app.MapGet("/api/hrm/strength-report", async ([FromQuery] Guid? companyId, [FromQuery] DateOnly? asOf, [FromQuery] string? groupBy, [FromQuery] Guid? unitId, [FromQuery] Guid? gradeId, [FromQuery] Guid? locationId, IStrengthReportService s, CancellationToken ct) =>

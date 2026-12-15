@@ -399,6 +399,18 @@
       "sensitive": false
     },
     {
+      "code": "hrm.job_versions.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.job_versions.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.jobs.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.jobs.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.learning_records.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.learning_records.read",

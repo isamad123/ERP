@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 286 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 288 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 21 |
 | customer | doc | 7 |
-| customer | hrm | 165 |
+| customer | hrm | 167 |
 | customer | iam | 30 |
 | customer | itg | 14 |
 | customer | job | 5 |
@@ -3903,6 +3903,79 @@ Triggers:
 
 - `tg_job_postings_rules` CREATE TRIGGER tg_job_postings_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.job_postings FOR EACH ROW EXECUTE FUNCTION hrm.tg_job_postings_rules()
 
+### hrm.job_versions
+
+One version of a job's title, description, responsibilities, qualifications and competencies, in force from a date; a version is never edited (FR-HRM-POS-07, FR-XM-05). Requirements: POS-07. Source: hrm-people.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| job_id | uuid | no |  | fk hrm.jobs |
+| version_no | integer | no |  | 1, then one more per change |
+| title | text | no |  |  |
+| description | text | yes |  |  |
+| responsibilities | text | yes |  |  |
+| qualifications | text | yes |  |  |
+| competencies | jsonb | no |  | customer-entered free codes: [{code, level}] (level optional text), default [] |
+| change_reason | text | yes |  | why this version was made |
+| valid_from | date | no |  |  |
+| valid_to | date | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_job_versions_competencies` CHECK ((jsonb_typeof(competencies) = 'array'::text))
+- `ck_job_versions_valid_to` CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
+- `ck_job_versions_version_no` CHECK ((version_no >= 1))
+- `ex_job_versions_job_id` EXCLUDE USING gist (job_id WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
+- `fk_job_versions_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_job_versions_job_id` FOREIGN KEY (company_id, job_id) REFERENCES hrm.jobs(company_id, id)
+- `pk_job_versions` PRIMARY KEY (id)
+- `uq_job_versions_job_id_version_no` UNIQUE (job_id, version_no)
+
+Indexes:
+
+- `ix_job_versions_company_id` CREATE INDEX ix_job_versions_company_id ON hrm.job_versions USING btree (company_id)
+- `ix_job_versions_company_id_job_id` CREATE INDEX ix_job_versions_company_id_job_id ON hrm.job_versions USING btree (company_id, job_id)
+
+Triggers:
+
+- `tg_job_versions_fixed` CREATE TRIGGER tg_job_versions_fixed BEFORE DELETE OR UPDATE ON hrm.job_versions FOR EACH ROW EXECUTE FUNCTION hrm.tg_jobs_fixed()
+
+### hrm.jobs
+
+A job of the job catalogue, known by its code; its descriptions are versions (FR-HRM-POS-07). Requirements: POS-07. Source: hrm-people.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| job_code | text | no |  | the job's code, unique per company without regard to case |
+| job_code_lower | text | no | generated: lower(job_code) | generated always as lower(job_code) stored |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_jobs_status` CHECK ((status = ANY (ARRAY['active'::text, 'retired'::text])))
+- `fk_jobs_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_jobs` PRIMARY KEY (id)
+- `uq_jobs_company_id_id` UNIQUE (company_id, id)
+- `uq_jobs_company_id_job_code_lower` UNIQUE (company_id, job_code_lower)
+
+Triggers:
+
+- `tg_jobs_fixed` CREATE TRIGGER tg_jobs_fixed BEFORE DELETE OR UPDATE ON hrm.jobs FOR EACH ROW EXECUTE FUNCTION hrm.tg_jobs_fixed()
+
 ### hrm.learning_records
 
 Completed learning per employee, including external training and certificates. Requirements: LND-03, LND-05. Source: hrm-talent.yaml.
@@ -6256,6 +6329,7 @@ Requirements: POS-01, POS-02, POS-03, POS-04, POS-08. Rule (implemented in S1.22
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| job_id | uuid | yes |  | fk hrm.jobs; the job of the catalogue this position is an instance of (S1.73a, FR-HRM-POS-07, R-960); the job's own description is read through its version in force |
 
 Constraints:
 
@@ -6264,6 +6338,7 @@ Constraints:
 - `ex_positions_company_id_position_code_lower` EXCLUDE USING gist (company_id WITH =, position_code_lower WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
 - `fk_positions_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_positions_grade_id` FOREIGN KEY (company_id, grade_id) REFERENCES hrm.grades(company_id, id)
+- `fk_positions_job_id` FOREIGN KEY (company_id, job_id) REFERENCES hrm.jobs(company_id, id)
 - `fk_positions_location_id` FOREIGN KEY (company_id, location_id) REFERENCES org.locations(company_id, id)
 - `fk_positions_org_unit_id` FOREIGN KEY (company_id, org_unit_id) REFERENCES org.org_units(company_id, id)
 - `fk_positions_reports_to_position_id` FOREIGN KEY (company_id, reports_to_position_id) REFERENCES hrm.positions(company_id, id)
@@ -6273,6 +6348,7 @@ Constraints:
 Indexes:
 
 - `ix_positions_company_id_grade_id` CREATE INDEX ix_positions_company_id_grade_id ON hrm.positions USING btree (company_id, grade_id)
+- `ix_positions_company_id_job_id` CREATE INDEX ix_positions_company_id_job_id ON hrm.positions USING btree (company_id, job_id)
 - `ix_positions_company_id_location_id` CREATE INDEX ix_positions_company_id_location_id ON hrm.positions USING btree (company_id, location_id)
 - `ix_positions_company_id_org_unit_id` CREATE INDEX ix_positions_company_id_org_unit_id ON hrm.positions USING btree (company_id, org_unit_id)
 - `ix_positions_company_id_reports_to_position_id` CREATE INDEX ix_positions_company_id_reports_to_position_id ON hrm.positions USING btree (company_id, reports_to_position_id)
@@ -10994,6 +11070,7 @@ Constraints:
 - `hrm.tg_grades_value_checks` 
 - `hrm.tg_headcount_budgets_value_checks` 
 - `hrm.tg_job_postings_rules` 
+- `hrm.tg_jobs_fixed` 
 - `hrm.tg_learning_records_append_only` 
 - `hrm.tg_leave_ledger_lock` 
 - `hrm.tg_leave_ledger_reversal` 
