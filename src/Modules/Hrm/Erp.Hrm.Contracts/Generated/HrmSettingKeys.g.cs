@@ -406,6 +406,12 @@ public static class HrmSettingKeys
 
     /// <summary>How many months an issued ID card is valid; 0 means not set and a new card has no end date unless one is entered.</summary>
     public const string HrmIdcardValidityMonths = "hrm.idcard.validity_months";
+
+    /// <summary>Whether one person may hold a second current employment (in another company, or in the same company with a different employee type) next to the main one.</summary>
+    public const string HrmEmploymentsConcurrentAllowed = "hrm.employments.concurrent_allowed";
+
+    /// <summary>Choosing another of a person's current employments as the main one needs a second person's approval.</summary>
+    public const string HrmEmploymentsPrimaryRequiresApproval = "hrm.employments.primary_requires_approval";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

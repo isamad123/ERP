@@ -77,6 +77,9 @@ public static class EmploymentEndpoints
             PersonEndpoints.Answer(await s.DeleteAsync(id, rowVersion, ct).ConfigureAwait(false))), "record_action", Registrations, EmploymentPermissions.RegistrationsDelete);
         Tag(app.MapGet("/api/hrm/statutory-registrations/{id:guid}/reveal", async (Guid id, IStatutoryRegistrationService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RevealAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.RegistrationReveal), "record_action", Registrations, EmploymentPermissions.RegistrationsReveal); // review S1.61a M1
+        // S1.73a (FR-HRM-EMP-13, R-956): choose which of a person's current employments is the main one (held for a second person while the setting says so).
+        Tag(app.MapPost("/api/hrm/employments/{id:guid}/primary", async (Guid id, PrimaryChangeRequest body, IEmploymentPrimaryService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ChangeAsync(id, body, ct).ConfigureAwait(false))), "record_action", Employments, EmploymentPermissions.PrimaryChange);
         Tag(app.MapGet("/api/hrm/employment-catalogue", async (IEmploymentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CatalogueAsync(ct).ConfigureAwait(false))), "catalog", Employments, EmploymentPermissions.EmploymentsRead);
         return app;

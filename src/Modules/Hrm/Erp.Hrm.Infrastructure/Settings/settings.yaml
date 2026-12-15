@@ -1316,3 +1316,24 @@ settings:
     name: {en: "ID card validity (months)", ur: "شناختی کارڈ کی میعاد (مہینے)"}
     description: {en: "How many months an issued ID card is valid; 0 means not set and a new card has no end date unless one is entered", ur: "جاری شدہ شناختی کارڈ کتنے مہینے درست رہتا ہے؛ 0 کا مطلب مقرر نہیں اور نئے کارڈ کی اختتامی تاریخ نہیں ہوتی جب تک درج نہ کی جائے"}
     help: {en: "Set by the customer, never by the product.", ur: "صارف مقرر کرتا ہے، پروڈکٹ کبھی نہیں۔"}
+
+  # S1.73a instalment 2 (CR-149, R-956; FR-HRM-EMP-13): concurrent employments. Off until a customer switches it on (one current employment per person, as before); changing either
+  # setting waits for a second person (FR-XM-32), so nobody can switch the rule on and use it alone.
+  - key: hrm.employments.concurrent_allowed
+    type: bool
+    default: false
+    layers: [tenant, company]
+    requires_approval: true
+    area: hr.employment
+    name: {en: "Concurrent employments", ur: "بیک وقت ملازمتیں"}
+    description: {en: "Whether one person may hold a second current employment (in another company, or in the same company with a different employee type) next to the main one", ur: "کیا ایک شخص مرکزی ملازمت کے ساتھ دوسری موجودہ ملازمت رکھ سکتا ہے (دوسری کمپنی میں، یا اسی کمپنی میں مختلف قسمِ ملازم کے ساتھ)"}
+    help: {en: "Off: a person has one current employment, as before. On: a second employment is hired as an addition to the person's current one; exactly one is the main employment, the others are not. No pay, leave or attendance is combined across employments.", ur: "بند: ایک شخص کی ایک ہی موجودہ ملازمت ہوتی ہے، پہلے کی طرح۔ کھلا: دوسری ملازمت شخص کی موجودہ ملازمت کے اضافے کے طور پر رکھی جاتی ہے؛ ایک ہی ملازمت مرکزی ہوتی ہے، باقی نہیں۔ ملازمتوں کے درمیان تنخواہ، چھٹی یا حاضری کو ملایا نہیں جاتا۔"}
+  - key: hrm.employments.primary_requires_approval
+    type: bool
+    default: true
+    layers: [tenant, company]
+    requires_approval: true
+    area: hr.employment
+    name: {en: "Approval of a change of the main employment", ur: "مرکزی ملازمت کی تبدیلی کی منظوری"}
+    description: {en: "Choosing another of a person's current employments as the main one needs a second person's approval", ur: "شخص کی کسی دوسری موجودہ ملازمت کو مرکزی بنانے کے لیے دوسرے شخص کی منظوری درکار ہے"}
+    help: {en: "The person who asked can never approve it. Changing the setting waits for a second person too.", ur: "جس نے درخواست کی وہ کبھی منظوری نہیں دے سکتا۔ ترتیب بدلنے کے لیے بھی دوسرے شخص کا انتظار کرنا پڑتا ہے۔"}

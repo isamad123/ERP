@@ -451,6 +451,8 @@
         "hrm.grades.delete",
         "hrm.headcount_budgets.create",
         "hrm.headcount_budgets.update",
+        "hrm.employments.primary_change",
+        "hrm.employments.primary_approve",
         "hrm.id_cards.read",
         "hrm.id_cards.create",
         "hrm.id_cards.update",

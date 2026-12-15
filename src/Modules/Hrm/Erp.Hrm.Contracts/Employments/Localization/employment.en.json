@@ -137,5 +137,17 @@
   "errors.hrm.id_card.generation_failed": "The card could not be printed. Nothing was issued; try again.",
   "errors.hrm.id_card.no_file": "The card has no file.",
   "errors.hrm.id_card.date_before_issue": "The end date cannot be before today.",
-  "errors.hrm.id_card.not_active_employment": "ID cards are issued for current employees only."
+  "errors.hrm.id_card.not_active_employment": "ID cards are issued for current employees only.",
+  "permissions.hrm.employments.primary_change": "Ask to change a person's main employment",
+  "permissions.hrm.employments.primary_approve": "Approve a change of a person's main employment",
+  "errors.hrm.employment.concurrent_no_current": "A concurrent employment is added to a person who has a current employment. This person has none: hire normally.",
+  "errors.hrm.employment.concurrent_same_type": "The person already has a current employment of this type in this company. A second one needs another company or another employee type.",
+  "errors.hrm.employment.concurrent_needs_person": "A concurrent employment is for an existing person: choose the person and do not rehire.",
+  "errors.hrm.employment.concurrent_off": "Concurrent employments are not allowed for this company. Ask an administrator to switch them on.",
+  "errors.hrm.employment.primary_other_person": "The employment is not a current employment of this person.",
+  "errors.hrm.employment.primary_already": "This is already the person's main employment.",
+  "errors.hrm.employment.primary_nothing_to_change": "The person has only one current employment, so there is nothing to choose.",
+  "errors.hrm.employment.primary_own": "You cannot approve a change of your own employments.",
+  "hrm.primary.detail.new_main": "Becomes the main employment",
+  "hrm.primary.detail.old_main": "Was the main employment"
 }

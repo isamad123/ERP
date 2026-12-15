@@ -71,6 +71,12 @@ public static class EmploymentPermissions
     /// <summary>See a full registration number, access-logged (GHR-02, slice S1.20d). Sensitive.</summary>
     public const string RegistrationsReveal = "hrm.employment_statutory_registrations.reveal";
 
+    /// <summary>Ask to make another of a person's current employments the main one (FR-HRM-EMP-13, slice S1.73a).</summary>
+    public const string PrimaryChange = "hrm.employments.primary_change";
+
+    /// <summary>Approve somebody else's change of a person's main employment (FR-HRM-EMP-13, FR-XM-32). Sensitive.</summary>
+    public const string PrimaryApprove = "hrm.employments.primary_approve";
+
     /// <summary>Read ID cards (generated read permission of <c>hrm.id_cards</c>, FR-HRM-EMP-14).</summary>
     public const string IdCardsRead = "hrm.id_cards.read";
 
@@ -82,7 +88,7 @@ public static class EmploymentPermissions
 
     /// <summary>Every code declared in permissions.json for the employment services (kept in step by a unit test).</summary>
     public static IReadOnlyList<string> HandWritten { get; } = [EmploymentsCreate, NumberOverride, UserLink, EventsCreate, Transfer, ContractsCreate, ProbationUpdate,
-        BankAccountsDelete, BankAccountsReveal, BankAccountsApprove, RegistrationsDelete, RegistrationsReveal, IdCardsCreate, IdCardsUpdate];
+        BankAccountsDelete, BankAccountsReveal, BankAccountsApprove, RegistrationsDelete, RegistrationsReveal, IdCardsCreate, IdCardsUpdate, PrimaryChange, PrimaryApprove];
 }
 
 /// <summary>The HR events of employments in <c>hrm.outbox_messages</c> (slice S1.20 Build item 9, spec 06a section 30.1). Ids only.</summary>
@@ -90,6 +96,9 @@ public static class EmploymentEvents
 {
     /// <summary>An employment was created by a hire: {employmentId, personId, companyId, eventId, joiningDate, status}.</summary>
     public const string EmployeeHired = "hrm.employee_hired";
+
+    /// <summary>A person's main employment changed (slice S1.73a, FR-HRM-EMP-13; ids only): {employmentId, personId, companyId, fromEmploymentId}.</summary>
+    public const string PrimaryChanged = "hrm.employment.primary_changed";
 
     /// <summary>An ID card was issued (slice S1.73a, FR-HRM-EMP-14; ids only): {cardId, employmentId, companyId}.</summary>
     public const string IdCardIssued = "hrm.id_card.issued";

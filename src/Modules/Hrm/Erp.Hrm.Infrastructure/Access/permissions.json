@@ -147,6 +147,18 @@
       "sensitive": false
     },
     {
+      "code": "hrm.employments.primary_change",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.employments.primary_change",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.employments.primary_approve",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.employments.primary_approve",
+      "sensitive": true
+    },
+    {
       "code": "hrm.id_cards.create",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.id_cards.create",

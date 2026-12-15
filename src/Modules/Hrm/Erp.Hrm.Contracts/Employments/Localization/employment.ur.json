@@ -137,5 +137,17 @@
   "errors.hrm.id_card.generation_failed": "کارڈ چھاپا نہیں جا سکا۔ کچھ جاری نہیں ہوا؛ دوبارہ کوشش کریں۔",
   "errors.hrm.id_card.no_file": "کارڈ کے ساتھ کوئی فائل نہیں۔",
   "errors.hrm.id_card.date_before_issue": "اختتامی تاریخ آج سے پہلے کی نہیں ہو سکتی۔",
-  "errors.hrm.id_card.not_active_employment": "شناختی کارڈ صرف موجودہ ملازمین کے لیے جاری ہوتے ہیں۔"
+  "errors.hrm.id_card.not_active_employment": "شناختی کارڈ صرف موجودہ ملازمین کے لیے جاری ہوتے ہیں۔",
+  "permissions.hrm.employments.primary_change": "شخص کی مرکزی ملازمت بدلنے کی درخواست کرنا",
+  "permissions.hrm.employments.primary_approve": "شخص کی مرکزی ملازمت کی تبدیلی کی منظوری دینا",
+  "errors.hrm.employment.concurrent_no_current": "بیک وقت ملازمت اس شخص کے لیے ہے جس کی موجودہ ملازمت ہو۔ اس شخص کی کوئی نہیں: عام طور پر بھرتی کریں۔",
+  "errors.hrm.employment.concurrent_same_type": "شخص کی اس کمپنی میں اسی قسم کی موجودہ ملازمت پہلے سے ہے۔ دوسری کے لیے دوسری کمپنی یا دوسری قسمِ ملازم چاہیے۔",
+  "errors.hrm.employment.concurrent_needs_person": "بیک وقت ملازمت موجودہ شخص کے لیے ہے: شخص منتخب کریں اور دوبارہ بھرتی نہ کریں۔",
+  "errors.hrm.employment.concurrent_off": "اس کمپنی کے لیے بیک وقت ملازمتوں کی اجازت نہیں۔ منتظم سے انہیں کھولنے کو کہیں۔",
+  "errors.hrm.employment.primary_other_person": "یہ ملازمت اس شخص کی موجودہ ملازمت نہیں۔",
+  "errors.hrm.employment.primary_already": "یہ پہلے ہی شخص کی مرکزی ملازمت ہے۔",
+  "errors.hrm.employment.primary_nothing_to_change": "شخص کی صرف ایک موجودہ ملازمت ہے، اس لیے چننے کو کچھ نہیں۔",
+  "errors.hrm.employment.primary_own": "آپ اپنی ملازمتوں کی تبدیلی کی منظوری نہیں دے سکتے۔",
+  "hrm.primary.detail.new_main": "مرکزی ملازمت بن جاتی ہے",
+  "hrm.primary.detail.old_main": "مرکزی ملازمت تھی"
 }

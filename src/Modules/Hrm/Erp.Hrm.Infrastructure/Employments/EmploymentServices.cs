@@ -58,6 +58,8 @@ public static class EmploymentServices
         services.AddScoped<IEmploymentTermsService, EmploymentTermsService>();
         services.AddScoped<IEmployeeBankAccountService, EmployeeBankAccountService>(); // S1.20d payment accounts
         services.AddScoped<IStatutoryRegistrationService, StatutoryRegistrationService>();
+        services.AddScoped<Erp.Kernel.Contracts.Access.IHeldChangeHandler, PrimaryChangeHandler>(); // S1.73a: approval of a change of the main employment
+        services.AddScoped<IEmploymentPrimaryService, EmploymentPrimaryService>();
         services.AddScoped<Erp.Kernel.Contracts.Access.IHeldChangeHandler, BankAccountChangeHandler>(); // approval of held account changes
         services.AddHrmPayrollApi(); // S1.34a pay groups, calendar and readiness
         services.AddHrmForms(); // S1.48 form designer and responses

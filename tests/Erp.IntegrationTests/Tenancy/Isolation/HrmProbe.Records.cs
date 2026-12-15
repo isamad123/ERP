@@ -13,7 +13,8 @@ public sealed partial class HrmProbe
 {
     private static bool RecordRoute(string pattern) =>
         pattern == "/api/hrm/jobs" || pattern.StartsWith("/api/hrm/jobs/", StringComparison.Ordinal)
-        || pattern.StartsWith("/api/hrm/id-cards", StringComparison.Ordinal) || pattern.EndsWith("/id-cards", StringComparison.Ordinal);
+        || pattern.StartsWith("/api/hrm/id-cards", StringComparison.Ordinal) || pattern.EndsWith("/id-cards", StringComparison.Ordinal)
+        || pattern == "/api/hrm/employments/{id:guid}/primary";
 
     /// <summary>
     /// For the public ID card check (S1.73a, probed by <see cref="CareersProbe"/>): in one customer, a hired employee with an ID card in force (written directly with a file id: the
@@ -103,6 +104,30 @@ public sealed partial class HrmProbe
                 return ($"/api/hrm/id-cards/{await CardAsync()}/end", Json(new { status = "lost", reason = "Probe" }), markers);
             case "GET /api/hrm/id-cards/{id:guid}/file":
                 return ($"/api/hrm/id-cards/{await CardAsync()}/file", null, markers);
+            case "POST /api/hrm/employments/{id:guid}/primary":
+            {
+                // A's person with two current employments (the customer allows concurrent ones: written as the customer's administrator would set it): the second, not main,
+                // is the one the route makes main; the change waits for a second person, so the answer is "held".
+                await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+                await CareersSupport.SetAsync(c, "hrm.employments.concurrent_allowed", "true", ct);
+                var org = a.Org;
+                var first = await CallAsync(HttpMethod.Post, "/api/hrm/employments", new
+                {
+                    person = new { firstName = "Pri" + Guid.NewGuid().ToString("N")[..8], lastName = "Probe", gender = "female", dateOfBirth = "1991-02-03" },
+                    companyId = org.Company, employeeType = "permanent", joiningDate = "2024-01-01", assignment = new { orgUnitId = org.OrgUnit, branchId = org.Branch, title = "Probe officer" },
+                });
+                var firstId = first.GetProperty("employment").GetProperty("id").GetGuid();
+                var person = await CareersSupport.ScalarAsync<Guid>(c, "select person_id from hrm.employments where id = $1", ct, firstId);
+                var second = await CallAsync(HttpMethod.Post, "/api/hrm/employments", new
+                {
+                    personId = person, companyId = org.Company, employeeType = "consultant", joiningDate = "2024-02-01", concurrent = true,
+                    assignment = new { orgUnitId = org.OrgUnit, branchId = org.Branch, title = "Probe consultant" },
+                });
+                var secondId = second.GetProperty("id").GetGuid();
+                markers.Add(secondId.ToString());
+                return ($"/api/hrm/employments/{secondId}/primary", Json(new { reason = "Probe" }), markers);
+            }
+
             default:
                 throw new InvalidOperationException($"No probe material for record endpoint {key}; extend HrmProbe.Records.");
         }
