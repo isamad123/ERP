@@ -1,6 +1,6 @@
 // Pure helpers of the checklist screens (slice S1.25a): the title of a task or template in the reader's language, the template write of an editor's state, and the employee types a rule names.
 import type { RuleCondition, TemplateItem, TemplateRow } from '../../api/checklists';
-import { ROLE_KINDS } from '../../api/checklists';
+import { ACTION_NEEDS_REF, ROLE_KINDS } from '../../api/checklists';
 
 /** A text in the reader's language, else English, else any. */
 export const textIn = (text: Record<string, string> | null | undefined, lang: string): string => (text?.[lang] || text?.en || Object.values(text ?? {})[0] || '');
@@ -19,10 +19,12 @@ export function ruleWithTypes(rule: TemplateRow['appliesRule'] | undefined, type
 export const parseTypes = (text: string): string[] => [...new Set(text.split(/[\s,;]+/).map((x) => x.trim()).filter((x) => x !== ''))];
 
 /** One editor row to the item the server takes: the role only for the kinds that need one; the Urdu title only when written. */
-export function itemWrite(row: { id?: string | null; titleEn: string; titleUr: string; ownerKind: string; ownerRoleId: string; dueOffsetDays: number; isClearance: boolean }): TemplateItem {
+export function itemWrite(row: { id?: string | null; titleEn: string; titleUr: string; ownerKind: string; ownerRoleId: string; dueOffsetDays: number; isClearance: boolean; actionKind?: string; actionRef?: string }): TemplateItem {
   const title: Record<string, string> = { en: row.titleEn.trim() };
   if (row.titleUr.trim() !== '') title.ur = row.titleUr.trim();
-  return { ...(row.id ? { id: row.id } : {}), title, ownerKind: row.ownerKind, ownerRoleId: ROLE_KINDS.includes(row.ownerKind) && row.ownerRoleId !== '' ? row.ownerRoleId : null, dueOffsetDays: row.dueOffsetDays, isClearance: row.isClearance };
+  return { ...(row.id ? { id: row.id } : {}), title, ownerKind: row.ownerKind, ownerRoleId: ROLE_KINDS.includes(row.ownerKind) && row.ownerRoleId !== '' ? row.ownerRoleId : null, dueOffsetDays: row.dueOffsetDays, isClearance: row.isClearance,
+    // S1.73b: the action of the item (ONB-02, ONB-10); a reference only for the kinds that name a form, a paper type or a policy. No action sent means none (the server clears it).
+    ...(row.actionKind ? { actionKind: row.actionKind, actionRef: ACTION_NEEDS_REF.includes(row.actionKind) ? (row.actionRef ?? '').trim() : null } : {}) };
 }
 
 

@@ -352,6 +352,13 @@ internal sealed class ChecklistService(
         }
 
         var now = clock.UtcNow;
+        if (status == ChecklistStatuses.Done && item.ActionKind is not null
+            && !await ChecklistActions.IsDoneAsync(db, employment.Id, item.Id, item.ActionKind, item.ActionRef, await applier.TodayAsync(checklist.CompanyId, now, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false))
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(ChecklistErrors.ActionNotDone); // S1.73b: what the item asks for is not there yet (HR can waive it with a reason)
+        }
+
         if (!waive && item.OwnerUserId is null)
         {
             item.OwnerUserId = actor.UserId; // completing an unclaimed item claims it
@@ -577,7 +584,7 @@ internal sealed class ChecklistService(
 
             var unclaimed = i.OwnerUserId is null && i.OwnerRoleId is not null;
             views.Add(new TaskView(i.Id, i.ChecklistId, e.Id, e.EmployeeNo, c.Kind, i.Seq ?? 0, ChecklistTemplateService.TextFrom(i.TitleI18n), i.OwnerKind ?? string.Empty, i.OwnerUserId, unclaimed, mine, i.DueDate,
-                i.IsClearance, i.Status, i.Status == ChecklistStatuses.Pending && i.DueDate < today, i.Notes, i.CompletedAt, i.RowVersion));
+                i.IsClearance, i.Status, i.Status == ChecklistStatuses.Pending && i.DueDate < today, i.Notes, i.CompletedAt, i.RowVersion, i.ActionKind, i.ActionRef));
         }
 
         return views;

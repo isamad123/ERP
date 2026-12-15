@@ -39,6 +39,12 @@ public sealed partial class ChecklistTemplateItem : global::Erp.BuildingBlocks.D
     /// <summary>retired_at: set when a template change drops an item that checklists already made refer to; the item is then left out of new checklists (S1.25a)</summary>
     public global::System.DateTimeOffset? RetiredAt { get; set; }
 
+    /// <summary>action_kind: what the person does to close the item: fill a form, hand in a document, accept a policy, give bank details, answer a survey, hold a check-in; empty = a plain task (S1.73b, ONB-02, ONB-10)</summary>
+    public string? ActionKind { get; set; }
+
+    /// <summary>action_ref: the form code, document type code or policy code the action names; empty for bank details and check-ins (S1.73b)</summary>
+    public string? ActionRef { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

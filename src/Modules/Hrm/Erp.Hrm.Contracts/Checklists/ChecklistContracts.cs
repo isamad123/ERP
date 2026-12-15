@@ -89,6 +89,25 @@ public static class ChecklistOwnerKinds
     public static IReadOnlyList<string> RoleKinds { get; } = [Hr, It, Admin, Finance, Department];
 }
 
+/// <summary>What an item asks the person to do (slice S1.73b; FR-HRM-ONB-02, ONB-10): the data design lists the kinds. A kind in <see cref="Checkable"/> is closed only when the record it asks for exists.</summary>
+public static class ChecklistActionKinds
+{
+    public const string Form = "form";
+    public const string Document = "document";
+    public const string Policy = "policy";
+    public const string BankDetails = "bank_details";
+    public const string Survey = "survey";
+    public const string CheckIn = "check_in";
+
+    public static IReadOnlyList<string> All { get; } = [Form, Document, Policy, BankDetails, Survey, CheckIn];
+
+    /// <summary>The kinds whose record is looked for: a check-in is held between people, nothing is checked.</summary>
+    public static IReadOnlyList<string> Checkable { get; } = [Form, Document, Policy, BankDetails, Survey];
+
+    /// <summary>The kinds that must name a form code, a document type code or a policy code.</summary>
+    public static IReadOnlyList<string> NeedsReference { get; } = [Form, Document, Policy, Survey];
+}
+
 /// <summary>Error titles of checklists (localization keys, <c>Checklists/Localization/checklists.*.json</c>).</summary>
 public static class ChecklistErrors
 {
@@ -98,6 +117,14 @@ public static class ChecklistErrors
     public const string CodeTaken = "errors.hrm.checklists.code_taken";
     public const string NameRequired = "errors.hrm.checklists.name_required";
     public const string RuleInvalid = "errors.hrm.checklists.rule_invalid";
+
+    /// <summary>S1.73b (ONB-02, ONB-10): an item's action is not one of the kinds, or names no form, document type or policy where it must.</summary>
+    public const string ActionKindInvalid = "errors.hrm.checklists.action_kind_invalid";
+
+    public const string ActionRefRequired = "errors.hrm.checklists.action_ref_required";
+
+    /// <summary>S1.73b: the person cannot close an item whose action is not done yet (HR can waive it with a reason).</summary>
+    public const string ActionNotDone = "errors.hrm.checklists.action_not_done";
     public const string ItemsRequired = "errors.hrm.checklists.items_required";
     public const string TooManyItems = "errors.hrm.checklists.too_many_items";
     public const string TitleRequired = "errors.hrm.checklists.title_required";
@@ -123,12 +150,12 @@ public static class ChecklistErrors
 }
 
 /// <summary>One item of a template as sent and shown. An item sent with the id of an existing item changes it; one without an id is new; an existing item left out is dropped (kept out of new checklists when checklists already refer to it). <paramref name="Title"/> has "en" and may have "ur".</summary>
-public sealed record TemplateItemWrite(Guid? Id, int? Seq, IReadOnlyDictionary<string, string>? Title, string? OwnerKind, Guid? OwnerRoleId, int DueOffsetDays, bool IsClearance);
+public sealed record TemplateItemWrite(Guid? Id, int? Seq, IReadOnlyDictionary<string, string>? Title, string? OwnerKind, Guid? OwnerRoleId, int DueOffsetDays, bool IsClearance, string? ActionKind = null, string? ActionRef = null);
 
 /// <summary>A template to create (the company is required) or replace (items are replaced as a set). <paramref name="AppliesRule"/> is a policy assignment rule (empty conditions: everyone).</summary>
 public sealed record TemplateWrite(Guid? CompanyId, string? Code, IReadOnlyDictionary<string, string>? Name, string? Kind, JsonElement AppliesRule, int? Seq, IReadOnlyList<TemplateItemWrite>? Items, long? RowVersion);
 
-public sealed record TemplateItemView(Guid Id, int Seq, IReadOnlyDictionary<string, string> Title, string OwnerKind, Guid? OwnerRoleId, string? OwnerRoleCode, int DueOffsetDays, bool IsClearance);
+public sealed record TemplateItemView(Guid Id, int Seq, IReadOnlyDictionary<string, string> Title, string OwnerKind, Guid? OwnerRoleId, string? OwnerRoleCode, int DueOffsetDays, bool IsClearance, string? ActionKind = null, string? ActionRef = null);
 
 public sealed record TemplateView(
     Guid Id, Guid CompanyId, string Code, IReadOnlyDictionary<string, string> Name, string Kind, JsonElement AppliesRule, int? Seq, bool IsActive, long RowVersion, IReadOnlyList<TemplateItemView>? Items, int ItemCount);
@@ -142,7 +169,7 @@ public sealed record TaskDecision(string? Note, long? RowVersion);
 /// <summary>One item as the owner or HR sees it.</summary>
 public sealed record TaskView(
     Guid Id, Guid ChecklistId, Guid EmploymentId, string EmployeeNo, string Kind, int Seq, IReadOnlyDictionary<string, string> Title, string OwnerKind, Guid? OwnerUserId,
-    bool Unclaimed, bool Mine, DateOnly DueDate, bool IsClearance, string Status, bool Overdue, string? Notes, DateTimeOffset? CompletedAt, long RowVersion);
+    bool Unclaimed, bool Mine, DateOnly DueDate, bool IsClearance, string Status, bool Overdue, string? Notes, DateTimeOffset? CompletedAt, long RowVersion, string? ActionKind = null, string? ActionRef = null);
 
 public sealed record ChecklistProgress(int Total, int Closed, int Overdue);
 

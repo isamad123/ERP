@@ -721,6 +721,13 @@
         }
       }
     },
+    "hrm.onboarding_buddies": {
+      "columns": {
+        "end_reason": {
+          "strategy": "text"
+        }
+      }
+    },
     "hrm.id_cards": {
       "columns": {
         "end_reason": {

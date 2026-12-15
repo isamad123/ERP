@@ -115,7 +115,8 @@
         "hrm.tasks.update",
         "hrm.scorecards.submit",
         "hrm.internal_jobs.read",
-        "hrm.internal_jobs.apply"
+        "hrm.internal_jobs.apply",
+        "hrm.onboarding_buddies.read_own"
       ],
       "scopes": {
         "*": "own",
@@ -222,7 +223,8 @@
         "hrm.tasks.analytics_individual",
         "hrm.tasks.map",
         "hrm.field_duty_assignments.read",
-        "hrm.scorecards.submit"
+        "hrm.scorecards.submit",
+        "hrm.onboarding_buddies.read"
       ],
       "scopes": {
         "*": "direct_team",
@@ -675,7 +677,13 @@
         "hrm.talent_pools.manage",
         "hrm.candidates.erase",
         "hrm.recruitment_reports.read",
-        "hrm.requisition_costs.manage"
+        "hrm.requisition_costs.manage",
+        "hrm.onboarding_buddies.read",
+        "hrm.onboarding_buddies.manage",
+        "hrm.leave_restrictions.read",
+        "hrm.leave_restrictions.create",
+        "hrm.leave_restrictions.update",
+        "hrm.leave_restrictions.delete"
       ],
       "scopes": {
         "*": "all",

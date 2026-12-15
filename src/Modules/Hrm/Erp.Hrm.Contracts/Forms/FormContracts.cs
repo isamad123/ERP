@@ -23,6 +23,9 @@ public static class FormValues
 
     public const string ContextReview = "review";
     public const string ContextProbation = "probation";
+
+    /// <summary>The response of an onboarding item that asks for a form or a survey (slice S1.73b, ONB-02, ONB-10): the context id is the checklist item.</summary>
+    public const string ContextOnboarding = "onboarding";
 }
 
 /// <summary>Starts a response. Either <see cref="FormVersionId"/> or <see cref="FormId"/> (its published version) names the form; <see cref="RespondentEmploymentId"/> defaults to the caller's own employment.</summary>

@@ -32,6 +32,8 @@ internal sealed class ChecklistItemConfiguration : IEntityTypeConfiguration<glob
         builder.Property(e => e.ClaimedAt).HasColumnName("claimed_at").HasColumnType("timestamptz");
         builder.Property(e => e.ReminderStage).HasColumnName("reminder_stage").HasColumnType("text");
         builder.Property(e => e.RemindedOn).HasColumnName("reminded_on").HasColumnType("date");
+        builder.Property(e => e.ActionKind).HasColumnName("action_kind").HasColumnType("text");
+        builder.Property(e => e.ActionRef).HasColumnName("action_ref").HasColumnType("text");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

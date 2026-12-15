@@ -2496,6 +2496,66 @@ export const leaveRequests =
     get: (id: string) => request<LeaveRequest>('GET', `/api/hrm/leave-requests/${id}`),
 };
 
+/** hrm.leave_restrictions: A blackout period or a maximum of people of one team on leave on one day, for the people a rule names (FR-HRM-LVE-09). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface LeaveRestriction
+{
+    id: string;
+    companyId: string;
+    code: string;
+    nameI18n: Record<string, string>;
+    kind: 'blackout' | 'max_concurrent';
+    fromDate: string;
+    toDate: string;
+    appliesRule: unknown;
+    leaveTypes: string[] | null;
+    maxPeople: number | null;
+    reason: string | null;
+    isActive: boolean;
+    isDeleted: boolean;
+    deletedAt: string | null;
+    deletedBy: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface LeaveRestrictionWrite
+{
+    companyId: string;
+    code: string;
+    nameI18n: Record<string, string>;
+    kind: 'blackout' | 'max_concurrent';
+    fromDate: string;
+    toDate: string;
+    appliesRule: unknown;
+    leaveTypes?: string[] | null;
+    maxPeople?: number | null;
+    reason?: string | null;
+    isActive?: boolean;
+}
+
+export interface LeaveRestrictionListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    isActive?: boolean;
+    /** code; a leading minus sorts descending. */
+    sort?: 'code' | '-code';
+    search?: string;
+}
+
+export const leaveRestrictions =
+{
+    list: (query: LeaveRestrictionListQuery = {}) => request<PagedResult<LeaveRestriction>>('GET', '/api/hrm/leave-restrictions', { query }),
+    get: (id: string) => request<LeaveRestriction>('GET', `/api/hrm/leave-restrictions/${id}`),
+    create: (body: LeaveRestrictionWrite) => request<LeaveRestriction>('POST', '/api/hrm/leave-restrictions', { body }),
+    update: (id: string, body: LeaveRestrictionWrite & { rowVersion: number }) => request<LeaveRestriction>('PUT', `/api/hrm/leave-restrictions/${id}`, { body }),
+    remove: (id: string, rowVersion: number) => request<void>('DELETE', `/api/hrm/leave-restrictions/${id}`, { query: { rowVersion } }),
+};
+
 /** hrm.leave_types: LeaveType. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface LeaveType
 {
@@ -2905,6 +2965,40 @@ export const nominations =
 {
     list: (query: NominationListQuery = {}) => request<PagedResult<Nomination>>('GET', '/api/hrm/nominations', { query }),
     get: (id: string) => request<Nomination>('GET', `/api/hrm/nominations/${id}`),
+};
+
+/** hrm.onboarding_buddies: The buddy of a new hire, from a date to a date, one at a time (FR-HRM-ONB-10). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface OnboardingBuddy
+{
+    id: string;
+    companyId: string;
+    employmentId: string;
+    buddyEmploymentId: string;
+    assignedOn: string;
+    endedOn: string | null;
+    endReason: string | null;
+    status: 'active' | 'ended';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface OnboardingBuddyListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    employmentId?: string;
+    buddyEmploymentId?: string;
+    status?: 'active' | 'ended';
+}
+
+export const onboardingBuddies =
+{
+    list: (query: OnboardingBuddyListQuery = {}) => request<PagedResult<OnboardingBuddy>>('GET', '/api/hrm/onboarding-buddies', { query }),
+    get: (id: string) => request<OnboardingBuddy>('GET', `/api/hrm/onboarding-buddies/${id}`),
 };
 
 /** hrm.optional_holiday_choices: The optional holidays an employee chose for a year (S1.28b, CR-085, FR-HRM-ATT-15). Field rules (S1.06) may leave a field out or mask it as text. */

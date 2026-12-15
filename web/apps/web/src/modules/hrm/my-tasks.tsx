@@ -2,6 +2,7 @@
 // unclaimed tasks of the roles the person holds. A task is taken (first to take it keeps it), done, or marked not applicable with a note. The server decides who may do what; a task that is
 // not the person's is simply not listed.
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, Skeleton, StatusChip, TextAreaField, useToast, type Status } from '@erp/ui';
@@ -46,6 +47,7 @@ export default function MyTasksScreen() {
     <div className="erp-page">
       <PageHeader title={t('ck.my.title')} description={t('ck.my.description')} />
       <div className="erp-stack">
+        <Link to="/me/preboarding">{t('ck.pre.link')}</Link>
         <CheckboxField label={t('ck.my.openOnly')} isSelected={openOnly} onChange={setOpenOnly} />
         {list.isPending && <Skeleton />}
         {list.isError && <ErrorPanel title={t('ck.loadError')} message={refusal(list.error)} />}

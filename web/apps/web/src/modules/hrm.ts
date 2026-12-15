@@ -43,6 +43,7 @@ const LeaveScreen = lazy(() => import('./hrm/leave'));
 const LeaveTeamScreen = lazy(() => import('./hrm/leave-team'));
 // S1.33b: HR's leave screens (types, rules, ledger with recompute, year-end, reports), loaded with their routes.
 const LeaveTypesScreen = lazy(() => import('./hrm/leave-types'));
+const LeaveRestrictionsScreen = lazy(() => import('./hrm/leave-restrictions'));
 const LeaveRulesScreen = lazy(() => import('./hrm/leave-rules'));
 const LeaveLedgerScreen = lazy(() => import('./hrm/leave-ledger'));
 const LeaveYearEndScreen = lazy(() => import('./hrm/leave-year-end'));
@@ -56,6 +57,7 @@ const SeparationsScreen = lazy(() => import('./hrm/separations'));
 const AlumniScreen = lazy(() => import('./hrm/alumni'));
 const ProbationsScreen = lazy(() => import('./hrm/probations'));
 const MyTasksScreen = lazy(() => import('./hrm/my-tasks'));
+const PreboardingScreen = lazy(() => import('./hrm/preboarding'));
 // S1.26a (FR-HRM-SSP-01, -07, -12, FR-HRM-EMP-08; slice S1.26 Build items 1 to 5): the employee portal (my profile with change requests, my requests, out of office) and its home page tiles, loaded with their routes.
 const MyProfileScreen = lazy(() => import('./hrm/me-profile'));
 const MyRequestsScreen = lazy(() => import('./hrm/me-requests'));
@@ -206,6 +208,8 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'onboarding', path: '/people/onboarding', labelKey: 'nav.onboarding', icon: ListChecks, group: 'people', feature: 'hrm.core', permission: 'hrm.checklists.create', component: OnboardingScreen },
   { id: 'checklist-templates', path: '/people/checklist-templates', labelKey: 'nav.checklistTemplates', icon: ClipboardEdit, group: 'people', feature: 'hrm.core', permission: 'hrm.checklist_templates.read', component: ChecklistTemplatesScreen },
   { id: 'my-tasks', path: '/me/tasks', labelKey: 'nav.myTasks', icon: CalendarCheck, group: 'people', feature: 'hrm.core', permission: 'hrm.checklist_items.read', component: MyTasksScreen },
+  // S1.73b (FR-HRM-ONB-02, ONB-10): the new hire's tasks before day one and the buddy's new colleagues; reached by the notification link and from My checklist tasks (no menu entry of its own).
+  { id: 'preboarding', path: '/me/preboarding', labelKey: 'nav.myTasks', icon: CalendarCheck, feature: 'hrm.core', permission: 'hrm.checklist_items.read', component: PreboardingScreen },
   // S1.25b (FR-HRM-ONB-03, -12, -13, -14): the employee's resignation (under Me), HR's separations with the clearance, the alumni and the probation reviews; the detail page is /people/separations/:id.
   { id: 'resign', path: '/me/resignation', labelKey: 'nav.resign', icon: UserMinus, group: 'people', feature: 'hrm.core', permission: 'hrm.separations.submit', component: ResignScreen },
   { id: 'separations', path: '/people/separations/*', labelKey: 'nav.separations', icon: UserRoundX, group: 'people', feature: 'hrm.core', permission: 'hrm.separations.read', component: SeparationsScreen },
@@ -260,6 +264,8 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'leave-team', path: '/time/leave-team', labelKey: 'nav.leaveTeam', icon: UsersRound, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_requests.read', component: LeaveTeamScreen },
   // S1.33b (FR-HRM-LVE-01, -03, -10, -11, -14): HR's leave screens; each needs the permission to read what it shows.
   { id: 'leave-types', path: '/time/leave-admin/types', labelKey: 'nav.leaveTypes', icon: ListChecks, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_types.update', component: LeaveTypesScreen },
+  // S1.73b (FR-HRM-LVE-09): blackout periods and the most people of one team on leave on one day.
+  { id: 'leave-restrictions', path: '/time/leave-admin/restrictions', labelKey: 'nav.leaveRestrictions', icon: Lock, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_restrictions.update', component: LeaveRestrictionsScreen },
   { id: 'leave-rules', path: '/time/leave-admin/rules', labelKey: 'nav.leaveRules', icon: BookOpen, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_types.update', component: LeaveRulesScreen },
   { id: 'leave-ledger', path: '/time/leave-admin/ledger', labelKey: 'nav.leaveLedger', icon: ScrollText, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_ledger.post', component: LeaveLedgerScreen },
   { id: 'leave-year-end', path: '/time/leave-admin/year-end', labelKey: 'nav.leaveYearEnd', icon: CalendarCheck, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_year_end_runs.read', component: LeaveYearEndScreen },

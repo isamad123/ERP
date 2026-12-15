@@ -46,6 +46,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         // S1.66b: one card per interview and interviewer, so the copy is the card of a copy of the interview (its id with the first four digits 'cccc').
         // S1.73a: one card in force per employment (the original is ended as the card rules allow); one item per batch and employment, so the copy is the item of a copy of the
         // batch (its id with the first four digits 'cccc'); a job version is ended the day after it starts and the copy is the next version from that day.
+        // S1.73b: one active buddy per new hire, so the original is ended first (as naming another buddy does).
+        ["hrm.onboarding_buddies"] = "update hrm.onboarding_buddies set status = 'ended', ended_on = assigned_on, end_reason = 'TEST', row_version = row_version + 1 where id = $1",
         ["hrm.id_cards"] = "update hrm.id_cards set status = 'revoked', ended_at = now(), ended_by = gen_random_uuid(), end_reason = 'TEST', row_version = row_version + 1 where id = $1",
         ["hrm.bulk_update_items"] = """
             insert into hrm.bulk_updates
