@@ -683,15 +683,14 @@ internal sealed class PipelineService(
             return;
         }
 
+        // The single-default index is checked row by row, so the earlier defaults give way in a save of their own, before this row's change to default is flushed (FR-HRM-REC-05).
+        row.IsDefault = false;
         foreach (var other in others)
         {
             other.IsDefault = false;
             EmploymentApplier.Bump(other, clock.UtcNow, actor.UserId);
         }
 
-        // The earlier default gives way first: one save would write both rows in an order of EF's choosing and could meet the one-default-per-company key
-        // (uq_pipelines_company_id) with two defaults at once (found by S1.72a's CI run). The row becomes the default with the caller's next save.
-        row.IsDefault = false;
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         row.IsDefault = true;
     }

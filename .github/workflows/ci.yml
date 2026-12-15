@@ -364,9 +364,9 @@ jobs:
           # Shard 5 passed the 30-minute limit with the field tasks of S1.67a (2026-12-14, PR #269: 38 task and field-duty cases, about 12 minutes measured locally),
           # so shard 11 takes the task and field-duty routes (S1.67b adds the task reports, the map, the visibility page and the person's own task activity to it; a person's
           # activity read at /api/hrm/employments/{id}/task-activity runs with shard 1's employment routes).
-          # Shard 9 reached its 30-minute limit on the S1.72a runs (2026-12-15, PR #279; 22.5 minutes on the S1.66b run, a slow runner takes up to 45% longer),
-          # so shard 12 takes recruitment (parts a and b) and shard 9 keeps settlements, company funds, the parallel run, tax elections and certificates and privacy.
-          # The employee-relations case routes of S1.72a (24) run with shard 11 (task and field-duty routes), the lightest HR shard.
+          # Shard 9 was cancelled at the 30-minute limit on 2026-12-15 (PRs #276 and #277) after S1.66b added about 37 recruitment routes, so shard 12 takes recruitment
+          # and shard 9 keeps the rest.
+          # The employee-relations case routes of S1.72a (24) run with shard 11 (task and field-duty routes).
           # Every case runs in exactly one shard; a new HR area lands in shard 5 without any change.
           - name: 1 (HR, people, leave)
             args: --filter-display-name "*/api/hrm/employments*" "*/api/hrm/persons*" "*/api/hrm/leave*"
