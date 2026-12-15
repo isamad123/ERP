@@ -2601,6 +2601,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             // The suite calls the same path as B's own control call, so no id of A is named (review S1.68 L6: naming A's employment would refuse B's own call by design).
             "GET /api/hrm/me/attendance/month" => ("/api/hrm/me/attendance/month", null),
             "GET /api/hrm/me/attendance/days/{date}" => ($"/api/hrm/me/attendance/days/{Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1))}", null),
+            // S1.68b: the person's own leave summary and history (the token user's own; none of A's ids in the path).
+            "GET /api/hrm/me/leave/summary" => ("/api/hrm/me/leave/summary", null),
+            "GET /api/hrm/me/leave/requests" => ("/api/hrm/me/leave/requests", null),
             "GET /api/hrm/me/change-rules" => ("/api/hrm/me/change-rules", null),
             "GET /api/hrm/me/change-requests" => ("/api/hrm/me/change-requests", null),
             "POST /api/hrm/me/change-requests" => ("/api/hrm/me/change-requests", Json(new { kind = "contact", proposed = new { kind = "mobile", value = "0300" + Guid.NewGuid().ToString("N")[..7] } })),

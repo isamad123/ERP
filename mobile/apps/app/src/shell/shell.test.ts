@@ -67,6 +67,20 @@ describe('navigation (FR-HRM-MUX-01 to -04, MOB-11 to -14, GHR-16)', () => {
     expect(openLink(policy(['platform.base']), registry, { destination: 'nonsense', id: null })).toEqual({ destination: 'home', availability: 'ready' });
     expect(availability(policy(['platform.base']), TABS[0]!, registry)).toBe('ready');
   });
+
+  it('S1.68b, MUX-10: the workflow\'s link of a leave request opens that request in the leave tab, not attendance; a sub-screen opens by its dotted code once its slice registered it', () => {
+    const id = '0a1b2c3d-0000-4000-8000-000000000001';
+    expect(parseDeepLink(`/time/leave/requests/${id}`)).toEqual({ destination: 'leave', id });
+    expect(parseDeepLink('/time/punches')).toEqual({ destination: 'attendance', id: null }); // the general time path is still attendance
+    expect(parseDeepLink(`erpmobile://leave.decision/${id}`)).toEqual({ destination: 'leave.decision', id });
+    const registry = new ScreenRegistry();
+    const link = parseDeepLink(`erpmobile://leave.decision/${id}`)!;
+    expect(openLink(policy(['platform.base', 'hrm.core']), registry, link)).toEqual({ destination: 'home', availability: 'ready' }); // not registered: Home, never a dead page
+    registry.register('leave.decision', (given) => given);
+    expect(openLink(policy(['platform.base', 'hrm.core']), registry, link)).toEqual({ destination: 'leave.decision', availability: 'ready' });
+    expect(openLink(policy(['platform.base']), registry, link)).toEqual({ destination: 'home', availability: 'ready' }); // the parent function is not licensed
+    expect(registry.render('leave.decision', id)).toBe(id); // the link's id reaches the screen
+  });
 });
 
 describe('home widgets (FR-HRM-MOB-30 to -33, SSP-06)', () => {

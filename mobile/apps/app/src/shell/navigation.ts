@@ -38,15 +38,15 @@ export type Availability = 'ready' | 'not_licensed' | 'not_built' | 'needs_trust
 
 /** The screens built so far (a registry filled by each slice's `registerMobileScreen`). A destination with no screen is "not available", never a blank page. */
 export class ScreenRegistry {
-  private readonly built = new Map<string, (() => ReactNode) | undefined>();
+  private readonly built = new Map<string, ((id: string | null) => ReactNode) | undefined>();
 
-  /** `registerMobileScreen`: the slice that builds a screen registers its code and, when it has one, its content. */
-  register(code: string, render?: () => ReactNode): void {
+  /** `registerMobileScreen`: the slice that builds a screen registers its code and, when it has one, its content. A deep link's id (a request, a task) is handed to the content (S1.68b). */
+  register(code: string, render?: (id: string | null) => ReactNode): void {
     this.built.set(code, render);
   }
 
-  render(code: string): ReactNode {
-    return this.built.get(code)?.() ?? null;
+  render(code: string, id: string | null = null): ReactNode {
+    return this.built.get(code)?.(id) ?? null;
   }
 
   has(code: string): boolean {
@@ -88,6 +88,8 @@ export interface DeepLink {
 
 /** The web paths a notification's `link` can carry, mapped to the app's destinations. A path no one maps opens Home (the notification list). */
 const LINK_MAP: readonly (readonly [RegExp, string])[] = [
+  // The workflow's own link of a leave request (`/time/leave/requests/<id>`) comes before the general time and attendance pattern (S1.68b).
+  [/^\/time\/leave(\/|$)/, 'leave'],
   [/^\/(time|attendance)(\/|$)/, 'attendance'],
   [/^\/(approvals|me\/tasks|people\/workspace)(\/|$)/, 'tasks'],
   [/^\/(leave|me\/leave)(\/|$)/, 'leave'],
@@ -131,6 +133,12 @@ export class PendingLink {
 
 /** Where a link finally goes: its destination when it is available, otherwise that destination's clear "not available" state; unknown codes open Home. */
 export function openLink(policy: PolicyView, registry: ScreenRegistry, link: DeepLink): { destination: string; availability: Availability } {
+  // A function's own sub-screen (`leave.decision`, S1.68b) is opened by its dotted code when its slice registered it; licensing follows its parent function.
+  const dot = link.destination.indexOf('.');
+  if (dot > 0 && registry.has(link.destination)) {
+    const parent = [...TABS, ...SERVICES].find((d) => d.code === link.destination.slice(0, dot));
+    if (parent && offers(policy, parent.feature)) return { destination: link.destination, availability: 'ready' };
+  }
   const known = [...TABS, ...SERVICES].find((d) => d.code === link.destination);
   if (!known) return { destination: 'home', availability: 'ready' };
   return { destination: known.code, availability: availability(policy, known, registry) };
