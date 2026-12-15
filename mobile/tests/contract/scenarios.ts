@@ -7,6 +7,7 @@ import { key } from './harness.ts';
 import { attendanceScenarios } from './attendance.ts';
 import { leaveScenarios } from './leave.ts';
 import { profileScenarios } from './profile.ts';
+import { taskScenarios } from './tasks.ts';
 import type { World } from './harness.ts';
 
 const Created = [201, 202];
@@ -274,5 +275,7 @@ Object.assign(scenarios, attendanceScenarios);
 // S1.68b: the leave scenarios (run by LeaveContractTests against a customer with an employee, a line manager and a leave type).
 Object.assign(scenarios, leaveScenarios);
 Object.assign(scenarios, profileScenarios);
+// S1.70a: the field task scenarios (run by TaskContractTests against a customer with a manager, an employee, a colleague and tasks).
+Object.assign(scenarios, taskScenarios);
 
-export const currentOnly = new Set([...Object.keys(attendanceScenarios), ...Object.keys(leaveScenarios), ...Object.keys(profileScenarios), 'endpoint_lookup_gives_the_customer_host', 'step_up_then_sign_out_ends_the_session', 'device_approval_is_reported_until_trusted', 'revoked_phone_wipes_everything_then_confirms', 'outbox_and_offline_store_sync_against_a_real_host']);
+export const currentOnly = new Set([...Object.keys(attendanceScenarios), ...Object.keys(leaveScenarios), ...Object.keys(profileScenarios), ...Object.keys(taskScenarios), 'endpoint_lookup_gives_the_customer_host', 'step_up_then_sign_out_ends_the_session', 'device_approval_is_reported_until_trusted', 'revoked_phone_wipes_everything_then_confirms', 'outbox_and_offline_store_sync_against_a_real_host']);

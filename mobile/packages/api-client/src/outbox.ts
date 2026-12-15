@@ -57,13 +57,14 @@ function redacted(item: OutboxItem): unknown {
 
 /** Fields of a receipt and of problem details that are not the command's own answer. */
 const NOT_DETAIL = new Set(['key', 'command', 'outcome', 'resultRef', 'errorCode', 'receivedAt', 'capturedAt', 'deviceTime', 'clockFlagged', 'conflictRule', 'choices', 'replayed',
-  'receipt', 'type', 'title', 'status', 'detail', 'instance', 'traceId']);
+  'receipt', 'type', 'title', 'detail', 'instance', 'traceId']);
 
 /** The command's own answer beside its receipt (S1.68a): what a screen shows about the result. Null when there is none. */
 export function detailOf(source: unknown): Record<string, unknown> | null {
   if (typeof source !== 'object' || source === null) return null;
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(source as Record<string, unknown>)) if (!NOT_DETAIL.has(k)) out[k] = v;
+  // `status` of a problem is the HTTP number; a module's own `status` word (a task's current status, S1.70a) is its answer and is kept.
+  for (const [k, v] of Object.entries(source as Record<string, unknown>)) if (!NOT_DETAIL.has(k) && !(k === 'status' && typeof v === 'number')) out[k] = v;
   return Object.keys(out).length > 0 ? out : null;
 }
 
@@ -199,7 +200,10 @@ export class Outbox {
           capturedAt: new Date(item.capturedAt),
           ifMatch: item.ifMatch,
         });
-        const settled = await this.settle(sending, answer.body);
+        // A module may answer with its own body and the receipt inside it (field tasks, S1.67a: the task with `receipt`); the receipt is what settles the item, and the rest of that body is
+        // not kept on the phone (S1.70a, R-1233).
+        const body = answer.body as Receipt & { receipt?: Receipt };
+        const settled = await this.settle(sending, body.outcome === undefined && body.receipt?.outcome !== undefined ? body.receipt : body);
         if (settled.state === 'accepted') result.accepted += 1;
         else if (settled.state === 'in_review') result.inReview += 1;
         else result.rejected += 1;
