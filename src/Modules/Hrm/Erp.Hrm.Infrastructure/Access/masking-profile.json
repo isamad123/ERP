@@ -687,6 +687,40 @@
         }
       }
     },
+    "hrm.restructures": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.restructure_steps": {
+      "columns": {
+        "plan": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.bulk_updates": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        },
+        "selection": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.id_cards": {
+      "columns": {
+        "end_reason": {
+          "strategy": "text"
+        },
+        "verify_code": {
+          "strategy": "shape"
+        }
+      }
+    },
     "hrm.strength_exceptions": {
       "columns": {
         "reason": {

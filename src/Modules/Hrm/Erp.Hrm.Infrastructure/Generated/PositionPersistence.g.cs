@@ -27,6 +27,7 @@ internal sealed class PositionConfiguration : IEntityTypeConfiguration<global::E
         builder.Property(e => e.LocationId).HasColumnName("location_id").HasColumnType("uuid");
         builder.Property(e => e.CostCenterRef).HasColumnName("cost_center_ref").HasColumnType("uuid");
         builder.Property(e => e.BudgetedFte).HasColumnName("budgeted_fte").HasColumnType("numeric(9,6)");
+        builder.Property(e => e.JobId).HasColumnName("job_id").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.ValidFrom).HasColumnName("valid_from").HasColumnType("date");
         builder.Property(e => e.ValidTo).HasColumnName("valid_to").HasColumnType("date");
@@ -71,6 +72,10 @@ internal sealed class PositionRepository(
         if (filter.LocationId is { } locationIdFilter)
         {
             query = query.Where(e => e.LocationId == locationIdFilter);
+        }
+        if (filter.JobId is { } jobIdFilter)
+        {
+            query = query.Where(e => e.JobId == jobIdFilter);
         }
         if (filter.Status is { } statusFilter)
         {

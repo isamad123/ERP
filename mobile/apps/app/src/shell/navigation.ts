@@ -20,7 +20,7 @@ export interface Destination {
 export const TABS: readonly (Destination & { code: TabCode })[] = [
   { code: 'home', label: 'nav.home', feature: 'platform.base' },
   { code: 'attendance', label: 'nav.attendance', feature: 'hrm.core' },
-  { code: 'tasks', label: 'nav.tasks', feature: 'hrm.core' },
+  { code: 'tasks', label: 'nav.tasks', feature: 'hrm.tasks' },
   { code: 'leave', label: 'nav.leave', feature: 'hrm.core' },
   { code: 'profile', label: 'nav.profile', feature: 'hrm.core' },
 ];
@@ -91,7 +91,7 @@ const LINK_MAP: readonly (readonly [RegExp, string])[] = [
   // The workflow's own link of a leave request (`/time/leave/requests/<id>`) comes before the general time and attendance pattern (S1.68b).
   [/^\/time\/leave(\/|$)/, 'leave'],
   [/^\/(time|attendance)(\/|$)/, 'attendance'],
-  [/^\/(approvals|me\/tasks|people\/workspace)(\/|$)/, 'tasks'],
+  [/^\/(approvals|me\/tasks|tasks|people\/workspace)(\/|$)/, 'tasks'],
   [/^\/(leave|me\/leave)(\/|$)/, 'leave'],
   [/^\/me\/(profile|requests|delegation)(\/|$)/, 'profile'],
   [/^\/me\/payslips(\/|$)/, 'payslips'],

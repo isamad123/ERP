@@ -40,6 +40,16 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         ["hrm.task_assignees"] = "update hrm.task_assignees set active = false, ended_at = now() where id = $1",
         // S1.66a: one application per candidate and posting, so the copy is the application of a copy of the candidate (its id with the first four digits 'cccc', its own e-mail hash).
         // S1.66b: one card per interview and interviewer, so the copy is the card of a copy of the interview (its id with the first four digits 'cccc').
+        // S1.73a: one card in force per employment (the original is ended as the card rules allow); one item per batch and employment, so the copy is the item of a copy of the
+        // batch (its id with the first four digits 'cccc'); a job version is ended the day after it starts and the copy is the next version from that day.
+        ["hrm.id_cards"] = "update hrm.id_cards set status = 'revoked', ended_at = now(), ended_by = gen_random_uuid(), end_reason = 'TEST', row_version = row_version + 1 where id = $1",
+        ["hrm.bulk_update_items"] = """
+            insert into hrm.bulk_updates
+            select r.* from hrm.bulk_updates b join hrm.bulk_update_items i on i.bulk_update_id = b.id,
+                 lateral jsonb_populate_record(null::hrm.bulk_updates, to_jsonb(b) || jsonb_build_object('id', overlay(b.id::text placing 'cccc' from 1 for 4)::uuid)) r
+            where i.id = $1
+            """,
+        ["hrm.job_versions"] = "update hrm.job_versions set valid_to = valid_from + 1 where id = $1",
         ["hrm.scorecards"] = """
             insert into hrm.interviews
             select r.* from hrm.interviews i join hrm.scorecards s on s.interview_id = i.id,
@@ -275,6 +285,22 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
             else if (table.Table == "hrm.scorecards" && property.Metadata.Name == "InterviewId" && property.CurrentValue is Guid interview)
             {
                 property.CurrentValue = Guid.Parse("cccc" + interview.ToString()[4..]); // S1.66b: the copy of the interview NeverDeletedRetire made (one card per interview and interviewer)
+            }
+            else if (table.Table == "hrm.bulk_update_items" && property.Metadata.Name == "BulkUpdateId" && property.CurrentValue is Guid batch)
+            {
+                property.CurrentValue = Guid.Parse("cccc" + batch.ToString()[4..]); // S1.73a: the copy of the batch NeverDeletedRetire made
+            }
+            else if (table.Table == "hrm.job_versions" && property.Metadata.Name == "VersionNo" && property.CurrentValue is int jobVersion)
+            {
+                property.CurrentValue = jobVersion + 1; // S1.73a: unique per job
+            }
+            else if (table.Table == "hrm.job_versions" && property.Metadata.Name == "ValidFrom" && property.CurrentValue is DateOnly jobFrom)
+            {
+                property.CurrentValue = jobFrom.AddDays(1); // S1.73a: the next version starts the day the earlier one ends
+            }
+            else if (table.Table == "hrm.job_versions" && property.Metadata.Name == "ValidTo")
+            {
+                property.CurrentValue = null;
             }
             else if (table.Table == "hrm.attendance_sites" && property.Metadata.Name == "LocationId")
             {

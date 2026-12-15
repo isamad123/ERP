@@ -20,6 +20,7 @@ using Erp.Hrm.Api.Payroll;
 using Erp.Hrm.Api.People;
 using Erp.Hrm.Api.Positions;
 using Erp.Hrm.Infrastructure.Employments;
+using Erp.Hrm.Infrastructure.Employments.IdCards;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Hrm.Infrastructure.Positions;
 using Erp.Hrm.Infrastructure.Policies;
@@ -151,6 +152,7 @@ public static partial class ApiHost
         services.AddHrmAttendance().AddHrmAttendanceApi().AddHrmRostering(); // S1.27a attendance capture, S1.28a shifts and rosters
         services.AddHrmDocuments(); // S1.24a employee document vault
         services.AddHrmLetters(); // S1.24b letters
+        services.AddHrmIdCards(); // S1.73a ID cards (FR-HRM-EMP-14)
         services.AddHrmSelfService(); // S1.26a employee portal
         services.AddHrmPublications(); // S1.24c policy publications
         services.AddHrmChecklists(); // S1.25a checklist templates, checklists and tasks
@@ -402,6 +404,7 @@ public static partial class ApiHost
         app.MapIdentityAuthEndpoints();
         app.MapDeviceAuthEndpoints(); // S1.61a: the phone's wipe confirmation
         app.MapBrandingEndpoints(); // S1.15a: the public sign-in page's branding
+        Erp.Hrm.Api.Employments.IdCardEndpoints.MapHrmIdCardPublicEndpoints(app); // S1.73a: the public ID card check (anonymous, host-name tenant only, closed until its limits are set, reviewed list)
         Erp.Hrm.Api.Recruitment.CareersEndpoints.MapHrmCareersEndpoints(app); // S1.66a: the public careers page (anonymous, host-name tenant only, reviewed list)
         Erp.Kernel.Api.Platform.PlatformEndpoints.MapPlatformEndpoints(app); // S1.17a: the vendor platform console (platform hosts and tokens only)
         Erp.Kernel.Api.Platform.TenantEndpointEndpoints.MapTenantEndpointLookup(app); // S1.65b: the phone's company-code lookup (control-plane hosts only, anonymous, limited)
@@ -439,6 +442,7 @@ public static partial class ApiHost
         api.MapHrmGeneratedEndpoints();
         api.MapHrmPeopleEndpoints();
         api.MapHrmEmploymentEndpoints();
+        api.MapHrmIdCardEndpoints(); // S1.73a ID cards
         api.MapHrmPositionEndpoints();
         api.MapHrmPolicyEndpoints();
         api.MapHrmAttendanceEndpoints(); // S1.27a

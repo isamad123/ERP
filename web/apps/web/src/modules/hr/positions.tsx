@@ -3,7 +3,7 @@
 // through the position service: a new position, a change from a date (a new row, the history stays), freeze or reopen, and close.
 // The server checks every request again (permissions, data scope, cycles, budgets); the screen shows what it answered.
 import { useMemo } from 'react';
-import { Route, Routes, useNavigate, useParams } from 'react-router';
+import { Link, Route, Routes, useNavigate, useParams } from 'react-router';
 import { EngineProvider, FormPage, ListPage, nameIn, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema } from '@erp/engine';
 import { useLocaleSettings, useText } from '@erp/i18n';
 import { useToast } from '@erp/ui';
@@ -15,6 +15,7 @@ import positionMeta from '@erp/generated/metadata/hrm.positions.json';
 import { sendText } from '../../api/client';
 import { companyName, useShell } from '../../shell/context';
 import PositionForm from './position-form';
+import PositionToolsScreen from './positions-tools';
 import './positions-messages';
 import './positions.css';
 
@@ -103,7 +104,7 @@ function BudgetForm() {
 // ------------------------------------------------------------------------------------------------------------------ positions
 
 export default function PositionsScreen() {
-  return <EngineProvider api={api}><Routes><Route index element={<PositionList />} /><Route path="new" element={<PositionForm />} /><Route path=":id" element={<PositionForm />} /></Routes></EngineProvider>;
+  return <EngineProvider api={api}><Routes><Route index element={<PositionList />} /><Route path="new" element={<PositionForm />} /><Route path="tools" element={<PositionToolsScreen />} /><Route path=":id" element={<PositionForm />} /></Routes></EngineProvider>;
 }
 
 function PositionList() {
@@ -111,8 +112,11 @@ function PositionList() {
   const { can, writable, activeCompany } = useShell();
   const { t } = useText();
   return (
+    <>
+    <p><Link to={`${POSITIONS_PATH}/tools`}>{t('ptl.title')}</Link></p>
     <ListPage metadata={positionMeta as TableMetadata} columns={['positionCode', 'title', 'orgUnitId', 'gradeId', 'budgetedFte', 'status', 'validFrom', 'companyId']} companies={{ activeId: activeCompany?.id ?? null, options: useCompanyOptions() }}
       canCreate={writable && can('hrm.positions.create', activeCompany?.id)} canShare={can('cfg.saved_views.share')} canExport={can('itg.exports.run')} description={t('pos.positions.description')}
       onCreate={() => { void navigate(`${POSITIONS_PATH}/new`); }} onOpen={(row: Row) => { void navigate(`${POSITIONS_PATH}/${row.id}`); }} rowLabel={(row) => `${String(row.positionCode ?? '')} ${String(row.title ?? '')}`.trim()} />
+    </>
   );
 }

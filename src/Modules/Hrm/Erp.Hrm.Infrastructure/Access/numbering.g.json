@@ -55,6 +55,19 @@
       "hasBranch": true
     },
     {
+      "code": "hrm.id_card_no",
+      "module": "hrm",
+      "table": "hrm.id_cards",
+      "column": "card_no",
+      "assign": "create",
+      "gapFreeAllowed": false,
+      "overrideAllowed": false,
+      "tenantWide": false,
+      "defaultPattern": "IDC-{seq:6}",
+      "defaultReset": "never",
+      "hasBranch": false
+    },
+    {
       "code": "hrm.leave_request_no",
       "module": "hrm",
       "table": "hrm.leave_requests",

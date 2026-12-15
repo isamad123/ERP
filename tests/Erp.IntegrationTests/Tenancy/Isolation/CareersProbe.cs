@@ -23,6 +23,11 @@ public sealed class CareersProbe(IsolationFixture fx, WebApplication app)
     public async Task<IReadOnlyList<string>> RunAsync(ApiEndpoint endpoint, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
+        if (endpoint.Pattern.StartsWith("/api/public/id-cards/", StringComparison.Ordinal))
+        {
+            return await RunIdCardAsync(endpoint, ct); // S1.73a: the public ID card check shares the careers page's reviewed list and its kind of probe
+        }
+
         var failures = new List<string>();
         var a = await MaterialAsync(fx.CodeA, fx.HostA, ct);
         await MaterialAsync(fx.CodeB, fx.HostB, ct);
@@ -68,6 +73,57 @@ public sealed class CareersProbe(IsolationFixture fx, WebApplication app)
         if (own is not null)
         {
             failures.Add($"{endpoint}: positive control failed: {own}");
+        }
+
+        return failures;
+    }
+
+    /// <summary>
+    /// The public ID card check (slice S1.73a, FR-HRM-EMP-14, R-957): both customers have an employee with a card in force and the check open. B's host asked for A's card
+    /// reference (with and without headers and query naming A) answers "not found" (404) and never the reference or "valid"; an unknown host answers 404; A's database is
+    /// unchanged; on A's own host the same reference answers "valid" with nothing else.
+    /// </summary>
+    private async Task<IReadOnlyList<string>> RunIdCardAsync(ApiEndpoint endpoint, CancellationToken ct)
+    {
+        var failures = new List<string>();
+        var hr = new HrmProbe(fx, app);
+        var reference = await hr.CardReferenceAsync(fx.CodeA, fx.HostA, ct);
+        await hr.CardReferenceAsync(fx.CodeB, fx.HostB, ct);
+        var path = "/api/public/id-cards/" + reference;
+        var before = await fx.FingerprintAsync(fx.CodeA, ct);
+        foreach (var hints in new[] { false, true })
+        {
+            var label = hints ? "B host + headers/query naming A" : "B host";
+            var target = hints ? path + "?tenant=" + fx.CodeA + "&tenantCode=" + fx.CodeA : path;
+            var reply = await CareersSupport.SendAsync(app, fx.HostB, HttpMethod.Get, target, null, null, Address, null,
+                headers: hints ? [("X-Tenant", fx.CodeA), ("X-Tenant-Code", fx.CodeA), ("X-Forwarded-Host", fx.HostA), ("Forwarded", "host=" + fx.HostA)] : null, ct: ct);
+            if (reply.Status != HttpStatusCode.NotFound)
+            {
+                failures.Add($"{endpoint} [{label}]: expected 404, got {(int)reply.Status}. {Short(reply.Body)}");
+            }
+
+            if (reply.Body.Contains(reference, StringComparison.Ordinal) || reply.Body.Contains("\"valid\"", StringComparison.Ordinal))
+            {
+                failures.Add($"{endpoint} [{label}]: LEAK: the answer says customer A's card is valid or names its reference. {Short(reply.Body)}");
+            }
+        }
+
+        var unknown = await CareersSupport.SendAsync(app, "unknown-" + fx.Tenancy.Suffix + ".erp.test", HttpMethod.Get, path, null, null, Address, null, ct: ct);
+        if (unknown.Status != HttpStatusCode.NotFound)
+        {
+            failures.Add($"{endpoint} [unknown host]: expected 404, got {(int)unknown.Status}.");
+        }
+
+        var changed = IsolationFixture.Changed(before, await fx.FingerprintAsync(fx.CodeA, ct));
+        if (changed.Count > 0)
+        {
+            failures.Add($"{endpoint}: customer A's database changed during the cross-customer calls: {string.Join(", ", changed)}");
+        }
+
+        var own = await CareersSupport.SendAsync(app, fx.HostA, HttpMethod.Get, path, address: Address, ct: ct);
+        if (own.Status != HttpStatusCode.OK || own.Body != "{\"status\":\"valid\"}")
+        {
+            failures.Add($"{endpoint}: positive control failed: expected the card valid on A's own host, got {(int)own.Status}. {Short(own.Body)}");
         }
 
         return failures;
