@@ -58,3 +58,5 @@ export {
   submitDocument, uploadProof, VAULT_OWNER_TYPE,
 } from './documents.ts';
 export type { DocumentInput, DocumentType, FileInfo, FileKind, KeptFile, LetterEntry, LetterStatus, LetterType, LoadedFile, VaultEntry, VaultStatus } from './documents.ts';
+export { DECIMAL_MEMBERS, exactJson, fetchCertificateFile, fetchPaySummary, fetchPaySummaryText, fetchPayslipFile, PayCache, payReason, readPaySummary } from './pay.ts';
+export type { Breakdown, CertificateRow, ClaimRow, LoanRow, PayLine, PayPhoneSettings, PayReason, PaySummary, PayslipRow, SalaryRow } from './pay.ts';

@@ -114,7 +114,10 @@ export function parseDeepLink(raw: string | null | undefined): DeepLink | null {
   const path = (raw.split(/[?#]/)[0] as string);
   const hit = LINK_MAP.find(([pattern]) => pattern.test(path));
   const id = /\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i.exec(path)?.[1] ?? null;
-  return { destination: hit ? hit[1] : 'home', id };
+  const destination = hit ? hit[1] : 'home';
+  // S1.68d: the payslip notice's link names the payslip in its query (`/me/payslips?slip=<id>`); only that one parameter is read, and only as an id.
+  const slip = destination === 'payslips' && id === null ? /[?&]slip=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:&|#|$)/i.exec(raw)?.[1] ?? null : null;
+  return { destination, id: id ?? slip };
 }
 
 /** A link that arrives before the person is signed in or while the phone is locked waits here and is opened once, after the checks (MUX-10). */
