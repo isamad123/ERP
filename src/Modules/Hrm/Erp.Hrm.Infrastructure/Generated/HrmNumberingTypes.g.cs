@@ -11,6 +11,7 @@ public sealed class HrmNumberingTypes : global::Erp.Kernel.Contracts.Numbering.I
 {
     public global::System.Collections.Generic.IReadOnlyList<global::Erp.Kernel.Contracts.Numbering.DocumentType> Types { get; } =
     [
+        new("hrm.case_no", "hrm", "hrm.cases", "case_no", "post", false, false, false, "CASE-{yyyy}-{seq:6}", "yearly", false),
         new("hrm.contract_no", "hrm", "hrm.contracts", "contract_no", "create", false, false, false, "CON-{yyyy}-{seq:5}", "yearly", false),
         new("hrm.letter_no", "hrm", "hrm.employee_letters", "letter_no", "post", true, false, false, "LTR-{yyyy}-{seq:5}", "yearly", false),
         new("hrm.employee_no", "hrm", "hrm.employments", "employee_no", "create", false, true, false, "EMP-{seq:5}", "never", false),

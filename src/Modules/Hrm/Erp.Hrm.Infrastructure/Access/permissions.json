@@ -1827,6 +1827,36 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.candidates.merge_approve",
       "sensitive": true
+    },
+    {
+      "code": "hrm.case_types.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.case_types.manage",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.cases.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.cases.create",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.cases.raise",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.cases.raise",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.cases.member_access",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.cases.member_access",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.cases.audit",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.cases.audit",
+      "sensitive": true
     }
   ]
 }
