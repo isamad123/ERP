@@ -373,6 +373,9 @@
       "columns": {
         "disposition_reason": {
           "strategy": "text"
+        },
+        "parsed": {
+          "strategy": "json_text"
         }
       }
     },
