@@ -26,6 +26,7 @@ import { readHelpUrl } from './shell/links';
 import { ShellRuntime } from './shell/runtime';
 import { attendanceOfflineFeatures, registerAttendance } from './attendance/register';
 import { phoneLocation } from './attendance/location';
+import { leaveOfflineFeatures, registerLeave } from './leave/register';
 import { Shell } from './shell/Shell';
 import { LookProvider } from './shell/ui';
 
@@ -80,6 +81,8 @@ export function App() {
     const shell = new ShellRuntime({ controller: session, keeper, clock: systemClock, newKey: () => Crypto.randomUUID(), requestPushToken: requestToken, syncEveryMs: 5 * 60_000, schedule });
     // S1.68a: the attendance function registers its screen with the shell; the notice is asked in the person's chosen language.
     registerAttendance(shell, { location: phoneLocation, clock: systemClock, language: () => languageRef.current });
+    // S1.68b: the leave function registers its screens (balances, requests, apply) and the approver's decision page.
+    registerLeave(shell, { clock: systemClock, newId: () => Crypto.randomUUID() });
     return { controller: session, runtime: shell, vault };
   }, [version, extra.endpointLookupHost]);
 
@@ -161,7 +164,7 @@ export function App() {
         <Shell
           runtime={runtime}
           policy={screen.policy}
-          features={attendanceOfflineFeatures}
+          features={[...attendanceOfflineFeatures, ...leaveOfflineFeatures]}
           link={link}
           onLinkOpened={() => setLink(null)}
           now={() => systemClock.now()}

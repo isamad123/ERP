@@ -36,3 +36,11 @@ export type {
   DayEvent, DayView, ExceptionRow, Fix, LocationStatus, MonthDay, MonthView, NoFix, NoticeView, PunchDirection, PunchInput, PunchState, PunchView, RegularizationInput, RequestRow,
   ShiftInfo, Tone,
 } from './attendance.ts';
+export {
+  cancelLeave, changeLeave, createLeave, decideTask, fetchCoverage, fetchDecisionNotes, fetchLeaveDetail, fetchLeaveHistory, fetchLeaveSummary, fetchTask, LEAVE_OWNER_TYPE, leaveBody, leaveChip, leaveDayReason,
+  leaveGaps, leaveReasonCode, LeaveDrafts, previewLeave, readCoverage, readDecisionNotes, readLeaveDetail, readLeaveHistory, readLeavePreview, readLeaveSummary, readTask, submitLeave, updateLeaveDraft, withdrawLeave,
+} from './leave.ts';
+export type {
+  Coverage, CoverageDay, Decision, DecisionNote, Holiday, LeaveAction, LeaveBalance, LeaveDetail, LeaveDraft, LeaveFilter, LeaveHistory, LeaveInput, LeaveLot, LeavePart, LeavePreview, LeaveRow, LeaveSaved,
+  LeaveSummary, PlanDay, TaskView,
+} from './leave.ts';

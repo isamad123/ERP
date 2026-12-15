@@ -13,7 +13,7 @@ import { Home, MatrixScreen, NotAvailable, SettingsScreen, StatusBar, SyncScreen
 import type { SettingsProps } from './screens';
 import { Body, Button, Card, Page, colours, touchTarget, useLook } from './ui';
 
-type Route = { kind: 'dest'; code: string } | { kind: 'services' } | { kind: 'sync' } | { kind: 'settings' } | { kind: 'matrix' };
+type Route = { kind: 'dest'; code: string; id?: string | null } | { kind: 'services' } | { kind: 'sync' } | { kind: 'settings' } | { kind: 'matrix' };
 
 export interface ShellProps {
   runtime: ShellRuntime;
@@ -44,7 +44,7 @@ export function Shell(props: ShellProps) {
   useEffect(() => {
     if (!link) return;
     const parsed = parseDeepLink(link);
-    if (parsed) setRoute({ kind: 'dest', code: openLink(policy, runtime.screens, parsed).destination });
+    if (parsed) setRoute({ kind: 'dest', code: openLink(policy, runtime.screens, parsed).destination, id: parsed.id });
     onLinkOpened();
   }, [link, onLinkOpened, runtime, policy]);
 
@@ -53,6 +53,7 @@ export function Shell(props: ShellProps) {
 
   const all: Destination[] = [...TABS, ...SERVICES];
   const dest = route.kind === 'dest' ? all.find((d) => d.code === route.code) : undefined;
+  const subScreen = route.kind === 'dest' && !dest && route.code.includes('.') && runtime.screens.has(route.code) ? route : null;
   let content;
   if (route.kind === 'sync') content = <SyncScreen runtime={runtime} state={state} status={state.sync} now={props.now()} />;
   else if (route.kind === 'matrix') content = <MatrixScreen policy={policy} features={props.features} />;
@@ -65,11 +66,13 @@ export function Shell(props: ShellProps) {
         ))}
       </Page>
     );
+  } else if (subScreen) {
+    content = <Page>{runtime.screens.render(subScreen.code, subScreen.id ?? null)}</Page>;
   } else if (dest) {
     const a = availability(policy, dest, runtime.screens);
     if (a !== 'ready') content = <NotAvailable destination={dest} state={a} onHome={() => setRoute({ kind: 'dest', code: 'home' })} />;
     else if (dest.code === 'home') content = <Home runtime={runtime} state={state} now={props.now()} />;
-    else content = <Page title={t(dest.label)}>{runtime.screens.render(dest.code) ?? <Card title={t('shell.na.title')}><Body>{t('shell.na.not_built')}</Body></Card>}</Page>;
+    else content = <Page title={t(dest.label)}>{runtime.screens.render(dest.code, route.kind === 'dest' ? route.id ?? null : null) ?? <Card title={t('shell.na.title')}><Body>{t('shell.na.not_built')}</Body></Card>}</Page>;
   } else {
     content = <Home runtime={runtime} state={state} now={props.now()} />;
   }
