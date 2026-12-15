@@ -40,6 +40,14 @@ api_excluded:
   # generically; the evidence permission and its access log are part c).
   - hrm.location_evidence
   - hrm.location_acknowledgements
+  # S1.66b (CR-148): what reaches a candidate or an interviewer is read only through the recruitment services (scope by the application, blind scoring, the restricted class of checks); pipelines, stages and scorecard templates hold no personal value and keep their generated reads.
+  - hrm.application_stage_history
+  - hrm.interviews
+  - hrm.interview_panel
+  - hrm.scorecards
+  - hrm.scorecard_scores
+  - hrm.assessments
+  - hrm.reference_checks
   # S1.64c (CR-150, R-975): a viewer's acceptable-use acknowledgements are read and written only through /api/hrm/attendance/location-use (the caller's own).
   - hrm.location_use_acknowledgements
   # S1.67a (CR-151, R-992): task types, templates, tasks and their parts are read only through the task services (/api/hrm/task-types, /task-templates, /tasks,

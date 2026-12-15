@@ -30,6 +30,7 @@ public sealed class ApiClientTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Clients = "/api/iam/api-clients";
     private const string PushScope = "hrm.attendance_devices.push";
+    private const string AssessmentScope = "hrm.assessments.push"; // S1.66b (R-939): the second flagged permission, a connector's assessment result
     private const string Inside = "10.1.2.3";
     private static readonly string[] Allow = ["10.1.2.0/24"];
     private AccessHarness _h = null!;
@@ -196,7 +197,7 @@ public sealed class ApiClientTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("accepted", await ErrorAsync(Body(ip: ["10.0.0.1", "2001:db8::/32", "192.168.1.0/24"], expires: _h.Clock.UtcNow.AddDays(30))));
 
         var options = (await _h.GetAsync(manager, $"{Clients}/scope-options", Ct)).Json.EnumerateArray().Select(o => o.GetProperty("code").GetString()).ToList();
-        Assert.Equal([PushScope], options); // the first flagged permission is the S1.27b push; no other permission can be offered
+        Assert.Equal([AssessmentScope, PushScope], options); // the flagged permissions: S1.66b's assessment push and S1.27b's device push; no other permission can be offered
     }
 
     // ------------------------------------------------------------------ key authentication (SEC-02)
@@ -393,7 +394,7 @@ public sealed class ApiClientTests(TenancyFixture fx) : IAsyncLifetime
     public async Task S127c_FR_ADM_SEC_02_the_flag_is_in_the_manifest_only_for_the_push_permission_and_every_key_endpoint_names_a_flagged_permission()
     {
         var flagged = (await _h.ScalarAsync<string>("select string_agg(code, ',' order by code) from iam.permissions where is_api_client and retired_at is null", Ct)).Split(',');
-        Assert.Equal([PushScope], flagged);
+        Assert.Equal([AssessmentScope, PushScope], flagged); // sorted by code
 
         var sources = _h.App.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().ToList();
         var marked = sources.Where(e => e.Metadata.GetMetadata<ApiClientEndpointMetadata>() is not null).ToList();

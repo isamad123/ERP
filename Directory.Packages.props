@@ -23,5 +23,6 @@
     <PackageVersion Include="Scriban" Version="7.6.1" />
     <PackageVersion Include="PuppeteerSharp" Version="25.18.1" />
     <PackageVersion Include="QRCoder" Version="1.8.1" />
+    <PackageVersion Include="PdfPig" Version="0.1.16" />
   </ItemGroup>
 </Project>

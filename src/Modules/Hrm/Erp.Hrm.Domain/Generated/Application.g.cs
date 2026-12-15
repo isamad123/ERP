@@ -57,6 +57,18 @@ public sealed partial class Application : global::Erp.BuildingBlocks.Domain.Enti
     /// <summary>withdrawn_at</summary>
     public global::System.DateTimeOffset? WithdrawnAt { get; set; }
 
+    /// <summary>stage_id: plain uuid of hrm.pipeline_stages, checked by the service (a foreign key cannot be added to a table of an earlier slice); the stage it is in (S1.66b); empty means the first stage of the pipeline that serves the posting</summary>
+    public global::System.Guid? StageId { get; set; }
+
+    /// <summary>reject_reason_code: an item of the option list hrm.reject_reasons (S1.66b)</summary>
+    public string? RejectReasonCode { get; set; }
+
+    /// <summary>parsed: suggestions of the resume parser, awaiting the recruiter's confirmation: {parser, parsedAt, fields: [{field, value, status}]} (S1.66b, R-935)</summary>
+    public global::System.Text.Json.JsonDocument? Parsed { get; set; }
+
+    /// <summary>score_summary: count and average of the submitted scorecards, kept by the scorecard service; shown only to those who read all scores (S1.66b, BR-13)</summary>
+    public global::System.Text.Json.JsonDocument? ScoreSummary { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

@@ -60,6 +60,12 @@ public sealed partial class Candidate : global::Erp.BuildingBlocks.Domain.Entiti
     /// <summary>anonymised_at: set when retention anonymised the candidate (part c)</summary>
     public global::System.DateTimeOffset? AnonymisedAt { get; set; }
 
+    /// <summary>merged_into_id: plain uuid of hrm.candidates (a foreign key cannot be added to a table of an earlier slice); the candidate this one was merged into (S1.66b, R-936): its applications moved there, its consent history stays here</summary>
+    public global::System.Guid? MergedIntoId { get; set; }
+
+    /// <summary>merged_at: when the merge was applied (S1.66b)</summary>
+    public global::System.DateTimeOffset? MergedAt { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 
