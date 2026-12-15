@@ -74,6 +74,13 @@ public static class EmploymentServices
     }
 
     /// <summary>The daily jobs of the worker host (ruling Q12; S1.20c contract and probation reminders).</summary>
+    /// <summary>The worker host's part (S1.73a): the end of the bulk update approval, which the startup check of the workflow registry asks every host for.</summary>
+    public static IServiceCollection AddHrmBulkUpdatesWorker(this IServiceCollection services)
+    {
+        services.AddScoped<Erp.Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, BulkUpdates.BulkUpdateHandler>();
+        return services;
+    }
+
     public static IServiceCollection AddHrmEmploymentWorker(this IServiceCollection services)
     {
         services.AddSingleton<IJobHandler, EmploymentEventsDueJob>();
