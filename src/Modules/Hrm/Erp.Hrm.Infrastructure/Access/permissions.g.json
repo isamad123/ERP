@@ -381,6 +381,12 @@
       "sensitive": false
     },
     {
+      "code": "hrm.id_cards.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.id_cards.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.increment_cycles.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.increment_cycles.read",

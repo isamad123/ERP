@@ -1900,6 +1900,14 @@ tables:
         text: "lower-case unique"
         check: { name: ck_platform_users_email_lower_case, sql: "email = lower(email)" }
 
+  # S1.73a instalment 2 (CR-149, R-957; FR-HRM-EMP-14): the literal checks of the ID cards.
+  hrm.id_cards:
+    checks:
+      - text: "valid_to is null or valid_to >= issued_on"
+        check: { name: ck_id_cards_valid_to, sql: "valid_to is null or valid_to >= issued_on" }
+      - text: "(status = 'issued') = (ended_at is null)"
+        check: { name: ck_id_cards_ended, sql: "(status = 'issued') = (ended_at is null)" }
+
   # S1.73a instalment 2 (CR-149, R-960; FR-HRM-POS-07): the literal checks of the job catalogue.
   hrm.job_versions:
     checks:
@@ -6580,3 +6588,33 @@ functions:
       drop trigger if exists tg_job_versions_fixed on hrm.job_versions;
       create trigger tg_job_versions_fixed before update or delete on hrm.job_versions
           for each row execute function hrm.tg_jobs_fixed();
+
+  # S1.73a instalment 2 (CR-149, R-957; FR-HRM-EMP-14, FR-XM-05): an ID card is never deleted and never edited once issued. Only its status moves, forward, from issued to
+  # replaced, lost or revoked, together with who ended it, when and why; its number, reference, employment, dates, language and file never change (the file is set once, when the PDF
+  # is made). Refused with constraint ck_id_cards_fixed.
+  - slice: S1.73a
+    name: hrm.tg_id_cards_fixed
+    purpose: "An ID card is never deleted and changes only by its status moving forward with who, when and why, and its file being set once; refused with constraint ck_id_cards_fixed."
+    triggers:
+      - [hrm.id_cards, tg_id_cards_fixed]
+    sql: |
+      create or replace function hrm.tg_id_cards_fixed() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'id card % is never deleted; replace, mark lost or revoke it (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_id_cards_fixed';
+          end if;
+          if (new.company_id, new.employment_id, new.card_no, new.verify_code, new.issued_on, new.valid_to, new.language, new.replaces_card_id, new.created_at, new.created_by)
+                  is distinct from
+                  (old.company_id, old.employment_id, old.card_no, old.verify_code, old.issued_on, old.valid_to, old.language, old.replaces_card_id, old.created_at, old.created_by)
+              or (old.file_id is not null and new.file_id is distinct from old.file_id)
+              or (old.status <> 'issued' and (new.status, new.ended_at, new.ended_by, new.end_reason) is distinct from (old.status, old.ended_at, old.ended_by, old.end_reason)) then
+              raise exception 'id card % is fixed once issued; only its status may move on', old.id using errcode = '23514', constraint = 'ck_id_cards_fixed';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_id_cards_fixed on hrm.id_cards;
+      create trigger tg_id_cards_fixed before update or delete on hrm.id_cards
+          for each row execute function hrm.tg_id_cards_fixed();

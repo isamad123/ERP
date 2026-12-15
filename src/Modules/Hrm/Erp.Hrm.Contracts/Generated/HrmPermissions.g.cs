@@ -74,6 +74,7 @@ public static class HrmPermissions
         new("hrm.headcount_budgets.read", "hrm", "permissions.hrm.headcount_budgets.read", false),
         new("hrm.headcount_budgets.create", "hrm", "permissions.hrm.headcount_budgets.create", false),
         new("hrm.headcount_budgets.update", "hrm", "permissions.hrm.headcount_budgets.update", false),
+        new("hrm.id_cards.read", "hrm", "permissions.hrm.id_cards.read", false),
         new("hrm.increment_cycles.read", "hrm", "permissions.hrm.increment_cycles.read", true),
         new("hrm.increment_proposals.read", "hrm", "permissions.hrm.increment_proposals.read", true),
         new("hrm.job_postings.read", "hrm", "permissions.hrm.job_postings.read", false),

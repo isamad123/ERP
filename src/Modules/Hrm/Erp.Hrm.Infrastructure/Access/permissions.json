@@ -147,6 +147,18 @@
       "sensitive": false
     },
     {
+      "code": "hrm.id_cards.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.id_cards.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.id_cards.update",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.id_cards.update",
+      "sensitive": false
+    },
+    {
       "code": "hrm.jobs.create",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.jobs.create",

@@ -29,6 +29,7 @@ public static class HrmSupportReadable
     ],
     new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["hrm.id_cards.read"] = "the card's file carries a person's name and photograph, and its reference is what the card's QR code holds",
         ["hrm.change_requests.read"] = "a change request keeps the person's current and proposed values as text",
         ["hrm.service_requests.read"] = "free text the employee typed",
         ["hrm.privacy_requests.read"] = "a data subject's own requests",

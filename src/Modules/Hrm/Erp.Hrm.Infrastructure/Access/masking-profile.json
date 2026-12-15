@@ -687,6 +687,16 @@
         }
       }
     },
+    "hrm.id_cards": {
+      "columns": {
+        "end_reason": {
+          "strategy": "text"
+        },
+        "verify_code": {
+          "strategy": "shape"
+        }
+      }
+    },
     "hrm.strength_exceptions": {
       "columns": {
         "reason": {

@@ -76,6 +76,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.GoalConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.GradeConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.HeadcountBudgetConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.IdCardConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.InboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.IncrementCycleConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.IncrementProposalConfiguration());
@@ -251,6 +252,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IGoalRepository, global::Erp.Hrm.Infrastructure.Generated.GoalRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IGradeRepository, global::Erp.Hrm.Infrastructure.Generated.GradeRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IHeadcountBudgetRepository, global::Erp.Hrm.Infrastructure.Generated.HeadcountBudgetRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IIdCardRepository, global::Erp.Hrm.Infrastructure.Generated.IdCardRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IIncrementCycleRepository, global::Erp.Hrm.Infrastructure.Generated.IncrementCycleRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IIncrementProposalRepository, global::Erp.Hrm.Infrastructure.Generated.IncrementProposalRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IJobPostingRepository, global::Erp.Hrm.Infrastructure.Generated.JobPostingRepository>();

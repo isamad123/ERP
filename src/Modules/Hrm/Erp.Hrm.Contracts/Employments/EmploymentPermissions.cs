@@ -71,9 +71,18 @@ public static class EmploymentPermissions
     /// <summary>See a full registration number, access-logged (GHR-02, slice S1.20d). Sensitive.</summary>
     public const string RegistrationsReveal = "hrm.employment_statutory_registrations.reveal";
 
+    /// <summary>Read ID cards (generated read permission of <c>hrm.id_cards</c>, FR-HRM-EMP-14).</summary>
+    public const string IdCardsRead = "hrm.id_cards.read";
+
+    /// <summary>Issue or replace an ID card for an employee in scope (FR-HRM-EMP-14, slice S1.73a).</summary>
+    public const string IdCardsCreate = "hrm.id_cards.create";
+
+    /// <summary>Mark an ID card lost or revoke it (FR-HRM-EMP-14, slice S1.73a).</summary>
+    public const string IdCardsUpdate = "hrm.id_cards.update";
+
     /// <summary>Every code declared in permissions.json for the employment services (kept in step by a unit test).</summary>
     public static IReadOnlyList<string> HandWritten { get; } = [EmploymentsCreate, NumberOverride, UserLink, EventsCreate, Transfer, ContractsCreate, ProbationUpdate,
-        BankAccountsDelete, BankAccountsReveal, BankAccountsApprove, RegistrationsDelete, RegistrationsReveal];
+        BankAccountsDelete, BankAccountsReveal, BankAccountsApprove, RegistrationsDelete, RegistrationsReveal, IdCardsCreate, IdCardsUpdate];
 }
 
 /// <summary>The HR events of employments in <c>hrm.outbox_messages</c> (slice S1.20 Build item 9, spec 06a section 30.1). Ids only.</summary>
@@ -81,6 +90,12 @@ public static class EmploymentEvents
 {
     /// <summary>An employment was created by a hire: {employmentId, personId, companyId, eventId, joiningDate, status}.</summary>
     public const string EmployeeHired = "hrm.employee_hired";
+
+    /// <summary>An ID card was issued (slice S1.73a, FR-HRM-EMP-14; ids only): {cardId, employmentId, companyId}.</summary>
+    public const string IdCardIssued = "hrm.id_card.issued";
+
+    /// <summary>An ID card stopped being in force (replaced, lost or revoked; ids and the status only): {cardId, employmentId, companyId, status}.</summary>
+    public const string IdCardEnded = "hrm.id_card.ended";
 
     /// <summary>
     /// A change took effect (once per event, on its effective date; ruling Q12): {employmentId, personId, companyId, eventId, kind,

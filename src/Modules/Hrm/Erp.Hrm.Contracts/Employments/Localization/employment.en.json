@@ -125,5 +125,17 @@
   "permissions.hrm.employments.link_user": "Link employments to users and unlink them",
   "permissions.hrm.employments.number_override": "Type an employee number instead of the next one",
   "permissions.hrm.employments.transfer": "Transfer employees to another company of the group",
-  "permissions.hrm.probation_records.update": "Extend, confirm or not confirm probations"
+  "permissions.hrm.probation_records.update": "Extend, confirm or not confirm probations",
+  "permissions.hrm.id_cards.create": "Issue and replace ID cards",
+  "permissions.hrm.id_cards.update": "Mark ID cards lost or revoke them",
+  "errors.hrm.id_card.already_issued": "This employee already has an ID card in force. Replace it or end it first.",
+  "errors.hrm.id_card.not_in_force": "The card is not in force.",
+  "errors.hrm.id_card.bad_status": "A card is ended as lost or revoked.",
+  "errors.hrm.id_card.reason_required": "Give the reason.",
+  "errors.hrm.id_card.bad_language": "The card language is English or Urdu.",
+  "errors.hrm.id_card.no_template": "There is no ID card template for this language. Add the template first.",
+  "errors.hrm.id_card.generation_failed": "The card could not be printed. Nothing was issued; try again.",
+  "errors.hrm.id_card.no_file": "The card has no file.",
+  "errors.hrm.id_card.date_before_issue": "The end date cannot be before today.",
+  "errors.hrm.id_card.not_active_employment": "ID cards are issued for current employees only."
 }

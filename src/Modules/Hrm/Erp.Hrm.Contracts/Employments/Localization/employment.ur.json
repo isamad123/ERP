@@ -125,5 +125,17 @@
   "permissions.hrm.employments.link_user": "ملازمتوں کو صارفین سے منسلک اور الگ کریں",
   "permissions.hrm.employments.number_override": "اگلے نمبر کے بجائے ملازم نمبر خود درج کریں",
   "permissions.hrm.employments.transfer": "ملازمین کو گروپ کی دوسری کمپنی میں منتقل کریں",
-  "permissions.hrm.probation_records.update": "آزمائشی مدت میں توسیع، تصدیق یا عدم تصدیق کریں"
+  "permissions.hrm.probation_records.update": "آزمائشی مدت میں توسیع، تصدیق یا عدم تصدیق کریں",
+  "permissions.hrm.id_cards.create": "شناختی کارڈ جاری کرنا اور بدلنا",
+  "permissions.hrm.id_cards.update": "شناختی کارڈ کو گم شدہ قرار دینا یا منسوخ کرنا",
+  "errors.hrm.id_card.already_issued": "اس ملازم کا شناختی کارڈ پہلے سے نافذ ہے۔ پہلے اسے بدلیں یا ختم کریں۔",
+  "errors.hrm.id_card.not_in_force": "یہ کارڈ نافذ نہیں ہے۔",
+  "errors.hrm.id_card.bad_status": "کارڈ کو گم شدہ یا منسوخ کر کے ختم کیا جاتا ہے۔",
+  "errors.hrm.id_card.reason_required": "وجہ لکھیں۔",
+  "errors.hrm.id_card.bad_language": "کارڈ کی زبان انگریزی یا اردو ہے۔",
+  "errors.hrm.id_card.no_template": "اس زبان کے لیے شناختی کارڈ کا ٹیمپلیٹ موجود نہیں۔ پہلے ٹیمپلیٹ شامل کریں۔",
+  "errors.hrm.id_card.generation_failed": "کارڈ چھاپا نہیں جا سکا۔ کچھ جاری نہیں ہوا؛ دوبارہ کوشش کریں۔",
+  "errors.hrm.id_card.no_file": "کارڈ کے ساتھ کوئی فائل نہیں۔",
+  "errors.hrm.id_card.date_before_issue": "اختتامی تاریخ آج سے پہلے کی نہیں ہو سکتی۔",
+  "errors.hrm.id_card.not_active_employment": "شناختی کارڈ صرف موجودہ ملازمین کے لیے جاری ہوتے ہیں۔"
 }

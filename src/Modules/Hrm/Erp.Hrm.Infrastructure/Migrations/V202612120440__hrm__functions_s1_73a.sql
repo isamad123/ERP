@@ -33,3 +33,25 @@ create trigger tg_jobs_fixed before update or delete on hrm.jobs
 drop trigger if exists tg_job_versions_fixed on hrm.job_versions;
 create trigger tg_job_versions_fixed before update or delete on hrm.job_versions
     for each row execute function hrm.tg_jobs_fixed();
+
+-- hrm.tg_id_cards_fixed: An ID card is never deleted and changes only by its status moving forward with who, when and why, and its file being set once; refused with constraint ck_id_cards_fixed.
+create or replace function hrm.tg_id_cards_fixed() returns trigger
+language plpgsql as $fn$
+begin
+    if tg_op = 'DELETE' then
+        raise exception 'id card % is never deleted; replace, mark lost or revoke it (FR-XM-05)', old.id
+            using errcode = '23514', constraint = 'ck_id_cards_fixed';
+    end if;
+    if (new.company_id, new.employment_id, new.card_no, new.verify_code, new.issued_on, new.valid_to, new.language, new.replaces_card_id, new.created_at, new.created_by)
+            is distinct from
+            (old.company_id, old.employment_id, old.card_no, old.verify_code, old.issued_on, old.valid_to, old.language, old.replaces_card_id, old.created_at, old.created_by)
+        or (old.file_id is not null and new.file_id is distinct from old.file_id)
+        or (old.status <> 'issued' and (new.status, new.ended_at, new.ended_by, new.end_reason) is distinct from (old.status, old.ended_at, old.ended_by, old.end_reason)) then
+        raise exception 'id card % is fixed once issued; only its status may move on', old.id using errcode = '23514', constraint = 'ck_id_cards_fixed';
+    end if;
+    return new;
+end
+$fn$;
+drop trigger if exists tg_id_cards_fixed on hrm.id_cards;
+create trigger tg_id_cards_fixed before update or delete on hrm.id_cards
+    for each row execute function hrm.tg_id_cards_fixed();

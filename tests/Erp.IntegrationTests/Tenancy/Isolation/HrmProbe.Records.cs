@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Erp.Hrm.Application.Employments;
+using Erp.IntegrationTests.Recruitment;
 
 namespace Erp.IntegrationTests.Tenancy.Isolation;
 
@@ -10,7 +12,29 @@ namespace Erp.IntegrationTests.Tenancy.Isolation;
 public sealed partial class HrmProbe
 {
     private static bool RecordRoute(string pattern) =>
-        pattern == "/api/hrm/jobs" || pattern.StartsWith("/api/hrm/jobs/", StringComparison.Ordinal);
+        pattern == "/api/hrm/jobs" || pattern.StartsWith("/api/hrm/jobs/", StringComparison.Ordinal)
+        || pattern.StartsWith("/api/hrm/id-cards", StringComparison.Ordinal) || pattern.EndsWith("/id-cards", StringComparison.Ordinal);
+
+    /// <summary>
+    /// For the public ID card check (S1.73a, probed by <see cref="CareersProbe"/>): in one customer, a hired employee with an ID card in force (written directly with a file id: the
+    /// card's PDF is not what is under test), and the check opened (both call limits set). Returns the card's reference, the text its QR code holds.
+    /// </summary>
+    internal async Task<string> CardReferenceAsync(string code, string host, CancellationToken ct)
+    {
+        var token = fx.Tenancy.Token(code);
+        var org = await OrgAsync(code, ct);
+        var hired = (await PostAsync(host, token, "/api/hrm/employments", HireBody(org, "Carded"), ct)).GetProperty("employment");
+        var employment = hired.GetProperty("id").GetGuid();
+        var reference = IdCardRules.NewReference();
+        await using var c = await fx.OpenAdminAsync(code, ct);
+        await CareersSupport.ExecAsync(c, """
+            insert into hrm.id_cards (id, company_id, employment_id, card_no, verify_code, issued_on, valid_to, language, status, file_id, created_at, created_by, updated_at, updated_by, row_version)
+            values ($1, $2, $3, $4, $5, current_date, null, 'en', 'issued', $6, now(), $7, now(), $7, 1)
+            """, ct, Guid.CreateVersion7(), org.Company, employment, "IDC-P" + Guid.NewGuid().ToString("N")[..8], reference, Guid.CreateVersion7(), Guid.CreateVersion7());
+        await CareersSupport.SetAsync(c, "hrm.idcard.verify_rate_per_minute", "10000", ct);
+        await CareersSupport.SetAsync(c, "hrm.idcard.verify_customer_rate_per_minute", "100000", ct);
+        return reference;
+    }
 
     private async Task<(string Path, string? Body, List<string> Markers)> RecordSetupAsync(Material a, ApiEndpoint endpoint, string tokenA, CancellationToken ct)
     {
@@ -40,6 +64,25 @@ public sealed partial class HrmProbe
             return id;
         }
 
+        // An employment of A without a card in force: the probe's own (the card of an earlier call is ended by SQL, a move the card rules allow).
+        async Task<Guid> FreeEmploymentAsync()
+        {
+            await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+            var employment = await CareersSupport.ScalarAsync<Guid>(c, "select id from hrm.employments where company_id = $1 and status in ('active', 'on_notice') order by employee_no limit 1", ct, company);
+            await CareersSupport.ExecAsync(c, "update hrm.id_cards set status = 'revoked', ended_at = now(), ended_by = $2, end_reason = 'probe', row_version = row_version + 1 where employment_id = $1 and status = 'issued'", ct, employment, Guid.CreateVersion7());
+            markers.Add(employment.ToString());
+            return employment;
+        }
+
+        // A card of A in force (made through A's API; the token user holds the permission and the scope in the isolation host).
+        async Task<Guid> CardAsync()
+        {
+            var made = await CallAsync(HttpMethod.Post, $"/api/hrm/employments/{await FreeEmploymentAsync()}/id-cards", new { language = "en" });
+            var id = made.GetProperty("id").GetGuid();
+            markers.Add(id.ToString());
+            return id;
+        }
+
         var key = endpoint.Method + " " + endpoint.Pattern;
         switch (key)
         {
@@ -52,6 +95,14 @@ public sealed partial class HrmProbe
             case "GET /api/hrm/jobs/{id:guid}/description":
             case "GET /api/hrm/jobs/{id:guid}/positions":
                 return (endpoint.Pattern.Replace("{id:guid}", (await JobAsync()).ToString(), StringComparison.Ordinal), null, markers);
+            case "POST /api/hrm/employments/{id:guid}/id-cards":
+                return ($"/api/hrm/employments/{await FreeEmploymentAsync()}/id-cards", Json(new { language = "en" }), markers);
+            case "POST /api/hrm/id-cards/{id:guid}/replace":
+                return ($"/api/hrm/id-cards/{await CardAsync()}/replace", Json(new { language = "en", reason = "Probe" }), markers);
+            case "POST /api/hrm/id-cards/{id:guid}/end":
+                return ($"/api/hrm/id-cards/{await CardAsync()}/end", Json(new { status = "lost", reason = "Probe" }), markers);
+            case "GET /api/hrm/id-cards/{id:guid}/file":
+                return ($"/api/hrm/id-cards/{await CardAsync()}/file", null, markers);
             default:
                 throw new InvalidOperationException($"No probe material for record endpoint {key}; extend HrmProbe.Records.");
         }

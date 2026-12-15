@@ -1995,6 +1995,48 @@ export const headcountBudgets =
     update: (id: string, body: HeadcountBudgetWrite & { rowVersion: number }) => request<HeadcountBudget>('PUT', `/api/hrm/headcount-budgets/${id}`, { body }),
 };
 
+/** hrm.id_cards: An ID card issued for an employment: its number, the opaque reference its QR code holds, its dates, status and PDF file (FR-HRM-EMP-14). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface IdCard
+{
+    id: string;
+    companyId: string;
+    employmentId: string;
+    cardNo: string;
+    verifyCode: string;
+    issuedOn: string;
+    validTo: string | null;
+    language: 'en' | 'ur';
+    fileId: string | null;
+    replacesCardId: string | null;
+    endedAt: string | null;
+    endedBy: string | null;
+    endReason: string | null;
+    status: 'issued' | 'replaced' | 'lost' | 'revoked';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface IdCardListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    employmentId?: string;
+    replacesCardId?: string;
+    status?: 'issued' | 'replaced' | 'lost' | 'revoked';
+    /** cardNo, verifyCode; a leading minus sorts descending. */
+    sort?: 'cardNo' | '-cardNo' | 'verifyCode' | '-verifyCode';
+}
+
+export const idCards =
+{
+    list: (query: IdCardListQuery = {}) => request<PagedResult<IdCard>>('GET', '/api/hrm/id-cards', { query }),
+    get: (id: string) => request<IdCard>('GET', `/api/hrm/id-cards/${id}`),
+};
+
 /** hrm.increment_cycles: IncrementCycle. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface IncrementCycle
 {

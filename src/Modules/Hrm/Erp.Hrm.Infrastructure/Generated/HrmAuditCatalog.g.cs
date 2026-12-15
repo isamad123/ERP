@@ -72,6 +72,7 @@ public static class HrmAuditCatalog
         new(typeof(global::Erp.Hrm.Domain.Generated.Goal), "hrm.goals", true, null, "id", "company_id", null, "owner_employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.Grade), "hrm.grades", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.HeadcountBudget), "hrm.headcount_budgets", true, null, "id", "company_id", null, null, null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.IdCard), "hrm.id_cards", true, null, "id", "company_id", null, "employment_id", null, true),
         new(typeof(global::Erp.Hrm.Domain.Generated.InboxMessage), "hrm.inbox_messages", false, "machinery: transactional outbox and inbox (S1.07 Q4)", "message_id", null, null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.IncrementCycle), "hrm.increment_cycles", true, null, "id", "company_id", null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["budget_amount"] = "salary" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.IncrementProposal), "hrm.increment_proposals", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["current_amount"] = "salary", ["proposed_amount"] = "salary", ["proposed_percent"] = "salary", ["compa_ratio"] = "salary", ["suggested_percent"] = "salary" }),

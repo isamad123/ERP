@@ -24,7 +24,7 @@ internal sealed record CareersSettings(string NoticeVersion, string NoticeEn, st
 /// </summary>
 internal sealed class CareersGate(HrmDbContext db, ISettings settings, IClock clock, IFieldEncryptorProvider encryptors)
 {
-    private const string KeyPurpose = "hrm.public_rate_windows.key_hash";
+    internal const string KeyPurpose = "hrm.public_rate_windows.key_hash";
 
     public CareersSettings? Current { get; private set; }
 
@@ -118,7 +118,8 @@ internal sealed class CareersGate(HrmDbContext db, ISettings settings, IClock cl
     private static DateTimeOffset Quarter(DateTimeOffset now) =>
         new(now.Year, now.Month, now.Day, now.Hour, now.Minute / RecruitmentRules.SignInLockMinutes * RecruitmentRules.SignInLockMinutes, 0, TimeSpan.Zero);
 
-    private async Task<int> CountAsync(byte[] key, DateTimeOffset minute, int weight, DateTimeOffset now, CancellationToken ct)
+    /// <summary>Counts calls for a key in a minute and returns the minute's total (also used by the public ID card check, S1.73a, with its own keys).</summary>
+    internal async Task<int> CountAsync(byte[] key, DateTimeOffset minute, int weight, DateTimeOffset now, CancellationToken ct)
     {
         var connection = db.Database.GetDbConnection();
         if (connection.State != ConnectionState.Open)

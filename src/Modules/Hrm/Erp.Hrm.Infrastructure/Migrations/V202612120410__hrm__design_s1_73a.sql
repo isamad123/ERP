@@ -4,6 +4,42 @@
 -- </auto-generated>
 -- Data design changes of slice S1.73a (expand only; earlier migrations are frozen)
 
+-- hrm.id_cards: An ID card issued for an employment: its number, the opaque reference its QR code holds, its dates, status and PDF file (FR-HRM-EMP-14) [EMP-14]
+create table if not exists hrm.id_cards (
+    id uuid not null,
+    company_id uuid not null,
+    employment_id uuid not null,
+    card_no text not null,
+    verify_code text not null,
+    issued_on date not null,
+    valid_to date,
+    language text not null,
+    file_id uuid,
+    replaces_card_id uuid,
+    ended_at timestamptz,
+    ended_by uuid,
+    end_reason text,
+    status text not null,
+    created_at timestamptz not null,
+    created_by uuid not null,
+    updated_at timestamptz not null,
+    updated_by uuid not null,
+    row_version bigint not null default 1,
+    constraint pk_id_cards primary key (id),
+    constraint uq_id_cards_verify_code unique (verify_code),
+    constraint uq_id_cards_company_id_card_no unique (company_id, card_no),
+    constraint uq_id_cards_company_id_id unique (company_id, id),
+    constraint ck_id_cards_language check (language in ('en', 'ur')),
+    constraint ck_id_cards_status check (status in ('issued', 'replaced', 'lost', 'revoked')),
+    constraint ck_id_cards_valid_to check (valid_to is null or valid_to >= issued_on),
+    constraint ck_id_cards_ended check ((status = 'issued') = (ended_at is null))
+);
+create unique index if not exists uq_id_cards_employment_id on hrm.id_cards (employment_id) where (status = 'issued');
+create index if not exists ix_id_cards_employment_id on hrm.id_cards (employment_id); -- listed in the data design
+create index if not exists ix_id_cards_replaces_card_id on hrm.id_cards (replaces_card_id); -- listed in the data design
+create index if not exists ix_id_cards_company_id_employment_id on hrm.id_cards (company_id, employment_id); -- foreign key fk_id_cards_employment_id
+create index if not exists ix_id_cards_company_id_replaces_card_id on hrm.id_cards (company_id, replaces_card_id); -- foreign key fk_id_cards_replaces_card_id
+
 -- hrm.job_versions: One version of a job's title, description, responsibilities, qualifications and competencies, in force from a date; a version is never edited (FR-HRM-POS-07, FR-XM-05) [POS-07]
 create table if not exists hrm.job_versions (
     id uuid not null,
@@ -54,6 +90,21 @@ create table if not exists hrm.jobs (
 alter table hrm.positions add column if not exists job_id uuid;
 create index if not exists ix_positions_company_id_job_id on hrm.positions (company_id, job_id); -- foreign key fk_positions_job_id
 do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_id_cards_company_id' and conrelid = 'hrm.id_cards'::regclass) then
+        alter table hrm.id_cards add constraint fk_id_cards_company_id foreign key (company_id) references org.companies (id);
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_id_cards_employment_id' and conrelid = 'hrm.id_cards'::regclass) then
+        alter table hrm.id_cards add constraint fk_id_cards_employment_id foreign key (company_id, employment_id) references hrm.employments (company_id, id);
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_id_cards_replaces_card_id' and conrelid = 'hrm.id_cards'::regclass) then
+        alter table hrm.id_cards add constraint fk_id_cards_replaces_card_id foreign key (company_id, replaces_card_id) references hrm.id_cards (company_id, id);
+    end if;
+end $do$;
+do $do$ begin
     if not exists (select 1 from pg_constraint where conname = 'fk_job_versions_company_id' and conrelid = 'hrm.job_versions'::regclass) then
         alter table hrm.job_versions add constraint fk_job_versions_company_id foreign key (company_id) references org.companies (id);
     end if;
@@ -73,10 +124,22 @@ do $do$ begin
         alter table hrm.positions add constraint fk_positions_job_id foreign key (company_id, job_id) references hrm.jobs (company_id, id);
     end if;
 end $do$;
+grant select, insert, update, delete on hrm.id_cards to app_rw;
 grant select, insert, update, delete on hrm.job_versions to app_rw;
 grant select, insert, update, delete on hrm.jobs to app_rw;
 grant select on all tables in schema hrm to app_ro, backup;
 
+comment on table hrm.id_cards is 'An ID card issued for an employment: its number, the opaque reference its QR code holds, its dates, status and PDF file (FR-HRM-EMP-14). Requirements: EMP-14. Source: hrm-people.yaml.';
+comment on column hrm.id_cards.employment_id is 'fk hrm.employments';
+comment on column hrm.id_cards.card_no is 'from the numbering service (gap-allowed)';
+comment on column hrm.id_cards.verify_code is 'the opaque reference the QR code holds: random, derived from no person value; the anonymous verify endpoint finds the card by it';
+comment on column hrm.id_cards.valid_to is 'the card''s last valid day; empty means no end date';
+comment on column hrm.id_cards.language is 'the language of the printed card';
+comment on column hrm.id_cards.file_id is 'the stored PDF (kernel file, owner type hrm.id_cards)';
+comment on column hrm.id_cards.replaces_card_id is 'fk hrm.id_cards; the card this one replaced';
+comment on column hrm.id_cards.ended_at is 'when the card stopped being in force (replaced, lost or revoked)';
+comment on column hrm.id_cards.ended_by is 'the user who ended it';
+comment on column hrm.id_cards.end_reason is 'why it ended (HR''s note)';
 comment on table hrm.job_versions is 'One version of a job''s title, description, responsibilities, qualifications and competencies, in force from a date; a version is never edited (FR-HRM-POS-07, FR-XM-05). Requirements: POS-07. Source: hrm-people.yaml.';
 comment on column hrm.job_versions.job_id is 'fk hrm.jobs';
 comment on column hrm.job_versions.version_no is '1, then one more per change';

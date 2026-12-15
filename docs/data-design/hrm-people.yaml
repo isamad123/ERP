@@ -521,6 +521,37 @@
   reqs: [POS-01, POS-02, POS-03, POS-04, POS-08]
   notes: Cycle check trigger on reports_to_position_id.
 
+# S1.73a instalment 2 (CR-149; FR-HRM-EMP-14, R-957; data design D-35): ID cards. A card is issued for an employment from a card number of the kernel numbering service; its PDF
+# (name, number, designation, unit, optional photo and a QR code) is made from a document template of entity hrm.id_cards and stored as a kernel file. The QR code holds only the
+# card's opaque reference (verify_code, random, derived from no personal value), which the anonymous, rate-limited verify endpoint answers with valid, revoked or not found and
+# shows no personal data. A card is never edited once issued: its status moves forward only (issued to replaced, lost or revoked, with who and why) and it is never deleted. At
+# most one card of an employment is in force. No column is classed: the free text of an end reason is HR's note, read under the card permissions and cleared in a test copy.
+- table: hrm.id_cards
+  purpose: "An ID card issued for an employment: its number, the opaque reference its QR code holds, its dates, status and PDF file (FR-HRM-EMP-14)"
+  traits: [std, co]
+  added_in: S1.73a
+  never_deleted: true
+  status: [issued, replaced, lost, revoked]
+  columns:
+    - [employment_id, uuid, req, "fk hrm.employments"]
+    - [card_no, text, req, "from the numbering service (gap-allowed)"]
+    - [verify_code, text, req, "the opaque reference the QR code holds: random, derived from no person value; the anonymous verify endpoint finds the card by it"]
+    - [issued_on, date, req]
+    - [valid_to, date, opt, "the card's last valid day; empty means no end date"]
+    - [language, "enum(en,ur)", req, "the language of the printed card"]
+    - [file_id, uuid, opt, "the stored PDF (kernel file, owner type hrm.id_cards)"]
+    - [replaces_card_id, uuid, opt, "fk hrm.id_cards; the card this one replaced"]
+    - [ended_at, ts, opt, "when the card stopped being in force (replaced, lost or revoked)"]
+    - [ended_by, uuid, opt, "the user who ended it"]
+    - [end_reason, text, opt, "why it ended (HR's note)"]
+  unique: [[verify_code], [company_id, card_no], [employment_id, "where status = 'issued'"]]
+  checks: ["valid_to is null or valid_to >= issued_on", "(status = 'issued') = (ended_at is null)"]
+  indexes: [[employment_id], [replaces_card_id]]
+  scope: {company: company_id, employment: employment_id}
+  numbering: {column: card_no, type: hrm.id_card_no, assign: create, default: "IDC-{seq:6}", reset: never}
+  api_actions: [read]
+  reqs: [EMP-14]
+
 # S1.73a instalment 2 (CR-149; FR-HRM-POS-07, R-960; slice docs/slices/S1.73-remaining-hr.md, data design D-35): the job catalogue. A job is its code
 # (hrm.jobs); what it says (title, description, responsibilities, qualifications, competencies) is a version (hrm.job_versions) that holds from a date. A version
 # in force is never edited (FR-XM-05): a change is a new version from a later date, which ends the earlier one. Competencies are the customer's own free codes

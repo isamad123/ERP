@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 288 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 289 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 21 |
 | customer | doc | 7 |
-| customer | hrm | 167 |
+| customer | hrm | 168 |
 | customer | iam | 30 |
 | customer | itg | 14 |
 | customer | job | 5 |
@@ -3744,6 +3744,58 @@ Indexes:
 Triggers:
 
 - `tg_headcount_budgets_value_checks` CREATE TRIGGER tg_headcount_budgets_value_checks BEFORE INSERT OR UPDATE OF sanctioned_count ON hrm.headcount_budgets FOR EACH ROW EXECUTE FUNCTION hrm.tg_headcount_budgets_value_checks()
+
+### hrm.id_cards
+
+An ID card issued for an employment: its number, the opaque reference its QR code holds, its dates, status and PDF file (FR-HRM-EMP-14). Requirements: EMP-14. Source: hrm-people.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| card_no | text | no |  | from the numbering service (gap-allowed) |
+| verify_code | text | no |  | the opaque reference the QR code holds: random, derived from no person value; the anonymous verify endpoint finds the card by it |
+| issued_on | date | no |  |  |
+| valid_to | date | yes |  | the card's last valid day; empty means no end date |
+| language | text | no |  | the language of the printed card |
+| file_id | uuid | yes |  | the stored PDF (kernel file, owner type hrm.id_cards) |
+| replaces_card_id | uuid | yes |  | fk hrm.id_cards; the card this one replaced |
+| ended_at | timestamp with time zone | yes |  | when the card stopped being in force (replaced, lost or revoked) |
+| ended_by | uuid | yes |  | the user who ended it |
+| end_reason | text | yes |  | why it ended (HR's note) |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_id_cards_ended` CHECK (((status = 'issued'::text) = (ended_at IS NULL)))
+- `ck_id_cards_language` CHECK ((language = ANY (ARRAY['en'::text, 'ur'::text])))
+- `ck_id_cards_status` CHECK ((status = ANY (ARRAY['issued'::text, 'replaced'::text, 'lost'::text, 'revoked'::text])))
+- `ck_id_cards_valid_to` CHECK (((valid_to IS NULL) OR (valid_to >= issued_on)))
+- `fk_id_cards_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_id_cards_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_id_cards_replaces_card_id` FOREIGN KEY (company_id, replaces_card_id) REFERENCES hrm.id_cards(company_id, id)
+- `pk_id_cards` PRIMARY KEY (id)
+- `uq_id_cards_company_id_card_no` UNIQUE (company_id, card_no)
+- `uq_id_cards_company_id_id` UNIQUE (company_id, id)
+- `uq_id_cards_verify_code` UNIQUE (verify_code)
+
+Indexes:
+
+- `ix_id_cards_company_id_employment_id` CREATE INDEX ix_id_cards_company_id_employment_id ON hrm.id_cards USING btree (company_id, employment_id)
+- `ix_id_cards_company_id_replaces_card_id` CREATE INDEX ix_id_cards_company_id_replaces_card_id ON hrm.id_cards USING btree (company_id, replaces_card_id)
+- `ix_id_cards_employment_id` CREATE INDEX ix_id_cards_employment_id ON hrm.id_cards USING btree (employment_id)
+- `ix_id_cards_replaces_card_id` CREATE INDEX ix_id_cards_replaces_card_id ON hrm.id_cards USING btree (replaces_card_id)
+- `uq_id_cards_employment_id` CREATE UNIQUE INDEX uq_id_cards_employment_id ON hrm.id_cards USING btree (employment_id) WHERE (status = 'issued'::text)
+
+Triggers:
+
+- `tg_id_cards_fixed` CREATE TRIGGER tg_id_cards_fixed BEFORE DELETE OR UPDATE ON hrm.id_cards FOR EACH ROW EXECUTE FUNCTION hrm.tg_id_cards_fixed()
 
 ### hrm.inbox_messages
 
@@ -11069,6 +11121,7 @@ Constraints:
 - `hrm.tg_goals_weight_sum` 
 - `hrm.tg_grades_value_checks` 
 - `hrm.tg_headcount_budgets_value_checks` 
+- `hrm.tg_id_cards_fixed` 
 - `hrm.tg_job_postings_rules` 
 - `hrm.tg_jobs_fixed` 
 - `hrm.tg_learning_records_append_only` 
