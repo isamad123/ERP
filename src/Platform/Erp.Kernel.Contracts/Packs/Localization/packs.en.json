@@ -29,5 +29,9 @@
   "packs.held.detail.object": "Object",
   "packs.held.detail.company": "Company",
   "packs.held.detail.customer_value": "Your value now",
-  "packs.held.detail.pack_value": "Pack value"
+  "packs.held.detail.pack_value": "Pack value",
+  "errors.packs.role_code_taken": "A role with this code already exists and was not installed by a pack; the pack does not take it over.",
+  "errors.packs.role_in_use": "People hold this role: give it more permissions in the role designer, where segregation-of-duties and approval rules apply.",
+  "errors.packs.role_permission_unknown": "A role of the pack names a permission this installation does not have.",
+  "errors.packs.role_scope_unknown": "A role of the pack names a data scope this installation does not have."
 }

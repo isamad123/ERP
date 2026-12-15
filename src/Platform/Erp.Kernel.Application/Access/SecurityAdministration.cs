@@ -226,3 +226,10 @@ public interface IAccessExplainer
     /// </summary>
     Task<AccessExplanation?> ExplainAsync(Guid userId, string permission, Guid? recordId, string? field, CancellationToken cancellationToken);
 }
+
+/// <summary>Roles of the customer written as <c>role</c> objects of a configuration package (FR-ADM-ROL-12; slice S1.74a, R-1263), each in the pack source file shape.</summary>
+public interface IRoleExport
+{
+    /// <summary>The roles named (all of the customer's own and pack roles when none is named); null when the caller may not read roles.</summary>
+    Task<IReadOnlyList<System.Text.Json.Nodes.JsonObject>?> ExportAsync(IReadOnlyList<string>? codes, CancellationToken cancellationToken);
+}

@@ -50,6 +50,11 @@ public static class SecurityAdminEndpoints
                 : await s.ExplainAsync(user, permission.Trim(), recordId, string.IsNullOrWhiteSpace(field) ? null : field.Trim(), ct).ConfigureAwait(false) is { } answer ? Results.Ok(answer)
                 : Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "errors.data.not_found")),
             "query", Dashboard, SecurityAdminPermissions.AccessExplain);
+        Tag(g.MapGet("/roles/export", async ([Microsoft.AspNetCore.Mvc.FromQuery] string? codes, IRoleExport s, CancellationToken ct) =>
+            await s.ExportAsync(string.IsNullOrWhiteSpace(codes) ? null : codes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), ct).ConfigureAwait(false) is { } objects
+                ? Results.Ok(new { objects })
+                : Forbidden()),
+            "catalog", "iam.roles", "iam.roles.read");
         Tag(g.MapGet("/keys", async (IKeyStatus s, CancellationToken ct) =>
             await s.ReadAsync(ct).ConfigureAwait(false) is { } keys ? Results.Ok(keys) : Forbidden()),
             "query", Dashboard, SecurityAdminPermissions.KeysRead);

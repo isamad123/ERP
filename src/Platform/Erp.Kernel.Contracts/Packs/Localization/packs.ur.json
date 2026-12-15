@@ -29,5 +29,9 @@
   "packs.held.detail.object": "چیز",
   "packs.held.detail.company": "کمپنی",
   "packs.held.detail.customer_value": "آپ کی موجودہ قدر",
-  "packs.held.detail.pack_value": "پیک کی قدر"
+  "packs.held.detail.pack_value": "پیک کی قدر",
+  "errors.packs.role_code_taken": "اس کوڈ کا کردار پہلے سے موجود ہے اور پیک نے نہیں بنایا؛ پیک اسے نہیں لیتا۔",
+  "errors.packs.role_in_use": "یہ کردار لوگوں کے پاس ہے: اسے مزید اجازتیں کردار ڈیزائنر میں دیں، جہاں فرائض کی علیحدگی اور منظوری کے اصول لاگو ہوتے ہیں۔",
+  "errors.packs.role_permission_unknown": "پیک کا ایک کردار ایسی اجازت کا نام لیتا ہے جو اس تنصیب میں نہیں۔",
+  "errors.packs.role_scope_unknown": "پیک کا ایک کردار ایسے ڈیٹا دائرے کا نام لیتا ہے جو اس تنصیب میں نہیں۔"
 }
