@@ -1594,6 +1594,12 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             {
                 await PipelineAsync(isDefault: true);
                 var made = await ApplicationAsync();
+                await Recruitment.CareersSupport.ExecAsync(c, "update hrm.applications set recruiter_user_id = null where id = $1", ct, made.Application);
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.pay_components (id, company_id, code, name_i18n, kind, payslip_order, source, created_at, created_by, updated_at, updated_by, row_version)
+                    select gen_random_uuid(), $1, 'BASIC', '{"en":"Basic"}'::jsonb, 'earning', 1, 'tenant', now(), $2, now(), $2, 1
+                    where not exists (select 1 from hrm.pay_components where company_id = $1 and code = 'BASIC' and not is_deleted)
+                    """, ct, company, by);
                 var offer = Guid.CreateVersion7();
                 var stage = key switch
                 {
@@ -1645,7 +1651,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 var version = await VersionAsync("offers", offer);
                 object? body = key switch
                 {
-                    "PUT /api/hrm/recruitment/offers/{id:guid}" => new { jobTitle = "Probe officer II", rowVersion = version },
+                    "PUT /api/hrm/recruitment/offers/{id:guid}" => new
+                    {
+                        jobTitle = "Probe officer II", startDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)), expiresAt = DateTimeOffset.UtcNow.AddDays(20), language = "en",
+                        lines = new[] { new { componentCode = "BASIC", amount = 1000m, currencyCode = "TST" } }, rowVersion = version,
+                    },
                     _ when key.EndsWith("/hire", StringComparison.Ordinal) && key.StartsWith("POST", StringComparison.Ordinal) => new
                     {
                         hire = new { person = new { firstName = "Hired" + Guid.NewGuid().ToString("N")[..8], gender = "unspecified" }, employeeType = "permanent", assignment = new { orgUnitId = a.Org.OrgUnit, branchId = a.Org.Branch, title = "Probe officer" } },

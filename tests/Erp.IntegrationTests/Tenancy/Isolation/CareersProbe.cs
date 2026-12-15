@@ -173,6 +173,11 @@ public sealed class CareersProbe(IsolationFixture fx, WebApplication app)
                 reply = await CareersSupport.SendAsync(app, host, HttpMethod.Get, $"{b}/me/data", address: Address, session: a.Session, ct: ct);
                 return reply.Status == HttpStatusCode.OK && reply.Body.Contains("Probe post", StringComparison.Ordinal) ? null : $"A's candidate does not read their own data ({(int)reply.Status}). {Short(reply.Body)}";
             case "POST /api/public/careers/me/erasure":
+                await using (var o = await fx.OpenAdminAsync(fx.CodeA, ct)) // an open offer stops an erasure: A's offer is withdrawn first
+                {
+                    await CareersSupport.ExecAsync(o, "update hrm.offers set status = 'withdrawn', end_reason = 'probe' where application_id = $1 and status = 'sent'", ct, a.Application);
+                }
+
                 (reply, expected) = (await CareersSupport.SendAsync(app, host, HttpMethod.Post, $"{b}/me/erasure", new { confirm = "erase" }, address: Address, session: a.Session, ct: ct), HttpStatusCode.OK);
                 break;
             default:
