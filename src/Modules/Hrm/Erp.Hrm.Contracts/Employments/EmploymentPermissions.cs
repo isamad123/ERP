@@ -77,6 +77,12 @@ public static class EmploymentPermissions
     /// <summary>Approve somebody else's change of a person's main employment (FR-HRM-EMP-13, FR-XM-32). Sensitive.</summary>
     public const string PrimaryApprove = "hrm.employments.primary_approve";
 
+    /// <summary>Make, submit and cancel a bulk update of one job field across a selected set of employees (FR-HRM-EMP-12, slice S1.73a).</summary>
+    public const string BulkUpdatesCreate = "hrm.bulk_updates.create";
+
+    /// <summary>Apply an approved bulk update and roll an applied one back (FR-HRM-EMP-12): each change is an employment event the caller may write. Sensitive.</summary>
+    public const string BulkUpdatesApply = "hrm.bulk_updates.apply";
+
     /// <summary>Read ID cards (generated read permission of <c>hrm.id_cards</c>, FR-HRM-EMP-14).</summary>
     public const string IdCardsRead = "hrm.id_cards.read";
 
@@ -88,7 +94,7 @@ public static class EmploymentPermissions
 
     /// <summary>Every code declared in permissions.json for the employment services (kept in step by a unit test).</summary>
     public static IReadOnlyList<string> HandWritten { get; } = [EmploymentsCreate, NumberOverride, UserLink, EventsCreate, Transfer, ContractsCreate, ProbationUpdate,
-        BankAccountsDelete, BankAccountsReveal, BankAccountsApprove, RegistrationsDelete, RegistrationsReveal, IdCardsCreate, IdCardsUpdate, PrimaryChange, PrimaryApprove];
+        BankAccountsDelete, BankAccountsReveal, BankAccountsApprove, RegistrationsDelete, RegistrationsReveal, IdCardsCreate, IdCardsUpdate, PrimaryChange, PrimaryApprove, BulkUpdatesCreate, BulkUpdatesApply];
 }
 
 /// <summary>The HR events of employments in <c>hrm.outbox_messages</c> (slice S1.20 Build item 9, spec 06a section 30.1). Ids only.</summary>

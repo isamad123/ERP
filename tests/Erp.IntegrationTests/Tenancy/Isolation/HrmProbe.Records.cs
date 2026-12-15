@@ -14,7 +14,8 @@ public sealed partial class HrmProbe
     private static bool RecordRoute(string pattern) =>
         pattern == "/api/hrm/jobs" || pattern.StartsWith("/api/hrm/jobs/", StringComparison.Ordinal)
         || pattern.StartsWith("/api/hrm/id-cards", StringComparison.Ordinal) || pattern.EndsWith("/id-cards", StringComparison.Ordinal)
-        || pattern == "/api/hrm/employments/{id:guid}/primary";
+        || pattern == "/api/hrm/employments/{id:guid}/primary"
+        || pattern == "/api/hrm/bulk-updates" || pattern.StartsWith("/api/hrm/bulk-updates/", StringComparison.Ordinal);
 
     /// <summary>
     /// For the public ID card check (S1.73a, probed by <see cref="CareersProbe"/>): in one customer, a hired employee with an ID card in force (written directly with a file id: the
@@ -84,6 +85,35 @@ public sealed partial class HrmProbe
             return id;
         }
 
+        // A's batch of one new employee (the kinds of change that wait for approval per person are emptied for the customer, as an administrator would set it), in the status the
+        // route needs (the statuses after draft are set directly: approving and applying are tested elsewhere).
+        async Task<Guid> BatchAsync(string status)
+        {
+            await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+            await CareersSupport.SetAsync(c, "hrm.employment_events.approval_kinds", "[]", ct);
+            var org = a.Org;
+            var hired = await CallAsync(HttpMethod.Post, "/api/hrm/employments", new
+            {
+                person = new { firstName = "Blk" + Guid.NewGuid().ToString("N")[..8], lastName = "Probe", gender = "female", dateOfBirth = "1992-04-05" },
+                companyId = org.Company, employeeType = "permanent", joiningDate = "2024-01-01", assignment = new { orgUnitId = org.OrgUnit, branchId = org.Branch, title = "Probe officer" },
+            });
+            var employment = hired.GetProperty("employment").GetProperty("id").GetGuid();
+            var made = await CallAsync(HttpMethod.Post, "/api/hrm/bulk-updates", new
+            {
+                companyId = org.Company, field = "title", value = "Probe senior", kind = "promotion", reasonCode = "merit", effectiveDate = "2025-01-01",
+                selection = new { mode = "list", ids = new[] { employment } },
+            });
+            var id = made.GetProperty("id").GetGuid();
+            markers.Add(id.ToString());
+            markers.Add(employment.ToString());
+            if (status != "draft")
+            {
+                await CareersSupport.ExecAsync(c, "update hrm.bulk_updates set status = $2, row_version = row_version + 1 where id = $1", ct, id, status);
+            }
+
+            return id;
+        }
+
         var key = endpoint.Method + " " + endpoint.Pattern;
         switch (key)
         {
@@ -128,6 +158,27 @@ public sealed partial class HrmProbe
                 return ($"/api/hrm/employments/{secondId}/primary", Json(new { reason = "Probe" }), markers);
             }
 
+            case "POST /api/hrm/bulk-updates":
+            {
+                await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+                await CareersSupport.SetAsync(c, "hrm.employment_events.approval_kinds", "[]", ct);
+                var employment = await CareersSupport.ScalarAsync<Guid>(c, "select id from hrm.employments where company_id = $1 and status in ('active', 'on_notice') order by employee_no limit 1", ct, company);
+                markers.Add(employment.ToString());
+                return ("/api/hrm/bulk-updates", Json(new
+                {
+                    companyId = company, field = "title", value = "Probe senior", kind = "promotion", reasonCode = "merit", effectiveDate = "2025-01-01",
+                    selection = new { mode = "list", ids = new[] { employment } },
+                }), markers);
+            }
+
+            case "POST /api/hrm/bulk-updates/{id:guid}/submit":
+                return ($"/api/hrm/bulk-updates/{await BatchAsync("draft")}/submit", Json(new { }), markers);
+            case "POST /api/hrm/bulk-updates/{id:guid}/cancel":
+                return ($"/api/hrm/bulk-updates/{await BatchAsync("draft")}/cancel", Json(new { }), markers);
+            case "POST /api/hrm/bulk-updates/{id:guid}/apply":
+                return ($"/api/hrm/bulk-updates/{await BatchAsync("approved")}/apply", Json(new { limit = 10 }), markers);
+            case "POST /api/hrm/bulk-updates/{id:guid}/rollback":
+                return ($"/api/hrm/bulk-updates/{await BatchAsync("applied")}/rollback", Json(new { reasonCode = "vacancy" }), markers);
             default:
                 throw new InvalidOperationException($"No probe material for record endpoint {key}; extend HrmProbe.Records.");
         }

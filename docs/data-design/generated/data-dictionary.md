@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 289 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 291 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 21 |
 | customer | doc | 7 |
-| customer | hrm | 168 |
+| customer | hrm | 170 |
 | customer | iam | 30 |
 | customer | itg | 14 |
 | customer | job | 5 |
@@ -1735,6 +1735,106 @@ Indexes:
 - `ix_benefit_plans_company_id_employee_premium_component_id` CREATE INDEX ix_benefit_plans_company_id_employee_premium_component_id ON hrm.benefit_plans USING btree (company_id, employee_premium_component_id)
 - `ix_benefit_plans_company_id_employer_premium_component_id` CREATE INDEX ix_benefit_plans_company_id_employer_premium_component_id ON hrm.benefit_plans USING btree (company_id, employer_premium_component_id)
 - `uq_benefit_plans_company_id_code` CREATE UNIQUE INDEX uq_benefit_plans_company_id_code ON hrm.benefit_plans USING btree (company_id, lower(code)) WHERE (NOT is_deleted)
+
+### hrm.bulk_update_items
+
+One person of a bulk update: the old and the new value, what happened and the employment events written (FR-HRM-EMP-12). Requirements: EMP-12. Source: hrm-people.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| bulk_update_id | uuid | no |  | fk hrm.bulk_updates |
+| employment_id | uuid | no |  | fk hrm.employments |
+| old_value | text | yes |  | the value on the effective date, as text |
+| new_value | text | yes |  | the value after, as text; empty when cleared |
+| message | text | yes |  | the localization key of why an item is blocked or failed |
+| event_id | uuid | yes |  | the employment event written for the change |
+| rollback_event_id | uuid | yes |  | the corrective employment event |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_bulk_update_items_status` CHECK ((status = ANY (ARRAY['planned'::text, 'unchanged'::text, 'blocked'::text, 'applied'::text, 'failed'::text, 'rolled_back'::text, 'changed_since'::text, 'rollback_failed'::text])))
+- `fk_bulk_update_items_bulk_update_id` FOREIGN KEY (company_id, bulk_update_id) REFERENCES hrm.bulk_updates(company_id, id)
+- `fk_bulk_update_items_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_bulk_update_items_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_bulk_update_items` PRIMARY KEY (id)
+- `uq_bulk_update_items_bulk_update_id_employment_id` UNIQUE (bulk_update_id, employment_id)
+
+Indexes:
+
+- `ix_bulk_update_items_company_id` CREATE INDEX ix_bulk_update_items_company_id ON hrm.bulk_update_items USING btree (company_id)
+- `ix_bulk_update_items_company_id_bulk_update_id` CREATE INDEX ix_bulk_update_items_company_id_bulk_update_id ON hrm.bulk_update_items USING btree (company_id, bulk_update_id)
+- `ix_bulk_update_items_company_id_employment_id` CREATE INDEX ix_bulk_update_items_company_id_employment_id ON hrm.bulk_update_items USING btree (company_id, employment_id)
+- `ix_bulk_update_items_employment_id` CREATE INDEX ix_bulk_update_items_employment_id ON hrm.bulk_update_items USING btree (employment_id)
+
+Triggers:
+
+- `tg_bulk_update_items_fixed` CREATE TRIGGER tg_bulk_update_items_fixed BEFORE INSERT OR DELETE OR UPDATE ON hrm.bulk_update_items FOR EACH ROW EXECUTE FUNCTION hrm.tg_bulk_updates_fixed()
+
+### hrm.bulk_updates
+
+A bulk update of one assignment or job field across a selected set of employees: what, from when, for whom, its status and counts (FR-HRM-EMP-12). Requirements: EMP-12. Source: hrm-people.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| field_code | text | no |  | the one field changed (the assignment and job fields the employment event catalogue allows; never pay, statutory or personal fields) |
+| new_value | text | no |  | the new value as text: an id, a title, a schedule or a decimal; the empty text when the field is cleared |
+| clear_value | boolean | no | false | the field is emptied instead of set (optional fields only) |
+| kind | text | no |  | the employment event kind each change is recorded as |
+| reason_code | text | no |  | the event reason code of that kind |
+| effective_date | date | no |  | the day the change starts for everyone in the batch |
+| reason | text | yes |  | why (shown to the approver) |
+| selection | jsonb | no |  | who: {mode: list\|filter, ids: [...], filter: {...}}, as asked; the persons found are the items |
+| planned_count | integer | no |  | items that will change |
+| unchanged_count | integer | no |  | items that already have the value |
+| blocked_count | integer | no |  | items that cannot change (not current, joined later) |
+| applied_count | integer | no |  |  |
+| failed_count | integer | no |  |  |
+| rolled_back_count | integer | no |  |  |
+| changed_since_count | integer | no |  | applied items left out of a rollback because the field was changed again |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
+| applied_at | timestamp with time zone | yes |  |  |
+| rolled_back_at | timestamp with time zone | yes |  |  |
+| rollback_reason_code | text | yes |  | the reason code of the corrective events |
+| rollback_effective_date | date | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_bulk_updates_counts` CHECK (((planned_count >= 0) AND (unchanged_count >= 0) AND (blocked_count >= 0) AND (applied_count >= 0) AND (failed_count >= 0) AND (rolled_back_count >= 0) AND (changed_since_count >= 0)))
+- `ck_bulk_updates_field_code` CHECK ((field_code = ANY (ARRAY['org_unit_id'::text, 'branch_id'::text, 'location_id'::text, 'position_id'::text, 'grade_id'::text, 'title'::text, 'manager_employment_id'::text, 'work_schedule'::text, 'fte'::text])))
+- `ck_bulk_updates_kind` CHECK ((kind = ANY (ARRAY['promotion'::text, 'demotion'::text, 'transfer'::text, 'grade_change'::text])))
+- `ck_bulk_updates_reason_code_code` CHECK ((((length(reason_code) >= 1) AND (length(reason_code) <= 40)) AND (reason_code = btrim(reason_code))))
+- `ck_bulk_updates_rollback_reason_code_code` CHECK ((((length(rollback_reason_code) >= 1) AND (length(rollback_reason_code) <= 40)) AND (rollback_reason_code = btrim(rollback_reason_code))))
+- `ck_bulk_updates_selection` CHECK ((jsonb_typeof(selection) = 'object'::text))
+- `ck_bulk_updates_status` CHECK ((status = ANY (ARRAY['draft'::text, 'pending_approval'::text, 'approved'::text, 'applying'::text, 'applied'::text, 'rolling_back'::text, 'rolled_back'::text, 'rejected'::text, 'cancelled'::text])))
+- `ck_bulk_updates_value` CHECK (((clear_value AND (new_value = ''::text)) OR ((NOT clear_value) AND (new_value <> ''::text))))
+- `fk_bulk_updates_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_bulk_updates_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
+- `pk_bulk_updates` PRIMARY KEY (id)
+- `uq_bulk_updates_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_bulk_updates_company_id_workflow_instance_id` CREATE INDEX ix_bulk_updates_company_id_workflow_instance_id ON hrm.bulk_updates USING btree (company_id, workflow_instance_id)
+
+Triggers:
+
+- `tg_bulk_updates_fixed` CREATE TRIGGER tg_bulk_updates_fixed BEFORE DELETE OR UPDATE ON hrm.bulk_updates FOR EACH ROW EXECUTE FUNCTION hrm.tg_bulk_updates_fixed()
 
 ### hrm.candidate_accounts
 
@@ -11097,6 +11197,7 @@ Constraints:
 - `hrm.tg_attendance_penalties_rules` 
 - `hrm.tg_attendance_periods_lock` 
 - `hrm.tg_attendance_sites_rules` 
+- `hrm.tg_bulk_updates_fixed` 
 - `hrm.tg_company_contribution_lines_frozen` 
 - `hrm.tg_company_contributions_rules` 
 - `hrm.tg_compensation_fixed` 

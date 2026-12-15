@@ -1534,6 +1534,27 @@
       "default_route": {"steps": [
         {"key": "review", "name": {"en": "Review of the submission", "ur": "جمع کرائے گئے کام کا جائزہ"}, "approver": {"kind": "document_user", "field": "reviewer"}, "fallback": {"kind": "role", "role": "hr_admin"}}
       ]}
+    },
+    {
+      "code": "hrm.bulk_update",
+      "entitlement_key": "hrm.core",
+      "name": {"en": "Bulk update of employees", "ur": "ملازمین کی اجتماعی تبدیلی"},
+      "fields": [
+        {"name": "company", "type": "company", "label": {"en": "Company", "ur": "کمپنی"}},
+        {"name": "effective_date", "type": "date", "label": {"en": "Effective date", "ur": "مؤثر تاریخ"}},
+        {"name": "field", "type": "text", "label": {"en": "Field changed", "ur": "تبدیل ہونے والا خانہ"}},
+        {"name": "kind", "type": "text", "label": {"en": "Kind of change", "ur": "تبدیلی کی قسم"}},
+        {"name": "people", "type": "text", "label": {"en": "People changed", "ur": "تبدیل ہونے والے افراد"}}
+      ],
+      "company_field": "company",
+      "subject_fields": [],
+      "title": {"en": "Bulk update of {field} for {people} people from {effective_date}", "ur": "{people} افراد کے لیے {field} کی اجتماعی تبدیلی، {effective_date} سے"},
+      "link": "/hr/employees/bulk/{document_id}",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "default_route": {"steps": [
+        {"key": "hr", "name": {"en": "HR approval", "ur": "ایچ آر کی منظوری"}, "approver": {"kind": "role", "role": "hr_admin"}}
+      ]}
     }
   ]
 }

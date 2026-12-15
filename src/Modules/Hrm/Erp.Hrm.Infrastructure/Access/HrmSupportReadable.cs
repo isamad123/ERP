@@ -11,7 +11,7 @@ public static class HrmSupportReadable
 {
     public static SupportReadable List { get; } = new("hrm",
     [
-        "hrm.attendance_adjustments.read", "hrm.attendance_dashboard.read", "hrm.attendance_days.read", "hrm.attendance_devices.read", "hrm.attendance_events.read",
+        "hrm.attendance_adjustments.read", "hrm.bulk_update_items.read", "hrm.bulk_updates.read", "hrm.attendance_dashboard.read", "hrm.attendance_days.read", "hrm.attendance_devices.read", "hrm.attendance_events.read",
         "hrm.attendance_exceptions.read", "hrm.attendance_penalties.read", "hrm.attendance_periods.read", "hrm.attendance_reports.read", "hrm.attendance_sites.read", "hrm.benefit_plans.read",
         "hrm.certification_reminders.read", "hrm.checklist_items.read", "hrm.checklist_templates.read", "hrm.checklists.read", "hrm.compliance_obligations.read",
         "hrm.compliance_tasks.read", "hrm.contracts.read", "hrm.course_sessions.read", "hrm.duty_requests.read", "hrm.employment_assignments.read", "hrm.field_duty_assignments.read", "hrm.employments.read",

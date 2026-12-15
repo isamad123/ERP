@@ -159,6 +159,18 @@
       "sensitive": true
     },
     {
+      "code": "hrm.bulk_updates.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.bulk_updates.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.bulk_updates.apply",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.bulk_updates.apply",
+      "sensitive": true
+    },
+    {
       "code": "hrm.id_cards.create",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.id_cards.create",

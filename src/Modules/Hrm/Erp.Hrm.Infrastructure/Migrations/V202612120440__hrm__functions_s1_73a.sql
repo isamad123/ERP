@@ -55,3 +55,35 @@ $fn$;
 drop trigger if exists tg_id_cards_fixed on hrm.id_cards;
 create trigger tg_id_cards_fixed before update or delete on hrm.id_cards
     for each row execute function hrm.tg_id_cards_fixed();
+
+-- hrm.tg_bulk_updates_fixed: A bulk update and its items are never deleted; after draft their request is fixed and items are added only to a draft batch; refused with constraint ck_bulk_updates_fixed.
+create or replace function hrm.tg_bulk_updates_fixed() returns trigger
+language plpgsql as $fn$
+begin
+    if tg_op = 'DELETE' then
+        raise exception '%.% %: a bulk update is never deleted; cancel or roll it back (FR-XM-05)', tg_table_schema, tg_table_name, old.id
+            using errcode = '23514', constraint = 'ck_bulk_updates_fixed';
+    end if;
+    if tg_table_name = 'bulk_updates' then
+        if old.status <> 'draft' and (new.company_id, new.field_code, new.new_value, new.clear_value, new.kind, new.reason_code, new.effective_date, new.reason, new.selection, new.created_at, new.created_by)
+                is distinct from
+                (old.company_id, old.field_code, old.new_value, old.clear_value, old.kind, old.reason_code, old.effective_date, old.reason, old.selection, old.created_at, old.created_by) then
+            raise exception 'bulk update % is fixed once it has left draft', old.id using errcode = '23514', constraint = 'ck_bulk_updates_fixed';
+        end if;
+    elsif tg_op = 'INSERT' then
+        if (select status from hrm.bulk_updates where id = new.bulk_update_id) <> 'draft' then
+            raise exception 'items are added to a draft bulk update only' using errcode = '23514', constraint = 'ck_bulk_updates_fixed';
+        end if;
+    elsif (new.company_id, new.bulk_update_id, new.employment_id, new.old_value, new.new_value) is distinct from (old.company_id, old.bulk_update_id, old.employment_id, old.old_value, old.new_value)
+            and (select status from hrm.bulk_updates where id = old.bulk_update_id) <> 'draft' then
+        raise exception 'the items of a bulk update are fixed once it has left draft' using errcode = '23514', constraint = 'ck_bulk_updates_fixed';
+    end if;
+    return new;
+end
+$fn$;
+drop trigger if exists tg_bulk_updates_fixed on hrm.bulk_updates;
+create trigger tg_bulk_updates_fixed before update or delete on hrm.bulk_updates
+    for each row execute function hrm.tg_bulk_updates_fixed();
+drop trigger if exists tg_bulk_update_items_fixed on hrm.bulk_update_items;
+create trigger tg_bulk_update_items_fixed before insert or update or delete on hrm.bulk_update_items
+    for each row execute function hrm.tg_bulk_updates_fixed();

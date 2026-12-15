@@ -552,6 +552,64 @@
   api_actions: [read]
   reqs: [EMP-14]
 
+# S1.73a instalment 2 (CR-149; FR-HRM-EMP-12, R-955; data design D-35): bulk update of one assignment or job field across a selected set of employees, with preview, approval and
+# rollback. It changes only the assignment and job fields the employment event catalogue allows (organization unit, branch, location, position, grade, job title, line manager,
+# work schedule, full-time equivalent; never pay, statutory or personal fields), always through employment events written by the employment service, so every rule of a single
+# change holds for each person. The batch is previewed when it is made (one item per person with the old and the new value), held for a second person under document type
+# hrm.bulk_update, applied in chunks by a person who may write employment events, and rolled back by corrective events from the old values (a person changed again since is
+# left alone and listed). A batch never exceeds 5,000 people. The items of a batch are never deleted and their values never change after the batch leaves draft.
+- table: hrm.bulk_updates
+  purpose: "A bulk update of one assignment or job field across a selected set of employees: what, from when, for whom, its status and counts (FR-HRM-EMP-12)"
+  traits: [std, co]
+  added_in: S1.73a
+  never_deleted: true
+  status: [draft, pending_approval, approved, applying, applied, rolling_back, rolled_back, rejected, cancelled]
+  columns:
+    - [field_code, "enum(org_unit_id,branch_id,location_id,position_id,grade_id,title,manager_employment_id,work_schedule,fte)", req, "the one field changed (the assignment and job fields the employment event catalogue allows; never pay, statutory or personal fields)"]
+    - [new_value, text, req, "the new value as text: an id, a title, a schedule or a decimal; the empty text when the field is cleared"]
+    - [clear_value, bool, req, "the field is emptied instead of set (optional fields only)"]
+    - [kind, "enum(promotion,demotion,transfer,grade_change)", req, "the employment event kind each change is recorded as"]
+    - [reason_code, code, req, "the event reason code of that kind"]
+    - [effective_date, date, req, "the day the change starts for everyone in the batch"]
+    - [reason, text, opt, "why (shown to the approver)"]
+    - [selection, json, req, "who: {mode: list|filter, ids: [...], filter: {...}}, as asked; the persons found are the items"]
+    - [planned_count, int, req, "items that will change"]
+    - [unchanged_count, int, req, "items that already have the value"]
+    - [blocked_count, int, req, "items that cannot change (not current, joined later)"]
+    - [applied_count, int, req]
+    - [failed_count, int, req]
+    - [rolled_back_count, int, req]
+    - [changed_since_count, int, req, "applied items left out of a rollback because the field was changed again"]
+    - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+    - [applied_at, ts, opt]
+    - [rolled_back_at, ts, opt]
+    - [rollback_reason_code, code, opt, "the reason code of the corrective events"]
+    - [rollback_effective_date, date, opt]
+  checks: ["planned_count >= 0 and unchanged_count >= 0 and blocked_count >= 0 and applied_count >= 0 and failed_count >= 0 and rolled_back_count >= 0 and changed_since_count >= 0", "(clear_value and new_value = '') or (not clear_value and new_value <> '')", "jsonb_typeof(selection) = 'object'"]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [EMP-12]
+
+- table: hrm.bulk_update_items
+  purpose: "One person of a bulk update: the old and the new value, what happened and the employment events written (FR-HRM-EMP-12)"
+  traits: [std, co]
+  added_in: S1.73a
+  never_deleted: true
+  status: [planned, unchanged, blocked, applied, failed, rolled_back, changed_since, rollback_failed]
+  columns:
+    - [bulk_update_id, uuid, req, fk hrm.bulk_updates]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [old_value, text, opt, "the value on the effective date, as text"]
+    - [new_value, text, opt, "the value after, as text; empty when cleared"]
+    - [message, text, opt, "the localization key of why an item is blocked or failed"]
+    - [event_id, uuid, opt, "the employment event written for the change"]
+    - [rollback_event_id, uuid, opt, "the corrective employment event"]
+  unique: [[bulk_update_id, employment_id]]
+  indexes: [[employment_id]]
+  scope: {company: company_id, employment: employment_id}
+  api_actions: [read]
+  reqs: [EMP-12]
+
 # S1.73a instalment 2 (CR-149; FR-HRM-POS-07, R-960; slice docs/slices/S1.73-remaining-hr.md, data design D-35): the job catalogue. A job is its code
 # (hrm.jobs); what it says (title, description, responsibilities, qualifications, competencies) is a version (hrm.job_versions) that holds from a date. A version
 # in force is never edited (FR-XM-05): a change is a new version from a later date, which ends the earlier one. Competencies are the customer's own free codes

@@ -30,6 +30,8 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.BenefitClaimConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.BenefitEnrollmentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.BenefitPlanConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.BulkUpdateItemConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.BulkUpdateConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CandidateAccountConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CandidateConsentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CandidateVerificationConfiguration());
@@ -206,6 +208,8 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IBenefitClaimRepository, global::Erp.Hrm.Infrastructure.Generated.BenefitClaimRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IBenefitEnrollmentRepository, global::Erp.Hrm.Infrastructure.Generated.BenefitEnrollmentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IBenefitPlanRepository, global::Erp.Hrm.Infrastructure.Generated.BenefitPlanRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IBulkUpdateItemRepository, global::Erp.Hrm.Infrastructure.Generated.BulkUpdateItemRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IBulkUpdateRepository, global::Erp.Hrm.Infrastructure.Generated.BulkUpdateRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICandidateAccountRepository, global::Erp.Hrm.Infrastructure.Generated.CandidateAccountRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICandidateConsentRepository, global::Erp.Hrm.Infrastructure.Generated.CandidateConsentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICandidateVerificationRepository, global::Erp.Hrm.Infrastructure.Generated.CandidateVerificationRepository>();

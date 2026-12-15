@@ -497,6 +497,90 @@ export const benefitPlans =
     get: (id: string) => request<BenefitPlan>('GET', `/api/hrm/benefit-plans/${id}`),
 };
 
+/** hrm.bulk_update_items: One person of a bulk update: the old and the new value, what happened and the employment events written (FR-HRM-EMP-12). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface BulkUpdateItem
+{
+    id: string;
+    companyId: string;
+    bulkUpdateId: string;
+    employmentId: string;
+    oldValue: string | null;
+    newValue: string | null;
+    message: string | null;
+    eventId: string | null;
+    rollbackEventId: string | null;
+    status: 'planned' | 'unchanged' | 'blocked' | 'applied' | 'failed' | 'rolled_back' | 'changed_since' | 'rollback_failed';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface BulkUpdateItemListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    bulkUpdateId?: string;
+    employmentId?: string;
+    status?: 'planned' | 'unchanged' | 'blocked' | 'applied' | 'failed' | 'rolled_back' | 'changed_since' | 'rollback_failed';
+}
+
+export const bulkUpdateItems =
+{
+    list: (query: BulkUpdateItemListQuery = {}) => request<PagedResult<BulkUpdateItem>>('GET', '/api/hrm/bulk-update-items', { query }),
+    get: (id: string) => request<BulkUpdateItem>('GET', `/api/hrm/bulk-update-items/${id}`),
+};
+
+/** hrm.bulk_updates: A bulk update of one assignment or job field across a selected set of employees: what, from when, for whom, its status and counts (FR-HRM-EMP-12). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface BulkUpdate
+{
+    id: string;
+    companyId: string;
+    fieldCode: 'org_unit_id' | 'branch_id' | 'location_id' | 'position_id' | 'grade_id' | 'title' | 'manager_employment_id' | 'work_schedule' | 'fte';
+    newValue: string;
+    clearValue: boolean;
+    kind: 'promotion' | 'demotion' | 'transfer' | 'grade_change';
+    reasonCode: string;
+    effectiveDate: string;
+    reason: string | null;
+    selection: unknown;
+    plannedCount: number;
+    unchangedCount: number;
+    blockedCount: number;
+    appliedCount: number;
+    failedCount: number;
+    rolledBackCount: number;
+    changedSinceCount: number;
+    workflowInstanceId: string | null;
+    appliedAt: string | null;
+    rolledBackAt: string | null;
+    rollbackReasonCode: string | null;
+    rollbackEffectiveDate: string | null;
+    status: 'draft' | 'pending_approval' | 'approved' | 'applying' | 'applied' | 'rolling_back' | 'rolled_back' | 'rejected' | 'cancelled';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface BulkUpdateListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    workflowInstanceId?: string;
+    status?: 'draft' | 'pending_approval' | 'approved' | 'applying' | 'applied' | 'rolling_back' | 'rolled_back' | 'rejected' | 'cancelled';
+}
+
+export const bulkUpdates =
+{
+    list: (query: BulkUpdateListQuery = {}) => request<PagedResult<BulkUpdate>>('GET', '/api/hrm/bulk-updates', { query }),
+    get: (id: string) => request<BulkUpdate>('GET', `/api/hrm/bulk-updates/${id}`),
+};
+
 /** hrm.certification_reminders: Expiry reminders already sent for a certification or licence. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface CertificationReminder
 {

@@ -69,6 +69,18 @@
       "sensitive": false
     },
     {
+      "code": "hrm.bulk_update_items.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.bulk_update_items.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.bulk_updates.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.bulk_updates.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.certification_reminders.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.certification_reminders.read",

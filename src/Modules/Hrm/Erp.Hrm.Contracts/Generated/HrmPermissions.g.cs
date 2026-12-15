@@ -22,6 +22,8 @@ public static class HrmPermissions
         new("hrm.benefit_claims.read", "hrm", "permissions.hrm.benefit_claims.read", true),
         new("hrm.benefit_enrollments.read", "hrm", "permissions.hrm.benefit_enrollments.read", true),
         new("hrm.benefit_plans.read", "hrm", "permissions.hrm.benefit_plans.read", false),
+        new("hrm.bulk_update_items.read", "hrm", "permissions.hrm.bulk_update_items.read", false),
+        new("hrm.bulk_updates.read", "hrm", "permissions.hrm.bulk_updates.read", false),
         new("hrm.certification_reminders.read", "hrm", "permissions.hrm.certification_reminders.read", false),
         new("hrm.change_requests.read", "hrm", "permissions.hrm.change_requests.read", false),
         new("hrm.checklist_templates.read", "hrm", "permissions.hrm.checklist_templates.read", false),

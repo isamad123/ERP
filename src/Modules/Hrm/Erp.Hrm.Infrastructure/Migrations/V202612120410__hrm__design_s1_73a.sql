@@ -4,6 +4,75 @@
 -- </auto-generated>
 -- Data design changes of slice S1.73a (expand only; earlier migrations are frozen)
 
+-- hrm.bulk_update_items: One person of a bulk update: the old and the new value, what happened and the employment events written (FR-HRM-EMP-12) [EMP-12]
+create table if not exists hrm.bulk_update_items (
+    id uuid not null,
+    company_id uuid not null,
+    bulk_update_id uuid not null,
+    employment_id uuid not null,
+    old_value text,
+    new_value text,
+    message text,
+    event_id uuid,
+    rollback_event_id uuid,
+    status text not null,
+    created_at timestamptz not null,
+    created_by uuid not null,
+    updated_at timestamptz not null,
+    updated_by uuid not null,
+    row_version bigint not null default 1,
+    constraint pk_bulk_update_items primary key (id),
+    constraint uq_bulk_update_items_bulk_update_id_employment_id unique (bulk_update_id, employment_id),
+    constraint ck_bulk_update_items_status check (status in ('planned', 'unchanged', 'blocked', 'applied', 'failed', 'rolled_back', 'changed_since', 'rollback_failed'))
+);
+create index if not exists ix_bulk_update_items_employment_id on hrm.bulk_update_items (employment_id); -- listed in the data design
+create index if not exists ix_bulk_update_items_company_id on hrm.bulk_update_items (company_id); -- foreign key fk_bulk_update_items_company_id
+create index if not exists ix_bulk_update_items_company_id_bulk_update_id on hrm.bulk_update_items (company_id, bulk_update_id); -- foreign key fk_bulk_update_items_bulk_update_id
+create index if not exists ix_bulk_update_items_company_id_employment_id on hrm.bulk_update_items (company_id, employment_id); -- foreign key fk_bulk_update_items_employment_id
+
+-- hrm.bulk_updates: A bulk update of one assignment or job field across a selected set of employees: what, from when, for whom, its status and counts (FR-HRM-EMP-12) [EMP-12]
+create table if not exists hrm.bulk_updates (
+    id uuid not null,
+    company_id uuid not null,
+    field_code text not null,
+    new_value text not null,
+    clear_value boolean not null default false,
+    kind text not null,
+    reason_code text not null,
+    effective_date date not null,
+    reason text,
+    selection jsonb not null,
+    planned_count integer not null,
+    unchanged_count integer not null,
+    blocked_count integer not null,
+    applied_count integer not null,
+    failed_count integer not null,
+    rolled_back_count integer not null,
+    changed_since_count integer not null,
+    workflow_instance_id uuid,
+    applied_at timestamptz,
+    rolled_back_at timestamptz,
+    rollback_reason_code text,
+    rollback_effective_date date,
+    status text not null,
+    created_at timestamptz not null,
+    created_by uuid not null,
+    updated_at timestamptz not null,
+    updated_by uuid not null,
+    row_version bigint not null default 1,
+    constraint pk_bulk_updates primary key (id),
+    constraint uq_bulk_updates_company_id_id unique (company_id, id),
+    constraint ck_bulk_updates_field_code check (field_code in ('org_unit_id', 'branch_id', 'location_id', 'position_id', 'grade_id', 'title', 'manager_employment_id', 'work_schedule', 'fte')),
+    constraint ck_bulk_updates_kind check (kind in ('promotion', 'demotion', 'transfer', 'grade_change')),
+    constraint ck_bulk_updates_reason_code_code check (length(reason_code) between 1 and 40 and reason_code = btrim(reason_code)),
+    constraint ck_bulk_updates_rollback_reason_code_code check (length(rollback_reason_code) between 1 and 40 and rollback_reason_code = btrim(rollback_reason_code)),
+    constraint ck_bulk_updates_status check (status in ('draft', 'pending_approval', 'approved', 'applying', 'applied', 'rolling_back', 'rolled_back', 'rejected', 'cancelled')),
+    constraint ck_bulk_updates_counts check (planned_count >= 0 and unchanged_count >= 0 and blocked_count >= 0 and applied_count >= 0 and failed_count >= 0 and rolled_back_count >= 0 and changed_since_count >= 0),
+    constraint ck_bulk_updates_value check ((clear_value and new_value = '') or (not clear_value and new_value <> '')),
+    constraint ck_bulk_updates_selection check (jsonb_typeof(selection) = 'object')
+);
+create index if not exists ix_bulk_updates_company_id_workflow_instance_id on hrm.bulk_updates (company_id, workflow_instance_id); -- foreign key fk_bulk_updates_workflow_instance_id
+
 -- hrm.id_cards: An ID card issued for an employment: its number, the opaque reference its QR code holds, its dates, status and PDF file (FR-HRM-EMP-14) [EMP-14]
 create table if not exists hrm.id_cards (
     id uuid not null,
@@ -90,6 +159,31 @@ create table if not exists hrm.jobs (
 alter table hrm.positions add column if not exists job_id uuid;
 create index if not exists ix_positions_company_id_job_id on hrm.positions (company_id, job_id); -- foreign key fk_positions_job_id
 do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_bulk_update_items_company_id' and conrelid = 'hrm.bulk_update_items'::regclass) then
+        alter table hrm.bulk_update_items add constraint fk_bulk_update_items_company_id foreign key (company_id) references org.companies (id);
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_bulk_update_items_bulk_update_id' and conrelid = 'hrm.bulk_update_items'::regclass) then
+        alter table hrm.bulk_update_items add constraint fk_bulk_update_items_bulk_update_id foreign key (company_id, bulk_update_id) references hrm.bulk_updates (company_id, id);
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_bulk_update_items_employment_id' and conrelid = 'hrm.bulk_update_items'::regclass) then
+        alter table hrm.bulk_update_items add constraint fk_bulk_update_items_employment_id foreign key (company_id, employment_id) references hrm.employments (company_id, id);
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_bulk_updates_company_id' and conrelid = 'hrm.bulk_updates'::regclass) then
+        alter table hrm.bulk_updates add constraint fk_bulk_updates_company_id foreign key (company_id) references org.companies (id);
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_bulk_updates_workflow_instance_id' and conrelid = 'hrm.bulk_updates'::regclass) then
+        alter table hrm.bulk_updates add constraint fk_bulk_updates_workflow_instance_id foreign key (company_id, workflow_instance_id) references wf.workflow_instances (company_id, id);
+    end if;
+end $do$;
+do $do$ begin
     if not exists (select 1 from pg_constraint where conname = 'fk_id_cards_company_id' and conrelid = 'hrm.id_cards'::regclass) then
         alter table hrm.id_cards add constraint fk_id_cards_company_id foreign key (company_id) references org.companies (id);
     end if;
@@ -124,11 +218,36 @@ do $do$ begin
         alter table hrm.positions add constraint fk_positions_job_id foreign key (company_id, job_id) references hrm.jobs (company_id, id);
     end if;
 end $do$;
+grant select, insert, update, delete on hrm.bulk_update_items to app_rw;
+grant select, insert, update, delete on hrm.bulk_updates to app_rw;
 grant select, insert, update, delete on hrm.id_cards to app_rw;
 grant select, insert, update, delete on hrm.job_versions to app_rw;
 grant select, insert, update, delete on hrm.jobs to app_rw;
 grant select on all tables in schema hrm to app_ro, backup;
 
+comment on table hrm.bulk_update_items is 'One person of a bulk update: the old and the new value, what happened and the employment events written (FR-HRM-EMP-12). Requirements: EMP-12. Source: hrm-people.yaml.';
+comment on column hrm.bulk_update_items.bulk_update_id is 'fk hrm.bulk_updates';
+comment on column hrm.bulk_update_items.employment_id is 'fk hrm.employments';
+comment on column hrm.bulk_update_items.old_value is 'the value on the effective date, as text';
+comment on column hrm.bulk_update_items.new_value is 'the value after, as text; empty when cleared';
+comment on column hrm.bulk_update_items.message is 'the localization key of why an item is blocked or failed';
+comment on column hrm.bulk_update_items.event_id is 'the employment event written for the change';
+comment on column hrm.bulk_update_items.rollback_event_id is 'the corrective employment event';
+comment on table hrm.bulk_updates is 'A bulk update of one assignment or job field across a selected set of employees: what, from when, for whom, its status and counts (FR-HRM-EMP-12). Requirements: EMP-12. Source: hrm-people.yaml.';
+comment on column hrm.bulk_updates.field_code is 'the one field changed (the assignment and job fields the employment event catalogue allows; never pay, statutory or personal fields)';
+comment on column hrm.bulk_updates.new_value is 'the new value as text: an id, a title, a schedule or a decimal; the empty text when the field is cleared';
+comment on column hrm.bulk_updates.clear_value is 'the field is emptied instead of set (optional fields only)';
+comment on column hrm.bulk_updates.kind is 'the employment event kind each change is recorded as';
+comment on column hrm.bulk_updates.reason_code is 'the event reason code of that kind';
+comment on column hrm.bulk_updates.effective_date is 'the day the change starts for everyone in the batch';
+comment on column hrm.bulk_updates.reason is 'why (shown to the approver)';
+comment on column hrm.bulk_updates.selection is 'who: {mode: list|filter, ids: [...], filter: {...}}, as asked; the persons found are the items';
+comment on column hrm.bulk_updates.planned_count is 'items that will change';
+comment on column hrm.bulk_updates.unchanged_count is 'items that already have the value';
+comment on column hrm.bulk_updates.blocked_count is 'items that cannot change (not current, joined later)';
+comment on column hrm.bulk_updates.changed_since_count is 'applied items left out of a rollback because the field was changed again';
+comment on column hrm.bulk_updates.workflow_instance_id is 'fk wf.workflow_instances';
+comment on column hrm.bulk_updates.rollback_reason_code is 'the reason code of the corrective events';
 comment on table hrm.id_cards is 'An ID card issued for an employment: its number, the opaque reference its QR code holds, its dates, status and PDF file (FR-HRM-EMP-14). Requirements: EMP-14. Source: hrm-people.yaml.';
 comment on column hrm.id_cards.employment_id is 'fk hrm.employments';
 comment on column hrm.id_cards.card_no is 'from the numbering service (gap-allowed)';
