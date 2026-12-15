@@ -69,6 +69,17 @@ const PayrollWorkspaceScreen = lazy(() => import('./hrm/workspace').then((m) => 
 registerHomeWidget({ id: 'workspace-hr', permission: 'hrm.workspace.hr', component: lazy(() => import('./hrm/workspace-widgets').then((m) => ({ default: m.HrWorkspaceWidget }))) });
 registerHomeWidget({ id: 'workspace-payroll', permission: 'hrm.workspace.payroll', component: lazy(() => import('./hrm/workspace-widgets').then((m) => ({ default: m.PayrollWorkspaceWidget }))) });
 registerHomeWidget({ id: 'compliance', permission: 'hrm.compliance_tasks.read', component: lazy(() => import('./payroll/compliance-widget').then((m) => ({ default: m.ComplianceWidget }))) }); // S1.46a
+// S1.67c (FR-HRM-TFA-01 to -70, web screens): my field tasks, the assigner's list, form and assignment, the task page, types and templates, the task map and the task reports, the review card and the home tile, loaded with their routes.
+const MyFieldTasksScreen = lazy(() => import('./hrm/tasks-mine'));
+const TasksScreen = lazy(() => import('./hrm/tasks-manage'));
+const TaskFormScreen = lazy(() => import('./hrm/task-form'));
+const TaskAssignScreen = lazy(() => import('./hrm/task-assign'));
+const TaskPageScreen = lazy(() => import('./hrm/task-page'));
+const TaskSetupScreen = lazy(() => import('./hrm/task-setup'));
+const TaskMapScreen = lazy(() => import('./hrm/task-map'));
+const TaskReportsScreen = lazy(() => import('./hrm/task-reports'));
+registerHomeWidget({ id: 'my-field-tasks', permission: 'hrm.tasks.update', component: lazy(() => import('./hrm/tasks-widgets').then((m) => ({ default: m.MyTasksWidget }))) });
+registerApprovalCard('hrm.task_review', lazy(() => import('./hrm/task-approval-card')));
 // S1.33a: the approvals inbox shows this card under the fields of a leave request or a leave cancellation (lazy, so the shell does not grow).
 const LeaveApprovalCard = lazy(() => import('./hrm/leave-approval-card'));
 registerApprovalCard('hrm.leave_request', LeaveApprovalCard);
@@ -316,5 +327,15 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'run-payments', path: '/payroll/runs/:id/payments', labelKey: 'nav.payroll', icon: Wallet, feature: 'hrm.payroll', permission: 'hrm.payment_batches.read', component: RunPaymentsScreen },
   { id: 'payment-batch', path: '/payroll/payment-batches/:id', labelKey: 'nav.payroll', icon: Wallet, feature: 'hrm.payroll', permission: 'hrm.payment_batches.read', component: PaymentBatchScreen },
   { id: 'payments-failed', path: '/payroll/payments/failed', labelKey: 'nav.payroll', icon: Wallet, feature: 'hrm.payroll', permission: 'hrm.payment_batches.read', component: FailedPaymentsScreen },
+  // S1.67c (FR-HRM-TFA-01 to -70): field tasks. The task page and the forms are reached by links (the server answers who may see a task); the licence key is hrm.tasks (R-990).
+  { id: 'my-field-tasks', path: '/tasks/mine', labelKey: 'nav.myFieldTasks', icon: ClipboardList, group: 'people', feature: 'hrm.tasks', permission: 'hrm.tasks.update', component: MyFieldTasksScreen },
+  { id: 'tasks', path: '/tasks', labelKey: 'nav.tasks', icon: ClipboardCheck, group: 'people', feature: 'hrm.tasks', permission: 'hrm.tasks.read', component: TasksScreen },
+  { id: 'task-new', path: '/tasks/new', labelKey: 'nav.tasks', icon: ClipboardCheck, feature: 'hrm.tasks', permission: 'hrm.tasks.create', component: TaskFormScreen },
+  { id: 'task-edit', path: '/tasks/:id/edit', labelKey: 'nav.tasks', icon: ClipboardCheck, feature: 'hrm.tasks', permission: 'hrm.tasks.create', component: TaskFormScreen },
+  { id: 'task-assign', path: '/tasks/:id/assign', labelKey: 'nav.tasks', icon: ClipboardCheck, feature: 'hrm.tasks', permission: 'hrm.tasks.assign', component: TaskAssignScreen },
+  { id: 'task-map', path: '/tasks/map', labelKey: 'nav.taskMap', icon: MapIcon, group: 'people', feature: 'hrm.tasks', permission: 'hrm.tasks.map', orPermissions: ['hrm.tasks.map_executive'], component: TaskMapScreen },
+  { id: 'task-reports', path: '/tasks/reports', labelKey: 'nav.taskReports', icon: BarChart3, group: 'people', feature: 'hrm.tasks', permission: 'hrm.tasks.reports.read', component: TaskReportsScreen },
+  { id: 'task-setup', path: '/tasks/setup', labelKey: 'nav.taskSetup', icon: ClipboardEdit, group: 'people', feature: 'hrm.tasks', permission: 'hrm.task_types.manage', orPermissions: ['hrm.task_templates.manage'], component: TaskSetupScreen },
+  { id: 'task-page', path: '/tasks/:id', labelKey: 'nav.tasks', icon: ClipboardCheck, feature: 'hrm.tasks', component: TaskPageScreen },
   { id: 'payroll', path: '/payroll/runs/*', labelKey: 'nav.payroll', icon: Wallet, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay_runs.read', component: PayRunsScreen, tables: ['hrm.pay_runs'] },
 ];
