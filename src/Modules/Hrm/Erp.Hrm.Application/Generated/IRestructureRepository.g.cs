@@ -45,6 +45,7 @@ public static class RestructureAccess
         new("reason", "Reason", null),
         new("workflow_instance_id", "WorkflowInstanceId", null),
         new("published_at", "PublishedAt", null),
+        new("approved_people", "ApprovedPeople", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

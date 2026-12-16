@@ -42,6 +42,10 @@
       "format": "date-time",
       "nullable": true
     },
+    "approvedPeople": {
+      "readOnly": true,
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

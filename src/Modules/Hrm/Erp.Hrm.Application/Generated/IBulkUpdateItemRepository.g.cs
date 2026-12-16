@@ -52,6 +52,8 @@ public static class BulkUpdateItemAccess
         new("message", "Message", null),
         new("event_id", "EventId", null),
         new("rollback_event_id", "RollbackEventId", null),
+        new("replaced_value", "ReplacedValue", null),
+        new("replaced_at", "ReplacedAt", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

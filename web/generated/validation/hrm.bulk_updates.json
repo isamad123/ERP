@@ -133,6 +133,11 @@
       "format": "date",
       "nullable": true
     },
+    "rollbackInstanceId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [
@@ -141,6 +146,8 @@
         "approved",
         "applying",
         "applied",
+        "rollback_pending",
+        "rollback_approved",
         "rolling_back",
         "rolled_back",
         "rejected",
