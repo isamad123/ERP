@@ -279,7 +279,7 @@ internal sealed class AttendanceDashboardService(
         }
 
         var set = await resolver.SetAsync(type, company, today, ct).ConfigureAwait(false);
-        var attributes = (await PolicyAttributeReader.CompanyAsync(db, company, Current, today, ct).ConfigureAwait(false)).ToDictionary(x => x.Employment.Id, x => x.Attributes);
+        var attributes = await PolicyAttributeReader.CompanyAttributesAsync(db, company, Current, today, ct).ConfigureAwait(false); // S1.69c: the same attributes, read as columns
         var byParameters = new Dictionary<Guid, int?>();
         foreach (var (id, policyId) in people)
         {
