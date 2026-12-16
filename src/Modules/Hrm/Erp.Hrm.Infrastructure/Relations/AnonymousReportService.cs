@@ -139,6 +139,7 @@ internal sealed class AnonymousReportService(
         var (display, normal) = AnonymousCodes.New();
         var hash = await CodeHashAsync(normal, cancellationToken).ConfigureAwait(false);
         var now = clock.UtcNow;
+        var day = new DateTimeOffset(now.Year, now.Month, now.Day, 0, 0, 0, TimeSpan.Zero); // the reporter row keeps the day only (review S1.72 part b M4)
         var opened = await cases.StartCaseAsync(type.CompanyId, type.Id, null, null, summary, "anonymous", owner, declareOwner: false, raisedBy: null, cancellationToken,
             alsoInTransaction: c => db.Add(new CaseAnonymousReporter
             {
@@ -146,9 +147,9 @@ internal sealed class AnonymousReportService(
                 CompanyId = c.CompanyId,
                 CaseId = c.Id,
                 CodeHash = hash,
-                CreatedAt = now,
+                CreatedAt = day,
                 CreatedBy = PublicRequestActor.SystemUserId,
-                UpdatedAt = now,
+                UpdatedAt = day,
                 UpdatedBy = PublicRequestActor.SystemUserId,
             })).ConfigureAwait(false);
         return opened.Outcome == PeopleOutcome.Created
@@ -175,7 +176,8 @@ internal sealed class AnonymousReportService(
         if (reporter.LastCheckedOn != today)
         {
             // A date only, never a time, so a visit cannot be matched with an office's own records (finding 5).
-            await db.Database.ExecuteSqlInterpolatedAsync($"update hrm.case_anonymous_reporters set last_checked_on = {today}, updated_at = {clock.UtcNow}, row_version = row_version + 1 where id = {reporter.Id}",
+            // Review S1.72 part b M4: the row keeps no time of a visit; updated_at is left as it was (the day the report came in).
+            await db.Database.ExecuteSqlInterpolatedAsync($"update hrm.case_anonymous_reporters set last_checked_on = {today}, row_version = row_version + 1 where id = {reporter.Id}",
                 cancellationToken).ConfigureAwait(false);
         }
 
@@ -350,23 +352,38 @@ internal sealed class AnonymousReportService(
 /// </summary>
 internal sealed class AnonymousReportLimiter
 {
-    private const int MaxEntries = 100_000;
+    /// <summary>The most addresses counted in one minute; past it every further address is refused for the rest of the minute (fails closed).</summary>
+    public const int MaxEntries = 100_000;
 
-    private readonly ConcurrentDictionary<string, (long Minute, int Calls)> _calls = new(StringComparer.Ordinal);
+    private readonly Lock _gate = new();
+    private ConcurrentDictionary<string, int> _calls = new(StringComparer.Ordinal);
+    private long _minute = long.MinValue;
 
     public bool TryEnter(string tenant, string? address, int perMinute, DateTimeOffset now)
     {
+        // One map per minute: a new minute drops the whole previous one, so no hash outlives its minute (review S1.72 part b L1).
         var minute = now.ToUnixTimeSeconds() / 60;
-        if (_calls.Count > MaxEntries)
+        var calls = _calls;
+        if (Interlocked.Read(ref _minute) != minute)
         {
-            foreach (var old in _calls.Where(kv => kv.Value.Minute < minute).Select(kv => kv.Key).ToList())
+            lock (_gate)
             {
-                _calls.TryRemove(old, out _);
+                if (_minute != minute)
+                {
+                    _calls = new ConcurrentDictionary<string, int>(StringComparer.Ordinal);
+                    Interlocked.Exchange(ref _minute, minute);
+                }
+
+                calls = _calls;
             }
         }
 
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(tenant + "|" + CareersGate.AddressKey(address))));
-        var entry = _calls.AddOrUpdate(key, _ => (minute, 1), (_, e) => e.Minute == minute ? (minute, e.Calls + 1) : (minute, 1));
-        return entry.Calls <= perMinute;
+        if (calls.Count >= MaxEntries && !calls.ContainsKey(key))
+        {
+            return false;
+        }
+
+        return calls.AddOrUpdate(key, 1, (_, n) => n + 1) <= perMinute;
     }
 }

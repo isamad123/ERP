@@ -53,14 +53,14 @@ drop trigger if exists tg_case_notes_head on hrm.case_notes;
 create trigger tg_case_notes_head after insert on hrm.case_notes
     for each row execute function hrm.tg_case_notes_head();
 
--- hrm.tg_cases_rules: A case is never deleted, keeps what it is about, moves only along its lifecycle (one appeal reopens a decided case), is immutable once decided except to close, hold or appeal, is purged once after retention with no hold and then changes no more; its note head is written only by the note trigger (ck_cases_rules).
+-- hrm.tg_cases_rules: A case is never deleted, keeps what it is about, moves only along its lifecycle (one appeal reopens a decided case), is immutable once decided except to close, hold or appeal, is purged once after retention with no hold and then changes no more; a legal hold is lifted only by a second person after a recorded request; its note head is written only by the note trigger (ck_cases_rules).
 create or replace function hrm.tg_cases_rules() returns trigger
 language plpgsql as $fn$
 declare
     v_fixed text[] := array['status', 'closed_at', 'closed_by', 'close_reason', 'updated_at', 'updated_by', 'row_version', 'notes_count', 'notes_head_hash', 'notes_head_seal',
-                            'legal_hold_at', 'legal_hold_by', 'legal_hold_reason'];
+                            'legal_hold_at', 'legal_hold_by', 'legal_hold_reason', 'hold_release_requested_at', 'hold_release_requested_by', 'hold_release_reason'];
     v_appeal text[] := array['status', 'updated_at', 'updated_by', 'row_version', 'notes_count', 'notes_head_hash', 'notes_head_seal', 'legal_hold_at', 'legal_hold_by',
-                             'legal_hold_reason', 'appealed_at', 'appealed_by', 'stage', 'stage_entered_at', 'stage_due_at', 'stage_warned_at', 'proposed_outcome',
+                             'legal_hold_reason', 'hold_release_requested_at', 'hold_release_requested_by', 'hold_release_reason', 'appealed_at', 'appealed_by', 'stage', 'stage_entered_at', 'stage_due_at', 'stage_warned_at', 'proposed_outcome',
                              'proposal_note_id', 'decider_user_id', 'second_decider_user_id', 'workflow_instance_id'];
     v_purge text[] := array['summary', 'close_reason', 'purged_at', 'updated_at', 'updated_by', 'row_version'];
     v_appealing boolean;
@@ -80,6 +80,13 @@ begin
                 using errcode = '23514', constraint = 'ck_cases_purge';
         end if;
         return new;
+    end if;
+    -- Review S1.72 part b M5 (FR-XM-32): a legal hold is lifted only after another owner or designated auditor asked for it with a reason.
+    if old.legal_hold_at is not null and new.legal_hold_at is null
+       and (old.hold_release_requested_by is null or new.updated_by = old.hold_release_requested_by
+            or new.hold_release_requested_at is not null) then
+        raise exception 'hrm.cases %: a legal hold is lifted only by a second person after a recorded request (FR-XM-32)', old.case_no
+            using errcode = '23514', constraint = 'ck_cases_hold_release';
     end if;
     v_appealing := old.status = 'decided' and new.status = 'open' and old.appealed_at is null and new.appealed_at is not null;
     if new.company_id <> old.company_id or new.type_id <> old.type_id or new.kind <> old.kind or new.confidentiality <> old.confidentiality

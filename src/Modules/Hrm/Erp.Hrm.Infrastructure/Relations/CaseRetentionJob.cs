@@ -103,8 +103,28 @@ internal sealed class CaseRetentionJob(IClock clock) : IJobHandler
             .Where(f => f.OwnerType is CaseNames.OwnerType or CaseNames.NoteEntity or CaseNames.ExportOwnerType).Select(f => f.Id).ToList();
         if (files.Count > 0)
         {
+            // The case's own holds are released only while the case, locked, is still closed, unheld and not purged (review S1.72 part b L8): a legal hold set
+            // meanwhile waits for this lock and then holds the files again.
+            var released = false;
             await job.CommitChunkAsync(async (connection, transaction, inner) =>
-                await record.ReleaseHoldAsync(files, CaseService.HoldReason(c.Id), transaction, inner).ConfigureAwait(false), null, null, ct).ConfigureAwait(false);
+            {
+                await using var lockCase = new Npgsql.NpgsqlCommand(
+                    "select 1 from hrm.cases where id = $1 and purged_at is null and legal_hold_at is null and status in ('closed', 'withdrawn') for update", (Npgsql.NpgsqlConnection)connection,
+                    (Npgsql.NpgsqlTransaction)transaction);
+                lockCase.Parameters.Add(new Npgsql.NpgsqlParameter { Value = c.Id });
+                if (await lockCase.ExecuteScalarAsync(inner).ConfigureAwait(false) is null)
+                {
+                    return;
+                }
+
+                await record.ReleaseHoldAsync(files, CaseService.HoldReason(c.Id), transaction, inner).ConfigureAwait(false);
+                released = true;
+            }, null, null, ct).ConfigureAwait(false);
+            if (!released)
+            {
+                return false; // held or changed since it was read
+            }
+
             var gone = await personal.DestroyAsync(files, "employee-relations case retention (" + period.ToString(CultureInfo.InvariantCulture) + " months after closing)", context.Actor, ct)
                 .ConfigureAwait(false);
             if (gone.Count < files.Count)

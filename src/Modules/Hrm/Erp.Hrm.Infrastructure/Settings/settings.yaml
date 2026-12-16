@@ -1138,7 +1138,7 @@ settings:
     area: hr.relations
     name: {en: "Anonymous report notice (English)", ur: "گمنام رپورٹ کا نوٹس (انگریزی)"}
     description: {en: "What the report page tells a reporter in English: who reads reports, what happens next and that only their code brings them back to the report", ur: "رپورٹ کا صفحہ رپورٹ کرنے والے کو انگریزی میں کیا بتاتا ہے: رپورٹیں کون پڑھتا ہے، آگے کیا ہوتا ہے اور یہ کہ صرف ان کا کوڈ انہیں رپورٹ تک واپس لاتا ہے"}
-    help: {en: "Written by the customer with its own advice. The page stays closed until this notice is set.", ur: "صارف اپنے مشورے سے لکھتا ہے۔ جب تک یہ نوٹس مقرر نہ ہو، صفحہ بند رہتا ہے۔"}
+    help: {en: "Written by the customer with its own advice. Tell reporters to write from a personal device and network, never the office's: the case keeps when a report and each reply came in. The page stays closed until this notice is set.", ur: "صارف اپنے مشورے سے لکھتا ہے۔ رپورٹ کرنے والوں کو بتائیں کہ وہ دفتر کے بجائے اپنے ذاتی آلے اور نیٹ ورک سے لکھیں: کیس میں محفوظ رہتا ہے کہ رپورٹ اور ہر جواب کب آیا۔ جب تک یہ نوٹس مقرر نہ ہو، صفحہ بند رہتا ہے۔"}
   - key: hrm.erl.anonymous_notice_ur
     type: text
     default: ""

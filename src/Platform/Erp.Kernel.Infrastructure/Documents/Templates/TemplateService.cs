@@ -35,7 +35,8 @@ public sealed partial class TemplateService(
     ICallerAccess access,
     IEnumerable<ITemplateDataProvider> providers,
     IAttachmentService attachments,
-    IDocumentRenderer renderer) : ITemplateService, ITemplateDocuments
+    IDocumentRenderer renderer,
+    IEnumerable<IRestrictedAuditEntities> restricted) : ITemplateService, ITemplateDocuments
 {
     private const string TemplateColumns = "id, code, name_i18n::text, kind, entity_type, company_id, language, source, active_version_id, is_active, row_version";
     private const string VersionColumns = "id, template_id, version, status, output_format, body, row_version";
@@ -284,10 +285,15 @@ public sealed partial class TemplateService(
         var rendered = await ComposeAsync(c, version.Body, version.OutputFormat, template.Language, data.CompanyId, data.Values, now, cancellationToken).ConfigureAwait(false);
         var id = Guid.CreateVersion7(now);
         var sensitive = used.Where(f => f.FieldClass != TemplateFieldClasses.General).ToList();
-        if (sensitive.Count > 0)
+        // S1.72b (review S1.72 part b M2; additive): a document of an owner type a module restricts (IRestrictedAuditEntities, e.g. a case note) is logged under
+        // that owner type, so only the restricting permission lists the print; no row is kept in doc.generated_documents, whose list any document reader sees;
+        // and the file gets a neutral name (no template code or owner id in doc.files and its change log).
+        var hidden = restricted.Any(r => r.EntityTypes.Contains(template.EntityType));
+        if (sensitive.Count > 0 || hidden)
         {
             // The access log is written before the document leaves the server; if it cannot be written the request fails (Q26).
-            await AuditDb.AppendAccessAsync(c, actor.UserId, "doc.generated_documents", id, [.. sensitive.Select(f => f.Path)], "print", 1, audit.CorrelationId, now, cancellationToken).ConfigureAwait(false);
+            await AuditDb.AppendAccessAsync(c, actor.UserId, hidden ? template.EntityType : "doc.generated_documents", hidden ? request.OwnerId : id, [.. sensitive.Select(f => f.Path)], "print", 1,
+                audit.CorrelationId, now, cancellationToken).ConfigureAwait(false);
         }
 
         if (version.OutputFormat != TemplateFormats.Pdf && request.StoreText)
@@ -308,8 +314,16 @@ public sealed partial class TemplateService(
         }
 
         var pdf = await PdfAsync(rendered, limits.MaxPages, cancellationToken).ConfigureAwait(false);
-        var name = string.Create(CultureInfo.InvariantCulture, $"{template.Code}-{request.OwnerId.ToString("N")[..8]}-{now:yyyyMMdd}.pdf");
-        var file = await attachments.UploadAsync(new AttachmentUpload(template.EntityType, request.OwnerId, name, pdf, template.Code, null, sensitive.Count > 0, null), cancellationToken).ConfigureAwait(false);
+        var name = hidden
+            ? string.Create(CultureInfo.InvariantCulture, $"document-{now:yyyyMMdd}.pdf")
+            : string.Create(CultureInfo.InvariantCulture, $"{template.Code}-{request.OwnerId.ToString("N")[..8]}-{now:yyyyMMdd}.pdf");
+        var file = await attachments.UploadAsync(new AttachmentUpload(template.EntityType, request.OwnerId, name, pdf, hidden ? null : template.Code, null, sensitive.Count > 0 || hidden, null), cancellationToken)
+            .ConfigureAwait(false);
+        if (hidden)
+        {
+            return new GeneratedDocumentInfo(id, version.Id, template.EntityType, request.OwnerId, file.Id, TemplateFormats.Pdf, null, now);
+        }
+
         await IdentityDb.ExecuteAsync(c, null, """
             insert into doc.generated_documents (id, company_id, template_version_id, owner_type, owner_id, file_id, is_password_protected, created_at, created_by)
             values ($1, $2, $3, $4, $5, $6, false, $7, $8)

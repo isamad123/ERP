@@ -79,12 +79,17 @@
     - [legal_hold_at, ts, opt, "S1.72b: the case is on legal hold: its content is never purged while set (item 12)"]
     - [legal_hold_by, uuid, opt, "S1.72b: who set the hold"]
     - [legal_hold_reason, text, opt, "S1.72b: why the case is held"]
+    - [hold_release_requested_at, ts, opt, "S1.72b review M5: an owner or designated auditor asked to lift the hold; a second such person lifts it (FR-XM-32)"]
+    - [hold_release_requested_by, uuid, opt, "S1.72b review M5: who asked to lift the hold (never the one who lifts it)"]
+    - [hold_release_reason, text, opt, "S1.72b review M5: why the hold may be lifted"]
     - [purged_at, ts, opt, "S1.72b: when the retention job destroyed the case's content (summary, note bodies, files and free-text reasons) after hrm.erl.closed_case_retention_months; the numbers, dates, statuses and the chain's hashes stay"]
-  added_in: {table: S1.72a, S1.72b: [appealed_at, appealed_by, legal_hold_at, legal_hold_by, legal_hold_reason, purged_at]}
+  added_in: {table: S1.72a, S1.72b: [appealed_at, appealed_by, legal_hold_at, legal_hold_by, legal_hold_reason, hold_release_requested_at, hold_release_requested_by, hold_release_reason, purged_at]}
   checks_added_in:
     S1.72b:
       - "(appealed_at is null) = (appealed_by is null)"
       - "(legal_hold_at is null) = (legal_hold_by is null)"
+      - "(hold_release_requested_at is null) = (hold_release_requested_by is null) and (hold_release_requested_at is null) = (hold_release_reason is null)"
+      - "hold_release_requested_at is null or legal_hold_at is not null"
       - "purged_at is null or (status in ('closed', 'withdrawn') and legal_hold_at is null)"
   numbering: {column: case_no, type: hrm.case_no, assign: post, default: "CASE-{yyyy}-{seq:6}", reset: yearly}
   checks: ["notes_count >= 0", "(notes_count = 0) = (notes_head_hash is null)", "notes_head_hash is null or octet_length(notes_head_hash) = 32", "notes_head_seal is null or octet_length(notes_head_seal) = 32", "(status in ('decided', 'closed') and outcome is not null) or (status not in ('decided', 'closed'))", "(status in ('closed', 'withdrawn')) = (closed_at is not null)", "(source = 'anonymous') = (opened_by is null)"]

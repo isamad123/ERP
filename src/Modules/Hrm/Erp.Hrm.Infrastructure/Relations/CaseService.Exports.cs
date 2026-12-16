@@ -174,7 +174,7 @@ internal sealed partial class CaseService
             var (content, count) = await BuildExportAsync(access.Case, row, actor.UserId, cancellationToken).ConfigureAwait(false);
             rowsWritten = count;
             file = await uploader.UploadAsync(new AttachmentUpload(CaseNames.ExportOwnerType, row.Id,
-                string.Create(CultureInfo.InvariantCulture, $"{access.Case.CaseNo}-export-{clock.UtcNow:yyyyMMdd}.csv"), content, "case_export", null, true, null), cancellationToken).ConfigureAwait(false);
+                string.Create(CultureInfo.InvariantCulture, $"export-{clock.UtcNow:yyyyMMdd}.csv"), content, null, null, true, null), cancellationToken).ConfigureAwait(false);
         }
 
         var days = (await settings.GetAsync(Erp.Hrm.Contracts.Generated.HrmSettingKeys.HrmErlCaseExportDays, new SettingContext(access.Case.CompanyId, null), cancellationToken).ConfigureAwait(false)).Value;

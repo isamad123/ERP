@@ -44,6 +44,12 @@ Off by default. To open the page, set all five (Settings, area "Employee relatio
 Then mark the types that take reports with `anonymousAllowed` (kinds complaint, harassment, incident, other) and give them an intake.
 - The reporter receives a code once. With it they read the status and the team's messages and answer. Nobody, including the vendor, can recover a lost code or find out
   who reported: no address, browser or account is stored.
+- **Tell reporters, in the notice, to write from a personal device and network, never the office's.** The case keeps when the report and each reply came in, to
+  the second; matched with the company's own firewall, VPN or door logs that could narrow down who wrote (accepted risk, R-1309). The reporter's follow-up visits
+  keep only the day.
+- **Offer at least one anonymous type whose intake and committee are independent** (for example an ethics committee outside HR) and say so in the type's name,
+  which the page shows: a report about an intake or committee member otherwise reaches that person (R-1309). A member concerned by a report declares a conflict
+  on the case and leaves its team; the owner hands the case on.
 - The team writes to the reporter with `POST /cases/{id}/reporter-messages` `{text}`; the reporter's answers arrive as replies in the case.
 - **Operators:** do not log client addresses of `/api/public/relations` at a reverse proxy or load balancer; the product records none, but a proxy log would.
 - Abuse: answers 429 when a limit is reached. Switch the page off at once with `hrm.erl.anonymous_reporting_enabled` = off (the page answers 404).
@@ -52,6 +58,8 @@ Then mark the types that take reports with `anonymousAllowed` (kinds complaint, 
 - Export: a member who may export asks `POST /cases/{id}/exports` `{reason}`; another owner, a designated auditor or the team's auditor decides
   (`POST /cases/{id}/exports/{exportId}/decide` `{approve, note}`); the asker downloads the CSV (watermarked) until `hrm.erl.case_export_days` pass.
 - Legal hold: `POST /cases/{id}/legal-hold` `{hold: true, reason}` by an owner or a designated auditor (with `purpose`). A held case is never purged.
+  Lifting it takes two people (review S1.72 part b M5): one asks `{hold: false, reason}` (answer 202; the hold stays), and **another** owner or designated auditor
+  sends `{hold: false, reason}` to lift it; asking `{hold: true, reason}` again withdraws the request. Every step is a note of the case's chain.
 - Retention: `hrm.erl.closed_case_retention_months` (no default; 0 keeps closed cases). The daily job `hrm.case_retention` (03:40) empties a closed case's content after that
   many months: files destroyed, texts removed, the number, dates and statuses kept; the reporter's code stops working. It cannot be undone. Check the job centre's runs.
 

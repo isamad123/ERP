@@ -2416,6 +2416,9 @@ A confidential case: grievance, complaint, incident or (part b) disciplinary or 
 | legal_hold_at | timestamp with time zone | yes |  | S1.72b: the case is on legal hold: its content is never purged while set (item 12) |
 | legal_hold_by | uuid | yes |  | S1.72b: who set the hold |
 | legal_hold_reason | text | yes |  | S1.72b: why the case is held |
+| hold_release_requested_at | timestamp with time zone | yes |  | S1.72b review M5: an owner or designated auditor asked to lift the hold; a second such person lifts it (FR-XM-32) |
+| hold_release_requested_by | uuid | yes |  | S1.72b review M5: who asked to lift the hold (never the one who lifts it) |
+| hold_release_reason | text | yes |  | S1.72b review M5: why the hold may be lifted |
 | purged_at | timestamp with time zone | yes |  | S1.72b: when the retention job destroyed the case's content (summary, note bodies, files and free-text reasons) after hrm.erl.closed_case_retention_months; the numbers, dates, statuses and the chain's hashes stay |
 
 Constraints:
@@ -2423,6 +2426,8 @@ Constraints:
 - `ck_cases_appealed` CHECK (((appealed_at IS NULL) = (appealed_by IS NULL)))
 - `ck_cases_closed` CHECK (((status = ANY (ARRAY['closed'::text, 'withdrawn'::text])) = (closed_at IS NOT NULL)))
 - `ck_cases_confidentiality` CHECK ((confidentiality = ANY (ARRAY['standard'::text, 'restricted'::text, 'sensitive'::text])))
+- `ck_cases_hold_release_held` CHECK (((hold_release_requested_at IS NULL) OR (legal_hold_at IS NOT NULL)))
+- `ck_cases_hold_release_request` CHECK ((((hold_release_requested_at IS NULL) = (hold_release_requested_by IS NULL)) AND ((hold_release_requested_at IS NULL) = (hold_release_reason IS NULL))))
 - `ck_cases_kind` CHECK ((kind = ANY (ARRAY['grievance'::text, 'complaint'::text, 'incident'::text, 'disciplinary'::text, 'harassment'::text, 'other'::text])))
 - `ck_cases_legal_hold` CHECK (((legal_hold_at IS NULL) = (legal_hold_by IS NULL)))
 - `ck_cases_notes_count` CHECK ((notes_count >= 0))

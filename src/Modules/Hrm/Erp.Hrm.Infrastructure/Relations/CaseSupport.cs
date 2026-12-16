@@ -223,6 +223,68 @@ internal static class CaseNoteRows
         n.FileIds.RootElement.ValueKind == JsonValueKind.Array ? [.. n.FileIds.RootElement.EnumerateArray().Select(e => e.GetString() ?? string.Empty)] : [];
 
     /// <summary>
+    /// Whether a note may be printed as a document (review S1.72 part b M1): a notice, hearing or appeal always; a decision note only when its result is
+    /// <c>approved</c>, so a rejected, returned or cancelled decision never prints as a decided outcome.
+    /// </summary>
+    public static bool Printable(CaseNote n, IFieldEncryptor enc)
+    {
+        ArgumentNullException.ThrowIfNull(n);
+        if (!CaseNoteKinds.Documentable.Contains(n.Kind) || n.PurgedAt is not null)
+        {
+            return false;
+        }
+
+        if (n.Kind != CaseNoteKinds.Decision)
+        {
+            return true;
+        }
+
+        using var body = JsonDocument.Parse(CaseSeal.Open(enc, n.Body, CaseNames.NoteBodyPurpose));
+        return body.RootElement.TryGetProperty("result", out var r) && r.ValueKind == JsonValueKind.String && r.GetString() == "approved";
+    }
+
+    /// <summary>
+    /// Everybody who decided the case before its appeal (R-1294; review S1.72 part b H1): the author of every decision note written before the appeal and every person
+    /// who approved a step of that decision request (the handler keeps them in the note's sealed body as <c>deciders</c>), so neither the first step's decider nor the
+    /// second's decides the appeal. Empty for a case that was never appealed.
+    /// </summary>
+    public static async Task<HashSet<Guid>> EarlierDecidersAsync(HrmDbContext db, Case c, IFieldEncryptor enc, CancellationToken ct)
+    {
+        var earlier = new HashSet<Guid>();
+        if (c.AppealedAt is null)
+        {
+            return earlier;
+        }
+
+        // Before the appeal in the chain's order (the appeal note), never by time: notes can share a time.
+        var appealSeq = await db.Set<CaseNote>().AsNoTracking().Where(n => n.CaseId == c.Id && n.Kind == CaseNoteKinds.Appeal).OrderBy(n => n.Seq).Select(n => (int?)n.Seq)
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false) ?? int.MaxValue;
+        var notes = await db.Set<CaseNote>().AsNoTracking().Where(n => n.CaseId == c.Id && n.Kind == CaseNoteKinds.Decision && n.Seq < appealSeq && n.PurgedAt == null)
+            .ToListAsync(ct).ConfigureAwait(false);
+        foreach (var n in notes)
+        {
+            if (n.AuthorUserId is { } author)
+            {
+                earlier.Add(author);
+            }
+
+            using var body = JsonDocument.Parse(CaseSeal.Open(enc, n.Body, CaseNames.NoteBodyPurpose));
+            if (body.RootElement.TryGetProperty("deciders", out var deciders) && deciders.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var d in deciders.EnumerateArray())
+                {
+                    if (d.ValueKind == JsonValueKind.String && Guid.TryParse(d.GetString(), out var id))
+                    {
+                        earlier.Add(id);
+                    }
+                }
+            }
+        }
+
+        return earlier;
+    }
+
+    /// <summary>
     /// Appends a note to the case's chain (Build item 3; R-1194): the next number, the previous note's hash (32 zero bytes for the first) and the note's own hash
     /// over its canonical text, the body sealed with the customer's key. The case row must be locked by the caller (the database trigger locks it too and refuses a
     /// note that does not continue the chain); the trigger then writes the case's head. Saved at once so the next note sees it.

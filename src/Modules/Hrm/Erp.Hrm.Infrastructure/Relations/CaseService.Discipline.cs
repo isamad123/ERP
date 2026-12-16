@@ -31,6 +31,7 @@ internal sealed partial class CaseService
     public const string ActionInvalid = "errors.hrm.case.action_invalid";
     public const string ActionRefInvalid = "errors.hrm.case.action_ref_invalid";
     public const string HoldUnchanged = "errors.hrm.case.hold_unchanged";
+    public const string HoldReleaseOwn = "errors.hrm.case.hold_release_own";
     public const string Purged = "errors.hrm.case.purged";
     public const string NotAnonymous = "errors.hrm.case.not_anonymous";
 
@@ -126,6 +127,11 @@ internal sealed partial class CaseService
                 return refusal;
             }
 
+            // A notice's reply date counts the stage's days from the notice itself, not from when the stage began (review S1.72 part b L3; the days are the type's
+            // parameter, AS-4); a stage without days gives no date.
+            var replyDue = kind == CaseNoteKinds.Notice && CaseTypeRows.Config(type).Stage(c.Stage) is { } current
+                ? await calendar.DueAtAsync(c.CompanyId, clock.UtcNow, current, ct).ConfigureAwait(false)
+                : null;
             var body = JsonSerializer.Serialize(new
             {
                 to = kind == CaseNoteKinds.Notice ? write.To : null,
@@ -133,7 +139,7 @@ internal sealed partial class CaseService
                 text,
                 heldAt = kind == CaseNoteKinds.Hearing ? write.HeldAt : null,
                 place = kind == CaseNoteKinds.Hearing ? write.Place?.Trim() : null,
-                replyDueAt = kind == CaseNoteKinds.Notice ? c.StageDueAt : null, // the current stage's deadline (its days are the type's parameter, AS-4)
+                replyDueAt = replyDue,
                 stage = c.Stage,
             }, JsonSerializerOptions.Web);
             var enc = await keys.GetAsync(ct).ConfigureAwait(false);
@@ -194,9 +200,9 @@ internal sealed partial class CaseService
             return PeopleResult.NotFound;
         }
 
-        if (!CaseNoteKinds.Documentable.Contains(note.Kind))
+        if (!CaseNoteRows.Printable(note, await keys.GetAsync(cancellationToken).ConfigureAwait(false)))
         {
-            return PeopleResult.Invalid(NoteNotDocumentable);
+            return PeopleResult.Invalid(NoteNotDocumentable); // a decision note prints only when it was approved (review S1.72 part b M1)
         }
 
         var type = await db.Set<CaseType>().AsNoTracking().FirstAsync(t => t.Id == c.TypeId, cancellationToken).ConfigureAwait(false);
@@ -473,6 +479,11 @@ internal sealed partial class CaseService
 
     // ================================================================== legal hold
 
+    /// <summary>
+    /// Legal hold (R-1301; review S1.72 part b M5, FR-XM-32): an owner or designated auditor sets it with a reason; lifting it takes two people: one asks with a
+    /// reason (answered 202, the hold stays), another owner or designated auditor lifts it (the database refuses a lift by the person who asked); asking to hold
+    /// again withdraws a pending request. Every step is a note of the case's chain (an addendum to the latest note once the case is decided, closed or withdrawn).
+    /// </summary>
     public async Task<PeopleResult> LegalHoldAsync(Guid id, CaseLegalHold hold, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(hold);
@@ -482,7 +493,7 @@ internal sealed partial class CaseService
         }
 
         var reason = hold.Reason?.Trim();
-        if (on && (string.IsNullOrEmpty(reason) || reason.Length > MaxPurpose))
+        if (string.IsNullOrEmpty(reason) || reason.Length > MaxPurpose)
         {
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["reason"] = [ReasonRequired] });
         }
@@ -505,18 +516,92 @@ internal sealed partial class CaseService
                 return PeopleResult.Invalid(Purged);
             }
 
-            if (on == (c.LegalHoldAt is not null))
+            var held = c.LegalHoldAt is not null;
+            var pending = c.HoldReleaseRequestedAt is not null;
+            string step;
+            var now = CaseChain.Micro(clock.UtcNow);
+            if (on)
+            {
+                if (held && !pending)
+                {
+                    return PeopleResult.Invalid(HoldUnchanged);
+                }
+
+                step = held ? "release_withdrawn" : "set";
+                if (!held)
+                {
+                    c.LegalHoldAt = now;
+                    c.LegalHoldBy = actor.UserId;
+                    c.LegalHoldReason = reason;
+                }
+            }
+            else if (!held)
             {
                 return PeopleResult.Invalid(HoldUnchanged);
             }
+            else if (!pending)
+            {
+                step = "release_requested";
+                c.HoldReleaseRequestedAt = now;
+                c.HoldReleaseRequestedBy = actor.UserId;
+                c.HoldReleaseReason = reason;
+            }
+            else if (c.HoldReleaseRequestedBy == actor.UserId)
+            {
+                return PeopleResult.Forbidden(HoldReleaseOwn); // FR-XM-32: never the person who asked
+            }
+            else
+            {
+                step = "lifted";
+                c.LegalHoldAt = null;
+                c.LegalHoldBy = null;
+                c.LegalHoldReason = null;
+            }
 
-            var now = CaseChain.Micro(clock.UtcNow);
-            c.LegalHoldAt = on ? now : null;
-            c.LegalHoldBy = on ? actor.UserId : null;
-            c.LegalHoldReason = on ? reason : null;
+            if (step != "release_requested")
+            {
+                c.HoldReleaseRequestedAt = null;
+                c.HoldReleaseRequestedBy = null;
+                c.HoldReleaseReason = null;
+            }
+
             EmploymentApplier.Bump(c, now, actor.UserId);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
-            return new PeopleResult(PeopleOutcome.Done, Body: new { id = c.Id, legalHold = on, rowVersion = c.RowVersion });
+            if (step == "set")
+            {
+                // Every file of the case, its notes' documents and its exports is held again (a purge running at this moment may have just released its own holds;
+                // review S1.72 part b L8). Files already held keep their hold.
+                var caseFiles = new List<Guid>(await files.CurrentAsync(CaseNames.OwnerType, c.Id, tx.GetDbTransaction(), ct).ConfigureAwait(false));
+                foreach (var noteId in await db.Set<CaseNote>().AsNoTracking().Where(n => n.CaseId == c.Id).Select(n => n.Id).ToListAsync(ct).ConfigureAwait(false))
+                {
+                    caseFiles.AddRange(await files.CurrentAsync(CaseNames.NoteEntity, noteId, tx.GetDbTransaction(), ct).ConfigureAwait(false));
+                }
+
+                foreach (var exportId in await db.Set<CaseExport>().AsNoTracking().Where(e => e.CaseId == c.Id).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false))
+                {
+                    caseFiles.AddRange(await files.CurrentAsync(CaseNames.ExportOwnerType, exportId, tx.GetDbTransaction(), ct).ConfigureAwait(false));
+                }
+
+                if (caseFiles.Count > 0)
+                {
+                    await files.HoldAsync(caseFiles, HoldReason(c.Id), tx.GetDbTransaction(), ct).ConfigureAwait(false);
+                }
+            }
+
+            // The step goes into the chain; a decided, closed or withdrawn case takes it as an addendum to its latest note (FR-XM-05).
+            var working = CaseStatuses.Working.Contains(c.Status);
+            var latest = working ? null : await db.Set<CaseNote>().AsNoTracking().Where(n => n.CaseId == c.Id).OrderByDescending(n => n.Seq).Select(n => (Guid?)n.Id)
+                .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            if (working || latest is not null)
+            {
+                var enc = await keys.GetAsync(ct).ConfigureAwait(false);
+                var body = JsonSerializer.Serialize(new { legalHold = step, reason }, JsonSerializerOptions.Web);
+                await CaseNoteRows.AppendAsync(db, c, working ? CaseNoteKinds.Note : CaseNoteKinds.Addendum, body, actor.UserId, latest, [], enc, now, ct).ConfigureAwait(false);
+            }
+
+            await db.Entry(c).ReloadAsync(ct).ConfigureAwait(false);
+            var answer = new { id = c.Id, legalHold = c.LegalHoldAt is not null, releasePending = c.HoldReleaseRequestedAt is not null, rowVersion = c.RowVersion };
+            return step == "release_requested" ? new PeopleResult(PeopleOutcome.Pending, Body: answer) : new PeopleResult(PeopleOutcome.Done, Body: answer);
         }, cancellationToken).ConfigureAwait(false);
     }
 

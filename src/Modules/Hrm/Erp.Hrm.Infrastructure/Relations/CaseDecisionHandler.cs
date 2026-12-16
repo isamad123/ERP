@@ -82,6 +82,17 @@ internal sealed class CaseDecisionHandler(IServiceProvider services, IClock cloc
             {
                 throw new WorkflowException(DeciderNotMember);
             }
+
+            // An appeal is decided by nobody who decided the case before (R-1294; review S1.72 part b H1), checked again here against every approver.
+            if (c.AppealedAt is not null)
+            {
+                var earlierEnc = await services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(cancellationToken).ConfigureAwait(false);
+                var earlier = await CaseNoteRows.EarlierDecidersAsync(db, c, earlierEnc, cancellationToken).ConfigureAwait(false);
+                if (earlier.Contains(outcome.DecidedBy) || approvals.Any(a => earlier.Contains(a.ApprovedBy)))
+                {
+                    throw new WorkflowException(CaseService.AppealDeciderInvalid);
+                }
+            }
         }
 
         var result = outcome.Outcome switch
@@ -92,7 +103,13 @@ internal sealed class CaseDecisionHandler(IServiceProvider services, IClock cloc
             _ => "cancelled",
         };
         var enc = await services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(cancellationToken).ConfigureAwait(false);
-        var body = JsonSerializer.Serialize(new { result, outcome = c.ProposedOutcome, comment = string.IsNullOrWhiteSpace(outcome.Comment) ? null : outcome.Comment.Trim(), actingFor = outcome.ActingFor }, JsonSerializerOptions.Web);
+        // Everyone who approved a step of this request is kept with the decision (review S1.72 part b H1), so an appeal can exclude them all.
+        var decidedBy = (outcome.Approvals ?? []).Select(a => a.ApprovedBy).Append(outcome.DecidedBy).Distinct().Select(u => u.ToString("D")).ToList();
+        var body = JsonSerializer.Serialize(new
+        {
+            result, outcome = c.ProposedOutcome, comment = string.IsNullOrWhiteSpace(outcome.Comment) ? null : outcome.Comment.Trim(), actingFor = outcome.ActingFor,
+            deciders = decidedBy,
+        }, JsonSerializerOptions.Web);
         var decision = await CaseNoteRows.AppendAsync(db, c, CaseNoteKinds.Decision, body, outcome.DecidedBy, null, [], enc, now, cancellationToken).ConfigureAwait(false);
 
         // The note trigger moved the head; reload the row so the status change below keeps it.

@@ -78,13 +78,12 @@ public sealed class CaseDisciplineTests(TenancyFixture fx) : IAsyncLifetime
         // The same notice in Urdu, made again from the note (the S1.24b template facility, the Urdu template version).
         var urdu = await _h.PostAsync(r.Intake, $"{CaseRig.Cases}/{id}/notes/{noteId}/documents", new { template = "case_show_cause", language = "ur" }, Ct);
         Assert.True(urdu.Status == HttpStatusCode.Created, urdu.Body);
-        Assert.Equal("ur", await _h.ScalarAsync<string>("""
-            select t.language from doc.generated_documents g join doc.template_versions v on v.id = g.template_version_id join doc.templates t on t.id = v.template_id where g.id = $1
-            """, Ct, urdu.Json.GetProperty("documentId").GetGuid()));
-        Assert.Contains(employeeNo, await PdfTextAsync(r.Intake, urdu.Json.GetProperty("fileId").GetGuid()), StringComparison.Ordinal);
+        var urduText = await PdfTextAsync(r.Intake, urdu.Json.GetProperty("fileId").GetGuid());
+        Assert.Matches("[\u0600-\u06FF]", urduText); // the Urdu template version (a case document keeps no row in the kernel's document list, review M2)
+        Assert.Contains(employeeNo, urduText, StringComparison.Ordinal);
 
-        // Printing names a party: the template service writes the access log (print) before the file leaves the server.
-        Assert.True(await CountAsync("select count(*) from aud.access_log where entity_type = 'doc.generated_documents' and action = 'print' and actor_user_id = $1", r.Intake) >= 2);
+        // Printing names a party: the template service writes the access log (print) before the file leaves the server, under the restricted case note (review M2).
+        Assert.True(await CountAsync("select count(*) from aud.access_log where entity_type = 'hrm.case_notes' and entity_id = $1 and action = 'print' and actor_user_id = $2", noteId, r.Intake) >= 2);
 
         // Not an owner, not a template the type names, a reply with a template: refused. A non-member gets "not found", for the case and for the file.
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(r.Investigator, $"{CaseRig.Cases}/{id}/notes/{noteId}/documents", new { template = "case_show_cause" }, Ct)).Status);
@@ -354,7 +353,21 @@ public sealed class CaseDisciplineTests(TenancyFixture fx) : IAsyncLifetime
             await rig.RunUntilIdleAsync(worker, Ct);
             Assert.Equal(0L, await CountAsync("select count(*) from hrm.cases where id = $1 and purged_at is not null", id)); // held
 
-            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Intake, $"{CaseRig.Cases}/{id}/legal-hold", new { hold = false }, Ct)).Status);
+            // Review M5 (FR-XM-32): lifting the hold takes a reason and a second person; the database refuses a lift by anyone else's path.
+            Assert.Contains("errors.hrm.case.reason_required", (await _h.PostAsync(r.Intake, $"{CaseRig.Cases}/{id}/legal-hold", new { hold = false }, Ct)).Body, StringComparison.Ordinal);
+            await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync(
+                "update hrm.cases set legal_hold_at = null, legal_hold_by = null, legal_hold_reason = null, updated_by = $2 where id = $1", Ct, id, r.Intake));
+            var asked = await _h.PostAsync(r.Intake, $"{CaseRig.Cases}/{id}/legal-hold", new { hold = false, reason = "Litigation settled out of court" }, Ct);
+            Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+            Assert.True(asked.Json.GetProperty("legalHold").GetBoolean());
+            Assert.Contains("errors.hrm.case.hold_release_own", (await _h.PostAsync(r.Intake, $"{CaseRig.Cases}/{id}/legal-hold", new { hold = false, reason = "Again" }, Ct)).Body, StringComparison.Ordinal);
+            await rig.QueueAsync("hrm.case_retention", ct: Ct);
+            await rig.RunUntilIdleAsync(worker, Ct);
+            Assert.Equal(0L, await CountAsync("select count(*) from hrm.cases where id = $1 and purged_at is not null", id)); // still held while the lift waits
+            var lifted = await _h.PostAsync(r.Auditor, $"{CaseRig.Cases}/{id}/legal-hold", new { hold = false, reason = "Agreed: settled", purpose = "legal hold review" }, Ct);
+            Assert.True(lifted.Status == HttpStatusCode.OK, lifted.Body);
+            Assert.False(lifted.Json.GetProperty("legalHold").GetBoolean());
+            Assert.Equal(3L, await CountAsync("select count(*) from hrm.case_notes where case_id = $1 and kind = 'addendum'", id)); // set, asked, lifted: each in the chain
             await rig.QueueAsync("hrm.case_retention", ct: Ct);
             await rig.RunUntilIdleAsync(worker, Ct);
             var log = await _h.ScalarAsync<string>("select coalesce(string_agg(message, ' | ' order by created_at), '') from job.run_logs", Ct);
@@ -370,6 +383,11 @@ public sealed class CaseDisciplineTests(TenancyFixture fx) : IAsyncLifetime
             Assert.True((await _h.GetAsync(r.Intake, $"{CaseRig.Cases}/{id}/verify", Ct)).Json.GetProperty("intact").GetBoolean());
             Assert.Equal(HttpStatusCode.BadRequest, (await r.NoteAsync(r.Intake, id, "too late", "addendum", await NoteOfKindAsync(id, "note"))).Status);
             Assert.True(await CountAsync("select count(*) from aud.security_events where event_type = 'hrm.case.purged' and subject = 'hrm.case:' || $1::text", id) >= 1);
+            // Review M3: no reason of the case is in the change log, before or after the purge (the log is never purged).
+            Assert.Equal(0L, await CountAsync("""
+                select count(*) from aud.change_log where entity_type like 'hrm.case%'
+                and (changes::text like '%Litigation notice received%' or changes::text like '%Litigation settled out of court%' or changes::text like '%Outcome communicated.%')
+                """));
             await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync("update hrm.cases set purged_at = null where id = $1", Ct, id));
             await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync("update hrm.case_notes set body = '\\x01'::bytea where case_id = $1", Ct, id));
         }

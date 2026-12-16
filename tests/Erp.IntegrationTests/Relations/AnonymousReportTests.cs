@@ -120,6 +120,11 @@ public sealed class AnonymousReportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Empty(status.Json.GetProperty("messages").EnumerateArray());
         Assert.Equal(HttpStatusCode.NotFound, (await StatusAsync("AAAAA-BBBBB-CCCCC-DDDDD-EEEEE-F")).Status);
         Assert.Equal(1L, await CountAsync("select count(*) from hrm.case_anonymous_reporters where case_id = $1 and last_checked_on is not null", id));
+        // Review M4: the reporter row keeps the day only: no time of the report or of a visit (updated_at is not moved by the status check).
+        Assert.Equal(1L, await CountAsync("""
+            select count(*) from hrm.case_anonymous_reporters where case_id = $1 and updated_at = created_at
+            and (created_at at time zone 'UTC')::time = '00:00:00'::time
+            """, id));
 
         // The team asks through the case (as the staff API, from an address that the change log does record), an internal note never reaches the reporter.
         Assert.Equal(HttpStatusCode.Created, (await r.NoteAsync(r.Intake, id, "Internal: check the depot's CCTV.")).Status);

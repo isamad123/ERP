@@ -32,6 +32,7 @@ internal sealed partial class CaseService
     public const string SecondDeciderInvalid = "errors.hrm.case.second_decider_invalid";
     public const string NotDecided = "errors.hrm.case.not_decided";
     public const string AppealDeciderInvalid = "errors.hrm.case.appeal_decider_invalid";
+    public const string AppealedNoWithdraw = "errors.hrm.case.appealed_no_withdraw";
 
     /// <summary>The neutral reference of a sensitive case in a workflow title: eight characters of its id, which say nothing to someone who is not on its team.</summary>
     internal static string NeutralReference(Case c) => "#" + c.Id.ToString("N")[^8..];
@@ -307,11 +308,9 @@ internal sealed partial class CaseService
             var deciders = await CaseEvents.MembersAsync(db, c.Id, [CaseRoles.Decider], ct).ConfigureAwait(false);
             // The HR person who opened the case is a subject too (review L2), so they never decide it either.
             Guid? opener = c.Source == "hr" ? c.OpenedBy : null;
-            // S1.72b (Build item 8, ERL-02): an appeal has deciders of its own: nobody who decided the case before (an author of an earlier decision note) decides the appeal.
-            var earlier = c.AppealedAt is null
-                ? []
-                : (await db.Set<CaseNote>().AsNoTracking().Where(n => n.CaseId == c.Id && n.Kind == CaseNoteKinds.Decision && n.AuthorUserId != null)
-                    .Select(n => n.AuthorUserId!.Value).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+            // S1.72b (Build item 8, ERL-02): an appeal has deciders of its own: nobody who decided the case before (any approver of any step of the decision before
+            // the appeal, review S1.72 part b H1) decides the appeal; the handler checks it again.
+            var earlier = await CaseNoteRows.EarlierDecidersAsync(db, c, await keys.GetAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
             if (proposal.DeciderUserId is not { } decider || !deciders.Contains(decider) || owners.Contains(decider) || decider == actor.UserId || decider == opener)
             {
                 errors["deciderUserId"] = [DeciderInvalid];
@@ -419,6 +418,11 @@ internal sealed partial class CaseService
                 return PeopleResult.Invalid(wrongStatus);
             }
 
+            if (to == CaseStatuses.Withdrawn && c.AppealedAt is not null)
+            {
+                return PeopleResult.Invalid(AppealedNoWithdraw); // an appeal is decided, never withdrawn with the first decision's outcome (review S1.72 part b L6)
+            }
+
             if (reason.RowVersion is { } v && v != c.RowVersion)
             {
                 return PeopleResult.Conflict(Stale, new Dictionary<string, object?> { ["rowVersion"] = c.RowVersion });
@@ -487,7 +491,7 @@ internal sealed partial class CaseService
                 answer = PeopleResult.Fields(new Dictionary<string, string[]> { ["userId"] = [MemberDuplicate] }); // review L4: only the membership's own constraint
             }
 
-            if (answer.Outcome is PeopleOutcome.Done or PeopleOutcome.Created)
+            if (answer.Outcome is PeopleOutcome.Done or PeopleOutcome.Created or PeopleOutcome.Pending) // Pending: a recorded request that waits for a second person (review M5)
             {
                 await tx.CommitAsync(ct).ConfigureAwait(false);
             }

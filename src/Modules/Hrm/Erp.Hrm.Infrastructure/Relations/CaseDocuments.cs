@@ -68,6 +68,11 @@ internal sealed class CaseNoteTemplateData(HrmDbContext db, IServiceProvider ser
         }
 
         var enc = await keys.GetAsync(ct).ConfigureAwait(false);
+        if (!CaseNoteRows.Printable(note, enc))
+        {
+            return null; // a refused, returned or cancelled decision is never printed as decided (review S1.72 part b M1)
+        }
+
         var type = await db.Set<CaseType>().AsNoTracking().FirstAsync(t => t.Id == c.TypeId, ct).ConfigureAwait(false);
         var config = CaseTypeRows.Config(type);
         var zone = await applier.ZoneAsync(c.CompanyId, ct).ConfigureAwait(false);

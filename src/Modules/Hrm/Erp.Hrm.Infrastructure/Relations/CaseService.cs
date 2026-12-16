@@ -759,11 +759,15 @@ internal sealed partial class CaseService(
     /// <summary>The cases the caller sees today as a complainant's line manager (at most the 500 newest candidates are checked).</summary>
     private async Task<List<Guid>> LineManagerCasesAsync(CancellationToken ct)
     {
-        var candidates = await (from c in db.Set<Case>().AsNoTracking()
-                                join t in db.Set<CaseType>().AsNoTracking() on c.TypeId equals t.Id
-                                where c.Confidentiality == CaseLevels.Standard && c.ComplainantEmploymentId != null && c.PurgedAt == null
-                                orderby c.OpenedAt descending
-                                select c).Take(500).ToListAsync(ct).ConfigureAwait(false);
+        // Only the cases of the caller's direct reports are candidates (review S1.72 part b L5: no cap that hides older cases); the access check below still decides.
+        var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
+        var mine = db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId).Select(e => e.Id);
+        var reports = db.Set<EmploymentAssignment>().AsNoTracking()
+            .Where(a => a.ManagerEmploymentId != null && mine.Contains(a.ManagerEmploymentId.Value) && a.ValidFrom <= today.AddDays(1) && (a.ValidTo == null || a.ValidTo >= today.AddDays(-1)))
+            .Select(a => a.EmploymentId);
+        var candidates = await db.Set<Case>().AsNoTracking()
+            .Where(c => c.Confidentiality == CaseLevels.Standard && c.ComplainantEmploymentId != null && c.PurgedAt == null && reports.Contains(c.ComplainantEmploymentId.Value))
+            .OrderByDescending(c => c.OpenedAt).ToListAsync(ct).ConfigureAwait(false);
         var ids = new List<Guid>();
         foreach (var c in candidates)
         {

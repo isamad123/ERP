@@ -23,6 +23,7 @@ public static class CaseServices
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IWorkflowOutcomeHandler, CaseDecisionHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAttachmentOwner, CaseFileOwner>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRestrictedAuditEntities, CaseAuditRestriction>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IAuditAnonymity, CaseAuditText>()); // S1.72b review M3: no case reason in the change log
 
         // S1.72b (CR-166): conflicts of interest, case documents and their files, exports, the anonymous-report API and held changes of case types.
         services.TryAddScoped<CaseConflicts>();

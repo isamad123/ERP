@@ -98,6 +98,9 @@ alter table hrm.cases add column if not exists appealed_by uuid;
 alter table hrm.cases add column if not exists legal_hold_at timestamptz;
 alter table hrm.cases add column if not exists legal_hold_by uuid;
 alter table hrm.cases add column if not exists legal_hold_reason text;
+alter table hrm.cases add column if not exists hold_release_requested_at timestamptz;
+alter table hrm.cases add column if not exists hold_release_requested_by uuid;
+alter table hrm.cases add column if not exists hold_release_reason text;
 alter table hrm.cases add column if not exists purged_at timestamptz;
 do $do$ begin
     if not exists (select 1 from pg_constraint where conname = 'ck_cases_appealed' and conrelid = 'hrm.cases'::regclass) then
@@ -107,6 +110,16 @@ end $do$;
 do $do$ begin
     if not exists (select 1 from pg_constraint where conname = 'ck_cases_legal_hold' and conrelid = 'hrm.cases'::regclass) then
         alter table hrm.cases add constraint ck_cases_legal_hold check ((legal_hold_at is null) = (legal_hold_by is null));
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'ck_cases_hold_release_request' and conrelid = 'hrm.cases'::regclass) then
+        alter table hrm.cases add constraint ck_cases_hold_release_request check ((hold_release_requested_at is null) = (hold_release_requested_by is null) and (hold_release_requested_at is null) = (hold_release_reason is null));
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'ck_cases_hold_release_held' and conrelid = 'hrm.cases'::regclass) then
+        alter table hrm.cases add constraint ck_cases_hold_release_held check (hold_release_requested_at is null or legal_hold_at is not null);
     end if;
 end $do$;
 do $do$ begin
@@ -228,4 +241,7 @@ comment on column hrm.cases.appealed_by is 'S1.72b: the owner who recorded the a
 comment on column hrm.cases.legal_hold_at is 'S1.72b: the case is on legal hold: its content is never purged while set (item 12)';
 comment on column hrm.cases.legal_hold_by is 'S1.72b: who set the hold';
 comment on column hrm.cases.legal_hold_reason is 'S1.72b: why the case is held';
+comment on column hrm.cases.hold_release_requested_at is 'S1.72b review M5: an owner or designated auditor asked to lift the hold; a second such person lifts it (FR-XM-32)';
+comment on column hrm.cases.hold_release_requested_by is 'S1.72b review M5: who asked to lift the hold (never the one who lifts it)';
+comment on column hrm.cases.hold_release_reason is 'S1.72b review M5: why the hold may be lifted';
 comment on column hrm.cases.purged_at is 'S1.72b: when the retention job destroyed the case''s content (summary, note bodies, files and free-text reasons) after hrm.erl.closed_case_retention_months; the numbers, dates, statuses and the chain''s hashes stay';

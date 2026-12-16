@@ -52,6 +52,9 @@ internal sealed class CaseConfiguration : IEntityTypeConfiguration<global::Erp.H
         builder.Property(e => e.LegalHoldAt).HasColumnName("legal_hold_at").HasColumnType("timestamptz");
         builder.Property(e => e.LegalHoldBy).HasColumnName("legal_hold_by").HasColumnType("uuid");
         builder.Property(e => e.LegalHoldReason).HasColumnName("legal_hold_reason").HasColumnType("text");
+        builder.Property(e => e.HoldReleaseRequestedAt).HasColumnName("hold_release_requested_at").HasColumnType("timestamptz");
+        builder.Property(e => e.HoldReleaseRequestedBy).HasColumnName("hold_release_requested_by").HasColumnType("uuid");
+        builder.Property(e => e.HoldReleaseReason).HasColumnName("hold_release_reason").HasColumnType("text");
         builder.Property(e => e.PurgedAt).HasColumnName("purged_at").HasColumnType("timestamptz");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");

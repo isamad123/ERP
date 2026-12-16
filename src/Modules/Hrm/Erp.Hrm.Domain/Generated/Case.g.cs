@@ -120,6 +120,15 @@ public sealed partial class Case : global::Erp.BuildingBlocks.Domain.Entities.IE
     /// <summary>legal_hold_reason: S1.72b: why the case is held</summary>
     public string? LegalHoldReason { get; set; }
 
+    /// <summary>hold_release_requested_at: S1.72b review M5: an owner or designated auditor asked to lift the hold; a second such person lifts it (FR-XM-32)</summary>
+    public global::System.DateTimeOffset? HoldReleaseRequestedAt { get; set; }
+
+    /// <summary>hold_release_requested_by: S1.72b review M5: who asked to lift the hold (never the one who lifts it)</summary>
+    public global::System.Guid? HoldReleaseRequestedBy { get; set; }
+
+    /// <summary>hold_release_reason: S1.72b review M5: why the hold may be lifted</summary>
+    public string? HoldReleaseReason { get; set; }
+
     /// <summary>purged_at: S1.72b: when the retention job destroyed the case's content (summary, note bodies, files and free-text reasons) after hrm.erl.closed_case_retention_months; the numbers, dates, statuses and the chain's hashes stay</summary>
     public global::System.DateTimeOffset? PurgedAt { get; set; }
 

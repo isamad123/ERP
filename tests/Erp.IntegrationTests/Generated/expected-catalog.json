@@ -19442,6 +19442,36 @@
           "enum_values": []
         },
         {
+          "name": "hold_release_requested_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "hold_release_requested_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "hold_release_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
           "name": "purged_at",
           "kind": "Timestamp",
           "type": "timestamp with time zone",
@@ -19472,6 +19502,8 @@
         "ck_cases_source_opener",
         "ck_cases_appealed",
         "ck_cases_legal_hold",
+        "ck_cases_hold_release_request",
+        "ck_cases_hold_release_held",
         "ck_cases_purged"
       ],
       "exclusions": [],

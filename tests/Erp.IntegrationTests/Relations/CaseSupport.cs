@@ -128,7 +128,7 @@ internal sealed class CaseRig
     /// warning (proposes a warning), dismissal (proposes a termination) and cleared (proposes nothing). Deadlines are TEST values, never a legal timeline (AS-4).
     /// </summary>
     public async Task<Guid> DisciplinaryTypeAsync(string confidentiality = "restricted", string kind = "disciplinary", Guid[]? intake = null, Guid[]? committee = null,
-        bool anonymous = false, bool employeeMayRaise = false)
+        bool anonymous = false, bool employeeMayRaise = false, bool secondStep = false)
     {
         var code = "d" + Guid.NewGuid().ToString("N")[..10];
         var made = await _h.PostAsync(Intake, "/api/hrm/case-types", new
@@ -148,7 +148,7 @@ internal sealed class CaseRig
                 new { code = "cleared", name = new { en = "Cleared", ur = "بری" } },
             },
             templates = new Dictionary<string, string[]> { ["show_cause"] = ["case_show_cause", "case_hearing_notice"], ["decision"] = ["case_outcome_letter"] },
-            routing = new { intake = intake ?? [], committee = committee ?? [] },
+            routing = new { intake = intake ?? [], committee = committee ?? [], secondStep },
             employeeMayRaise,
             anonymousAllowed = anonymous,
         }, Ct);
