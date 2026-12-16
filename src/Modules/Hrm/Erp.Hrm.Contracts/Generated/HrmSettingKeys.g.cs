@@ -341,6 +341,9 @@ public static class HrmSettingKeys
     /// <summary>Months after the end of the last employment before the identity of a party or team member of an employee-relations case may be erased (the cases themselves are kept); 0 means not set.</summary>
     public const string HrmPrivacyRetentionCases = "hrm.privacy.retention.cases";
 
+    /// <summary>Months after the end of the last employment before this data may be erased: HR helpdesk tickets, their messages and ratings (kept; the identity waits for this period); 0 means not set.</summary>
+    public const string HrmPrivacyRetentionHelpdesk = "hrm.privacy.retention.helpdesk";
+
     /// <summary>Whether the public anonymous report page takes reports on this customer's address.</summary>
     public const string HrmErlAnonymousReportingEnabled = "hrm.erl.anonymous_reporting_enabled";
 

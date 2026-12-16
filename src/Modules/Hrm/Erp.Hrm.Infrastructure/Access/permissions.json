@@ -1937,6 +1937,42 @@
       "sensitive": true
     },
     {
+      "code": "hrm.helpdesk.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.helpdesk.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.helpdesk.agent",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.helpdesk.agent",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.helpdesk.read_own",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.helpdesk.read_own",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.helpdesk.reports",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.helpdesk.reports",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.kb.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.kb.manage",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.kb.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.kb.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.offers.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.offers.read",

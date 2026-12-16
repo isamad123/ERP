@@ -63,37 +63,49 @@ internal sealed class CaseCalendar(EmploymentApplier applier, ISettings settings
         var holidays = new HashSet<DateOnly>();
         if (stage.DeadlineBasis == CaseTypeConfig.Working)
         {
-            var value = (await settings.GetAsync("org.weekly_off_days", new SettingContext(companyId, null), ct).ConfigureAwait(false)).Value;
-            if (value.ValueKind == JsonValueKind.Array)
+            var first = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(entered, zone).DateTime);
+            (off, holidays) = await DaysOffAsync(companyId, first, Math.Min(CaseDeadlines.MaxDaysSearched, (days * 3) + 60), ct).ConfigureAwait(false);
+        }
+
+        return CaseDeadlines.DueAt(entered, stage, zone, off, holidays);
+    }
+
+    /// <summary>
+    /// The company's weekly-off days (setting <c>org.weekly_off_days</c>, the kernel's default Saturday and Sunday) and its public and religious holidays in the
+    /// <paramref name="span"/> days from <paramref name="first"/>: the days a working clock stands still (cases and, S1.72c, helpdesk service levels).
+    /// </summary>
+    public async Task<(HashSet<DayOfWeek> Off, HashSet<DateOnly> Holidays)> DaysOffAsync(Guid companyId, DateOnly first, int span, CancellationToken ct)
+    {
+        var off = new HashSet<DayOfWeek>();
+        var holidays = new HashSet<DateOnly>();
+        var value = (await settings.GetAsync("org.weekly_off_days", new SettingContext(companyId, null), ct).ConfigureAwait(false)).Value;
+        if (value.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var d in value.EnumerateArray())
             {
-                foreach (var d in value.EnumerateArray())
+                if (d.ValueKind == JsonValueKind.String && Weekdays.TryGetValue(d.GetString()!, out var w))
                 {
-                    if (d.ValueKind == JsonValueKind.String && Weekdays.TryGetValue(d.GetString()!, out var w))
-                    {
-                        off.Add(w);
-                    }
+                    off.Add(w);
                 }
             }
-            else
-            {
-                off.UnionWith([DayOfWeek.Saturday, DayOfWeek.Sunday]); // the kernel's default of the setting (S1.10 ruling Q9)
-            }
+        }
+        else
+        {
+            off.UnionWith([DayOfWeek.Saturday, DayOfWeek.Sunday]); // the kernel's default of the setting (S1.10 ruling Q9)
+        }
 
-            if (await calendars.CalendarOfAsync(companyId, null, ct).ConfigureAwait(false) is { } calendar)
+        if (await calendars.CalendarOfAsync(companyId, null, ct).ConfigureAwait(false) is { } calendar)
+        {
+            foreach (var h in await calendars.HolidaysAsync(calendar, first, first.AddDays(span), ct).ConfigureAwait(false))
             {
-                var first = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(entered, zone).DateTime);
-                var last = first.AddDays(Math.Min(CaseDeadlines.MaxDaysSearched, (days * 3) + 60));
-                foreach (var h in await calendars.HolidaysAsync(calendar, first, last, ct).ConfigureAwait(false))
+                if (CountedHolidayKinds.Contains(h.Kind, StringComparer.Ordinal))
                 {
-                    if (CountedHolidayKinds.Contains(h.Kind, StringComparer.Ordinal))
-                    {
-                        holidays.Add(h.Date);
-                    }
+                    holidays.Add(h.Date);
                 }
             }
         }
 
-        return CaseDeadlines.DueAt(entered, stage, zone, off, holidays);
+        return (off, holidays);
     }
 }
 

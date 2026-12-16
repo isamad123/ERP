@@ -12,6 +12,8 @@
         "iam.self.manage",
         "hrm.privacy_requests.request_own",
         "hrm.cases.raise",
+        "hrm.helpdesk.read_own",
+        "hrm.kb.read",
         "org.companies.read",
         "org.branches.read",
         "org.locations.read",
@@ -329,6 +331,12 @@
         "ur": "ایچ آر ایڈمن"
       },
       "permissions": [
+        "hrm.helpdesk.manage",
+        "hrm.helpdesk.agent",
+        "hrm.helpdesk.read_own",
+        "hrm.helpdesk.reports",
+        "hrm.kb.manage",
+        "hrm.kb.read",
         "hrm.team.read",
         "hrm.team.request",
         "hrm.workspace.hr",

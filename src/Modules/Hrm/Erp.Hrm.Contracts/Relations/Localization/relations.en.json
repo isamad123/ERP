@@ -80,5 +80,11 @@
   "permissions.hrm.cases.audit": "Read every case of your companies as a designated auditor, with a purpose, every look recorded",
   "permissions.hrm.cases.create": "Open employee-relations cases for your companies and run them as their owner",
   "permissions.hrm.cases.member_access": "Work on the cases whose team you are on (given by the case's team list, never by a role)",
-  "permissions.hrm.cases.raise": "Raise a grievance or complaint about your own matter and follow its status"
+  "permissions.hrm.cases.raise": "Raise a grievance or complaint about your own matter and follow its status",
+  "permissions.hrm.helpdesk.manage": "Set up the HR helpdesk: queues, categories, service levels, routing and canned responses; sees every ticket of the company.",
+  "permissions.hrm.helpdesk.agent": "Work the HR helpdesk tickets of the queues you are an agent of.",
+  "permissions.hrm.helpdesk.read_own": "Ask HR a question or make a request and follow, answer and rate your own tickets.",
+  "permissions.hrm.helpdesk.reports": "Read the helpdesk reports: volume, ageing, service-level hit rate and satisfaction.",
+  "permissions.hrm.kb.manage": "Write, publish and retire knowledge-base articles.",
+  "permissions.hrm.kb.read": "Read the knowledge-base articles meant for you."
 }
