@@ -118,6 +118,7 @@
  "errors.hrm.offer.requisition_not_open": "The requisition is not open, so nobody can be hired against it.",
  "errors.hrm.offer.requisition_full": "The requisition already has all its hires.",
  "errors.hrm.offer.own_offer": "You made, approved or sent this offer, or you are its recruiter, so you cannot countersign it.",
+ "errors.hrm.offer.own_candidate": "You applied for this job yourself, so you cannot approve, countersign, hire on or assign pay for your own offer.",
  "errors.hrm.offer.structure_required": "Choose the salary structure for the pay lines of the offer.",
  "errors.hrm.offer.template_unknown": "This offer text template does not exist.",
  "errors.hrm.offer.too_many_lines": "An offer has too many pay lines.",

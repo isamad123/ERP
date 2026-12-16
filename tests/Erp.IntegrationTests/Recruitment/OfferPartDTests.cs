@@ -200,4 +200,28 @@ public sealed partial class OfferTests
         var fresh = await _h.GetAsync(c.Rig.Recruiter, $"{Staff}/offers/{c.Offer}", Ct);
         Assert.Equal(System.Text.Json.JsonValueKind.Null, fresh.Json.GetProperty("compensationState").ValueKind);
     }
+
+    [Fact]
+    public async Task FR_XM_32_an_internal_candidate_cannot_countersign_hire_or_assign_pay_on_their_own_offer()
+    {
+        var c = await DraftedAsync(_h, fx);
+        var (offer, token) = await SentAsync(_h, fx, c);
+        Assert.Equal(HttpStatusCode.OK, (await AcceptAsync(_h, fx, token, c.Email)).Status);
+
+        // The HR user applied from an employment of their own: the candidate is linked to it.
+        var hrEmployment = c.Rig.First.Employment;
+        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, hrEmployment, c.Rig.Hr);
+        await _h.ExecAsync("update hrm.candidates set employment_id = $2 where id = $1", Ct, c.Candidate, hrEmployment);
+
+        var signed = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/countersign", new { rowVersion = await VersionAsync(_h, offer) }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, signed.Status);
+        Assert.Equal("errors.hrm.offer.own_candidate", signed.Json.GetProperty("title").GetString());
+        // Unlinked, the same person countersigns as before; linked again, the hire is refused to them.
+        await _h.ExecAsync("update hrm.candidates set employment_id = null where id = $1", Ct, c.Candidate);
+        var other = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/countersign", new { rowVersion = await VersionAsync(_h, offer) }, Ct);
+        Assert.True(other.Status == HttpStatusCode.OK, other.Body);
+        await _h.ExecAsync("update hrm.candidates set employment_id = $2 where id = $1", Ct, c.Candidate, hrEmployment);
+        var hired = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/hire", new { hire = new { person = new { firstName = "Ayesha", lastName = "Khan", gender = "female" }, employeeType = "permanent" }, rowVersion = await VersionAsync(_h, offer) }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, hired.Status);
+    }
 }

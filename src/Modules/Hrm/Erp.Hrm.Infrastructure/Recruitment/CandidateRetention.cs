@@ -433,7 +433,7 @@ internal sealed class CandidateRetention(
         }
 
         // The address leaves the outbound queue and the notification log too (review S1.66c M1, R-702).
-        await outbound.EraseRecipientsAsync(oldAddresses, "erased-" + candidateId.ToString("N") + "@erased.invalid", ct).ConfigureAwait(false);
+        await outbound.EraseRecipientsAsync(oldAddresses, "erased-" + candidateId.ToString("N") + "@erased.invalid", ct, "hrm.candidate.").ConfigureAwait(false);
         foreach (var id in group)
         {
             await auditKeys.DestroyAsync(id, reason, ct).ConfigureAwait(false);

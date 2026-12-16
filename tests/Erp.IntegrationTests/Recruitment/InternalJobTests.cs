@@ -13,7 +13,7 @@ namespace Erp.IntegrationTests.Recruitment;
 /// </summary>
 [Collection(TenancyGroup.Name)]
 [Trait("Requirement", "FR-HRM-REC-15")]
-public sealed class InternalJobTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class InternalJobTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Me = "/api/hrm/me";
     private AccessHarness _h = null!;

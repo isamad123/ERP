@@ -133,7 +133,12 @@ public sealed partial class RetentionTests(TenancyFixture fx) : IAsyncLifetime
 
         // The pool consent runs out: the next run anonymises that candidate too, and the 180 days pass for the other.
         _h.Clock.Advance(TimeSpan.FromDays(320));
-        await RunAsync("hrm.rec_retention");
+        // A run takes at most 200 candidates: when other tests left older ones in this customer, run again until this one is done (review S1.66d L8).
+        for (var run = 0; run < 12 && "Erased" != await NameOfAsync(pooled.Candidate); run++)
+        {
+            await RunAsync("hrm.rec_retention");
+        }
+
         Assert.True("Erased" == await NameOfAsync(pooled.Candidate), _log);
         Assert.Equal("Erased", await NameOfAsync(old.Candidate));
     }

@@ -88,11 +88,12 @@ internal sealed partial class CareersService
         var applicationIds = applications.Select(a => a.Id).ToList();
         var answers = await db.Set<ApplicationAnswer>().AsNoTracking().Where(a => applicationIds.Contains(a.ApplicationId)).ToListAsync(cancellationToken).ConfigureAwait(false);
         var consents = await db.Set<CandidateConsent>().AsNoTracking().Where(c => ring.Contains(c.CandidateId)).OrderBy(c => c.GivenAt).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var offers = await db.Set<Offer>().AsNoTracking().Where(o => ring.Contains(o.CandidateId)).OrderBy(o => o.CreatedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // Review S1.66d L4: only an offer that was sent to the candidate is theirs to read; a draft, a pending or a refused one never reached them.
+        var offers = await db.Set<Offer>().AsNoTracking().Where(o => ring.Contains(o.CandidateId) && o.SentAt != null).OrderBy(o => o.CreatedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
         var offerIds = offers.Select(o => o.Id).ToList();
         var lines = await db.Set<OfferLine>().AsNoTracking().Where(l => offerIds.Contains(l.OfferId)).ToListAsync(cancellationToken).ConfigureAwait(false);
         // The messages sent to the candidate's address(es): the event, the way, how it ended and when; never a link or code (review S1.66c M1, R-1323).
-        var sent = await messageLog.ForRecipientsAsync([.. candidates.Select(c => c.Email)], MessageLimit, cancellationToken).ConfigureAwait(false);
+        var sent = await messageLog.ForRecipientsAsync([.. candidates.Select(c => c.Email)], MessageLimit, cancellationToken, "hrm.candidate.").ConfigureAwait(false);
         return new CareersResult(200, new
         {
             candidates = candidates.Select(c => new

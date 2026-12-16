@@ -32,7 +32,7 @@ api_excluded:
   - hrm.candidate_accounts
   - hrm.candidate_consents
   - hrm.candidate_verifications
-  - hrm.requisition_costs  # S1.66d (R-1320): typed costs are read through the recruitment report service only
+  - hrm.requisition_costs  # S1.66d (R-1310): typed costs are read through the recruitment report service only
   - hrm.applications
   - hrm.application_answers
   - hrm.application_files

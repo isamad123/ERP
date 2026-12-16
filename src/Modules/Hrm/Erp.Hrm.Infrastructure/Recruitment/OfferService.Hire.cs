@@ -124,6 +124,11 @@ internal sealed partial class OfferService
             }
 
             offer = locked!;
+            if (await CandidateUserAsync(offer.CandidateId, cancellationToken).ConfigureAwait(false) == actor.UserId)
+            {
+                return PeopleResult.Forbidden(OwnCandidate);
+            }
+
             if (offer.EmploymentId is not null)
             {
                 return PeopleResult.Conflict(AlreadyHired);
@@ -290,6 +295,11 @@ internal sealed partial class OfferService
         if (offer is null || await ApplicationOfAsync(offer, "manage", cancellationToken).ConfigureAwait(false) is null)
         {
             return PeopleResult.NotFound;
+        }
+
+        if (await CandidateUserAsync(offer.CandidateId, cancellationToken).ConfigureAwait(false) == actor.UserId)
+        {
+            return PeopleResult.Forbidden(OwnCandidate);
         }
 
         if (offer.EmploymentId is not { } employment)

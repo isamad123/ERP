@@ -204,7 +204,18 @@ internal sealed class InternalJobService(
                 return PeopleResult.NotFound;
             }
 
-            var candidate = await db.Set<Candidate>().FirstOrDefaultAsync(c => c.EmailHash == emailHash, cancellationToken).ConfigureAwait(false);
+            // S1.66d review H1: an internal candidate is keyed by the employment, never by the address. A row that holds the address
+            // but belongs to nobody or to another employment (another employee's, an outside candidate's) is never adopted or changed.
+            var candidate = await db.Set<Candidate>().FirstOrDefaultAsync(c => c.EmploymentId == employment.Id && c.MergedIntoId == null, cancellationToken).ConfigureAwait(false);
+            if (candidate is null)
+            {
+                var holder = await db.Set<Candidate>().AsNoTracking().AnyAsync(c => c.EmailHash == emailHash, cancellationToken).ConfigureAwait(false);
+                if (holder)
+                {
+                    return PeopleResult.Conflict(NoEmail); // the address already belongs to another candidate row: HR sorts that out, the employee is not shown whose
+                }
+            }
+
             if (candidate is null)
             {
                 candidate = new Candidate { Id = Guid.CreateVersion7(now), EmailHash = emailHash, Source = RecruitmentCodes.SourceInternal, CreatedAt = now, CreatedBy = by, UpdatedAt = now, UpdatedBy = by, RowVersion = 1 };
@@ -223,6 +234,7 @@ internal sealed class InternalJobService(
                 }
 
                 EmploymentApplier.Bump(candidate, now, by);
+                candidate.EmailHash = emailHash;
             }
 
             candidate.FirstName = person.FirstName;

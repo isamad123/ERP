@@ -302,6 +302,11 @@ internal sealed partial class OfferService(
                     ["finance"] = RecruitmentSupport.Json(finance),
                 };
                 var subjects = new List<Guid> { offer.CreatedBy, actor.UserId };
+                if (await CandidateUserAsync(offer.CandidateId, cancellationToken).ConfigureAwait(false) is { } candidateUser)
+                {
+                    subjects.Add(candidateUser); // FR-XM-32, review S1.66d H3: an internal candidate never decides their own offer
+                }
+
                 if (requisition.HiringManagerEmploymentId is { } hiring
                     && await db.Set<Employment>().AsNoTracking().Where(e => e.Id == hiring).Select(e => e.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false) is { } hiringUser)
                 {
@@ -576,6 +581,11 @@ internal sealed partial class OfferService(
                 return PeopleResult.Forbidden("errors.hrm.offer.own_offer");
             }
 
+            if (await CandidateUserAsync(offer.CandidateId, cancellationToken).ConfigureAwait(false) == actor.UserId)
+            {
+                return PeopleResult.Forbidden(OwnCandidate);
+            }
+
             var now = clock.UtcNow;
             offer.CountersignedBy = actor.UserId;
             offer.CountersignedAt = now;
@@ -742,6 +752,15 @@ internal sealed partial class OfferService(
         attributes.ValueKind == JsonValueKind.Object && attributes.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
     /// <summary>The candidates' names as the caller may read them (hidden: absent, masked: masked); the access log records the fields actually shown, once a day for a list (R-533).</summary>
+    internal const string OwnCandidate = "errors.hrm.offer.own_candidate";
+
+    /// <summary>The user of the employment an internal candidate applied from; null for an outside candidate (review S1.66d H3, FR-XM-32).</summary>
+    internal async Task<Guid?> CandidateUserAsync(Guid candidateId, CancellationToken ct)
+    {
+        var employment = await db.Set<Candidate>().AsNoTracking().Where(c => c.Id == candidateId).Select(c => c.EmploymentId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        return employment is null ? null : await db.Set<Employment>().AsNoTracking().Where(e => e.Id == employment).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+    }
+
     private async Task<Dictionary<Guid, string?>> ShapedNamesAsync(IEnumerable<Guid> candidateIds, CancellationToken ct)
     {
         var ids = candidateIds.Distinct().ToList();
@@ -791,6 +810,18 @@ internal sealed partial class OfferService(
             await accessLog.RecordAsync("hrm.offer_lines", o.Id, ["amount"], "view", lines.Count, ct).ConfigureAwait(false);
         }
 
+        // Review S1.66d M1: the stored terms hold every amount and the candidate's full name, so they follow both rules: only with read_amounts, and only when the candidate field plan shows the whole name.
+        string? terms = null;
+        if (amounts && o.TermsText is not null)
+        {
+            var candidateRow = await db.Set<Candidate>().AsNoTracking().Where(c => c.Id == o.CandidateId).Select(c => new { c.FirstName, c.LastName }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            var shown = (await ShapedNamesAsync([o.CandidateId], ct).ConfigureAwait(false)).GetValueOrDefault(o.CandidateId);
+            if (candidateRow is not null && shown == candidateRow.FirstName + " " + candidateRow.LastName)
+            {
+                terms = o.TermsText;
+            }
+        }
+
         var compensation = o.EmploymentId is { } employment
             && await db.Set<CompensationAssignment>().AsNoTracking().AnyAsync(c => c.EmploymentId == employment, ct).ConfigureAwait(false);
         // The pay step after a hire is in one of four states, told apart for the screen (review S1.66c M5, R-1325): nothing to assign, assigned, waiting for its second person, or failed and to be tried again.
@@ -800,7 +831,7 @@ internal sealed partial class OfferService(
         return new
         {
             id = o.Id, applicationId = o.ApplicationId, candidateId = o.CandidateId, version = o.Version, previousOfferId = o.PreviousOfferId, status = o.Status, jobTitle = o.JobTitle,
-            startDate = o.StartDate, expiresAt = o.ExpiresAt, language = o.Language, termsTemplateCode = o.TermsTemplateCode, termsText = o.TermsText, documentSha256 = o.DocumentSha256,
+            startDate = o.StartDate, expiresAt = o.ExpiresAt, language = o.Language, termsTemplateCode = o.TermsTemplateCode, termsText = terms, documentSha256 = o.DocumentSha256,
             workflowInstanceId = o.WorkflowInstanceId, submittedAt = o.SubmittedAt, decidedAt = o.DecidedAt, endReason = o.EndReason, sentAt = o.SentAt, respondedAt = o.RespondedAt,
             declineReason = o.DeclineReason, acceptedEvidence = o.Evidence is null ? null : new { acceptedAt = o.RespondedAt, documentSha256 = o.DocumentSha256, qualifiedSignature = false },
             countersignedAt = o.CountersignedAt, countersignedBy = o.CountersignedBy, employmentId = o.EmploymentId, hiredAt = o.HiredAt, compensationAssigned = compensation, compensationState,

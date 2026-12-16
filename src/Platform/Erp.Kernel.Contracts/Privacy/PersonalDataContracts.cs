@@ -131,10 +131,11 @@ public interface ISubjectAuditKeys
 /// <summary>
 /// Takes a person's e-mail address out of the outbound queue (slice S1.66c, review M1, R-702): the recipient of every queued, sent or failed message to one of the addresses is replaced and
 /// any sealed link or code is dropped, so the notification log no longer shows the address after an erasure. The messages themselves (event, time, status) stay. Returns how many were changed.
+/// With <c>eventPrefix</c> only the messages of events that start with it are touched (S1.66d review H2: an internal candidate's address is also the employee's own HR mailbox).
 /// </summary>
 public interface IOutboundErasure
 {
-    Task<int> EraseRecipientsAsync(IReadOnlyCollection<string> addresses, string replacement, CancellationToken cancellationToken);
+    Task<int> EraseRecipientsAsync(IReadOnlyCollection<string> addresses, string replacement, CancellationToken cancellationToken, string? eventPrefix = null);
 }
 
 /// <summary>One message the system sent to an address, as a person may be told of it: the event, the way it went, how it ended and when (never its content, link or code).</summary>
@@ -146,5 +147,5 @@ public sealed record OutboundMessageSummary(string? EventCode, string Channel, s
 /// </summary>
 public interface IOutboundMessageLog
 {
-    Task<IReadOnlyList<OutboundMessageSummary>> ForRecipientsAsync(IReadOnlyCollection<string> addresses, int limit, CancellationToken cancellationToken);
+    Task<IReadOnlyList<OutboundMessageSummary>> ForRecipientsAsync(IReadOnlyCollection<string> addresses, int limit, CancellationToken cancellationToken, string? eventPrefix = null);
 }
