@@ -584,7 +584,8 @@ public static class OperatorCommands
     private static async Task<int> LicenceOnlineAsync(Context c, CancellationToken cancellationToken)
     {
         using var online = new LicenceOnline(Context.ControlPlane, c.Secrets, c.Clock, Context.Migrations,
-            Erp.Kernel.Infrastructure.Notifications.Push.Relay.PushRelayClientOptions.From(Env("Push__Relay__BaseAddress"), Env("Push__Relay__KeyRef")));
+            Erp.Kernel.Infrastructure.Notifications.Push.Relay.PushRelayClientOptions.From(Env("Push__Relay__BaseAddress"), Env("Push__Relay__KeyRef")),
+            revocationList: Uri.TryCreate(Env("Licence__RevocationUrl"), UriKind.Absolute, out var list) && list.Scheme == Uri.UriSchemeHttps ? list : null);
         var outcomes = await online.RunAsync(c.OptionalOption("tenant"), force: true, cancellationToken).ConfigureAwait(false);
         if (outcomes.Count == 0)
         {

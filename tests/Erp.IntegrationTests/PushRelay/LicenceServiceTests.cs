@@ -161,8 +161,18 @@ public sealed class LicenceServiceTests(TenancyFixture fx)
 
         public string? NewerFile { get; set; }
 
+        public string? RevocationList { get; set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (request.Method == HttpMethod.Get)
+            {
+                // The vendor's published, signed revocation list: a plain file, not a signed request.
+                return RevocationList is null
+                    ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                    : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(RevocationList, Encoding.UTF8, "application/json") };
+            }
+
             var body = await request.Content!.ReadAsByteArrayAsync(cancellationToken);
             string One(string name) => request.Headers.GetValues(name).Single();
             var signed = PushRelayProtocol.StringToSign("POST", request.RequestUri!.AbsolutePath, One(PushRelayProtocol.KeyHeader),
@@ -179,7 +189,9 @@ public sealed class LicenceServiceTests(TenancyFixture fx)
     [Fact]
     public async Task FR_KRN_ENT_11_nothing_leaves_an_installation_without_consent_given_by_two_people_and_withdrawal_is_immediate()
     {
-        var trust = EntitlementTrust.Of([(fx.EntitlementKeyId, await FixtureKeyAsync(), "entitlement")]);
+        using var revocationKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var revocationKeyId = "rev-" + Guid.NewGuid().ToString("N")[..8];
+        var trust = EntitlementTrust.Of([(fx.EntitlementKeyId, await FixtureKeyAsync(), "entitlement"), (revocationKeyId, revocationKey.ExportSubjectPublicKeyInfo(), "revocation")]);
         var h = await AccessHarness.ForTenantAsync(fx, "lo", new Dictionary<string, string?> { ["Deployment:Mode"] = DeploymentModes.OnPrem },
             services => services.AddSingleton(trust));
         var maker = await h.UserAsync(Ct, null, "tenant_admin");
@@ -191,7 +203,10 @@ public sealed class LicenceServiceTests(TenancyFixture fx)
         await new InstallationKeyStore(relay, fx.Secrets).PutAsync(key, Ct);
         var vendor = new Vendor(key.PublicKey());
         var options = new ControlPlaneOptions { ConnectionString = fx.Options.ConnectionString, DeploymentMode = DeploymentModes.OnPrem, Trust = trust };
-        using var online = new LicenceOnline(options, fx.Secrets, fx.Clock, fx.Migrations, relay, vendor);
+        using var online = new LicenceOnline(options, fx.Secrets, fx.Clock, fx.Migrations, relay, vendor,
+            revocationList: new Uri("https://" + TenancyFixture.ConsoleHost + "/licence-revocations.json"));
+        var revoked = Guid.CreateVersion7(); // some other installation's licence
+        vendor.RevocationList = LicenceRevocations.SignList([new RevokedLicence(revoked, fx.Clock.UtcNow)], fx.Clock.UtcNow, revocationKeyId, revocationKey.ExportPkcs8PrivateKeyPem());
 
         // Off by default: nothing is sent and nothing is recorded.
         var off = Assert.Single(await online.RunAsync(h.Code, force: true, Ct));
@@ -243,6 +258,14 @@ public sealed class LicenceServiceTests(TenancyFixture fx)
         {
             Assert.Equal(next.ToString(System.Globalization.CultureInfo.InvariantCulture), await TenancyFixture.ScalarTextAsync(cp,
                 "select max(e.version)::text from cp.entitlements e join cp.tenants t on t.id = e.tenant_id where t.code = $1", Ct, h.Code));
+        }
+
+        // With activation's consent the vendor's signed revocation list is read and applied, as `licence revocation-list apply` would.
+        var activationEvent = JsonNode.Parse((await h.ScalarAsync<string>("select details::text from aud.security_events where event_type = $1", Ct, LicenceEvents.OnlineActivation))!)!;
+        Assert.Equal("applied:1/1", activationEvent["revocation_list"]!.GetValue<string>());
+        await using (var cp = await fx.OpenControlPlaneAsync(Ct))
+        {
+            Assert.Equal(1L, await TenancyFixture.CountAsync(cp, "select count(*) from cp.licence_revocations where licence_id = $1 and source = 'list'", Ct, revoked));
         }
 
         // Each step is in the customer's security events with what was sent; it runs at most once a day.

@@ -23,6 +23,8 @@ public sealed record LicenceOnlineOutcome(string Code, string? Activation, strin
 /// <list type="bullet">
 /// <item><b>activation</b>: the licence id and version installed go to the vendor's licence service; a newer file it answers is taken exactly as an upload is
 /// (<see cref="EntitlementApplier"/>: vendor key built into the release, version, customer, revocation; a file this installation refuses is kept out and said so);</item>
+/// <item><b>revocation list</b> (FR-KRN-ENT-10, with activation's consent): the vendor's signed list is read from <c>Licence:RevocationUrl</c> (https, no default) and applied
+/// exactly as <c>licence revocation-list apply</c> (verified with a revocation key built into the release); a listed licence in force makes the customer read-only;</item>
 /// <item><b>usage report</b>: this month's counts from cp.usage_meters (written by the hourly licence loop) go to the vendor: counts only, never a name or a value of the business.</item>
 /// </list>
 /// Requests are signed by the installation key registered at the push relay (<c>Push:Relay:*</c>), the same key and headers as push. Each step is recorded in the
@@ -30,7 +32,7 @@ public sealed record LicenceOnlineOutcome(string Code, string? Activation, strin
 /// API host's background (<c>LicenceOnlineService</c>), whose console login may apply a licence (the worker's login may not, R-578), and by <c>licence online</c>.
 /// </summary>
 public sealed class LicenceOnline(ControlPlaneOptions options, ISecretStore secrets, IClock clock, MigrationSet migrations, PushRelayClientOptions? relay,
-    HttpMessageHandler? handler = null, Action? applied = null) : IDisposable
+    HttpMessageHandler? handler = null, Action? applied = null, Uri? revocationList = null) : IDisposable
 {
     /// <summary>A step is not repeated within this time unless forced.</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromHours(20);
@@ -110,6 +112,11 @@ public sealed class LicenceOnline(ControlPlaneOptions options, ISecretStore secr
             else
             {
                 (activation, appliedVersion) = await ActivateAsync(code, key, installed, details, ct).ConfigureAwait(false);
+            }
+
+            if (revocationList is not null)
+            {
+                details["revocation_list"] = await RevocationListAsync(ct).ConfigureAwait(false);
             }
 
             details["state"] = activation;
@@ -201,6 +208,41 @@ public sealed class LicenceOnline(ControlPlaneOptions options, ISecretStore secr
         {
             details["problem"] = e.Message;
             return (LicenceServiceStates.ApplyRefused, null);
+        }
+    }
+
+    /// <summary>Reads and applies the vendor's signed revocation list; the state word: <c>applied:listed/new</c>, <c>unreachable</c> or <c>refused</c>.</summary>
+    private async Task<string> RevocationListAsync(CancellationToken ct)
+    {
+        string text;
+        try
+        {
+            using var response = await _http.GetAsync(revocationList, ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength is > 4 * 1024 * 1024)
+            {
+                return LicenceServiceStates.Refused;
+            }
+
+            text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException && !ct.IsCancellationRequested)
+        {
+            return LicenceServiceStates.Unreachable;
+        }
+
+        try
+        {
+            var result = await new LicenceRevocations(options, secrets, clock).ApplyListAsync(text, ct).ConfigureAwait(false);
+            if (result.CustomersNowReadOnly.Count > 0)
+            {
+                applied?.Invoke();
+            }
+
+            return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"applied:{result.Listed}/{result.Added}");
+        }
+        catch (Exception e) when (e is InvalidOperationException or InvalidDataException or FormatException or System.Text.Json.JsonException or System.Security.Cryptography.CryptographicException)
+        {
+            return LicenceServiceStates.Refused;
         }
     }
 

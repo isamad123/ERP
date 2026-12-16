@@ -151,7 +151,8 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ("cp.fleet_run_tenants", "select, insert, update"),
         ("cp.masking_profiles", "select, insert"), // S1.63b (R-755): the shipped profiles are recorded when a copy is made
         ("cp.support_grants", "select, update"), // S1.63b: retiring a copy ends its support grants
-        ("cp.licence_revocations", "select"), // S1.74a-r1 (R-1259): a revoked licence is refused at apply and upload
+        // S1.74a-r1 (R-1259): a revoked licence is refused at apply and upload; S1.74a2 (R-1378): on premises the consented online step applies the vendor's signed list
+        ("cp.licence_revocations", "select, insert"),
     ];
 
     /// <summary>

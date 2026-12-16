@@ -583,7 +583,8 @@ public static partial class ApiHost
             services.AddSingleton(sp => new Erp.Kernel.Infrastructure.ControlPlane.Entitlements.LicenceOnline(
                 customers.WithTrust(sp.GetService<Erp.Kernel.Infrastructure.ControlPlane.Entitlements.EntitlementTrust>()), secretStore, sp.GetRequiredService<IClock>(),
                 Erp.Kernel.Infrastructure.ControlPlane.Migration.MigrationSet.FromRoot(migrationsRoot), Erp.Kernel.Infrastructure.Notifications.Push.Relay.PushRelayClientOptions.From(config),
-                applied: sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Tenancy.TenantDirectory>().Invalidate));
+                applied: sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Tenancy.TenantDirectory>().Invalidate,
+                revocationList: Uri.TryCreate(config["Licence:RevocationUrl"], UriKind.Absolute, out var list) && list.Scheme == Uri.UriSchemeHttps ? list : null));
             services.AddHostedService<LicenceOnlineService>();
         }
         services.AddSingleton(new Erp.Kernel.Infrastructure.Notifications.Email.MailOptions(
