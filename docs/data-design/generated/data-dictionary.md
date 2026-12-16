@@ -12552,6 +12552,7 @@ Signed entitlement per tenant (edition, modules, limits, term); history kept. Re
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| licence_id | uuid | yes |  | S1.74a-r1 (CR-164, R-1259; FR-KRN-ENT-10): the payload licence_id of the signed file (UUIDv7 set by entitlement sign); files signed before S1.74a have none |
 
 Constraints:
 
@@ -12564,6 +12565,7 @@ Constraints:
 
 Indexes:
 
+- `uq_entitlements_licence_id` CREATE UNIQUE INDEX uq_entitlements_licence_id ON cp.entitlements USING btree (licence_id) NULLS NOT DISTINCT WHERE (licence_id IS NOT NULL)
 - `uq_entitlements_tenant_id` CREATE UNIQUE INDEX uq_entitlements_tenant_id ON cp.entitlements USING btree (tenant_id) WHERE (status <> ALL (ARRAY['superseded'::text, 'scheduled'::text]))
 
 ### cp.fleet_run_tenants
@@ -12914,7 +12916,7 @@ A change one platform user asks for and another approves before it happens (make
 Constraints:
 
 - `ck_platform_requests_applied_after_decision` CHECK (((applied_by IS NULL) OR (decided_by IS NOT NULL)))
-- `ck_platform_requests_kind` CHECK ((kind = ANY (ARRAY['platform_user_create'::text, 'platform_user_reset'::text, 'platform_user_role'::text, 'entitlement_change'::text, 'tenant_suspend'::text, 'tenant_resume'::text, 'fleet_run'::text, 'tenant_maintenance'::text, 'fleet_rollback'::text, 'push_relay_unblock'::text])))
+- `ck_platform_requests_kind` CHECK ((kind = ANY (ARRAY['platform_user_create'::text, 'platform_user_reset'::text, 'platform_user_role'::text, 'entitlement_change'::text, 'tenant_suspend'::text, 'tenant_resume'::text, 'fleet_run'::text, 'tenant_maintenance'::text, 'fleet_rollback'::text, 'push_relay_unblock'::text, 'tenant_move'::text])))
 - `ck_platform_requests_not_own` CHECK (((decided_by IS NULL) OR (decided_by <> requested_by)))
 - `ck_platform_requests_status` CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'withdrawn'::text, 'expired'::text, 'applied'::text, 'failed'::text])))
 - `fk_platform_requests_applied_by` FOREIGN KEY (applied_by) REFERENCES cp.platform_users(id)
@@ -13308,7 +13310,7 @@ Public keys for entitlement and pack signatures; private keys are never stored. 
 Constraints:
 
 - `ck_signing_keys_key_id_code` CHECK ((((length(key_id) >= 1) AND (length(key_id) <= 40)) AND (key_id = btrim(key_id))))
-- `ck_signing_keys_purpose` CHECK ((purpose = ANY (ARRAY['entitlement'::text, 'pack'::text, 'update'::text])))
+- `ck_signing_keys_purpose` CHECK ((purpose = ANY (ARRAY['entitlement'::text, 'pack'::text, 'update'::text, 'revocation'::text])))
 - `pk_signing_keys` PRIMARY KEY (id)
 - `uq_signing_keys_key_id` UNIQUE (key_id)
 
