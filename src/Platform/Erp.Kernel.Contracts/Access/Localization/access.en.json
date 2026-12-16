@@ -86,7 +86,7 @@
   "permissions.iam.access.explain": "Check what a user can do on a record and why",
   "permissions.cfg.field_classifications.read": "See the classes administrators gave to fields",
   "permissions.cfg.field_classifications.manage": "Mark fields as personal, restricted or salary and end such a mark",
-  "permissions.cfg.licence.upload": "Upload a new signed licence file",
+  "permissions.cfg.licence.upload": "Upload a new licence file from the vendor (on-premises installations)",
   "errors.security_alerts.code_invalid": "Give the rule a code of 1 to 40 characters without spaces at either end.",
   "errors.security_alerts.name_invalid": "Give the rule a name of 1 to 200 characters.",
   "errors.security_alerts.kind_invalid": "Choose what the rule watches from the list.",
