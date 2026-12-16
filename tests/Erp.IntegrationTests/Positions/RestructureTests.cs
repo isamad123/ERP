@@ -233,7 +233,7 @@ public sealed class RestructureTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task FR_HRM_POS_05_the_draft_is_checked_the_date_cannot_be_past_and_per_person_approval_of_transfers_blocks_moving_people()
+    public async Task FR_HRM_POS_05_the_draft_is_checked_the_date_cannot_be_past_and_moving_people_is_submitted_under_the_restructures_own_approval()
     {
         var hr = await _h.UserAsync(Ct, null, "hr_admin");
         var employee = await _h.UserAsync(Ct, null, "employee");
@@ -259,15 +259,55 @@ public sealed class RestructureTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("errors.hrm.restructure.blocked", blocked.Text("title"));
         Assert.Equal("errors.hrm.restructure.unknown_position", blocked.Json.GetProperty("impact").GetProperty("problems")[0].GetProperty("error").GetString());
 
-        // A merge moves people by transfer, and by default every transfer waits for its own approval per person: a restructure never bypasses that.
+        // A merge moves people by transfer; by default every transfer waits for its own approval per person, and the restructure's approval, which fixes the people it moves,
+        // counts as theirs (review S1.73a M1, product owner ruling 2026-12-15, R-1350): it is submitted, not refused.
         await _h.PutAsync(hr, $"{Restructures}/{id}/steps", new { steps = new[] { Step("merge", new { from = "PA-A", into = "PA-B", addBudget = true }) } }, Ct);
-        Assert.Equal("errors.hrm.restructure.kind_needs_event_approval", (await _h.PostAsync(hr, $"{Restructures}/{id}/submit", new { }, Ct)).Text("title"));
-
-        // A restructure that moves nobody (a move of a position's reporting line only) is not affected, and a draft can be cancelled.
-        await _h.PutAsync(hr, $"{Restructures}/{id}/steps", new { steps = new[] { Step("move", new { position = "PA-B", reportsToPosition = "PA-A" }) } }, Ct);
         Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(hr, $"{Restructures}/{id}/submit", new { }, Ct)).Status);
+        Assert.Equal(1, await _h.ScalarAsync<int>("select jsonb_array_length(approved_people) from hrm.restructures where id = $1", Ct, id));
+
+        // A draft can be cancelled.
         var second = (await _h.PostAsync(hr, Restructures, new { companyId = o.Company, name = "Another", effectiveDate = Iso(Today), reasonCode = "business_need" }, Ct)).Json.GetProperty("id").GetGuid();
         Assert.Equal("cancelled", (await _h.PostAsync(hr, $"{Restructures}/{second}/cancel", new { }, Ct)).Text("status"));
         Assert.Equal("errors.hrm.restructure.not_draft", (await _h.PostAsync(hr, $"{Restructures}/{second}/submit", new { }, Ct)).Text("title"));
+    }
+
+    [Fact]
+    public async Task S173a_M1_M4_FR_HRM_POS_05_the_approval_fixes_who_is_moved_a_person_placed_after_it_refuses_the_publication_and_the_people_approved_are_moved_without_a_hold()
+    {
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var approver = await _h.UserAsync(Ct, null, "hr_admin");
+        var reader = await _h.UserAsync(Ct, null, "recruiter"); // reads positions, not restructures
+        var o = await OrgAsync(perPersonApproval: true); // the default: every transfer waits for approval per person
+        var from = await PositionAsync(hr, o, "M4-A", 6m);
+        await PositionAsync(hr, o, "M4-B", 1m);
+        var first = new[] { await HireInAsync(hr, o, from), await HireInAsync(hr, o, from) };
+        var id = await DraftAsync(hr, o, [Step("merge", new { from = "M4-A", into = "M4-B", addBudget = true })]);
+        await ApprovedAsync(hr, approver, id);
+
+        // A person placed in the merged position after the approval was never shown to the approver: publication refuses and names them.
+        var late = await HireInAsync(hr, o, from);
+        var refused = await _h.PostAsync(hr, $"{Restructures}/{id}/publish", new { }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.Equal("errors.hrm.restructure.changed_since_approval", refused.Text("title"));
+        Assert.Contains(late.ToString(), refused.Body, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(3L, await HoldersAsync(o.Company, "M4-A")); // nothing was written
+        Assert.Equal("approved", await StatusAsync(id));
+
+        // A fresh restructure of the same merge is approved with the three, then published: each transfer is recorded at once under its approval, none held per person.
+        await _h.PostAsync(hr, $"{Restructures}/{id}/cancel", new { }, Ct);
+        var again = await DraftAsync(hr, o, [Step("merge", new { from = "M4-A", into = "M4-B", addBudget = true })]);
+        await ApprovedAsync(hr, approver, again);
+        var published = await _h.PostAsync(hr, $"{Restructures}/{again}/publish", new { }, Ct);
+        Assert.True(published.Status == HttpStatusCode.OK, published.Body);
+        Assert.Equal(3L, await HoldersAsync(o.Company, "M4-B"));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.employment_events where notes = $1 and status = 'pending_approval'", Ct, "restructure:" + again.ToString("N")));
+        Assert.Equal(3L, await _h.ScalarAsync<long>("select count(*) from hrm.employment_events where notes = $1 and kind = 'transfer'", Ct, "restructure:" + again.ToString("N")));
+        Assert.Contains(first[0], await _h.ScalarAsync<Guid[]>("select array(select (jsonb_array_elements_text(approved_people))::uuid) from hrm.restructures where id = $1", Ct, again));
+
+        // The approved people are fixed in the database once it left draft; a draft's impact needs the restructure read permission as well (review S1.73a L2).
+        var edit = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _h.ExecAsync("update hrm.restructures set approved_people = '[]'::jsonb where id = $1", Ct, again));
+        Assert.Equal("ck_restructures_fixed", edit.ConstraintName);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(reader, $"/api/hrm/positions?companyId={o.Company}", Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(reader, $"{Restructures}/{again}/impact", Ct)).Status);
     }
 }

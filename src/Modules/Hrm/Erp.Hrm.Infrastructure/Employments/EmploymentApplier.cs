@@ -239,6 +239,7 @@ public sealed class EmploymentApplier(HrmDbContext db, ISettings settings, IPoli
     {
         employment.Status = "separated";
         employment.SeparationDate = e.EffectiveDate.AddDays(-1);
+        await EndIdCardsAsync(employment, IdCardEndReasons.EmploymentEnded, e.UpdatedAt, e.UpdatedBy, ct).ConfigureAwait(false);
         if (NextEmployment(e) is not { } next)
         {
             await PromoteSoleSurvivorAsync(employment, e, ct).ConfigureAwait(false);
@@ -293,6 +294,44 @@ public sealed class EmploymentApplier(HrmDbContext db, ISettings settings, IPoli
         }
 
         await OpenProbationAsync(to, now, actor, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Ends the ID card in force of an employment that stops (review S1.73a H1, FR-HRM-EMP-14): when its separation takes effect, when a waiting hire is cancelled and when the person's
+    /// identity is erased. The card is revoked with a system reason (a code, never a person's text), in the caller's transaction, with <c>hrm.id_card.ended</c>; the public check answers
+    /// <c>revoked</c> from then on. The card row is tracked and saved by the caller.
+    /// </summary>
+    public Task<int> EndIdCardsAsync(Employment employment, string reason, DateTimeOffset now, Guid actor, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(employment);
+        return EndIdCardsAsync(db, [employment.Id], reason, now, actor, ct);
+    }
+
+    /// <summary>The same for the employments named, on any HR context (the privacy erasure's); answers the number of cards ended.</summary>
+    public static async Task<int> EndIdCardsAsync(HrmDbContext db, IReadOnlyCollection<Guid> employmentIds, string reason, DateTimeOffset now, Guid actor, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var cards = await db.Set<IdCard>().Where(c => employmentIds.Contains(c.EmploymentId) && c.Status == IdCardRules.Issued).ToListAsync(ct).ConfigureAwait(false);
+        foreach (var card in cards)
+        {
+            card.Status = IdCardRules.Revoked;
+            card.EndedAt = now;
+            card.EndedBy = actor;
+            card.EndReason = reason;
+            Bump(card, now, actor);
+            db.Add(new OutboxMessage
+            {
+                Id = Guid.CreateVersion7(now),
+                OccurredAt = now,
+                EventType = EmploymentEvents.IdCardEnded,
+                AggregateType = "hrm.id_card",
+                AggregateId = card.Id,
+                Payload = JsonSerializer.SerializeToDocument(new { cardId = card.Id, employmentId = card.EmploymentId, companyId = card.CompanyId, status = IdCardRules.Revoked, reason }, JsonSerializerOptions.Web),
+                Headers = JsonSerializer.SerializeToDocument(new { actor }, JsonSerializerOptions.Web),
+            });
+        }
+
+        return cards.Count;
     }
 
     /// <summary>The employment a transfer's separation event links to (<c>changes.transfer.to_employment_id</c>), or null.</summary>

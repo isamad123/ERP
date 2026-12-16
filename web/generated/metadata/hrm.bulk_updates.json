@@ -324,6 +324,16 @@
       "labelKey": "fields.hrm.bulk_updates.rollback_effective_date"
     },
     {
+      "column": "rollback_instance_id",
+      "field": "rollbackInstanceId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.bulk_updates.rollback_instance_id"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",
@@ -352,6 +362,14 @@
         {
           "value": "applied",
           "labelKey": "options.hrm.bulk_updates.status.applied"
+        },
+        {
+          "value": "rollback_pending",
+          "labelKey": "options.hrm.bulk_updates.status.rollback_pending"
+        },
+        {
+          "value": "rollback_approved",
+          "labelKey": "options.hrm.bulk_updates.status.rollback_approved"
         },
         {
           "value": "rolling_back",

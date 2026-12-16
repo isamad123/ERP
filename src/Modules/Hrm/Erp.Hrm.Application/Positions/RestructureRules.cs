@@ -87,11 +87,25 @@ public static class RestructureRules
     public const string DateInPast = "errors.hrm.restructure.date_in_past";
     public const string NoSteps = "errors.hrm.restructure.no_steps";
     public const string Blocked = "errors.hrm.restructure.blocked";
-    public const string KindNeedsEventApproval = "errors.hrm.restructure.kind_needs_event_approval";
+    public const string ChangedSinceApproval = "errors.hrm.restructure.changed_since_approval";
     public const string StepFailed = "errors.hrm.restructure.step_failed";
 
-    /// <summary>The event kind the people of a restructure are moved with (the reason code is the restructure's own).</summary>
+    /// <summary>
+    /// The event kind the people of a restructure are moved with (the reason code is the restructure's own). A kind listed in <c>hrm.employment_events.approval_kinds</c> is
+    /// allowed: the restructure's approval, which fixes the people it moves, counts as each person's (review S1.73a M1, ruling R-1350).
+    /// </summary>
     public const string PeopleEventKind = "transfer";
+
+    /// <summary>
+    /// The people a publication would move that its approval did not fix, and those it fixed that it would no longer move (review S1.73a M4): both empty means the publication
+    /// moves exactly the people the approver saw. An approval without a fixed list (made before the review) fixes nothing, so every person counts as added.
+    /// </summary>
+    public static (IReadOnlyList<Guid> Added, IReadOnlyList<Guid> Removed) Differences(IReadOnlyCollection<Guid>? approved, IReadOnlyCollection<Guid> now)
+    {
+        ArgumentNullException.ThrowIfNull(now);
+        var fixedSet = approved ?? [];
+        return ([.. now.Except(fixedSet).Order()], [.. fixedSet.Except(now).Order()]);
+    }
 
     public static bool IsKind(string? kind) => kind is not null && RestructureKinds.All.Contains(kind, StringComparer.Ordinal);
 

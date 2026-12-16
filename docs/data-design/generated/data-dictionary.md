@@ -1902,6 +1902,8 @@ One person of a bulk update: the old and the new value, what happened and the em
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| replaced_value | text | yes |  | the value in force on the effective date just before the change was written (what a rollback puts back; review S1.73a M2); empty when the field was empty |
+| replaced_at | timestamp with time zone | yes |  | when replaced_value was read; empty for an item applied before review S1.73a M2 (its rollback uses old_value) |
 
 Constraints:
 
@@ -1957,6 +1959,7 @@ A bulk update of one assignment or job field across a selected set of employees:
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| rollback_instance_id | uuid | yes |  | the id of the approval of the rollback in wf.workflow_instances, without a key (a column added later) (document type hrm.bulk_update_rollback; review S1.73a M2) |
 
 Constraints:
 
@@ -1966,7 +1969,7 @@ Constraints:
 - `ck_bulk_updates_reason_code_code` CHECK ((((length(reason_code) >= 1) AND (length(reason_code) <= 40)) AND (reason_code = btrim(reason_code))))
 - `ck_bulk_updates_rollback_reason_code_code` CHECK ((((length(rollback_reason_code) >= 1) AND (length(rollback_reason_code) <= 40)) AND (rollback_reason_code = btrim(rollback_reason_code))))
 - `ck_bulk_updates_selection` CHECK ((jsonb_typeof(selection) = 'object'::text))
-- `ck_bulk_updates_status` CHECK ((status = ANY (ARRAY['draft'::text, 'pending_approval'::text, 'approved'::text, 'applying'::text, 'applied'::text, 'rolling_back'::text, 'rolled_back'::text, 'rejected'::text, 'cancelled'::text])))
+- `ck_bulk_updates_status` CHECK ((status = ANY (ARRAY['draft'::text, 'pending_approval'::text, 'approved'::text, 'applying'::text, 'applied'::text, 'rollback_pending'::text, 'rollback_approved'::text, 'rolling_back'::text, 'rolled_back'::text, 'rejected'::text, 'cancelled'::text])))
 - `ck_bulk_updates_value` CHECK (((clear_value AND (new_value = ''::text)) OR ((NOT clear_value) AND (new_value <> ''::text))))
 - `fk_bulk_updates_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_bulk_updates_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
@@ -7951,6 +7954,7 @@ A staged restructure of positions and the people in them, to be published atomic
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| approved_people | jsonb | yes |  | the employments the steps move, fixed when the restructure is submitted (a sorted array of ids; review S1.73a M4): publication moves exactly these or refuses |
 
 Constraints:
 

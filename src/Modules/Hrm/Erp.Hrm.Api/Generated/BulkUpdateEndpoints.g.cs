@@ -35,6 +35,7 @@ public sealed class BulkUpdateResponse
     public global::System.DateTimeOffset? RolledBackAt { get; init; }
     public string? RollbackReasonCode { get; init; }
     public global::System.DateOnly? RollbackEffectiveDate { get; init; }
+    public global::System.Guid? RollbackInstanceId { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -109,6 +110,7 @@ internal static class BulkUpdateEndpoints
         RolledBackAt = row.RolledBackAt,
         RollbackReasonCode = row.RollbackReasonCode,
         RollbackEffectiveDate = row.RollbackEffectiveDate,
+        RollbackInstanceId = row.RollbackInstanceId,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,

@@ -33,6 +33,7 @@ internal sealed class JobService(
     public const string NothingChanges = "errors.hrm.job.nothing_changes";
     public const string BadStatus = "errors.hrm.job.bad_status";
     public const string DateAfterStart = "errors.hrm.job.date_after_start";
+    public const string DateNotFuture = "errors.hrm.job.date_not_future";
 
     private DbContextScopeSource Source => new(db);
 
@@ -193,6 +194,12 @@ internal sealed class JobService(
             if (date <= latest.ValidFrom)
             {
                 return PeopleResult.Fields(new Dictionary<string, string[]> { ["effectiveDate"] = [DateAfterStart] });
+            }
+
+            // A version in force is never changed (R-1156, FR-XM-05): a new one starts tomorrow at the earliest, so it never ends the one in force for days already past (review S1.73a L3).
+            if (date <= await applier.TodayAsync(job.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["effectiveDate"] = [DateNotFuture] });
             }
 
             var now = clock.UtcNow;

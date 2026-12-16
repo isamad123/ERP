@@ -201,6 +201,7 @@ public static class EmployeeImportServices
         services.TryAddScoped<PersonService>();
         services.TryAddScoped<IPersonService>(sp => sp.GetRequiredService<PersonService>());
         services.TryAddScoped<EmploymentService>();
+        services.TryAddScoped<BatchApproval>(); // the employment service's dependency (review S1.73a M1); closed in every import
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IModuleImportWriter, EmployeeImportWriter>());
         return services;
     }

@@ -224,6 +224,14 @@ public sealed class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
         var person = await PersonOfAsync(e);
         await ContactAsync(r, person, "0300-3330003");
 
+        // An ID card in force: its PDF prints the name (review S1.73a M3); the row is a kept employment record, the file goes with the identity.
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(admin, "/api/cfg/settings/hrm.idcard.verify_base_url", new { layer = "tenant", value = "https://hr.example.test", reason = "test" }, Ct)).Status);
+        var issued = await _h.PostAsync(r.Hr, $"/api/hrm/employments/{e}/id-cards", new { language = "en" }, Ct);
+        Assert.True(issued.Status == HttpStatusCode.Created, issued.Body);
+        var card = issued.Json.GetProperty("id").GetGuid();
+        var cardFile = await _h.ScalarAsync<Guid>("select file_id from hrm.id_cards where id = $1", Ct, card);
+
         // A duplicate record of the same human, merged into the person (FR-HRM-EMP-18): it is the same person's data (review finding 5).
         var duplicate = (Guid)(await _h.RowAsync("hrm.persons", Guid.Empty, null, Ct))["id"]!;
         await ContactAsync(r, duplicate, "0300-3330009");
@@ -310,6 +318,11 @@ public sealed class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("Erased", await _h.ScalarAsync<string>("select account_title from hrm.employee_bank_accounts where employment_id = $1 limit 1", Ct, e));
         Assert.Equal(results, await _h.ScalarAsync<long>("select count(*) from hrm.pay_results where employment_id = $1", Ct, e));
         Assert.Equal(lines, await _h.ScalarAsync<long>("select count(*) from hrm.pay_result_lines where employment_id = $1", Ct, e));
+
+        // The card's PDF is destroyed with the identity and the card in force is revoked; its row stays as a record of the employment (review S1.73a M3, GHR-05, FR-HRM-PRV-04).
+        Assert.Equal("deleted", await _h.ScalarAsync<string>("select status from doc.files where id = $1", Ct, cardFile));
+        Assert.Equal("revoked", await _h.ScalarAsync<string>("select status from hrm.id_cards where id = $1", Ct, card));
+        Assert.Equal("system:identity_erased", await _h.ScalarAsync<string>("select end_reason from hrm.id_cards where id = $1", Ct, card));
         var outcome = JsonDocument.Parse(await _h.ScalarAsync<string>("select outcome::text from hrm.privacy_requests where id = $1", Ct, identity)).RootElement.GetProperty("subjects")[0];
         Assert.Contains(outcome.GetProperty("done").EnumerateArray(), d => d.GetProperty("category").GetString() == "audit_values" && d.GetProperty("deleted").GetInt32() >= 1);
     }
