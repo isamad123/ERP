@@ -95,6 +95,11 @@ public sealed class TenantMoveTests(TenancyFixture fx)
         await fx.ProvisionAsync(other, Ct);
         Assert.Contains("does not accept", (await Assert.ThrowsAsync<InvalidOperationException>(() => moves.AskAsync(fx.Admin, other, target, "x", Ct))).Message, StringComparison.Ordinal);
         await moves.SetClusterStatusAsync(fx.Admin, target, "retired", Ct);
+
+        // Clean-up for the fixture, which drops the customer's usual database name: the moved copy has a name of its own on this shared test server.
+        await using var cleanup = new NpgsqlConnection(fx.AdminConnectionString);
+        await cleanup.OpenAsync(Ct);
+        await TenancyFixture.ExecAsync(cleanup, $"drop database if exists \"{move.ToDatabase}\" with (force)", Ct);
     }
 
     /// <summary>Row counts of the customer's own tables, read through the database the control plane names now.</summary>
