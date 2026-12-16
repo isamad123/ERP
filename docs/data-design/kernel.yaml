@@ -415,6 +415,27 @@
   entitlement: iam.sod
   reqs: [KRN-IAM-15, ADM-ROL-08]
 
+# S1.74a (CR-164, R-1264; FR-ADM-SEC-03): the customer's security alert rules. A rule watches one kind of security event (closed list) and notifies the people and
+# roles it names; the job kernel.security_alerts reads the events after checked_until. The fixed 1.0 alerts (OpsAlerts) stay and are not rows here.
+- table: iam.security_alert_rules
+  purpose: "Security alert rules of the customer: what to watch and whom to tell (FR-ADM-SEC-03; slice S1.74a, CR-164)"
+  traits: [std]
+  added_in: S1.74a
+  columns:
+    - [code, code, req]
+    - [name, text, req]
+    - [kind, "enum(repeated_failures,new_admin,bulk_export,permission_change,licence_change)", req]
+    - [threshold, int, opt, "repeated_failures: failures for one account or address; bulk_export: rows (a sensitive class always counts)"]
+    - [window_minutes, int, opt, "repeated_failures: the window the failures are counted in"]
+    - [recipient_user_ids, "uuid[]", req, "people to tell (may be empty when roles are named)"]
+    - [recipient_role_codes, "text[]", req, "roles whose holders are told (may be empty when people are named)"]
+    - [is_active, bool, req]
+    - [ended_at, ts, opt, "a rule is ended, never deleted"]
+    - [checked_until, ts, opt, "the newest event time the job has looked at for this rule"]
+  unique: [[lower(code)]]
+  api_actions: [read]
+  reqs: [ADM-SEC-03]
+
 - table: iam.delegations
   purpose: Approval delegation and out-of-office substitution
   traits: [std]
@@ -857,6 +878,24 @@
   reqs: [ADM-LOC-01, KRN-LOC-07]
 
 # Slice S1.12c (ruling Q12, CR-063; data design approved by the product owner 2026-11-22): saved list views.
+# S1.74a (CR-164, R-1266; FR-ADM-SEC-05): a class an administrator gave a field (standard or custom). It can add a class to a field that has none or raise it; a class
+# from the data design is never removed or lowered. The field-security engine, the access log and export approval read the merged class.
+- table: cfg.field_classifications
+  purpose: "Classes administrators gave to fields, on top of the shipped classes (FR-ADM-SEC-05; slice S1.74a, CR-164)"
+  traits: [std]
+  added_in: S1.74a
+  columns:
+    - [resource_type, text, req, "the table, for example hrm.persons"]
+    - [field_key, text, req, "the field key as the field-security engine names it (custom fields: custom.<code>)"]
+    - [field_class, "enum(personal,restricted,salary)", req]
+    - [reason, text, req]
+    - [ended_at, ts, opt, "ended through a held change; an ended row is kept"]
+    - [ended_by, uuid, opt, fk iam.users]
+  indexes: [[resource_type, field_key]]
+  api_actions: [read]
+  never_deleted: true
+  reqs: [ADM-SEC-05]
+
 - table: cfg.saved_views
   purpose: "Saved views of a list (search, filters, sort, columns), kept per person or shared with the holders of a role (FR-ADM-NAV-02)"
   traits: [std]
@@ -1117,10 +1156,13 @@
     - [ip_address, inet, opt]
     - [prev_hash, bytea, req]
     - [row_hash, bytea, req]
-    - [source, "enum(ui,api,import,job,system)", opt, "where the change came from; decided by the server, never from request input (CR-026)"]
+    - [source, "enum(ui,api,import,job,system,ai)", opt, "where the change came from; decided by the server, never from request input (CR-026)"]
   indexes: [[entity_type, entity_id, occurred_at], [actor_user_id, occurred_at]]
   # S1.07 (CR-026, CR-029): the source column and an index on occurred_at (chain head and date-range search).
   added_in: {S1.07: [source]}
+  # S1.74a (CR-164, R-1269; FR-KRN-AUD-06): a change made through AI has source ai and the confirming person as the actor; no new column, so the hashed
+  # canonical form is unchanged.
+  enum_added_in: {S1.74a: {source: [ai]}}
   indexes_added_in: {S1.07: [[occurred_at]]}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
@@ -1167,6 +1209,31 @@
   audit: false
   audit_reason: "the audit tables themselves (S1.07 Q4)"
   reqs: [KRN-AUD-02]
+
+# S1.74a (CR-164, R-1268; FR-KRN-AUD-05): a month of the change log or the access log moved out of the live database into an archive file. A row is written
+# when the file is made, verified against the hashes and the control-plane anchors, and only then may the month's partition be dropped (function
+# aud.drop_archived_partition). Archives are never deleted by the product.
+- table: aud.archives
+  purpose: "Archived months of the audit tables with the verification of their chain (FR-KRN-AUD-05; slice S1.74a, CR-164)"
+  traits: [app]
+  columns:
+    - [table_name, "enum(change_log,access_log)", req]
+    - [month, date, req, "first day of the archived month"]
+    - [row_count, big, req]
+    - [first_hash, bytea, opt, "change log: prev_hash of the month's first row (links to the month before)"]
+    - [last_hash, bytea, opt, "change log: row_hash of the month's last row (the next month's first row links to it)"]
+    - [file_id, uuid, req, "the archive file in the customer's file store (doc.files)"]
+    - [file_sha256, bytea, req]
+    - [archived_at, ts, req]
+    - [verified_at, ts, opt, "the last successful verification of the file"]
+    - [verification, json, opt, "the last verification's result (counts and problem codes, never values)"]
+    - [dropped_at, ts, opt, "when the live partition was dropped (only after a verification)"]
+  unique: [[table_name, month]]
+  notes: "Append-only except the verification and drop marks: verified_at, verification and dropped_at are updated by the archive functions only."
+  audit: false
+  audit_reason: "the audit tables themselves (S1.07 Q4)"
+  added_in: S1.74a
+  reqs: [KRN-AUD-05]
 
 - table: aud.chain_anchors
   key: [day]

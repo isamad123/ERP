@@ -1601,6 +1601,76 @@
      "body": "{person} کا کردار {role} {until} کو ختم ہو جائے گا۔ اس دن یہ خود بخود رک جائے گا؛ اگر اب بھی ضرورت ہو تو نئی آخری تاریخ کے ساتھ دوبارہ دیں۔"
     }
    }
+  },
+  {
+   "code": "alert.security_rule",
+   "source": "alert.security_rule",
+   "group": "system",
+   "mandatory": true,
+   "audited": false,
+   "link_template": "/admin/security",
+   "fields": [
+    {
+     "name": "rule",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "kind",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "count",
+     "type": "text",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "recipients"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "Security alert: {rule}",
+     "body": "The security alert rule {rule} matched {count} time(s). Open the security dashboard to see the events."
+    },
+    "ur": {
+     "title": "سیکیورٹی انتباہ: {rule}",
+     "body": "سیکیورٹی انتباہی اصول {rule} {count} بار لاگو ہوا۔ واقعات دیکھنے کے لیے سیکیورٹی ڈیش بورڈ کھولیں۔"
+    }
+   }
+  },
+  {
+   "code": "alert.security_rule_changed",
+   "source": "alert.security_rule_changed",
+   "group": "system",
+   "mandatory": true,
+   "audited": false,
+   "link_template": "/admin/security",
+   "fields": [
+    {
+     "name": "rule",
+     "type": "text",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "recipients"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "Security alert rule changed: {rule}",
+     "body": "An administrator changed or ended the security alert rule {rule}. Open the security page to see whether you still receive its alerts."
+    },
+    "ur": {
+     "title": "سیکیورٹی انتباہی اصول بدلا گیا: {rule}",
+     "body": "ایک منتظم نے سیکیورٹی انتباہی اصول {rule} بدل دیا یا ختم کر دیا۔ یہ دیکھنے کے لیے کہ آپ کو اب بھی اس کے انتباہ ملتے ہیں، سیکیورٹی صفحہ کھولیں۔"
+    }
+   }
   }
  ]
 }

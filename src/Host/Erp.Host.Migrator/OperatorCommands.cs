@@ -18,6 +18,7 @@ using Erp.Kernel.Infrastructure.ControlPlane.Platform;
 using Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.ControlPlane.Secrets;
+using Erp.Kernel.Infrastructure.Documents;
 using Erp.Kernel.Infrastructure.Identity;
 using Erp.Kernel.Infrastructure.Notifications.Email;
 using Erp.Kernel.Infrastructure.Packs;
@@ -97,6 +98,9 @@ public static class OperatorCommands
                                                          exit code 3 when an anchor differs from its earlier copy
           audit verify --tenant <code> --from <yyyy-mm-dd> --to <yyyy-mm-dd>
                                                          recomputes the audit hash chain; exit code 3 names the first broken row [as]
+          audit archive-drop --tenant <code>             removes from the live log the archived audit months whose archive verifies
+                                                         again here, oldest first, at least a day after archival (S1.74a, review H1);
+                                                         runs on the customer's owner login; files from Files__Store/Files__Root   [as]
           mail sender --tenant <code> --from <address>
                                                          sender address on the customer's own domain, after the SPF and DKIM
                                                          checks (docs/runbooks/mail-setup.md); sent through the operator relay [as]
@@ -182,6 +186,7 @@ public static class OperatorCommands
                 "tenant restore" => await RestoreAsync(context, cancellationToken).ConfigureAwait(false),
                 "audit anchors-publish" => await AnchorsPublishAsync(context, cancellationToken).ConfigureAwait(false),
                 "audit verify" => await AuditVerifyAsync(context, cancellationToken).ConfigureAwait(false),
+                "audit archive-drop" => await AuditArchiveDropAsync(context, cancellationToken).ConfigureAwait(false),
                 "mail sender" => await MailAsync(context, command, (m, a) => m.SetSenderAsync(context.Option("tenant"), context.Option("from"), a, cancellationToken)).ConfigureAwait(false),
                 "mail server" => await MailAsync(context, command, (m, a) => m.SetServerAsync(context.Option("tenant"), context.Option("host"),
                     Int(context.Option("port")), context.OptionalOption("security") ?? "starttls", context.OptionalOption("username"), context.Option("from"),
@@ -644,6 +649,31 @@ public static class OperatorCommands
         }
 
         return result.Intact ? 0 : 3;
+    }
+
+    /// <summary>
+    /// Slice S1.74a (FR-KRN-AUD-05, review S1.74a1 H1): removes verified archived months from a customer's live audit log on the owner's login. Exit 3 when a month due
+    /// could not be removed (not verified, too young or refused); the reason is printed.
+    /// </summary>
+    private static async Task<int> AuditArchiveDropAsync(Context c, CancellationToken cancellationToken)
+    {
+        var actor = await c.AuthorizedAsync(PlatformPermissions.TenantsLifecycle, "audit archive-drop", cancellationToken).ConfigureAwait(false);
+        var (store, _, s3) = DocumentRegistration.HostSettings(name => Env(name.Replace(":", "__", StringComparison.Ordinal)));
+        if (store.Store == "local" && store.Root is null)
+        {
+            throw new ArgumentException("Files__Store and Files__Root (or the S3 settings) name the customer's file store: the archive files are read from it.");
+        }
+
+        var code = c.Option("tenant");
+        var run = await Erp.Kernel.Infrastructure.ControlPlane.Audit.AuditArchiveOperator.DropAsync(Context.ControlPlane, c.Secrets, c.Clock,
+            DocumentRegistration.CreateStore(store, s3, c.Secrets), actor, code, cancellationToken).ConfigureAwait(false);
+        foreach (var message in run.Messages)
+        {
+            await c.Output.WriteLineAsync($"{code}: {message}").ConfigureAwait(false);
+        }
+
+        await c.Output.WriteLineAsync($"{code}: {run.Dropped} month(s) removed from the live log").ConfigureAwait(false);
+        return run.Messages.Any(m => m.Contains("not ", StringComparison.Ordinal)) ? 3 : 0;
     }
 
     /// <summary>Slice S1.11b2 (ruling Q10, plan point P2): a customer's mail connector; only a registered platform operator may change it.</summary>

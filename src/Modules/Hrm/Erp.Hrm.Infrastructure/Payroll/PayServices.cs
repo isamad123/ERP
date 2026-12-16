@@ -5,6 +5,7 @@ using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Contracts.Workflow;
 using Erp.Hrm.Infrastructure.Payroll.Journal;
 using Erp.Hrm.Infrastructure.Payroll.Parallel;
+using Erp.Hrm.Infrastructure.Payroll.WhatIf;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Hrm.Infrastructure.Payroll;
@@ -43,6 +44,7 @@ public static class PayServices
         services.AddHrmPayments(); // S1.40a payment batches, bank files, status and failed payments
         services.AddHrmPayslips(); // S1.40b payslips, the protected copy, notices and the payroll reports
         services.AddHrmParallelRuns(); // S1.62a the parallel-run comparison, its mappings, sign-off and readiness item
+        services.AddHrmWhatIf(); // S1.75a the what-if simulation and its export
         services.AddScoped<IPayslipService, Payslips.PayslipService>();
         services.AddScoped<IMyPayService, Payslips.MyPayService>(); // S1.68d: the phone's own pay summary
         services.AddScoped<IPayrollReportService>(sp => sp.GetRequiredService<Payslips.PayrollReportService>());
@@ -144,6 +146,7 @@ public static class PayServices
         Tax.TaxServices.AddHrmTaxWorker(services); // S1.54d the daily taxpayer class job
         Funds.CompanyFundServices.AddHrmCompanyFunds(services); // S1.54d the fund exports (the worker makes the file)
         services.AddHrmParallelRuns(); // S1.62a the differences export (the worker makes the file) and the sign-off's end
+        services.AddHrmWhatIf(); // S1.75a the simulation's export (the worker makes the file)
         return services;
     }
 

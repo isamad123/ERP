@@ -401,6 +401,38 @@
       "manual": true,
       "request_permission": "job.runs.create",
       "schedule_editable": false
+        },
+    {
+      "code": "kernel.audit_archive",
+      "name": {"en": "Audit log archive", "ur": "آڈٹ لاگ کا آرکائیو"},
+      "description": {"en": "Moves whole months of the audit log older than aud.retention.live_months into verified archive files, oldest first, and removes them from the live database only after the file is verified (S1.74a). Archives are never deleted.", "ur": "aud.retention.live_months سے پرانے آڈٹ لاگ کے پورے مہینوں کو، سب سے پرانے پہلے، تصدیق شدہ آرکائیو فائلوں میں منتقل کرتا ہے اور فائل کی تصدیق کے بعد ہی انہیں فعال ڈیٹا بیس سے ہٹاتا ہے۔ آرکائیو کبھی حذف نہیں ہوتے۔"},
+      "schedule": {"daily": {"at": "03:45"}},
+      "permissions": [],
+      "retry": {"max_attempts": 2, "backoff_seconds": [900]},
+      "timeout_seconds": 14400,
+      "priority": 30,
+      "concurrency": 1,
+      "runs_in": ["full", "read_only", "locked"],
+      "entitlement": "platform.base",
+      "manual": true,
+      "request_permission": "job.runs.create",
+      "schedule_editable": false
+    },
+    {
+      "code": "kernel.security_alerts",
+      "name": {"en": "Security alert rules", "ur": "سیکیورٹی انتباہ کے اصول"},
+      "description": {"en": "Reads the new security events and tells the people each active security alert rule names (S1.74a, FR-ADM-SEC-03).", "ur": "نئے سیکیورٹی واقعات پڑھتا ہے اور ہر فعال سیکیورٹی انتباہی اصول میں نامزد لوگوں کو بتاتا ہے۔"},
+      "schedule": {"every_minutes": 1},
+      "permissions": [],
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
+      "timeout_seconds": 600,
+      "priority": 40,
+      "concurrency": 1,
+      "runs_in": ["full", "read_only", "locked"],
+      "entitlement": "platform.base",
+      "manual": true,
+      "request_permission": "job.runs.create",
+      "schedule_editable": false
     }
   ]
 }

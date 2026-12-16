@@ -183,6 +183,14 @@ public static partial class ApiHost
         services.AddSingleton(new SodSuggestionSource(SodCatalog.KernelManifest));
         services.AddSingleton(new SodSuggestionSource(SodCatalog.Embedded(typeof(EmploymentServices).Assembly, "Erp.Hrm.Infrastructure.Access.sod-rules.json")));
         services.AddSingleton(sp => new SodCatalog(sp.GetServices<SodSuggestionSource>()));
+        // Security administration (S1.74a, CR-164): alert rules (FR-ADM-SEC-03).
+        services.AddScoped<ISecurityAlertRules, SecurityAlertService>();
+        services.AddScoped<ISecurityDashboard, SecurityDashboardService>();
+        services.AddScoped<IKeyStatus, KeyStatusService>();
+        services.AddScoped<IAccessExplainer, AccessExplainer>();
+        services.AddScoped<IRoleExport, RoleExportService>();
+        services.AddScoped<IFieldClassifications, Erp.Kernel.Infrastructure.Settings.FieldClassificationService>();
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Access.IHeldChangeHandler, Erp.Kernel.Infrastructure.Settings.FieldClassificationEndHandler>());
 
         // Identity (S1.05): the API trusts only tokens signed with the keys in the secret store (created by the migrator's
         // `migrate` command). Auth:SigningPublicKeys may add further public keys (the integration tests use one).
@@ -193,6 +201,8 @@ public static partial class ApiHost
         services.AddSingleton(signing);
         var tokenIssuer = new JwtAccessTokenIssuer(signing, issuer, audience);
         services.AddSingleton<IAccessTokenIssuer>(tokenIssuer);
+        services.AddSingleton(tokenIssuer); // S1.74a: client-credentials tokens (FR-KRN-IAM-05)
+        services.AddScoped<Erp.Kernel.Contracts.Access.IApiClientTokens, ApiClientTokenService>();
         services.AddSingleton(tokenIssuer); // S1.63b: also issues support tokens
         services.AddSingleton<IPasswordHasher, Argon2idPasswordHasher>();
         services.AddSingleton<FieldKeyCache>();
@@ -218,6 +228,7 @@ public static partial class ApiHost
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(new SettingsCacheOptions(TimeSpan.FromMilliseconds(config.GetValue("Settings:RefreshMilliseconds", 1000))));
         services.AddSingleton<SettingsCache>();
+        services.AddScoped<Erp.Kernel.Application.Access.IFieldClassOverlaySource, Erp.Kernel.Infrastructure.Settings.FieldClassOverlaySource>(); // S1.74a (FR-ADM-SEC-05)
         // Entitlements (S1.09b): the licence of each request is worked out from the stored entitlements and the customer's day.
         services.AddSingleton<ILicenceResolver, LicenceResolver>();
         services.AddScoped<ILicensedFeatures, EntitlementFeatures>();
@@ -400,6 +411,7 @@ public static partial class ApiHost
         app.UseErpDeviceSessions(); // S1.61a: every request of a device-bound session is checked against the registry
         app.UseErpSupportGrants(); // S1.63b: a support grant reads only, only its areas, only while the control plane says it is approved
         Erp.Kernel.Api.Sync.SyncPipeline.UseErpMobileConventions(app); // S1.61b: phone rate limits, the receipt filter of mobile commands, conditional reads
+        app.UseErpApiClientTokens(); // S1.74a: a client-credentials token is checked against its client, then gated like a key
         app.UseErpApiClientGate();
         app.UseAuthorization();
         app.MapHealthChecks("/health");
@@ -428,6 +440,7 @@ public static partial class ApiHost
         api.MapSessionContextEndpoints();
         api.MapSupportGrantEndpoints(); // S1.63b
         api.MapSodEndpoints(); // S1.63c segregation of duties
+        api.MapSecurityAdminEndpoints(); // S1.74a security administration
         api.MapViewEndpoints();
         api.MapDraftEndpoints();
         api.MapMetadataEndpoints();
@@ -457,6 +470,7 @@ public static partial class ApiHost
         Erp.Hrm.Api.Payroll.TaxEndpoints.MapHrmTaxEndpoints(api); // S1.36b declarations, previous employers, preview, tables
         Erp.Hrm.Api.Payroll.CompanyFundEndpoints.MapHrmCompanyFundEndpoints(api); // S1.54d company funds, tax elections, taxpayer class
         Erp.Hrm.Api.Payroll.RetroEndpoints.MapHrmRetroEndpoints(api); // S1.39a the preview of retroactive differences
+        Erp.Hrm.Api.Payroll.WhatIfEndpoints.MapHrmWhatIfEndpoints(api); // S1.75a the what-if simulation
         Erp.Hrm.Api.Payroll.OffCycleEndpoints.MapHrmOffCycleEndpoints(api); // S1.39b holds, reversals, bonus batches, adjustments of a pay group, off-cycle cancel
         api.MapHrmLoanEndpoints(); // S1.41 loans and advances
         Erp.Hrm.Api.Payroll.SettlementEndpoints.MapHrmSettlementEndpoints(api); // S1.43 final settlement

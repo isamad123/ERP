@@ -74,7 +74,8 @@ public sealed class HttpAuditContext(IHttpContextAccessor accessor) : IAuditCont
 
     private bool IsApiClient => accessor.HttpContext?.User.FindFirstValue(ApiClientCodes.ActorClaim) == ApiClientCodes.ActorClaimValue;
 
-    public string Source => ActorUserId is null ? AuditSources.System : IsApiClient ? AuditSources.Api : Info.Source;
+    /// <summary>System without a person, api for an API client, ai inside the signed-in person's own AI-assisted scope (FR-KRN-AUD-06), else the request's source.</summary>
+    public string Source => ActorUserId is not { } actor ? AuditSources.System : IsApiClient ? AuditSources.Api : AuditAmbient.AiConfirmedBy == actor ? AuditSources.Ai : Info.Source;
 
     public Guid? ActorUserId =>
         Guid.TryParse(accessor.HttpContext?.User.FindFirstValue("sub") ?? accessor.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;

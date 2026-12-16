@@ -332,6 +332,9 @@ public static class EndpointInventory
         "POST /api/iam/auth/refresh",
         "POST /api/iam/auth/activate",
 
+        // Slice S1.74a (FR-KRN-IAM-05, R-1261): the OAuth client-credentials token; the client id and secret are the login, the customer comes from the host.
+        "POST /api/iam/oauth/token",
+
         // Slice S1.11b2 (security review, plan points P9 and P11): forgot password answers the same for any login; the
         // reset needs the e-mailed single-use token; the e-mail code needs a valid second-factor challenge.
         "POST /api/iam/auth/password/forgot",

@@ -44,6 +44,14 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         ["hrm.case_types"] = "update hrm.case_types set status = 'superseded' where id = $1",
         // S1.72b: one live proposed action per decision note, so the original is superseded first (as an appeal supersedes it).
         ["hrm.case_actions"] = "update hrm.case_actions set status = 'superseded', resolved_at = now(), resolved_by = gen_random_uuid() where id = $1",
+        // S1.74a: one class in force per field, so the original is ended first (the one change its rules allow).
+        // The person who ends it is a user (foreign key): the system user is written first, as provisioning would (the migrated test database has no users).
+        ["cfg.field_classifications"] = $"""
+            with u as (insert into iam.users (id, username, email, display_name, language, time_zone, is_system, status, created_at, created_by, updated_at, updated_by)
+                       values ('{Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId}', 'system', 'system@erp.invalid', 'System', 'en', 'Asia/Karachi', true, 'active', now(), '{Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId}', now(), '{Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId}')
+                       on conflict do nothing)
+            update cfg.field_classifications set ended_at = now(), ended_by = '{Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId}' where id = $1
+            """,
         // S1.66a: one application per candidate and posting, so the copy is the application of a copy of the candidate (its id with the first four digits 'cccc', its own e-mail hash).
         // S1.66b: one card per interview and interviewer, so the copy is the card of a copy of the interview (its id with the first four digits 'cccc').
         // S1.73a: one card in force per employment (the original is ended as the card rules allow); one item per batch and employment, so the copy is the item of a copy of the
@@ -82,6 +90,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         // S1.72a: a membership changes only by its declaration or its removal (tg_case_members_rules); a type version only by its status (tg_case_types_rules).
         ["hrm.case_members"] = [("declared_no_conflict_at", _ => new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero))],
         ["hrm.case_types"] = [("status", _ => "retired")],
+        // S1.74a (FR-ADM-SEC-05): an administrator's field class only ever changes by being ended, both columns together (rules.yaml cfg.tg_field_classifications_rules).
+        ["cfg.field_classifications"] = [("ended_at", _ => new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero)), ("ended_by", _ => Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId)],
     };
 
     public static TheoryData<string> AuditedTables()
