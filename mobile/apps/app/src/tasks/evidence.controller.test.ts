@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { ApiClient, EvidenceShelf, Outbox, OfflineStore, Uploader, evidencePreparer, outboxStoreOf } from '@erp/mobile-api-client';
 import type { ClientEnvironment, HttpRequest, HttpResponse } from '@erp/mobile-api-client';
 import { sqlitePort } from '../../../../tests/support/sqlPort';
@@ -244,8 +246,6 @@ describe('tasks controller, part b (S1.70b; FR-HRM-MOB-91, -93, TFA-29, -35, -37
 
 describe('never in the background (S1.70b item 13; FR-HRM-MOB-44, MOB-91, R-1015)', () => {
   it('the task code takes a position only through the foreground port\'s one fix inside an action: no watch, no timer, no background task', () => {
-    const { readFileSync, readdirSync } = jest.requireActual<typeof import('node:fs')>('node:fs');
-    const { join } = jest.requireActual<typeof import('node:path')>('node:path');
     const dir = join(__dirname);
     const sources = readdirSync(dir).filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\./.test(f)).map((f) => readFileSync(join(dir, f), 'utf8'));
     for (const source of sources) {

@@ -262,7 +262,7 @@ export const taskScenarios: Record<string, (w: World) => Promise<void>> = {
     const policy = (await api.json('GET', '/api/kernel/mobile/policy')).body as any;
     const chunk = policy.sync.uploadChunkBytes as number;
     // The geotagged test photograph with padding after its end, so it takes three pieces (the server drops anything after the end of the picture, S1.67a review H1).
-    const original = new Uint8Array(readFileSync(new URL('../../../tests/Erp.UnitTests/Tasks/Files/gps-photo.jpg', import.meta.url)));
+    const original = new Uint8Array(readFileSync(decodeURIComponent(new URL('../../../tests/Erp.UnitTests/Tasks/Files/gps-photo.jpg', import.meta.url).pathname)));
     assert.ok(Buffer.from(original).includes('TestCam'), 'the test photograph carries its camera block');
     const photo = new Uint8Array(original.length + chunk * 2 + 10);
     photo.set(original);
