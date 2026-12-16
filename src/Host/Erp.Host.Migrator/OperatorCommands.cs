@@ -391,7 +391,9 @@ public static class OperatorCommands
         await c.Output.WriteLineAsync($"release {version} of {releasedOn:yyyy-MM-dd}: {checks.Count} customer(s)").ConfigureAwait(false);
         foreach (var check in checks)
         {
-            await c.Output.WriteLineAsync(check.Blocked
+            await c.Output.WriteLineAsync(check.Unverified
+                ? $"{check.Code}: BLOCKED, the stored licence does not verify (changed after signing); apply the vendor's file again"
+                : check.Blocked
                 ? $"{check.Code}: BLOCKED, maintenance ended {check.MaintenanceExpiresAt:yyyy-MM-dd}; keep the installed release or renew maintenance first"
                 : $"{check.Code}: ok ({(check.MaintenanceExpiresAt is { } end ? "maintenance to " + end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "no maintenance date")})").ConfigureAwait(false);
         }

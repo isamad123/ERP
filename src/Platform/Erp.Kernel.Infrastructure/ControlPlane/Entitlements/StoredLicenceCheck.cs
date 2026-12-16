@@ -45,6 +45,25 @@ public static class StoredLicenceCheck
         return answer;
     }
 
+    /// <summary>
+    /// Why one stored row does not verify, or null (review S1.74a2 M1: the maintenance check reads its date only from a verified row). Cached by the exact row.
+    /// </summary>
+    public static async Task<string?> RecordProblemAsync(ControlPlaneOptions options, string code, EntitlementRecord record, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(record);
+        var trust = options.LicenceTrust;
+        var cacheKey = CacheKey(code, record, trust is null ? "db" : "trust");
+        if (Answers.TryGetValue(cacheKey, out var known))
+        {
+            return known;
+        }
+
+        var answer = await CheckAsync(options, code, record, trust, cancellationToken).ConfigureAwait(false);
+        Answers[cacheKey] = answer;
+        return answer;
+    }
+
     private static async Task<string?> CheckAsync(ControlPlaneOptions options, string code, EntitlementRecord record, EntitlementTrust? trust, CancellationToken cancellationToken)
     {
         if (record.Signature is not { Length: > 0 } signature || record.SigningKeyId is not { Length: > 0 } keyId)

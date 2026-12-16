@@ -6,7 +6,8 @@ using Erp.Kernel.Infrastructure.Entitlements;
 namespace Erp.Kernel.Infrastructure.ControlPlane.Releases;
 
 /// <summary>One customer's maintenance against the release being installed.</summary>
-public sealed record MaintenanceCheck(string Code, DateOnly? MaintenanceExpiresAt, string ReleaseVersion, DateOnly ReleasedOn, bool Blocked);
+/// <remarks>Review S1.74a2 M1: <paramref name="Unverified"/> = the stored licence does not verify, so its maintenance date is not taken and the release is blocked.</remarks>
+public sealed record MaintenanceCheck(string Code, DateOnly? MaintenanceExpiresAt, string ReleaseVersion, DateOnly ReleasedOn, bool Blocked, bool Unverified = false);
 
 /// <summary>
 /// The maintenance block of perpetual licences (S1.74a-r1, FR-KRN-ENT-09, ruling R-1258): a release dated after a customer's <c>term.maintenance_expires_at</c> is
@@ -24,19 +25,32 @@ public static class ReleaseMaintenance
     /// <summary>True when the maintenance ended before the release's date.</summary>
     public static bool IsBlocked(DateOnly? maintenanceExpiresAt, DateOnly releasedOn) => maintenanceExpiresAt is { } end && end < releasedOn;
 
-    /// <summary>The check of one customer, from the entitlement in force (or the newest stored one when none is in force yet).</summary>
-    public static MaintenanceCheck Check(ResolvedTenant tenant, DateOnly today)
+    /// <summary>
+    /// The check of one customer, from the entitlement in force (or the newest stored one when none is in force yet). Review S1.74a2 M1 (R-1386): the date is taken
+    /// only from a row whose signature verifies; a row that does not is blocked (<see cref="MaintenanceCheck.Unverified"/>).
+    /// </summary>
+    public static async Task<MaintenanceCheck> CheckAsync(ControlPlaneOptions options, ResolvedTenant tenant, DateOnly today, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(tenant);
         var record = EntitlementSelection.InForce(tenant.Entitlements, today) ?? tenant.Entitlements.OrderByDescending(e => e.Version).FirstOrDefault();
-        var end = record is null ? null : LicenceSnapshots.TryParse(record)?.Term.MaintenanceExpiresAt;
+        return await OfAsync(options, tenant.CustomerCode, record, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<MaintenanceCheck> OfAsync(ControlPlaneOptions options, string code, EntitlementRecord? record, CancellationToken cancellationToken)
+    {
         var (version, releasedOn) = Shipped;
-        return new MaintenanceCheck(tenant.CustomerCode, end, version, releasedOn, IsBlocked(end, releasedOn));
+        if (record is not null && await Entitlements.StoredLicenceCheck.RecordProblemAsync(options, code, record, cancellationToken).ConfigureAwait(false) is not null)
+        {
+            return new MaintenanceCheck(code, null, version, releasedOn, Blocked: true, Unverified: true);
+        }
+
+        var end = record is null ? null : LicenceSnapshots.TryParse(record)?.Term.MaintenanceExpiresAt;
+        return new MaintenanceCheck(code, end, version, releasedOn, IsBlocked(end, releasedOn));
     }
 
     /// <summary>
     /// Every registered customer against the shipped release, read with SQL the previous release's control plane already has (the check runs before
-    /// <c>migrate</c>, R-1258); an empty control plane (a first installation) has no customer to check.
+    /// <c>migrate</c>, R-1258); an empty control plane (a first installation) has no customer to check. Each row's signature is verified (M1).
     /// </summary>
     public static async Task<IReadOnlyList<MaintenanceCheck>> CheckAllAsync(ControlPlaneOptions options, DateOnly today, CancellationToken cancellationToken)
     {
@@ -48,19 +62,37 @@ public static class ReleaseMaintenance
             return [];
         }
 
-        await using var command = Platform.Sql.Command(cp, null, """
-            select t.code, (select e.claims -> 'term' ->> 'maintenance_expires_at' from cp.entitlements e
-                            where e.tenant_id = t.id and e.status <> 'superseded' and (e.status <> 'scheduled' or e.effective_from <= $1)
-                            order by e.version desc limit 1)
-            from cp.tenants t where t.status in ('active', 'suspended') order by t.code
-            """, [today]);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        var (version, releasedOn) = Shipped;
-        var checks = new List<MaintenanceCheck>();
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        // The licence id column arrives with this release's control-plane script; before it, no file carries one.
+        var hasLicenceId = await Platform.Sql.ScalarAsync<bool>(cp, null,
+            "select exists (select 1 from information_schema.columns where table_schema = 'cp' and table_name = 'entitlements' and column_name = 'licence_id')",
+            cancellationToken).ConfigureAwait(false);
+        var rows = new List<(string Code, EntitlementRecord? Record)>();
+        await using (var command = Platform.Sql.Command(cp, null, $"""
+            select t.code, e.id, e.version, e.status, e.edition, e.effective_from, e.expires_at, e.claims::text, e.signature, e.signing_key_id, {(hasLicenceId ? "e.licence_id" : "null::uuid")}
+            from cp.tenants t
+            left join lateral (select * from cp.entitlements x
+                               where x.tenant_id = t.id and x.status <> 'superseded' and (x.status <> 'scheduled' or x.effective_from <= $1)
+                               order by x.version desc limit 1) e on true
+            where t.status in ('active', 'suspended') order by t.code
+            """, [today]))
         {
-            DateOnly? end = reader.IsDBNull(1) ? null : DateOnly.ParseExact(reader.GetString(1), "yyyy-MM-dd", CultureInfo.InvariantCulture);
-            checks.Add(new MaintenanceCheck(reader.GetString(0), end, version, releasedOn, IsBlocked(end, releasedOn)));
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                rows.Add((reader.GetString(0), reader.IsDBNull(1) ? null : new EntitlementRecord(reader.GetGuid(1), reader.GetInt32(2), reader.GetString(3), reader.GetString(4),
+                    reader.GetFieldValue<DateOnly>(5), reader.IsDBNull(6) ? null : reader.GetFieldValue<DateOnly>(6), reader.GetString(7))
+                {
+                    Signature = Convert.ToBase64String(reader.GetFieldValue<byte[]>(8)),
+                    SigningKeyId = reader.GetString(9),
+                    LicenceId = reader.IsDBNull(10) ? null : reader.GetGuid(10),
+                }));
+            }
+        }
+
+        var checks = new List<MaintenanceCheck>();
+        foreach (var (code, record) in rows)
+        {
+            checks.Add(await OfAsync(options, code, record, cancellationToken).ConfigureAwait(false));
         }
 
         return checks;

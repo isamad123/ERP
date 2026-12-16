@@ -56,12 +56,14 @@ public sealed class FleetMigrator(ControlPlaneOptions options, ISecretStore secr
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentNullException.ThrowIfNull(tenant);
         // S1.74a-r1 (FR-KRN-ENT-09, R-1258): the second line of the maintenance block; nothing is changed and the installed version keeps working.
-        var maintenance = Releases.ReleaseMaintenance.Check(tenant, Erp.Kernel.Domain.Entitlements.LicenceStates.Today(clock.UtcNow, Erp.Kernel.Domain.Entitlements.LicenceStates.Zone(null)));
+        var maintenance = await Releases.ReleaseMaintenance.CheckAsync(options, tenant, Erp.Kernel.Domain.Entitlements.LicenceStates.Today(clock.UtcNow, Erp.Kernel.Domain.Entitlements.LicenceStates.Zone(null)),
+            cancellationToken).ConfigureAwait(false);
         if (maintenance.Blocked)
         {
             await AuditAsync(actor, "tenant.migrate", tenant, new { code = tenant.Code, refused = Releases.ReleaseMaintenance.Refusal, maintenance_expires_at = maintenance.MaintenanceExpiresAt, release = maintenance.ReleaseVersion }, cancellationToken).ConfigureAwait(false);
-            return new TenantMigrationOutcome(tenant.Code, false, 0, null,
-                $"{Releases.ReleaseMaintenance.Refusal}: maintenance ended {maintenance.MaintenanceExpiresAt:yyyy-MM-dd}, before release {maintenance.ReleaseVersion} of {maintenance.ReleasedOn:yyyy-MM-dd}; nothing was changed");
+            return new TenantMigrationOutcome(tenant.Code, false, 0, null, maintenance.Unverified
+                ? $"{Releases.ReleaseMaintenance.Refusal}: the stored licence does not verify, so its maintenance date is not taken; nothing was changed"
+                : $"{Releases.ReleaseMaintenance.Refusal}: maintenance ended {maintenance.MaintenanceExpiresAt:yyyy-MM-dd}, before release {maintenance.ReleaseVersion} of {maintenance.ReleasedOn:yyyy-MM-dd}; nothing was changed");
         }
 
         var provisioner = new TenantProvisioner(options, secrets, clock, migrations);

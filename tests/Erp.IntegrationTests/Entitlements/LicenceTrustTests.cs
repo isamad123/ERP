@@ -315,6 +315,16 @@ public sealed class LicenceTrustTests(TenancyFixture fx)
             Assert.Contains("does not match its signature", await StoredLicenceCheck.ProblemAsync(fx.Options, tenant, fx.Clock.UtcNow, Ct), StringComparison.Ordinal);
         }
 
+        // Review S1.74a2 M1: the maintenance check reads only a row that verifies: the changed row blocks a release (the request side: the next test).
+        await using (var cp = await fx.OpenControlPlaneAsync(Ct))
+        {
+            var tenant = (await TenantDirectory.FindByCodeAsync(cp, rig.Code, Ct))!;
+            var maintenance = await Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseMaintenance.CheckAsync(fx.Options, tenant, DateOnly.FromDateTime(fx.Clock.UtcNow.UtcDateTime), Ct);
+            Assert.True(maintenance.Blocked && maintenance.Unverified);
+            Assert.Contains(await Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseMaintenance.CheckAllAsync(fx.Options, DateOnly.FromDateTime(fx.Clock.UtcNow.UtcDateTime), Ct),
+                m => m.Code == rig.Code && m.Unverified);
+        }
+
         var check = new LicenceStartupCheck(fx.Options, fx.Secrets, fx.Clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<LicenceStartupCheck>.Instance);
         Assert.Contains(rig.Code, await check.RunAsync(Ct));
         Assert.Contains(rig.Code, await check.RunAsync(Ct));
@@ -329,6 +339,33 @@ public sealed class LicenceTrustTests(TenancyFixture fx)
         await rig.PollAsync(worker, Ct);
         await rig.RunUntilIdleAsync(worker, Ct);
         Assert.Equal("succeeded", await rig.StatusAsync(run, Ct));
+    }
+
+    [Fact]
+    public async Task FR_KRN_ENT_07_review_M1_a_licence_row_changed_after_signing_gives_no_licence_to_web_requests_until_the_vendor_file_is_applied_again()
+    {
+        var h = await AccessHarness.ForTenantAsync(fx, "lm");
+        var admin = await h.UserAsync(Ct, null, "tenant_admin");
+        Assert.Contains("\"active\"", (await h.GetAsync(admin, "/api/cfg/licence", Ct)).Body, StringComparison.Ordinal);
+        await using (var cp = await fx.OpenControlPlaneAsync(Ct))
+        {
+            // A later end date than the vendor signed, written straight into the control plane (a valid licence otherwise).
+            await TenancyFixture.ExecAsync(cp, """
+                update cp.entitlements e set expires_at = date '2099-12-31' from cp.tenants t
+                where t.id = e.tenant_id and t.code = $1 and e.status not in ('superseded', 'scheduled')
+                """, Ct, h.Code);
+        }
+
+        TenancyFixture.ForgetCachedHosts(h.App);
+        var page = await h.GetAsync(admin, "/api/cfg/licence", Ct);
+        Assert.Contains("\"locked\"", page.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("2099-12-31", page.Body, StringComparison.Ordinal);
+
+        await fx.ResignAsync(h.Code, Ct); // the vendor's signature over the row again (as applying the vendor's file would)
+        TenancyFixture.ForgetCachedHosts(h.App);
+        var renewed = (await h.GetAsync(admin, "/api/cfg/licence", Ct)).Body;
+        Assert.Contains("\"active\"", renewed, StringComparison.Ordinal);
+        Assert.Contains("2099-12-31", renewed, StringComparison.Ordinal);
     }
 
     [Fact]
