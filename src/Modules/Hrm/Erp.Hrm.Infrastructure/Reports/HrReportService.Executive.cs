@@ -7,6 +7,9 @@ namespace Erp.Hrm.Infrastructure.Reports;
 /// <summary>The employees as of a day counted per unit, location, status, grade and employee type (one cell per combination; every person is in exactly one cell).</summary>
 internal sealed record EmployeeCell(Guid CompanyId, Guid? UnitId, Guid? LocationId, string Status, string? GradeCode, string EmployeeType, long People);
 
+/// <summary>One employee row's dates and place (the workforce trend, S1.69c).</summary>
+internal sealed record EmployeeSpan(Guid? UnitId, Guid? LocationId, DateOnly JoiningDate, DateOnly? SeparationDate, DateOnly? AssignedFrom, DateOnly? AssignedTo);
+
 /// <summary>Joiners and leavers of a month counted per unit and location.</summary>
 internal sealed record MovementCell(int Year, int Month, string Movement, Guid? UnitId, Guid? LocationId, long People);
 
@@ -32,6 +35,27 @@ internal sealed partial class HrReportService
     /// <summary>The number of employees as of a day (the trend's month ends).</summary>
     internal async Task<long> ExecutiveHeadcountAsync(Guid? companyId, DateOnly asOf, string resource, CancellationToken ct) =>
         await (await EmployeesAsync(await FiltersAsync(companyId, asOf, ct).ConfigureAwait(false), ct, resource).ConfigureAwait(false)).LongCountAsync(ct).ConfigureAwait(false);
+
+    /// <summary>
+    /// The employee rows (one per assignment span) that could be employed on some day from <paramref name="from"/> to <paramref name="to"/>, with their dates and place: the workforce trend counts
+    /// each month end in memory with the employee master's own rule (<see cref="EmployedOn"/>), one read instead of one per month (S1.69c, R-1398).
+    /// </summary>
+    internal async Task<IReadOnlyList<EmployeeSpan>> ExecutiveSpansAsync(Guid? companyId, DateOnly from, DateOnly to, string resource, CancellationToken ct)
+    {
+        var q = await ScopedEmployeesAsync(ct, resource).ConfigureAwait(false);
+        if (companyId is { } company)
+        {
+            q = q.Where(r => r.CompanyId == company);
+        }
+
+        return await q.Where(r => r.JoiningDate <= to && (r.SeparationDate == null || r.SeparationDate >= from) && r.AssignedFrom <= to && (r.AssignedTo == null || r.AssignedTo > from))
+            .Select(r => new EmployeeSpan(r.OrgUnitId, r.LocationId, r.JoiningDate, r.SeparationDate, r.AssignedFrom, r.AssignedTo))
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The employee master's "as of a day" (GHR-03): employed that day (joined, not yet left) and the assignment span in force that day; the same predicate as <c>EmployeesAsync</c>.</summary>
+    internal static bool EmployedOn(EmployeeSpan r, DateOnly asOf) =>
+        r.JoiningDate <= asOf && (r.SeparationDate == null || r.SeparationDate >= asOf) && r.AssignedFrom <= asOf && (r.AssignedTo == null || r.AssignedTo > asOf);
 
     /// <summary>Joiners and leavers from <paramref name="from"/> to <paramref name="to"/>, by month, unit and location.</summary>
     internal async Task<IReadOnlyList<MovementCell>> ExecutiveMovementsAsync(Guid? companyId, DateOnly from, DateOnly to, string resource, CancellationToken ct)

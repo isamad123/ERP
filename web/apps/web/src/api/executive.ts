@@ -39,7 +39,7 @@ export interface ExecMapAnswer {
   summary: { companyId: string; date: string; sites: { siteId: string; code: string | null; name: Record<string, string> | null }[]; bySite: { siteId: string | null; punches: number; people: number; inside: number; outside: number; exceptions: number; sentLater: number }[] };
 }
 
-export interface ExecFilter { companyId?: string | undefined; from?: string | undefined; to?: string | undefined; unitId?: string | undefined; locationId?: string | undefined; region?: string | undefined }
+export interface ExecFilter { companyId?: string | undefined; from?: string | undefined; to?: string | undefined; unitId?: string | undefined; locationId?: string | undefined; region?: string | undefined; codes?: string | undefined }
 
 export const executiveApi = {
   dashboard: (filter: ExecFilter, signal?: AbortSignal) => requestJson<ExecDashboard>('GET', `/api/hrm/executive/dashboard${hrQuery({ ...filter })}`, { signal }),

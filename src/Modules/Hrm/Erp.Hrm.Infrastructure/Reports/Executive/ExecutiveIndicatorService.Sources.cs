@@ -35,6 +35,12 @@ internal sealed partial class ExecutiveIndicatorService
 
     private readonly Dictionary<string, Evaluated> _evaluated = new(StringComparer.Ordinal);
 
+    /// <summary>The monthly muster's rows of the request's period, read once for absenteeism and field activity (one view per request).</summary>
+    private IReadOnlyList<MonthlyFact>? _monthly;
+
+    private async Task<IReadOnlyList<MonthlyFact>> MonthlyRowsAsync(ViewOf v, CancellationToken ct) =>
+        _monthly ??= await Attendance().ExecutiveMonthlyAsync(v.Query.CompanyId, v.From, v.To, ExecutivePermissions.Resource, ct).ConfigureAwait(false);
+
     /// <summary>
     /// What an evaluator answers: the facts; or why the figure is not available; the categories a tile lists (grades, employee types, leave types) as a function of the placed facts and the
     /// floor; the monthly series of the trend.
@@ -112,13 +118,15 @@ internal sealed partial class ExecutiveIndicatorService
         var hr = Hr();
         var months = ExecutiveRules.Months(new DateOnly(v.Today.Year, v.Today.Month, 1).AddMonths(-11), v.Today, 12);
         var moves = await hr.ExecutiveMovementsAsync(v.Query.CompanyId, months[0].First, v.Today, ExecutivePermissions.Resource, ct).ConfigureAwait(false);
+        var spans = await hr.ExecutiveSpansAsync(v.Query.CompanyId, months[0].Last, v.Today, ExecutivePermissions.Resource, ct).ConfigureAwait(false);
         var series = new List<object>();
         var facts = new List<ExecutiveFact>();
         foreach (var (first, last) in months)
         {
             var end = last < v.Today ? last : v.Today;
-            var cells = end == v.Today ? v.People : await hr.ExecutiveEmployeesAsync(v.Query.CompanyId, end, ExecutivePermissions.Resource, ct).ConfigureAwait(false);
-            var people = v.Place(cells.Select(c => new ExecutiveFact(null, c.People, c.UnitId, c.LocationId, One("people", c.People))));
+            var people = end == v.Today
+                ? v.Place(v.People.Select(c => new ExecutiveFact(null, c.People, c.UnitId, c.LocationId, One("people", c.People))))
+                : v.Place(spans.Where(r => HrReportService.EmployedOn(r, end)).Select(r => new ExecutiveFact(null, 1, r.UnitId, r.LocationId, One("people", 1))));
             var monthMoves = v.Place(moves.Where(m => m.Year == first.Year && m.Month == first.Month)
                 .Select(m => new ExecutiveFact(null, 0, m.UnitId, m.LocationId, One(m.Movement == HrReportKinds.Joiner ? "joiners" : "leavers", m.People))));
             var count = ExecutiveRules.People(people);
@@ -174,7 +182,7 @@ internal sealed partial class ExecutiveIndicatorService
     /// </summary>
     private async Task<Evaluated> MonthlyAsync(ViewOf v, CancellationToken ct)
     {
-        var rows = await Attendance().ExecutiveMonthlyAsync(v.Query.CompanyId, v.From, v.To, ExecutivePermissions.Resource, ct).ConfigureAwait(false);
+        var rows = await MonthlyRowsAsync(v, ct).ConfigureAwait(false);
         return new([.. rows.Select(r => new ExecutiveFact(r.EmploymentId, 1, r.UnitId, r.LocationId, new Dictionary<string, decimal>(StringComparer.Ordinal)
         {
             ["workingDays"] = r.Present + r.Late + r.Half + r.Absent + r.Leave + r.Duty + r.Incomplete,
@@ -191,7 +199,7 @@ internal sealed partial class ExecutiveIndicatorService
     /// </summary>
     private async Task<Evaluated> FieldAsync(ViewOf v, CancellationToken ct)
     {
-        var rows = await Attendance().ExecutiveMonthlyAsync(v.Query.CompanyId, v.From, v.To, ExecutivePermissions.Resource, ct).ConfigureAwait(false);
+        var rows = await MonthlyRowsAsync(v, ct).ConfigureAwait(false);
         var facts = rows.Select(r => new ExecutiveFact(r.EmploymentId, 1, r.UnitId, r.LocationId, One("fieldDutyDays", r.Duty))).ToList();
         var tasks = services.GetService(typeof(ITaskReportService)) as TaskReportService;
         if (tasks is not null && await licences.IsLicensedAsync(TaskNames.Entitlement, ct).ConfigureAwait(false))

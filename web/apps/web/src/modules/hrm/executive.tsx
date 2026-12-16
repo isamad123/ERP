@@ -3,7 +3,7 @@
 // summary behind its switches, and the definitions page. Every number is the server's (a group under the small-group floor arrives without one and says so); counts, amounts and rates are
 // decimal text through the formatter. Nothing is calculated here.
 import { useId, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { Route, Routes } from 'react-router';
 import { RefreshCw } from 'lucide-react';
 import { useDocumentTitle } from '@erp/engine';
@@ -43,6 +43,10 @@ function useDecimal() {
   return (value: string | number | null | undefined) => (value === null || value === undefined ? '' : formatDecimal(String(value), numbers));
 }
 
+/**
+ * The dashboard asks for each tile on its own, in parallel (R-1398): the page shows every figure as soon as it is ready and waits only for the slowest, instead of for all of them in one answer.
+ * The list of tiles is the definitions the caller is offered; a tile the server leaves out (pay without the salary class) simply does not appear.
+ */
 function Dashboard() {
   const { t } = useText();
   const { can } = useShell();
@@ -54,10 +58,18 @@ function Dashboard() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const filter: ExecFilter = { companyId: company || undefined, from: from || undefined, to: to || undefined };
-  const dashboard = useQuery({ queryKey: ['hrm', 'executive', filter], queryFn: ({ signal }) => executiveApi.dashboard(filter, signal), enabled: allowed });
+  const definitions = useQuery({ queryKey: ['hrm', 'executive', 'definitions'], queryFn: ({ signal }) => executiveApi.definitions(signal), enabled: allowed });
+  const codes = (definitions.data?.definitions ?? []).map((d) => d.code);
+  const tiles = useQueries({
+    queries: codes.map((code) => ({ queryKey: ['hrm', 'executive', 'tile', code, filter], queryFn: ({ signal }: { signal: AbortSignal }) => executiveApi.dashboard({ ...filter, codes: code }, signal) })),
+  });
   if (!allowed) return <div className="erp-page"><PageHeader title={t('exec.title')} /><EmptyState title={t('exec.denied')} /></div>;
-  const data = dashboard.data;
+  const first = tiles.find((q) => q.data)?.data;
+  const failed = definitions.error ?? tiles.find((q) => q.isError)?.error;
+  const loading = definitions.isPending || tiles.some((q) => q.isPending);
+  const shown = tiles.flatMap((q) => q.data?.tiles ?? []);
   const pick = (set: (v: string) => void) => (v: { toString(): string } | null) => set(v ? v.toString() : '');
+  const refresh = () => { void definitions.refetch(); tiles.forEach((q) => { void q.refetch(); }); };
   return (
     <div className="erp-page">
       <PageHeader title={t('exec.title')} description={t('exec.description')} />
@@ -66,19 +78,19 @@ function Dashboard() {
           {options.length > 1 && <SelectField label={t('exec.company')} options={[{ id: ALL, label: t('exec.allCompanies') }, ...options]} value={company} onChange={setCompany} />}
           <DateField label={t('exec.from')} value={dayOf(from)} onChange={pick(setFrom)} />
           <DateField label={t('exec.to')} value={dayOf(to)} onChange={pick(setTo)} />
-          <Button variant="secondary" icon={<RefreshCw size={16} aria-hidden="true" />} isPending={dashboard.isFetching && !dashboard.isPending} onPress={() => { void dashboard.refetch(); }}>{t('exec.refresh')}</Button>
+          <Button variant="secondary" icon={<RefreshCw size={16} aria-hidden="true" />} isPending={tiles.some((q) => q.isFetching && !q.isPending)} onPress={refresh}>{t('exec.refresh')}</Button>
         </form>
-        {data && <p className="erp-muted" role="status">{t('exec.asOfNote', { time: text.dateTime(data.generatedAt), floor: text.count(data.floor) })}</p>}
+        {first && <p className="erp-muted" role="status">{t('exec.asOfNote', { time: text.dateTime(first.generatedAt), floor: text.count(first.floor) })}</p>}
         <Link href={`${BASE}/definitions`}>{t('exec.definitionsLink')}</Link>
-        {dashboard.isPending && dashboard.fetchStatus !== 'idle' && <Skeleton lines={4} />}
-        {dashboard.isError && (isDenied(dashboard.error)
+        {loading && !failed && shown.length === 0 && <Skeleton lines={4} />}
+        {failed && (isDenied(failed)
           ? <EmptyState title={t('exec.denied')} />
-          : <ErrorPanel title={t('exec.title')} message={dashboard.error instanceof ApiProblem && dashboard.error.status === 404 ? t('exec.notFound') : refusal(dashboard.error)} />)}
-        {data && data.tiles.length === 0 && <EmptyState title={t('exec.empty')} />}
-        {data && data.tiles.length > 0 && (
-          <div className="erp-hrd-grid">
-            {data.tiles.map((tile) => <TileView key={tile.code} tile={tile} floor={data.floor} filter={filter} />)}
-            {data.map.offered && <MapTile companies={data.map.companies ?? []} eventLevel={data.map.eventLevelCompanies ?? []} preferred={company} />}
+          : <ErrorPanel title={t('exec.title')} message={failed instanceof ApiProblem && failed.status === 404 ? t('exec.notFound') : refusal(failed)} />)}
+        {!loading && !failed && shown.length === 0 && <EmptyState title={t('exec.empty')} />}
+        {first && shown.length > 0 && (
+          <div className="erp-hrd-grid" aria-busy={loading}>
+            {shown.map((tile) => <TileView key={tile.code} tile={tile} floor={first.floor} filter={filter} />)}
+            {first.map.offered && <MapTile companies={first.map.companies ?? []} eventLevel={first.map.eventLevelCompanies ?? []} preferred={company} />}
           </div>
         )}
       </div>

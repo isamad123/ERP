@@ -42,7 +42,10 @@ const DASHBOARD: ExecDashboard = {
 };
 
 const serveExec = (dashboard: ExecDashboard = DASHBOARD) => serve((_m, url) => {
-  if (url.includes('/api/hrm/executive/dashboard')) return json(dashboard);
+  if (url.includes('/api/hrm/executive/dashboard')) {
+    const code = new URL(url, 'http://test').searchParams.get('codes');
+    return json({ ...dashboard, tiles: dashboard.tiles.filter((t) => !code || t.code === code) }); // the screen asks for each tile on its own
+  }
   if (url.includes('/api/hrm/executive/indicators/department_headcount')) return json({ code: 'x', level: 'location' }, 404);
   if (url.includes('/api/hrm/executive/indicators/')) {
     return json({ code: 'headcount', level: 'department', generatedAt: '2026-12-16T06:00:00Z', cacheable: false, available: true, people: 13, floor: 5, groups: [
@@ -50,7 +53,7 @@ const serveExec = (dashboard: ExecDashboard = DASHBOARD) => serve((_m, url) => {
       { key: 'u-b', name: 'Legal', people: null, suppressed: true, values: null },
     ] });
   }
-  if (url.includes('/api/hrm/executive/definitions')) return json({ definitions: [def('headcount'), def('compensation', { fieldClass: 'salary', values: ['gross', 'net', 'employerCost'] })] });
+  if (url.includes('/api/hrm/executive/definitions')) return json({ definitions: dashboard.tiles.map((t) => t.definition) });
   if (url.includes('/api/hrm/executive/map')) {
     return json({ level: 'aggregated', generatedAt: '2026-12-16T06:00:00Z', summary: { companyId: COMPANY, date: '2026-12-16', sites: [{ siteId: 's1', code: 'LHR', name: { en: 'Lahore office' } }],
       bySite: [{ siteId: 's1', punches: 9, people: 7, inside: 8, outside: 1, exceptions: 1, sentLater: 0 }] } });
@@ -73,7 +76,9 @@ describe('Executive dashboard', () => {
     const headcount = await region('Total headcount');
     expect(within(headcount).getAllByText('13').length).toBe(2); // the people and the one value of the tile
     expect(screen.getByRole('status').textContent).toContain('Groups of fewer than 5 people show no number');
-    expect(sent.find((c) => c.url.includes('/api/hrm/executive/dashboard'))?.url).toContain(`companyId=${COMPANY}`);
+    const asked = sent.filter((c) => c.url.includes('/api/hrm/executive/dashboard'));
+    expect(asked).toHaveLength(DASHBOARD.tiles.length); // one request per tile, in parallel
+    expect(asked.every((c) => c.url.includes(`companyId=${COMPANY}`) && /codes=[a-z_]+/.test(c.url))).toBe(true);
     const absence = await region('Absenteeism and late arrivals');
     expect(within(absence).getAllByText('5.00%', { selector: 'bdi' })).toHaveLength(2); // the absence and the late rate, from the server's decimal text
     expect(within(absence).getByText('Absence rate')).toBeTruthy();

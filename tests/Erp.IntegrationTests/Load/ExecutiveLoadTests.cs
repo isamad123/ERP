@@ -47,6 +47,11 @@ public sealed class ExecutiveLoadTests(TenancyFixture fx)
             ("definitions", executive, "/api/hrm/executive/definitions"),
         };
 
+        // Each tile alone, as the screen asks for it (R-1398), and the S1.30b live attendance dashboard over the same people for comparison (the attendance tile reuses its classification).
+        var codes = (await a.GetAsync(w.Hr, "/api/hrm/executive/definitions", Ct)).Json.GetProperty("definitions").EnumerateArray().Select(d => d.GetProperty("code").GetString()!).ToList();
+        pages = [.. pages, .. codes.Select(code => ($"tile {code} (HR)", w.Hr, $"/api/hrm/executive/dashboard?companyId={c}&codes={code}"))];
+        var comparison = new[] { ("attendance dashboard S1.30b (comparison, no target here)", w.Hr, $"/api/hrm/attendance/dashboard?companyId={c}") };
+
         var misses = new List<string>();
         foreach (var (name, user, url) in pages)
         {
@@ -57,6 +62,26 @@ public sealed class ExecutiveLoadTests(TenancyFixture fx)
             {
                 misses.Add($"{name} p95 {timing.P95Ms:0} ms");
             }
+        }
+
+        foreach (var (name, user, url) in comparison)
+        {
+            var (timing, last) = await Timing.RepeatAsync(async () => await a.GetAsync(user, url, Ct), Samples);
+            Assert.True(last.Status == HttpStatusCode.OK, name + ": " + last.Body);
+            lines.Add($"{name}: median {timing.MedianMs:0} ms, p95 {timing.P95Ms:0} ms");
+        }
+
+        // The screen: every tile asked for at once, as the browser does; the page is complete when the slowest answers.
+        var (screen, _) = await Timing.RepeatAsync(async () =>
+        {
+            var answers = await Task.WhenAll(codes.Select(code => a.GetAsync(w.Hr, $"/api/hrm/executive/dashboard?companyId={c}&codes={code}", Ct)));
+            Assert.All(answers, x => Assert.Equal(HttpStatusCode.OK, x.Status));
+            return answers.Length;
+        }, Samples);
+        lines.Add($"screen, every tile in parallel (HR): median {screen.MedianMs:0} ms, p95 {screen.P95Ms:0} ms");
+        if (screen.P95Ms >= TargetMs)
+        {
+            misses.Add($"screen p95 {screen.P95Ms:0} ms");
         }
 
         // The figures are there at this size: the headcount equals the employee master's total, and HR sees the pay tile.

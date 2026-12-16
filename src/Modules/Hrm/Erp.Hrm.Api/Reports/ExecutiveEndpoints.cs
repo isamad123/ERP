@@ -52,6 +52,10 @@ public static class ExecutiveEndpoints
 
         public string? Region { get; init; }
 
-        public ExecutiveQuery ToQuery() => new(CompanyId, From, To, string.IsNullOrWhiteSpace(Level) ? null : Level.Trim(), UnitId, LocationId, string.IsNullOrWhiteSpace(Region) ? null : Region.Trim());
+        /// <summary>The dashboard's indicators to evaluate, comma separated (none: every indicator).</summary>
+        public string? Codes { get; init; }
+
+        public ExecutiveQuery ToQuery() => new(CompanyId, From, To, string.IsNullOrWhiteSpace(Level) ? null : Level.Trim(), UnitId, LocationId, string.IsNullOrWhiteSpace(Region) ? null : Region.Trim(),
+            string.IsNullOrWhiteSpace(Codes) ? null : [.. Codes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.Ordinal).Take(20)]);
     }
 }

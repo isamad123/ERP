@@ -302,6 +302,12 @@ public sealed class ExecutiveDashboardTests(TenancyFixture fx) : IAsyncLifetime
         var d = await OkAsync(r.Executive, $"{Exec}/dashboard?companyId={r.Org.Company}");
         var definitions = (await OkAsync(r.Executive, $"{Exec}/definitions")).GetProperty("definitions").EnumerateArray().ToDictionary(x => x.GetProperty("code").GetString()!, x => x.GetRawText());
         Assert.True(d.TryGetProperty("generatedAt", out _));
+        // The screen asks for each tile on its own (R-1398): the same tile, alone, with the same frame.
+        var one = await OkAsync(r.Executive, $"{Exec}/dashboard?companyId={r.Org.Company}&codes=headcount");
+        Assert.Equal("headcount", Assert.Single(one.GetProperty("tiles").EnumerateArray()).GetProperty("code").GetString());
+        Assert.Equal(Tile(d, "headcount").GetProperty("people").GetInt64(), one.GetProperty("tiles")[0].GetProperty("people").GetInt64());
+        Assert.Equal(d.GetProperty("floor").GetInt32(), one.GetProperty("floor").GetInt32());
+
         foreach (var tile in d.GetProperty("tiles").EnumerateArray())
         {
             var code = tile.GetProperty("code").GetString()!;

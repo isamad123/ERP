@@ -65,7 +65,7 @@ internal sealed partial class ExecutiveIndicatorService(
 
         var v = view.Value!;
         var tiles = new List<object>();
-        foreach (var entry in registry.Indicators)
+        foreach (var entry in registry.Indicators.Where(e => query.Codes is not { Count: > 0 } codes || codes.Contains(e.Code, StringComparer.Ordinal)))
         {
             if (await TileAsync(entry, v, ct).ConfigureAwait(false) is { } tile)
             {

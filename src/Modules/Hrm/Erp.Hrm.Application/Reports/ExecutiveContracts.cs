@@ -4,9 +4,10 @@ namespace Erp.Hrm.Application.Reports;
 
 /// <summary>
 /// The filter of the executive dashboard and its drill-downs (slice S1.69c): a company (all companies in scope when empty), a period for the indicators that cover one (default: the
-/// three months up to today), and for a drill-down the level and the department, location or region it stays inside.
+/// three months up to today), and for a drill-down the level and the department, location or region it stays inside. <see cref="Codes"/> limits the dashboard to the named indicators
+/// (the screen asks for each tile on its own, in parallel, so the page waits only for its slowest figure; R-1398); none named means every indicator.
 /// </summary>
-public sealed record ExecutiveQuery(Guid? CompanyId, DateOnly? From, DateOnly? To, string? Level, Guid? UnitId, Guid? LocationId, string? Region);
+public sealed record ExecutiveQuery(Guid? CompanyId, DateOnly? From, DateOnly? To, string? Level, Guid? UnitId, Guid? LocationId, string? Region, IReadOnlyList<string>? Codes = null);
 
 /// <summary>The executive map's question (slice S1.69c item 15): the company, the day, and why the viewer looks (needed while the company asks for a purpose).</summary>
 public sealed record ExecutiveMapQuery(Guid? CompanyId, DateOnly? Date, string? Purpose);
