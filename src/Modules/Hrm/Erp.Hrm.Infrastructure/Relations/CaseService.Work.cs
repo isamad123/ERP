@@ -31,6 +31,11 @@ internal sealed partial class CaseService
     public const string DeciderInvalid = "errors.hrm.case.decider_invalid";
     public const string SecondDeciderInvalid = "errors.hrm.case.second_decider_invalid";
     public const string NotDecided = "errors.hrm.case.not_decided";
+    public const string AppealDeciderInvalid = "errors.hrm.case.appeal_decider_invalid";
+    public const string AppealedNoWithdraw = "errors.hrm.case.appealed_no_withdraw";
+
+    /// <summary>The neutral reference of a sensitive case in a workflow title: eight characters of its id, which say nothing to someone who is not on its team.</summary>
+    internal static string NeutralReference(Case c) => "#" + c.Id.ToString("N")[^8..];
 
     public const int MaxFiles = 20;
 
@@ -77,6 +82,11 @@ internal sealed partial class CaseService
             }
 
             var c = access.Case;
+            if (c.PurgedAt is not null)
+            {
+                return PeopleResult.Invalid(Purged); // S1.72b: a purged case takes no note, not even an addendum
+            }
+
             if (kind == CaseNoteKinds.Note && !CaseStatuses.Working.Contains(c.Status))
             {
                 return PeopleResult.Invalid(NotOpen); // a decided, closed or withdrawn case takes only addenda (FR-XM-05)
@@ -134,9 +144,10 @@ internal sealed partial class CaseService
                 return PeopleResult.Invalid(NotOpen);
             }
 
-            if ((await PartyUsersAsync(c.ComplainantEmploymentId, c.RespondentEmploymentId, ct).ConfigureAwait(false)).Contains(user))
+            if (await conflicts.RefusalAsync(c, user, ct).ConfigureAwait(false) is { } conflict)
             {
-                return PeopleResult.Fields(new Dictionary<string, string[]> { ["userId"] = [PartyMember] }); // nobody sits on a case they are a party to
+                // Nobody sits on a case they are a party to; S1.72b (R-1293): nor one they declared a conflict on, nor a sensitive case of their own team member.
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["userId"] = [conflict] });
             }
 
             if (!(await KnownUsersAsync([user], ct).ConfigureAwait(false)).Contains(user))
@@ -297,14 +308,21 @@ internal sealed partial class CaseService
             var deciders = await CaseEvents.MembersAsync(db, c.Id, [CaseRoles.Decider], ct).ConfigureAwait(false);
             // The HR person who opened the case is a subject too (review L2), so they never decide it either.
             Guid? opener = c.Source == "hr" ? c.OpenedBy : null;
+            // S1.72b (Build item 8, ERL-02): an appeal has deciders of its own: nobody who decided the case before (any approver of any step of the decision before
+            // the appeal, review S1.72 part b H1) decides the appeal; the handler checks it again.
+            var earlier = await CaseNoteRows.EarlierDecidersAsync(db, c, await keys.GetAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
             if (proposal.DeciderUserId is not { } decider || !deciders.Contains(decider) || owners.Contains(decider) || decider == actor.UserId || decider == opener)
             {
                 errors["deciderUserId"] = [DeciderInvalid];
             }
+            else if (earlier.Contains(decider))
+            {
+                errors["deciderUserId"] = [AppealDeciderInvalid];
+            }
 
             if (config.Routing.SecondStep
                 ? proposal.SecondDeciderUserId is not { } second || !deciders.Contains(second) || owners.Contains(second) || second == actor.UserId || second == proposal.DeciderUserId
-                    || second == opener
+                    || second == opener || earlier.Contains(second)
                 : proposal.SecondDeciderUserId is not null)
             {
                 errors["secondDeciderUserId"] = [SecondDeciderInvalid];
@@ -332,7 +350,8 @@ internal sealed partial class CaseService
             var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
             {
                 ["company"] = JsonSerializer.SerializeToElement(c.CompanyId.ToString()),
-                ["case_no"] = JsonSerializer.SerializeToElement(c.CaseNo),
+                // S1.72b (Build item 9): a sensitive case's request is titled by a neutral reference, never its number, since the monitor shows titles (R-1209).
+                ["case_no"] = JsonSerializer.SerializeToElement(c.Confidentiality == CaseLevels.Sensitive ? NeutralReference(c) : c.CaseNo),
                 ["decider"] = JsonSerializer.SerializeToElement(proposal.DeciderUserId!.Value.ToString()),
                 ["second_step"] = JsonSerializer.SerializeToElement(config.Routing.SecondStep),
             };
@@ -397,6 +416,11 @@ internal sealed partial class CaseService
             if (c.Status != from)
             {
                 return PeopleResult.Invalid(wrongStatus);
+            }
+
+            if (to == CaseStatuses.Withdrawn && c.AppealedAt is not null)
+            {
+                return PeopleResult.Invalid(AppealedNoWithdraw); // an appeal is decided, never withdrawn with the first decision's outcome (review S1.72 part b L6)
             }
 
             if (reason.RowVersion is { } v && v != c.RowVersion)
@@ -467,7 +491,7 @@ internal sealed partial class CaseService
                 answer = PeopleResult.Fields(new Dictionary<string, string[]> { ["userId"] = [MemberDuplicate] }); // review L4: only the membership's own constraint
             }
 
-            if (answer.Outcome is PeopleOutcome.Done or PeopleOutcome.Created)
+            if (answer.Outcome is PeopleOutcome.Done or PeopleOutcome.Created or PeopleOutcome.Pending) // Pending: a recorded request that waits for a second person (review M5)
             {
                 await tx.CommitAsync(ct).ConfigureAwait(false);
             }

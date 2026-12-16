@@ -140,7 +140,8 @@ public sealed class CaseTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(0L, await CountAsync("select count(*) from hrm.case_notes where case_id = $1 and position(convert_to('interview', 'UTF8') in body) > 0", id)); // sealed
 
         // No path changes or removes a note, and the database refuses a note that does not continue the chain.
-        await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync("update hrm.case_notes set kind = 'note' where case_id = $1", Ct, id));
+        await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync("update hrm.case_notes set kind = case when kind = 'note' then 'addendum' else 'note' end where case_id = $1", Ct, id));
+        await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync("update hrm.case_notes set body = body || '\\x00'::bytea where case_id = $1", Ct, id)); // S1.72b: only a purge empties a body
         await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync("delete from hrm.case_notes where case_id = $1", Ct, id));
         var forged = await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync("""
             insert into hrm.case_notes (id, company_id, case_id, seq, kind, captured_at, body, file_ids, prev_hash, hash, created_at, created_by)

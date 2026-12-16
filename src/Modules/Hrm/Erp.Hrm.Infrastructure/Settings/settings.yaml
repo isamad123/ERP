@@ -1100,6 +1100,84 @@ settings:
     name: {en: "Retention: Employee-relations cases", ur: "مدتِ حفاظت: ملازمین کے تعلقات کے کیس"}
     description: {en: "Months after the end of the last employment before the identity of a party or team member of an employee-relations case may be erased (the cases themselves are kept); 0 means not set", ur: "آخری ملازمت ختم ہونے کے بعد کتنے مہینے تک ملازمین کے تعلقات کے کیس کے فریق یا ٹیم کے رکن کی شناخت مٹائی نہیں جا سکتی (کیس خود رکھے جاتے ہیں)؛ 0 کا مطلب مقرر نہیں"}
     help: {en: "Set by the customer or the country pack, never by the product, and confirmed against the law by a professional. Until it is set, the longest period set for another category applies, with a warning; with no period at all nothing is ever erased.", ur: "یہ قدر صارف یا ملکی پیک طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ جب تک یہ مقرر نہ ہو، کسی دوسری قسم کے لیے مقرر سب سے طویل مدت تنبیہ کے ساتھ لاگو ہوتی ہے؛ کوئی مدت مقرر نہ ہو تو کچھ بھی نہیں مٹایا جاتا۔"}
+  # S1.72b (CR-166; slice S1.72 Build items 10 and 12, findings 5 and 12; R-1290 to R-1309): employee relations. The anonymous report page stays closed until a person
+  # switches it on and sets its notice and both call limits (no limit or notice is the product's, AS-4); a closed case's content is destroyed only after the customer's own
+  # period (no default, held for a second person); a case export is downloadable for a few days; changes of case types wait for a second person while switched on.
+  # Urdu texts to be reviewed by a native speaker (R-062).
+  - key: hrm.erl.anonymous_reporting_enabled
+    type: bool
+    default: false
+    layers: [tenant]
+    area: hr.relations
+    name: {en: "Anonymous reports open", ur: "گمنام رپورٹیں کھلی"}
+    description: {en: "Whether the public anonymous report page takes reports on this customer's address", ur: "کیا عوامی گمنام رپورٹ کا صفحہ اس صارف کے پتے پر رپورٹیں لیتا ہے"}
+    help: {en: "Off closes every public report address at once. The page also stays closed while its notice or a call limit is not set. No address, device or account of a reporter is ever stored.", ur: "بند کرنے سے رپورٹ کے تمام عوامی پتے فوراً بند ہو جاتے ہیں۔ جب تک نوٹس یا کالوں کی حد مقرر نہ ہو، صفحہ بند ہی رہتا ہے۔ رپورٹ کرنے والے کا کوئی پتہ، آلہ یا اکاؤنٹ کبھی محفوظ نہیں ہوتا۔"}
+  - key: hrm.erl.anonymous_rate_per_minute
+    type: int
+    default: 0
+    validation: {min: 0, max: 10000}
+    layers: [tenant]
+    area: hr.relations
+    name: {en: "Anonymous report calls per minute", ur: "فی منٹ گمنام رپورٹ کالیں"}
+    description: {en: "The most calls the public report page answers in a minute for the whole customer; 0 means not set (the page stays closed)", ur: "پورے صارف کے لیے ایک منٹ میں عوامی رپورٹ صفحہ زیادہ سے زیادہ کتنی کالوں کا جواب دیتا ہے؛ 0 کا مطلب مقرر نہیں (صفحہ بند رہتا ہے)"}
+    help: {en: "Counted in the database for the whole customer under a fixed key, so every server sees the same count. Set it to what the customer expects at its busiest; above it callers wait a minute.", ur: "پورے صارف کے لیے ایک مقررہ کلید کے تحت ڈیٹا بیس میں گنا جاتا ہے، تاکہ ہر سرور ایک ہی گنتی دیکھے۔ اسے صارف کے مصروف ترین وقت کے مطابق رکھیں؛ اس سے اوپر کال کرنے والے ایک منٹ انتظار کرتے ہیں۔"}
+  - key: hrm.erl.anonymous_address_rate_per_minute
+    type: int
+    default: 0
+    validation: {min: 0, max: 1000}
+    layers: [tenant]
+    area: hr.relations
+    name: {en: "Anonymous report calls per address per minute", ur: "فی پتہ فی منٹ گمنام رپورٹ کالیں"}
+    description: {en: "The most calls one network address may make in a minute, counted in each server's memory only and never stored; 0 means not set (the page stays closed)", ur: "ایک نیٹ ورک پتہ ایک منٹ میں زیادہ سے زیادہ کتنی کالیں کر سکتا ہے، صرف ہر سرور کی یادداشت میں گنی جاتی ہیں اور کبھی محفوظ نہیں ہوتیں؛ 0 کا مطلب مقرر نہیں (صفحہ بند رہتا ہے)"}
+    help: {en: "Kept in memory only, as a hash, for one minute, so no reporter can be traced from it. Many people behind one office address share it.", ur: "صرف یادداشت میں، ہیش کی صورت میں، ایک منٹ کے لیے رکھا جاتا ہے، تاکہ اس سے کسی رپورٹ کرنے والے کا سراغ نہ لگایا جا سکے۔ ایک دفتر کے پتے کے پیچھے بہت سے لوگ اسے بانٹتے ہیں۔"}
+  - key: hrm.erl.anonymous_notice_en
+    type: text
+    default: ""
+    validation: {max_length: 4000}
+    layers: [tenant]
+    area: hr.relations
+    name: {en: "Anonymous report notice (English)", ur: "گمنام رپورٹ کا نوٹس (انگریزی)"}
+    description: {en: "What the report page tells a reporter in English: who reads reports, what happens next and that only their code brings them back to the report", ur: "رپورٹ کا صفحہ رپورٹ کرنے والے کو انگریزی میں کیا بتاتا ہے: رپورٹیں کون پڑھتا ہے، آگے کیا ہوتا ہے اور یہ کہ صرف ان کا کوڈ انہیں رپورٹ تک واپس لاتا ہے"}
+    help: {en: "Written by the customer with its own advice. Tell reporters to write from a personal device and network, never the office's. The page stays closed until this notice is set.", ur: "صارف اپنے مشورے سے لکھتا ہے۔ رپورٹ کرنے والوں کو بتائیں کہ وہ دفتر کے بجائے اپنے ذاتی آلے اور نیٹ ورک سے لکھیں۔ جب تک یہ نوٹس مقرر نہ ہو، صفحہ بند رہتا ہے۔"}
+  - key: hrm.erl.anonymous_notice_ur
+    type: text
+    default: ""
+    validation: {max_length: 4000}
+    layers: [tenant]
+    area: hr.relations
+    name: {en: "Anonymous report notice (Urdu)", ur: "گمنام رپورٹ کا نوٹس (اردو)"}
+    description: {en: "The same notice in Urdu; while empty, the English notice is shown", ur: "یہی نوٹس اردو میں؛ خالی ہونے تک انگریزی نوٹس دکھایا جاتا ہے"}
+    help: {en: "Written by the customer with its own advice, in the same words as the English notice.", ur: "صارف اپنے مشورے سے، انگریزی نوٹس کے انہی الفاظ میں لکھتا ہے۔"}
+  - key: hrm.erl.closed_case_retention_months
+    type: int
+    default: 0
+    validation: {min: 0, max: 1200}
+    layers: [pack, tenant, company]
+    requires_approval: true
+    area: hr.relations
+    unit: months
+    name: {en: "Retention: closed employee-relations cases", ur: "مدتِ حفاظت: بند شدہ ملازمین کے تعلقات کے کیس"}
+    description: {en: "Months after a case is closed or withdrawn before its content (summary, notes, documents, files and reasons) is destroyed; 0 means not set (never destroyed). A case on legal hold is never destroyed.", ur: "کیس بند یا واپس ہونے کے بعد کتنے مہینے میں اس کا مواد (خلاصہ، نوٹس، دستاویزات، فائلیں اور وجوہات) ختم کیا جاتا ہے؛ 0 کا مطلب مقرر نہیں (کبھی ختم نہیں ہوتا)۔ قانونی روک والا کیس کبھی ختم نہیں ہوتا۔"}
+    help: {en: "Set by the customer or the country pack, never by the product, and confirmed against the law by a professional. The case number, dates, statuses and the record of the team stay.", ur: "یہ قدر صارف یا ملکی پیک طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ کیس نمبر، تاریخیں، حیثیتیں اور ٹیم کا ریکارڈ باقی رہتا ہے۔"}
+  - key: hrm.erl.case_export_days
+    type: int
+    default: 7
+    validation: {min: 1, max: 90}
+    layers: [tenant, company]
+    area: hr.relations
+    unit: days
+    name: {en: "Case export download days", ur: "کیس برآمد ڈاؤن لوڈ کے دن"}
+    description: {en: "How many days the person who asked may download an approved export of a case", ur: "کیس کی منظور شدہ برآمد کو درخواست دینے والا کتنے دن تک ڈاؤن لوڈ کر سکتا ہے"}
+    help: {en: "After these days the file is no longer served; the record that it was exported, by whom and why stays.", ur: "ان دنوں کے بعد فائل مزید نہیں دی جاتی؛ یہ ریکارڈ باقی رہتا ہے کہ کس نے اور کیوں برآمد کی۔"}
+  - key: hrm.erl.case_types_need_approval
+    type: bool
+    default: false
+    layers: [tenant, company]
+    requires_approval: true
+    area: hr.relations
+    name: {en: "Case type changes need a second person", ur: "کیس کی قسم میں تبدیلی کے لیے دوسرا شخص"}
+    description: {en: "Whether creating, changing or retiring a case type waits for a second person who may manage case types (who takes cases in and who sits on a committee are set there)", ur: "کیا کیس کی قسم بنانا، بدلنا یا ختم کرنا کسی ایسے دوسرے شخص کا انتظار کرتا ہے جو کیس کی اقسام کا انتظام کر سکے (کیس کون لیتا ہے اور کمیٹی میں کون بیٹھتا ہے، وہیں طے ہوتا ہے)"}
+    help: {en: "Recommended on: the intake and committee lists of a type decide who receives grievances and complaints.", ur: "چالو رکھنے کی سفارش ہے: قسم کی وصولی اور کمیٹی کی فہرستیں طے کرتی ہیں کہ شکایات کسے ملتی ہیں۔"}
   - key: hrm.privacy.retention.payroll
     type: int
     default: 0

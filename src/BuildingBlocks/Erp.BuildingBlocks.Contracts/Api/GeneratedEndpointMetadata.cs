@@ -133,3 +133,9 @@ public sealed record ApiClientEndpointMetadata(string Permission);
 /// (a sign-in step), <c>self</c> (the signed-in platform user's own session) or <c>action</c> (needs <see cref="Permission"/>).
 /// </summary>
 public sealed record PlatformEndpointMetadata(string Kind, string? Permission);
+
+/// <summary>
+/// Marks an endpoint whose callers' network address must never be recorded (slice S1.72b, CR-166, R-1292: the anonymous employee-relations report, finding 5). The kernel's
+/// request context then carries no address for the request, so no change-log row, access-log row or security event written while it runs names one. Additive.
+/// </summary>
+public sealed record WithheldClientAddressMetadata;

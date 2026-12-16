@@ -60,7 +60,8 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.73b (CR-165): leave restrictions (hrm.leave_restrictions) and the buddies of new hires (hrm.onboarding_buddies).
         // S1.74a (CR-164): cp.tenant_moves, cp.licence_revocations (used from S1.74a2), aud.archives, iam.security_alert_rules, cfg.field_classifications.
         // S1.66d (CR-167): one more table, the recorded cost of a hire (hrm.requisition_costs).
-        Assert.Equal(328, design.Count);
+        // S1.72b (CR-166): the anonymous reporters' codes, the actions an outcome proposes and the held case exports.
+        Assert.Equal(331, design.Count);
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "case_notes");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_licences");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_windows");
