@@ -13,7 +13,7 @@
 # the API and worker hosts and wait for /health. It never prints a secret and never puts one on a command line. The first platform admin's activation
 # is the next step (printed at the end): it needs a person (password and authenticator), by design (R-037).
 # Profile onprem: one customer, local folder file store, the customer's own mail server, console reachable on the internal network only.
-# Profile saas: many customers created in the console, the console's second login (cp_console) for customer actions.
+# Profile saas: many customers created in the console, the console's second login (cp_console) for customer actions (on premises it applies an uploaded licence).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -141,15 +141,14 @@ if [ -n "${ERP_PACK_KEY_ID:-}" ]; then
   key_known "$ERP_PACK_KEY_ID" || "${M[@]}" signing-key add --key-id "$ERP_PACK_KEY_ID" --public-key "$ERP_PACK_PUBLIC_KEY" --purpose pack
 fi
 
-step "7. the hosts' control-plane logins (least privilege: roles cp_api, cp_worker (R-578) and, for SaaS, cp_console)"
+step "7. the hosts' control-plane logins (least privilege: roles cp_api, cp_worker (R-578) and cp_console)"
 host_login erp_cp_api "$ERP_CP_API_PASSWORD" cp_api
 host_login erp_cp_worker "$ERP_CP_WORKER_PASSWORD" cp_worker
-CONSOLE_LINE=""
-if [ "$PROFILE" = "saas" ]; then
-  [ -n "${ERP_CP_CONSOLE_PASSWORD:-}" ] || fail "ERP_CP_CONSOLE_PASSWORD is not set"
-  host_login erp_cp_console "$ERP_CP_CONSOLE_PASSWORD" cp_console
-  CONSOLE_LINE="ConnectionStrings__ControlPlaneConsole=Host=$ERP_PG_HOST;Port=$ERP_PG_PORT;Database=$ERP_CP_DATABASE;Username=erp_cp_console;Password=$ERP_CP_CONSOLE_PASSWORD"
-fi
+# Both profiles (R-1379): SaaS for the console's customer actions (R-099); on premises for the tenant administrator's licence upload
+# (FR-KRN-ENT-08), which writes cp.entitlements and cannot use the read-only cp_api login.
+[ -n "${ERP_CP_CONSOLE_PASSWORD:-}" ] || fail "ERP_CP_CONSOLE_PASSWORD is not set"
+host_login erp_cp_console "$ERP_CP_CONSOLE_PASSWORD" cp_console
+CONSOLE_LINE="ConnectionStrings__ControlPlaneConsole=Host=$ERP_PG_HOST;Port=$ERP_PG_PORT;Database=$ERP_CP_DATABASE;Username=erp_cp_console;Password=$ERP_CP_CONSOLE_PASSWORD"
 
 step "8. host settings"
 umask 077
