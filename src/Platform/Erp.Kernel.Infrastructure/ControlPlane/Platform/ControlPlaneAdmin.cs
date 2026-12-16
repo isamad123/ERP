@@ -204,7 +204,9 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ("cp.push_relay_windows", "select, update (used_at, used_key_id, updated_at, row_version)"), // review S1.77 H1: a window admits one key
         ("cp.signing_keys", "select (key_id, purpose, public_key, valid_from, valid_to, revoked_at)"),
         ("cp.tenants", "select (id, code, deployment_type)"),
-        ("cp.entitlements", "select (tenant_id, version, claims, expires_at, status)"), // review S1.77 M1: the vendor's own record of the customer's licence
+        // review S1.77 M1: the vendor's own record of the customer's licence; S1.74a2 (R-1378, FR-KRN-ENT-11): the whole signed file, for online activation
+        ("cp.entitlements", "select (tenant_id, version, edition, claims, signature, signing_key_id, effective_from, expires_at, status, licence_id)"),
+        ("cp.usage_meters", "select, insert, update (value, as_of, updated_at, updated_by, row_version)"), // S1.74a2 (R-1378): an installation's consented usage report
         ("cp.licence_revocations", "select (licence_id)"), // S1.74a-r1 (R-1259): a revoked licence registers nothing
         ("cp.platform_audit", "insert"),
     ];

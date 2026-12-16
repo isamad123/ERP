@@ -83,6 +83,12 @@ public static class LicenceEvents
 
     /// <summary>S1.74a-r1 (FR-KRN-ENT-10, R-1259): the licence in force is on a verified revocation list (critical, once per licence id, alerts).</summary>
     public const string Revoked = "kernel.licence.revoked";
+
+    /// <summary>S1.74a2 (FR-KRN-ENT-11, R-1378): the consented daily online activation ran (state word, versions; info, or warning when it did not succeed).</summary>
+    public const string OnlineActivation = "kernel.licence.online_activation";
+
+    /// <summary>S1.74a2 (FR-KRN-ENT-11, R-1378): the consented daily usage report ran (state word, the month and the exact counts sent).</summary>
+    public const string UsageReported = "kernel.licence.usage_reported";
 }
 
 /// <summary>Error titles of the licence (localization keys, <c>Entitlements/Localization/licence.*.json</c>).</summary>

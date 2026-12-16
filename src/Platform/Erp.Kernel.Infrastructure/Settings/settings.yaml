@@ -744,6 +744,26 @@ settings:
   # Slice S1.74a-r1 (CR-164, R-1254; FR-KRN-TEN-08): the customer's accent colour and the text colour on it, applied by the web shell to the light theme's
   # primary colour. No colour ships as a default: empty keeps the design tokens. The server refuses a pair below WCAG AA (4.5:1) against the shell
   # background and against each other (BrandingColourGuard). Urdu texts to be reviewed by a native speaker (R-062).
+  # S1.74a2 (CR-164, R-1260, R-1378; FR-KRN-ENT-11): an on-premises installation's online activation and usage report. Both off by default; switching one on waits
+  # for a second person (the held request records who asked and who approved, the customer's consent); switching one off is immediate. SaaS ignores both.
+  - key: cfg.licence.online_activation
+    type: bool
+    default: false
+    layers: [tenant]
+    requires_approval: true
+    area: licence
+    name: {en: "Online licence activation", ur: "آن لائن لائسنس ایکٹیویشن"}
+    description: {en: "Once a day this installation tells the vendor which licence it has and takes a newer licence file the vendor issued, if there is one", ur: "دن میں ایک بار یہ تنصیب فروخت کنندہ کو بتاتی ہے کہ اس کے پاس کون سا لائسنس ہے اور اگر فروخت کنندہ نے نیا لائسنس جاری کیا ہو تو اسے لے لیتی ہے"}
+    help: {en: "Off unless you consent. Only the licence id and version are sent. Switching it on waits for a second administrator; switching it off is immediate. On premises only.", ur: "آپ کی رضامندی کے بغیر بند ہے۔ صرف لائسنس کی شناخت اور ورژن بھیجے جاتے ہیں۔ اسے آن کرنا دوسرے منتظم کا انتظار کرتا ہے؛ بند کرنا فوری ہے۔ صرف آن پریمیسز۔"}
+  - key: cfg.licence.usage_reporting
+    type: bool
+    default: false
+    layers: [tenant]
+    requires_approval: true
+    area: licence
+    name: {en: "Usage reporting to the vendor", ur: "فروخت کنندہ کو استعمال کی رپورٹ"}
+    description: {en: "Once a day this installation sends the vendor this month's usage counts: users, employees, companies, storage and API calls", ur: "دن میں ایک بار یہ تنصیب فروخت کنندہ کو اس مہینے کے استعمال کی گنتیاں بھیجتی ہے: صارفین، ملازمین، کمپنیاں، اسٹوریج اور API کالیں"}
+    help: {en: "Off unless you consent. Counts only: no names, no personal data and no business data. Switching it on waits for a second administrator; switching it off is immediate. On premises only.", ur: "آپ کی رضامندی کے بغیر بند ہے۔ صرف گنتیاں: کوئی نام، ذاتی یا کاروباری ڈیٹا نہیں۔ اسے آن کرنا دوسرے منتظم کا انتظار کرتا ہے؛ بند کرنا فوری ہے۔ صرف آن پریمیسز۔"}
   - key: cfg.branding.accent_colour
     type: text
     default: ""

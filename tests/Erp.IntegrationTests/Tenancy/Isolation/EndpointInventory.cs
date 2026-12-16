@@ -382,6 +382,9 @@ public static class EndpointInventory
     {
         "POST /api/push-relay/send",
         "POST /api/push-relay/installations",
+        // S1.74a2 (FR-KRN-ENT-11, R-1378): the licence service, signed by the same installation key; reviewed in docs/reviews/S1.74-review.md part a2.
+        "POST /api/licence-service/activation",
+        "POST /api/licence-service/usage",
     };
 
     /// <summary>

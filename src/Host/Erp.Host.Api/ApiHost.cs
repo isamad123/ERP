@@ -669,6 +669,10 @@ public static partial class ApiHost
             sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayUpstream>(), sp.GetRequiredService<IClock>()));
         services.AddSingleton<Erp.Kernel.Application.ControlPlane.PushRelay.IPushRelaySender>(sp => sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayService>());
         services.AddSingleton<Erp.Kernel.Application.ControlPlane.PushRelay.IPushRelayRegistration>(sp => sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayService>());
+        // S1.74a2 (FR-KRN-ENT-11, R-1378): the licence service of the same deployment; LicenceService:Enabled has no default (503 when off).
+        var licenceService = bool.TryParse(config["LicenceService:Enabled"], out var licenceServiceOn) && licenceServiceOn;
+        services.AddSingleton<Erp.Kernel.Application.ControlPlane.PushRelay.ILicenceServiceVendor>(sp =>
+            new Erp.Kernel.Infrastructure.ControlPlane.PushRelay.LicenceServiceVendor(relay, licenceService, sp.GetRequiredService<IClock>()));
         services.AddScoped(sp => new Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayConsole(options, relay,
             sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayUpstream>(), sp.GetRequiredService<IClock>()));
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PushRelay.IPlatformPushRelay>(sp => sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayConsole>());
