@@ -92,6 +92,23 @@ public sealed class S174a2UnitTests
     }
 
     [Fact]
+    public void FR_KRN_ENT_02_review_H1_a_release_built_with_vendor_keys_starts_only_on_premises()
+    {
+        var builtIn = EntitlementTrust.Of([("vendor-1", [1, 2, 3], "entitlement")]);
+        Assert.Equal(Erp.Kernel.Infrastructure.ControlPlane.DeploymentModes.OnPrem, Erp.Kernel.Infrastructure.ControlPlane.DeploymentModes.FromSetting("on_prem", builtIn));
+        foreach (var setting in new[] { "saas", "", null })
+        {
+            Assert.Contains("on-premises", Assert.Throws<InvalidOperationException>(() => Erp.Kernel.Infrastructure.ControlPlane.DeploymentModes.FromSetting(setting, builtIn)).Message,
+                StringComparison.Ordinal);
+        }
+
+        // The repository's build carries no vendor key: SaaS is the default there, and a typing mistake is refused in both.
+        var none = EntitlementTrust.Of([]);
+        Assert.Equal("saas", Erp.Kernel.Infrastructure.ControlPlane.DeploymentModes.FromSetting(null, none));
+        Assert.Throws<InvalidOperationException>(() => Erp.Kernel.Infrastructure.ControlPlane.DeploymentModes.FromSetting("onprem", none));
+    }
+
+    [Fact]
     public void FR_KRN_ENT_09_a_release_newer_than_the_maintenance_end_is_blocked()
     {
         var released = new DateOnly(2027, 3, 1);

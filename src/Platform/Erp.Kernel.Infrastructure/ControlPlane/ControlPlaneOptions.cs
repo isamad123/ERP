@@ -32,7 +32,10 @@ public sealed class ControlPlaneOptions
     };
 
     /// <summary>The keys a licence must verify with: the built-in list on premises (R-1255), null in SaaS (the control plane's registered keys).</summary>
-    public Entitlements.EntitlementTrust? LicenceTrust => DeploymentMode == DeploymentModes.OnPrem ? Trust ?? Entitlements.EntitlementTrust.Embedded : null;
+    /// <remarks>Review S1.74a2 H1: a release built with vendor keys (an on-premises build) uses them whatever the options say; such a build never starts as SaaS.</remarks>
+    public Entitlements.EntitlementTrust? LicenceTrust =>
+        DeploymentMode == DeploymentModes.OnPrem ? Trust ?? Entitlements.EntitlementTrust.Embedded
+        : Entitlements.EntitlementTrust.Embedded.Count > 0 ? Entitlements.EntitlementTrust.Embedded : null;
 }
 
 /// <summary>The two deployment modes of the host setting <c>Deployment:Mode</c> (S1.74a-r1, R-1253); they equal the licence claim <c>deployment</c>.</summary>
@@ -41,13 +44,27 @@ public static class DeploymentModes
     public const string Saas = "saas";
     public const string OnPrem = "on_prem";
 
-    /// <summary>The mode of a setting value: absent is <c>saas</c>; anything but the two words is refused (a typing mistake must not fall back to SaaS rules).</summary>
-    public static string FromSetting(string? value) => value switch
+    /// <summary>
+    /// The mode of a setting value: absent is <c>saas</c>; anything but the two words is refused (a typing mistake must not fall back to SaaS rules). Review S1.74a2 H1
+    /// (R-1385): the mode belongs to the build, not only to the configuration: a release that carries the vendor's licence keys (<c>package.sh --entitlement-trust</c>,
+    /// an on-premises build) starts only as <c>on_prem</c>; set to <c>saas</c> or left unset, every host and the migrator refuse to start.
+    /// </summary>
+    public static string FromSetting(string? value) => FromSetting(value, Entitlements.EntitlementTrust.Embedded);
+
+    /// <summary>As <see cref="FromSetting(string?)"/> with the keys built into the release named (tests).</summary>
+    public static string FromSetting(string? value, Entitlements.EntitlementTrust builtIn)
     {
-        null or "" => Saas,
-        Saas or OnPrem => value,
-        _ => throw new InvalidOperationException($"Deployment:Mode must be {Saas} or {OnPrem}, not '{value}'."),
-    };
+        ArgumentNullException.ThrowIfNull(builtIn);
+        var mode = value switch
+        {
+            null or "" => Saas,
+            Saas or OnPrem => value,
+            _ => throw new InvalidOperationException($"Deployment:Mode must be {Saas} or {OnPrem}, not '{value}'."),
+        };
+        return builtIn.Count > 0 && mode != OnPrem
+            ? throw new InvalidOperationException("This release is built for an on-premises installation (it carries the vendor's licence keys): Deployment:Mode must be on_prem.")
+            : mode;
+    }
 }
 
 /// <summary>The database logins of one customer (CR-004): each is a member of the spec 03 section 3.7 role of the same purpose.</summary>
