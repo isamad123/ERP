@@ -7,6 +7,7 @@ using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Infrastructure.Access;
 using Erp.Kernel.Infrastructure.ControlPlane;
 using Erp.Kernel.Infrastructure.ControlPlane.Entitlements;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Kernel.Infrastructure.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -78,17 +79,45 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
         Assert.Equal("pending", page.Json.GetProperty("fieldKeyRotation").GetProperty("requestStatus").GetString());
         Assert.Equal(HttpStatusCode.OK, (await h.PostAsync(checker, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "agreed" }, Ct)).Status);
 
-        // The worker's job: on premises, waits no grace in the test, re-encrypts in chunks.
+        // The worker's job, on premises, one row a chunk. Review M4: it switches only when every process that serves the customer acknowledges the new version.
+        // Here a second server keeps its own copy of the secrets (it never reads version 2); the API host's own acknowledgement is set aside for the test.
+        await h.ExecAsync("delete from iam.field_key_hosts", Ct);
+        await h.ExecAsync("""
+            insert into iam.field_key_hosts (id, host_id, key_version, readable_max, seen_at, created_at, created_by, updated_at, updated_by)
+            values (gen_random_uuid(), 'server-2:own-secrets', 1, 1, now(), now(), $1, now(), $1)
+            """, Ct, maker);
         var rig = await JobRig.ForExistingAsync(fx, h.Code, new TestClock(), Ct);
+        var stops = 1; // review M6: the worker stops once after the first re-encrypted chunk; the retry resumes from the checkpoint
         void OnPremises(IServiceCollection s)
         {
             s.RemoveAll<ControlPlaneOptions>();
             s.AddSingleton(new ControlPlaneOptions { ConnectionString = fx.WorkerControlPlane, DeploymentMode = DeploymentModes.OnPrem, Trust = trust });
-            s.AddSingleton(new FieldKeyRotationOptions(TimeSpan.Zero));
+            s.AddSingleton(new FieldKeyRotationOptions(TimeSpan.Zero, TimeSpan.FromMinutes(3), ChunkRows: 1,
+                AfterChunk: (_, _) => stops-- > 0 ? throw new InvalidOperationException("worker stopped") : Task.CompletedTask));
         }
 
-        await rig.RunUntilIdleAsync(rig.Worker(extra: OnPremises), Ct);
+        var worker = rig.Worker(extra: OnPremises);
+        await rig.RunUntilIdleAsync(worker, Ct);
+        var run = Guid.Parse((await h.ScalarAsync<string>("select r.id::text from job.runs r join job.definitions d on d.id = r.definition_id where d.code = $1", Ct, FieldKeyRotationNames.Job))!);
+        Assert.Equal(FieldKeyRotationOptions.HostsNotReady, await h.ScalarAsync<string>("select error from job.runs where id = $1", Ct, run));
+        Assert.Contains(await rig.LogsAsync(run, Ct), l => l.Contains("server-2:own-secrets", StringComparison.Ordinal));
+        var waiting = await TenantFieldKeys.IndexAsync(fx.Secrets, h.Code, Ct);
+        Assert.Equal((1, "1,2"), (waiting.Current, string.Join(',', waiting.Readable))); // version 2 readable everywhere it is shared, used nowhere yet
+        Assert.All((await VersionsAsync(h)).Values, v => Assert.Equal(1, v));
 
+        // The second server gets the shared secrets and acknowledges; the retry resumes (no third version), switches, and the worker stops after one chunk.
+        await h.ExecAsync("update iam.field_key_hosts set readable_max = 2, key_version = 2, seen_at = now() where host_id = 'server-2:own-secrets'", Ct);
+        rig.Clock.Advance(TimeSpan.FromSeconds(61));
+        await rig.RunUntilIdleAsync(worker, Ct);
+        Assert.Equal("queued", await rig.StatusAsync(run, Ct));
+        Assert.Equal(2, (await TenantFieldKeys.IndexAsync(fx.Secrets, h.Code, Ct)).Current);
+        var afterOneChunk = await ReencryptedSoFarAsync(h, run);
+        Assert.Equal(1L, afterOneChunk);
+
+        // The last attempt resumes after that row: every value is re-encrypted once.
+        rig.Clock.Advance(TimeSpan.FromSeconds(301));
+        await rig.RunUntilIdleAsync(worker, Ct);
+        Assert.Equal("succeeded", await rig.StatusAsync(run, Ct));
         var index = await TenantFieldKeys.IndexAsync(fx.Secrets, h.Code, Ct);
         Assert.Equal((2, "1,2"), (index.Current, string.Join(',', index.Readable)));
         var versions = await VersionsAsync(h);
@@ -96,6 +125,7 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
         Assert.Equal(2, versions[drafts[1]]);
         Assert.Equal(1, versions[drafts[2]]); // its table refused the change: kept, readable with version 1
         Assert.Equal(1, versions[broken]);    // never a valid seal: kept as it was
+        Assert.Equal(await VersionTwoValuesAsync(h), await ReencryptedSoFarAsync(h, run)); // counted once each: every version-2 value now is one the job re-encrypted
 
         page = await h.GetAsync(maker, "/api/iam/keys", Ct);
         var rotation = page.Json.GetProperty("fieldKeyRotation");
@@ -107,8 +137,7 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
         Assert.Equal("v2", page.Json.GetProperty("keys").EnumerateArray().Single(k => k.GetProperty("purpose").GetString() == "field_values").GetProperty("version").GetString());
         Assert.Equal(1L, await h.ScalarAsync<long>("select count(*) from aud.security_events where event_type = $1", Ct, FieldKeyRotationNames.Finished));
 
-        // The job waits twice the hosts' key refresh in production (FieldKeyRotationOptions.Default); the test ran with no wait, so the API host forgets its keys
-        // as it would at its next refresh.
+        // The API host's acknowledgement was set aside above; it reads the index again at its next refresh (within a minute), here at once.
         h.App.Services.GetRequiredService<FieldKeyCache>().Forget(h.Code);
 
         // Every value still opens: the re-encrypted ones with version 2, the kept one with version 1; a new value uses version 2.
@@ -162,6 +191,27 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
         Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(() => after.Decrypt(made, "iam.mfa_devices.secret"));
         Assert.Equal(before.BlindIndex("35202"u8, "x.y.z"), after.BlindIndex("35202"u8, "x.y.z"));
         Assert.Throws<ArgumentException>(() => new VersionedFieldEncryptor(new Dictionary<byte, byte[]> { [2] = v2 }, 2));
+    }
+
+    /// <summary>The job's count of re-encrypted values, from its checkpoint.</summary>
+    private static async Task<long> ReencryptedSoFarAsync(AccessHarness h, Guid run) =>
+        long.Parse((await h.ScalarAsync<string>("select checkpoint ->> 'Reencrypted' from job.runs where id = $1", Ct, run))!, System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Values of version 2 in every column a rotation covers (kernel and HR lists), before anything new is written.</summary>
+    private static async Task<long> VersionTwoValuesAsync(AccessHarness h)
+    {
+        var columns = Erp.Kernel.Infrastructure.Jobs.KernelJobs.FieldKeyColumns.Columns
+            .Concat(new ServiceCollection().AddHrmAccess().Select(d => d.ImplementationInstance).OfType<FieldKeyColumns>().SelectMany(c => c.Columns));
+        long total = 0;
+        foreach (var parts in columns.Select(c => c.Split('.')))
+        {
+            if (await h.ScalarAsync<bool>("select exists (select 1 from information_schema.columns where table_schema = $1 and table_name = $2 and column_name = $3)", Ct, parts[0], parts[1], parts[2]))
+            {
+                total += await h.ScalarAsync<long>($"select count(*) from \"{parts[0]}\".\"{parts[1]}\" where length(\"{parts[2]}\") >= 30 and get_byte(\"{parts[2]}\", 0) = 1 and get_byte(\"{parts[2]}\", 1) = 2", Ct);
+            }
+        }
+
+        return total;
     }
 
     private static byte[] Broken()

@@ -131,18 +131,25 @@ public sealed class FieldKeyRotationHandler(IServiceProvider services) : IHeldCh
             [new HeldChangeDetail("keys.held.rotation", "key", Text: "keys.held.rotation_field_values")]));
 }
 
-/// <summary>Settings of the rotation job: how long it waits after adding and after switching to a version so every host has read the index again.</summary>
-public sealed record FieldKeyRotationOptions(TimeSpan Grace)
+/// <summary>
+/// Settings of the rotation job (review S1.74a2 M4, R-1389): how long it waits for every running process to acknowledge a version (<c>iam.field_key_hosts</c>) before
+/// the attempt fails (and is retried from its checkpoint), which processes count (those seen within <see cref="HostWindow"/>), rows per chunk, and a hook after each
+/// committed chunk for tests.
+/// </summary>
+public sealed record FieldKeyRotationOptions(TimeSpan AckTimeout, TimeSpan HostWindow, int ChunkRows = 200, Func<int, CancellationToken, Task>? AfterChunk = null)
 {
-    public static FieldKeyRotationOptions Default { get; } = new(FieldKeyCache.DefaultRefresh * 2);
+    public static FieldKeyRotationOptions Default { get; } = new(TimeSpan.FromMinutes(30), FieldKeyCache.DefaultRefresh * 3);
+
+    public const string HostsNotReady = "errors.keys.hosts_not_ready";
 }
 
 /// <summary>
 /// The rotation job (S1.74a2, R-1380), resumable by its checkpoint:
 /// <list type="number">
-/// <item><b>prepare</b>: key version n+1 is written to the secret store and made readable (not yet used), then the job waits <see cref="FieldKeyRotationOptions.Grace"/>
-/// so every host can read it;</item>
-/// <item><b>switch</b>: new values use version n+1 from now on; the job waits again so no host still writes the older version;</item>
+/// <item><b>prepare</b>: key version n+1 is written to the secret store and made readable (not yet used); the job then waits until every process seen recently
+/// acknowledges that it can read it (<c>iam.field_key_hosts</c>, review M4: an acknowledgement, never a timed guess; a process with its own copy of the secrets
+/// never acknowledges, and the rotation stops there and says which);</item>
+/// <item><b>switch</b>: new values use version n+1 from now on; the job waits until every process encrypts with it;</item>
 /// <item><b>re-encrypt</b>: each registered column (<see cref="FieldKeyColumns"/>), 200 rows a chunk, every value of an older version opened with its column's
 /// purpose and sealed again with the new version, only if the row still holds the value read; a row whose table refuses the change (a locked or append-only
 /// record) and a value that does not open with its column's purpose stay as they are and are counted;</item>
@@ -152,8 +159,6 @@ public sealed record FieldKeyRotationOptions(TimeSpan Grace)
 /// </summary>
 public sealed class FieldKeyRotationJob : IJobHandler
 {
-    private const int ChunkRows = 200;
-
     public string Code => FieldKeyRotationNames.Job;
 
     public async Task RunAsync(IJobExecution job, CancellationToken cancellationToken)
@@ -163,7 +168,8 @@ public sealed class FieldKeyRotationJob : IJobHandler
         var secrets = sp.GetRequiredService<ISecretStore>();
         var code = sp.GetRequiredService<ITenantContext>().TenantCode;
         var clock = sp.GetRequiredService<IClock>();
-        var grace = (sp.GetService<FieldKeyRotationOptions>() ?? FieldKeyRotationOptions.Default).Grace;
+        var settings = sp.GetService<FieldKeyRotationOptions>() ?? FieldKeyRotationOptions.Default;
+        var connections = sp.GetRequiredService<ITenantConnectionProvider>();
         var columns = sp.GetServices<FieldKeyColumns>().SelectMany(m => m.Columns).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         var state = job.Checkpoint is { } saved ? JsonSerializer.Deserialize<RotationState>(saved.GetRawText())! : null;
 
@@ -199,7 +205,7 @@ public sealed class FieldKeyRotationJob : IJobHandler
 
         if (state.Phase == "prepared")
         {
-            await WaitAsync(state.At + grace, clock, cancellationToken).ConfigureAwait(false);
+            await AcknowledgedAsync(job, connections, state.To, encrypting: false, settings, clock, cancellationToken).ConfigureAwait(false);
             var index = await TenantFieldKeys.IndexAsync(secrets, code, cancellationToken).ConfigureAwait(false);
             await TenantFieldKeys.PutIndexAsync(secrets, code, new FieldKeyIndex(state.To, [.. index.Readable.Append(state.To).Distinct().Order()]), cancellationToken).ConfigureAwait(false);
             sp.GetService<FieldKeyCache>()?.Forget(code);
@@ -212,14 +218,13 @@ public sealed class FieldKeyRotationJob : IJobHandler
 
         if (state.Phase == "switched")
         {
-            await WaitAsync(state.At + grace, clock, cancellationToken).ConfigureAwait(false);
+            await AcknowledgedAsync(job, connections, state.To, encrypting: true, settings, clock, cancellationToken).ConfigureAwait(false);
             var encryptor = await TenantFieldKeys.LoadAsync(secrets, code, cancellationToken).ConfigureAwait(false);
             if (encryptor.Current != state.To)
             {
                 throw new JobFailedException("errors.keys.index_changed");
             }
 
-            var connections = sp.GetRequiredService<ITenantConnectionProvider>();
             while (state.Column < columns.Count)
             {
                 var column = columns[state.Column];
@@ -233,7 +238,7 @@ public sealed class FieldKeyRotationJob : IJobHandler
                     continue;
                 }
 
-                var rows = await ReadChunkAsync(connections, target.Value, state.To, state.After, cancellationToken).ConfigureAwait(false);
+                var rows = await ReadChunkAsync(connections, target.Value, state.To, state.After, settings.ChunkRows, cancellationToken).ConfigureAwait(false);
                 if (rows.Count == 0)
                 {
                     state.Column++;
@@ -279,6 +284,10 @@ public sealed class FieldKeyRotationJob : IJobHandler
 
                     chunk.After = rows[^1].Id;
                 }, state, Progress(state, columns.Count), cancellationToken).ConfigureAwait(false);
+                if (settings.AfterChunk is { } after)
+                {
+                    await after(state.Column, cancellationToken).ConfigureAwait(false);
+                }
             }
 
             state.Phase = "finished";
@@ -334,12 +343,26 @@ public sealed class FieldKeyRotationJob : IJobHandler
 
     private static decimal Progress(RotationState s, int columns) => columns == 0 ? 99m : Math.Min(99m, 2m + (97m * s.Column / columns));
 
-    private static async Task WaitAsync(DateTimeOffset until, IClock clock, CancellationToken ct)
+    /// <summary>Waits until every process seen recently reads (or encrypts with) <paramref name="version"/>; fails the attempt, naming them, after the timeout.</summary>
+    private static async Task AcknowledgedAsync(IJobExecution job, ITenantConnectionProvider connections, int version, bool encrypting, FieldKeyRotationOptions settings, IClock clock,
+        CancellationToken ct)
     {
-        var left = until - clock.UtcNow;
-        if (left > TimeSpan.Zero)
+        var deadline = clock.UtcNow + settings.AckTimeout;
+        while (true)
         {
-            await Task.Delay(left, ct).ConfigureAwait(false);
+            var behind = await FieldKeyHosts.BehindAsync(connections.DataSource, version, encrypting, settings.HostWindow, ct).ConfigureAwait(false);
+            if (behind.Count == 0)
+            {
+                return;
+            }
+
+            if (clock.UtcNow >= deadline)
+            {
+                await job.LogAsync("warning", $"field key version {version}: {(encrypting ? "not yet used" : "not yet readable")} by {string.Join(", ", behind.Take(20))}", ct).ConfigureAwait(false);
+                throw new JobFailedException(FieldKeyRotationOptions.HostsNotReady);
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
         }
     }
 
@@ -380,14 +403,14 @@ public sealed class FieldKeyRotationJob : IJobHandler
 
     /// <summary>The next rows of the column whose value is a field ciphertext of a version other than <paramref name="to"/>, by id.</summary>
     private static async Task<List<(Guid Id, byte[] Value)>> ReadChunkAsync(ITenantConnectionProvider connections, (string Table, string Column) target, int to, Guid? after,
-        CancellationToken ct)
+        int chunkRows, CancellationToken ct)
     {
         await using var c = await IdentityDb.OpenAsync(connections.DataSource, ct).ConfigureAwait(false);
         await using var command = IdentityDb.Command(c, null, $"""
             select id, {target.Column} from {target.Table}
             where {target.Column} is not null and length({target.Column}) >= 30 and get_byte({target.Column}, 0) = 1 and get_byte({target.Column}, 1) <> $1
               and ($2::uuid is null or id > $2)
-            order by id limit {ChunkRows}
+            order by id limit {chunkRows}
             """, to, after);
         var rows = new List<(Guid, byte[])>();
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
