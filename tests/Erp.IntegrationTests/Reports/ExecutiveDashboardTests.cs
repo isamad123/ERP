@@ -1,0 +1,315 @@
+#pragma warning disable CA1861 // literal test data arrays, each used once
+using System.Net;
+using System.Text.Json;
+using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Attendance;
+using Erp.IntegrationTests.Employments;
+using Erp.IntegrationTests.Tenancy;
+
+namespace Erp.IntegrationTests.Reports;
+
+/// <summary>
+/// The executive workspace of slice S1.69c (FR-HRM-WSP-27 to -33, RPT-08, RPT-10; R-1390 to R-1398) through the real API, the real access engine and a real PostgreSQL: aggregated figures over the
+/// executive scope, the small-group floor with its second suppression, drill-downs that answer "not found" outside the scope, the individual level only with the report's permission, the
+/// compensation tile only with the salary class over everyone in view (and logged), the map behind its three switches, and definitions that come from the one entry the figure is evaluated from.
+/// </summary>
+[Collection(TenancyGroup.Name)]
+public sealed class ExecutiveDashboardTests(TenancyFixture fx) : IAsyncLifetime
+{
+    private const string Exec = "/api/hrm/executive";
+    private AccessHarness _h = null!;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        _h = await AccessHarness.ForAsync(fx);
+        _h.Clock.Reset();
+        ReportOrg.AvoidMidnight(_h);
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    /// <summary>
+    /// A company with three departments: A (6 people at location L1, region TA), B (2 people at L2, region TB) and C (5 people at L2); an executive with the baseline role (scope all, no salary
+    /// class, no map) and a tenant administrator who changes settings.
+    /// </summary>
+    private sealed record Rig(ReportOrg Org, Guid UnitA, Guid UnitB, Guid UnitC, Guid L1, Guid L2, List<Guid> People, Guid Executive, Guid Admin);
+
+    private async Task<Rig> SetUpAsync()
+    {
+        var o = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        var b = await _h.PlaceAsync(o.Company, Ct);
+        var c = await _h.PlaceAsync(o.Company, Ct);
+        async Task<Guid> LocationAsync(Guid branch, string region)
+        {
+            var id = (Guid)(await _h.RowAsync("org.locations", o.Company, new Dictionary<string, object?> { ["branch_id"] = branch }, Ct))["id"]!;
+            await _h.ExecAsync("update org.locations set region_code = $2, row_version = row_version + 1 where id = $1", Ct, id, region);
+            return id;
+        }
+
+        var l1 = await LocationAsync(o.Place.Branch, "TA");
+        var l2 = await LocationAsync(b.Branch, "TB");
+        var people = new List<Guid>();
+        foreach (var (place, location, count) in new[] { (o.Place, l1, 6), (b, l2, 2), (c, l2, 5) })
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var (employment, _) = await o.HireAsync(place: place);
+                await _h.ExecAsync("update hrm.employment_assignments set location_id = $2 where employment_id = $1", Ct, employment, location);
+                people.Add(employment);
+            }
+        }
+
+        return new Rig(o, o.Place.OrgUnit, b.OrgUnit, c.OrgUnit, l1, l2, people, await _h.UserAsync(Ct, null, "executive"), await _h.UserAsync(Ct, null, "tenant_admin"));
+    }
+
+    private async Task SetAsync(Rig r, string key, object value)
+    {
+        var set = await _h.PutAsync(r.Admin, "/api/cfg/settings/" + key, new { layer = "company", scopeId = r.Org.Company, value, reason = "test" }, Ct);
+        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+    }
+
+    private async Task<JsonElement> OkAsync(Guid user, string path)
+    {
+        var answer = await _h.GetAsync(user, path, Ct);
+        Assert.True(answer.Status == HttpStatusCode.OK, path + " " + answer.Body);
+        return answer.Json;
+    }
+
+    private static JsonElement Tile(JsonElement dashboard, string code) =>
+        dashboard.GetProperty("tiles").EnumerateArray().Single(t => t.GetProperty("code").GetString() == code);
+
+    private static JsonElement Group(JsonElement groups, Guid key) => groups.EnumerateArray().Single(g => g.GetProperty("key").GetString() == key.ToString());
+
+    [Fact]
+    public async Task S169c_FR_HRM_WSP_27_WSP_28_an_executive_sees_aggregated_figures_of_the_scope_with_small_groups_hidden_and_no_person_named()
+    {
+        var r = await SetUpAsync();
+        var answer = await _h.GetAsync(r.Executive, $"{Exec}/dashboard?companyId={r.Org.Company}", Ct);
+        Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+        var d = answer.Json;
+
+        var headcount = Tile(d, "headcount");
+        Assert.Equal(13, headcount.GetProperty("people").GetInt64());
+        Assert.Equal("13", headcount.GetProperty("values").GetProperty("people").GetString());
+        Assert.Equal(5, d.GetProperty("floor").GetInt32()); // not set: the suggested floor of 5 (finding 5)
+        Assert.True(headcount.GetProperty("cacheable").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, headcount.GetProperty("individual").ValueKind); // the executive holds no report permission: no individual level
+        Assert.DoesNotContain("individual", headcount.GetProperty("levels").EnumerateArray().Select(l => l.GetString()));
+
+        // Departments: A (6) shown; B (2) under the floor; C (5) hidden with it, or the total less A and C would give B away.
+        var departments = Tile(d, "department_headcount").GetProperty("breakdown").GetProperty("groups");
+        Assert.Equal(6, Group(departments, r.UnitA).GetProperty("people").GetInt64());
+        Assert.True(Group(departments, r.UnitB).GetProperty("suppressed").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, Group(departments, r.UnitB).GetProperty("people").ValueKind);
+        Assert.True(Group(departments, r.UnitC).GetProperty("suppressed").GetBoolean());
+
+        // Attendance today is the attendance dashboard's own classification of the same people.
+        var attendance = (await OkAsync(r.Org.Hr, $"/api/hrm/attendance/dashboard?companyId={r.Org.Company}")).GetProperty("totals");
+        var today = Tile(d, "attendance_today");
+        Assert.Equal(attendance.GetProperty("headcount").GetInt64(), today.GetProperty("people").GetInt64());
+        Assert.Equal(attendance.GetProperty("scheduled").GetInt32().ToString(System.Globalization.CultureInfo.InvariantCulture), today.GetProperty("values").GetProperty("scheduled").GetString());
+
+        // The headcount equals the list behind it for someone who may read the list (HR, scope all).
+        var master = await OkAsync(r.Org.Hr, $"/api/hrm/hr-reports/employee_master?companyId={r.Org.Company}&limit=1");
+        Assert.Equal(master.GetProperty("total").GetInt64(), Tile(await OkAsync(r.Org.Hr, $"{Exec}/dashboard?companyId={r.Org.Company}"), "headcount").GetProperty("people").GetInt64());
+
+        // No compensation without the salary class (absent, not zero), no map without its permission, and no person named anywhere.
+        Assert.DoesNotContain(d.GetProperty("tiles").EnumerateArray(), t => t.GetProperty("code").GetString() == "compensation");
+        Assert.False(d.GetProperty("map").GetProperty("offered").GetBoolean());
+        foreach (var leak in new[] { "employeeNo", "firstName", "lastName", "employmentId" })
+        {
+            Assert.DoesNotContain(leak, answer.Body, StringComparison.Ordinal);
+        }
+
+        // The page is closed to people without the executive workspace.
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(await _h.UserAsync(Ct, null, "employee"), $"{Exec}/dashboard", Ct)).Status);
+    }
+
+    [Fact]
+    public async Task S169c_FR_HRM_WSP_28_WSP_29_drill_downs_reach_departments_locations_and_regions_of_the_scope_and_anything_outside_is_not_found()
+    {
+        var r = await SetUpAsync();
+        await SetAsync(r, "hrm.exec.min_group_size", 2);
+
+        var regions = await OkAsync(r.Executive, $"{Exec}/indicators/headcount?companyId={r.Org.Company}&level=region");
+        Assert.False(regions.GetProperty("cacheable").GetBoolean()); // a drill-down needs a connection (WSP-32)
+        var byRegion = regions.GetProperty("groups").EnumerateArray().ToDictionary(g => g.GetProperty("key").GetString()!, g => g.GetProperty("people").GetInt64());
+        Assert.Equal(6, byRegion["TA"]);
+        Assert.Equal(7, byRegion["TB"]);
+
+        var locations = (await OkAsync(r.Executive, $"{Exec}/indicators/headcount?companyId={r.Org.Company}&level=location")).GetProperty("groups");
+        Assert.Equal(7, Group(locations, r.L2).GetProperty("people").GetInt64());
+
+        // Inside a region, by department: B (2) is shown now that the floor is 2.
+        var insideTb = (await OkAsync(r.Executive, $"{Exec}/indicators/headcount?companyId={r.Org.Company}&level=department&region=TB")).GetProperty("groups");
+        Assert.Equal(2, Group(insideTb, r.UnitB).GetProperty("people").GetInt64());
+        Assert.Equal(5, Group(insideTb, r.UnitC).GetProperty("people").GetInt64());
+        Assert.DoesNotContain(insideTb.EnumerateArray(), g => g.GetProperty("key").GetString() == r.UnitA.ToString());
+
+        // A regional manager: the executive workspace with a scope of departments B and C only (no new scope kind, finding 6).
+        var regional = await _h.UserAsync(Ct);
+        var scope = await _h.ScopeAsync("org_units", new { org_unit_ids = new[] { r.UnitB, r.UnitC } }, Ct);
+        await _h.AssignAsync(regional, await _h.RoleAsync(Ct, ["hrm.executive_dashboard.read"], [("hrm.executive_dashboard", scope)]), null, _h.Today.AddDays(-1), null, Ct);
+        Assert.Equal(7, Tile(await OkAsync(regional, $"{Exec}/dashboard?companyId={r.Org.Company}"), "headcount").GetProperty("people").GetInt64());
+        var compared = (await OkAsync(regional, $"{Exec}/indicators/headcount?companyId={r.Org.Company}&level=department")).GetProperty("groups");
+        Assert.Equal(2, compared.GetArrayLength()); // a comparison only among the departments inside the scope
+
+        // Outside the scope is "not found", never an empty answer: a department, a region, a location, a company.
+        foreach (var path in new[]
+        {
+            $"{Exec}/indicators/headcount?companyId={r.Org.Company}&level=location&unitId={r.UnitA}",
+            $"{Exec}/indicators/headcount?companyId={r.Org.Company}&level=department&region=TA",
+            $"{Exec}/indicators/headcount?companyId={r.Org.Company}&level=department&locationId={r.L1}",
+            $"{Exec}/dashboard?companyId={Guid.CreateVersion7()}",
+        })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(regional, path, Ct)).Status);
+        }
+
+        // A level the indicator does not offer, an unknown indicator, and the individuals without the report's permission: not found.
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.Executive, $"{Exec}/indicators/workforce_trend?companyId={r.Org.Company}&level=department", Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.Executive, $"{Exec}/indicators/made_up?level=department", Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.Executive, $"{Exec}/indicators/headcount?companyId={r.Org.Company}&level=individual", Ct)).Status);
+
+        // HR holds the employee report: the individual level is the report itself, with the filters of the place asked.
+        var individual = await OkAsync(r.Org.Hr, $"{Exec}/indicators/headcount?companyId={r.Org.Company}&level=individual&unitId={r.UnitA}");
+        Assert.Equal("hr.employee_master", individual.GetProperty("drill").GetProperty("report").GetString());
+        Assert.Equal(r.UnitA.ToString(), individual.GetProperty("drill").GetProperty("query").GetProperty("unitId").GetString());
+    }
+
+    [Fact]
+    public async Task S169c_FR_HRM_WSP_28_the_floor_hides_a_whole_figure_of_a_small_scope_until_the_customer_lowers_it()
+    {
+        var r = await SetUpAsync();
+        var small = await _h.UserAsync(Ct);
+        var scope = await _h.ScopeAsync("org_units", new { org_unit_ids = new[] { r.UnitB } }, Ct);
+        await _h.AssignAsync(small, await _h.RoleAsync(Ct, ["hrm.executive_dashboard.read"], [("hrm.executive_dashboard", scope)]), null, _h.Today.AddDays(-1), null, Ct);
+
+        var hidden = Tile(await OkAsync(small, $"{Exec}/dashboard?companyId={r.Org.Company}"), "headcount");
+        Assert.True(hidden.GetProperty("suppressed").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, hidden.GetProperty("people").ValueKind);
+        Assert.Equal(JsonValueKind.Null, hidden.GetProperty("values").ValueKind);
+        var trend = Tile(await OkAsync(small, $"{Exec}/dashboard?companyId={r.Org.Company}"), "workforce_trend").GetProperty("series");
+        Assert.Equal(JsonValueKind.Null, trend[trend.GetArrayLength() - 1].GetProperty("people").ValueKind); // two people this month: hidden
+        Assert.All(trend.EnumerateArray(), m => Assert.True(m.GetProperty("people").ValueKind == JsonValueKind.Null || m.GetProperty("people").GetInt64() == 0, m.GetRawText())); // before they joined: zero
+
+        await SetAsync(r, "hrm.exec.min_group_size", 2);
+        var shown = Tile(await OkAsync(small, $"{Exec}/dashboard?companyId={r.Org.Company}"), "headcount");
+        Assert.Equal(2, shown.GetProperty("people").GetInt64());
+        Assert.Equal(2, (await OkAsync(small, $"{Exec}/dashboard?companyId={r.Org.Company}")).GetProperty("floor").GetInt32());
+
+        // A value of 1 is lifted to the lowest floor of 2 (R-1393): a group of one person is never shown.
+        await SetAsync(r, "hrm.exec.min_group_size", 1);
+        Assert.Equal(2, (await OkAsync(small, $"{Exec}/dashboard?companyId={r.Org.Company}")).GetProperty("floor").GetInt32());
+    }
+
+    [Fact]
+    public async Task S169c_FR_HRM_WSP_33_GHR_06_compensation_is_offered_only_with_the_salary_class_over_everyone_in_view_exact_and_logged()
+    {
+        var r = await SetUpAsync();
+        var run = await _h.RowAsync("hrm.pay_runs", r.Org.Company, new Dictionary<string, object?> { ["kind"] = "regular", ["status"] = "calculated" }, Ct);
+        foreach (var (employment, i) in r.People.Select((e, i) => (e, i)))
+        {
+            await _h.RowAsync("hrm.pay_results", r.Org.Company, new Dictionary<string, object?>
+            {
+                ["pay_run_id"] = run["id"], ["pay_period_id"] = run["pay_period_id"], ["employment_id"] = employment,
+                ["gross"] = 100000.1250m + i, ["net"] = 90000.0625m, ["employer_cost"] = 5000.0001m,
+            }, Ct);
+        }
+
+        await _h.ExecAsync("update hrm.pay_runs set status = 'locked' where id = $1", Ct, run["id"]);
+
+        // The baseline executive: no salary class, so no tile and the drill-down is not found.
+        Assert.DoesNotContain(Tile0(await OkAsync(r.Executive, $"{Exec}/dashboard?companyId={r.Org.Company}")), c => c == "compensation");
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.Executive, $"{Exec}/indicators/compensation?companyId={r.Org.Company}&level=department", Ct)).Status);
+
+        // Salary class over part of the people only (department A's results): never the part passed off as the whole.
+        var partly = await _h.UserAsync(Ct);
+        var unitA = await _h.ScopeAsync("org_units", new { org_unit_ids = new[] { r.UnitA } }, Ct);
+        await _h.AssignAsync(partly, await _h.RoleAsync(Ct, ["hrm.executive_dashboard.read", "hrm.pay_results.read"], [("hrm.executive_dashboard", "all"), ("hrm.pay_results", unitA)], [("*", "class:salary", "read_only")]), null, _h.Today.AddDays(-1), null, Ct);
+        Assert.DoesNotContain(Tile0(await OkAsync(partly, $"{Exec}/dashboard?companyId={r.Org.Company}")), c => c == "compensation");
+
+        // Salary class over everyone in view: exact totals, aggregated, not cacheable, and the view is in the access log.
+        var paid = await _h.UserAsync(Ct);
+        await _h.AssignAsync(paid, await _h.RoleAsync(Ct, ["hrm.executive_dashboard.read", "hrm.pay_results.read"], [("*", "all")], [("*", "class:salary", "read_only")]), null, _h.Today.AddDays(-1), null, Ct);
+        var tile = Tile(await OkAsync(paid, $"{Exec}/dashboard?companyId={r.Org.Company}"), "compensation");
+        Assert.Equal("1300079.625", tile.GetProperty("values").GetProperty("gross").GetString()); // 13 x 100000.125 + (0 + 1 + ... + 12)
+        Assert.Equal("1170000.8125", tile.GetProperty("values").GetProperty("net").GetString());
+        Assert.Equal("65000.0013", tile.GetProperty("values").GetProperty("employerCost").GetString());
+        Assert.False(tile.GetProperty("cacheable").GetBoolean());
+        Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.pay_results' and 'gross' = any(fields)", Ct, paid) >= 1);
+        var byDepartment = (await OkAsync(paid, $"{Exec}/indicators/compensation?companyId={r.Org.Company}&level=department")).GetProperty("groups");
+        Assert.Equal("600015.75", Group(byDepartment, r.UnitA).GetProperty("values").GetProperty("gross").GetString()); // 6 x 100000.125 + (0 + ... + 5)
+        Assert.True(Group(byDepartment, r.UnitB).GetProperty("suppressed").GetBoolean());
+    }
+
+    private static IEnumerable<string?> Tile0(JsonElement dashboard) => dashboard.GetProperty("tiles").EnumerateArray().Select(t => t.GetProperty("code").GetString());
+
+    [Fact]
+    public async Task S169c_FR_HRM_WSP_30_MD_17_the_executive_map_needs_the_tenant_switch_the_map_permission_and_the_executive_workspace_and_every_view_is_logged()
+    {
+        var r = await SetUpAsync();
+        var map = $"{Exec}/map?companyId={r.Org.Company}";
+
+        // Without the map permission (the baseline executive): not offered, and the summary refuses.
+        Assert.Equal("permission", (await OkAsync(r.Executive, $"{Exec}/dashboard?companyId={r.Org.Company}")).GetProperty("map").GetProperty("reason").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(r.Executive, map, Ct)).Status);
+
+        // With the permission but the tenant switch off (the default, MD-17).
+        var viewer = await _h.UserAsync(Ct);
+        await _h.AssignAsync(viewer, await _h.RoleAsync(Ct, ["hrm.executive_dashboard.read", "hrm.location_map.executive"], [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
+        Assert.Equal("switched_off", (await OkAsync(viewer, $"{Exec}/dashboard?companyId={r.Org.Company}")).GetProperty("map").GetProperty("reason").GetString());
+        var off = await _h.GetAsync(viewer, map, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, off.Status);
+        Assert.Contains("errors.hrm.location.executive_off", off.Body, StringComparison.Ordinal);
+
+        // With the map permission and the switch but without the executive workspace.
+        var noWorkspace = await _h.UserAsync(Ct);
+        await _h.AssignAsync(noWorkspace, await _h.RoleAsync(Ct, ["hrm.location_map.executive"], [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
+        await SetAsync(r, "hrm.att.map_executive_enabled", true);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(noWorkspace, map, Ct)).Status);
+
+        // All three: offered, aggregated per site, logged.
+        var tile = (await OkAsync(viewer, $"{Exec}/dashboard?companyId={r.Org.Company}")).GetProperty("map");
+        Assert.True(tile.GetProperty("offered").GetBoolean());
+        Assert.Equal(0, tile.GetProperty("eventLevelCompanies").GetArrayLength());
+        var shown = await OkAsync(viewer, map);
+        Assert.Equal("aggregated", shown.GetProperty("level").GetString());
+        Assert.False(shown.GetProperty("cacheable").GetBoolean());
+        Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.location_evidence' and view_scope like 'executive_summary%'", Ct, viewer));
+
+        // The company asks for a purpose: none is refused, one is kept with the view.
+        await SetAsync(r, "hrm.att.evidence_purpose_required", true);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.GetAsync(viewer, map, Ct)).Status);
+        await OkAsync(viewer, map + "&purpose=Quarterly%20review");
+        Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and purpose = 'Quarterly review'", Ct, viewer));
+
+        // Event level only by the setting and the attendance map permission.
+        await SetAsync(r, "hrm.att.map_executive_level", "event");
+        Assert.Equal(0, (await OkAsync(viewer, $"{Exec}/dashboard?companyId={r.Org.Company}")).GetProperty("map").GetProperty("eventLevelCompanies").GetArrayLength());
+        var events = await _h.UserAsync(Ct);
+        await _h.AssignAsync(events, await _h.RoleAsync(Ct, ["hrm.executive_dashboard.read", "hrm.location_map.executive", "hrm.location_map.read"], [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
+        Assert.Equal(r.Org.Company, (await OkAsync(events, $"{Exec}/dashboard?companyId={r.Org.Company}")).GetProperty("map").GetProperty("eventLevelCompanies")[0].GetGuid());
+        Assert.Equal("event", (await OkAsync(events, map + "&purpose=Review")).GetProperty("level").GetString());
+    }
+
+    [Fact]
+    public async Task S169c_FR_HRM_WSP_31_WSP_32_every_tile_carries_the_definition_of_the_definitions_page_and_says_what_may_be_kept_offline()
+    {
+        var r = await SetUpAsync();
+        var d = await OkAsync(r.Executive, $"{Exec}/dashboard?companyId={r.Org.Company}");
+        var definitions = (await OkAsync(r.Executive, $"{Exec}/definitions")).GetProperty("definitions").EnumerateArray().ToDictionary(x => x.GetProperty("code").GetString()!, x => x.GetRawText());
+        Assert.True(d.TryGetProperty("generatedAt", out _));
+        foreach (var tile in d.GetProperty("tiles").EnumerateArray())
+        {
+            var code = tile.GetProperty("code").GetString()!;
+            Assert.Equal(definitions[code], tile.GetProperty("definition").GetRawText()); // one entry: the figure and its explanation cannot drift
+            Assert.True(tile.GetProperty("cacheable").GetBoolean(), code); // aggregated and no pay figure
+            Assert.True(tile.TryGetProperty("asOf", out _), code);
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(await _h.UserAsync(Ct, null, "employee"), $"{Exec}/definitions", Ct)).Status);
+    }
+}

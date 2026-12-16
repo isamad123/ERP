@@ -26,6 +26,7 @@ public static class HrmSupportReadable
         "hrm.roster_lines.read", "hrm.rosters.read", "hrm.salary_structures.read", "hrm.separations.read", "hrm.shift_effective.read", "hrm.shift_patterns.read",
         "hrm.scorecard_templates.read", "hrm.shifts.read", "hrm.site_applicability.read", "hrm.statutory_return_templates.read", "hrm.statutory_tables.read", "hrm.strength_exceptions.read", "hrm.team.read",
         "hrm.training_requirements.read", "hrm.unmapped_punches.read", "hrm.leave_restrictions.read",
+        "hrm.executive_dashboard.read", // S1.69c: aggregated counts under the small-group floor, no name; the pay tile needs the salary class a support grant never holds
     ],
     new Dictionary<string, string>(StringComparer.Ordinal)
     {

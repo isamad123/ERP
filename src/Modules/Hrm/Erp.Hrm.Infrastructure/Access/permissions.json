@@ -1186,6 +1186,12 @@
       "sensitive": false
     },
     {
+      "code": "hrm.executive_dashboard.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.executive_dashboard.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.compliance_obligations.create",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.compliance_obligations.create",

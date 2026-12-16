@@ -52,3 +52,19 @@ public static class HrReportKinds
     public const string ByLocation = "location";
     public const string ByBranch = "branch";
 }
+
+/// <summary>
+/// Permission of the executive workspace (slice S1.69c, CR-170; FR-HRM-WSP-27 to -33, spec 06a section 28.2 "access executive dashboards"; R-1390). It opens the dashboard, the drill-downs, the
+/// definitions and the executive map tile; which people every figure covers is the data scope of this permission's own resource <c>hrm.executive_dashboard</c>, so a role can see aggregates over
+/// its scope without reading a single employee record. An individual level is reached only through the report behind the figure, with that report's own permission and scope.
+/// </summary>
+public static class ExecutivePermissions
+{
+    public const string Read = "hrm.executive_dashboard.read";
+
+    /// <summary>The resource whose data scope bounds the figures (a region, a unit subtree, assigned units, a company or all).</summary>
+    public const string Resource = "hrm.executive_dashboard";
+
+    /// <summary>Every code declared in permissions.json for the executive workspace (kept in step by a unit test).</summary>
+    public static IReadOnlyList<string> HandWritten { get; } = [Read];
+}

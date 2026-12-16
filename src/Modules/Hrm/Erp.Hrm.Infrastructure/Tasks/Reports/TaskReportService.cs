@@ -175,17 +175,60 @@ internal sealed class TaskReportService(
         return new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
     }
 
-    private static ScopeTarget<T> People<T>(Expression<Func<T, Guid?>> company, Expression<Func<T, Guid?>> employment)
+    private static ScopeTarget<T> People<T>(Expression<Func<T, Guid?>> company, Expression<Func<T, Guid?>> employment, string resource = Resource)
         where T : class =>
-        new(Resource, new Dictionary<ScopeDimension, Expression<Func<T, Guid?>>> { [ScopeDimension.Company] = company, [ScopeDimension.Employment] = employment },
+        new(resource, new Dictionary<ScopeDimension, Expression<Func<T, Guid?>>> { [ScopeDimension.Company] = company, [ScopeDimension.Employment] = employment },
             new Dictionary<string, Expression<Func<T, string?>>>());
+
+    // ------------------------------------------------------------------ the executive indicators (slice S1.69c, R-1390)
+
+    /// <summary>
+    /// The tasks created from <paramref name="from"/> to <paramref name="to"/> (company days) of the people in the data scope of <paramref name="resource"/>, one fact per task and assignee with the
+    /// assignee's place and the task's state (the very query of the assignment and completion report; at most <see cref="MaxRows"/>, null when more: refused, never cut short).
+    /// </summary>
+    internal async Task<IReadOnlyList<ExecutiveTaskFact>?> ExecutiveTasksAsync(Guid? companyId, DateOnly from, DateOnly to, string resource, CancellationToken ct)
+    {
+        var q = new TaskReportQuery(companyId, from, to, null, null, null, null, null, null, null, null, null);
+        var (start, end, _) = await RangeAsync(q, ct).ConfigureAwait(false);
+        var rows = await (await TaskQueryAsync(q, start, end, ct, resource).ConfigureAwait(false))
+            .Select(r => new { r.EmploymentId, r.OrgUnitId, r.LocationId, r.Status, r.ClosureReason, r.DueAt })
+            .Take(MaxRows + 1).ToListAsync(ct).ConfigureAwait(false);
+        if (rows.Count > MaxRows)
+        {
+            return null;
+        }
+
+        var now = clock.UtcNow;
+        return [.. rows.Select(r => new ExecutiveTaskFact(r.EmploymentId, r.OrgUnitId, r.LocationId,
+            r.Status == TaskStatuses.Completed || (r.Status == TaskStatuses.Closed && r.ClosureReason == "completed_archived"),
+            Machine.Open.Contains(r.Status), Machine.IsOverdue(r.Status, r.DueAt, now)))];
+    }
+
+    /// <summary>
+    /// The task events from <paramref name="from"/> to <paramref name="to"/> of the people in the data scope of <paramref name="resource"/>, counted per assignee, place and result, so the executive
+    /// floor counts the people behind them exactly; the counts never leave the server per person.
+    /// </summary>
+    internal async Task<IReadOnlyList<ExecutiveEventCell>> ExecutiveEventsAsync(Guid? companyId, DateOnly from, DateOnly to, string resource, CancellationToken ct)
+    {
+        var events = db.Database.SqlQueryRaw<EventRow>("select * from hrm.rpt_tfa_events").AsNoTracking();
+        events = await scope.ApplyAsync(events, People<EventRow>(r => r.CompanyId, r => r.EmploymentId, resource), "read", Source, ct).ConfigureAwait(false);
+        if (companyId is { } company)
+        {
+            events = events.Where(r => r.CompanyId == company);
+        }
+
+        events = events.Where(r => r.EventDate >= from && r.EventDate <= to);
+        return await events.GroupBy(r => new { r.EmploymentId, r.OrgUnitId, r.LocationId, r.Result })
+            .Select(g => new ExecutiveEventCell(g.Key.EmploymentId, g.Key.OrgUnitId, g.Key.LocationId, g.Key.Result, g.LongCount()))
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
 
     // ------------------------------------------------------------------ tasks by assignee
 
-    private async Task<IQueryable<TaskRow>> TaskQueryAsync(TaskReportQuery q, DateTimeOffset? from, DateTimeOffset? to, CancellationToken ct)
+    private async Task<IQueryable<TaskRow>> TaskQueryAsync(TaskReportQuery q, DateTimeOffset? from, DateTimeOffset? to, CancellationToken ct, string resource = Resource)
     {
         var all = db.Database.SqlQueryRaw<TaskRow>("select * from hrm.rpt_tfa_tasks").AsNoTracking();
-        var scoped = await scope.ApplyAsync(all, People<TaskRow>(r => r.CompanyId, r => r.EmploymentId), "read", Source, ct).ConfigureAwait(false);
+        var scoped = await scope.ApplyAsync(all, People<TaskRow>(r => r.CompanyId, r => r.EmploymentId, resource), "read", Source, ct).ConfigureAwait(false);
         if (q.CompanyId is { } company)
         {
             scoped = scoped.Where(r => r.CompanyId == company);
@@ -523,3 +566,9 @@ internal sealed class TaskReportService(
         }
     }
 }
+
+/// <summary>One task of one assignee for the executive indicators (slice S1.69c): the assignee and their place, and whether the task is completed, open or overdue.</summary>
+internal sealed record ExecutiveTaskFact(Guid EmploymentId, Guid? UnitId, Guid? LocationId, bool Completed, bool Open, bool Overdue);
+
+/// <summary>Task events of one assignee, their place and one location result (slice S1.69c).</summary>
+internal sealed record ExecutiveEventCell(Guid EmploymentId, Guid? UnitId, Guid? LocationId, string Result, long Events);

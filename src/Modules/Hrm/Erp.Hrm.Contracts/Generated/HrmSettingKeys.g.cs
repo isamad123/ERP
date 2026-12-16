@@ -218,6 +218,12 @@ public static class HrmSettingKeys
     /// <summary>On: holders of the executive map permission see punches counted per site across the company. Off: nobody sees the company-wide summary.</summary>
     public const string HrmAttMapExecutiveEnabled = "hrm.att.map_executive_enabled";
 
+    /// <summary>A department, location, region or category with fewer people than this shows no figure on the executive dashboard, so a small group cannot point to a person; 0 means not set, and then groups of fewer than 5 are hidden.</summary>
+    public const string HrmExecMinGroupSize = "hrm.exec.min_group_size";
+
+    /// <summary>Aggregated: senior management sees punches counted per site. Event: those who also hold the attendance map permission may open the event-level map, under that map's own scope and evidence rules.</summary>
+    public const string HrmAttMapExecutiveLevel = "hrm.att.map_executive_level";
+
     /// <summary>On: every view or export of exact punch positions needs a written purpose, kept in the access log with who looked and what they looked at.</summary>
     public const string HrmAttEvidencePurposeRequired = "hrm.att.evidence_purpose_required";
 

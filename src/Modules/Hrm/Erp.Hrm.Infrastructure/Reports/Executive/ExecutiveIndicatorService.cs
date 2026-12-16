@@ -1,0 +1,526 @@
+using System.Globalization;
+using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Domain.Time;
+using Erp.Hrm.Application.Attendance;
+using Erp.Hrm.Application.People;
+using Erp.Hrm.Application.Reports;
+using Erp.Hrm.Contracts.Attendance;
+using Erp.Hrm.Contracts.Generated;
+using Erp.Hrm.Contracts.Reports;
+using Erp.Kernel.Contracts.Org;
+using Erp.Kernel.Contracts.Settings;
+
+namespace Erp.Hrm.Infrastructure.Reports.Executive;
+
+/// <summary>
+/// The executive workspace (slice S1.69c items 12 to 17; FR-HRM-WSP-27 to -33, RPT-08 tiles, RPT-10; R-1390 to R-1398).
+/// <list type="bullet">
+/// <item>Every indicator is an entry of <see cref="ExecutiveIndicatorRegistry"/>, evaluated by the evaluator its entry names, through the existing scoped query of the list behind it with the data
+/// scope of <c>hrm.executive_dashboard</c> in place of the list's own (never a new unscoped query): an executive sees aggregates over the scope of their role without reading a record.</item>
+/// <item>Aggregated by default. A group (and the whole figure) covering fewer people than the floor <c>hrm.exec.min_group_size</c> (5 while not set) shows no number; when only one group of a
+/// level would be hidden, the next smallest is hidden too, so the hidden one cannot be worked out from the total.</item>
+/// <item>Drill-downs reach departments, locations and regions inside the caller's scope; a level, department, location or region outside it is "not found", never an empty answer. The individual
+/// level is a link to the report behind the figure, offered only to a caller holding that report's permissions (the report applies its own scope and field rules).</item>
+/// <item>The compensation figure is offered only when every pay result in view is readable with the salary class (never part of the people passed off as the whole); its view is logged.</item>
+/// <item>The map is the S1.64c summary behind three switches (tenant switch, map permission, executive workspace); every view is logged with its purpose.</item>
+/// </list>
+/// The answer says when it was made and which tiles the phone may keep offline (aggregated, no pay figure).
+/// </summary>
+internal sealed partial class ExecutiveIndicatorService(
+    IClock clock,
+    IPermissionChecker permissions,
+    IDataScopeFilter scope,
+    IFieldAccess fields,
+    ISensitiveAccessLog accessLog,
+    IOrgStructure org,
+    ILicensedFeatures licences,
+    ISettings settings,
+    ExecutiveIndicatorRegistry registry,
+    IServiceProvider services,
+    Generated.HrmDbContext db) : IExecutiveDashboard
+{
+    public const string PeriodOrder = "errors.hrm.report.range_order";
+    public const string PeriodTooLong = "errors.hrm.report.range_too_long";
+    public const string CompanyRequired = "errors.hrm.location.company_required";
+    public const string PurposeRequired = "errors.hrm.exec.map_purpose_required";
+    public const string LevelRequired = "errors.hrm.exec.level_required";
+    public const int MostDays = 366;
+    private const int MostGroups = 200;
+
+    public async Task<PeopleResult> DashboardAsync(ExecutiveQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var ct = cancellationToken;
+        if (!await permissions.HasPermissionAsync(ExecutivePermissions.Read, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var view = await ViewAsync(query, ct).ConfigureAwait(false);
+        if (view.Refusal is not null)
+        {
+            return view.Refusal;
+        }
+
+        var v = view.Value!;
+        var tiles = new List<object>();
+        foreach (var entry in registry.Indicators)
+        {
+            if (await TileAsync(entry, v, ct).ConfigureAwait(false) is { } tile)
+            {
+                tiles.Add(tile);
+            }
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            generatedAt = clock.UtcNow,
+            today = v.Today,
+            from = v.From,
+            to = v.To,
+            companyId = query.CompanyId,
+            floor = v.Floor,
+            tiles,
+            map = await MapTileAsync(v, ct).ConfigureAwait(false),
+        });
+    }
+
+    public async Task<PeopleResult> IndicatorAsync(string code, ExecutiveQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var ct = cancellationToken;
+        if (!await permissions.HasPermissionAsync(ExecutivePermissions.Read, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        if (registry.Find(code) is not { } entry || !await OfferedAsync(entry, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        if (query.Level is not { Length: > 0 } level)
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["level"] = [LevelRequired] });
+        }
+
+        // A level the indicator does not offer, or the individuals without the permissions of the report behind them: not found (WSP-28, item 13).
+        var individual = level == ExecutiveLevels.Individual;
+        if (individual ? !await IndividualAllowedAsync(entry, ct).ConfigureAwait(false) : !entry.Levels.Contains(level))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        var view = await ViewAsync(query, ct).ConfigureAwait(false);
+        if (view.Refusal is not null)
+        {
+            return view.Refusal;
+        }
+
+        var v = view.Value!;
+        if (individual)
+        {
+            return new PeopleResult(PeopleOutcome.Done, Body: new { code, level, generatedAt = clock.UtcNow, cacheable = false, drill = IndividualDrill(entry, v) });
+        }
+
+        var evaluated = await EvaluateAsync(entry, v, ct).ConfigureAwait(false);
+        if (evaluated.Unavailable is { } hidden && Reasons.Hides(entry, hidden))
+        {
+            return PeopleResult.NotFound; // a figure of a field class that cannot be shown does not exist for this caller, whatever the reason (WSP-33: absent, not zero)
+        }
+
+        if (evaluated.Unavailable is { } reason)
+        {
+            return new PeopleResult(PeopleOutcome.Done, Body: new { code, level, generatedAt = clock.UtcNow, cacheable = false, available = false, reason });
+        }
+
+        var facts = v.Place(evaluated.Facts);
+        var groups = ExecutiveRules.Suppress([.. ExecutiveRules.Roll(facts, level, v.RegionOf).Take(MostGroups)], v.Floor);
+        var names = await NamesAsync(level, groups.Select(g => g.Key), ct).ConfigureAwait(false);
+        var shownTotal = ExecutiveRules.People(facts);
+        await LogPayAsync(entry, groups.Any(g => !g.Suppressed) ? facts.Count : 0, ct).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            code,
+            level,
+            generatedAt = clock.UtcNow,
+            today = v.Today,
+            from = entry.Period ? v.From : (DateOnly?)null,
+            to = entry.Period ? v.To : (DateOnly?)null,
+            unit = entry.Unit,
+            definitionKey = entry.DefinitionKey,
+            floor = v.Floor,
+            cacheable = false, // a drill-down needs a connection (WSP-32)
+            available = true,
+            people = ExecutiveRules.Shown(shownTotal, v.Floor, ExecutiveRules.Sum(facts)) ? shownTotal : (long?)null,
+            groups = groups.Select(g => new
+            {
+                key = g.Key,
+                name = g.Key is null ? null : names.GetValueOrDefault(g.Key),
+                people = g.People,
+                suppressed = g.Suppressed,
+                values = g.Values is null ? null : Values(entry, g.Values),
+                rates = g.Values is null ? null : Rates(entry, g.Values),
+            }).ToList(),
+            levels = entry.Levels,
+        });
+    }
+
+    public async Task<PeopleResult> DefinitionsAsync(CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(ExecutivePermissions.Read, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var shown = new List<object>();
+        foreach (var e in registry.Indicators)
+        {
+            if (await OfferedAsync(e, cancellationToken).ConfigureAwait(false))
+            {
+                shown.Add(Definition(e));
+            }
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: new { definitions = shown });
+    }
+
+    /// <summary>The definition of an indicator as the dashboard and the definitions page both show it: every member comes from the one registry entry the figure is evaluated from (WSP-31).</summary>
+    internal static object Definition(ExecutiveIndicator e) => new
+    {
+        code = e.Code,
+        nameKey = e.NameKey,
+        definitionKey = e.DefinitionKey,
+        source = e.Source,
+        measure = e.Measure,
+        unit = e.Unit,
+        values = e.Values,
+        rates = e.Rates,
+        levels = e.Levels,
+        individualReport = e.Individual?.Report,
+        fieldClass = e.FieldClass,
+        period = e.Period,
+        requirement = e.Requirement,
+    };
+
+    // ------------------------------------------------------------------ one tile
+
+    private async Task<object?> TileAsync(ExecutiveIndicator entry, ViewOf v, CancellationToken ct)
+    {
+        if (!await OfferedAsync(entry, ct).ConfigureAwait(false))
+        {
+            return null; // not licensed, or (compensation) no salary class at all: the tile is not offered (WSP-33: absent, not zero)
+        }
+
+        var evaluated = await EvaluateAsync(entry, v, ct).ConfigureAwait(false);
+        var individual = await IndividualAllowedAsync(entry, ct).ConfigureAwait(false);
+        var common = new Dictionary<string, object?>
+        {
+            ["code"] = entry.Code,
+            ["nameKey"] = entry.NameKey,
+            ["unit"] = entry.Unit,
+            ["definition"] = Definition(entry),
+            ["asOf"] = clock.UtcNow,
+            ["from"] = entry.Period ? v.From : null,
+            ["to"] = entry.Period ? v.To : null,
+            ["levels"] = individual ? [.. entry.Levels, ExecutiveLevels.Individual] : entry.Levels,
+            ["individual"] = individual ? IndividualDrill(entry, v) : null,
+            ["cacheable"] = entry.Cacheable && entry.FieldClass is null,
+        };
+        if (evaluated.Unavailable is { } reason)
+        {
+            if (Reasons.Hides(entry, reason))
+            {
+                return null; // compensation figures appear only for roles granted salary permission over everyone in view (WSP-33): no tile, not even to say there is nothing
+            }
+
+            common["available"] = false;
+            common["reason"] = reason;
+            return common;
+        }
+
+        var facts = v.Place(evaluated.Facts);
+        var people = ExecutiveRules.People(facts);
+        var sums = ExecutiveRules.Sum(facts);
+        var shown = ExecutiveRules.Shown(people, v.Floor, sums);
+        common["available"] = true;
+        common["people"] = shown ? people : null;
+        common["suppressed"] = !shown;
+        common["values"] = shown ? Values(entry, sums) : null;
+        common["rates"] = shown ? Rates(entry, sums) : null;
+        if (shown && entry.TileLevel is { } level)
+        {
+            var groups = ExecutiveRules.Suppress([.. ExecutiveRules.Roll(facts, level, v.RegionOf).Take(MostGroups)], v.Floor);
+            var names = await NamesAsync(level, groups.Select(g => g.Key), ct).ConfigureAwait(false);
+            common["breakdown"] = new
+            {
+                level,
+                groups = groups.Select(g => new { key = g.Key, name = g.Key is null ? null : names.GetValueOrDefault(g.Key), people = g.People, suppressed = g.Suppressed, values = g.Values is null ? null : Values(entry, g.Values) }).ToList(),
+            };
+        }
+
+        if (shown && evaluated.Categories is { } categories)
+        {
+            common["categories"] = categories(facts, v.Floor);
+        }
+
+        if (evaluated.Series is { } series)
+        {
+            common["series"] = series;
+        }
+
+        if (evaluated.About is { } about)
+        {
+            common["about"] = about;
+        }
+
+        await LogPayAsync(entry, shown ? facts.Count : 0, ct).ConfigureAwait(false);
+        return common;
+    }
+
+    /// <summary>Whether an indicator is offered at all: its licence, and for a figure of the salary class at least the salary class somewhere (the full check is per figure).</summary>
+    private async Task<bool> OfferedAsync(ExecutiveIndicator entry, CancellationToken ct) =>
+        await licences.IsLicensedAsync(entry.Licence, ct).ConfigureAwait(false);
+
+    private async Task<bool> IndividualAllowedAsync(ExecutiveIndicator entry, CancellationToken ct)
+    {
+        if (entry.Individual is not { } individual)
+        {
+            return false;
+        }
+
+        foreach (var permission in individual.Permissions)
+        {
+            if (!await permissions.HasPermissionAsync(permission, ct).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>The report behind a figure and the filters that reproduce its place and period: the screen opens it, and the report applies its own permission, scope and field rules.</summary>
+    private static object IndividualDrill(ExecutiveIndicator entry, ViewOf v)
+    {
+        var query = new Dictionary<string, object?>
+        {
+            ["companyId"] = v.Query.CompanyId, ["unitId"] = v.Query.UnitId, ["locationId"] = v.Query.LocationId,
+            ["from"] = entry.Period ? v.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null,
+            ["to"] = entry.Period ? v.To.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null,
+        };
+        return new { report = entry.Individual!.Report, query = query.Where(kv => kv.Value is not null).ToDictionary(kv => kv.Key, kv => kv.Value) };
+    }
+
+    private static Dictionary<string, string> Values(ExecutiveIndicator entry, IReadOnlyDictionary<string, decimal> sums) =>
+        entry.Values.ToDictionary(n => n, n => ExecutiveRules.Exact(sums.GetValueOrDefault(n)), StringComparer.Ordinal);
+
+    private static Dictionary<string, string?> Rates(ExecutiveIndicator entry, IReadOnlyDictionary<string, decimal> sums) =>
+        entry.Rates.ToDictionary(r => r.Key, r => ExecutiveRules.Percent(sums.GetValueOrDefault(r.Value[0]), sums.GetValueOrDefault(r.Value[1])), StringComparer.Ordinal);
+
+    /// <summary>The access log of a pay figure (GHR-06): one row per answer that showed pay totals, before the answer leaves.</summary>
+    private async Task LogPayAsync(ExecutiveIndicator entry, int results, CancellationToken ct)
+    {
+        if (entry.FieldClass == "salary" && results > 0)
+        {
+            await accessLog.RecordAsync("hrm.pay_results", null, ["gross", "net", "employer_cost"], "view", results, null, "executive_aggregate", ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The names of the groups of a level: departments and locations from the organization (English name, else the code); a region is its code.</summary>
+    private async Task<Dictionary<string, string>> NamesAsync(string level, IEnumerable<string?> keys, CancellationToken ct)
+    {
+        var wanted = keys.OfType<string>().ToList();
+        if (level == ExecutiveLevels.Region || wanted.Count == 0)
+        {
+            return wanted.Distinct(StringComparer.Ordinal).ToDictionary(k => k, k => k, StringComparer.Ordinal);
+        }
+
+        var kind = level == ExecutiveLevels.Department ? OrgRecordKind.OrgUnit : OrgRecordKind.Location;
+        var ids = wanted.Select(k => Guid.Parse(k, CultureInfo.InvariantCulture)).ToList();
+        return (await org.FindAsync(kind, ids, ct).ConfigureAwait(false))
+            .ToDictionary(r => r.Id.ToString(), r => r.Name.TryGetValue("en", out var en) && !string.IsNullOrWhiteSpace(en) ? en : r.Code, StringComparer.Ordinal);
+    }
+
+    // ------------------------------------------------------------------ the caller's view
+
+    /// <summary>Why a figure is not shown (never a zero in its place).</summary>
+    internal static class Reasons
+    {
+        public const string SalaryClass = "salary_class";
+        public const string TooLarge = "too_large";
+        public const string NoData = "no_data";
+        public const string Unavailable = "unavailable";
+        public const string MixedCurrency = "mixed_currency";
+
+        /// <summary>The reasons a salary figure gives no sign of existing (the salary class is not proven, or nothing was paid): the tile is absent and its drill-down not found.</summary>
+        public static bool Hides(ExecutiveIndicator entry, string reason) => entry.FieldClass is not null && reason is SalaryClass or NoData or Unavailable;
+    }
+
+    /// <summary>
+    /// What the caller sees: the day, the period, the floor in force, the people of the caller's executive scope today (their companies, units, locations and regions), and the place the
+    /// drill-down stays inside.
+    /// </summary>
+    private sealed record ViewOf(ExecutiveQuery Query, DateOnly Today, DateOnly From, DateOnly To, int Floor, IReadOnlyList<EmployeeCell> People, IReadOnlyDictionary<Guid, string> Regions)
+    {
+        public string? RegionOf(Guid location) => Regions.GetValueOrDefault(location);
+
+        /// <summary>The facts inside the asked department, location and region.</summary>
+        public List<ExecutiveFact> Place(IEnumerable<ExecutiveFact> facts) =>
+        [
+            .. facts.Where(f => (Query.UnitId is null || f.UnitId == Query.UnitId)
+                && (Query.LocationId is null || f.LocationId == Query.LocationId)
+                && (Query.Region is null || (f.LocationId is { } l && RegionOf(l) == Query.Region))),
+        ];
+    }
+
+    private async Task<(ViewOf? Value, PeopleResult? Refusal)> ViewAsync(ExecutiveQuery q, CancellationToken ct)
+    {
+        var hr = Hr();
+        var today = await hr.ExecutiveTodayAsync(q.CompanyId, ct).ConfigureAwait(false);
+        var to = q.To ?? today;
+        var from = q.From ?? new DateOnly(to.Year, to.Month, 1).AddMonths(-2);
+        if (to < from)
+        {
+            return (null, PeopleResult.Fields(new Dictionary<string, string[]> { ["to"] = [PeriodOrder] }));
+        }
+
+        if (to.DayNumber - from.DayNumber + 1 > MostDays)
+        {
+            return (null, PeopleResult.Fields(new Dictionary<string, string[]> { ["to"] = [PeriodTooLong] }));
+        }
+
+        var people = await hr.ExecutiveEmployeesAsync(q.CompanyId, today, ExecutivePermissions.Resource, ct).ConfigureAwait(false);
+
+        // A company, department, location or region the caller's scope does not reach today is "not found", not an empty answer (item 13).
+        var locations = people.Select(p => p.LocationId).OfType<Guid>().Distinct().ToList();
+        var regions = locations.Count == 0 ? new Dictionary<Guid, string>() : (await org.RegionsAsync(locations, ct).ConfigureAwait(false)).ToDictionary(x => x.Key, x => x.Value);
+        if ((q.CompanyId is { } company && !people.Any(p => p.CompanyId == company))
+            || (q.UnitId is { } unit && !people.Any(p => p.UnitId == unit))
+            || (q.LocationId is { } location && !people.Any(p => p.LocationId == location))
+            || (q.Region is { } region && !regions.Values.Contains(region, StringComparer.Ordinal)))
+        {
+            return (null, PeopleResult.NotFound);
+        }
+
+        var companies = q.CompanyId is { } one ? [one] : people.Select(p => p.CompanyId).Distinct().ToList();
+        var floors = new List<int>();
+        foreach (var c in companies)
+        {
+            floors.Add(await IntAsync(HrmSettingKeys.HrmExecMinGroupSize, c, ct).ConfigureAwait(false));
+        }
+
+        return (new ViewOf(q, today, from, to, ExecutiveRules.Floor(floors), people, regions), null);
+    }
+
+    private async Task<int> IntAsync(string key, Guid company, CancellationToken ct)
+    {
+        var value = (await settings.GetAsync(key, new SettingContext(company, null), ct).ConfigureAwait(false)).Value;
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) ? n : 0;
+    }
+
+    private async Task<string?> TextAsync(string key, Guid company, CancellationToken ct)
+    {
+        var value = (await settings.GetAsync(key, new SettingContext(company, null), ct).ConfigureAwait(false)).Value;
+        return value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    }
+
+    private async Task<bool> BoolAsync(string key, Guid company, CancellationToken ct) =>
+        (await settings.GetAsync(key, new SettingContext(company, null), ct).ConfigureAwait(false)).Value.ValueKind == JsonValueKind.True;
+
+    // ------------------------------------------------------------------ the executive map (item 15)
+
+    /// <summary>
+    /// The map tile (WSP-30, MD-17; R-1396): offered only with all three switches, the tenant switch <c>hrm.att.map_executive_enabled</c> of the company, the permission
+    /// <c>hrm.location_map.executive</c> and the executive workspace itself. Aggregated per site by default; event level only while <c>hrm.att.map_executive_level</c> says <c>event</c> and the
+    /// caller holds <c>hrm.location_map.read</c>, whose map applies its own scope and evidence rules.
+    /// </summary>
+    private async Task<object> MapTileAsync(ViewOf v, CancellationToken ct)
+    {
+        if (!await permissions.HasPermissionAsync(LocationPermissions.MapExecutive, ct).ConfigureAwait(false))
+        {
+            return new { offered = false, reason = "permission" };
+        }
+
+        var companies = v.Query.CompanyId is { } one ? [one] : v.People.Select(p => p.CompanyId).Distinct().OrderBy(c => c).ToList();
+        var on = new List<Guid>();
+        foreach (var c in companies)
+        {
+            if (await BoolAsync(HrmSettingKeys.HrmAttMapExecutiveEnabled, c, ct).ConfigureAwait(false))
+            {
+                on.Add(c);
+            }
+        }
+
+        if (on.Count == 0)
+        {
+            return new { offered = false, reason = "switched_off" };
+        }
+
+        var eventLevel = new List<Guid>();
+        if (await permissions.HasPermissionAsync(LocationPermissions.MapRead, ct).ConfigureAwait(false))
+        {
+            foreach (var c in on)
+            {
+                if (await TextAsync(HrmSettingKeys.HrmAttMapExecutiveLevel, c, ct).ConfigureAwait(false) == MapLevels.Event)
+                {
+                    eventLevel.Add(c);
+                }
+            }
+        }
+
+        return new { offered = true, companies = on, eventLevelCompanies = eventLevel, cacheable = false };
+    }
+
+    public async Task<PeopleResult> MapAsync(ExecutiveMapQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var ct = cancellationToken;
+        if (!await permissions.HasPermissionAsync(ExecutivePermissions.Read, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        if (query.CompanyId is not { } company)
+        {
+            return PeopleResult.Invalid(CompanyRequired);
+        }
+
+        var purpose = string.IsNullOrWhiteSpace(query.Purpose) ? null : query.Purpose.Trim();
+        if (purpose is null && await BoolAsync(HrmSettingKeys.HrmAttEvidencePurposeRequired, company, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["purpose"] = [PurposeRequired] });
+        }
+
+        // The S1.64c summary checks its own permission and the tenant switch (403, errors.hrm.location.executive_off while off).
+        var answer = await services.GetRequiredServiceOf<ILocationMapService>().SummaryAsync(company, query.Date, ct).ConfigureAwait(false);
+        if (answer.Outcome != PeopleOutcome.Done)
+        {
+            return answer;
+        }
+
+        var level = await permissions.HasPermissionAsync(LocationPermissions.MapRead, ct).ConfigureAwait(false)
+            && await TextAsync(HrmSettingKeys.HrmAttMapExecutiveLevel, company, ct).ConfigureAwait(false) == MapLevels.Event
+            ? MapLevels.Event : MapLevels.Aggregated;
+        var date = query.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "today";
+        await accessLog.RecordAsync("hrm.location_evidence", null, ["site_counts"], "view", 1, purpose, $"executive_summary company={company} date={date}", ct).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new { level, cacheable = false, generatedAt = clock.UtcNow, summary = answer.Body });
+    }
+
+    /// <summary>The values of <c>hrm.att.map_executive_level</c>.</summary>
+    internal static class MapLevels
+    {
+        public const string Aggregated = "aggregated";
+        public const string Event = "event";
+    }
+
+    private HrReportService Hr() => services.GetRequiredServiceOf<HrReportService>();
+}
+
+/// <summary>Resolves a registered service (the executive service reaches the report services' internal readers through their registrations).</summary>
+internal static class ExecutiveServiceLookup
+{
+    public static T GetRequiredServiceOf<T>(this IServiceProvider services)
+        where T : notnull => (T)(services.GetService(typeof(T)) ?? throw new InvalidOperationException(typeof(T).Name + " is not registered."));
+}

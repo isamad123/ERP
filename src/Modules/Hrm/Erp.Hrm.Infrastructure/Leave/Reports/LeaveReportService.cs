@@ -148,6 +148,24 @@ internal sealed class LeaveReportService(
         return (page.Rows.Select(r => (JsonObject)JsonSerializer.SerializeToNode(r, Json)!).ToList(), page.More ? offset + take : null);
     }
 
+    /// <summary>
+    /// The balance summary's rows of a leave year under the data scope of <paramref name="resource"/> (slice S1.69c, R-1390), added and used per unit, location, leave type and unit of
+    /// measure, with the people they cover; and the people per unit and location (every person's balance rows share the place of their assignment, so a person is counted once).
+    /// </summary>
+    internal async Task<(IReadOnlyList<LeaveUseCell> Use, IReadOnlyList<LeavePeopleCell> People)> ExecutiveBalancesAsync(Guid? companyId, int leaveYear, string resource, CancellationToken ct)
+    {
+        var report = (LeaveReportDef<LeaveBalanceRow>)Reports.First(r => r.Code == LeaveReportCodes.BalanceSummary);
+        var filters = (await FiltersAsync(report.Code, new LeaveReportQuery { CompanyId = companyId, LeaveYear = leaveYear }, ct).ConfigureAwait(false)).Value!;
+        var rows = await report.RowsAsync(new ReportContext(db, scope, Source), filters, resource, ct).ConfigureAwait(false);
+        var use = await rows.GroupBy(r => new { r.OrgUnitId, r.LocationId, r.LeaveTypeCode, r.Unit })
+            .Select(g => new LeaveUseCell(g.Key.OrgUnitId, g.Key.LocationId, g.Key.LeaveTypeCode, g.Key.Unit, g.Select(r => r.EmploymentId).Distinct().LongCount(), g.Sum(r => r.Added), g.Sum(r => r.Used)))
+            .ToListAsync(ct).ConfigureAwait(false);
+        var people = await rows.GroupBy(r => new { r.OrgUnitId, r.LocationId })
+            .Select(g => new LeavePeopleCell(g.Key.OrgUnitId, g.Key.LocationId, g.Select(r => r.EmploymentId).Distinct().LongCount()))
+            .ToListAsync(ct).ConfigureAwait(false);
+        return (use, people);
+    }
+
     /// <summary>The query with its defaults: the company's date, the leave year of the balance summary and the date range (at most a year).</summary>
     private async Task<(LeaveFilters? Value, (string Field, string Key)? Error)> FiltersAsync(string code, LeaveReportQuery q, CancellationToken ct)
     {
@@ -201,6 +219,12 @@ internal sealed class LeaveReportService(
         protected override Expression VisitParameter(ParameterExpression node) => node == parameter ? replacement : node;
     }
 }
+
+/// <summary>Leave added and used of one place, leave type and unit of measure, and the people it covers (slice S1.69c).</summary>
+internal sealed record LeaveUseCell(Guid? UnitId, Guid? LocationId, string LeaveTypeCode, string Unit, long People, decimal Added, decimal Used);
+
+/// <summary>The people with a leave balance in one place (slice S1.69c).</summary>
+internal sealed record LeavePeopleCell(Guid? UnitId, Guid? LocationId, long People);
 
 /// <summary>Balance summary group: one unit and leave type over every row of the filter.</summary>
 internal sealed record BalanceGroup(Guid? OrgUnitId, string LeaveTypeCode, string Unit, long People, decimal Added, decimal Used, decimal Adjusted, decimal Removed, decimal Balance);

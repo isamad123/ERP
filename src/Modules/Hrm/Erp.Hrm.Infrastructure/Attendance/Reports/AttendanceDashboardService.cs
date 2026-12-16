@@ -14,8 +14,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Attendance.Reports;
 
-/// <summary>One person of a team on the company's date: the dashboard classification (slice S1.69a).</summary>
-internal sealed record TeamDayPerson(Guid EmploymentId, Guid CompanyId, string Status, DateTimeOffset? ShiftStart, DateTimeOffset? FirstPunch);
+/// <summary>One person of a team on the company's date: the dashboard classification (slice S1.69a), with the unit and location of the assignment in force (S1.69c, for the executive roll-ups).</summary>
+internal sealed record TeamDayPerson(Guid EmploymentId, Guid CompanyId, string Status, DateTimeOffset? ShiftStart, DateTimeOffset? FirstPunch, Guid? UnitId = null, Guid? LocationId = null);
 
 /// <summary>Classifies the day of people the caller already scoped (slice S1.69a): the dashboard's one classification, not a second one.</summary>
 internal interface ITeamDayClassifier
@@ -171,7 +171,7 @@ internal sealed class AttendanceDashboardService(
     {
         ArgumentNullException.ThrowIfNull(team);
         var (_, people) = await LoadScopedAsync(team.Where(e => Current.Contains(e.Status)), null, null, cancellationToken).ConfigureAwait(false);
-        return [.. people.Select(p => new TeamDayPerson(p.EmploymentId, p.CompanyId, p.Status, p.ShiftStart, p.FirstPunch))];
+        return [.. people.Select(p => new TeamDayPerson(p.EmploymentId, p.CompanyId, p.Status, p.ShiftStart, p.FirstPunch, p.OrgUnitId, p.LocationId))];
     }
 
     private async Task<(List<CompanyDay> Companies, List<DashPerson> People)> LoadAsync(Guid? companyId, Guid? unitId, Guid? locationId, CancellationToken ct)
