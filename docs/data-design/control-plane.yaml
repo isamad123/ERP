@@ -317,7 +317,7 @@
   # and rolling a tenant back to its pre-migration backup wait for a second platform person.
   # S1.77a (CR-140, R-778): unblocking a push relay licence the platform blocked waits for a second platform person.
   # S1.74a (CR-164, R-1252): moving a customer to another database cluster waits for a second platform person.
-  # S1.74a2 (review M5, R-1390): resetting a customer's licence clock marks after a forward clock jump waits for a second platform admin.
+  # S1.74a2 (review M5, R-1256 as amended): resetting a customer's licence clock marks after a forward clock jump waits for a second platform admin.
   enum_added_in: {S1.63a: {kind: [fleet_run, tenant_maintenance, fleet_rollback]}, S1.77a: {kind: [push_relay_unblock]}, S1.74a: {kind: [tenant_move]}, S1.74a-r1: {kind: [licence_clock_reset]}}
   # S1.74a-r1 (CR-164, R-1377): S1.74a's file (0411) sorts before S1.63a's (1400) and S1.77a's (4414), which restate the list without tenant_move on a fresh
   # control plane; this revision's file (placed after them) states the whole list again.

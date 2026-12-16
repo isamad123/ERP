@@ -16,7 +16,7 @@ namespace Erp.Kernel.Infrastructure.ControlPlane.Entitlements;
 /// (change log and security events, whose UUIDv7 ids follow the time they were written). A clock more than <see cref="Tolerance"/> behind the highest records the
 /// critical security event <c>kernel.licence.clock_rollback</c> at most once a day (the security alerts of S1.74a1 send it on); the licence is then worked out at the
 /// highest time, so turning the clock back never revives an expired licence. Nothing else is blocked. A clock that was set ahead by mistake is recovered by a
-/// second person's approved reset (<see cref="ClockReset"/>, review M5, R-1390), never by turning this check off.
+/// second person's approved reset (<see cref="ClockReset"/>, review M5, R-1256 as amended), never by turning this check off.
 /// </summary>
 public static class ClockRollback
 {
@@ -66,7 +66,7 @@ public static class ClockRollback
     }
 
     /// <summary>
-    /// The three stores. The audit store leaves out a newest entry at or before the latest reset's <c>ignored_up_to</c> (review M5, R-1390: entries written
+    /// The three stores. The audit store leaves out a newest entry at or before the latest reset's <c>ignored_up_to</c> (review M5, R-1256 as amended: entries written
     /// while the clock was ahead stay, append-only, but no longer count once a second person approved the reset); entries written after it count again.
     /// </summary>
     public static async Task<(DateTimeOffset? ControlPlane, DateTimeOffset? Copy, DateTimeOffset? Audit)> StoresAsync(NpgsqlConnection cp, NpgsqlConnection customer, ResolvedTenant tenant,

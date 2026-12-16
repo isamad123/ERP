@@ -29,7 +29,7 @@ public static class PlatformRequestKinds
     public const string TenantMove = "tenant_move";
 
     /// <summary>
-    /// Lowering a customer's licence clock marks to the real time after a forward clock jump (S1.74a2 review M5, R-1390): a second platform admin approves;
+    /// Lowering a customer's licence clock marks to the real time after a forward clock jump (S1.74a2 review M5, R-1256 as amended): a second platform admin approves;
     /// <c>licence clock-reset</c> applies it within 24 hours of the approval.
     /// </summary>
     public const string LicenceClockReset = "licence_clock_reset";

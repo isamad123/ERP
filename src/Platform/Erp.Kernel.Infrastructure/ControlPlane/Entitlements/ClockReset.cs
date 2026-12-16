@@ -18,7 +18,7 @@ namespace Erp.Kernel.Infrastructure.ControlPlane.Entitlements;
 public sealed record ClockResetOutcome(Guid RequestId, DateTimeOffset ResetAt, DateTimeOffset IgnoredUpTo);
 
 /// <summary>
-/// Recovery from a forward clock jump (S1.74a2 review M5, ruling R-1390). A clock set ahead by mistake moves the licence clock marks of
+/// Recovery from a forward clock jump (S1.74a2 review M5, ruling R-1256 as amended). A clock set ahead by mistake moves the licence clock marks of
 /// <see cref="ClockRollback"/> forward; when the clock is put right, the licence is worked out at the wrong, later time and may lock the customer. The tamper
 /// check stays as it is; this is the recorded way back: <see cref="AskAsync"/> (<c>licence clock-reset-request</c>) records the request
 /// <c>licence_clock_reset</c>, only while the highest time seen is more than the tolerance ahead of the clock; another platform admin approves it in the console

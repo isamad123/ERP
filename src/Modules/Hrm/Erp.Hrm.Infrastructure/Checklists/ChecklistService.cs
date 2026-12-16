@@ -461,6 +461,28 @@ internal sealed class ChecklistService(
         return assignments.Any(a => a.RoleId == role && (a.CompanyId is null || a.CompanyId == checklist.CompanyId));
     }
 
+    /// <summary>
+    /// Who may read and add the files of one item (slice S1.70b; FR-HRM-ONB-15 "with evidence", owner type <c>hrm.checklist_items</c>): the person who may complete the item adds
+    /// files while the item and its checklist are open, and reads them; HR reads them inside the data scope of its grant on the checklists. Null when the item does not exist.
+    /// </summary>
+    internal async Task<Erp.Kernel.Contracts.Documents.AttachmentOwnerAccess?> FileAccessAsync(Guid itemId, CancellationToken cancellationToken)
+    {
+        var item = await db.Set<ChecklistItem>().AsNoTracking().FirstOrDefaultAsync(i => i.Id == itemId, cancellationToken).ConfigureAwait(false);
+        var checklist = item is null ? null : await db.Set<Checklist>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == item.ChecklistId, cancellationToken).ConfigureAwait(false);
+        var employment = checklist is null ? null : await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == checklist.EmploymentId, cancellationToken).ConfigureAwait(false);
+        if (item is null || checklist is null || employment is null)
+        {
+            return null;
+        }
+
+        var mine = await IsMineAsync(item, checklist, employment, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+        var reader = await permissions.HasPermissionAsync(ChecklistPermissions.ChecklistsRead, cancellationToken).ConfigureAwait(false)
+            && await scope.AllowsAsync(checklist, ChecklistAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var open = checklist.Status == ChecklistStatuses.Open && item.Status == ChecklistStatuses.Pending;
+        var writer = mine && open && await permissions.HasPermissionAsync(ChecklistPermissions.ItemsUpdate, cancellationToken).ConfigureAwait(false);
+        return new(checklist.CompanyId, mine || reader, writer, mine || reader);
+    }
+
     /// <summary>A conflict answer when the item or its checklist is no longer open; null when it still can be worked.</summary>
     private static PeopleResult? Open(Loaded value) =>
         value.Checklist.Status != ChecklistStatuses.Open ? PeopleResult.Conflict(ChecklistErrors.ChecklistClosed)

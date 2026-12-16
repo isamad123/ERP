@@ -201,7 +201,7 @@ public sealed class TenantProvisioner(ControlPlaneOptions options, ISecretStore 
     // ------------------------------------------------------------------ step 1: control-plane registration
 
     /// <summary>
-    /// Review S1.74a2 L7 (R-1391): the FR-KRN-ENT-09 maintenance block at provisioning too, so a fresh installation of a release dated after the licence's
+    /// Review S1.74a2 L7 (R-1258 as amended): the FR-KRN-ENT-09 maintenance block at provisioning too, so a fresh installation of a release dated after the licence's
     /// maintenance end does not provision the customer (the same rule as <c>migrate</c> and <c>release maintenance-check</c>).
     /// </summary>
     private static void RefuseMaintenanceEnded(EntitlementPayload payload)

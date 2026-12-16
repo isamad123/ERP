@@ -11,6 +11,7 @@ using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Audit;
 using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Numbering;
+using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -42,7 +43,11 @@ internal sealed partial class CaseService(
     ISensitiveAccessLog accessLog,
     IAuditEvents auditEvents,
     EmploymentApplier applier,
-    CaseCalendar calendar) : ICaseService
+    CaseCalendar calendar,
+    CaseConflicts conflicts,
+    ITemplateDocuments templates,
+    IAttachmentUploader uploader,
+    ISettings settings) : ICaseService
 {
     public const string Stale = "errors.data.concurrency";
     public const string TypeInvalid = "errors.hrm.case.type_invalid";
@@ -200,21 +205,38 @@ internal sealed partial class CaseService(
         }
 
         // The type's intake takes the case in: the first person who is not a party runs it (R-1191).
-        var intake = CaseTypeRows.Config(type).Routing.Intake;
-        var partyUsers = await PartyUsersAsync(employment.Id, raise.RespondentEmploymentId, cancellationToken).ConfigureAwait(false);
-        var known = await KnownUsersAsync(intake, cancellationToken).ConfigureAwait(false);
-        var owner = intake.FirstOrDefault(u => !partyUsers.Contains(u) && known.Contains(u) && u != actor.UserId);
-        if (owner == Guid.Empty)
+        var owner = await IntakeOwnerAsync(type, employment.CompanyId, employment.Id, raise.RespondentEmploymentId, cancellationToken).ConfigureAwait(false);
+        if (owner is null)
         {
             return PeopleResult.Invalid(NoIntake);
         }
 
-        return await StartCaseAsync(employment.CompanyId, type.Id, employment.Id, raise.RespondentEmploymentId, raise.Summary, "employee", owner, declareOwner: false,
+        return await StartCaseAsync(employment.CompanyId, type.Id, employment.Id, raise.RespondentEmploymentId, raise.Summary, "employee", owner.Value, declareOwner: false,
             raisedBy: actor.UserId, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<PeopleResult> StartCaseAsync(Guid company, Guid? typeId, Guid? complainant, Guid? respondent, string? summary, string source, Guid owner, bool declareOwner,
-        Guid? raisedBy, CancellationToken ct)
+    /// <summary>
+    /// The person of the type's intake who takes a new case in (R-1191): the first who is known, not the caller, not a party and (S1.72b, R-1293) not otherwise in
+    /// conflict, so a sensitive case never lands with a party's own manager.
+    /// </summary>
+    internal async Task<Guid?> IntakeOwnerAsync(CaseType type, Guid company, Guid? complainant, Guid? respondent, CancellationToken ct)
+    {
+        var probe = new Case { Id = Guid.Empty, CompanyId = company, Confidentiality = type.Confidentiality, ComplainantEmploymentId = complainant, RespondentEmploymentId = respondent };
+        var intake = CaseTypeRows.Config(type).Routing.Intake;
+        var known = await KnownUsersAsync(intake, ct).ConfigureAwait(false);
+        foreach (var u in intake.Where(u => known.Contains(u) && u != actor.UserId))
+        {
+            if (await conflicts.RefusalAsync(probe, u, ct).ConfigureAwait(false) is null)
+            {
+                return u;
+            }
+        }
+
+        return null;
+    }
+
+    internal async Task<PeopleResult> StartCaseAsync(Guid company, Guid? typeId, Guid? complainant, Guid? respondent, string? summary, string source, Guid owner, bool declareOwner,
+        Guid? raisedBy, CancellationToken ct, Action<Case>? alsoInTransaction = null, DateTimeOffset? at = null)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var type = typeId is { } t ? await db.Set<CaseType>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == t, ct).ConfigureAwait(false) : null;
@@ -243,6 +265,7 @@ internal sealed partial class CaseService(
         }
 
         var partyUsers = await PartyUsersAsync(complainant, respondent, ct).ConfigureAwait(false);
+        var probe = new Case { Id = Guid.Empty, CompanyId = company, Confidentiality = type?.Confidentiality ?? CaseLevels.Standard, ComplainantEmploymentId = complainant, RespondentEmploymentId = respondent };
         if (partyUsers.Contains(owner))
         {
             errors["ownerUserId"] = [PartyMember];
@@ -251,6 +274,10 @@ internal sealed partial class CaseService(
         {
             errors["ownerUserId"] = [OwnerInvalid];
         }
+        else if (await conflicts.RefusalAsync(probe, owner, ct).ConfigureAwait(false) is { } conflict)
+        {
+            errors["ownerUserId"] = [conflict]; // S1.72b (R-1293): a party's own manager never runs a sensitive case
+        }
 
         if (errors.Count > 0)
         {
@@ -258,9 +285,16 @@ internal sealed partial class CaseService(
         }
 
         var config = CaseTypeRows.Config(type!);
-        var intake = config.Routing.Intake.Where(u => u != owner && !partyUsers.Contains(u)).ToList();
+        var managers = await conflicts.ManagersOfPartiesAsync(probe, ct).ConfigureAwait(false);
+        var intake = config.Routing.Intake.Where(u => u != owner && !partyUsers.Contains(u) && !managers.Contains(u)).ToList();
         var known = await KnownUsersAsync(intake, ct).ConfigureAwait(false);
         intake = [.. intake.Where(known.Contains)];
+
+        // S1.72b (Build item 9, ERL-03): the type's named committee is invited to every new case of the type (each declares before reading); a party, a party's own
+        // manager on a sensitive case and the owner are left out.
+        var committee = config.Routing.CommitteeUsers.Where(u => u != owner && !partyUsers.Contains(u) && !managers.Contains(u)).ToList();
+        var knownCommittee = await KnownUsersAsync(committee, ct).ConfigureAwait(false);
+        committee = [.. committee.Where(knownCommittee.Contains)];
         var enc = await keys.GetAsync(ct).ConfigureAwait(false);
         Case? created = null;
         PeopleResult? refusal = null;
@@ -269,7 +303,7 @@ internal sealed partial class CaseService(
         {
             db.ChangeTracker.Clear();
             await using var tx = await HrmTransactions.BeginAsync(db, ct).ConfigureAwait(false);
-            var now = CaseChain.Micro(clock.UtcNow);
+            var now = at ?? CaseChain.Micro(clock.UtcNow); // an anonymous report is written at the start of its UTC day (review R-1309, M4)
             var zone = await applier.ZoneAsync(company, ct).ConfigureAwait(false);
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
             var first = config.Stages[0];
@@ -283,7 +317,7 @@ internal sealed partial class CaseService(
                 Confidentiality = type.Confidentiality,
                 Source = source,
                 OpenedAt = now,
-                OpenedBy = actor.UserId,
+                OpenedBy = source == "anonymous" ? null : actor.UserId,
                 ComplainantEmploymentId = complainant,
                 RespondentEmploymentId = respondent,
                 Summary = CaseSeal.Seal(enc, text!, CaseNames.SummaryPurpose),
@@ -307,8 +341,19 @@ internal sealed partial class CaseService(
                 db.Add(await MemberAsync(c, user, CaseRoles.HrSupport, now, null, ct).ConfigureAwait(false));
             }
 
-            CaseEvents.Raise(db, CaseNames.OpenedEvent, c, now, actor.UserId); // ids, number and status only (review L7)
-            CaseEvents.Notify(db, CaseNames.AttentionEvent, c, [owner, .. intake], now, actor.UserId);
+            foreach (var user in committee)
+            {
+                db.Add(await MemberAsync(c, user, CaseRoles.Committee, now, null, ct).ConfigureAwait(false));
+            }
+
+            alsoInTransaction?.Invoke(c); // S1.72b: an anonymous report's follow-up row is written with its case or not at all
+            if (source != "anonymous")
+            {
+                CaseEvents.Raise(db, CaseNames.OpenedEvent, c, now, actor.UserId); // ids, number and status only (review L7)
+                CaseEvents.Notify(db, CaseNames.AttentionEvent, c, [owner, .. intake, .. committee], now, actor.UserId);
+            }
+
+            // An anonymous report raises nothing at once: the daily job hrm.case_anonymous_notices tells the team, so no notice or event carries its time (R-1309, M4).
             try
             {
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -423,6 +468,13 @@ internal sealed partial class CaseService(
                 return;
             }
 
+            if (noConflict && await conflicts.RefusalAsync(c!, actor.UserId, cancellationToken).ConfigureAwait(false) is { } conflict)
+            {
+                await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                answer = PeopleResult.Invalid(conflict); // S1.72b (R-1293): a party's own manager on a sensitive case declares a conflict instead
+                return;
+            }
+
             var now = CaseChain.Micro(clock.UtcNow);
             foreach (var m in rows)
             {
@@ -500,7 +552,13 @@ internal sealed partial class CaseService(
         var limit = Math.Clamp(query.Limit ?? 50, 1, 200);
         var offset = Math.Max(query.Offset ?? 0, 0);
         IQueryable<Case> rows;
-        if (query.AsAuditor == true)
+        if (query.AsLineManager == true)
+        {
+            // S1.72b (review S1.72 L5): the standard cases whose type lets the complainant's line manager see them, where the caller is that manager today.
+            var ids = await LineManagerCasesAsync(cancellationToken).ConfigureAwait(false);
+            rows = db.Set<Case>().AsNoTracking().Where(c => ids.Contains(c.Id));
+        }
+        else if (query.AsAuditor == true)
         {
             if (!await permissions.HasPermissionAsync(CasePermissions.Audit, cancellationToken).ConfigureAwait(false))
             {
@@ -581,12 +639,17 @@ internal sealed partial class CaseService(
             source = c.Source,
             status = c.Status,
             stage = new { code = c.Stage, name = config.Stage(c.Stage)?.Name, enteredAt = c.StageEnteredAt, dueAt = c.StageDueAt, overdue = c.StageDueAt is { } due && due <= clock.UtcNow },
-            stages = config.Stages.Select(s => new { code = s.Code, name = s.Name, deadlineDays = s.DeadlineDays, deadlineBasis = s.DeadlineBasis, decision = s.Decision }).ToList(),
-            outcomes = config.Outcomes.Select(o => new { code = o.Code, name = o.Name }).ToList(),
+            stages = config.Stages.Select(s => new { code = s.Code, name = s.Name, deadlineDays = s.DeadlineDays, deadlineBasis = s.DeadlineBasis, decision = s.Decision, appeal = s.Appeal }).ToList(),
+            outcomes = config.Outcomes.Select(o => new { code = o.Code, name = o.Name, action = o.Action }).ToList(),
             secondStep = config.Routing.SecondStep,
             openedAt = c.OpenedAt,
             parties,
-            summary = CaseSeal.Open(enc, c.Summary, CaseNames.SummaryPurpose),
+            summary = c.PurgedAt is null ? CaseSeal.Open(enc, c.Summary, CaseNames.SummaryPurpose) : null,
+            appealStage = config.AppealStage?.Code,
+            appealedAt = c.AppealedAt,
+            legalHold = c.LegalHoldAt is null ? null : new { at = c.LegalHoldAt, by = c.LegalHoldBy, reason = c.LegalHoldReason },
+            purgedAt = c.PurgedAt,
+            templates = CaseTypeRows.Templates(type),
             ownerUserId = c.OwnerUserId,
             proposedOutcome = c.ProposedOutcome,
             deciderUserId = c.DeciderUserId,
@@ -628,7 +691,8 @@ internal sealed partial class CaseService(
                 capturedAt = n.CapturedAt,
                 authorUserId = n.AuthorUserId,
                 correctsNoteId = n.CorrectsNoteId,
-                text = CaseSeal.Open(enc, n.Body, CaseNames.NoteBodyPurpose),
+                text = n.PurgedAt is null ? CaseSeal.Open(enc, n.Body, CaseNames.NoteBodyPurpose) : null,
+                purged = n.PurgedAt is not null,
                 fileIds = CaseNoteRows.FileIds(n),
                 hash = Convert.ToHexStringLower(n.Hash),
             }).ToList(),
@@ -695,6 +759,30 @@ internal sealed partial class CaseService(
         {
             items = rows.Select(s => new { id = s.Id, from = s.FromStage, to = s.ToStage, at = s.At, byUserId = s.ByUserId, reason = s.Reason, deadlineAt = s.DeadlineAt }).ToList(),
         });
+    }
+
+    /// <summary>The cases the caller sees today as a complainant's line manager (at most the 500 newest candidates are checked).</summary>
+    private async Task<List<Guid>> LineManagerCasesAsync(CancellationToken ct)
+    {
+        // Only the cases of the caller's direct reports are candidates (review S1.72 part b L5: no cap that hides older cases); the access check below still decides.
+        var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
+        var mine = db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId).Select(e => e.Id);
+        var reports = db.Set<EmploymentAssignment>().AsNoTracking()
+            .Where(a => a.ManagerEmploymentId != null && mine.Contains(a.ManagerEmploymentId.Value) && a.ValidFrom <= today.AddDays(1) && (a.ValidTo == null || a.ValidTo >= today.AddDays(-1)))
+            .Select(a => a.EmploymentId);
+        var candidates = await db.Set<Case>().AsNoTracking()
+            .Where(c => c.Confidentiality == CaseLevels.Standard && c.ComplainantEmploymentId != null && c.PurgedAt == null && reports.Contains(c.ComplainantEmploymentId.Value))
+            .OrderByDescending(c => c.OpenedAt).ToListAsync(ct).ConfigureAwait(false);
+        var ids = new List<Guid>();
+        foreach (var c in candidates)
+        {
+            if ((await AccessAsync(c, ct).ConfigureAwait(false)) is { LineManager: true, Party: false })
+            {
+                ids.Add(c.Id);
+            }
+        }
+
+        return ids;
     }
 
     // ================================================================== helpers

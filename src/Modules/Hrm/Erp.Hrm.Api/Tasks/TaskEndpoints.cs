@@ -125,6 +125,8 @@ public static class TaskEndpoints
         // Part b (S1.67b): the employee's own views, the supervisor's views, the map, the reports and "refresh assignees"
         Tag(app.MapGet(Tasks + "/{id:guid}/visibility", async (Guid id, ITaskInsight s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.VisibilityAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.tasks", TaskPermissions.Update);
+        Tag(app.MapGet(Tasks + "/{id:guid}/my-locations", async (Guid id, ITaskInsight s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.MyLocationsAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.tasks", TaskPermissions.Update); // S1.70b: the phone's task map
         Tag(app.MapGet("/api/hrm/my/task-activity", async ([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] int? limit, [FromQuery] int? offset, ITaskInsight s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ActivityAsync(null, from, to, limit, offset, ct).ConfigureAwait(false))), "catalog", "hrm.tasks", TaskPermissions.Update);
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/task-activity", async (Guid id, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] int? limit, [FromQuery] int? offset, ITaskInsight s, CancellationToken ct) =>

@@ -18,5 +18,7 @@
   "fl.viewer.next": "Next page",
   "fl.viewer.loading": "Opening the file…",
   "fl.viewer.unavailable": "This phone cannot show this file. It may be damaged.",
-  "fl.viewer.unsupported": "This kind of file cannot be shown in the app."
+  "fl.viewer.unsupported": "This kind of file cannot be shown in the app.",
+  "fl.camera.why": "The camera is used only to take the picture you ask for, when you tap. Nothing is recorded in the background.",
+  "fl.camera.allow": "Allow the camera"
 }

@@ -69,6 +69,11 @@ public sealed class CrossTenantProbe(IsolationFixture fx, WebApplication app)
             return await new CareersProbe(fx, app).RunAsync(endpoint, ct);
         }
 
+        if (endpoint.Kind == EndpointKind.RelationsPublic)
+        {
+            return await new RelationsPublicProbe(fx, app).RunAsync(endpoint, ct); // S1.72b
+        }
+
         if (OAuthTokenProbe.Covers(endpoint.Pattern))
         {
             return await new OAuthTokenProbe(fx, app).RunAsync(endpoint, ct); // S1.74a: client credentials (FR-KRN-IAM-05)

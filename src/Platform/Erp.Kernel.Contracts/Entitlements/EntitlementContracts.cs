@@ -85,7 +85,7 @@ public static class LicenceEvents
     public const string Revoked = "kernel.licence.revoked";
 
     /// <summary>
-    /// S1.74a2 review M5 (R-1390): the licence clock marks were reset after a forward clock jump, approved by a second platform admin (critical; reset time, the
+    /// S1.74a2 review M5 (R-1256 as amended): the licence clock marks were reset after a forward clock jump, approved by a second platform admin (critical; reset time, the
     /// bad times now ignored, who asked and who approved).
     /// </summary>
     public const string ClockReset = "kernel.licence.clock_reset";

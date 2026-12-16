@@ -24,6 +24,7 @@ public sealed partial class HrmProbe
         ["reassign"] = "assigned",
         ["comments"] = "assigned",
         ["visibility"] = "assigned",
+        ["my-locations"] = "assigned", // S1.70b: the assignee's own task points
         ["submissions"] = "assigned",
         ["start"] = "acknowledged",
         ["resume"] = "on_hold",

@@ -7,7 +7,7 @@ using Npgsql;
 namespace Erp.Kernel.Infrastructure.ControlPlane.Tenancy;
 
 /// <summary>
-/// The anonymous custom-domain check over the control plane (S1.74a-r1). Review S1.74a2 L4 (R-1391): the set of pending tokens is read at most once a second, by
+/// The anonymous custom-domain check over the control plane (S1.74a-r1). Review S1.74a2 L4 (R-1254 as amended): the set of pending tokens is read at most once a second, by
 /// one caller at a time, so a flood of made-up tokens costs no control-plane connection each; a token found in the set is confirmed in the control plane (only
 /// the holder of a real token gets that far), so a domain verified or removed stops answering at once.
 /// </summary>

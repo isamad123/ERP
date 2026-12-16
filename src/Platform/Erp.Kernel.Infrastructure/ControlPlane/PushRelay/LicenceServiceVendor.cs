@@ -153,7 +153,7 @@ public sealed class LicenceServiceVendor(PushRelayOptions relay, bool enabled, I
             return (null, PushRelayAnswer.Refused(401, keyRefusal));
         }
 
-        // Review S1.74a2 L5 (R-1391): a licence the vendor blocked at the relay (for abuse) neither activates nor reports, as it sends nothing.
+        // Review S1.74a2 L5 (R-1378 as amended): a licence the vendor blocked at the relay (for abuse) neither activates nor reports, as it sends nothing.
         if (k.Blocked)
         {
             return (null, PushRelayAnswer.Refused(403, PushRelayErrors.LicenceBlocked));

@@ -154,6 +154,12 @@ public enum EndpointKind
     /// refused on B's host (404, 400 or 401) and nothing of A's is answered or changed.
     /// </summary>
     CareersPublic,
+
+    /// <summary>
+    /// A public anonymous-report endpoint (slice S1.72b, D-02, finding 5): anonymous on the customer's own host; A's case types, form tokens and report codes are refused on
+    /// B's host (400 or 404), nothing of A's is answered or changed, and no address is recorded. Probed by <see cref="RelationsPublicProbe"/>.
+    /// </summary>
+    RelationsPublic,
 }
 
 /// <summary>One API endpoint as the API host maps it: method, route and the table it serves.</summary>
@@ -191,6 +197,7 @@ public sealed record ApiEndpoint(string Method, string Pattern, string? Resource
                 case "record_action": return EndpointKind.HrmRecordAction;
                 case "catalog": return EndpointKind.HrmCatalog;
                 case "public": return EndpointKind.CareersPublic;
+                case "relations_public": return EndpointKind.RelationsPublic;
                 case not null: return EndpointKind.Unclassified;
             }
 
@@ -418,6 +425,21 @@ public static class EndpointInventory
         "POST /api/public/careers/me/erasure",
         // S1.73a (CR-149, R-957; FR-HRM-EMP-14): the public ID card check, probed by CareersProbe.RunIdCardAsync (one word answer, no personal data, closed until its limits are set).
         "GET /api/public/id-cards/{reference}",
+    };
+
+    /// <summary>
+    /// The public anonymous-report page of a customer (slice S1.72b Build item 10, finding 5; CR-166; threat model docs/security/employee-relations-threat-model.md). They
+    /// answer without a login on the customer's own host, run as the system whatever token is sent, take no tenant, company or user id (only a case type's id, a form token
+    /// and a report code in the body), record no client address, pass the report gate (switch, notice, call limits per address and per customer) and are probed by
+    /// <see cref="RelationsPublicProbe"/>. Reviewed list: a new public endpoint fails the suite until it is added here (security decision, noted in the slice report and the
+    /// fresh review docs/reviews/S1.72-review.md part b).
+    /// </summary>
+    public static readonly IReadOnlySet<string> RelationsPublic = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "GET /api/public/relations",
+        "POST /api/public/relations/reports",
+        "POST /api/public/relations/reports/status",
+        "POST /api/public/relations/reports/messages",
     };
 
     private static readonly Lazy<IReadOnlyList<ApiEndpoint>> Discovered = new(DiscoverFromHost);
