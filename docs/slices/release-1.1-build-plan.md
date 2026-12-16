@@ -75,3 +75,4 @@ Wave 3 needs S1.61 and S1.64 (S1.67, S1.68), S1.65 (S1.68), and for S1.69 parts 
 | S1.73 | `S1.73-remaining-hr.md` | a policies, records, positions; b leave, onboarding; c performance; d learning, planning | Sonnet |
 | S1.74 | `S1.74-kernel-admin-remainder.md` | a security, tenancy, entitlements, audit; b platform, integrations; c documents, organisation, workflow; d navigation, settings | Opus a (fresh review); Sonnet b to d |
 | S1.75 | `S1.75-payroll-remainder.md` | a what-if, archival; b multi-entity and currency (mechanism only); c loan, expense, compliance | Opus b (fresh review); Sonnet a, c |
+- 2026-12-16 (product owner, stated directly in the coordinator session): the app and web size diet is slice S1.78 (`S1.78-size-diet.md`, CR-171), **the last slice of Release 1.1**, after every feature slice; S1.76d is re-issued once after it. The phone app size limit keeps rising by the smallest amount per part under a 3.3 MB ceiling until then (R-1411).

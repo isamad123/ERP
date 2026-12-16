@@ -46,6 +46,8 @@ public static class HrmSupportReadable
         ["hrm.assessments.read"] = "a candidate's assessment results (S1.66b)",
         ["hrm.offers.read"] = "a job offer names a candidate and the terms of the pay offered (S1.66c)",
         ["hrm.talent_pools.read"] = "pools name candidates who agreed to be kept (S1.66c)",
+        ["hrm.internal_jobs.read"] = "an employee's own job search: the postings they looked at and the applications they made (S1.66d)",
+        ["hrm.recruitment_reports.read"] = "hiring counts and the costs a company typed per requisition (S1.66d)",
         ["hrm.location_indicators.read"] = "counts of one person's location exceptions (advice about individuals, S1.64b)",
         ["hrm.tasks.reports.read"] = "task reports name people and their work (S1.67b)",
         ["hrm.location_map.read"] = "where named people punched, by site and day (S1.64c, R-985): people-level location data, never for support",

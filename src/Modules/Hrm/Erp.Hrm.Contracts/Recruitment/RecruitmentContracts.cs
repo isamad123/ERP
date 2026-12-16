@@ -38,10 +38,17 @@ public static class RecruitmentPermissions
     public const string TalentPoolsManage = "hrm.talent_pools.manage";
     public const string CandidatesErase = "hrm.candidates.erase";
 
+    // Part d (slice S1.66d): analytics and typed costs, and the employee's own internal postings.
+    public const string RecruitmentReportsRead = "hrm.recruitment_reports.read";
+    public const string RequisitionCostsManage = "hrm.requisition_costs.manage";
+    public const string InternalJobsRead = "hrm.internal_jobs.read";
+    public const string InternalJobsApply = "hrm.internal_jobs.apply";
+
     /// <summary>The hand-written codes of the HR permission manifest (the two reads of requisitions and postings are generated).</summary>
     public static IReadOnlyList<string> HandWritten { get; } = [RequisitionsManage, RequisitionsApprove, PostingsManage, CandidatesRead, CandidatesRevealId, ApplicationsRead, ApplicationsManage,
         PipelinesManage, ScorecardTemplatesManage, InterviewsRead, InterviewsManage, ScorecardsSubmit, ScorecardsReadAll, AssessmentsRead, AssessmentsManage, AssessmentsPush, ReferenceChecksManage, ReferenceChecksReadResult,
-        CandidatesMerge, CandidatesMergeApprove, OffersRead, OffersReadAmounts, OffersManage, OffersCountersign, OffersHire, TalentPoolsManage, CandidatesErase];
+        CandidatesMerge, CandidatesMergeApprove, OffersRead, OffersReadAmounts, OffersManage, OffersCountersign, OffersHire, TalentPoolsManage, CandidatesErase,
+        RecruitmentReportsRead, RequisitionCostsManage, InternalJobsRead, InternalJobsApply];
 }
 
 /// <summary>Codes recruitment shares with the kernel and the web (slice S1.66a).</summary>
@@ -72,6 +79,12 @@ public static class RecruitmentNames
     public const string OfferLinkEvent = "hrm.candidate.offer_link";
     public const string OfferCodeEvent = "hrm.candidate.offer_code";
     public const string OfferDecidedEvent = "hrm.candidate.offer_decided";
+
+    // Part d (slice S1.66d, review S1.66c L4): the answer to an offer has an event of its own for each word, so no word is built in code. offer_decided stays in the catalogue (a published
+    // event) but is no longer queued.
+    public const string InternalApplicationEvent = "hrm.rec.internal_application";
+    public const string OfferAcceptedEvent = "hrm.candidate.offer_accepted";
+    public const string OfferDeclinedEvent = "hrm.candidate.offer_declined";
     public const string OfferTemplateList = "hrm.offer_templates";
     public const string RetentionJob = "hrm.rec_retention";
     public const string OfferExpiryJob = "hrm.offer_expiry";

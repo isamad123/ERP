@@ -17,10 +17,12 @@ export interface ApplyForm { formToken: string; noticeVersion: string; notice: s
 export interface MyApplication { id: string; postingTitle: string; submittedAt: string; canWithdraw: boolean; status: string }
 export interface MyPage { firstName: string; referenceCheck?: { given: boolean }; applications: MyApplication[]; talentPool: { given: boolean; expiresAt: string | null; available: boolean; months: number | null }; noticeVersion: string; notice: string }
 
+/** What the link alone shows (slice S1.66d, review S1.66c L3): who the offer is for and when it ends; the terms and the amounts come only behind the e-mailed code. */
 export interface OfferView {
-  firstName: string; postingTitle: string; jobTitle: string; startDate: string; expiresAt: string; language: string; terms: string | null;
-  lines: { componentCode: string; amount: string; currencyCode: string }[]; documentSha256: string | null; qualifiedSignature: boolean;
+  firstName: string; postingTitle: string; jobTitle: string; startDate: string; expiresAt: string; language: string; termsBehindCode: boolean; qualifiedSignature: boolean;
 }
+/** The terms and the amounts, read with the code (the code is checked but not spent; the answer spends it). */
+export interface OfferTerms { terms: string | null; lines: { componentCode: string; amount: string; currencyCode: string }[]; documentSha256: string | null }
 
 export interface ApplyData {
   firstName: string; lastName: string; email: string; phone?: string; city?: string; nationalIdKind?: string; nationalId?: string;
@@ -77,6 +79,7 @@ export const careersApi = {
     call<{ given: boolean; expiresAt: string | null }>('POST', `${base}/me/talent-pool`, { session, body: { action, noticeVersion }, language }),
   // Slice S1.66c: the offer page (the single-use link is the key; the e-mailed code is the proof), reference-check consent, a copy of the candidate's data and erasure.
   offer: (token: string, language: string, signal?: AbortSignal) => call<OfferView>('GET', `${base}/offers/${enc(token)}`, { language, ...(signal ? { signal } : {}) }),
+  offerRead: (token: string, code: string, website: string, language: string) => call<OfferTerms>('POST', `${base}/offers/${enc(token)}/read`, { body: { code, website }, language }),
   offerCode: (token: string, website: string, language: string) => call<{ received: boolean }>('POST', `${base}/offers/${enc(token)}/code`, { body: { website }, language }),
   offerDecide: (token: string, body: { decision: 'accept' | 'decline'; code: string; reason?: string; consent?: string; website: string }, language: string) =>
     call<{ status: string; respondedAt: string; documentSha256: string | null }>('POST', `${base}/offers/${enc(token)}/decision`, { body, language }),

@@ -55,10 +55,10 @@ internal static class OfferSupport
         return (rig, application, candidate, email, code);
     }
 
-    public static object Draft(Guid? application, string component, DateTimeOffset expires, decimal amount = 150000m, string title = "Accounts officer") => new
+    public static object Draft(Guid? application, string component, DateTimeOffset expires, decimal amount = 150000m, string title = "Accounts officer", string language = "en") => new
     {
         applicationId = application, jobTitle = title, startDate = DateOnly.FromDateTime(expires.UtcDateTime).AddDays(30).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-        expiresAt = Iso(expires), language = "en", termsTemplateCode = "standard",
+        expiresAt = Iso(expires), language, termsTemplateCode = "standard",
         lines = new[] { new { componentCode = component, amount, currencyCode = Currency, note = (string?)null } },
     };
 

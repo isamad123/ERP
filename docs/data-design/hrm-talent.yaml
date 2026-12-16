@@ -482,9 +482,10 @@
     - [anonymised_at, ts, opt, "set when retention anonymised the candidate (part c)"]
     - [merged_into_id, uuid, opt, "plain uuid of hrm.candidates (a foreign key cannot be added to a table of an earlier slice); the candidate this one was merged into (S1.66b, R-936): its applications moved there, its consent history stays here"]
     - [merged_at, ts, opt, "when the merge was applied (S1.66b)"]
+    - [employment_id, uuid, opt, "plain uuid of hrm.employments (a column added later has no foreign key); the employment of an employee who applied through the internal postings (S1.66d, item 22): the candidate row is made from the person's own data and linked here for reporting"]
   unique: [[email_hash]]
   indexes: [[national_id_hmac], [phone_hash]]
-  added_in: {table: S1.66a, S1.66b: [merged_into_id, merged_at]}
+  added_in: {table: S1.66a, S1.66b: [merged_into_id, merged_at], S1.66d: [employment_id]}
   # R-691: the candidate's own id is the data subject (aud.subject_keys), so the change log keeps a candidate's values under the candidate's key and retention (part c) can erase them.
   scope: {person: id}
   field_class: {first_name: personal, last_name: personal, email: personal, phone: personal, city: personal, profile: personal, national_id: restricted, national_id_last4: restricted, national_id_kind: restricted}
@@ -537,7 +538,7 @@
   purpose: "A one-time code sent to an e-mail address before an application is stored or a candidate signs in; holds only keyed hashes, removed when used or expired"
   entitlement: hrm.recruitment
   traits: [std]
-  added_in: S1.66a
+  added_in: {table: S1.66a, S1.66d: [offer_id]}
   columns:
     - [email_hash, hmac, req]
     - [purpose, "enum(apply,sign_in,offer)", req]
@@ -545,6 +546,7 @@
     - [expires_at, ts, req]
     - [attempts, int, req, "default 0; wrong codes tried; the code is spent after the limit"]
     - [consumed_at, ts, opt]
+    - [offer_id, uuid, opt, "the offer a purpose offer code was asked for (S1.66d, review S1.66c L1): the code decides that offer only; plain uuid, a column added later has no foreign key"]
   indexes: [[email_hash, purpose], [expires_at]]
   enum_added_in: {S1.66c: {purpose: [offer]}}
   audit: false
@@ -837,7 +839,7 @@
   purpose: "An offer of employment to a candidate for one application: terms, lines, approval, the secure acceptance and the hire; a change after sending is a new version, the earlier one is kept (REC-10, FR-XM-05)"
   entitlement: hrm.recruitment
   traits: [std]
-  added_in: S1.66c
+  added_in: {table: S1.66c, S1.66d: [wrong_codes]}
   never_deleted: true
   status: [draft, pending, approved, rejected, sent, accepted, declined, expired, withdrawn, superseded]
   columns:
@@ -870,6 +872,7 @@
     - [employment_id, uuid, opt, "fk hrm.employments; the employment the hire created from this offer"]
     - [hired_at, ts, opt]
     - [hired_by, uuid, opt]
+    - [wrong_codes, int, req, "default 0; wrong one-time codes tried on this offer's link in all (S1.66d, review S1.66c L2); the link ends at the cap"]
   unique: [[application_id, version]]
   indexes: [[status], [candidate_id], [application_id], [employment_id], [token_hash]]
   field_class: {terms_text: personal, decline_reason: personal, end_reason: personal, evidence: restricted}
@@ -943,3 +946,20 @@
   scope: {person: candidate_id}
   api_actions: [read]
   reqs: [REC-12]
+
+- table: hrm.requisition_costs
+  purpose: "A cost of hiring for one requisition, typed by a recruiter or HR (agency fee, advertising, test fee, travel and the like): the only source of cost per hire, no cost is read from anywhere else (REC-14, S1.66d item 21)"
+  entitlement: hrm.recruitment
+  traits: [std]
+  added_in: S1.66d
+  columns:
+    - [requisition_id, uuid, req, fk hrm.requisitions]
+    - [kind, code, req, "a free code of the customer's naming (for example agency, advertising); no list is shipped"]
+    - [amount, money, req, "check >= 0; in the company's own currency (the service checks it)"]
+    - [currency_code, text, req, "three upper-case letters"]
+    - [incurred_on, date, req]
+    - [note, text, opt]
+  indexes: [[requisition_id]]
+  scope: {via: requisition_id}
+  api_actions: [read]
+  reqs: [REC-14]

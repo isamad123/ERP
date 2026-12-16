@@ -87,5 +87,17 @@
   "reports.tasks.completion_turnaround.name": "کام کی تکمیل کی مدت",
   "reports.tasks.completion_turnaround.description": "کام دیے جانے سے اس کی منظوری تک کا وقت، کام کی قسم یا شعبے کے حساب سے۔",
   "reports.tasks.review_turnaround.name": "جائزے اور منظوری کی مدت",
-  "reports.tasks.review_turnaround.description": "جائزہ لینے والوں کو فیصلے میں کتنا وقت لگتا ہے اور کام کتنے دوبارہ کام کے چکروں سے گزرتے ہیں۔"
+  "reports.tasks.review_turnaround.description": "جائزہ لینے والوں کو فیصلے میں کتنا وقت لگتا ہے اور کام کتنے دوبارہ کام کے چکروں سے گزرتے ہیں۔",
+  "reports.rec.time_to_fill.name": "پُر کرنے کا وقت",
+  "reports.rec.time_to_fill.description": "بھرتی کی درخواست کی منظوری سے اس کی پہلی اور آخری بھرتی تک کے دن۔",
+  "reports.rec.time_in_stage.name": "مرحلے میں وقت",
+  "reports.rec.time_in_stage.description": "درخواستیں پائپ لائن کے ہر مرحلے میں کتنی دیر رہتی ہیں۔",
+  "reports.rec.sources.name": "ذرائع کی افادیت",
+  "reports.rec.sources.description": "درخواستیں، پیشکشیں اور بھرتیاں اس لحاظ سے کہ درخواستیں کہاں سے آئیں۔",
+  "reports.rec.offer_acceptance.name": "پیشکش کی قبولیت",
+  "reports.rec.offer_acceptance.description": "ہر ماہ بھیجی گئی پیشکشیں اور ان کا انجام۔",
+  "reports.rec.pipeline_conversion.name": "پائپ لائن کی تبدیلی",
+  "reports.rec.pipeline_conversion.description": "کتنی درخواستیں ہر مرحلے تک پہنچیں اور کتنی آگے بڑھیں۔",
+  "reports.rec.cost_per_hire.name": "فی بھرتی لاگت",
+  "reports.rec.cost_per_hire.description": "ہر بھرتی کی درخواست کے لیے درج اخراجات اور ہر بھرتی کی لاگت۔"
 }
