@@ -188,12 +188,12 @@ public sealed class TaskLocationTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(mine.Status == HttpStatusCode.OK, mine.Body);
         var items = mine.Json.GetProperty("items").EnumerateArray().ToList();
         Assert.Equal(2, items.Count);
-        Assert.Equal("start", items[0].GetProperty("eventKind").GetString());
-        Assert.Equal("inside", items[0].GetProperty("result").GetString());
-        Assert.Equal(near.Lat, items[0].GetProperty("position").GetProperty("latitude").GetDecimal()); // ATT-79: the person's own position while the company keeps it
-        Assert.Equal("progress", items[1].GetProperty("eventKind").GetString());
-        Assert.Equal("services_disabled", items[1].GetProperty("result").GetString());
-        Assert.Equal(JsonValueKind.Null, items[1].GetProperty("position").ValueKind);
+        var start = items.Single(i => i.GetProperty("eventKind").GetString() == "start"); // the harness clock stands still: both events share a capture time
+        var progress = items.Single(i => i.GetProperty("eventKind").GetString() == "progress");
+        Assert.Equal("inside", start.GetProperty("result").GetString());
+        Assert.Equal(near.Lat, start.GetProperty("position").GetProperty("latitude").GetDecimal()); // ATT-79: the person's own position while the company keeps it
+        Assert.Equal("services_disabled", progress.GetProperty("result").GetString());
+        Assert.Equal(JsonValueKind.Null, progress.GetProperty("position").ValueKind);
         Assert.Equal(logged + 1, await CountAsync("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.location_evidence'", geo.User));
 
         // The manager who assigned it, and anybody else, get "not found": this read is the assignee's own (the manager's map is S1.67b's, with its own permission).
