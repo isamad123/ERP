@@ -234,6 +234,19 @@ public sealed class LicenceTrustTests(TenancyFixture fx)
         await fx.SetClaimAsync(code, "term", null, Ct);
         Assert.False(Assert.Single(await Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseMaintenance.CheckAllAsync(fx.Options, today, Ct), c => c.Code == code).Blocked);
         Assert.True(Assert.Single(await new FleetMigratorFor(fx).MigrateAsync(code)).Succeeded);
+
+        // Review L7: provisioning refuses a licence whose maintenance ended before this release, and registers nothing.
+        var fresh = "lp" + Guid.NewGuid().ToString("N")[..6];
+        fx.Track(fresh);
+        var claims = TenancyFixture.Claims(["hrm"]);
+        claims["term"] = Term(releasedOn.AddDays(-1));
+        var lapsed = fx.Request(fresh) with { SignedEntitlementJson = fx.Sign(new EntitlementPayload(fresh, 1, "business", new DateOnly(2026, 11, 1), null, claims)) };
+        Assert.StartsWith(Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseMaintenance.Refusal,
+            (await Assert.ThrowsAsync<InvalidOperationException>(() => fx.Provisioner().ProvisionAsync(fx.Admin, lapsed, null, Ct))).Message, StringComparison.Ordinal);
+        await using (var cp = await fx.OpenControlPlaneAsync(Ct))
+        {
+            Assert.Equal(0, await TenancyFixture.CountAsync(cp, "select count(*) from cp.tenants where code = $1", Ct, fresh));
+        }
     }
 
     private static System.Text.Json.Nodes.JsonObject Term(DateOnly maintenanceEnds) =>

@@ -134,4 +134,26 @@ public sealed class S174a2UnitTests
 
         return dir?.FullName ?? throw new InvalidOperationException("Repository root not found.");
     }
+
+    [Fact]
+    public async Task FR_KRN_ENT_08_review_L8_a_licence_upload_in_a_test_copy_is_refused_with_its_own_reason()
+    {
+        var options = new Erp.Kernel.Infrastructure.ControlPlane.ControlPlaneOptions { ConnectionString = "Host=unused", DeploymentMode = Erp.Kernel.Infrastructure.ControlPlane.DeploymentModes.OnPrem };
+        var upload = new Erp.Kernel.Infrastructure.Entitlements.LicenceUpload(options, null!, null!, null!, new CopyContext(), null!, null!, null!);
+        var refused = await Assert.ThrowsAsync<ArgumentException>(() => upload.UploadAsync("{}", TestContext.Current.CancellationToken));
+        Assert.Equal("errors.licence.upload_in_copy", refused.Message);
+    }
+
+    private sealed class CopyContext : Erp.BuildingBlocks.Application.Tenancy.ITenantContext
+    {
+        public bool IsResolved => true;
+
+        public string TenantCode => "acme-uat";
+
+        public Erp.BuildingBlocks.Application.Tenancy.TenantAccessMode AccessMode => default;
+
+        public IReadOnlySet<string> InstalledModules => new HashSet<string>();
+
+        public string EnvironmentType => "uat";
+    }
 }

@@ -130,6 +130,22 @@ public sealed class LicenceServiceTests(TenancyFixture fx)
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         }
 
+        // Review L5: a licence the vendor blocked at the relay neither activates nor reports; unblocked, it does again.
+        await using (var cp = await rig.OpenAsync(Ct))
+        {
+            await TenancyFixture.ExecAsync(cp, "update cp.push_relay_licences set status = 'blocked', blocked_at = $2 where licence_code = $1", Ct, inst.Code, rig.Clock.UtcNow);
+        }
+
+        Assert.Equal(PushRelayErrors.LicenceBlocked, Title(await Post(LicenceServiceProtocol.ActivationPath, new { licence_id = l2.ToString(), version = 2 })));
+        Assert.Equal(PushRelayErrors.LicenceBlocked, Title(await Post(LicenceServiceProtocol.UsagePath, new { period = "202612", readings = new { active_users = 99 } })));
+        await using (var cp = await rig.OpenAsync(Ct))
+        {
+            Assert.Equal("7", await TenancyFixture.ScalarTextAsync(cp, "select value::text from cp.usage_meters where tenant_id = $1 and period = '202612' and meter_key = 'active_users'", Ct, tenantId));
+            await TenancyFixture.ExecAsync(cp, "update cp.push_relay_licences set status = 'active', blocked_at = null where licence_code = $1", Ct, inst.Code);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await Post(LicenceServiceProtocol.ActivationPath, new { licence_id = l2.ToString(), version = 2 })).Status);
+
         // A revoked key stops both at once.
         await using (var cp = await rig.OpenAsync(Ct))
         {

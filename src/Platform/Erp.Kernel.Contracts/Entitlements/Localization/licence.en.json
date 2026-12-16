@@ -18,5 +18,6 @@
   "licence.states.grace": "Grace period",
   "licence.states.read_only": "Read-only",
   "licence.states.locked": "Locked",
-  "licence.warnings.limit": "{limit} is at {percent} percent of the licence limit."
+  "licence.warnings.limit": "{limit} is at {percent} percent of the licence limit.",
+  "errors.licence.upload_in_copy": "A test copy uses the licence of the live system. Upload the licence file on the live system."
 }

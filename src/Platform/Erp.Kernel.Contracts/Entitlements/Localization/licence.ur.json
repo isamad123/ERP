@@ -18,5 +18,6 @@
   "licence.states.grace": "رعایتی مدت",
   "licence.states.read_only": "صرف پڑھنے کے لیے",
   "licence.states.locked": "مقفل",
-  "licence.warnings.limit": "{limit} لائسنس کی حد کے {percent} فیصد پر ہے۔"
+  "licence.warnings.limit": "{limit} لائسنس کی حد کے {percent} فیصد پر ہے۔",
+  "errors.licence.upload_in_copy": "ٹیسٹ کاپی لائیو سسٹم کا لائسنس استعمال کرتی ہے۔ لائسنس فائل لائیو سسٹم پر اپ لوڈ کریں۔"
 }

@@ -6,10 +6,68 @@ using Npgsql;
 
 namespace Erp.Kernel.Infrastructure.ControlPlane.Tenancy;
 
-/// <summary>The anonymous custom-domain check over the control plane (S1.74a-r1).</summary>
+/// <summary>
+/// The anonymous custom-domain check over the control plane (S1.74a-r1). Review S1.74a2 L4 (R-1391): the set of pending tokens is read at most once a second, by
+/// one caller at a time, so a flood of made-up tokens costs no control-plane connection each; a token found in the set is confirmed in the control plane (only
+/// the holder of a real token gets that far), so a domain verified or removed stops answering at once.
+/// </summary>
 public sealed class DomainCheck(ControlPlaneOptions options) : IDomainCheck
 {
-    public Task<bool> IsPendingTokenAsync(string token, CancellationToken cancellationToken) => TenantDomains.IsPendingTokenAsync(options, token, cancellationToken);
+    private static readonly TimeSpan ReloadEvery = TimeSpan.FromSeconds(1);
+    private HashSet<string> pending = new(StringComparer.Ordinal);
+    private long loadedAt;
+    private int reading;
+
+    public async Task<bool> IsPendingTokenAsync(string token, CancellationToken cancellationToken)
+    {
+        if (token.Length != 48 || !token.All(Uri.IsHexDigit))
+        {
+            return false;
+        }
+
+        if (!Volatile.Read(ref pending).Contains(token))
+        {
+            if (!await ReloadAsync(cancellationToken).ConfigureAwait(false) || !Volatile.Read(ref pending).Contains(token))
+            {
+                return false;
+            }
+        }
+
+        return await TenantDomains.IsPendingTokenAsync(options, token, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Reads the pending tokens again unless they were read within the last second or another caller is reading them; true when this call read them.</summary>
+    private async Task<bool> ReloadAsync(CancellationToken cancellationToken)
+    {
+        var last = Interlocked.Read(ref loadedAt);
+        if ((last != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(last) < ReloadEvery) || Interlocked.CompareExchange(ref reading, 1, 0) != 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            var tokens = new HashSet<string>(StringComparer.Ordinal);
+            await using (var cp = new NpgsqlConnection(options.ConnectionString))
+            {
+                await cp.OpenAsync(cancellationToken).ConfigureAwait(false);
+                await using var command = Sql.Command(cp, null, "select verification_token from cp.tenant_domains where domain_state = 'pending' and verification_token is not null", []);
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    tokens.Add(reader.GetString(0));
+                }
+            }
+
+            Volatile.Write(ref pending, tokens);
+            Interlocked.Exchange(ref loadedAt, System.Diagnostics.Stopwatch.GetTimestamp());
+            return true;
+        }
+        finally
+        {
+            Volatile.Write(ref reading, 0);
+        }
+    }
 }
 
 /// <summary>One host name of a customer.</summary>

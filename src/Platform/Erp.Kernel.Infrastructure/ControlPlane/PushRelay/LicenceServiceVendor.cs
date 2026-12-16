@@ -123,7 +123,7 @@ public sealed class LicenceServiceVendor(PushRelayOptions relay, bool enabled, I
 
     private sealed record Caller(Guid InstallationId, string LicenceCode);
 
-    private sealed record KeyRow(Guid Id, byte[] PublicKey, DateTimeOffset? RevokedAt, DateTimeOffset? RetiresAt, string Code);
+    private sealed record KeyRow(Guid Id, byte[] PublicKey, DateTimeOffset? RevokedAt, DateTimeOffset? RetiresAt, string Code, bool Blocked);
 
     /// <summary>The relay's authentication of a signed request (S1.77a): headers, time window, key, signature, key state, one-use nonce.</summary>
     private async Task<(Caller? Caller, PushRelayAnswer? Refused)> AuthenticateAsync(NpgsqlConnection c, PushRelayRequest request, DateTimeOffset now, CancellationToken ct)
@@ -139,10 +139,10 @@ public sealed class LicenceServiceVendor(PushRelayOptions relay, bool enabled, I
         }
 
         var key = (await PlatformDb.ReadAsync(c, null, """
-            select i.id, i.public_key, i.revoked_at, i.retires_at, l.licence_code
+            select i.id, i.public_key, i.revoked_at, i.retires_at, l.licence_code, l.status = 'blocked'
             from cp.push_relay_installations i join cp.push_relay_licences l on l.id = i.push_relay_licence_id
             where i.key_id = $1
-            """, r => new KeyRow(r.GetGuid(0), r.GetFieldValue<byte[]>(1), At(r, 2), At(r, 3), r.GetString(4)), ct, h.KeyId).ConfigureAwait(false)).FirstOrDefault();
+            """, r => new KeyRow(r.GetGuid(0), r.GetFieldValue<byte[]>(1), At(r, 2), At(r, 3), r.GetString(4), r.GetBoolean(5)), ct, h.KeyId).ConfigureAwait(false)).FirstOrDefault();
         if (key is not { } k || !PushRelayProtocol.Verify(k.PublicKey, PushRelayProtocol.StringToSign(request.Method, request.Path, h.KeyId, h.Time, h.Nonce, request.Body), h.Signature))
         {
             return (null, PushRelayAnswer.Refused(401, PushRelayErrors.SignatureInvalid)); // an unknown key answers like a wrong signature (review S1.77 L9)
@@ -151,6 +151,12 @@ public sealed class LicenceServiceVendor(PushRelayOptions relay, bool enabled, I
         if (PushRelayRules.KeyRefusal(k.RevokedAt, k.RetiresAt, now) is { } keyRefusal)
         {
             return (null, PushRelayAnswer.Refused(401, keyRefusal));
+        }
+
+        // Review S1.74a2 L5 (R-1391): a licence the vendor blocked at the relay (for abuse) neither activates nor reports, as it sends nothing.
+        if (k.Blocked)
+        {
+            return (null, PushRelayAnswer.Refused(403, PushRelayErrors.LicenceBlocked));
         }
 
         return await PushRelayService.UseNonceAsync(c, null, k.Id, h.Nonce, now, ct).ConfigureAwait(false)

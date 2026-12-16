@@ -26,6 +26,12 @@ public sealed class LicenceUpload(ControlPlaneOptions customers, ISecretStore se
             throw new ArgumentException("errors.licence.vendor_managed");
         }
 
+        // Review S1.74a2 L8 (R-1391): a UAT or sandbox copy takes its licence from the live customer; an upload there is refused plainly.
+        if (!string.Equals(tenant.EnvironmentType, "production", StringComparison.Ordinal))
+        {
+            throw new ArgumentException("errors.licence.upload_in_copy");
+        }
+
         SignedEntitlement file;
         try
         {

@@ -200,6 +200,22 @@ public sealed class TenantProvisioner(ControlPlaneOptions options, ISecretStore 
 
     // ------------------------------------------------------------------ step 1: control-plane registration
 
+    /// <summary>
+    /// Review S1.74a2 L7 (R-1391): the FR-KRN-ENT-09 maintenance block at provisioning too, so a fresh installation of a release dated after the licence's
+    /// maintenance end does not provision the customer (the same rule as <c>migrate</c> and <c>release maintenance-check</c>).
+    /// </summary>
+    private static void RefuseMaintenanceEnded(EntitlementPayload payload)
+    {
+        var (version, releasedOn) = Releases.ReleaseMaintenance.Shipped;
+        if (payload.Claims["term"] is System.Text.Json.Nodes.JsonObject term && term["maintenance_expires_at"]?.GetValue<string>() is { } text
+            && DateOnly.TryParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var end)
+            && Releases.ReleaseMaintenance.IsBlocked(end, releasedOn))
+        {
+            throw new InvalidOperationException(
+                $"{Releases.ReleaseMaintenance.Refusal}: the licence's maintenance ended on {text}, before release {version} ({releasedOn:yyyy-MM-dd}); install the release the licence covers or apply a renewed licence.");
+        }
+    }
+
     private async Task<Registration> RegisterAsync(PlatformActor actor, ProvisioningRequest request, SignedEntitlement entitlement, CancellationToken cancellationToken)
     {
         var hosts = request.Hosts.Select(h => HostNames.Normalize(h) ?? throw new ArgumentException($"'{h}' is not a valid host name.", nameof(request))).Distinct(StringComparer.Ordinal).ToList();
@@ -216,6 +232,7 @@ public sealed class TenantProvisioner(ControlPlaneOptions options, ISecretStore 
         var claims = await EntitlementVerifier.VerifyAsync(connection, transaction, entitlement, now, cancellationToken, options.LicenceTrust).ConfigureAwait(false);
         EntitlementApplier.RefuseOtherDeployment(options, claims);
         EntitlementApplier.RefuseExpired(entitlement.Payload, LicenceStates.Today(now, LicenceStates.Zone(null)));
+        RefuseMaintenanceEnded(entitlement.Payload);
         if (options.DeploymentMode == DeploymentModes.OnPrem)
         {
             // R-1253 (FR-KRN-TEN-07): an on-premises installation serves exactly one customer.
