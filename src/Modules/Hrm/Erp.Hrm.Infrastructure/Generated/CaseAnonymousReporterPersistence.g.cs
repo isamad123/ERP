@@ -21,6 +21,7 @@ internal sealed class CaseAnonymousReporterConfiguration : IEntityTypeConfigurat
         builder.Property(e => e.CaseId).HasColumnName("case_id").HasColumnType("uuid");
         builder.Property(e => e.CodeHash).HasColumnName("code_hash").HasColumnType("bytea").IsRequired();
         builder.Property(e => e.LastCheckedOn).HasColumnName("last_checked_on").HasColumnType("date");
+        builder.Property(e => e.NoticePendingOn).HasColumnName("notice_pending_on").HasColumnType("date");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");

@@ -236,7 +236,7 @@ internal sealed partial class CaseService(
     }
 
     internal async Task<PeopleResult> StartCaseAsync(Guid company, Guid? typeId, Guid? complainant, Guid? respondent, string? summary, string source, Guid owner, bool declareOwner,
-        Guid? raisedBy, CancellationToken ct, Action<Case>? alsoInTransaction = null)
+        Guid? raisedBy, CancellationToken ct, Action<Case>? alsoInTransaction = null, DateTimeOffset? at = null)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var type = typeId is { } t ? await db.Set<CaseType>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == t, ct).ConfigureAwait(false) : null;
@@ -303,7 +303,7 @@ internal sealed partial class CaseService(
         {
             db.ChangeTracker.Clear();
             await using var tx = await HrmTransactions.BeginAsync(db, ct).ConfigureAwait(false);
-            var now = CaseChain.Micro(clock.UtcNow);
+            var now = at ?? CaseChain.Micro(clock.UtcNow); // an anonymous report is written at the start of its UTC day (review R-1309, M4)
             var zone = await applier.ZoneAsync(company, ct).ConfigureAwait(false);
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
             var first = config.Stages[0];
@@ -347,8 +347,13 @@ internal sealed partial class CaseService(
             }
 
             alsoInTransaction?.Invoke(c); // S1.72b: an anonymous report's follow-up row is written with its case or not at all
-            CaseEvents.Raise(db, CaseNames.OpenedEvent, c, now, actor.UserId); // ids, number and status only (review L7)
-            CaseEvents.Notify(db, CaseNames.AttentionEvent, c, [owner, .. intake, .. committee], now, actor.UserId);
+            if (source != "anonymous")
+            {
+                CaseEvents.Raise(db, CaseNames.OpenedEvent, c, now, actor.UserId); // ids, number and status only (review L7)
+                CaseEvents.Notify(db, CaseNames.AttentionEvent, c, [owner, .. intake, .. committee], now, actor.UserId);
+            }
+
+            // An anonymous report raises nothing at once: the daily job hrm.case_anonymous_notices tells the team, so no notice or event carries its time (R-1309, M4).
             try
             {
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);

@@ -18562,6 +18562,16 @@
           "enum_values": []
         },
         {
+          "name": "notice_pending_on",
+          "kind": "Date",
+          "type": "date",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
           "name": "created_at",
           "kind": "Timestamp",
           "type": "timestamp with time zone",

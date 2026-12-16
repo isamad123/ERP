@@ -44,9 +44,8 @@ Off by default. To open the page, set all five (Settings, area "Employee relatio
 Then mark the types that take reports with `anonymousAllowed` (kinds complaint, harassment, incident, other) and give them an intake.
 - The reporter receives a code once. With it they read the status and the team's messages and answer. Nobody, including the vendor, can recover a lost code or find out
   who reported: no address, browser or account is stored.
-- **Tell reporters, in the notice, to write from a personal device and network, never the office's.** The case keeps when the report and each reply came in, to
-  the second; matched with the company's own firewall, VPN or door logs that could narrow down who wrote (accepted risk, R-1309). The reporter's follow-up visits
-  keep only the day.
+- **Times:** a report and each reply keep only their day (UTC), and the team hears of them from the daily job `hrm.case_anonymous_notices` (07:10), not at once,
+  so a notice never shows when someone wrote. Still tell reporters, in the notice, to write from a personal device and network, never the office's.
 - **Offer at least one anonymous type whose intake and committee are independent** (for example an ethics committee outside HR) and say so in the type's name,
   which the page shows: a report about an intake or committee member otherwise reaches that person (R-1309). A member concerned by a report declares a conflict
   on the case and leaves its team; the owner hands the case on.

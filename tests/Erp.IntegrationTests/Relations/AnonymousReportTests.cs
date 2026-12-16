@@ -57,6 +57,28 @@ public sealed class AnonymousReportTests(TenancyFixture fx) : IAsyncLifetime
 
     private async Task<CareersReply> StatusAsync(string code, string address = "198.51.100.61") => await Send(HttpMethod.Post, B + "/reports/status", new { code }, address);
 
+    /// <summary>
+    /// What the public calls wrote for the case (the case, the members and stage move it opened with, the reporter's replies and its reporter row) holds no time of
+    /// day: every time is the start of a UTC day, and so is the time inside each of their time-ordered ids (review R-1309, M4).
+    /// </summary>
+    private async Task AssertDayOnlyAsync(Guid id)
+    {
+        const string Midnight = "(({0}) at time zone 'UTC')::time = '00:00:00'::time";
+        const string IdMs = "(('x' || lpad(substr(replace({0}::text, '-', ''), 1, 12), 16, '0'))::bit(64)::bigint % 86400000) = 0";
+        string Day(string column) => string.Format(System.Globalization.CultureInfo.InvariantCulture, Midnight, column);
+        string IdDay(string column) => string.Format(System.Globalization.CultureInfo.InvariantCulture, IdMs, column);
+        Assert.Equal(1L, await CountAsync($"select count(*) from hrm.cases where id = $1 and {Day("opened_at")} and {Day("created_at")} and {Day("stage_entered_at")} and {IdDay("id")}", id));
+        Assert.Equal(0L, await CountAsync($"select count(*) from hrm.case_members where case_id = $1 and created_by = $2 and not ({Day("added_at")} and {Day("created_at")} and {IdDay("id")})", id,
+            Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId));
+        Assert.Equal(0L, await CountAsync($"select count(*) from hrm.case_stage_log where case_id = $1 and created_by = $2 and not ({Day("created_at")} and {IdDay("id")})", id,
+            Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId));
+        Assert.Equal(0L, await CountAsync($"select count(*) from hrm.case_notes where case_id = $1 and kind = 'reply' and author_user_id is null and not ({Day("captured_at")} and {Day("created_at")} and {IdDay("id")})", id));
+        Assert.Equal(1L, await CountAsync($"select count(*) from hrm.case_anonymous_reporters where case_id = $1 and {Day("created_at")} and {Day("updated_at")} and {IdDay("id")}", id));
+        // The change log is the one exception: the audit chain (S1.07) keeps every entry later than the one before, so an entry's time follows the customer's
+        // other changes; its case entries are listed only to designated auditors (S1.72a M8), and coarsening it needs a change of the audit chain (R-1309).
+        Assert.True(await CountAsync("select count(*) from aud.change_log where entity_id = $1 and ip_address is null", id) >= 1);
+    }
+
     [Fact]
     public async Task FR_HRM_ERL_03_an_anonymous_report_opens_a_case_with_no_opener_party_or_address_and_its_code_is_the_only_way_back()
     {
@@ -99,7 +121,12 @@ public sealed class AnonymousReportTests(TenancyFixture fx) : IAsyncLifetime
         // The report: a case owned by the intake, source anonymous, no opener and no party; the code is kept only as a keyed hash.
         var code = await ReportAsync(type, "The cash count at the depot is signed without counting. TEST report.");
         Assert.Matches("^[0-9A-Z]{5}(-[0-9A-Z]{1,5}){5}$", code);
-        var id = await _h.ScalarAsync<Guid>("select c.id from hrm.cases c join hrm.case_anonymous_reporters a on a.case_id = c.id order by a.created_at desc limit 1", Ct);
+        var id = await _h.ScalarAsync<Guid>("select c.id from hrm.cases c join hrm.case_anonymous_reporters a on a.case_id = c.id where c.type_id = $1", Ct, type);
+
+        // Review R-1309 (M4, the coordinator's ruling): the report keeps the start of its UTC day only, in every row and id it wrote and in its change-log entries,
+        // and raises no notice when it arrives (the daily job tells the team).
+        await AssertDayOnlyAsync(id);
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.outbox_messages where aggregate_id = $1", id));
         Assert.Equal(1L, await CountAsync("""
             select count(*) from hrm.cases where id = $1 and source = 'anonymous' and opened_by is null and complainant_employment_id is null and respondent_employment_id is null
             and owner_user_id = $2
@@ -147,6 +174,16 @@ public sealed class AnonymousReportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(["team", "you"], afterAnswer);
         Assert.True((await _h.GetAsync(r.Intake, $"{CaseRig.Cases}/{id}/verify", Ct)).Json.GetProperty("intact").GetBoolean());
 
+        await AssertDayOnlyAsync(id); // the reply too
+        await using (var rig = await Jobs.JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+        {
+            var noticesBefore = await CountAsync("select count(*) from hrm.outbox_messages where aggregate_id = $1 and event_type = 'hrm.case.attention'", id);
+            await rig.QueueAsync("hrm.case_anonymous_notices", ct: Ct);
+            await rig.RunUntilIdleAsync(rig.Worker(), Ct);
+            Assert.True(await CountAsync("select count(*) from hrm.outbox_messages where aggregate_id = $1 and event_type = 'hrm.case.attention'", id) > noticesBefore);
+            Assert.Equal(0L, await CountAsync("select count(*) from hrm.case_anonymous_reporters where case_id = $1 and notice_pending_on is not null", id));
+        }
+
         // No address and no browser anywhere: not in the change log of the public calls, not in their details, not in any security event; the staff call keeps its address.
         Assert.Equal(0L, await CountAsync("select count(*) from aud.change_log where ip_address = '198.51.100.61'::inet or changes::text like '%198.51.100.61%' or changes::text like '%TestBrowser%'"));
         Assert.Equal(0L, await CountAsync("select count(*) from aud.security_events where details::text like '%198.51.100.61%' or details::text like '%TestBrowser%'"));
@@ -181,7 +218,7 @@ public sealed class AnonymousReportTests(TenancyFixture fx) : IAsyncLifetime
         var sent = await Send(HttpMethod.Post, B + "/reports", new { typeId = type, summary = "Sent while signed in. TEST.", formToken = site.Json.GetProperty("formToken").GetString() },
             token: _h.Token(r.ComplainantUser));
         Assert.True(sent.Status == HttpStatusCode.Accepted, sent.Body);
-        var id = await _h.ScalarAsync<Guid>("select c.id from hrm.cases c join hrm.case_anonymous_reporters a on a.case_id = c.id order by a.created_at desc limit 1", Ct);
+        var id = await _h.ScalarAsync<Guid>("select c.id from hrm.cases c join hrm.case_anonymous_reporters a on a.case_id = c.id where c.type_id = $1", Ct, type);
         Assert.Equal(1L, await CountAsync("select count(*) from hrm.cases where id = $1 and opened_by is null and created_by <> $2", id, r.ComplainantUser));
         Assert.Equal(0L, await CountAsync("select count(*) from aud.change_log where entity_id = $1 and actor_user_id = $2", id, r.ComplainantUser));
         Assert.Equal(HttpStatusCode.NotFound, (await r.GetAsync(r.ComplainantUser, id)).Status);

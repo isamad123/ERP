@@ -41,6 +41,7 @@ public static class CaseAnonymousReporterAccess
         new("company_id", "CompanyId", null),
         new("case_id", "CaseId", null),
         new("last_checked_on", "LastCheckedOn", null),
+        new("notice_pending_on", "NoticePendingOn", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),

@@ -7,7 +7,7 @@
 namespace Erp.Hrm.Domain.Generated;
 
 /// <summary>
-/// hrm.case_anonymous_reporters: The follow-up of an anonymous report (ERL-03, finding 5): the keyed hash of the reporter's one-time-shown code, nothing that could identify the reporter (no address, agent, account or time of day beyond the row's own).
+/// hrm.case_anonymous_reporters: The follow-up of an anonymous report (ERL-03, finding 5): the keyed hash of the reporter's one-time-shown code, nothing that could identify the reporter (no address, agent, account or time of day: its times are the start of the UTC day, review R-1309).
 /// Requirements: ERL-03, BR-14.
 /// </summary>
 public sealed partial class CaseAnonymousReporter : global::Erp.BuildingBlocks.Domain.Entities.IEntity, global::Erp.BuildingBlocks.Domain.Entities.ICreationAudited, global::Erp.BuildingBlocks.Domain.Entities.IVersioned, global::Erp.BuildingBlocks.Domain.Entities.ICompanyScoped
@@ -26,6 +26,9 @@ public sealed partial class CaseAnonymousReporter : global::Erp.BuildingBlocks.D
 
     /// <summary>last_checked_on: the day the reporter last looked (a date, never a time, so a visit cannot be matched with an office log)</summary>
     public global::System.DateOnly? LastCheckedOn { get; set; }
+
+    /// <summary>notice_pending_on: review R-1309 (M4): the day of report or reply the team has not been told of yet; the daily job hrm.case_anonymous_notices tells them and clears it, so no notice carries the time of a report</summary>
+    public global::System.DateOnly? NoticePendingOn { get; set; }
 
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }

@@ -42,13 +42,14 @@ create index if not exists ix_case_actions_company_id_case_id on hrm.case_action
 create index if not exists ix_case_actions_company_id_decision_note_id on hrm.case_actions (company_id, decision_note_id); -- foreign key fk_case_actions_decision_note_id
 create index if not exists ix_case_actions_company_id_employment_id on hrm.case_actions (company_id, employment_id); -- foreign key fk_case_actions_employment_id
 
--- hrm.case_anonymous_reporters: The follow-up of an anonymous report (ERL-03, finding 5): the keyed hash of the reporter's one-time-shown code, nothing that could identify the reporter (no address, agent, account or time of day beyond the row's own) [ERL-03, BR-14]
+-- hrm.case_anonymous_reporters: The follow-up of an anonymous report (ERL-03, finding 5): the keyed hash of the reporter's one-time-shown code, nothing that could identify the reporter (no address, agent, account or time of day: its times are the start of the UTC day, review R-1309) [ERL-03, BR-14]
 create table if not exists hrm.case_anonymous_reporters (
     id uuid not null,
     company_id uuid not null,
     case_id uuid not null,
     code_hash bytea not null,
     last_checked_on date,
+    notice_pending_on date,
     created_at timestamptz not null,
     created_by uuid not null,
     updated_at timestamptz not null,
@@ -185,10 +186,11 @@ comment on column hrm.case_actions.employment_id is 'fk hrm.employments; the res
 comment on column hrm.case_actions.resolution_kind is 'the existing flow the owner started (S1.24b letter, S1.25b separation, S1.20b employment event) or other';
 comment on column hrm.case_actions.resolution_ref is 'the record of that flow (a letter, separation or employment event of the respondent); empty for other or dismissed';
 comment on column hrm.case_actions.resolution_note is 'why it was dismissed or what was started; cleared when the case is purged';
-comment on table hrm.case_anonymous_reporters is 'The follow-up of an anonymous report (ERL-03, finding 5): the keyed hash of the reporter''s one-time-shown code, nothing that could identify the reporter (no address, agent, account or time of day beyond the row''s own). Requirements: ERL-03, BR-14. Source: hrm-relations.yaml.';
+comment on table hrm.case_anonymous_reporters is 'The follow-up of an anonymous report (ERL-03, finding 5): the keyed hash of the reporter''s one-time-shown code, nothing that could identify the reporter (no address, agent, account or time of day: its times are the start of the UTC day, review R-1309). Requirements: ERL-03, BR-14. Source: hrm-relations.yaml.';
 comment on column hrm.case_anonymous_reporters.case_id is 'fk hrm.cases';
 comment on column hrm.case_anonymous_reporters.code_hash is 'keyed hash (customer''s field key, purpose hrm.case_anonymous_reporters.code_hash) of the 128-bit random code shown once to the reporter; never the code';
 comment on column hrm.case_anonymous_reporters.last_checked_on is 'the day the reporter last looked (a date, never a time, so a visit cannot be matched with an office log)';
+comment on column hrm.case_anonymous_reporters.notice_pending_on is 'review R-1309 (M4): the day of report or reply the team has not been told of yet; the daily job hrm.case_anonymous_notices tells them and clears it, so no notice carries the time of a report';
 comment on table hrm.case_exports is 'An export of one case''s record, held for a second person who may read the case; the file carries a watermark with the case, the requester, the approver and the case-specific reason (item 12, BR-14). Requirements: BR-14. Source: hrm-relations.yaml.';
 comment on column hrm.case_exports.case_id is 'fk hrm.cases';
 comment on column hrm.case_exports.requested_by is 'the owner or designated auditor who asked';

@@ -174,13 +174,14 @@
 # Every table: generated API excluded, licence hrm.relations, privacy category cases, cleared in test copies, listed only to designated auditors in the change log
 # (IRestrictedAuditEntities, R-1209 M8).
 - table: hrm.case_anonymous_reporters
-  purpose: "The follow-up of an anonymous report (ERL-03, finding 5): the keyed hash of the reporter's one-time-shown code, nothing that could identify the reporter (no address, agent, account or time of day beyond the row's own)"
+  purpose: "The follow-up of an anonymous report (ERL-03, finding 5): the keyed hash of the reporter's one-time-shown code, nothing that could identify the reporter (no address, agent, account or time of day: its times are the start of the UTC day, review R-1309)"
   traits: [std, co]
   added_in: S1.72b
   columns:
     - [case_id, uuid, req, fk hrm.cases]
     - [code_hash, hmac, req, "keyed hash (customer's field key, purpose hrm.case_anonymous_reporters.code_hash) of the 128-bit random code shown once to the reporter; never the code"]
     - [last_checked_on, date, opt, "the day the reporter last looked (a date, never a time, so a visit cannot be matched with an office log)"]
+    - [notice_pending_on, date, opt, "review R-1309 (M4): the day of report or reply the team has not been told of yet; the daily job hrm.case_anonymous_notices tells them and clears it, so no notice carries the time of a report"]
   unique: [[case_id], [code_hash]]
   scope: {company: company_id}
   audit: false

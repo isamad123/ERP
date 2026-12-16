@@ -2173,7 +2173,7 @@ Triggers:
 
 ### hrm.case_anonymous_reporters
 
-The follow-up of an anonymous report (ERL-03, finding 5): the keyed hash of the reporter's one-time-shown code, nothing that could identify the reporter (no address, agent, account or time of day beyond the row's own). Requirements: ERL-03, BR-14. Source: hrm-relations.yaml.
+The follow-up of an anonymous report (ERL-03, finding 5): the keyed hash of the reporter's one-time-shown code, nothing that could identify the reporter (no address, agent, account or time of day: its times are the start of the UTC day, review R-1309). Requirements: ERL-03, BR-14. Source: hrm-relations.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -2182,6 +2182,7 @@ The follow-up of an anonymous report (ERL-03, finding 5): the keyed hash of the 
 | case_id | uuid | no |  | fk hrm.cases |
 | code_hash | bytea | no |  | keyed hash (customer's field key, purpose hrm.case_anonymous_reporters.code_hash) of the 128-bit random code shown once to the reporter; never the code |
 | last_checked_on | date | yes |  | the day the reporter last looked (a date, never a time, so a visit cannot be matched with an office log) |
+| notice_pending_on | date | yes |  | review R-1309 (M4): the day of report or reply the team has not been told of yet; the daily job hrm.case_anonymous_notices tells them and clears it, so no notice carries the time of a report |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
 | updated_at | timestamp with time zone | no |  |  |

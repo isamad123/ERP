@@ -139,19 +139,21 @@ internal sealed class AnonymousReportService(
         var (display, normal) = AnonymousCodes.New();
         var hash = await CodeHashAsync(normal, cancellationToken).ConfigureAwait(false);
         var now = clock.UtcNow;
-        var day = new DateTimeOffset(now.Year, now.Month, now.Day, 0, 0, 0, TimeSpan.Zero); // the reporter row keeps the day only (review S1.72 part b M4)
+        var day = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero); // the report keeps the day only (review R-1309, M4)
+        // Everything the report writes, its ids included (time-ordered UUIDs), carries the start of its UTC day only; the team is told by the daily job (R-1309, M4).
         var opened = await cases.StartCaseAsync(type.CompanyId, type.Id, null, null, summary, "anonymous", owner, declareOwner: false, raisedBy: null, cancellationToken,
             alsoInTransaction: c => db.Add(new CaseAnonymousReporter
             {
-                Id = Guid.CreateVersion7(now),
+                Id = Guid.CreateVersion7(day),
                 CompanyId = c.CompanyId,
                 CaseId = c.Id,
                 CodeHash = hash,
+                NoticePendingOn = DateOnly.FromDateTime(day.UtcDateTime),
                 CreatedAt = day,
                 CreatedBy = PublicRequestActor.SystemUserId,
                 UpdatedAt = day,
                 UpdatedBy = PublicRequestActor.SystemUserId,
-            })).ConfigureAwait(false);
+            }), at: day).ConfigureAwait(false);
         return opened.Outcome == PeopleOutcome.Created
             ? new CareersResult(202, Body: new { code = display, status = "received" })
             : new CareersResult(400, Error: Unavailable);
@@ -253,11 +255,13 @@ internal sealed class AnonymousReportService(
             }
 
             var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
-            var now = CaseChain.Micro(clock.UtcNow);
-            await CaseNoteRows.AppendAsync(db, c, CaseNoteKinds.Reply, JsonSerializer.Serialize(new { from = Reporter, text }, JsonSerializerOptions.Web), null, null, [], enc, now, cancellationToken)
+            var utc = clock.UtcNow;
+            var day = new DateTimeOffset(utc.UtcDateTime.Date, TimeSpan.Zero); // the reply carries its day only; the team is told by the daily job (R-1309, M4)
+            await CaseNoteRows.AppendAsync(db, c, CaseNoteKinds.Reply, JsonSerializer.Serialize(new { from = Reporter, text }, JsonSerializerOptions.Web), null, null, [], enc, day, cancellationToken)
                 .ConfigureAwait(false);
-            var members = await CaseEvents.MembersAsync(db, c.Id, CaseRoles.Notified, cancellationToken).ConfigureAwait(false);
-            CaseEvents.Notify(db, CaseNames.AttentionEvent, c, members, now, PublicRequestActor.SystemUserId);
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"update hrm.case_anonymous_reporters set notice_pending_on = {DateOnly.FromDateTime(day.UtcDateTime)}, row_version = row_version + 1 where id = {found.Reporter.Id}",
+                cancellationToken).ConfigureAwait(false);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             answer = CareersResult.Received;
