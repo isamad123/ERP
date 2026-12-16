@@ -187,6 +187,8 @@ public static class RecruitmentEndpoints
             PersonEndpoints.Answer(await s.SendAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.offers", RecruitmentPermissions.OffersManage);
         Tag(app.MapPost(Base + "/offers/{id:guid}/withdraw", async (Guid id, OfferAction body, IOfferService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.WithdrawAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.offers", RecruitmentPermissions.OffersManage);
+        Tag(app.MapPost(Base + "/offers/{id:guid}/resend", async (Guid id, OfferAction body, IOfferService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ResendAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.offers", RecruitmentPermissions.OffersManage);
         Tag(app.MapPost(Base + "/offers/{id:guid}/new-version", async (Guid id, OfferAction body, IOfferService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.NewVersionAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.offers", RecruitmentPermissions.OffersManage);
         Tag(app.MapPost(Base + "/offers/{id:guid}/countersign", async (Guid id, OfferAction body, IOfferService s, CancellationToken ct) =>

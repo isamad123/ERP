@@ -50,6 +50,7 @@ internal sealed partial class OfferService(
     ICompensationService compensation,
     IHeldChanges held,
     ISensitiveAccessLog accessLog,
+    IFieldAccess fields,
     CareersKeys keys,
     EmploymentApplier applier) : IOfferService
 {
@@ -60,6 +61,8 @@ internal sealed partial class OfferService(
     public const string NotDraft = "errors.hrm.offer.not_draft";
     public const string Expired = "errors.hrm.offer.expired";
     public const string TemplateUnknown = "errors.hrm.offer.template_unknown";
+    public const string TermsMissing = "errors.hrm.offer.terms_missing";
+    public const string DefaultTemplate = "standard";
     public const string ComponentUnknown = "errors.hrm.offer.component_unknown";
     public const string TooLate = "errors.hrm.offer.expiry_in_past";
     public const string CandidateGone = "errors.hrm.offer.candidate_erased";
@@ -91,11 +94,8 @@ internal sealed partial class OfferService(
         var (page, size) = RecruitmentSupport.Paging(query.Page, query.PageSize);
         var total = await visible.CountAsync(cancellationToken).ConfigureAwait(false);
         var rows = await visible.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id).Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var names = await NamesAsync(rows.Select(r => r.CandidateId), cancellationToken).ConfigureAwait(false);
-        if (names.Count > 0)
-        {
-            await accessLog.RecordAsync("hrm.candidates", null, ["first_name", "last_name"], "view", names.Count, cancellationToken).ConfigureAwait(false); // a list of names is logged once a day (R-533, review M2)
-        }
+        // The names follow the candidate field plan of the applications the caller reaches (review S1.66c M2, R-1317): a role that masks candidate names sees them masked here too.
+        var names = await ShapedNamesAsync(rows.Select(r => r.CandidateId), cancellationToken).ConfigureAwait(false);
 
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
@@ -269,6 +269,20 @@ internal sealed partial class OfferService(
                     return wrongCurrency;
                 }
 
+                // The terms the approvers read are the terms the candidate gets: made now, from the template as it is now, and sent as they are (review S1.66c L6, R-1319).
+                var candidateRow = await db.Set<Candidate>().AsNoTracking().FirstAsync(c => c.Id == offer.CandidateId, cancellationToken).ConfigureAwait(false);
+                if (candidateRow.AnonymisedAt is not null || candidateRow.MergedIntoId is not null)
+                {
+                    return PeopleResult.Conflict(CandidateGone);
+                }
+
+                var terms = await RenderTermsAsync(offer, candidateRow, lines, cancellationToken).ConfigureAwait(false);
+                if (terms is null)
+                {
+                    return PeopleResult.Fields(new Dictionary<string, string[]> { ["termsTemplateCode"] = [TermsMissing] });
+                }
+
+                offer.TermsText = terms;
                 var threshold = Decimal(await settings.GetAsync(HrmSettingKeys.HrmRecOfferFinanceThreshold, new SettingContext(application.CompanyId, null), cancellationToken).ConfigureAwait(false));
                 var finance = OfferRules.NeedsFinance(OfferRules.Total(lines.Select(l => l.Amount)), threshold);
                 var resubmit = offer.WorkflowInstanceId is not null; // returned to the requester: the same request starts again
@@ -288,6 +302,11 @@ internal sealed partial class OfferService(
                     ["finance"] = RecruitmentSupport.Json(finance),
                 };
                 var subjects = new List<Guid> { offer.CreatedBy, actor.UserId };
+                if (await CandidateUserAsync(offer.CandidateId, cancellationToken).ConfigureAwait(false) is { } candidateUser)
+                {
+                    subjects.Add(candidateUser); // FR-XM-32, review S1.66d H3: an internal candidate never decides their own offer
+                }
+
                 if (requisition.HiringManagerEmploymentId is { } hiring
                     && await db.Set<Employment>().AsNoTracking().Where(e => e.Id == hiring).Select(e => e.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false) is { } hiringUser)
                 {
@@ -359,8 +378,17 @@ internal sealed partial class OfferService(
             }
 
             var lines = await db.Set<OfferLine>().AsNoTracking().Where(l => l.OfferId == id).OrderBy(l => l.ComponentCode).ToListAsync(cancellationToken).ConfigureAwait(false);
-            var template = await TemplateAsync(offer.TermsTemplateCode, cancellationToken).ConfigureAwait(false);
-            offer.TermsText = OfferText.Terms(template?.Terms(offer.Language), candidate.FirstName + " " + candidate.LastName, offer.JobTitle, offer.StartDate, offer.ExpiresAt, lines.Select(l => (l.ComponentCode, l.Amount, l.CurrencyCode)).ToList());
+            if (string.IsNullOrEmpty(offer.TermsText))
+            {
+                // An offer approved before the terms were made at submission: made now, once.
+                offer.TermsText = await RenderTermsAsync(offer, candidate, lines, cancellationToken).ConfigureAwait(false);
+                if (offer.TermsText is null)
+                {
+                    return PeopleResult.Fields(new Dictionary<string, string[]> { ["termsTemplateCode"] = [TermsMissing] });
+                }
+            }
+
+            offer.WrongCodes = 0;
             offer.DocumentSha256 = OfferText.Sha256(OfferText.Canonical(offer, lines));
             var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
             offer.TokenHash = await keys.HashAsync(token, TokenPurpose, cancellationToken).ConfigureAwait(false);
@@ -372,16 +400,69 @@ internal sealed partial class OfferService(
             EmploymentApplier.Bump(application, now, actor.UserId);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-            var posting = await db.Set<JobPosting>().AsNoTracking().FirstAsync(p => p.Id == application.PostingId, cancellationToken).ConfigureAwait(false);
-            await emails.QueueAsync(new DirectEmail(candidate.Email, RecruitmentNames.OfferLinkEvent, application.CompanyId, offer.Language,
-                new Dictionary<string, JsonElement>(StringComparer.Ordinal)
-                {
-                    ["posting_title"] = RecruitmentSupport.Json(posting.Title),
-                    ["expires"] = RecruitmentSupport.Json(offer.ExpiresAt.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)),
-                },
-                new Dictionary<string, string>(StringComparer.Ordinal) { ["link"] = "/careers/offer/" + token }), db.Database.CurrentTransaction!.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+            await QueueLinkAsync(offer, application, candidate, token, cancellationToken).ConfigureAwait(false);
             return new PeopleResult(PeopleOutcome.Done, Body: await BodyAsync(offer, cancellationToken).ConfigureAwait(false));
         }, Refusal, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a sent offer a new link (review S1.66c L2, R-1315): the old link, ended after too many wrong codes or lost, stops working, the count of wrong codes starts again and the candidate is
+    /// e-mailed the new link. Only a sent offer that has not expired; nothing about the offer changes.
+    /// </summary>
+    public async Task<PeopleResult> ResendAsync(Guid id, OfferAction action, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        if (!await permissions.HasPermissionAsync(RecruitmentPermissions.OffersManage, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        return await RecruitmentSupport.InTransactionAsync(db, async () =>
+        {
+            var (offer, refused) = await LockedAsync(id, action.RowVersion, "manage", cancellationToken).ConfigureAwait(false);
+            if (refused is not null)
+            {
+                return refused;
+            }
+
+            var now = clock.UtcNow;
+            if (offer!.Status != OfferCodes.Sent)
+            {
+                return PeopleResult.Conflict(BadStatus);
+            }
+
+            if (offer.ExpiresAt <= now)
+            {
+                return PeopleResult.Conflict(Expired);
+            }
+
+            var application = await db.Set<JobApplication>().FirstAsync(a => a.Id == offer.ApplicationId, cancellationToken).ConfigureAwait(false);
+            var candidate = await db.Set<Candidate>().AsNoTracking().FirstAsync(c => c.Id == offer.CandidateId, cancellationToken).ConfigureAwait(false);
+            if (candidate.AnonymisedAt is not null || candidate.MergedIntoId is not null)
+            {
+                return PeopleResult.Conflict(CandidateGone);
+            }
+
+            var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+            offer.TokenHash = await keys.HashAsync(token, TokenPurpose, cancellationToken).ConfigureAwait(false);
+            offer.WrongCodes = 0;
+            EmploymentApplier.Bump(offer, now, actor.UserId);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await QueueLinkAsync(offer, application, candidate, token, cancellationToken).ConfigureAwait(false);
+            return new PeopleResult(PeopleOutcome.Done, Body: await BodyAsync(offer, cancellationToken).ConfigureAwait(false));
+        }, Refusal, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task QueueLinkAsync(Offer offer, JobApplication application, Candidate candidate, string token, CancellationToken ct)
+    {
+        var posting = await db.Set<JobPosting>().AsNoTracking().FirstAsync(p => p.Id == application.PostingId, ct).ConfigureAwait(false);
+        await emails.QueueAsync(new DirectEmail(candidate.Email, RecruitmentNames.OfferLinkEvent, application.CompanyId, offer.Language,
+            new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["posting_title"] = RecruitmentSupport.Json(posting.Title),
+                ["expires"] = RecruitmentSupport.Json(offer.ExpiresAt.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)),
+            },
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["link"] = "/careers/offer/" + token }), db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
     }
 
     public async Task<PeopleResult> WithdrawAsync(Guid id, OfferAction action, CancellationToken cancellationToken)
@@ -498,6 +579,11 @@ internal sealed partial class OfferService(
             if (actor.UserId == offer.CreatedBy || actor.UserId == offer.SubmittedBy || actor.UserId == offer.SentBy || actor.UserId == offer.DecidedBy || actor.UserId == application.RecruiterUserId)
             {
                 return PeopleResult.Forbidden("errors.hrm.offer.own_offer");
+            }
+
+            if (await CandidateUserAsync(offer.CandidateId, cancellationToken).ConfigureAwait(false) == actor.UserId)
+            {
+                return PeopleResult.Forbidden(OwnCandidate);
             }
 
             var now = clock.UtcNow;
@@ -642,6 +728,15 @@ internal sealed partial class OfferService(
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>The terms text of the offer in its language from its template (the shipped <c>standard</c> one when none is named); null when the list has no text for that language.</summary>
+    private async Task<string?> RenderTermsAsync(Offer offer, Candidate candidate, IReadOnlyList<OfferLine> lines, CancellationToken ct)
+    {
+        var template = await TemplateAsync(offer.TermsTemplateCode ?? DefaultTemplate, ct).ConfigureAwait(false);
+        return template?.Terms(offer.Language) is { Length: > 0 } text
+            ? OfferText.Terms(text, candidate.FirstName + " " + candidate.LastName, offer.JobTitle, offer.StartDate, offer.ExpiresAt, [.. lines.OrderBy(l => l.ComponentCode, StringComparer.Ordinal).Select(l => (l.ComponentCode, l.Amount, l.CurrencyCode))])
+            : null;
+    }
+
     private async Task<OfferTemplate?> TemplateAsync(string? code, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(code))
@@ -656,11 +751,47 @@ internal sealed partial class OfferService(
     private static string? Attr(JsonElement attributes, string name) =>
         attributes.ValueKind == JsonValueKind.Object && attributes.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-    private async Task<Dictionary<Guid, string>> NamesAsync(IEnumerable<Guid> candidateIds, CancellationToken ct)
+    /// <summary>The candidates' names as the caller may read them (hidden: absent, masked: masked); the access log records the fields actually shown, once a day for a list (R-533).</summary>
+    internal const string OwnCandidate = "errors.hrm.offer.own_candidate";
+
+    /// <summary>The user of the employment an internal candidate applied from; null for an outside candidate (review S1.66d H3, FR-XM-32).</summary>
+    internal async Task<Guid?> CandidateUserAsync(Guid candidateId, CancellationToken ct)
+    {
+        var employment = await db.Set<Candidate>().AsNoTracking().Where(c => c.Id == candidateId).Select(c => c.EmploymentId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        return employment is null ? null : await db.Set<Employment>().AsNoTracking().Where(e => e.Id == employment).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+    }
+
+    private async Task<Dictionary<Guid, string?>> ShapedNamesAsync(IEnumerable<Guid> candidateIds, CancellationToken ct)
     {
         var ids = candidateIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
         var rows = await db.Set<Candidate>().AsNoTracking().Where(c => ids.Contains(c.Id)).Select(c => new { c.Id, c.FirstName, c.LastName }).ToListAsync(ct).ConfigureAwait(false);
-        return rows.ToDictionary(c => c.Id, c => c.FirstName + " " + c.LastName);
+        var maps = await CandidateFieldReads.MapsAsync(db, fields, scope, ids, ct).ConfigureAwait(false);
+        var shaped = new List<JsonObject>();
+        var shownMaps = new List<FieldAccessMap>();
+        var names = new Dictionary<Guid, string?>();
+        foreach (var c in rows)
+        {
+            var node = CandidateFieldReads.Shape(new JsonObject { ["id"] = c.Id, ["firstName"] = c.FirstName, ["lastName"] = c.LastName }, maps, c.Id);
+            names[c.Id] = CandidateFieldReads.NameOf(node);
+            if (maps.TryGetValue(c.Id, out var map))
+            {
+                shaped.Add(node);
+                shownMaps.Add(map);
+            }
+        }
+
+        var shown = CandidateFieldReads.Shown(shaped, shownMaps);
+        if (shown.Count > 0)
+        {
+            await accessLog.RecordAsync("hrm.candidates", null, shown, "view", shaped.Count, ct).ConfigureAwait(false);
+        }
+
+        return names;
     }
 
     internal static decimal Decimal(EffectiveSetting setting) => setting.Value.ValueKind switch
@@ -679,15 +810,31 @@ internal sealed partial class OfferService(
             await accessLog.RecordAsync("hrm.offer_lines", o.Id, ["amount"], "view", lines.Count, ct).ConfigureAwait(false);
         }
 
+        // Review S1.66d M1: the stored terms hold every amount and the candidate's full name, so they follow both rules: only with read_amounts, and only when the candidate field plan shows the whole name.
+        string? terms = null;
+        if (amounts && o.TermsText is not null)
+        {
+            var candidateRow = await db.Set<Candidate>().AsNoTracking().Where(c => c.Id == o.CandidateId).Select(c => new { c.FirstName, c.LastName }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            var shown = (await ShapedNamesAsync([o.CandidateId], ct).ConfigureAwait(false)).GetValueOrDefault(o.CandidateId);
+            if (candidateRow is not null && shown == candidateRow.FirstName + " " + candidateRow.LastName)
+            {
+                terms = o.TermsText;
+            }
+        }
+
         var compensation = o.EmploymentId is { } employment
             && await db.Set<CompensationAssignment>().AsNoTracking().AnyAsync(c => c.EmploymentId == employment, ct).ConfigureAwait(false);
+        // The pay step after a hire is in one of four states, told apart for the screen (review S1.66c M5, R-1325): nothing to assign, assigned, waiting for its second person, or failed and to be tried again.
+        var pending = o.EmploymentId is { } hired && !compensation && lines.Count > 0
+            && (await held.PendingAsync(Payroll.PayHeldChanges.CompensationKind, hired, ct).ConfigureAwait(false)).Count > 0;
+        var compensationState = o.EmploymentId is null ? null : lines.Count == 0 ? "none" : compensation ? "assigned" : pending ? "waiting_for_approval" : "failed";
         return new
         {
             id = o.Id, applicationId = o.ApplicationId, candidateId = o.CandidateId, version = o.Version, previousOfferId = o.PreviousOfferId, status = o.Status, jobTitle = o.JobTitle,
-            startDate = o.StartDate, expiresAt = o.ExpiresAt, language = o.Language, termsTemplateCode = o.TermsTemplateCode, termsText = o.TermsText, documentSha256 = o.DocumentSha256,
+            startDate = o.StartDate, expiresAt = o.ExpiresAt, language = o.Language, termsTemplateCode = o.TermsTemplateCode, termsText = terms, documentSha256 = o.DocumentSha256,
             workflowInstanceId = o.WorkflowInstanceId, submittedAt = o.SubmittedAt, decidedAt = o.DecidedAt, endReason = o.EndReason, sentAt = o.SentAt, respondedAt = o.RespondedAt,
             declineReason = o.DeclineReason, acceptedEvidence = o.Evidence is null ? null : new { acceptedAt = o.RespondedAt, documentSha256 = o.DocumentSha256, qualifiedSignature = false },
-            countersignedAt = o.CountersignedAt, countersignedBy = o.CountersignedBy, employmentId = o.EmploymentId, hiredAt = o.HiredAt, compensationAssigned = compensation,
+            countersignedAt = o.CountersignedAt, countersignedBy = o.CountersignedBy, employmentId = o.EmploymentId, hiredAt = o.HiredAt, compensationAssigned = compensation, compensationState,
             amountsShown = amounts,
             lines = lines.Select(l => new { id = l.Id, componentCode = l.ComponentCode, amount = amounts ? l.Amount.ToString("0.####", CultureInfo.InvariantCulture) : null, currencyCode = l.CurrencyCode, note = l.Note }),
             rowVersion = o.RowVersion,
@@ -704,18 +851,17 @@ internal sealed partial class OfferService(
 
     private sealed record OfferTemplate(string? En, string? Ur)
     {
-        public string? Terms(string language) => language == "ur" && !string.IsNullOrEmpty(Ur) ? Ur : En;
+        // A language without a text of its own has no terms: the English text is never sent in place of an Urdu one (review S1.66c L4).
+        public string? Terms(string language) => language == "ur" ? Ur : En;
     }
 }
 
 /// <summary>The text and the canonical form of an offer: what the candidate reads and what the acceptance's hash covers (R-1172).</summary>
 internal static class OfferText
 {
-    public const string DefaultEn = "Dear {candidate_name},\n\nWe are pleased to offer you the position of {job_title}, starting on {start_date}.\n\n{lines}\n\nThis offer is open until {expires}. By accepting you confirm that you have read and agree to these terms. This is not a qualified electronic signature.";
-
-    public static string Terms(string? template, string candidateName, string jobTitle, DateOnly start, DateTimeOffset expires, IReadOnlyList<(string Code, decimal Amount, string Currency)> lines)
+    public static string Terms(string template, string candidateName, string jobTitle, DateOnly start, DateTimeOffset expires, IReadOnlyList<(string Code, decimal Amount, string Currency)> lines)
     {
-        var text = (template ?? DefaultEn)
+        var text = template
             .Replace("{candidate_name}", candidateName, StringComparison.Ordinal)
             .Replace("{job_title}", jobTitle, StringComparison.Ordinal)
             .Replace("{start_date}", start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), StringComparison.Ordinal)

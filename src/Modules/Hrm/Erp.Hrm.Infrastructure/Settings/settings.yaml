@@ -1524,3 +1524,12 @@ settings:
     name: {en: "Offer total that needs the finance approver", ur: "پیشکش کا کل جس کے لیے مالیاتی منظور کنندہ درکار ہے"}
     description: {en: "An offer whose lines add up to at least this amount goes to the finance approver after HR; 0 means not set and then every offer goes to the finance approver", ur: "جس پیشکش کی لائنوں کا مجموعہ کم از کم اتنا ہو وہ ایچ آر کے بعد مالیاتی منظور کنندہ کے پاس جاتی ہے؛ 0 کا مطلب مقرر نہیں اور تب ہر پیشکش مالیاتی منظور کنندہ کے پاس جاتی ہے"}
     help: {en: "The customer sets this, never the product. The lines are added as typed (one currency per offer). Changing it needs a second person.", ur: "یہ حد صارف طے کرتا ہے، پروڈکٹ نہیں۔ لائنیں جیسی لکھی ہوں ویسی جمع ہوتی ہیں (ہر پیشکش میں ایک کرنسی)۔ اسے بدلنے کے لیے دوسرے شخص کی منظوری درکار ہے۔"}
+  # S1.66d (CR-167, R-1326; slice S1.66 item 22, FR-HRM-REC-15, MOB-110): whether the employee's line manager is told when the employee applies to an internal posting.
+  - key: hrm.rec.internal_notify_manager
+    type: bool
+    default: false
+    layers: [tenant, company]
+    area: hr.recruitment
+    name: {en: "Tell the line manager of an internal application", ur: "اندرونی درخواست کی اطلاع لائن مینیجر کو دیں"}
+    description: {en: "Whether an employee's line manager is told when the employee applies to an internal posting", ur: "کیا ملازم کے اندرونی اسامی کے لیے درخواست دینے پر اس کے لائن مینیجر کو اطلاع دی جائے"}
+    help: {en: "Off by default: an employee may look for another post without their manager being told. When on, the manager gets a notice with the posting title and the employee number, nothing more.", ur: "بطورِ طے شدہ بند: ملازم اپنے مینیجر کو بتائے بغیر دوسری اسامی تلاش کر سکتا ہے۔ آن ہونے پر مینیجر کو صرف اسامی کا عنوان اور ملازم نمبر بتایا جاتا ہے، اس سے زیادہ کچھ نہیں۔"}

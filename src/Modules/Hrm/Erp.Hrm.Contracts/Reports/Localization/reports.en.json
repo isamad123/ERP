@@ -87,5 +87,17 @@
   "reports.tasks.completion_turnaround.name": "Task completion turnaround",
   "reports.tasks.completion_turnaround.description": "Time from a task being given to its approval, by task type or department.",
   "reports.tasks.review_turnaround.name": "Review and approval turnaround",
-  "reports.tasks.review_turnaround.description": "How long reviewers take to decide and how many rework cycles tasks go through."
+  "reports.tasks.review_turnaround.description": "How long reviewers take to decide and how many rework cycles tasks go through.",
+  "reports.rec.time_to_fill.name": "Time to fill",
+  "reports.rec.time_to_fill.description": "Days from the approval of a requisition to its first and last hire.",
+  "reports.rec.time_in_stage.name": "Time in stage",
+  "reports.rec.time_in_stage.description": "How long applications stay in each stage of the pipeline.",
+  "reports.rec.sources.name": "Source effectiveness",
+  "reports.rec.sources.description": "Applications, offers and hires by where the applications came from.",
+  "reports.rec.offer_acceptance.name": "Offer acceptance",
+  "reports.rec.offer_acceptance.description": "Offers sent each month and how they ended.",
+  "reports.rec.pipeline_conversion.name": "Pipeline conversion",
+  "reports.rec.pipeline_conversion.description": "How many applications reached each stage and how many moved on.",
+  "reports.rec.cost_per_hire.name": "Cost per hire",
+  "reports.rec.cost_per_hire.description": "The costs typed for each requisition and the cost of each hire."
 }

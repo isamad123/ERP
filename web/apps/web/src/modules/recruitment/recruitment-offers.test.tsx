@@ -18,7 +18,9 @@ beforeAll(async () => { await serverTextsReady; });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const TOKEN = 'a'.repeat(32);
-const VIEW = { firstName: 'Ayesha', postingTitle: 'TEST Clerk', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', language: 'en', terms: 'Dear Ayesha,\nWe offer you the post.', lines: [{ componentCode: 'BASIC', amount: '150000', currencyCode: 'TST' }], documentSha256: 'f'.repeat(64), qualifiedSignature: false };
+// The link alone shows no terms and no amount (S1.66d, review S1.66c L3): they come with the code.
+const VIEW = { firstName: 'Ayesha', postingTitle: 'TEST Clerk', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', language: 'en', termsBehindCode: true, qualifiedSignature: false };
+const TERMS = { terms: 'Dear Ayesha,\nWe offer you the post.', lines: [{ componentCode: 'BASIC', amount: '150000', currencyCode: 'TST' }], documentSha256: 'f'.repeat(64) };
 
 function offerPage() {
   render(
@@ -35,21 +37,28 @@ function offerPage() {
 }
 
 describe('FR-HRM-REC-10 the candidate offer page', () => {
-  it('FR-HRM-REC-10_shows_the_terms_asks_for_a_code_first_and_sends_the_typed_word_with_an_acceptance', async () => {
+  it('FR-HRM-REC-10_shows_no_terms_or_amount_before_the_code_then_sends_the_typed_word_with_an_acceptance', async () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
     serve((method, url) => {
       if (method === 'GET' && url.includes('/offers/')) return json(VIEW);
+      if (url.includes('/read')) return json(TERMS);
       if (url.endsWith('/code') || url.includes('/code?')) return json({ received: true }, 202);
       return json({ status: 'accepted', respondedAt: '2027-01-02T10:00:00Z', documentSha256: 'f'.repeat(64) });
     });
     offerPage();
     expect(await screen.findByText('Accounts officer')).toBeTruthy();
-    expect(screen.getByText(/We offer you the post/)).toBeTruthy();
+    expect(screen.queryByText(/We offer you the post/)).toBeNull(); // the link alone shows neither the terms nor the amounts
+    expect(screen.queryByText('150000 TST')).toBeNull();
     expect(screen.getByText(/not a qualified electronic signature/i)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Accept the offer' })).toBeNull(); // nothing can be answered before a code is asked for
     await userEvent.click(screen.getByRole('button', { name: 'Send me a code' }));
     expect(await screen.findByText('We sent a one-time code to your e-mail address.')).toBeTruthy();
     await userEvent.type(screen.getByLabelText('Code from the e-mail'), '123456');
+    expect(screen.queryByRole('button', { name: 'Accept the offer' })).toBeNull(); // the code is entered, the offer is still to be read
+    await userEvent.click(screen.getByRole('button', { name: 'Show the terms and amounts' }));
+    expect(await screen.findByText(/We offer you the post/)).toBeTruthy();
+    expect(screen.getByText('150000 TST')).toBeTruthy();
+    expect(posts().find((c) => c.url.includes('/read'))?.body).toMatchObject({ code: '123456' });
     await userEvent.type(screen.getByRole('textbox', { name: /Type the word accept/ }), 'accept');
     await userEvent.click(screen.getByRole('button', { name: 'Accept the offer' }));
     expect(await screen.findByText('Thank you, you accepted the offer.')).toBeTruthy();
@@ -71,13 +80,15 @@ describe('FR-HRM-REC-10 the candidate offer page', () => {
   it('FR-HRM-REC-10_a_decline_sends_the_reason_and_no_acceptance_word', async () => {
     serve((method, url) => {
       if (method === 'GET') return json(VIEW);
+      if (url.includes('/read')) return json(TERMS);
       if (url.includes('/code')) return json({ received: true }, 202);
       return json({ status: 'declined', respondedAt: '2027-01-02T10:00:00Z', documentSha256: null });
     });
     offerPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Send me a code' }));
     await userEvent.type(await screen.findByLabelText('Code from the e-mail'), '654321');
-    await userEvent.click(screen.getByRole('button', { name: 'Decline the offer' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show the terms and amounts' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Decline the offer' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Reason (optional)' }), 'I took another job');
     await userEvent.click(screen.getByRole('button', { name: 'Decline' }));
     expect(await screen.findByText('You declined the offer.')).toBeTruthy();
@@ -113,6 +124,47 @@ describe('FR-HRM-REC-10 the staff offers tab', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('button', { name: 'Countersign for the company' })).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: 'Hire this candidate' })).toBeNull();
+  });
+});
+
+describe('FR-HRM-REC-11 the pay step of a hire (review S1.66c M5)', () => {
+  const HIRED = { id: 'o1', applicationId: 'a1', candidateId: 'c1', version: 1, previousOfferId: null, status: 'accepted', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', language: 'en', termsTemplateCode: 'standard', termsText: null, documentSha256: null, workflowInstanceId: null, sentAt: null, respondedAt: '2027-01-02T10:00:00Z', declineReason: null, endReason: null, countersignedAt: '2027-01-03T10:00:00Z', employmentId: 'e1', hiredAt: '2027-01-04T10:00:00Z', compensationAssigned: false, amountsShown: false, lines: [], rowVersion: 5 };
+  const ROW = { id: 'o1', applicationId: 'a1', candidateId: 'c1', candidateName: 'Ayesha Khan', version: 1, status: 'accepted', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', sentAt: null, respondedAt: null, countersignedAt: null, hiredAt: null, rowVersion: 5 };
+  const open = async (state: string | null, perms = ['hrm.offers.read', 'hrm.offers.manage', 'hrm.offers.hire']) => {
+    serve((method, url) => (method === 'GET' && url.includes('/offers/o1') ? json({ ...HIRED, compensationState: state }) : json({ total: 1, page: 1, pageSize: 200, items: [ROW] })));
+    show(<OffersTab companyId="00000000-0000-7000-8000-000000000001" />, shell(perms));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    return screen.findByRole('dialog');
+  };
+
+  it('FR-HRM-REC-11_a_pay_request_that_waits_for_its_second_person_is_told_apart_from_one_that_failed', async () => {
+    const waiting = await open('waiting_for_approval');
+    expect(within(waiting).getByText(/waits for a second person/)).toBeTruthy();
+    expect(within(waiting).queryByRole('button', { name: 'Try the pay step again' })).toBeNull(); // nothing to retry: a person has to decide
+  });
+
+  it('FR-HRM-REC-11_a_failed_pay_step_says_so_and_offers_the_retry_only_to_who_may_hire', async () => {
+    const failed = await open('failed');
+    expect(within(failed).getByText(/could not be assigned/)).toBeTruthy();
+    expect(within(failed).getByRole('button', { name: 'Try the pay step again' })).toBeTruthy();
+  });
+
+  it('FR-HRM-REC-11_a_failed_pay_step_shows_no_retry_to_a_reader', async () => {
+    const failed = await open('failed', ['hrm.offers.read']);
+    expect(within(failed).getByText(/could not be assigned/)).toBeTruthy();
+    expect(within(failed).queryByRole('button', { name: 'Try the pay step again' })).toBeNull();
+  });
+});
+
+describe('FR-HRM-REC-10 a sent offer', () => {
+  it('FR-HRM-REC-10_offers_a_new_link_to_who_manages_offers', async () => {
+    const SENT = { id: 'o1', applicationId: 'a1', candidateId: 'c1', version: 1, previousOfferId: null, status: 'sent', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', language: 'en', termsTemplateCode: 'standard', termsText: 'Terms', documentSha256: 'f'.repeat(64), workflowInstanceId: null, sentAt: '2027-01-01T10:00:00Z', respondedAt: null, declineReason: null, endReason: null, countersignedAt: null, employmentId: null, hiredAt: null, compensationAssigned: false, compensationState: null, amountsShown: false, lines: [], rowVersion: 4 };
+    serve((method, url) => (method === 'GET' && url.includes('/offers/o1') ? json(SENT) : method === 'POST' ? json(SENT) : json({ total: 1, page: 1, pageSize: 200, items: [{ id: 'o1', applicationId: 'a1', candidateId: 'c1', candidateName: 'Ayesha Khan', version: 1, status: 'sent', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', sentAt: null, respondedAt: null, countersignedAt: null, hiredAt: null, rowVersion: 4 }] })));
+    show(<OffersTab companyId="00000000-0000-7000-8000-000000000001" />, shell(['hrm.offers.read', 'hrm.offers.manage']));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Send a new link' }));
+    await vi.waitFor(() => expect(posts().some((c) => c.url.includes('/offers/o1/resend'))).toBe(true));
   });
 });
 

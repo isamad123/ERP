@@ -5053,6 +5053,36 @@
         "en": "The customer sets this, never the product. The lines are added as typed (one currency per offer). Changing it needs a second person.",
         "ur": "یہ حد صارف طے کرتا ہے، پروڈکٹ نہیں۔ لائنیں جیسی لکھی ہوں ویسی جمع ہوتی ہیں (ہر پیشکش میں ایک کرنسی)۔ اسے بدلنے کے لیے دوسرے شخص کی منظوری درکار ہے۔"
       }
+    },
+    {
+      "key": "hrm.rec.internal_notify_manager",
+      "module": "hrm",
+      "type": "bool",
+      "default": false,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.recruitment",
+      "unit": null,
+      "name": {
+        "en": "Tell the line manager of an internal application",
+        "ur": "اندرونی درخواست کی اطلاع لائن مینیجر کو دیں"
+      },
+      "description": {
+        "en": "Whether an employee's line manager is told when the employee applies to an internal posting",
+        "ur": "کیا ملازم کے اندرونی اسامی کے لیے درخواست دینے پر اس کے لائن مینیجر کو اطلاع دی جائے"
+      },
+      "help": {
+        "en": "Off by default: an employee may look for another post without their manager being told. When on, the manager gets a notice with the posting title and the employee number, nothing more.",
+        "ur": "بطورِ طے شدہ بند: ملازم اپنے مینیجر کو بتائے بغیر دوسری اسامی تلاش کر سکتا ہے۔ آن ہونے پر مینیجر کو صرف اسامی کا عنوان اور ملازم نمبر بتایا جاتا ہے، اس سے زیادہ کچھ نہیں۔"
+      }
     }
   ],
   "flags": []
