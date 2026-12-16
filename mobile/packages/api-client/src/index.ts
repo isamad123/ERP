@@ -17,7 +17,7 @@ export type { UnlockMethod } from './lock.ts';
 export { confirmPendingWipe, wipeDevice } from './wipe.ts';
 export type { WipeCause, WipeOutcome, WipePorts } from './wipe.ts';
 export { backoffMs, defaultOutboxOptions, detailOf, Outbox, skewSeconds } from './outbox.ts';
-export type { EnqueueRequest, FlushResult, OutboxItem, OutboxOptions, OutboxState, OutboxStore } from './outbox.ts';
+export type { EnqueueRequest, FlushResult, OutboxItem, OutboxOptions, OutboxPreparer, OutboxState, OutboxStore } from './outbox.ts';
 export { OfflineStore, outboxStoreOf, tableOf } from './store.ts';
 export type { SqlPort, SyncEntityInfo } from './store.ts';
 export { describeSync, minutesSince, plainReason } from './syncStatus.ts';
@@ -64,8 +64,13 @@ export {
   submitGaps, submitRequest, TASK_CHANGED, TASK_COMMANDS, TASK_STATUSES, taskBadges, TaskCache, taskChip, taskIdOf, taskReasonCode,
 } from './tasks.ts';
 export type {
-  Blocker, Checkpoint, ClearanceList, ClearanceTask, EvidenceRules, ProgressInput, QueuedState, QueuedView, SubmitGap, SubmitInput, TaskAction, TaskBadge, TaskCommandCode, TaskDetail, TaskFilter,
+  ActionExtras, AssignedPlace, Blocker, Checkpoint, ClearanceList, ClearanceTask, EvidenceRules, ProgressInput, QueuedState, QueuedView, SubmitGap, SubmitInput, TaskAction, TaskBadge, TaskCommandCode, TaskDetail, TaskFilter,
   TaskHistoryEntry, TaskPage, TaskRow, TaskStatus,
 } from './tasks.ts';
+export {
+  CHECKLIST_OWNER_TYPE, countEvidence, DOCUMENT_MAX_BYTES, DOCUMENT_TYPES, EVIDENCE_DOCUMENT_TYPES, eventLocationView, evidencePreparer, EvidenceShelf, fetchMyTaskPoints, isSignature, locationResultCode,
+  plotTaskMap, rasterizeSignature, SHELF_MAX_PER_TASK, signaturePng, TASK_OWNER_TYPE, taskLocationBody,
+} from './taskEvidence.ts';
+export type { EventLocationView, EvidenceCount, EvidenceKind, EvidenceUpload, MyTaskPoint, Plot, PlotMark, Point, ShelfItem, TaskEvent } from './taskEvidence.ts';
 export { DECIMAL_MEMBERS, exactJson, fetchCertificateFile, fetchPaySummary, fetchPaySummaryText, fetchPayslipFile, PayCache, payReason, readPaySummary } from './pay.ts';
 export type { Breakdown, CertificateRow, ClaimRow, LoanRow, PayLine, PayPhoneSettings, PayReason, PaySummary, PayslipRow, SalaryRow } from './pay.ts';

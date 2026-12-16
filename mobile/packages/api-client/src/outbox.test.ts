@@ -55,6 +55,50 @@ describe('outbox (FR-HRM-OFF-03, OFF-05, OFF-07, OFF-09, OFF-14)', () => {
     expect(JSON.stringify(after)).not.toContain('Private text');
   });
 
+  it('S1.70b: a module answer keeps only the fields the item asked for (a task event\'s location verdict) and the position leaves the phone\'s copy', async () => {
+    const r = rig([json(201, { taskId: 't1', status: 'in_progress', location: { result: 'outside', flagged: true, distanceM: 150 }, instructions: 'Private', receipt: receipt('key-0001', 'accepted') })]);
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'test.note', path: '/api/test/sync/notes', body: { location: { status: 'ok', latitude: 24.8612, longitude: 67.0099 } }, redactOnSettle: ['location'], keepFromAnswer: ['location'] });
+    await r.outbox.flush();
+    const [after] = await r.outbox.list();
+    expect(after?.detail).toEqual({ location: { result: 'outside', flagged: true, distanceM: 150 } });
+    expect(JSON.stringify(after)).not.toContain('24.8612');
+    expect(JSON.stringify(after)).not.toContain('Private');
+  });
+
+  it('S1.70b OFF-13: an item that names evidence is prepared first; the prepared body is saved and sent; offline during the upload keeps it queued with its key', async () => {
+    const r = rig([json(201, receipt('key-0001', 'accepted'))]);
+    await r.store.open();
+    let calls = 0;
+    r.outbox.setPreparer(async (item) => {
+      calls += 1;
+      if (calls === 1) throw new (await import('./errors.ts')).OfflineError(new Error('no network'));
+      return { ...(item.body as object), signatureFileId: 'f-1' };
+    });
+    await r.outbox.enqueue({ command: 'test.note', path: '/api/test/sync/notes', body: { summary: 'Done' }, evidence: ['ref-1'] });
+    expect(await r.outbox.flush(true)).toMatchObject({ offline: true, accepted: 0 });
+    expect((await r.outbox.list())[0]).toMatchObject({ state: 'captured', reason: 'errors.client.offline' });
+    expect(r.sent).toHaveLength(0);
+    expect(await r.outbox.flush(true)).toMatchObject({ accepted: 1 });
+    const sentBody = r.sent[0]?.body;
+    expect(JSON.parse(typeof sentBody === 'string' ? sentBody : new TextDecoder().decode(sentBody))).toEqual({ summary: 'Done', signatureFileId: 'f-1' });
+    expect(r.sent[0]?.headers['idempotency-key']).toBe('key-0001');
+  });
+
+  it('S1.70b: a refused upload refuses the action with the upload\'s reason, never settles it by the upload\'s own receipt', async () => {
+    const r = rig([]);
+    await r.store.open();
+    r.outbox.setPreparer(async () => {
+      const { ApiError } = await import('./errors.ts');
+      throw new ApiError(400, 'errors.sync.upload.too_large', { receipt: receipt('upload-key', 'rejected', { errorCode: 'errors.sync.upload.too_large' }) });
+    });
+    await r.outbox.enqueue({ command: 'test.note', path: '/api/test/sync/notes', body: {}, evidence: ['ref-1'] });
+    expect(await r.outbox.flush(true)).toMatchObject({ rejected: 1 });
+    const [after] = await r.outbox.list();
+    expect(after).toMatchObject({ state: 'rejected', reason: 'errors.sync.upload.too_large', receivedAt: null });
+    expect(r.sent).toHaveLength(0);
+  });
+
   it('OFF-03, OFF-16: a lost connection keeps the item queued with the same key, backs off, and the retry sends that key again', async () => {
     const r = rig([new Error('network'), json(201, receipt('key-0001', 'accepted'))]);
     await r.store.open();

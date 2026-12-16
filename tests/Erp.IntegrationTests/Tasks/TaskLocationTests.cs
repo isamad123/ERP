@@ -171,6 +171,45 @@ public sealed class TaskLocationTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(missing.Json.GetProperty("location").GetProperty("flagged").GetBoolean());
     }
 
+    [Trait("Requirement", "FR-HRM-MOB-92")]
+    [Trait("Requirement", "FR-HRM-ATT-79")]
+    [Trait("Requirement", "FR-HRM-TFA-43")]
+    [Fact]
+    public async Task FR_HRM_MOB_92_the_assignee_reads_only_their_own_points_of_the_task_every_view_is_logged_and_nobody_else_is_told_it_exists()
+    {
+        var point = new { latitude = LocationRig.Centre.Lat, longitude = LocationRig.Centre.Lon, radiusM = 50m };
+        var (geo, task) = await TaskAtSiteAsync(new { events = new[] { "start", "progress" }, outOfArea = "flag" }, place: point);
+        var near = LocationRig.North(20m);
+        Assert.Equal(HttpStatusCode.OK, (await PhoneAsync(geo, task, "start", new { location = At(near) })).Status);
+        Assert.Equal(HttpStatusCode.Created, (await PhoneAsync(geo, task, "progress", new { comment = "Gate checked", location = new { status = "services_disabled" } })).Status);
+
+        var logged = await CountAsync("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.location_evidence'", geo.User);
+        var mine = await _h.GetAsync(geo.User, $"{TaskRig.Tasks}/{task}/my-locations", Ct);
+        Assert.True(mine.Status == HttpStatusCode.OK, mine.Body);
+        var items = mine.Json.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(2, items.Count);
+        Assert.Equal("start", items[0].GetProperty("eventKind").GetString());
+        Assert.Equal("inside", items[0].GetProperty("result").GetString());
+        Assert.Equal(near.Lat, items[0].GetProperty("position").GetProperty("latitude").GetDecimal()); // ATT-79: the person's own position while the company keeps it
+        Assert.Equal("progress", items[1].GetProperty("eventKind").GetString());
+        Assert.Equal("services_disabled", items[1].GetProperty("result").GetString());
+        Assert.Equal(JsonValueKind.Null, items[1].GetProperty("position").ValueKind);
+        Assert.Equal(logged + 1, await CountAsync("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.location_evidence'", geo.User));
+
+        // The manager who assigned it, and anybody else, get "not found": this read is the assignee's own (the manager's map is S1.67b's, with its own permission).
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(geo.ManagerUser, $"{TaskRig.Tasks}/{task}/my-locations", Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(geo.User, $"{TaskRig.Tasks}/{Guid.NewGuid()}/my-locations", Ct)).Status);
+
+        // Without a kept position (retention unset) the verdict is shown and no position, and nothing is logged.
+        var (unkept, other) = await TaskAtSiteAsync(new { events = new[] { "start" }, outOfArea = "accept" }, place: point, retention: 0);
+        Assert.Equal(HttpStatusCode.OK, (await PhoneAsync(unkept, other, "start", new { location = At(near) })).Status);
+        var before = await CountAsync("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.location_evidence'", unkept.User);
+        var shown = await _h.GetAsync(unkept.User, $"{TaskRig.Tasks}/{other}/my-locations", Ct);
+        Assert.Equal(JsonValueKind.Null, shown.Json.GetProperty("items")[0].GetProperty("position").ValueKind);
+        Assert.Equal(before, await CountAsync("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.location_evidence'", unkept.User));
+        Assert.DoesNotContain(LocationLogs.Instance.Lines, l => l.Contains(near.Lat.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
+    }
+
     [Trait("Requirement", "FR-HRM-TFA-37")]
     [Trait("Requirement", "FR-HRM-TFA-38")]
     [Fact]

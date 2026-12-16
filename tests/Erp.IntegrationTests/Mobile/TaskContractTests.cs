@@ -50,6 +50,7 @@ public sealed class TaskContractTests(TenancyFixture fx) : IAsyncLifetime
         {
             services.RemoveAll<IClock>();
             services.AddSingleton<IClock>(_h.Clock);
+            Documents.DocumentTestServices.Register(services, _h.FilesRoot); // S1.70b: the task's evidence files are real uploads
         }, realAccess: true, realServer: web => web.UseKestrel(o => o.Listen(IPAddress.Loopback, 0)));
     }
 
@@ -58,6 +59,7 @@ public sealed class TaskContractTests(TenancyFixture fx) : IAsyncLifetime
     public static TheoryData<string> Cases() =>
     [
         "tasks_list_detail_and_queued_actions_replay_once", "tasks_cancelled_while_offline_is_a_conflict_with_the_text_kept", "tasks_refusals_blockers_and_handover_are_readable",
+        "tasks_location_events_notice_and_out_of_area_reason", "tasks_evidence_upload_resumes_and_the_photo_reaches_the_server_without_its_position",
     ];
 
     [Theory]
@@ -67,6 +69,11 @@ public sealed class TaskContractTests(TenancyFixture fx) : IAsyncLifetime
     [Trait("Requirement", "FR-HRM-TFA-26")]
     [Trait("Requirement", "FR-HRM-OFF-07")]
     [Trait("Requirement", "FR-HRM-MOB-90")]
+    [Trait("Requirement", "FR-HRM-MOB-91")]
+    [Trait("Requirement", "FR-HRM-MOB-93")]
+    [Trait("Requirement", "FR-HRM-TFA-35")]
+    [Trait("Requirement", "FR-HRM-TFA-64")]
+    [Trait("Requirement", "FR-HRM-OFF-13")]
     public async Task FR_HRM_MOB_90_the_app_task_client_keeps_its_contract_with_the_server(string scenario)
     {
         var root = ContractNode.RepositoryRoot();
@@ -97,6 +104,42 @@ public sealed class TaskContractTests(TenancyFixture fx) : IAsyncLifetime
                     ["taskB"] = b.ToString(),
                     ["taskColleague"] = colleague.ToString(),
                     ["blocker"] = "site_closed",
+                };
+            }
+
+            case "tasks_evidence_setup":
+            {
+                // S1.70b: the S1.64 location rig (a factory site, location switched on with a retention, a phone session) with the notice published but not yet accepted by the
+                // employee; a task type that notes the position at the start and the submission, flags an event outside the 50 m around the assigned point with a reason, and
+                // asks for a photograph and the recipient's signature; one such task assigned to the employee and accepted.
+                var geo = await LocationRig.CreateAsync(_h, notice: false);
+                await geo.PublishNoticeAsync("Where your position is noted");
+                var code = TaskRig.Code("e");
+                var type = await _h.PostAsync(geo.Org.Hr, "/api/hrm/task-types", new
+                {
+                    companyId = geo.Org.Company, code, name = new { en = "Meter visit " + code },
+                    locationPolicy = new { events = new[] { "start", "submission" }, outOfArea = "flag" }, evidenceRules = new { photos = 1, signature = true },
+                }, Ct);
+                Assert.True(type.Status == HttpStatusCode.Created, type.Body);
+                var draft = await _h.PostAsync(geo.ManagerUser, TaskRig.Tasks, new
+                {
+                    companyId = geo.Org.Company, typeCode = code, title = "Read the meter", dueAt = _h.Clock.UtcNow.AddDays(1),
+                    assignedLocation = new { latitude = LocationRig.Centre.Lat, longitude = LocationRig.Centre.Lon, radiusM = 50m },
+                }, Ct);
+                Assert.True(draft.Status == HttpStatusCode.Created, draft.Body);
+                var task = draft.Json.GetProperty("id").GetGuid();
+                var assigned = await _h.PostAsync(geo.ManagerUser, $"{TaskRig.Tasks}/{task}/assign", new { assignees = new[] { new { kind = "employee", id = geo.Employment } } }, Ct);
+                Assert.True(assigned.Status == HttpStatusCode.OK, assigned.Body);
+                var ack = await _h.PostAsync(geo.User, $"{TaskRig.Tasks}/{task}/acknowledge", new { }, Ct);
+                Assert.True(ack.Status == HttpStatusCode.OK, ack.Body);
+                return new JsonObject
+                {
+                    ["employeeToken"] = geo.PhoneToken,
+                    ["employeeSession"] = geo.Session.ToString(),
+                    ["task"] = task.ToString(),
+                    ["companyId"] = geo.Org.Company.ToString(),
+                    ["centre"] = new JsonObject { ["latitude"] = LocationRig.Centre.Lat, ["longitude"] = LocationRig.Centre.Lon },
+                    ["north200"] = new JsonObject { ["latitude"] = LocationRig.North(200m).Lat, ["longitude"] = LocationRig.North(200m).Lon },
                 };
             }
 

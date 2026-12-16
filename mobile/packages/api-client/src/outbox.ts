@@ -46,13 +46,33 @@ export interface OutboxItem {
   detail?: Record<string, unknown> | null;
   /** Body fields removed once the server has answered (review S1.68 M2: a punch's coordinates are needed only to send it, never kept after). */
   redact?: string[];
+  /**
+   * Fields of a module's own answer kept in `detail` when the receipt is nested in it (S1.70b: a task event's `location` verdict: result, flag and distance, never a position). The rest of
+   * such an answer is still not kept (R-1233).
+   */
+  keep?: string[];
 }
+
+/**
+ * Prepares an item that names evidence (`evidence` is not empty) just before it is sent (S1.70b; FR-HRM-OFF-13): uploads the files the phone holds for it and answers the body to send
+ * (for example with the signature's file id), or `undefined` to send the body as it is. It throws like a send: an `OfflineError` or a server failure keeps the item waiting with its
+ * key; a refusal of the upload refuses the item with that reason. A preparer must be safe to run again (an upload resumes by its name).
+ */
+export type OutboxPreparer = (item: OutboxItem) => Promise<unknown>;
 
 /** The body without the fields the item says to drop once the server has answered. */
 function redacted(item: OutboxItem): unknown {
   if (!item.redact?.length || typeof item.body !== 'object' || item.body === null) return item.body;
   const drop = new Set(item.redact);
   return Object.fromEntries(Object.entries(item.body as Record<string, unknown>).filter(([field]) => !drop.has(field)));
+}
+
+/** The fields of a module's own answer the item asked to keep (S1.70b); null when none is there. */
+function kept(item: OutboxItem, body: unknown): Record<string, unknown> | null {
+  if (!item.keep?.length || typeof body !== 'object' || body === null) return null;
+  const out: Record<string, unknown> = {};
+  for (const field of item.keep) if ((body as Record<string, unknown>)[field] !== undefined) out[field] = (body as Record<string, unknown>)[field];
+  return Object.keys(out).length > 0 ? out : null;
 }
 
 /** Fields of a receipt and of problem details that are not the command's own answer. */
@@ -94,6 +114,8 @@ export interface EnqueueRequest {
   evidence?: string[];
   /** Body fields to drop from the phone's copy once the server has answered (S1.68a: a punch's coordinates). */
   redactOnSettle?: string[];
+  /** Fields of the module's own answer to keep in the item's `detail` (S1.70b). */
+  keepFromAnswer?: string[];
 }
 
 export interface FlushResult {
@@ -118,6 +140,7 @@ export function backoffMs(failures: number, options: Pick<OutboxOptions, 'baseDe
  */
 export class Outbox {
   private flushing: Promise<FlushResult> | null = null;
+  private preparer: OutboxPreparer | null = null;
 
   constructor(
     private readonly api: ApiClient,
@@ -126,6 +149,11 @@ export class Outbox {
     private readonly newKey: () => string,
     private readonly options: OutboxOptions = defaultOutboxOptions,
   ) {}
+
+  /** The function that prepares an item naming evidence before it is sent (S1.70b); the app's runtime sets it once per session. */
+  setPreparer(preparer: OutboxPreparer | null): void {
+    this.preparer = preparer;
+  }
 
   async enqueue(request: EnqueueRequest, replacesKey: string | null = null): Promise<OutboxItem> {
     const item: OutboxItem = {
@@ -149,6 +177,7 @@ export class Outbox {
       resultRef: null,
       replacesKey,
       ...(request.redactOnSettle?.length ? { redact: [...request.redactOnSettle] } : {}),
+      ...(request.keepFromAnswer?.length ? { keep: [...request.keepFromAnswer] } : {}),
     };
     await this.store.put(item);
     return item;
@@ -191,11 +220,26 @@ export class Outbox {
     for (const item of await this.list()) {
       if (item.state !== 'captured') continue;
       if (!force && item.nextAttemptAt !== null && item.nextAttemptAt > this.clock.now().toISOString()) continue;
-      const sending: OutboxItem = { ...item, state: 'uploading', attempts: item.attempts + 1 };
+      let sending: OutboxItem = { ...item, state: 'uploading', attempts: item.attempts + 1 };
       await this.store.put(sending); // saved before the send: a killed app finds it and sends the same key again
       result.sent += 1;
       try {
-        const answer = await this.api.command(item.method, item.path, item.body, {
+        if (sending.evidence.length > 0 && this.preparer) {
+          // The evidence first (S1.70b): the files the action names reach the server before the action, and the prepared body is saved before it is sent, so a replay sends the same body.
+          const prepared = await this.preparer(sending).catch((error: unknown) => {
+            // An upload's refusal carries the upload's own receipt, not this action's: the action is refused with the reason, never settled by another key's receipt.
+            if (error instanceof ApiError && error.receipt) {
+              const rest = Object.fromEntries(Object.entries(error.extensions).filter(([field]) => field !== 'receipt'));
+              throw new ApiError(error.status === 409 ? 400 : error.status, error.code, rest);
+            }
+            throw error;
+          });
+          if (prepared !== undefined) {
+            sending = { ...sending, body: prepared };
+            await this.store.put(sending);
+          }
+        }
+        const answer = await this.api.command(item.method, item.path, sending.body, {
           idempotencyKey: item.key,
           capturedAt: new Date(item.capturedAt),
           ifMatch: item.ifMatch,
@@ -203,7 +247,8 @@ export class Outbox {
         // A module may answer with its own body and the receipt inside it (field tasks, S1.67a: the task with `receipt`); the receipt is what settles the item, and the rest of that body is
         // not kept on the phone (S1.70a, R-1233).
         const body = answer.body as Receipt & { receipt?: Receipt };
-        const settled = await this.settle(sending, body.outcome === undefined && body.receipt?.outcome !== undefined ? body.receipt : body);
+        const nested = body.outcome === undefined && body.receipt?.outcome !== undefined;
+        const settled = await this.settle(sending, nested ? (body.receipt as Receipt) : body, undefined, nested ? kept(sending, body) : null);
         if (settled.state === 'accepted') result.accepted += 1;
         else if (settled.state === 'in_review') result.inReview += 1;
         else result.rejected += 1;
@@ -242,11 +287,12 @@ export class Outbox {
     return result;
   }
 
-  private async settle(item: OutboxItem, receipt: Receipt, error?: ApiError): Promise<OutboxItem> {
+  private async settle(item: OutboxItem, receipt: Receipt, error?: ApiError, extra: Record<string, unknown> | null = null): Promise<OutboxItem> {
+    const own = detailOf(error ? error.extensions : receipt);
     const base: OutboxItem = {
       ...item,
       body: redacted(item),
-      detail: detailOf(error ? error.extensions : receipt),
+      detail: extra ? { ...(own ?? {}), ...extra } : own,
       receivedAt: receipt.receivedAt ?? null,
       clockFlagged: receipt.clockFlagged === true,
       skewSeconds: skewSeconds(receipt),

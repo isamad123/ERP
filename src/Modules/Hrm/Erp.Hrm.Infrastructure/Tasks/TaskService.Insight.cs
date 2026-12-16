@@ -286,6 +286,54 @@ internal sealed partial class TaskService : ITaskInsight
         return new PeopleResult(PeopleOutcome.Done, Body: new { mode = "points", total = points.Count, points });
     }
 
+    // ------------------------------------------------------------------ my own points of one task (S1.70b item 10; MOB-92, ATT-79 pattern)
+
+    public async Task<PeopleResult> MyLocationsAsync(Guid taskId, CancellationToken cancellationToken)
+    {
+        var task = await db.Set<WorkTask>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == taskId, cancellationToken).ConfigureAwait(false);
+        var mine = await MyEmploymentsAsync(cancellationToken).ConfigureAwait(false);
+        var assignee = task is not null && await db.Set<TaskAssignee>().AsNoTracking().AnyAsync(a => a.TaskId == task.Id && a.Active && mine.Contains(a.EmploymentId), cancellationToken).ConfigureAwait(false);
+        if (task is null || !assignee)
+        {
+            return PeopleResult.NotFound; // only the person working on the task asks for their own points; nobody else is told it exists (R-992)
+        }
+
+        var rows = await db.Set<LocationEvidence>().AsNoTracking()
+            .Where(v => v.SubjectKind == "task_event" && v.TaskId == task.Id && mine.Contains(v.EmploymentId))
+            .OrderBy(v => v.CapturedAt).ThenBy(v => v.Id).Take(MapPointLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
+        var shown = 0;
+        var items = rows.Select(v =>
+        {
+            object? position = null;
+            if (v.Position is { } sealedPosition)
+            {
+                var p = LocationEvidenceCodec.Open(sealedPosition, enc);
+                position = new { latitude = p.Latitude, longitude = p.Longitude, accuracyM = v.AccuracyM };
+                shown++;
+            }
+
+            return new
+            {
+                eventId = v.EventId,
+                eventKind = v.TaskEventKind,
+                capturedAt = v.CapturedAt,
+                receivedAt = v.ReceivedAt,
+                syncedLater = v.NetworkStatus == "offline", // OFF-08: shown as sent later
+                locationStatus = v.LocationStatus,
+                result = v.Result,
+                distanceM = v.DistanceM,
+                position,
+            };
+        }).ToList();
+        if (shown > 0)
+        {
+            await accessLog.RecordAsync("hrm.location_evidence", null, ["position"], "view", shown, cancellationToken).ConfigureAwait(false);
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: new { taskId = task.Id, items });
+    }
+
     // ------------------------------------------------------------------ refresh assignees (finding 8)
 
     public async Task<PeopleResult> RefreshAssigneesAsync(Guid taskId, TaskRefresh refresh, CancellationToken cancellationToken)

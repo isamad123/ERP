@@ -1,6 +1,8 @@
 using Erp.Hrm.Application.Checklists;
+using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Jobs;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Erp.Hrm.Infrastructure.Checklists;
 
@@ -15,6 +17,7 @@ public static class ChecklistServices
         services.AddScoped<IChecklistTemplateService, ChecklistTemplateService>();
         services.AddScoped<IChecklistService, ChecklistService>();
         services.AddScoped<IOnboardingService, Onboarding.OnboardingService>(); // S1.73b: buddy and pre-boarding (ONB-02, ONB-10)
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAttachmentOwner, ChecklistItemFileOwner>()); // S1.70b: evidence on an exit checklist item (ONB-15)
         return services;
     }
 

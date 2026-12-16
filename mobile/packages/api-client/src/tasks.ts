@@ -2,11 +2,13 @@
 // MUX-05, MUX-09, ONB-15; R-1230 to R-1239). It holds NO business rule (MOB-02): it reads the server's answers of S1.67a/b/c into what a screen shows, builds the commands the
 // assignee may queue (`docs/runbooks/mobile-api.md` section 11), and keeps the person's last list and last opened tasks for viewing without a connection. Whether a move is
 // allowed, whether a submission is complete and whether a task changed meanwhile are always the server's answer; the checks here only spare the person a round trip and the
-// server checks again. No position and no evidence is read or built here (the camera, signature and location events are S1.70b).
+// server checks again. S1.70b adds the location a task event sends and the evidence an action names (`taskEvidence.ts` keeps and uploads the files).
 import type { ApiClient } from './client.ts';
 import type { EnqueueRequest, OutboxItem } from './outbox.ts';
 import type { KeyValueStore } from './types.ts';
 import type { Tone } from './attendance.ts';
+import { eventLocationView } from './taskEvidence.ts';
+import type { EvidenceCount, EventLocationView } from './taskEvidence.ts';
 
 const ROOT = '/api/hrm';
 
@@ -183,7 +185,11 @@ export interface EvidenceRules {
   workMinutesRequired: boolean;
 }
 
+/** The assigned place of a task: a point and radius (the workplace, no person's position), or an attendance site the server judges by its boundaries (never sent to the phone). */
+export type AssignedPlace = { kind: 'point'; latitude: number; longitude: number; radiusM: number | null } | { kind: 'site'; siteId: string };
+
 export interface TaskDetail extends TaskRow {
+  companyId: string | null;
   type: { code: string; name: Record<string, string> };
   description: string | null;
   instructions: string | null;
@@ -193,8 +199,11 @@ export interface TaskDetail extends TaskRow {
   checkpointsOrdered: boolean;
   checkpoints: Checkpoint[];
   evidenceRules: EvidenceRules;
-  /** The events at which the task's type asks for a position (shown so the person knows; the phone takes none in this version). */
+  /** The events at which the task's type asks for a position (TFA-35, -37): the phone takes one at these events only, never otherwise and never in the background. */
   locationEvents: string[];
+  /** What an event outside the assigned place does (`block`, `flag`: a reason is asked, `accept`) and the accuracy the type asks for (S1.67a's policy; the server judges). */
+  locationPolicy: { outOfArea: string; accuracyThresholdM: number | null };
+  assignedLocation: AssignedPlace | null;
   reworkCount: number;
   acknowledgedAt: string | null;
   startedAt: string | null;
@@ -209,8 +218,13 @@ export function readTaskDetail(raw: unknown): TaskDetail {
   const p = obj(raw);
   const type = obj(p.type);
   const rules = obj(p.evidenceRules);
+  const policy = obj(p.locationPolicy);
+  const place = obj(p.assignedLocation);
+  const lat = num(place.latitude);
+  const lon = num(place.longitude);
   return {
     ...readTaskRow({ ...p, typeCode: str(type.code) ?? p.typeCode }),
+    companyId: str(p.companyId),
     type: { code: str(type.code) ?? '', name: i18n(type.name) },
     description: str(p.description),
     instructions: str(p.instructions),
@@ -235,6 +249,9 @@ export function readTaskDetail(raw: unknown): TaskDetail {
       workMinutesRequired: rules.workMinutesRequired === true,
     },
     locationEvents: Array.isArray(p.locationEvents) ? p.locationEvents.filter((e): e is string => typeof e === 'string') : [],
+    locationPolicy: { outOfArea: str(policy.outOfArea) ?? 'flag', accuracyThresholdM: num(policy.accuracyThresholdM) },
+    assignedLocation: lat !== null && lon !== null ? { kind: 'point', latitude: lat, longitude: lon, radiusM: num(place.radiusM) }
+      : str(place.siteId) ? { kind: 'site', siteId: str(place.siteId) as string } : null,
     reworkCount: num(p.reworkCount) ?? 0,
     acknowledgedAt: str(p.acknowledgedAt),
     startedAt: str(p.startedAt),
@@ -297,13 +314,33 @@ export async function fetchBlockers(api: ApiClient): Promise<Blocker[]> {
 // ------------------------------------------------------------------ the commands the person may queue (Build items 2 to 4)
 const taskPath = (id: string, tail: string) => `${ROOT}/tasks/${encodeURIComponent(id)}/${tail}`;
 
+/**
+ * What S1.70b adds to an action: the `location` of the event (runbook section 11; only at the events the task's type names, built by `taskLocationBody`) and the phone's references of
+ * the files the action carries (uploaded just before it is sent, `evidencePreparer`). The position is dropped from the phone's copy once the server answered; the verdict is kept.
+ */
+export interface ActionExtras {
+  location?: Record<string, unknown> | null;
+  evidence?: readonly string[];
+}
+
+function withExtras(request: EnqueueRequest, extras: ActionExtras): EnqueueRequest {
+  const out: EnqueueRequest = { ...request };
+  if (extras.location) {
+    out.body = { ...(request.body as Record<string, unknown>), location: extras.location };
+    out.redactOnSettle = ['location'];
+  }
+  out.keepFromAnswer = ['location'];
+  if (extras.evidence?.length) out.evidence = [...extras.evidence];
+  return out;
+}
+
 export function acknowledgeRequest(taskId: string, capturedAt?: Date): EnqueueRequest {
   return { command: TASK_COMMANDS.acknowledge, path: taskPath(taskId, 'acknowledge'), body: {}, capturedAt };
 }
 
-/** The start: no position is sent by this version (S1.70b takes it at the events the task's type names; a task that insists is refused by the server in plain words). */
-export function startRequest(taskId: string, capturedAt?: Date): EnqueueRequest {
-  return { command: TASK_COMMANDS.start, path: taskPath(taskId, 'start'), body: {}, capturedAt };
+/** The start, with the position when the task's type takes one at the start (S1.70b). */
+export function startRequest(taskId: string, capturedAt?: Date, extras: ActionExtras = {}): EnqueueRequest {
+  return withExtras({ command: TASK_COMMANDS.start, path: taskPath(taskId, 'start'), body: {}, capturedAt }, extras);
 }
 
 export interface ProgressInput {
@@ -320,49 +357,54 @@ export function progressGaps(input: ProgressInput): ('nothing' | 'minutes')[] {
   return gaps;
 }
 
-export function progressRequest(taskId: string, input: ProgressInput): EnqueueRequest {
+export function progressRequest(taskId: string, input: ProgressInput, extras: ActionExtras = {}): EnqueueRequest {
   const body: Record<string, unknown> = {};
   if (input.comment?.trim()) body.comment = input.comment.trim();
   if (input.workMinutes !== null && input.workMinutes !== undefined) body.workMinutes = input.workMinutes;
-  return { command: TASK_COMMANDS.progress, path: taskPath(taskId, 'progress'), body, capturedAt: input.capturedAt };
+  return withExtras({ command: TASK_COMMANDS.progress, path: taskPath(taskId, 'progress'), body, capturedAt: input.capturedAt }, extras);
 }
 
-export function checkpointRequest(taskId: string, checkpointId: string, note?: string | null, capturedAt?: Date): EnqueueRequest {
+export function checkpointRequest(taskId: string, checkpointId: string, note?: string | null, capturedAt?: Date, extras: ActionExtras = {}): EnqueueRequest {
   const body: Record<string, unknown> = {};
   if (note?.trim()) body.note = note.trim();
-  return { command: TASK_COMMANDS.checkpoint, path: taskPath(taskId, `checkpoints/${encodeURIComponent(checkpointId)}/complete`), body, capturedAt };
+  return withExtras({ command: TASK_COMMANDS.checkpoint, path: taskPath(taskId, `checkpoints/${encodeURIComponent(checkpointId)}/complete`), body, capturedAt }, extras);
 }
 
 export interface SubmitInput {
   summary?: string | null;
   workMinutes?: number | null;
+  /** The recipient's typed name, with their signature (finding 5). */
+  recipientName?: string | null;
   capturedAt?: Date;
 }
 
 /**
  * What a submission still lacks, found on the phone so the person is told before a round trip (TFA-19; the server checks again and a queued replay is checked the same way).
- * `checkpoints` counts the required ones not done, queued completions included. Photographs, documents and a signature are collected by S1.70b: where the task asks for them the
- * gap is `evidence_later`, said plainly, and nothing is sent that the server would refuse.
+ * `checkpoints` counts the required ones not done, queued completions included. `have` counts the evidence the phone knows of (S1.70b: the files waiting on the phone and those the
+ * server already holds for the task); a signature needs the recipient's typed name.
  */
-export type SubmitGap = 'checkpoints' | 'summary' | 'work_minutes' | 'photos' | 'documents' | 'signature';
+export type SubmitGap = 'checkpoints' | 'summary' | 'work_minutes' | 'photos' | 'documents' | 'signature' | 'recipient_name';
 
-export function submitGaps(task: Pick<TaskDetail, 'checkpoints' | 'evidenceRules'>, input: SubmitInput, queuedCheckpointIds: readonly string[] = []): SubmitGap[] {
+export function submitGaps(task: Pick<TaskDetail, 'checkpoints' | 'evidenceRules'>, input: SubmitInput, queuedCheckpointIds: readonly string[] = [],
+  have: EvidenceCount = { photos: 0, documents: 0, signature: false }): SubmitGap[] {
   const gaps: SubmitGap[] = [];
   const open = task.checkpoints.filter((c) => c.required && c.completedAt === null && !queuedCheckpointIds.includes(c.id));
   if (open.length > 0) gaps.push('checkpoints');
   if (task.evidenceRules.summaryRequired && !input.summary?.trim()) gaps.push('summary');
   if (task.evidenceRules.workMinutesRequired && (input.workMinutes === null || input.workMinutes === undefined)) gaps.push('work_minutes');
-  if (task.evidenceRules.photos > 0) gaps.push('photos');
-  if (task.evidenceRules.documents > 0) gaps.push('documents');
-  if (task.evidenceRules.signature) gaps.push('signature');
+  if (have.photos < task.evidenceRules.photos) gaps.push('photos');
+  if (have.documents < task.evidenceRules.documents) gaps.push('documents');
+  if (task.evidenceRules.signature && !have.signature) gaps.push('signature');
+  if (have.signature && !input.recipientName?.trim()) gaps.push('recipient_name');
   return gaps;
 }
 
-export function submitRequest(taskId: string, input: SubmitInput): EnqueueRequest {
+export function submitRequest(taskId: string, input: SubmitInput, extras: ActionExtras = {}): EnqueueRequest {
   const body: Record<string, unknown> = {};
   if (input.summary?.trim()) body.summary = input.summary.trim();
   if (input.workMinutes !== null && input.workMinutes !== undefined) body.workMinutes = input.workMinutes;
-  return { command: TASK_COMMANDS.submit, path: taskPath(taskId, 'submit'), body, capturedAt: input.capturedAt };
+  if (input.recipientName?.trim()) body.recipientName = input.recipientName.trim().slice(0, 200);
+  return withExtras({ command: TASK_COMMANDS.submit, path: taskPath(taskId, 'submit'), body, capturedAt: input.capturedAt }, extras);
 }
 
 export function cannotPerformRequest(taskId: string, blocker: string, comment: string, capturedAt?: Date): EnqueueRequest {
@@ -400,6 +442,10 @@ export interface QueuedView {
   changed: { status: string | null; closureReason: string | null; keptAsComment: boolean } | null;
   /** The person's own words in the action (a comment, a reason), so they are never lost on a conflict (kept as a draft). */
   text: string | null;
+  /** The location of the event: waiting to be validated, or the server's verdict (S1.70b, item 9). */
+  location: EventLocationView;
+  /** The files the action carries (OFF-05 per photograph: they are sent with it). */
+  evidence: number;
 }
 
 export const TASK_CHANGED = 'errors.hrm.task.changed';
@@ -439,6 +485,8 @@ export function queuedView(item: OutboxItem, failureNoticeAfter = 3): QueuedView
       ? { status: str(detail.status), closureReason: str(detail.closureReason), keptAsComment: detail.keptAsComment === true }
       : null,
     text: str(body.comment) ?? str(body.summary) ?? str(body.note),
+    location: eventLocationView(item),
+    evidence: item.evidence.length,
   };
 }
 
@@ -508,6 +556,19 @@ export function taskReasonCode(code: string | null): string {
     'errors.hrm.task.location.reason_required': 'location_reason_required',
     'errors.hrm.task.location.phone_only': 'location_phone_only',
     'errors.hrm.task.location.not_captured_for_event': 'location_required',
+    'errors.hrm.location.notice_not_acknowledged': 'notice',
+    'errors.hrm.location.notice_missing': 'notice_missing',
+    'errors.hrm.location.position_invalid': 'location_invalid',
+    'errors.hrm.location.accuracy_invalid': 'location_invalid',
+    'errors.client.evidence_missing': 'evidence_missing',
+    'errors.sync.upload.too_large': 'evidence_too_large',
+    'errors.sync.upload.checksum_mismatch': 'evidence_damaged',
+    'errors.sync.upload.too_many_open': 'evidence_busy',
+    'errors.document.invalid': 'evidence_file_invalid',
+    'errors.document.type_not_allowed': 'evidence_file_invalid',
+    'errors.document.too_large': 'evidence_too_large',
+    'errors.document.empty': 'evidence_file_invalid',
+    'errors.document.storage_full': 'evidence_busy',
     [TASK_CHANGED]: 'changed',
     'errors.data.concurrency': 'changed',
     'errors.client.offline': 'offline',
