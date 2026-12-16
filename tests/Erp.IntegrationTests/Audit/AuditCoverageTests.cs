@@ -42,6 +42,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         // one active version of a case type per code, so the original is superseded first.
         ["hrm.case_members"] = "update hrm.case_members set removed_at = now(), removed_by = gen_random_uuid() where id = $1",
         ["hrm.case_types"] = "update hrm.case_types set status = 'superseded' where id = $1",
+        // S1.72b: one live proposed action per decision note, so the original is superseded first (as an appeal supersedes it).
+        ["hrm.case_actions"] = "update hrm.case_actions set status = 'superseded', resolved_at = now(), resolved_by = gen_random_uuid() where id = $1",
         // S1.74a: one class in force per field, so the original is ended first (the one change its rules allow).
         // The person who ends it is a user (foreign key): the system user is written first, as provisioning would (the migrated test database has no users).
         ["cfg.field_classifications"] = $"""

@@ -152,6 +152,14 @@ public static class PrivacyRules
             {
                 foreach (var kept in all.Where(c => c.Category.AttributesIdentity && c.Records > 0))
                 {
+                    // S1.72b (CR-166, R-1296): a kept category its module blocks (a party to an open employee-relations case) holds the identity whatever its period.
+                    if (kept.Blocked is not null)
+                    {
+                        refusal = kept.Blocked;
+                        gate = kept.Category.Code;
+                        break;
+                    }
+
                     var (keptMonths, _) = PeriodOf(kept.Category.RetentionOf, periods);
                     if (keptMonths is null)
                     {

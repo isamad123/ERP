@@ -28,6 +28,7 @@ internal sealed class CaseNoteConfiguration : IEntityTypeConfiguration<global::E
         builder.Property(e => e.FileIds).HasColumnName("file_ids").HasColumnType("jsonb").IsRequired();
         builder.Property(e => e.PrevHash).HasColumnName("prev_hash").HasColumnType("bytea").IsRequired();
         builder.Property(e => e.Hash).HasColumnName("hash").HasColumnType("bytea").IsRequired();
+        builder.Property(e => e.PurgedAt).HasColumnName("purged_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
     }
