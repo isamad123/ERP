@@ -111,8 +111,8 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
         await rig.RunUntilIdleAsync(worker, Ct);
         Assert.Equal("queued", await rig.StatusAsync(run, Ct));
         Assert.Equal(2, (await TenantFieldKeys.IndexAsync(fx.Secrets, h.Code, Ct)).Current);
-        var afterOneChunk = await ReencryptedSoFarAsync(h, run);
-        Assert.Equal(1L, afterOneChunk);
+        // One row handled (re-encrypted, or left and counted: the harness's customer also holds other tests' values, so the first row may be one the job must leave).
+        Assert.Equal(1L, await HandledSoFarAsync(h, run));
 
         // The last attempt resumes after that row: every value is re-encrypted once.
         rig.Clock.Advance(TimeSpan.FromSeconds(301));
@@ -194,6 +194,11 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
     }
 
     /// <summary>The job's count of re-encrypted values, from its checkpoint.</summary>
+    private static async Task<long> HandledSoFarAsync(AccessHarness h, Guid run) =>
+        long.Parse((await h.ScalarAsync<string>("""
+            select ((checkpoint ->> 'Reencrypted')::bigint + (checkpoint ->> 'KeptLocked')::bigint + (checkpoint ->> 'KeptUnreadable')::bigint)::text from job.runs where id = $1
+            """, Ct, run))!, System.Globalization.CultureInfo.InvariantCulture);
+
     private static async Task<long> ReencryptedSoFarAsync(AccessHarness h, Guid run) =>
         long.Parse((await h.ScalarAsync<string>("select checkpoint ->> 'Reencrypted' from job.runs where id = $1", Ct, run))!, System.Globalization.CultureInfo.InvariantCulture);
 
