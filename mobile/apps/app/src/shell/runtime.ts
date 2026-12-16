@@ -1,7 +1,7 @@
 // The runtime of the signed-in shell (S1.65c items 13, 16, 17, 18): it owns the encrypted store, the outbox, the sync coordinator, the home widgets and the push registration
 // while the session is open, and closes the database whenever the session locks or ends. It holds no business rule: it asks the server and shows what the server says.
 import { Outbox, SyncCoordinator, outboxStoreOf, registerPush, unregisterPush, readPolicy, offlineLocked } from '@erp/mobile-api-client';
-import type { ApiClient, Clock, KeyValueStore, OfflineStore, PolicyView, PushRegistration, SyncOutcome, SyncStatus, UploadProgress } from '@erp/mobile-api-client';
+import type { ApiClient, Clock, KeyValueStore, OfflineStore, OutboxPreparer, PolicyView, PushRegistration, SyncOutcome, SyncStatus, UploadProgress } from '@erp/mobile-api-client';
 import { UploadTracker } from '@erp/mobile-api-client';
 import type { DatabaseKeeper } from '../offline/keeper';
 import type { SessionController } from '../auth/controller';
@@ -53,6 +53,12 @@ export class ShellRuntime {
   private policy: PolicyView = readPolicy(null);
   private cancelTimer: (() => void) | null = null;
   private rawPolicy: unknown = null;
+  /** The preparers of the functions whose actions carry evidence (S1.70b), by command prefix. */
+  private readonly preparers = new Map<string, OutboxPreparer>();
+  private readonly prepare: OutboxPreparer = async (item) => {
+    for (const [prefix, preparer] of this.preparers) if (item.command.startsWith(prefix)) return preparer(item);
+    return undefined;
+  };
   private current: RuntimeState = { active: false, syncing: false, sync: null, widgets: [], uploads: [], branding: { name: null, primary: null, logoPath: null }, push: 'unknown', permissions: new Set(), timeZone: 'UTC', languages: ['en', 'ur'], outcome: null };
 
   constructor(private readonly d: RuntimeDeps) {}
@@ -89,6 +95,11 @@ export class ShellRuntime {
     await this.refreshStatus();
   }
 
+  /** A function whose actions carry files registers how they are uploaded before the action is sent (S1.70b: the field tasks' evidence); one per command prefix. */
+  registerPreparer(commandPrefix: string, preparer: OutboxPreparer): void {
+    this.preparers.set(commandPrefix, preparer);
+  }
+
   get rawPolicyAnswer(): unknown {
     return this.rawPolicy;
   }
@@ -121,6 +132,7 @@ export class ShellRuntime {
       return;
     }
     this.outbox = new Outbox(api, outboxStoreOf(store), this.d.clock, this.d.newKey);
+    this.outbox.setPreparer(this.prepare);
     this.coordinator = new SyncCoordinator(api, store, this.outbox, this.d.clock);
     this.coordinator.subscribe(() => void this.refreshStatus());
     await this.loadMe(api);

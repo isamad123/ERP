@@ -26,7 +26,14 @@ export const phoneFiles: FilePort = {
       const result = await DocumentPicker.getDocumentAsync({ type: types, copyToCacheDirectory: true, multiple: false });
       const asset = result.canceled ? null : result.assets[0];
       if (!asset) return { kind: 'cancelled' };
-      if (typeof asset.size === 'number' && asset.size > limitBytes) return { kind: 'too_large' };
+      if (typeof asset.size === 'number' && asset.size > limitBytes) {
+        try {
+          new File(asset.uri).delete(); // the picker's copy goes at once (review S1.70b L6)
+        } catch {
+          /* the cache is cleared by the system anyway */
+        }
+        return { kind: 'too_large' };
+      }
       const bytes = await readAndDelete(asset.uri);
       if (bytes.length > limitBytes) return { kind: 'too_large' };
       return { kind: 'file', file: { name: asset.name, contentType: asset.mimeType ?? null, bytes } };

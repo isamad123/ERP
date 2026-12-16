@@ -90,8 +90,8 @@ export function App() {
     registerAttendance(shell, { location: phoneLocation, clock: systemClock, language: () => languageRef.current, proof });
     // S1.68b: the leave function registers its screens (balances, requests, apply) and the approver's decision page.
     registerLeave(shell, { clock: systemClock, newId: () => Crypto.randomUUID(), proof });
-    // S1.70a: the field tasks function registers its screens (list, calendar, one task, handover) and its offline behaviour.
-    registerTasks(shell, { clock: systemClock });
+    // S1.70a: the field tasks function registers its screens (list, calendar, one task, handover) and its offline behaviour; S1.70b gives it the camera, the file chooser and the foreground location.
+    registerTasks(shell, { clock: systemClock, location: phoneLocation, files: phoneFiles, language: () => languageRef.current, newRef: () => Crypto.randomUUID(), proof });
     // S1.68c: the profile (with the payment accounts, the change requests and the photo) and the documents and letters; the files are picked or taken through the phone's own chooser and camera.
     registerProfile(shell, { clock: systemClock, newId: () => Crypto.randomUUID(), files: phoneFiles });
     registerDocuments(shell, { clock: systemClock, files: phoneFiles, language: () => languageRef.current, proof });

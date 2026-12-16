@@ -1,20 +1,27 @@
 // The field task screens of the app (slice S1.70a Build items 1 to 5; FR-HRM-TFA-25 to -28, -30, -32, -33, -36, -44, MOB-90, OFF-01, OFF-05, OFF-07, MUX-05, MUX-08, ONB-15). They show what the
 // controller and the server say: the person's tasks with a status chip and badges, a calendar of due days, one task with its instructions, checkpoints and history, the actions still open, what
 // waits on this phone and what changed while the person was away, and the handover and clearance tasks of a leaver. All text from the catalogues (English and Urdu), logical layout only,
-// status as text plus a mark (never colour alone), large touch targets. A refusal is shown in plain words, never as a code. Nothing here takes a position or a photograph (S1.70b).
+// status as text plus a mark (never colour alone), large touch targets. A refusal is shown in plain words, never as a code. S1.70b adds the evidence of each form, the signature, the location
+// notice and verdicts and the task map (`evidence.tsx`), and the evidence of a handover task.
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { actionsFor, dueCalendar, expectedStatus, filterRows, shiftMonth, taskBadges, taskChip, taskReasonCode } from '@erp/mobile-api-client';
-import type { Blocker, ClearanceList, ClearanceTask, QueuedView, TaskDetail, TaskHistoryEntry, TaskRow } from '@erp/mobile-api-client';
+import { CHECKLIST_OWNER_TYPE } from '@erp/mobile-api-client';
+import type { Blocker, ClearanceList, ClearanceTask, NoticeView, QueuedView, TaskDetail, TaskHistoryEntry, TaskRow } from '@erp/mobile-api-client';
 import { formatDateTime, formatDay, formatMonth, formatNumber, hasMessage } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
 import { Body, Button, Card, Chip, Row, colours, touchTarget, useLook } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import type { Loaded, SendOutcome, TasksController } from './controller';
+import { ProofSection } from '../files/ProofSection';
+import type { ProofController } from '../files/proof';
+import { EvidenceCard, NoticeCard, RecipientName, TaskMap, locationWords, noFixWords } from './evidence';
 
 export interface TasksScreenProps {
   controller: TasksController;
+  /** The supporting-files block for the evidence of a handover or clearance task (S1.70b; null: none offered). */
+  proof?: ProofController | null;
   /** A task opened from a link (`/tasks/<id>`, `erpmobile://tasks/<id>`): its page is shown first. */
   taskId?: string | null;
   timeZone: () => string;
@@ -49,13 +56,13 @@ function useLoaded<T>(load: () => Promise<T>, deps: readonly unknown[]): { state
   return { state, reload: () => setTick((n) => n + 1) };
 }
 
-export function TasksScreen({ controller, taskId = null, timeZone }: TasksScreenProps) {
+export function TasksScreen({ controller, proof = null, taskId = null, timeZone }: TasksScreenProps) {
   const [view, setView] = useState<View_>(taskId ? { kind: 'task', id: taskId } : { kind: 'tabs' });
   if (view.kind === 'task') return <TaskScreen controller={controller} id={view.id} timeZone={timeZone} onBack={() => setView({ kind: 'tabs' })} />;
-  return <Tabs controller={controller} timeZone={timeZone} onOpen={(id) => setView({ kind: 'task', id })} />;
+  return <Tabs controller={controller} proof={proof} timeZone={timeZone} onOpen={(id) => setView({ kind: 'task', id })} />;
 }
 
-function Tabs({ controller, timeZone, onOpen }: { controller: TasksController; timeZone: () => string; onOpen: (id: string) => void }) {
+function Tabs({ controller, proof, timeZone, onOpen }: { controller: TasksController; proof: ProofController | null; timeZone: () => string; onOpen: (id: string) => void }) {
   const { t } = useLook();
   const [tab, setTab] = useState<Tab>('mine');
   const { state: clearance, reload: reloadClearance } = useLoaded(() => controller.clearance(), [controller]);
@@ -65,7 +72,7 @@ function Tabs({ controller, timeZone, onOpen }: { controller: TasksController; t
       <View accessibilityRole="tablist" style={styles.row}>
         {tabs.map(([code, label]) => <Button key={code} label={t(label)} role="tab" secondary={tab !== code} selected={tab === code} onPress={() => setTab(code)} />)}
       </View>
-      {tab === 'handover' && clearance ? <HandoverTab controller={controller} list={clearance} onChanged={reloadClearance} />
+      {tab === 'handover' && clearance ? <HandoverTab controller={controller} proof={proof} list={clearance} onChanged={reloadClearance} />
         : <ListTab controller={controller} timeZone={timeZone} calendar={tab === 'calendar'} onOpen={onOpen} />}
     </View>
   );
@@ -177,6 +184,9 @@ function TaskScreen({ controller, id, timeZone, onBack }: { controller: TasksCon
   const { t, language } = useLook();
   const [message, setMessage] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  const [notice, setNotice] = useState<NoticeView | null>(null);
+  // A step refused because the person is outside the task's area and the type asks a reason (TFA-41, R-1438): the same step again with the reason, replacing the refused capture.
+  const [explain, setExplain] = useState<{ key: string; distance: number | null; again: (reason: string, replaces: string) => Promise<SendOutcome> } | null>(null);
   const { state, reload } = useLoaded(async () => ({ task: await controller.open(id), queued: await controller.queued(id) }), [controller, id]);
   const refresh = useCallback(() => { setPanel(null); reload(); }, [reload]);
   if (!state || state.task.kind === 'offline' || state.task.kind === 'error') {
@@ -191,10 +201,24 @@ function TaskScreen({ controller, id, timeZone, onBack }: { controller: TasksCon
   const queued = state.queued;
   const status = expectedStatus(task.status, queued);
   const actions = actionsFor(status);
-  const done = (outcome: SendOutcome, ok: MessageKey) => {
+  const done = (outcome: SendOutcome, ok: MessageKey, again?: (reason: string, replaces: string) => Promise<SendOutcome>) => {
     if (outcome.kind === 'sent') {
-      setMessage(t(outcome.view && outcome.view.state === 'accepted' ? 'tf.sent.accepted' : outcome.view && (outcome.view.state === 'refused' || outcome.view.state === 'changed') ? 'tf.sent.refused' : ok));
+      const v = outcome.view;
+      const lines = [t(v && v.state === 'accepted' ? 'tf.sent.accepted' : v && (v.state === 'refused' || v.state === 'changed') ? 'tf.sent.refused' : ok)];
+      if (v?.state === 'refused' && v.reason === 'errors.hrm.task.location.outside') {
+        lines.push(t('tf.loc.blocked', { distance: formatNumber(language, Math.round(v.location?.distanceM ?? 0)) }));
+      } else if (v?.state === 'refused' && v.reason === 'errors.hrm.task.location.reason_required' && again) {
+        setExplain({ key: v.key, distance: v.location?.distanceM ?? null, again });
+      } else if (v) {
+        lines.push(...locationWords(t, language, v.location));
+      }
+      const why = noFixWords(t, outcome.noFix);
+      if (why) lines.push(why);
+      setMessage(lines.join(' '));
       refresh();
+    } else if (outcome.kind === 'notice') {
+      setNotice(outcome.notice);
+      setPanel(null);
     } else if (outcome.kind === 'busy') setMessage(t('tf.sent.busy'));
     else if (outcome.kind === 'unavailable') setMessage(t('tf.sent.unavailable'));
   };
@@ -226,20 +250,23 @@ function TaskScreen({ controller, id, timeZone, onBack }: { controller: TasksCon
       ) : null}
       <CheckpointList task={task} queued={queued} canComplete={actions.includes('checkpoint')} onComplete={(cid) => setPanel({ kind: 'checkpoint', id: cid })} />
       <Requirements task={task} />
-      {message ? <Body>{message}</Body> : null}
+      {notice ? <NoticeCard controller={controller} notice={notice} onDone={(accepted) => { setNotice(null); setMessage(accepted ? t('tf.notice.accepted') : null); }} /> : null}
+      {explain ? <ExplainPanel distance={explain.distance} onCancel={() => setExplain(null)} onSend={(reason) => void explain.again(reason, explain.key).then((o) => { setExplain(null); done(o, 'tf.sent.queued'); })} /> : null}
+      {message ? <View accessibilityLiveRegion="polite"><Body>{message}</Body></View> : null}
       <Row>
         {actions.includes('acknowledge') ? <Button label={t('tf.act.acknowledge')} onPress={() => void controller.acknowledge(id).then((o) => done(o, 'tf.sent.queued'))} /> : null}
-        {actions.includes('start') ? <Button label={t('tf.act.start')} onPress={() => void controller.start(id).then((o) => done(o, 'tf.sent.queued'))} /> : null}
+        {actions.includes('start') ? <Button label={t('tf.act.start')} onPress={() => void controller.start(task).then((o) => done(o, 'tf.sent.queued', (reason, replaces) => controller.start(task, { reason, replaces })))} /> : null}
         {actions.includes('progress') ? <Button label={t('tf.act.progress')} secondary onPress={() => setPanel({ kind: 'progress' })} /> : null}
         {actions.includes('submit') ? <Button label={t('tf.act.submit')} onPress={() => setPanel({ kind: 'submit' })} /> : null}
         {actions.includes('rework') ? <Button label={t('tf.act.rework')} onPress={() => setPanel({ kind: 'rework' })} /> : null}
         {actions.includes('cannot_perform') ? <Button label={t('tf.act.cannot')} secondary danger onPress={() => setPanel({ kind: 'cannot' })} /> : null}
       </Row>
-      {panel?.kind === 'progress' ? <ProgressPanel controller={controller} id={id} onSent={(o) => done(o, 'tf.sent.queued')} onCancel={() => setPanel(null)} /> : null}
-      {panel?.kind === 'checkpoint' ? <CheckpointPanel controller={controller} task={task} checkpointId={panel.id} onSent={(o) => done(o, 'tf.sent.queued')} onCancel={() => setPanel(null)} /> : null}
-      {panel?.kind === 'submit' ? <SubmitPanel controller={controller} task={task} queued={queued} onSent={(o) => done(o, 'tf.sent.queued')} onCancel={() => setPanel(null)} /> : null}
+      {panel?.kind === 'progress' ? <ProgressPanel controller={controller} task={task} onSent={done} onCancel={() => setPanel(null)} /> : null}
+      {panel?.kind === 'checkpoint' ? <CheckpointPanel controller={controller} task={task} checkpointId={panel.id} onSent={done} onCancel={() => setPanel(null)} /> : null}
+      {panel?.kind === 'submit' ? <SubmitPanel controller={controller} task={task} queued={queued} onSent={done} onCancel={() => setPanel(null)} /> : null}
       {panel?.kind === 'cannot' ? <CannotPanel controller={controller} id={id} onSent={(o) => done(o, 'tf.sent.queued')} onCancel={() => setPanel(null)} /> : null}
       {panel?.kind === 'rework' ? <ReworkPanel controller={controller} id={id} onSent={(o) => done(o, 'tf.sent.queued')} onCancel={() => setPanel(null)} /> : null}
+      {task.locationEvents.length > 0 || task.assignedLocation ? <TaskMap controller={controller} task={task} timeZone={timeZone} /> : null}
       <HistoryCard controller={controller} id={id} timeZone={timeZone} />
       <Row>
         <Button label={t('tf.list.refresh')} secondary onPress={reload} />
@@ -278,7 +305,7 @@ function CheckpointList({ task, queued, canComplete, onComplete }: { task: TaskD
   );
 }
 
-/** What the task asks of a submission and what this version of the app cannot yet do (photographs, documents, a signature and a position: S1.70b). */
+/** What the task asks of a submission, and the events at which it notes the person's position (TFA-35: said before it happens). */
 function Requirements({ task }: { task: TaskDetail }) {
   const { t, language } = useLook();
   const r = task.evidenceRules;
@@ -288,12 +315,10 @@ function Requirements({ task }: { task: TaskDetail }) {
   if (r.signature) lines.push(t('tf.req.signature'));
   if (r.summaryRequired) lines.push(t('tf.req.summary'));
   if (r.workMinutesRequired) lines.push(t('tf.req.minutes'));
-  const later = r.photos > 0 || r.documents > 0 || r.signature;
   if (lines.length === 0 && task.locationEvents.length === 0) return null;
   return (
     <Card title={t('tf.req.title')}>
       {lines.map((l) => <Body key={l}>{l}</Body>)}
-      {later ? <Body muted>{t('tf.req.later')}</Body> : null}
       {task.locationEvents.length > 0 ? <Body muted>{t('tf.req.location', { events: task.locationEvents.map((e) => textOf(t, `tf.event.${e}`, 'tf.event.other')).join(', ') })}</Body> : null}
     </Card>
   );
@@ -302,7 +327,7 @@ function Requirements({ task }: { task: TaskDetail }) {
 // ------------------------------------------------------------------ what waits on this phone, and what changed while away (OFF-05, OFF-07)
 function QueuedList({ controller, queued, onChanged, timeZone }: { controller: TasksController; queued: QueuedView[]; onChanged: () => void; timeZone: () => string }) {
   const { t, language } = useLook();
-  const shown = queued.filter((q) => q.state !== 'accepted');
+  const shown = queued.filter((q) => q.state !== 'accepted' || q.location?.state === 'checked'); // an accepted step stays listed while it carries the server's location verdict
   if (shown.length === 0) return null;
   return (
     <Card title={t('tf.queued.title')}>
@@ -323,6 +348,8 @@ function QueuedList({ controller, queued, onChanged, timeZone }: { controller: T
               </View>
             ) : null}
             {q.state === 'refused' ? <Body>{reasonText(t, q.reason)}</Body> : null}
+            {locationWords(t, language, q.location).map((line) => <Body key={line} muted>{line}</Body>)}
+            {q.evidence > 0 ? <Body muted>{t('tf.queued.files', { count: q.evidence })}</Body> : null}
             {q.state === 'waiting' || q.state === 'sending' ? <Button label={t('tf.queued.send_now')} secondary onPress={() => void controller.sendNow().then(onChanged)} /> : null}
             {q.state === 'refused' || q.state === 'changed' ? <Button label={t(q.state === 'changed' ? 'tf.queued.keep_server' : 'tf.queued.dismiss')} secondary onPress={() => void controller.discard(q.key).then(onChanged)} /> : null}
           </View>
@@ -343,7 +370,9 @@ function PanelButtons({ onSend, onCancel, send, busy }: { onSend: () => void; on
   );
 }
 
-function ProgressPanel({ controller, id, onSent, onCancel }: { controller: TasksController; id: string; onSent: (o: SendOutcome) => void; onCancel: () => void }) {
+type Sent = (o: SendOutcome, ok: MessageKey, again?: (reason: string, replaces: string) => Promise<SendOutcome>) => void;
+
+function ProgressPanel({ controller, task, onSent, onCancel }: { controller: TasksController; task: TaskDetail; onSent: Sent; onCancel: () => void }) {
   const { t } = useLook();
   const inputStyle = useInput();
   const [comment, setComment] = useState('');
@@ -354,21 +383,23 @@ function ProgressPanel({ controller, id, onSent, onCancel }: { controller: Tasks
     <Card title={t('tf.act.progress')}>
       <TextInput accessibilityLabel={t('tf.progress.comment')} placeholder={t('tf.progress.comment')} value={comment} onChangeText={setComment} maxLength={2000} multiline style={inputStyle} />
       <TextInput accessibilityLabel={t('tf.progress.minutes')} placeholder={t('tf.progress.minutes')} value={minutes} onChangeText={setMinutes} keyboardType="number-pad" style={inputStyle} />
+      <EvidenceCard controller={controller} task={task} withSignature={false} />
       {error ? <Body>{error}</Body> : null}
       <PanelButtons send={t('tf.act.send')} busy={busy} onCancel={onCancel} onSend={() => {
         const parsed = minutes.trim() === '' ? null : Number(minutes.trim());
+        const input = { comment, workMinutes: parsed !== null && Number.isFinite(parsed) ? parsed : minutes.trim() === '' ? null : -1 };
         setBusy(true);
-        void controller.progress(id, { comment, workMinutes: parsed !== null && Number.isFinite(parsed) ? parsed : minutes.trim() === '' ? null : -1 }).then((o) => {
+        void controller.progress(task, input).then((o) => {
           setBusy(false);
           if (o.kind === 'gaps') setError(t(o.gaps.includes('minutes') ? 'tf.progress.minutes_invalid' : 'tf.progress.nothing'));
-          else onSent(o);
+          else onSent(o, 'tf.sent.queued', (reason, replaces) => controller.progress(task, input, { reason, replaces }));
         });
       }} />
     </Card>
   );
 }
 
-function CheckpointPanel({ controller, task, checkpointId, onSent, onCancel }: { controller: TasksController; task: TaskDetail; checkpointId: string; onSent: (o: SendOutcome) => void; onCancel: () => void }) {
+function CheckpointPanel({ controller, task, checkpointId, onSent, onCancel }: { controller: TasksController; task: TaskDetail; checkpointId: string; onSent: Sent; onCancel: () => void }) {
   const { t } = useLook();
   const inputStyle = useInput();
   const [note, setNote] = useState('');
@@ -377,33 +408,58 @@ function CheckpointPanel({ controller, task, checkpointId, onSent, onCancel }: {
   return (
     <Card title={checkpoint?.title ?? t('tf.cp.title')}>
       <TextInput accessibilityLabel={t('tf.cp.note')} placeholder={t('tf.cp.note')} value={note} onChangeText={setNote} maxLength={2000} multiline style={inputStyle} />
-      <PanelButtons send={t('tf.cp.complete')} busy={busy} onCancel={onCancel} onSend={() => { setBusy(true); void controller.checkpoint(task.id, checkpointId, note).then((o) => { setBusy(false); onSent(o); }); }} />
+      <EvidenceCard controller={controller} task={task} checkpointId={checkpointId} withSignature={false} />
+      <PanelButtons send={t('tf.cp.complete')} busy={busy} onCancel={onCancel} onSend={() => {
+        setBusy(true);
+        void controller.checkpoint(task, checkpointId, note).then((o) => { setBusy(false); onSent(o, 'tf.sent.queued', (reason, replaces) => controller.checkpoint(task, checkpointId, note, { reason, replaces })); });
+      }} />
     </Card>
   );
 }
 
-function SubmitPanel({ controller, task, queued, onSent, onCancel }: { controller: TasksController; task: TaskDetail; queued: QueuedView[]; onSent: (o: SendOutcome) => void; onCancel: () => void }) {
-  const { t } = useLook();
+function SubmitPanel({ controller, task, queued, onSent, onCancel }: { controller: TasksController; task: TaskDetail; queued: QueuedView[]; onSent: Sent; onCancel: () => void }) {
+  const { t, language } = useLook();
   const inputStyle = useInput();
   const [summary, setSummary] = useState('');
   const [minutes, setMinutes] = useState('');
+  const [recipient, setRecipient] = useState('');
   const [gaps, setGaps] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const r = task.evidenceRules;
+  const values: Record<string, number> = { photos: r.photos, documents: r.documents };
   return (
     <Card title={t('tf.act.submit')}>
       <Body muted>{t('tf.submit.note')}</Body>
       <TextInput accessibilityLabel={t('tf.submit.summary')} placeholder={t('tf.submit.summary')} value={summary} onChangeText={setSummary} maxLength={5000} multiline style={inputStyle} />
       <TextInput accessibilityLabel={t('tf.progress.minutes')} placeholder={t('tf.progress.minutes')} value={minutes} onChangeText={setMinutes} keyboardType="number-pad" style={inputStyle} />
-      {gaps.length > 0 ? <View accessibilityLiveRegion="polite">{gaps.map((g) => <Body key={g}>{textOf(t, `tf.gap.${g}`, 'tf.reason.submission_incomplete')}</Body>)}</View> : null}
+      <EvidenceCard controller={controller} task={task} withSignature />
+      <RecipientName value={recipient} onChange={setRecipient} />
+      {gaps.length > 0 ? <View accessibilityLiveRegion="polite">{gaps.map((g) => <Body key={g}>{textOf(t, `tf.gap.${g}`, 'tf.reason.submission_incomplete', { count: formatNumber(language, values[g] ?? 0) })}</Body>)}</View> : null}
       <PanelButtons send={t('tf.act.send')} busy={busy} onCancel={onCancel} onSend={() => {
         const parsed = minutes.trim() === '' ? null : Number(minutes.trim());
+        const input = { summary, workMinutes: parsed !== null && Number.isFinite(parsed) ? parsed : null, recipientName: recipient };
         setBusy(true);
-        void controller.submit(task, { summary, workMinutes: parsed !== null && Number.isFinite(parsed) ? parsed : null }, queued).then((o) => {
+        void controller.submit(task, input, queued).then((o) => {
           setBusy(false);
           if (o.kind === 'gaps') setGaps(o.gaps);
-          else onSent(o);
+          else onSent(o, 'tf.sent.queued', (reason, replaces) => controller.submit(task, input, queued, { reason, replaces }));
         });
       }} />
+    </Card>
+  );
+}
+
+/** The reason asked when a step was refused outside the task's area (the type flags such steps with a reason, TFA-41). */
+function ExplainPanel({ distance, onSend, onCancel }: { distance: number | null; onSend: (reason: string) => void; onCancel: () => void }) {
+  const { t, language } = useLook();
+  const inputStyle = useInput();
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <Card title={t('tf.loc.reason_title')}>
+      <Body>{t('tf.loc.reason_prompt', { distance: formatNumber(language, Math.round(distance ?? 0)) })}</Body>
+      <TextInput accessibilityLabel={t('tf.loc.reason')} placeholder={t('tf.loc.reason')} value={reason} onChangeText={setReason} maxLength={500} multiline style={inputStyle} />
+      <PanelButtons send={t('tf.loc.send_reason')} busy={busy} onCancel={onCancel} onSend={() => { if (reason.trim()) { setBusy(true); onSend(reason); } }} />
     </Card>
   );
 }
@@ -490,17 +546,17 @@ function HistoryRow({ entry, language, timeZone }: { entry: TaskHistoryEntry; la
 }
 
 // ------------------------------------------------------------------ handover and clearance (ONB-15)
-function HandoverTab({ controller, list, onChanged }: { controller: TasksController; list: ClearanceList; onChanged: () => void }) {
+function HandoverTab({ controller, proof, list, onChanged }: { controller: TasksController; proof: ProofController | null; list: ClearanceList; onChanged: () => void }) {
   const { t } = useLook();
   return (
     <View style={styles.gap}>
       <Body muted>{t('tf.hand.intro')}</Body>
-      {list.items.map((task) => <HandoverRow key={task.id} controller={controller} task={task} onChanged={onChanged} />)}
+      {list.items.map((task) => <HandoverRow key={task.id} controller={controller} proof={proof} task={task} onChanged={onChanged} />)}
     </View>
   );
 }
 
-function HandoverRow({ controller, task, onChanged }: { controller: TasksController; task: ClearanceTask; onChanged: () => void }) {
+function HandoverRow({ controller, proof, task, onChanged }: { controller: TasksController; proof: ProofController | null; task: ClearanceTask; onChanged: () => void }) {
   const { t, language } = useLook();
   const inputStyle = useInput();
   const [note, setNote] = useState('');
@@ -516,6 +572,7 @@ function HandoverRow({ controller, task, onChanged }: { controller: TasksControl
         {task.unclaimed ? <Chip label={t('tf.hand.unclaimed')} tone="info" /> : null}
       </View>
       <TextInput accessibilityLabel={t('tf.hand.note')} placeholder={t('tf.hand.note')} value={note} onChangeText={setNote} maxLength={1000} multiline style={inputStyle} />
+      {proof && !task.unclaimed ? <ProofSection proof={proof} ownerType={CHECKLIST_OWNER_TYPE} ownerId={task.id} canAdd={task.status === 'pending'} sensitive /> : null}
       {message ? <Body>{message}</Body> : null}
       <Button label={t('tf.hand.done')} busy={busy} onPress={() => {
         setBusy(true);
