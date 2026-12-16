@@ -72,7 +72,7 @@ public sealed class PlatformRequests(ControlPlaneOptions apiOptions, IClock cloc
     {
         var decided = await DecideAsync(caller, id, note, approve: true, request, cancellationToken).ConfigureAwait(false);
         // S1.74a-r1 (R-1252): an approved tenant move is carried out by the operator's `tenant move`, which needs the database tools and runs for long.
-        if (!decided.Done || decided.Request is not { } row || row.Kind is PlatformRequestKinds.EntitlementChange or PlatformRequestKinds.TenantMove)
+        if (!decided.Done || decided.Request is not { } row || row.Kind is PlatformRequestKinds.EntitlementChange or PlatformRequestKinds.TenantMove or PlatformRequestKinds.LicenceClockReset)
         {
             return decided;
         }

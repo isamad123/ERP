@@ -7,7 +7,7 @@
 alter table cp.entitlements add column if not exists licence_id uuid;
 create unique index if not exists uq_entitlements_licence_id on cp.entitlements (licence_id) nulls not distinct where (licence_id is not null);
 alter table cp.platform_requests drop constraint if exists ck_platform_requests_kind;
-alter table cp.platform_requests add constraint ck_platform_requests_kind check (kind in ('platform_user_create', 'platform_user_reset', 'platform_user_role', 'entitlement_change', 'tenant_suspend', 'tenant_resume', 'fleet_run', 'tenant_maintenance', 'fleet_rollback', 'push_relay_unblock', 'tenant_move'));
+alter table cp.platform_requests add constraint ck_platform_requests_kind check (kind in ('platform_user_create', 'platform_user_reset', 'platform_user_role', 'entitlement_change', 'tenant_suspend', 'tenant_resume', 'fleet_run', 'tenant_maintenance', 'fleet_rollback', 'push_relay_unblock', 'tenant_move', 'licence_clock_reset'));
 alter table cp.signing_keys drop constraint if exists ck_signing_keys_purpose;
 alter table cp.signing_keys add constraint ck_signing_keys_purpose check (purpose in ('entitlement', 'pack', 'update', 'revocation'));
 

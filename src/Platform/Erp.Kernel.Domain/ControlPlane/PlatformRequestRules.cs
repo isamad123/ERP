@@ -28,7 +28,14 @@ public static class PlatformRequestKinds
     /// </summary>
     public const string TenantMove = "tenant_move";
 
-    public static readonly IReadOnlyList<string> All = [UserCreate, UserReset, UserRole, EntitlementChange, TenantSuspend, TenantResume, FleetRun, TenantMaintenance, FleetRollback, PushRelayUnblock, TenantMove];
+    /// <summary>
+    /// Lowering a customer's licence clock marks to the real time after a forward clock jump (S1.74a2 review M5, R-1390): a second platform admin approves;
+    /// <c>licence clock-reset</c> applies it within 24 hours of the approval.
+    /// </summary>
+    public const string LicenceClockReset = "licence_clock_reset";
+
+    public static readonly IReadOnlyList<string> All = [UserCreate, UserReset, UserRole, EntitlementChange, TenantSuspend, TenantResume, FleetRun, TenantMaintenance, FleetRollback, PushRelayUnblock, TenantMove,
+        LicenceClockReset];
 }
 
 /// <summary>Statuses of a platform request (<c>cp.platform_requests.status</c>).</summary>
@@ -62,7 +69,7 @@ public static class PlatformRequestRules
     public static string AskPermission(string kind) => kind switch
     {
         PlatformRequestKinds.UserCreate or PlatformRequestKinds.UserReset or PlatformRequestKinds.UserRole => PlatformPermissions.UsersManage,
-        PlatformRequestKinds.EntitlementChange => PlatformPermissions.EntitlementsManage,
+        PlatformRequestKinds.EntitlementChange or PlatformRequestKinds.LicenceClockReset => PlatformPermissions.EntitlementsManage,
         PlatformRequestKinds.TenantSuspend or PlatformRequestKinds.TenantResume or PlatformRequestKinds.TenantMove => PlatformPermissions.TenantsLifecycle,
         PlatformRequestKinds.FleetRun or PlatformRequestKinds.TenantMaintenance or PlatformRequestKinds.FleetRollback => PlatformPermissions.FleetRun,
         PlatformRequestKinds.PushRelayUnblock => PlatformPermissions.PushRelayManage,

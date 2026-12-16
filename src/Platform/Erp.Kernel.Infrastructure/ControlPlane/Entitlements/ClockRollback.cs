@@ -15,7 +15,8 @@ namespace Erp.Kernel.Infrastructure.ControlPlane.Entitlements;
 /// licence copy (<c>meta.local_entitlement.highest_time_seen</c>), the control plane (<c>cp.tenants.licence_time_seen</c>) and the newest audit entry
 /// (change log and security events, whose UUIDv7 ids follow the time they were written). A clock more than <see cref="Tolerance"/> behind the highest records the
 /// critical security event <c>kernel.licence.clock_rollback</c> at most once a day (the security alerts of S1.74a1 send it on); the licence is then worked out at the
-/// highest time, so turning the clock back never revives an expired licence. Nothing else is blocked.
+/// highest time, so turning the clock back never revives an expired licence. Nothing else is blocked. A clock that was set ahead by mistake is recovered by a
+/// second person's approved reset (<see cref="ClockReset"/>, review M5, R-1390), never by turning this check off.
 /// </summary>
 public static class ClockRollback
 {
@@ -27,11 +28,7 @@ public static class ClockRollback
     public static async Task<DateTimeOffset> CheckAsync(NpgsqlConnection cp, NpgsqlConnection customer, ResolvedTenant tenant, DateTimeOffset now, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(tenant);
-        var controlPlane = Utc(await Sql.ScalarAsync<DateTime?>(cp, null, "select licence_time_seen from cp.tenants where id = $1", cancellationToken, tenant.TenantId).ConfigureAwait(false));
-        var copy = Utc(await IdentityDb.ScalarAsync<DateTime?>(customer, null, "select max(highest_time_seen) from meta.local_entitlement", cancellationToken).ConfigureAwait(false));
-        var audit = Utc(await IdentityDb.ScalarAsync<DateTime?>(customer, null, """
-            select greatest((select occurred_at from aud.change_log order by id desc limit 1), (select occurred_at from aud.security_events order by id desc limit 1))
-            """, cancellationToken).ConfigureAwait(false));
+        var (controlPlane, copy, audit) = await StoresAsync(cp, customer, tenant, cancellationToken).ConfigureAwait(false);
         var highest = Highest(now, controlPlane, copy, audit);
         if (IsRolledBack(now, highest))
         {
@@ -66,6 +63,25 @@ public static class ClockRollback
         await Sql.ExecuteAsync(cp, null, "update cp.tenants set licence_time_seen = greatest(coalesce(licence_time_seen, $2), $2) where id = $1", cancellationToken, tenant.TenantId, highest).ConfigureAwait(false);
         await IdentityDb.ExecuteAsync(customer, null, "update meta.local_entitlement set highest_time_seen = greatest(highest_time_seen, $1) where highest_time_seen < $1", cancellationToken, highest).ConfigureAwait(false);
         return highest;
+    }
+
+    /// <summary>
+    /// The three stores. The audit store leaves out a newest entry at or before the latest reset's <c>ignored_up_to</c> (review M5, R-1390: entries written
+    /// while the clock was ahead stay, append-only, but no longer count once a second person approved the reset); entries written after it count again.
+    /// </summary>
+    public static async Task<(DateTimeOffset? ControlPlane, DateTimeOffset? Copy, DateTimeOffset? Audit)> StoresAsync(NpgsqlConnection cp, NpgsqlConnection customer, ResolvedTenant tenant,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        var controlPlane = Utc(await Sql.ScalarAsync<DateTime?>(cp, null, "select licence_time_seen from cp.tenants where id = $1", cancellationToken, tenant.TenantId).ConfigureAwait(false));
+        var copy = Utc(await IdentityDb.ScalarAsync<DateTime?>(customer, null, "select max(highest_time_seen) from meta.local_entitlement", cancellationToken).ConfigureAwait(false));
+        var audit = await ClockReset.AuditNewestAsync(customer, null, cancellationToken).ConfigureAwait(false);
+        if (audit is { } newest && await ClockReset.IgnoredUpToAsync(customer, null, cancellationToken).ConfigureAwait(false) is { } ignored && newest <= ignored)
+        {
+            audit = null;
+        }
+
+        return (controlPlane, copy, audit);
     }
 
     private static DateTimeOffset? Utc(DateTime? value) => value is { } v ? new DateTimeOffset(DateTime.SpecifyKind(v, DateTimeKind.Utc)) : null;

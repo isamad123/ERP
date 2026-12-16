@@ -84,6 +84,12 @@ public static class LicenceEvents
     /// <summary>S1.74a-r1 (FR-KRN-ENT-10, R-1259): the licence in force is on a verified revocation list (critical, once per licence id, alerts).</summary>
     public const string Revoked = "kernel.licence.revoked";
 
+    /// <summary>
+    /// S1.74a2 review M5 (R-1390): the licence clock marks were reset after a forward clock jump, approved by a second platform admin (critical; reset time, the
+    /// bad times now ignored, who asked and who approved).
+    /// </summary>
+    public const string ClockReset = "kernel.licence.clock_reset";
+
     /// <summary>S1.74a2 (FR-KRN-ENT-11, R-1378): the consented daily online activation ran (state word, versions; info, or warning when it did not succeed).</summary>
     public const string OnlineActivation = "kernel.licence.online_activation";
 

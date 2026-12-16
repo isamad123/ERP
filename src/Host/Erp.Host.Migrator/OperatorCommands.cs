@@ -52,6 +52,11 @@ public static class OperatorCommands
           licence record --tenant <code> --file <signed.json> [--name <n> --country <cc> --region <r> --size micro|sme|mid|enterprise]
                                                          vendor side: records an on-premises customer's issued licence (no database) so the
                                                          licence service can serve it and count its usage (S1.74a2 review M2)   [as]
+          licence clock-reset-request --tenant <code> --reason <text>
+                                                         asks to set the licence clock marks back to this server's clock after the
+                                                         clock was set ahead by mistake (S1.74a2 review M5); another platform admin approves   [as]
+          licence clock-reset --tenant <code>            applies the approved reset (within 24 hours of the approval); recorded as the
+                                                         critical security event kernel.licence.clock_reset   [as]
           licence revocation-list --key-id <id> --private-key <file.pem> --out <file.json>
                                                          vendor side, off-line: signs the list of every revoked licence id
           licence revocation-list apply --file <list.json>
@@ -215,6 +220,7 @@ public static class OperatorCommands
                     => await DomainCommands.RunAsync(command, context.Output, context.Option, Context.ControlPlane, context.Clock,
                         (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
                 "licence revoke" or "licence revocation-list" or "licence revocation-list apply" or "signing-key revoke" or "licence trust" or "licence record"
+                    or "licence clock-reset-request" or "licence clock-reset"
                     => await LicenceCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock,
                         (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), context.ActorAsync, cancellationToken).ConfigureAwait(false),
                 "usage statement" => await UsageStatementAsync(context, cancellationToken).ConfigureAwait(false),

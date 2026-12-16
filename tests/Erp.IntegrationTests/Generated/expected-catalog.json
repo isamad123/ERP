@@ -6709,7 +6709,8 @@
             "tenant_maintenance",
             "fleet_rollback",
             "push_relay_unblock",
-            "tenant_move"
+            "tenant_move",
+            "licence_clock_reset"
           ]
         },
         {

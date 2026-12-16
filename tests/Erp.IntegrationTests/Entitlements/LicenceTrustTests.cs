@@ -4,11 +4,14 @@ using System.Security.Cryptography;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
+using Erp.Kernel.Application.ControlPlane.PlatformConsole;
 using Erp.Kernel.Contracts.Entitlements;
+using Erp.Kernel.Domain.ControlPlane;
 using Erp.Kernel.Domain.Entitlements;
 using Erp.Kernel.Infrastructure.ControlPlane;
 using Erp.Kernel.Infrastructure.ControlPlane.Entitlements;
 using Erp.Kernel.Infrastructure.ControlPlane.Platform;
+using Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.ControlPlane.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
@@ -409,5 +412,110 @@ public sealed class LicenceTrustTests(TenancyFixture fx)
 
         Assert.True(ClockRollback.IsRolledBack(start, start.AddMinutes(6)));
         Assert.False(ClockRollback.IsRolledBack(start, start.AddMinutes(4)));
+    }
+
+    [Fact]
+    public async Task FR_KRN_ENT_07_review_M5_a_clock_set_ahead_by_mistake_is_put_right_by_an_approved_reset_and_a_later_rollback_is_still_found()
+    {
+        var code = await CustomerAsync("lr");
+        var clock = new DayClock();
+        var start = clock.UtcNow;
+        var resets = new ClockReset(fx.Options, fx.Secrets, clock);
+        var requests = new PlatformRequests(fx.Options, clock, null!, new TenantLifecycle(fx.Options, clock), new EntitlementApplier(fx.Options, fx.Secrets, clock, fx.Migrations));
+        var approver = await PlatformPersonAsync();
+        async Task ApproveAsync(Guid id, PlatformActor who, bool done) =>
+            Assert.Equal(done, (await requests.ApproveAsync(new PlatformCaller(who.Id, Guid.NewGuid(), who.Email, "Person", who.Role), id, "ok", PlatformRequestInfo.CommandLine, Ct)).Done);
+
+        Assert.Null(Assert.Single(await new LicenceMaintenance(fx.Options, fx.Secrets, clock).RunAsync(code, Ct)).Error);
+        Assert.Contains("nothing to reset", (await Assert.ThrowsAsync<InvalidOperationException>(() => resets.AskAsync(fx.Admin, code, "no jump", Ct))).Message, StringComparison.Ordinal);
+
+        // The clock is set 30 days ahead: the marks and an audit entry follow it. Put right, the licence is worked out 30 days ahead (the tamper check).
+        var ahead = start.AddDays(30);
+        clock.UtcNow = ahead;
+        await new LicenceMaintenance(fx.Options, fx.Secrets, clock).RunAsync(code, Ct);
+        await using (var owner = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct))
+        {
+            await TenancyFixture.ExecAsync(owner, "select aud.append_security_event($1, $2, 'test.written_ahead', null, 'test', 'info', '{}'::jsonb, $3)", Ct,
+                Guid.CreateVersion7(ahead), ahead, Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId);
+        }
+
+        clock.UtcNow = start.AddHours(1);
+        await new LicenceMaintenance(fx.Options, fx.Secrets, clock).RunAsync(code, Ct);
+        Assert.Equal(1, await SecurityEventsAsync(code, LicenceEvents.ClockRollback));
+        await using (var cp = await fx.OpenControlPlaneAsync(Ct))
+        {
+            Assert.True((await TenantDirectory.FindByCodeAsync(cp, code, Ct))!.LicenceTimeSeen >= ahead);
+        }
+
+        // Asked, then applied only with another platform admin's approval, and only within 24 hours of it.
+        var first = await resets.AskAsync(fx.Admin, code, "server clock was set a month ahead", Ct);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => resets.AskAsync(fx.Admin, code, "again", Ct));
+        await ApproveAsync(first, fx.Admin, done: false); // nobody decides their own request
+        Assert.Contains("No approved", (await Assert.ThrowsAsync<InvalidOperationException>(() => resets.ApplyAsync(fx.Admin, code, Ct))).Message, StringComparison.Ordinal);
+        await ApproveAsync(first, approver, done: true);
+        clock.UtcNow = start.AddHours(26);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => resets.ApplyAsync(fx.Admin, code, Ct));
+
+        var second = await resets.AskAsync(fx.Admin, code, "asked again after the approval lapsed", Ct);
+        await ApproveAsync(second, approver, done: true);
+        var outcome = await resets.ApplyAsync(fx.Admin, code, Ct);
+        Assert.Equal(second, outcome.RequestId);
+        Assert.Equal(clock.UtcNow, outcome.ResetAt);
+        Assert.True(outcome.IgnoredUpTo >= ahead);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => resets.ApplyAsync(fx.Admin, code, Ct)); // applied once
+
+        // Recorded: a critical security event naming who asked and who approved, the platform audit, the request applied.
+        await using (var owner = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct))
+        {
+            Assert.Equal(1, await TenancyFixture.CountAsync(owner, """
+                select count(*) from aud.security_events where event_type = $1 and severity = 'critical' and details ->> 'requested_by' = $2 and details ->> 'approved_by' = $3
+                """, Ct, LicenceEvents.ClockReset, fx.Admin.Id.ToString(), approver.Id.ToString()));
+            Assert.Equal(1, await TenancyFixture.CountAsync(owner, "select count(*) from meta.local_entitlement where highest_time_seen = $1", Ct, clock.UtcNow));
+        }
+
+        await using (var cp = await fx.OpenControlPlaneAsync(Ct))
+        {
+            Assert.Equal(1, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_requests where id = $1 and status = 'applied'", Ct, second));
+            Assert.Equal(1, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_audit where action = 'licence.clock_reset' and platform_user_id = $1", Ct, fx.Admin.Id));
+        }
+
+        // The licence is worked out at the real time again: the entry written ahead stays but no longer counts, and no rollback is recorded.
+        await new LicenceMaintenance(fx.Options, fx.Secrets, clock).RunAsync(code, Ct);
+        Assert.Equal(1, await SecurityEventsAsync(code, LicenceEvents.ClockRollback));
+        await using (var cp = await fx.OpenControlPlaneAsync(Ct))
+        {
+            var seen = (await TenantDirectory.FindByCodeAsync(cp, code, Ct))!.LicenceTimeSeen;
+            Assert.True(seen < ahead && seen >= clock.UtcNow, $"licence time seen {seen:O}");
+            Assert.Equal(1, await TenancyFixture.CountAsync(cp, "select count(*) from cp.tenants where code = $1", Ct, code));
+        }
+
+        await using (var owner = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct))
+        {
+            Assert.Equal(1, await TenancyFixture.CountAsync(owner, "select count(*) from aud.security_events where event_type = 'test.written_ahead'", Ct));
+        }
+
+        // The tamper check is unchanged: a clock turned back after the reset is found and recorded again.
+        clock.UtcNow = start.AddDays(3);
+        await new LicenceMaintenance(fx.Options, fx.Secrets, clock).RunAsync(code, Ct);
+        clock.UtcNow = start.AddDays(2);
+        await new LicenceMaintenance(fx.Options, fx.Secrets, clock).RunAsync(code, Ct);
+        Assert.Equal(2, await SecurityEventsAsync(code, LicenceEvents.ClockRollback));
+        await using (var cp = await fx.OpenControlPlaneAsync(Ct))
+        {
+            Assert.True((await TenantDirectory.FindByCodeAsync(cp, code, Ct))!.LicenceTimeSeen >= start.AddDays(3));
+        }
+    }
+
+    private async Task<PlatformActor> PlatformPersonAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var id = Guid.CreateVersion7(now);
+        var email = $"reset-{Guid.NewGuid():N}"[..24] + "@vendor.test";
+        await using var cp = await fx.OpenControlPlaneAsync(Ct);
+        await TenancyFixture.ExecAsync(cp, """
+            insert into cp.platform_users (id, email, display_name, role, mfa_enrolled, status, created_at, created_by, updated_at, updated_by)
+            values ($1, $2, 'Reset test', $4, true, 'active', $3, $1, $3, $1)
+            """, Ct, id, email, now, PlatformRoles.PlatformAdmin);
+        return new PlatformActor(id, email, PlatformRoles.PlatformAdmin);
     }
 }

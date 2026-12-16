@@ -10,7 +10,8 @@ namespace Erp.Host.Migrator;
 /// <summary>
 /// Licence revocation commands (S1.74a-r1, FR-KRN-ENT-10, R-1259). Vendor side: <c>licence revoke --licence-id --reason</c> [as],
 /// <c>licence revocation-list --key-id --private-key --out</c> (off-line: the private key is read from the file named, never stored), <c>signing-key revoke --key-id</c>.
-/// Installation side: <c>licence revocation-list apply --file</c> (host-only, like <c>licence refresh</c>).
+/// Installation side: <c>licence revocation-list apply --file</c> (host-only, like <c>licence refresh</c>); <c>licence clock-reset-request</c> and
+/// <c>licence clock-reset</c> [as] (review M5, R-1390).
 /// </summary>
 internal static class LicenceCommands
 {
@@ -59,6 +60,23 @@ internal static class LicenceCommands
                 await output.WriteLineAsync(result.AlreadyRecorded
                     ? $"{result.Code}: version {result.Version} was already recorded; nothing changed"
                     : $"{result.Code}: version {result.Version} recorded ({result.Status}){(result.CustomerAdded ? ", on-premises customer record added" : string.Empty)}").ConfigureAwait(false);
+                return 0;
+            }
+
+            case "licence clock-reset-request":
+            {
+                // Review S1.74a2 M5 (R-1390): the recorded recovery from a forward clock jump; a second platform admin approves it.
+                var actor = await authorize(PlatformPermissions.EntitlementsManage, command, ct).ConfigureAwait(false);
+                var id = await new ClockReset(controlPlane, secrets, clock).AskAsync(actor, option("tenant"), option("reason"), ct).ConfigureAwait(false);
+                await output.WriteLineAsync($"{option("tenant")}: licence clock reset asked for (request {id}); another platform admin approves it, then run licence clock-reset within 24 hours").ConfigureAwait(false);
+                return 0;
+            }
+
+            case "licence clock-reset":
+            {
+                var actor = await authorize(PlatformPermissions.EntitlementsManage, command, ct).ConfigureAwait(false);
+                var reset = await new ClockReset(controlPlane, secrets, clock).ApplyAsync(actor, option("tenant"), ct).ConfigureAwait(false);
+                await output.WriteLineAsync($"{option("tenant")}: licence clock marks set to {reset.ResetAt:O}; audit entries up to {reset.IgnoredUpTo:O} no longer count; run licence refresh --tenant {option("tenant")}").ConfigureAwait(false);
                 return 0;
             }
 
