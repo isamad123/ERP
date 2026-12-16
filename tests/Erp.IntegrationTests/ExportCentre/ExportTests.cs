@@ -109,6 +109,35 @@ public sealed class ExportTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_ADM_SEC_07_review_M4_with_the_watermark_switched_off_a_file_holding_a_sensitive_class_is_still_watermarked()
+    {
+        await SetAsync("itg.export.watermark", "false");
+        try
+        {
+            // No sensitive class in the file: the switch-off (approved by a second person) applies and the file starts with its headers.
+            await BranchAsync("WMK-1", "Plain branch");
+            var (plain, plainView) = await ExportAsync(BranchBody(search: "WMK-"));
+            Assert.True("done" == plainView.GetProperty("status").GetString(), plainView.ToString());
+            Assert.Equal("Code,Name,Active", (await DownloadTextAsync(plain)).Split("\r\n")[0].TrimStart('\uFEFF'));
+
+            // A salary-class column in the file: watermarked whatever the setting (coordinator ruling R-1370).
+            await PayGroupAsync("WMK-PG", 1000m);
+            var shown = await PersonAsync(["hrm.pay_groups.read", "itg.exports.run"], [("hrm.pay_groups", "approval_threshold", "read_only")]);
+            var (sensitive, view) = await ExportAsync(new
+            {
+                source = "hrm.pay_groups", query = new { }, search = "WMK-", format = "csv", reason = "Limits review", companyId = Company, language = "en",
+                columns = new[] { new { field = "code", label = "code" }, new { field = "approvalThreshold", label = "approvalThreshold" } },
+            }, shown);
+            Assert.True("done" == view.GetProperty("status").GetString(), view.ToString());
+            Assert.StartsWith("Exported by ", (await DownloadTextAsync(sensitive, shown)).TrimStart('\uFEFF'), StringComparison.Ordinal);
+        }
+        finally
+        {
+            await UnsetAsync("itg.export.watermark");
+        }
+    }
+
+    [Fact]
     public async Task S116b_FR_ADM_DAT_04_FR_ADM_NAV_02_a_list_is_exported_with_its_own_filter_search_and_sort_a_watermark_a_keeping_date_and_a_log()
     {
         await BranchAsync("EXA-1", "Karachi head office");

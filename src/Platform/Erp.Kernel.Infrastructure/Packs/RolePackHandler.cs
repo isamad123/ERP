@@ -12,12 +12,13 @@ namespace Erp.Kernel.Infrastructure.Packs;
 /// people already hold is refused: that change goes through the role designer, where segregation-of-duties and maker-checker rules apply (R-1263). Retiring
 /// switches the role off only when nobody holds it.
 /// </summary>
-internal sealed class RoleHandler : KernelPackHandler
+internal sealed partial class RoleHandler : KernelPackHandler
 {
     public const string RoleCodeTaken = "errors.packs.role_code_taken";
     public const string RoleInUse = "errors.packs.role_in_use";
     public const string UnknownPermission = "errors.packs.role_permission_unknown";
     public const string UnknownScope = "errors.packs.role_scope_unknown";
+    public const string UnknownField = "errors.packs.role_field_unknown";
     private static readonly string[] Accesses = ["hidden", "masked", "read_only", "editable"];
 
     public override string ObjectType => "role";
@@ -166,6 +167,15 @@ internal sealed class RoleHandler : KernelPackHandler
             throw new PackObjectRefusedException(UnknownScope, $"role {key}: a data scope does not exist in this installation");
         }
 
+        // Review S1.74a1 L4: a field rule names a resource this installation has (it has permissions) and a field key, a class (class:personal|restricted|salary) or custom.
+        var ruleResources = wanted["fields"]!.AsArray().OfType<JsonObject>().Select(f => f["resource"]!.GetValue<string>()).Distinct(StringComparer.Ordinal).ToArray();
+        if (await Count(c, tx, "select count(distinct r) from unnest($1::text[]) r where exists (select 1 from iam.permissions p where p.code like r || '.%')", cancellationToken,
+                (object)ruleResources).ConfigureAwait(false) != ruleResources.Length
+            || wanted["fields"]!.AsArray().OfType<JsonObject>().Any(f => !FieldKeyPattern().IsMatch(f["field"]!.GetValue<string>())))
+        {
+            throw new PackObjectRefusedException(UnknownField, $"role {key}: a field rule names a resource or field this installation does not have");
+        }
+
         var current = await ReadAsync(context, key, cancellationToken).ConfigureAwait(false);
         Guid id;
         string action;
@@ -187,10 +197,11 @@ internal sealed class RoleHandler : KernelPackHandler
                 throw new PackObjectRefusedException(RoleCodeTaken, $"role {key} exists and was not installed by a pack");
             }
 
-            var had = current.Value["permissions"]!.AsArray().Select(p => p!.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
-            if (codes.Any(p => !had.Contains(p)) && await HeldAsync(c, tx, id, context.Today, cancellationToken).ConfigureAwait(false))
+            // A pack never widens what people already hold (review S1.74a1 M3): more permissions, any change of a data scope, or a field rule that opens a field are
+            // refused while anyone holds the role; the role designer does that, through the segregation-of-duties gate and the held changes of sensitive roles.
+            if (Widens(current.Value, wanted) && await HeldAsync(c, tx, id, context.Today, cancellationToken).ConfigureAwait(false))
             {
-                throw new PackObjectRefusedException(RoleInUse, $"role {key} is held by people; give it more permissions in the role designer");
+                throw new PackObjectRefusedException(RoleInUse, $"role {key} is held by people; widen it in the role designer");
             }
 
             await ExecAsync(context, """
@@ -239,6 +250,36 @@ internal sealed class RoleHandler : KernelPackHandler
         return [new PackObjectChange("iam.roles", current.EntityId, null, "update", new JsonObject { ["is_active"] = true }, new JsonObject { ["is_active"] = false })];
     }
 
+    /// <summary>
+    /// True when the pack's role gives more than the installed one: a permission it lacks, a data scope added or changed (scopes have no order the pack can compare),
+    /// a field rule removed (the field falls back to its class) or made more open, or a new field rule that is not <c>hidden</c>.
+    /// </summary>
+    internal static bool Widens(JsonObject installed, JsonObject wanted)
+    {
+        var had = (installed["permissions"] as JsonArray ?? []).Select(p => p!.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
+        if ((wanted["permissions"] as JsonArray ?? []).Any(p => !had.Contains(p!.GetValue<string>())))
+        {
+            return true;
+        }
+
+        var scopesBefore = (installed["scopes"] as JsonObject ?? []).ToDictionary(p => p.Key, p => p.Value?.GetValue<string>()?.ToLowerInvariant(), StringComparer.Ordinal);
+        var scopesAfter = (wanted["scopes"] as JsonObject ?? []).ToDictionary(p => p.Key, p => p.Value?.GetValue<string>()?.ToLowerInvariant(), StringComparer.Ordinal);
+        if (scopesBefore.Count != scopesAfter.Count || scopesAfter.Any(p => !scopesBefore.TryGetValue(p.Key, out var before) || before != p.Value))
+        {
+            return true;
+        }
+
+        static Dictionary<(string, string), int> Rules(JsonObject role) => (role["fields"] as JsonArray ?? []).OfType<JsonObject>()
+            .ToDictionary(f => (f["resource"]!.GetValue<string>(), f["field"]!.GetValue<string>()), f => Array.IndexOf(AccessOrder, f["access"]!.GetValue<string>()));
+        var rulesBefore = Rules(installed);
+        var rulesAfter = Rules(wanted);
+        return rulesBefore.Any(r => !rulesAfter.ContainsKey(r.Key) && r.Value < AccessOrder.Length - 1)
+            || rulesAfter.Any(r => rulesBefore.TryGetValue(r.Key, out var before) ? r.Value > before : r.Value > 0);
+    }
+
+    /// <summary>Field access words from the most closed to the most open (iam.field_policies.access).</summary>
+    private static readonly string[] AccessOrder = ["hidden", "masked", "read_only", "editable"];
+
     private static async Task<bool> HeldAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid roleId, DateOnly today, CancellationToken ct) =>
         await Count(c, tx, """
             select (select count(*) from iam.user_roles where role_id = $1 and (valid_to is null or valid_to > $2))
@@ -266,4 +307,7 @@ internal sealed class RoleHandler : KernelPackHandler
 
         return await command.ExecuteScalarAsync(ct).ConfigureAwait(false) as string;
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(class:(personal|restricted|salary)|custom(\.[a-z][a-z0-9_]{0,62})?|[a-z][a-z0-9_]{0,62})$")]
+    private static partial System.Text.RegularExpressions.Regex FieldKeyPattern();
 }

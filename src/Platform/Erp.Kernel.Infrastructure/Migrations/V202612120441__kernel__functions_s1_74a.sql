@@ -4,7 +4,7 @@
 -- </auto-generated>
 -- Database functions of slice S1.74a (tools/Erp.CodeGen/rules.yaml, functions)
 
--- aud.record_archive: Records an archive file of one month of aud.change_log or aud.access_log (FR-KRN-AUD-05). Refused (constraint ck_archives_floor) for a month that ended less than 12 months ago, and (ck_archives_order) while an earlier month of the same table still has a live partition or live rows.
+-- aud.record_archive: Records an archive file of one month of aud.change_log or aud.access_log (FR-KRN-AUD-05). Refused (constraint ck_archives_floor) for a month that ended less than 12 months ago, and (ck_archives_order) while an earlier month of the same table still has a live partition or live rows that no archive covers (months are archived oldest first; they are removed later, by the owner, oldest first too).
 create or replace function aud.record_archive(p_id uuid, p_table text, p_month date, p_rows bigint, p_first bytea, p_last bytea, p_file uuid, p_sha bytea, p_at timestamptz, p_by uuid)
 returns uuid
 language plpgsql security definer
@@ -22,10 +22,12 @@ begin
     select exists (
         select 1 from pg_inherits i join pg_class c on c.oid = i.inhrelid join pg_class p on p.oid = i.inhparent join pg_namespace n on n.oid = p.relnamespace
         where n.nspname = 'aud' and p.relname = p_table and c.relname ~ ('^' || p_table || '_p[0-9]{4}_[0-9]{2}$')
-          and to_date(substr(c.relname, length(p_table) + 3), 'YYYY_MM') < p_month)
+          and to_date(substr(c.relname, length(p_table) + 3), 'YYYY_MM') < p_month
+          and not exists (select 1 from aud.archives a where a.table_name = p_table and a.month = to_date(substr(c.relname, length(p_table) + 3), 'YYYY_MM')))
       into earlier;
     if not earlier then
-        execute format('select exists (select 1 from aud.%I where occurred_at < $1)', p_table) into earlier using p_month::timestamptz;
+        execute format('select exists (select 1 from aud.%I l where l.occurred_at < $1 and not exists (select 1 from aud.archives a where a.table_name = $2 and a.month = date_trunc(''month'', l.occurred_at at time zone ''UTC'')::date))', p_table)
+          into earlier using p_month::timestamptz, p_table;
     end if;
     if earlier then
         raise exception 'an earlier month of aud.% is still live: months are archived oldest first', p_table using errcode = '23514', constraint = 'ck_archives_order';
@@ -54,8 +56,8 @@ $fn$;
 revoke all on function aud.mark_archive_verified(uuid, boolean, jsonb, timestamptz) from public;
 grant execute on function aud.mark_archive_verified(uuid, boolean, jsonb, timestamptz) to app_rw;
 
--- aud.drop_archived_partition: Drops the live partition of an archived month (FR-KRN-AUD-05) only when its archive's latest verification succeeded and the partition still holds exactly the archived rows (count, and for the change log the first link and the last hash); refused with constraint ck_archives_drop otherwise. Returns the rows the partition held.
-create or replace function aud.drop_archived_partition(p_table text, p_month date)
+-- aud.drop_archived_partition: Drops the live partition of an archived month (FR-KRN-AUD-05) only when every earlier archived month of the table is already removed, its archive is at least a day old, its latest verification succeeded and the partition still holds exactly the archived rows (count, and for the change log the first link and the last hash); refused with constraint ck_archives_drop otherwise. Writes a critical security event (aud.archive_dropped) with the drop. Executable only by the database owner (review S1.74a1 H1: never app_rw); the operator command audit archive-drop verifies the file itself first. Returns the rows the partition held.
+create or replace function aud.drop_archived_partition(p_table text, p_month date, p_by uuid, p_actor text, p_event uuid)
 returns bigint
 language plpgsql security definer
 set search_path = pg_catalog, pg_temp
@@ -68,8 +70,12 @@ declare
     last_row bytea;
 begin
     select * into a from aud.archives where table_name = p_table and month = p_month;
-    if not found or a.dropped_at is not null or a.verified_at is null or coalesce((a.verification ->> 'ok')::boolean, false) is not true then
+    if not found or a.dropped_at is not null or a.verified_at is null or coalesce((a.verification ->> 'ok')::boolean, false) is not true
+       or a.archived_at > now() - interval '1 day' or p_by is null or p_event is null or coalesce(btrim(p_actor), '') = '' then
         raise exception 'aud.% of % has no verified archive that is still live', p_table, p_month using errcode = '23514', constraint = 'ck_archives_drop';
+    end if;
+    if exists (select 1 from aud.archives e where e.table_name = p_table and e.month < p_month and e.dropped_at is null) then
+        raise exception 'an earlier archived month of aud.% is still live: months are removed oldest first', p_table using errcode = '23514', constraint = 'ck_archives_drop';
     end if;
     part := p_table || '_p' || to_char(p_month, 'YYYY_MM');
     if not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'aud' and c.relname = part) then
@@ -88,11 +94,12 @@ begin
     end if;
     execute format('drop table aud.%I', part);
     update aud.archives set dropped_at = now() where id = a.id;
+    perform aud.append_security_event(p_event, now(), 'aud.archive_dropped', p_actor, p_table || ':' || to_char(p_month, 'YYYY-MM'), 'critical',
+        jsonb_build_object('table', p_table, 'month', to_char(p_month, 'YYYY-MM'), 'rows', held, 'archive_id', a.id, 'verified_at', a.verified_at), p_by);
     return held;
 end
 $fn$;
-revoke all on function aud.drop_archived_partition(text, date) from public;
-grant execute on function aud.drop_archived_partition(text, date) to app_rw;
+revoke all on function aud.drop_archived_partition(text, date, uuid, text, uuid) from public;
 
 -- cfg.tg_field_classifications_rules: An administrator's field class is never deleted, and its table, field, class and reason never change; it is ended once (ended_at and ended_by set together and never cleared). Refused with constraint ck_field_classifications_fixed. Every change raises the settings change counter (cfg.tg_config_version).
 create or replace function cfg.tg_field_classifications_rules() returns trigger

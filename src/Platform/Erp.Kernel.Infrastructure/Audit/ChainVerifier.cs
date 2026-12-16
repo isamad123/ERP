@@ -25,6 +25,7 @@ public static class ChainVerifier
     public const string AnchorMismatch = "anchor_mismatch";
     public const string ControlPlaneMismatch = "control_plane_mismatch";
     public const string RowsMissing = "rows_missing";
+    public const string ArchiveUnverified = "archive_unverified";
     public const string BrokenEvent = "aud.chain_broken";
 
     private static readonly byte[] Genesis = new byte[32];
@@ -67,7 +68,7 @@ public static class ChainVerifier
         {
             head.Parameters.Add(new NpgsqlParameter { Value = start });
             expected = await head.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as byte[]
-                ?? await AuditArchives.ArchivedHeadBeforeAsync(connection, start, cancellationToken).ConfigureAwait(false) // S1.74a (R-1268): the rows before were archived
+                ?? await AuditArchives.ArchivedHeadBeforeAsync(connection, start, cancellationToken, removedOnly: true).ConfigureAwait(false) // S1.74a (R-1268): the rows before were archived and removed
                 ?? Genesis;
         }
 
@@ -128,6 +129,13 @@ public static class ChainVerifier
 
         // S1.74a (R-1268): the anchors of a month whose rows were archived and removed are checked with the archive file, not here.
         var dropped = await AuditArchives.DroppedMonthsAsync(connection, cancellationToken).ConfigureAwait(false);
+        // Review S1.74a1 H1: a removed month rests on its archive alone; one whose latest verification failed (or never succeeded) is a finding, not a silent skip.
+        foreach (var month in (await AuditArchives.UnverifiedRemovedMonthsAsync(connection, cancellationToken).ConfigureAwait(false)).Where(m => m <= lastDay && m.AddMonths(1) > firstDay))
+        {
+            findings.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{ArchiveUnverified}: the archive of {month:yyyy-MM} does not verify"));
+            first ??= (Guid.Empty, new DateTimeOffset(month.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero), ArchiveUnverified);
+        }
+
         foreach (var day in anchors.Keys.Where(d => !lastOfDay.ContainsKey(d) && !dropped.Contains(new DateOnly(d.Year, d.Month, 1))).Order())
         {
             findings.Add($"{RowsMissing}: {day:yyyy-MM-dd} has an anchor but no rows");

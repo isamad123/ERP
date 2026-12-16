@@ -83,7 +83,7 @@ public sealed class AccessExplainer(
             string? rule = null;
             if (field is not null)
             {
-                var value = role.FieldLevel(resource, field, fieldClass);
+                var value = role.FieldLevel(resource, field, fieldClass, fieldInfo?.DesignClass);
                 (level, rule) = (Level(value), RuleOf(role, resource, field, fieldClass));
                 if (role.Permissions.Contains(resource + ".read") && reaches is not false && scope is not null)
                 {

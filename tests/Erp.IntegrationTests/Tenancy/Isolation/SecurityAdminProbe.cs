@@ -21,7 +21,15 @@ public sealed class SecurityAdminProbe(IsolationFixture fx, WebApplication app)
 
     private sealed record Plan(string Path, Func<HttpContent?> Content, HttpStatusCode ForB, HttpStatusCode ForOwn, string? OwnShows = null);
 
-    private const string Units = "org.org_units";
+    /// <summary>Two fields with no class of their own (review S1.74a1 M2: custom fields take no class); each run ends the classes the run before gave them.</summary>
+    private const string Units = "org.locations";
+
+    private const string ClassedField = "region_code";
+
+    private const string FreeField = "time_zone";
+
+    /// <summary>Fields without a class that a probe run may classify, one per call (a field takes one class in force at a time).</summary>
+    private static readonly string[] FreeFields = [FreeField, "latitude", "longitude"];
 
     public static bool Covers(string pattern) =>
         pattern.StartsWith("/api/iam/security-", StringComparison.Ordinal) || pattern is "/api/iam/access-explain" or "/api/iam/roles/export" or "/api/iam/keys"
@@ -33,7 +41,7 @@ public sealed class SecurityAdminProbe(IsolationFixture fx, WebApplication app)
         var failures = new List<string>();
         var a = await MaterialAsync(fx.CodeA, ct);
         var b = await MaterialAsync(fx.CodeB, ct);
-        var markers = new[] { a.Admin.ToString(), a.Rule.ToString(), a.RuleCode, a.RuleName, a.RoleCode, a.ClassedKey, a.FreeKey, a.Classification.ToString(), a.Reason, a.Archive.ToString() };
+        var markers = new[] { a.Admin.ToString(), a.Rule.ToString(), a.RuleCode, a.RuleName, a.RoleCode, a.Classification.ToString(), a.Reason, a.Archive.ToString() };
         var method = new HttpMethod(endpoint.Method);
         var plan = Target(endpoint, a);
         var tokenA = fx.Tenancy.Token(fx.CodeA, user: a.Admin);
@@ -99,6 +107,7 @@ public sealed class SecurityAdminProbe(IsolationFixture fx, WebApplication app)
     private static Plan Target(ApiEndpoint endpoint, Material m)
     {
         var key = endpoint.Method + " " + endpoint.Pattern.TrimEnd('/');
+        var next = 0;
         object Rule(string code) => new { code, name = "Probe alert", kind = "permission_change", recipientUserIds = new[] { m.Admin }, active = true, rowVersion = 1 };
         return key switch
         {
@@ -112,9 +121,9 @@ public sealed class SecurityAdminProbe(IsolationFixture fx, WebApplication app)
             "GET /api/iam/roles/export" => new Plan($"/api/iam/roles/export?codes={m.RoleCode}", () => null, HttpStatusCode.OK, HttpStatusCode.OK, m.RoleCode),
             "GET /api/iam/keys" => new Plan("/api/iam/keys", () => null, HttpStatusCode.OK, HttpStatusCode.OK),
             "GET /api/cfg/field-classifications" => new Plan("/api/cfg/field-classifications", () => null, HttpStatusCode.OK, HttpStatusCode.OK, m.Reason),
-            // A's custom field: unknown in B (400), classified in A (201).
-            "POST /api/cfg/field-classifications" => new Plan("/api/cfg/field-classifications", () => Json(new { resource = Units, fieldKey = m.FreeKey, fieldClass = "personal", reason = "probe" }),
-                HttpStatusCode.BadRequest, HttpStatusCode.Created),
+            // The same field in each customer: B's call classifies B's field only (A's database is checked unchanged), A's its own.
+            "POST /api/cfg/field-classifications" => new Plan("/api/cfg/field-classifications", () => Json(new { resource = Units, fieldKey = FreeFields[next++ % FreeFields.Length], fieldClass = "personal", reason = "probe" }),
+                HttpStatusCode.Created, HttpStatusCode.Created),
             "POST /api/cfg/field-classifications/{id:guid}/end" => new Plan($"/api/cfg/field-classifications/{m.Classification}/end", () => Json(new { reason = "probe" }), HttpStatusCode.NotFound, HttpStatusCode.Accepted),
             "GET /api/aud/archives" => new Plan("/api/aud/archives", () => null, HttpStatusCode.OK, HttpStatusCode.OK, m.Archive.ToString()),
             "POST /api/aud/archives/{id:guid}/verify" => new Plan($"/api/aud/archives/{m.Archive}/verify", () => null, HttpStatusCode.NotFound, HttpStatusCode.OK),
@@ -130,7 +139,7 @@ public sealed class SecurityAdminProbe(IsolationFixture fx, WebApplication app)
         var n = Guid.NewGuid().ToString("N")[..12];
         var (admin, rule, role, classification, archive) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
         var (ruleCode, ruleName, roleCode, reason) = ("p" + n, "Probe alert " + n, "probe_sec_" + n, "probe reason " + n);
-        var (classed, free) = ("probe_c_" + n, "probe_f_" + n);
+        var (classed, free) = (ClassedField, FreeField);
         await using var c = await fx.OpenAdminAsync(code, ct);
         await ExecAsync(c, """
             insert into iam.users (id, username, email, display_name, language, time_zone, is_system, status, created_at, created_by, updated_at, updated_by)
@@ -145,18 +154,14 @@ public sealed class SecurityAdminProbe(IsolationFixture fx, WebApplication app)
             values ($1, $2, '{"en":"Probe role"}', 'tenant', now(), $3, now(), $3)
             """, ct, role, roleCode, system);
         await ExecAsync(c, "insert into iam.role_permissions (role_id, permission_id) select $1, id from iam.permissions where code = 'org.companies.read'", ct, role);
-        foreach (var (id, field) in new[] { (Guid.CreateVersion7(), classed), (Guid.CreateVersion7(), free) })
-        {
-            await ExecAsync(c, """
-                insert into cfg.custom_field_defs (id, entity_type, field_key, data_type, label_i18n, validation, is_required, is_unique, seq, version, status, created_at, created_by, updated_at, updated_by)
-                values ($1, $2, $3, 'text', '{"en":"Probe"}', '{}', false, false, 10, 1, 'active', now(), $4, now(), $4)
-                """, ct, id, Units, field, system);
-        }
-
+        await ExecAsync(c, """
+            update cfg.field_classifications set ended_at = now(), ended_by = $3, updated_at = now(), updated_by = $3, row_version = row_version + 1
+            where resource_type = $1 and field_key = any($2) and ended_at is null
+            """, ct, Units, FreeFields.Append(classed).ToArray(), admin);
         await ExecAsync(c, """
             insert into cfg.field_classifications (id, resource_type, field_key, field_class, reason, created_at, created_by, updated_at, updated_by)
             values ($1, $2, $3, 'personal', $4, now(), $5, now(), $5)
-            """, ct, classification, Units, "custom." + classed, reason, admin);
+            """, ct, classification, Units, classed, reason, admin);
 
         // An archive row of a month long past (the file is not there, so A's own verification reports file_missing; the probe checks who may ask).
         for (var attempt = 0; ; attempt++)
@@ -177,7 +182,7 @@ public sealed class SecurityAdminProbe(IsolationFixture fx, WebApplication app)
             }
         }
 
-        return new Material(admin, rule, ruleCode, ruleName, roleCode, "custom." + classed, "custom." + free, classification, reason, archive);
+        return new Material(admin, rule, ruleCode, ruleName, roleCode, classed, free, classification, reason, archive);
     }
 
     private async Task<(HttpStatusCode Status, string Body)> SendAsync(string host, string? token, HttpMethod method, string pathAndQuery, HttpContent? content, bool hints, CancellationToken ct)

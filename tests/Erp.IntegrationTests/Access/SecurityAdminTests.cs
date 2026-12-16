@@ -107,6 +107,8 @@ public sealed class SecurityAdminTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(admin, "/api/cfg/field-classifications", new { resource = "hrm.change_requests", fieldKey = "proposed", fieldClass = "restricted", reason = "requests hold identity numbers" }, Ct, code)).Status);
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(admin, "/api/cfg/field-classifications", new { resource = "org.locations", fieldKey = "region_code", fieldClass = "restricted", reason = "x" }, Ct, code)).Status);
         Assert.Contains("errors.field_classes.field_unknown", (await _h.PostAsync(admin, "/api/cfg/field-classifications", new { resource = "org.locations", fieldKey = "nothing", fieldClass = "personal", reason = "x" }, Ct, code)).Body, StringComparison.Ordinal);
+        // Review S1.74a1 M2: a custom field's class could not reach the access log or the export approval, so it is refused rather than stored and ignored.
+        Assert.Contains("errors.field_classes.custom_not_supported", (await _h.PostAsync(admin, "/api/cfg/field-classifications", new { resource = "org.locations", fieldKey = "custom.anything", fieldClass = "personal", reason = "x" }, Ct, code)).Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(reader, "/api/cfg/field-classifications", new { resource = "org.locations", fieldKey = "time_zone", fieldClass = "personal", reason = "x" }, Ct, code)).Status);
 
         // Ending loosens: it waits for a second person; the person who asked cannot approve it; the class holds until approved.

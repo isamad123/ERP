@@ -18,15 +18,21 @@ using Npgsql;
 
 namespace Erp.Kernel.Infrastructure.Audit;
 
-/// <summary>What one run of the archive job did.</summary>
-public sealed record AuditArchiveRun(int Archived, int Dropped, IReadOnlyList<string> Messages);
+/// <summary>
+/// What one run did: the job archives and verifies (<paramref name="Archived"/>, <paramref name="Ready"/> months verified and waiting for the operator, <paramref name="Reverified"/>
+/// removed months checked again); the operator command <c>audit archive-drop</c> removes verified months from the live log (<paramref name="Dropped"/>).
+/// </summary>
+public sealed record AuditArchiveRun(int Archived, int Dropped, IReadOnlyList<string> Messages, int Ready = 0, int Reverified = 0);
 
 /// <summary>
 /// Archival of the audit log (FR-KRN-AUD-05; slice S1.74a, R-1268). Whole months older than <c>aud.retention.live_months</c> are written, oldest first, to an archive
 /// file in the customer's file store (the rows as stored, with their hashes; gzip; encrypted with the customer's file key; a <c>doc.files</c> row on legal hold so no
 /// retention ever deletes it), recorded in <c>aud.archives</c>, verified against the rows' own hashes, the links between them, the day anchors and the control-plane copies
-/// of the anchors, and only then is the month's partition dropped through <c>aud.drop_archived_partition</c>, which refuses unless the live rows are exactly the archived
-/// ones. The database keeps the last 12 months live whatever the setting (<c>ck_archives_floor</c>) and the order oldest first (<c>ck_archives_order</c>).
+/// of the anchors. The job never removes a month (review S1.74a1 H1): the partition is dropped only by the operator command <c>audit archive-drop</c> on the database
+/// owner's login (<see cref="DropAsync"/>, which verifies each file again first), through <c>aud.drop_archived_partition</c>, which only the owner may run and which
+/// refuses unless the archive is a day old, verified, and the live rows are exactly the archived ones, and records a critical security event. Removed months are verified
+/// again on a schedule (<see cref="ReverifyDays"/>); a failure is a critical security event and the chain check reports the month.
+/// The database keeps the last 12 months live whatever the setting (<c>ck_archives_floor</c>) and the order oldest first (<c>ck_archives_order</c>).
 /// The change log's hash chain is not changed: the first live row still links to the last archived one, and <see cref="ChainVerifier"/> takes that hash from the archive.
 /// </summary>
 public sealed class AuditArchives(ITenantConnectionProvider tenant, ITenantContext tenantContext, IClock clock, IFileStore store, FileEncryption encryption, ControlPlaneOptions controlPlane) : IAuditArchives
@@ -48,11 +54,23 @@ public sealed class AuditArchives(ITenantConnectionProvider tenant, ITenantConte
     public const string ControlPlaneMismatch = "control_plane_mismatch";
     public const string ChainStart = "chain_start_mismatch";
 
+    /// <summary>A removed month's archive is verified again when its last check is older than this (review S1.74a1 H1).</summary>
+    public const int ReverifyDays = 30;
+
+    /// <summary>At most this many removed months are verified again per run of the job.</summary>
+    public const int ReverifyPerRun = 3;
+
+    public const string DroppedEvent = "aud.archive_dropped";
+    public const string UnverifiedEvent = "aud.archive_unverified";
+
     private static readonly string[] Tables = [ChangeLog, AccessLog];
     private static readonly byte[] Genesis = new byte[32];
     private const string Utc = "'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'";
 
-    /// <summary>Archives every month that is due, oldest first, for both audit tables; one month that cannot be verified stops its table (nothing is dropped).</summary>
+    /// <summary>
+    /// The job: archives and verifies every month that is due, oldest first, for both audit tables (one month that cannot be verified stops its table), then verifies again
+    /// the removed months whose last check is older than <see cref="ReverifyDays"/>. It never removes a month from the live log.
+    /// </summary>
     public async Task<AuditArchiveRun> RunAsync(Guid actor, CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
@@ -63,7 +81,7 @@ public sealed class AuditArchives(ITenantConnectionProvider tenant, ITenantConte
         live = Math.Max(live, MinimumLiveMonths);
         var firstLive = new DateOnly(today.Year, today.Month, 1).AddMonths(-live);
         var archived = 0;
-        var dropped = 0;
+        var ready = 0;
         var messages = new List<string>();
         foreach (var table in Tables)
         {
@@ -97,13 +115,95 @@ public sealed class AuditArchives(ITenantConnectionProvider tenant, ITenantConte
                     break;
                 }
 
-                var rows = await IdentityDb.ScalarAsync<long>(c, null, "select aud.drop_archived_partition($1, $2)", cancellationToken, table, month).ConfigureAwait(false);
-                dropped++;
-                messages.Add(string.Create(CultureInfo.InvariantCulture, $"{table} {month:yyyy-MM}: {rows} row(s) archived, verified and removed from the live log"));
+                ready++;
+                messages.Add(string.Create(CultureInfo.InvariantCulture, $"{table} {month:yyyy-MM}: archived and verified; it stays live until an operator removes it (audit archive-drop)"));
             }
         }
 
-        return new AuditArchiveRun(archived, dropped, messages);
+        // Removed months: their archive is the only copy, so it is checked again on a schedule (review S1.74a1 H1); a failure is a critical security event (VerifyAsync).
+        var reverified = 0;
+        foreach (var id in await DueForReverificationAsync(c, now, cancellationToken).ConfigureAwait(false))
+        {
+            var check = await VerifyAsync(id, cancellationToken).ConfigureAwait(false);
+            reverified++;
+            if (!check.Ok)
+            {
+                messages.Add(string.Create(CultureInfo.InvariantCulture, $"archive {id}: a removed month no longer verifies ({string.Join(", ", check.Problems)})"));
+            }
+        }
+
+        return new AuditArchiveRun(archived, 0, messages, ready, reverified);
+    }
+
+    /// <summary>
+    /// The operator's removal of archived months from the live log (command <c>audit archive-drop</c>; review S1.74a1 H1). Runs only on the database owner's login, since
+    /// <c>aud.drop_archived_partition</c> is the owner's alone: for each table, oldest first, every archived month still live is verified again here, from its file, and
+    /// only then dropped; the database refuses an archive younger than a day, unverified, or whose live rows differ, and records a critical security event for each drop.
+    /// The first month that does not verify or is refused stops its table.
+    /// </summary>
+    public async Task<AuditArchiveRun> DropAsync(Guid by, string actor, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(actor);
+        await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
+        var dropped = 0;
+        var messages = new List<string>();
+        foreach (var table in Tables)
+        {
+            var waiting = new List<(Guid Id, DateOnly Month)>();
+            await using (var command = new NpgsqlCommand("select id, month from aud.archives where table_name = $1 and dropped_at is null order by month", c))
+            {
+                command.Parameters.Add(new NpgsqlParameter { Value = table });
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    waiting.Add((reader.GetGuid(0), reader.GetFieldValue<DateOnly>(1)));
+                }
+            }
+
+            foreach (var (id, month) in waiting)
+            {
+                var check = await VerifyAsync(id, cancellationToken).ConfigureAwait(false);
+                if (!check.Ok)
+                {
+                    messages.Add(string.Create(CultureInfo.InvariantCulture, $"{table} {month:yyyy-MM}: archive not verified ({string.Join(", ", check.Problems)}); the month stays live"));
+                    break;
+                }
+
+                try
+                {
+                    var rows = await IdentityDb.ScalarAsync<long>(c, null, "select aud.drop_archived_partition($1, $2, $3, $4, $5)", cancellationToken,
+                        table, month, by, actor, Guid.CreateVersion7(clock.UtcNow)).ConfigureAwait(false);
+                    dropped++;
+                    messages.Add(string.Create(CultureInfo.InvariantCulture, $"{table} {month:yyyy-MM}: {rows} row(s) verified again and removed from the live log"));
+                }
+                catch (PostgresException e) when (e.ConstraintName == "ck_archives_drop")
+                {
+                    messages.Add(string.Create(CultureInfo.InvariantCulture, $"{table} {month:yyyy-MM}: not removed ({e.MessageText})"));
+                    break;
+                }
+            }
+        }
+
+        return new AuditArchiveRun(0, dropped, messages);
+    }
+
+    private static async Task<IReadOnlyList<Guid>> DueForReverificationAsync(NpgsqlConnection c, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var due = new List<Guid>();
+        await using var command = new NpgsqlCommand("""
+            select id from aud.archives
+            where dropped_at is not null and coalesce((verification ->> 'at')::timestamptz, verified_at, archived_at) < $1
+            order by coalesce((verification ->> 'at')::timestamptz, verified_at, archived_at), month limit $2
+            """, c);
+        command.Parameters.Add(new NpgsqlParameter { Value = now.AddDays(-ReverifyDays) });
+        command.Parameters.Add(new NpgsqlParameter { Value = ReverifyPerRun });
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            due.Add(reader.GetGuid(0));
+        }
+
+        return due;
     }
 
     /// <summary>Every archive, newest month first.</summary>
@@ -157,17 +257,46 @@ public sealed class AuditArchives(ITenantConnectionProvider tenant, ITenantConte
             ["rows_checked"] = checkedRows,
             ["problems"] = new JsonArray([.. problems.Distinct(StringComparer.Ordinal).Select(p => (JsonNode)p)]),
         };
-        await IdentityDb.ScalarAsync<bool>(c, null, "select aud.mark_archive_verified($1, $2, $3::jsonb, $4)", cancellationToken, id, ok, result.ToJsonString(), clock.UtcNow).ConfigureAwait(false);
+        var now = clock.UtcNow;
+        await IdentityDb.ScalarAsync<bool>(c, null, "select aud.mark_archive_verified($1, $2, $3::jsonb, $4)", cancellationToken, id, ok, result.ToJsonString(), now).ConfigureAwait(false);
+        if (!ok && row.DroppedAt is not null)
+        {
+            // The archive is the only copy of a removed month (review S1.74a1 H1): a failure is critical and stays in the append-only security events.
+            await AuditDb.AppendSecurityEventAsync(c, null, new SecurityEventRecord(now, UnverifiedEvent, "system", row.Table + ":" + row.Month.ToString("yyyy-MM", CultureInfo.InvariantCulture),
+                Severities.Critical, new JsonObject { ["archive_id"] = id.ToString(), ["problems"] = new JsonArray([.. problems.Distinct(StringComparer.Ordinal).Select(p => (JsonNode)p)]) },
+                Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId), cancellationToken).ConfigureAwait(false);
+        }
+
         return new AuditArchiveCheck(id, ok, checkedRows, [.. problems.Distinct(StringComparer.Ordinal)]);
     }
 
     /// <summary>The last hash of the newest archived change-log month before <paramref name="before"/> that held rows, or null (the chain then starts at its genesis).</summary>
-    public static async Task<byte[]?> ArchivedHeadBeforeAsync(NpgsqlConnection connection, DateTimeOffset before, CancellationToken cancellationToken)
+    public static async Task<byte[]?> ArchivedHeadBeforeAsync(NpgsqlConnection connection, DateTimeOffset before, CancellationToken cancellationToken, bool removedOnly = false)
     {
         ArgumentNullException.ThrowIfNull(connection);
-        await using var command = new NpgsqlCommand("select last_hash from aud.archives where table_name = 'change_log' and last_hash is not null and month < $1 order by month desc limit 1", connection);
+        // The chain check takes the head only from a month actually removed (review S1.74a1 H1): an archive row alone never stands in for live rows.
+        await using var command = new NpgsqlCommand("select last_hash from aud.archives where table_name = 'change_log' and last_hash is not null and month < $1"
+            + (removedOnly ? " and dropped_at is not null" : string.Empty) + " order by month desc limit 1", connection);
         command.Parameters.Add(new NpgsqlParameter { Value = DateOnly.FromDateTime(before.UtcDateTime) });
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as byte[];
+    }
+
+    /// <summary>The removed change-log months whose archive's latest verification did not succeed (review S1.74a1 H1: the chain check reports them).</summary>
+    public static async Task<IReadOnlyList<DateOnly>> UnverifiedRemovedMonthsAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        await using var command = new NpgsqlCommand("""
+            select month from aud.archives
+            where table_name = 'change_log' and dropped_at is not null and coalesce((verification ->> 'ok')::boolean, false) is not true order by month
+            """, connection);
+        var months = new List<DateOnly>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            months.Add(reader.GetFieldValue<DateOnly>(0));
+        }
+
+        return months;
     }
 
     /// <summary>The first days of the change-log months whose partition was dropped after archival (their anchors are verified with the archive).</summary>

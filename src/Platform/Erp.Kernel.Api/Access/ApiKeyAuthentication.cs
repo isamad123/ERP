@@ -137,7 +137,7 @@ public static class ApiClientPipeline
             context.Items[ApiKeyAuthenticationHandler.ClientItem] = clientRow;
             var scopes = context.User.FindAll(ApiClientCodes.ScopeClaim).Select(c => c.Value).ToList();
             var result = await context.RequestServices.GetRequiredService<IApiClientTokens>()
-                .RecheckAsync(clientRow, scopes, context.Connection.RemoteIpAddress?.ToString(), context.RequestAborted).ConfigureAwait(false);
+                .RecheckAsync(clientRow, context.User.FindFirstValue(ApiClientCodes.SecretClaim), scopes, context.Connection.RemoteIpAddress?.ToString(), context.RequestAborted).ConfigureAwait(false);
             if (result.Principal is not { } principal)
             {
                 var forbidden = result.Failure == ApiKeyFailure.IpNotAllowed;

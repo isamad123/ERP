@@ -105,5 +105,6 @@
   "fieldClasses.held.class": "Class",
   "fieldClasses.class.personal": "Personal",
   "fieldClasses.class.restricted": "Restricted",
-  "fieldClasses.class.salary": "Salary"
+  "fieldClasses.class.salary": "Salary",
+  "errors.field_classes.custom_not_supported": "A class cannot be given to a custom field yet: the access log and export approval cannot follow it."
 }

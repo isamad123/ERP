@@ -105,5 +105,6 @@
   "fieldClasses.held.class": "درجہ",
   "fieldClasses.class.personal": "ذاتی",
   "fieldClasses.class.restricted": "محدود",
-  "fieldClasses.class.salary": "تنخواہ"
+  "fieldClasses.class.salary": "تنخواہ",
+  "errors.field_classes.custom_not_supported": "ابھی کسی کسٹم فیلڈ کو درجہ نہیں دیا جا سکتا: رسائی کا ریکارڈ اور برآمد کی منظوری اس پر عمل نہیں کر سکتے۔"
 }

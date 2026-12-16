@@ -88,7 +88,9 @@ public sealed class ExportRunJob : IJobHandler
         var query = new ExportQuery(queryDocument.RootElement.Clone(), definition["search"]?.GetValue<string>(), definition["sort"]?.GetValue<string>());
 
         // The columns again, with the access the person has now (it may have changed since the request): hidden ones are left out.
-        var known = (await reader.ColumnsAsync(company, ct).ConfigureAwait(false)).ToDictionary(x => x.Column.JsonName, x => x.Access, StringComparer.Ordinal);
+        var described = await reader.ColumnsAsync(company, ct).ConfigureAwait(false);
+        var known = described.ToDictionary(x => x.Column.JsonName, x => x.Access, StringComparer.Ordinal);
+        var classed = described.Where(x => x.Column.FieldClass is "personal" or "restricted" or "salary").Select(x => x.Column.JsonName).ToHashSet(StringComparer.Ordinal);
         var columns = requested.Where(r => known.TryGetValue(r.Field.StartsWith("custom.", StringComparison.Ordinal) ? "custom" : r.Field, out var access) && access != "hidden").ToList();
         if (columns.Count == 0)
         {
@@ -141,8 +143,10 @@ public sealed class ExportRunJob : IJobHandler
         var body = keep.Length == columns.Count ? rows : rows.Select(r => keep.Select(i => r[i]).ToArray()).ToList();
         var now = clock.UtcNow;
         var name = await c.QueryName(by, ct).ConfigureAwait(false);
-        // S1.74a (FR-ADM-SEC-07, R-1266): the watermark is on unless the customer switched it off, which waits for a second person (requires_approval).
-        var watermarkOn = (await settings.GetAsync(KernelSettingKeys.ItgExportWatermark, company, ct).ConfigureAwait(false)).Value.ValueKind != JsonValueKind.False;
+        // S1.74a (FR-ADM-SEC-07, R-1266): the watermark is on unless the customer switched it off, which waits for a second person (requires_approval); a file that
+        // carries a sensitive class (personal, restricted or salary) is always watermarked whatever the setting (review S1.74a1 M4, coordinator ruling R-1370).
+        var sensitiveFile = shown.Count > 0 || keep.Any(i => classed.Contains(columns[i].Field));
+        var watermarkOn = sensitiveFile || (await settings.GetAsync(KernelSettingKeys.ItgExportWatermark, company, ct).ConfigureAwait(false)).Value.ValueKind != JsonValueKind.False;
         var watermark = !watermarkOn ? null : ExportTexts.Text("export.watermark", language)
             .Replace("{name}", name, StringComparison.Ordinal)
             .Replace("{date}", now.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC", StringComparison.Ordinal)

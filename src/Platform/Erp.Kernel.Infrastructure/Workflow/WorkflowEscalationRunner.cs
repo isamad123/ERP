@@ -68,6 +68,7 @@ public sealed class WorkflowEscalationRunner(ControlPlaneOptions options, ITenan
 
         await using var scope = scopes.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<TenantContext>().Bind(tenant, mode, dataSource, licence);
+        await Erp.Kernel.Application.Access.FieldClassBinding.BindFieldClassesAsync(scope.ServiceProvider, ct).ConfigureAwait(false); // review S1.74a1 L5
         var run = await scope.ServiceProvider.GetRequiredService<WorkflowEngine>().EscalateAsync(ct).ConfigureAwait(false);
         return new EscalationOutcome(tenant.Code, run, null, null);
     }

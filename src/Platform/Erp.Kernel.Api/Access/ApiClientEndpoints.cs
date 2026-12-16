@@ -71,10 +71,17 @@ public static class ApiClientEndpoints
                 ["scope"] = string.Join(' ', token.Scopes),
             }),
             "invalid_scope" => OAuthError("invalid_scope", StatusCodes.Status400BadRequest),
-            "slow_down" => OAuthError("slow_down", StatusCodes.Status429TooManyRequests),
+            // Review S1.74a1 L1: the key check is busy (too many secret checks at once), not a wrong client: try again shortly.
+            _ when token.Failure == ApiKeyFailure.Busy => Busy(http),
             _ when token.Failure == ApiKeyFailure.IpNotAllowed => OAuthError("invalid_client", StatusCodes.Status403Forbidden),
             _ => OAuthError("invalid_client", StatusCodes.Status401Unauthorized, basic: true),
         };
+    }
+
+    private static IResult Busy(HttpContext http)
+    {
+        http.Response.Headers.RetryAfter = "5";
+        return OAuthError("temporarily_unavailable", StatusCodes.Status503ServiceUnavailable);
     }
 
     private static IResult OAuthError(string error, int status, bool basic = false) =>

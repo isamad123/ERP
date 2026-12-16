@@ -41,6 +41,12 @@ public static class ApiClientCodes
     /// </summary>
     public const string TokenClaim = "client_row";
 
+    /// <summary>
+    /// The claim naming which of the client's secrets issued the token (a fingerprint of its stored hash, never the secret; review S1.74a1 M6): after a rotation a token
+    /// of the old secret stops when the old secret's grace time ends, as the old key does.
+    /// </summary>
+    public const string SecretClaim = "client_secret_gen";
+
     /// <summary>The token endpoint of the client-credentials grant (RFC 6749 section 4.4).</summary>
     public const string TokenPath = "/api/iam/oauth/token";
 
@@ -226,5 +232,5 @@ public interface IApiClientTokens
     Task<ApiClientToken> IssueAsync(string clientId, string secret, IReadOnlyList<string>? requestedScopes, string? callerAddress, CancellationToken cancellationToken);
 
     /// <summary>A call with a token: the client as it is now, with the token's scopes that the client still has; a failure when it may no longer call.</summary>
-    Task<ApiKeyResult> RecheckAsync(Guid clientRowId, IReadOnlyList<string> tokenScopes, string? callerAddress, CancellationToken cancellationToken);
+    Task<ApiKeyResult> RecheckAsync(Guid clientRowId, string? secretGeneration, IReadOnlyList<string> tokenScopes, string? callerAddress, CancellationToken cancellationToken);
 }

@@ -134,6 +134,7 @@ public sealed class SecurityAlertService(ITenantConnectionProvider tenant, ICloc
             """, cancellationToken, id, merged.Name!.Trim(), merged.Threshold, merged.WindowMinutes, merged.RecipientUserIds!.ToArray(), merged.RecipientRoleCodes!.ToArray(),
             merged.Active ?? true, now, by).ConfigureAwait(false);
         await AccessDb.RaiseAsync(c, tx, Changed, Aggregate, id, by, now, Payload(merged), cancellationToken).ConfigureAwait(false);
+        await TellAsync(c, tx, id, merged.Name!.Trim(), [.. current.RecipientUserIds, .. merged.RecipientUserIds!], [.. current.RecipientRoleCodes, .. merged.RecipientRoleCodes!], by, now, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return AccessResult.Done(id);
     }
@@ -161,8 +162,25 @@ public sealed class SecurityAlertService(ITenantConnectionProvider tenant, ICloc
         }
 
         await AccessDb.RaiseAsync(c, tx, Ended, Aggregate, id, by, now, new { ended_at = now }, cancellationToken).ConfigureAwait(false);
+        var rule = (await ApiClientService.ReadAsync(c, tx, "select name, recipient_user_ids, recipient_role_codes from iam.security_alert_rules where id = $1",
+            r => (Name: r.GetString(0), Users: r.GetFieldValue<Guid[]>(1), Roles: r.GetFieldValue<string[]>(2)), cancellationToken, id).ConfigureAwait(false)).Single();
+        await TellAsync(c, tx, id, rule.Name, rule.Users, rule.Roles, by, now, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return AccessResult.Done(id);
+    }
+
+    /// <summary>
+    /// Review S1.74a1 L6: the people a rule alerts, before and after a change or its end, are told an administrator changed it, so nobody is quietly taken off an alert.
+    /// The person who made the change is not told of their own change.
+    /// </summary>
+    private static async Task TellAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid id, string name, Guid[] users, string[] roles, Guid by, DateTimeOffset now, CancellationToken ct)
+    {
+        var recipients = (await SecurityAlertJob.RecipientsAsync(c, tx, [.. users.Distinct()], [.. roles.Distinct(StringComparer.Ordinal)], now, ct).ConfigureAwait(false))
+            .Where(u => u != by).ToList();
+        if (recipients.Count > 0)
+        {
+            await IdentityDb.RaiseAsync(c, tx, SecurityAlertKinds.RuleChangedEvent, id, by, now, new { recipients, rule = name }, ct, "iam.security_alert_rule").ConfigureAwait(false);
+        }
     }
 
     private static async Task<string?> RecipientProblemAsync(NpgsqlConnection c, NpgsqlTransaction tx, SecurityAlertRuleRequest request, CancellationToken cancellationToken)
@@ -201,6 +219,12 @@ public sealed class SecurityAlertJob : IJobHandler
 {
     public string Code => SecurityAlertKinds.Job;
 
+    /// <summary>
+    /// How far behind the clock the job reads (review S1.74a1 M5): an event is stamped when it is written but seen only when its transaction commits, so the job reads up
+    /// to this long ago and moves its mark there; an event committed within this time after its stamp is read on the next run instead of being passed over.
+    /// </summary>
+    public static readonly TimeSpan ReadLag = TimeSpan.FromMinutes(2);
+
     private static readonly string[] NewAdminEvents = [AccessEvents.RoleAssigned, AccessEvents.GroupRoleAssigned, AccessEvents.GroupMemberAdded];
     private static readonly string[] PermissionEvents = [AccessEvents.RolePermissionsChanged, AccessEvents.RoleFieldPoliciesChanged, AccessEvents.RoleDataScopesChanged];
 
@@ -208,6 +232,7 @@ public sealed class SecurityAlertJob : IJobHandler
     {
         ArgumentNullException.ThrowIfNull(job);
         var now = job.Services.GetRequiredService<IClock>().UtcNow;
+        var upTo = now - ReadLag;
         await using var c = await IdentityDb.OpenAsync(job.Services.GetRequiredService<ITenantConnectionProvider>().DataSource, cancellationToken).ConfigureAwait(false);
         var rules = await ApiClientService.ReadAsync(c, null, """
             select id, code, name, kind, threshold, window_minutes, recipient_user_ids, recipient_role_codes, coalesce(checked_until, created_at)
@@ -216,10 +241,10 @@ public sealed class SecurityAlertJob : IJobHandler
                 Window: r.IsDBNull(5) ? (int?)null : r.GetInt32(5), Users: r.GetFieldValue<Guid[]>(6), Roles: r.GetFieldValue<string[]>(7), From: r.GetFieldValue<DateTimeOffset>(8)),
             cancellationToken).ConfigureAwait(false);
         var raised = 0;
-        foreach (var rule in rules)
+        foreach (var rule in rules.Where(r => r.From < upTo))
         {
             await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            var matches = await MatchesAsync(c, tx, rule.Kind, rule.Threshold, rule.Window, rule.From, now, cancellationToken).ConfigureAwait(false);
+            var matches = await MatchesAsync(c, tx, rule.Kind, rule.Threshold, rule.Window, rule.From, upTo, cancellationToken).ConfigureAwait(false);
             if (matches > 0)
             {
                 var recipients = await RecipientsAsync(c, tx, rule.Users, rule.Roles, now, cancellationToken).ConfigureAwait(false);
@@ -236,7 +261,7 @@ public sealed class SecurityAlertJob : IJobHandler
                 }
             }
 
-            await IdentityDb.ExecuteAsync(c, tx, "update iam.security_alert_rules set checked_until = $2 where id = $1", cancellationToken, rule.Id, now).ConfigureAwait(false);
+            await IdentityDb.ExecuteAsync(c, tx, "update iam.security_alert_rules set checked_until = $2 where id = $1", cancellationToken, rule.Id, upTo).ConfigureAwait(false);
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -309,7 +334,7 @@ public sealed class SecurityAlertJob : IJobHandler
         }
     }
 
-    private static async Task<IReadOnlyList<Guid>> RecipientsAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid[] users, string[] roles, DateTimeOffset now, CancellationToken ct)
+    internal static async Task<IReadOnlyList<Guid>> RecipientsAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid[] users, string[] roles, DateTimeOffset now, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         return await ApiClientService.ReadAsync(c, tx, """

@@ -15,6 +15,7 @@ public sealed class SecurityAlertTests(TenancyFixture fx) : IAsyncLifetime
 {
     private static readonly string[] TenantAdmin = ["tenant_admin"];
     private static readonly string[] Branches = ["org.branches.read"];
+    private static readonly string[] Companies = ["org.companies.read", "org.branches.read"];
     private AccessHarness _h = null!;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -59,7 +60,7 @@ public sealed class SecurityAlertTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(admin, $"/api/iam/roles/{role}/permissions", new { permissions = Branches, reason = "test" }, Ct, code)).Status);
 
         await using var rig = await JobRig.ForExistingAsync(fx, code, _h.Clock, Ct);
-        _h.Clock.Advance(TimeSpan.FromSeconds(5));
+        _h.Clock.Advance(Erp.Kernel.Infrastructure.Access.SecurityAlertJob.ReadLag + TimeSpan.FromSeconds(5)); // the job reads up to ReadLag ago (review S1.74a1 M5)
         await RunAsync(rig);
         Assert.Equal(1L, await rig.ScalarAsync<long>("select count(*) from iam.outbox_messages where event_type = $1 and payload ->> 'kind' = $2 and payload -> 'recipients' ? $3",
             Ct, null, SecurityAlertKinds.Event, SecurityAlertKinds.RepeatedFailures, watcher.ToString()));
@@ -73,6 +74,18 @@ public sealed class SecurityAlertTests(TenancyFixture fx) : IAsyncLifetime
         _h.Clock.Advance(TimeSpan.FromMinutes(1));
         await RunAsync(rig);
         Assert.Equal(2L, await rig.ScalarAsync<long>("select count(*) from iam.outbox_messages where event_type = $1", Ct, null, SecurityAlertKinds.Event));
+
+        // Review S1.74a1 M5: an event stamped just before a run (its transaction may still be open then) is not passed over: the run leaves it, a later run reads it once.
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(admin, $"/api/iam/roles/{role}/permissions", new { permissions = Companies, reason = "test" }, Ct, code)).Status);
+        _h.Clock.Advance(TimeSpan.FromSeconds(5));
+        await RunAsync(rig);
+        Assert.Equal(2L, await rig.ScalarAsync<long>("select count(*) from iam.outbox_messages where event_type = $1", Ct, null, SecurityAlertKinds.Event));
+        _h.Clock.Advance(Erp.Kernel.Infrastructure.Access.SecurityAlertJob.ReadLag);
+        await RunAsync(rig);
+        Assert.Equal(3L, await rig.ScalarAsync<long>("select count(*) from iam.outbox_messages where event_type = $1", Ct, null, SecurityAlertKinds.Event));
+        _h.Clock.Advance(Erp.Kernel.Infrastructure.Access.SecurityAlertJob.ReadLag);
+        await RunAsync(rig);
+        Assert.Equal(3L, await rig.ScalarAsync<long>("select count(*) from iam.outbox_messages where event_type = $1", Ct, null, SecurityAlertKinds.Event));
     }
 
     [Fact]
@@ -95,7 +108,16 @@ public sealed class SecurityAlertTests(TenancyFixture fx) : IAsyncLifetime
         var id = created.Json.GetProperty("id").GetGuid();
         var duplicate = await _h.PostAsync(admin, "/api/iam/security-alert-rules", new { code = "EXPORTS", name = "Again", kind = SecurityAlertKinds.NewAdmin, recipientUserIds = new[] { admin } }, Ct, code);
         Assert.Equal(HttpStatusCode.Conflict, duplicate.Status);
-        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(admin, $"/api/iam/security-alert-rules/{id}", new { threshold = 500, rowVersion = 1 }, Ct, code)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(admin, $"/api/iam/security-alert-rules/{id}", new { threshold = 500, recipientUserIds = new[] { plain }, rowVersion = 1 }, Ct, code)).Status);
+        // Review S1.74a1 L6: the rule's people are told it changed (the changer is not told of their own change).
+        await using (var owner = await _h.OwnerAsync(code, Ct))
+        {
+            Assert.Equal(1L, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from iam.outbox_messages where event_type = $1 and payload -> 'recipients' ? $2",
+                Ct, SecurityAlertKinds.RuleChangedEvent, plain.ToString()));
+            Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from iam.outbox_messages where event_type = $1 and payload -> 'recipients' ? $2",
+                Ct, SecurityAlertKinds.RuleChangedEvent, admin.ToString()));
+        }
+
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PutAsync(admin, $"/api/iam/security-alert-rules/{id}", new { kind = SecurityAlertKinds.NewAdmin, rowVersion = 2 }, Ct, code)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, $"/api/iam/security-alert-rules/{id}/end", null, Ct, code)).Status);
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PutAsync(admin, $"/api/iam/security-alert-rules/{id}", new { threshold = 10, rowVersion = 3 }, Ct, code)).Status);

@@ -22,7 +22,9 @@ public enum FieldAccessLevel
 /// <see cref="IsName"/> marks a column that names the person (data-design key <c>names</c>, R-533, R-600): personal, and the access
 /// log records a list that shows no other classed field once per user, table and day.
 /// </summary>
-public sealed record FieldInfo(string Key, string PropertyName, string? FieldClass, bool IsCustom = false, bool IsName = false)
+/// <remarks><paramref name="DesignClass"/>: the class the data design gave the field, set only when an administrator raised it (FR-ADM-SEC-05); field rules then take the
+/// stricter of the two classes' levels, so raising a class never opens a field (review S1.74a1 M1).</remarks>
+public sealed record FieldInfo(string Key, string PropertyName, string? FieldClass, bool IsCustom = false, bool IsName = false, string? DesignClass = null)
 {
     public string JsonName { get; } = JsonNamingPolicy.CamelCase.ConvertName(PropertyName);
 }
@@ -497,6 +499,6 @@ public sealed class FieldClassOverlay
         }
 
         return _applied.GetOrAdd(catalog, c => [.. c.DesignFields.Select(f =>
-            ClassOf(c.Resource, f.Key) is { } given && MayGive(f.FieldClass, given) && !f.IsCustom ? f with { FieldClass = given } : f)]);
+            ClassOf(c.Resource, f.Key) is { } given && MayGive(f.FieldClass, given) && !f.IsCustom ? f with { FieldClass = given, DesignClass = f.FieldClass } : f)]);
     }
 }

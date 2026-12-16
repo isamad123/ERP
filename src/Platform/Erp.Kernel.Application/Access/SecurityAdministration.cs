@@ -160,6 +160,18 @@ public interface IFieldClassOverlaySource
     Task<Erp.BuildingBlocks.Application.Security.FieldClassOverlay?> CurrentAsync(CancellationToken cancellationToken);
 }
 
+/// <summary>Puts the bound customer's field classes in force for the current flow (FR-ADM-SEC-05); every place that binds a customer calls it after the binding.</summary>
+public static class FieldClassBinding
+{
+    public static async Task BindFieldClassesAsync(this IServiceProvider services, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        Erp.BuildingBlocks.Application.Security.FieldClassOverlay.Current = services.GetService(typeof(IFieldClassOverlaySource)) is IFieldClassOverlaySource classes
+            ? await classes.CurrentAsync(cancellationToken).ConfigureAwait(false)
+            : null;
+    }
+}
+
 /// <summary>A class an administrator gave a field (FR-ADM-SEC-05), with the class the data design gives it.</summary>
 public sealed record FieldClassificationView(Guid Id, string Resource, string FieldKey, string? DesignClass, string FieldClass, string Reason, DateTimeOffset CreatedAt, Guid CreatedBy,
     DateTimeOffset? EndedAt, Guid? PendingEndRequestId);

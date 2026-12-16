@@ -397,7 +397,7 @@ public sealed class JwtAccessTokenIssuer(TokenSigningKeys keys, string issuer, s
     /// An OAuth client-credentials access token (FR-KRN-IAM-05; slice S1.74a, R-1261): <c>sub</c> and <see cref="Erp.Kernel.Contracts.Access.ApiClientCodes.TokenClaim"/> are the
     /// client row's id (never a user), the actor claim marks a client, and the scopes it was issued for travel with it; every call is checked again against the client.
     /// </summary>
-    public (string Token, DateTimeOffset ExpiresAt) IssueClient(Guid clientRowId, string clientId, string name, string tenantCode, IReadOnlyList<string> scopes, DateTimeOffset now, TimeSpan lifetime)
+    public (string Token, DateTimeOffset ExpiresAt) IssueClient(Guid clientRowId, string clientId, string name, string tenantCode, IReadOnlyList<string> scopes, DateTimeOffset now, TimeSpan lifetime, string secretGeneration)
     {
         ArgumentNullException.ThrowIfNull(keys);
         ArgumentNullException.ThrowIfNull(scopes);
@@ -408,6 +408,7 @@ public sealed class JwtAccessTokenIssuer(TokenSigningKeys keys, string issuer, s
             new Claim("tenant", tenantCode),
             new Claim(Erp.Kernel.Contracts.Access.ApiClientCodes.ActorClaim, Erp.Kernel.Contracts.Access.ApiClientCodes.ActorClaimValue),
             new Claim(Erp.Kernel.Contracts.Access.ApiClientCodes.TokenClaim, clientRowId.ToString()),
+            new Claim(Erp.Kernel.Contracts.Access.ApiClientCodes.SecretClaim, secretGeneration),
             new Claim("client_id", clientId),
             new Claim("name", name),
         ];

@@ -360,7 +360,7 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         var levels = new Dictionary<string, FieldAccessLevel>(StringComparer.Ordinal);
         foreach (var field in catalog.Fields)
         {
-            levels[field.Key] = roles.Count == 0 ? FieldAccessLevel.Hidden : roles.Max(r => r.FieldLevel(catalog.Resource, field.Key, field.FieldClass));
+            levels[field.Key] = roles.Count == 0 ? FieldAccessLevel.Hidden : roles.Max(r => r.FieldLevel(catalog.Resource, field.Key, field.FieldClass, field.DesignClass));
         }
 
         // Custom fields with their own rule in any of the roles (FR-KRN-MET-02), and those an administrator gave a class (FR-ADM-SEC-05, S1.74a): their class rules apply.

@@ -103,6 +103,99 @@ public sealed class ApiClientTokenTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, (await TokenAsync(made.ClientId, made.Secret, basic: true, host: other)).Status);
     }
 
+    [Fact]
+    public async Task FR_KRN_IAM_05_review_M6_a_token_of_a_rotated_secret_stops_when_that_secret_s_grace_ends()
+    {
+        await SetSettingAsync("iam.api_client.rotation_grace_minutes", "1");
+        await SetSettingAsync("iam.api_client.token_minutes", "10");
+        try
+        {
+            var manager = await ManagerAsync();
+            var made = await CreateAsync([PushScope], manager);
+            var old = (await TokenAsync(made.ClientId, made.Secret, basic: true)).Body.GetProperty("access_token").GetString()!;
+            var rotated = await _h.PostAsync(manager, $"{Clients}/{made.Id}/rotate", null, Ct);
+            Assert.Equal(HttpStatusCode.OK, rotated.Status);
+            var fresh = (await TokenAsync(made.ClientId, rotated.Text("secret")!, basic: true)).Body.GetProperty("access_token").GetString()!;
+
+            // In the old secret's grace time both tokens work; after it only the new secret's token does, though neither token has expired.
+            Assert.Equal(HttpStatusCode.NotFound, await CallAsync(old));
+            _h.Clock.Advance(TimeSpan.FromMinutes(2));
+            Assert.Equal(HttpStatusCode.Unauthorized, await CallAsync(old));
+            Assert.Equal(HttpStatusCode.NotFound, await CallAsync(fresh));
+
+            // Every issued token is recorded (review L2): the client and its scopes, never the token.
+            Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from aud.security_events where event_type = 'iam.api_client_token_issued' and subject = $1", Ct, made.Id.ToString()));
+            Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from aud.security_events where details::text like '%' || $1 || '%'", Ct, old[..40]));
+        }
+        finally
+        {
+            await SetSettingAsync("iam.api_client.rotation_grace_minutes", "60");
+            await SetSettingAsync("iam.api_client.token_minutes", "5");
+        }
+    }
+
+    [Fact]
+    public async Task FR_KRN_IAM_05_review_M6_a_longer_token_life_waits_for_a_second_administrator_a_shorter_one_applies_at_once()
+    {
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        await _h.UserAsync(Ct, null, "tenant_admin"); // the customer has two administrators or more
+        try
+        {
+            var longer = await _h.PutAsync(admin, "/api/iam/settings/iam.api_client.token_minutes", new { value = 30, reason = "longer tokens" }, Ct);
+            Assert.Equal(HttpStatusCode.Accepted, longer.Status);
+            var shorter = await _h.PutAsync(admin, "/api/iam/settings/iam.api_client.token_minutes", new { value = 3, reason = "shorter tokens" }, Ct);
+            Assert.Equal(HttpStatusCode.OK, shorter.Status);
+        }
+        finally
+        {
+            await SetSettingAsync("iam.api_client.token_minutes", "5");
+        }
+    }
+
+    [Fact]
+    public async Task FR_KRN_IAM_05_review_L9_a_token_expires_follows_the_client_s_expiry_and_scopes_and_its_calls_count_against_the_limit()
+    {
+        await SetSettingAsync("iam.api_client.token_minutes", "1");
+        try
+        {
+            // The token's life is the setting's: expires_in and the signed exp claim say one minute (customer tokens are checked against the server's clock with no skew,
+            // so the token stops then; the test clock cannot move that check).
+            var made = await CreateAsync([PushScope]);
+            var issued = (await TokenAsync(made.ClientId, made.Secret, basic: true)).Body;
+            Assert.Equal(60, issued.GetProperty("expires_in").GetInt32());
+            var jwt = new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(issued.GetProperty("access_token").GetString()!);
+            Assert.Equal(TimeSpan.FromMinutes(1), jwt.ValidTo - jwt.IssuedAt);
+            Assert.Equal(HttpStatusCode.NotFound, await CallAsync(issued.GetProperty("access_token").GetString()!));
+
+            // A client past its end date and a client that lost the scope stop their live tokens at the next call.
+            var expiring = await CreateAsync([PushScope]);
+            var expiringToken = (await TokenAsync(expiring.ClientId, expiring.Secret, basic: true)).Body.GetProperty("access_token").GetString()!;
+            await _h.ExecAsync("update iam.api_clients set expires_at = now() - interval '1 minute' where id = $1", Ct, expiring.Id);
+            Assert.Equal(HttpStatusCode.Unauthorized, await CallAsync(expiringToken));
+            var narrowed = await CreateAsync([PushScope]);
+            var narrowedToken = (await TokenAsync(narrowed.ClientId, narrowed.Secret, basic: true)).Body.GetProperty("access_token").GetString()!;
+            await _h.ExecAsync("update iam.api_clients set scopes = '{}' where id = $1", Ct, narrowed.Id);
+            Assert.Equal(HttpStatusCode.Forbidden, await CallAsync(narrowedToken));
+
+            // The token's calls count against the client's rate limit like a key's.
+            var manager = await ManagerAsync();
+            var limited = await _h.PostAsync(manager, Clients, new { name = "Limited " + Guid.NewGuid().ToString("N")[..8], scopes = new[] { PushScope }, ipAllow = Allow, rateLimitPerMinute = 2 }, Ct);
+            Assert.Equal(HttpStatusCode.Created, limited.Status);
+            var limitedToken = (await TokenAsync(limited.Text("clientId")!, limited.Text("secret")!, basic: true)).Body.GetProperty("access_token").GetString()!;
+            var answers = new List<HttpStatusCode>();
+            for (var i = 0; i < 3; i++)
+            {
+                answers.Add(await CallAsync(limitedToken));
+            }
+
+            Assert.Contains(HttpStatusCode.TooManyRequests, answers);
+        }
+        finally
+        {
+            await SetSettingAsync("iam.api_client.token_minutes", "5");
+        }
+    }
+
     // ------------------------------------------------------------------ material
 
     private Task SetSettingAsync(string key, string json) =>

@@ -77,15 +77,12 @@ public sealed class FieldClassificationService(
         string? design;
         if (key.StartsWith(FieldAccessMap.CustomPrefix, StringComparison.Ordinal))
         {
-            if (!await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from cfg.custom_field_defs where entity_type = $1 and field_key = $2)", cancellationToken,
-                    resource, key[FieldAccessMap.CustomPrefix.Length..]).ConfigureAwait(false))
-            {
-                return AccessResult.Invalid("errors.field_classes.field_unknown");
-            }
-
-            design = null;
+            // Review S1.74a1 M2: a custom field's values travel in one column, so the access log and the export approval cannot follow a class given to one of them yet;
+            // a class that would only seem to work is refused instead of stored.
+            return AccessResult.Invalid("errors.field_classes.custom_not_supported");
         }
-        else if (target.Fields.DesignFields.FirstOrDefault(f => f.Key == key && !f.IsCustom) is { } field)
+
+        if (target.Fields.DesignFields.FirstOrDefault(f => f.Key == key && !f.IsCustom) is { } field)
         {
             design = field.FieldClass;
         }

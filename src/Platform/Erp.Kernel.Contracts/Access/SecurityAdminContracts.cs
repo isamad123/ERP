@@ -45,5 +45,8 @@ public static class SecurityAlertKinds
     /// <summary>The notification raised when a rule matches: one per rule and run, to the rule's people and the holders of its roles.</summary>
     public const string Event = "alert.security_rule";
 
+    /// <summary>The notice to a rule's people, before and after, that an administrator changed or ended it (review S1.74a1 L6).</summary>
+    public const string RuleChangedEvent = "alert.security_rule_changed";
+
     public const string Job = "kernel.security_alerts";
 }
