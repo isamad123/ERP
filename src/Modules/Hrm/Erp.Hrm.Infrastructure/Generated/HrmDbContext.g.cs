@@ -164,6 +164,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PublicRateWindowConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ReferenceCheckConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RegularizationRequestConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RequisitionCostConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RequisitionHireConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RequisitionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RestructureStepConfiguration());
@@ -363,6 +364,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPublicRateWindowRepository, global::Erp.Hrm.Infrastructure.Generated.PublicRateWindowRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IReferenceCheckRepository, global::Erp.Hrm.Infrastructure.Generated.ReferenceCheckRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRegularizationRequestRepository, global::Erp.Hrm.Infrastructure.Generated.RegularizationRequestRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IRequisitionCostRepository, global::Erp.Hrm.Infrastructure.Generated.RequisitionCostRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRequisitionHireRepository, global::Erp.Hrm.Infrastructure.Generated.RequisitionHireRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRequisitionRepository, global::Erp.Hrm.Infrastructure.Generated.RequisitionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRestructureStepRepository, global::Erp.Hrm.Infrastructure.Generated.RestructureStepRepository>();

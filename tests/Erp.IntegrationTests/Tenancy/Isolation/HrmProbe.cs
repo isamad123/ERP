@@ -174,6 +174,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = made.Path;
             body = made.Body;
         }
+        else if (endpoint.Pattern.StartsWith("/api/hrm/me/internal-", StringComparison.Ordinal))
+        {
+            // S1.66d: A's internal posting (made by SQL in A's company, the careers settings on) and, for the withdrawal, an internal application of the token user's own employment.
+            var made = await InternalJobSetupAsync(a, endpoint, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
         else if (endpoint.Pattern.StartsWith("/api/hrm/recruitment/", StringComparison.Ordinal))
         {
             // S1.66a: A's requisitions, postings, candidate and application (made by SQL in the status the action needs, in A's company); the record routes are re-pointed at them,
@@ -942,6 +950,59 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
     /// A's recruitment material (slice S1.66a): a requisition in the status the action needs (draft, or approved), a posting (draft or published) with a question, and a candidate with an
     /// application waiting for review, made by SQL in A's company as somebody else than the token user.
     /// </summary>
+    /// <summary>
+    /// A's internal postings material (slice S1.66d): a published internal posting of A's company, the careers settings on, a work address on the person of the token user's own employment, and
+    /// for the withdrawal an internal application of that employment (a candidate row linked to it).
+    /// </summary>
+    private async Task<(string Path, string? Body, List<string> Markers)> InternalJobSetupAsync(Material a, ApiEndpoint endpoint, CancellationToken ct)
+    {
+        var key = endpoint.Method + " " + endpoint.Pattern;
+        var company = a.Org.Company;
+        var markers = new List<string>();
+        var by = BaselineSeed.SystemUserId;
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        await Recruitment.CareersSupport.EnableAsync(c, ct);
+        await Recruitment.CareersSupport.ExecAsync(c, "update org.org_units set is_active = true, is_deleted = false where id = $1 and (not is_active or is_deleted)", ct, a.Org.OrgUnit);
+        var posting = await Recruitment.CareersSupport.PostingAsync(c, company, ct, "published", "Probe internal " + Guid.NewGuid().ToString("N")[..8]);
+        await Recruitment.CareersSupport.ExecAsync(c, "update hrm.job_postings set internal_only = true where id = $1", ct, posting.Posting);
+        markers.AddRange([posting.Requisition.ToString(), posting.Posting.ToString()]);
+        var person = await Recruitment.CareersSupport.ScalarAsync<Guid>(c, "select person_id from hrm.employments where id = $1", ct, a.Punching);
+        var address = "internal-" + Guid.NewGuid().ToString("N")[..10] + "@probe.test";
+        await Recruitment.CareersSupport.ExecAsync(c, """
+            insert into hrm.person_contacts (id, person_id, kind, value, is_primary, created_at, created_by, updated_at, updated_by, row_version)
+            values (gen_random_uuid(), $1, 'email_work', $2, true, now(), $3, now(), $3, 1)
+            """, ct, person, address, by);
+        switch (key)
+        {
+            case "GET /api/hrm/me/internal-jobs":
+                return ("/api/hrm/me/internal-jobs", null, markers);
+            case "GET /api/hrm/me/internal-jobs/{id:guid}":
+                return ($"/api/hrm/me/internal-jobs/{posting.Posting}", null, markers);
+            case "POST /api/hrm/me/internal-jobs/{id:guid}/apply":
+                return ($"/api/hrm/me/internal-jobs/{posting.Posting}/apply", Json(new { noticeVersion = Recruitment.CareersSupport.NoticeVersion, consent = true, answers = new[] { new { questionId = posting.Question, value = true } } }), markers);
+            case "GET /api/hrm/me/internal-applications":
+                return ("/api/hrm/me/internal-applications", null, markers);
+            case "POST /api/hrm/me/internal-applications/{id:guid}/withdraw":
+            {
+                var candidate = Guid.CreateVersion7();
+                var application = Guid.CreateVersion7();
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.candidates (id, first_name, last_name, email, email_hash, source, employment_id, last_applied_at, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, 'Own', 'Probe', $2, $3, 'internal', $5, now(), now(), $4, now(), $4, 1)
+                    """, ct, candidate, address, Guid.NewGuid().ToByteArray(), by, a.Punching);
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.applications (id, company_id, candidate_id, posting_id, requisition_id, org_unit_id, source, submitted_at, review_needed, knockout, status, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, p.company_id, $2, p.id, p.requisition_id, p.org_unit_id, 'internal', now(), false, '[]'::jsonb, 'active', now(), $3, now(), $3, 1 from hrm.job_postings p where p.id = $4
+                    """, ct, application, candidate, by, posting.Posting);
+                markers.AddRange([candidate.ToString(), application.ToString()]);
+                return ($"/api/hrm/me/internal-applications/{application}/withdraw", Json(new { }), markers);
+            }
+
+            default:
+                throw new InvalidOperationException($"No probe target for internal postings endpoint {key}; extend HrmProbe.InternalJobSetupAsync.");
+        }
+    }
+
     private async Task<(string Path, string? Body, List<string> Markers)> RecruitmentSetupAsync(Material a, ApiEndpoint endpoint, string tokenA, CancellationToken ct)
     {
         var key = endpoint.Method + " " + endpoint.Pattern;
@@ -999,6 +1060,32 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 var made = await Recruitment.CareersSupport.PostingAsync(c, company, ct, status: "draft");
                 markers.AddRange([made.Requisition.ToString(), made.Posting.ToString()]);
                 return ($"{root}/requisitions/{made.Requisition}/close", Json(new { rowVersion = await VersionAsync("requisitions", made.Requisition), reason = "probe" }), markers);
+            }
+
+            case "GET /api/hrm/recruitment/reports/{code}":
+            {
+                var made = await Recruitment.CareersSupport.PostingAsync(c, company, ct, status: "draft");
+                markers.AddRange([made.Requisition.ToString(), made.Posting.ToString()]);
+                return ($"{root}/reports/time_to_fill?companyId={company}", null, markers);
+            }
+
+            case "GET /api/hrm/recruitment/requisitions/{id:guid}/costs" or "POST /api/hrm/recruitment/requisitions/{id:guid}/costs" or "POST /api/hrm/recruitment/requisitions/{id:guid}/costs/{costId:guid}/remove":
+            {
+                var made = await Recruitment.CareersSupport.PostingAsync(c, company, ct, status: "draft"); // an approved, numbered requisition
+                markers.AddRange([made.Requisition.ToString(), made.Posting.ToString()]);
+                var currency = await Recruitment.CareersSupport.ScalarAsync<string>(c, "select base_currency_code::text from org.companies where id = $1", ct, company);
+                var cost = Guid.CreateVersion7();
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.requisition_costs (id, requisition_id, kind, amount, currency_code, incurred_on, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, 'probe fee', 10, $3, current_date, now(), $4, now(), $4, 1)
+                    """, ct, cost, made.Requisition, currency, BaselineSeed.SystemUserId);
+                markers.Add(cost.ToString());
+                return key switch
+                {
+                    "POST /api/hrm/recruitment/requisitions/{id:guid}/costs" => ($"{root}/requisitions/{made.Requisition}/costs", Json(new { kind = "probe agency", amount = "15.5", incurredOn = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) }), markers),
+                    "POST /api/hrm/recruitment/requisitions/{id:guid}/costs/{costId:guid}/remove" => ($"{root}/requisitions/{made.Requisition}/costs/{cost}/remove", Json(new { }), markers),
+                    _ => ($"{root}/requisitions/{made.Requisition}/costs", null, markers),
+                };
             }
 
             case "POST /api/hrm/recruitment/postings":
@@ -1688,7 +1775,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     },
                     _ when key.EndsWith("/hire", StringComparison.Ordinal) && key.StartsWith("POST", StringComparison.Ordinal) => new
                     {
-                        hire = new { person = new { firstName = "Hired" + Guid.NewGuid().ToString("N")[..8], gender = "unspecified" }, employeeType = "permanent", assignment = new { orgUnitId = a.Org.OrgUnit, branchId = a.Org.Branch, title = "Probe officer" } },
+                        hire = new { person = new { firstName = "Hired" + Guid.NewGuid().ToString("N")[..8], gender = "unspecified" }, employeeType = "permanent", assignment = new { branchId = a.Org.Branch, title = "Probe officer" } }, // the unit is the requisition's (S1.66d L7)
                         rowVersion = version,
                     },
                     _ when key.EndsWith("/compensation", StringComparison.Ordinal) => new { rowVersion = version },
@@ -2824,6 +2911,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/comp/benefit-claims/{id:guid}/decide" => ($"/api/hrm/comp/benefit-claims/{Guid.Empty}/decide", Json(new { decision = "approve", amountApproved = 100m })),
             "POST /api/hrm/comp/benefit-claims/{id:guid}/paid" => ($"/api/hrm/comp/benefit-claims/{Guid.Empty}/paid", null),
             "GET /api/hrm/my/benefits" => ("/api/hrm/my/benefits", null),
+            // S1.66d: the employee's internal postings; the real path and body come from InternalJobSetupAsync.
+            "GET /api/hrm/me/internal-jobs" or "GET /api/hrm/me/internal-jobs/{id:guid}" or "POST /api/hrm/me/internal-jobs/{id:guid}/apply"
+                or "GET /api/hrm/me/internal-applications" or "POST /api/hrm/me/internal-applications/{id:guid}/withdraw" => (endpoint.Pattern, null),
             // S1.44b: the provident fund, the liability accruals and the total rewards statements of A's unlinked employment.
             "POST /api/hrm/pf/accounts/{id:guid}/close" => ($"/api/hrm/pf/accounts/{Guid.Empty}/close", null),
             "GET /api/hrm/pf/accounts/{id:guid}/statement" => ($"/api/hrm/pf/accounts/{Guid.Empty}/statement", null),

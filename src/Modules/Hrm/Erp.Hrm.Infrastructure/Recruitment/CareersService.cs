@@ -42,7 +42,9 @@ internal sealed partial class CareersService(
     IPersonalFiles personalFiles,
     IFieldEncryptorProvider encryptors,
     ApplicationUploading uploading,
-    CandidateRetention retention) : ICareersService
+    CandidateRetention retention,
+    IOutboundMessageLog messageLog,
+    IJobBoardPublisher publisher) : ICareersService
 {
     public const string FormExpired = "errors.hrm.careers.form_expired";
     public const string CodeInvalid = "errors.hrm.careers.code_invalid";

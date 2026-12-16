@@ -86,6 +86,28 @@ public sealed class SubjectKeyService(ITenantConnectionProvider tenant, IClock c
 {
     public const string EventType = "aud.subject_key_destroyed";
 
+    /// <summary>The ones of <paramref name="personIds"/> whose key exists and has not been destroyed.</summary>
+    public async Task<IReadOnlyList<Guid>> LiveAsync(IReadOnlyCollection<Guid> personIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(personIds);
+        if (personIds.Count == 0)
+        {
+            return [];
+        }
+
+        await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand("select person_id from aud.subject_keys where person_id = any($1) and destroyed_at is null", connection);
+        command.Parameters.Add(new NpgsqlParameter { Value = personIds.ToArray() });
+        var live = new List<Guid>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            live.Add(reader.GetGuid(0));
+        }
+
+        return live;
+    }
+
     public async Task<bool> DestroyAsync(Guid personId, string reason, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
@@ -111,12 +133,14 @@ public sealed class SubjectKeyService(ITenantConnectionProvider tenant, IClock c
 public sealed class SubjectAuditKeys(SubjectKeyService keys) : Erp.Kernel.Contracts.Privacy.ISubjectAuditKeys
 {
     public Task<bool> DestroyAsync(Guid subjectId, string reason, CancellationToken cancellationToken) => keys.DestroyAsync(subjectId, reason, cancellationToken);
+
+    public Task<IReadOnlyList<Guid>> LiveAsync(IReadOnlyCollection<Guid> subjectIds, CancellationToken cancellationToken) => keys.LiveAsync(subjectIds, cancellationToken);
 }
 
 /// <summary>The kernel contract <see cref="Erp.Kernel.Contracts.Privacy.IOutboundErasure"/> over the customer's outbound queue (slice S1.66c, review M1).</summary>
 public sealed class OutboundErasure(ITenantConnectionProvider tenant, IClock clock) : Erp.Kernel.Contracts.Privacy.IOutboundErasure
 {
-    public async Task<int> EraseRecipientsAsync(IReadOnlyCollection<string> addresses, string replacement, CancellationToken cancellationToken)
+    public async Task<int> EraseRecipientsAsync(IReadOnlyCollection<string> addresses, string replacement, CancellationToken cancellationToken, string? eventPrefix = null)
     {
         ArgumentNullException.ThrowIfNull(addresses);
         ArgumentException.ThrowIfNullOrWhiteSpace(replacement);
@@ -127,10 +151,39 @@ public sealed class OutboundErasure(ITenantConnectionProvider tenant, IClock clo
         }
 
         await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = new NpgsqlCommand("update ntf.outbound_messages set recipient = $2, secret = null, updated_at = $3, row_version = row_version + 1 where lower(recipient) = any($1)", connection);
+        await using var command = new NpgsqlCommand("update ntf.outbound_messages set recipient = $2, secret = null, updated_at = $3, row_version = row_version + 1 where lower(recipient) = any($1) and ($4::text is null or (event_code is null or starts_with(event_code, $4)))", connection);
         command.Parameters.Add(new NpgsqlParameter { Value = lower });
         command.Parameters.Add(new NpgsqlParameter { Value = replacement });
         command.Parameters.Add(new NpgsqlParameter { Value = clock.UtcNow });
+        command.Parameters.Add(new NpgsqlParameter<string?> { TypedValue = eventPrefix, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Text });
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+}
+
+/// <summary>The kernel contract <see cref="Erp.Kernel.Contracts.Privacy.IOutboundMessageLog"/> over the customer's outbound queue (slice S1.66d, review S1.66c M1).</summary>
+public sealed class OutboundMessageLog(ITenantConnectionProvider tenant) : Erp.Kernel.Contracts.Privacy.IOutboundMessageLog
+{
+    public async Task<IReadOnlyList<Erp.Kernel.Contracts.Privacy.OutboundMessageSummary>> ForRecipientsAsync(IReadOnlyCollection<string> addresses, int limit, CancellationToken cancellationToken, string? eventPrefix = null)
+    {
+        ArgumentNullException.ThrowIfNull(addresses);
+        var lower = addresses.Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim().ToLowerInvariant()).Distinct(StringComparer.Ordinal).ToArray();
+        if (lower.Length == 0)
+        {
+            return [];
+        }
+
+        await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand("select event_code, channel, status, created_at from ntf.outbound_messages where lower(recipient) = any($1) and ($3::text is null or (event_code is null or starts_with(event_code, $3))) order by created_at desc limit $2", connection);
+        command.Parameters.Add(new NpgsqlParameter { Value = lower });
+        command.Parameters.Add(new NpgsqlParameter { Value = Math.Clamp(limit, 1, 1000) });
+        command.Parameters.Add(new NpgsqlParameter<string?> { TypedValue = eventPrefix, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Text });
+        var rows = new List<Erp.Kernel.Contracts.Privacy.OutboundMessageSummary>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            rows.Add(new(reader.IsDBNull(0) ? null : reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetFieldValue<DateTimeOffset>(3)));
+        }
+
+        return rows;
     }
 }

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
@@ -29,7 +30,8 @@ internal sealed class TalentPoolService(
     IPermissionChecker permissions,
     IDataScopeFilter scope,
     CandidateRetention retention,
-    ISensitiveAccessLog accessLog) : ITalentPoolService
+    ISensitiveAccessLog accessLog,
+    IFieldAccess fields) : ITalentPoolService
 {
     public const string PoolUnknown = "errors.hrm.pool.unknown";
     public const string NoConsent = "errors.hrm.pool.no_consent";
@@ -295,7 +297,11 @@ internal sealed class TalentPoolService(
         var reached = (await applications.Select(a => a.CandidateId).Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
         var keptIds = groups.Values.Select(g => g[0]).Distinct().ToList();
         var kept = await db.Set<Candidate>().AsNoTracking().Where(c => keptIds.Contains(c.Id) && c.AnonymisedAt == null).ToDictionaryAsync(c => c.Id, ct).ConfigureAwait(false);
+        // The candidate's fields follow the field plan of the applications the caller reaches (review S1.66c M2, R-1317); a field the role hides is absent and never matches a search term.
+        var maps = await CandidateFieldReads.MapsAsync(db, fields, scope, allIds, ct).ConfigureAwait(false);
         var items = new List<object>();
+        var shapedRows = new List<JsonObject>();
+        var shapedMaps = new List<FieldAccessMap>();
         foreach (var x in members)
         {
             var group = groups[x.Member.CandidateId];
@@ -305,22 +311,32 @@ internal sealed class TalentPoolService(
             }
 
             // Reads follow the merge: the kept candidate is the one shown (R-936).
-            var profile = candidate.Profile?.RootElement;
-            if (!Matches(profile, "skills", skill) || !Matches(profile, "experience", role) || (place is not null && !(candidate.City ?? string.Empty).Contains(place, StringComparison.OrdinalIgnoreCase)))
+            var map = FieldAccessMap.Merge([.. group.Where(maps.ContainsKey).Select(g => maps[g])]);
+            var shaped = FieldShaping.Shape(new JsonObject { ["id"] = candidate.Id, ["firstName"] = candidate.FirstName, ["lastName"] = candidate.LastName, ["city"] = candidate.City }, CandidateAccess.Fields, map);
+            var city = map.Of("city") >= FieldAccessLevel.ReadOnly ? candidate.City : null;
+            var profile = map.Of("profile") >= FieldAccessLevel.ReadOnly ? candidate.Profile?.RootElement : null;
+            if (!Matches(profile, "skills", skill) || !Matches(profile, "experience", role) || (place is not null && !(city ?? string.Empty).Contains(place, StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
             }
 
+            shaped["profile"] = profile is null ? null : JsonNode.Parse(profile.Value.GetRawText());
+            shapedRows.Add(shaped);
+            shapedMaps.Add(map);
             items.Add(new
             {
-                memberId = x.Member.Id, poolId = x.Pool.Id, poolCode = x.Pool.Code, candidateId = candidate.Id, name = candidate.FirstName + " " + candidate.LastName, city = candidate.City,
+                memberId = x.Member.Id, poolId = x.Pool.Id, poolCode = x.Pool.Code, candidateId = candidate.Id, name = CandidateFieldReads.NameOf(shaped), city = shaped["city"]?.GetValue<string>(),
                 skills = List(profile, "skills"), experience = List(profile, "experience"), reviewAt = x.Member.ReviewAt, addedAt = x.Member.CreatedAt,
             });
         }
 
         if (items.Count > 0)
         {
-            await accessLog.RecordAsync("hrm.candidates", null, ["first_name", "last_name", "city", "profile"], "view", items.Count, ct).ConfigureAwait(false); // review S1.66c M2
+            var shown = CandidateFieldReads.Shown(shapedRows, shapedMaps);
+            if (shown.Count > 0)
+            {
+                await accessLog.RecordAsync("hrm.candidates", null, shown, "view", items.Count, ct).ConfigureAwait(false); // review S1.66c M2: only what was shown is logged
+            }
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: new { total = items.Count, page, pageSize = size, items = items.Skip((page - 1) * size).Take(size) });

@@ -52,9 +52,9 @@ internal sealed class OfferPublicService(HrmDbContext db, IClock clock, CareersG
             return new CareersResult(410, Error: Gone);
         }
 
-        var lines = await db.Set<OfferLine>().AsNoTracking().Where(l => l.OfferId == offer.Id).OrderBy(l => l.ComponentCode).ToListAsync(cancellationToken).ConfigureAwait(false);
         var application = await db.Set<JobApplication>().AsNoTracking().FirstAsync(a => a.Id == offer.ApplicationId, cancellationToken).ConfigureAwait(false);
         var posting = await db.Set<JobPosting>().AsNoTracking().FirstAsync(p => p.Id == application.PostingId, cancellationToken).ConfigureAwait(false);
+        // The link alone shows who the offer is for and when it ends; the terms and the amounts come only behind the one-time code (review S1.66c L3, R-1314).
         return new CareersResult(200, new
         {
             firstName = candidate.FirstName,
@@ -63,10 +63,48 @@ internal sealed class OfferPublicService(HrmDbContext db, IClock clock, CareersG
             startDate = offer.StartDate,
             expiresAt = offer.ExpiresAt,
             language = offer.Language,
+            termsBehindCode = true,
+            qualifiedSignature = false,
+        });
+    }
+
+    public async Task<CareersResult> ReadAsync(CareersCaller caller, string token, OfferReadRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        ArgumentNullException.ThrowIfNull(request);
+        if (await gate.EnterAsync(caller.Address, CodeWeight, cancellationToken).ConfigureAwait(false) is { } refused)
+        {
+            return refused;
+        }
+
+        if (!string.IsNullOrEmpty(request.Website))
+        {
+            return CareersResult.Invalid(CodeInvalid);
+        }
+
+        var found = await FindAsync(token, cancellationToken).ConfigureAwait(false);
+        if (found is null)
+        {
+            return CareersResult.NotFound;
+        }
+
+        var (offer, candidate, _) = found.Value;
+        if (offer.ExpiresAt <= clock.UtcNow)
+        {
+            return new CareersResult(410, Error: Gone);
+        }
+
+        if (await CheckCodeAsync(offer.Id, candidate.EmailHash, request.Code, cancellationToken).ConfigureAwait(false) is null)
+        {
+            return CareersResult.Invalid(CodeInvalid);
+        }
+
+        var lines = await db.Set<OfferLine>().AsNoTracking().Where(l => l.OfferId == offer.Id).OrderBy(l => l.ComponentCode).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return new CareersResult(200, new
+        {
             terms = offer.TermsText,
             lines = lines.Select(l => new { componentCode = l.ComponentCode, amount = l.Amount.ToString("0.####", CultureInfo.InvariantCulture), currencyCode = l.CurrencyCode }),
             documentSha256 = offer.DocumentSha256,
-            qualifiedSignature = false,
         });
     }
 
@@ -107,6 +145,7 @@ internal sealed class OfferPublicService(HrmDbContext db, IClock clock, CareersG
             Id = id,
             EmailHash = candidate.EmailHash,
             Purpose = OfferCodes.PurposeOffer,
+            OfferId = offer.Id,
             CodeHash = await keys.HashAsync(id.ToString("N") + ":" + code, CareersKeys.CodePurpose, cancellationToken).ConfigureAwait(false),
             ExpiresAt = now.AddMinutes(RecruitmentRules.CodeMinutes),
             Attempts = 0,
@@ -168,7 +207,7 @@ internal sealed class OfferPublicService(HrmDbContext db, IClock clock, CareersG
             return CareersResult.Invalid(AcceptWords);
         }
 
-        var verification = await CheckCodeAsync(candidate.EmailHash, request.Code, cancellationToken).ConfigureAwait(false);
+        var verification = await CheckCodeAsync(offer.Id, candidate.EmailHash, request.Code, cancellationToken).ConfigureAwait(false);
         if (verification is null)
         {
             return CareersResult.Invalid(CodeInvalid);
@@ -216,12 +255,9 @@ internal sealed class OfferPublicService(HrmDbContext db, IClock clock, CareersG
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         var posting = await (from ap in db.Set<JobApplication>().AsNoTracking() join p in db.Set<JobPosting>().AsNoTracking() on ap.PostingId equals p.Id where ap.Id == row.ApplicationId select p.Title)
             .FirstAsync(cancellationToken).ConfigureAwait(false);
-        await emails.QueueAsync(new DirectEmail(candidate.Email, RecruitmentNames.OfferDecidedEvent, null, row.Language,
-            new Dictionary<string, JsonElement>(StringComparer.Ordinal)
-            {
-                ["posting_title"] = JsonSerializer.SerializeToElement(posting),
-                ["decision"] = JsonSerializer.SerializeToElement(row.Language == "ur" ? (accepted ? "قبول" : "انکار") : (accepted ? "accepted" : "declined")),
-            }), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+        // The decision word is in the event's own texts, English and Urdu, not built here (review S1.66c L4, R-1316).
+        await emails.QueueAsync(new DirectEmail(candidate.Email, accepted ? RecruitmentNames.OfferAcceptedEvent : RecruitmentNames.OfferDeclinedEvent, null, row.Language,
+            new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["posting_title"] = JsonSerializer.SerializeToElement(posting) }), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new CareersResult(200, new { status = row.Status, respondedAt = now, documentSha256 = row.DocumentSha256 });
     }
@@ -245,11 +281,37 @@ internal sealed class OfferPublicService(HrmDbContext db, IClock clock, CareersG
         return candidate is null ? null : (offer, candidate, hash);
     }
 
-    private async Task<Guid?> CheckCodeAsync(byte[] emailHash, string? code, CancellationToken ct)
+    /// <summary>
+    /// Checks the one-time code of this offer's link: only a code asked for this offer counts (review S1.66c L1, R-1313), every wrong one is counted on the offer, and at
+    /// <see cref="OfferRules.WrongCodesPerLink"/> the link ends (review L2, R-1315).
+    /// </summary>
+    private async Task<Guid?> CheckCodeAsync(Guid offerId, byte[] emailHash, string? code, CancellationToken ct)
+    {
+        var verified = await CheckCodeCoreAsync(offerId, emailHash, code, ct).ConfigureAwait(false);
+        if (verified is null)
+        {
+            await NoteWrongCodeAsync(offerId, ct).ConfigureAwait(false);
+        }
+
+        return verified;
+    }
+
+    private async Task NoteWrongCodeAsync(Guid offerId, CancellationToken ct)
+    {
+        var now = clock.UtcNow;
+        await db.Set<Offer>().Where(o => o.Id == offerId && o.Status == OfferCodes.Sent && o.TokenHash != null)
+            .ExecuteUpdateAsync(u => u.SetProperty(o => o.WrongCodes, o => o.WrongCodes + 1).SetProperty(o => o.UpdatedAt, now)
+                .SetProperty(o => o.UpdatedBy, PublicRequestActor.SystemUserId).SetProperty(o => o.RowVersion, o => o.RowVersion + 1), ct).ConfigureAwait(false);
+        await db.Set<Offer>().Where(o => o.Id == offerId && o.Status == OfferCodes.Sent && o.TokenHash != null && o.WrongCodes >= OfferRules.WrongCodesPerLink)
+            .ExecuteUpdateAsync(u => u.SetProperty(o => o.TokenHash, (byte[]?)null).SetProperty(o => o.UpdatedAt, now)
+                .SetProperty(o => o.UpdatedBy, PublicRequestActor.SystemUserId).SetProperty(o => o.RowVersion, o => o.RowVersion + 1), ct).ConfigureAwait(false);
+    }
+
+    private async Task<Guid?> CheckCodeCoreAsync(Guid offerId, byte[] emailHash, string? code, CancellationToken ct)
     {
         var now = clock.UtcNow;
         var row = await db.Set<CandidateVerification>().AsNoTracking()
-            .Where(v => v.EmailHash == emailHash && v.Purpose == OfferCodes.PurposeOffer && v.ConsumedAt == null && v.ExpiresAt > now && v.Attempts < RecruitmentRules.CodeAttempts)
+            .Where(v => v.EmailHash == emailHash && v.OfferId == offerId && v.Purpose == OfferCodes.PurposeOffer && v.ConsumedAt == null && v.ExpiresAt > now && v.Attempts < RecruitmentRules.CodeAttempts)
             .OrderByDescending(v => v.CreatedAt).Select(v => new { v.Id, v.CodeHash }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         if (row is null)
         {

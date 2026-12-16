@@ -1,5 +1,5 @@
-// The candidate's offer page (slice S1.66c; FR-HRM-REC-10; D-02): opened from the single-use link in the e-mail, it shows the terms and the lines, asks for a one-time code sent to
-// the candidate's own address, and records the answer: "accept" needs the typed word of consent, "decline" may give a reason. Nothing here sends a customer, company or user id, the
+// The candidate's offer page (slice S1.66c; FR-HRM-REC-10; D-02): opened from the single-use link in the e-mail, it shows who the offer is for, asks for a one-time code sent to
+// the candidate's own address, shows the terms and the amounts only once the code is entered (S1.66d, review S1.66c L3), and records the answer: "accept" needs the typed word of consent, "decline" may give a reason. Nothing here sends a customer, company or user id, the
 // code is never kept in the browser's storage, and an acceptance says plainly that it is not a qualified electronic signature (R-1171).
 import { useState } from 'react';
 import { useParams } from 'react-router';
@@ -29,6 +29,7 @@ function CareersOfferPageBody() {
   const [words, setWords] = useState('');
   const [reason, setReason] = useState('');
   const [declining, setDeclining] = useState(false);
+  const read = useMutation({ mutationFn: () => careersApi.offerRead(token, code, website, lang) });
   const ask = useMutation({ mutationFn: () => careersApi.offerCode(token, website, lang), onSuccess: () => setAsked(true) });
   const decide = useMutation({ mutationFn: (decision: 'accept' | 'decline') => careersApi.offerDecide(token, { decision, code, reason: reason.trim() || undefined, consent: decision === 'accept' ? words : undefined, website }, lang) });
 
@@ -57,14 +58,14 @@ function CareersOfferPageBody() {
           <div><dt>{t('cof.start')}</dt><dd>{day(o.startDate)}</dd></div>
           <div><dt>{t('cof.until')}</dt><dd>{day(o.expiresAt)}</dd></div>
         </dl>
-        {o.lines.length > 0 && (
+        {read.data && read.data.lines.length > 0 && (
           <table className="erp-run-table">
             <caption>{t('cof.lines')}</caption>
             <thead><tr><th scope="col">{t('cof.component')}</th><th scope="col">{t('cof.amount')}</th></tr></thead>
-            <tbody>{o.lines.map((l) => <tr key={l.componentCode}><td>{l.componentCode}</td><td>{l.amount} {l.currencyCode}</td></tr>)}</tbody>
+            <tbody>{read.data.lines.map((l) => <tr key={l.componentCode}><td>{l.componentCode}</td><td>{l.amount} {l.currencyCode}</td></tr>)}</tbody>
           </table>
         )}
-        {o.terms && <section aria-labelledby="terms-title"><h2 id="terms-title">{t('cof.terms')}</h2><p className="erp-careers-terms">{o.terms}</p></section>}
+        {read.data?.terms && <section aria-labelledby="terms-title"><h2 id="terms-title">{t('cof.terms')}</h2><p className="erp-careers-terms">{read.data.terms}</p></section>}
         <Banner tone="info">{t('cof.notQualified')}</Banner>
         <div className="erp-careers-trap" aria-hidden="true">
           <label htmlFor="offer-website">{t('car.trap')}</label>
@@ -76,7 +77,12 @@ function CareersOfferPageBody() {
           <div className="erp-stack">
             <p role="status">{t('cof.codeSent')}</p>
             <OneTimeCodeField label={t('car.code')} value={code} onChange={setCode} />
-            {!declining ? (
+            {!read.isSuccess ? (
+              <div className="erp-stack">
+                <p className="erp-muted">{t('cof.behindCode')}</p>
+                <div><Button variant="primary" isPending={read.isPending} isDisabled={code.length !== 6} onPress={() => read.mutate()}>{t('cof.show')}</Button></div>
+              </div>
+            ) : !declining ? (
               <>
                 <TextField label={t('cof.words')} help={t('cof.wordsHelp')} value={words} onChange={setWords} autoComplete="off" />
                 <div className="erp-careers-actions">
@@ -95,7 +101,7 @@ function CareersOfferPageBody() {
             )}
           </div>
         )}
-        {(ask.isError || decide.isError) && <Banner tone="danger">{problem(ask.error ?? decide.error)}</Banner>}
+        {(ask.isError || read.isError || decide.isError) && <Banner tone="danger">{problem(ask.error ?? read.error ?? decide.error)}</Banner>}
       </div>
     </CareersFrame>
   );

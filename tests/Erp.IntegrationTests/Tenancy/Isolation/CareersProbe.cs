@@ -137,6 +137,7 @@ public sealed class CareersProbe(IsolationFixture fx, WebApplication app)
         {
             "GET /api/public/careers" => (b, null, null, null, HttpStatusCode.OK),
             "GET /api/public/careers/postings" => (b + "/postings?search=" + Uri.EscapeDataString(a.Posting.Title), null, null, null, HttpStatusCode.OK),
+            "GET /api/public/careers/feed" => ($"{b}/feed", null, null, null, HttpStatusCode.OK),
             "GET /api/public/careers/postings/{publicId}" => ($"{b}/postings/{a.Posting.PublicId}", null, null, null, HttpStatusCode.NotFound),
             "GET /api/public/careers/postings/{publicId}/form" => ($"{b}/postings/{a.Posting.PublicId}/form", null, null, null, HttpStatusCode.NotFound),
             "POST /api/public/careers/codes" => ($"{b}/codes", new { email = a.Email, purpose = "apply", @for = a.Posting.PublicId, formToken = a.PostingToken }, null, null, HttpStatusCode.BadRequest),
@@ -148,6 +149,7 @@ public sealed class CareersProbe(IsolationFixture fx, WebApplication app)
             "POST /api/public/careers/me/talent-pool" => ($"{b}/me/talent-pool", new { action = "give", noticeVersion = CareersSupport.NoticeVersion }, null, a.Session, HttpStatusCode.Unauthorized),
             "GET /api/public/careers/offers/{token}" => ($"{b}/offers/{a.OfferToken}", null, null, null, HttpStatusCode.NotFound),
             "POST /api/public/careers/offers/{token}/code" => ($"{b}/offers/{a.OfferToken}/code", new { }, null, null, HttpStatusCode.Accepted),
+            "POST /api/public/careers/offers/{token}/read" => ($"{b}/offers/{a.OfferToken}/read", new { code = "000000" }, null, null, HttpStatusCode.NotFound),
             "POST /api/public/careers/offers/{token}/decision" => ($"{b}/offers/{a.OfferToken}/decision", new { decision = "accept", code = "000000", consent = "I accept" }, null, null, HttpStatusCode.NotFound),
             "POST /api/public/careers/me/reference-consent" => ($"{b}/me/reference-consent", new { action = "give", noticeVersion = CareersSupport.NoticeVersion }, null, a.Session, HttpStatusCode.Unauthorized),
             "GET /api/public/careers/me/data" => ($"{b}/me/data", null, null, a.Session, HttpStatusCode.Unauthorized),
@@ -200,6 +202,19 @@ public sealed class CareersProbe(IsolationFixture fx, WebApplication app)
                 break;
             case "POST /api/public/careers/me/talent-pool":
                 (reply, expected) = (await CareersSupport.SendAsync(app, host, HttpMethod.Post, $"{b}/me/talent-pool", new { action = "give", noticeVersion = CareersSupport.NoticeVersion }, address: Address, session: a.Session, ct: ct), HttpStatusCode.OK);
+                break;
+            case "GET /api/public/careers/feed":
+                reply = await CareersSupport.SendAsync(app, host, HttpMethod.Get, $"{b}/feed", address: Address, ct: ct);
+                return reply.Status == HttpStatusCode.OK && reply.Body.Contains(a.Posting.PublicId, StringComparison.Ordinal) ? null : $"A's own posting is not in A's feed ({(int)reply.Status}). {Short(reply.Body)}";
+            case "POST /api/public/careers/offers/{token}/read":
+                await CareersSupport.SendAsync(app, host, HttpMethod.Post, $"{b}/offers/{a.OfferToken}/code", new { }, address: Address, ct: ct);
+                string readCode;
+                await using (var c = await fx.OpenAdminAsync(fx.CodeA, ct))
+                {
+                    readCode = await CareersSupport.SecretAsync(fx.Tenancy, c, fx.CodeA, a.Email, "hrm.candidate.offer_code", "code", ct);
+                }
+
+                (reply, expected) = (await CareersSupport.SendAsync(app, host, HttpMethod.Post, $"{b}/offers/{a.OfferToken}/read", new { code = readCode }, address: Address, ct: ct), HttpStatusCode.OK);
                 break;
             case "GET /api/public/careers/offers/{token}":
                 (reply, expected) = (await CareersSupport.SendAsync(app, host, HttpMethod.Get, $"{b}/offers/{a.OfferToken}", address: Address, ct: ct), HttpStatusCode.OK);

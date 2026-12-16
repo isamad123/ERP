@@ -72,6 +72,9 @@ public interface ICareersService
 
     Task<CareersResult> PostingAsync(CareersCaller caller, string publicId, CancellationToken cancellationToken);
 
+    /// <summary>The feed of the published postings for a job board (slice S1.66d item 24): the public ones only, in the format asked (json or xml), the addresses built on <paramref name="baseAddress"/>.</summary>
+    Task<CareersResult> FeedAsync(CareersCaller caller, string? format, string baseAddress, CancellationToken cancellationToken);
+
     Task<CareersResult> FormAsync(CareersCaller caller, string publicId, CancellationToken cancellationToken);
 
     Task<CareersResult> SendCodeAsync(CareersCaller caller, CodeRequest request, CancellationToken cancellationToken);

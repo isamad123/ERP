@@ -44,6 +44,7 @@ public static class CandidateAccess
         new("anonymised_at", "AnonymisedAt", null),
         new("merged_into_id", "MergedIntoId", null),
         new("merged_at", "MergedAt", null),
+        new("employment_id", "EmploymentId", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),
