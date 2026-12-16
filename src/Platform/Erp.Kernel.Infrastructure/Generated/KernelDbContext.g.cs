@@ -16,6 +16,7 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
     {
         global::System.ArgumentNullException.ThrowIfNull(modelBuilder);
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Aud.AccessLogConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Aud.ArchiveConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Aud.ChainAnchorConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Aud.ChangeLogConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Aud.InboxMessageConfiguration());
@@ -26,6 +27,7 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.CustomFieldDefConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.FeatureFlagOverrideConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.FeatureFlagConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.FieldClassificationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.FormDraftConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.InboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.InstalledPackConfiguration());
@@ -69,6 +71,7 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Iam.RoleDataScopeConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Iam.RolePermissionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Iam.RoleConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Iam.SecurityAlertRuleConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Iam.SessionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Iam.SodFindingConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Iam.SodRuleConfiguration());
@@ -145,10 +148,12 @@ public static class KernelGeneratedServices
     public static IServiceCollection AddKernelGeneratedRepositories(this IServiceCollection services)
     {
         services.AddScoped<global::Erp.Kernel.Application.Generated.Aud.IAccessLogRepository, global::Erp.Kernel.Infrastructure.Generated.Aud.AccessLogRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Aud.IArchiveRepository, global::Erp.Kernel.Infrastructure.Generated.Aud.ArchiveRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Aud.IChangeLogRepository, global::Erp.Kernel.Infrastructure.Generated.Aud.ChangeLogRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Aud.ISecurityEventRepository, global::Erp.Kernel.Infrastructure.Generated.Aud.SecurityEventRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.ICustomFieldDefRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.CustomFieldDefRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.IFeatureFlagOverrideRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.FeatureFlagOverrideRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.IFieldClassificationRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.FieldClassificationRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.IFormDraftRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.FormDraftRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.IInstalledPackRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.InstalledPackRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.ILabelRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.LabelRepository>();
@@ -182,6 +187,7 @@ public static class KernelGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.Generated.Iam.IPasswordHistoryRepository, global::Erp.Kernel.Infrastructure.Generated.Iam.PasswordHistoryRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Iam.IPermissionRepository, global::Erp.Kernel.Infrastructure.Generated.Iam.PermissionRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Iam.IRoleRepository, global::Erp.Kernel.Infrastructure.Generated.Iam.RoleRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Iam.ISecurityAlertRuleRepository, global::Erp.Kernel.Infrastructure.Generated.Iam.SecurityAlertRuleRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Iam.ISessionRepository, global::Erp.Kernel.Infrastructure.Generated.Iam.SessionRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Iam.ISodFindingRepository, global::Erp.Kernel.Infrastructure.Generated.Iam.SodFindingRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Iam.ISodRuleRepository, global::Erp.Kernel.Infrastructure.Generated.Iam.SodRuleRepository>();

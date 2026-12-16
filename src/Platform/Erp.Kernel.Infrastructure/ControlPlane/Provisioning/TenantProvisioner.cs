@@ -174,11 +174,19 @@ public sealed class TenantProvisioner(ControlPlaneOptions options, ISecretStore 
     /// <summary>The same, for services that hold only the secret store (the licence loop of the worker host, S1.09b).</summary>
     public static async Task<NpgsqlConnection> OpenTenantAsync(ISecretStore secrets, ResolvedTenant tenant, string loginKind, CancellationToken cancellationToken)
     {
+        var connection = new NpgsqlConnection(await ConnectionStringAsync(secrets, tenant, loginKind, cancellationToken).ConfigureAwait(false));
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        return connection;
+    }
+
+    /// <summary>The connection string of one of the customer's logins (no pooling), for operator work that needs a data source of its own (review S1.74a1 H1).</summary>
+    public static async Task<string> ConnectionStringAsync(ISecretStore secrets, ResolvedTenant tenant, string loginKind, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(secrets);
         ArgumentNullException.ThrowIfNull(tenant);
         var credential = DatabaseCredential.Parse(await secrets.GetAsync(TenantLogins.SecretRef(tenant.AppSecretRef, loginKind), cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException($"No {loginKind} credential is stored for customer {tenant.Code}."));
-        var builder = new NpgsqlConnectionStringBuilder
+        return new NpgsqlConnectionStringBuilder
         {
             Host = tenant.ClusterHost,
             Port = tenant.ClusterPort,
@@ -187,10 +195,7 @@ public sealed class TenantProvisioner(ControlPlaneOptions options, ISecretStore 
             Password = credential.Password,
             Pooling = false,
             ApplicationName = "erp-" + loginKind,
-        };
-        var connection = new NpgsqlConnection(builder.ConnectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        return connection;
+        }.ConnectionString;
     }
 
     // ------------------------------------------------------------------ step 1: control-plane registration

@@ -22,7 +22,7 @@ public sealed record VerifyRequest(DateOnly? From, DateOnly? To);
 public static class AuditEndpoints
 {
     private static readonly string[] Actions = ["create", "update", "delete", "status"];
-    private static readonly string[] Sources = ["ui", "api", "import", "job", "system"];
+    private static readonly string[] Sources = ["ui", "api", "import", "job", "system", "ai"];
     private static readonly string[] SeverityValues = ["info", "warning", "critical"];
 
     public static IEndpointRouteBuilder MapAuditEndpoints(this IEndpointRouteBuilder app)
@@ -87,6 +87,24 @@ public static class AuditEndpoints
                 body.From is null || body.To is null ? Invalid("errors.audit.range_invalid")
                     : Results.Ok(await v.VerifyAsync(body.From.Value, body.To.Value, ct).ConfigureAwait(false)), ct)),
             "verify", "aud.change_log", AuditPermissions.Verify);
+
+        // S1.74a (FR-KRN-AUD-05, R-1268): the archived months and a repeatable verification of one archive file.
+        Tag(aud.MapGet("/archives", (IAuditArchives a, IPermissionChecker p, CancellationToken ct) =>
+            RunAsync(p, AuditPermissions.Verify, async () => Results.Ok(await a.ListAsync(ct).ConfigureAwait(false)), ct)),
+            "query", "aud.archives", AuditPermissions.Verify);
+        Tag(aud.MapPost("/archives/{id:guid}/verify", (Guid id, IAuditArchives a, IPermissionChecker p, CancellationToken ct) =>
+            RunAsync(p, AuditPermissions.Verify, async () =>
+            {
+                try
+                {
+                    return Results.Ok(await a.VerifyAsync(id, ct).ConfigureAwait(false));
+                }
+                catch (AuditArchiveException ex)
+                {
+                    return Results.Problem(statusCode: ex.Status, title: ex.Message);
+                }
+            }, ct)),
+            "verify", "aud.archives", AuditPermissions.Verify);
         return app;
     }
 

@@ -25,6 +25,7 @@ internal sealed class TenantConfiguration : IEntityTypeConfiguration<global::Erp
         builder.Property(e => e.SizeProfile).HasColumnName("size_profile").HasColumnType("text").IsRequired();
         builder.Property(e => e.LegalHold).HasColumnName("legal_hold").HasColumnType("boolean");
         builder.Property(e => e.HibernatedAt).HasColumnName("hibernated_at").HasColumnType("timestamptz");
+        builder.Property(e => e.LicenceTimeSeen).HasColumnName("licence_time_seen").HasColumnType("timestamptz");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

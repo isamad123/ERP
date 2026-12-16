@@ -33,5 +33,6 @@
   "jobs.alerts.worker_stopped": "پس منظر کا ایک سرور رک گیا",
   "permissions.job.definitions.update": "پس منظر کے کاموں کا شیڈول تبدیل کرنا یا انہیں بند کرنا",
   "permissions.job.runs.create": "پس منظر کے کام شروع کرنا اور دوبارہ چلانا",
-  "permissions.job.runs.update": "پس منظر کے کام منسوخ کرنا"
+  "permissions.job.runs.update": "پس منظر کے کام منسوخ کرنا",
+  "errors.job.audit_archive_unverified": "آڈٹ آرکائیو فائل کی تصدیق نہ ہو سکی؛ وہ مہینہ فعال لاگ میں رہتا ہے۔ سیکیورٹی ٹیم کو مطلع کر دیا گیا ہے۔"
 }

@@ -2,15 +2,15 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 316 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 319 tables. Control-plane database: 33 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
-| customer | aud | 7 |
-| customer | cfg | 21 |
+| customer | aud | 8 |
+| customer | cfg | 22 |
 | customer | doc | 7 |
 | customer | hrm | 195 |
-| customer | iam | 30 |
+| customer | iam | 31 |
 | customer | itg | 14 |
 | customer | job | 5 |
 | customer | meta | 4 |
@@ -18,7 +18,7 @@ Release 1.0. Customer database: 316 tables. Control-plane database: 31 tables. E
 | customer | org | 11 |
 | customer | ref | 7 |
 | customer | wf | 7 |
-| control plane | cp | 31 |
+| control plane | cp | 33 |
 
 ## Customer database
 
@@ -58,6 +58,38 @@ Triggers:
 
 - `tg_access_log_append_only` CREATE TRIGGER tg_access_log_append_only BEFORE DELETE OR UPDATE ON aud.access_log FOR EACH ROW EXECUTE FUNCTION aud.tg_refuse_change()
 - `tg_access_log_no_truncate` CREATE TRIGGER tg_access_log_no_truncate BEFORE TRUNCATE ON aud.access_log FOR EACH STATEMENT EXECUTE FUNCTION aud.tg_refuse_change()
+
+### aud.archives
+
+Archived months of the audit tables with the verification of their chain (FR-KRN-AUD-05; slice S1.74a, CR-164). Requirements: KRN-AUD-05. Append-only except the verification and drop marks: verified_at, verification and dropped_at are updated by the archive functions only. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| table_name | text | no |  |  |
+| month | date | no |  | first day of the archived month |
+| row_count | bigint | no |  |  |
+| first_hash | bytea | yes |  | change log: prev_hash of the month's first row (links to the month before) |
+| last_hash | bytea | yes |  | change log: row_hash of the month's last row (the next month's first row links to it) |
+| file_id | uuid | no |  | the archive file in the customer's file store (doc.files) |
+| file_sha256 | bytea | no |  |  |
+| archived_at | timestamp with time zone | no |  |  |
+| verified_at | timestamp with time zone | yes |  | the last successful verification of the file |
+| verification | jsonb | yes |  | the last verification's result (counts and problem codes, never values) |
+| dropped_at | timestamp with time zone | yes |  | when the live partition was dropped (only after a verification) |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_archives_table_name` CHECK ((table_name = ANY (ARRAY['change_log'::text, 'access_log'::text])))
+- `pk_archives` PRIMARY KEY (id)
+- `uq_archives_table_name_month` UNIQUE (table_name, month)
+
+Triggers:
+
+- `tg_archives_append_only` CREATE TRIGGER tg_archives_append_only BEFORE DELETE OR UPDATE ON aud.archives FOR EACH ROW EXECUTE FUNCTION aud.tg_refuse_change('verified_at', 'verification', 'dropped_at')
+- `tg_archives_no_truncate` CREATE TRIGGER tg_archives_no_truncate BEFORE TRUNCATE ON aud.archives FOR EACH STATEMENT EXECUTE FUNCTION aud.tg_refuse_change()
 
 ### aud.chain_anchors
 
@@ -103,7 +135,7 @@ Constraints:
 
 - `ck_change_log_action` CHECK ((action = ANY (ARRAY['create'::text, 'update'::text, 'delete'::text, 'status'::text])))
 - `ck_change_log_actor_kind` CHECK ((actor_kind = ANY (ARRAY['user'::text, 'api_client'::text, 'job'::text, 'system'::text])))
-- `ck_change_log_source` CHECK ((source = ANY (ARRAY['ui'::text, 'api'::text, 'import'::text, 'job'::text, 'system'::text])))
+- `ck_change_log_source` CHECK ((source = ANY (ARRAY['ui'::text, 'api'::text, 'import'::text, 'job'::text, 'system'::text, 'ai'::text])))
 - `pk_change_log` PRIMARY KEY (id, occurred_at)
 
 Indexes:
@@ -315,6 +347,41 @@ Constraints:
 Triggers:
 
 - `tg_feature_flags_config_version` CREATE TRIGGER tg_feature_flags_config_version AFTER INSERT OR DELETE OR UPDATE OR TRUNCATE ON cfg.feature_flags FOR EACH STATEMENT EXECUTE FUNCTION cfg.tg_config_version('flags')
+
+### cfg.field_classifications
+
+Classes administrators gave to fields, on top of the shipped classes (FR-ADM-SEC-05; slice S1.74a, CR-164). Requirements: ADM-SEC-05. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| resource_type | text | no |  | the table, for example hrm.persons |
+| field_key | text | no |  | the field key as the field-security engine names it (custom fields: custom.<code>) |
+| field_class | text | no |  |  |
+| reason | text | no |  |  |
+| ended_at | timestamp with time zone | yes |  | ended through a held change; an ended row is kept |
+| ended_by | uuid | yes |  | fk iam.users |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_field_classifications_field_class` CHECK ((field_class = ANY (ARRAY['personal'::text, 'restricted'::text, 'salary'::text])))
+- `fk_field_classifications_ended_by` FOREIGN KEY (ended_by) REFERENCES iam.users(id)
+- `pk_field_classifications` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_field_classifications_ended_by` CREATE INDEX ix_field_classifications_ended_by ON cfg.field_classifications USING btree (ended_by)
+- `ix_field_classifications_resource_type_field_key` CREATE INDEX ix_field_classifications_resource_type_field_key ON cfg.field_classifications USING btree (resource_type, field_key)
+
+Triggers:
+
+- `tg_field_classifications_config_version` CREATE TRIGGER tg_field_classifications_config_version AFTER INSERT OR DELETE OR UPDATE OR TRUNCATE ON cfg.field_classifications FOR EACH STATEMENT EXECUTE FUNCTION cfg.tg_config_version('settings')
+- `tg_field_classifications_rules` CREATE TRIGGER tg_field_classifications_rules BEFORE INSERT OR DELETE OR UPDATE ON cfg.field_classifications FOR EACH ROW EXECUTE FUNCTION cfg.tg_field_classifications_rules()
 
 ### cfg.form_drafts
 
@@ -10110,6 +10177,39 @@ Indexes:
 
 - `uq_roles_code` CREATE UNIQUE INDEX uq_roles_code ON iam.roles USING btree (lower(code)) WHERE (NOT is_deleted)
 
+### iam.security_alert_rules
+
+Security alert rules of the customer: what to watch and whom to tell (FR-ADM-SEC-03; slice S1.74a, CR-164). Requirements: ADM-SEC-03. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| code | text | no |  |  |
+| name | text | no |  |  |
+| kind | text | no |  |  |
+| threshold | integer | yes |  | repeated_failures: failures for one account or address; bulk_export: rows (a sensitive class always counts) |
+| window_minutes | integer | yes |  | repeated_failures: the window the failures are counted in |
+| recipient_user_ids | uuid[] | no | '{}'::uuid[] | people to tell (may be empty when roles are named) |
+| recipient_role_codes | text[] | no | '{}'::text[] | roles whose holders are told (may be empty when people are named) |
+| is_active | boolean | no | false |  |
+| ended_at | timestamp with time zone | yes |  | a rule is ended, never deleted |
+| checked_until | timestamp with time zone | yes |  | the newest event time the job has looked at for this rule |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_security_alert_rules_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_security_alert_rules_kind` CHECK ((kind = ANY (ARRAY['repeated_failures'::text, 'new_admin'::text, 'bulk_export'::text, 'permission_change'::text, 'licence_change'::text])))
+- `pk_security_alert_rules` PRIMARY KEY (id)
+
+Indexes:
+
+- `uq_security_alert_rules_code` CREATE UNIQUE INDEX uq_security_alert_rules_code ON iam.security_alert_rules USING btree (lower(code))
+
 ### iam.sessions
 
 Durable record of sign-in sessions (active copies cached in Valkey). Requirements: KRN-IAM-04, ADM-USR-24. Not strictly append-only: last_seen_at and revoked_* are updatable by the session service role only. From S1.05 the session service also replaces refresh_token_hash on every refresh (rotation, CR-010). From S1.05-r1 it also keeps previous_refresh_hash, the token replaced by the last rotation (reuse detection, CR-016). From S1.61a the session service also records step_up_at when the signed-in person proves the password or a code again (step-up, FR-KRN-IAM-19). Source: kernel.yaml.
@@ -12223,13 +12323,17 @@ Constraints:
 - `aud.append_security_event` 
 - `aud.change_canonical` 
 - `aud.destroy_subject_key` 
+- `aud.drop_archived_partition` 
 - `aud.ensure_subject_key` 
 - `aud.mark_anchor_verified` 
+- `aud.mark_archive_verified` 
+- `aud.record_archive` 
 - `aud.tg_refuse_change` 
 - `cfg.numbering_next` 
 - `cfg.numbering_series_root` 
 - `cfg.numbering_series_state` 
 - `cfg.tg_config_version` 
+- `cfg.tg_field_classifications_rules` 
 - `cfg.tg_refuse_change` 
 - `cfg.tg_text_overrides_rules` 
 - `doc.tg_refuse_change` 
@@ -12555,6 +12659,32 @@ Indexes:
 - `ix_fleet_runs_request_id` CREATE INDEX ix_fleet_runs_request_id ON cp.fleet_runs USING btree (request_id)
 - `ix_fleet_runs_started_by` CREATE INDEX ix_fleet_runs_started_by ON cp.fleet_runs USING btree (started_by)
 - `ix_fleet_runs_status_created_at` CREATE INDEX ix_fleet_runs_status_created_at ON cp.fleet_runs USING btree (status, created_at)
+
+### cp.licence_revocations
+
+Revoked licence ids (FR-KRN-ENT-10; slice S1.74a, CR-164). Requirements: KRN-ENT-10. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| licence_id | uuid | no |  | the payload licence_id of the revoked file |
+| tenant_code | text | yes |  | the customer code of the revoked file when known (issuer side) |
+| reason | text | no |  |  |
+| revoked_at | timestamp with time zone | no |  |  |
+| source | text | no |  | issuer: written by the vendor's issuer command; list: read from a verified revocation list |
+| list_issued_at | timestamp with time zone | yes |  | the issue time of the list it came from (source list) |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_licence_revocations_source` CHECK ((source = ANY (ARRAY['issuer'::text, 'list'::text])))
+- `ck_licence_revocations_tenant_code_code` CHECK ((((length(tenant_code) >= 1) AND (length(tenant_code) <= 40)) AND (tenant_code = btrim(tenant_code))))
+- `pk_licence_revocations` PRIMARY KEY (id)
+- `uq_licence_revocations_licence_id` UNIQUE (licence_id)
 
 ### cp.license_events
 
@@ -13293,11 +13423,17 @@ Host names that resolve to a tenant. Requirements: KRN-TEN-04. Source: control-p
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| domain_state | text | yes |  | S1.74a (CR-164, R-1254; FR-KRN-TEN-08): empty or active = served; pending = a custom domain waiting for its check; removed = never served again |
+| verification_token | text | yes |  | S1.74a: the random token a pending custom domain must answer at /.well-known/erp-domain/<token>; cleared when verified |
+| requested_by | uuid | yes |  | fk cp.platform_users; S1.74a: who added the custom domain |
+| removed_at | timestamp with time zone | yes |  | S1.74a: when the custom domain was removed |
 | tenant_database_id | uuid | yes |  | fk cp.tenant_databases; S1.63b (CR-139): the UAT or sandbox database this host serves; empty is the customer's production database |
 
 Constraints:
 
+- `ck_tenant_domains_domain_state` CHECK ((domain_state = ANY (ARRAY['active'::text, 'pending'::text, 'removed'::text])))
 - `ck_tenant_domains_host_lower_case` CHECK ((host = lower(host)))
+- `fk_tenant_domains_requested_by` FOREIGN KEY (requested_by) REFERENCES cp.platform_users(id)
 - `fk_tenant_domains_tenant_database_id` FOREIGN KEY (tenant_database_id) REFERENCES cp.tenant_databases(id)
 - `fk_tenant_domains_tenant_id` FOREIGN KEY (tenant_id) REFERENCES cp.tenants(id)
 - `pk_tenant_domains` PRIMARY KEY (id)
@@ -13305,6 +13441,7 @@ Constraints:
 
 Indexes:
 
+- `ix_tenant_domains_requested_by` CREATE INDEX ix_tenant_domains_requested_by ON cp.tenant_domains USING btree (requested_by)
 - `ix_tenant_domains_tenant_database_id` CREATE INDEX ix_tenant_domains_tenant_database_id ON cp.tenant_domains USING btree (tenant_database_id)
 - `ix_tenant_domains_tenant_id` CREATE INDEX ix_tenant_domains_tenant_id ON cp.tenant_domains USING btree (tenant_id)
 
@@ -13334,6 +13471,58 @@ Constraints:
 - `pk_tenant_module_versions` PRIMARY KEY (id)
 - `uq_tenant_module_versions_tenant_database_id_module_id` UNIQUE (tenant_database_id, module_id)
 
+### cp.tenant_moves
+
+A move of a customer's database to another cluster or region and its verification (FR-KRN-TEN-06; slice S1.74a, CR-164). Requirements: KRN-TEN-06. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| tenant_id | uuid | no |  | fk cp.tenants |
+| tenant_database_id | uuid | no |  | fk cp.tenant_databases |
+| platform_request_id | uuid | no |  | fk cp.platform_requests; the approved tenant_move request |
+| from_cluster_id | uuid | no |  | fk cp.db_clusters |
+| to_cluster_id | uuid | no |  | fk cp.db_clusters |
+| from_region_code | text | no |  |  |
+| to_region_code | text | no |  |  |
+| from_database | text | no |  | the database left on the source cluster (kept; the operator drops it) |
+| to_database | text | no |  |  |
+| verification | jsonb | yes |  | tables compared, rows, mismatches (names and counts only, never values) |
+| failure_code | text | yes |  | why the move stopped; nothing was switched |
+| started_by | uuid | no |  | fk cp.platform_users |
+| started_at | timestamp with time zone | no |  |  |
+| finished_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_tenant_moves_clusters` CHECK ((from_cluster_id <> to_cluster_id))
+- `ck_tenant_moves_failure_code_code` CHECK ((((length(failure_code) >= 1) AND (length(failure_code) <= 40)) AND (failure_code = btrim(failure_code))))
+- `ck_tenant_moves_from_region_code_code` CHECK ((((length(from_region_code) >= 1) AND (length(from_region_code) <= 40)) AND (from_region_code = btrim(from_region_code))))
+- `ck_tenant_moves_status` CHECK ((status = ANY (ARRAY['running'::text, 'switched'::text, 'failed'::text])))
+- `ck_tenant_moves_to_region_code_code` CHECK ((((length(to_region_code) >= 1) AND (length(to_region_code) <= 40)) AND (to_region_code = btrim(to_region_code))))
+- `fk_tenant_moves_from_cluster_id` FOREIGN KEY (from_cluster_id) REFERENCES cp.db_clusters(id)
+- `fk_tenant_moves_platform_request_id` FOREIGN KEY (platform_request_id) REFERENCES cp.platform_requests(id)
+- `fk_tenant_moves_started_by` FOREIGN KEY (started_by) REFERENCES cp.platform_users(id)
+- `fk_tenant_moves_tenant_database_id` FOREIGN KEY (tenant_database_id) REFERENCES cp.tenant_databases(id)
+- `fk_tenant_moves_tenant_id` FOREIGN KEY (tenant_id) REFERENCES cp.tenants(id)
+- `fk_tenant_moves_to_cluster_id` FOREIGN KEY (to_cluster_id) REFERENCES cp.db_clusters(id)
+- `pk_tenant_moves` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_tenant_moves_from_cluster_id` CREATE INDEX ix_tenant_moves_from_cluster_id ON cp.tenant_moves USING btree (from_cluster_id)
+- `ix_tenant_moves_platform_request_id` CREATE INDEX ix_tenant_moves_platform_request_id ON cp.tenant_moves USING btree (platform_request_id)
+- `ix_tenant_moves_started_by` CREATE INDEX ix_tenant_moves_started_by ON cp.tenant_moves USING btree (started_by)
+- `ix_tenant_moves_tenant_database_id` CREATE INDEX ix_tenant_moves_tenant_database_id ON cp.tenant_moves USING btree (tenant_database_id)
+- `ix_tenant_moves_tenant_id_started_at` CREATE INDEX ix_tenant_moves_tenant_id_started_at ON cp.tenant_moves USING btree (tenant_id, started_at)
+- `ix_tenant_moves_to_cluster_id` CREATE INDEX ix_tenant_moves_to_cluster_id ON cp.tenant_moves USING btree (to_cluster_id)
+
 ### cp.tenants
 
 Registry of customers. Requirements: KRN-TEN-01, KRN-TEN-03, KRN-TEN-09. Source: control-plane.yaml.
@@ -13355,6 +13544,7 @@ Registry of customers. Requirements: KRN-TEN-01, KRN-TEN-03, KRN-TEN-09. Source:
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| licence_time_seen | timestamp with time zone | yes |  | S1.74a (CR-164, R-1256; FR-KRN-ENT-07): the highest clock time any host saw for this customer; a clock behind it is a rolled-back clock (one of three stores) |
 
 Constraints:
 

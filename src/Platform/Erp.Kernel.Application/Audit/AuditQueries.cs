@@ -97,3 +97,23 @@ public interface IAuditVerifier
 {
     Task<ChainVerification> VerifyAsync(DateOnly firstDay, DateOnly lastDay, CancellationToken cancellationToken);
 }
+
+/// <summary>One archived month as the archive list shows it (FR-KRN-AUD-05; slice S1.74a).</summary>
+public sealed record AuditArchiveView(Guid Id, string Table, DateOnly Month, long Rows, DateTimeOffset ArchivedAt, DateTimeOffset? VerifiedAt, System.Text.Json.JsonElement? Verification, DateTimeOffset? DroppedAt);
+
+/// <summary>The result of verifying one archive file: <see cref="Problems"/> are codes, never values (FR-KRN-AUD-05).</summary>
+public sealed record AuditArchiveCheck(Guid Id, bool Ok, long RowsChecked, IReadOnlyList<string> Problems);
+
+/// <summary>A refusal of the archive service with its message key and HTTP status.</summary>
+public sealed class AuditArchiveException(string key, int status) : Exception(key)
+{
+    public int Status { get; } = status;
+}
+
+/// <summary>The archived months of the audit log and a repeatable verification of one archive file (FR-KRN-AUD-05; slice S1.74a, R-1268).</summary>
+public interface IAuditArchives
+{
+    Task<IReadOnlyList<AuditArchiveView>> ListAsync(CancellationToken cancellationToken);
+
+    Task<AuditArchiveCheck> VerifyAsync(Guid id, CancellationToken cancellationToken);
+}

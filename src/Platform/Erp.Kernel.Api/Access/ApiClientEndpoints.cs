@@ -16,10 +16,86 @@ public static class ApiClientEndpoints
 {
     private const string Resource = "iam.api_clients";
 
+    /// <summary>The token endpoint: <c>grant_type=client_credentials</c>, the client's id and secret, an optional space-separated <c>scope</c> that can only narrow.</summary>
+    private static async Task<IResult> TokenAsync(HttpContext http, IApiClientTokens tokens, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        http.Response.Headers.Pragma = "no-cache";
+        if (!http.Request.HasFormContentType)
+        {
+            return OAuthError("invalid_request", StatusCodes.Status400BadRequest);
+        }
+
+        var form = await http.Request.ReadFormAsync(ct).ConfigureAwait(false);
+        if (!string.Equals(form["grant_type"].ToString(), "client_credentials", StringComparison.Ordinal))
+        {
+            return OAuthError("unsupported_grant_type", StatusCodes.Status400BadRequest);
+        }
+
+        string? clientId = form["client_id"].ToString();
+        string? secret = form["client_secret"].ToString();
+        var authorization = http.Request.Headers.Authorization.ToString();
+        if (authorization.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var pair = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(authorization[6..].Trim()));
+                var colon = pair.IndexOf(':', StringComparison.Ordinal);
+                if (colon > 0)
+                {
+                    clientId = Uri.UnescapeDataString(pair[..colon]);
+                    secret = Uri.UnescapeDataString(pair[(colon + 1)..]);
+                }
+            }
+            catch (FormatException)
+            {
+                return OAuthError("invalid_client", StatusCodes.Status401Unauthorized, basic: true);
+            }
+        }
+
+        if (string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(secret))
+        {
+            return OAuthError("invalid_client", StatusCodes.Status401Unauthorized, basic: true);
+        }
+
+        var scope = form["scope"].ToString();
+        var requested = string.IsNullOrWhiteSpace(scope) ? null : scope.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var token = await tokens.IssueAsync(clientId, secret, requested, http.Connection.RemoteIpAddress?.ToString(), ct).ConfigureAwait(false);
+        return token.Error switch
+        {
+            null => Results.Json(new Dictionary<string, object>
+            {
+                ["access_token"] = token.AccessToken!,
+                ["token_type"] = "Bearer",
+                ["expires_in"] = token.ExpiresInSeconds,
+                ["scope"] = string.Join(' ', token.Scopes),
+            }),
+            "invalid_scope" => OAuthError("invalid_scope", StatusCodes.Status400BadRequest),
+            // Review S1.74a1 L1: the key check is busy (too many secret checks at once), not a wrong client: try again shortly.
+            _ when token.Failure == ApiKeyFailure.Busy => Busy(http),
+            _ when token.Failure == ApiKeyFailure.IpNotAllowed => OAuthError("invalid_client", StatusCodes.Status403Forbidden),
+            _ => OAuthError("invalid_client", StatusCodes.Status401Unauthorized, basic: true),
+        };
+    }
+
+    private static IResult Busy(HttpContext http)
+    {
+        http.Response.Headers.RetryAfter = "5";
+        return OAuthError("temporarily_unavailable", StatusCodes.Status503ServiceUnavailable);
+    }
+
+    private static IResult OAuthError(string error, int status, bool basic = false) =>
+        Results.Json(new Dictionary<string, string> { ["error"] = error }, statusCode: status, contentType: basic ? "application/json; charset=utf-8" : null);
+
     public static IEndpointRouteBuilder MapApiClientEndpoints(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
         var g = app.MapGroup("/api/iam/api-clients").WithTags(Resource);
+
+        // S1.74a (FR-KRN-IAM-05, R-1261): the OAuth client-credentials grant (RFC 6749 section 4.4). Anonymous: the client authenticates with its id and secret
+        // (HTTP Basic or the form); the customer comes from the host; the answer is never cached.
+        app.MapPost(ApiClientCodes.TokenPath, TokenAsync).AllowAnonymous().WithTags(Resource)
+            .WithMetadata(new IdentityEndpointMetadata("anonymous", null, AllowedWhenReadOnly: true));
 
         Tag(g.MapGet("/scope-options", (IApiClientService s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.ScopeOptionsAsync(ct).ConfigureAwait(false)))), "catalog", ApiClientPermissions.Read);
         Tag(g.MapGet("/", (IApiClientService s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.ListAsync(ct).ConfigureAwait(false)))), "catalog", ApiClientPermissions.Read);

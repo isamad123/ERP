@@ -357,6 +357,8 @@ public sealed class JobWorker(
             AuditAmbient.Current = new AuditRequestInfo(run.Id, null, AuditSources.Job);
             await using var scope = scopes.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService<TenantContext>().Bind(t.Tenant, t.Mode, t.DataSource, t.Licence);
+            // S1.74a (FR-ADM-SEC-05, R-1266): administrators' field classes apply to what the run reads and exports.
+            await Erp.Kernel.Application.Access.FieldClassBinding.BindFieldClassesAsync(scope.ServiceProvider, linked.Token).ConfigureAwait(false);
             var job = scope.ServiceProvider.GetRequiredService<JobRunContext>();
             if (spec.RunsAs == JobActors.Requester && run.ActorUserId is { } person)
             {

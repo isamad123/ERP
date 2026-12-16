@@ -12,6 +12,7 @@ public static class KernelAuditCatalog
     public static global::System.Collections.Generic.IReadOnlyList<global::Erp.BuildingBlocks.Application.Audit.AuditedTable> All { get; } =
     [
         new(typeof(global::Erp.Kernel.Domain.Generated.Aud.AccessLog), "aud.access_log", false, "the audit tables themselves (S1.07 Q4)", "id", null, null, null, null),
+        new(typeof(global::Erp.Kernel.Domain.Generated.Aud.Archive), "aud.archives", false, "the audit tables themselves (S1.07 Q4)", "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Aud.ChainAnchor), "aud.chain_anchors", false, "the audit tables themselves (S1.07 Q4)", null, null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Aud.ChangeLog), "aud.change_log", false, "the audit tables themselves (S1.07 Q4)", "id", "company_id", null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Aud.InboxMessage), "aud.inbox_messages", false, "machinery: transactional outbox and inbox (S1.07 Q4)", "message_id", null, null, null, null),
@@ -22,6 +23,7 @@ public static class KernelAuditCatalog
         new(typeof(global::Erp.Kernel.Domain.Generated.Cfg.CustomFieldDef), "cfg.custom_field_defs", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Cfg.FeatureFlagOverride), "cfg.feature_flag_overrides", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Cfg.FeatureFlag), "cfg.feature_flags", false, "flag definitions keyed by code, registered from manifests by migrations (no uuid key, no API) (S1.07 Q4)", null, null, null, null, null),
+        new(typeof(global::Erp.Kernel.Domain.Generated.Cfg.FieldClassification), "cfg.field_classifications", true, null, "id", null, null, null, null, true),
         new(typeof(global::Erp.Kernel.Domain.Generated.Cfg.FormDraft), "cfg.form_drafts", false, "machinery: a draft is a transient copy of what the person is typing; the hire or change it leads to is audited (S1.21a, CR-077)", "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Cfg.InboxMessage), "cfg.inbox_messages", false, "machinery: transactional outbox and inbox (S1.07 Q4)", "message_id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Cfg.InstalledPack), "cfg.installed_packs", true, null, "id", null, null, null, null),
@@ -65,6 +67,7 @@ public static class KernelAuditCatalog
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.RoleDataScope), "iam.role_data_scopes", true, null, "role_id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.RolePermission), "iam.role_permissions", true, null, "role_id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.Role), "iam.roles", true, null, "id", null, null, null, null),
+        new(typeof(global::Erp.Kernel.Domain.Generated.Iam.SecurityAlertRule), "iam.security_alert_rules", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.Session), "iam.sessions", false, "append-only: the row itself is the record and is never changed (S1.07 Q4); last_seen_at is machinery", "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.SodFinding), "iam.sod_findings", false, "append-only: the row itself is the record and is never changed (S1.07 Q4)", "id", "company_id", null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.SodRule), "iam.sod_rules", true, null, "id", null, null, null, null),

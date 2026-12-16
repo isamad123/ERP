@@ -94,7 +94,11 @@ internal sealed class RoleRules
     /// The role's access to one field: its own rule for the field, else its rule for the field's class on the resource,
     /// else on every resource (<c>*</c>, <c>class:salary</c>), else the default: salary hidden (GHR-06), anything else editable.
     /// </summary>
-    public FieldAccessLevel FieldLevel(string resource, string key, string? fieldClass)
+    /// <remarks>
+    /// <paramref name="designClass"/> is the data design's class of a field an administrator raised (FR-ADM-SEC-05): the field then gets the stricter of the levels of
+    /// the two classes, so a role that masks <c>personal</c> and has no rule for <c>restricted</c> keeps the field masked (review S1.74a1 M1).
+    /// </remarks>
+    public FieldAccessLevel FieldLevel(string resource, string key, string? fieldClass, string? designClass = null)
     {
         if (Fields.TryGetValue((resource, key), out var level))
         {
@@ -103,17 +107,20 @@ internal sealed class RoleRules
 
         if (key.StartsWith(FieldAccessMap.CustomPrefix, StringComparison.Ordinal))
         {
-            return FieldLevel(resource, "custom", null);
+            var custom = FieldLevel(resource, "custom", null);
+            return fieldClass is null ? custom : Min(custom, ClassLevel(resource, fieldClass));
         }
 
-        if (fieldClass is not null
-            && (Fields.TryGetValue((resource, ClassPrefix + fieldClass), out level) || Fields.TryGetValue((AnyResource, ClassPrefix + fieldClass), out level)))
-        {
-            return level;
-        }
-
-        return fieldClass == "salary" ? FieldAccessLevel.Hidden : FieldAccessLevel.Editable;
+        var byClass = ClassLevel(resource, fieldClass);
+        return designClass is not null && !string.Equals(designClass, fieldClass, StringComparison.Ordinal) ? Min(byClass, ClassLevel(resource, designClass)) : byClass;
     }
+
+    private FieldAccessLevel ClassLevel(string resource, string? fieldClass) =>
+        fieldClass is not null && (Fields.TryGetValue((resource, ClassPrefix + fieldClass), out var level) || Fields.TryGetValue((AnyResource, ClassPrefix + fieldClass), out level))
+            ? level
+            : fieldClass == "salary" ? FieldAccessLevel.Hidden : FieldAccessLevel.Editable;
+
+    private static FieldAccessLevel Min(FieldAccessLevel a, FieldAccessLevel b) => a < b ? a : b;
 }
 
 /// <summary>Everything the engine needs about one user on one date, read in a single round trip (ruling D: no shared cache).</summary>

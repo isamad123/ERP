@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Erp.Kernel.Application.Access;
 using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Contracts.Generated;
 using Erp.Kernel.Infrastructure.Identity;
 using Npgsql;
 
@@ -23,6 +24,12 @@ public sealed partial class AccessAdministrationService : IAccessSettingsService
 
     /// <summary>Settings whose switching off needs a second administrator when the customer has two or more (finding 5).</summary>
     private static readonly string[] TwoPersonSwitches = [IdentitySettings.MakerCheckerSensitiveRoles, IdentitySettings.MfaRequiredForPrivileged];
+
+    /// <summary>
+    /// Numbers whose raising loosens a security floor (R-1251; review S1.74a1 M6): a longer API client token life and a longer interval between key rotations. Raising
+    /// one needs a second administrator when the customer has two or more, like switching off the switches above; lowering applies at once.
+    /// </summary>
+    private static readonly string[] TwoPersonRaises = [KernelSettingKeys.IamApiClientTokenMinutes, KernelSettingKeys.IamKeysRotationDays];
 
     // ================================================================== data scopes (FR-KRN-IAM-12, FR-ADM-ROL-06)
 
@@ -198,6 +205,13 @@ public sealed partial class AccessAdministrationService : IAccessSettingsService
             var after = valueJson ?? await IdentityDb.ScalarAsync<string>(c, tx, "select default_value::text from cfg.settings where key = $1", cancellationToken, key).ConfigureAwait(false);
             if (TwoPersonSwitches.Contains(key) && change.SettingLayer == "tenant" && after == "false"
                 && await AccessDb.SettingOnAsync(c, tx, key, cancellationToken).ConfigureAwait(false)
+                && (await TenantAdminGuard.CountAsync(c, tx, Today(now), cancellationToken).ConfigureAwait(false)).Active >= 2)
+            {
+                return await SubmitAsync(c, tx, change, now, by, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (TwoPersonRaises.Contains(key) && int.TryParse(after, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var raised)
+                && raised > await AccessDb.SettingIntAsync(c, tx, key, int.MaxValue, cancellationToken).ConfigureAwait(false)
                 && (await TenantAdminGuard.CountAsync(c, tx, Today(now), cancellationToken).ConfigureAwait(false)).Active >= 2)
             {
                 return await SubmitAsync(c, tx, change, now, by, cancellationToken).ConfigureAwait(false);

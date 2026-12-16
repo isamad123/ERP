@@ -144,6 +144,7 @@ public sealed class TenancyFixture : IAsyncLifetime
             Sync.SyncTestSupport.Register(services); // S1.61b: the test sync entity, so the delta sync is probed with real rows
             Sync.RecordingPushProvider.Register(services); // S1.61b: a push provider adapter, so push tokens are accepted
             services.AddScoped<Erp.Kernel.Contracts.Documents.IAttachmentOwner, Sync.UserFilesOwner>(); // S1.61b: an owner for the probe of uploads
+            services.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, Access.TestRemoteAddressFilter>(); // S1.74a: the OAuth token probe names its caller address (an API client's allow list)
         });
     }
 

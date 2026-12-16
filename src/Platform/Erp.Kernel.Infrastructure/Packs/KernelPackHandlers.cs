@@ -24,6 +24,7 @@ public static class KernelPackHandlers
     public static IReadOnlyList<IPackObjectHandler> All { get; } =
     [
         new SettingHandler(), new LabelHandler(), new OptionListHandler(), new OptionItemHandler(), new CalendarHandler(), new HolidayHandler(), new BankHandler(),
+        new RoleHandler(), // S1.74a (FR-ADM-ROL-12): roles in configuration packages
     ];
 }
 

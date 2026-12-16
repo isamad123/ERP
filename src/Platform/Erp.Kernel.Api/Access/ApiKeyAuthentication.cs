@@ -92,7 +92,8 @@ public static class ApiClientPipeline
         ArgumentNullException.ThrowIfNull(app);
         return app.Use(async (context, next) =>
         {
-            if (!ApiKeyAuthenticationHandler.IsKeyRequest(context.Request))
+            // S1.74a (FR-KRN-IAM-05): a bearer token of the client-credentials grant is metered like a key; which bearer is a client is known only after authentication.
+            if (!ApiKeyAuthenticationHandler.IsKeyRequest(context.Request) && !context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
             {
                 await next(context).ConfigureAwait(false);
                 return;
@@ -114,6 +115,42 @@ public static class ApiClientPipeline
     }
 
     private const string RefusedItem = "erp.apikey.refused";
+
+    /// <summary>
+    /// After authentication and before <see cref="UseErpApiClientGate"/> (FR-KRN-IAM-05; slice S1.74a, R-1261): a bearer token of the client-credentials grant is checked
+    /// against its client as it is now (active, not expired, the caller inside the allow list, the token's scopes the client still has). A refused token answers 401
+    /// (403 outside the allow list) like a refused key; an accepted one then passes the same gate as a key: its rate limit, only endpoints marked for API clients among
+    /// its scopes, never <c>/api/iam</c>.
+    /// </summary>
+    public static IApplicationBuilder UseErpApiClientTokens(this IApplicationBuilder app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        return app.Use(async (context, next) =>
+        {
+            if (ApiKeyAuthenticationHandler.IsKeyRequest(context.Request) || !Guid.TryParse(context.User.FindFirstValue(ApiClientCodes.TokenClaim), out var clientRow)
+                || context.User.FindFirstValue(ApiClientCodes.ActorClaim) != ApiClientCodes.ActorClaimValue)
+            {
+                await next(context).ConfigureAwait(false);
+                return;
+            }
+
+            context.Items[ApiKeyAuthenticationHandler.ClientItem] = clientRow;
+            var scopes = context.User.FindAll(ApiClientCodes.ScopeClaim).Select(c => c.Value).ToList();
+            var result = await context.RequestServices.GetRequiredService<IApiClientTokens>()
+                .RecheckAsync(clientRow, context.User.FindFirstValue(ApiClientCodes.SecretClaim), scopes, context.Connection.RemoteIpAddress?.ToString(), context.RequestAborted).ConfigureAwait(false);
+            if (result.Principal is not { } principal)
+            {
+                var forbidden = result.Failure == ApiKeyFailure.IpNotAllowed;
+                context.Response.Headers.WWWAuthenticate = "Bearer";
+                await Results.Problem(statusCode: forbidden ? StatusCodes.Status403Forbidden : StatusCodes.Status401Unauthorized,
+                    title: forbidden ? "errors.iam.api_key.ip_not_allowed" : "errors.iam.api_key.invalid").ExecuteAsync(context).ConfigureAwait(false);
+                return;
+            }
+
+            context.Items[ApiKeyAuthenticationHandler.PrincipalItem] = principal;
+            await next(context).ConfigureAwait(false);
+        });
+    }
 
     /// <summary>
     /// After authentication: a key never reaches <c>/api/iam</c>, and reaches only endpoints that name a permission among its scopes; a call over the

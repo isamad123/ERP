@@ -128,6 +128,15 @@ public static class KernelSettingKeys
     /// <summary>Sensitive records one user may open or export in an hour before administrators are alerted.</summary>
     public const string AudAlertsSensitivePeoplePerHour = "aud.alerts.sensitive_people_per_hour";
 
+    /// <summary>Whole months of the audit log older than this are moved to verified archive files.</summary>
+    public const string AudRetentionLiveMonths = "aud.retention.live_months";
+
+    /// <summary>The keys page shows a key's rotation as due this many days after it came into use.</summary>
+    public const string IamKeysRotationDays = "iam.keys.rotation_days";
+
+    /// <summary>An access token of the client-credentials grant ends this many minutes after it was issued.</summary>
+    public const string IamApiClientTokenMinutes = "iam.api_client.token_minutes";
+
     /// <summary>Days a finished background run and its log stay in the job centre.</summary>
     public const string JobRetentionRunDays = "job.retention.run_days";
 
@@ -181,6 +190,12 @@ public static class KernelSettingKeys
 
     /// <summary>An export above the row limit for approval, or with salary, personal or restricted fields, waits for a second person's approval.</summary>
     public const string ItgExportRequiresApproval = "itg.export.requires_approval";
+
+    /// <summary>Exports of these lists always wait for a second person's approval, whatever their size.</summary>
+    public const string ItgExportApprovalTypes = "itg.export.approval_types";
+
+    /// <summary>Every export file carries a line with who made it, when and for which customer.</summary>
+    public const string ItgExportWatermark = "itg.export.watermark";
 
     /// <summary>The kinds of file that may be attached.</summary>
     public const string DocUploadAllowedTypes = "doc.upload.allowed_types";
