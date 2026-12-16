@@ -45,6 +45,16 @@ internal static class MoveCommands
                 return 3;
             }
 
+            case "tenant move-abort":
+            {
+                // Review S1.74a2 M3 (R-1388): recovers a move whose process was killed (Ctrl+C, lost session, crash).
+                var outcome = await moves.AbortAsync(await authorize(PlatformPermissions.TenantsLifecycle, command, ct).ConfigureAwait(false), option("tenant"), option("reason"), ct).ConfigureAwait(false);
+                await output.WriteLineAsync(outcome.WasSwitched
+                    ? $"{option("tenant")}: the move had switched before it stopped; recorded as moved (the source database is kept for you to drop)"
+                    : $"{option("tenant")}: move ended as interrupted; the source serves again{(outcome.TargetDropped ? " and the copy on the target was dropped" : string.Empty)}; the approved request can be run again within its 7 days").ConfigureAwait(false);
+                return 0;
+            }
+
             case "tenant move-list":
                 foreach (var m in await moves.ListAsync(option("tenant"), ct).ConfigureAwait(false))
                 {

@@ -97,11 +97,12 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
     /// owned by the customer's owner login (created on that server first by the caller), and compares it table by table with the backup's manifest. It is not
     /// recorded as a restore drill.
     /// </summary>
-    internal async Task<RestoreVerification> RestoreForMoveAsync(PlatformActor actor, string code, string inputPath, ClusterInfo cluster, string targetDatabase, byte[] key, CancellationToken cancellationToken) =>
-        await RestoreIntoAsync(actor, code, inputPath, cluster, targetDatabase, key, recordDrill: false, cancellationToken).ConfigureAwait(false);
+    internal async Task<RestoreVerification> RestoreForMoveAsync(PlatformActor actor, string code, string inputPath, ClusterInfo cluster, string targetDatabase, byte[] key, CancellationToken cancellationToken,
+        Func<string, CancellationToken, Task>? beforeVerify = null) =>
+        await RestoreIntoAsync(actor, code, inputPath, cluster, targetDatabase, key, recordDrill: false, cancellationToken, beforeVerify).ConfigureAwait(false);
 
     private async Task<RestoreVerification> RestoreIntoAsync(PlatformActor actor, string code, string inputPath, ClusterInfo cluster, string targetDatabase, byte[] key, bool recordDrill,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Func<string, CancellationToken, Task>? beforeVerify = null)
     {
         // Read before the target exists, so a missing secret leaves nothing behind (S1.03 review finding 5).
         var adminCredential = DatabaseCredential.Parse(await secrets.GetAsync(cluster.AdminSecretRef, cancellationToken).ConfigureAwait(false)
@@ -157,6 +158,11 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
             await using var connection = await admin.OpenAdminAsync(cluster, "postgres", CancellationToken.None).ConfigureAwait(false);
             await Sql.ExecuteAsync(connection, null, $"drop database if exists {Sql.Identifier(targetDatabase)} with (force)", CancellationToken.None).ConfigureAwait(false);
             throw;
+        }
+
+        if (beforeVerify is not null)
+        {
+            await beforeVerify(targetDatabase, cancellationToken).ConfigureAwait(false); // tests only (review S1.74a2 M6: a copy that differs)
         }
 
         // The copy is compared with what the backup recorded when it was taken, not with the live database (finding 2).

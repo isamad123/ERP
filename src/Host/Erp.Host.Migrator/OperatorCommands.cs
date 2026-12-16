@@ -115,6 +115,9 @@ public static class OperatorCommands
           tenant move --tenant <code> --cluster <name> [--backup-folder <dir>]
                                                          carries out the approved move: maintenance, backup, restore on the target, table-by-
                                                          table check, switch; a failed check switches nothing; exit 3 when not moved   [as]
+          tenant move-abort --tenant <code> --reason <text>
+                                                         ends a move whose process was stopped: connect and service on the source again, the target
+                                                         copy dropped; a move that had switched is recorded as moved (S1.74a2 review M3)   [as]
           tenant move-list --tenant <code>               the customer's moves, with the source database each left for the operator
           cluster status --name <n> --status active|full|draining|retired
                                                          provisioning and moves take only an active cluster   [as]
@@ -205,7 +208,7 @@ public static class OperatorCommands
                     => await PushRelayCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock, cancellationToken).ConfigureAwait(false),
                 "licence refresh" => await LicenceRefreshAsync(context, cancellationToken).ConfigureAwait(false),
                 "licence online" => await LicenceOnlineAsync(context, cancellationToken).ConfigureAwait(false), // S1.74a2 (FR-KRN-ENT-11)
-                "tenant move-request" or "tenant move" or "tenant move-list" or "cluster status"
+                "tenant move-request" or "tenant move" or "tenant move-list" or "tenant move-abort" or "cluster status"
                     => await MoveCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock,
                         (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
                 "tenant domain add" or "tenant domain verify" or "tenant domain remove" or "tenant domain list"

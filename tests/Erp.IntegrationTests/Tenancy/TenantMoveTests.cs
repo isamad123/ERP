@@ -102,6 +102,113 @@ public sealed class TenantMoveTests(TenancyFixture fx)
         await TenancyFixture.ExecAsync(cleanup, $"drop database if exists \"{move.ToDatabase}\" with (force)", Ct);
     }
 
+    /// <summary>A customer, a second cluster on the test server and an approved move request (by another platform admin).</summary>
+    private async Task<(string Code, string Target, Guid RequestId)> ApprovedMoveAsync(string prefix)
+    {
+        var code = prefix + Guid.NewGuid().ToString("N")[..6];
+        fx.Track(code);
+        await fx.ProvisionAsync(code, Ct);
+        var target = "it2-" + fx.Suffix + Guid.NewGuid().ToString("N")[..4];
+        var server = new NpgsqlConnectionStringBuilder(fx.AdminConnectionString);
+        await new ControlPlaneAdmin(fx.Options, fx.Secrets, fx.Clock).AddClusterAsync(fx.Admin, target, "pk-2", server.Host!, server.Port, 50, new DatabaseCredential(server.Username!, server.Password!), Ct);
+        var requestId = await new TenantMoves(fx.Options, fx.Secrets, fx.Clock).AskAsync(fx.Admin, code, target, "capacity", Ct);
+        var requests = new PlatformRequests(fx.Options, fx.Clock, null!, new TenantLifecycle(fx.Options, fx.Clock), new EntitlementApplier(fx.Options, fx.Secrets, fx.Clock, fx.Migrations));
+        var approver = await PersonAsync(PlatformRoles.PlatformAdmin);
+        Assert.True((await requests.ApproveAsync(new PlatformCaller(approver.Id, Guid.NewGuid(), approver.Email, "Approver", approver.Role), requestId, "ok", PlatformRequestInfo.CommandLine, Ct)).Done);
+        return (code, target, requestId);
+    }
+
+    /// <summary>Where the customer is served from, its database status, whether its read-write login may connect to the source, and whether the copy exists.</summary>
+    private async Task<(string Cluster, string Status, bool SourceConnect, bool CopyExists)> StateAsync(string code, string? copy)
+    {
+        await using var cp = await fx.OpenControlPlaneAsync(Ct);
+        var cluster = await TenancyFixture.ScalarTextAsync(cp,
+            "select c.name from cp.tenant_databases d join cp.db_clusters c on c.id = d.db_cluster_id join cp.tenants t on t.id = d.tenant_id where t.code = $1 and d.env_type = 'production'", Ct, code);
+        var status = await TenancyFixture.ScalarTextAsync(cp,
+            "select d.status from cp.tenant_databases d join cp.tenants t on t.id = d.tenant_id where t.code = $1 and d.env_type = 'production'", Ct, code);
+        var source = await TenancyFixture.ScalarTextAsync(cp,
+            "select d.database_name from cp.tenant_databases d join cp.tenants t on t.id = d.tenant_id where t.code = $1 and d.env_type = 'production'", Ct, code);
+        await using var admin = new NpgsqlConnection(fx.AdminConnectionString);
+        await admin.OpenAsync(Ct);
+        var connect = await TenancyFixture.CountAsync(admin, "select count(*)::int from (select has_database_privilege($1, $2, 'connect') as ok) x where ok", Ct,
+            TenantLogins.LoginName(code, TenantLogins.ReadWrite), source) == 1;
+        var exists = copy is not null && await TenancyFixture.CountAsync(admin, "select count(*) from pg_database where datname = $1", Ct, copy) == 1;
+        return (cluster, status, connect, exists);
+    }
+
+    [Fact]
+    public async Task FR_KRN_TEN_06_review_M6_a_copy_that_differs_switches_nothing_drops_the_copy_and_the_source_serves_again()
+    {
+        var (code, target, requestId) = await ApprovedMoveAsync("mf");
+        string? copy = null;
+        // After the restore, before the comparison: one more row in the copy than the backup recorded.
+        var moves = new TenantMoves(fx.Options, fx.Secrets, fx.Clock, async (database, ct) =>
+        {
+            copy = database;
+            var cs = new NpgsqlConnectionStringBuilder(fx.AdminConnectionString) { Database = database }.ConnectionString;
+            await using var c = new NpgsqlConnection(cs);
+            await c.OpenAsync(ct);
+            await TenancyFixture.ExecAsync(c, "create table public.extra_row (n int); insert into public.extra_row values (1)", ct);
+        });
+        var sourceCluster = (await StateAsync(code, null)).Cluster;
+        var outcome = await moves.MoveAsync(fx.Admin, code, target, Path.Combine(Path.GetTempPath(), "erp-move-" + Guid.NewGuid().ToString("N")), RandomNumberGenerator.GetBytes(32),
+            Environment.GetEnvironmentVariable("ERP_PG_BIN"), Ct);
+        Assert.False(outcome.Switched);
+        Assert.Equal("verification", outcome.FailureCode);
+        Assert.Contains("public.extra_row", outcome.Differences);
+        Assert.Equal((sourceCluster, "ready", true, false), await StateAsync(code, copy)); // nothing switched, the source serves, the copy is gone
+        await using var cp = await fx.OpenControlPlaneAsync(Ct);
+        Assert.Equal("failed", await TenancyFixture.ScalarTextAsync(cp, "select status from cp.platform_requests where id = $1", Ct, requestId));
+        Assert.Equal(TenantMoves.Failed, Assert.Single(await moves.ListAsync(code, Ct)).Status);
+        await new TenantMoves(fx.Options, fx.Secrets, fx.Clock).SetClusterStatusAsync(fx.Admin, target, "retired", Ct);
+    }
+
+    [Fact]
+    public async Task FR_KRN_TEN_06_review_M3_a_move_stopped_half_way_is_recovered_by_move_abort_and_the_request_stays_usable()
+    {
+        var (code, target, requestId) = await ApprovedMoveAsync("ma");
+        var sourceCluster = (await StateAsync(code, null)).Cluster;
+        string? copy = null;
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        // The move's process "dies" after the restore: it never comes back while the operator recovers.
+        var moves = new TenantMoves(fx.Options, fx.Secrets, fx.Clock, async (database, ct) =>
+        {
+            copy = database;
+            reached.SetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+        });
+        var running = moves.MoveAsync(fx.Admin, code, target, Path.Combine(Path.GetTempPath(), "erp-move-" + Guid.NewGuid().ToString("N")), RandomNumberGenerator.GetBytes(32),
+            Environment.GetEnvironmentVariable("ERP_PG_BIN"), stop.Token);
+        await reached.Task.WaitAsync(TimeSpan.FromMinutes(5), Ct);
+        Assert.Equal((sourceCluster, "maintenance", false, true), await StateAsync(code, copy)); // the stranded state the review describes
+
+        var operatorMoves = new TenantMoves(fx.Options, fx.Secrets, fx.Clock);
+        await Assert.ThrowsAsync<ArgumentException>(() => operatorMoves.AbortAsync(fx.Admin, code, " ", Ct));
+        var aborted = await operatorMoves.AbortAsync(fx.Admin, code, "operator session lost", Ct);
+        Assert.False(aborted.WasSwitched);
+        Assert.True(aborted.TargetDropped);
+        Assert.Equal((sourceCluster, "ready", true, false), await StateAsync(code, copy));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => operatorMoves.AbortAsync(fx.Admin, code, "again", Ct)); // nothing running any more
+        await using (var cp = await fx.OpenControlPlaneAsync(Ct))
+        {
+            Assert.Equal("approved", await TenancyFixture.ScalarTextAsync(cp, "select status from cp.platform_requests where id = $1", Ct, requestId));
+            Assert.Equal("failed:interrupted", await TenancyFixture.ScalarTextAsync(cp,
+                "select m.status || ':' || m.failure_code from cp.tenant_moves m join cp.tenants t on t.id = m.tenant_id where t.code = $1", Ct, code));
+        }
+
+        // A stop in this process (cancellation) cleans up the same way and also leaves the request usable.
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+        Assert.Equal((sourceCluster, "ready", true, false), await StateAsync(code, copy));
+        await using (var cp = await fx.OpenControlPlaneAsync(Ct))
+        {
+            Assert.Equal("approved", await TenancyFixture.ScalarTextAsync(cp, "select status from cp.platform_requests where id = $1", Ct, requestId));
+        }
+
+        await operatorMoves.SetClusterStatusAsync(fx.Admin, target, "retired", Ct);
+    }
+
     /// <summary>Row counts of the customer's own tables, read through the database the control plane names now.</summary>
     private async Task<string> CountsAsync(string code)
     {
