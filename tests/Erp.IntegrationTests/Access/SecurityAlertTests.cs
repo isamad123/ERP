@@ -123,14 +123,22 @@ public sealed class SecurityAlertTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PutAsync(admin, $"/api/iam/security-alert-rules/{id}", new { threshold = 10, rowVersion = 3 }, Ct, code)).Status);
         var list = await _h.GetAsync(admin, "/api/iam/security-alert-rules", Ct, code);
         Assert.Contains("\"endedAt\"", list.Body, StringComparison.Ordinal);
-        // Every change is in the change log under the rule's table.
-        Assert.Equal(3L, await CountInAsync(code, id));
+        // Every change of the administrator is in the change log under the rule's table: added, changed, ended; and, since review L6, each notice to the
+        // rule's people (when it changed and when it ended) is logged there too, naming whom it told.
+        Assert.Equal(5L, await CountInAsync(code, id, admin));
+        await using (var c = await _h.OwnerAsync(code, Ct))
+        {
+            Assert.Equal(2L, await AccessHarness.ScalarAsync<long>(c, """
+                select count(*) from aud.change_log where entity_type = 'iam.security_alert_rules' and entity_id = $1
+                  and changes @> jsonb_build_array(jsonb_build_object('field', 'event', 'after', $2::text))
+                """, Ct, id, SecurityAlertKinds.RuleChangedEvent));
+        }
     }
 
-    private async Task<long> CountInAsync(string code, Guid id)
+    private async Task<long> CountInAsync(string code, Guid id, Guid actor)
     {
         await using var c = await _h.OwnerAsync(code, Ct);
-        return await AccessHarness.ScalarAsync<long>(c, "select count(*) from aud.change_log where entity_type = 'iam.security_alert_rules' and entity_id = $1", Ct, id);
+        return await AccessHarness.ScalarAsync<long>(c, "select count(*) from aud.change_log where entity_type = 'iam.security_alert_rules' and entity_id = $1 and actor_user_id = $2", Ct, id, actor);
     }
 
     private static async Task RunAsync(JobRig rig)
