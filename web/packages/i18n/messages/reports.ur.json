@@ -67,6 +67,7 @@
   "audit.source.import": "درآمد",
   "audit.source.job": "جاب",
   "audit.source.system": "نظام",
+  "audit.source.ai": "اے آئی کی مدد سے (شخص کی تصدیق سے)",
   "audit.search": "تلاش کریں",
   "audit.export": "برآمد",
   "audit.exported": "برآمد محفوظ ہو گئی۔",

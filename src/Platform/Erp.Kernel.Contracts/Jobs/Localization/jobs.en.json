@@ -33,5 +33,6 @@
   "jobs.alerts.worker_stopped": "A background server stopped",
   "permissions.job.definitions.update": "Change the schedule of background jobs or switch them off",
   "permissions.job.runs.create": "Start background jobs and run them again",
-  "permissions.job.runs.update": "Cancel background jobs"
+  "permissions.job.runs.update": "Cancel background jobs",
+  "errors.job.audit_archive_unverified": "An audit archive file could not be verified; that month stays in the live log. The security team has been alerted."
 }

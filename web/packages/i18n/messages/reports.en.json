@@ -67,6 +67,7 @@
   "audit.source.import": "Import",
   "audit.source.job": "Job",
   "audit.source.system": "System",
+  "audit.source.ai": "AI-assisted (confirmed by the person)",
   "audit.search": "Search",
   "audit.export": "Export",
   "audit.exported": "The export was saved.",

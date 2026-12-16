@@ -37,6 +37,12 @@ public sealed class SettingsSnapshot
 
     public required ILookup<string, FlagOverrideRow> Overrides { get; init; }
 
+    /// <summary>
+    /// The classes administrators gave to fields (FR-ADM-SEC-05; slice S1.74a): in force rows of <c>cfg.field_classifications</c>, whose changes raise the settings
+    /// counter, so every host applies a new class within one refresh interval.
+    /// </summary>
+    public required Erp.BuildingBlocks.Application.Security.FieldClassOverlay FieldClasses { get; init; }
+
     /// <summary>User values by user, filled on first use; dropped with the snapshot when anything changes.</summary>
     public ConcurrentDictionary<Guid, ILookup<string, SettingValueRow>> Users { get; } = new();
 }
@@ -157,9 +163,23 @@ public sealed class SettingsCache(SettingsCacheOptions options, TimeProvider tim
             Values = (await SettingsStore.ValuesAsync(c, tx, null, null, [], null, ct, allCompanies: true, allRoles: true).ConfigureAwait(false)).ToLookup(v => v.Key, StringComparer.Ordinal),
             Flags = await SettingsStore.FlagsAsync(c, tx, ct).ConfigureAwait(false),
             Overrides = (await SettingsStore.FlagOverridesAsync(c, tx, null, ct).ConfigureAwait(false)).ToLookup(o => o.Key, StringComparer.Ordinal),
+            FieldClasses = await FieldClassesAsync(c, tx, ct).ConfigureAwait(false),
         };
         await tx.CommitAsync(ct).ConfigureAwait(false);
         return snapshot;
+    }
+
+    private static async Task<Erp.BuildingBlocks.Application.Security.FieldClassOverlay> FieldClassesAsync(NpgsqlConnection c, NpgsqlTransaction tx, CancellationToken ct)
+    {
+        var classes = new Dictionary<(string Resource, string Key), string>();
+        await using var command = new NpgsqlCommand("select resource_type, field_key, field_class from cfg.field_classifications where ended_at is null", c, tx);
+        await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            classes[(reader.GetString(0), reader.GetString(1))] = reader.GetString(2);
+        }
+
+        return new Erp.BuildingBlocks.Application.Security.FieldClassOverlay(classes);
     }
 
     private sealed class Entry

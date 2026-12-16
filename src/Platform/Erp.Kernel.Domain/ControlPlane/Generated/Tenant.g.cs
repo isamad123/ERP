@@ -39,6 +39,9 @@ public sealed partial class Tenant : global::Erp.BuildingBlocks.Domain.Entities.
     /// <summary>hibernated_at: idle tenants (FR-STR-OPS-02)</summary>
     public global::System.DateTimeOffset? HibernatedAt { get; set; }
 
+    /// <summary>licence_time_seen: S1.74a (CR-164, R-1256; FR-KRN-ENT-07): the highest clock time any host saw for this customer; a clock behind it is a rolled-back clock (one of three stores)</summary>
+    public global::System.DateTimeOffset? LicenceTimeSeen { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

@@ -257,6 +257,7 @@ public static partial class DesignLoader
 
         // enum_added_in: {S1.08: {column: [value, ...]}} (S1.08, CR-033): values added to an existing enum; the slice's
         // design migration replaces the column's check, the frozen file keeps the first list.
+        // A column added by a later slice may widen too (S1.74a, CR-164: aud.change_log.source of S1.07 gains ai); its own slice's file keeps the first list.
         // A column's enum may widen in several slices (S1.30a, CR-090: source of attendance events got qr in S1.27a and regularization in S1.30a):
         // the frozen file keeps the first list and each slice's design migration replaces the check with the list as it stands after that slice.
         var enumSlices = YamlNode.Map(map.GetValueOrDefault("enum_added_in"), table.FullName + ".enum_added_in")
@@ -282,7 +283,7 @@ public static partial class DesignLoader
             {
                 var column = table.Column(name);
                 var added = YamlNode.Texts(values, table.FullName + ".enum_added_in." + name).ToList();
-                if (column.Kind != ColumnKind.Enum || column.AddedIn is not null || added.Count == 0 || added.Except(column.EnumValues).Any() || allAdded[name].Count >= column.EnumValues.Count)
+                if (column.Kind != ColumnKind.Enum || (column.AddedIn is not null && string.CompareOrdinal(column.AddedIn, SliceId(slice, table.FullName)) >= 0) || added.Count == 0 || added.Except(column.EnumValues).Any() || allAdded[name].Count >= column.EnumValues.Count)
                 {
                     throw new DesignException(table.FullName, $"enum_added_in: {name} must be an enum column of the first migrations listing some of its values");
                 }

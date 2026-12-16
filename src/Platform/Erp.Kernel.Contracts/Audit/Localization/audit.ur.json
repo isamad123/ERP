@@ -20,5 +20,6 @@
   "audit.verify.rows_missing": "اس دن کے اندراجات غائب ہیں۔",
   "errors.audit.range_invalid": "آغاز کی تاریخ اختتام کی تاریخ سے پہلے یا اسی دن ہو، اور فرق ایک سال سے زیادہ نہ ہو۔",
   "errors.audit.filter_invalid": "تلاش کا ایک فلٹر درست نہیں ہے۔",
-  "errors.audit.not_found": "یہ ریکارڈ موجود نہیں یا آپ کو اس کی تاریخ دیکھنے کی اجازت نہیں۔"
+  "errors.audit.not_found": "یہ ریکارڈ موجود نہیں یا آپ کو اس کی تاریخ دیکھنے کی اجازت نہیں۔",
+  "errors.audit.archive_not_found": "یہ آرکائیو موجود نہیں۔"
 }

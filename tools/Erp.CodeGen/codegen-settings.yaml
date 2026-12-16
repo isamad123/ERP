@@ -114,6 +114,11 @@ api_excluded:
   # S1.27c: usage counters and rate windows are written by the API hosts and read only through /api/iam/api-clients/{id}/usage.
   - iam.api_client_usage
   - iam.api_client_windows
+  # S1.74a (CR-164): archives, alert rules and administrators' classes are read and changed only through /api/aud/archives, /api/iam/security-alert-rules and
+  # /api/cfg/field-classifications (archive rows are written by the archive functions; a classification is ended only through a held change).
+  - aud.archives
+  - iam.security_alert_rules
+  - cfg.field_classifications
   - aud.change_log
   - aud.access_log
   - aud.chain_anchors

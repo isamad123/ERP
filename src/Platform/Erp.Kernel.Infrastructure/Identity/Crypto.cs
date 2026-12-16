@@ -348,6 +348,13 @@ public sealed class TokenSigningKeys
         return new TokenSigningKeys(keys.First(k => k.KeyId == index.Current), keys);
     }
 
+    /// <summary>The key ids of the folder, current first, without any key material (the keys page, FR-ADM-SEC-04); empty when none exists.</summary>
+    public static async Task<IReadOnlyList<string>> KeyIdsAsync(ISecretStore secrets, string prefix, CancellationToken cancellationToken)
+    {
+        var index = await ReadIndexAsync(secrets, prefix, cancellationToken).ConfigureAwait(false);
+        return index is null ? [] : [index.Current, .. index.Keys.Where(k => k != index.Current)];
+    }
+
     private static async Task<KeyIndex?> ReadIndexAsync(ISecretStore secrets, string prefix, CancellationToken cancellationToken)
     {
         var text = await secrets.GetAsync(prefix + "index", cancellationToken).ConfigureAwait(false);
@@ -385,6 +392,39 @@ public sealed class JwtAccessTokenIssuer(TokenSigningKeys keys, string issuer, s
     }
 
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// An OAuth client-credentials access token (FR-KRN-IAM-05; slice S1.74a, R-1261): <c>sub</c> and <see cref="Erp.Kernel.Contracts.Access.ApiClientCodes.TokenClaim"/> are the
+    /// client row's id (never a user), the actor claim marks a client, and the scopes it was issued for travel with it; every call is checked again against the client.
+    /// </summary>
+    public (string Token, DateTimeOffset ExpiresAt) IssueClient(Guid clientRowId, string clientId, string name, string tenantCode, IReadOnlyList<string> scopes, DateTimeOffset now, TimeSpan lifetime, string secretGeneration)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        ArgumentNullException.ThrowIfNull(scopes);
+        var expires = now + lifetime;
+        List<Claim> claims =
+        [
+            new Claim("sub", clientRowId.ToString()),
+            new Claim("tenant", tenantCode),
+            new Claim(Erp.Kernel.Contracts.Access.ApiClientCodes.ActorClaim, Erp.Kernel.Contracts.Access.ApiClientCodes.ActorClaimValue),
+            new Claim(Erp.Kernel.Contracts.Access.ApiClientCodes.TokenClaim, clientRowId.ToString()),
+            new Claim(Erp.Kernel.Contracts.Access.ApiClientCodes.SecretClaim, secretGeneration),
+            new Claim("client_id", clientId),
+            new Claim("name", name),
+        ];
+        claims.AddRange(scopes.Select(s => new Claim(Erp.Kernel.Contracts.Access.ApiClientCodes.ScopeClaim, s)));
+        var token = new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = issuer,
+            Audience = audience,
+            Subject = new ClaimsIdentity(claims),
+            IssuedAt = now.UtcDateTime,
+            NotBefore = now.UtcDateTime,
+            Expires = expires.UtcDateTime,
+            SigningCredentials = new SigningCredentials(keys.Current, SecurityAlgorithms.EcdsaSha256),
+        });
+        return (token, expires);
+    }
 
     public (string Token, DateTimeOffset ExpiresAt) Issue(Guid userId, string tenantCode, Guid sessionId, DateTimeOffset now, Guid? deviceId = null)
     {

@@ -1,0 +1,149 @@
+using System.Net;
+using System.Net.Http.Json;
+using Erp.IntegrationTests.Jobs;
+using Erp.IntegrationTests.Tenancy;
+using Erp.Kernel.Contracts.Access;
+
+namespace Erp.IntegrationTests.Access;
+
+/// <summary>
+/// Slice S1.74a (CR-164, R-1264; FR-ADM-SEC-03): security alert rules through the API and the real worker: a rule tells its people when its kind of security event
+/// happens, once per run and never again for the same events; rules are checked, ended and never deleted; only holders of the permissions read or change them.
+/// </summary>
+[Collection(TenancyGroup.Name)]
+public sealed class SecurityAlertTests(TenancyFixture fx) : IAsyncLifetime
+{
+    private static readonly string[] TenantAdmin = ["tenant_admin"];
+    private static readonly string[] Branches = ["org.branches.read"];
+    private static readonly string[] Companies = ["org.companies.read", "org.branches.read"];
+    private AccessHarness _h = null!;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        _h = await AccessHarness.ForAsync(fx);
+        _h.Clock.Reset();
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    [Fact]
+    public async Task FR_ADM_SEC_03_repeated_failures_and_permission_changes_notify_the_named_people_once()
+    {
+        var code = await _h.ProvisionAsync("sa", Ct);
+        var admin = await _h.UserAsync(Ct, code, "tenant_admin");
+        var watcher = await _h.UserAsync(Ct, code);
+        var failures = await _h.PostAsync(admin, "/api/iam/security-alert-rules", new
+        {
+            code = "failures", name = "Repeated sign-in failures", kind = SecurityAlertKinds.RepeatedFailures, threshold = 3, windowMinutes = 10, recipientUserIds = new[] { watcher },
+        }, Ct, code);
+        Assert.Equal(HttpStatusCode.Created, failures.Status);
+        var permissions = await _h.PostAsync(admin, "/api/iam/security-alert-rules", new
+        {
+            code = "perms", name = "Role permission changes", kind = SecurityAlertKinds.PermissionChange, recipientRoleCodes = TenantAdmin,
+        }, Ct, code);
+        Assert.Equal(HttpStatusCode.Created, permissions.Status);
+
+        // Three failed sign-ins for one login, and one change of a role's permissions.
+        _h.Clock.Advance(TimeSpan.FromSeconds(5));
+        using (var anonymous = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(code)))
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                using var refused = await anonymous.PostAsJsonAsync("/api/iam/auth/sign-in", new { login = "nobody-" + code, password = "wrong password " + i }, Ct);
+                Assert.False(refused.IsSuccessStatusCode);
+            }
+        }
+
+        var role = await _h.RoleAsync(Ct, ["org.companies.read"], code: code);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(admin, $"/api/iam/roles/{role}/permissions", new { permissions = Branches, reason = "test" }, Ct, code)).Status);
+
+        await using var rig = await JobRig.ForExistingAsync(fx, code, _h.Clock, Ct);
+        _h.Clock.Advance(Erp.Kernel.Infrastructure.Access.SecurityAlertJob.ReadLag + TimeSpan.FromSeconds(5)); // the job reads up to ReadLag ago (review S1.74a1 M5)
+        await RunAsync(rig);
+        Assert.Equal(1L, await rig.ScalarAsync<long>("select count(*) from iam.outbox_messages where event_type = $1 and payload ->> 'kind' = $2 and payload -> 'recipients' ? $3",
+            Ct, null, SecurityAlertKinds.Event, SecurityAlertKinds.RepeatedFailures, watcher.ToString()));
+        Assert.Equal(1L, await rig.ScalarAsync<long>("select count(*) from iam.outbox_messages where event_type = $1 and payload ->> 'kind' = $2 and payload -> 'recipients' ? $3",
+            Ct, null, SecurityAlertKinds.Event, SecurityAlertKinds.PermissionChange, admin.ToString()));
+        // The notice holds facts only: the rule's name, its kind and the count; never the login or an address.
+        var payload = await rig.ScalarAsync<string>("select payload::text from iam.outbox_messages where event_type = $1 and payload ->> 'kind' = $2", Ct, null, SecurityAlertKinds.Event, SecurityAlertKinds.RepeatedFailures);
+        Assert.DoesNotContain("nobody-", payload, StringComparison.Ordinal);
+
+        // A second run finds nothing new.
+        _h.Clock.Advance(TimeSpan.FromMinutes(1));
+        await RunAsync(rig);
+        Assert.Equal(2L, await rig.ScalarAsync<long>("select count(*) from iam.outbox_messages where event_type = $1", Ct, null, SecurityAlertKinds.Event));
+
+        // Review S1.74a1 M5: an event stamped just before a run (its transaction may still be open then) is not passed over: the run leaves it, a later run reads it once.
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(admin, $"/api/iam/roles/{role}/permissions", new { permissions = Companies, reason = "test" }, Ct, code)).Status);
+        _h.Clock.Advance(TimeSpan.FromSeconds(5));
+        await RunAsync(rig);
+        Assert.Equal(2L, await rig.ScalarAsync<long>("select count(*) from iam.outbox_messages where event_type = $1", Ct, null, SecurityAlertKinds.Event));
+        _h.Clock.Advance(Erp.Kernel.Infrastructure.Access.SecurityAlertJob.ReadLag);
+        await RunAsync(rig);
+        Assert.Equal(3L, await rig.ScalarAsync<long>("select count(*) from iam.outbox_messages where event_type = $1", Ct, null, SecurityAlertKinds.Event));
+        _h.Clock.Advance(Erp.Kernel.Infrastructure.Access.SecurityAlertJob.ReadLag);
+        await RunAsync(rig);
+        Assert.Equal(3L, await rig.ScalarAsync<long>("select count(*) from iam.outbox_messages where event_type = $1", Ct, null, SecurityAlertKinds.Event));
+    }
+
+    [Fact]
+    public async Task FR_ADM_SEC_03_rules_are_checked_ended_never_deleted_and_only_for_the_permission_holders()
+    {
+        var code = await _h.ProvisionAsync("sb", Ct);
+        var admin = await _h.UserAsync(Ct, code, "tenant_admin");
+        var plain = await _h.UserAsync(Ct, code);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(plain, "/api/iam/security-alert-rules", Ct, code)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(plain, "/api/iam/security-alert-rules", new { code = "x", name = "x", kind = SecurityAlertKinds.NewAdmin, recipientUserIds = new[] { plain } }, Ct, code)).Status);
+
+        var bad = await _h.PostAsync(admin, "/api/iam/security-alert-rules", new { code = "x", name = "x", kind = SecurityAlertKinds.RepeatedFailures, threshold = 1, windowMinutes = 5, recipientUserIds = new[] { admin } }, Ct, code);
+        Assert.Equal(HttpStatusCode.BadRequest, bad.Status);
+        Assert.Contains("errors.security_alerts.threshold_invalid", bad.Body, StringComparison.Ordinal);
+        var unknown = await _h.PostAsync(admin, "/api/iam/security-alert-rules", new { code = "x", name = "x", kind = SecurityAlertKinds.NewAdmin, recipientUserIds = new[] { Guid.CreateVersion7() } }, Ct, code);
+        Assert.Contains("errors.security_alerts.recipients_invalid", unknown.Body, StringComparison.Ordinal);
+
+        var created = await _h.PostAsync(admin, "/api/iam/security-alert-rules", new { code = "exports", name = "Large exports", kind = SecurityAlertKinds.BulkExport, threshold = 1000, recipientRoleCodes = TenantAdmin }, Ct, code);
+        Assert.Equal(HttpStatusCode.Created, created.Status);
+        var id = created.Json.GetProperty("id").GetGuid();
+        var duplicate = await _h.PostAsync(admin, "/api/iam/security-alert-rules", new { code = "EXPORTS", name = "Again", kind = SecurityAlertKinds.NewAdmin, recipientUserIds = new[] { admin } }, Ct, code);
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(admin, $"/api/iam/security-alert-rules/{id}", new { threshold = 500, recipientUserIds = new[] { plain }, rowVersion = 1 }, Ct, code)).Status);
+        // Review S1.74a1 L6: the rule's people are told it changed (the changer is not told of their own change).
+        await using (var owner = await _h.OwnerAsync(code, Ct))
+        {
+            Assert.Equal(1L, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from iam.outbox_messages where event_type = $1 and payload -> 'recipients' ? $2",
+                Ct, SecurityAlertKinds.RuleChangedEvent, plain.ToString()));
+            Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from iam.outbox_messages where event_type = $1 and payload -> 'recipients' ? $2",
+                Ct, SecurityAlertKinds.RuleChangedEvent, admin.ToString()));
+        }
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PutAsync(admin, $"/api/iam/security-alert-rules/{id}", new { kind = SecurityAlertKinds.NewAdmin, rowVersion = 2 }, Ct, code)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, $"/api/iam/security-alert-rules/{id}/end", null, Ct, code)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PutAsync(admin, $"/api/iam/security-alert-rules/{id}", new { threshold = 10, rowVersion = 3 }, Ct, code)).Status);
+        var list = await _h.GetAsync(admin, "/api/iam/security-alert-rules", Ct, code);
+        Assert.Contains("\"endedAt\"", list.Body, StringComparison.Ordinal);
+        // Every change of the administrator is in the change log under the rule's table: added, changed, ended; and, since review L6, each notice to the
+        // rule's people (when it changed and when it ended) is logged there too, naming whom it told.
+        Assert.Equal(5L, await CountInAsync(code, id, admin));
+        await using (var c = await _h.OwnerAsync(code, Ct))
+        {
+            Assert.Equal(2L, await AccessHarness.ScalarAsync<long>(c, """
+                select count(*) from aud.change_log where entity_type = 'iam.security_alert_rules' and entity_id = $1
+                  and changes @> jsonb_build_array(jsonb_build_object('field', 'event', 'after', $2::text))
+                """, Ct, id, SecurityAlertKinds.RuleChangedEvent));
+        }
+    }
+
+    private async Task<long> CountInAsync(string code, Guid id, Guid actor)
+    {
+        await using var c = await _h.OwnerAsync(code, Ct);
+        return await AccessHarness.ScalarAsync<long>(c, "select count(*) from aud.change_log where entity_type = 'iam.security_alert_rules' and entity_id = $1 and actor_user_id = $2", Ct, id, actor);
+    }
+
+    private static async Task RunAsync(JobRig rig)
+    {
+        await rig.QueueAsync(SecurityAlertKinds.Job, ct: Ct);
+        await rig.RunUntilIdleAsync(rig.Worker(), Ct);
+    }
+}

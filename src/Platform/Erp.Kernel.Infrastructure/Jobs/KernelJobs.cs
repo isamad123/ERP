@@ -11,6 +11,7 @@ using Erp.Kernel.Infrastructure.ControlPlane.Audit;
 using Erp.Kernel.Infrastructure.ControlPlane.Entitlements;
 using Erp.Kernel.Infrastructure.ControlPlane.Migration;
 using Erp.Kernel.Infrastructure.ControlPlane.Platform;
+using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.Identity;
 using Erp.Kernel.Infrastructure.Settings;
 using Erp.Kernel.Infrastructure.Workflow;
@@ -34,6 +35,8 @@ public static class KernelJobs
     public const string AuditAnchorsPublish = "kernel.audit_anchors_publish";
     public const string AuditVerify = "kernel.audit_verify";
     public const string PartitionsEnsure = "kernel.partitions_ensure";
+    public const string AuditArchive = "kernel.audit_archive";
+    public const string SecurityAlerts = "kernel.security_alerts";
     public const string MakerCheckerExpire = "kernel.maker_checker_expire";
     public const string OpsAlertsCheck = "kernel.ops_alerts";
     public const string Purge = "kernel.purge";
@@ -55,6 +58,7 @@ public static class KernelJobs
         services.AddSingleton<IJobHandler, AuditAnchorsPublishJob>();
         services.AddSingleton<IJobHandler, AuditVerifyJob>();
         services.AddSingleton<IJobHandler, PartitionsEnsureJob>();
+        services.AddSingleton<IJobHandler, AuditArchiveJob>(); // S1.74a (FR-KRN-AUD-05)
         services.AddSingleton<IJobHandler, MakerCheckerExpireJob>();
         services.AddSingleton<IJobHandler, OpsAlertsJob>();
         services.AddSingleton<IJobHandler, PurgeJob>();
@@ -79,6 +83,7 @@ public static class KernelJobs
         services.AddSingleton<IJobHandler, Sync.PushSendJob>(); // S1.61b
         services.AddSingleton<IJobHandler, Access.SupportGrantReminderJob>(); // S1.63b
         services.AddSingleton<IJobHandler, Access.TemporaryAccessReminderJob>(); // S1.63c
+        services.AddSingleton<IJobHandler, Access.SecurityAlertJob>(); // S1.74a (FR-ADM-SEC-03)
         return services;
     }
 
@@ -210,6 +215,37 @@ internal sealed class AuditVerifyJob(ControlPlaneOptions controlPlane, IClock cl
         {
             await OpsAlerts.RaiseAsync(c, null, AlertKinds.AuditVerifyFailed, $"{AlertKinds.AuditVerifyFailed}:{day:yyyy-MM-dd}", OpsAlerts.Critical, new { day, broken_row_id = result.BrokenRowId, problem = result.Problem }, null, clock.UtcNow, cancellationToken).ConfigureAwait(false);
             throw new JobFailedException("errors.job.audit_chain_broken");
+        }
+    }
+}
+
+/// <summary>
+/// Moves the audit months older than <c>aud.retention.live_months</c> into verified archive files, oldest first (FR-KRN-AUD-05; slice S1.74a, R-1268). A month whose archive
+/// does not verify stays live and the run fails with an error alert, so a person looks at it; nothing is ever deleted. A UAT or sandbox copy keeps its log as copied.
+/// </summary>
+internal sealed class AuditArchiveJob(IClock clock) : IJobHandler
+{
+    public string Code => KernelJobs.AuditArchive;
+
+    public async Task RunAsync(IJobExecution job, CancellationToken cancellationToken)
+    {
+        if (await KernelJobs.SkippedInCopyAsync(job, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        var run = await job.Services.GetRequiredService<Audit.AuditArchives>().RunAsync(BaselineSeed.SystemUserId, cancellationToken).ConfigureAwait(false);
+        foreach (var message in run.Messages)
+        {
+            await job.LogAsync(message.Contains("not verified", StringComparison.Ordinal) ? "error" : "info", message, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (run.Messages.Any(m => m.Contains("not verified", StringComparison.Ordinal)))
+        {
+            await using var c = await KernelJobs.OpenAsync(job, cancellationToken).ConfigureAwait(false);
+            await OpsAlerts.RaiseAsync(c, null, AlertKinds.AuditVerifyFailed, $"{AlertKinds.AuditVerifyFailed}:archive:{DateOnly.FromDateTime(clock.UtcNow.UtcDateTime):yyyy-MM-dd}", OpsAlerts.Error,
+                new { archive = true }, null, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+            throw new JobFailedException("errors.job.audit_archive_unverified");
         }
     }
 }

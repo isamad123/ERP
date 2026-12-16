@@ -68,12 +68,16 @@ internal static class ExportWriters
         return text.Length > MaxCellChars ? text[..MaxCellChars] : text;
     }
 
-    public static byte[] Csv(string watermark, IReadOnlyList<string> headers, IReadOnlyList<ExportCell[]> rows)
+    public static byte[] Csv(string? watermark, IReadOnlyList<string> headers, IReadOnlyList<ExportCell[]> rows)
     {
         using var stream = new MemoryStream();
         using (var writer = new StreamWriter(stream, new UTF8Encoding(true), 64 * 1024, leaveOpen: true) { NewLine = "\r\n" })
         {
-            writer.WriteLine(Quote(Safe(new ExportCell(watermark, false))));
+            if (watermark is not null)
+            {
+                writer.WriteLine(Quote(Safe(new ExportCell(watermark, false))));
+            }
+
             writer.WriteLine(string.Join(',', headers.Select(h => Quote(Safe(new ExportCell(h, false))))));
             foreach (var row in rows)
             {
@@ -86,7 +90,7 @@ internal static class ExportWriters
 
     private static string Quote(string text) => text.IndexOfAny([',', '"', '\r', '\n']) >= 0 ? "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"" : text;
 
-    public static byte[] Xlsx(string watermark, IReadOnlyList<string> headers, IReadOnlyList<ExportCell[]> rows)
+    public static byte[] Xlsx(string? watermark, IReadOnlyList<string> headers, IReadOnlyList<ExportCell[]> rows)
     {
         using var stream = new MemoryStream();
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
@@ -114,17 +118,29 @@ internal static class ExportWriters
             var entry = zip.CreateEntry("xl/worksheets/sheet1.xml", CompressionLevel.Fastest);
             using var sheet = new StreamWriter(entry.Open(), new UTF8Encoding(false), 64 * 1024);
             sheet.Write("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
-            WriteRow(sheet, 1, [new ExportCell(watermark, false)], style: 0);
-            WriteRow(sheet, 2, headers.Select(h => new ExportCell(h, false)).ToArray(), style: 1);
-            var rowNo = 3;
+            // S1.74a (FR-ADM-SEC-07): without a watermark (itg.export.watermark switched off through a held change) the headers are the first row and there is no footer.
+            var rowNo = 1;
+            if (watermark is not null)
+            {
+                WriteRow(sheet, rowNo++, [new ExportCell(watermark, false)], style: 0);
+            }
+
+            WriteRow(sheet, rowNo++, headers.Select(h => new ExportCell(h, false)).ToArray(), style: 1);
             foreach (var row in rows)
             {
                 WriteRow(sheet, rowNo++, row, style: 0);
             }
 
-            sheet.Write("</sheetData><headerFooter><oddFooter>&amp;L");
-            sheet.Write(Xml(watermark.Replace("&", "&&", StringComparison.Ordinal)));
-            sheet.Write("</oddFooter></headerFooter></worksheet>");
+            if (watermark is null)
+            {
+                sheet.Write("</sheetData></worksheet>");
+            }
+            else
+            {
+                sheet.Write("</sheetData><headerFooter><oddFooter>&amp;L");
+                sheet.Write(Xml(watermark.Replace("&", "&&", StringComparison.Ordinal)));
+                sheet.Write("</oddFooter></headerFooter></worksheet>");
+            }
         }
 
         return stream.ToArray();
