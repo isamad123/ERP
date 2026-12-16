@@ -1,6 +1,7 @@
 using Erp.BuildingBlocks.Application.Audit;
 using Erp.Hrm.Application.Relations;
 using Erp.Hrm.Contracts.Relations;
+using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Contracts.Workflow;
@@ -22,16 +23,30 @@ public static class CaseServices
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IWorkflowOutcomeHandler, CaseDecisionHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAttachmentOwner, CaseFileOwner>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRestrictedAuditEntities, CaseAuditRestriction>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IAuditAnonymity, CaseAuditText>()); // S1.72b review M3: no case reason in the change log
+
+        // S1.72b (CR-166): conflicts of interest, case documents and their files, exports, the anonymous-report API and held changes of case types.
+        services.TryAddScoped<CaseConflicts>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ITemplateDataProvider, CaseNoteTemplateData>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAttachmentOwner, CaseNoteFileOwner>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAttachmentOwner, CaseExportFileOwner>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IHeldChangeHandler, CaseTypeChangeHandler>());
+        services.TryAddSingleton<AnonymousReportLimiter>();
+        services.TryAddScoped<Recruitment.CareersGate>();
+        services.TryAddScoped<Recruitment.CareersKeys>();
+        services.TryAddScoped<IAnonymousReports, AnonymousReportService>();
         return services;
     }
 
-    /// <summary>The worker host: everything of <see cref="AddHrmCases"/> and the jobs <c>hrm.case_chain_verify</c> and <c>hrm.case_deadlines</c>.</summary>
+    /// <summary>The worker host: everything of <see cref="AddHrmCases"/> and the jobs <c>hrm.case_chain_verify</c>, <c>hrm.case_deadlines</c> and (S1.72b) <c>hrm.case_retention</c>.</summary>
     public static IServiceCollection AddHrmCasesWorker(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddHrmCases();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, CaseChainVerifyJob>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, CaseDeadlineJob>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, CaseRetentionJob>()); // S1.72b
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, CaseAnonymousNoticeJob>()); // S1.72b review R-1309 (M4): anonymous reports are announced daily
         return services;
     }
 }
@@ -42,7 +57,7 @@ public static class CaseServices
 /// </summary>
 internal sealed class CaseAuditRestriction : IRestrictedAuditEntities
 {
-    public IReadOnlySet<string> EntityTypes { get; } = new HashSet<string>(StringComparer.Ordinal) { "hrm.cases", "hrm.case_members", "hrm.case_notes", "hrm.case_stage_log" };
+    public IReadOnlySet<string> EntityTypes { get; } = new HashSet<string>(StringComparer.Ordinal) { "hrm.cases", "hrm.case_members", "hrm.case_notes", "hrm.case_stage_log", "hrm.case_actions", "hrm.case_exports", "hrm.case_anonymous_reporters" };
 
     public string Permission => CasePermissions.Audit;
 }

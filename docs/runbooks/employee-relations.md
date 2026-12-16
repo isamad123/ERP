@@ -1,0 +1,68 @@
+# Employee relations: running cases, discipline and anonymous reports
+
+For customer administrators and operators. Slices S1.72a (case engine) and S1.72b (discipline, sensitive cases, anonymous reports, retention, exports). Licence key
+`hrm.relations`. Rulings R-1190 to R-1209 and R-1290 to R-1309; threat model `docs/security/employee-relations-threat-model.md`. The screens are part S1.72e: until then
+everything below is done through the API (`/api/hrm/cases`, `/api/hrm/case-types`) or the settings page.
+
+## 1. Who can see a case
+Only the case's live members who declared no conflict, a designated auditor (`hrm.cases.audit`, read only, a purpose on every read) and, for a standard type with
+`lineManagerSees`, the complainant's line manager. HR administrators, tenant administrators and support sessions see nothing (404). Every read is in the access log, whose
+case entries (like the change log's) are listed only to `hrm.cases.audit` holders. A party to a case never sees it, whichever account they use.
+
+## 2. Setting up a disciplinary type
+A case type of kind `disciplinary` lists its stages in order. Typical: `allegation`, `show_cause` (with `deadlineDays` and `deadlineBasis` for the reply), `hearing`,
+`decision` (`"decision": true`), `appeal` (`"appeal": true`, at most one, never first). **No deadline has a default and none is a legal timeline: the customer's own
+procedure and lawyer decide the numbers.** The hourly job `hrm.case_deadlines` only warns when a stage's date passes.
+- `templates`: for each stage, the template codes a document may be made from, e.g. `{"show_cause": ["case_show_cause", "case_hearing_notice"], "decision": ["case_outcome_letter"]}`.
+  The three samples ship in English and Urdu; copy and edit them in the template editor (entity `hrm.case_notes`; fields under `matter.*`, `note.*`, `respondent.*`,
+  `complainant.*`, `outcome.*`, `company.name`).
+- `outcomes`: each may name the action it proposes: `warning`, `suspension`, `termination` or `other`. **Nothing is applied**: see section 4.
+- `routing.intake`: the people who take new cases in (the first one free of conflict becomes the owner); `routing.committee`: people invited to every case of the type
+  (they must declare no conflict before they see it).
+- `confidentiality`: `standard`, `restricted` or `sensitive`. A `harassment` type must be `sensitive`.
+- With `hrm.erl.case_types_need_approval` on, every new type, version or retirement waits for a second holder of `hrm.case_types.manage` (Approvals inbox).
+
+## 3. Running a disciplinary case
+1. The owner opens the case (or it arrives from an employee or an anonymous report) and adds the team (`POST /cases/{id}/members`); each member declares no conflict.
+   On a sensitive case a party's line manager, and anyone who declared a conflict before, is refused.
+2. Notices: `POST /cases/{id}/records` `{kind: "notice", to: "respondent", text, template: "case_show_cause", language: "en"|"ur"}` (owners only). The PDF is kept on
+   the case under legal hold. If the PDF could not be made, the note stays and `POST /cases/{id}/notes/{noteId}/documents` makes it again.
+3. Replies and hearings: `{kind: "reply", from: "respondent", text}` and `{kind: "hearing", text, heldAt, place}` (any writing member). The respondent does not use the
+   system for this; the team records what it received.
+4. Decision: `POST /cases/{id}/decision` to the named decider(s) (S1.72a). On approval the outcome's action is recorded as **proposed**.
+5. Appeal (once): `POST /cases/{id}/appeal` `{text}` reopens a decided case in the appeal stage; its decider must be someone who did not decide before.
+
+## 4. Proposed actions
+`GET /cases/{id}/actions` lists them. HR starts the real step in its own screen (a letter, a separation, an employment event), then the owner records it:
+`POST /cases/{id}/actions/{actionId}/resolve` `{status: "started", kind: "letter"|"separation"|"employment_event"|"other", ref: <that record's id>, note}`, or
+`{status: "dismissed", note}`. The record named must exist. Each action is resolved once.
+
+## 5. Anonymous reports
+Off by default. To open the page, set all five (Settings, area "Employee relations"):
+`hrm.erl.anonymous_reporting_enabled` = on, `hrm.erl.anonymous_notice_en` (and `_ur`): tell reporters what happens and that **what they write may identify them**,
+`hrm.erl.anonymous_address_rate_per_minute` (1 to 1,000; many people behind one office address share it), `hrm.erl.anonymous_rate_per_minute` (1 to 10,000, whole customer).
+Then mark the types that take reports with `anonymousAllowed` (kinds complaint, harassment, incident, other) and give them an intake.
+- The reporter receives a code once. With it they read the status and the team's messages and answer. Nobody, including the vendor, can recover a lost code or find out
+  who reported: no address, browser or account is stored.
+- **Times:** a report and each reply keep only their day (UTC), and the team hears of them from the daily job `hrm.case_anonymous_notices` (07:10), not at once,
+  so a notice never shows when someone wrote. Still tell reporters, in the notice, to write from a personal device and network, never the office's.
+- **Offer at least one anonymous type whose intake and committee are independent** (for example an ethics committee outside HR) and say so in the type's name,
+  which the page shows: a report about an intake or committee member otherwise reaches that person (R-1309). A member concerned by a report declares a conflict
+  on the case and leaves its team; the owner hands the case on.
+- The team writes to the reporter with `POST /cases/{id}/reporter-messages` `{text}`; the reporter's answers arrive as replies in the case.
+- **Operators:** do not log client addresses of `/api/public/relations` at a reverse proxy or load balancer; the product records none, but a proxy log would.
+- Abuse: answers 429 when a limit is reached. Switch the page off at once with `hrm.erl.anonymous_reporting_enabled` = off (the page answers 404).
+
+## 6. Exports, legal hold and retention
+- Export: a member who may export asks `POST /cases/{id}/exports` `{reason}`; another owner, a designated auditor or the team's auditor decides
+  (`POST /cases/{id}/exports/{exportId}/decide` `{approve, note}`); the asker downloads the CSV (watermarked) until `hrm.erl.case_export_days` pass.
+- Legal hold: `POST /cases/{id}/legal-hold` `{hold: true, reason}` by an owner or a designated auditor (with `purpose`). A held case is never purged.
+  Lifting it takes two people (review S1.72 part b M5): one asks `{hold: false, reason}` (answer 202; the hold stays), and **another** owner or designated auditor
+  sends `{hold: false, reason}` to lift it; asking `{hold: true, reason}` again withdraws the request. Every step is a note of the case's chain.
+- Retention: `hrm.erl.closed_case_retention_months` (no default; 0 keeps closed cases). The daily job `hrm.case_retention` (03:40) empties a closed case's content after that
+  many months: files destroyed, texts removed, the number, dates and statuses kept; the reporter's code stops working. It cannot be undone. Check the job centre's runs.
+
+## 7. If something looks wrong
+- `GET /cases/{id}/verify` and the daily job `hrm.case_chain_verify`: a changed, removed or inserted note raises the critical security event `hrm.case.chain_broken`.
+- A purged case: `summary` is empty and `purgedAt` is set; that is expected.
+- "errors.hrm.relations.unavailable" from the public page: nobody of the type's intake can take the report in (no current employment, or conflicted). Fix the type's intake.

@@ -49,6 +49,9 @@ internal sealed partial class HrmPersonalData(
 
     /// <summary>Employee-relations cases (slice S1.72a, R-1200): kept, never erased or anonymised away by the generic tools; part b adds their retention and export.</summary>
     public const string Cases = "cases";
+
+    /// <summary>The refusal while a person is a party to an open case or one on legal hold (S1.72b).</summary>
+    public const string CaseOpen = "privacy.refused.case_open";
     public const string Payroll = "payroll";
     public const string Talent = "talent";
     public const string Recruitment = "recruitment";
@@ -139,7 +142,10 @@ internal sealed partial class HrmPersonalData(
         // history are never erased or anonymised by the generic privacy tools, and the identity of a party or member waits for the period set in hrm.privacy.retention.cases
         // (no default). Part b adds "open cases are never purged", the closed-case retention with legal hold and the person's own submissions in their copy (never another
         // person's case content).
-        new(Cases, PersonalDataActions.Keep, ["hrm.cases", "hrm.case_members", "hrm.case_notes", "hrm.case_stage_log"], Cases, "privacy.keep.cases", AttributesIdentity: true),
+        // S1.72b (CR-166, R-1296): the actions decided cases propose and the case exports join the category; while a person is a party to a case that is not closed (or is on
+        // legal hold) the category blocks the identity (HoldingsAsync), and the content of a closed case is destroyed by its own job (hrm.case_retention) after
+        // hrm.erl.closed_case_retention_months. The person's copy holds the cases they raised themself with their own words, never another person's case content.
+        new(Cases, PersonalDataActions.Keep, ["hrm.cases", "hrm.case_members", "hrm.case_notes", "hrm.case_stage_log", "hrm.case_actions", "hrm.case_exports"], Cases, "privacy.keep.cases", AttributesIdentity: true),
 
         // S1.64c (R-980; slice item 15, FR-HRM-ATT-77, PRV-02, GHR-05): the evidence of a phone punch. Erasing it clears the kept position and grid cell (the verdict, distance
         // and times stay with the punch, as time records, FR-XM-05); its period is hrm.att.evidence_retention_months, counted from the end of the last employment. The daily
@@ -205,6 +211,7 @@ internal sealed partial class HrmPersonalData(
         }
 
         tables.AddRange(await ExportTasksAsync(subject, ct).ConfigureAwait(false));
+        tables.AddRange(await ExportCasesAsync(subject, encryptor, ct).ConfigureAwait(false));
         return new PersonalDataSection(ModuleCode, tables);
     }
 
@@ -244,6 +251,37 @@ internal sealed partial class HrmPersonalData(
         }
 
         return tables;
+    }
+
+    /// <summary>
+    /// The employee-relations cases the person raised themself (S1.72b Build item 12, finding 12): number, kind, status, dates and their own summary, decrypted (their
+    /// own words). Never the team's notes, the decision's reasons, the team or a case about the person raised by someone else (another person's case content).
+    /// </summary>
+    private async Task<List<PersonalDataTable>> ExportCasesAsync(PersonalDataSubject subject, IFieldEncryptor encryptor, CancellationToken ct)
+    {
+        if (subject.UserIds.Count == 0)
+        {
+            return [];
+        }
+
+        var users = subject.UserIds.ToList();
+        var raised = await db.Set<Case>().AsNoTracking().Where(c => c.Source == "employee" && c.OpenedBy != null && users.Contains(c.OpenedBy.Value)).OrderBy(c => c.OpenedAt).ThenBy(c => c.Id)
+            .ToListAsync(ct).ConfigureAwait(false);
+        if (raised.Count == 0)
+        {
+            return [];
+        }
+
+        var rows = raised.Select(c => new JsonObject
+        {
+            ["case_no"] = c.CaseNo,
+            ["kind"] = c.Kind,
+            ["status"] = c.Status,
+            ["opened_at"] = c.OpenedAt,
+            ["closed_at"] = c.ClosedAt,
+            ["summary"] = c.PurgedAt is null ? Encoding.UTF8.GetString(encryptor.Decrypt(c.Summary, Erp.Hrm.Contracts.Relations.CaseNames.SummaryPurpose)) : null,
+        }).ToList();
+        return [new PersonalDataTable("hrm.cases", Cases, [.. rows.Take(RowLimit)], new Dictionary<string, string>(StringComparer.Ordinal) { ["notes"] = PersonalDataWithheld.Restricted }, rows.Count > RowLimit)];
     }
 
     /// <summary>Withholds or decrypts the columns of one exported row (the rules in the class summary).</summary>
@@ -323,6 +361,17 @@ internal sealed partial class HrmPersonalData(
                     """, ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false),
                 _ => await CountTablesAsync(category.Tables, subject, ct).ConfigureAwait(false),
             };
+            if (category.Code == Cases && count > 0
+                && await CountAsync("""
+                    select count(*) from hrm.cases where (complainant_employment_id = any($1) or respondent_employment_id = any($1))
+                       and (status not in ('closed', 'withdrawn') or legal_hold_at is not null)
+                    """, ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false) > 0)
+            {
+                // S1.72b (Build item 12, finding 12): an open case is never purged and never loses its parties: the identity waits until it is closed and released.
+                holdings.Add(new PersonalDataHolding(category.Code, count, CaseOpen));
+                continue;
+            }
+
             if (count > 0)
             {
                 holdings.Add(new PersonalDataHolding(category.Code, count));

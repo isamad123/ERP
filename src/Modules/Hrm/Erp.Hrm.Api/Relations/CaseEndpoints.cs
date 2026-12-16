@@ -57,8 +57,8 @@ public static class CaseEndpoints
             PersonEndpoints.Answer(await s.DeclareAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
 
         // The case (Build items 2 to 5)
-        Tag(app.MapGet(Cases, async ([FromQuery] Guid? companyId, [FromQuery] string? status, [FromQuery] bool? asAuditor, [FromQuery] int? limit, [FromQuery] int? offset, ICaseService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ListAsync(new CaseQuery(companyId, status, asAuditor, limit, offset), ct).ConfigureAwait(false))), "catalog", "hrm.cases", CasePermissions.MemberAccess);
+        Tag(app.MapGet(Cases, async ([FromQuery] Guid? companyId, [FromQuery] string? status, [FromQuery] bool? asAuditor, [FromQuery] int? limit, [FromQuery] int? offset, [FromQuery] bool? asLineManager, ICaseService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ListAsync(new CaseQuery(companyId, status, asAuditor, limit, offset, asLineManager), ct).ConfigureAwait(false))), "catalog", "hrm.cases", CasePermissions.MemberAccess);
         Tag(app.MapGet(Cases + "/{id:guid}", async (Guid id, [FromQuery] string? purpose, ICaseService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.GetAsync(id, purpose, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
         Tag(app.MapGet(Cases + "/{id:guid}/notes", async (Guid id, [FromQuery] string? purpose, ICaseService s, CancellationToken ct) =>
@@ -83,6 +83,28 @@ public static class CaseEndpoints
             PersonEndpoints.Answer(await s.CloseAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
         Tag(app.MapGet(Cases + "/{id:guid}/verify", async (Guid id, ICaseService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.VerifyAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
+
+        // S1.72b (CR-166): disciplinary steps and documents, the appeal, proposed actions, legal hold, the anonymous reporter, exports (Build items 8 to 12)
+        Tag(app.MapPost(Cases + "/{id:guid}/records", async (Guid id, CaseRecordWrite body, ICaseService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.AddRecordAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
+        Tag(app.MapPost(Cases + "/{id:guid}/notes/{noteId:guid}/documents", async (Guid id, Guid noteId, CaseDocumentWrite body, ICaseService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.DocumentAsync(id, noteId, body, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
+        Tag(app.MapPost(Cases + "/{id:guid}/appeal", async (Guid id, CaseAppeal body, ICaseService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.AppealAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
+        Tag(app.MapGet(Cases + "/{id:guid}/actions", async (Guid id, [FromQuery] string? purpose, ICaseService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ActionsAsync(id, purpose, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
+        Tag(app.MapPost(Cases + "/{id:guid}/actions/{actionId:guid}/resolve", async (Guid id, Guid actionId, CaseActionResolve body, ICaseService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ResolveActionAsync(id, actionId, body, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
+        Tag(app.MapPost(Cases + "/{id:guid}/legal-hold", async (Guid id, CaseLegalHold body, ICaseService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.LegalHoldAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
+        Tag(app.MapPost(Cases + "/{id:guid}/reporter-messages", async (Guid id, CaseReporterMessage body, ICaseService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ReporterMessageAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
+        Tag(app.MapPost(Cases + "/{id:guid}/exports", async (Guid id, CaseExportRequest body, ICaseService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.RequestExportAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
+        Tag(app.MapGet(Cases + "/{id:guid}/exports", async (Guid id, [FromQuery] string? purpose, ICaseService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ExportsAsync(id, purpose, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
+        Tag(app.MapPost(Cases + "/{id:guid}/exports/{exportId:guid}/decide", async (Guid id, Guid exportId, CaseExportDecision body, ICaseService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.DecideExportAsync(id, exportId, body, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.MemberAccess);
         return app;
     }
 

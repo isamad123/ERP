@@ -70,6 +70,7 @@ public sealed partial class PrivacyTests
         ["hrm.candidate_verifications.code_hash"] = "keyed hash of a one-time code, a secret never stored (S1.66a)",
         ["hrm.offers.token_hash"] = "keyed hash of a single-use offer link's random token, a secret never stored (S1.66c, R-1171)",
         ["hrm.public_rate_windows.key_hash"] = "keyed hash of a client address for the careers call limit; the address is never stored (S1.66a, R-692)",
+        ["hrm.case_anonymous_reporters.code_hash"] = "keyed hash of an anonymous reporter's random follow-up code, a secret shown once and never stored (S1.72b, R-1292)",
     };
 
     /// <summary>Encrypted columns without a field class, each with the reviewed reason (they are secrets or a company's own values, or never shown by the generated API).</summary>

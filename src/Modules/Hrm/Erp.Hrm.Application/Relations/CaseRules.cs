@@ -49,6 +49,24 @@ public static class CaseNoteKinds
     public const string Proposal = "proposal";
     public const string Decision = "decision";
     public const string Addendum = "addendum";
+
+    /// <summary>A notice to a party or, on an anonymous report, a message to the reporter (S1.72b: show-cause notice, hearing notice, decision letter).</summary>
+    public const string Notice = "notice";
+
+    /// <summary>A reply received from a party, or the anonymous reporter's own message (S1.72b).</summary>
+    public const string Reply = "reply";
+
+    /// <summary>The record of a hearing (S1.72b, ERL-02).</summary>
+    public const string Hearing = "hearing";
+
+    /// <summary>The appeal against a decision (S1.72b, ERL-02): it reopens the case in the type's appeal stage.</summary>
+    public const string Appeal = "appeal";
+
+    /// <summary>The kinds a writing member records as a disciplinary step (S1.72b, Build item 8): a notice only by an owner.</summary>
+    public static IReadOnlyList<string> Records { get; } = [Notice, Reply, Hearing];
+
+    /// <summary>The kinds a document can be made of from a template (S1.72b): a notice, a hearing record, a decision and an appeal.</summary>
+    public static IReadOnlyList<string> Documentable { get; } = [Notice, Hearing, Decision, Appeal];
 }
 
 /// <summary>The confidentiality levels of a case type (finding 3).</summary>
@@ -67,17 +85,50 @@ public static class CaseKinds
     public static IReadOnlyList<string> All { get; } = ["grievance", "complaint", "incident", "disciplinary", "harassment", "other"];
 
     /// <summary>The kinds an employee may raise about their own matter, where the type also allows it.</summary>
-    public static IReadOnlyList<string> RaisedByEmployees { get; } = ["grievance", "complaint"];
+    public static IReadOnlyList<string> RaisedByEmployees { get; } = ["grievance", "complaint", "harassment"];
+
+    /// <summary>
+    /// The kinds an anonymous report may open, where the type allows it (S1.72b, finding 5, R-1290): a complaint, harassment, an incident or another matter; never a
+    /// grievance (a grievance is one's own matter, raised signed in) and never a disciplinary case (HR opens those).
+    /// </summary>
+    public static IReadOnlyList<string> Anonymous { get; } = ["complaint", "harassment", "incident", "other"];
+
+    public const string Harassment = "harassment";
+}
+
+/// <summary>The disciplinary actions an outcome of a case type may propose (S1.72b, finding 6): proposals only, never applied by the case.</summary>
+public static class CaseActions
+{
+    public const string Warning = "warning";
+    public const string Suspension = "suspension";
+    public const string Termination = "termination";
+    public const string Other = "other";
+
+    public static IReadOnlyList<string> All { get; } = [Warning, Suspension, Termination, Other];
+
+    public const string Proposed = "proposed";
+    public const string Started = "started";
+    public const string Dismissed = "dismissed";
+    public const string Superseded = "superseded";
+
+    /// <summary>The existing flows an owner may name as started for a proposed action (S1.24b letter, S1.25b separation, S1.20b employment event).</summary>
+    public static IReadOnlyList<string> ResolutionKinds { get; } = ["letter", "separation", "employment_event", "other"];
 }
 
 /// <summary>One stage of a case type: its code, names and deadline parameters (no default: AS-4, finding 6).</summary>
-public sealed record CaseStage(string Code, IReadOnlyDictionary<string, string> Name, int? DeadlineDays, string? DeadlineBasis, bool Decision);
+public sealed record CaseStage(string Code, IReadOnlyDictionary<string, string> Name, int? DeadlineDays, string? DeadlineBasis, bool Decision, bool Appeal = false);
 
-/// <summary>One outcome a decision of a case type may record.</summary>
-public sealed record CaseOutcome(string Code, IReadOnlyDictionary<string, string> Name);
+/// <summary>One outcome a decision of a case type may record, and the disciplinary action it proposes, if any (S1.72b: a proposal only, never applied).</summary>
+public sealed record CaseOutcome(string Code, IReadOnlyDictionary<string, string> Name, string? Action = null);
 
-/// <summary>Who takes a new case of a type in and who else may see a standard case (finding 3, R-1191).</summary>
-public sealed record CaseRouting(IReadOnlyList<Guid> Intake, bool LineManagerSees, bool SecondStep);
+/// <summary>
+/// Who takes a new case of a type in and who else may see a standard case (finding 3, R-1191); S1.72b adds the type's named committee (ERL-03), invited as members of
+/// role committee to every new case of the type (each declares before reading, the conflict rules apply).
+/// </summary>
+public sealed record CaseRouting(IReadOnlyList<Guid> Intake, bool LineManagerSees, bool SecondStep, IReadOnlyList<Guid>? Committee = null)
+{
+    public IReadOnlyList<Guid> CommitteeUsers => Committee ?? [];
+}
 
 /// <summary>
 /// The configuration of a case type read from its JSON columns and checked (slice S1.72a Build items 1 and 4; R-1191, R-1196): stages in order, each with an
@@ -183,7 +234,24 @@ public sealed partial record CaseTypeConfig(IReadOnlyList<CaseStage> Stages, IRe
                 decision = dec.GetBoolean();
             }
 
-            list.Add(new CaseStage(code, name, days, basis, decision));
+            var appeal = false;
+            if (e.TryGetProperty("appeal", out var ap) && ap.ValueKind != JsonValueKind.Null)
+            {
+                if (ap.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                {
+                    return null;
+                }
+
+                appeal = ap.GetBoolean();
+            }
+
+            list.Add(new CaseStage(code, name, days, basis, decision, appeal));
+        }
+
+        // S1.72b (ERL-02): at most one appeal stage, never the first (a case starts before any decision).
+        if (list.Count(x => x.Appeal) > 1 || list[0].Appeal)
+        {
+            return null;
         }
 
         return list;
@@ -204,7 +272,17 @@ public sealed partial record CaseTypeConfig(IReadOnlyList<CaseStage> Stages, IRe
                 return null;
             }
 
-            list.Add(new CaseOutcome(code, name));
+            string? action = null;
+            if (e.TryGetProperty("action", out var a) && a.ValueKind != JsonValueKind.Null)
+            {
+                action = a.ValueKind == JsonValueKind.String ? a.GetString() : null;
+                if (action is null || !CaseActions.All.Contains(action))
+                {
+                    return null;
+                }
+            }
+
+            list.Add(new CaseOutcome(code, name, action));
         }
 
         return list;
@@ -217,31 +295,49 @@ public sealed partial record CaseTypeConfig(IReadOnlyList<CaseStage> Stages, IRe
             return null;
         }
 
-        var intake = new List<Guid>();
-        if (json.TryGetProperty("intake", out var i) && i.ValueKind != JsonValueKind.Null)
+        var intake = Users(json, "intake");
+        var committee = Users(json, "committee");
+        if (intake is null || committee is null)
         {
-            if (i.ValueKind != JsonValueKind.Array || i.GetArrayLength() > MaxIntake)
-            {
-                return null;
-            }
-
-            foreach (var u in i.EnumerateArray())
-            {
-                if (u.ValueKind != JsonValueKind.String || !Guid.TryParse(u.GetString(), out var g) || g == Guid.Empty || intake.Contains(g))
-                {
-                    return null;
-                }
-
-                intake.Add(g);
-            }
+            return null;
         }
 
         bool? Flag(string name) => !json.TryGetProperty(name, out var f) || f.ValueKind == JsonValueKind.Null ? false
             : f.ValueKind is JsonValueKind.True or JsonValueKind.False ? f.GetBoolean() : null;
         var sees = Flag("lineManagerSees");
         var second = Flag("secondStep");
-        return sees is null || second is null ? null : new CaseRouting(intake, sees.Value, second.Value);
+        return sees is null || second is null ? null : new CaseRouting(intake, sees.Value, second.Value, committee);
     }
+
+    /// <summary>A list of up to <see cref="MaxIntake"/> distinct user ids (empty when absent), or null when malformed.</summary>
+    private static List<Guid>? Users(JsonElement json, string property)
+    {
+        var users = new List<Guid>();
+        if (!json.TryGetProperty(property, out var i) || i.ValueKind == JsonValueKind.Null)
+        {
+            return users;
+        }
+
+        if (i.ValueKind != JsonValueKind.Array || i.GetArrayLength() > MaxIntake)
+        {
+            return null;
+        }
+
+        foreach (var u in i.EnumerateArray())
+        {
+            if (u.ValueKind != JsonValueKind.String || !Guid.TryParse(u.GetString(), out var g) || g == Guid.Empty || users.Contains(g))
+            {
+                return null;
+            }
+
+            users.Add(g);
+        }
+
+        return users;
+    }
+
+    /// <summary>The appeal stage of the type, if it has one (S1.72b).</summary>
+    public CaseStage? AppealStage => Stages.FirstOrDefault(s => s.Appeal);
 
     private static string? Code(JsonElement e, string property) =>
         e.TryGetProperty(property, out var c) && c.ValueKind == JsonValueKind.String && c.GetString() is { } s && CodePattern().IsMatch(s) ? s : null;
@@ -335,7 +431,8 @@ public sealed record CaseNoteFacts(
     DateTimeOffset CreatedAt,
     Guid CreatedBy,
     byte[] PrevHash,
-    byte[] Hash);
+    byte[] Hash,
+    bool Purged = false);
 
 /// <summary>What a verification of one case's chain found.</summary>
 public sealed record CaseChainResult(bool Intact, int Notes, int? FirstBrokenSeq, string? Problem, IReadOnlyList<string> Findings);
@@ -430,7 +527,8 @@ public static class CaseChain
                 Broken(n.Seq, NumberGap, $"{NumberGap}: note {n.Seq} stands where note {i + 1} should be (a note was removed or inserted)");
             }
 
-            if (!HashOf(n.PrevHash, n).AsSpan().SequenceEqual(n.Hash))
+            // A purged note (S1.72b, item 12) no longer holds what its hash covered: only its place in the chain (number, previous hash) is checked.
+            if (!n.Purged && !HashOf(n.PrevHash, n).AsSpan().SequenceEqual(n.Hash))
             {
                 Broken(n.Seq, RowChanged, $"{RowChanged}: note {n.Seq} does not match its hash");
             }
