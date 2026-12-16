@@ -48,6 +48,15 @@ function fake(overrides: Partial<Record<keyof TasksController, unknown>> = {}): 
     rework: jest.fn(async () => sent),
     clearance: jest.fn(async () => null),
     markClearance: jest.fn(async () => ({ kind: 'done' })),
+    evidence: jest.fn(async () => ({ drafts: [], queued: [] })),
+    serverFiles: jest.fn(async () => []),
+    myPoints: jest.fn(async () => ({ kind: 'server', value: [] })),
+    preview: jest.fn(async () => null),
+    takePhoto: jest.fn(async () => ({ kind: 'cancelled' })),
+    pickDocument: jest.fn(async () => ({ kind: 'cancelled' })),
+    saveSignature: jest.fn(async () => ({ kind: 'cancelled' })),
+    removeEvidence: jest.fn(async () => undefined),
+    acceptNotice: jest.fn(async () => 'acknowledged'),
     ...overrides,
   } as unknown as TasksController & Record<string, jest.Mock>;
 }
@@ -98,7 +107,7 @@ describe('task screens (S1.70a; FR-HRM-TFA-25 to -28, -30, -32, -33, -36, MOB-90
       expect(screen.getByText('Visit the Lahore depot')).toBeTruthy();
     });
 
-    it(`${language}: MOB-90, TFA-26: one task shows its instructions, checkpoints in order with required marks, and what it asks of a submission; evidence this version cannot take is said plainly`, async () => {
+    it(`${language}: MOB-90, TFA-26: one task shows its instructions, checkpoints in order with required marks, and what it asks of a submission; and the events that note the position`, async () => {
       const controller = fake({ open: jest.fn(async () => ({ kind: 'server', value: detail({ evidenceRules: { photos: 2, documents: 0, signature: true, summaryRequired: true, workMinutesRequired: false } }) })) });
       await wrap(language, <TasksScreen controller={controller} taskId={ID} timeZone={tz} />);
       expect(await screen.findByText('Take the stairs.')).toBeTruthy();
@@ -106,7 +115,6 @@ describe('task screens (S1.70a; FR-HRM-TFA-25 to -28, -30, -32, -33, -36, MOB-90
       expect(screen.getByText(`${formatNumber(language, 1)}. Open the door`)).toBeTruthy();
       expect(screen.getByText(t('tf.cp.ordered'))).toBeTruthy();
       expect(screen.getByText(t('tf.req.photos', { count: formatNumber(language, 2) }))).toBeTruthy();
-      expect(screen.getByText(t('tf.req.later'))).toBeTruthy();
       expect(screen.getByText(new RegExp(t('tf.req.location', { events: '' }).slice(0, 20)))).toBeTruthy();
       expect(controller.open).toHaveBeenCalledWith(ID);
       expect(rendered()).not.toMatch(/"(tf|errors)\.[a-z_.]+"/);
@@ -139,7 +147,7 @@ describe('task screens (S1.70a; FR-HRM-TFA-25 to -28, -30, -32, -33, -36, MOB-90
       expect(await screen.findByText(t('tf.progress.nothing'))).toBeTruthy();
       await fireEvent.changeText(screen.getByLabelText(t('tf.progress.comment')), 'half done');
       await fireEvent.press(screen.getByLabelText(t('tf.act.send')));
-      expect(controller.progress).toHaveBeenLastCalledWith(ID, { comment: 'half done', workMinutes: null });
+      expect(controller.progress).toHaveBeenLastCalledWith(expect.objectContaining({ id: ID }), { comment: 'half done', workMinutes: null });
       expect(await screen.findByText(t('tf.sent.accepted'))).toBeTruthy();
       expect(screen.getAllByLabelText(t('tf.cp.complete'))).toHaveLength(1); // only the first of the ordered checkpoints
     });
@@ -150,7 +158,7 @@ describe('task screens (S1.70a; FR-HRM-TFA-25 to -28, -30, -32, -33, -36, MOB-90
       await fireEvent.press(await screen.findByLabelText(t('tf.cp.complete')));
       await fireEvent.changeText(screen.getByLabelText(t('tf.cp.note')), 'ok');
       await fireEvent.press(screen.getAllByRole('button', { name: t('tf.cp.complete') })[1] as never);
-      expect(controller.checkpoint).toHaveBeenCalledWith(ID, CP, 'ok');
+      expect(controller.checkpoint).toHaveBeenCalledWith(expect.objectContaining({ id: ID }), CP, 'ok');
     });
 
     it(`${language}: TFA-19: submitting says what is missing, in plain words, before anything is sent`, async () => {
@@ -163,7 +171,7 @@ describe('task screens (S1.70a; FR-HRM-TFA-25 to -28, -30, -32, -33, -36, MOB-90
       await fireEvent.press(screen.getByLabelText(t('tf.act.send')));
       expect(await screen.findByText(t('tf.gap.checkpoints'))).toBeTruthy();
       expect(screen.getByText(t('tf.gap.summary'))).toBeTruthy();
-      expect(screen.getByText(t('tf.gap.photos'))).toBeTruthy();
+      expect(screen.getByText(t('tf.gap.photos', { count: formatNumber(language, 0) }))).toBeTruthy();
       expect(rendered()).not.toMatch(/"(tf|errors)\.[a-z_.]+"/);
     });
 

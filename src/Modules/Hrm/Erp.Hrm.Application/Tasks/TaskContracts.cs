@@ -240,6 +240,12 @@ public interface ITaskInsight
 
     /// <summary>Adds the people who joined a team or department since it was assigned (finding 8): the same checks as an assignment; nobody is removed or added twice.</summary>
     Task<PeopleResult> RefreshAssigneesAsync(Guid taskId, TaskRefresh refresh, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The caller's own recorded task events of one task (slice S1.70b item 10, finding 6; FR-HRM-MOB-92, the ATT-79 pattern): only an active assignee asks, only their own events of
+    /// that task, each with the server's verdict and their own position while the company keeps it (every answer that shows one is written to the access log). Nobody else's point.
+    /// </summary>
+    Task<PeopleResult> MyLocationsAsync(Guid taskId, CancellationToken cancellationToken);
 }
 
 /// <summary>The "refresh assignees" action: only the row version the caller saw.</summary>
