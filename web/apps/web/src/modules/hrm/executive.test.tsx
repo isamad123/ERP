@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
-import { serverTextsReady } from '@erp/i18n';
+import { formatMoney, serverTextsReady } from '@erp/i18n';
 import type { ExecDashboard, ExecDefinition, ExecTile } from '../../api/executive';
 import ExecutiveScreen, { individualHref } from './executive';
 import { COMPANY, UNIT, json, sent, serve, shell, showAt } from './hr-test-support';
@@ -24,9 +24,9 @@ const DASHBOARD: ExecDashboard = {
     tile('headcount'),
     tile('department_headcount', {
       breakdown: { level: 'department', groups: [
-        { key: UNIT, name: 'Operations', people: 6, suppressed: false, values: { people: '6' } },
-        { key: 'u-small', name: 'Legal', people: null, suppressed: true, values: null },
-      ] },
+        { key: UNIT, name: { en: 'Operations', ur: 'آپریشنز' }, people: 6, suppressed: false, values: { people: '6' } },
+        { key: 'u-small', name: { en: 'Legal' }, people: null, suppressed: true, values: null },
+      ], rest: { people: 7, suppressed: false, values: { people: '7' }, truncated: 0 } },
     }),
     tile('absenteeism', {
       unit: 'days', from: '2026-10-01', to: '2026-12-16', values: { workingDays: '240', absentDays: '12', attendedDays: '220', lateDays: '11', halfDays: '0' }, rates: { absenceRate: '5.00', lateRate: '5.00' },
@@ -49,14 +49,14 @@ const serveExec = (dashboard: ExecDashboard = DASHBOARD) => serve((_m, url) => {
   if (url.includes('/api/hrm/executive/indicators/department_headcount')) return json({ code: 'x', level: 'location' }, 404);
   if (url.includes('/api/hrm/executive/indicators/')) {
     return json({ code: 'headcount', level: 'department', generatedAt: '2026-12-16T06:00:00Z', cacheable: false, available: true, people: 13, floor: 5, groups: [
-      { key: UNIT, name: 'Operations', people: 6, suppressed: false, values: { people: '6' } },
-      { key: 'u-b', name: 'Legal', people: null, suppressed: true, values: null },
-    ] });
+      { key: UNIT, name: { en: 'Operations' }, people: 6, suppressed: false, values: { people: '6' } },
+      { key: 'u-b', name: { en: 'Legal' }, people: null, suppressed: true, values: null },
+    ], rest: { people: 7, suppressed: false, values: { people: '7' }, truncated: 0 } });
   }
   if (url.includes('/api/hrm/executive/definitions')) return json({ definitions: dashboard.tiles.map((t) => t.definition) });
   if (url.includes('/api/hrm/executive/map')) {
-    return json({ level: 'aggregated', generatedAt: '2026-12-16T06:00:00Z', summary: { companyId: COMPANY, date: '2026-12-16', sites: [{ siteId: 's1', code: 'LHR', name: { en: 'Lahore office' } }],
-      bySite: [{ siteId: 's1', punches: 9, people: 7, inside: 8, outside: 1, exceptions: 1, sentLater: 0 }] } });
+    return json({ level: 'aggregated', generatedAt: '2026-12-16T06:00:00Z', floor: 5, summary: { companyId: COMPANY, date: '2026-12-16', sites: [{ siteId: 's1', code: 'LHR', name: { en: 'Lahore office' } }],
+      bySite: [{ siteId: 's1', suppressed: false, punches: 9, people: 7, inside: 8, outside: 1, exceptions: 1, sentLater: 0 }, { siteId: 's2', suppressed: true }] } });
   }
   return json({});
 });
@@ -92,6 +92,7 @@ describe('Executive dashboard', () => {
     const rows = within(departments).getAllByRole('row');
     expect(rows.some((r) => r.textContent?.includes('Operations') && r.textContent.includes('6'))).toBe(true);
     expect(rows.some((r) => r.textContent?.includes('Legal') && r.textContent.includes('Fewer than 5'))).toBe(true);
+    expect(rows.some((r) => r.textContent?.includes('Small groups combined') && r.textContent.includes('7'))).toBe(true); // the small groups only ever together (R-1399)
     expect(within(await region('Task completion and overdue tasks')).getByText('Fewer than 5 people: no figure is shown.')).toBeTruthy();
   });
 
@@ -121,7 +122,7 @@ describe('Executive dashboard', () => {
     serveExec();
     await open();
     const pay = await region('Compensation totals');
-    expect(within(pay).getByText('1,300,079.625 PKR')).toBeTruthy();
+    expect(within(pay).getByText(formatMoney('1300079.625', 'PKR', 'en'))).toBeTruthy(); // money in the locale's form (review L5)
     expect(within(pay).getByText('This figure needs a connection; it is never kept offline.')).toBeTruthy();
     expect(within(await region('Total headcount')).getByText('This figure may be kept on the phone for offline viewing.')).toBeTruthy();
   });
@@ -138,6 +139,7 @@ describe('Executive dashboard', () => {
     await userEvent.type(within(map).getByRole('textbox', { name: 'Why you are looking' }), 'Board review');
     await userEvent.click(within(map).getByRole('button', { name: 'Show the summary' }));
     expect(await within(map).findByText('Lahore office')).toBeTruthy();
+    expect(within(map).getAllByRole('row').some((r) => r.textContent?.includes('s2') && r.textContent.includes('Fewer than 5'))).toBe(true); // a site under the floor shows no counts (review M1)
     expect(sent.find((c) => c.url.includes('/api/hrm/executive/map'))?.url).toContain('purpose=Board%20review');
     expect(within(map).queryByRole('link', { name: 'Open the attendance map' })).toBeNull();
   });

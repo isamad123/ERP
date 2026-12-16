@@ -2335,7 +2335,7 @@
       "tightenOnly": false,
       "selfService": false,
       "visible": true,
-      "requiresApproval": false,
+      "requiresApproval": true,
       "area": "hr.people",
       "unit": null,
       "name": {
@@ -2347,8 +2347,8 @@
         "ur": "جس شعبے، مقام، علاقے یا زمرے میں اس سے کم لوگ ہوں اس کا کوئی عدد ایگزیکٹو ڈیش بورڈ پر نہیں دکھایا جاتا، تاکہ چھوٹا گروپ کسی فرد کی نشاندہی نہ کرے؛ 0 کا مطلب مقرر نہیں، اور تب 5 سے کم والے گروپ چھپائے جاتے ہیں"
       },
       "help": {
-        "en": "No number is filled in for you: until you set one, the suggested floor of 5 applies, and the smallest accepted is 2. When only one group of a list would be hidden, the next smallest is hidden too, so the hidden one cannot be worked out from the total.",
-        "ur": "کوئی عدد خود سے نہیں بھرا جاتا: جب تک آپ مقرر نہ کریں، 5 کی تجویز کردہ حد لاگو ہوتی ہے، اور کم از کم 2 قبول ہے۔ جب کسی فہرست کا صرف ایک گروپ چھپنا ہو تو اگلا سب سے چھوٹا بھی چھپایا جاتا ہے، تاکہ چھپا ہوا گروپ کل میں سے باقی گھٹا کر معلوم نہ ہو سکے۔"
+        "en": "No number is filled in for you: until you set one, the suggested floor of 5 applies, and the smallest accepted is 2. Small groups are counted only together, never on their own or in a way that lets one be worked out from other figures. A change takes effect once a second administrator approves it.",
+        "ur": "کوئی عدد خود سے نہیں بھرا جاتا: جب تک آپ مقرر نہ کریں، 5 کی تجویز کردہ حد لاگو ہوتی ہے، اور کم از کم 2 قبول ہے۔ چھوٹے گروپ صرف اکٹھے گنے جاتے ہیں، کبھی الگ نہیں اور نہ اس طرح کہ کسی ایک کو دوسرے اعداد سے معلوم کیا جا سکے۔ تبدیلی دوسرے منتظم کی منظوری کے بعد نافذ ہوتی ہے۔"
       }
     },
     {
@@ -2370,7 +2370,7 @@
       "tightenOnly": false,
       "selfService": false,
       "visible": true,
-      "requiresApproval": false,
+      "requiresApproval": true,
       "area": "hr.attendance",
       "unit": null,
       "name": {

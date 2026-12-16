@@ -101,5 +101,8 @@
   "exec.definitions.levels": "Can be shown by",
   "exec.definitions.payClass": "Shown only to roles that may read pay.",
   "exec.definitions.requirement": "Requirement {code}",
-  "exec.definitions.none": "No figures are defined for you."
+  "exec.definitions.none": "No figures are defined for you.",
+  "exec.partial": "Small groups (fewer than {floor} people) are left out of this figure; they are counted only together, in the company's figure.",
+  "exec.rest": "Small groups combined",
+  "exec.restTruncated": "Small groups and {count} further groups combined"
 }

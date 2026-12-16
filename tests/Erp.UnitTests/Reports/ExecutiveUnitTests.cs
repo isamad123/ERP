@@ -287,6 +287,8 @@ public sealed class ExecutiveUnitTests
     [InlineData("\"levels\": [\"department\", \"location\", \"region\"],\n      \"individual\": { \"report\": \"hr.employee_master\"", "\"levels\": [\"department\", \"individual\"],\n      \"individual\": { \"report\": \"hr.employee_master\"")]
     [InlineData("\"fieldClass\": \"salary\",\n      \"cacheable\": false", "\"fieldClass\": \"salary\",\n      \"cacheable\": true")]
     [InlineData("\"rates\": { \"presentRate\": [\"present\", \"scheduled\"] }", "\"rates\": { \"presentRate\": [\"present\", \"nobody\"] }")]
+    [InlineData("\"fieldClass\": \"salary\",\n      \"cacheable\": false", "\"fieldClass\": \"salry\",\n      \"cacheable\": false")] // review L2: a misspelt class
+    [InlineData("\"fieldClass\": \"salary\",\n      \"cacheable\": false", "\"cacheable\": false")] // review L2: the pay figure without its class
     public void FR_HRM_WSP_31_an_entry_that_could_describe_a_figure_nobody_calculates_stops_the_registry(string from, string to)
     {
         var json = HrReportServices.ExecutiveManifest;

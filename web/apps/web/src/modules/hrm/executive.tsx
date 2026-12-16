@@ -8,8 +8,9 @@ import { Route, Routes } from 'react-router';
 import { RefreshCw } from 'lucide-react';
 import { useDocumentTitle } from '@erp/engine';
 import { Button, DateField, EmptyState, ErrorPanel, Link, PageHeader, SelectField, Skeleton, TextField } from '@erp/ui';
-import { formatDecimal, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { executiveApi, type ExecDefinition, type ExecFilter, type ExecGroup, type ExecIndividual, type ExecTile } from '../../api/executive';
+import { formatDecimal, formatMoney, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { executiveApi, type ExecDefinition, type ExecFilter, type ExecGroup, type ExecIndividual, type ExecRest, type ExecTile } from '../../api/executive';
+import { nameOf } from '../../api/workflow';
 import { hrQuery } from '../../api/hr-reports';
 import { ApiProblem } from '../../api/client';
 import { useShell } from '../../shell/context';
@@ -41,6 +42,21 @@ export function individualHref(individual: ExecIndividual): string {
 function useDecimal() {
   const { numbers } = useLocaleSettings();
   return (value: string | number | null | undefined) => (value === null || value === undefined ? '' : formatDecimal(String(value), numbers));
+}
+
+/** A value as decimal text, or as money in the locale's own form when the figure is an amount (review L5). */
+function useAmount() {
+  const { locale, numbers } = useLocaleSettings();
+  const decimal = useDecimal();
+  const lang = locale === 'ur' ? 'ur' : 'en';
+  return (value: string | null | undefined, currency?: string) => (value === null || value === undefined ? '' : currency ? formatMoney(value, currency, lang, numbers) : decimal(value));
+}
+
+/** A group's name in the reader's language (review L4), its key where it has none. */
+function useGroupName() {
+  const { t } = useText();
+  const { locale } = useLocaleSettings();
+  return (g: { name: Record<string, string> | null; key: string | null }) => nameOf(g.name, locale) || g.key || t('exec.notAssigned');
 }
 
 /**
@@ -101,12 +117,13 @@ function Dashboard() {
 function ValueList({ entry, values, rates, currency }: { entry: { values: string[]; rates: Record<string, unknown> }; values: Record<string, string>; rates: Record<string, string | null> | null | undefined; currency?: string | undefined }) {
   const { t } = useText();
   const decimal = useDecimal();
+  const amount = useAmount();
   return (
     <dl className="erp-hrd-figures">
       {entry.values.map((name) => (
         <div key={name} className="erp-row">
           <dt>{t(`exec.value.${name}` as MessageKey)}</dt>
-          <dd className="erp-hrd-num"><bdi>{currency ? `${decimal(values[name])} ${currency}` : decimal(values[name])}</bdi></dd>
+          <dd className="erp-hrd-num"><bdi>{amount(values[name], currency)}</bdi></dd>
         </div>
       ))}
       {Object.keys(entry.rates).map((name) => (rates?.[name] === null || rates?.[name] === undefined ? null : (
@@ -129,13 +146,15 @@ function TileView({ tile, floor, filter }: { tile: ExecTile; floor: number; filt
   const name = server(tile.nameKey) ?? tile.code;
   const levelName = (l: string) => t(`exec.level.${l}` as MessageKey);
   const suppressedText = t('exec.suppressedShort', { floor: text.count(floor) });
-  const groupName = (g: { name: string | null; key: string | null }) => g.name ?? g.key ?? t('exec.notAssigned');
+  const groupName = useGroupName();
+  const restName = useRestName();
   return (
     <section className="erp-hrd-tile" aria-labelledby={id}>
       <div className="erp-hrd-tile-head"><h2 className="erp-hrd-tile-title" id={id}>{name}</h2></div>
       {tile.from && tile.to && <span className="erp-muted">{t('exec.period', { from: text.date(tile.from), to: text.date(tile.to) })}</span>}
       {!tile.available && <p className="erp-muted">{t(`exec.reason.${tile.reason ?? 'unavailable'}` as MessageKey)}</p>}
       {tile.available && tile.suppressed && <p className="erp-muted" role="note">{t('exec.suppressed', { floor: text.count(floor) })}</p>}
+      {tile.available && !tile.suppressed && tile.partial && <p className="erp-muted" role="note">{t('exec.partial', { floor: text.count(floor) })}</p>}
       {tile.available && !tile.suppressed && tile.values && (
         <>
           <span className="erp-hrd-big"><bdi>{text.count(tile.people ?? 0)}</bdi> <span className="erp-muted">{t('exec.people')}</span></span>
@@ -145,7 +164,8 @@ function TileView({ tile, floor, filter }: { tile: ExecTile; floor: number; filt
       )}
       {tile.breakdown && (
         <TableView caption={t('exec.drillCaption', { name, level: levelName(tile.breakdown.level) })} headers={[levelName(tile.breakdown.level), t('exec.people')]} numeric={[1]}
-          rows={tile.breakdown.groups.map((g, i) => ({ key: g.key ?? `n${i}`, cells: [groupName(g), g.suppressed ? suppressedText : text.count(g.people ?? 0)] }))} />
+          rows={[...tile.breakdown.groups.map((g, i) => ({ key: g.key ?? `n${i}`, cells: [groupName(g), g.suppressed ? suppressedText : text.count(g.people ?? 0)] })),
+            ...restRows(tile.breakdown.rest, () => [restName(tile.breakdown?.rest), tile.breakdown?.rest?.suppressed ? suppressedText : text.count(tile.breakdown?.rest?.people ?? 0)])]} />
       )}
       {tile.categories?.byGrade && (
         <TableView caption={t('exec.byGrade')} headers={[t('exec.group'), t('exec.people')]} numeric={[1]}
@@ -185,6 +205,17 @@ function TileView({ tile, floor, filter }: { tile: ExecTile; floor: number; filt
   );
 }
 
+/** The one row of the small groups taken together, when there is one. */
+function restRows(rest: ExecRest | null | undefined, cells: () => string[]) {
+  return rest ? [{ key: 'rest', cells: cells() }] : [];
+}
+
+function useRestName() {
+  const { t } = useText();
+  const text = useNumberText();
+  return (rest: ExecRest | null | undefined) => (rest && rest.truncated > 0 ? t('exec.restTruncated', { count: text.count(rest.truncated) }) : t('exec.rest'));
+}
+
 function Explanation({ definition }: { definition: ExecDefinition }) {
   const { t, server } = useText();
   const names = [...definition.values.map((v) => t(`exec.value.${v}` as MessageKey)), ...Object.keys(definition.rates).map((r) => t(`exec.rate.${r}` as MessageKey))];
@@ -199,7 +230,9 @@ function Explanation({ definition }: { definition: ExecDefinition }) {
 function Drill({ code, name, level, filter, floor, entry, currency }: { code: string; name: string; level: string; filter: ExecFilter; floor: number; entry: ExecDefinition; currency?: string | undefined }) {
   const { t } = useText();
   const text = useNumberText();
-  const decimal = useDecimal();
+  const amount = useAmount();
+  const groupName = useGroupName();
+  const restName = useRestName();
   const refusal = useRefusal();
   const drill = useQuery({ queryKey: ['hrm', 'executive', code, level, filter], queryFn: ({ signal }) => executiveApi.indicator(code, level, filter, signal) });
   const levelName = t(`exec.level.${level}` as MessageKey);
@@ -207,14 +240,19 @@ function Drill({ code, name, level, filter, floor, entry, currency }: { code: st
   if (drill.isError) return <p className="erp-muted" role="alert">{drill.error instanceof ApiProblem && drill.error.status === 404 ? t('exec.notFound') : refusal(drill.error)}</p>;
   const groups: ExecGroup[] = drill.data.groups ?? [];
   if (drill.data.available === false) return <p className="erp-muted">{t(`exec.reason.${drill.data.reason ?? 'unavailable'}` as MessageKey)}</p>;
+  if (drill.data.suppressed) return <p className="erp-muted" role="note">{t('exec.suppressed', { floor: text.count(floor) })}</p>;
   const columns = entry.values;
+  const hidden = t('exec.suppressedShort', { floor: text.count(floor) });
+  const rest = drill.data.rest;
   return (
-    <TableView caption={t('exec.drillCaption', { name, level: levelName })} headers={[levelName, t('exec.people'), ...columns.map((c) => t(`exec.value.${c}` as MessageKey))]} numeric={columns.map((_, i) => i + 1).concat(columns.length + 1)}
-      rows={groups.map((g, i) => ({
-        key: g.key ?? `n${i}`,
-        cells: [g.name ?? g.key ?? t('exec.notAssigned'), g.suppressed ? t('exec.suppressedShort', { floor: text.count(floor) }) : text.count(g.people ?? 0),
-          ...columns.map((c) => (g.values ? (currency ? `${decimal(g.values[c])} ${currency}` : decimal(g.values[c])) : ''))],
-      }))} />
+    <>
+      {drill.data.partial && <p className="erp-muted" role="note">{t('exec.partial', { floor: text.count(floor) })}</p>}
+      <TableView caption={t('exec.drillCaption', { name, level: levelName })} headers={[levelName, t('exec.people'), ...columns.map((c) => t(`exec.value.${c}` as MessageKey))]} numeric={columns.map((_, i) => i + 1).concat(columns.length + 1)}
+        rows={[...groups.map((g, i) => ({
+          key: g.key ?? `n${i}`,
+          cells: [groupName(g), g.suppressed ? hidden : text.count(g.people ?? 0), ...columns.map((c) => (g.values ? amount(g.values[c], currency) : ''))],
+        })), ...restRows(rest, () => [restName(rest), rest?.suppressed ? hidden : text.count(rest?.people ?? 0), ...columns.map((c) => (rest?.values ? amount(rest.values[c], currency) : ''))])]} />
+    </>
   );
 }
 
@@ -232,8 +270,9 @@ function MapTile({ companies, eventLevel, preferred }: { companies: string[]; ev
     queryFn: ({ signal }) => executiveApi.map(asked?.company ?? '', asked?.purpose || undefined, signal),
     enabled: asked !== null,
   });
-  const names = new Map((summary.data?.summary.sites ?? []).map((s) => [s.siteId, s.name?.en ?? s.code ?? s.siteId]));
-  const companyName = (cid: string) => me.companies.find((c) => c.id === cid)?.name.en ?? cid;
+  const { locale } = useLocaleSettings();
+  const names = new Map((summary.data?.summary.sites ?? []).map((s) => [s.siteId, nameOf(s.name, locale) || s.code || s.siteId]));
+  const companyName = (cid: string) => nameOf(me.companies.find((c) => c.id === cid)?.name, locale) || cid;
   return (
     <section className="erp-hrd-tile" aria-labelledby={id}>
       <div className="erp-hrd-tile-head"><h2 className="erp-hrd-tile-title" id={id}>{t('exec.map.title')}</h2></div>
@@ -249,7 +288,9 @@ function MapTile({ companies, eventLevel, preferred }: { companies: string[]; ev
         <TableView caption={t('exec.map.title')} headers={[t('exec.map.site'), t('exec.map.punches'), t('exec.people'), t('exec.map.inside'), t('exec.map.outside'), t('exec.map.exceptions'), t('exec.map.sentLater')]} numeric={[1, 2, 3, 4, 5, 6]}
           rows={summary.data.summary.bySite.map((s, i) => ({
             key: s.siteId ?? `s${i}`,
-            cells: [s.siteId ? names.get(s.siteId) ?? s.siteId : t('exec.notAssigned'), text.count(s.punches), text.count(s.people), text.count(s.inside), text.count(s.outside), text.count(s.exceptions), text.count(s.sentLater)],
+            cells: [s.siteId ? names.get(s.siteId) ?? s.siteId : t('exec.notAssigned'), ...(s.suppressed
+              ? [t('exec.suppressedShort', { floor: text.count(summary.data.floor) }), '', '', '', '', '']
+              : [text.count(s.punches ?? 0), text.count(s.people ?? 0), text.count(s.inside ?? 0), text.count(s.outside ?? 0), text.count(s.exceptions ?? 0), text.count(s.sentLater ?? 0)])],
           }))} />
       )}
       {eventLevel.includes(company) && <Link href="/time/map">{t('exec.map.eventLevel')}</Link>}

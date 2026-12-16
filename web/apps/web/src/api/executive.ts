@@ -11,15 +11,17 @@ export interface ExecDefinition {
 /** The report and filters that list the people behind a figure (offered only to a caller who may open that report). */
 export interface ExecIndividual { report: string; query: Record<string, string> }
 
-export interface ExecGroup { key: string | null; name: string | null; people: number | null; suppressed: boolean; values: Record<string, string> | null; rates?: Record<string, string | null> | null }
+/** The small groups of a figure taken together (the pool of groups under the floor, and groups beyond the listed ones): shown only whole, never split (R-1399). */
+export interface ExecRest { people: number | null; suppressed: boolean; values: Record<string, string> | null; truncated: number }
+export interface ExecGroup { key: string | null; name: Record<string, string> | null; people: number | null; suppressed: boolean; values: Record<string, string> | null; rates?: Record<string, string | null> | null }
 export interface ExecCategory { key: string | null; people: number | null; suppressed: boolean }
 export interface ExecLeaveType { leaveTypeCode: string; unit: string; people: number | null; suppressed: boolean; added: string | null; used: string | null; utilisation: string | null }
 export interface ExecMonth { month: string; asOf: string; people: number | null; joiners: number | null; leavers: number | null; suppressed: boolean }
 
 export interface ExecTile {
   code: string; nameKey: string; unit: string; definition: ExecDefinition; asOf: string; from: string | null; to: string | null; levels: string[]; individual: ExecIndividual | null;
-  cacheable: boolean; available: boolean; reason?: string; people?: number | null; suppressed?: boolean; values?: Record<string, string> | null; rates?: Record<string, string | null> | null;
-  breakdown?: { level: string; groups: ExecGroup[] };
+  cacheable: boolean; available: boolean; reason?: string; people?: number | null; suppressed?: boolean; partial?: boolean; values?: Record<string, string> | null; rates?: Record<string, string | null> | null;
+  breakdown?: { level: string; groups: ExecGroup[]; rest: ExecRest | null };
   categories?: { byGrade?: ExecCategory[]; byEmployeeType?: ExecCategory[]; byLeaveType?: ExecLeaveType[] };
   series?: ExecMonth[];
   about?: { currency: string; periodEnds: string[] };
@@ -31,12 +33,12 @@ export interface ExecDashboard { generatedAt: string; today: string; from: strin
 
 export interface ExecDrill {
   code: string; level: string; generatedAt: string; cacheable: false; available?: boolean; reason?: string; people?: number | null; floor?: number; unit?: string;
-  groups?: ExecGroup[]; drill?: ExecIndividual;
+  suppressed?: boolean; partial?: boolean; groups?: ExecGroup[]; rest?: ExecRest | null; drill?: ExecIndividual;
 }
 
 export interface ExecMapAnswer {
-  level: 'aggregated' | 'event'; generatedAt: string;
-  summary: { companyId: string; date: string; sites: { siteId: string; code: string | null; name: Record<string, string> | null }[]; bySite: { siteId: string | null; punches: number; people: number; inside: number; outside: number; exceptions: number; sentLater: number }[] };
+  level: 'aggregated' | 'event'; generatedAt: string; floor: number;
+  summary: { companyId: string; date: string; sites: { siteId: string; code: string | null; name: Record<string, string> | null }[]; bySite: { siteId: string | null; suppressed: boolean; punches?: number; people?: number; inside?: number; outside?: number; exceptions?: number; sentLater?: number }[] };
 }
 
 export interface ExecFilter { companyId?: string | undefined; from?: string | undefined; to?: string | undefined; unitId?: string | undefined; locationId?: string | undefined; region?: string | undefined; codes?: string | undefined }

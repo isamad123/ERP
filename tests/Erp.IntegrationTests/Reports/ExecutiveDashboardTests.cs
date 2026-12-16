@@ -17,6 +17,7 @@ namespace Erp.IntegrationTests.Reports;
 public sealed class ExecutiveDashboardTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Exec = "/api/hrm/executive";
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
     private AccessHarness _h = null!;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -64,10 +65,17 @@ public sealed class ExecutiveDashboardTests(TenancyFixture fx) : IAsyncLifetime
         return new Rig(o, o.Place.OrgUnit, b.OrgUnit, c.OrgUnit, l1, l2, people, await _h.UserAsync(Ct, null, "executive"), await _h.UserAsync(Ct, null, "tenant_admin"));
     }
 
+    /// <summary>Sets a company setting; the executive privacy settings are held for a second administrator (review L3, R-1402), who approves here.</summary>
     private async Task SetAsync(Rig r, string key, object value)
     {
         var set = await _h.PutAsync(r.Admin, "/api/cfg/settings/" + key, new { layer = "company", scopeId = r.Org.Company, value, reason = "test" }, Ct);
-        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+        Assert.True(set.Status is HttpStatusCode.OK or HttpStatusCode.Accepted, set.Body);
+        if (key is "hrm.exec.min_group_size" or "hrm.att.map_executive_level")
+        {
+            Assert.Equal(HttpStatusCode.Accepted, set.Status); // never in force on one person's say
+            var approved = await _h.PostAsync(await _h.UserAsync(Ct, null, "tenant_admin"), $"/api/iam/maker-checker-requests/{set.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "test" }, Ct);
+            Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+        }
     }
 
     private async Task<JsonElement> OkAsync(Guid user, string path)
@@ -125,6 +133,83 @@ public sealed class ExecutiveDashboardTests(TenancyFixture fx) : IAsyncLifetime
 
         // The page is closed to people without the executive workspace.
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(await _h.UserAsync(Ct, null, "employee"), $"{Exec}/dashboard", Ct)).Status);
+    }
+
+    [Fact]
+    public async Task S169c_FR_HRM_WSP_28_review_H1_a_hidden_department_cannot_be_asked_for_alone_or_subtracted_through_another_answer()
+    {
+        // Floor 5: A 6 at L1, B 2 at L2, C 5 at L2. B is under the floor; C would give B away (total less A less C), so B and C are only ever shown together.
+        var r = await SetUpAsync();
+        var company = $"companyId={r.Org.Company}";
+
+        // Asked for alone, B, C and the location L2 show no number on any tile.
+        foreach (var place in new[] { $"unitId={r.UnitB}", $"unitId={r.UnitC}", $"locationId={r.L2}", "region=TB" })
+        {
+            foreach (var tile in (await OkAsync(r.Executive, $"{Exec}/dashboard?{company}&{place}&codes=headcount,attendance_today,active_inactive")).GetProperty("tiles").EnumerateArray())
+            {
+                Assert.True(tile.GetProperty("suppressed").GetBoolean(), place + " " + tile.GetRawText());
+                Assert.Equal(JsonValueKind.Null, tile.GetProperty("values").ValueKind);
+            }
+
+            var drill = await OkAsync(r.Executive, $"{Exec}/indicators/attendance_today?{company}&{place}&level=department");
+            Assert.True(drill.GetProperty("suppressed").GetBoolean());
+            Assert.Equal(0, drill.GetProperty("groups").GetArrayLength());
+        }
+
+        // Every level gives B and C only as one rest of 7: the whole less what is listed is that rest, for the count and for every value.
+        var whole = Tile(await OkAsync(r.Executive, $"{Exec}/dashboard?{company}&codes=attendance_today"), "attendance_today");
+        foreach (var level in new[] { "department", "location", "region" })
+        {
+            var answer = await OkAsync(r.Executive, $"{Exec}/indicators/attendance_today?{company}&level={level}");
+            var listed = answer.GetProperty("groups").EnumerateArray().Where(g => !g.GetProperty("suppressed").GetBoolean()).ToList();
+            Assert.Equal(6, Assert.Single(listed).GetProperty("people").GetInt64());
+            var rest = answer.GetProperty("rest");
+            Assert.Equal(7, rest.GetProperty("people").GetInt64());
+            foreach (var value in whole.GetProperty("values").EnumerateObject())
+            {
+                Assert.Equal(decimal.Parse(value.Value.GetString()!, System.Globalization.CultureInfo.InvariantCulture),
+                    decimal.Parse(listed[0].GetProperty("values").GetProperty(value.Name).GetString()!, System.Globalization.CultureInfo.InvariantCulture)
+                    + decimal.Parse(rest.GetProperty("values").GetProperty(value.Name).GetString()!, System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
+
+        // A inside its own place is shown (6 people): only kept groups make up a place's figure.
+        Assert.Equal(6, Tile(await OkAsync(r.Executive, $"{Exec}/dashboard?{company}&unitId={r.UnitA}&codes=headcount"), "headcount").GetProperty("people").GetInt64());
+        Assert.Equal(6, Tile(await OkAsync(r.Executive, $"{Exec}/dashboard?{company}&locationId={r.L1}&codes=headcount"), "headcount").GetProperty("people").GetInt64());
+
+        // Lowering the floor to 2 (every cell reaches it) shows B and C on their own again.
+        await SetAsync(r, "hrm.exec.min_group_size", 2);
+        Assert.Equal(2, Tile(await OkAsync(r.Executive, $"{Exec}/dashboard?{company}&unitId={r.UnitB}&codes=headcount"), "headcount").GetProperty("people").GetInt64());
+    }
+
+    [Fact]
+    public void S169c_FR_HRM_WSP_30_review_M1_the_executive_map_hides_the_counts_of_a_site_under_the_floor()
+    {
+        var one = Guid.CreateVersion7();
+        var big = Guid.CreateVersion7();
+        var other = Guid.CreateVersion7();
+        var summary = new
+        {
+            companyId = Guid.CreateVersion7(),
+            date = "2026-12-16",
+            sites = new[] { new { id = one, name = new { en = "Client site" } } },
+            bySite = new[]
+            {
+                new { siteId = one, punches = 2, people = 1, inside = 0, outside = 2, exceptions = 1, sentLater = 0 },
+                new { siteId = big, punches = 40, people = 20, inside = 38, outside = 2, exceptions = 0, sentLater = 1 },
+                new { siteId = other, punches = 16, people = 8, inside = 16, outside = 0, exceptions = 0, sentLater = 0 },
+            },
+        };
+        var shown = JsonSerializer.SerializeToElement(Erp.Hrm.Infrastructure.Reports.Executive.ExecutiveIndicatorService.FloorSites(summary, 5), WebJson);
+        var bySite = shown.GetProperty("bySite").EnumerateArray().ToDictionary(e => e.GetProperty("siteId").GetGuid());
+
+        // The one-person site shows no counts; the next smallest is hidden with it, so neither can be worked out from a total.
+        Assert.True(bySite[one].GetProperty("suppressed").GetBoolean());
+        Assert.False(bySite[one].TryGetProperty("outside", out _));
+        Assert.False(bySite[one].TryGetProperty("exceptions", out _));
+        Assert.True(bySite[other].GetProperty("suppressed").GetBoolean());
+        Assert.Equal(20, bySite[big].GetProperty("people").GetInt32());
+        Assert.Equal("Client site", shown.GetProperty("sites")[0].GetProperty("name").GetProperty("en").GetString()); // the organization's sites stay listed
     }
 
     [Fact]

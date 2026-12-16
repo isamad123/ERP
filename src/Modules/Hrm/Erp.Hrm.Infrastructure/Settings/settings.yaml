@@ -707,15 +707,17 @@ settings:
     validation: {min: 0, max: 100}
     layers: [tenant, company]
     area: hr.people
+    requires_approval: true
     name: {en: "Smallest group shown on the executive dashboard", ur: "ایگزیکٹو ڈیش بورڈ پر دکھایا جانے والا سب سے چھوٹا گروپ"}
     description: {en: "A department, location, region or category with fewer people than this shows no figure on the executive dashboard, so a small group cannot point to a person; 0 means not set, and then groups of fewer than 5 are hidden", ur: "جس شعبے، مقام، علاقے یا زمرے میں اس سے کم لوگ ہوں اس کا کوئی عدد ایگزیکٹو ڈیش بورڈ پر نہیں دکھایا جاتا، تاکہ چھوٹا گروپ کسی فرد کی نشاندہی نہ کرے؛ 0 کا مطلب مقرر نہیں، اور تب 5 سے کم والے گروپ چھپائے جاتے ہیں"}
-    help: {en: "No number is filled in for you: until you set one, the suggested floor of 5 applies, and the smallest accepted is 2. When only one group of a list would be hidden, the next smallest is hidden too, so the hidden one cannot be worked out from the total.", ur: "کوئی عدد خود سے نہیں بھرا جاتا: جب تک آپ مقرر نہ کریں، 5 کی تجویز کردہ حد لاگو ہوتی ہے، اور کم از کم 2 قبول ہے۔ جب کسی فہرست کا صرف ایک گروپ چھپنا ہو تو اگلا سب سے چھوٹا بھی چھپایا جاتا ہے، تاکہ چھپا ہوا گروپ کل میں سے باقی گھٹا کر معلوم نہ ہو سکے۔"}
+    help: {en: "No number is filled in for you: until you set one, the suggested floor of 5 applies, and the smallest accepted is 2. Small groups are counted only together, never on their own or in a way that lets one be worked out from other figures. A change takes effect once a second administrator approves it.", ur: "کوئی عدد خود سے نہیں بھرا جاتا: جب تک آپ مقرر نہ کریں، 5 کی تجویز کردہ حد لاگو ہوتی ہے، اور کم از کم 2 قبول ہے۔ چھوٹے گروپ صرف اکٹھے گنے جاتے ہیں، کبھی الگ نہیں اور نہ اس طرح کہ کسی ایک کو دوسرے اعداد سے معلوم کیا جا سکے۔ تبدیلی دوسرے منتظم کی منظوری کے بعد نافذ ہوتی ہے۔"}
   - key: hrm.att.map_executive_level
     type: choice
     default: "aggregated"
     validation: {choices: [aggregated, event]}
     layers: [tenant, company]
     area: hr.attendance
+    requires_approval: true
     name: {en: "Detail of the senior-management map", ur: "اعلیٰ انتظامیہ کے نقشے کی تفصیل"}
     description: {en: "Aggregated: senior management sees punches counted per site. Event: those who also hold the attendance map permission may open the event-level map, under that map's own scope and evidence rules", ur: "مجموعی: اعلیٰ انتظامیہ فی مقام حاضریوں کی گنتی دیکھتی ہے۔ واقعہ: جن کے پاس حاضری کے نقشے کی اجازت بھی ہو وہ واقعہ کی سطح کا نقشہ اس نقشے کے اپنے دائرے اور ثبوت کے قواعد کے تحت کھول سکتے ہیں"}
     help: {en: "The executive map is off until the company-wide location summary is switched on and the executive map permission is given to named people. Positions are never shown on the executive map.", ur: "ایگزیکٹو نقشہ اس وقت تک بند ہے جب تک پوری کمپنی کا مقامی خلاصہ آن نہ کیا جائے اور ایگزیکٹو نقشے کی اجازت نامزد افراد کو نہ دی جائے۔ ایگزیکٹو نقشے پر کبھی جگہیں نہیں دکھائی جاتیں۔"}

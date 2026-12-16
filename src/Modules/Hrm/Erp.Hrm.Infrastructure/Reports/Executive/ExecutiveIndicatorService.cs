@@ -394,19 +394,24 @@ internal sealed partial class ExecutiveIndicatorService(
         }
     }
 
-    /// <summary>The names of the groups of a level: departments and locations from the organization (English name, else the code); a region is its code.</summary>
-    private async Task<Dictionary<string, string>> NamesAsync(string level, IEnumerable<string?> keys, CancellationToken ct)
+    /// <summary>
+    /// The names of the groups of a level in every language the organization keeps (review L4: the screen picks the reader's language): departments and locations from the organization, with
+    /// the code where a record has no name; a region is its code.
+    /// </summary>
+    private async Task<Dictionary<string, IReadOnlyDictionary<string, string>>> NamesAsync(string level, IEnumerable<string?> keys, CancellationToken ct)
     {
-        var wanted = keys.OfType<string>().ToList();
+        var wanted = keys.OfType<string>().Distinct(StringComparer.Ordinal).ToList();
         if (level == ExecutiveLevels.Region || wanted.Count == 0)
         {
-            return wanted.Distinct(StringComparer.Ordinal).ToDictionary(k => k, k => k, StringComparer.Ordinal);
+            return wanted.ToDictionary(k => k, k => (IReadOnlyDictionary<string, string>)new Dictionary<string, string> { ["en"] = k }, StringComparer.Ordinal);
         }
 
         var kind = level == ExecutiveLevels.Department ? OrgRecordKind.OrgUnit : OrgRecordKind.Location;
         var ids = wanted.Select(k => Guid.Parse(k, CultureInfo.InvariantCulture)).ToList();
-        return (await org.FindAsync(kind, ids, ct).ConfigureAwait(false))
-            .ToDictionary(r => r.Id.ToString(), r => r.Name.TryGetValue("en", out var en) && !string.IsNullOrWhiteSpace(en) ? en : r.Code, StringComparer.Ordinal);
+        return (await org.FindAsync(kind, ids, ct).ConfigureAwait(false)).ToDictionary(
+            r => r.Id.ToString(),
+            r => r.Name.Any(n => !string.IsNullOrWhiteSpace(n.Value)) ? r.Name : (IReadOnlyDictionary<string, string>)new Dictionary<string, string> { ["en"] = r.Code },
+            StringComparer.Ordinal);
     }
 
     // ------------------------------------------------------------------ the caller's view

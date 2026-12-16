@@ -101,5 +101,8 @@
   "exec.definitions.levels": "اس لحاظ سے دکھایا جا سکتا ہے",
   "exec.definitions.payClass": "صرف ان کرداروں کو دکھایا جاتا ہے جو تنخواہ پڑھ سکتے ہیں۔",
   "exec.definitions.requirement": "تقاضا {code}",
-  "exec.definitions.none": "آپ کے لیے کوئی اعداد متعین نہیں۔"
+  "exec.definitions.none": "آپ کے لیے کوئی اعداد متعین نہیں۔",
+  "exec.partial": "چھوٹے گروپ ({floor} سے کم افراد) اس عدد میں شامل نہیں؛ انہیں صرف اکٹھے، کمپنی کے عدد میں گنا جاتا ہے۔",
+  "exec.rest": "چھوٹے گروپ یکجا",
+  "exec.restTruncated": "چھوٹے گروپ اور مزید {count} گروپ یکجا"
 }
