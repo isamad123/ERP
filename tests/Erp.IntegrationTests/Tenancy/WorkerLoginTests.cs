@@ -160,7 +160,7 @@ public sealed class WorkerLoginTests(TenancyFixture fx)
         // Table-wide rights only on the tables the list names table-wide; the column rights are checked below.
         Assert.Equal(
             [
-                "cp.audit_anchors:INSERT,SELECT", "cp.db_clusters:SELECT", "cp.entitlements:SELECT", "cp.license_events:INSERT,SELECT", "cp.platform_audit:INSERT",
+                "cp.audit_anchors:INSERT,SELECT", "cp.db_clusters:SELECT", "cp.entitlements:SELECT", "cp.licence_revocations:SELECT", "cp.license_events:INSERT,SELECT", "cp.platform_audit:INSERT",
                 "cp.signing_keys:SELECT", "cp.tenant_databases:SELECT", "cp.tenant_domains:SELECT", "cp.tenant_module_versions:SELECT", "cp.tenants:SELECT",
                 "cp.usage_meters:INSERT,SELECT",
             ],
@@ -187,6 +187,7 @@ public sealed class WorkerLoginTests(TenancyFixture fx)
         Assert.Equal(
             [
                 "entitlements.UPDATE:row_version,state_since,status,updated_at,updated_by", "platform_users.SELECT:email,id,is_deleted,role,status",
+                "tenants.UPDATE:licence_time_seen", // S1.74a-r1 (R-1256): the clock high-water mark only
                 "usage_meters.UPDATE:as_of,row_version,updated_at,updated_by,value",
             ],
             columns);

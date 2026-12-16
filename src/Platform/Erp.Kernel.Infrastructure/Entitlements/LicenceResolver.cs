@@ -16,9 +16,19 @@ namespace Erp.Kernel.Infrastructure.Entitlements;
 /// </summary>
 public static class LicenceSnapshots
 {
-    public static LicenceSnapshot Compute(IEnumerable<EntitlementRecord> records, string timeZone, DateTimeOffset now, Func<EntitlementRecord, EntitlementClaims?> claimsOf)
+    /// <remarks>
+    /// S1.74a-r1: <paramref name="highestSeen"/> is the highest clock time recorded for the customer (FR-KRN-ENT-07, R-1256): the licence is worked out at the
+    /// later of it and <paramref name="now"/>, so turning the clock back never revives an expired licence. A licence in force whose id is on a verified
+    /// revocation list gives read-only use at most (FR-KRN-ENT-10, R-1259): never locked by the revocation itself, never more than read-only.
+    /// </remarks>
+    public static LicenceSnapshot Compute(IEnumerable<EntitlementRecord> records, string timeZone, DateTimeOffset now, Func<EntitlementRecord, EntitlementClaims?> claimsOf, DateTimeOffset? highestSeen = null)
     {
         ArgumentNullException.ThrowIfNull(claimsOf);
+        if (highestSeen is { } seen && seen > now)
+        {
+            now = seen;
+        }
+
         var zone = LicenceStates.Zone(timeZone);
         var today = LicenceStates.Today(now, zone);
         var inForce = EntitlementSelection.InForce(records, today);
@@ -29,6 +39,11 @@ public static class LicenceSnapshots
         }
 
         var (state, next, nextState) = LicenceStates.At(inForce.ExpiresAt, claims.Term, today);
+        if (inForce.Revoked && state is LicenceStates.Active or LicenceStates.Warning or LicenceStates.Grace)
+        {
+            (state, next, nextState) = (LicenceStates.ReadOnly, null, null);
+        }
+
         return new LicenceSnapshot(inForce, claims, state, today, zone.Id, next, nextState);
     }
 
@@ -71,6 +86,6 @@ public sealed class LicenceResolver(SettingsCache cache, IClock clock) : ILicenc
             }
         }
 
-        return LicenceSnapshots.Compute(tenant.Entitlements, timeZone, clock.UtcNow, r => _claims.GetOrAdd(r.ClaimsJson, _ => LicenceSnapshots.TryParse(r)));
+        return LicenceSnapshots.Compute(tenant.Entitlements, timeZone, clock.UtcNow, r => _claims.GetOrAdd(r.ClaimsJson, _ => LicenceSnapshots.TryParse(r)), tenant.LicenceTimeSeen);
     }
 }

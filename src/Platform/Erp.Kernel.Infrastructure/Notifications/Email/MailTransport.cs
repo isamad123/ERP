@@ -15,7 +15,13 @@ namespace Erp.Kernel.Infrastructure.Notifications.Email;
 /// How the worker reaches a mail server: host, port, transport security (<c>starttls</c>, the default, <c>ssl</c> or
 /// <c>none</c>), the login (password from the secret store) and the sender address.
 /// </summary>
-public sealed record MailServer(string Host, int Port, string Security, string? Username, string? Password, string FromAddress);
+public sealed record MailServer(string Host, int Port, string Security, string? Username, string? Password, string FromAddress)
+{
+    /// <summary>S1.74a-r1 (R-1254): the operator's sender name and reply-to of the customer's connector; the customer's own settings come first.</summary>
+    public string? FromName { get; init; }
+
+    public string? ReplyTo { get; init; }
+}
 
 /// <summary>A mailbox the worker reads bounce messages from (IMAP; ruling Q10).</summary>
 public sealed record BounceMailbox(string Host, int Port, string Security, string Username, string? Password, string Folder);
@@ -70,16 +76,20 @@ public sealed class MailServerResolver(MailOptions options, ISecretStore secrets
             """, r => (Provider: r.GetString(0), Config: r.GetString(1), HasPassword: r.GetBoolean(2)), ct, ConnectorCode,
             Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId).ConfigureAwait(false)).FirstOrDefault();
         string? from = null;
+        string? fromName = null;
+        string? replyTo = null;
         if (connector.Provider is not null)
         {
             using var doc = JsonDocument.Parse(connector.Config);
             var config = doc.RootElement;
             from = Text(config, "from_address");
+            fromName = Text(config, "from_name");
+            replyTo = Text(config, "reply_to");
             if (connector.Provider == "smtp" && Text(config, "host") is { } host && from is not null)
             {
                 var password = connector.HasPassword ? await secrets.GetAsync(MailSetup.PasswordReference(tenantCode), ct).ConfigureAwait(false) : null;
                 var port = config.TryGetProperty("port", out var p) && p.TryGetInt32(out var n) ? n : 587;
-                return new MailServer(host, port, Text(config, "security") ?? "starttls", Text(config, "username"), password, from);
+                return new MailServer(host, port, Text(config, "security") ?? "starttls", Text(config, "username"), password, from) { FromName = fromName, ReplyTo = replyTo };
             }
         }
 
@@ -89,7 +99,7 @@ public sealed class MailServerResolver(MailOptions options, ISecretStore secrets
         }
 
         var relayPassword = options.SmtpPasswordRef is null ? null : await secrets.GetAsync(options.SmtpPasswordRef, ct).ConfigureAwait(false);
-        return new MailServer(options.SmtpHost, options.SmtpPort, options.SmtpSecurity, options.SmtpUsername, relayPassword, sender);
+        return new MailServer(options.SmtpHost, options.SmtpPort, options.SmtpSecurity, options.SmtpUsername, relayPassword, sender) { FromName = fromName, ReplyTo = replyTo };
     }
 
     public async Task<BounceMailbox?> BounceMailboxAsync(CancellationToken ct)

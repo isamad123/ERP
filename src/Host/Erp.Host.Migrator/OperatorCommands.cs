@@ -44,7 +44,16 @@ public static class OperatorCommands
           cluster add --name <n> --region <r> --host <h> --port <p> --max-databases <n> --admin-user <u>
                                                          [--change-address yes] (only to re-point a cluster that holds databases)
                                                          (password from ERP_CLUSTER_ADMIN_PASSWORD)
-          signing-key add --key-id <id> --public-key <file.pem> [--purpose entitlement|pack]
+          signing-key add --key-id <id> --public-key <file.pem> [--purpose entitlement|pack|revocation]
+          signing-key revoke --key-id <id>              every file the key signed is refused from now on (S1.74a-r1)
+          licence trust                                  the vendor licence keys built into this release (on premises, R-1255); exit 3 when none
+          licence revoke --licence-id <id> --reason <text>
+                                                         vendor side: revokes one licence file (S1.74a-r1, FR-KRN-ENT-10)   [as]
+          licence revocation-list --key-id <id> --private-key <file.pem> --out <file.json>
+                                                         vendor side, off-line: signs the list of every revoked licence id
+          licence revocation-list apply --file <list.json>
+                                                         installation side: verifies and applies a vendor list; a customer whose licence
+                                                         in force is listed becomes read-only (exit 3 names it)
           pack build --folder <packs/id> --out <file.zip>  checks every object, writes manifest.json, writes the unsigned pack
           pack sign --pack <file.zip> --key-id <id> --private-key <file.pem> --out <signed.zip>
                                                          offline, with the vendor's pack key (never in the repository)
@@ -54,9 +63,13 @@ public static class OperatorCommands
                                                          lists every file of a release folder with its SHA-256 (unsigned; S1.53b)
           release sign --folder <dir> --key-id <id> --private-key <file.pem>
                                                          signs the folder's release-manifest.json, offline, with the vendor's release key
+          release maintenance-check                      every customer's maintenance date against this release's date (S1.74a-r1,
+                                                         FR-KRN-ENT-09); exit 3 when a customer's maintenance ended before it: do not
+                                                         install this release (install.sh stops; migrate refuses that customer)
           release verify --folder <dir> --public-key <file.pem> [--unsigned yes]
                                                          checks the signature and every file; exit 4 when anything differs
           entitlement sign --payload <file.json> --key-id <id> --private-key <file.pem> --out <file.json>
+                                                         gives the file a new unique licence id (S1.74a-r1) unless the payload has one
           entitlement draft --edition <starter|business|enterprise> --tenant <code> --out <file.json> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]
                                                          unsigned payload of the next version, pre-filled from the edition template
           entitlement apply --tenant <code> --file <signed.json>
@@ -91,6 +104,19 @@ public static class OperatorCommands
                                                          Super Admin: takes the Tenant Admin role away, even from the last admin [as]
           auth-key rotate                                adds a new access-token signing key and makes it current
           tenant list
+          tenant move-request --tenant <code> --cluster <name> --reason <text>
+                                                         asks to move the customer's database to another cluster or region (S1.74a-r1,
+                                                         FR-KRN-TEN-06); another platform admin approves it in the console   [as]
+          tenant move --tenant <code> --cluster <name> [--backup-folder <dir>]
+                                                         carries out the approved move: maintenance, backup, restore on the target, table-by-
+                                                         table check, switch; a failed check switches nothing; exit 3 when not moved   [as]
+          tenant move-list --tenant <code>               the customer's moves, with the source database each left for the operator
+          cluster status --name <n> --status active|full|draining|retired
+                                                         provisioning and moves take only an active cluster   [as]
+          tenant domain add|verify|remove --tenant <code> --host <h>
+                                                         a custom domain (S1.74a-r1, FR-KRN-TEN-08): pending until verify fetched its token from
+                                                         http://<h>/.well-known/erp-domain/<token>; a removed domain is never served again   [as]
+          tenant domain list --tenant <code>
           tenant suspend|resume --code <c> --reason <text>                                          [as]
           tenant backup --code <c> --out <file>          (key from ERP_BACKUP_KEY)                  [as]
           tenant restore --code <c> --file <file> --target-database <name>                          [as]
@@ -101,7 +127,7 @@ public static class OperatorCommands
           audit archive-drop --tenant <code>             removes from the live log the archived audit months whose archive verifies
                                                          again here, oldest first, at least a day after archival (S1.74a, review H1);
                                                          runs on the customer's owner login; files from Files__Store/Files__Root   [as]
-          mail sender --tenant <code> --from <address>
+          mail sender --tenant <code> --from <address> [--name <display name>] [--reply-to <address>]
                                                          sender address on the customer's own domain, after the SPF and DKIM
                                                          checks (docs/runbooks/mail-setup.md); sent through the operator relay [as]
           mail server --tenant <code> --host <h> --port <p> --security <starttls|ssl|none> --from <address> [--username <u>]
@@ -148,6 +174,8 @@ public static class OperatorCommands
             var command = args[0] is "migrate" ? "migrate"
                 : args.Length > 2 && args[0] == "tenant" && args[1] == "environment" ? "tenant environment " + args[2] // S1.63b: three words
                 : args.Length > 2 && args[0] == "push" && args[1] == "relay" ? "push relay " + args[2] // S1.77b: three words
+                : args.Length > 2 && args[0] == "licence" && args[1] == "revocation-list" && args[2] == "apply" ? "licence revocation-list apply" // S1.74a-r1
+                : args.Length > 2 && args[0] == "tenant" && args[1] == "domain" ? "tenant domain " + args[2] // S1.74a-r1: three words
                 : args.Length > 1 ? args[0] + " " + args[1] : args[0];
             var options = Options(args.Skip(command.Count(ch => ch == ' ') + 1).ToArray());
             var context = new Context(output, options);
@@ -164,12 +192,22 @@ public static class OperatorCommands
                 "release manifest" => await ReleaseManifestAsync(context, cancellationToken).ConfigureAwait(false),
                 "release sign" => await ReleaseSignAsync(context, cancellationToken).ConfigureAwait(false),
                 "release verify" => await ReleaseVerifyAsync(context, cancellationToken).ConfigureAwait(false),
+                "release maintenance-check" => await ReleaseMaintenanceCheckAsync(context, cancellationToken).ConfigureAwait(false),
                 "entitlement draft" => await EntitlementDraftAsync(context, cancellationToken).ConfigureAwait(false),
                 "entitlement apply" => await EntitlementApplyAsync(context, cancellationToken).ConfigureAwait(false),
                 "entitlement history" => await EntitlementHistoryAsync(context, cancellationToken).ConfigureAwait(false),
                 "push relay register" or "push relay status"
                     => await PushRelayCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock, cancellationToken).ConfigureAwait(false),
                 "licence refresh" => await LicenceRefreshAsync(context, cancellationToken).ConfigureAwait(false),
+                "tenant move-request" or "tenant move" or "tenant move-list" or "cluster status"
+                    => await MoveCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock,
+                        (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
+                "tenant domain add" or "tenant domain verify" or "tenant domain remove" or "tenant domain list"
+                    => await DomainCommands.RunAsync(command, context.Output, context.Option, Context.ControlPlane, context.Clock,
+                        (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
+                "licence revoke" or "licence revocation-list" or "licence revocation-list apply" or "signing-key revoke" or "licence trust"
+                    => await LicenceCommands.RunAsync(command, context.Output, context.Option, Context.ControlPlane, context.Secrets, context.Clock,
+                        (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), context.ActorAsync, cancellationToken).ConfigureAwait(false),
                 "usage statement" => await UsageStatementAsync(context, cancellationToken).ConfigureAwait(false),
                 "workflow escalate" => await WorkflowEscalateAsync(context, cancellationToken).ConfigureAwait(false),
                 "platform admin-link" => await PlatformAdminLinkAsync(context, cancellationToken).ConfigureAwait(false),
@@ -187,7 +225,8 @@ public static class OperatorCommands
                 "audit anchors-publish" => await AnchorsPublishAsync(context, cancellationToken).ConfigureAwait(false),
                 "audit verify" => await AuditVerifyAsync(context, cancellationToken).ConfigureAwait(false),
                 "audit archive-drop" => await AuditArchiveDropAsync(context, cancellationToken).ConfigureAwait(false),
-                "mail sender" => await MailAsync(context, command, (m, a) => m.SetSenderAsync(context.Option("tenant"), context.Option("from"), a, cancellationToken)).ConfigureAwait(false),
+                "mail sender" => await MailAsync(context, command, (m, a) => m.SetSenderAsync(context.Option("tenant"), context.Option("from"), a, cancellationToken,
+                    context.OptionalOption("name"), context.OptionalOption("reply-to"))).ConfigureAwait(false),
                 "mail server" => await MailAsync(context, command, (m, a) => m.SetServerAsync(context.Option("tenant"), context.Option("host"),
                     Int(context.Option("port")), context.OptionalOption("security") ?? "starttls", context.OptionalOption("username"), context.Option("from"),
                     Env("ERP_MAIL_PASSWORD"), a, cancellationToken)).ConfigureAwait(false),
@@ -225,7 +264,12 @@ public static class OperatorCommands
         public IClock Clock { get; } = new SystemClock();
 #pragma warning restore CA1859
 
-        public static ControlPlaneOptions ControlPlane => new() { ConnectionString = Required(Env("ERP_CONTROL_PLANE"), "ERP_CONTROL_PLANE") };
+        /// <remarks>S1.74a-r1 (R-1253): <c>Deployment__Mode</c> is the same host setting the API and worker read (<c>saas</c> when absent).</remarks>
+        public static ControlPlaneOptions ControlPlane => new()
+        {
+            ConnectionString = Required(Env("ERP_CONTROL_PLANE"), "ERP_CONTROL_PLANE"),
+            DeploymentMode = DeploymentModes.FromSetting(Env("Deployment__Mode")),
+        };
 
         public EncryptedFileSecretStore Secrets => _secrets.Value;
 
@@ -328,10 +372,28 @@ public static class OperatorCommands
     {
         var payload = EntitlementPayload.FromJson(JsonNode.Parse(await File.ReadAllTextAsync(c.Option("payload")).ConfigureAwait(false)) as JsonObject
             ?? throw new InvalidDataException("The payload file is not a JSON object."));
+        payload = payload.LicenceId is null ? payload with { LicenceId = Guid.CreateVersion7(c.Clock.UtcNow) } : payload; // S1.74a-r1 (FR-KRN-ENT-10): a unique id per file
         var signed = SignedEntitlement.Sign(payload, c.Option("key-id"), await File.ReadAllTextAsync(c.Option("private-key")).ConfigureAwait(false));
         await File.WriteAllTextAsync(c.Option("out"), signed.ToFileJson()).ConfigureAwait(false);
-        await c.Output.WriteLineAsync($"entitlement for {payload.Tenant} v{payload.Version}: signed").ConfigureAwait(false);
+        await c.Output.WriteLineAsync($"entitlement for {payload.Tenant} v{payload.Version}: signed, licence id {payload.LicenceId}").ConfigureAwait(false);
         return 0;
+    }
+
+    /// <summary>S1.74a-r1 (FR-KRN-ENT-09, R-1258): the maintenance block, before a release replaces anything.</summary>
+    private static async Task<int> ReleaseMaintenanceCheckAsync(Context c, CancellationToken cancellationToken)
+    {
+        var today = DateOnly.FromDateTime(c.Clock.UtcNow.UtcDateTime);
+        var checks = await ReleaseMaintenance.CheckAllAsync(Context.ControlPlane, today, cancellationToken).ConfigureAwait(false);
+        var (version, releasedOn) = ReleaseMaintenance.Shipped;
+        await c.Output.WriteLineAsync($"release {version} of {releasedOn:yyyy-MM-dd}: {checks.Count} customer(s)").ConfigureAwait(false);
+        foreach (var check in checks)
+        {
+            await c.Output.WriteLineAsync(check.Blocked
+                ? $"{check.Code}: BLOCKED, maintenance ended {check.MaintenanceExpiresAt:yyyy-MM-dd}; keep the installed release or renew maintenance first"
+                : $"{check.Code}: ok ({(check.MaintenanceExpiresAt is { } end ? "maintenance to " + end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "no maintenance date")})").ConfigureAwait(false);
+        }
+
+        return checks.Any(x => x.Blocked) ? 3 : 0;
     }
 
     /// <summary>Slice S1.53b (Build item 8): writes the unsigned manifest of a release folder (every file and its SHA-256).</summary>

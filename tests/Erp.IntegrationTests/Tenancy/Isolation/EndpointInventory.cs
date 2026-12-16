@@ -219,7 +219,7 @@ public sealed record ApiEndpoint(string Method, string Pattern, string? Resource
 
             if (LicenceKind is not null)
             {
-                return LicenceKind is "capabilities" or "licence" or "usage" or "version" ? EndpointKind.Licence : EndpointKind.Unclassified;
+                return LicenceKind is "capabilities" or "licence" or "usage" or "version" or "upload" ? EndpointKind.Licence : EndpointKind.Unclassified;
             }
 
             switch (SettingsKind)
@@ -308,7 +308,11 @@ public static class EndpointInventory
     /// Endpoints that need no login and serve no customer data, so there is nothing to cross. Adding to this list is a
     /// security decision: it needs the product owner's approval and a note in the slice report.
     /// </summary>
-    public static readonly IReadOnlySet<string> TenantFree = new HashSet<string>(StringComparer.Ordinal) { "* /health" };
+    /// <remarks>
+    /// S1.74a-r1 (FR-KRN-TEN-08, R-1254, listed in the slice report): the custom-domain check answers a pending domain's random token as itself and 404 otherwise;
+    /// it names no customer and changes nothing (<c>TenantDomainTests</c>).
+    /// </remarks>
+    public static readonly IReadOnlySet<string> TenantFree = new HashSet<string>(StringComparer.Ordinal) { "* /health", "GET /.well-known/erp-domain/{token}" };
 
     /// <summary>
     /// Sign-in steps that answer without a login (slice S1.05). They are customer endpoints: the customer comes from the

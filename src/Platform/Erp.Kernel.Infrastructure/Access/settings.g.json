@@ -2380,6 +2380,70 @@
       }
     },
     {
+      "key": "cfg.branding.accent_colour",
+      "module": "cfg",
+      "type": "text",
+      "default": "",
+      "validation": {
+        "pattern": "^$|^#[0-9a-f]{6}$",
+        "max_length": 7
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "branding",
+      "unit": null,
+      "name": {
+        "en": "Accent colour",
+        "ur": "نمایاں رنگ"
+      },
+      "description": {
+        "en": "Your brand's main colour for buttons and links, as #rrggbb in lower case; empty keeps the standard colour",
+        "ur": "بٹنوں اور لنکس کے لیے آپ کے برانڈ کا مرکزی رنگ، چھوٹے حروف میں #rrggbb کی صورت؛ خالی ہو تو معیاری رنگ رہتا ہے"
+      },
+      "help": {
+        "en": "It must stand out from the page background by at least 4.5 to 1 (WCAG AA); set the text colour too. Dark and high-contrast themes keep their own colours.",
+        "ur": "یہ صفحے کے پس منظر سے کم از کم 4.5 بمقابلہ 1 (WCAG AA) نمایاں ہونا چاہیے؛ متن کا رنگ بھی مقرر کریں۔ تاریک اور زیادہ کنٹراسٹ والی تھیمز اپنے رنگ رکھتی ہیں۔"
+      }
+    },
+    {
+      "key": "cfg.branding.accent_text_colour",
+      "module": "cfg",
+      "type": "text",
+      "default": "",
+      "validation": {
+        "pattern": "^$|^#[0-9a-f]{6}$",
+        "max_length": 7
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "branding",
+      "unit": null,
+      "name": {
+        "en": "Text colour on the accent",
+        "ur": "نمایاں رنگ پر متن کا رنگ"
+      },
+      "description": {
+        "en": "The colour of text on the accent colour, as #rrggbb in lower case; used only together with the accent colour",
+        "ur": "نمایاں رنگ پر متن کا رنگ، چھوٹے حروف میں #rrggbb کی صورت؛ صرف نمایاں رنگ کے ساتھ استعمال ہوتا ہے"
+      },
+      "help": {
+        "en": "It must stand out from the accent colour by at least 4.5 to 1 (WCAG AA).",
+        "ur": "یہ نمایاں رنگ سے کم از کم 4.5 بمقابلہ 1 (WCAG AA) نمایاں ہونا چاہیے۔"
+      }
+    },
+    {
       "key": "cfg.map.tile_url",
       "module": "cfg",
       "type": "text",

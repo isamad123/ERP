@@ -156,6 +156,9 @@ public static partial class PlatformEndpoints
             Results.Ok(await s.EntitlementsAsync(caller, code, ct).ConfigureAwait(false)))), "action", Read);
         Signed(api.MapGet("/customers/{code}/backups", (string code, IPlatformCustomers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.customers.backups", ct: ct, run: async caller =>
             Results.Ok(await s.BackupsAsync(caller, code, ct).ConfigureAwait(false)))), "action", Read);
+        // S1.74a-r1 (FR-KRN-TEN-06, R-1252): the customer's moves; a move itself is the operator's command (tenant move-request, tenant move).
+        Signed(api.MapGet("/customers/{code}/moves", (string code, IPlatformCustomers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.customers.moves", ct: ct, run: async caller =>
+            Results.Ok(await s.MovesAsync(caller, code, ct).ConfigureAwait(false)))), "action", Read);
 
         Signed(api.MapGet("/customer-views", (IPlatformCustomers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.customer_views.list", ct: ct, run: async caller =>
             Results.Ok(await s.ViewsAsync(caller, ct).ConfigureAwait(false)))), "action", Read);

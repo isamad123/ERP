@@ -1,0 +1,72 @@
+using Erp.BuildingBlocks.Application.Tenancy;
+using Erp.BuildingBlocks.Domain.Time;
+using Erp.Kernel.Domain.ControlPlane;
+using Erp.Kernel.Infrastructure.ControlPlane;
+using Erp.Kernel.Infrastructure.ControlPlane.Entitlements;
+using Erp.Kernel.Infrastructure.ControlPlane.Platform;
+
+namespace Erp.Host.Migrator;
+
+/// <summary>
+/// Licence revocation commands (S1.74a-r1, FR-KRN-ENT-10, R-1259). Vendor side: <c>licence revoke --licence-id --reason</c> [as],
+/// <c>licence revocation-list --key-id --private-key --out</c> (off-line: the private key is read from the file named, never stored), <c>signing-key revoke --key-id</c>.
+/// Installation side: <c>licence revocation-list apply --file</c> (host-only, like <c>licence refresh</c>).
+/// </summary>
+internal static class LicenceCommands
+{
+    public static async Task<int> RunAsync(string command, TextWriter output, Func<string, string> option, ControlPlaneOptions controlPlane, ISecretStore secrets, IClock clock,
+        Func<string, string, CancellationToken, Task<PlatformActor>> authorize, Func<CancellationToken, Task<PlatformActor>> hostActor, CancellationToken ct)
+    {
+        var revocations = new LicenceRevocations(controlPlane, secrets, clock);
+        switch (command)
+        {
+            case "licence revoke":
+            {
+                var actor = await authorize(PlatformPermissions.EntitlementsManage, command, ct).ConfigureAwait(false);
+                var id = Guid.TryParse(option("licence-id"), out var parsed) ? parsed : throw new ArgumentException("--licence-id is not a licence id.");
+                var added = await revocations.RevokeAsync(actor, id, option("reason"), ct).ConfigureAwait(false);
+                await output.WriteLineAsync(added ? $"licence {id}: revoked; publish a new list with licence revocation-list" : $"licence {id}: was already revoked").ConfigureAwait(false);
+                return 0;
+            }
+
+            case "licence revocation-list":
+            {
+                var revoked = await revocations.RevokedAsync(ct).ConfigureAwait(false);
+                var list = LicenceRevocations.SignList(revoked, clock.UtcNow, option("key-id"), await File.ReadAllTextAsync(option("private-key"), ct).ConfigureAwait(false));
+                await File.WriteAllTextAsync(option("out"), list, ct).ConfigureAwait(false);
+                await output.WriteLineAsync($"revocation list: {revoked.Count} licence id(s), signed with {option("key-id")}").ConfigureAwait(false);
+                return 0;
+            }
+
+            case "licence revocation-list apply":
+            {
+                var applied = await revocations.ApplyListAsync(await File.ReadAllTextAsync(option("file"), ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+                await output.WriteLineAsync($"revocation list of {applied.IssuedAt:yyyy-MM-dd HH:mm}Z: {applied.Listed} listed, {applied.Added} new").ConfigureAwait(false);
+                foreach (var code in applied.CustomersNowReadOnly)
+                {
+                    await output.WriteLineAsync($"{code}: the licence in force is revoked; the customer is read-only until a new licence file is applied").ConfigureAwait(false);
+                }
+
+                return applied.CustomersNowReadOnly.Count > 0 ? 3 : 0;
+            }
+
+            case "licence trust":
+            {
+                var trust = EntitlementTrust.Embedded;
+                await output.WriteLineAsync($"vendor licence keys built into this release: {trust.Count}").ConfigureAwait(false);
+                return trust.Count > 0 ? 0 : 3;
+            }
+
+            case "signing-key revoke":
+            {
+                var actor = await hostActor(ct).ConfigureAwait(false);
+                var changed = await revocations.RevokeKeyAsync(actor, option("key-id"), ct).ConfigureAwait(false);
+                await output.WriteLineAsync(changed ? $"signing key {option("key-id")}: revoked" : $"signing key {option("key-id")}: not found or already revoked").ConfigureAwait(false);
+                return 0;
+            }
+
+            default:
+                throw new ArgumentException($"Unknown command '{command}'.");
+        }
+    }
+}

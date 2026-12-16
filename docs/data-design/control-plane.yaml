@@ -97,11 +97,15 @@
     - [effective_from, date, req]
     - [expires_at, date, opt]
     - [state_since, ts, req]
+    - [licence_id, uuid, opt, "S1.74a-r1 (CR-164, R-1259; FR-KRN-ENT-10): the payload licence_id of the signed file (UUIDv7 set by entitlement sign); files signed before S1.74a have none"]
   unique: [[tenant_id, version], [tenant_id, "where status <> 'superseded'"]]
   # S1.09b (ruling Q3, CR-036 item 6): an entitlement with a future start date waits as `scheduled`; the one-current key
   # ignores scheduled rows as well as superseded ones.
   enum_added_in: {S1.09b: {status: [scheduled]}}
   uniques_replaced_in: {S1.09b: [[tenant_id, "where status not in ('superseded', 'scheduled')"]]}
+  # S1.74a-r1 (CR-164, R-1259): every signed file carries a unique licence id, the key of the revocation list.
+  added_in: {S1.74a-r1: [licence_id]}
+  uniques_added_in: {S1.74a-r1: [[licence_id, "where licence_id is not null"]]}
   reqs: [KRN-ENT-01, KRN-ENT-03, KRN-ENT-04, KRN-ENT-05, ADM-PLT-03]
 
 - table: cp.license_events
@@ -127,12 +131,14 @@
   traits: [std]
   columns:
     - [key_id, code, req]
-    - [purpose, "enum(entitlement,pack,update)", req]
+    - [purpose, "enum(entitlement,pack,update,revocation)", req]
     - [public_key, bytea, req]
     - [valid_from, ts, req]
     - [valid_to, ts, opt]
     - [revoked_at, ts, opt]
   unique: [[key_id]]
+  # S1.74a-r1 (CR-164, R-1259; FR-KRN-ENT-10): the vendor signs its licence revocation lists with a key of their own purpose.
+  enum_added_in: {S1.74a-r1: {purpose: [revocation]}}
   reqs: [KRN-ENT-01, KRN-CFG-01]
 
 - table: cp.usage_meters
@@ -312,6 +318,9 @@
   # S1.77a (CR-140, R-778): unblocking a push relay licence the platform blocked waits for a second platform person.
   # S1.74a (CR-164, R-1252): moving a customer to another database cluster waits for a second platform person.
   enum_added_in: {S1.63a: {kind: [fleet_run, tenant_maintenance, fleet_rollback]}, S1.77a: {kind: [push_relay_unblock]}, S1.74a: {kind: [tenant_move]}}
+  # S1.74a-r1 (CR-164, R-1377): S1.74a's file (0411) sorts before S1.63a's (1400) and S1.77a's (4414), which restate the list without tenant_move on a fresh
+  # control plane; this revision's file (placed after them) states the whole list again.
+  enum_restated_in: {S1.74a-r1: [kind]}
   reqs: [ADM-PLT-03, ADM-PLT-10, ADM-PLT-11]
 
 - table: cp.fleet_runs

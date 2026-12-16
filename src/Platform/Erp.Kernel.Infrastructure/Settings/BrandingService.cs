@@ -26,7 +26,19 @@ public sealed class BrandingService(ISettings settings, ITenantConnectionProvide
             name.Length == 0 ? "ERP" : name,
             logo is null ? null : "/api/kernel/branding/logo?v=" + logo.Id.ToString("N"),
             new BrandingTexts(await TextAsync(BrandingKeys.BannerEn, cancellationToken).ConfigureAwait(false), await TextAsync(BrandingKeys.BannerUr, cancellationToken).ConfigureAwait(false)),
-            new BrandingTexts(await TextAsync(BrandingKeys.TermsEn, cancellationToken).ConfigureAwait(false), await TextAsync(BrandingKeys.TermsUr, cancellationToken).ConfigureAwait(false)));
+            new BrandingTexts(await TextAsync(BrandingKeys.TermsEn, cancellationToken).ConfigureAwait(false), await TextAsync(BrandingKeys.TermsUr, cancellationToken).ConfigureAwait(false)),
+            await ColoursAsync(cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>S1.74a-r1 (R-1254): both colours, or none (the web keeps its tokens); a stored pair that no longer passes the contrast rule is not served.</summary>
+    private async Task<BrandingColoursPair?> ColoursAsync(CancellationToken cancellationToken)
+    {
+        var accent = (await TextAsync(BrandingKeys.AccentColour, cancellationToken).ConfigureAwait(false)).Trim();
+        var text = (await TextAsync(BrandingKeys.AccentTextColour, cancellationToken).ConfigureAwait(false)).Trim();
+        return Erp.Kernel.Application.Settings.BrandingColours.IsColour(accent) && Erp.Kernel.Application.Settings.BrandingColours.IsColour(text)
+            && Erp.Kernel.Application.Settings.BrandingColours.Problem(accent, text) is null
+            ? new BrandingColoursPair(accent, text)
+            : null;
     }
 
     public async Task<BrandingLogo?> LogoAsync(CancellationToken cancellationToken)

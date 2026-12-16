@@ -275,6 +275,14 @@ public sealed partial class FleetService
             }
         }
 
+        // S1.74a-r1 (FR-KRN-ENT-09, R-1258): a customer whose maintenance ended before this release is skipped, never put into maintenance.
+        if (Releases.ReleaseMaintenance.Check(tenant, Erp.Kernel.Domain.Entitlements.LicenceStates.Today(o.Clock.UtcNow, Erp.Kernel.Domain.Entitlements.LicenceStates.Zone(null))) is { Blocked: true } blocked)
+        {
+            await FinishAsync(rowId, FleetTenantStatuses.Skipped, fromVersion, null, Releases.ReleaseMaintenance.Refusal,
+                $"maintenance ended {blocked.MaintenanceExpiresAt:yyyy-MM-dd}, before release {blocked.ReleaseVersion}", backupRef, backupAt, actor, ct).ConfigureAwait(false);
+            return;
+        }
+
         var outcome = await new FleetMigrator(o.Customers, o.Secrets, o.Clock, o.Migrations).MigrateOneAsync(actor, tenant, $"fleet run {run.RunNo}", ct).ConfigureAwait(false);
         if (outcome.Succeeded)
         {

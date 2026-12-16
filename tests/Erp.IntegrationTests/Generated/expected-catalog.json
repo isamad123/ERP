@@ -4797,11 +4797,22 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "licence_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
         "uq_entitlements_tenant_id_version",
-        "uq_entitlements_tenant_id"
+        "uq_entitlements_tenant_id",
+        "uq_entitlements_licence_id"
       ],
       "checks": [
         "ck_entitlements_edition",
@@ -8935,7 +8946,8 @@
           "enum_values": [
             "entitlement",
             "pack",
-            "update"
+            "update",
+            "revocation"
           ]
         },
         {

@@ -338,6 +338,7 @@
   "errors.platform.fleet_no_backup": "اس گاہک کا مائیگریشن سے پہلے کا کوئی بیک اپ نہیں۔",
   "errors.platform.fleet_open_run": "ایک اور ریلیز ابھی کھلی ہے۔ پہلے اسے مکمل یا ترک کریں۔",
   "pcc.kind.push_relay_unblock": "پُش ریلے لائسنس ان بلاک کریں",
+  "pcc.kind.tenant_move": "کسٹمر کو دوسرے ڈیٹا بیس سرور پر منتقل کریں",
   "pcc.requests.licence": "لائسنس {code}",
   "errors.platform.push_relay.not_blocked": "یہ لائسنس بلاک نہیں ہے۔",
   "errors.platform.push_relay.already_blocked": "یہ لائسنس پہلے ہی بلاک ہے۔",

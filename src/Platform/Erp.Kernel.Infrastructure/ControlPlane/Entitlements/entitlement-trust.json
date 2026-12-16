@@ -1,0 +1,4 @@
+{
+  "comment": "The vendor's licence public keys this build trusts on premises (S1.74a-r1, FR-KRN-ENT-02, R-1255). The repository ships none: the release package (package.sh --entitlement-trust <file>) writes the vendor's production keys here, and an on-premises package is refused without them. Only public keys, never a private key.",
+  "keys": []
+}

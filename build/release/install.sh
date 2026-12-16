@@ -59,6 +59,10 @@ ERP_CP_DATABASE="${ERP_CP_DATABASE:-erp_control_plane}"
 SERVICE_USER="${ERP_SERVICE_USER:-erp}"
 [[ "$SERVICE_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || fail "ERP_SERVICE_USER is not a user name"
 M=(dotnet "$HERE/migrator/Erp.Host.Migrator.dll")
+# S1.74a-r1 (FR-KRN-TEN-07, R-1253): the hosts' Deployment:Mode; on premises one customer, licences verified only against the vendor keys built into the release.
+DEPLOYMENT_MODE=saas
+[ "$PROFILE" = "onprem" ] && DEPLOYMENT_MODE=on_prem
+export Deployment__Mode="$DEPLOYMENT_MODE"
 
 step "1. tools"
 dotnet --list-runtimes | grep -q "^Microsoft.AspNetCore.App 10\." || fail "the ASP.NET Core 10 runtime is not installed (dotnet --list-runtimes)"
@@ -70,6 +74,9 @@ command -v qpdf >/dev/null || echo "   warning: qpdf missing: password-protected
 
 step "2. every unpacked file against the release manifest (the vendor's signature was checked on SHA256SUMS before unpacking)"
 "${M[@]}" release verify --folder "$HERE" --unsigned yes || fail "the release folder differs from its manifest"
+if [ "$PROFILE" = "onprem" ]; then
+  "${M[@]}" licence trust || fail "this release carries no vendor licence key (package.sh --entitlement-trust): an on-premises installation would refuse every licence (R-1255)"
+fi
 
 export PGHOST="$ERP_PG_HOST" PGPORT="$ERP_PG_PORT" PGUSER="$ERP_PG_ADMIN_USER" PGPASSWORD="$ERP_PG_ADMIN_PASSWORD" PGDATABASE=postgres
 psql_admin() { psql -v ON_ERROR_STOP=1 -qAt "$@"; }
@@ -119,10 +126,13 @@ export ERP_CONTROL_PLANE="Host=$ERP_PG_HOST;Port=$ERP_PG_PORT;Database=$ERP_CP_D
 mkdir -p "$(dirname "$ERP_SECRETS_FILE")" "$ERP_STATE"
 chmod 700 "$ERP_STATE"
 
-step "4. migrate the control plane"
+step "4. maintenance of each customer's licence against this release (FR-KRN-ENT-09; nothing replaced yet)"
+"${M[@]}" release maintenance-check || fail "a customer's maintenance ended before this release: keep the installed release, or apply a renewed licence first"
+
+step "5. migrate the control plane"
 "${M[@]}" migrate
 
-step "5. database server, signing keys"
+step "6. database server, signing keys"
 ERP_CLUSTER_ADMIN_PASSWORD="$ERP_PG_ADMIN_PASSWORD" "${M[@]}" cluster add --name "$ERP_CLUSTER_NAME" --region "$ERP_REGION" --host "$ERP_PG_HOST" \
   --port "$ERP_PG_PORT" --max-databases "${ERP_CLUSTER_MAX_DATABASES:-200}" --admin-user "$ERP_PG_ADMIN_USER"
 key_known() { [ "$(psql_admin -d "$ERP_CP_DATABASE" -v id="$1" <<< "select count(*) from cp.signing_keys where key_id = :'id'")" != 0 ]; }
@@ -131,7 +141,7 @@ if [ -n "${ERP_PACK_KEY_ID:-}" ]; then
   key_known "$ERP_PACK_KEY_ID" || "${M[@]}" signing-key add --key-id "$ERP_PACK_KEY_ID" --public-key "$ERP_PACK_PUBLIC_KEY" --purpose pack
 fi
 
-step "6. the hosts' control-plane logins (least privilege: roles cp_api, cp_worker (R-578) and, for SaaS, cp_console)"
+step "7. the hosts' control-plane logins (least privilege: roles cp_api, cp_worker (R-578) and, for SaaS, cp_console)"
 host_login erp_cp_api "$ERP_CP_API_PASSWORD" cp_api
 host_login erp_cp_worker "$ERP_CP_WORKER_PASSWORD" cp_worker
 CONSOLE_LINE=""
@@ -141,7 +151,7 @@ if [ "$PROFILE" = "saas" ]; then
   CONSOLE_LINE="ConnectionStrings__ControlPlaneConsole=Host=$ERP_PG_HOST;Port=$ERP_PG_PORT;Database=$ERP_CP_DATABASE;Username=erp_cp_console;Password=$ERP_CP_CONSOLE_PASSWORD"
 fi
 
-step "7. host settings"
+step "8. host settings"
 umask 077
 FILES_ROOT="${ERP_FILES_ROOT:-$ERP_STATE/files}"
 mkdir -p "$FILES_ROOT" "$ERP_STATE/backups" "$ERP_STATE/logs"
@@ -158,6 +168,7 @@ Mail__Smtp__Port=${ERP_SMTP_PORT:-587}
 Mail__Smtp__Security=${ERP_SMTP_SECURITY:-starttls}
 Mail__From=${ERP_MAIL_FROM:-}
 Pdf__NoSandbox=${ERP_PDF_NO_SANDBOX:-false}
+Deployment__Mode=$DEPLOYMENT_MODE
 DOTNET_ENVIRONMENT=Production
 ASPNETCORE_ENVIRONMENT=Production
 EOF
@@ -192,6 +203,7 @@ EOF
   echo "ERP_SECRETS_KEY=$ERP_SECRETS_KEY"
   echo "ERP_BACKUP_KEY=$ERP_BACKUP_KEY"
   echo "ERP_PLATFORM_ACTOR=$ERP_PLATFORM_ADMIN_EMAIL"
+  echo "Deployment__Mode=$DEPLOYMENT_MODE"
 } > "$ERP_STATE/migrator.env"
 # Values are single-quoted: a connection string holds ';', and a shell that sources the file must read '$' or '`' in a password literally, as systemd
 # does (finding 11). A value holding a single quote is refused.
@@ -215,7 +227,7 @@ done
 echo "   systemd units: $ERP_STATE/erp-api.service, erp-worker.service (run as $SERVICE_USER; copy to /etc/systemd/system and enable them)"
 
 if [ "$START" = "yes" ]; then
-  step "8. start the hosts (as $SERVICE_USER)"
+  step "9. start the hosts (as $SERVICE_USER)"
   for host in api worker; do
     dll="Erp.Host.$( [ $host = api ] && echo Api || echo Worker ).dll"
     if [ "$(id -u)" = 0 ]; then

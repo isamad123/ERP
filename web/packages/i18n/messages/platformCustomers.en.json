@@ -338,6 +338,7 @@
   "errors.platform.fleet_no_backup": "There is no backup from before the migration for this customer.",
   "errors.platform.fleet_open_run": "Another release is still open. Finish or abandon it first.",
   "pcc.kind.push_relay_unblock": "Unblock a push relay licence",
+  "pcc.kind.tenant_move": "Move a customer to another database server",
   "pcc.requests.licence": "Licence {code}",
   "errors.platform.push_relay.not_blocked": "This licence is not blocked.",
   "errors.platform.push_relay.already_blocked": "This licence is already blocked.",

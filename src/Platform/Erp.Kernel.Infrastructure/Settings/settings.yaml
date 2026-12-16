@@ -741,6 +741,28 @@ settings:
     description: {en: "The terms of use notice shown under the sign-in form, in Urdu", ur: "سائن ان فارم کے نیچے دکھائی جانے والی شرائطِ استعمال کی اطلاع، اردو میں"}
     help: {en: "Plain text, up to 2000 characters. Leave empty to show the English notice.", ur: "سادہ متن، زیادہ سے زیادہ 2000 حروف۔ خالی ہو تو انگریزی اطلاع دکھائی جاتی ہے۔"}
 
+  # Slice S1.74a-r1 (CR-164, R-1254; FR-KRN-TEN-08): the customer's accent colour and the text colour on it, applied by the web shell to the light theme's
+  # primary colour. No colour ships as a default: empty keeps the design tokens. The server refuses a pair below WCAG AA (4.5:1) against the shell
+  # background and against each other (BrandingColourGuard). Urdu texts to be reviewed by a native speaker (R-062).
+  - key: cfg.branding.accent_colour
+    type: text
+    default: ""
+    validation: {max_length: 7, pattern: "^$|^#[0-9a-f]{6}$"}
+    layers: [tenant]
+    area: branding
+    name: {en: "Accent colour", ur: "نمایاں رنگ"}
+    description: {en: "Your brand's main colour for buttons and links, as #rrggbb in lower case; empty keeps the standard colour", ur: "بٹنوں اور لنکس کے لیے آپ کے برانڈ کا مرکزی رنگ، چھوٹے حروف میں #rrggbb کی صورت؛ خالی ہو تو معیاری رنگ رہتا ہے"}
+    help: {en: "It must stand out from the page background by at least 4.5 to 1 (WCAG AA); set the text colour too. Dark and high-contrast themes keep their own colours.", ur: "یہ صفحے کے پس منظر سے کم از کم 4.5 بمقابلہ 1 (WCAG AA) نمایاں ہونا چاہیے؛ متن کا رنگ بھی مقرر کریں۔ تاریک اور زیادہ کنٹراسٹ والی تھیمز اپنے رنگ رکھتی ہیں۔"}
+  - key: cfg.branding.accent_text_colour
+    type: text
+    default: ""
+    validation: {max_length: 7, pattern: "^$|^#[0-9a-f]{6}$"}
+    layers: [tenant]
+    area: branding
+    name: {en: "Text colour on the accent", ur: "نمایاں رنگ پر متن کا رنگ"}
+    description: {en: "The colour of text on the accent colour, as #rrggbb in lower case; used only together with the accent colour", ur: "نمایاں رنگ پر متن کا رنگ، چھوٹے حروف میں #rrggbb کی صورت؛ صرف نمایاں رنگ کے ساتھ استعمال ہوتا ہے"}
+    help: {en: "It must stand out from the accent colour by at least 4.5 to 1 (WCAG AA).", ur: "یہ نمایاں رنگ سے کم از کم 4.5 بمقابلہ 1 (WCAG AA) نمایاں ہونا چاہیے۔"}
+
   # Slice S1.64a (CR-141; FR-KRN-GEO-02, slice S1.64 finding 7): the map component's tile source is the customer's choice; none is built in and nothing is fetched from another
   # host until one is set (the map then draws fences and points on a plain grid). When set, the content security policy of the web application allows images from that host only.
   # Urdu texts to be reviewed by a native speaker (R-062).

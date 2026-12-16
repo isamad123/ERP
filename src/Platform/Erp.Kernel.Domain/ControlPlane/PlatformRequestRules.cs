@@ -22,7 +22,13 @@ public static class PlatformRequestKinds
     /// <summary>Unblocking a push relay licence the platform blocked (S1.77a, R-770 ruling 3, R-778): a second platform admin decides.</summary>
     public const string PushRelayUnblock = "push_relay_unblock";
 
-    public static readonly IReadOnlyList<string> All = [UserCreate, UserReset, UserRole, EntitlementChange, TenantSuspend, TenantResume, FleetRun, TenantMaintenance, FleetRollback, PushRelayUnblock];
+    /// <summary>
+    /// Moving a customer's database to another cluster or region (S1.74a-r1, FR-KRN-TEN-06, R-1252): a second platform admin approves; the operator's
+    /// <c>tenant move</c> then carries it out (backup, restore, verification, switch), so the approval itself changes nothing.
+    /// </summary>
+    public const string TenantMove = "tenant_move";
+
+    public static readonly IReadOnlyList<string> All = [UserCreate, UserReset, UserRole, EntitlementChange, TenantSuspend, TenantResume, FleetRun, TenantMaintenance, FleetRollback, PushRelayUnblock, TenantMove];
 }
 
 /// <summary>Statuses of a platform request (<c>cp.platform_requests.status</c>).</summary>
@@ -57,7 +63,7 @@ public static class PlatformRequestRules
     {
         PlatformRequestKinds.UserCreate or PlatformRequestKinds.UserReset or PlatformRequestKinds.UserRole => PlatformPermissions.UsersManage,
         PlatformRequestKinds.EntitlementChange => PlatformPermissions.EntitlementsManage,
-        PlatformRequestKinds.TenantSuspend or PlatformRequestKinds.TenantResume => PlatformPermissions.TenantsLifecycle,
+        PlatformRequestKinds.TenantSuspend or PlatformRequestKinds.TenantResume or PlatformRequestKinds.TenantMove => PlatformPermissions.TenantsLifecycle,
         PlatformRequestKinds.FleetRun or PlatformRequestKinds.TenantMaintenance or PlatformRequestKinds.FleetRollback => PlatformPermissions.FleetRun,
         PlatformRequestKinds.PushRelayUnblock => PlatformPermissions.PushRelayManage,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown request kind."),
