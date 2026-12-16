@@ -102,7 +102,7 @@ describe('the evidence shelf (S1.70b items 7, 8, 11, 12; FR-HRM-OFF-13, MOB-93)'
     await shelf.add(photo('p1'), new Uint8Array([1]));
     await shelf.add(photo('s1', { kind: 'signature', name: 'signature.jpg' }), new Uint8Array([2]));
     const uploads: { name: string; documentType: string; isSensitive: boolean }[] = [];
-    const prepare = evidencePreparer(shelf, async (name, request) => { uploads.push({ name, documentType: request.documentType, isSensitive: request.isSensitive }); return `file-${uploads.length}`; });
+    const prepare = evidencePreparer(shelf, async (name, request, recorded) => { uploads.push({ name, documentType: request.documentType, isSensitive: request.isSensitive }); await recorded(`file-${uploads.length}`); return `file-${uploads.length}`; });
     const body = await prepare(item({ body: { summary: 'ok' }, evidence: ['p1', 's1'] }));
     expect(body).toEqual({ summary: 'ok', signatureFileId: 'file-2' });
     expect(uploads).toEqual([{ name: 'task.p1', documentType: 'task_photo', isSensitive: true }, { name: 'task.s1', documentType: 'task_signature', isSensitive: true }]);
@@ -154,5 +154,43 @@ describe('the signature picture (S1.70b item 8)', () => {
     expect(raw.length).toBe(4 * 3);
     expect([...raw.subarray(3, 6)]).toEqual([0, 0, 0]); // row 1: filter 0, then sixteen black pixels
     expect([...raw.subarray(9, 12)]).toEqual([0, 0xff, 0xff]); // row 3: white
+  });
+});
+
+describe('the review fixes of part b (S1.70b review M1, L2, L3)', () => {
+  const photo = (ref: string, kind: 'photo' | 'signature' = 'photo') => ({ ref, ownerType: 'hrm.tasks', ownerId: TASK, kind, name: `${ref}.jpg`, contentType: 'image/jpeg', takenAt: '2026-12-16T08:00:00Z', checkpointId: null });
+
+  it('M1: a task that no longer takes files (403) sends the action without them and without a file id, the files stay as drafts; a refused file still refuses the action', async () => {
+    const { ApiError } = await import('./errors.ts');
+    const shelf = new EvidenceShelf(memory());
+    await shelf.add(photo('p1'), new Uint8Array([1]));
+    await shelf.add(photo('s1', 'signature'), new Uint8Array([2]));
+    const forbidden = evidencePreparer(shelf, async () => { throw new ApiError(403, 'errors.document.forbidden'); });
+    expect(await forbidden(item({ body: { comment: 'nearly done', signatureFileId: 'old' }, evidence: ['p1', 's1'] }))).toEqual({ comment: 'nearly done' });
+    expect(await shelf.bytes('p1')).not.toBeNull();
+    const tooLarge = evidencePreparer(shelf, async () => { throw new ApiError(400, 'errors.sync.upload.too_large'); });
+    await expect(tooLarge(item({ evidence: ['p1'] }))).rejects.toMatchObject({ code: 'errors.sync.upload.too_large' });
+    const typeRefused = evidencePreparer(shelf, async () => { throw new ApiError(403, 'errors.document.type_not_allowed'); });
+    await expect(typeRefused(item({ evidence: ['p1'] }))).rejects.toMatchObject({ code: 'errors.document.type_not_allowed' });
+  });
+
+  it('L3: the file id is recorded before the uploader forgets the upload, so a second run never uploads again', async () => {
+    const shelf = new EvidenceShelf(memory());
+    await shelf.add(photo('p1'), new Uint8Array([1]));
+    let uploads = 0;
+    const killed = evidencePreparer(shelf, async (_name, _request, recorded) => { uploads += 1; await recorded('file-1'); throw new Error('killed before the uploader forgot its state'); });
+    await expect(killed(item({ evidence: ['p1'] }))).rejects.toThrow('killed');
+    await evidencePreparer(shelf, async () => { uploads += 1; return 'file-2'; })(item({ evidence: ['p1'] }));
+    expect(uploads).toBe(1);
+    expect((await shelf.all())[0]?.fileId).toBe('file-1');
+  });
+
+  it('L2: an upload\'s note and the next photograph written at the same time both stay', async () => {
+    const shelf = new EvidenceShelf(memory());
+    await shelf.add(photo('p1'), new Uint8Array([1]));
+    await Promise.all([shelf.uploaded('p1', 'file-1'), shelf.add(photo('p2'), new Uint8Array(1000).fill(2)), shelf.add(photo('p3'), new Uint8Array([3]))]);
+    const all = await shelf.all();
+    expect(all.map((i) => i.ref).sort()).toEqual(['p1', 'p2', 'p3']);
+    expect(all.find((i) => i.ref === 'p1')?.fileId).toBe('file-1');
   });
 });

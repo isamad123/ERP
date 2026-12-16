@@ -99,6 +99,22 @@ describe('outbox (FR-HRM-OFF-03, OFF-05, OFF-07, OFF-09, OFF-14)', () => {
     expect(r.sent).toHaveLength(0);
   });
 
+  it('S1.70b review M2: while an earlier item of a group waits after a retryable failure, no later item of that group goes; another group\'s item still does', async () => {
+    const r = rig([json(503, { title: 'errors.server.unavailable' }), json(201, receipt('key-0003', 'accepted'))]);
+    await r.store.open();
+    const at = (s: number) => new Date(Date.parse('2026-12-14T08:00:00Z') + s * 1000);
+    await r.outbox.enqueue({ command: 'test.note', path: '/api/test/a/checkpoint', body: {}, capturedAt: at(1), orderGroup: 'task:A' });
+    await r.outbox.enqueue({ command: 'test.note', path: '/api/test/a/submit', body: {}, capturedAt: at(2), orderGroup: 'task:A' });
+    await r.outbox.enqueue({ command: 'test.note', path: '/api/test/b/start', body: {}, capturedAt: at(3), orderGroup: 'task:B' });
+    const result = await r.outbox.flush(true);
+    expect(r.sent.map((q) => q.path)).toEqual(['/api/test/a/checkpoint', '/api/test/b/start']);
+    expect(result).toMatchObject({ sent: 2, accepted: 1 });
+    const states = Object.fromEntries((await r.outbox.list()).map((i) => [i.path, i.state]));
+    expect(states).toEqual({ '/api/test/a/checkpoint': 'captured', '/api/test/a/submit': 'captured', '/api/test/b/start': 'accepted' });
+    // Not due yet (backing off): the group still waits in a run that is not forced.
+    expect((await r.outbox.flush(false)).sent).toBe(0);
+  });
+
   it('OFF-03, OFF-16: a lost connection keeps the item queued with the same key, backs off, and the retry sends that key again', async () => {
     const r = rig([new Error('network'), json(201, receipt('key-0001', 'accepted'))]);
     await r.store.open();

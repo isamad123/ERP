@@ -274,7 +274,7 @@ export const taskScenarios: Record<string, (w: World) => Promise<void>> = {
     const sha = async (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
     let n = 0;
     const uploader = new c.Uploader(api, store, sha, chunk, () => `contract-upload-${++n}-${Date.now()}`);
-    outbox.setPreparer(c.evidencePreparer(shelf, async (name: string, request: any) => (await uploader.run(name, request)).fileId));
+    outbox.setPreparer(c.evidencePreparer(shelf, async (name: string, request: any, recorded: any) => (await uploader.run(name, request, undefined, recorded)).fileId));
     assert.deepEqual(c.submitGaps(await c.fetchTaskDetail(api, s.task), { recipientName: 'Ali Raza' }, [], c.countEvidence(await shelf.all())), []);
     // No connection: the submission waits with its two files.
     w.network.cut();
@@ -311,5 +311,38 @@ export const taskScenarios: Record<string, (w: World) => Promise<void>> = {
     assert.ok(download.bytes.length < original.length, `${download.bytes.length} < ${original.length}`);
     await shelf.prune(await outbox.list());
     assert.deepEqual(await shelf.all(), []);
+  },
+  // Review S1.70b M1, OFF-07, slice finding 8: progress with a photograph queued offline on a task the manager cancels meanwhile. The task no longer takes the file, so the action is
+  // sent without it and the server answers "changed" with its status and the person's text kept as a comment; the photograph stays on the phone as a draft.
+  async tasks_progress_with_a_photo_on_a_task_cancelled_meanwhile_is_the_changed_answer(w) {
+    const { s, api, store, outbox, c } = await evidenceWorld(w);
+    const notice = await c.fetchNotice(api, 'en', s.companyId);
+    await c.acknowledgeNotice(api, notice, 'en');
+    const start = await outbox.enqueue({ ...c.startRequest(s.task, after(w, 1), { location: c.taskLocationBody(fix(s.centre)) }) });
+    await outbox.flush(true);
+    assert.equal((await outbox.list()).find((i: any) => i.key === start.key).state, 'accepted');
+    const policy = (await api.json('GET', '/api/kernel/mobile/policy')).body as any;
+    const { createHash } = await import('node:crypto');
+    const uploader = new c.Uploader(api, store, async (b: Uint8Array) => createHash('sha256').update(b).digest('hex'), policy.sync.uploadChunkBytes, () => `contract-cancel-${Date.now()}-${Math.random()}`);
+    const shelf = new c.EvidenceShelf(store);
+    outbox.setPreparer(c.evidencePreparer(shelf, async (name: string, request: any, recorded: any) => (await uploader.run(name, request, undefined, recorded)).fileId));
+    const photo = new Uint8Array(readFileSync(decodeURIComponent(new URL('../../../tests/Erp.UnitTests/Tasks/Files/gps-photo.jpg', import.meta.url).pathname)));
+    await shelf.add({ ref: 'photo-c', ownerType: 'hrm.tasks', ownerId: s.task, kind: 'photo', name: 'meter.jpg', contentType: 'image/jpeg', takenAt: w.clock.now().toISOString(), checkpointId: null }, photo);
+    w.network.cut();
+    const progress = await outbox.enqueue({ ...c.progressRequest(s.task, { comment: 'Meter cover is broken', capturedAt: after(w, 2) }, { evidence: ['photo-c'] }) });
+    await outbox.flush(true);
+    await w.ask('tasks_evidence_cancel', { taskId: s.task });
+    w.network.restore();
+    await outbox.flush(true);
+    const answered = (await outbox.list()).find((i: any) => i.key === progress.key);
+    const view = c.queuedView(answered);
+    assert.equal(view.state, 'changed', JSON.stringify(answered));
+    assert.equal(view.changed.status, 'closed');
+    assert.equal(view.changed.keptAsComment, true);
+    assert.equal(view.text, 'Meter cover is broken');
+    assert.ok(await shelf.bytes('photo-c'), 'the photograph stays on the phone');
+    assert.deepEqual((await shelf.drafts(s.task, await outbox.list())).map((d: any) => d.ref), ['photo-c'], 'and is a draft again');
+    const history = await c.fetchTaskHistory(api, s.task).catch(() => []);
+    assert.ok(Array.isArray(history));
   },
 };

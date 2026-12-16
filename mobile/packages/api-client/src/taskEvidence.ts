@@ -110,6 +110,17 @@ const BYTES = 'hrm.tasks.ev.bytes.';
 export class EvidenceShelf {
   constructor(private readonly kv: KeyValueStore) {}
 
+  /**
+   * Every change of the index goes through one queue per store (review S1.70b L2): a background upload recording its file id and the person adding the next photograph never
+   * overwrite each other's change.
+   */
+  private serial<T>(work: () => Promise<T>): Promise<T> {
+    const before = queues.get(this.kv) ?? Promise.resolve();
+    const run = before.then(work, work);
+    queues.set(this.kv, run.then(() => undefined, () => undefined));
+    return run;
+  }
+
   async all(): Promise<ShelfItem[]> {
     const raw = await this.kv.get(INDEX);
     if (!raw) return [];
@@ -131,11 +142,17 @@ export class EvidenceShelf {
 
   /** Keeps a taken or picked file. Refused (false) when the record already has `SHELF_MAX_PER_TASK` files waiting. */
   async add(item: Omit<ShelfItem, 'fileId' | 'size'>, bytes: Uint8Array): Promise<boolean> {
-    const all = await this.all();
-    if (all.filter((i) => i.ownerId === item.ownerId).length >= SHELF_MAX_PER_TASK) return false;
-    await this.kv.set(BYTES + item.ref, toBase64(bytes));
-    await this.save([...all, { ...item, size: bytes.length, fileId: null }]);
-    return true;
+    if ((await this.all()).filter((i) => i.ownerId === item.ownerId).length >= SHELF_MAX_PER_TASK) return false;
+    await this.kv.set(BYTES + item.ref, toBase64(bytes)); // the large write first, outside the index's queue
+    return this.serial(async () => {
+      const all = await this.all();
+      if (all.filter((i) => i.ownerId === item.ownerId).length >= SHELF_MAX_PER_TASK) {
+        await this.kv.remove(BYTES + item.ref);
+        return false;
+      }
+      await this.save([...all, { ...item, size: bytes.length, fileId: null }]);
+      return true;
+    });
   }
 
   async bytes(ref: string): Promise<Uint8Array | null> {
@@ -145,14 +162,18 @@ export class EvidenceShelf {
 
   /** The person removed or retook a file before it was sent: it leaves the phone. A file already on the server stays there (the server decides about it). */
   async remove(ref: string): Promise<void> {
-    await this.kv.remove(BYTES + ref);
-    await this.save((await this.all()).filter((i) => i.ref !== ref));
+    await this.serial(async () => {
+      await this.kv.remove(BYTES + ref);
+      await this.save((await this.all()).filter((i) => i.ref !== ref));
+    });
   }
 
   /** The server confirmed the upload: the bytes are deleted from the phone at once (the original is never kept, Build item 7); only the file id stays. */
   async uploaded(ref: string, fileId: string): Promise<void> {
-    await this.kv.remove(BYTES + ref);
-    await this.save((await this.all()).map((i) => (i.ref === ref ? { ...i, fileId } : i)));
+    await this.serial(async () => {
+      await this.save((await this.all()).map((i) => (i.ref === ref ? { ...i, fileId } : i)));
+      await this.kv.remove(BYTES + ref);
+    });
   }
 
   /**
@@ -160,6 +181,10 @@ export class EvidenceShelf {
    * person's draft and stays (an interrupted capture or a restart keeps it).
    */
   async prune(items: readonly Pick<OutboxItem, 'evidence' | 'state'>[]): Promise<number> {
+    return this.serial(() => this.pruneNow(items));
+  }
+
+  private async pruneNow(items: readonly Pick<OutboxItem, 'evidence' | 'state'>[]): Promise<number> {
     const named = new Map<string, string>();
     for (const i of items) for (const ref of i.evidence) if (named.get(ref) !== 'open') named.set(ref, i.state === 'accepted' || i.state === 'in_review' ? 'done' : 'open');
     const all = await this.all();
@@ -180,10 +205,15 @@ export class EvidenceShelf {
   }
 
   async clear(): Promise<void> {
-    for (const i of await this.all()) await this.kv.remove(BYTES + i.ref);
-    await this.kv.remove(INDEX);
+    await this.serial(async () => {
+      for (const i of await this.all()) await this.kv.remove(BYTES + i.ref);
+      await this.kv.remove(INDEX);
+    });
   }
 }
+
+/** The shelf's write queue of each store (review S1.70b L2). */
+const queues = new WeakMap<KeyValueStore, Promise<void>>();
 
 /** What a submission brings in evidence, counted on the phone from the person's waiting files and the files the server already holds for the task (a hint; the server counts again). */
 export interface EvidenceCount {
@@ -201,8 +231,20 @@ export function countEvidence(shelf: readonly ShelfItem[], onServer: readonly { 
   };
 }
 
-/** The upload of one file of the shelf: the chunked, resumable upload of S1.61b (the app passes `Uploader.run`); answers the server's file id. */
-export type EvidenceUpload = (name: string, request: { ownerType: string; ownerId: string; fileName: string; documentType: string; isSensitive: boolean; bytes: Uint8Array }) => Promise<string | null>;
+/**
+ * The upload of one file of the shelf: the chunked, resumable upload of S1.61b (the app passes `Uploader.run`); answers the server's file id. `recorded` is called with the file id before
+ * the uploader forgets the upload (review S1.70b L3), so a restart in between never uploads the file a second time.
+ */
+export type EvidenceUpload = (name: string, request: { ownerType: string; ownerId: string; fileName: string; documentType: string; isSensitive: boolean; bytes: Uint8Array },
+  recorded: (fileId: string | null) => Promise<void>) => Promise<string | null>;
+
+/**
+ * An upload refused because of the record, not the file (review S1.70b M1): the task no longer takes the person's files (cancelled, on hold, taken off them, submitted). The action is then
+ * sent without its files, so the server answers it with its own word (`errors.hrm.task.changed`, the person's text kept as a comment); the files stay on the phone as drafts.
+ */
+const recordRefused = (error: unknown): boolean =>
+  error instanceof ApiError && (error.status === 403 || error.status === 404) && !error.code.startsWith('errors.sync.upload.') && !['errors.document.too_large', 'errors.document.invalid',
+    'errors.document.type_not_allowed', 'errors.document.empty', 'errors.document.storage_full'].includes(error.code);
 
 /**
  * The outbox preparer of the task commands (R-1434): before an action that names evidence is sent, each of its files still on the phone is uploaded to the task (resuming by the file's
@@ -221,9 +263,17 @@ export function evidencePreparer(shelf: EvidenceShelf, upload: EvidenceUpload): 
       if (!entry || fileId === null) {
         const bytes = entry ? await shelf.bytes(ref) : null;
         if (!entry || !bytes) throw new ApiError(400, 'errors.client.evidence_missing');
-        fileId = await upload(`task.${ref}`, {
-          ownerType: entry.ownerType, ownerId: entry.ownerId, fileName: entry.name, documentType: EVIDENCE_DOCUMENT_TYPES[entry.kind], isSensitive: true, bytes,
-        });
+        try {
+          fileId = await upload(`task.${ref}`, {
+            ownerType: entry.ownerType, ownerId: entry.ownerId, fileName: entry.name, documentType: EVIDENCE_DOCUMENT_TYPES[entry.kind], isSensitive: true, bytes,
+          }, async (id) => { if (id) await shelf.uploaded(ref, id); });
+        } catch (error) {
+          if (!recordRefused(error)) throw error;
+          // The task refuses files now: the action goes without them and the server says why (M1). No file id travels in the body.
+          const bare = { ...body };
+          delete bare.signatureFileId;
+          return bare;
+        }
         if (!fileId) throw new ApiError(400, 'errors.client.evidence_missing');
         await shelf.uploaded(ref, fileId);
       }

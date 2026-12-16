@@ -313,6 +313,8 @@ export async function fetchBlockers(api: ApiClient): Promise<Blocker[]> {
 
 // ------------------------------------------------------------------ the commands the person may queue (Build items 2 to 4)
 const taskPath = (id: string, tail: string) => `${ROOT}/tasks/${encodeURIComponent(id)}/${tail}`;
+/** The ordering group of a task's actions (review S1.70b M2): one task's queued chain is sent strictly in order, whatever fails for a moment. */
+const taskGroup = (path: string) => `task:${/\/tasks\/([^/]+)\//.exec(path)?.[1] ?? ''}`;
 
 /**
  * What S1.70b adds to an action: the `location` of the event (runbook section 11; only at the events the task's type names, built by `taskLocationBody`) and the phone's references of
@@ -324,7 +326,7 @@ export interface ActionExtras {
 }
 
 function withExtras(request: EnqueueRequest, extras: ActionExtras): EnqueueRequest {
-  const out: EnqueueRequest = { ...request };
+  const out: EnqueueRequest = { ...request, orderGroup: taskGroup(request.path) };
   if (extras.location) {
     out.body = { ...(request.body as Record<string, unknown>), location: extras.location };
     out.redactOnSettle = ['location'];
@@ -335,7 +337,7 @@ function withExtras(request: EnqueueRequest, extras: ActionExtras): EnqueueReque
 }
 
 export function acknowledgeRequest(taskId: string, capturedAt?: Date): EnqueueRequest {
-  return { command: TASK_COMMANDS.acknowledge, path: taskPath(taskId, 'acknowledge'), body: {}, capturedAt };
+  return { command: TASK_COMMANDS.acknowledge, path: taskPath(taskId, 'acknowledge'), body: {}, capturedAt, orderGroup: taskGroup(taskPath(taskId, 'acknowledge')) };
 }
 
 /** The start, with the position when the task's type takes one at the start (S1.70b). */
@@ -408,13 +410,13 @@ export function submitRequest(taskId: string, input: SubmitInput, extras: Action
 }
 
 export function cannotPerformRequest(taskId: string, blocker: string, comment: string, capturedAt?: Date): EnqueueRequest {
-  return { command: TASK_COMMANDS.cannotPerform, path: taskPath(taskId, 'cannot-perform'), body: { blocker, comment: comment.trim() }, capturedAt };
+  return { command: TASK_COMMANDS.cannotPerform, path: taskPath(taskId, 'cannot-perform'), body: { blocker, comment: comment.trim() }, capturedAt, orderGroup: taskGroup(taskPath(taskId, 'cannot-perform')) };
 }
 
 export function reworkRequest(taskId: string, comment: string, capturedAt?: Date): EnqueueRequest {
   const body: Record<string, unknown> = {};
   if (comment.trim()) body.comment = comment.trim();
-  return { command: TASK_COMMANDS.rework, path: taskPath(taskId, 'rework'), body, capturedAt };
+  return { command: TASK_COMMANDS.rework, path: taskPath(taskId, 'rework'), body, capturedAt, orderGroup: taskGroup(taskPath(taskId, 'rework')) };
 }
 
 // ------------------------------------------------------------------ what is waiting on this phone (OFF-05, OFF-07)

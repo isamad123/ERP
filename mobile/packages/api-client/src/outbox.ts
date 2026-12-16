@@ -51,6 +51,8 @@ export interface OutboxItem {
    * such an answer is still not kept (R-1233).
    */
   keep?: string[];
+  /** The ordering group (`EnqueueRequest.orderGroup`, review S1.70b M2). */
+  group?: string;
 }
 
 /**
@@ -116,6 +118,11 @@ export interface EnqueueRequest {
   redactOnSettle?: string[];
   /** Fields of the module's own answer to keep in the item's `detail` (S1.70b). */
   keepFromAnswer?: string[];
+  /**
+   * Items of one group are sent strictly in capture order (S1.70b review M2: the actions on one task): while an earlier item of the group waits (not due yet, or a retryable failure
+   * in this run), no later item of the group is sent. Items of other groups, and items without a group, still go.
+   */
+  orderGroup?: string;
 }
 
 export interface FlushResult {
@@ -178,6 +185,7 @@ export class Outbox {
       replacesKey,
       ...(request.redactOnSettle?.length ? { redact: [...request.redactOnSettle] } : {}),
       ...(request.keepFromAnswer?.length ? { keep: [...request.keepFromAnswer] } : {}),
+      ...(request.orderGroup ? { group: request.orderGroup } : {}),
     };
     await this.store.put(item);
     return item;
@@ -217,9 +225,17 @@ export class Outbox {
 
   private async run(force: boolean): Promise<FlushResult> {
     const result: FlushResult = { sent: 0, accepted: 0, rejected: 0, inReview: 0, offline: false };
+    const held = new Set<string>(); // groups whose earlier item still waits: their later items wait too (review S1.70b M2)
     for (const item of await this.list()) {
-      if (item.state !== 'captured') continue;
-      if (!force && item.nextAttemptAt !== null && item.nextAttemptAt > this.clock.now().toISOString()) continue;
+      if (item.group && (item.state === 'uploading' || item.state === 'captured') && held.has(item.group)) continue;
+      if (item.state !== 'captured') {
+        if (item.state === 'uploading' && item.group) held.add(item.group); // being sent by another run: nothing after it goes first
+        continue;
+      }
+      if (!force && item.nextAttemptAt !== null && item.nextAttemptAt > this.clock.now().toISOString()) {
+        if (item.group) held.add(item.group);
+        continue;
+      }
       let sending: OutboxItem = { ...item, state: 'uploading', attempts: item.attempts + 1 };
       await this.store.put(sending); // saved before the send: a killed app finds it and sends the same key again
       result.sent += 1;
@@ -278,6 +294,7 @@ export class Outbox {
           reason: error instanceof ApiError ? error.code : 'errors.client.offline',
           nextAttemptAt: new Date(this.clock.now().getTime() + wait).toISOString(),
         });
+        if (sending.group) held.add(sending.group);
         if (error instanceof OfflineError) {
           result.offline = true;
           break; // the rest would fail the same way
@@ -327,6 +344,7 @@ export class Outbox {
     if (!old || old.state !== 'rejected') return null;
     const fresh = await this.enqueue({
       command: old.command, method: old.method, path: old.path, body: changes.body ?? old.body, capturedAt: new Date(old.capturedAt), ifMatch: changes.ifMatch ?? old.ifMatch, evidence: old.evidence,
+      orderGroup: old.group, keepFromAnswer: old.keep, redactOnSettle: old.redact,
     }, old.key);
     await this.store.remove(old.key);
     return fresh;

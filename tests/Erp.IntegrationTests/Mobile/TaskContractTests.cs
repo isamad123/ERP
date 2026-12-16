@@ -27,6 +27,7 @@ public sealed class TaskContractTests(TenancyFixture fx) : IAsyncLifetime
     private AccessHarness _h = null!;
     private WebApplication _real = null!;
     private TaskRig? _rig;
+    private LocationRig? _geo;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -60,6 +61,7 @@ public sealed class TaskContractTests(TenancyFixture fx) : IAsyncLifetime
     [
         "tasks_list_detail_and_queued_actions_replay_once", "tasks_cancelled_while_offline_is_a_conflict_with_the_text_kept", "tasks_refusals_blockers_and_handover_are_readable",
         "tasks_location_events_notice_and_out_of_area_reason", "tasks_evidence_upload_resumes_and_the_photo_reaches_the_server_without_its_position",
+        "tasks_progress_with_a_photo_on_a_task_cancelled_meanwhile_is_the_changed_answer",
     ];
 
     [Theory]
@@ -112,7 +114,7 @@ public sealed class TaskContractTests(TenancyFixture fx) : IAsyncLifetime
                 // S1.70b: the S1.64 location rig (a factory site, location switched on with a retention, a phone session) with the notice published but not yet accepted by the
                 // employee; a task type that notes the position at the start and the submission, flags an event outside the 50 m around the assigned point with a reason, and
                 // asks for a photograph and the recipient's signature; one such task assigned to the employee and accepted.
-                var geo = await LocationRig.CreateAsync(_h, notice: false);
+                var geo = _geo = await LocationRig.CreateAsync(_h, notice: false);
                 await geo.PublishNoticeAsync("Where your position is noted");
                 var code = TaskRig.Code("e");
                 var type = await _h.PostAsync(geo.Org.Hr, "/api/hrm/task-types", new
@@ -141,6 +143,14 @@ public sealed class TaskContractTests(TenancyFixture fx) : IAsyncLifetime
                     ["centre"] = new JsonObject { ["latitude"] = LocationRig.Centre.Lat, ["longitude"] = LocationRig.Centre.Lon },
                     ["north200"] = new JsonObject { ["latitude"] = LocationRig.North(200m).Lat, ["longitude"] = LocationRig.North(200m).Lon },
                 };
+            }
+
+            case "tasks_evidence_cancel":
+            {
+                var geo = _geo ?? throw new InvalidOperationException("tasks_evidence_setup first");
+                var cancelled = await _h.PostAsync(geo.ManagerUser, $"{TaskRig.Tasks}/{(string)ask["taskId"]!}/cancel", new { reason = "Not needed" }, Ct);
+                Assert.True(cancelled.Status == HttpStatusCode.OK, cancelled.Body);
+                return new JsonObject();
             }
 
             case "tasks_cancel":

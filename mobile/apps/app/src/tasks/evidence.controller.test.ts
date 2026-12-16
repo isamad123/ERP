@@ -23,7 +23,7 @@ const notice = (acknowledged: boolean, locationEnabled = true) => ({ companyId: 
 /** A server with the task's reads, its commands, the location notice and the chunked uploads (the bytes of each piece are kept so a test can see what reached it). */
 function rig(options: { events?: string[]; acknowledged?: boolean; startAnswer?: (body: Record<string, unknown>, key: string) => HttpResponse; chunkBytes?: number } = {}) {
   const sent: HttpRequest[] = [];
-  const state = { offline: false, acknowledged: options.acknowledged ?? true, failChunk: -1, pieces: new Map<number, number>(), completed: 0 };
+  const state = { offline: false, acknowledged: options.acknowledged ?? true, failChunk: -1, failOpen: 0, pieces: new Map<number, number>(), completed: 0 };
   const detail = {
     id: ID, taskNo: 'TSK-2026-0001', title: 'Deliver the meter', priority: 'normal', status: 'acknowledged', overdue: false, dueDate: '2026-12-16', rowVersion: 1, companyId: COMPANY,
     type: { code: 'visit', name: { en: 'Visit' } }, checkpoints: [{ id: CP, sortOrder: 1, title: 'Door', required: false, evidenceKinds: ['photo'] }],
@@ -41,6 +41,7 @@ function rig(options: { events?: string[]; acknowledged?: boolean; startAnswer?:
       if (path === '/api/hrm/attendance/location-notice') return json(200, notice(state.acknowledged));
       if (path === '/api/hrm/attendance/location-notice/acknowledge') { state.acknowledged = true; return json(201, {}); }
       if (path === '/api/doc/attachments') return json(200, []);
+      if (path === '/api/sync/uploads' && request.method === 'POST' && state.failOpen > 0) { state.failOpen -= 1; return json(503, { title: 'errors.server.unavailable' }); }
       if (path === '/api/sync/uploads' && request.method === 'POST') return json(201, receipt(key, 'kernel.upload', 'accepted', { resultRef: 'up-1' }));
       if (path === '/api/sync/uploads/up-1') return json(200, { missing: [0, 1, 2].filter((i) => !state.pieces.has(i)) });
       const piece = /^\/api\/sync\/uploads\/up-1\/chunks\/(\d+)$/.exec(path);
@@ -90,7 +91,7 @@ function rig(options: { events?: string[]; acknowledged?: boolean; startAnswer?:
     location, files, language: () => 'en', newRef: () => `ref-${++refs}`,
   });
   const uploader = new Uploader(api, store, env.sha256, options.chunkBytes ?? 100, () => `up-key-${++refs}`);
-  outbox.setPreparer(evidencePreparer(new EvidenceShelf(store), async (name, request) => (await uploader.run(name, request)).fileId));
+  outbox.setPreparer(evidencePreparer(new EvidenceShelf(store), async (name, request, recorded) => (await uploader.run(name, request, undefined, recorded)).fileId));
   const commands = () => sent.filter((r) => r.method === 'POST' && r.path.startsWith('/api/hrm/tasks/'));
   return { controller, store, outbox, state, asked, commands, body, sent, task: async () => { const o = await controller.open(ID); if (o.kind !== 'server') throw new Error('no task'); return o.value; } };
 }
@@ -206,6 +207,23 @@ describe('tasks controller, part b (S1.70b; FR-HRM-MOB-91, -93, TFA-29, -35, -37
     for (const item of await shelf.all()) expect(await shelf.bytes(item.ref)).toBeNull(); // the originals are gone from the phone
     await r.controller.evidence(ID);
     expect(await shelf.all()).toEqual([]); // the accepted submission settled its files
+  });
+
+  it('review S1.70b M2: a checkpoint whose photograph upload fails for a moment holds back the submission of the same task; both then go in order', async () => {
+    const r = rig({ events: [] });
+    await r.store.open();
+    const task = { ...(await r.task()), status: 'in_progress' };
+    r.state.offline = true;
+    await r.controller.takePhoto(ID, CP);
+    await r.controller.checkpoint(task, CP, 'Door photographed');
+    await r.controller.submit({ ...task, evidenceRules: { ...task.evidenceRules, photos: 0, signature: false } }, {}, await r.controller.queued(ID));
+    r.state.offline = false;
+    r.state.failOpen = 1;
+    await r.controller.sendNow();
+    expect(r.commands()).toHaveLength(0); // neither the checkpoint (its photograph did not go) nor the submission behind it
+    expect((await r.outbox.list()).map((i) => i.state)).toEqual(['captured', 'captured']);
+    await r.controller.sendNow();
+    expect(r.commands().map((q) => q.path.split('/').slice(5).join('/'))).toEqual([`checkpoints/${CP}/complete`, 'submit']);
   });
 
   it('a photograph is retaken or removed before it is sent; one queued with an action cannot be removed from under it', async () => {

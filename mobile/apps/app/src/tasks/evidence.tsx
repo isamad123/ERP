@@ -20,6 +20,8 @@ const INK = theme.scale.space1;
 const DOT = theme.scale.space2 + theme.scale.space1 / 2;
 const THUMB_W = theme.scale.space8 * 2.5;
 const THUMB_H = theme.scale.space8 * 2;
+/** The smallest distance, in the signature picture's pixels, between two kept points of a stroke. */
+const MIN_STEP = 6;
 
 const text = (t: Translate, key: string, fallback: MessageKey, values?: Record<string, string | number>): string => (hasMessage(key) ? t(key, values) : t(fallback, values));
 
@@ -178,7 +180,11 @@ export function SignaturePad({ onDone, onCancel }: { onDone: (strokes: Point[][]
     onPanResponderGrant: (e) => setStrokes((s) => [...s, [toPicture(e.nativeEvent.locationX, e.nativeEvent.locationY)]]),
     onPanResponderMove: (e) => setStrokes((s) => {
       const last = s[s.length - 1] ?? [];
-      return [...s.slice(0, -1), [...last, toPicture(e.nativeEvent.locationX, e.nativeEvent.locationY)]];
+      const point = toPicture(e.nativeEvent.locationX, e.nativeEvent.locationY);
+      const previous = last[last.length - 1];
+      // Points closer than the pen's own width add nothing to the picture: kept out, so the pad draws far fewer marks (review S1.70b L8; the PNG joins the points with lines).
+      if (previous && Math.hypot(point.x - previous.x, point.y - previous.y) < MIN_STEP) return s;
+      return [...s.slice(0, -1), [...last, point]];
     }),
   }), []); // the pad's size is read through the ref
   const shown = width.current / SIGNATURE_WIDTH;
