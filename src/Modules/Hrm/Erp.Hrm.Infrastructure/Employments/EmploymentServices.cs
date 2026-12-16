@@ -6,6 +6,7 @@ using Erp.Kernel.Contracts.Entitlements;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Erp.Hrm.Infrastructure.Employments;
 
@@ -53,7 +54,7 @@ public static class EmploymentServices
     public static IServiceCollection AddHrmEmploymentApi(this IServiceCollection services)
     {
         services.AddScoped<EmploymentService>();
-        services.AddScoped<BatchApproval>(); // review S1.73a M1: an approved batch's approval stands for each person's (R-1350)
+        services.TryAddScoped<BatchApproval>(); // review S1.73a M1: an approved batch's approval stands for each person's (R-1350)
         services.AddScoped<IEmploymentService>(sp => sp.GetRequiredService<EmploymentService>());
         services.AddScoped<IEmploymentMoves>(sp => sp.GetRequiredService<EmploymentService>());
         services.AddScoped<IEmploymentTermsService, EmploymentTermsService>();
