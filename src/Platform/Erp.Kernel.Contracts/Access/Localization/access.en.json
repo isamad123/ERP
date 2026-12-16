@@ -115,5 +115,6 @@
   "errors.keys.no_more_versions": "The field key has reached its last version number; ask the vendor.",
   "errors.keys.index_changed": "The field key index changed while the rotation ran; start the rotation again.",
   "keys.held.rotation": "Key",
-  "keys.held.rotation_field_values": "Field encryption key: a new version for new values, existing values encrypted again"
+  "keys.held.rotation_field_values": "Field encryption key: a new version for new values, existing values encrypted again",
+  "errors.keys.rotation_not_approved": "Only a rotation a second person approved can run, and only once."
 }

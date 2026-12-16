@@ -174,6 +174,12 @@ public sealed class FieldKeyRotationJob : IJobHandler
                 throw new JobFailedException(FieldKeyRotationRules.VendorManaged);
             }
 
+            // Only an approved request starts a rotation, and only once (FR-XM-32): a run queued any other way (the job centre) is refused.
+            if (!await ApprovedOnceAsync(sp, job, cancellationToken).ConfigureAwait(false))
+            {
+                throw new JobFailedException(NotApproved);
+            }
+
             var index = await TenantFieldKeys.IndexAsync(secrets, code, cancellationToken).ConfigureAwait(false);
             var to = index.Readable.Append(index.Current).Max() + 1;
             if (to > byte.MaxValue)
@@ -199,6 +205,7 @@ public sealed class FieldKeyRotationJob : IJobHandler
             sp.GetService<FieldKeyCache>()?.Forget(code);
             state.Phase = "switched";
             state.At = clock.UtcNow;
+            state.SwitchedAt = state.At;
             await job.CommitChunkAsync((c, tx, ct) => EventAsync(c, tx, FieldKeyRotationNames.Switched, Severities.Warning, Details(state, job), clock, ct), state, 2m, cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -292,6 +299,9 @@ public sealed class FieldKeyRotationJob : IJobHandler
 
         public DateTimeOffset At { get; set; }
 
+        /// <summary>When new values started to use the new version.</summary>
+        public DateTimeOffset? SwitchedAt { get; set; }
+
         public int Column { get; set; }
 
         public Guid? After { get; set; }
@@ -303,6 +313,23 @@ public sealed class FieldKeyRotationJob : IJobHandler
         public long KeptUnreadable { get; set; }
 
         public List<string> NotCovered { get; set; } = [];
+    }
+
+    public const string NotApproved = "errors.keys.rotation_not_approved";
+
+    private static async Task<bool> ApprovedOnceAsync(IServiceProvider sp, IJobExecution job, CancellationToken ct)
+    {
+        if (!job.Parameters.TryGetProperty("request_id", out var r) || !Guid.TryParse(r.GetString(), out var requestId))
+        {
+            return false;
+        }
+
+        await using var c = await IdentityDb.OpenAsync(sp.GetRequiredService<ITenantConnectionProvider>().DataSource, ct).ConfigureAwait(false);
+        return await IdentityDb.ScalarAsync<bool>(c, null, """
+            select exists (select 1 from iam.maker_checker_requests where id = $1 and action_type = $2 and status = 'approved' and decided_by is not null and decided_by <> requested_by)
+               and not exists (select 1 from job.runs x join job.definitions d on d.id = x.definition_id
+                               where d.code = $3 and x.id <> $4 and x.parameters ->> 'request_id' = $1::text and x.status in ('succeeded', 'running'))
+            """, ct, requestId, FieldKeyRotationNames.Kind, FieldKeyRotationNames.Job, job.RunId).ConfigureAwait(false);
     }
 
     private static decimal Progress(RotationState s, int columns) => columns == 0 ? 99m : Math.Min(99m, 2m + (97m * s.Column / columns));
