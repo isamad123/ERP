@@ -38,6 +38,8 @@ public static class ChecklistTemplateItemAccess
         new("due_offset_days", "DueOffsetDays", null),
         new("is_clearance", "IsClearance", null),
         new("retired_at", "RetiredAt", null),
+        new("action_kind", "ActionKind", null),
+        new("action_ref", "ActionRef", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),

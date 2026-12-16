@@ -830,3 +830,26 @@
   audit: false
   audit_reason: "append-only: the row itself is the proof of the acknowledgement and is never changed (S1.64c)"
   reqs: [ATT-72, PRV-11]
+
+# S1.73b (CR-165; FR-HRM-LVE-09, R-1271 to R-1273; data design D-35): leave restrictions. A restriction is a blackout (nobody it covers may take the leave types it names on the days it names)
+# or a maximum of people of one team away on one day (a team is the people who report to the same line manager). It covers the people its applies rule names (the S1.23a attribute rule;
+# an empty rule covers everyone of the company) and the leave types named by their codes (none named = every type). Dates, the maximum and the reason are the customer's own entries:
+# no number is built in (AS-4). The rule is configuration, not an approval: a request it refuses is refused at the leave request (planner), never silently. Written by the generated
+# endpoints (permissions hrm.leave_restrictions.*); every change is audited by the change log.
+- table: hrm.leave_restrictions
+  purpose: "A blackout period or a maximum of people of one team on leave on one day, for the people a rule names (FR-HRM-LVE-09)"
+  traits: [std, co, soft, name]
+  added_in: S1.73b
+  columns:
+    - [kind, "enum(blackout,max_concurrent)", req]
+    - [from_date, date, req, "first day the restriction holds"]
+    - [to_date, date, req, "last day the restriction holds"]
+    - [applies_rule, json, req, "who it covers: a policy assignment rule (S1.23a: employee type, location, unit, grade); an empty object covers everyone of the company"]
+    - [leave_types, "text[]", opt, "codes of the leave types it covers; empty or none = every type"]
+    - [max_people, int, opt, "max_concurrent only: the most people of one team who may be away on one day"]
+    - [reason, text, opt, "shown to the person whose request it refuses"]
+  unique: [[company_id, lower(code)]]
+  checks: ["to_date >= from_date", "jsonb_typeof(applies_rule) = 'object'", "(kind = 'max_concurrent') = (max_people is not null) and (max_people is null or max_people >= 1)"]
+  scope: {company: company_id}
+  reqs: [LVE-09]
+

@@ -366,7 +366,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
 
         var own = await SendAsync(fx.HostA, tokenA, method, path, body, hints: false, ct);
         // S1.66b: the isolation fixture has no file store, so A's own resume reading answers with its domain refusal (409: no resume, nothing suggested to take over): the control still shows the route reaches A's own application.
-        var domainRefusal = own.Status == HttpStatusCode.Conflict && endpoint.Pattern is "/api/hrm/recruitment/applications/{id:guid}/parse" or "/api/hrm/recruitment/applications/{id:guid}/parse/confirm" or "/api/hrm/recruitment/offers/{id:guid}/compensation";
+        var domainRefusal = own.Status == HttpStatusCode.Conflict && endpoint.Pattern is "/api/hrm/recruitment/applications/{id:guid}/parse" or "/api/hrm/recruitment/applications/{id:guid}/parse/confirm" or "/api/hrm/recruitment/offers/{id:guid}/compensation" or "/api/hrm/checklist-tasks/{id:guid}/start-form";
         if ((int)own.Status is < 200 or >= 300 && !domainRefusal)
         {
             failures.Add($"{endpoint}: positive control failed: A was not served on its own host ({(int)own.Status}). {Short(own.Body)}");
@@ -3212,6 +3212,13 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/checklist-tasks/{id:guid}/done" => ($"/api/hrm/checklist-tasks/{m.CkDone}/done", Json(new { })),
             "POST /api/hrm/checklist-tasks/{id:guid}/not-applicable" => ($"/api/hrm/checklist-tasks/{m.CkNa}/not-applicable", Json(new { note = "Probe: does not apply" })),
             "POST /api/hrm/checklist-tasks/{id:guid}/waive" => ($"/api/hrm/checklist-tasks/{m.CkWaive}/waive", Json(new { note = "Probe: waived by HR" })),
+            // S1.73b: the buddy of a new hire (read, name, end), the buddy's own list, the pre-boarding page and starting the form of an item (the probe's item asks for none: the domain refusal shows the route reaches A's own item).
+            "GET /api/hrm/employments/{id:guid}/buddies" => ($"/api/hrm/employments/{m.CkEmployment}/buddies", null),
+            "POST /api/hrm/employments/{id:guid}/buddies" => ($"/api/hrm/employments/{m.Employment}/buddies", Json(new { buddyEmploymentId = m.Unlinked })),
+            "POST /api/hrm/employments/{id:guid}/buddies/end" => ($"/api/hrm/employments/{m.Unlinked}/buddies/end", Json(new { reason = "Probe" })),
+            "GET /api/hrm/my/buddy-of" => ("/api/hrm/my/buddy-of", null),
+            "GET /api/hrm/me/preboarding" => ("/api/hrm/me/preboarding", null),
+            "POST /api/hrm/checklist-tasks/{id:guid}/start-form" => ($"/api/hrm/checklist-tasks/{m.CkClaim}/start-form", null),
             // S1.25b: separations (catalogue, own status, list, alumni, one, clearance of an employment, record an exit, withdraw an accepted one, exit data, a proposed letter) and the probation outcome.
             "GET /api/hrm/separation-catalogue" => ("/api/hrm/separation-catalogue", null),
             "GET /api/hrm/my/separation" => ("/api/hrm/my/separation", null),
@@ -4101,6 +4108,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     """, id, org.Company, ckOwner, templateId, kind, by);
             }
 
+            // S1.73b: an active buddy of the unlinked employment, so the end route's positive control has one to end.
+            await Exec("""
+                insert into hrm.onboarding_buddies (id, company_id, employment_id, buddy_employment_id, assigned_on, status, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, $3, $4, current_date, 'active', now(), $5, now(), $5, 1)
+                """, Guid.CreateVersion7(), org.Company, second.GetProperty("id").GetGuid(), employment, by);
             var templateItem = ckTemplate.GetProperty("items")[0].GetProperty("id").GetGuid();
             foreach (var (id, checklist, owner, kind) in new (Guid, Guid, Guid?, string)[] { (ckClaim, ckChecklist, null, "employee"), (ckDone, ckChecklist, by, "employee"), (ckNa, ckChecklist, by, "employee"), (ckWaive, ckOther, null, "hr"), (ckCancelItem, ckCancel, null, "hr") })
             {

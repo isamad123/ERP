@@ -34,5 +34,17 @@
   "permissions.hrm.checklist_templates.delete": "Retire a checklist template",
   "permissions.hrm.checklist_templates.update": "Change a checklist template and its items",
   "permissions.hrm.checklists.create": "Start an onboarding checklist for an employee",
-  "permissions.hrm.checklists.update": "Cancel a checklist"
+  "permissions.hrm.checklists.update": "Cancel a checklist",
+  "errors.hrm.checklists.action_kind_invalid": "The action of this item is not one of the known kinds.",
+  "errors.hrm.checklists.action_ref_required": "This kind of action must name the form, document type or policy it asks for.",
+  "errors.hrm.checklists.action_not_done": "This task asks for something that is not done yet. Do it first, or ask HR to waive the task.",
+  "permissions.hrm.onboarding_buddies.manage": "Name or end the buddy of a new hire",
+  "permissions.hrm.onboarding_buddies.read_own": "See the new hires I am buddy to",
+  "errors.hrm.onboarding.buddy_self": "A new hire cannot be their own buddy.",
+  "errors.hrm.onboarding.buddy_company": "The buddy must work in the same company as the new hire.",
+  "errors.hrm.onboarding.buddy_not_active": "The buddy must be working now.",
+  "errors.hrm.onboarding.hire_not_current": "A buddy can be named only for a person who has not yet left.",
+  "errors.hrm.onboarding.no_active_buddy": "This person has no buddy to end.",
+  "errors.hrm.onboarding.not_a_form": "This task does not ask for a form or a survey.",
+  "errors.hrm.onboarding.form_missing": "The form this task asks for is not set up. Tell HR."
 }

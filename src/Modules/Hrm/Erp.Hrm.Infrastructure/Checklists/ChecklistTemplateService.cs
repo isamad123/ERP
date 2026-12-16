@@ -250,6 +250,8 @@ internal sealed class ChecklistTemplateService(
                     OwnerRoleId = ChecklistOwnerKinds.RoleKinds.Contains(item.OwnerKind!) ? item.OwnerRoleId : null,
                     DueOffsetDays = item.DueOffsetDays,
                     IsClearance = item.IsClearance,
+                    ActionKind = string.IsNullOrEmpty(item.ActionKind) ? null : item.ActionKind,
+                    ActionRef = string.IsNullOrEmpty(item.ActionKind) || !ChecklistActionKinds.NeedsReference.Contains(item.ActionKind) ? null : item.ActionRef!.Trim(),
                     CreatedAt = now,
                     CreatedBy = actor.UserId,
                     UpdatedAt = now,
@@ -266,6 +268,8 @@ internal sealed class ChecklistTemplateService(
             current.OwnerRoleId = ChecklistOwnerKinds.RoleKinds.Contains(item.OwnerKind!) ? item.OwnerRoleId : null;
             current.DueOffsetDays = item.DueOffsetDays;
             current.IsClearance = item.IsClearance;
+            current.ActionKind = string.IsNullOrEmpty(item.ActionKind) ? null : item.ActionKind;
+            current.ActionRef = string.IsNullOrEmpty(item.ActionKind) || !ChecklistActionKinds.NeedsReference.Contains(item.ActionKind) ? null : item.ActionRef!.Trim();
             EmploymentApplier.Bump(current, now, actor.UserId);
         }
 
@@ -337,7 +341,7 @@ internal sealed class ChecklistTemplateService(
             codes[roleId] = await roles.CodeOfActiveAsync(roleId, null, cancellationToken).ConfigureAwait(false);
         }
 
-        var views = items.Select(i => new TemplateItemView(i.Id, i.Seq, TextFrom(i.TitleI18n), i.OwnerKind, i.OwnerRoleId, i.OwnerRoleId is { } r ? codes.GetValueOrDefault(r) : null, i.DueOffsetDays, i.IsClearance)).ToList();
+        var views = items.Select(i => new TemplateItemView(i.Id, i.Seq, TextFrom(i.TitleI18n), i.OwnerKind, i.OwnerRoleId, i.OwnerRoleId is { } r ? codes.GetValueOrDefault(r) : null, i.DueOffsetDays, i.IsClearance, i.ActionKind, i.ActionRef)).ToList();
         return View(row, views, views.Count);
     }
 

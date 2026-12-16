@@ -113,7 +113,8 @@
         "hrm.comp.rewards.read",
         "doc.templates.generate_salary",
         "hrm.tasks.update",
-        "hrm.scorecards.submit"
+        "hrm.scorecards.submit",
+        "hrm.onboarding_buddies.read_own"
       ],
       "scopes": {
         "*": "own",
@@ -220,7 +221,8 @@
         "hrm.tasks.analytics_individual",
         "hrm.tasks.map",
         "hrm.field_duty_assignments.read",
-        "hrm.scorecards.submit"
+        "hrm.scorecards.submit",
+        "hrm.onboarding_buddies.read"
       ],
       "scopes": {
         "*": "direct_team",
@@ -671,7 +673,13 @@
         "hrm.offers.hire",
         "hrm.talent_pools.read",
         "hrm.talent_pools.manage",
-        "hrm.candidates.erase"
+        "hrm.candidates.erase",
+        "hrm.onboarding_buddies.read",
+        "hrm.onboarding_buddies.manage",
+        "hrm.leave_restrictions.read",
+        "hrm.leave_restrictions.create",
+        "hrm.leave_restrictions.update",
+        "hrm.leave_restrictions.delete"
       ],
       "scopes": {
         "*": "all",

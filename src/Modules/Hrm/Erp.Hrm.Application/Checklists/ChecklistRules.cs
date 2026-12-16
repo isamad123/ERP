@@ -73,6 +73,18 @@ public static class ChecklistRules
                 errors[key + ".ownerRoleId"] = [ChecklistErrors.RoleRequired];
             }
 
+            if (!string.IsNullOrEmpty(item.ActionKind))
+            {
+                if (!ChecklistActionKinds.All.Contains(item.ActionKind))
+                {
+                    errors[key + ".actionKind"] = [ChecklistErrors.ActionKindInvalid];
+                }
+                else if (ChecklistActionKinds.NeedsReference.Contains(item.ActionKind) && string.IsNullOrWhiteSpace(item.ActionRef))
+                {
+                    errors[key + ".actionRef"] = [ChecklistErrors.ActionRefRequired];
+                }
+            }
+
             if (Math.Abs(item.DueOffsetDays) > MostOffsetDays)
             {
                 errors[key + ".dueOffsetDays"] = [ChecklistErrors.OffsetRange];
