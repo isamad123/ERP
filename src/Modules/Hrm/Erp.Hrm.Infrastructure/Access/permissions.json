@@ -646,6 +646,12 @@
       "sensitive": true
     },
     {
+      "code": "hrm.pay.simulate",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.pay.simulate",
+      "sensitive": true
+    },
+    {
       "code": "hrm.pay.trace.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.pay.trace.read",

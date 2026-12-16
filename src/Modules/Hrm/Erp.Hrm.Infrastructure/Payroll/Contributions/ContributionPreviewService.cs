@@ -141,7 +141,7 @@ internal sealed class ContributionPreviewService(
             var snapshot = PaySnapshotCodec.Read(PaySnapshotCodec.Unpack(row.Snapshot));
             var codes = snapshot.Components.Where(c => c.Versions.Any(v => v.Flags.TryGetValue(ContributionCalculation.ContributionFlag, out var on) && on)).Select(c => c.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var before = PayEngine.Calculate(snapshot, registered);
-            var changed = await SubstituteAsync(snapshot, named, tables, run.CompanyId, run.CurrencyCode, cache, ct).ConfigureAwait(false);
+            var changed = await SubstituteAsync(db, snapshot, named, tables, run.CompanyId, run.CurrencyCode, cache, ct).ConfigureAwait(false);
             var after = changed is null ? before : PayEngine.Calculate(changed, registered);
             var lines = codes.Order(StringComparer.Ordinal).Select(code =>
             {
@@ -184,8 +184,8 @@ internal sealed class ContributionPreviewService(
     /// The snapshot with the named versions in place of the frozen contribution data, or null when nothing of it changes (no contribution data, or none of the named codes
     /// was frozen for the employee). Only schemes whose registration was applicable read tables, as the calculator.
     /// </summary>
-    private async Task<PaySnapshot?> SubstituteAsync(
-        PaySnapshot snapshot, Dictionary<string, (Guid Version, ContributionScheme Scheme)> named, Dictionary<string, FrozenStatutoryTable> tables, Guid company, string currency,
+    internal static async Task<PaySnapshot?> SubstituteAsync(
+        HrmDbContext db, PaySnapshot snapshot, Dictionary<string, (Guid Version, ContributionScheme Scheme)> named, Dictionary<string, FrozenStatutoryTable> tables, Guid company, string currency,
         Dictionary<(string Code, DateOnly On), FrozenStatutoryTable?> cache, CancellationToken ct)
     {
         if (!snapshot.Statutory.TryGetValue(ContributionCalculation.ContributionFlag, out var element) || element.ValueKind != JsonValueKind.Object
