@@ -455,6 +455,7 @@ public static partial class ApiHost
         Erp.Hrm.Api.Payroll.TaxEndpoints.MapHrmTaxEndpoints(api); // S1.36b declarations, previous employers, preview, tables
         Erp.Hrm.Api.Payroll.CompanyFundEndpoints.MapHrmCompanyFundEndpoints(api); // S1.54d company funds, tax elections, taxpayer class
         Erp.Hrm.Api.Payroll.RetroEndpoints.MapHrmRetroEndpoints(api); // S1.39a the preview of retroactive differences
+        Erp.Hrm.Api.Payroll.WhatIfEndpoints.MapHrmWhatIfEndpoints(api); // S1.75a the what-if simulation
         Erp.Hrm.Api.Payroll.OffCycleEndpoints.MapHrmOffCycleEndpoints(api); // S1.39b holds, reversals, bonus batches, adjustments of a pay group, off-cycle cancel
         api.MapHrmLoanEndpoints(); // S1.41 loans and advances
         Erp.Hrm.Api.Payroll.SettlementEndpoints.MapHrmSettlementEndpoints(api); // S1.43 final settlement

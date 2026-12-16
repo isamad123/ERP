@@ -158,6 +158,8 @@ const TaxScreen = lazy(() => import('./payroll/tax'));
 const MyTaxScreen = lazy(() => import('./payroll/my-tax'));
 // S1.37b: contributions of a run per scheme and province, and who may be missing a registration, loaded with its route.
 const ContributionsScreen = lazy(() => import('./payroll/contributions'));
+// S1.75a: the what-if payroll (a calculated run worked out again with changes, nothing saved), loaded with its route.
+const WhatIfScreen = lazy(() => import('./payroll/whatif'));
 // S1.54d: company-level funds, and tax elections with the taxpayer class, loaded with their routes.
 const CompanyFundsScreen = lazy(() => import('./payroll/funds'));
 const TaxElectionsScreen = lazy(() => import('./payroll/tax-elections'));
@@ -303,6 +305,7 @@ export const hrmScreens: ScreenDeclaration[] = [
   // S1.41 (FR-HRM-LON-01 to -03, -05, -07): the more specific routes win over the placeholder below.
   { id: 'compliance', path: '/payroll/compliance/*', labelKey: 'nav.compliance', icon: CalendarClock, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.compliance_tasks.read', component: ComplianceScreen },
   { id: 'contributions', path: '/payroll/contributions', labelKey: 'nav.contributions', icon: Sigma, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay.results.read', component: ContributionsScreen }, // S1.37b
+  { id: 'what-if', path: '/payroll/what-if', labelKey: 'nav.whatIf', icon: GitCompare, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay.simulate', component: WhatIfScreen }, // S1.75a
   // S1.54d (FR-HRM-PAY-17 to -20): company-level funds (never an employee deduction), and tax elections with the recorded taxpayer class.
   { id: 'company-funds', path: '/payroll/company-funds', labelKey: 'nav.companyFunds', icon: Sigma, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.company_contributions.read', component: CompanyFundsScreen },
   { id: 'tax-elections', path: '/payroll/tax-elections', labelKey: 'nav.taxElections', icon: FileText, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.tax_elections.read', component: TaxElectionsScreen },

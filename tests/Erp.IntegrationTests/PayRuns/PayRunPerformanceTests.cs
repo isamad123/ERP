@@ -134,6 +134,29 @@ public sealed class PayRunPerformanceTests(TenancyFixture fx) : IAsyncLifetime
         }
         await File.WriteAllTextAsync(Path.Combine(Path.GetTempPath(), $"s135b-perf-{Employees}.txt"), report, Ct);
 
+        // S1.75a (FR-HRM-PAY-36): the what-if simulation of the same run, a 10% raise over every stored snapshot (two calculations each, no writes), in batches of the service.
+        var simulator = await _h.UserAsync(Ct);
+        await _h.AssignAsync(simulator, await _h.RoleAsync(Ct, ["hrm.pay.simulate", "hrm.pay.results.read", "hrm.pay_runs.read", "hrm.pay_run_employees.read", "hrm.pay_results.read", "hrm.employments.read"], [("*", "all")], [("*", "class:salary", "editable")]), null, rig.Today.AddDays(-1), null, Ct);
+        var rowsBefore = await _h.ScalarAsync<long>("select count(*) from hrm.pay_results", Ct);
+        var simulation = Stopwatch.StartNew();
+        var simulated = await _h.PostAsync(simulator, "/api/hrm/pay/whatif", new { runId = run, changes = new[] { new { kind = "raise", percent = 10m } } }, Ct);
+        simulation.Stop();
+        Assert.True(simulated.Status == System.Net.HttpStatusCode.OK, simulated.Body);
+        var simulatedSummary = simulated.Json.GetProperty("summary");
+        Assert.Equal((Employees, Employees, 0), (simulatedSummary.GetProperty("employees").GetInt32(), simulatedSummary.GetProperty("changed").GetInt32(), simulatedSummary.GetProperty("incomplete").GetInt32()));
+        Assert.Equal(500, simulated.Json.GetProperty("people").GetArrayLength()); // the biggest movers only; the totals cover everybody
+        Assert.Equal(rowsBefore, await _h.ScalarAsync<long>("select count(*) from hrm.pay_results", Ct)); // nothing written
+        var simulationPerEmployee = simulation.Elapsed / Employees;
+        report += string.Join("\n", "",
+            $"what-if simulation (S1.75a), a 10% raise over the same {Employees} snapshots, two calculations each and no writes: {simulation.Elapsed.TotalSeconds:0.0} s = {simulationPerEmployee.TotalMilliseconds:0.00} ms per employee; projected for {TargetEmployees}: {(simulationPerEmployee * TargetEmployees).TotalMinutes:0.0} min; answer {simulated.Body.Length / 1024.0:0} KiB");
+        TestContext.Current.SendDiagnosticMessage(report);
+        if (Environment.GetEnvironmentVariable("ERP_PAY_PERF_REPORT") is { Length: > 0 } reportFile2)
+        {
+            await File.WriteAllTextAsync(reportFile2, report, Ct);
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(Path.GetTempPath(), $"s135b-perf-{Employees}.txt"), report, Ct);
+        Assert.True(simulationPerEmployee * TargetEmployees < Target, report);
         Assert.True(projected < Target, report);
         Assert.True(marginal <= baseMarginal * 2 + TimeSpan.FromMilliseconds(1), "the calculation grows faster than the number of employees:\n" + report);
         Assert.True(heapAfter - heapBefore < 512L * 1048576, "memory is not bounded:\n" + report);
