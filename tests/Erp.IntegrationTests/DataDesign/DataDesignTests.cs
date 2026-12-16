@@ -59,7 +59,8 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.66c (CR-160): recruitment part c, five tables (offers, offer lines, requisition hires, talent pools, pool members); S1.73a: the job catalogue and bulk updates; S1.72a: five case tables.
         // S1.73b (CR-165): leave restrictions (hrm.leave_restrictions) and the buddies of new hires (hrm.onboarding_buddies).
         // S1.74a (CR-164): cp.tenant_moves, cp.licence_revocations (used from S1.74a2), aud.archives, iam.security_alert_rules, cfg.field_classifications.
-        Assert.Equal(327, design.Count);
+        // S1.66d (CR-167): one more table, the recorded cost of a hire (hrm.requisition_costs).
+        Assert.Equal(328, design.Count);
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "case_notes");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_licences");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_windows");

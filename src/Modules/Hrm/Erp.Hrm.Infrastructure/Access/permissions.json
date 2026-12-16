@@ -1979,6 +1979,30 @@
       "sensitive": true
     },
     {
+      "code": "hrm.internal_jobs.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.internal_jobs.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.internal_jobs.apply",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.internal_jobs.apply",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.recruitment_reports.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.recruitment_reports.read",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.requisition_costs.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.requisition_costs.manage",
+      "sensitive": true
+    },
+    {
       "code": "hrm.candidates.erase",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.candidates.erase",

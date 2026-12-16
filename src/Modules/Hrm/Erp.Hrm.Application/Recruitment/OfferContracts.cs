@@ -43,6 +43,9 @@ public interface IOfferService
 
     Task<PeopleResult> WithdrawAsync(Guid id, OfferAction action, CancellationToken cancellationToken);
 
+    /// <summary>Sends a sent offer a new link (the old one stops working and the count of wrong codes starts again); S1.66d, review S1.66c L2.</summary>
+    Task<PeopleResult> ResendAsync(Guid id, OfferAction action, CancellationToken cancellationToken);
+
     /// <summary>A new draft version copied from an offer that was sent, declined, expired, rejected or approved (the earlier one is kept, then marked superseded when the new one is sent for approval).</summary>
     Task<PeopleResult> NewVersionAsync(Guid id, OfferAction action, CancellationToken cancellationToken);
 
@@ -63,6 +66,9 @@ public sealed record OfferHire(HireRequest? Hire, Guid? StructureId, string? Rea
 /// <summary>The candidate's answer on the secure link: <c>accept</c> or <c>decline</c>, the one-time code from the e-mail, and for an acceptance the typed words of consent.</summary>
 public sealed record OfferDecisionRequest(string? Decision, string? Code, string? Reason, string? Consent, string? Website);
 
+/// <summary>Asks to read the terms and amounts of an offer: the one-time code from the e-mail (S1.66d, R-1314: the link alone shows no amount).</summary>
+public sealed record OfferReadRequest(string? Code, string? Website);
+
 /// <summary>Asks for the one-time code of an offer link (the code goes to the candidate's own address on file, never to one the caller names).</summary>
 public sealed record OfferCodeRequest(string? Website);
 
@@ -75,6 +81,9 @@ public interface IOfferPublicService
     Task<CareersResult> ViewAsync(CareersCaller caller, string token, CancellationToken cancellationToken);
 
     Task<CareersResult> CodeAsync(CareersCaller caller, string token, OfferCodeRequest request, CancellationToken cancellationToken);
+
+    /// <summary>The terms and amounts of the offer, behind the one-time code; the code is checked (and counted) but not spent, the answer spends it.</summary>
+    Task<CareersResult> ReadAsync(CareersCaller caller, string token, OfferReadRequest request, CancellationToken cancellationToken);
 
     Task<CareersResult> DecideAsync(CareersCaller caller, string token, OfferDecisionRequest request, CancellationToken cancellationToken);
 }

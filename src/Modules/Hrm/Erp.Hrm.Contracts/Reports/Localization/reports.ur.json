@@ -111,5 +111,17 @@
   "reports.exec.compensation.name": "معاوضے کا مجموعہ",
   "reports.exec.compensation.definition": "ہر کمپنی کے تازہ ترین حتمی باقاعدہ پے رول کی مجموعی تنخواہ، خالص تنخواہ اور آجر کی لاگت، آپ کے دائرے کے لوگوں کے لیے۔ صرف تب دکھایا جاتا ہے جب آپ کا کردار ان سب کی تنخواہ پڑھتا ہو؛ ہر نظارہ رسائی کے ریکارڈ میں درج ہوتا ہے۔",
   "errors.hrm.exec.level_required": "سطح منتخب کریں: شعبہ، مقام، علاقہ یا افراد۔",
-  "errors.hrm.exec.map_purpose_required": "بتائیں کہ آپ کو مقامی خلاصہ دیکھنے کی ضرورت کیوں ہے۔"
+  "errors.hrm.exec.map_purpose_required": "بتائیں کہ آپ کو مقامی خلاصہ دیکھنے کی ضرورت کیوں ہے۔",
+  "reports.rec.time_to_fill.name": "پُر کرنے کا وقت",
+  "reports.rec.time_to_fill.description": "بھرتی کی درخواست کی منظوری سے اس کی پہلی اور آخری بھرتی تک کے دن۔",
+  "reports.rec.time_in_stage.name": "مرحلے میں وقت",
+  "reports.rec.time_in_stage.description": "درخواستیں پائپ لائن کے ہر مرحلے میں کتنی دیر رہتی ہیں۔",
+  "reports.rec.sources.name": "ذرائع کی افادیت",
+  "reports.rec.sources.description": "درخواستیں، پیشکشیں اور بھرتیاں اس لحاظ سے کہ درخواستیں کہاں سے آئیں۔",
+  "reports.rec.offer_acceptance.name": "پیشکش کی قبولیت",
+  "reports.rec.offer_acceptance.description": "ہر ماہ بھیجی گئی پیشکشیں اور ان کا انجام۔",
+  "reports.rec.pipeline_conversion.name": "پائپ لائن کی تبدیلی",
+  "reports.rec.pipeline_conversion.description": "کتنی درخواستیں ہر مرحلے تک پہنچیں اور کتنی آگے بڑھیں۔",
+  "reports.rec.cost_per_hire.name": "فی بھرتی لاگت",
+  "reports.rec.cost_per_hire.description": "ہر بھرتی کی درخواست کے لیے درج اخراجات اور ہر بھرتی کی لاگت۔"
 }

@@ -21,11 +21,13 @@ public static class RecruitmentServices
         services.AddScoped<CareersGate>();
         services.AddScoped<CareersKeys>();
         services.AddScoped<ApplicationUploading>();
+        services.AddSingleton<IJobBoardPublisher, FileFeedPublisher>();
         services.AddScoped<ICareersService, CareersService>();
         services.AddScoped<IAttachmentOwner, ApplicationFileOwner>();
         services.AddScoped<IWorkflowOutcomeHandler, RequisitionHandler>();
         services.AddRecruitmentPartB();
         services.AddRecruitmentPartC();
+        services.AddRecruitmentPartD();
         return services;
     }
 
@@ -80,6 +82,29 @@ public static class RecruitmentServices
         services.AddRecruitmentRetention();
         services.AddSingleton<IJobHandler, OfferExpiryJob>();
         services.AddSingleton<IJobHandler, CandidateRetentionJob>();
+        services.AddScoped<IRecruitmentReportService, RecruitmentReportService>(); // the export job reads the reports as the person who asked (S1.66d)
+        services.AddRecruitmentExports();
+        return services;
+    }
+
+    /// <summary>Recruitment part d (slice S1.66d): internal postings for employees, the recruitment reports with their exports, the typed costs of hiring.</summary>
+    private static IServiceCollection AddRecruitmentPartD(this IServiceCollection services)
+    {
+        services.AddScoped<IInternalJobService, InternalJobService>();
+        services.AddScoped<IRecruitmentReportService, RecruitmentReportService>();
+        services.AddScoped<IRequisitionCostService, RequisitionCostService>();
+        services.AddRecruitmentExports();
+        return services;
+    }
+
+    private static IServiceCollection AddRecruitmentExports(this IServiceCollection services)
+    {
+        services.AddScoped<Kernel.Contracts.Itg.IExportRowReader, CandidateExportReader>();
+        foreach (var code in RecruitmentReportCodes.All)
+        {
+            services.AddScoped<Kernel.Contracts.Itg.IExportRowReader>(sp => new RecruitmentReportExportReader(sp, code));
+        }
+
         return services;
     }
 }

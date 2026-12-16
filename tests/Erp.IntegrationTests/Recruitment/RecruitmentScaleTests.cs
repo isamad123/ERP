@@ -93,6 +93,13 @@ public sealed class RecruitmentScaleTests(TenancyFixture fx) : IAsyncLifetime
             ("offers", async () => (await _h.GetAsync(recruiter, $"{R}/offers?pageSize=50", Ct)).Status),
             ("pool members", async () => (await _h.GetAsync(recruiter, $"{R}/talent-pools/{pool}/members?pageSize=50", Ct)).Status),
             ("pool search by skill", async () => (await _h.GetAsync(recruiter, $"{R}/talent-search?skill=excel&pageSize=50", Ct)).Status),
+            // Part d (S1.66d): the recruitment reports read views over every application of the customer, and are asked for the customer's whole company.
+            ("report: time to fill", async () => (await _h.GetAsync(recruiter, $"{R}/reports/time_to_fill?companyId={rig.Company}", Ct)).Status),
+            ("report: source effectiveness", async () => (await _h.GetAsync(recruiter, $"{R}/reports/sources?companyId={rig.Company}", Ct)).Status),
+            ("report: offer acceptance", async () => (await _h.GetAsync(recruiter, $"{R}/reports/offer_acceptance?companyId={rig.Company}", Ct)).Status),
+            ("report: pipeline conversion", async () => (await _h.GetAsync(recruiter, $"{R}/reports/pipeline_conversion?companyId={rig.Company}", Ct)).Status),
+            ("report: time in stage", async () => (await _h.GetAsync(recruiter, $"{R}/reports/time_in_stage?companyId={rig.Company}", Ct)).Status),
+            ("report: cost per hire", async () => (await _h.GetAsync(recruiter, $"{R}/reports/cost_per_hire?companyId={rig.Company}", Ct)).Status),
         };
         foreach (var (name, call) in calls)
         {
@@ -121,7 +128,7 @@ public sealed class RecruitmentScaleTests(TenancyFixture fx) : IAsyncLifetime
         started.Stop();
         Assert.Equal("succeeded", await jobs.StatusAsync(run, Ct));
         timings.Add($"retention job over {Applications + 1} candidates: {started.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s ({string.Join(" | ", await jobs.LogsAsync(run, Ct))})");
-        TestContext.Current.SendDiagnosticMessage("S1.66c scale: " + string.Join("; ", timings));
+        TestContext.Current.SendDiagnosticMessage("S1.66d scale: " + string.Join("; ", timings));
         await File.WriteAllTextAsync(Path.Combine(Path.GetTempPath(), "s166c-scale.txt"), string.Join("\n", timings), Ct);
     }
 

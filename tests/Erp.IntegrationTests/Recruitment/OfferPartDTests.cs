@@ -1,0 +1,227 @@
+#pragma warning disable CA1861 // literal test data arrays, each used once
+using System.Net;
+using static Erp.IntegrationTests.Recruitment.OfferSupport;
+
+namespace Erp.IntegrationTests.Recruitment;
+
+/// <summary>
+/// The review follow-ups of part c that touch offers (slice S1.66d; review S1.66c L1 to L7 and M5): a code belongs to its offer, the link ends after too many wrong codes and staff can send a
+/// new one, the link alone shows no amount, the terms are made at submission and sent as approved, no hard-coded text in either language, the hire follows its requisition, and the
+/// pay step of a hire says whether it waits or failed.
+/// </summary>
+public sealed partial class OfferTests
+{
+    [Fact]
+    public async Task FR_HRM_REC_10_the_link_alone_shows_no_terms_or_amount_and_the_code_opens_them_without_spending_it()
+    {
+        // Review S1.66c L3 (R-1314).
+        var c = await DraftedAsync(_h, fx);
+        var (_, token) = await SentAsync(_h, fx, c);
+        var view = await PublicAsync(_h, HttpMethod.Get, $"{Pub}/offers/{token}");
+        Assert.True(view.Status == HttpStatusCode.OK, view.Body);
+        Assert.Equal("Accounts officer", view.Json.GetProperty("jobTitle").GetString());
+        Assert.True(view.Json.GetProperty("termsBehindCode").GetBoolean());
+        foreach (var name in new[] { "lines", "terms", "documentSha256" })
+        {
+            Assert.False(view.Json.TryGetProperty(name, out _), name + " is behind the code");
+        }
+
+        Assert.DoesNotContain("150000", view.Body, StringComparison.Ordinal);
+
+        // No code, a wrong code: nothing is shown.
+        Assert.Equal("errors.hrm.careers.code_invalid", (await PublicAsync(_h, HttpMethod.Post, $"{Pub}/offers/{token}/read", new { })).Title);
+        var code = await CodeAsync(_h, fx, token, c.Email);
+        Assert.Equal("errors.hrm.careers.code_invalid", (await PublicAsync(_h, HttpMethod.Post, $"{Pub}/offers/{token}/read", new { code = code == "000000" ? "111111" : "000000" })).Title);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PublicAsync(_h, HttpMethod.Post, $"{Pub}/offers/{token}/read", new { code, website = "http://spam" })).Status);
+
+        // The right code opens the terms and the amounts, and the same code still answers.
+        var read = await PublicAsync(_h, HttpMethod.Post, $"{Pub}/offers/{token}/read", new { code });
+        Assert.True(read.Status == HttpStatusCode.OK, read.Body);
+        Assert.Equal("150000", read.Json.GetProperty("lines")[0].GetProperty("amount").GetString());
+        Assert.Contains("Accounts officer", read.Json.GetProperty("terms").GetString(), StringComparison.Ordinal);
+        Assert.Equal("no-store", read.Raw!.Headers.CacheControl!.ToString());
+        var accepted = await PublicAsync(_h, HttpMethod.Post, $"{Pub}/offers/{token}/decision", new { decision = "accept", code, consent = "I accept" });
+        Assert.True(accepted.Status == HttpStatusCode.OK, accepted.Body);
+        Assert.Equal(HttpStatusCode.NotFound, (await PublicAsync(_h, HttpMethod.Post, $"{Pub}/offers/{token}/read", new { code })).Status); // the link answered once
+    }
+
+    [Fact]
+    public async Task FR_HRM_REC_10_a_code_asked_for_one_offer_decides_no_other()
+    {
+        // Review S1.66c L1 (R-1313): the code is bound to the offer it was asked for.
+        var c = await DraftedAsync(_h, fx);
+        var (offer, token) = await SentAsync(_h, fx, c);
+        var code = await CodeAsync(_h, fx, token, c.Email);
+        Assert.Equal(1, await OwnerScalarAsync<int>(_h, "select count(*)::int from hrm.candidate_verifications where purpose = 'offer' and offer_id = $1", offer));
+
+        // The same code presented for a different offer (the row said to belong to another) is not a code of this one.
+        await _h.ExecAsync("update hrm.candidate_verifications set offer_id = $1 where offer_id = $2", Ct, Guid.NewGuid(), offer);
+        var other = await PublicAsync(_h, HttpMethod.Post, $"{Pub}/offers/{token}/decision", new { decision = "accept", code, consent = "I accept" });
+        Assert.Equal("errors.hrm.careers.code_invalid", other.Title);
+        Assert.Equal("sent", await _h.ScalarAsync<string>("select status from hrm.offers where id = $1", Ct, offer));
+        Assert.Equal(1, await _h.ScalarAsync<int>("select wrong_codes from hrm.offers where id = $1", Ct, offer));
+    }
+
+    [Fact]
+    public async Task FR_HRM_REC_10_twenty_wrong_codes_end_the_link_and_a_resend_gives_a_new_one()
+    {
+        // Review S1.66c L2 (R-1315).
+        var c = await DraftedAsync(_h, fx);
+        var (offer, token) = await SentAsync(_h, fx, c);
+        for (var i = 0; i < 19; i++)
+        {
+            Assert.Equal("errors.hrm.careers.code_invalid", (await PublicAsync(_h, HttpMethod.Post, $"{Pub}/offers/{token}/decision", new { decision = "accept", code = "000000", consent = "I accept" })).Title);
+            if (i % 4 == 3)
+            {
+                _h.Clock.Advance(TimeSpan.FromMinutes(2)); // the call window of the address
+            }
+        }
+
+        Assert.Equal(19, await _h.ScalarAsync<int>("select wrong_codes from hrm.offers where id = $1", Ct, offer));
+        Assert.Equal(HttpStatusCode.OK, (await PublicAsync(_h, HttpMethod.Get, $"{Pub}/offers/{token}")).Status); // 19 is still inside the cap
+        _h.Clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.Equal(HttpStatusCode.BadRequest, (await PublicAsync(_h, HttpMethod.Post, $"{Pub}/offers/{token}/decision", new { decision = "accept", code = "000000", consent = "I accept" })).Status);
+        Assert.Equal(20, await _h.ScalarAsync<int>("select wrong_codes from hrm.offers where id = $1", Ct, offer));
+        Assert.True(await OwnerScalarAsync<bool>(_h, "select token_hash is null from hrm.offers where id = $1", offer));
+        Assert.Equal(HttpStatusCode.NotFound, (await PublicAsync(_h, HttpMethod.Get, $"{Pub}/offers/{token}")).Status);
+        Assert.Equal("sent", await _h.ScalarAsync<string>("select status from hrm.offers where id = $1", Ct, offer)); // the offer itself stands
+
+        // A person with the manage permission sends a new link; the old one stays dead and the count starts again.
+        var nobody = await _h.PostAsync(await _h.UserAsync(Ct), $"{Staff}/offers/{offer}/resend", new { rowVersion = await VersionAsync(_h, offer) }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, nobody.Status);
+        var resent = await _h.PostAsync(c.Rig.Recruiter, $"{Staff}/offers/{offer}/resend", new { rowVersion = await VersionAsync(_h, offer) }, Ct);
+        Assert.True(resent.Status == HttpStatusCode.OK, resent.Body);
+        var fresh = await TokenAsync(_h, fx, c.Email);
+        Assert.NotEqual(token, fresh);
+        Assert.Equal(HttpStatusCode.OK, (await PublicAsync(_h, HttpMethod.Get, $"{Pub}/offers/{fresh}")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await PublicAsync(_h, HttpMethod.Get, $"{Pub}/offers/{token}")).Status);
+        Assert.Equal(0, await _h.ScalarAsync<int>("select wrong_codes from hrm.offers where id = $1", Ct, offer));
+        Assert.Equal(HttpStatusCode.OK, (await AcceptAsync(_h, fx, fresh, c.Email)).Status);
+    }
+
+    [Fact]
+    public async Task FR_HRM_REC_10_only_a_sent_offer_gets_a_new_link()
+    {
+        var c = await DraftedAsync(_h, fx);
+        var early = await _h.PostAsync(c.Rig.Recruiter, $"{Staff}/offers/{c.Offer}/resend", new { rowVersion = await VersionAsync(_h, c.Offer) }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, early.Status);
+        Assert.Equal("errors.hrm.offer.bad_status", early.Json.GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task FR_HRM_REC_10_FR_XM_05_the_terms_are_made_at_submission_and_sent_exactly_as_approved()
+    {
+        // Review S1.66c L6 (R-1319): what the approvers read is what the candidate gets, whatever the template says by the time of sending.
+        var c = await DraftedAsync(_h, fx);
+        Assert.True(await _h.ScalarAsync<bool>("select terms_text is null from hrm.offers where id = $1", Ct, c.Offer)); // nothing is rendered while it is a draft
+        await ApproveAsync(_h, c.Rig.Recruiter, c.Rig.Admin, c.Offer);
+        var approved = await _h.ScalarAsync<string>("select terms_text from hrm.offers where id = $1", Ct, c.Offer);
+        Assert.Contains("Accounts officer", approved, StringComparison.Ordinal);
+        Assert.Contains("150000", approved, StringComparison.Ordinal);
+
+        // Somebody changes the stored terms between approval and sending (as a changed template would): the send keeps the approved text, it does not make it again.
+        await _h.ExecAsync("update hrm.offers set terms_text = terms_text || ' APPROVED-MARKER' where id = $1", Ct, c.Offer);
+        var sent = await _h.PostAsync(c.Rig.Recruiter, $"{Staff}/offers/{c.Offer}/send", new { rowVersion = await VersionAsync(_h, c.Offer) }, Ct);
+        Assert.True(sent.Status == HttpStatusCode.OK, sent.Body);
+        var token = await TokenAsync(_h, fx, c.Email);
+        var code = await CodeAsync(_h, fx, token, c.Email);
+        var read = await PublicAsync(_h, HttpMethod.Post, $"{Pub}/offers/{token}/read", new { code });
+        Assert.EndsWith("APPROVED-MARKER", read.Json.GetProperty("terms").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FR_HRM_REC_10_an_urdu_offer_gets_the_urdu_terms_and_each_answer_has_its_own_catalogue_event()
+    {
+        // Review S1.66c L4 (R-1316): no English default text for an Urdu offer, no decision word built in code.
+        var (rig, application, _, email, component) = await SetUpAsync(_h, fx);
+        var offer = await CreateAsync(_h, rig.Recruiter, Draft(application, component, _h.Clock.UtcNow.AddDays(7), language: "ur"));
+        await ApproveAsync(_h, rig.Recruiter, rig.Admin, offer);
+        Assert.Matches(@"\p{IsArabic}", await _h.ScalarAsync<string>("select terms_text from hrm.offers where id = $1", Ct, offer));
+        var sent = await _h.PostAsync(rig.Recruiter, $"{Staff}/offers/{offer}/send", new { rowVersion = await VersionAsync(_h, offer) }, Ct);
+        Assert.True(sent.Status == HttpStatusCode.OK, sent.Body);
+        var token = await TokenAsync(_h, fx, email);
+        Assert.Equal(HttpStatusCode.OK, (await AcceptAsync(_h, fx, token, email)).Status);
+        Assert.Equal(1, await OwnerScalarAsync<int>(_h, "select count(*)::int from ntf.outbound_messages where recipient = $1 and event_code = 'hrm.candidate.offer_accepted'", email));
+        Assert.Equal(0, await OwnerScalarAsync<int>(_h, "select count(*)::int from ntf.outbound_messages where recipient = $1 and event_code = 'hrm.candidate.offer_decided'", email));
+        Assert.Matches(@"\p{IsArabic}", await OwnerScalarAsync<string>(_h, "select t.body from ntf.templates t where t.event_code = 'hrm.candidate.offer_accepted' and t.language = 'ur' limit 1"));
+    }
+
+    [Fact]
+    public async Task FR_HRM_REC_11_the_hire_cannot_move_the_hire_away_from_the_requisitions_unit()
+    {
+        // Review S1.66c L7 (R-1318).
+        var (c, offer) = await CountersignedAsync();
+        var structure = await StructureAsync(c);
+        var moved = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/hire", new
+        {
+            hire = new { person = new { firstName = "Ayesha", lastName = "Khan", gender = "female" }, employeeType = "permanent", assignment = new { branchId = c.Rig.Place.Branch, orgUnitId = Guid.NewGuid() } },
+            structureId = structure, reasonCode = "initial_pay", rowVersion = await VersionAsync(_h, offer),
+        }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, moved.Status);
+        Assert.Equal("errors.hrm.offer.hire_unit_differs", moved.Json.GetProperty("errors").GetProperty("assignment.orgUnitId")[0].GetString());
+        Assert.True(await OwnerScalarAsync<bool>(_h, "select employment_id is null from hrm.offers where id = $1", offer));
+
+        // The prefilled form names the requisition's unit; the same unit is accepted.
+        var unit = await OwnerScalarAsync<Guid>(_h, "select org_unit_id from hrm.requisitions where id = $1", c.Rig.Posting.Requisition);
+        var prefill = await _h.GetAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/hire", Ct);
+        Assert.Equal(unit, prefill.Json.GetProperty("hire").GetProperty("assignment").GetProperty("orgUnitId").GetGuid());
+        var hired = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/hire", new
+        {
+            hire = new { person = new { firstName = "Ayesha", lastName = "Khan", gender = "female" }, employeeType = "permanent", assignment = new { branchId = c.Rig.Place.Branch, orgUnitId = unit } },
+            structureId = structure, reasonCode = "initial_pay", rowVersion = await VersionAsync(_h, offer),
+        }, Ct);
+        Assert.True(hired.Status == HttpStatusCode.Created, hired.Body);
+        Assert.Equal(unit, await _h.ScalarAsync<Guid>("select org_unit_id from hrm.employment_assignments where employment_id = $1 order by valid_from desc limit 1", Ct, hired.Json.GetProperty("employmentId").GetGuid()));
+    }
+
+    [Fact]
+    public async Task FR_HRM_REC_11_FR_XM_32_the_offer_tells_a_waiting_pay_request_from_a_finished_one()
+    {
+        // Review S1.66c M5 (R-1325): the offer's own answer says where the pay step stands.
+        var (c, offer) = await CountersignedAsync();
+        var structure = await StructureAsync(c);
+        await using (var o = await OwnerAsync(_h))
+        {
+            await CareersSupport.SetAsync(o, "hrm.pay.change_approval", "true", Ct);
+        }
+
+        var hired = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/hire", HireBody(c, await VersionAsync(_h, offer), structure), Ct);
+        Assert.True(hired.Status == HttpStatusCode.Created, hired.Body);
+        var waiting = await _h.GetAsync(c.Rig.Hr, $"{Staff}/offers/{offer}", Ct);
+        Assert.Equal("waiting_for_approval", waiting.Json.GetProperty("compensationState").GetString());
+        await using var reset = await OwnerAsync(_h);
+        await CareersSupport.SetAsync(reset, "hrm.pay.change_approval", "false", Ct);
+    }
+
+    [Fact]
+    public async Task FR_HRM_REC_11_an_offer_that_is_not_hired_has_no_pay_state_to_tell()
+    {
+        var c = await DraftedAsync(_h, fx);
+        var fresh = await _h.GetAsync(c.Rig.Recruiter, $"{Staff}/offers/{c.Offer}", Ct);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, fresh.Json.GetProperty("compensationState").ValueKind);
+    }
+
+    [Fact]
+    public async Task FR_XM_32_an_internal_candidate_cannot_countersign_hire_or_assign_pay_on_their_own_offer()
+    {
+        var c = await DraftedAsync(_h, fx);
+        var (offer, token) = await SentAsync(_h, fx, c);
+        Assert.Equal(HttpStatusCode.OK, (await AcceptAsync(_h, fx, token, c.Email)).Status);
+
+        // The HR user applied from an employment of their own: the candidate is linked to it.
+        var hrEmployment = c.Rig.First.Employment;
+        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, hrEmployment, c.Rig.Hr);
+        await _h.ExecAsync("update hrm.candidates set employment_id = $2 where id = $1", Ct, c.Candidate, hrEmployment);
+
+        var signed = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/countersign", new { rowVersion = await VersionAsync(_h, offer) }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, signed.Status);
+        Assert.Equal("errors.hrm.offer.own_candidate", signed.Json.GetProperty("title").GetString());
+        // Unlinked, the same person countersigns as before; linked again, the hire is refused to them.
+        await _h.ExecAsync("update hrm.candidates set employment_id = null where id = $1", Ct, c.Candidate);
+        var other = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/countersign", new { rowVersion = await VersionAsync(_h, offer) }, Ct);
+        Assert.True(other.Status == HttpStatusCode.OK, other.Body);
+        await _h.ExecAsync("update hrm.candidates set employment_id = $2 where id = $1", Ct, c.Candidate, hrEmployment);
+        var hired = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/hire", new { hire = new { person = new { firstName = "Ayesha", lastName = "Khan", gender = "female" }, employeeType = "permanent" }, rowVersion = await VersionAsync(_h, offer) }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, hired.Status);
+    }
+}

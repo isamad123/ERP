@@ -33,6 +33,9 @@ public sealed partial class CandidateVerification : global::Erp.BuildingBlocks.D
     /// <summary>consumed_at</summary>
     public global::System.DateTimeOffset? ConsumedAt { get; set; }
 
+    /// <summary>offer_id: the offer a purpose offer code was asked for (S1.66d, review S1.66c L1): the code decides that offer only; plain uuid, a column added later has no foreign key</summary>
+    public global::System.Guid? OfferId { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

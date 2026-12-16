@@ -16,7 +16,7 @@ export interface OfferRow {
 export interface Offer {
   id: string; applicationId: string; candidateId: string; version: number; previousOfferId: string | null; status: OfferStatus; jobTitle: string; startDate: string; expiresAt: string; language: string;
   termsTemplateCode: string | null; termsText: string | null; documentSha256: string | null; workflowInstanceId: string | null; sentAt: string | null; respondedAt: string | null; declineReason: string | null;
-  endReason: string | null; countersignedAt: string | null; employmentId: string | null; hiredAt: string | null; compensationAssigned: boolean; amountsShown: boolean; lines: OfferLine[]; rowVersion: number;
+  endReason: string | null; countersignedAt: string | null; employmentId: string | null; hiredAt: string | null; compensationAssigned: boolean; compensationState: 'none' | 'assigned' | 'waiting_for_approval' | 'failed' | null; amountsShown: boolean; lines: OfferLine[]; rowVersion: number;
 }
 export interface OfferWrite {
   applicationId?: string; jobTitle: string; startDate: string; expiresAt: string; language: string; termsTemplateCode: string | null;
@@ -44,6 +44,10 @@ export const offersApi = {
   countersign: (id: string, rowVersion: number) => requestJson<Offer>('POST', `${base}/offers/${enc(id)}/countersign`, { body: { rowVersion } }),
   prefill: (id: string, signal?: AbortSignal) => requestJson<HirePrefill>('GET', `${base}/offers/${enc(id)}/hire`, { ...(signal ? { signal } : {}) }),
   hire: (id: string, body: { hire: unknown; structureId: string | null; reasonCode: string | null; rowVersion: number }) => requestJson<HireOut>('POST', `${base}/offers/${enc(id)}/hire`, { body }),
+
+  /** Tries the pay step of a hire again after it failed (the hire itself stands). */
+  retryPay: (id: string, body: { hire: unknown; structureId: string | null; reasonCode: string | null; rowVersion: number }) => requestJson<{ compensation?: string }>('POST', `${base}/offers/${enc(id)}/compensation`, { body }),
+  resend: (id: string, rowVersion: number) => requestJson<Offer>('POST', `${base}/offers/${enc(id)}/resend`, { body: { rowVersion } }),
 
   pools: (signal?: AbortSignal) => requestJson<{ items: Pool[] }>('GET', `${base}/talent-pools`, { ...(signal ? { signal } : {}) }),
   createPool: (body: { companyId: string; code: string; name: string }) => requestJson<Pool>('POST', `${base}/talent-pools`, { body }),
