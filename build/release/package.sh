@@ -11,7 +11,7 @@
 # Usage: build/release/package.sh --version 1.0.0 [--out out/release] [--key-id rel-2026-1 --private-key /vault/release-private.pem] [--skip-web yes]
 #        [--entitlement-trust /vault/entitlement-trust.json]
 # --entitlement-trust (S1.74a-r1, FR-KRN-ENT-02, R-1255): the vendor's licence public keys built into the hosts; an on-premises installation verifies every
-# licence only against them. Without it the release carries none, and install.sh --profile onprem refuses to install it.
+# licence only against them. Without it the release carries none, and the on-premises install refuses to install it.
 # A signed release can also be signed later, after a reproducibility check: build/release/sign.sh --out out/release --key-id ... --private-key ...
 # Needs: .NET SDK of global.json, Node 22 with corepack (pnpm), python3, git, tar, gzip, sha256sum.
 set -euo pipefail

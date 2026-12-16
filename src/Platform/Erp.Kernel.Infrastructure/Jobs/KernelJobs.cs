@@ -50,6 +50,13 @@ public static class KernelJobs
     /// <summary>Chain entries this far ahead of the database clock raise the clock-ahead alert (R-014, CR-032).</summary>
     public static readonly TimeSpan ClockAheadAllowed = TimeSpan.FromMinutes(5);
 
+    /// <summary>S1.74a2 (FR-ADM-SEC-04, R-1380): the kernel columns a field-key rotation re-encrypts (purpose = schema.table.column); registered by the hosts that run jobs.</summary>
+    public static Contracts.Access.FieldKeyColumns FieldKeyColumns { get; } = new("kernel",
+    [
+        "iam.mfa_devices.secret", "ntf.outbound_messages.secret", "org.company_registrations.value", "org.company_bank_accounts.account_number",
+        "org.company_bank_accounts.iban", "cfg.form_drafts.data", "aud.subject_keys.wrapped_key",
+    ]);
+
     /// <summary>The kernel's handlers, registered as singletons; each resolves what it needs from the run's scope.</summary>
     public static IServiceCollection AddKernelJobHandlers(this IServiceCollection services)
     {
@@ -60,11 +67,6 @@ public static class KernelJobs
         services.AddSingleton<IJobHandler, PartitionsEnsureJob>();
         services.AddSingleton<IJobHandler, AuditArchiveJob>(); // S1.74a (FR-KRN-AUD-05)
         services.AddSingleton<IJobHandler, Access.FieldKeyRotationJob>(); // S1.74a2 (FR-ADM-SEC-04, R-1380)
-        services.AddSingleton(new Contracts.Access.FieldKeyColumns("kernel",
-        [
-            "iam.mfa_devices.secret", "ntf.outbound_messages.secret", "org.company_registrations.value", "org.company_bank_accounts.account_number",
-            "org.company_bank_accounts.iban", "cfg.form_drafts.data", "aud.subject_keys.wrapped_key",
-        ]));
         services.AddSingleton<IJobHandler, MakerCheckerExpireJob>();
         services.AddSingleton<IJobHandler, OpsAlertsJob>();
         services.AddSingleton<IJobHandler, PurgeJob>();
