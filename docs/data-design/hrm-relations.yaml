@@ -232,3 +232,202 @@
   indexes: [[case_id, requested_at]]
   scope: {company: company_id}
   reqs: [BR-14]
+
+# S1.72c (CR-174; slice S1.72 Part S1.72c, items 14 and 15; data design addendum, D-35, expand only): the HR helpdesk (ERL-05, ERL-08) and its knowledge base.
+# A lighter engine than the case engine (finding 1): a ticket is seen by its requester, the agents of its queue and holders of the manager permission, never by a
+# generated list. Every deadline is a parameter of the category (hours, calendar or working basis, no default, AS-4). Licence hrm.relations (the D-24 key of the file, R-1450: the catalogue has no key of its own for the helpdesk), privacy category helpdesk, cleared in test copies. Generated API excluded.
+- table: hrm.helpdesk_queues
+  purpose: "A queue of agents a category routes its tickets to (ERL-05); the agents are the queue's members"
+  traits: [std, co]
+  added_in: S1.72c
+  never_deleted: true
+  status: [active, retired]
+  columns:
+    - [code, code, req, "the queue's code, unique per company"]
+    - [name_i18n, i18n, req]
+  unique: [[company_id, code]]
+  scope: {company: company_id}
+  reqs: [ERL-05]
+
+- table: hrm.helpdesk_queue_members
+  purpose: "The agents of a queue: only a member of a queue sees and answers its tickets (ERL-05)"
+  traits: [std, co]
+  added_in: S1.72c
+  columns:
+    - [queue_id, uuid, req, fk hrm.helpdesk_queues]
+    - [user_id, uuid, req, "the agent (iam.users; plain uuid)"]
+    - [removed_at, ts, opt]
+  unique: [[queue_id, user_id, "where removed_at is null"]]
+  indexes: [[company_id, user_id]]
+  scope: {company: company_id}
+  reqs: [ERL-05]
+
+- table: hrm.helpdesk_categories
+  purpose: "What a request is about: its service levels (hours, on the working calendar or round the clock, no default), its queue and the routing rules that send some people's tickets to another queue (ERL-05)"
+  traits: [std, co]
+  added_in: S1.72c
+  never_deleted: true
+  status: [active, retired]
+  columns:
+    - [code, code, req]
+    - [name_i18n, i18n, req]
+    - [queue_id, uuid, req, "fk hrm.helpdesk_queues; where its tickets go unless a routing rule says otherwise"]
+    - [response_hours, int, req, "hours to a first answer; a parameter the customer sets, no default (AS-4)"]
+    - [resolution_hours, int, req, "hours to a resolution; a parameter the customer sets, no default (AS-4)"]
+    - [hours_basis, "enum(working,calendar)", req, "working: the requester's company calendar and holidays; calendar: round the clock"]
+    - [routing, json, req, "[{rule: the S1.23 attribute rule over the requester, queueCode}], first match wins, default []"]
+  unique: [[company_id, code]]
+  checks: ["response_hours > 0 and resolution_hours > 0", "jsonb_typeof(routing) = 'array'"]
+  indexes: [[queue_id]]
+  scope: {company: company_id}
+  reqs: [ERL-05]
+
+- table: hrm.helpdesk_tickets
+  purpose: "A request an employee sent to HR: who, what about, which queue and agent, its service-level clock and its end (ERL-05, ERL-08)"
+  traits: [std, co]
+  added_in: S1.72c
+  never_deleted: true
+  status: [open, pending_requester, resolved, closed, merged]
+  columns:
+    - [ticket_no, text, req, "numbered when opened (gap-allowed scheme hrm.ticket_no)"]
+    - [category_id, uuid, req, "fk hrm.helpdesk_categories"]
+    - [queue_id, uuid, req, "fk hrm.helpdesk_queues; the queue the routing chose"]
+    - [requester_employment_id, uuid, req, "fk hrm.employments; the person who asked (the signed-in user's own employment)"]
+    - [requester_user_id, uuid, req, "the requester's user (plain uuid)"]
+    - [subject, text, req, "what it is about, the requester's words"]
+    - [priority, "enum(low,normal,high,urgent)", req]
+    - [channel, "enum(web,mobile,hr)", req, "where it was raised: web, the phone (ERL-08) or by an agent for the person"]
+    - [assignee_user_id, uuid, opt, "the agent who took it"]
+    - [opened_at, ts, req]
+    - [response_due_at, ts, req, "worked out on the category's basis from the opening time"]
+    - [resolution_due_at, ts, req]
+    - [first_response_at, ts, opt, "the first agent answer (not an internal note)"]
+    - [resolved_at, ts, opt]
+    - [closed_at, ts, opt]
+    - [merged_into_id, uuid, opt, "fk hrm.helpdesk_tickets; the ticket this one was merged into"]
+    - [breach_response_at, ts, opt, "when the response deadline was announced as missed (once)"]
+    - [breach_resolution_at, ts, opt, "when the resolution deadline was announced as missed (once)"]
+    - [kb_suggested, json, req, "the article codes offered while the person typed the subject, default []"]
+    - [kb_deflected, bool, req, "default false; the person read a suggestion and still sent the request is false, one who withdrew because of it never creates a ticket"]
+  numbering: {column: ticket_no, type: hrm.ticket_no, assign: post, default: "HD-{yyyy}-{seq:6}", reset: yearly}
+  checks: ["(status in ('resolved', 'closed')) = (resolved_at is not null)", "(status = 'closed') = (closed_at is not null)", "(status = 'merged') = (merged_into_id is not null)", "jsonb_typeof(kb_suggested) = 'array'"]
+  indexes: [[company_id, status, resolution_due_at], [company_id, queue_id, status], [category_id], [queue_id], [requester_employment_id], [requester_user_id], [assignee_user_id], [merged_into_id]]
+  scope: {company: company_id}
+  reqs: [ERL-05, ERL-08, WSP-17]
+
+- table: hrm.helpdesk_messages
+  purpose: "What was written on a ticket: the requester's words, the agents' answers, internal notes and system lines; never changed (ERL-05)"
+  traits: [app, co]
+  added_in: S1.72c
+  columns:
+    - [ticket_id, uuid, req, fk hrm.helpdesk_tickets]
+    - [kind, "enum(requester,agent,internal,system)", req, "internal notes are never shown to the requester"]
+    - [author_user_id, uuid, opt, "empty for a system line"]
+    - [captured_at, ts, req]
+    - [body, enc, req, "sealed with the customer's data key (purpose hrm.helpdesk_messages.body)"]
+    - [canned_code, code, opt, "the canned response it was made from"]
+  indexes: [[ticket_id, captured_at]]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "append-only: the row is the ticket's conversation and is never changed (ERL-05, S1.72c)"
+  reqs: [ERL-05]
+
+- table: hrm.helpdesk_ticket_links
+  purpose: "A link between two tickets (a related or a duplicate request) an agent made (ERL-05)"
+  traits: [app, co]
+  added_in: S1.72c
+  columns:
+    - [ticket_id, uuid, req, fk hrm.helpdesk_tickets]
+    - [linked_ticket_id, uuid, req, fk hrm.helpdesk_tickets]
+    - [made_by, uuid, req]
+    - [made_at, ts, req]
+  unique: [[ticket_id, linked_ticket_id]]
+  checks: ["ticket_id <> linked_ticket_id"]
+  indexes: [[linked_ticket_id]]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "append-only: a link is made once and never changed (ERL-05, S1.72c)"
+  reqs: [ERL-05]
+
+- table: hrm.helpdesk_canned
+  purpose: "A canned response an agent may start an answer from, in English and Urdu (ERL-05)"
+  traits: [std, co]
+  added_in: S1.72c
+  never_deleted: true
+  status: [active, retired]
+  columns:
+    - [code, code, req]
+    - [title_i18n, i18n, req]
+    - [body_i18n, i18n, req]
+    - [category_id, uuid, opt, "fk hrm.helpdesk_categories; empty: for every category"]
+  unique: [[company_id, code]]
+  indexes: [[category_id]]
+  scope: {company: company_id}
+  reqs: [ERL-05]
+
+- table: hrm.helpdesk_ratings
+  purpose: "The requester's satisfaction answer when a ticket was resolved: one per ticket (ERL-05)"
+  traits: [app, co]
+  added_in: S1.72c
+  columns:
+    - [ticket_id, uuid, req, fk hrm.helpdesk_tickets]
+    - [score, int, req, "1 to 5"]
+    - [comment, enc, opt, "sealed (purpose hrm.helpdesk_ratings.comment)"]
+    - [rated_at, ts, req]
+  unique: [[ticket_id]]
+  checks: ["score between 1 and 5"]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "append-only: a satisfaction answer is given once and never changed (ERL-05, S1.72c)"
+  reqs: [ERL-05]
+
+- table: hrm.kb_articles
+  purpose: "A knowledge-base article: its code and the version in force; the texts are its versions (ERL-05)"
+  traits: [std, co]
+  added_in: S1.72c
+  never_deleted: true
+  status: [draft, published, retired]
+  columns:
+    - [code, code, req]
+    - [current_version_id, uuid, opt, "the published version (plain uuid, hrm.kb_article_versions)"]
+    - [helpful_yes, int, req, "default 0; counted helpful votes"]
+    - [helpful_no, int, req, "default 0"]
+  unique: [[company_id, code]]
+  checks: ["helpful_yes >= 0 and helpful_no >= 0"]
+  scope: {company: company_id}
+  reqs: [ERL-05]
+
+- table: hrm.kb_article_versions
+  purpose: "One language of one version of an article: title, body and who it is for; never changed once published (ERL-05, ERL-07)"
+  traits: [app, co]
+  added_in: S1.72c
+  columns:
+    - [article_id, uuid, req, fk hrm.kb_articles]
+    - [version_no, int, req, "1, then one more per new version"]
+    - [language, code, req, "en or ur (a language the customer enabled)"]
+    - [title, text, req]
+    - [body, text, req, "plain text with the allow-listed rich text of the recruitment sanitiser"]
+    - [audience_rule, json, req, "the S1.23 attribute rule of who may read it; {} means every employee"]
+    - [keywords, text, opt, "words the deflection match also reads"]
+    - [published_at, ts, opt]
+  unique: [[article_id, version_no, language]]
+  checks: ["version_no >= 1", "jsonb_typeof(audience_rule) = 'object'"]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "append-only: a published text is never changed; a correction is the next version (ERL-05, S1.72c)"
+  reqs: [ERL-05]
+
+- table: hrm.kb_votes
+  purpose: "One person's 'was this helpful' answer on an article, once per person and article (ERL-05)"
+  traits: [app, co]
+  added_in: S1.72c
+  columns:
+    - [article_id, uuid, req, fk hrm.kb_articles]
+    - [user_id, uuid, req, "the voter (iam.users; plain uuid)"]
+    - [helpful, bool, req]
+    - [voted_at, ts, req]
+  unique: [[article_id, user_id]]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "a vote is counted on the article; the row only stops a second vote (ERL-05, S1.72c)"
+  reqs: [ERL-05]
