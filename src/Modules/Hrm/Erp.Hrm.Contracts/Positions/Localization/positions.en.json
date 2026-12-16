@@ -63,5 +63,7 @@
   "errors.hrm.restructure.person_not_current": "The person is not a current employee of the company.",
   "errors.hrm.restructure.event_waiting_approval": "A person's change waits for its own approval, so the restructure cannot be published.",
   "errors.hrm.restructure.not_found": "The restructure was not found.",
-  "errors.hrm.restructure.not_pending": "The restructure is not waiting for approval."
+  "errors.hrm.restructure.not_pending": "The restructure is not waiting for approval.",
+  "errors.hrm.restructure.changed_since_approval": "The people this restructure would move are not the ones its approval named: someone was placed in or taken out of a position since. Submit it again.",
+  "errors.hrm.job.date_not_future": "A new version starts tomorrow at the earliest: the version in force is never changed for days already past."
 }

@@ -53,6 +53,7 @@ public static class EmploymentServices
     public static IServiceCollection AddHrmEmploymentApi(this IServiceCollection services)
     {
         services.AddScoped<EmploymentService>();
+        services.AddScoped<BatchApproval>(); // review S1.73a M1: an approved batch's approval stands for each person's (R-1350)
         services.AddScoped<IEmploymentService>(sp => sp.GetRequiredService<EmploymentService>());
         services.AddScoped<IEmploymentMoves>(sp => sp.GetRequiredService<EmploymentService>());
         services.AddScoped<IEmploymentTermsService, EmploymentTermsService>();
@@ -62,6 +63,7 @@ public static class EmploymentServices
         services.AddScoped<IEmploymentPrimaryService, EmploymentPrimaryService>();
         services.AddScoped<IBulkUpdateService, BulkUpdates.BulkUpdateService>(); // S1.73a bulk update of employees' job details
         services.AddScoped<Erp.Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, BulkUpdates.BulkUpdateHandler>();
+        services.AddScoped<Erp.Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, BulkUpdates.BulkUpdateRollbackHandler>(); // review S1.73a M2: the rollback's own approval
         services.AddScoped<Erp.Kernel.Contracts.Access.IHeldChangeHandler, BankAccountChangeHandler>(); // approval of held account changes
         services.AddHrmPayrollApi(); // S1.34a pay groups, calendar and readiness
         services.AddHrmForms(); // S1.48 form designer and responses
@@ -74,10 +76,11 @@ public static class EmploymentServices
     }
 
     /// <summary>The daily jobs of the worker host (ruling Q12; S1.20c contract and probation reminders).</summary>
-    /// <summary>The worker host's part (S1.73a): the end of the bulk update approval, which the startup check of the workflow registry asks every host for.</summary>
+    /// <summary>The worker host's part (S1.73a): the ends of the bulk update and rollback approvals, which the startup check of the workflow registry asks every host for.</summary>
     public static IServiceCollection AddHrmBulkUpdatesWorker(this IServiceCollection services)
     {
         services.AddScoped<Erp.Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, BulkUpdates.BulkUpdateHandler>();
+        services.AddScoped<Erp.Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, BulkUpdates.BulkUpdateRollbackHandler>(); // review S1.73a M2: the rollback's own approval
         return services;
     }
 

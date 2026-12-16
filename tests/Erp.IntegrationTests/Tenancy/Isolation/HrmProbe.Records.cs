@@ -40,6 +40,9 @@ public sealed partial class HrmProbe
         return reference;
     }
 
+    /// <summary>The statuses a batch passes after its approval request, in order (the database moves them forward only, review S1.73a L9).</summary>
+    private static readonly string[] BatchStatuses = ["approved", "applying", "applied"];
+
     private async Task<(string Path, string? Body, List<string> Markers)> RecordSetupAsync(Material a, ApiEndpoint endpoint, string tokenA, CancellationToken ct)
     {
         var markers = new List<string>();
@@ -72,6 +75,7 @@ public sealed partial class HrmProbe
         async Task<Guid> FreeEmploymentAsync()
         {
             await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+            await CareersSupport.SetAsync(c, "hrm.idcard.verify_base_url", "\"https://probe.example.test\"", ct); // a card is printed only with an https verify address (review S1.73a L10)
             var employment = await CareersSupport.ScalarAsync<Guid>(c, "select id from hrm.employments where company_id = $1 and status in ('active', 'on_notice') order by employee_no limit 1", ct, company);
             await CareersSupport.ExecAsync(c, "update hrm.id_cards set status = 'revoked', ended_at = now(), ended_by = $2, end_reason = 'probe', row_version = row_version + 1 where employment_id = $1 and status = 'issued'", ct, employment, Guid.CreateVersion7());
             markers.Add(employment.ToString());
@@ -108,9 +112,14 @@ public sealed partial class HrmProbe
             var id = made.GetProperty("id").GetGuid();
             markers.Add(id.ToString());
             markers.Add(employment.ToString());
+            // A real approval request (review S1.73a M1: applying needs the batch's own approval), then the statuses after it set directly, forward one at a time (L9).
             if (status != "draft")
             {
-                await CareersSupport.ExecAsync(c, "update hrm.bulk_updates set status = $2, row_version = row_version + 1 where id = $1", ct, id, status);
+                await CallAsync(HttpMethod.Post, $"/api/hrm/bulk-updates/{id}/submit", new { });
+                foreach (var next in BatchStatuses.Take(Array.IndexOf(BatchStatuses, status) + 1))
+                {
+                    await CareersSupport.ExecAsync(c, "update hrm.bulk_updates set status = $2, row_version = row_version + 1 where id = $1", ct, id, next);
+                }
             }
 
             return id;
@@ -138,8 +147,10 @@ public sealed partial class HrmProbe
                 await CallAsync(HttpMethod.Put, $"/api/hrm/restructures/{id}/steps", new { steps = new[] { new { kind = "merge", plan = new { from, into, addBudget = true } } } });
             }
 
+            // A real approval request, which fixes the people moved (review S1.73a M4), then the approval set directly.
             if (status != "draft")
             {
+                await CallAsync(HttpMethod.Post, $"/api/hrm/restructures/{id}/submit", new { });
                 await CareersSupport.ExecAsync(c, "update hrm.restructures set status = $2, row_version = row_version + 1 where id = $1", ct, id, status);
             }
 
@@ -152,7 +163,7 @@ public sealed partial class HrmProbe
             case "POST /api/hrm/jobs":
                 return ("/api/hrm/jobs", Json(new { companyId = company, jobCode = "PN" + Guid.NewGuid().ToString("N")[..10], title = "Probe job" }), markers);
             case "POST /api/hrm/jobs/{id:guid}/versions":
-                return ($"/api/hrm/jobs/{await JobAsync()}/versions", Json(new { effectiveDate = "2024-01-01", expectedVersionNo = 1, title = "Probe job v2" }), markers);
+                return ($"/api/hrm/jobs/{await JobAsync()}/versions", Json(new { effectiveDate = "2099-01-01", expectedVersionNo = 1, title = "Probe job v2" }), markers);
             case "POST /api/hrm/jobs/{id:guid}/status":
                 return ($"/api/hrm/jobs/{await JobAsync()}/status", Json(new { status = "retired", rowVersion = 1 }), markers);
             case "GET /api/hrm/jobs/{id:guid}/description":
