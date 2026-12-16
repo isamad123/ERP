@@ -290,3 +290,64 @@ control plane; customers then see them in the pack manager (`/settings/packs`) a
    entitlement must license it (`claims.packs`, e.g. `pack.country.pk`).
 6. To stop a pack's versions everywhere, revoke its key (`update cp.signing_keys set revoked_at = now() where key_id = ...` as the
    migrator's login): installs and upgrades re-check the signature and refuse it.
+
+## Tenancy and licensing, part a2 (S1.74a2; CR-164, R-1252 to R-1260, R-1377 to R-1384)
+
+### Deployment mode (FR-KRN-TEN-07, R-1253)
+Host setting `Deployment:Mode` (`Deployment__Mode` in the environment files; `saas` when unset, anything else than `saas` or `on_prem` stops the host). `install.sh` writes it
+from `DEPLOYMENT_MODE` of the profile. On premises the control plane serves exactly one customer, a licence must carry `deployment: on_prem` and verify with a vendor key
+built into the release (`licence trust` lists them; exit 3 when none: the release package for an on-premises customer is built with `package.sh --entitlement-trust`).
+
+### Licence ids, revocation and the trust list (FR-KRN-ENT-02, -10; R-1255, R-1259)
+- Vendor: `entitlement sign` gives every file a unique `licence_id`. `licence revoke --licence-id <id> --reason <text> --as <you>` records a revocation; `licence revocation-list
+  --key-id <id> --private-key <file.pem> --out <list.json>` signs the full list off-line with a key of purpose `revocation` (`signing-key add --purpose revocation`).
+  `signing-key revoke --key-id <id>` refuses every file the key signed from then on.
+- Installation: `licence revocation-list apply --file <list.json>` (host-only). A customer whose licence in force is listed becomes **read-only** (never locked, nothing deleted)
+  with a critical security event, until a new licence file is applied. With the customer's consent to online activation the list is also read from `Licence:RevocationUrl`
+  (below).
+
+### The customer's own licence upload (FR-KRN-ENT-08, R-1257, R-1379)
+On premises a tenant administrator uploads the vendor's new file on the licence page (`POST /api/cfg/licence/file`, permission `cfg.licence.upload`), also while read-only or
+locked; it is checked exactly as `entitlement apply` and is in force at the next request. The API host applies it with its second control-plane login (`erp_cp_console`, created
+by `install.sh` for both profiles from `ERP_CP_CONSOLE_PASSWORD`). In SaaS the vendor applies licences (`errors.licence.vendor_managed`).
+
+### Online activation and usage reporting (FR-KRN-ENT-11, R-1260, R-1378, R-1381)
+- **Off unless the customer consents.** Settings `cfg.licence.online_activation` and `cfg.licence.usage_reporting`: switching one on waits for a second administrator (the
+  held request records who asked and who approved); switching it off is immediate.
+- **What is sent:** activation sends the installed licence id and version and takes a newer file the vendor issued (checked as an upload); the report sends this month's counts
+  of users, employees, companies, storage and API calls, nothing else. Each step runs at most once a day in the API host's background and writes a security event with what was
+  sent (`kernel.licence.online_activation`, `kernel.licence.usage_reported`). Run them now with `licence online [--tenant <code>]` (exit 3 unless each step is ok or off).
+- **Settings of the installation:** the push relay's `Push:Relay:BaseAddress` and `Push:Relay:KeyRef` (the same signed requests and key, registered with `push relay register`,
+  docs/runbooks/push-relay.md); `Licence:RevocationUrl` (https) where the vendor publishes its signed revocation list. Without a registered key the state word is
+  `not_registered`; a first key registers only for a licence with the mobile apps add-on (R-1381).
+- **Vendor:** the relay deployment answers `POST /api/licence-service/activation|usage` only with `LicenceService:Enabled=true`; an installation is answered only when the vendor's
+  control plane holds the customer's on-premises record (`cp.tenants` with `deployment_type = on_prem` and its signed entitlements). Reports land in `cp.usage_meters`.
+
+### Clock rollback and stored-licence checks (FR-KRN-ENT-07, R-1256)
+A clock more than 5 minutes behind the highest time seen (control plane, the customer's local copy, its newest change and security events) records
+`kernel.licence.clock_rollback` (critical, once a day) and an operations alert; the licence state is worked out at the highest time seen. The stored licence is verified again at
+host start (`kernel.licence.unverified` in the log and events) and before the worker runs a customer's jobs: a licence changed after signing gives no licensed background work.
+
+### Maintenance expiry (FR-KRN-ENT-09, R-1258)
+`release maintenance-check` compares every customer's `term.maintenance_expires_at` with the release date shipped in the package; `install.sh` runs it before migrating and stops
+when a customer is blocked; `migrate` refuses the customer again. The installed version keeps working.
+
+### Custom domains, accent colours and sender name (FR-KRN-TEN-08, R-1254)
+`tenant domain add --tenant <code> --host <h> --as <you>` gives a token; the customer points the host at the installation; `tenant domain verify` fetches
+`http://<h>/.well-known/erp-domain/<token>`; only then is the host served. `tenant domain remove` stops it for good; `tenant domain list` shows them. Accent colours are the
+settings `cfg.branding.accent_colour` and `cfg.branding.accent_text_colour` (#rrggbb, WCAG AA contrast refused otherwise). Sender name and reply-to: docs/runbooks/mail-setup.md.
+
+### Moving a customer to another cluster or region (FR-KRN-TEN-06, R-1252)
+1. `cluster status --name <target> --status active` (only an active cluster takes customers).
+2. `tenant move-request --tenant <code> --cluster <target> --reason <text> --as <you>`; a second platform admin approves request `tenant_move` on the console.
+3. `tenant move --tenant <code> --cluster <target> --as <you>`: connections stop, an encrypted backup is made, restored on the target under the customer's own logins
+   (`erp_t_<code>`, or `erp_t_<code>_mvyyMMddHHmm` when the name is taken), checked table by table, then the control plane switches. A failed check switches nothing and the
+   customer is served from the source again. Exit 3 when not moved.
+4. `tenant move-list --tenant <code>` names the source database each move left; the product never drops it: drop it by hand after the retention you choose.
+
+### Field-key rotation on premises (FR-ADM-SEC-04, R-1265, R-1380, R-1382)
+A tenant administrator asks on the keys page (`POST /api/iam/keys/field-key/rotation` with a reason); a second holder of `iam.keys.rotate` approves it in the approvals inbox.
+The worker's job `kernel.field_key_rotation` adds key version n+1 in the secret store, waits two minutes (every host reads the key index again each minute), switches new
+values to it, waits again and encrypts the existing values again in batches, with progress on the keys page and in the job centre. Values it must leave (rows a table refuses
+to change, case notes, values sealed inside documents, push tokens, upload chunks) are counted and stay readable: **never remove an older `field-key-v<n>` entry from the
+secret store**. Back up the secret store after a rotation. In SaaS the vendor's operators rotate keys; the page shows status only.
