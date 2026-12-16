@@ -157,6 +157,7 @@ internal sealed partial class HelpdeskService
                 CreatedAt = now, CreatedBy = actor.UserId, UpdatedAt = now, UpdatedBy = actor.UserId, RowVersion = 1,
             };
             db.Add(ticket);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false); // the message's foreign key needs the ticket saved first
             db.Add(Message(ticket, onBehalf ? "agent" : "requester", body, null, now, enc));
             HelpdeskEvents.Notify(db, HelpdeskNames.NewEvent, ticket, await HelpdeskEvents.AgentsAsync(db, queueId, cancellationToken).ConfigureAwait(false), now, actor.UserId);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

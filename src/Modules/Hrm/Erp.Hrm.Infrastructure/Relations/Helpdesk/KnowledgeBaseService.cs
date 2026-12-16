@@ -115,7 +115,8 @@ internal sealed class KnowledgeBaseService(
         }
 
         var person = await OwnAsync(cancellationToken).ConfigureAwait(false);
-        var article = await db.Set<KbArticle>().AsNoTracking().FirstOrDefaultAsync(a => a.Code == code && (person == null ? manager : a.CompanyId == person.CompanyId || manager) && (manager || a.Status == "published"), cancellationToken).ConfigureAwait(false);
+        var company = person?.CompanyId;
+        var article = await db.Set<KbArticle>().AsNoTracking().FirstOrDefaultAsync(a => a.Code == code && (company == null ? manager : a.CompanyId == company) && (manager || a.Status == "published"), cancellationToken).ConfigureAwait(false);
         if (article is null)
         {
             return PeopleResult.NotFound;
@@ -134,7 +135,7 @@ internal sealed class KnowledgeBaseService(
         return Done(new
         {
             article.Id, article.Code, article.Status, pick.VersionNo, pick.Language, pick.Title, pick.Body, Languages = rows.Select(r => r.Language).ToList(),
-            AudienceRule = manager ? pick.AudienceRule.RootElement.Clone() : default, pick.Keywords, article.HelpfulYes, article.HelpfulNo, article.RowVersion,
+            AudienceRule = manager ? (JsonElement?)pick.AudienceRule.RootElement.Clone() : null, pick.Keywords, article.HelpfulYes, article.HelpfulNo, article.RowVersion,
         });
     }
 
@@ -198,6 +199,7 @@ internal sealed class KnowledgeBaseService(
             CreatedAt = now, CreatedBy = actor.UserId, UpdatedAt = now, UpdatedBy = actor.UserId, RowVersion = 1,
         };
         db.Add(article);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false); // the version's foreign key needs the article saved first
         db.Add(Row(article, 1, write.Language!, title, body, write.AudienceRule, write.Keywords, now, actor.UserId));
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Created, Body: new { article.Id, article.Code, VersionNo = 1 });

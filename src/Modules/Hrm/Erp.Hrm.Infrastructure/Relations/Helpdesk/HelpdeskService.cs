@@ -229,7 +229,7 @@ internal sealed partial class HelpdeskService(
         return Done(rows.Select(c => new
         {
             c.Id, c.CompanyId, c.Code, Name = Names(c.NameI18n), c.QueueId, c.ResponseHours, c.ResolutionHours, c.HoursBasis, c.Status, c.RowVersion,
-            Routing = manager ? c.Routing.RootElement.Clone() : default,
+            Routing = manager ? (JsonElement?)c.Routing.RootElement.Clone() : null,
         }).ToList());
     }
 
