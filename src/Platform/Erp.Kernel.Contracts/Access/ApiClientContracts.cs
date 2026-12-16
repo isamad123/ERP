@@ -35,6 +35,21 @@ public static class ApiClientCodes
     /// <summary>The scopes of the key, one claim each.</summary>
     public const string ScopeClaim = "scope";
 
+    /// <summary>
+    /// The claim of an OAuth client-credentials access token (FR-KRN-IAM-05; slice S1.74a): the client row's id. A token with it is checked against the client on every
+    /// call (<see cref="IApiClientTokens.RecheckAsync"/>) and then passes the same gate as an API key.
+    /// </summary>
+    public const string TokenClaim = "client_row";
+
+    /// <summary>
+    /// The claim naming which of the client's secrets issued the token (a fingerprint of its stored hash, never the secret; review S1.74a1 M6): after a rotation a token
+    /// of the old secret stops when the old secret's grace time ends, as the old key does.
+    /// </summary>
+    public const string SecretClaim = "client_secret_gen";
+
+    /// <summary>The token endpoint of the client-credentials grant (RFC 6749 section 4.4).</summary>
+    public const string TokenPath = "/api/iam/oauth/token";
+
     /// <summary>Held-change kinds (maker-checker, FR-KRN-IAM-14) while <c>iam.maker_checker.sensitive_roles</c> is on.</summary>
     public const string HeldCreate = "iam.api_client.create";
 
@@ -198,4 +213,24 @@ public sealed class ApiClientContext
         ClientId = clientId;
         Scopes = scopes.ToHashSet(StringComparer.Ordinal);
     }
+}
+
+/// <summary>
+/// An access token of the OAuth client-credentials grant (FR-KRN-IAM-05; slice S1.74a, R-1261), or why none was issued: <see cref="Error"/> is the RFC 6749 section 5.2
+/// error code (<c>invalid_client</c>, <c>invalid_scope</c>), <see cref="Failure"/> the key check that refused it.
+/// </summary>
+public sealed record ApiClientToken(string? AccessToken, int ExpiresInSeconds, IReadOnlyList<string> Scopes, string? Error, ApiKeyFailure Failure, Guid? ClientRowId);
+
+/// <summary>
+/// The OAuth client-credentials grant over the API clients of S1.27c (FR-KRN-IAM-05; slice S1.74a, R-1261): the same client id and secret as the API key, the same
+/// allow list, scopes, rate limit and expiry. A token names the client and the scopes it was issued with; every call with it is checked again against the client as
+/// it is then (status, expiry, allow list, scopes), so a revoked client's tokens stop at once.
+/// </summary>
+public interface IApiClientTokens
+{
+    /// <summary>Checks the client exactly as an API key call is checked and issues a short-lived token for the requested scopes (all of the client's when none is asked).</summary>
+    Task<ApiClientToken> IssueAsync(string clientId, string secret, IReadOnlyList<string>? requestedScopes, string? callerAddress, CancellationToken cancellationToken);
+
+    /// <summary>A call with a token: the client as it is now, with the token's scopes that the client still has; a failure when it may no longer call.</summary>
+    Task<ApiKeyResult> RecheckAsync(Guid clientRowId, string? secretGeneration, IReadOnlyList<string> tokenScopes, string? callerAddress, CancellationToken cancellationToken);
 }

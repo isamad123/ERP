@@ -44,6 +44,7 @@ public static class TenantAccess
         new("size_profile", "SizeProfile", null),
         new("legal_hold", "LegalHold", null),
         new("hibernated_at", "HibernatedAt", null),
+        new("licence_time_seen", "LicenceTimeSeen", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

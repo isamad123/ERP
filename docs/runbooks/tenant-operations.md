@@ -158,7 +158,30 @@ dotnet run --project src/Host/Erp.Host.Migrator -- audit verify --tenant <code> 
 ```
 
 Exit code 3 names the first broken row and the problem: `row_changed` (a row's values were changed), `link_broken` (a
-row before it was removed or inserted), `anchor_mismatch`, `rows_missing` or `control_plane_mismatch`.
+row before it was removed or inserted), `anchor_mismatch`, `rows_missing`, `control_plane_mismatch` or `archive_unverified`
+(a month removed from the live log whose archive file no longer verifies: treat it as a security incident, as below).
+
+### Audit archives: removing archived months from the live log (S1.74a, FR-KRN-AUD-05, review H1)
+
+The worker's daily job `kernel.audit_archive` writes each month older than `aud.retention.live_months` (default 120, never
+fewer than 12) to an encrypted archive file on legal hold and verifies it. **The job never removes a month.** Removing
+archived months from the live log is a platform operator's step, on the customer's database owner login:
+
+```bash
+Files__Store=local Files__Root=/var/erp/files \
+dotnet run --project src/Host/Erp.Host.Migrator -- audit archive-drop --tenant <code> --as <email> --otp <code>
+```
+
+It needs `platform.tenants.lifecycle`. For each audit table, oldest month first, it reads the archive file again from the
+file store, verifies it against the rows' hashes, the links and both copies of the day anchors, and only then asks the
+database to drop the month. The database refuses (and the command prints why) an archive younger than a day, one whose
+latest check failed, a month whose live rows differ from the archive, or a month with an earlier archived month still
+live. Each removal is a **critical** security event `aud.archive_dropped` naming you. Exit code 3: a month due was not
+removed; the reason is printed. The application login cannot remove a month at all.
+
+Removed months are checked again by the job every 30 days; a failure is a critical security event
+`aud.archive_unverified` and `audit verify` reports `archive_unverified` for that month. Keep the file store's backups:
+the archive is then the only copy of those months.
 
 **Clock synchronisation is required (CR-032, R-014).** Every application and database server must keep its clock
 synchronised (NTP or chrony, SaaS and on-premises alike). The audit chain never goes back in time; an entry stamped more

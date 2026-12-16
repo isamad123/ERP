@@ -30,6 +30,18 @@ public sealed partial class TenantDomain : global::Erp.BuildingBlocks.Domain.Ent
     /// <summary>tenant_database_id: fk cp.tenant_databases; S1.63b (CR-139): the UAT or sandbox database this host serves; empty is the customer's production database</summary>
     public global::System.Guid? TenantDatabaseId { get; set; }
 
+    /// <summary>domain_state: S1.74a (CR-164, R-1254; FR-KRN-TEN-08): empty or active = served; pending = a custom domain waiting for its check; removed = never served again</summary>
+    public string? DomainState { get; set; }
+
+    /// <summary>verification_token: S1.74a: the random token a pending custom domain must answer at /.well-known/erp-domain/&lt;token&gt;; cleared when verified</summary>
+    public string? VerificationToken { get; set; }
+
+    /// <summary>requested_by: fk cp.platform_users; S1.74a: who added the custom domain</summary>
+    public global::System.Guid? RequestedBy { get; set; }
+
+    /// <summary>removed_at: S1.74a: when the custom domain was removed</summary>
+    public global::System.DateTimeOffset? RemovedAt { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

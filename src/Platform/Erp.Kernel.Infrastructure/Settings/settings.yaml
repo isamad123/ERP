@@ -402,6 +402,41 @@ settings:
     name: {en: "Unusual access alert", ur: "غیر معمولی رسائی کا انتباہ"}
     description: {en: "Sensitive records one user may open or export in an hour before administrators are alerted", ur: "حساس ریکارڈ جو ایک صارف ایک گھنٹے میں کھول یا برآمد کر سکتا ہے، اس سے زیادہ پر منتظمین کو انتباہ"}
     help: {en: "When one user opens or exports the salary, personal or other sensitive data of more than this many different records within one hour, Tenant Admins and Auditors are alerted. Exports count every exported row.", ur: "جب ایک صارف ایک گھنٹے کے اندر اس سے زیادہ مختلف ریکارڈز کی تنخواہ، ذاتی یا دیگر حساس معلومات کھولے یا برآمد کرے تو ٹیننٹ منتظمین اور آڈیٹرز کو انتباہ بھیجا جاتا ہے۔ برآمد میں ہر برآمد شدہ قطار شمار ہوتی ہے۔"}
+  # S1.74a (CR-164, R-1268; FR-KRN-AUD-05, spec 03 section 8 "10 years configurable"): how long audit months stay in the live database before the archive job
+  # moves them to verified archive files. Nothing is deleted; the database refuses a month within the last 12 months whatever the value.
+  - key: aud.retention.live_months
+    type: int
+    default: 120
+    validation: {min: 12, max: 1200}
+    layers: [tenant]
+    requires_approval: true
+    area: security.audit
+    unit: months
+    name: {en: "Months the audit log stays live", ur: "آڈٹ لاگ کتنے مہینے فعال رہتا ہے"}
+    description: {en: "Whole months of the audit log older than this are moved to verified archive files", ur: "اس سے پرانے آڈٹ لاگ کے پورے مہینے تصدیق شدہ آرکائیو فائلوں میں منتقل ہو جاتے ہیں"}
+    help: {en: "Archived months are kept for ever as files in the customer's file store and can be verified at any time; nothing is deleted. At least 12 months always stay live. A change waits for a second person.", ur: "آرکائیو شدہ مہینے صارف کے فائل اسٹور میں ہمیشہ کے لیے فائلوں کی صورت میں رکھے جاتے ہیں اور کسی بھی وقت ان کی تصدیق کی جا سکتی ہے؛ کچھ حذف نہیں ہوتا۔ کم از کم 12 مہینے ہمیشہ فعال رہتے ہیں۔ تبدیلی دوسرے شخص کا انتظار کرتی ہے۔"}
+  # S1.74a (CR-164, R-1265; FR-ADM-SEC-04): when the keys page shows a key's rotation as due. A reminder only: it never rotates a key by itself.
+  - key: iam.keys.rotation_days
+    type: int
+    default: 365
+    validation: {min: 30, max: 1825}
+    layers: [tenant]
+    area: security
+    unit: days
+    name: {en: "Days between key rotations", ur: "کلیدوں کی تبدیلی کے درمیان دن"}
+    description: {en: "The keys page shows a key's rotation as due this many days after it came into use", ur: "کلیدوں کا صفحہ کسی کلید کی تبدیلی اس کے استعمال میں آنے کے اتنے دن بعد واجب دکھاتا ہے"}
+    help: {en: "Only a reminder: a key is rotated by the operator, never by this setting.", ur: "صرف یاد دہانی: کلید آپریٹر تبدیل کرتا ہے، یہ ترتیب کبھی نہیں۔"}
+  # S1.74a (CR-164, R-1261; FR-KRN-IAM-05): life of an access token of the OAuth client-credentials grant. Every call with it is checked against the client again.
+  - key: iam.api_client.token_minutes
+    type: int
+    default: 5
+    validation: {min: 1, max: 60}
+    layers: [tenant]
+    area: security
+    unit: minutes
+    name: {en: "Minutes an API client's access token lives", ur: "API کلائنٹ کا رسائی ٹوکن کتنے منٹ چلتا ہے"}
+    description: {en: "An access token of the client-credentials grant ends this many minutes after it was issued", ur: "کلائنٹ کریڈنشلز سے جاری رسائی ٹوکن اتنے منٹ بعد ختم ہو جاتا ہے"}
+    help: {en: "Every call with the token is still checked against the client, so revoking the client stops its tokens at once.", ur: "ٹوکن کی ہر کال کلائنٹ کے خلاف دوبارہ جانچی جاتی ہے، اس لیے کلائنٹ منسوخ کرنے سے اس کے ٹوکن فوراً رک جاتے ہیں۔"}
   # Slice S1.11a (P3; spec 03 section 8, FR-HRM-DAT-04): how long finished background runs are kept.
   - key: job.retention.run_days
     type: int
@@ -589,6 +624,26 @@ settings:
     name: {en: "Approval of large and sensitive exports", ur: "بڑی اور حساس برآمدات کی منظوری"}
     description: {en: "An export above the row limit for approval, or with salary, personal or restricted fields, waits for a second person's approval", ur: "منظوری کی قطار حد سے بڑی برآمد، یا تنخواہ، ذاتی یا محدود فیلڈ والی برآمد، دوسرے شخص کی منظوری کا انتظار کرتی ہے"}
     help: {en: "The export file is made only after another person with the approval permission approves it. The person who asked can never approve it.", ur: "برآمدی فائل اسی وقت بنتی ہے جب منظوری کی اجازت والا کوئی دوسرا شخص اسے منظور کرے۔ درخواست کرنے والا اسے کبھی منظور نہیں کر سکتا۔"}
+  # S1.74a (CR-164, R-1266; FR-ADM-SEC-07): export controls beyond release 1.0. The list only adds approvals (the 1.0 rules stay: a sensitive export always needs a reason,
+  # and with approval of exports on, large and sensitive exports wait); the watermark is on as in 1.0 and switching it off waits for a second person (requires_approval).
+  - key: itg.export.approval_types
+    type: list
+    default: []
+    validation: {max_items: 200}
+    layers: [tenant]
+    area: integration
+    name: {en: "Export types that always need approval", ur: "برآمد کی وہ اقسام جنہیں ہمیشہ منظوری درکار ہے"}
+    description: {en: "Exports of these lists always wait for a second person's approval, whatever their size", ur: "ان فہرستوں کی برآمدات ہمیشہ دوسرے شخص کی منظوری کا انتظار کرتی ہیں، چاہے ان کا حجم کچھ بھی ہو"}
+    help: {en: "Name each list by its export code, for example hrm.rpt_pay_register. The person who asked can never approve it.", ur: "ہر فہرست کو اس کے برآمدی کوڈ سے نامزد کریں، مثلاً hrm.rpt_pay_register۔ درخواست کرنے والا اسے کبھی منظور نہیں کر سکتا۔"}
+  - key: itg.export.watermark
+    type: bool
+    default: true
+    layers: [tenant]
+    requires_approval: true
+    area: integration
+    name: {en: "Watermark on exports", ur: "برآمدات پر واٹر مارک"}
+    description: {en: "Every export file carries a line with who made it, when and for which customer", ur: "ہر برآمدی فائل میں ایک سطر ہوتی ہے کہ اسے کس نے، کب اور کس صارف کے لیے بنایا"}
+    help: {en: "Switching the watermark off waits for a second person's approval.", ur: "واٹر مارک بند کرنا دوسرے شخص کی منظوری کا انتظار کرتا ہے۔"}
   - key: doc.upload.allowed_types
     type: list
     default: ["pdf", "jpeg", "png", "word", "excel", "text", "csv"]

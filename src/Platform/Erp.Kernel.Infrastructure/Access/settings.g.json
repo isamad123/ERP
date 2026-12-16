@@ -1316,6 +1316,102 @@
       }
     },
     {
+      "key": "aud.retention.live_months",
+      "module": "aud",
+      "type": "int",
+      "default": 120,
+      "validation": {
+        "min": 12,
+        "max": 1200
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "security.audit",
+      "unit": "months",
+      "name": {
+        "en": "Months the audit log stays live",
+        "ur": "آڈٹ لاگ کتنے مہینے فعال رہتا ہے"
+      },
+      "description": {
+        "en": "Whole months of the audit log older than this are moved to verified archive files",
+        "ur": "اس سے پرانے آڈٹ لاگ کے پورے مہینے تصدیق شدہ آرکائیو فائلوں میں منتقل ہو جاتے ہیں"
+      },
+      "help": {
+        "en": "Archived months are kept for ever as files in the customer's file store and can be verified at any time; nothing is deleted. At least 12 months always stay live. A change waits for a second person.",
+        "ur": "آرکائیو شدہ مہینے صارف کے فائل اسٹور میں ہمیشہ کے لیے فائلوں کی صورت میں رکھے جاتے ہیں اور کسی بھی وقت ان کی تصدیق کی جا سکتی ہے؛ کچھ حذف نہیں ہوتا۔ کم از کم 12 مہینے ہمیشہ فعال رہتے ہیں۔ تبدیلی دوسرے شخص کا انتظار کرتی ہے۔"
+      }
+    },
+    {
+      "key": "iam.keys.rotation_days",
+      "module": "iam",
+      "type": "int",
+      "default": 365,
+      "validation": {
+        "min": 30,
+        "max": 1825
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security",
+      "unit": "days",
+      "name": {
+        "en": "Days between key rotations",
+        "ur": "کلیدوں کی تبدیلی کے درمیان دن"
+      },
+      "description": {
+        "en": "The keys page shows a key's rotation as due this many days after it came into use",
+        "ur": "کلیدوں کا صفحہ کسی کلید کی تبدیلی اس کے استعمال میں آنے کے اتنے دن بعد واجب دکھاتا ہے"
+      },
+      "help": {
+        "en": "Only a reminder: a key is rotated by the operator, never by this setting.",
+        "ur": "صرف یاد دہانی: کلید آپریٹر تبدیل کرتا ہے، یہ ترتیب کبھی نہیں۔"
+      }
+    },
+    {
+      "key": "iam.api_client.token_minutes",
+      "module": "iam",
+      "type": "int",
+      "default": 5,
+      "validation": {
+        "min": 1,
+        "max": 60
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security",
+      "unit": "minutes",
+      "name": {
+        "en": "Minutes an API client's access token lives",
+        "ur": "API کلائنٹ کا رسائی ٹوکن کتنے منٹ چلتا ہے"
+      },
+      "description": {
+        "en": "An access token of the client-credentials grant ends this many minutes after it was issued",
+        "ur": "کلائنٹ کریڈنشلز سے جاری رسائی ٹوکن اتنے منٹ بعد ختم ہو جاتا ہے"
+      },
+      "help": {
+        "en": "Every call with the token is still checked against the client, so revoking the client stops its tokens at once.",
+        "ur": "ٹوکن کی ہر کال کلائنٹ کے خلاف دوبارہ جانچی جاتی ہے، اس لیے کلائنٹ منسوخ کرنے سے اس کے ٹوکن فوراً رک جاتے ہیں۔"
+      }
+    },
+    {
       "key": "job.retention.run_days",
       "module": "job",
       "type": "int",
@@ -1887,6 +1983,66 @@
       "help": {
         "en": "The export file is made only after another person with the approval permission approves it. The person who asked can never approve it.",
         "ur": "برآمدی فائل اسی وقت بنتی ہے جب منظوری کی اجازت والا کوئی دوسرا شخص اسے منظور کرے۔ درخواست کرنے والا اسے کبھی منظور نہیں کر سکتا۔"
+      }
+    },
+    {
+      "key": "itg.export.approval_types",
+      "module": "itg",
+      "type": "list",
+      "default": [],
+      "validation": {
+        "max_items": 200
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": null,
+      "name": {
+        "en": "Export types that always need approval",
+        "ur": "برآمد کی وہ اقسام جنہیں ہمیشہ منظوری درکار ہے"
+      },
+      "description": {
+        "en": "Exports of these lists always wait for a second person's approval, whatever their size",
+        "ur": "ان فہرستوں کی برآمدات ہمیشہ دوسرے شخص کی منظوری کا انتظار کرتی ہیں، چاہے ان کا حجم کچھ بھی ہو"
+      },
+      "help": {
+        "en": "Name each list by its export code, for example hrm.rpt_pay_register. The person who asked can never approve it.",
+        "ur": "ہر فہرست کو اس کے برآمدی کوڈ سے نامزد کریں، مثلاً hrm.rpt_pay_register۔ درخواست کرنے والا اسے کبھی منظور نہیں کر سکتا۔"
+      }
+    },
+    {
+      "key": "itg.export.watermark",
+      "module": "itg",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "integration",
+      "unit": null,
+      "name": {
+        "en": "Watermark on exports",
+        "ur": "برآمدات پر واٹر مارک"
+      },
+      "description": {
+        "en": "Every export file carries a line with who made it, when and for which customer",
+        "ur": "ہر برآمدی فائل میں ایک سطر ہوتی ہے کہ اسے کس نے، کب اور کس صارف کے لیے بنایا"
+      },
+      "help": {
+        "en": "Switching the watermark off waits for a second person's approval.",
+        "ur": "واٹر مارک بند کرنا دوسرے شخص کی منظوری کا انتظار کرتا ہے۔"
       }
     },
     {

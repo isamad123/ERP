@@ -65,6 +65,7 @@ public sealed class EventDispatcher(ControlPlaneOptions controlPlane, ITenantDat
 
         await using var scope = scopes.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<TenantContext>().Bind(tenant, mode, dataSource, licence);
+        await Erp.Kernel.Application.Access.FieldClassBinding.BindFieldClassesAsync(scope.ServiceProvider, ct).ConfigureAwait(false); // review S1.74a1 L5
         var consumers = scope.ServiceProvider.GetServices<IEventConsumer>().ToList();
         List<string> schemas;
         await using (var c = (NpgsqlConnection)await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false))
