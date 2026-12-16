@@ -7621,3 +7621,300 @@ functions:
           for each row execute function cfg.tg_field_classifications_rules();
       create or replace trigger tg_field_classifications_config_version after insert or update or delete or truncate on cfg.field_classifications
           for each statement execute function cfg.tg_config_version('settings');
+
+  # S1.66d (CR-167; review S1.66c L5, R-1313; replaces S1.66c's rule, expand only, a new file): retention's erasure (transaction setting erp.candidate_erasure) is tightened from "any change but
+  # to six columns" to exactly what erasure does: the free text it clears must become null and every other column, the audit stamps apart, must stay as it was. Everything else of S1.66c's
+  # rule stands. Refused with constraint ck_offers_rules.
+  - slice: S1.66d
+    name: hrm.tg_offers_rules
+    purpose: "An offer starts as a draft, is never deleted, moves only forward, is fixed once it leaves draft and, once accepted, changes only by countersignature and the hire's stamps; erasure only clears its free text and the document; refused with constraint ck_offers_rules."
+    triggers:
+      - [hrm.offers, tg_offers_rules]
+    sql: |
+      create or replace function hrm.tg_offers_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_erasure boolean := coalesce(current_setting('erp.candidate_erasure', true), '') = 'on';
+          v_ok boolean;
+          v_stamps text[] := array['updated_at', 'updated_by', 'row_version'];
+          v_cleared text[] := array['terms_text', 'decline_reason', 'end_reason', 'evidence', 'document_file_id'];
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'offer %: an offer is never deleted; withdraw it', old.id
+                  using errcode = '23514', constraint = 'ck_offers_rules';
+          end if;
+          if tg_op = 'INSERT' then
+              if new.status <> 'draft' or new.version < 1 or new.submitted_at is not null or new.sent_at is not null or new.responded_at is not null then
+                  raise exception 'offer: an offer starts as a draft of version one or later'
+                      using errcode = '23514', constraint = 'ck_offers_rules';
+              end if;
+              return new;
+          end if;
+          if new.application_id <> old.application_id or new.candidate_id <> old.candidate_id or new.version <> old.version
+             or new.previous_offer_id is distinct from old.previous_offer_id then
+              raise exception 'offer %: its application, candidate and version never change', old.id
+                  using errcode = '23514', constraint = 'ck_offers_rules';
+          end if;
+          if v_erasure then
+              if new.terms_text is not null or new.decline_reason is not null or new.end_reason is not null or new.evidence is not null or new.document_file_id is not null
+                 or (to_jsonb(new) - v_cleared - v_stamps) <> (to_jsonb(old) - v_cleared - v_stamps) then
+                  raise exception 'offer %: erasure clears only the personal text and the document', old.id
+                      using errcode = '23514', constraint = 'ck_offers_rules';
+              end if;
+              return new;
+          end if;
+          if new.status <> old.status then
+              v_ok := (old.status = 'draft' and new.status in ('pending', 'superseded'))
+                   or (old.status = 'pending' and new.status in ('approved', 'rejected', 'draft'))
+                   or (old.status = 'approved' and new.status in ('sent', 'withdrawn', 'superseded'))
+                   or (old.status = 'sent' and new.status in ('accepted', 'declined', 'expired', 'withdrawn', 'superseded'))
+                   or (old.status in ('declined', 'expired', 'rejected') and new.status = 'superseded');
+              if not v_ok then
+                  raise exception 'offer %: a % offer cannot become %', old.id, old.status, new.status
+                      using errcode = '23514', constraint = 'ck_offers_rules';
+              end if;
+          end if;
+          if old.status = 'accepted' then
+              if new.status <> 'accepted' or new.job_title <> old.job_title or new.start_date <> old.start_date or new.expires_at <> old.expires_at
+                 or new.terms_text is distinct from old.terms_text or new.document_file_id is distinct from old.document_file_id
+                 or new.document_sha256 is distinct from old.document_sha256 or new.evidence is distinct from old.evidence
+                 or new.responded_at is distinct from old.responded_at or new.sent_at is distinct from old.sent_at
+                 or (old.employment_id is not null and new.employment_id is distinct from old.employment_id)
+                 or (old.countersigned_at is not null and new.countersigned_at is distinct from old.countersigned_at) then
+                  raise exception 'offer %: an accepted offer changes only by countersignature and the hire', old.id
+                      using errcode = '23514', constraint = 'ck_offers_rules';
+              end if;
+              return new;
+          end if;
+          if old.status <> 'draft' and (new.job_title <> old.job_title or new.start_date <> old.start_date or new.expires_at <> old.expires_at
+             or new.language <> old.language or new.terms_template_code is distinct from old.terms_template_code) then
+              raise exception 'offer %: the terms of an offer that left draft never change; make a new version', old.id
+                  using errcode = '23514', constraint = 'ck_offers_rules';
+          end if;
+          if old.status in ('sent', 'declined', 'expired', 'withdrawn', 'superseded')
+             and (new.terms_text is distinct from old.terms_text or new.document_file_id is distinct from old.document_file_id
+                  or new.document_sha256 is distinct from old.document_sha256) then
+              raise exception 'offer %: the document of a sent offer never changes', old.id
+                  using errcode = '23514', constraint = 'ck_offers_rules';
+          end if;
+          if new.status = 'accepted' and (new.responded_at is null or new.evidence is null) then
+              raise exception 'offer %: an accepted offer has its time and its evidence', old.id
+                  using errcode = '23514', constraint = 'ck_offers_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_offers_rules on hrm.offers;
+      create trigger tg_offers_rules before insert or update or delete on hrm.offers
+          for each row execute function hrm.tg_offers_rules();
+
+  # S1.66d (CR-167; review S1.66c L5, R-1313; replaces S1.66c's rules, expand only, a new file): erasure may set the comment of a submitted scorecard and of a rating to null and change nothing else
+  # (the audit stamps apart). Refused with constraints ck_scorecards_rules and ck_scorecard_scores_rules.
+  - slice: S1.66d
+    name: hrm.tg_scorecards_rules
+    purpose: "A scorecard keeps its interview, application, template and interviewer, is never deleted, and once submitted never changes (but for retention's erasure of the comment, to null); refused with constraint ck_scorecards_rules."
+    triggers:
+      - [hrm.scorecards, tg_scorecards_rules]
+    sql: |
+      create or replace function hrm.tg_scorecards_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_erasure boolean := coalesce(current_setting('erp.candidate_erasure', true), '') = 'on';
+          v_skip text[] := array['comment', 'updated_at', 'updated_by', 'row_version'];
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'scorecard %: a scorecard is never deleted', old.id
+                  using errcode = '23514', constraint = 'ck_scorecards_rules';
+          end if;
+          if tg_op = 'INSERT' then
+              if new.status <> 'draft' or new.submitted_at is not null then
+                  raise exception 'scorecard: a scorecard starts as a draft'
+                      using errcode = '23514', constraint = 'ck_scorecards_rules';
+              end if;
+              return new;
+          end if;
+          if old.status = 'submitted' then
+              if v_erasure and new.comment is null and (to_jsonb(new) - v_skip) = (to_jsonb(old) - v_skip) then
+                  return new;
+              end if;
+              raise exception 'scorecard %: a submitted scorecard never changes (BR-13)', old.id
+                  using errcode = '23514', constraint = 'ck_scorecards_rules';
+          end if;
+          if new.application_id <> old.application_id or new.interview_id <> old.interview_id or new.template_id <> old.template_id
+             or new.interviewer_employment_id <> old.interviewer_employment_id then
+              raise exception 'scorecard %: its interview, template and interviewer never change', old.id
+                  using errcode = '23514', constraint = 'ck_scorecards_rules';
+          end if;
+          if new.status = 'submitted' and (new.submitted_at is null or new.overall is null or new.recommendation is null) then
+              raise exception 'scorecard %: a submitted scorecard has its time, its weighted result and a recommendation', old.id
+                  using errcode = '23514', constraint = 'ck_scorecards_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_scorecards_rules on hrm.scorecards;
+      create trigger tg_scorecards_rules before insert or update or delete on hrm.scorecards
+          for each row execute function hrm.tg_scorecards_rules();
+
+  - slice: S1.66d
+    name: hrm.tg_scorecard_scores_rules
+    purpose: "A rating is written only on a draft scorecard, for a competency of its template and inside the template's scale (retention's erasure may set its comment to null and nothing else); refused with constraint ck_scorecard_scores_rules."
+    triggers:
+      - [hrm.scorecard_scores, tg_scorecard_scores_rules]
+    sql: |
+      create or replace function hrm.tg_scorecard_scores_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_card_id uuid;
+          v_card hrm.scorecards%rowtype;
+          v_template hrm.scorecard_templates%rowtype;
+          v_erasure boolean := coalesce(current_setting('erp.candidate_erasure', true), '') = 'on';
+          v_skip text[] := array['comment', 'updated_at', 'updated_by', 'row_version'];
+      begin
+          v_card_id := case when tg_op = 'DELETE' then old.scorecard_id else new.scorecard_id end;
+          select * into v_card from hrm.scorecards c where c.id = v_card_id;
+          if v_card.id is null then
+              return case when tg_op = 'DELETE' then old else new end;
+          end if;
+          if v_card.status = 'submitted' then
+              if v_erasure and tg_op = 'UPDATE' and new.comment is null and (to_jsonb(new) - v_skip) = (to_jsonb(old) - v_skip) then
+                  return new;
+              end if;
+              raise exception 'scorecard %: the ratings of a submitted scorecard never change (BR-13)', v_card.id
+                  using errcode = '23514', constraint = 'ck_scorecard_scores_rules';
+          end if;
+          if tg_op = 'DELETE' then
+              return old;
+          end if;
+          select * into v_template from hrm.scorecard_templates t where t.id = v_card.template_id;
+          if not exists (select 1 from jsonb_array_elements(v_template.competencies) e where e ->> 'code' = new.competency_code) then
+              raise exception 'scorecard %: % is not a competency of its template', v_card.id, new.competency_code
+                  using errcode = '23514', constraint = 'ck_scorecard_scores_rules';
+          end if;
+          if new.rating < v_template.scale_min or new.rating > v_template.scale_max then
+              raise exception 'scorecard %: a rating lies between % and %', v_card.id, v_template.scale_min, v_template.scale_max
+                  using errcode = '23514', constraint = 'ck_scorecard_scores_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_scorecard_scores_rules on hrm.scorecard_scores;
+      create trigger tg_scorecard_scores_rules before insert or update or delete on hrm.scorecard_scores
+          for each row execute function hrm.tg_scorecard_scores_rules();
+
+  # S1.66d (CR-167; slice S1.66 Build item 21, FR-HRM-REC-14, FR-HRM-RPT; R-1320): read-only reporting views of recruitment, in the HR schema, one row per requisition (and per source, stage or
+  # month where the report says so). No view has a column that names or locates a person or holds a salary amount: ids of requisitions, units and stages, codes, counts, dates and times, and
+  # (cost per hire) the costs the company typed itself. Every view runs with the rights of the reader (security_invoker); the data scope of the requisition (company, unit, hiring manager) is
+  # applied by the report service.
+  - slice: S1.66d
+    name: hrm.rpt_rec_time_to_fill
+    purpose: "Time to fill (REC-14): one row per approved requisition with the approval time, the first and last hire and the days between them. No personal column. Read-only."
+    sql: |
+      create or replace view hrm.rpt_rec_time_to_fill with (security_invoker = true) as
+      select r.id as requisition_id, r.requisition_no, r.company_id, r.org_unit_id, r.hiring_manager_employment_id, r.job_title, r.headcount, r.status,
+             r.decided_at as approved_at, h.first_hire_at, h.last_hire_at, coalesce(h.hires, 0)::bigint as hires,
+             case when h.first_hire_at is null then null else round(extract(epoch from (h.first_hire_at - r.decided_at)) / 86400.0, 2)::numeric(19,2) end as days_to_first_hire,
+             case when h.hires >= r.headcount then round(extract(epoch from (h.last_hire_at - r.decided_at)) / 86400.0, 2)::numeric(19,2) end as days_to_fill
+      from hrm.requisitions r
+      left join (select requisition_id, count(*) as hires, min(filled_at) as first_hire_at, max(filled_at) as last_hire_at
+                 from hrm.requisition_hires group by requisition_id) h on h.requisition_id = r.id
+      where r.decided_at is not null and r.status in ('approved', 'open', 'filled', 'closed');
+      grant select on hrm.rpt_rec_time_to_fill to app_rw, app_ro, backup;
+
+  - slice: S1.66d
+    name: hrm.rpt_rec_stage_time
+    purpose: "Time in stage (REC-14): per requisition and stage, the stays that began with a recorded move or reopening and how long they lasted. No personal column. Read-only."
+    sql: |
+      create or replace view hrm.rpt_rec_stage_time with (security_invoker = true) as
+      with seq as (
+          select h.application_id, h.id, h.at, h.to_stage_id, h.kind,
+                 lead(h.at) over (partition by h.application_id order by h.at, h.id) as next_at
+          from hrm.application_stage_history h),
+      stays as (
+          select s.application_id, s.to_stage_id as stage_id, s.at as entered_at, s.next_at as left_at
+          from seq s where s.to_stage_id is not null and s.kind in ('move', 'reopen'))
+      select a.requisition_id, a.company_id, a.org_unit_id, r.hiring_manager_employment_id, st.id as stage_id, st.code as stage_code, st.sort_order,
+             count(*)::bigint as stays, count(s.left_at)::bigint as finished,
+             round(avg(extract(epoch from (s.left_at - s.entered_at)) / 86400.0) filter (where s.left_at is not null), 2)::numeric(19,2) as avg_days,
+             round(max(extract(epoch from (s.left_at - s.entered_at)) / 86400.0) filter (where s.left_at is not null), 2)::numeric(19,2) as max_days
+      from stays s
+      join hrm.applications a on a.id = s.application_id
+      join hrm.requisitions r on r.id = a.requisition_id
+      join hrm.pipeline_stages st on st.id = s.stage_id
+      group by a.requisition_id, a.company_id, a.org_unit_id, r.hiring_manager_employment_id, st.id, st.code, st.sort_order;
+      grant select on hrm.rpt_rec_stage_time to app_rw, app_ro, backup;
+
+  - slice: S1.66d
+    name: hrm.rpt_rec_sources
+    purpose: "Source effectiveness (REC-14): per requisition and source, applications and what became of them. No personal column. Read-only."
+    sql: |
+      create or replace view hrm.rpt_rec_sources with (security_invoker = true) as
+      select a.requisition_id, a.company_id, a.org_unit_id, r.hiring_manager_employment_id, a.source,
+             count(*)::bigint as applications,
+             count(*) filter (where a.status = 'rejected')::bigint as rejected,
+             count(*) filter (where a.status = 'withdrawn')::bigint as withdrawn,
+             count(*) filter (where exists (select 1 from hrm.offers o where o.application_id = a.id and o.sent_at is not null))::bigint as offered,
+             count(*) filter (where a.status = 'hired')::bigint as hired
+      from hrm.applications a
+      join hrm.requisitions r on r.id = a.requisition_id
+      group by a.requisition_id, a.company_id, a.org_unit_id, r.hiring_manager_employment_id, a.source;
+      grant select on hrm.rpt_rec_sources to app_rw, app_ro, backup;
+
+  - slice: S1.66d
+    name: hrm.rpt_rec_offers
+    purpose: "Offer acceptance (REC-14): per requisition and month of sending, the offers sent and how they ended. No personal column, no amount. Read-only."
+    sql: |
+      create or replace view hrm.rpt_rec_offers with (security_invoker = true) as
+      select r.id as requisition_id, a.company_id, a.org_unit_id, r.hiring_manager_employment_id, date_trunc('month', o.sent_at)::date as month,
+             count(*)::bigint as sent,
+             count(*) filter (where o.status = 'accepted')::bigint as accepted,
+             count(*) filter (where o.status = 'declined')::bigint as declined,
+             count(*) filter (where o.status = 'expired')::bigint as expired,
+             count(*) filter (where o.status in ('withdrawn', 'superseded'))::bigint as withdrawn
+      from hrm.offers o
+      join hrm.applications a on a.id = o.application_id
+      join hrm.requisitions r on r.id = a.requisition_id
+      where o.sent_at is not null
+      group by r.id, a.company_id, a.org_unit_id, r.hiring_manager_employment_id, date_trunc('month', o.sent_at);
+      grant select on hrm.rpt_rec_offers to app_rw, app_ro, backup;
+
+  - slice: S1.66d
+    name: hrm.rpt_rec_pipeline
+    purpose: "Pipeline conversion (REC-14): per requisition and stage, the applications that reached it, those that moved on to a later stage and those rejected in it. No personal column. Read-only."
+    sql: |
+      create or replace view hrm.rpt_rec_pipeline with (security_invoker = true) as
+      with entries as (
+          select distinct h.application_id, h.to_stage_id as stage_id
+          from hrm.application_stage_history h where h.to_stage_id is not null and h.kind in ('move', 'reopen')),
+      judged as (
+          select e.application_id, e.stage_id,
+                 exists (select 1 from hrm.application_stage_history h2
+                         join hrm.pipeline_stages s2 on s2.id = h2.to_stage_id
+                         join hrm.pipeline_stages s1 on s1.id = e.stage_id
+                         where h2.application_id = e.application_id and h2.kind in ('move', 'reopen') and s2.pipeline_id = s1.pipeline_id and s2.sort_order > s1.sort_order) as advanced,
+                 exists (select 1 from hrm.application_stage_history h3
+                         where h3.application_id = e.application_id and h3.kind in ('reject', 'auto_reject') and h3.from_stage_id = e.stage_id) as rejected_here
+          from entries e)
+      select a.requisition_id, a.company_id, a.org_unit_id, r.hiring_manager_employment_id, st.id as stage_id, st.code as stage_code, st.sort_order,
+             count(*)::bigint as reached,
+             count(*) filter (where j.advanced)::bigint as advanced,
+             count(*) filter (where j.rejected_here)::bigint as rejected
+      from judged j
+      join hrm.applications a on a.id = j.application_id
+      join hrm.requisitions r on r.id = a.requisition_id
+      join hrm.pipeline_stages st on st.id = j.stage_id
+      group by a.requisition_id, a.company_id, a.org_unit_id, r.hiring_manager_employment_id, st.id, st.code, st.sort_order;
+      grant select on hrm.rpt_rec_pipeline to app_rw, app_ro, backup;
+
+  - slice: S1.66d
+    name: hrm.rpt_rec_cost_per_hire
+    purpose: "Cost per hire (REC-14): per requisition and currency, the costs a person typed and the hires made; the division is the service's. No personal column. Read-only."
+    sql: |
+      create or replace view hrm.rpt_rec_cost_per_hire with (security_invoker = true) as
+      select r.id as requisition_id, r.requisition_no, r.company_id, r.org_unit_id, r.hiring_manager_employment_id, r.job_title, c.currency_code,
+             c.total_cost, c.cost_lines, coalesce(h.hires, 0)::bigint as hires
+      from hrm.requisitions r
+      join (select requisition_id, currency_code, sum(amount)::numeric(19,4) as total_cost, count(*)::bigint as cost_lines
+            from hrm.requisition_costs group by requisition_id, currency_code) c on c.requisition_id = r.id
+      left join (select requisition_id, count(*) as hires from hrm.requisition_hires group by requisition_id) h on h.requisition_id = r.id;
+      grant select on hrm.rpt_rec_cost_per_hire to app_rw, app_ro, backup;

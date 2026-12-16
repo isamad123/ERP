@@ -34,6 +34,8 @@ public static class CareersEndpoints
         ArgumentNullException.ThrowIfNull(app);
         Public(app.MapGet(Prefix, async (HttpContext http, ICareersService s, CancellationToken ct) =>
             Answer(http, await s.SiteAsync(Caller(http), ct).ConfigureAwait(false))));
+        Public(app.MapGet(Prefix + "/feed", async (HttpContext http, string? format, ICareersService s, CancellationToken ct) =>
+            Answer(http, await s.FeedAsync(Caller(http), format, http.Request.Scheme + "://" + http.Request.Host.Value, ct).ConfigureAwait(false))));
         Public(app.MapGet(Prefix + "/postings", async (HttpContext http, string? search, Guid? locationId, Guid? departmentId, string? employmentType, int? page, int? pageSize, ICareersService s, CancellationToken ct) =>
             Answer(http, await s.PostingsAsync(Caller(http), new CareersQuery(search, locationId, departmentId, employmentType, page ?? 1, pageSize ?? 20), ct).ConfigureAwait(false))));
         Public(app.MapGet(Prefix + "/postings/{publicId}", async (HttpContext http, string publicId, ICareersService s, CancellationToken ct) =>
@@ -93,6 +95,11 @@ public static class CareersEndpoints
         {
             var body = await JsonAsync<OfferCodeRequest>(http, ct).ConfigureAwait(false);
             return body is null ? Answer(http, CareersResult.Invalid("errors.data.invalid_request")) : Answer(http, await s.CodeAsync(Caller(http), token, body, ct).ConfigureAwait(false));
+        }), JsonLimit);
+        Public(app.MapPost(Prefix + "/offers/{token}/read", async (HttpContext http, string token, IOfferPublicService s, CancellationToken ct) =>
+        {
+            var body = await JsonAsync<OfferReadRequest>(http, ct).ConfigureAwait(false);
+            return body is null ? Answer(http, CareersResult.Invalid("errors.data.invalid_request")) : Answer(http, await s.ReadAsync(Caller(http), token, body, ct).ConfigureAwait(false));
         }), JsonLimit);
         Public(app.MapPost(Prefix + "/offers/{token}/decision", async (HttpContext http, string token, IOfferPublicService s, CancellationToken ct) =>
         {
@@ -162,6 +169,11 @@ public static class CareersEndpoints
             }
 
             return Results.Problem(statusCode: result.Status, title: result.Error, extensions: extensions);
+        }
+
+        if (result.Body is JobBoardFeed feed)
+        {
+            return Results.Text(feed.Body, feed.ContentType, statusCode: result.Status);
         }
 
         return Results.Json(result.Body, statusCode: result.Status);

@@ -61,7 +61,7 @@
   "off.hired": "Hired on {date}.",
   "off.payAssigned": "The pay was assigned.",
   "off.payWaiting": "The pay waits for a second person's approval.",
-  "off.payFailed": "The pay could not be assigned; try again from the hire screen.",
+  "off.payFailed": "The pay could not be assigned; try the pay step again with the button below.",
   "off.payNone": "The offer had no pay lines.",
   "off.hireTitle": "Hire from an accepted offer",
   "off.hireIntro": "{name} becomes an employee. The company, joining date and job title come from the offer.",
@@ -129,5 +129,11 @@
   "cof.erase.text": "Your name, contacts, answers and files are removed and you can no longer sign in. This cannot be undone. It is refused while an offer waits for your answer or after you were hired.",
   "cof.erase.confirm": "Yes, erase my data",
   "cof.erase.cancel": "Keep my data",
-  "cof.erase.done": "Your data was erased."
+  "cof.erase.done": "Your data was erased.",
+  "cof.behindCode": "The terms and the amounts are shown once you have entered the code.",
+  "cof.show": "Show the terms and amounts",
+  "off.payRetry": "Try the pay step again",
+  "off.payRetryTitle": "Pay step of the hire",
+  "off.resend": "Send a new link",
+  "off.resent": "A new link was sent to the candidate."
 }

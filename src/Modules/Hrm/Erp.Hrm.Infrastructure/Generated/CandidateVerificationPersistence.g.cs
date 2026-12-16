@@ -23,6 +23,7 @@ internal sealed class CandidateVerificationConfiguration : IEntityTypeConfigurat
         builder.Property(e => e.ExpiresAt).HasColumnName("expires_at").HasColumnType("timestamptz");
         builder.Property(e => e.Attempts).HasColumnName("attempts").HasColumnType("integer");
         builder.Property(e => e.ConsumedAt).HasColumnName("consumed_at").HasColumnType("timestamptz");
+        builder.Property(e => e.OfferId).HasColumnName("offer_id").HasColumnType("uuid");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");

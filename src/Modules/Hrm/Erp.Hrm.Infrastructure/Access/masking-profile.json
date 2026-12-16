@@ -666,6 +666,13 @@
         }
       }
     },
+    "hrm.requisition_costs": {
+      "columns": {
+        "note": {
+          "strategy": "text"
+        }
+      }
+    },
     "hrm.requisitions": {
       "columns": {
         "end_reason": {

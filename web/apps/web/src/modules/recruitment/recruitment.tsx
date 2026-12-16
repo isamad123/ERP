@@ -15,6 +15,7 @@ import { EmployeePicker } from '../hr/employee-pickers';
 import './recruitment-messages';
 import './recruitment-flow-messages';
 import './recruitment-offers-messages';
+import './recruitment-reports-messages';
 import './careers.css';
 
 // The pipeline screens of part b load with their tabs (slice S1.66b).
@@ -24,6 +25,8 @@ const SetupTab = lazy(() => import('./recruitment-flow').then((m) => ({ default:
 // Offers, hires and talent pools of part c load with their tabs (slice S1.66c).
 const OffersTab = lazy(() => import('./recruitment-offers').then((m) => ({ default: m.OffersTab })));
 const PoolsTab = lazy(() => import('./recruitment-offers').then((m) => ({ default: m.PoolsTab })));
+// The reports and the typed costs of hiring of part d load with their tab (slice S1.66d).
+const ReportsTab = lazy(() => import('./recruitment-reports').then((m) => ({ default: m.ReportsTab })));
 
 const KEY = ['hrm', 'recruitment'];
 
@@ -56,6 +59,7 @@ export default function RecruitmentScreen() {
     can('hrm.interviews.read', companyId) && { id: 'interviews', title: t('flow.tab.calendar'), content: <Suspense fallback={<Loading />}><InterviewsTab companyId={companyId} /></Suspense> },
     can('hrm.offers.read', companyId) && { id: 'offers', title: t('off.tab.offers'), content: <Suspense fallback={<Loading />}><OffersTab companyId={companyId} /></Suspense> },
     can('hrm.talent_pools.read', companyId) && { id: 'pools', title: t('off.tab.pools'), content: <Suspense fallback={<Loading />}><PoolsTab companyId={companyId} /></Suspense> },
+    can('hrm.recruitment_reports.read', companyId) && { id: 'reports', title: t('rrp.tab'), content: <Suspense fallback={<Loading />}><ReportsTab companyId={companyId} /></Suspense> },
     (can('hrm.pipelines.read', companyId) || can('hrm.scorecard_templates.read', companyId)) && { id: 'setup', title: t('flow.tab.setup'), content: <Suspense fallback={<Loading />}><SetupTab companyId={companyId} /></Suspense> },
   ].filter((x): x is { id: string; title: string; content: ReactElement } => !!x);
   return (

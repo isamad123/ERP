@@ -149,6 +149,7 @@ function OfferDialog({ id, companyId, onClose }: { id: string; companyId: string
   const [reason, setReason] = useState('');
   const [editing, setEditing] = useState(false);
   const [hiring, setHiring] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const act = useMutation({
     mutationFn: async (fn: (o: Offer) => Promise<unknown>) => { if (row.data) await fn(row.data); },
     onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: KEY }); },
@@ -180,6 +181,7 @@ function OfferDialog({ id, companyId, onClose }: { id: string; companyId: string
               {o.status === 'draft' && <Button variant="secondary" onPress={() => setEditing(true)}>{t('off.edit')}</Button>}
               {o.status === 'draft' && <Button variant="primary" isPending={act.isPending} onPress={() => run((x) => offersApi.submit(x.id, x.rowVersion), t('off.submitted'))}>{t('off.submit')}</Button>}
               {o.status === 'approved' && <Button variant="primary" isPending={act.isPending} onPress={() => run((x) => offersApi.send(x.id, x.rowVersion), t('off.sent'))}>{t('off.send')}</Button>}
+              {o.status === 'sent' && <Button variant="secondary" isPending={act.isPending} onPress={() => run((x) => offersApi.resend(x.id, x.rowVersion), t('off.resent'))}>{t('off.resend')}</Button>}
               {['sent', 'declined', 'expired', 'rejected', 'approved'].includes(o.status) && <Button variant="secondary" isPending={act.isPending} onPress={() => run((x) => offersApi.newVersion(x.id, reason, x.rowVersion), t('off.newVersioned'))}>{t('off.newVersion')}</Button>}
               {['approved', 'sent'].includes(o.status) && <Button variant="danger" isPending={act.isPending} isDisabled={reason.trim().length === 0} onPress={() => run((x) => offersApi.withdraw(x.id, reason.trim(), x.rowVersion), t('off.withdrawn'))}>{t('off.withdraw')}</Button>}
             </div>
@@ -191,11 +193,50 @@ function OfferDialog({ id, companyId, onClose }: { id: string; companyId: string
           {o.status === 'accepted' && o.countersignedAt && !o.employmentId && writable && can('hrm.offers.hire', companyId) && (
             <div><Button variant="primary" onPress={() => setHiring(true)}>{t('off.hire')}</Button></div>
           )}
-          {o.employmentId && <Banner tone="success">{t('off.hired', { date: day(o.hiredAt) })} {o.compensationAssigned ? t('off.payAssigned') : t('off.payWaiting')}</Banner>}
+          {o.employmentId && (
+            <Banner tone={o.compensationState === 'failed' ? 'danger' : o.compensationState === 'waiting_for_approval' ? 'warning' : 'success'}>
+              {t('off.hired', { date: day(o.hiredAt) })}{' '}
+              {o.compensationState === 'waiting_for_approval' ? t('off.payWaiting') : o.compensationState === 'failed' ? t('off.payFailed') : o.compensationState === 'none' ? t('off.payNone') : t('off.payAssigned')}
+            </Banner>
+          )}
+          {o.employmentId && o.compensationState === 'failed' && writable && can('hrm.offers.hire', companyId) && (
+            <div><Button variant="primary" onPress={() => setRetrying(true)}>{t('off.payRetry')}</Button></div>
+          )}
         </div>
       )}
       {editing && o && <OfferForm companyId={companyId} offerId={o.id} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />}
       {hiring && o && <HireDialog offer={o} onClose={() => setHiring(false)} />}
+      {retrying && o && <PayRetryDialog offer={o} onClose={() => setRetrying(false)} />}
+    </Dialog>
+  );
+}
+
+/** The pay step of a hire that failed, tried again with a salary structure and a reason (review S1.66c M5): the hire itself stands, only the pay request is made again. */
+function PayRetryDialog({ offer, onClose }: { offer: Offer; onClose: () => void }) {
+  const { t } = useText();
+  const refusal = useRefusal();
+  const queryClient = useQueryClient();
+  const prefill = useQuery({ queryKey: [...KEY, 'prefill', offer.id], queryFn: ({ signal }) => offersApi.prefill(offer.id, signal) });
+  const companyId = prefill.data?.hire.companyId ?? '';
+  const structures = useQuery({ queryKey: [...KEY, 'structures', companyId], queryFn: () => import('../../api/client').then((c) => c.requestJson<{ items: { id: string; code: string }[] }>('GET', `/api/hrm/salary-structures?companyId=${encodeURIComponent(companyId)}`)), enabled: companyId !== '' });
+  const [structure, setStructure] = useState<string | null>(null);
+  const [reasonCode, setReasonCode] = useState('initial_pay');
+  const retry = useMutation({
+    mutationFn: () => offersApi.retryPay(offer.id, { hire: null, structureId: structure, reasonCode, rowVersion: offer.rowVersion }),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: KEY }); onClose(); },
+  });
+  return (
+    <Dialog title={t('off.payRetryTitle')} isOpen onOpenChange={(v) => { if (!v) onClose(); }}>
+      <div className="erp-stack">
+        {(prefill.isPending || structures.isPending) && <Loading />}
+        <SelectField label={t('off.structure')} options={(structures.data?.items ?? []).map((x) => ({ id: x.id, label: x.code }))} value={structure} onChange={setStructure} />
+        <TextField label={t('off.payReason')} value={reasonCode} onChange={setReasonCode} />
+        {retry.isError && <Banner tone="danger">{refusal(retry.error)}</Banner>}
+        <div className="erp-careers-actions">
+          <Button variant="primary" isPending={retry.isPending} isDisabled={!structure} onPress={() => retry.mutate()}>{t('off.payRetry')}</Button>
+          <Button variant="quiet" onPress={onClose}>{t('off.cancel')}</Button>
+        </div>
+      </div>
     </Dialog>
   );
 }

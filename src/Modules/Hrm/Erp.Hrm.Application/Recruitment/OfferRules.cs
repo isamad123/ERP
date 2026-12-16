@@ -39,6 +39,9 @@ public static partial class OfferRules
     public const int TextLength = 4000;
     public const int ReasonLength = 1000;
 
+    /// <summary>Wrong one-time codes tried on one link in all, over its whole life; at the cap the link ends and a person must send a new one (S1.66d, review S1.66c L2, R-1315).</summary>
+    public const int WrongCodesPerLink = 20;
+
     /// <summary>The floor of retention when the customer has set nothing (finding 6): stated in the privacy notice, never longer than a customer sets.</summary>
     public const int RetentionFloorDays = 30;
 
@@ -122,6 +125,12 @@ public static partial class OfferRules
         var from = applicationEnded is { } ended && ended > postingClosed ? ended : postingClosed;
         return from.AddDays(days);
     }
+
+    /// <summary>
+    /// The day after which a candidate whose rejected or withdrawn application stands on a posting that never closes (no closing date and not closed) is anonymised: the application's own end plus
+    /// the retention days, never fewer than the floor (S1.66d, review S1.66c L9, R-1320).
+    /// </summary>
+    public static DateTimeOffset RetentionDateOfEnded(DateTimeOffset applicationEnded, int configuredDays) => applicationEnded.AddDays(configuredDays > 0 ? Math.Max(configuredDays, RetentionFloorDays) : RetentionFloorDays);
 
     /// <summary>Whether the typed consent of an acceptance is the word of acceptance (case and spacing ignored).</summary>
     public static bool AcceptWordsMatch(string? typed) =>

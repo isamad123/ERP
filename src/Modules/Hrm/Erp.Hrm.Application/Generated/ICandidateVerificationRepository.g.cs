@@ -37,6 +37,7 @@ public static class CandidateVerificationAccess
         new("expires_at", "ExpiresAt", null),
         new("attempts", "Attempts", null),
         new("consumed_at", "ConsumedAt", null),
+        new("offer_id", "OfferId", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),
