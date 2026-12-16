@@ -75,6 +75,8 @@ public static class OperatorCommands
           entitlement apply --tenant <code> --file <signed.json>
                                                          checks and applies a signed entitlement (future start date: scheduled) [as]
           entitlement history --tenant <code>
+          licence online [--tenant <code>]               on premises: the consented online activation and usage report now
+                                                         (cfg.licence.online_activation, cfg.licence.usage_reporting; S1.74a2); exit 3 unless each is ok or off
           licence refresh [--tenant <code>]              records licence-state changes, activates scheduled entitlements,
                                                          takes usage readings (the worker does this every hour)
           usage statement --tenant <code> --month <yyyymm>
@@ -199,6 +201,7 @@ public static class OperatorCommands
                 "push relay register" or "push relay status"
                     => await PushRelayCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock, cancellationToken).ConfigureAwait(false),
                 "licence refresh" => await LicenceRefreshAsync(context, cancellationToken).ConfigureAwait(false),
+                "licence online" => await LicenceOnlineAsync(context, cancellationToken).ConfigureAwait(false), // S1.74a2 (FR-KRN-ENT-11)
                 "tenant move-request" or "tenant move" or "tenant move-list" or "cluster status"
                     => await MoveCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock,
                         (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
@@ -575,6 +578,28 @@ public static class OperatorCommands
         }
 
         return outcomes.Any(o => o.Error is not null) ? 3 : 0;
+    }
+
+    /// <summary>S1.74a2 (FR-KRN-ENT-11, R-1378): the consented online activation and usage report now (on premises; host-only). Exit 3 when a step did not succeed.</summary>
+    private static async Task<int> LicenceOnlineAsync(Context c, CancellationToken cancellationToken)
+    {
+        using var online = new LicenceOnline(Context.ControlPlane, c.Secrets, c.Clock, Context.Migrations,
+            Erp.Kernel.Infrastructure.Notifications.Push.Relay.PushRelayClientOptions.From(Env("Push__Relay__BaseAddress"), Env("Push__Relay__KeyRef")));
+        var outcomes = await online.RunAsync(c.OptionalOption("tenant"), force: true, cancellationToken).ConfigureAwait(false);
+        if (outcomes.Count == 0)
+        {
+            await c.Output.WriteLineAsync("nothing to do: online activation and usage reporting are for on-premises installations (Deployment__Mode=on_prem)").ConfigureAwait(false);
+        }
+
+        foreach (var o in outcomes)
+        {
+            await c.Output.WriteLineAsync(o.Error is null
+                ? $"{o.Code}: activation {o.Activation ?? "-"}{(o.AppliedVersion is { } v ? $" (v{v} applied)" : string.Empty)}, usage report {o.Usage ?? "-"}"
+                : $"{o.Code}: FAILED: {o.Error}").ConfigureAwait(false);
+        }
+
+        string[] good = ["off", "up_to_date", "applied", "reported"];
+        return outcomes.Any(o => o.Error is not null || o.Activation is { } a && !good.Contains(a) || o.Usage is { } u && !good.Contains(u)) ? 3 : 0;
     }
 
     private static async Task<int> UsageStatementAsync(Context c, CancellationToken cancellationToken)

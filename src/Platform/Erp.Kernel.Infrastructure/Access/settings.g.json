@@ -2380,6 +2380,64 @@
       }
     },
     {
+      "key": "cfg.licence.online_activation",
+      "module": "cfg",
+      "type": "bool",
+      "default": false,
+      "validation": {},
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "licence",
+      "unit": null,
+      "name": {
+        "en": "Online licence activation",
+        "ur": "آن لائن لائسنس ایکٹیویشن"
+      },
+      "description": {
+        "en": "Once a day this installation tells the vendor which licence it has and takes a newer licence file the vendor issued, if there is one",
+        "ur": "دن میں ایک بار یہ تنصیب فروخت کنندہ کو بتاتی ہے کہ اس کے پاس کون سا لائسنس ہے اور اگر فروخت کنندہ نے نیا لائسنس جاری کیا ہو تو اسے لے لیتی ہے"
+      },
+      "help": {
+        "en": "Off unless you consent. Only the licence id and version are sent. Switching it on waits for a second administrator; switching it off is immediate. On premises only.",
+        "ur": "آپ کی رضامندی کے بغیر بند ہے۔ صرف لائسنس کی شناخت اور ورژن بھیجے جاتے ہیں۔ اسے آن کرنا دوسرے منتظم کا انتظار کرتا ہے؛ بند کرنا فوری ہے۔ صرف آن پریمیسز۔"
+      }
+    },
+    {
+      "key": "cfg.licence.usage_reporting",
+      "module": "cfg",
+      "type": "bool",
+      "default": false,
+      "validation": {},
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "licence",
+      "unit": null,
+      "name": {
+        "en": "Usage reporting to the vendor",
+        "ur": "فروخت کنندہ کو استعمال کی رپورٹ"
+      },
+      "description": {
+        "en": "Once a day this installation sends the vendor this month's usage counts: users, employees, companies, storage and API calls",
+        "ur": "دن میں ایک بار یہ تنصیب فروخت کنندہ کو اس مہینے کے استعمال کی گنتیاں بھیجتی ہے: صارفین، ملازمین، کمپنیاں، اسٹوریج اور API کالیں"
+      },
+      "help": {
+        "en": "Off unless you consent. Counts only: no names, no personal data and no business data. Switching it on waits for a second administrator; switching it off is immediate. On premises only.",
+        "ur": "آپ کی رضامندی کے بغیر بند ہے۔ صرف گنتیاں: کوئی نام، ذاتی یا کاروباری ڈیٹا نہیں۔ اسے آن کرنا دوسرے منتظم کا انتظار کرتا ہے؛ بند کرنا فوری ہے۔ صرف آن پریمیسز۔"
+      }
+    },
+    {
       "key": "cfg.branding.accent_colour",
       "module": "cfg",
       "type": "text",

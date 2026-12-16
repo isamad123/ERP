@@ -574,6 +574,15 @@ public static partial class ApiHost
             Erp.Kernel.Infrastructure.ControlPlane.Migration.MigrationSet.FromRoot(migrationsRoot), sp.GetRequiredService<Erp.BuildingBlocks.Application.Tenancy.ITenantContext>(),
             sp.GetRequiredService<Erp.BuildingBlocks.Application.Security.ICurrentActor>(), sp.GetRequiredService<Erp.BuildingBlocks.Application.Tenancy.ITenantConnectionProvider>(),
             sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Tenancy.TenantDirectory>()));
+        // S1.74a2 (FR-KRN-ENT-11, R-1378): on premises, the consented online activation and usage report run here (the console login may apply a licence).
+        if (options.DeploymentMode == Erp.Kernel.Infrastructure.ControlPlane.DeploymentModes.OnPrem)
+        {
+            services.AddSingleton(sp => new Erp.Kernel.Infrastructure.ControlPlane.Entitlements.LicenceOnline(
+                customers.WithTrust(sp.GetService<Erp.Kernel.Infrastructure.ControlPlane.Entitlements.EntitlementTrust>()), secretStore, sp.GetRequiredService<IClock>(),
+                Erp.Kernel.Infrastructure.ControlPlane.Migration.MigrationSet.FromRoot(migrationsRoot), Erp.Kernel.Infrastructure.Notifications.Push.Relay.PushRelayClientOptions.From(config),
+                applied: sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Tenancy.TenantDirectory>().Invalidate));
+            services.AddHostedService<LicenceOnlineService>();
+        }
         services.AddSingleton(new Erp.Kernel.Infrastructure.Notifications.Email.MailOptions(
             config["Mail:Smtp:Host"], config.GetValue("Mail:Smtp:Port", 587), config["Mail:Smtp:Security"] ?? "starttls", config["Mail:Smtp:Username"], config["Mail:Smtp:PasswordRef"], config["Mail:From"],
             null, 993, "ssl", null, null, "INBOX", config["Alerts:OperatorEmail"]));

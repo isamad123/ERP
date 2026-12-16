@@ -227,6 +227,12 @@ public static class KernelSettingKeys
     /// <summary>The terms of use notice shown under the sign-in form, in Urdu.</summary>
     public const string CfgBrandingTermsUr = "cfg.branding.terms_ur";
 
+    /// <summary>Once a day this installation tells the vendor which licence it has and takes a newer licence file the vendor issued, if there is one.</summary>
+    public const string CfgLicenceOnlineActivation = "cfg.licence.online_activation";
+
+    /// <summary>Once a day this installation sends the vendor this month's usage counts: users, employees, companies, storage and API calls.</summary>
+    public const string CfgLicenceUsageReporting = "cfg.licence.usage_reporting";
+
     /// <summary>Your brand's main colour for buttons and links, as #rrggbb in lower case; empty keeps the standard colour.</summary>
     public const string CfgBrandingAccentColour = "cfg.branding.accent_colour";
 
