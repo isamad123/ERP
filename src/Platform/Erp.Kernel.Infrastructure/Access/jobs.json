@@ -419,6 +419,22 @@
       "schedule_editable": false
     },
     {
+      "code": "kernel.field_key_rotation",
+      "name": {"en": "Field key rotation", "ur": "فیلڈ کلید کی تبدیلی"},
+      "description": {"en": "On premises, after a second person approved it on the keys page: adds a new version of the field encryption key, waits until every server has read it, switches new values to it and encrypts the existing values again in batches, counting any it must leave as they are (S1.74a2). Older versions stay readable.", "ur": "آن پریمیسز، کلیدوں کے صفحے پر دوسرے شخص کی منظوری کے بعد: فیلڈ انکرپشن کلید کا نیا ورژن بناتا ہے، ہر سرور کے پڑھنے تک انتظار کرتا ہے، نئی قدریں اس پر منتقل کرتا ہے اور موجودہ قدریں کھیپوں میں دوبارہ انکرپٹ کرتا ہے، اور جو قدریں ویسی ہی رہیں انہیں گنتا ہے۔ پرانے ورژن پڑھے جا سکتے ہیں۔"},
+      "parameters": [{"name": "request_id", "type": "uuid", "required": true}],
+      "permissions": [],
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
+      "timeout_seconds": 14400,
+      "priority": 30,
+      "concurrency": 1,
+      "runs_in": ["full", "read_only", "locked"],
+      "entitlement": "platform.base",
+      "manual": true,
+      "request_permission": "iam.keys.rotate",
+      "schedule_editable": false
+    },
+    {
       "code": "kernel.security_alerts",
       "name": {"en": "Security alert rules", "ur": "سیکیورٹی انتباہ کے اصول"},
       "description": {"en": "Reads the new security events and tells the people each active security alert rule names (S1.74a, FR-ADM-SEC-03).", "ur": "نئے سیکیورٹی واقعات پڑھتا ہے اور ہر فعال سیکیورٹی انتباہی اصول میں نامزد لوگوں کو بتاتا ہے۔"},

@@ -59,6 +59,12 @@ public static class KernelJobs
         services.AddSingleton<IJobHandler, AuditVerifyJob>();
         services.AddSingleton<IJobHandler, PartitionsEnsureJob>();
         services.AddSingleton<IJobHandler, AuditArchiveJob>(); // S1.74a (FR-KRN-AUD-05)
+        services.AddSingleton<IJobHandler, Access.FieldKeyRotationJob>(); // S1.74a2 (FR-ADM-SEC-04, R-1380)
+        services.AddSingleton(new Contracts.Access.FieldKeyColumns("kernel",
+        [
+            "iam.mfa_devices.secret", "ntf.outbound_messages.secret", "org.company_registrations.value", "org.company_bank_accounts.account_number",
+            "org.company_bank_accounts.iban", "cfg.form_drafts.data", "aud.subject_keys.wrapped_key",
+        ]));
         services.AddSingleton<IJobHandler, MakerCheckerExpireJob>();
         services.AddSingleton<IJobHandler, OpsAlertsJob>();
         services.AddSingleton<IJobHandler, PurgeJob>();

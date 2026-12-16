@@ -18,6 +18,9 @@ public static class SecurityAdminPermissions
     public const string ClassificationsManage = "cfg.field_classifications.manage";
     public const string LicenceUpload = "cfg.licence.upload";
 
+    /// <summary>S1.74a2 (FR-ADM-SEC-04, R-1380): on premises, ask for and approve a rotation of the field key (a second person approves).</summary>
+    public const string KeysRotate = "iam.keys.rotate";
+
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
         new(DashboardRead, "iam", "permissions.iam.security_dashboard.read", true),
@@ -28,6 +31,7 @@ public static class SecurityAdminPermissions
         new(ClassificationsRead, "cfg", "permissions.cfg.field_classifications.read", false),
         new(ClassificationsManage, "cfg", "permissions.cfg.field_classifications.manage", true),
         new(LicenceUpload, "cfg", "permissions.cfg.licence.upload", true),
+        new(KeysRotate, "iam", "permissions.iam.keys.rotate", true),
     ];
 }
 
@@ -49,4 +53,26 @@ public static class SecurityAlertKinds
     public const string RuleChangedEvent = "alert.security_rule_changed";
 
     public const string Job = "kernel.security_alerts";
+}
+
+/// <summary>
+/// The columns whose values a field-key rotation re-encrypts (S1.74a2, FR-ADM-SEC-04, R-1380): each <c>schema.table.column</c> holds field ciphertexts whose
+/// purpose is that same name, in a table keyed by <c>id</c>. A module registers its own list in the hosts that run jobs. A column left out keeps its values
+/// under the old key version (still readable); the rotation's report names it.
+/// </summary>
+public sealed record FieldKeyColumns(string Module, IReadOnlyList<string> Columns);
+
+/// <summary>Names of the field-key rotation (S1.74a2, R-1380).</summary>
+public static class FieldKeyRotationNames
+{
+    /// <summary>The held request: a tenant administrator asks, a second person with <see cref="SecurityAdminPermissions.KeysRotate"/> approves.</summary>
+    public const string Kind = "iam.field_key.rotate";
+
+    /// <summary>The job that prepares the new version, switches to it and re-encrypts the values in chunks (resumable, with progress).</summary>
+    public const string Job = "kernel.field_key_rotation";
+
+    /// <summary>Security events: asked, the new version in use, finished (with the counts).</summary>
+    public const string Requested = "iam.field_key.rotation_requested";
+    public const string Switched = "iam.field_key.rotation_switched";
+    public const string Finished = "iam.field_key.rotation_finished";
 }

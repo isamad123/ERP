@@ -1,0 +1,374 @@
+using System.Data.Common;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Application.Tenancy;
+using Erp.BuildingBlocks.Domain.Time;
+using Erp.Kernel.Application.Access;
+using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Contracts.Jobs;
+using Erp.Kernel.Infrastructure.Audit;
+using Erp.Kernel.Infrastructure.ControlPlane;
+using Erp.Kernel.Infrastructure.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace Erp.Kernel.Infrastructure.Access;
+
+/// <summary>
+/// The field-key rotation of an on-premises installation (S1.74a2, FR-ADM-SEC-04, rulings R-1265, R-1380). A tenant administrator asks; a second person with
+/// <see cref="SecurityAdminPermissions.KeysRotate"/> approves (FR-XM-32, the kernel's held changes); the approval queues the job
+/// <see cref="FieldKeyRotationNames.Job"/> (<see cref="FieldKeyRotationJob"/>). In SaaS the keys are the vendor's: the page shows their status only.
+/// </summary>
+public sealed class FieldKeyRotationService(ITenantConnectionProvider tenant, ICurrentActor actor, IClock clock, IPermissionChecker permissions, IHeldChanges held,
+    IServiceProvider services) : IFieldKeyRotation
+{
+    public async Task<AccessResult> RequestAsync(string? reason, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(SecurityAdminPermissions.KeysRotate, cancellationToken).ConfigureAwait(false))
+        {
+            return AccessResult.Forbidden("errors.access.forbidden");
+        }
+
+        if (!FieldKeyRotationRules.Allowed(services))
+        {
+            return AccessResult.Conflict(FieldKeyRotationRules.VendorManaged);
+        }
+
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500)
+        {
+            return AccessResult.Invalid("errors.keys.reason_required");
+        }
+
+        await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
+        await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await IdentityDb.ExecuteAsync(c, tx, "select pg_advisory_xact_lock(hashtext('iam.field_key.rotate'))", cancellationToken).ConfigureAwait(false);
+        if (await FieldKeyRotationRules.BusyAsync(c, tx, cancellationToken).ConfigureAwait(false) is { } busy)
+        {
+            return AccessResult.Conflict(busy);
+        }
+
+        var now = clock.UtcNow;
+        var request = await held.SubmitAsync(new HeldChangeRequest(FieldKeyRotationNames.Kind, "iam.field_keys", FieldKeyRotationRules.Subject, new JsonObject { ["key"] = "field_values" }.ToJsonString(),
+            reason.Trim()), tx, cancellationToken).ConfigureAwait(false);
+        await AuditDb.AppendSecurityEventAsync(c, tx, new SecurityEventRecord(now, FieldKeyRotationNames.Requested, actor.UserId.ToString(), "iam.field_keys", Severities.Warning,
+            new JsonObject { ["request_id"] = request.ToString(), ["reason"] = reason.Trim() }, actor.UserId), cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return AccessResult.Pending(request);
+    }
+}
+
+/// <summary>Shared checks of the rotation.</summary>
+public static class FieldKeyRotationRules
+{
+    public const string VendorManaged = "errors.keys.vendor_managed";
+
+    /// <summary>The subject of the held request: the customer's field keys (one set per customer database).</summary>
+    public static readonly Guid Subject = new("0e1d0000-0000-4000-8000-00000000f1e1");
+    public const string Pending = "errors.keys.rotation_pending";
+    public const string Running = "errors.keys.rotation_running";
+
+    /// <summary>On premises only (R-1265): the host's deployment mode decides, never a value of the request.</summary>
+    public static bool Allowed(IServiceProvider services) =>
+        services.GetService<ControlPlaneOptions>() is { DeploymentMode: DeploymentModes.OnPrem };
+
+    /// <summary>Why a new rotation cannot start now: one waits for approval, or one is queued or running.</summary>
+    public static async Task<string?> BusyAsync(NpgsqlConnection c, NpgsqlTransaction tx, CancellationToken ct)
+    {
+        if (await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from iam.maker_checker_requests where action_type = $1 and status = 'pending')", ct,
+                FieldKeyRotationNames.Kind).ConfigureAwait(false))
+        {
+            return Pending;
+        }
+
+        return await IdentityDb.ScalarAsync<bool>(c, tx, """
+            select exists (select 1 from job.runs r join job.definitions d on d.id = r.definition_id where d.code = $1 and r.status in ('queued', 'running'))
+            """, ct, FieldKeyRotationNames.Job).ConfigureAwait(false) ? Running : null;
+    }
+}
+
+/// <summary>The second person's approval: queues the rotation job in the approval's transaction (S1.74a2, R-1380).</summary>
+public sealed class FieldKeyRotationHandler(IServiceProvider services) : IHeldChangeHandler
+{
+    public string Kind => FieldKeyRotationNames.Kind;
+
+    public string ApprovePermission => SecurityAdminPermissions.KeysRotate;
+
+    public Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => Task.FromResult(true);
+
+    public async Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        if (!FieldKeyRotationRules.Allowed(services))
+        {
+            return new HeldChangeProblem(FieldKeyRotationRules.VendorManaged);
+        }
+
+        var tx = (NpgsqlTransaction)transaction;
+        return await IdentityDb.ScalarAsync<bool>(tx.Connection!, tx, """
+            select exists (select 1 from job.runs r join job.definitions d on d.id = r.definition_id where d.code = $1 and r.status in ('queued', 'running'))
+            """, cancellationToken, FieldKeyRotationNames.Job).ConfigureAwait(false)
+            ? new HeldChangeProblem(FieldKeyRotationRules.Running)
+            : null;
+    }
+
+    public async Task<HeldChangeProblem?> ApplyAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        if (await CheckAsync(change, transaction, cancellationToken).ConfigureAwait(false) is { } problem)
+        {
+            return problem;
+        }
+
+        var by = services.GetRequiredService<ICurrentActor>().UserId;
+        var parameters = JsonSerializer.SerializeToElement(new { request_id = change.RequestId.ToString("D") });
+        await services.GetRequiredService<IJobRequests>().QueueAsync(new JobRequest(FieldKeyRotationNames.Job, null, parameters, by), transaction, cancellationToken).ConfigureAwait(false);
+        return null;
+    }
+
+    public Task<HeldChangeDescription> DescribeAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
+        Task.FromResult(new HeldChangeDescription(new Dictionary<string, string> { ["en"] = "Field encryption key", ["ur"] = "فیلڈ انکرپشن کلید" },
+            [new HeldChangeDetail("keys.held.rotation", "key", Text: "keys.held.rotation_field_values")]));
+}
+
+/// <summary>Settings of the rotation job: how long it waits after adding and after switching to a version so every host has read the index again.</summary>
+public sealed record FieldKeyRotationOptions(TimeSpan Grace)
+{
+    public static FieldKeyRotationOptions Default { get; } = new(FieldKeyCache.DefaultRefresh * 2);
+}
+
+/// <summary>
+/// The rotation job (S1.74a2, R-1380), resumable by its checkpoint:
+/// <list type="number">
+/// <item><b>prepare</b>: key version n+1 is written to the secret store and made readable (not yet used), then the job waits <see cref="FieldKeyRotationOptions.Grace"/>
+/// so every host can read it;</item>
+/// <item><b>switch</b>: new values use version n+1 from now on; the job waits again so no host still writes the older version;</item>
+/// <item><b>re-encrypt</b>: each registered column (<see cref="FieldKeyColumns"/>), 200 rows a chunk, every value of an older version opened with its column's
+/// purpose and sealed again with the new version, only if the row still holds the value read; a row whose table refuses the change (a locked or append-only
+/// record) and a value that does not open with its column's purpose stay as they are and are counted;</item>
+/// <item><b>finish</b>: a security event with the counts and the columns not covered.</item>
+/// </list>
+/// Older versions are never removed: a value left under one stays readable. Blind indexes keep version 1, so no lookup changes. No value is logged.
+/// </summary>
+public sealed class FieldKeyRotationJob : IJobHandler
+{
+    private const int ChunkRows = 200;
+
+    public string Code => FieldKeyRotationNames.Job;
+
+    public async Task RunAsync(IJobExecution job, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        var sp = job.Services;
+        var secrets = sp.GetRequiredService<ISecretStore>();
+        var code = sp.GetRequiredService<ITenantContext>().TenantCode;
+        var clock = sp.GetRequiredService<IClock>();
+        var grace = (sp.GetService<FieldKeyRotationOptions>() ?? FieldKeyRotationOptions.Default).Grace;
+        var columns = sp.GetServices<FieldKeyColumns>().SelectMany(m => m.Columns).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var state = job.Checkpoint is { } saved ? JsonSerializer.Deserialize<RotationState>(saved.GetRawText())! : null;
+
+        if (state is null)
+        {
+            if (!FieldKeyRotationRules.Allowed(sp))
+            {
+                throw new JobFailedException(FieldKeyRotationRules.VendorManaged);
+            }
+
+            var index = await TenantFieldKeys.IndexAsync(secrets, code, cancellationToken).ConfigureAwait(false);
+            var to = index.Readable.Append(index.Current).Max() + 1;
+            if (to > byte.MaxValue)
+            {
+                throw new JobFailedException("errors.keys.no_more_versions");
+            }
+
+            if (await secrets.GetAsync(TenantFieldKeys.Reference(code, to), cancellationToken).ConfigureAwait(false) is null)
+            {
+                await secrets.PutAsync(TenantFieldKeys.Reference(code, to), Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), cancellationToken).ConfigureAwait(false);
+            }
+
+            await TenantFieldKeys.PutIndexAsync(secrets, code, new FieldKeyIndex(index.Current, [.. index.Readable.Append(to).Distinct().Order()]), cancellationToken).ConfigureAwait(false);
+            state = new RotationState { Phase = "prepared", From = index.Current, To = to, At = clock.UtcNow };
+            await job.CommitChunkAsync(null, state, 1m, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (state.Phase == "prepared")
+        {
+            await WaitAsync(state.At + grace, clock, cancellationToken).ConfigureAwait(false);
+            var index = await TenantFieldKeys.IndexAsync(secrets, code, cancellationToken).ConfigureAwait(false);
+            await TenantFieldKeys.PutIndexAsync(secrets, code, new FieldKeyIndex(state.To, [.. index.Readable.Append(state.To).Distinct().Order()]), cancellationToken).ConfigureAwait(false);
+            sp.GetService<FieldKeyCache>()?.Forget(code);
+            state.Phase = "switched";
+            state.At = clock.UtcNow;
+            await job.CommitChunkAsync((c, tx, ct) => EventAsync(c, tx, FieldKeyRotationNames.Switched, Severities.Warning, Details(state, job), clock, ct), state, 2m, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        if (state.Phase == "switched")
+        {
+            await WaitAsync(state.At + grace, clock, cancellationToken).ConfigureAwait(false);
+            var encryptor = await TenantFieldKeys.LoadAsync(secrets, code, cancellationToken).ConfigureAwait(false);
+            if (encryptor.Current != state.To)
+            {
+                throw new JobFailedException("errors.keys.index_changed");
+            }
+
+            var connections = sp.GetRequiredService<ITenantConnectionProvider>();
+            while (state.Column < columns.Count)
+            {
+                var column = columns[state.Column];
+                var target = await TargetAsync(connections, column, cancellationToken).ConfigureAwait(false);
+                if (target is null)
+                {
+                    state.Column++;
+                    state.After = null;
+                    state.NotCovered.Add(column);
+                    await job.CommitChunkAsync(null, state, Progress(state, columns.Count), cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                var rows = await ReadChunkAsync(connections, target.Value, state.To, state.After, cancellationToken).ConfigureAwait(false);
+                if (rows.Count == 0)
+                {
+                    state.Column++;
+                    state.After = null;
+                    await job.CommitChunkAsync(null, state, Progress(state, columns.Count), cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                // The rows and the checkpoint (cursor and counts) commit together: a chunk's counts are saved exactly once.
+                var chunk = state;
+                await job.CommitChunkAsync(async (c, tx, ct) =>
+                {
+                    var npg = (NpgsqlTransaction)tx;
+                    foreach (var (id, value) in rows)
+                    {
+                        byte[] plain;
+                        try
+                        {
+                            plain = encryptor.Decrypt(value, column);
+                        }
+                        catch (CryptographicException)
+                        {
+                            chunk.KeptUnreadable++;
+                            continue;
+                        }
+
+                        var sealedAgain = encryptor.Encrypt(plain, column);
+                        CryptographicOperations.ZeroMemory(plain);
+                        await npg.SaveAsync("field_key_row", ct).ConfigureAwait(false);
+                        try
+                        {
+                            await IdentityDb.ExecuteAsync((NpgsqlConnection)c, npg, $"update {target.Value.Table} set {target.Value.Column} = $2 where id = $1 and {target.Value.Column} = $3", ct,
+                                id, sealedAgain, value).ConfigureAwait(false);
+                            await npg.ReleaseAsync("field_key_row", ct).ConfigureAwait(false);
+                            chunk.Reencrypted++;
+                        }
+                        catch (PostgresException)
+                        {
+                            await npg.RollbackAsync("field_key_row", ct).ConfigureAwait(false);
+                            chunk.KeptLocked++;
+                        }
+                    }
+
+                    chunk.After = rows[^1].Id;
+                }, state, Progress(state, columns.Count), cancellationToken).ConfigureAwait(false);
+            }
+
+            state.Phase = "finished";
+            state.At = clock.UtcNow;
+            await job.CommitChunkAsync((c, tx, ct) => EventAsync(c, tx, FieldKeyRotationNames.Finished, Severities.Info, Details(state, job), clock, ct), state, 100m, cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The job's state, kept as its checkpoint (saved in the same transaction as the chunk's rows) and read by the keys page.</summary>
+    public sealed class RotationState
+    {
+        public string Phase { get; set; } = "prepared";
+
+        public int From { get; set; }
+
+        public int To { get; set; }
+
+        public DateTimeOffset At { get; set; }
+
+        public int Column { get; set; }
+
+        public Guid? After { get; set; }
+
+        public long Reencrypted { get; set; }
+
+        public long KeptLocked { get; set; }
+
+        public long KeptUnreadable { get; set; }
+
+        public List<string> NotCovered { get; set; } = [];
+    }
+
+    private static decimal Progress(RotationState s, int columns) => columns == 0 ? 99m : Math.Min(99m, 2m + (97m * s.Column / columns));
+
+    private static async Task WaitAsync(DateTimeOffset until, IClock clock, CancellationToken ct)
+    {
+        var left = until - clock.UtcNow;
+        if (left > TimeSpan.Zero)
+        {
+            await Task.Delay(left, ct).ConfigureAwait(false);
+        }
+    }
+
+    private static JsonObject Details(RotationState s, IJobExecution job) => new()
+    {
+        ["request_id"] = job.Parameters.TryGetProperty("request_id", out var r) ? r.GetString() : null,
+        ["run_id"] = job.RunId.ToString(),
+        ["from_version"] = s.From,
+        ["to_version"] = s.To,
+        ["reencrypted"] = s.Reencrypted,
+        ["kept_locked"] = s.KeptLocked,
+        ["kept_unreadable"] = s.KeptUnreadable,
+        ["columns_not_covered"] = new JsonArray([.. s.NotCovered.Select(n => (JsonNode?)n)]),
+    };
+
+    private static Task EventAsync(DbConnection c, DbTransaction tx, string type, string severity, JsonObject details, IClock clock, CancellationToken ct) =>
+        AuditDb.AppendSecurityEventAsync((NpgsqlConnection)c, (NpgsqlTransaction)tx, new SecurityEventRecord(clock.UtcNow, type, null, "iam.field_keys", severity, details,
+            ControlPlane.Provisioning.BaselineSeed.SystemUserId), ct);
+
+    /// <summary>The quoted table and column of a registered name when the column exists as bytea in a table with an id; else null (named in the report).</summary>
+    private static async Task<(string Table, string Column)?> TargetAsync(ITenantConnectionProvider connections, string name, CancellationToken ct)
+    {
+        var parts = name.Split('.');
+        if (parts.Length != 3)
+        {
+            return null;
+        }
+
+        await using var c = await IdentityDb.OpenAsync(connections.DataSource, ct).ConfigureAwait(false);
+        var ok = await IdentityDb.ScalarAsync<bool>(c, null, """
+            select exists (select 1 from information_schema.columns where table_schema = $1 and table_name = $2 and column_name = $3 and data_type = 'bytea')
+               and exists (select 1 from information_schema.columns where table_schema = $1 and table_name = $2 and column_name = 'id' and data_type = 'uuid')
+            """, ct, parts[0], parts[1], parts[2]).ConfigureAwait(false);
+        return ok ? (Quote(parts[0]) + "." + Quote(parts[1]), Quote(parts[2])) : null;
+    }
+
+    private static string Quote(string name) => "\"" + name.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+
+    /// <summary>The next rows of the column whose value is a field ciphertext of a version other than <paramref name="to"/>, by id.</summary>
+    private static async Task<List<(Guid Id, byte[] Value)>> ReadChunkAsync(ITenantConnectionProvider connections, (string Table, string Column) target, int to, Guid? after,
+        CancellationToken ct)
+    {
+        await using var c = await IdentityDb.OpenAsync(connections.DataSource, ct).ConfigureAwait(false);
+        await using var command = IdentityDb.Command(c, null, $"""
+            select id, {target.Column} from {target.Table}
+            where {target.Column} is not null and length({target.Column}) >= 30 and get_byte({target.Column}, 0) = 1 and get_byte({target.Column}, 1) <> $1
+              and ($2::uuid is null or id > $2)
+            order by id limit {ChunkRows}
+            """, to, after);
+        var rows = new List<(Guid, byte[])>();
+        await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            rows.Add((reader.GetGuid(0), reader.GetFieldValue<byte[]>(1)));
+        }
+
+        return rows;
+    }
+}

@@ -58,6 +58,10 @@ public static class SecurityAdminEndpoints
         Tag(g.MapGet("/keys", async (IKeyStatus s, CancellationToken ct) =>
             await s.ReadAsync(ct).ConfigureAwait(false) is { } keys ? Results.Ok(keys) : Forbidden()),
             "query", Dashboard, SecurityAdminPermissions.KeysRead);
+        // S1.74a2 (FR-ADM-SEC-04, R-1380): on premises, ask for a field-key rotation; a second person approves it in the approvals inbox.
+        Tag(g.MapPost("/keys/field-key/rotation", (ReasonBody body, IFieldKeyRotation s, CancellationToken ct) =>
+            AccessEndpoints.Answer(s.RequestAsync(body.Reason, ct))),
+            "create", Dashboard, SecurityAdminPermissions.KeysRotate);
         var cfg = app.MapGroup("/api/cfg").WithTags("cfg");
         Tag(cfg.MapGet("/field-classifications", async (IFieldClassifications s, CancellationToken ct) =>
             await s.ListAsync(ct).ConfigureAwait(false) is { } items ? Results.Ok(new { items }) : Forbidden()),
