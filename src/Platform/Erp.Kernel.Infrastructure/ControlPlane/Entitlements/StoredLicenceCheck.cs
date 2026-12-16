@@ -34,7 +34,7 @@ public static class StoredLicenceCheck
         }
 
         var trust = options.LicenceTrust;
-        var cacheKey = CacheKey(tenant.CustomerCode, record, trust is null ? "db" : "trust");
+        var cacheKey = CacheKey(tenant.CustomerCode, record, TrustLabel(trust));
         if (Answers.TryGetValue(cacheKey, out var known))
         {
             return known;
@@ -53,7 +53,7 @@ public static class StoredLicenceCheck
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(record);
         var trust = options.LicenceTrust;
-        var cacheKey = CacheKey(code, record, trust is null ? "db" : "trust");
+        var cacheKey = CacheKey(code, record, TrustLabel(trust));
         if (Answers.TryGetValue(cacheKey, out var known))
         {
             return known;
@@ -101,6 +101,10 @@ public static class StoredLicenceCheck
             return $"the stored licence version {record.Version} cannot be read: {e.GetType().Name}";
         }
     }
+
+    /// <summary>Which keys answered: the control plane's registered keys, or one trust list by identity (a process may hold more than one list, review S1.74a2).</summary>
+    private static string TrustLabel(EntitlementTrust? trust) =>
+        trust is null ? "db" : "trust:" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(trust).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static string CacheKey(string code, EntitlementRecord record, string trust) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\u001f', code, record.Id, record.Version, record.Edition, record.EffectiveFrom, record.ExpiresAt,

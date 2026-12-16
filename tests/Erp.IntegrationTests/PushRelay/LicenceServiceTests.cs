@@ -54,31 +54,27 @@ public sealed class LicenceServiceTests(TenancyFixture fx)
         // The vendor's record: versions 1 and 2 issued, version 3 issued and then revoked.
         var l2 = Guid.CreateVersion7();
         var l3 = Guid.CreateVersion7();
-        Guid tenantId;
+        // The vendor records the customer's issued files with `licence record` (review M2): no database, verified with the vendor's keys; version 3 is later revoked.
+        var records = new LicenceRecords(fx.Options, rig.Clock);
         var files = new Dictionary<int, SignedEntitlement>();
+        foreach (var (version, id) in new[] { (1, l1), (2, l2), (3, l3) })
+        {
+            var text = fx.Sign(Payload(inst.Code, version, id));
+            files[version] = SignedEntitlement.Parse(text);
+            var recorded = await records.RecordAsync(fx.Admin, inst.Code, "On-premises customer", "PK", "pk-1", "sme", text, Ct);
+            Assert.Equal((version == 1, version, "active", false), (recorded.CustomerAdded, recorded.Version, recorded.Status, recorded.AlreadyRecorded));
+        }
+
+        Assert.True((await records.RecordAsync(fx.Admin, inst.Code, null, null, null, null, files[3].ToFileJson(), Ct)).AlreadyRecorded); // the same file again: nothing changes
+        Assert.Contains("not newer", (await Assert.ThrowsAsync<InvalidOperationException>(() => records.RecordAsync(fx.Admin, inst.Code, null, null, null, null, fx.Sign(Payload(inst.Code, 2, Guid.CreateVersion7())), Ct))).Message,
+            StringComparison.Ordinal);
+        Assert.Contains("SaaS customer", (await Assert.ThrowsAsync<InvalidOperationException>(() => records.RecordAsync(fx.Admin, fx.CodeA, null, null, null, null,
+            fx.Sign(Payload(fx.CodeA, 99, Guid.CreateVersion7())), Ct))).Message, StringComparison.Ordinal);
+        await new LicenceRevocations(fx.Options, fx.Secrets, rig.Clock).RevokeAsync(fx.Admin, l3, "test", Ct);
+        Guid tenantId;
         await using (var cp = await rig.OpenAsync(Ct))
         {
-            var now = rig.Clock.UtcNow;
-            tenantId = Guid.CreateVersion7(now);
-            await TenancyFixture.ExecAsync(cp, """
-                insert into cp.tenants (id, code, name, region_code, deployment_type, country_code, size_profile, legal_hold, status, created_at, created_by, updated_at, updated_by, row_version)
-                values ($1, $2, 'On-premises customer', 'pk-1', 'on_prem', 'PK', 'sme', false, 'active', $3, $4, $3, $4, 1)
-                """, Ct, tenantId, inst.Code, now, fx.Admin.Id);
-            foreach (var (version, id) in new[] { (1, l1), (2, l2), (3, l3) })
-            {
-                var file = SignedEntitlement.Parse(fx.Sign(Payload(inst.Code, version, id)));
-                files[version] = file;
-                await TenancyFixture.ExecAsync(cp, """
-                    insert into cp.entitlements (id, tenant_id, version, edition, claims, signature, signing_key_id, effective_from, expires_at, state_since, status, created_at, created_by, updated_at, updated_by, row_version, licence_id)
-                    values ($1, $2, $3, 'business', $4::jsonb, $5, $6, $7, null, $8, $9, $8, $10, $8, $10, 1, $11)
-                    """, Ct, Guid.CreateVersion7(now), tenantId, version, file.Payload.Claims.ToJsonString(), file.Signature, file.KeyId, file.Payload.EffectiveFrom, now,
-                    version == 3 ? "active" : "superseded", fx.Admin.Id, id);
-            }
-
-            await TenancyFixture.ExecAsync(cp, """
-                insert into cp.licence_revocations (id, licence_id, reason, revoked_at, source, created_at, created_by, updated_at, updated_by, row_version)
-                values ($1, $2, 'test', $3, 'issuer', $3, $4, $3, $4, 1)
-                """, Ct, Guid.CreateVersion7(now), l3, now, fx.Admin.Id);
+            tenantId = Guid.Parse(await TenancyFixture.ScalarTextAsync(cp, "select id::text from cp.tenants where code = $1 and deployment_type = 'on_prem'", Ct, inst.Code));
         }
 
         // Activation: the newest file not revoked, exactly as the vendor signed it (it verifies with the vendor key); nothing when the installation has it already.

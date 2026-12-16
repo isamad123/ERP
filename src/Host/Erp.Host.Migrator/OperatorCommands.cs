@@ -49,6 +49,9 @@ public static class OperatorCommands
           licence trust                                  the vendor licence keys built into this release (on premises, R-1255); exit 3 when none
           licence revoke --licence-id <id> --reason <text>
                                                          vendor side: revokes one licence file (S1.74a-r1, FR-KRN-ENT-10)   [as]
+          licence record --tenant <code> --file <signed.json> [--name <n> --country <cc> --region <r> --size micro|sme|mid|enterprise]
+                                                         vendor side: records an on-premises customer's issued licence (no database) so the
+                                                         licence service can serve it and count its usage (S1.74a2 review M2)   [as]
           licence revocation-list --key-id <id> --private-key <file.pem> --out <file.json>
                                                          vendor side, off-line: signs the list of every revoked licence id
           licence revocation-list apply --file <list.json>
@@ -208,8 +211,8 @@ public static class OperatorCommands
                 "tenant domain add" or "tenant domain verify" or "tenant domain remove" or "tenant domain list"
                     => await DomainCommands.RunAsync(command, context.Output, context.Option, Context.ControlPlane, context.Clock,
                         (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
-                "licence revoke" or "licence revocation-list" or "licence revocation-list apply" or "signing-key revoke" or "licence trust"
-                    => await LicenceCommands.RunAsync(command, context.Output, context.Option, Context.ControlPlane, context.Secrets, context.Clock,
+                "licence revoke" or "licence revocation-list" or "licence revocation-list apply" or "signing-key revoke" or "licence trust" or "licence record"
+                    => await LicenceCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock,
                         (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), context.ActorAsync, cancellationToken).ConfigureAwait(false),
                 "usage statement" => await UsageStatementAsync(context, cancellationToken).ConfigureAwait(false),
                 "workflow escalate" => await WorkflowEscalateAsync(context, cancellationToken).ConfigureAwait(false),

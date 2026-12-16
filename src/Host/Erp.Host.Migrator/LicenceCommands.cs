@@ -14,7 +14,7 @@ namespace Erp.Host.Migrator;
 /// </summary>
 internal static class LicenceCommands
 {
-    public static async Task<int> RunAsync(string command, TextWriter output, Func<string, string> option, ControlPlaneOptions controlPlane, ISecretStore secrets, IClock clock,
+    public static async Task<int> RunAsync(string command, TextWriter output, Func<string, string> option, Func<string, string?> optional, ControlPlaneOptions controlPlane, ISecretStore secrets, IClock clock,
         Func<string, string, CancellationToken, Task<PlatformActor>> authorize, Func<CancellationToken, Task<PlatformActor>> hostActor, CancellationToken ct)
     {
         var revocations = new LicenceRevocations(controlPlane, secrets, clock);
@@ -48,6 +48,18 @@ internal static class LicenceCommands
                 }
 
                 return applied.CustomersNowReadOnly.Count > 0 ? 3 : 0;
+            }
+
+            case "licence record":
+            {
+                // Review S1.74a2 M2 (R-1387): the vendor's record of an on-premises customer's issued licence, for the licence service.
+                var actor = await authorize(PlatformPermissions.EntitlementsManage, command, ct).ConfigureAwait(false);
+                var result = await new LicenceRecords(controlPlane, clock).RecordAsync(actor, option("tenant"), optional("name"), optional("country"), optional("region"),
+                    optional("size"), await File.ReadAllTextAsync(option("file"), ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+                await output.WriteLineAsync(result.AlreadyRecorded
+                    ? $"{result.Code}: version {result.Version} was already recorded; nothing changed"
+                    : $"{result.Code}: version {result.Version} recorded ({result.Status}){(result.CustomerAdded ? ", on-premises customer record added" : string.Empty)}").ConfigureAwait(false);
+                return 0;
             }
 
             case "licence trust":
