@@ -93,6 +93,143 @@ public sealed class ExecutiveUnitTests
         Assert.False(ExecutiveRules.Shown(0, 5, new Dictionary<string, decimal> { ["events"] = 3 })); // counts with no people behind them are not a zero
     }
 
+    private static readonly Guid CompanyX = new("019b0000-0000-7000-8000-0000000000c1");
+    private static readonly Guid UnitD = new("019b0000-0000-7000-8000-00000000000d");
+
+    private static Func<ExecutiveFact, Guid?> OneCompany => _ => CompanyX;
+
+    private static List<ExecutiveFact> People(int count, Guid unit, Guid location, decimal absent = 0) =>
+        [.. Enumerable.Range(0, count).Select(_ => new ExecutiveFact(Guid.NewGuid(), 1, unit, location, new Dictionary<string, decimal> { ["people"] = 1, ["absent"] = absent }))];
+
+    [Fact]
+    public void S169c_review_H1_a_department_hidden_by_the_floor_cannot_be_asked_for_alone_or_subtracted_through_another_level()
+    {
+        // The review's case at floor 5: A 6 at L1, B 2 at L2, C 5 at L2.
+        List<ExecutiveFact> facts = [.. People(6, UnitA, Loc1), .. People(2, UnitB, Loc2, absent: 3), .. People(5, UnitC, Loc2)];
+        var pattern = ExecutiveRules.Protect(facts, OneCompany, 5);
+        Assert.Equal([(CompanyX, (Guid?)UnitA, (Guid?)Loc1)], pattern.KeptCells); // B is pooled, and C joins the pool so that B is not the total less the rest
+
+        var whole = ExecutiveRules.Shape(facts, pattern, null, 5);
+        Assert.False(whole.Suppressed);
+        Assert.Equal(13, ExecutiveRules.People(whole.Total)); // the whole figure still equals its list
+
+        // Department C alone (dashboard?unitId=C) shows nothing; so does location L2; the location level lists L2 as hidden and gives B and C only as one rest of 7.
+        Assert.True(ExecutiveRules.Shape(facts, pattern, f => f.UnitId == UnitC, 5).Suppressed);
+        Assert.True(ExecutiveRules.Shape(facts, pattern, f => f.LocationId == Loc2, 5).Suppressed);
+        var byLocation = ExecutiveRules.Groups(whole, ExecutiveLevels.Location, _ => null, 5, 200);
+        Assert.Equal(6, byLocation.Listed.Single(g => g.Key == Loc1.ToString()).People);
+        Assert.True(byLocation.Listed.Single(g => g.Key == Loc2.ToString()).Suppressed);
+        Assert.Equal(7, byLocation.Rest!.People);
+        Assert.Equal(6, byLocation.Rest.Values!["absent"]); // B's absences only ever inside the seven
+    }
+
+    [Fact]
+    public void S169c_review_H1_a_small_cell_cannot_be_reached_by_crossing_departments_with_locations_even_with_known_empty_cells()
+    {
+        // A works only at L1 (everybody knows), B has 1 person at L1 and 5 at L2, C works only at L2. Department and location margins alone would give B's one person at L1 as L1 less A.
+        List<ExecutiveFact> facts = [.. People(6, UnitA, Loc1), .. People(1, UnitB, Loc1, absent: 4), .. People(5, UnitB, Loc2), .. People(6, UnitC, Loc2)];
+        var pattern = ExecutiveRules.Protect(facts, OneCompany, 5);
+        var whole = ExecutiveRules.Shape(facts, pattern, null, 5);
+        var l1 = ExecutiveRules.Shape(facts, pattern, f => f.LocationId == Loc1, 5);
+        var a = ExecutiveRules.Shape(facts, pattern, f => f.UnitId == UnitA, 5);
+        Assert.Equal(ExecutiveRules.Sum(a.Total)["absent"], ExecutiveRules.Sum(l1.Total)["absent"]); // L1 less A is nothing: B's person at L1 is in no place answer
+        Assert.True(l1.Partial);
+        Assert.Equal(18, ExecutiveRules.People(whole.Total));
+    }
+
+    /// <summary>
+    /// Every answer the API can give (the whole view, each department, location, region and their pairs, each at every level with its rest) is checked against the guarantee of R-1399:
+    /// a published figure covers every pooled fact of a company or none of them, never covers a hidden company, and every kept cell and every pool reaches the floor. So no difference of
+    /// published figures can isolate anything smaller than a kept cell or a whole pool.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 5)]
+    [InlineData(2, 5)]
+    [InlineData(3, 3)]
+    [InlineData(4, 2)]
+    [InlineData(5, 5)]
+    [InlineData(6, 4)]
+    public void S169c_review_H1_no_published_figure_splits_a_pool_or_a_hidden_company(int seed, int floor)
+    {
+        var random = new Random(seed);
+        Guid[] units = [UnitA, UnitB, UnitC, UnitD];
+        Guid[] locations = [Loc1, Loc2, new("019b0000-0000-7000-8000-000000000103")];
+        Guid[] companies = [CompanyX, new("019b0000-0000-7000-8000-0000000000c2")];
+        string? Region(Guid l) => l == Loc1 ? "TA" : "TB";
+        var facts = new List<ExecutiveFact>();
+        foreach (var unit in units)
+        {
+            foreach (var location in locations)
+            {
+                facts.AddRange(People(random.Next(0, 3) == 0 ? 0 : random.Next(1, 9), unit, location, absent: random.Next(0, 4)));
+            }
+        }
+
+        Guid? CompanyOf(ExecutiveFact f) => f.UnitId == UnitD ? companies[1] : companies[0];
+        var pattern = ExecutiveRules.Protect(facts, CompanyOf, floor);
+        foreach (var cell in facts.Where(pattern.Keeps).GroupBy(f => (f.UnitId, f.LocationId)))
+        {
+            Assert.True(ExecutiveRules.People(cell) >= floor);
+        }
+
+        var pools = facts.Where(f => pattern.Shows(f) && !pattern.Keeps(f)).GroupBy(CompanyOf).ToList();
+        Assert.All(pools, pool => Assert.True(ExecutiveRules.People(pool) >= floor, "a pool under the floor"));
+
+        void Check(IEnumerable<ExecutiveFact> figure)
+        {
+            var covered = figure.ToHashSet();
+            Assert.DoesNotContain(covered, f => !pattern.Shows(f));
+            foreach (var pool in pools)
+            {
+                var inside = pool.Count(covered.Contains);
+                Assert.True(inside == 0 || inside == pool.Count(), "a figure splits a pool");
+            }
+        }
+
+        var places = new List<Func<ExecutiveFact, bool>?> { null };
+        places.AddRange(units.Select(u => (Func<ExecutiveFact, bool>?)(f => f.UnitId == u)));
+        places.AddRange(locations.Select(l => (Func<ExecutiveFact, bool>?)(f => f.LocationId == l)));
+        places.AddRange(new[] { "TA", "TB" }.Select(r => (Func<ExecutiveFact, bool>?)(f => f.LocationId is { } l && Region(l) == r)));
+        places.AddRange(units.SelectMany(u => locations.Select(l => (Func<ExecutiveFact, bool>?)(f => f.UnitId == u && f.LocationId == l))));
+        foreach (var place in places)
+        {
+            var shape = ExecutiveRules.Shape(facts, pattern, place, floor);
+            if (shape.Suppressed)
+            {
+                continue;
+            }
+
+            Check(shape.Total);
+            foreach (var level in ExecutiveLevels.Aggregated)
+            {
+                var key = ExecutiveRules.KeyOf(level, Region);
+                var groups = ExecutiveRules.Groups(shape, level, Region, floor, 2);
+                foreach (var g in groups.Listed.Where(g => !g.Suppressed))
+                {
+                    Check(shape.Kept.Where(f => key(f) == g.Key));
+                    Assert.True(g.People >= floor);
+                }
+
+                if (groups.Rest is { Suppressed: false })
+                {
+                    var listed = groups.Listed.Where(g => !g.Suppressed).Select(g => g.Key).ToHashSet();
+                    Check(shape.Pooled.Concat(shape.Kept.Where(f => !listed.Contains(key(f)))));
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void S169c_review_H1_a_company_under_the_floor_is_left_out_of_the_all_companies_figure()
+    {
+        var other = new Guid("019b0000-0000-7000-8000-0000000000c2");
+        List<ExecutiveFact> facts = [.. People(8, UnitA, Loc1), .. People(2, UnitD, Loc2)];
+        var pattern = ExecutiveRules.Protect(facts, f => f.UnitId == UnitD ? other : CompanyX, 5);
+        var whole = ExecutiveRules.Shape(facts, pattern, null, 5);
+        Assert.Equal(8, ExecutiveRules.People(whole.Total));
+        Assert.True(whole.Partial);
+    }
+
     [Theory]
     [InlineData(1, 3, "33.33")]
     [InlineData(2, 3, "66.67")]

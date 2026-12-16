@@ -59,6 +59,12 @@ public sealed class ExecutiveIndicatorRegistry
         Indicators = list;
     }
 
+    /// <summary>The field class of pay figures (field security's salary class).</summary>
+    public const string SalaryClass = "salary";
+
+    /// <summary>The evaluators whose figures are pay amounts.</summary>
+    private static readonly HashSet<(string, string)> PayEvaluators = [("pay.results", "pay_totals")];
+
     public IReadOnlyList<ExecutiveIndicator> Indicators { get; }
 
     public ExecutiveIndicator? Find(string code) => Indicators.FirstOrDefault(x => x.Code == code);
@@ -84,6 +90,17 @@ public sealed class ExecutiveIndicatorRegistry
         if (e.Rates.Values.Any(parts => parts.Count != 2 || parts.Any(p => !e.Values.Contains(p))))
         {
             Fail("a rate is not the share of two of its values.");
+        }
+
+        // The pay figure is always of the salary class, and only the salary class is known here (review L2, R-1401): a missing or misspelt class never starts up.
+        if (e.FieldClass is not null && e.FieldClass != SalaryClass)
+        {
+            Fail($"field class {e.FieldClass} is not known.");
+        }
+
+        if (PayEvaluators.Contains((e.Source, e.Measure)) && e.FieldClass != SalaryClass)
+        {
+            Fail("a pay figure must name the salary field class.");
         }
 
         if (e.FieldClass is not null && e.Cacheable)

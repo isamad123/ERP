@@ -8,8 +8,10 @@ using Erp.Hrm.Application.Reports;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Contracts.Reports;
+using Erp.Hrm.Domain.Generated;
 using Erp.Kernel.Contracts.Org;
 using Erp.Kernel.Contracts.Settings;
+using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Reports.Executive;
 
@@ -135,11 +137,10 @@ internal sealed partial class ExecutiveIndicatorService(
             return new PeopleResult(PeopleOutcome.Done, Body: new { code, level, generatedAt = clock.UtcNow, cacheable = false, available = false, reason });
         }
 
-        var facts = v.Place(evaluated.Facts);
-        var groups = ExecutiveRules.Suppress([.. ExecutiveRules.Roll(facts, level, v.RegionOf).Take(MostGroups)], v.Floor);
+        var shaped = await ShapeAsync(evaluated.Facts, v, ct).ConfigureAwait(false);
+        var (groups, rest, truncated) = shaped.Suppressed ? new ExecutiveGroups([], null, 0) : GroupsOf(shaped, level, v);
         var names = await NamesAsync(level, groups.Select(g => g.Key), ct).ConfigureAwait(false);
-        var shownTotal = ExecutiveRules.People(facts);
-        await LogPayAsync(entry, groups.Any(g => !g.Suppressed) ? facts.Count : 0, ct).ConfigureAwait(false);
+        await LogPayAsync(entry, shaped.Suppressed ? 0 : shaped.Total.Count, ct).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             code,
@@ -153,7 +154,9 @@ internal sealed partial class ExecutiveIndicatorService(
             floor = v.Floor,
             cacheable = false, // a drill-down needs a connection (WSP-32)
             available = true,
-            people = ExecutiveRules.Shown(shownTotal, v.Floor, ExecutiveRules.Sum(facts)) ? shownTotal : (long?)null,
+            people = shaped.Suppressed ? (long?)null : ExecutiveRules.People(shaped.Total),
+            suppressed = shaped.Suppressed,
+            partial = shaped.Partial,
             groups = groups.Select(g => new
             {
                 key = g.Key,
@@ -163,6 +166,7 @@ internal sealed partial class ExecutiveIndicatorService(
                 values = g.Values is null ? null : Values(entry, g.Values),
                 rates = g.Values is null ? null : Rates(entry, g.Values),
             }).ToList(),
+            rest = RestOf(entry, rest, truncated),
             levels = entry.Levels,
         });
     }
@@ -240,29 +244,31 @@ internal sealed partial class ExecutiveIndicatorService(
             return common;
         }
 
-        var facts = v.Place(evaluated.Facts);
-        var people = ExecutiveRules.People(facts);
-        var sums = ExecutiveRules.Sum(facts);
-        var shown = ExecutiveRules.Shown(people, v.Floor, sums);
+        var shaped = await ShapeAsync(evaluated.Facts, v, ct).ConfigureAwait(false);
+        var shown = !shaped.Suppressed;
+        var sums = ExecutiveRules.Sum(shaped.Total);
         common["available"] = true;
-        common["people"] = shown ? people : null;
+        common["people"] = shown ? ExecutiveRules.People(shaped.Total) : null;
         common["suppressed"] = !shown;
+        common["partial"] = shaped.Partial;
         common["values"] = shown ? Values(entry, sums) : null;
         common["rates"] = shown ? Rates(entry, sums) : null;
         if (shown && entry.TileLevel is { } level)
         {
-            var groups = ExecutiveRules.Suppress([.. ExecutiveRules.Roll(facts, level, v.RegionOf).Take(MostGroups)], v.Floor);
+            var (groups, rest, truncated) = GroupsOf(shaped, level, v);
             var names = await NamesAsync(level, groups.Select(g => g.Key), ct).ConfigureAwait(false);
             common["breakdown"] = new
             {
                 level,
                 groups = groups.Select(g => new { key = g.Key, name = g.Key is null ? null : names.GetValueOrDefault(g.Key), people = g.People, suppressed = g.Suppressed, values = g.Values is null ? null : Values(entry, g.Values) }).ToList(),
+                rest = RestOf(entry, rest, truncated),
             };
         }
 
-        if (shown && evaluated.Categories is { } categories)
+        // Categories are one answer per company (R-1399): only for one whole company, never inside a place or across companies.
+        if (shown && v.Whole && evaluated.Categories is { } categories)
         {
-            common["categories"] = categories(facts, v.Floor);
+            common["categories"] = categories(shaped.Total, v.Floor);
         }
 
         if (evaluated.Series is { } series)
@@ -275,9 +281,69 @@ internal sealed partial class ExecutiveIndicatorService(
             common["about"] = about;
         }
 
-        await LogPayAsync(entry, shown ? facts.Count : 0, ct).ConfigureAwait(false);
+        await LogPayAsync(entry, shown ? shaped.Total.Count : 0, ct).ConfigureAwait(false);
         return common;
     }
+
+    // ------------------------------------------------------------------ the privacy pattern (R-1393, R-1399)
+
+    private async Task<ExecutiveShape> ShapeAsync(IReadOnlyList<ExecutiveFact> facts, ViewOf v, CancellationToken ct) =>
+        ExecutiveRules.Shape(facts, ExecutiveRules.Protect(facts, await CompanyOfAsync(facts, v, ct).ConfigureAwait(false), v.Floor), v.HasPlace ? v.InPlace : null, v.Floor);
+
+    private static ExecutiveGroups GroupsOf(ExecutiveShape s, string level, ViewOf v) => ExecutiveRules.Groups(s, level, v.RegionOf, v.Floor, MostGroups);
+
+    private static object? RestOf(ExecutiveIndicator entry, ExecutiveGroup? rest, int truncated) => rest is null ? null : new
+    {
+        people = rest.People,
+        suppressed = rest.Suppressed,
+        values = rest.Values is null ? null : Values(entry, rest.Values),
+        truncated,
+    };
+
+    /// <summary>The company of each fact: the one company asked for or in view, else the company of its unit, of its location, or of its employment.</summary>
+    private async Task<Func<ExecutiveFact, Guid?>> CompanyOfAsync(IReadOnlyList<ExecutiveFact> facts, ViewOf v, CancellationToken ct)
+    {
+        if (v.Query.CompanyId is { } asked)
+        {
+            return _ => asked;
+        }
+
+        if (v.People.Select(p => p.CompanyId).Distinct().Take(2).ToList() is [var only])
+        {
+            return _ => only;
+        }
+
+        var units = facts.Select(f => f.UnitId).OfType<Guid>().Where(u => !_companyOf.ContainsKey(u)).Distinct().ToList();
+        if (units.Count > 0)
+        {
+            foreach (var r in await org.FindAsync(OrgRecordKind.OrgUnit, units, ct).ConfigureAwait(false))
+            {
+                _companyOf[r.Id] = r.CompanyId;
+            }
+        }
+
+        var locations = facts.Where(f => f.UnitId is null).Select(f => f.LocationId).OfType<Guid>().Where(l => !_companyOf.ContainsKey(l)).Distinct().ToList();
+        if (locations.Count > 0)
+        {
+            foreach (var r in await org.FindAsync(OrgRecordKind.Location, locations, ct).ConfigureAwait(false))
+            {
+                _companyOf[r.Id] = r.CompanyId;
+            }
+        }
+
+        var employments = facts.Where(f => f.UnitId is null && f.LocationId is null).Select(f => f.EmploymentId).OfType<Guid>().Where(e => !_companyOf.ContainsKey(e)).Distinct().ToList();
+        if (employments.Count > 0)
+        {
+            foreach (var e in await db.Set<Employment>().AsNoTracking().Where(e => employments.Contains(e.Id)).Select(e => new { e.Id, e.CompanyId }).ToListAsync(ct).ConfigureAwait(false))
+            {
+                _companyOf[e.Id] = e.CompanyId;
+            }
+        }
+
+        return f => (f.UnitId ?? f.LocationId ?? f.EmploymentId) is { } id && _companyOf.TryGetValue(id, out var company) ? company : null;
+    }
+
+    private readonly Dictionary<Guid, Guid> _companyOf = [];
 
     /// <summary>Whether an indicator is offered at all: its licence, and for a figure of the salary class at least the salary class somewhere (the full check is per figure).</summary>
     private async Task<bool> OfferedAsync(ExecutiveIndicator entry, CancellationToken ct) =>
@@ -322,7 +388,7 @@ internal sealed partial class ExecutiveIndicatorService(
     /// <summary>The access log of a pay figure (GHR-06): one row per answer that showed pay totals, before the answer leaves.</summary>
     private async Task LogPayAsync(ExecutiveIndicator entry, int results, CancellationToken ct)
     {
-        if (entry.FieldClass == "salary" && results > 0)
+        if (entry.FieldClass == ExecutiveIndicatorRegistry.SalaryClass && results > 0)
         {
             await accessLog.RecordAsync("hrm.pay_results", null, ["gross", "net", "employer_cost"], "view", results, null, "executive_aggregate", ct).ConfigureAwait(false);
         }
@@ -362,17 +428,22 @@ internal sealed partial class ExecutiveIndicatorService(
     /// What the caller sees: the day, the period, the floor in force, the people of the caller's executive scope today (their companies, units, locations and regions), and the place the
     /// drill-down stays inside.
     /// </summary>
-    private sealed record ViewOf(ExecutiveQuery Query, DateOnly Today, DateOnly From, DateOnly To, int Floor, IReadOnlyList<EmployeeCell> People, IReadOnlyDictionary<Guid, string> Regions)
+    private sealed record ViewOf(
+        ExecutiveQuery Query, DateOnly Today, DateOnly From, DateOnly To, int Floor, IReadOnlyList<EmployeeCell> People, IReadOnlyDictionary<Guid, string> Regions, IReadOnlySet<Guid>? Department)
     {
         public string? RegionOf(Guid location) => Regions.GetValueOrDefault(location);
 
-        /// <summary>The facts inside the asked department, location and region.</summary>
-        public List<ExecutiveFact> Place(IEnumerable<ExecutiveFact> facts) =>
-        [
-            .. facts.Where(f => (Query.UnitId is null || f.UnitId == Query.UnitId)
-                && (Query.LocationId is null || f.LocationId == Query.LocationId)
-                && (Query.Region is null || (f.LocationId is { } l && RegionOf(l) == Query.Region))),
-        ];
+        /// <summary>Whether the answer is about a department, location or region (only kept cells, R-1399).</summary>
+        public bool HasPlace => Query.UnitId is not null || Query.LocationId is not null || Query.Region is not null;
+
+        /// <summary>Whether the answer is about one whole company, the only answers that list categories or months (R-1399).</summary>
+        public bool Whole => !HasPlace && (Query.CompanyId is not null || People.Select(p => p.CompanyId).Distinct().Count() <= 1);
+
+        /// <summary>The facts inside the asked department (the unit and every unit below it, review L1), location and region.</summary>
+        public bool InPlace(ExecutiveFact f) =>
+            (Department is null || (f.UnitId is { } u && Department.Contains(u)))
+            && (Query.LocationId is null || f.LocationId == Query.LocationId)
+            && (Query.Region is null || (f.LocationId is { } l && RegionOf(l) == Query.Region));
     }
 
     private async Task<(ViewOf? Value, PeopleResult? Refusal)> ViewAsync(ExecutiveQuery q, CancellationToken ct)
@@ -396,8 +467,14 @@ internal sealed partial class ExecutiveIndicatorService(
         // A company, department, location or region the caller's scope does not reach today is "not found", not an empty answer (item 13).
         var locations = people.Select(p => p.LocationId).OfType<Guid>().Distinct().ToList();
         var regions = locations.Count == 0 ? new Dictionary<Guid, string>() : (await org.RegionsAsync(locations, ct).ConfigureAwait(false)).ToDictionary(x => x.Key, x => x.Value);
+        IReadOnlySet<Guid>? department = null;
+        if (q.UnitId is { } root)
+        {
+            department = (await org.SubtreesAsync([root], today, ct).ConfigureAwait(false)).GetValueOrDefault(root) ?? new HashSet<Guid> { root };
+        }
+
         if ((q.CompanyId is { } company && !people.Any(p => p.CompanyId == company))
-            || (q.UnitId is { } unit && !people.Any(p => p.UnitId == unit))
+            || (department is not null && !people.Any(p => p.UnitId is { } u && department.Contains(u)))
             || (q.LocationId is { } location && !people.Any(p => p.LocationId == location))
             || (q.Region is { } region && !regions.Values.Contains(region, StringComparer.Ordinal)))
         {
@@ -411,7 +488,7 @@ internal sealed partial class ExecutiveIndicatorService(
             floors.Add(await IntAsync(HrmSettingKeys.HrmExecMinGroupSize, c, ct).ConfigureAwait(false));
         }
 
-        return (new ViewOf(q, today, from, to, ExecutiveRules.Floor(floors), people, regions), null);
+        return (new ViewOf(q, today, from, to, ExecutiveRules.Floor(floors), people, regions, department), null);
     }
 
     private async Task<int> IntAsync(string key, Guid company, CancellationToken ct)
@@ -504,9 +581,35 @@ internal sealed partial class ExecutiveIndicatorService(
             && await TextAsync(HrmSettingKeys.HrmAttMapExecutiveLevel, company, ct).ConfigureAwait(false) == MapLevels.Event
             ? MapLevels.Event : MapLevels.Aggregated;
         var date = query.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "today";
+        var floor = ExecutiveRules.Floor(await IntAsync(HrmSettingKeys.HrmExecMinGroupSize, company, ct).ConfigureAwait(false));
         await accessLog.RecordAsync("hrm.location_evidence", null, ["site_counts"], "view", 1, purpose, $"executive_summary company={company} date={date}", ct).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new { level, cacheable = false, generatedAt = clock.UtcNow, summary = answer.Body });
+        return new PeopleResult(PeopleOutcome.Done, Body: new { level, cacheable = false, generatedAt = clock.UtcNow, floor, summary = FloorSites(answer.Body, floor) });
     }
+
+    /// <summary>
+    /// The S1.64c summary with the small-group floor on each site (review M1, R-1400): a site where fewer people punched than the floor shows no counts, and when only one site would be hidden the
+    /// next smallest is hidden too. The site list (names and places) stays: it is the organization, not people.
+    /// </summary>
+    internal static object FloorSites(object? summary, int floor)
+    {
+        var body = JsonSerializer.SerializeToElement(summary, MapJson);
+        var sites = body.TryGetProperty("bySite", out var by) && by.ValueKind == JsonValueKind.Array ? by.EnumerateArray().ToList() : [];
+        long Count(JsonElement e, string name) => e.TryGetProperty(name, out var n) && n.TryGetInt64(out var x) ? x : 0;
+        var groups = ExecutiveRules.Suppress(
+            [.. sites.Select(e => ((string?)e.GetProperty("siteId").ToString(), Count(e, "people"), new Dictionary<string, decimal>(StringComparer.Ordinal) { ["punches"] = Count(e, "punches") }))], floor);
+        var shown = sites.Zip(groups, (e, g) => g.Suppressed
+            ? (object)new { siteId = e.GetProperty("siteId"), suppressed = true }
+            : new { siteId = e.GetProperty("siteId"), punches = Count(e, "punches"), people = Count(e, "people"), inside = Count(e, "inside"), outside = Count(e, "outside"), exceptions = Count(e, "exceptions"), sentLater = Count(e, "sentLater"), suppressed = false }).ToList();
+        return new
+        {
+            companyId = body.TryGetProperty("companyId", out var c) ? c : default,
+            date = body.TryGetProperty("date", out var d) ? d : default,
+            sites = body.TryGetProperty("sites", out var s) ? s : default,
+            bySite = shown,
+        };
+    }
+
+    private static readonly JsonSerializerOptions MapJson = new(JsonSerializerDefaults.Web);
 
     /// <summary>The values of <c>hrm.att.map_executive_level</c>.</summary>
     internal static class MapLevels

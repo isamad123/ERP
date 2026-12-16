@@ -112,7 +112,8 @@ internal sealed partial class ExecutiveIndicatorService
         return new(facts);
     }
 
-    /// <summary>The trend: headcount at the end of each of the last twelve months (today for this month), joiners and leavers of each month; a month of fewer people than the floor shows nothing.</summary>
+    /// <summary>The trend: headcount at the end of each of the last twelve months (today for this month), joiners and leavers of each month; a month of fewer people than the floor shows nothing.
+    /// The series is of one whole company (<see cref="ViewOf.Whole"/>).</summary>
     private async Task<Evaluated> TrendAsync(ViewOf v, CancellationToken ct)
     {
         var hr = Hr();
@@ -125,10 +126,10 @@ internal sealed partial class ExecutiveIndicatorService
         {
             var end = last < v.Today ? last : v.Today;
             var people = end == v.Today
-                ? v.Place(v.People.Select(c => new ExecutiveFact(null, c.People, c.UnitId, c.LocationId, One("people", c.People))))
-                : v.Place(spans.Where(r => HrReportService.EmployedOn(r, end)).Select(r => new ExecutiveFact(null, 1, r.UnitId, r.LocationId, One("people", 1))));
-            var monthMoves = v.Place(moves.Where(m => m.Year == first.Year && m.Month == first.Month)
-                .Select(m => new ExecutiveFact(null, 0, m.UnitId, m.LocationId, One(m.Movement == HrReportKinds.Joiner ? "joiners" : "leavers", m.People))));
+                ? [.. v.People.Select(c => new ExecutiveFact(null, c.People, c.UnitId, c.LocationId, One("people", c.People)))]
+                : spans.Where(r => HrReportService.EmployedOn(r, end)).Select(r => new ExecutiveFact(null, 1, r.UnitId, r.LocationId, One("people", 1))).ToList();
+            var monthMoves = moves.Where(m => m.Year == first.Year && m.Month == first.Month)
+                .Select(m => new ExecutiveFact(null, 0, m.UnitId, m.LocationId, One(m.Movement == HrReportKinds.Joiner ? "joiners" : "leavers", m.People))).ToList();
             var count = ExecutiveRules.People(people);
             var moved = ExecutiveRules.Sum(monthMoves);
             var shown = ExecutiveRules.Shown(count, v.Floor, moved);
@@ -149,7 +150,8 @@ internal sealed partial class ExecutiveIndicatorService
             facts.AddRange(monthMoves);
         }
 
-        return new(facts, Series: series);
+        // The months are one answer per company (R-1399): offered only for one whole company, never inside a place or across companies, where one series less another would reach a small group.
+        return new(facts, Series: v.Whole ? series : null);
     }
 
     // ------------------------------------------------------------------ attendance
