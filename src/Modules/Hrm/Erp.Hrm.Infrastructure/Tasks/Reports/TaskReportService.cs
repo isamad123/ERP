@@ -436,16 +436,15 @@ internal sealed class TaskReportService(
             events = events.Where(r => r.CompanyId == company);
         }
 
-        if (from is { } f)
+        // event_date is already the company's day: the asked days themselves, never the UTC date of their local midnight (S1.69c, R-1409: east of UTC that dropped the last day).
+        if (q.From is { } fromDay)
         {
-            var fromDay = DateOnly.FromDateTime(f.UtcDateTime);
             events = events.Where(r => r.EventDate >= fromDay);
         }
 
-        if (to is { } t)
+        if (q.To is { } toDay)
         {
-            var toDay = DateOnly.FromDateTime(t.UtcDateTime);
-            events = events.Where(r => r.EventDate < toDay);
+            events = events.Where(r => r.EventDate <= toDay);
         }
 
         // never grouped by employee: the places are the task's location, the assignee's branch or unit.

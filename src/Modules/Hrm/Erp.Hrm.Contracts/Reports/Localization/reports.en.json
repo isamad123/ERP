@@ -97,7 +97,7 @@
   "reports.exec.absenteeism.name": "Absenteeism and late arrivals",
   "reports.exec.absenteeism.definition": "From the monthly muster of the period. Working days: every day with a result other than holiday or weekly off. Absence rate: absent days out of working days. Late rate: late days out of attended days (present, late and half days).",
   "reports.exec.leave_utilisation.name": "Leave utilisation",
-  "reports.exec.leave_utilisation.definition": "From the leave balances of this leave year: leave used out of leave added, for each leave type in its own unit (days or hours). Nothing is converted between types.",
+  "reports.exec.leave_utilisation.definition": "From the leave balances of this leave year: leave used out of leave added. The totals are in days (day and half-day leave types); a leave type counted in hours is shown only in its own row, never added to days.",
   "reports.exec.distribution.name": "Workforce distribution",
   "reports.exec.distribution.definition": "Today's employees by grade and by employee type. A grade or type with fewer people than the smallest group shown has no number.",
   "reports.exec.department_headcount.name": "Departmental headcount",

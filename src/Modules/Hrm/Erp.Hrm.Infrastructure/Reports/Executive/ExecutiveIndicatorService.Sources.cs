@@ -27,6 +27,9 @@ internal sealed partial class ExecutiveIndicatorService
 {
     private static readonly string[] FinalRun = ["locked", "paid", "posted", "closed"];
 
+    /// <summary>The leave type unit counted in hours (<c>hrm.leave_types.unit</c>: day, half_day, hour).</summary>
+    private const string HourUnit = "hour";
+
     /// <summary>The employments of the caller's executive scope (company and employment are enough: a unit, branch or subtree scope resolves to employments, R-1390).</summary>
     private static readonly ScopeTarget<Employment> ExecutiveEmployments = new(
         ExecutivePermissions.Resource,
@@ -196,7 +199,7 @@ internal sealed partial class ExecutiveIndicatorService
     }
 
     /// <summary>
-    /// Field workforce activity over the period: field-duty days from the monthly muster and task events by location result (inside, outside, other) where field tasks are licensed. Counts of
+    /// Field workforce activity over the period's whole months (the muster's, R-1409): field-duty days from the monthly muster and task events by location result (inside, outside, other) where field tasks are licensed. Counts of
     /// activity, never a measure of a person's productivity (TFA-56, RPT-10).
     /// </summary>
     private async Task<Evaluated> FieldAsync(ViewOf v, CancellationToken ct)
@@ -206,7 +209,7 @@ internal sealed partial class ExecutiveIndicatorService
         var tasks = services.GetService(typeof(ITaskReportService)) as TaskReportService;
         if (tasks is not null && await licences.IsLicensedAsync(TaskNames.Entitlement, ct).ConfigureAwait(false))
         {
-            foreach (var e in await tasks.ExecutiveEventsAsync(v.Query.CompanyId, v.From, v.To, ExecutivePermissions.Resource, ct).ConfigureAwait(false))
+            foreach (var e in await tasks.ExecutiveEventsAsync(v.Query.CompanyId, v.MonthFrom, v.MonthTo, ExecutivePermissions.Resource, ct).ConfigureAwait(false))
             {
                 facts.Add(new ExecutiveFact(e.EmploymentId, 1, e.UnitId, e.LocationId, new Dictionary<string, decimal>(StringComparer.Ordinal)
                 {
@@ -232,10 +235,11 @@ internal sealed partial class ExecutiveIndicatorService
 
         var (use, people) = await leave.ExecutiveBalancesAsync(v.Query.CompanyId, v.Today.Year, ExecutivePermissions.Resource, ct).ConfigureAwait(false);
         var facts = people.Select(p => new ExecutiveFact(null, p.People, p.UnitId, p.LocationId, new Dictionary<string, decimal>(StringComparer.Ordinal))).ToList();
+        // The totals are days (day and half-day types); hours are never added to days (R-1409): an hour-based type appears only in its own row of the leave types.
         facts.AddRange(use.Select(u => new ExecutiveFact(null, 0, u.UnitId, u.LocationId, new Dictionary<string, decimal>(StringComparer.Ordinal)
         {
-            ["added"] = u.Added,
-            ["used"] = u.Used,
+            ["added"] = u.Unit == HourUnit ? 0 : u.Added,
+            ["used"] = u.Unit == HourUnit ? 0 : u.Used,
             [$"type:{u.LeaveTypeCode}|{u.Unit}:people"] = u.People,
             [$"type:{u.LeaveTypeCode}|{u.Unit}:added"] = u.Added,
             [$"type:{u.LeaveTypeCode}|{u.Unit}:used"] = u.Used,

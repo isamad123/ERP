@@ -147,8 +147,8 @@ internal sealed partial class ExecutiveIndicatorService(
             level,
             generatedAt = clock.UtcNow,
             today = v.Today,
-            from = entry.Period ? v.From : (DateOnly?)null,
-            to = entry.Period ? v.To : (DateOnly?)null,
+            from = entry.Period ? FromOf(entry, v) : (DateOnly?)null,
+            to = entry.Period ? ToOf(entry, v) : (DateOnly?)null,
             unit = entry.Unit,
             definitionKey = entry.DefinitionKey,
             floor = v.Floor,
@@ -226,8 +226,8 @@ internal sealed partial class ExecutiveIndicatorService(
             ["unit"] = entry.Unit,
             ["definition"] = Definition(entry),
             ["asOf"] = clock.UtcNow,
-            ["from"] = entry.Period ? v.From : null,
-            ["to"] = entry.Period ? v.To : null,
+            ["from"] = entry.Period ? FromOf(entry, v) : null,
+            ["to"] = entry.Period ? ToOf(entry, v) : null,
             ["levels"] = individual ? [.. entry.Levels, ExecutiveLevels.Individual] : entry.Levels,
             ["individual"] = individual ? IndividualDrill(entry, v) : null,
             ["cacheable"] = entry.Cacheable && entry.FieldClass is null,
@@ -373,11 +373,21 @@ internal sealed partial class ExecutiveIndicatorService(
         var query = new Dictionary<string, object?>
         {
             ["companyId"] = v.Query.CompanyId, ["unitId"] = v.Query.UnitId, ["locationId"] = v.Query.LocationId,
-            ["from"] = entry.Period ? v.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null,
-            ["to"] = entry.Period ? v.To.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null,
+            ["from"] = entry.Period ? FromOf(entry, v).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null,
+            ["to"] = entry.Period ? ToOf(entry, v).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null,
         };
         return new { report = entry.Individual!.Report, query = query.Where(kv => kv.Value is not null).ToDictionary(kv => kv.Key, kv => kv.Value) };
     }
+
+    /// <summary>
+    /// The days a figure covers (R-1409): the monthly muster counts whole calendar months, so its figures (absenteeism, field activity, whose task events follow it) cover from the first day of the
+    /// month of "from" to the last day of the month of "to", and the answer says so; every other figure covers the days asked.
+    /// </summary>
+    private static bool Monthly(ExecutiveIndicator entry) => entry.Source is "attendance.monthly" or "field.activity";
+
+    private static DateOnly FromOf(ExecutiveIndicator entry, ViewOf v) => Monthly(entry) ? v.MonthFrom : v.From;
+
+    private static DateOnly ToOf(ExecutiveIndicator entry, ViewOf v) => Monthly(entry) ? v.MonthTo : v.To;
 
     private static Dictionary<string, string> Values(ExecutiveIndicator entry, IReadOnlyDictionary<string, decimal> sums) =>
         entry.Values.ToDictionary(n => n, n => ExecutiveRules.Exact(sums.GetValueOrDefault(n)), StringComparer.Ordinal);
@@ -437,6 +447,11 @@ internal sealed partial class ExecutiveIndicatorService(
         ExecutiveQuery Query, DateOnly Today, DateOnly From, DateOnly To, int Floor, IReadOnlyList<EmployeeCell> People, IReadOnlyDictionary<Guid, string> Regions, IReadOnlySet<Guid>? Department)
     {
         public string? RegionOf(Guid location) => Regions.GetValueOrDefault(location);
+
+        /// <summary>The first day of the month of <see cref="From"/> and the last day of the month of <see cref="To"/> (the monthly muster's whole months).</summary>
+        public DateOnly MonthFrom => new(From.Year, From.Month, 1);
+
+        public DateOnly MonthTo => new DateOnly(To.Year, To.Month, 1).AddMonths(1).AddDays(-1);
 
         /// <summary>Whether the answer is about a department, location or region (only kept cells, R-1399).</summary>
         public bool HasPlace => Query.UnitId is not null || Query.LocationId is not null || Query.Region is not null;
