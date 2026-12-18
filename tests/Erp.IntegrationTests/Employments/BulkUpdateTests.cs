@@ -147,9 +147,11 @@ public sealed class BulkUpdateTests(TenancyFixture fx) : IAsyncLifetime
         var again = await _h.PostAsync(hr, $"{Employments}/{e3}/events", new { kind = "promotion", reasonCode = "merit", effectiveDate = Iso(Today.AddDays(-3)), assignment = new { title = "Lead officer" }, rowVersion = version }, Ct);
         Assert.True(again.Status == HttpStatusCode.Created, again.Body);
 
-        // The rollback puts the old title back for the two it still applies to and lists the third.
+        // The rollback waits for a second person (review S1.73a M2), then puts the old title back for the two it still applies to and lists the third.
         Assert.Equal("errors.hrm.bulk.rollback_before_effective", (await _h.PostAsync(hr, $"{Bulk}/{id}/rollback", new { reasonCode = "vacancy", effectiveDate = Iso(Today.AddDays(-20)) }, Ct)).Json.GetProperty("errors").GetProperty("effectiveDate")[0].GetString());
-        var rolled = await _h.PostAsync(hr, $"{Bulk}/{id}/rollback", new { reasonCode = "vacancy", effectiveDate = Iso(Today.AddDays(-1)) }, Ct);
+        await RollbackApprovedAsync(hr, approver, id, Iso(Today.AddDays(-1)));
+        Assert.Equal("Senior officer", await TitleAsync(e1)); // nothing changed before the rollback runs
+        var rolled = await _h.PostAsync(hr, $"{Bulk}/{id}/rollback", new { }, Ct);
         Assert.True(rolled.Status == HttpStatusCode.OK, rolled.Body);
         Assert.Equal("rolled_back", rolled.Text("status"));
         Assert.Equal(2, rolled.Json.GetProperty("rolledBack").GetInt32());
@@ -162,19 +164,19 @@ public sealed class BulkUpdateTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task FR_HRM_EMP_12_a_kind_that_needs_approval_per_person_is_refused_and_bad_requests_are_refused_with_the_field_they_concern()
+    public async Task S173a_M1_FR_HRM_EMP_12_with_the_default_settings_a_kind_needing_approval_per_person_is_accepted_in_bulk_and_bad_requests_are_refused_with_the_field_they_concern()
     {
         var hr = await _h.UserAsync(Ct, null, "hr_admin");
         var employee = await _h.UserAsync(Ct, null, "employee");
         var (company, place) = await CompanyAsync();
         var e1 = await HireAsync(hr, company, place);
 
-        // By default every assignment kind waits for its own approval for each person, so none can be done in bulk (FR-XM-32: no bypass).
-        var refused = await _h.PostAsync(hr, Bulk, Request(company, [e1]), Ct);
-        Assert.Equal("errors.hrm.bulk.kind_needs_event_approval", refused.Json.GetProperty("errors").GetProperty("kind")[0].GetString());
+        // With the default settings every assignment kind waits for its own approval per person; a batch of such a kind is accepted, because the batch's own approval by a
+        // second person counts as each person's (product owner ruling 2026-12-15, R-1350; FR-XM-32 holds through the batch).
+        var accepted = await _h.PostAsync(hr, Bulk, Request(company, [e1]), Ct);
+        Assert.True(accepted.Status == HttpStatusCode.Created, accepted.Body);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(employee, Bulk, Request(company, [e1]), Ct)).Status);
 
-        await NoPerPersonApprovalAsync(company);
         string? Err(Answer a, string field) => a.Json.GetProperty("errors").GetProperty(field)[0].GetString();
         Assert.Equal("errors.hrm.bulk.unknown_field", Err(await _h.PostAsync(hr, Bulk, Request(company, [e1], field: "payGroupId", value: Guid.NewGuid().ToString()), Ct), "field"));
         Assert.Equal("errors.hrm.bulk.unknown_field", Err(await _h.PostAsync(hr, Bulk, Request(company, [e1], field: "basicSalary", value: "100"), Ct), "field"));
@@ -185,7 +187,102 @@ public sealed class BulkUpdateTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("errors.hrm.field.unknown_code", Err(await _h.PostAsync(hr, Bulk, Request(company, [e1], reasonCode: "no_such_reason"), Ct), "reasonCode"));
         Assert.Equal("errors.hrm.bulk.too_many", Err(await _h.PostAsync(hr, Bulk, Request(company, Enumerable.Range(0, 5001).Select(_ => Guid.CreateVersion7())), Ct), "selection"));
         Assert.Equal("errors.hrm.bulk.none_selected", Err(await _h.PostAsync(hr, Bulk, new { companyId = company, field = "title", value = "x", kind = "promotion", reasonCode = "merit", effectiveDate = Iso(Today.AddDays(-5)), selection = new { mode = "filter", filter = new { } } }, Ct), "selection"));
-        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.bulk_updates where company_id = $1", Ct, company)); // nothing was saved
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.bulk_updates where company_id = $1", Ct, company)); // nothing but the accepted batch was saved
+    }
+
+    /// <summary>Asks for the rollback, checks that the requester and the batch's maker cannot approve it, and approves it as <paramref name="approver"/>.</summary>
+    private async Task RollbackApprovedAsync(Guid requester, Guid approver, Guid batch, string effectiveDate, Guid? maker = null)
+    {
+        var asked = await _h.PostAsync(requester, $"{Bulk}/{batch}/rollback", new { reasonCode = "vacancy", effectiveDate }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        Assert.Equal("rollback_pending", await StatusAsync(batch));
+        Assert.Equal("errors.hrm.bulk.rollback_waiting", (await _h.PostAsync(requester, $"{Bulk}/{batch}/rollback", new { }, Ct)).Text("title"));
+        var task = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' order by created_at limit 1", Ct, asked.Json.GetProperty("instanceId").GetGuid());
+        foreach (var never in new[] { requester, maker ?? requester })
+        {
+            Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(never, $"/api/wf/tasks/{task}/approve", new { comment = "mine" }, Ct)).Status); // FR-XM-32
+        }
+
+        var approved = await _h.PostAsync(approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+        Assert.Equal("rollback_approved", await StatusAsync(batch));
+    }
+
+    [Fact]
+    public async Task S173a_M1_M2_FR_XM_32_a_batch_approved_by_a_second_person_applies_each_change_without_a_hold_and_its_rollback_restores_the_value_replaced_at_apply()
+    {
+        var maker = await _h.UserAsync(Ct, null, "hr_admin");
+        var submitter = await _h.UserAsync(Ct, null, "hr_admin");
+        var approver = await _h.UserAsync(Ct, null, "hr_admin");
+        var (company, place) = await CompanyAsync(); // the default settings: promotions wait for approval per person
+        var bilal = await HireAsync(maker, company, place);
+        var other = await HireAsync(maker, company, place);
+
+        // 1 March: the draft says "Senior officer"; Bilal is an "Officer".
+        var id = (await _h.PostAsync(maker, Bulk, Request(company, [bilal, other], daysAgo: 1), Ct)).Json.GetProperty("id").GetGuid();
+        Assert.Equal("Officer", await _h.ScalarAsync<string>("select old_value from hrm.bulk_update_items where bulk_update_id = $1 and employment_id = $2", Ct, id, bilal));
+
+        // 3 March: Bilal is promoted by hand to "Team lead"; a single promotion still waits for its own approval and is approved.
+        var version = await _h.ScalarAsync<long>("select row_version from hrm.employments where id = $1", Ct, bilal);
+        var single = await _h.PostAsync(maker, $"{Employments}/{bilal}/events", new { kind = "promotion", reasonCode = "merit", effectiveDate = Iso(Today.AddDays(-2)), assignment = new { title = "Team lead" }, rowVersion = version }, Ct);
+        Assert.True(single.Status == HttpStatusCode.Accepted, single.Body);
+        var singleTask = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' order by created_at limit 1", Ct, single.Json.GetProperty("instanceId").GetGuid());
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(approver, $"/api/wf/tasks/{singleTask}/approve", new { comment = "agreed" }, Ct)).Status);
+        Assert.Equal("Team lead", await TitleAsync(bilal));
+
+        // Another HR administrator submits the batch: neither the submitter nor the maker may approve it (review S1.73a L8); a second person does.
+        var submitted = await _h.PostAsync(submitter, $"{Bulk}/{id}/submit", new { }, Ct);
+        Assert.Equal(HttpStatusCode.Accepted, submitted.Status);
+        var task = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' order by created_at limit 1", Ct, submitted.Json.GetProperty("instanceId").GetGuid());
+        Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(maker, $"/api/wf/tasks/{task}/approve", new { comment = "mine" }, Ct)).Status);
+        Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(submitter, $"/api/wf/tasks/{task}/approve", new { comment = "mine" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct)).Status);
+
+        // Applied: each change is recorded at once under the batch's approval, never held again per person.
+        var applied = await _h.PostAsync(submitter, $"{Bulk}/{id}/apply", new { }, Ct);
+        Assert.Equal("applied", applied.Text("status"));
+        Assert.Equal(2, applied.Json.GetProperty("applied").GetInt32());
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.employment_events where notes = $1 and status = 'pending_approval'", Ct, "bulk:" + id.ToString("N")));
+        Assert.Equal("Senior officer", await TitleAsync(bilal));
+        Assert.Equal("Team lead", await _h.ScalarAsync<string>("select replaced_value from hrm.bulk_update_items where bulk_update_id = $1 and employment_id = $2", Ct, id, bilal));
+
+        // The rollback waits for its own approval and puts back "Team lead", the value the batch replaced, not the draft's "Officer".
+        await RollbackApprovedAsync(submitter, approver, id, Iso(Today), maker);
+        var rolled = await _h.PostAsync(submitter, $"{Bulk}/{id}/rollback", new { }, Ct);
+        Assert.Equal("rolled_back", rolled.Text("status"));
+        Assert.Equal("Team lead", await TitleAsync(bilal));
+        Assert.Equal("Officer", await TitleAsync(other));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.employment_events where notes = $1 and status = 'pending_approval'", Ct, "bulk-rollback:" + id.ToString("N")));
+
+        // The database moves a batch and its items forward only (review S1.73a L9), and the replaced value is written once.
+        var back = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _h.ExecAsync("update hrm.bulk_updates set status = 'approved' where id = $1", Ct, id));
+        Assert.Equal("ck_bulk_updates_fixed", back.ConstraintName);
+        var itemBack = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _h.ExecAsync("update hrm.bulk_update_items set status = 'planned' where bulk_update_id = $1", Ct, id));
+        Assert.Equal("ck_bulk_updates_fixed", itemBack.ConstraintName);
+        var rewrite = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _h.ExecAsync("update hrm.bulk_update_items set replaced_value = 'x' where bulk_update_id = $1", Ct, id));
+        Assert.Equal("ck_bulk_updates_fixed", rewrite.ConstraintName);
+    }
+
+    [Fact]
+    public async Task S173a_L1_FR_HRM_EMP_12_simultaneous_applies_of_one_batch_answer_one_success_and_409s_never_a_500()
+    {
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var approver = await _h.UserAsync(Ct, null, "hr_admin");
+        var (company, place) = await CompanyAsync();
+        var people = new List<Guid>();
+        for (var i = 0; i < 6; i++)
+        {
+            people.Add(await HireAsync(hr, company, place));
+        }
+
+        var id = (await _h.PostAsync(hr, Bulk, Request(company, people), Ct)).Json.GetProperty("id").GetGuid();
+        await ApprovedAsync(hr, approver, id);
+        var answers = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => _h.PostAsync(hr, $"{Bulk}/{id}/apply", new { }, Ct)));
+        Assert.All(answers, a => Assert.True(a.Status is HttpStatusCode.OK or HttpStatusCode.Conflict, a.Body));
+        Assert.Contains(answers, a => a.Status == HttpStatusCode.OK);
+        Assert.All(answers.Where(a => a.Status == HttpStatusCode.Conflict), a => Assert.True(a.Text("title") is "errors.data.concurrency" or "errors.hrm.bulk.not_approved", a.Body));
+        Assert.Equal("applied", await StatusAsync(id));
+        Assert.Equal(6L, await _h.ScalarAsync<long>("select count(*) from hrm.employment_events where notes = $1", Ct, "bulk:" + id.ToString("N")));
     }
 
     [Fact]

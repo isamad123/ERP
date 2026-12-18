@@ -60,6 +60,8 @@ public static class BulkUpdateRules
     public const string StatusApproved = "approved";
     public const string StatusApplying = "applying";
     public const string StatusApplied = "applied";
+    public const string StatusRollbackPending = "rollback_pending";
+    public const string StatusRollbackApproved = "rollback_approved";
     public const string StatusRollingBack = "rolling_back";
     public const string StatusRolledBack = "rolled_back";
     public const string StatusRejected = "rejected";
@@ -76,12 +78,15 @@ public static class BulkUpdateRules
 
     public const string DocumentType = "hrm.bulk_update";
 
+    /// <summary>The approval of a rollback (review S1.73a M2, R-1351): a rollback waits for a second person like the batch itself.</summary>
+    public const string RollbackDocumentType = "hrm.bulk_update_rollback";
+
     public const string UnknownField = "errors.hrm.bulk.unknown_field";
     public const string ValueRequired = "errors.hrm.bulk.value_required";
     public const string BadValue = "errors.hrm.bulk.bad_value";
     public const string NotClearable = "errors.hrm.bulk.not_clearable";
     public const string BadKind = "errors.hrm.bulk.bad_kind";
-    public const string KindNeedsEventApproval = "errors.hrm.bulk.kind_needs_event_approval";
+    public const string RollbackWaiting = "errors.hrm.bulk.rollback_waiting";
     public const string TooMany = "errors.hrm.bulk.too_many";
     public const string NoneSelected = "errors.hrm.bulk.none_selected";
     public const string BadSelection = "errors.hrm.bulk.bad_selection";
@@ -97,7 +102,10 @@ public static class BulkUpdateRules
     public const string NoOldValue = "errors.hrm.bulk.no_old_value";
     public const string RollbackBeforeEffective = "errors.hrm.bulk.rollback_before_effective";
 
-    /// <summary>The event kinds a bulk update may record each change as (a kind that needs its own approval per person is refused, FR-XM-32).</summary>
+    /// <summary>
+    /// The event kinds a bulk update may record each change as. A kind listed in <c>hrm.employment_events.approval_kinds</c> is allowed: the batch's approval by a second person who
+    /// saw each person's change in the preview counts as each person's approval (review S1.73a M1, product owner ruling 2026-12-15, R-1350; FR-XM-32 holds through the batch).
+    /// </summary>
     public static IReadOnlyList<string> Kinds { get; } = ["promotion", "demotion", "transfer", "grade_change"];
 
     /// <summary>The fields (assignment and job fields only; the pay group, cost allocation, acting flag and every employment, pay and personal field are not here).</summary>
@@ -210,6 +218,12 @@ public static class BulkUpdateRules
             _ => new AssignmentInput(),
         };
     }
+
+    /// <summary>
+    /// The value a rollback puts back (review S1.73a M2): the value the change replaced when it was applied, or, for an item applied before that value was recorded, the value seen
+    /// when the batch was drafted.
+    /// </summary>
+    public static string? RestoreValue(DateTimeOffset? replacedAt, string? replacedValue, string? oldValue) => replacedAt is null ? oldValue : replacedValue;
 
     /// <summary>
     /// The assignment part of the corrective event that puts the old value back: the old value, or a clear when the person had none (an optional field), or null when a required

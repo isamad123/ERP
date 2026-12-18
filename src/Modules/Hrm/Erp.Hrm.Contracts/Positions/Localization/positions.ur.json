@@ -63,5 +63,7 @@
   "errors.hrm.restructure.person_not_current": "یہ شخص کمپنی کا موجودہ ملازم نہیں۔",
   "errors.hrm.restructure.event_waiting_approval": "ایک شخص کی تبدیلی اپنی منظوری کی منتظر ہے، اس لیے تنظیمِ نو شائع نہیں ہو سکتی۔",
   "errors.hrm.restructure.not_found": "تنظیمِ نو نہیں ملی۔",
-  "errors.hrm.restructure.not_pending": "تنظیمِ نو منظوری کی منتظر نہیں۔"
+  "errors.hrm.restructure.not_pending": "تنظیمِ نو منظوری کی منتظر نہیں۔",
+  "errors.hrm.restructure.changed_since_approval": "یہ تنظیمِ نو جن افراد کو منتقل کرے گی وہ وہ نہیں جن کی منظوری دی گئی تھی: اس کے بعد کسی کو عہدے پر لگایا یا ہٹایا گیا۔ اسے دوبارہ جمع کرائیں۔",
+  "errors.hrm.job.date_not_future": "نیا ورژن زیادہ سے زیادہ کل سے شروع ہو سکتا ہے: نافذ ورژن گزرے دنوں کے لیے کبھی نہیں بدلتا۔"
 }

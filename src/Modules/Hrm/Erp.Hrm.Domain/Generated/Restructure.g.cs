@@ -36,6 +36,9 @@ public sealed partial class Restructure : global::Erp.BuildingBlocks.Domain.Enti
     /// <summary>published_at</summary>
     public global::System.DateTimeOffset? PublishedAt { get; set; }
 
+    /// <summary>approved_people: the employments the steps move, fixed when the restructure is submitted (a sorted array of ids; review S1.73a M4): publication moves exactly these or refuses</summary>
+    public global::System.Text.Json.JsonDocument? ApprovedPeople { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

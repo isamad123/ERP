@@ -4919,12 +4919,12 @@
         "ur": "اس صارف کا عوامی پتہ"
       },
       "description": {
-        "en": "The customer's own public web address (for example https://hr.example.com): the QR code of a card opens the check on it; empty puts only the card's reference in the QR code",
-        "ur": "صارف کا اپنا عوامی ویب پتہ (مثلاً https://hr.example.com)؛ کارڈ کا QR کوڈ اسی پر جانچ کھولتا ہے؛ خالی ہو تو QR میں صرف کارڈ کا حوالہ ہوتا ہے"
+        "en": "The customer's own public web address (for example https://hr.example.com): the QR code of a card opens the check on it. No ID card is issued until it is set",
+        "ur": "صارف کا اپنا عوامی ویب پتہ (مثلاً https://hr.example.com)؛ کارڈ کا QR کوڈ اسی پر جانچ کھولتا ہے۔ اس کے بغیر کوئی شناختی کارڈ جاری نہیں ہوتا"
       },
       "help": {
-        "en": "Only an address starting with http or https is used. The code holds no personal value, only a random reference.",
-        "ur": "صرف http یا https سے شروع ہونے والا پتہ استعمال ہوتا ہے۔ کوڈ میں کوئی ذاتی قدر نہیں، صرف بے ترتیب حوالہ ہوتا ہے۔"
+        "en": "Only an https address is accepted; give this customer's own address, never another organisation's site. The code holds no personal value, only a random reference.",
+        "ur": "صرف https پتہ قبول ہوتا ہے؛ اسی صارف کا اپنا پتہ دیں، کبھی کسی دوسرے ادارے کی سائٹ نہیں۔ کوڈ میں کوئی ذاتی قدر نہیں، صرف بے ترتیب حوالہ ہوتا ہے۔"
       }
     },
     {

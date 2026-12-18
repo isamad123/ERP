@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.Hrm.Application.Employments;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Settings;
@@ -138,6 +139,7 @@ internal sealed class EmploymentEventHandler(IServiceProvider services, IClock c
             {
                 to.Status = "cancelled";
                 EmploymentApplier.Bump(to, now, by);
+                await applier.EndIdCardsAsync(to, IdCardEndReasons.HireCancelled, now, by, ct).ConfigureAwait(false);
             }
 
             await db.SaveChangesAsync(ct).ConfigureAwait(false);

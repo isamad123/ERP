@@ -92,4 +92,19 @@ public sealed class BulkUpdateRulesTests
         Assert.False(BulkUpdateRules.IsKind("salary_revision")); // pay is never changed in bulk
         Assert.Equal(5000, BulkUpdateRules.MaxRows);
     }
+
+    [Fact]
+    public void S173a_M2_FR_HRM_EMP_12_a_rollback_puts_back_the_value_the_change_replaced_when_it_was_applied()
+    {
+        var applied = new DateTimeOffset(2026, 3, 5, 9, 0, 0, TimeSpan.Zero);
+
+        // Bilal's title was "Officer" at the draft and "Team lead" when the batch was applied: the rollback restores "Team lead".
+        Assert.Equal("Team lead", BulkUpdateRules.RestoreValue(applied, "Team lead", "Officer"));
+
+        // An empty field replaced is put back as empty (a clear), never as the draft's value.
+        Assert.Null(BulkUpdateRules.RestoreValue(applied, null, "Officer"));
+
+        // An item applied before the replaced value was recorded falls back to the value seen at the draft.
+        Assert.Equal("Officer", BulkUpdateRules.RestoreValue(null, null, "Officer"));
+    }
 }

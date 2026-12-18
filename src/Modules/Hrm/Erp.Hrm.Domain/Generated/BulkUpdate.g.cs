@@ -78,6 +78,9 @@ public sealed partial class BulkUpdate : global::Erp.BuildingBlocks.Domain.Entit
     /// <summary>rollback_effective_date</summary>
     public global::System.DateOnly? RollbackEffectiveDate { get; set; }
 
+    /// <summary>rollback_instance_id: the id of the approval of the rollback in wf.workflow_instances, without a key (a column added later) (document type hrm.bulk_update_rollback; review S1.73a M2)</summary>
+    public global::System.Guid? RollbackInstanceId { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

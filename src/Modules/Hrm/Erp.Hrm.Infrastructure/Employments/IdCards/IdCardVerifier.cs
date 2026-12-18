@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using Erp.BuildingBlocks.Application.Security;
 using System.Text.Json;
@@ -37,6 +38,12 @@ internal sealed class IdCardVerifier(HrmDbContext db, ISettings settings, IClock
         var addressKey = enc.BlindIndex(Encoding.UTF8.GetBytes("idcard:address:" + CareersGate.AddressKey(caller)), CareersGate.KeyPurpose);
         var customerCalls = await counter.CountAsync(customerKey, minute, 1, now, cancellationToken).ConfigureAwait(false);
         var addressCalls = await counter.CountAsync(addressKey, minute, 1, now, cancellationToken).ConfigureAwait(false);
+
+        // The old windows go here as on the careers page (review S1.73a L4: a customer with the careers page closed would otherwise keep every row for ever).
+        if (addressCalls == 1 && RandomNumberGenerator.GetInt32(50) == 0)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"delete from hrm.public_rate_windows where window_start < {minute.AddHours(-1)}", cancellationToken).ConfigureAwait(false);
+        }
         if (addressCalls > perAddress || customerCalls > perCustomer)
         {
             return new IdCardVerifyResult(429, RetryAfter: Math.Max(1, 60 - now.Second));
@@ -47,14 +54,18 @@ internal sealed class IdCardVerifier(HrmDbContext db, ISettings settings, IClock
             return new IdCardVerifyResult(404, IdCardRules.NotFound);
         }
 
-        var card = await db.Set<IdCard>().AsNoTracking().Where(c => c.VerifyCode == reference).Select(c => new { c.CompanyId, c.Status, c.ValidTo, HasFile = c.FileId != null }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        // The card and its employment in one query: a card is valid only while its employment is current (review S1.73a H1).
+        var card = await (from c in db.Set<IdCard>().AsNoTracking()
+                          join e in db.Set<Employment>().AsNoTracking() on c.EmploymentId equals e.Id
+                          where c.VerifyCode == reference
+                          select new { c.CompanyId, c.Status, c.ValidTo, HasFile = c.FileId != null, EmploymentStatus = e.Status, e.SeparationDate }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (card is null)
         {
             return new IdCardVerifyResult(404, IdCardRules.NotFound);
         }
 
         var today = await applier.TodayAsync(card.CompanyId, now, cancellationToken).ConfigureAwait(false);
-        var answer = IdCardRules.VerifyAnswer(card.Status, card.ValidTo, card.HasFile, today);
+        var answer = IdCardRules.VerifyAnswer(card.Status, card.ValidTo, card.HasFile, IdCardRules.IsCurrentEmployment(card.EmploymentStatus, card.SeparationDate, today), today);
         return answer == IdCardRules.NotFound ? new IdCardVerifyResult(404, answer) : new IdCardVerifyResult(200, answer);
     }
 

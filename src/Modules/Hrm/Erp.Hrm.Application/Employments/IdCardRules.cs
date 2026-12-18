@@ -36,23 +36,41 @@ public static class IdCardRules
         text is { Length: ReferenceLength } && text.All(c => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '-' or '_');
 
     /// <summary>
-    /// The text the QR code holds: the verify address when the customer set a base address, else the bare reference. The base address is the customer's own public address
-    /// (setting <c>hrm.idcard.verify_base_url</c>, no default); a value that is not an http or https address is ignored.
+    /// Whether a base address can be put in a QR code: an absolute https address with a host (review S1.73a L10: plain http, another scheme or an empty value is not; a card is
+    /// not issued until the customer set one).
     /// </summary>
-    public static string QrContent(string? baseUrl, string reference)
+    public static bool IsVerifyBase(string? baseUrl)
     {
         var b = baseUrl?.Trim();
-        return !string.IsNullOrEmpty(b) && Uri.TryCreate(b, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
-            ? b.TrimEnd('/') + "/api/public/id-cards/" + reference
-            : reference;
+        return !string.IsNullOrEmpty(b) && Uri.TryCreate(b, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && !string.IsNullOrEmpty(uri.Host)
+            && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment);
     }
 
-    /// <summary>The word the verify endpoint answers for a card of this status and end date on this company date.</summary>
-    public static string VerifyAnswer(string status, DateOnly? validTo, bool hasFile, DateOnly today)
+    /// <summary>
+    /// The text the QR code holds: the verify address on the customer's base address (setting <c>hrm.idcard.verify_base_url</c>, no default). A base that is not an https address
+    /// gives the bare reference (the service never prints a card then, review S1.73a L10).
+    /// </summary>
+    public static string QrContent(string? baseUrl, string reference) =>
+        IsVerifyBase(baseUrl) ? baseUrl!.Trim().TrimEnd('/') + "/api/public/id-cards/" + reference : reference;
+
+    /// <summary>The employment statuses in which a card may be in force (review S1.73a H1: a card of any other employment is answered <c>revoked</c>).</summary>
+    public static bool IsCurrentEmployment(string? status, DateOnly? separationDate, DateOnly today) =>
+        status is "pre_joining" or "active" or "on_notice" && (separationDate is null || separationDate >= today);
+
+    /// <summary>
+    /// The word the verify endpoint answers for a card of this status and end date on this company date. A card whose employment is no longer current (separated, cancelled or
+    /// past its separation date) answers <c>revoked</c> even when its row was never ended (review S1.73a H1: covers cards issued before the fix and any path that missed the end).
+    /// </summary>
+    public static string VerifyAnswer(string status, DateOnly? validTo, bool hasFile, bool employmentCurrent, DateOnly today)
     {
         if (status != Issued || !hasFile)
         {
             return status == Issued ? NotFound : Revoked;
+        }
+
+        if (!employmentCurrent)
+        {
+            return Revoked;
         }
 
         return validTo is { } end && end < today ? Expired : Valid;
@@ -62,4 +80,17 @@ public static class IdCardRules
     public static DateOnly? ValidToFrom(DateOnly issuedOn, int months) => months > 0 ? issuedOn.AddMonths(months).AddDays(-1) : null;
 
     public static bool IsLanguage(string? language) => language is "en" or "ur";
+}
+
+/// <summary>The end reasons the system writes on a card it ends itself (review S1.73a H1 and M3): codes, never a person's text.</summary>
+public static class IdCardEndReasons
+{
+    /// <summary>The employment's separation took effect.</summary>
+    public const string EmploymentEnded = "system:employment_ended";
+
+    /// <summary>The employment was cancelled before it began (a transfer that was not approved).</summary>
+    public const string HireCancelled = "system:hire_cancelled";
+
+    /// <summary>The person's identity was erased.</summary>
+    public const string IdentityErased = "system:identity_erased";
 }
