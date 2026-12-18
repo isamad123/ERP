@@ -13,7 +13,7 @@ namespace Erp.Kernel.Api.ControlPlane.Tenancy;
 public sealed class TenantResolutionOptions
 {
     /// <summary>Paths served without a customer (liveness checks of the load balancer).</summary>
-    public IReadOnlyList<string> PathsWithoutTenant { get; init; } = ["/health"];
+    public IReadOnlyList<string> PathsWithoutTenant { get; init; } = ["/health", DomainCheckEndpoints.PathPrefix]; // S1.74a-r1: the custom-domain check (R-1254)
 
     /// <summary>Name of the token claim that carries the customer code (issued by the identity slice S1.05).</summary>
     public string TenantClaim { get; init; } = "tenant";

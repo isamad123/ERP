@@ -42,6 +42,9 @@ public sealed partial class Entitlement : global::Erp.BuildingBlocks.Domain.Enti
     /// <summary>state_since</summary>
     public global::System.DateTimeOffset StateSince { get; set; }
 
+    /// <summary>licence_id: S1.74a-r1 (CR-164, R-1259; FR-KRN-ENT-10): the payload licence_id of the signed file (UUIDv7 set by entitlement sign); files signed before S1.74a have none</summary>
+    public global::System.Guid? LicenceId { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

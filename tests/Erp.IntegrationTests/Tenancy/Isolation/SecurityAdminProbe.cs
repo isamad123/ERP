@@ -32,7 +32,7 @@ public sealed class SecurityAdminProbe(IsolationFixture fx, WebApplication app)
     private static readonly string[] FreeFields = [FreeField, "latitude", "longitude"];
 
     public static bool Covers(string pattern) =>
-        pattern.StartsWith("/api/iam/security-", StringComparison.Ordinal) || pattern is "/api/iam/access-explain" or "/api/iam/roles/export" or "/api/iam/keys"
+        pattern.StartsWith("/api/iam/security-", StringComparison.Ordinal) || pattern is "/api/iam/access-explain" or "/api/iam/roles/export" or "/api/iam/keys" or "/api/iam/keys/field-key/rotation"
         || pattern.StartsWith("/api/cfg/field-classifications", StringComparison.Ordinal) || pattern.StartsWith("/api/aud/archives", StringComparison.Ordinal);
 
     public async Task<IReadOnlyList<string>> RunAsync(ApiEndpoint endpoint, CancellationToken ct)
@@ -120,6 +120,8 @@ public sealed class SecurityAdminProbe(IsolationFixture fx, WebApplication app)
             "GET /api/iam/access-explain" => new Plan($"/api/iam/access-explain?userId={m.Admin}&permission=org.companies.read", () => null, HttpStatusCode.NotFound, HttpStatusCode.OK, m.Admin.ToString()),
             "GET /api/iam/roles/export" => new Plan($"/api/iam/roles/export?codes={m.RoleCode}", () => null, HttpStatusCode.OK, HttpStatusCode.OK, m.RoleCode),
             "GET /api/iam/keys" => new Plan("/api/iam/keys", () => null, HttpStatusCode.OK, HttpStatusCode.OK),
+            // S1.74a2 (R-1380): the isolation host is SaaS, so both customers get the vendor's refusal (409) and nothing is held in either.
+            "POST /api/iam/keys/field-key/rotation" => new Plan("/api/iam/keys/field-key/rotation", () => Json(new { reason = "probe" }), HttpStatusCode.Conflict, HttpStatusCode.Conflict),
             "GET /api/cfg/field-classifications" => new Plan("/api/cfg/field-classifications", () => null, HttpStatusCode.OK, HttpStatusCode.OK, m.Reason),
             // The same field in each customer: B's call classifies B's field only (A's database is checked unchanged), A's its own.
             "POST /api/cfg/field-classifications" => new Plan("/api/cfg/field-classifications", () => Json(new { resource = Units, fieldKey = FreeFields[next++ % FreeFields.Length], fieldClass = "personal", reason = "probe" }),

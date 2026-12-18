@@ -45,14 +45,14 @@ public sealed class LicenceMaintenance(ControlPlaneOptions options, ISecretStore
         var tenant = await TenantDirectory.FindByCodeAsync(cp, code, cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException($"Customer {code} is not registered.");
         await using var customer = await TenantProvisioner.OpenTenantAsync(secrets, tenant, TenantLogins.Owner, cancellationToken).ConfigureAwait(false);
         var timeZone = await CustomerLicence.TimeZoneAsync(customer, null, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false);
-        var licence = LicenceSnapshots.Compute(tenant.Entitlements, timeZone, now, LicenceSnapshots.TryParse);
+        var licence = LicenceSnapshots.Compute(tenant.Entitlements, timeZone, now, LicenceSnapshots.TryParse, tenant.LicenceTimeSeen);
         return licence.Entitlement is { } current ? await FileOfAsync(cp, tenant.Code, current, cancellationToken).ConfigureAwait(false) : null;
     }
 
     private static async Task<string> FileOfAsync(NpgsqlConnection cp, string code, EntitlementRecord current, CancellationToken cancellationToken)
     {
         var (signature, keyId) = await SignatureAsync(cp, current.Id, cancellationToken).ConfigureAwait(false);
-        var payload = new EntitlementPayload(code, current.Version, current.Edition, current.EffectiveFrom, current.ExpiresAt, JsonNode.Parse(current.ClaimsJson)!.AsObject());
+        var payload = new EntitlementPayload(code, current.Version, current.Edition, current.EffectiveFrom, current.ExpiresAt, JsonNode.Parse(current.ClaimsJson)!.AsObject(), current.LicenceId);
         return new SignedEntitlement(payload, keyId, signature).ToFileJson();
     }
 
@@ -100,6 +100,9 @@ public sealed class LicenceMaintenance(ControlPlaneOptions options, ISecretStore
         await using var customer = await TenantProvisioner.OpenTenantAsync(secrets, tenant, TenantLogins.Owner, cancellationToken).ConfigureAwait(false);
         var timeZone = await CustomerLicence.TimeZoneAsync(customer, null, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false);
 
+        // 0 (S1.74a-r1, FR-KRN-ENT-07, R-1256): the highest time seen in three stores; a clock behind it is recorded, and the licence is worked out at it.
+        var seen = await ClockRollback.CheckAsync(cp, customer, tenant, now, cancellationToken).ConfigureAwait(false);
+
         // 1 and 2, control-plane side: under the customer's row locks, with the rows read again inside the transaction.
         string? previous = null;
         int? activated = null;
@@ -108,7 +111,7 @@ public sealed class LicenceMaintenance(ControlPlaneOptions options, ISecretStore
         {
             await Sql.ExecuteAsync(cp, tx, "select id from cp.entitlements where tenant_id = $1 and status <> 'superseded' for update", cancellationToken, tenant.TenantId).ConfigureAwait(false);
             tenant = (await TenantDirectory.FindByCodeAsync(cp, code, cancellationToken).ConfigureAwait(false))!;
-            licence = LicenceSnapshots.Compute(tenant.Entitlements, timeZone, now, LicenceSnapshots.TryParse);
+            licence = LicenceSnapshots.Compute(tenant.Entitlements, timeZone, now, LicenceSnapshots.TryParse, seen);
             if (licence.Entitlement is { } inForce)
             {
                 var recorded = inForce.Status;
@@ -152,7 +155,7 @@ public sealed class LicenceMaintenance(ControlPlaneOptions options, ISecretStore
             {
                 var (signature, keyId) = await SignatureAsync(cp, current.Id, cancellationToken).ConfigureAwait(false);
                 var payload = new EntitlementPayload(tenant.Code, current.Version, current.Edition, current.EffectiveFrom, current.ExpiresAt,
-                    JsonNode.Parse(current.ClaimsJson)!.AsObject());
+                    JsonNode.Parse(current.ClaimsJson)!.AsObject(), current.LicenceId);
                 await CustomerLicence.ReplaceCopyAsync(customer, tx, payload, keyId, signature, licence.State, now, cancellationToken).ConfigureAwait(false);
                 await CustomerLicence.RecordAsync(customer, tx, LicenceEvents.Applied, Erp.Kernel.Infrastructure.Audit.Severities.Info,
                     new JsonObject { ["version"] = current.Version, ["edition"] = current.Edition, ["state"] = licence.State, ["effective_from"] = EntitlementApplier.Day(current.EffectiveFrom) },

@@ -26,6 +26,7 @@ internal sealed class EntitlementConfiguration : IEntityTypeConfiguration<global
         builder.Property(e => e.EffectiveFrom).HasColumnName("effective_from").HasColumnType("date");
         builder.Property(e => e.ExpiresAt).HasColumnName("expires_at").HasColumnType("date");
         builder.Property(e => e.StateSince).HasColumnName("state_since").HasColumnType("timestamptz");
+        builder.Property(e => e.LicenceId).HasColumnName("licence_id").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -72,5 +73,11 @@ internal sealed class EntitlementRepository(
     {
         var query = await QueryAsync(cancellationToken).ConfigureAwait(false);
         return await query.Where(e => e.TenantId == tenantId).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Kernel.Domain.ControlPlane.Generated.Entitlement>> FindByLicenceIdAsync(global::System.Guid? licenceId, global::System.Threading.CancellationToken cancellationToken)
+    {
+        var query = await QueryAsync(cancellationToken).ConfigureAwait(false);
+        return await query.Where(e => e.LicenceId == licenceId).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
     }
 }

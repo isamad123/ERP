@@ -77,10 +77,10 @@ public sealed class PlatformProbe(IsolationFixture fx, WebApplication app)
             {
                 var reply = await SendAsync(console, token, method, path, new { licence = fx.CodeA, tenant = fx.CodeA, notificationId = Guid.CreateVersion7(), token = "probe", titleKey = "notifications.push.x", link = "/", language = "en" }, ct);
                 var refused = reply.Status is HttpStatusCode.Unauthorized or HttpStatusCode.ServiceUnavailable
-                    && reply.Body.Contains("\"errors.push_relay.", StringComparison.Ordinal);
+                    && (reply.Body.Contains("\"errors.push_relay.", StringComparison.Ordinal) || reply.Body.Contains("\"errors.licence_service.", StringComparison.Ordinal)); // S1.74a2
                 if (!refused)
                 {
-                    failures.Add($"{endpoint} [{label}]: expected the relay's own refusal (401 or 503 errors.push_relay.*), got {(int)reply.Status}. {Short(reply.Body)}");
+                    failures.Add($"{endpoint} [{label}]: expected the relay's own refusal (401 or 503 errors.push_relay.* or errors.licence_service.*), got {(int)reply.Status}. {Short(reply.Body)}");
                 }
             }
         }

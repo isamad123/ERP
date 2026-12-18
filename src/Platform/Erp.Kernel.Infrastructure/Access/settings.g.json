@@ -2380,6 +2380,128 @@
       }
     },
     {
+      "key": "cfg.licence.online_activation",
+      "module": "cfg",
+      "type": "bool",
+      "default": false,
+      "validation": {},
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "licence",
+      "unit": null,
+      "name": {
+        "en": "Online licence activation",
+        "ur": "آن لائن لائسنس ایکٹیویشن"
+      },
+      "description": {
+        "en": "Once a day this installation tells the vendor which licence it has and takes a newer licence file the vendor issued, if there is one",
+        "ur": "دن میں ایک بار یہ تنصیب فروخت کنندہ کو بتاتی ہے کہ اس کے پاس کون سا لائسنس ہے اور اگر فروخت کنندہ نے نیا لائسنس جاری کیا ہو تو اسے لے لیتی ہے"
+      },
+      "help": {
+        "en": "Off unless you consent. Only the licence id and version are sent. Switching it on waits for a second administrator; switching it off is immediate. On premises only.",
+        "ur": "آپ کی رضامندی کے بغیر بند ہے۔ صرف لائسنس کی شناخت اور ورژن بھیجے جاتے ہیں۔ اسے آن کرنا دوسرے منتظم کا انتظار کرتا ہے؛ بند کرنا فوری ہے۔ صرف آن پریمیسز۔"
+      }
+    },
+    {
+      "key": "cfg.licence.usage_reporting",
+      "module": "cfg",
+      "type": "bool",
+      "default": false,
+      "validation": {},
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "licence",
+      "unit": null,
+      "name": {
+        "en": "Usage reporting to the vendor",
+        "ur": "فروخت کنندہ کو استعمال کی رپورٹ"
+      },
+      "description": {
+        "en": "Once a day this installation sends the vendor this month's usage counts: users, employees, companies, storage and API calls",
+        "ur": "دن میں ایک بار یہ تنصیب فروخت کنندہ کو اس مہینے کے استعمال کی گنتیاں بھیجتی ہے: صارفین، ملازمین، کمپنیاں، اسٹوریج اور API کالیں"
+      },
+      "help": {
+        "en": "Off unless you consent. Counts only: no names, no personal data and no business data. Switching it on waits for a second administrator; switching it off is immediate. On premises only.",
+        "ur": "آپ کی رضامندی کے بغیر بند ہے۔ صرف گنتیاں: کوئی نام، ذاتی یا کاروباری ڈیٹا نہیں۔ اسے آن کرنا دوسرے منتظم کا انتظار کرتا ہے؛ بند کرنا فوری ہے۔ صرف آن پریمیسز۔"
+      }
+    },
+    {
+      "key": "cfg.branding.accent_colour",
+      "module": "cfg",
+      "type": "text",
+      "default": "",
+      "validation": {
+        "pattern": "^$|^#[0-9a-f]{6}$",
+        "max_length": 7
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "branding",
+      "unit": null,
+      "name": {
+        "en": "Accent colour",
+        "ur": "نمایاں رنگ"
+      },
+      "description": {
+        "en": "Your brand's main colour for buttons and links, as #rrggbb in lower case; empty keeps the standard colour",
+        "ur": "بٹنوں اور لنکس کے لیے آپ کے برانڈ کا مرکزی رنگ، چھوٹے حروف میں #rrggbb کی صورت؛ خالی ہو تو معیاری رنگ رہتا ہے"
+      },
+      "help": {
+        "en": "It must stand out from the page background by at least 4.5 to 1 (WCAG AA); set the text colour too. Dark and high-contrast themes keep their own colours.",
+        "ur": "یہ صفحے کے پس منظر سے کم از کم 4.5 بمقابلہ 1 (WCAG AA) نمایاں ہونا چاہیے؛ متن کا رنگ بھی مقرر کریں۔ تاریک اور زیادہ کنٹراسٹ والی تھیمز اپنے رنگ رکھتی ہیں۔"
+      }
+    },
+    {
+      "key": "cfg.branding.accent_text_colour",
+      "module": "cfg",
+      "type": "text",
+      "default": "",
+      "validation": {
+        "pattern": "^$|^#[0-9a-f]{6}$",
+        "max_length": 7
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "branding",
+      "unit": null,
+      "name": {
+        "en": "Text colour on the accent",
+        "ur": "نمایاں رنگ پر متن کا رنگ"
+      },
+      "description": {
+        "en": "The colour of text on the accent colour, as #rrggbb in lower case; used only together with the accent colour",
+        "ur": "نمایاں رنگ پر متن کا رنگ، چھوٹے حروف میں #rrggbb کی صورت؛ صرف نمایاں رنگ کے ساتھ استعمال ہوتا ہے"
+      },
+      "help": {
+        "en": "It must stand out from the accent colour by at least 4.5 to 1 (WCAG AA).",
+        "ur": "یہ نمایاں رنگ سے کم از کم 4.5 بمقابلہ 1 (WCAG AA) نمایاں ہونا چاہیے۔"
+      }
+    },
+    {
       "key": "cfg.map.tile_url",
       "module": "cfg",
       "type": "text",

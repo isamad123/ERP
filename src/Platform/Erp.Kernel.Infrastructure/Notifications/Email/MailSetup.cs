@@ -28,8 +28,26 @@ public sealed class MailSetup(ControlPlaneOptions options, ISecretStore secrets,
 {
     public static string PasswordReference(string tenantCode) => $"tenants/{tenantCode}/mail-smtp-password";
 
-    public Task SetSenderAsync(string tenantCode, string fromAddress, string operatorEmail, CancellationToken ct) =>
-        SaveAsync(tenantCode, "relay", new JsonObject { ["from_address"] = Address(fromAddress) }, null, operatorEmail, ct);
+    /// <remarks>
+    /// S1.74a-r1 (FR-KRN-TEN-08, R-1254): the sender's display name and reply-to address can be set with the address; they are used when the customer's own
+    /// settings <c>ntf.email.sender_name</c> and <c>ntf.email.reply_to</c> are empty. SPF and DKIM remain the operator's DNS step (docs/runbooks/mail-setup.md).
+    /// </remarks>
+    public Task SetSenderAsync(string tenantCode, string fromAddress, string operatorEmail, CancellationToken ct, string? fromName = null, string? replyTo = null)
+    {
+        var config = new JsonObject { ["from_address"] = Address(fromAddress) };
+        if (!string.IsNullOrWhiteSpace(fromName))
+        {
+            var name = fromName.Trim();
+            config["from_name"] = name.Length <= 80 && !name.Any(char.IsControl) ? name : throw new ArgumentException("The sender name is at most 80 characters, with no line breaks.", nameof(fromName));
+        }
+
+        if (!string.IsNullOrWhiteSpace(replyTo))
+        {
+            config["reply_to"] = Address(replyTo);
+        }
+
+        return SaveAsync(tenantCode, "relay", config, null, operatorEmail, ct);
+    }
 
     public async Task SetServerAsync(string tenantCode, string host, int port, string security, string? username, string fromAddress, string? password, string operatorEmail, CancellationToken ct)
     {

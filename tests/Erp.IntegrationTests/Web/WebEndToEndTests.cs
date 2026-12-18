@@ -330,6 +330,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                     update cp.entitlements e set expires_at = $2, effective_from = least(e.effective_from, coalesce($2, e.effective_from))
                     from cp.tenants t where t.id = e.tenant_id and t.code = $1 and e.status not in ('superseded', 'scheduled')
                     """, Ct, code, body.DaysAfterEnd is { } d ? today.AddDays(-d) : DBNull.Value);
+                await fx.ResignAsync(code, Ct); // S1.74a-r1: the stored file is verified again by the worker
             }
 
             if (body.Features is { } features)

@@ -70,3 +70,36 @@ public static class LanguageSettingGuards
         return services;
     }
 }
+
+/// <summary>
+/// S1.74a-r1 (FR-KRN-TEN-08, R-1254): the accent colours are refused below WCAG AA, against the shell background and against each other; each guard reads the
+/// customer's current value of the other key, so the order of the two changes cannot leave an unreadable pair.
+/// </summary>
+internal sealed class BrandingColourGuard(string key, ISettings settings) : ISettingChangeGuard
+{
+    public string Key => key;
+
+    public async Task<string?> ProblemAsync(Guid? companyId, JsonElement? newValue, CancellationToken cancellationToken)
+    {
+        var wanted = newValue is { ValueKind: JsonValueKind.String } v ? v.GetString() : null;
+        var other = key == KernelSettingKeys.CfgBrandingAccentColour ? KernelSettingKeys.CfgBrandingAccentTextColour : KernelSettingKeys.CfgBrandingAccentColour;
+        var current = (await settings.GetAsync(other, SettingContext.Customer, cancellationToken).ConfigureAwait(false)).Value.GetString();
+        return key == KernelSettingKeys.CfgBrandingAccentColour
+            ? Erp.Kernel.Application.Settings.BrandingColours.Problem(wanted, current)
+            : Erp.Kernel.Application.Settings.BrandingColours.Problem(current, wanted);
+    }
+}
+
+/// <summary>Registers the guards of the two accent colour settings (S1.74a-r1).</summary>
+public static class BrandingColourGuards
+{
+    public static IServiceCollection AddBrandingColourGuards(this IServiceCollection services)
+    {
+        foreach (var key in new[] { KernelSettingKeys.CfgBrandingAccentColour, KernelSettingKeys.CfgBrandingAccentTextColour })
+        {
+            services.AddScoped<ISettingChangeGuard>(sp => new BrandingColourGuard(key, sp.GetRequiredService<ISettings>()));
+        }
+
+        return services;
+    }
+}

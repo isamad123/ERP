@@ -200,6 +200,22 @@ public sealed class TenantProvisioner(ControlPlaneOptions options, ISecretStore 
 
     // ------------------------------------------------------------------ step 1: control-plane registration
 
+    /// <summary>
+    /// Review S1.74a2 L7 (R-1258 as amended): the FR-KRN-ENT-09 maintenance block at provisioning too, so a fresh installation of a release dated after the licence's
+    /// maintenance end does not provision the customer (the same rule as <c>migrate</c> and <c>release maintenance-check</c>).
+    /// </summary>
+    private static void RefuseMaintenanceEnded(EntitlementPayload payload)
+    {
+        var (version, releasedOn) = Releases.ReleaseMaintenance.Shipped;
+        if (payload.Claims["term"] is System.Text.Json.Nodes.JsonObject term && term["maintenance_expires_at"]?.GetValue<string>() is { } text
+            && DateOnly.TryParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var end)
+            && Releases.ReleaseMaintenance.IsBlocked(end, releasedOn))
+        {
+            throw new InvalidOperationException(
+                $"{Releases.ReleaseMaintenance.Refusal}: the licence's maintenance ended on {text}, before release {version} ({releasedOn:yyyy-MM-dd}); install the release the licence covers or apply a renewed licence.");
+        }
+    }
+
     private async Task<Registration> RegisterAsync(PlatformActor actor, ProvisioningRequest request, SignedEntitlement entitlement, CancellationToken cancellationToken)
     {
         var hosts = request.Hosts.Select(h => HostNames.Normalize(h) ?? throw new ArgumentException($"'{h}' is not a valid host name.", nameof(request))).Distinct(StringComparer.Ordinal).ToList();
@@ -213,8 +229,19 @@ public sealed class TenantProvisioner(ControlPlaneOptions options, ISecretStore 
         var now = clock.UtcNow;
 
         // Signing key, signature and claims (slice S1.09b: one verifier for provisioning and `entitlement apply`).
-        await EntitlementVerifier.VerifyAsync(connection, transaction, entitlement, now, cancellationToken).ConfigureAwait(false);
+        var claims = await EntitlementVerifier.VerifyAsync(connection, transaction, entitlement, now, cancellationToken, options.LicenceTrust).ConfigureAwait(false);
+        EntitlementApplier.RefuseOtherDeployment(options, claims);
         EntitlementApplier.RefuseExpired(entitlement.Payload, LicenceStates.Today(now, LicenceStates.Zone(null)));
+        RefuseMaintenanceEnded(entitlement.Payload);
+        if (options.DeploymentMode == DeploymentModes.OnPrem)
+        {
+            // R-1253 (FR-KRN-TEN-07): an on-premises installation serves exactly one customer.
+            var others = await Sql.ScalarAsync<long>(connection, transaction, "select count(*) from cp.tenants where code <> $1 and status <> 'deleted'", cancellationToken, request.Code).ConfigureAwait(false);
+            if (others > 0)
+            {
+                throw new InvalidOperationException("This on-premises installation already serves a customer; it provisions exactly one (Deployment:Mode on_prem).");
+            }
+        }
 
         var cluster = await ReadClusterAsync(connection, transaction, request.ClusterName, cancellationToken).ConfigureAwait(false);
         var existing = await TenantDirectory.ReadAsync(connection, TenantDirectory.SelectTenant + " where t.code = $1", request.Code, cancellationToken).ConfigureAwait(false);
@@ -259,7 +286,7 @@ public sealed class TenantProvisioner(ControlPlaneOptions options, ISecretStore 
             await Sql.ExecuteAsync(connection, transaction, """
                 insert into cp.tenants (id, code, name, region_code, deployment_type, country_code, size_profile, legal_hold, status, created_at, created_by, updated_at, updated_by)
                 values ($1, $2, $3, $4, $5, $6, $7, false, 'provisioning', $8, $9, $8, $9)
-                """, cancellationToken, tenantId, request.Code, request.Name, request.RegionCode, request.DeploymentType, request.CountryCode, request.SizeProfile, now, actor.Id).ConfigureAwait(false);
+                """, cancellationToken, tenantId, request.Code, request.Name, request.RegionCode, options.DeploymentMode == DeploymentModes.OnPrem ? DeploymentModes.OnPrem : request.DeploymentType, request.CountryCode, request.SizeProfile, now, actor.Id).ConfigureAwait(false);
             await Sql.ExecuteAsync(connection, transaction, """
                 insert into cp.tenant_databases (id, tenant_id, db_cluster_id, env_type, database_name, app_secret_ref, status, created_at, created_by, updated_at, updated_by)
                 values ($1, $2, $3, 'production', $4, $5, 'creating', $6, $7, $6, $7)

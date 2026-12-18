@@ -7,6 +7,8 @@ export interface Branding {
   logoUrl: string | null;
   banner: { en: string; ur: string };
   terms: { en: string; ur: string };
+  /** S1.74a-r1 (R-1254): the customer's accent and the text on it, both set or both null; the server checked their contrast. */
+  colours?: { accent: string; accentText: string } | null;
 }
 
 /** No sign-in needed: the sign-in page asks before anyone is known. */
