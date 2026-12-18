@@ -3253,6 +3253,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/compliance/obligations/{id:guid}/generate" => ($"/api/hrm/compliance/obligations/{m.CplObligation}/generate", null),
             "GET /api/hrm/compliance/tasks" => ("/api/hrm/compliance/tasks", null),
             "GET /api/hrm/compliance/summary" => ("/api/hrm/compliance/summary", null),
+            "GET /api/hrm/compliance/risk" => ("/api/hrm/compliance/risk", null),
             "POST /api/hrm/compliance/tasks/{id:guid}/file" => ($"/api/hrm/compliance/tasks/{m.CplFile}/file", Json(new { fileId = m.CplFileProof, note = "Probe filing", rowVersion = m.CplFileVersion })),
             "POST /api/hrm/compliance/tasks/{id:guid}/not-applicable" => ($"/api/hrm/compliance/tasks/{m.CplNa}/not-applicable", Json(new { reason = "Probe: does not apply", rowVersion = m.CplNaVersion })),
             "POST /api/hrm/compliance/tasks/{id:guid}/assign" => ($"/api/hrm/compliance/tasks/{m.CplAssign}/assign", Json(new { ownerUserId = (Guid?)null, rowVersion = m.CplAssignVersion })),

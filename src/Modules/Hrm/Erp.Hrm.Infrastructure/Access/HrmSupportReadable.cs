@@ -52,6 +52,7 @@ public static class HrmSupportReadable
         ["hrm.tasks.reports.read"] = "task reports name people and their work (S1.67b)",
         ["hrm.location_map.read"] = "where named people punched, by site and day (S1.64c, R-985): people-level location data, never for support",
         ["hrm.location_evidence.read"] = "exact punch positions and the evidence of a punch (S1.64c, R-985): restricted location data, never for support",
+        ["hrm.compliance_risk.read"] = "lists named employees with a pay validation flag, an expired contract or a missing registration (S1.75c)",
         ["hrm.tasks.read"] = "task comments, progress notes, reasons and submissions are free text people wrote about their own work (S1.67a)",
     });
 }
