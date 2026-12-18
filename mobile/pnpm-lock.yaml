@@ -7,6 +7,11 @@ settings:
 overrides:
   '@expo/fingerprint>minimatch': 11.0.13
 
+patchedDependencies:
+  jsqr@1.4.0:
+    hash: bdd8358139a586957cab1156c4b65ccb2eb1bd051f1cdc7c1a0757782eab749a
+    path: patches/jsqr@1.4.0.patch
+
 importers:
 
   .:
@@ -121,7 +126,7 @@ importers:
         version: 0.4.4
       jsqr:
         specifier: 1.4.0
-        version: 1.4.0
+        version: 1.4.0(patch_hash=bdd8358139a586957cab1156c4b65ccb2eb1bd051f1cdc7c1a0757782eab749a)
       react:
         specifier: 19.3.0
         version: 19.3.0
@@ -8174,7 +8179,7 @@ snapshots:
 
   json5@2.2.3: {}
 
-  jsqr@1.4.0: {}
+  jsqr@1.4.0(patch_hash=bdd8358139a586957cab1156c4b65ccb2eb1bd051f1cdc7c1a0757782eab749a): {}
 
   jsx-ast-utils@3.3.5:
     dependencies:

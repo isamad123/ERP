@@ -37,6 +37,9 @@
   "pnpm": {
     "overrides": {
       "@expo/fingerprint>minimatch": "11.0.13"
+    },
+    "patchedDependencies": {
+      "jsqr@1.4.0": "patches/jsqr@1.4.0.patch"
     }
   }
 }
