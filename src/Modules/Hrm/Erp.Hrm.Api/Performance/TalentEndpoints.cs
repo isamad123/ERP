@@ -69,24 +69,24 @@ public static class TalentEndpoints
             PersonEndpoints.Answer(await s.CancelPlanAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.improvement_plans", TalentPermissions.PlansOversee);
 
         // S1.73d: headcount plans and succession.
-        TagCore(app.MapGet("/api/hrm/headcount-plans", async (Guid? orgUnitId, IPlanningService s, CancellationToken ct) =>
+        TagCore(app.MapGet("/api/hrm/planning/headcount-plans", async (Guid? orgUnitId, IPlanningService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.PlansAsync(orgUnitId, ct).ConfigureAwait(false))), "catalog", "hrm.headcount_plans", "hrm.headcount_plans.read");
-        TagCore(app.MapPost("/api/hrm/headcount-plans", async (HeadcountPlanInput body, IPlanningService s, CancellationToken ct) =>
+        TagCore(app.MapPost("/api/hrm/planning/headcount-plans", async (HeadcountPlanInput body, IPlanningService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.DraftAsync(body, ct).ConfigureAwait(false))), "record_action", "hrm.headcount_plans", PlanningPermissions.PlansManage);
-        TagCore(app.MapGet("/api/hrm/headcount-plans/{id:guid}", async (Guid id, IPlanningService s, CancellationToken ct) =>
+        TagCore(app.MapGet("/api/hrm/planning/headcount-plans/{id:guid}", async (Guid id, IPlanningService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.PlanAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.headcount_plans", "hrm.headcount_plans.read");
-        TagCore(app.MapPut("/api/hrm/headcount-plans/{id:guid}/lines", async (Guid id, List<HeadcountLineInput> body, IPlanningService s, CancellationToken ct) =>
+        TagCore(app.MapPut("/api/hrm/planning/headcount-plans/{id:guid}/lines", async (Guid id, List<HeadcountLineInput> body, IPlanningService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ReplaceLinesAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.headcount_plans", PlanningPermissions.PlansManage);
-        TagCore(app.MapPost("/api/hrm/headcount-plans/{id:guid}/approve", async (Guid id, IPlanningService s, CancellationToken ct) =>
+        TagCore(app.MapPost("/api/hrm/planning/headcount-plans/{id:guid}/approve", async (Guid id, IPlanningService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ApproveAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.headcount_plans", PlanningPermissions.PlansApprove);
-        TagCore(app.MapPost("/api/hrm/headcount-plans/{id:guid}/cancel", async (Guid id, IPlanningService s, CancellationToken ct) =>
+        TagCore(app.MapPost("/api/hrm/planning/headcount-plans/{id:guid}/cancel", async (Guid id, IPlanningService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CancelAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.headcount_plans", PlanningPermissions.PlansManage);
 
-        TagCore(app.MapGet("/api/hrm/succession", async (IPlanningService s, CancellationToken ct) =>
+        TagCore(app.MapGet("/api/hrm/planning/succession", async (IPlanningService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.SuccessionAsync(ct).ConfigureAwait(false))), "catalog", "hrm.succession_candidates", PlanningPermissions.SuccessionRead);
-        TagCore(app.MapPost("/api/hrm/succession/successors", async (SuccessorInput body, IPlanningService s, CancellationToken ct) =>
+        TagCore(app.MapPost("/api/hrm/planning/succession/successors", async (SuccessorInput body, IPlanningService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.NameSuccessorAsync(body, ct).ConfigureAwait(false))), "record_action", "hrm.succession_candidates", PlanningPermissions.SuccessionManage);
-        TagCore(app.MapPost("/api/hrm/succession/successors/{id:guid}/withdraw", async (Guid id, IPlanningService s, CancellationToken ct) =>
+        TagCore(app.MapPost("/api/hrm/planning/succession/successors/{id:guid}/withdraw", async (Guid id, IPlanningService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.WithdrawSuccessorAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.succession_candidates", PlanningPermissions.SuccessionManage);
         return app;
     }

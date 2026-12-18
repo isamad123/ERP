@@ -13,6 +13,7 @@ using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Kernel.Contracts.Metadata;
 using Erp.Kernel.Contracts.Org;
+using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -32,7 +33,8 @@ internal sealed class PlanningService(
     IDataScopeFilter scope,
     EmploymentApplier applier,
     IOrgStructure org,
-    IOptionListReader options) : IPlanningService
+    IOptionListReader options,
+    ISettings settings) : IPlanningService
 {
     private static readonly string[] CurrentStatuses = ["active", "on_notice"];
 
@@ -390,8 +392,15 @@ internal sealed class PlanningService(
 
     // ------------------------------------------------------------------ succession (FR-HRM-WFP-02)
 
-    private async Task<Dictionary<string, bool>> ReadinessAsync(CancellationToken ct) =>
-        (await options.ItemsAsync(PlanningEvents.ReadinessList, true, ct).ConfigureAwait(false)).ToDictionary(i => i.Code, i => i.Attributes.ValueKind == JsonValueKind.Object && i.Attributes.TryGetProperty("ready", out var r) && r.ValueKind == JsonValueKind.True, StringComparer.Ordinal);
+    private async Task<HashSet<string>> ReadinessAsync(CancellationToken ct) =>
+        [.. (await options.ItemsAsync(PlanningEvents.ReadinessList, true, ct).ConfigureAwait(false)).Select(i => i.Code)];
+
+    /// <summary>The ratings the customer says mean ready (setting <c>hrm.wfp.ready_readiness</c>); none named means no successor is ready.</summary>
+    private async Task<HashSet<string>> ReadyCodesAsync(Guid companyId, CancellationToken ct)
+    {
+        var value = (await settings.GetAsync(Contracts.Generated.HrmSettingKeys.HrmWfpReadyReadiness, new SettingContext(companyId, null), ct).ConfigureAwait(false)).Value;
+        return value.ValueKind == JsonValueKind.Array ? [.. value.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!)] : [];
+    }
 
     public async Task<PeopleResult> NameSuccessorAsync(SuccessorInput input, CancellationToken cancellationToken)
     {
@@ -418,7 +427,7 @@ internal sealed class PlanningService(
             errors["reviewedOn"] = ["errors.data.required"];
         }
 
-        if (readiness is null || !(await ReadinessAsync(cancellationToken).ConfigureAwait(false)).ContainsKey(readiness))
+        if (readiness is null || !(await ReadinessAsync(cancellationToken).ConfigureAwait(false)).Contains(readiness))
         {
             errors["readiness"] = [TalentRules.ReadinessUnknown];
         }
@@ -502,10 +511,14 @@ internal sealed class PlanningService(
         var roleIds = roles.Select(r => r.Id).ToList();
         var candidates = await (await scope.ApplyAsync(db.Set<SuccessionCandidate>().AsNoTracking().Where(c => c.Status == "active" && roleIds.Contains(c.CriticalRoleId)), SuccessionCandidateAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        var readiness = await ReadinessAsync(cancellationToken).ConfigureAwait(false);
+        var readyByCompany = new Dictionary<Guid, HashSet<string>>();
+        foreach (var company in roles.Select(r => r.CompanyId).Distinct())
+        {
+            readyByCompany[company] = await ReadyCodesAsync(company, cancellationToken).ConfigureAwait(false);
+        }
+
         var positionIds = roles.Select(r => r.PositionId).ToList();
         var positions = await db.Set<Position>().AsNoTracking().Where(p => positionIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, cancellationToken).ConfigureAwait(false);
-        var company = roles.Select(r => r.CompanyId).Distinct().ToList();
         var today = roles.Count == 0 ? DateOnly.FromDateTime(clock.UtcNow.UtcDateTime) : await applier.TodayAsync(roles[0].CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         var holders = await (from a in db.Set<EmploymentAssignment>().AsNoTracking()
                              join e in db.Set<Employment>().AsNoTracking() on a.EmploymentId equals e.Id
@@ -524,12 +537,12 @@ internal sealed class PlanningService(
             {
                 var mine = candidates.Where(c => c.CriticalRoleId == r.Id).OrderBy(c => c.Readiness, StringComparer.Ordinal).ThenBy(c => c.Id).ToList();
                 var held = holders.Where(h => h.PositionId == r.PositionId).ToList();
-                var ready = mine.Count(c => readiness.GetValueOrDefault(c.Readiness));
+                var ready = mine.Count(c => readyByCompany[r.CompanyId].Contains(c.Readiness));
                 return new
                 {
                     id = r.Id, code = r.Code, positionId = r.PositionId, positionCode = positions.GetValueOrDefault(r.PositionId)?.PositionCode, positionTitle = positions.GetValueOrDefault(r.PositionId)?.Title, rationale = r.Rationale,
                     holders = held.Select(h => new { employmentId = h.Id, employeeNo = people.GetValueOrDefault(h.Id)?.EmployeeNo, name = NameOf(h.Id), onNotice = h.Status == "on_notice" }).ToList(),
-                    successors = mine.Select(c => new { id = c.Id, employmentId = c.EmploymentId, employeeNo = people.GetValueOrDefault(c.EmploymentId)?.EmployeeNo, name = NameOf(c.EmploymentId), readiness = c.Readiness, ready = readiness.GetValueOrDefault(c.Readiness), note = c.Note, reviewedOn = c.ReviewedOn }).ToList(),
+                    successors = mine.Select(c => new { id = c.Id, employmentId = c.EmploymentId, employeeNo = people.GetValueOrDefault(c.EmploymentId)?.EmployeeNo, name = NameOf(c.EmploymentId), readiness = c.Readiness, ready = readyByCompany[r.CompanyId].Contains(c.Readiness), note = c.Note, reviewedOn = c.ReviewedOn }).ToList(),
                     vacancyRisk = TalentRules.VacancyRisk(ready, held.Any(h => h.Status == "on_notice"), held.Count == 0),
                 };
             }).ToList(),

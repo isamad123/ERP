@@ -5083,6 +5083,38 @@
         "en": "Off by default: an employee may look for another post without their manager being told. When on, the manager gets a notice with the posting title and the employee number, nothing more.",
         "ur": "بطورِ طے شدہ بند: ملازم اپنے مینیجر کو بتائے بغیر دوسری اسامی تلاش کر سکتا ہے۔ آن ہونے پر مینیجر کو صرف اسامی کا عنوان اور ملازم نمبر بتایا جاتا ہے، اس سے زیادہ کچھ نہیں۔"
       }
+    },
+    {
+      "key": "hrm.wfp.ready_readiness",
+      "module": "hrm",
+      "type": "list",
+      "default": [],
+      "validation": {
+        "max_items": 20
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.workforce_planning",
+      "unit": null,
+      "name": {
+        "en": "Succession ratings that count as ready",
+        "ur": "جانشینی کی وہ درجہ بندیاں جو تیار شمار ہوں"
+      },
+      "description": {
+        "en": "The codes of the succession readiness list (hrm.succession_readiness) that mean a successor can take the role now; a critical role with no successor of these codes shows the risk 'no ready successor'",
+        "ur": "جانشینی کی تیاری کی فہرست کے وہ کوڈ جن کا مطلب ہے کہ جانشین ابھی عہدہ سنبھال سکتا ہے؛ جس اہم عہدے کا ان کوڈز والا کوئی جانشین نہ ہو وہاں خطرہ 'کوئی تیار جانشین نہیں' دکھایا جاتا ہے"
+      },
+      "help": {
+        "en": "The customer chooses its own ratings and says which of them mean ready; the product ships none.",
+        "ur": "صارف اپنی درجہ بندیاں خود چنتا ہے اور بتاتا ہے کہ ان میں سے کون سی تیار کا مطلب رکھتی ہیں؛ مصنوعات کوئی نہیں دیتی۔"
+      }
     }
   ],
   "flags": []
