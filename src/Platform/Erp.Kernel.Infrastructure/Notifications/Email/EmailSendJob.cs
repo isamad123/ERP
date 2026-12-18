@@ -190,7 +190,7 @@ public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport tra
 
                 var absolute = EmailLayout.Absolute(link, baseUrl);
                 var texts = LayoutTexts.For(payload.Language);
-                var email = new OutgoingEmail(senderName, server.FromAddress, replyTo, recipient, subject, EmailLayout.Text(body, absolute, texts),
+                var email = new OutgoingEmail(senderName.Length > 0 ? senderName : server.FromName ?? string.Empty, server.FromAddress, replyTo ?? server.ReplyTo, recipient, subject, EmailLayout.Text(body, absolute, texts),
                     EmailLayout.Html(subject, body, absolute, payload.Language, texts), MessageId(row.Id, tenantCode, server.FromAddress), payload.Calendar);
                 var result = await session.SendAsync(email, ct).ConfigureAwait(false);
                 if (result.ConnectionFailed)

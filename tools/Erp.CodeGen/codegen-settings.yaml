@@ -123,6 +123,8 @@ api_excluded:
   # /api/cfg/field-classifications (archive rows are written by the archive functions; a classification is ended only through a held change).
   - aud.archives
   - iam.security_alert_rules
+  # S1.74a2 (review M4): host heartbeats of the field-key cache, written and read only by the kernel's key code.
+  - iam.field_key_hosts
   - cfg.field_classifications
   - aud.change_log
   - aud.access_log

@@ -35,6 +35,14 @@ jobs:
         run: corepack enable
       - name: Package (first build, unsigned)
         run: build/release/package.sh --version "${{ inputs.version }}" --out out/release
+      - name: A test package for the on-premises install test (S1.74a-r1, R-1255), with a test vendor licence key that never leaves this run
+        run: |
+          mkdir -p out/test-keys
+          openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -out out/test-keys/ent-private.pem
+          spki="$(openssl ec -in out/test-keys/ent-private.pem -pubout -outform DER 2>/dev/null | base64 -w0)"
+          printf '{"keys":[{"key_id":"ent-test-1","public_key":"%s","purpose":"entitlement"}]}\n' "$spki" > out/test-keys/entitlement-trust.json
+          build/release/package.sh --version "${{ inputs.version }}" --out out/test --entitlement-trust out/test-keys/entitlement-trust.json
+          cp out/test-keys/ent-private.pem out/test/
       - name: Package again into another folder and compare the archive's bytes (reproducible build)
         run: |
           build/release/package.sh --version "${{ inputs.version }}" --out out/again
@@ -59,6 +67,14 @@ jobs:
           openssl ec -in "$RUNNER_TEMP/release-private.pem" -pubout -out out/release/release-public.pem 2>/dev/null
           build/release/sign.sh --out out/release --key-id "$id" --private-key "$RUNNER_TEMP/release-private.pem"
           openssl dgst -sha256 -verify out/release/release-public.pem -signature out/release/SHA256SUMS.sig out/release/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-test-${{ inputs.version }}
+          path: |
+            out/test/erp-${{ inputs.version }}-onprem.tar.gz
+            out/test/SHA256SUMS
+            out/test/ent-private.pem
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ inputs.version }}
@@ -104,10 +120,21 @@ jobs:
         with:
           name: release-${{ inputs.version }}
           path: release
+      - uses: actions/download-artifact@v4
+        if: matrix.profile == 'onprem'
+        with:
+          name: release-test-${{ inputs.version }}
+          path: release-test
       - name: Install from scratch and run the smoke suite (${{ matrix.profile }})
         run: |
-          build/release/test/install-test.sh --archive release/erp-${{ inputs.version }}-onprem.tar.gz --profile ${{ matrix.profile }} --release-public-key release/release-public.pem \
-            --pg-host 127.0.0.1 --pg-port 5432 --pg-admin-user postgres --pg-admin-password install-test-only --workdir "$RUNNER_TEMP/install"
+          if [ "${{ matrix.profile }}" = "onprem" ]; then
+            # S1.74a-r1 (R-1255): on premises the release must carry the vendor's licence key; the test package carries a test key made in this run.
+            build/release/test/install-test.sh --archive release-test/erp-${{ inputs.version }}-onprem.tar.gz --profile onprem --entitlement-key release-test/ent-private.pem \
+              --pg-host 127.0.0.1 --pg-port 5432 --pg-admin-user postgres --pg-admin-password install-test-only --workdir "$RUNNER_TEMP/install"
+          else
+            build/release/test/install-test.sh --archive release/erp-${{ inputs.version }}-onprem.tar.gz --profile saas --release-public-key release/release-public.pem \
+              --pg-host 127.0.0.1 --pg-port 5432 --pg-admin-user postgres --pg-admin-password install-test-only --workdir "$RUNNER_TEMP/install"
+          fi
       - name: Host logs
         if: always()
         uses: actions/upload-artifact@v4

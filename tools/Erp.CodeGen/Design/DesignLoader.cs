@@ -14,7 +14,7 @@ public static partial class DesignLoader
     private static readonly string[] KnownKeys =
         ["table", "purpose", "traits", "status", "columns", "unique", "indexes", "eff_key", "key", "checks", "notes", "partition", "reqs",
          "added_in", "updatable_added_in", "api_read_only", "api_create_only", "scope", "field_class", "field_view", "names", "api_actions", "audit", "audit_reason", "never_deleted", "indexes_added_in",
-         "numbering", "optional_added_in", "enum_added_in", "checks_added_in", "uniques_added_in", "uniques_replaced_in", "entitlement", "fks_replaced_in"];
+         "numbering", "optional_added_in", "enum_added_in", "enum_restated_in", "checks_added_in", "uniques_added_in", "uniques_replaced_in", "entitlement", "fks_replaced_in"];
 
     /// <summary>Keys of a design file's <c>defaults</c> entry (slice S1.09b): values every table of the file takes unless it overrides them.</summary>
     private static readonly string[] DefaultKeys = ["defaults", "entitlement"];
@@ -305,6 +305,26 @@ public static partial class DesignLoader
 
                 var after = column.EnumValues.Where(v => !allAdded[name].Contains(v) || soFar.Contains(v)).Select(Naming.SqlString);
                 table.Checks[index] = table.Checks[index] with { Steps = [.. table.Checks[index].Steps ?? [], (sliceId, $"{column.Name} in ({string.Join(", ", after)})")] };
+            }
+        }
+
+        // enum_restated_in: {S1.74a-r1: [column, ...]} (S1.74a-r1, CR-164): the slice's design migration states the column's check again with every value. For a
+        // widening whose own file sorts before a later file that wrote the check without it: S1.74a's tenant_move (file 0411) is dropped on a fresh control plane
+        // by S1.63a's (1400) and S1.77a's (4414) restatements; existing control planes ran each file once and keep it.
+        foreach (var (slice, raw) in YamlNode.Map(map.GetValueOrDefault("enum_restated_in"), table.FullName + ".enum_restated_in"))
+        {
+            foreach (var name in YamlNode.Texts(raw, table.FullName + ".enum_restated_in"))
+            {
+                var column = table.Column(name);
+                var check = Naming.DbName("ck", table.Name, [column.Name]);
+                var index = table.Checks.FindIndex(c => c.Name == check);
+                if (column.Kind != ColumnKind.Enum || index < 0)
+                {
+                    throw new DesignException(table.FullName, $"enum_restated_in: {name} must be an enum column with its check");
+                }
+
+                var all = $"{column.Name} in ({string.Join(", ", column.EnumValues.Select(Naming.SqlString))})";
+                table.Checks[index] = table.Checks[index] with { Steps = [.. table.Checks[index].Steps ?? [], (SliceId(slice, table.FullName), all)] };
             }
         }
 

@@ -44,6 +44,7 @@ public static class JobRegistration
         // The HR module's active employee counter, when the host registers it (S1.20b; S1.09b ruling Q8: the monthly meter).
         services.AddSingleton(sp => new LicenceMaintenance(sp.GetRequiredService<ControlPlaneOptions>(), sp.GetRequiredService<Erp.BuildingBlocks.Application.Tenancy.ISecretStore>(), sp.GetRequiredService<IClock>(), sp.GetService<IActiveEmployeeCounter>(), sp.GetService<Erp.Kernel.Infrastructure.Notifications.Push.Relay.IPushRelayClient>()));
         services.AddKernelJobHandlers();
+        services.AddSingleton(KernelJobs.FieldKeyColumns); // S1.74a2 (R-1380): what the field-key rotation job re-encrypts
         services.TryAddScoped<IJobRequests, JobRequests>(); // S1.35b: a running job may queue or cancel runs (the payroll calculation's lanes)
         services.AddSingleton(sp => new JobCatalog(sp.GetServices<JobManifestSource>(), sp.GetServices<IJobHandler>()));
         services.AddSingleton<JobWorker>();

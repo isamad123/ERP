@@ -1235,6 +1235,24 @@
   added_in: S1.74a
   reqs: [KRN-AUD-05]
 
+# S1.74a2 (review M4, R-1389; FR-ADM-SEC-04): each API and worker process that serves this customer records here, when it reads the customer's field-key index
+# (at most once a minute), the key version it encrypts with and the highest it can read. A rotation switches to a new version, and re-encrypts, only when every
+# process seen recently can read it: an acknowledgement, not a timed wait.
+- table: iam.field_key_hosts
+  purpose: "The field-key versions each running host holds, so a key rotation waits until every host can read the new version (FR-ADM-SEC-04; slice S1.74a2)"
+  traits: [std]
+  added_in: S1.74a-r1
+  columns:
+    - [host_id, text, req, "the process: machine name and process id; at most 200 characters"]
+    - [key_version, int, req, "the version new values are encrypted with in that process"]
+    - [readable_max, int, req, "the highest version that process can read"]
+    - [seen_at, ts, req, "when that process last read the key index"]
+  unique: [[host_id]]
+  indexes: [[seen_at]]
+  audit: false
+  audit_reason: "machinery: host heartbeats of the key cache, overwritten every minute; the rotation itself is audited by its security events (S1.74a2)"
+  reqs: [ADM-SEC-04]
+
 - table: aud.chain_anchors
   key: [day]
   columns:

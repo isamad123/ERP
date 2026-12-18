@@ -19,6 +19,7 @@ public static class TenantHosts
             select h.host from cp.tenant_domains h join cp.tenants t on t.id = h.tenant_id
             left join cp.tenant_databases d on d.id = h.tenant_database_id
             where t.code = $1 and (($2::text is null and h.tenant_database_id is null) or (d.env_type = $2 and d.status <> 'retired'))
+              and coalesce(h.domain_state, 'active') = 'active' 
             order by h.is_primary desc, h.created_at, h.id limit 1
             """, connection);
         command.Parameters.Add(new NpgsqlParameter { Value = customer });

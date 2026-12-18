@@ -151,11 +151,16 @@ public static class SqlEmitter
     /// S1.67a, CR-151: its design file changes hrm.location_evidence, made by S1.64b's file (name 1401), so it is placed as a second part (name 1404, after it); S1.77a, CR-140: its
     /// control-plane file changes the kind list of cp.platform_requests after S1.63a's file (name 1400) wrote it, so it is placed as a fifth part, after every earlier control-plane file).
     /// </summary>
-    private static readonly Dictionary<string, int> PlacedAsPart = new(StringComparer.Ordinal) { ["S1.31"] = 2, ["S1.52"] = 3, ["S1.52b"] = 4, ["S1.63a"] = 2, ["S1.63b"] = 3, ["S1.63c"] = 4, ["S1.67a"] = 2, ["S1.77a"] = 5 };
+    /// <remarks>
+    /// S1.74a-r1 (CR-164): the second part of S1.74a is a revision whose control-plane file restates the kind list of cp.platform_requests (enum_restated_in)
+    /// after S1.77a's file (name 4414); keyed by the revision itself, so S1.74a's own merged file keeps its name (0411). Placed as a sixth part (name 5511).
+    /// </remarks>
+    private static readonly Dictionary<string, int> PlacedAsPart = new(StringComparer.Ordinal) { ["S1.31"] = 2, ["S1.52"] = 3, ["S1.52b"] = 4, ["S1.63a"] = 2, ["S1.63b"] = 3, ["S1.63c"] = 4, ["S1.67a"] = 2, ["S1.77a"] = 5, ["S1.74a-r1"] = 6 };
 
     /// <summary>The part letter of a slice built in parts (S1.09a → 1, S1.09b → 2); 0 for a slice built in one go.</summary>
     private static int SlicePart(string slice) =>
-        PlacedAsPart.TryGetValue(slice.Split('-')[0], out var placed) ? placed
+        PlacedAsPart.TryGetValue(slice, out var revisionPlaced) ? revisionPlaced
+        : PlacedAsPart.TryGetValue(slice.Split('-')[0], out var placed) ? placed
         : slice.Split('-')[0][^1] is var last && char.IsAsciiLetterLower(last) ? last - 'a' + 1 : 0;
 
     /// <summary>Database roles of spec 03 section 3.7 used by the customer database.</summary>

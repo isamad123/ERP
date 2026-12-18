@@ -287,7 +287,8 @@ public sealed class SettingsAdministrationService(
             }
 
             var valueJson = value?.GetRawText();
-            if (definition!.RequiresApproval)
+            // S1.74a2 (R-1378, FR-KRN-ENT-11): consent to online activation or usage reporting is given only with a second person; withdrawing it never waits.
+            if (definition!.RequiresApproval && !Erp.Kernel.Application.ControlPlane.PushRelay.LicenceConsent.IsWithdrawal(key, value))
             {
                 return value is null && !await ExistsAsync(c, tx, key, layer, scopeId, ct).ConfigureAwait(false)
                     ? AccessResult.Invalid(SettingsErrors.NothingToReset)

@@ -80,3 +80,8 @@ serve every customer. Reports that only say "delayed" stay unread.
 - Job log: `GET /api/jobs/runs?code=kernel.email_send`.
 - Resend: `POST /api/ntf/deliveries/{id}/resend` (not for sign-in links and codes: send a new one instead).
 - Finished messages are removed by the daily clean-up after 30 days.
+
+## 6. Sender name and reply-to (S1.74a2, FR-KRN-TEN-08, R-1254)
+
+`mail sender --tenant <code> --from <address> [--name <display name>] [--reply-to <address>]` also sets the name people see and the address their replies go to. Without them
+the From line is the address alone and replies go to it.
