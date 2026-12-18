@@ -273,7 +273,8 @@ function Field({ block, language, value, readOnly, invalid, onChange }: { block:
   const choices = (items: { id: string; label: string }[], isOn: (id: string) => boolean, press: (id: string) => void) => (
     <View style={styles.row}>{items.map((o) => <Button key={o.id} label={o.label} secondary={!isOn(o.id)} role="tab" selected={isOn(o.id)} onPress={() => { if (!readOnly) press(o.id); }} />)}</View>
   );
-  const scale = block.scale ? Array.from({ length: block.scale.max - block.scale.min + 1 }, (_, i) => ({ id: String(block.scale!.min + i), label: formatNumber(language, block.scale!.min + i) })) : [];
+  const range = block.scale;
+  const scale = range ? Array.from({ length: range.max - range.min + 1 }, (_, i) => ({ id: String(range.min + i), label: formatNumber(language, range.min + i) })) : [];
   let control;
   if (block.kind === 'text') control = input(false, false);
   else if (block.kind === 'long_text') control = input(true, false);
