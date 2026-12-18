@@ -8,7 +8,7 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "prepare-sources": "node packages/theme/scripts/theme.mjs && node scripts/catalogues.mjs",
+    "prepare-sources": "node packages/theme/scripts/theme.mjs && node scripts/catalogues.mjs && node scripts/features.mjs",
     "lint": "pnpm run prepare-sources && eslint --max-warnings 0 .",
     "typecheck": "pnpm run prepare-sources && tsc -p tsconfig.json",
     "test": "pnpm run prepare-sources && NODE_OPTIONS=--experimental-vm-modules jest --silent",

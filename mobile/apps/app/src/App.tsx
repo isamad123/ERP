@@ -24,19 +24,11 @@ import { systemClock } from './clock';
 import { readBranding } from './shell/branding';
 import { readHelpUrl } from './shell/links';
 import { ShellRuntime } from './shell/runtime';
-import { attendanceOfflineFeatures, registerAttendance } from './attendance/register';
 import { phoneLocation } from './attendance/location';
-import { leaveOfflineFeatures, registerLeave } from './leave/register';
 import { CaptureHost } from './files/camera';
 import { phoneFiles } from './files/phone';
-import { documentsOfflineFeatures, makeProof, registerDocuments } from './documents/register';
-import { profileOfflineFeatures, registerProfile } from './profile/register';
-import { registerTasks, tasksOfflineFeatures } from './tasks/register';
-import { payOfflineFeatures, registerPay } from './pay/register';
-import { learningOfflineFeatures, registerLearning } from './learning/register';
-import { performanceOfflineFeatures, registerPerformance } from './performance/register';
-import { jobsOfflineFeatures, registerJobs } from './jobs/register';
-import { benefitsOfflineFeatures, registerBenefits } from './benefits/register';
+import { makeProof } from './files/makeProof';
+import { FEATURES, OFFLINE } from './features/chosen.g';
 import { Shell } from './shell/Shell';
 import { LookProvider } from './shell/ui';
 import { loadTexts } from './texts';
@@ -105,23 +97,12 @@ function AppBody() {
       schedule,
     });
     const shell = new ShellRuntime({ controller: session, keeper, clock: systemClock, newKey: () => Crypto.randomUUID(), requestPushToken: requestToken, syncEveryMs: 5 * 60_000, schedule });
-    // S1.68a: the attendance function registers its screen with the shell; the notice is asked in the person's chosen language.
     const proof = makeProof(shell, phoneFiles);
-    registerAttendance(shell, { location: phoneLocation, clock: systemClock, language: () => languageRef.current, proof });
-    // S1.68b: the leave function registers its screens (balances, requests, apply) and the approver's decision page.
-    registerLeave(shell, { clock: systemClock, newId: () => Crypto.randomUUID(), proof });
-    // S1.70a: the field tasks function registers its screens (list, calendar, one task, handover) and its offline behaviour; S1.70b gives it the camera, the file chooser and the foreground location.
-    registerTasks(shell, { clock: systemClock, location: phoneLocation, files: phoneFiles, language: () => languageRef.current, newRef: () => Crypto.randomUUID(), proof });
-    // S1.68c: the profile (with the payment accounts, the change requests and the photo) and the documents and letters; the files are picked or taken through the phone's own chooser and camera.
-    registerProfile(shell, { clock: systemClock, newId: () => Crypto.randomUUID(), files: phoneFiles });
-    registerDocuments(shell, { clock: systemClock, files: phoneFiles, language: () => languageRef.current, proof });
-    // S1.68d: the person's own pay (payslips, year to date, salary history, loans, expenses, tax certificates) behind a fresh proof, with no screenshot and amounts that hide.
-    registerPay(shell, { clock: systemClock, files: phoneFiles });
-    // S1.71b: learning, performance (goals, reviews, the person's own result), internal jobs, and the benefits and tax declaration; screens load when first opened.
-    registerLearning(shell, { clock: systemClock });
-    registerPerformance(shell, { clock: systemClock });
-    registerJobs(shell);
-    registerBenefits(shell);
+    // Each function registers its screens and offline behaviour with the shell (S1.68a attendance, S1.68b leave, S1.70 field tasks, S1.68c profile and documents,
+    // S1.68d pay, S1.71b learning, performance, internal jobs, benefits and tax). Which functions this build carries is the generated list (S1.78c item 8,
+    // scripts/features.mjs): every one in the store build; a private build may name fewer, and the others are not in its bundle at all.
+    const ports = { clock: systemClock, location: phoneLocation, files: phoneFiles, language: () => languageRef.current, newId: () => Crypto.randomUUID(), proof };
+    for (const feature of FEATURES) feature.register(shell, ports);
     return { controller: session, runtime: shell, vault };
   }, [version, extra.endpointLookupHost]);
 
@@ -208,7 +189,7 @@ function AppBody() {
         <Shell
           runtime={runtime}
           policy={screen.policy}
-          features={[...attendanceOfflineFeatures, ...tasksOfflineFeatures, ...leaveOfflineFeatures, ...profileOfflineFeatures, ...documentsOfflineFeatures, ...payOfflineFeatures, ...learningOfflineFeatures, ...performanceOfflineFeatures, ...jobsOfflineFeatures, ...benefitsOfflineFeatures]}
+          features={OFFLINE}
           link={link}
           onLinkOpened={() => setLink(null)}
           now={() => systemClock.now()}
