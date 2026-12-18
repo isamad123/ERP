@@ -1580,6 +1580,27 @@
       ]}
     },
     {
+      "code": "hrm.bulk_update_rollback",
+      "entitlement_key": "hrm.core",
+      "name": {"en": "Rollback of a bulk update of employees", "ur": "ملازمین کی اجتماعی تبدیلی کی واپسی"},
+      "fields": [
+        {"name": "company", "type": "company", "label": {"en": "Company", "ur": "کمپنی"}},
+        {"name": "effective_date", "type": "date", "label": {"en": "Rollback date", "ur": "واپسی کی تاریخ"}},
+        {"name": "field", "type": "text", "label": {"en": "Field changed", "ur": "تبدیل ہونے والا خانہ"}},
+        {"name": "kind", "type": "text", "label": {"en": "Kind of change", "ur": "تبدیلی کی قسم"}},
+        {"name": "people", "type": "text", "label": {"en": "People changed back", "ur": "واپس تبدیل ہونے والے افراد"}}
+      ],
+      "company_field": "company",
+      "subject_fields": [],
+      "title": {"en": "Rollback of the bulk update of {field} for {people} people from {effective_date}", "ur": "{people} افراد کے لیے {field} کی اجتماعی تبدیلی کی واپسی، {effective_date} سے"},
+      "link": "/hr/employees/bulk/{document_id}",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "default_route": {"steps": [
+        {"key": "hr", "name": {"en": "HR approval", "ur": "ایچ آر کی منظوری"}, "approver": {"kind": "role", "role": "hr_admin"}}
+      ]}
+    },
+    {
       "code": "hrm.restructure",
       "entitlement_key": "hrm.core",
       "name": {"en": "Restructure of positions and people", "ur": "عہدوں اور افراد کی تنظیمِ نو"},

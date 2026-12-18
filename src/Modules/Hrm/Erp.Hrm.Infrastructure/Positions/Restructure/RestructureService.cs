@@ -12,7 +12,6 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
-using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -33,11 +32,11 @@ internal sealed class RestructureService(
     ICurrentActor actor,
     IPermissionChecker permissions,
     IDataScopeFilter scope,
-    ISettings settings,
     IWorkflowService workflow,
     IPositionService positions,
     IEmploymentService employments,
-    EmploymentApplier applier) : IRestructureService
+    EmploymentApplier applier,
+    BatchApproval batchApproval) : IRestructureService
 {
     private const int NameLength = 200;
     private const int ReasonLength = 500;
@@ -221,7 +220,9 @@ internal sealed class RestructureService(
 
     public async Task<PeopleResult> ImpactAsync(Guid id, CancellationToken cancellationToken)
     {
-        if (!await permissions.HasPermissionAsync(PositionPermissions.PositionsRead, cancellationToken).ConfigureAwait(false))
+        // A draft's impact is the restructure's own data: it needs the restructure read permission as well as the positions one (review S1.73a L2).
+        if (!await permissions.HasPermissionAsync(PositionPermissions.PositionsRead, cancellationToken).ConfigureAwait(false)
+            || !await permissions.HasPermissionAsync(RestructuresRead, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
         }
@@ -265,7 +266,13 @@ internal sealed class RestructureService(
         try
         {
             await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            // The people moved and whoever drafted it are subjects: none of them approves it (FR-XM-32; review S1.73a L8).
             var subjects = await db.Set<Employment>().AsNoTracking().Where(e => refusal.Affected.Contains(e.Id) && e.UserRef != null).Select(e => e.UserRef!.Value).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
+            if (!subjects.Contains(row.CreatedBy))
+            {
+                subjects.Add(row.CreatedBy);
+            }
+
             var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
             {
                 ["company"] = JsonSerializer.SerializeToElement(row.CompanyId.ToString()),
@@ -277,6 +284,9 @@ internal sealed class RestructureService(
             PersonMerger.Touch(db, row, row.RowVersion, clock.UtcNow, actor.UserId);
             row.Status = RestructureRules.StatusPending;
             row.WorkflowInstanceId = started.InstanceId;
+
+            // The approval fixes who is moved (review S1.73a M4): publication moves exactly these people or refuses.
+            row.ApprovedPeople = JsonSerializer.SerializeToDocument(refusal.Affected.Order().ToList());
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             return new PeopleResult(PeopleOutcome.Pending, Body: new { id = row.Id, status = row.Status, instanceId = started.InstanceId, rowVersion = row.RowVersion });
@@ -327,6 +337,36 @@ internal sealed class RestructureService(
             return PeopleResult.NotFound;
         }
 
+        if (row.Status != RestructureRules.StatusApproved || row.WorkflowInstanceId is not { } approval)
+        {
+            return PeopleResult.Conflict(RestructureRules.NotApproved);
+        }
+
+        // One publication at a time (review S1.73a L1): a second call answers 409 instead of failing half way.
+        var held = await BatchLock.TakeAsync(db, RestructureRules.DocumentType, id, cancellationToken).ConfigureAwait(false);
+        if (held is null)
+        {
+            return PeopleResult.Conflict(BatchLock.Busy);
+        }
+
+        await using (held)
+        {
+            try
+            {
+                return await PublishHeldAsync(id, approval, cancellationToken).ConfigureAwait(false);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                db.ChangeTracker.Clear();
+                return PeopleResult.Conflict(BatchLock.Busy);
+            }
+        }
+    }
+
+    private async Task<PeopleResult> PublishHeldAsync(Guid id, Guid approval, CancellationToken cancellationToken)
+    {
+        db.ChangeTracker.Clear();
+        var row = await db.Set<Domain.Generated.Restructure>().AsNoTracking().FirstAsync(r => r.Id == id, cancellationToken).ConfigureAwait(false);
         if (row.Status != RestructureRules.StatusApproved)
         {
             return PeopleResult.Conflict(RestructureRules.NotApproved);
@@ -338,13 +378,22 @@ internal sealed class RestructureService(
             return ready.Refusal;
         }
 
+        // The people moved now must be the people the approver saw (review S1.73a M4): anybody placed in or taken out of a position since is a reason to resubmit.
+        var approvedPeople = ApprovedPeople(row);
+        var (added, removed) = RestructureRules.Differences(approvedPeople, ready.Affected);
+        if (added.Count > 0 || removed.Count > 0)
+        {
+            return PeopleResult.Conflict(RestructureRules.ChangedSinceApproval, new Dictionary<string, object?> { ["added"] = added, ["removed"] = removed });
+        }
+
         var steps = await ParsedAsync(id, cancellationToken).ConfigureAwait(false);
+        var fixedPeople = (approvedPeople ?? []).ToHashSet();
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             for (var i = 0; i < steps.Count; i++)
             {
-                var failure = await RunAsync(row, steps[i], cancellationToken).ConfigureAwait(false);
+                var failure = await RunAsync(row, steps[i], fixedPeople, approval, cancellationToken).ConfigureAwait(false);
                 if (failure is not null)
                 {
                     await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
@@ -373,7 +422,7 @@ internal sealed class RestructureService(
     }
 
     /// <summary>One step through the position and employment services; the key of the refusal and what it was about, or null when it ran.</summary>
-    private async Task<(string Error, string? Subject)?> RunAsync(Domain.Generated.Restructure r, PlanStep step, CancellationToken ct)
+    private async Task<(string Error, string? Subject)?> RunAsync(Domain.Generated.Restructure r, PlanStep step, HashSet<Guid> fixedPeople, Guid approval, CancellationToken ct)
     {
         var date = r.EffectiveDate;
         switch (step)
@@ -408,7 +457,7 @@ internal sealed class RestructureService(
 
                 foreach (var person in holders)
                 {
-                    if (await MovePersonAsync(r, person, new AssignmentInput { OrgUnitId = move.OrgUnitId }, ct).ConfigureAwait(false) is { } e)
+                    if (await MovePersonAsync(r, fixedPeople, approval, person, new AssignmentInput { OrgUnitId = move.OrgUnitId }, ct).ConfigureAwait(false) is { } e)
                     {
                         return (e, person.ToString("D"));
                     }
@@ -434,7 +483,7 @@ internal sealed class RestructureService(
 
                 foreach (var person in await HoldersAsync(r.CompanyId, merge.From, date, ct).ConfigureAwait(false))
                 {
-                    if (await MovePersonAsync(r, person, new AssignmentInput { PositionId = into.Id }, ct).ConfigureAwait(false) is { } e)
+                    if (await MovePersonAsync(r, fixedPeople, approval, person, new AssignmentInput { PositionId = into.Id }, ct).ConfigureAwait(false) is { } e)
                     {
                         return (e, person.ToString("D"));
                     }
@@ -478,7 +527,7 @@ internal sealed class RestructureService(
                     var newId = IdOf(made);
                     foreach (var person in part.Holders)
                     {
-                        if (await MovePersonAsync(r, person, new AssignmentInput { PositionId = newId, OrgUnitId = part.OrgUnitId }, ct).ConfigureAwait(false) is { } e)
+                        if (await MovePersonAsync(r, fixedPeople, approval, person, new AssignmentInput { PositionId = newId, OrgUnitId = part.OrgUnitId }, ct).ConfigureAwait(false) is { } e)
                         {
                             return (e, person.ToString("D"));
                         }
@@ -510,7 +559,7 @@ internal sealed class RestructureService(
 
                 foreach (var person in reassign.EmploymentIds.Distinct())
                 {
-                    if (await MovePersonAsync(r, person, new AssignmentInput { PositionId = to.Id, OrgUnitId = reassign.OrgUnitId }, ct).ConfigureAwait(false) is { } e)
+                    if (await MovePersonAsync(r, fixedPeople, approval, person, new AssignmentInput { PositionId = to.Id, OrgUnitId = reassign.OrgUnitId }, ct).ConfigureAwait(false) is { } e)
                     {
                         return (e, person.ToString("D"));
                     }
@@ -525,8 +574,14 @@ internal sealed class RestructureService(
     }
 
     /// <summary>A transfer event of one person on the effective date, with the restructure's reason and a note naming it; the key of the refusal or null.</summary>
-    private async Task<string?> MovePersonAsync(Domain.Generated.Restructure r, Guid employmentId, AssignmentInput assignment, CancellationToken ct)
+    private async Task<string?> MovePersonAsync(Domain.Generated.Restructure r, HashSet<Guid> fixedPeople, Guid approval, Guid employmentId, AssignmentInput assignment, CancellationToken ct)
     {
+        // Only a person the approval fixed is moved (review S1.73a M4): one found in a position on publication but not fixed refuses the whole publication.
+        if (!fixedPeople.Contains(employmentId))
+        {
+            return RestructureRules.ChangedSinceApproval;
+        }
+
         db.ChangeTracker.Clear();
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId && e.CompanyId == r.CompanyId, ct).ConfigureAwait(false);
         if (employment is null)
@@ -534,15 +589,20 @@ internal sealed class RestructureService(
             return "errors.data.not_found";
         }
 
-        var result = await employments.RecordChangeAsync(employmentId, new EmploymentChangeRequest
+        PeopleResult result;
+        using (batchApproval.Begin(RestructureRules.PeopleEventKind, employmentId, approval))
         {
-            Kind = RestructureRules.PeopleEventKind,
-            ReasonCode = r.ReasonCode,
-            EffectiveDate = r.EffectiveDate,
-            Notes = "restructure:" + r.Id.ToString("N"),
-            Assignment = assignment,
-            RowVersion = employment.RowVersion,
-        }, ct).ConfigureAwait(false);
+            result = await employments.RecordChangeAsync(employmentId, new EmploymentChangeRequest
+            {
+                Kind = RestructureRules.PeopleEventKind,
+                ReasonCode = r.ReasonCode,
+                EffectiveDate = r.EffectiveDate,
+                Notes = "restructure:" + r.Id.ToString("N"),
+                Assignment = assignment,
+                RowVersion = employment.RowVersion,
+            }, ct).ConfigureAwait(false);
+        }
+
         db.ChangeTracker.Clear();
         return result.Outcome is PeopleOutcome.Created or PeopleOutcome.Done ? null : result.Outcome == PeopleOutcome.Pending ? "errors.hrm.restructure.event_waiting_approval" : MessageOf(result);
     }
@@ -551,7 +611,7 @@ internal sealed class RestructureService(
 
     private sealed record Ready(PeopleResult? Refusal, int Steps, HashSet<Guid> Affected);
 
-    /// <summary>The checks before submitting and before publishing: steps exist, the date is not past, the impact allows it and no kind of event needing its own approval is used.</summary>
+    /// <summary>The checks before submitting and before publishing: steps exist, the date is not past and the impact allows it.</summary>
     private async Task<Ready> ReadinessAsync(Domain.Generated.Restructure row, CancellationToken ct)
     {
         var none = new HashSet<Guid>();
@@ -573,19 +633,15 @@ internal sealed class RestructureService(
             return new Ready(PeopleResult.Conflict(RestructureRules.Blocked, new Dictionary<string, object?> { ["impact"] = ImpactView(computed.Impact) }), steps.Count, none);
         }
 
-        if (computed.Affected.Count > 0 && await KindNeedsEventApprovalAsync(row.CompanyId, ct).ConfigureAwait(false))
-        {
-            return new Ready(PeopleResult.Conflict(RestructureRules.KindNeedsEventApproval), steps.Count, none);
-        }
-
         return new Ready(null, steps.Count, computed.Affected);
     }
 
-    private async Task<bool> KindNeedsEventApprovalAsync(Guid company, CancellationToken ct)
-    {
-        var value = (await settings.GetAsync(EmploymentService.ApprovalKindsSetting, new SettingContext(company, null), ct).ConfigureAwait(false)).Value;
-        return value.ValueKind == JsonValueKind.Array && value.EnumerateArray().Any(k => k.ValueKind == JsonValueKind.String && k.GetString() == RestructureRules.PeopleEventKind);
-    }
+    /// <summary>The generated read permission of restructures (review S1.73a L2).</summary>
+    private const string RestructuresRead = "hrm.restructures.read";
+
+    /// <summary>The people the approval fixed (null for an approval made before review S1.73a M4).</summary>
+    private static List<Guid>? ApprovedPeople(Domain.Generated.Restructure r) =>
+        r.ApprovedPeople is { RootElement.ValueKind: JsonValueKind.Array } doc ? [.. doc.RootElement.EnumerateArray().Select(e => e.GetGuid())] : null;
 
     private async Task<List<PlanStep>> ParsedAsync(Guid id, CancellationToken ct)
     {

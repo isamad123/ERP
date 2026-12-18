@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
@@ -5,11 +6,16 @@ using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Relations;
+using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Contracts.Relations;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
+using Erp.Hrm.Infrastructure.Expenses;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace Erp.Hrm.Infrastructure.Relations;
@@ -19,13 +25,19 @@ namespace Erp.Hrm.Infrastructure.Relations;
 /// (database rule <c>hrm.tg_case_types_rules</c>): a change is a new version, the earlier one is superseded, and a case keeps the version it was opened with. Stage
 /// deadlines are parameters with no default (AS-4); the type holds no statutory timeline. An employee reads only the raisable types of their own company, without
 /// the routing (who takes cases in is not shown).
+/// <para>S1.72b (CR-166): the type also names its document templates by stage, its committee, the disciplinary action an outcome proposes, an appeal stage and whether
+/// anonymous reports may open it (complaints, harassment, incidents, other matters only); a harassment type is always sensitive (R-1291). While
+/// <c>hrm.erl.case_types_need_approval</c> is on, creating, changing or retiring a type waits for a second holder of the permission (held change
+/// <c>hrm.case_type.change</c>; review S1.72 L6): the intake and committee lists decide who receives grievances, so one person never sets them alone.</para>
 /// </summary>
 internal sealed class CaseTypeService(
     HrmDbContext db,
     IClock clock,
     ICurrentActor actor,
     IPermissionChecker permissions,
-    IDataScopeFilter scope) : ICaseTypeService
+    IDataScopeFilter scope,
+    ISettings settings,
+    IHeldChanges held) : ICaseTypeService
 {
     public const string Duplicate = "errors.hrm.case_type.duplicate";
     public const string NotActive = "errors.hrm.case_type.not_active";
@@ -87,12 +99,12 @@ internal sealed class CaseTypeService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["companyId"] = ["errors.data.required"] });
         }
 
-        if (!await MayManageAsync(company, cancellationToken).ConfigureAwait(false) || !await CompanyExistsAsync(company, cancellationToken).ConfigureAwait(false))
+        if (!await MayManageAsync(company, cancellationToken).ConfigureAwait(false) || !await CompanyExistsAsync(db, company, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
         }
 
-        var (row, refusal) = Build(write, company, 1, null);
+        var (row, refusal) = CaseTypeWrites.Build(write, company, 1, null, clock.UtcNow, actor.UserId);
         if (refusal is not null)
         {
             return refusal;
@@ -103,69 +115,42 @@ internal sealed class CaseTypeService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["code"] = [Duplicate] });
         }
 
-        db.Add(row!);
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            return PeopleResult.Fields(new Dictionary<string, string[]> { ["code"] = [Duplicate] });
-        }
-
-        return new PeopleResult(PeopleOutcome.Created, Body: Body(row!));
+        return await HeldOrAsync(CaseTypeChange.Create, company, null, write, () => CaseTypeWrites.CreateAsync(db, row!, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<PeopleResult> NewVersionAsync(Guid id, CaseTypeWrite write, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(write);
-        PeopleResult? answer = null;
-        var strategy = db.Database.CreateExecutionStrategy();
-        await strategy.ExecuteAsync(async () =>
+        var current = await db.Set<CaseType>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, cancellationToken).ConfigureAwait(false);
+        if (current is null || !await MayManageAsync(current.CompanyId, cancellationToken).ConfigureAwait(false))
         {
-            db.ChangeTracker.Clear();
-            await using var tx = await HrmTransactions.BeginAsync(db, cancellationToken).ConfigureAwait(false);
-            var current = await db.Set<CaseType>().FromSqlInterpolated($"select * from hrm.case_types where id = {id} for update").FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-            if (current is null || !await MayManageAsync(current.CompanyId, cancellationToken).ConfigureAwait(false))
-            {
-                answer = PeopleResult.NotFound;
-                return;
-            }
+            return PeopleResult.NotFound;
+        }
 
-            if (current.Status != "active")
-            {
-                answer = PeopleResult.Invalid(NotActive);
-                return;
-            }
+        if (current.Status != "active")
+        {
+            return PeopleResult.Invalid(NotActive);
+        }
 
-            if (write.RowVersion is { } v && v != current.RowVersion)
-            {
-                answer = PeopleResult.Conflict(Stale, new Dictionary<string, object?> { ["rowVersion"] = current.RowVersion });
-                return;
-            }
+        if (write.RowVersion is { } v && v != current.RowVersion)
+        {
+            return PeopleResult.Conflict(Stale, new Dictionary<string, object?> { ["rowVersion"] = current.RowVersion });
+        }
 
-            var (row, refusal) = Build(write with { Code = current.Code }, current.CompanyId, current.VersionNo + 1, current.Id);
-            if (refusal is not null)
-            {
-                answer = refusal;
-                return;
-            }
+        var (_, refusal) = CaseTypeWrites.Build(write with { Code = current.Code }, current.CompanyId, current.VersionNo + 1, current.Id, clock.UtcNow, actor.UserId);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
 
-            current.Status = "superseded";
-            EmploymentApplier.Bump(current, clock.UtcNow, actor.UserId);
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false); // the partial unique key allows one active version
-            db.Add(row!);
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-            answer = new PeopleResult(PeopleOutcome.Created, Body: Body(row!));
-        }).ConfigureAwait(false);
-        return answer!;
+        return await HeldOrAsync(CaseTypeChange.Version, current.CompanyId, id, write,
+            () => CaseTypeWrites.NewVersionAsync(db, id, write, clock.UtcNow, actor.UserId, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<PeopleResult> RetireAsync(Guid id, CaseTypeRetire retire, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(retire);
-        var row = await db.Set<CaseType>().FirstOrDefaultAsync(t => t.Id == id, cancellationToken).ConfigureAwait(false);
+        var row = await db.Set<CaseType>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, cancellationToken).ConfigureAwait(false);
         if (row is null || !await MayManageAsync(row.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
@@ -181,13 +166,76 @@ internal sealed class CaseTypeService(
             return PeopleResult.Conflict(Stale, new Dictionary<string, object?> { ["rowVersion"] = row.RowVersion });
         }
 
-        row.Status = "retired";
-        EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: Body(row));
+        var write = new CaseTypeWrite(row.CompanyId, row.Code, null, null, null, null, null, null, null, retire.RowVersion);
+        return await HeldOrAsync(CaseTypeChange.Retire, row.CompanyId, id, write,
+            () => CaseTypeWrites.RetireAsync(db, id, clock.UtcNow, actor.UserId, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
-    private (CaseType? Row, PeopleResult? Refusal) Build(CaseTypeWrite write, Guid company, int version, Guid? previous)
+    /// <summary>
+    /// Applies the change now, or (while <c>hrm.erl.case_types_need_approval</c> is on for the company) holds it for a second holder of
+    /// <c>hrm.case_types.manage</c> (review S1.72 L6): the answer is then 202 with the request.
+    /// </summary>
+    private async Task<PeopleResult> HeldOrAsync(string op, Guid company, Guid? typeId, CaseTypeWrite write, Func<Task<PeopleResult>> apply, CancellationToken ct)
+    {
+        var hold = (await settings.GetAsync(HrmSettingKeys.HrmErlCaseTypesNeedApproval, new SettingContext(company, null), ct).ConfigureAwait(false)).Value;
+        if (hold.ValueKind != JsonValueKind.True)
+        {
+            return await apply().ConfigureAwait(false);
+        }
+
+        var payload = JsonSerializer.Serialize(new CaseTypeChange(op, company, typeId, write), JsonSerializerOptions.Web);
+        Guid requestId = Guid.Empty;
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await HrmTransactions.BeginAsync(db, ct).ConfigureAwait(false);
+            requestId = await held.SubmitAsync(new HeldChangeRequest(CaseNames.TypeChangeKind, "hrm.case_types", typeId ?? company, payload, write.Reason?.Trim()), tx.GetDbTransaction(), ct)
+                .ConfigureAwait(false);
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Pending, Body: new { held = true, requestId, op });
+    }
+
+    private async Task<bool> MayManageAsync(Guid companyId, CancellationToken ct) =>
+        await permissions.HasPermissionAsync(CasePermissions.TypesManage, ct).ConfigureAwait(false)
+        && await scope.AllowsAsync(new CaseType { CompanyId = companyId }, CaseTypeAccess.Scope, "manage", Source, ct).ConfigureAwait(false);
+
+    internal static async Task<bool> CompanyExistsAsync(HrmDbContext db, Guid companyId, CancellationToken ct) =>
+        (await db.Database.SqlQuery<Guid>($"select id as \"Value\" from org.companies where id = {companyId} and not is_deleted").ToListAsync(ct).ConfigureAwait(false)).Count > 0;
+
+    internal static object Body(CaseType t) => new
+    {
+        id = t.Id,
+        companyId = t.CompanyId,
+        code = t.Code,
+        versionNo = t.VersionNo,
+        name = t.NameI18n.RootElement,
+        kind = t.Kind,
+        confidentiality = t.Confidentiality,
+        stages = t.Stages.RootElement,
+        outcomes = t.Outcomes.RootElement,
+        routing = t.Routing.RootElement,
+        templates = t.Templates.RootElement,
+        employeeMayRaise = t.EmployeeMayRaise,
+        anonymousAllowed = t.AnonymousAllowed,
+        previousTypeId = t.PreviousTypeId,
+        status = t.Status,
+        rowVersion = t.RowVersion,
+    };
+}
+
+/// <summary>A held change of a case type (S1.72b, review S1.72 L6): what to do, for which company and type, with the write as it was sent.</summary>
+internal sealed record CaseTypeChange(string Op, Guid CompanyId, Guid? TypeId, CaseTypeWrite Write)
+{
+    public const string Create = "create";
+    public const string Version = "version";
+    public const string Retire = "retire";
+}
+
+/// <summary>The writes of a case type, shared by the direct path and the approval of a held change.</summary>
+internal static class CaseTypeWrites
+{
+    public static (CaseType? Row, PeopleResult? Refusal) Build(CaseTypeWrite write, Guid company, int version, Guid? previous, DateTimeOffset now, Guid by)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var code = write.Code?.Trim();
@@ -210,11 +258,21 @@ internal sealed class CaseTypeService(
         {
             errors["confidentiality"] = ["errors.hrm.case_type.confidentiality_invalid"];
         }
+        else if (CaseTypeChecks.Level(write.Kind, write.Confidentiality) is { } level)
+        {
+            errors["confidentiality"] = [level]; // S1.72b (R-1291): harassment is always sensitive
+        }
 
         var (config, configErrors) = CaseTypeConfig.Read(write.Stages ?? default, write.Outcomes ?? default, write.Routing ?? default, write.Confidentiality ?? string.Empty);
         foreach (var (k, v) in configErrors)
         {
             errors[k] = v;
+        }
+
+        var templates = config is null ? null : CaseTemplates.Read(write.Templates ?? default, config.Stages);
+        if (config is not null && templates is null)
+        {
+            errors["templates"] = [CaseTemplates.Invalid];
         }
 
         var mayRaise = write.EmployeeMayRaise == true;
@@ -223,12 +281,17 @@ internal sealed class CaseTypeService(
             errors["employeeMayRaise"] = ["errors.hrm.case_type.raise_kind"];
         }
 
+        var anonymous = write.AnonymousAllowed == true;
+        if (CaseTypeChecks.Anonymous(write.Kind, anonymous) is { } anonymousKind)
+        {
+            errors["anonymousAllowed"] = [anonymousKind];
+        }
+
         if (errors.Count > 0)
         {
             return (null, PeopleResult.Fields(errors));
         }
 
-        var now = clock.UtcNow;
         return (new CaseType
         {
             Id = Guid.CreateVersion7(now),
@@ -238,50 +301,224 @@ internal sealed class CaseTypeService(
             NameI18n = JsonDocument.Parse(write.Name!.Value.GetRawText()),
             Kind = write.Kind!,
             Confidentiality = write.Confidentiality!,
-            Stages = JsonSerializer.SerializeToDocument(config!.Stages.Select(s => new { code = s.Code, name = s.Name, deadlineDays = s.DeadlineDays, deadlineBasis = s.DeadlineBasis, decision = s.Decision }), JsonSerializerOptions.Web),
-            Outcomes = JsonSerializer.SerializeToDocument(config.Outcomes.Select(o => new { code = o.Code, name = o.Name }), JsonSerializerOptions.Web),
-            Templates = JsonDocument.Parse("{}"),
-            Routing = JsonSerializer.SerializeToDocument(new { intake = config.Routing.Intake, lineManagerSees = config.Routing.LineManagerSees, secondStep = config.Routing.SecondStep }, JsonSerializerOptions.Web),
+            Stages = JsonSerializer.SerializeToDocument(config!.Stages.Select(s => new { code = s.Code, name = s.Name, deadlineDays = s.DeadlineDays, deadlineBasis = s.DeadlineBasis, decision = s.Decision, appeal = s.Appeal }), JsonSerializerOptions.Web),
+            Outcomes = JsonSerializer.SerializeToDocument(config.Outcomes.Select(o => new { code = o.Code, name = o.Name, action = o.Action }), JsonSerializerOptions.Web),
+            Templates = JsonSerializer.SerializeToDocument(templates!, JsonSerializerOptions.Web),
+            Routing = JsonSerializer.SerializeToDocument(new { intake = config.Routing.Intake, lineManagerSees = config.Routing.LineManagerSees, secondStep = config.Routing.SecondStep, committee = config.Routing.CommitteeUsers }, JsonSerializerOptions.Web),
             Forms = JsonDocument.Parse("{}"),
             EmployeeMayRaise = mayRaise,
-            AnonymousAllowed = false, // anonymous reporting is part b, off by default (finding 5)
+            AnonymousAllowed = anonymous, // off unless set, and only for the kinds an anonymous report may open (finding 5)
             PreviousTypeId = previous,
             Status = "active",
             CreatedAt = now,
-            CreatedBy = actor.UserId,
+            CreatedBy = by,
             UpdatedAt = now,
-            UpdatedBy = actor.UserId,
+            UpdatedBy = by,
         }, null);
+    }
+
+    public static async Task<PeopleResult> CreateAsync(HrmDbContext db, CaseType row, CancellationToken ct)
+    {
+        db.Add(row);
+        try
+        {
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            db.Entry(row).State = EntityState.Detached;
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["code"] = [CaseTypeService.Duplicate] });
+        }
+
+        return new PeopleResult(PeopleOutcome.Created, Body: CaseTypeService.Body(row));
+    }
+
+    /// <summary>Supersedes the active version and adds the next one, in the caller's transaction or one of its own.</summary>
+    public static async Task<PeopleResult> NewVersionAsync(HrmDbContext db, Guid id, CaseTypeWrite write, DateTimeOffset now, Guid by, CancellationToken ct, bool ownTransaction = true)
+    {
+        PeopleResult? answer = null;
+        async Task Work()
+        {
+            var current = await db.Set<CaseType>().FromSqlInterpolated($"select * from hrm.case_types where id = {id} for update").FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            if (current is null)
+            {
+                answer = PeopleResult.NotFound;
+                return;
+            }
+
+            if (current.Status != "active")
+            {
+                answer = PeopleResult.Invalid(CaseTypeService.NotActive);
+                return;
+            }
+
+            var (row, refusal) = Build(write with { Code = current.Code }, current.CompanyId, current.VersionNo + 1, current.Id, now, by);
+            if (refusal is not null)
+            {
+                answer = refusal;
+                return;
+            }
+
+            current.Status = "superseded";
+            EmploymentApplier.Bump(current, now, by);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false); // the partial unique key allows one active version
+            db.Add(row!);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            answer = new PeopleResult(PeopleOutcome.Created, Body: CaseTypeService.Body(row!));
+        }
+
+        if (!ownTransaction)
+        {
+            await Work().ConfigureAwait(false);
+            return answer!;
+        }
+
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = await HrmTransactions.BeginAsync(db, ct).ConfigureAwait(false);
+            await Work().ConfigureAwait(false);
+            if (answer!.Outcome == PeopleOutcome.Created)
+            {
+                await tx.CommitAsync(ct).ConfigureAwait(false);
+            }
+        }).ConfigureAwait(false);
+        return answer!;
+    }
+
+    public static async Task<PeopleResult> RetireAsync(HrmDbContext db, Guid id, DateTimeOffset now, Guid by, CancellationToken ct)
+    {
+        var row = await db.Set<CaseType>().FirstOrDefaultAsync(t => t.Id == id, ct).ConfigureAwait(false);
+        if (row is null)
+        {
+            return PeopleResult.NotFound;
+        }
+
+        if (row.Status != "active")
+        {
+            return PeopleResult.Invalid(CaseTypeService.NotActive);
+        }
+
+        row.Status = "retired";
+        EmploymentApplier.Bump(row, now, by);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: CaseTypeService.Body(row));
     }
 
     private static bool HasNames(JsonElement name) =>
         name.TryGetProperty("en", out var en) && en.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(en.GetString())
         && name.TryGetProperty("ur", out var ur) && ur.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(ur.GetString())
         && name.EnumerateObject().All(p => p.Value.ValueKind == JsonValueKind.String && p.Value.GetString()!.Length <= 200);
+}
 
-    private async Task<bool> MayManageAsync(Guid companyId, CancellationToken ct) =>
-        await permissions.HasPermissionAsync(CasePermissions.TypesManage, ct).ConfigureAwait(false)
-        && await scope.AllowsAsync(new CaseType { CompanyId = companyId }, CaseTypeAccess.Scope, "manage", Source, ct).ConfigureAwait(false);
+/// <summary>
+/// The approval of a held case-type change (kind <c>hrm.case_type.change</c>; S1.72b, review S1.72 L6): seen and decided only by holders of
+/// <c>hrm.case_types.manage</c> whose scope covers the company; never by the person who asked (the kernel's rule, FR-XM-32). Approving applies the change as it was
+/// sent, checked again; the new version's maker is the person who asked.
+/// </summary>
+internal sealed class CaseTypeChangeHandler(IServiceProvider services, IDataScopeFilter scope, IClock clock) : IHeldChangeHandler
+{
+    public string Kind => CaseNames.TypeChangeKind;
 
-    private async Task<bool> CompanyExistsAsync(Guid companyId, CancellationToken ct) =>
-        (await db.Database.SqlQuery<Guid>($"select id as \"Value\" from org.companies where id = {companyId} and not is_deleted").ToListAsync(ct).ConfigureAwait(false)).Count > 0;
+    public string ApprovePermission => CasePermissions.TypesManage;
 
-    internal static object Body(CaseType t) => new
+    public async Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
     {
-        id = t.Id,
-        companyId = t.CompanyId,
-        code = t.Code,
-        versionNo = t.VersionNo,
-        name = t.NameI18n.RootElement,
-        kind = t.Kind,
-        confidentiality = t.Confidentiality,
-        stages = t.Stages.RootElement,
-        outcomes = t.Outcomes.RootElement,
-        routing = t.Routing.RootElement,
-        employeeMayRaise = t.EmployeeMayRaise,
-        anonymousAllowed = t.AnonymousAllowed,
-        previousTypeId = t.PreviousTypeId,
-        status = t.Status,
-        rowVersion = t.RowVersion,
-    };
+        ArgumentNullException.ThrowIfNull(change);
+        await using var db = await ExpenseOnTransaction.OpenAsync(services, transaction, cancellationToken).ConfigureAwait(false);
+        return Read(change) is { } c && await scope.AllowsAsync(new CaseType { CompanyId = c.CompanyId }, CaseTypeAccess.Scope, "manage", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        await using var db = await ExpenseOnTransaction.OpenAsync(services, transaction, cancellationToken).ConfigureAwait(false);
+        return await ApplyOnAsync(db, change, cancellationToken).ConfigureAwait(false); // the check's transaction is rolled back
+    }
+
+    public async Task<HeldChangeProblem?> ApplyAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        await using var db = await ExpenseOnTransaction.OpenAsync(services, transaction, cancellationToken).ConfigureAwait(false);
+        return await ApplyOnAsync(db, change, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<HeldChangeDescription> DescribeAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        var c = Read(change);
+        var w = c?.Write;
+        var routing = w?.Routing is { ValueKind: JsonValueKind.Object } r ? r : default;
+        int Count(string p) => routing.ValueKind == JsonValueKind.Object && routing.TryGetProperty(p, out var a) && a.ValueKind == JsonValueKind.Array ? a.GetArrayLength() : 0;
+        return Task.FromResult(new HeldChangeDescription(
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["en"] = "Case type " + w?.Code, ["ur"] = "کیس کی قسم " + w?.Code },
+            [
+                new HeldChangeDetail("hrm.case_type.detail.change", "text", Text: c?.Op),
+                new HeldChangeDetail("hrm.case_type.detail.kind", "text", Text: w?.Kind),
+                new HeldChangeDetail("hrm.case_type.detail.confidentiality", "text", Text: w?.Confidentiality),
+                new HeldChangeDetail("hrm.case_type.detail.intake", "text", Text: Count("intake").ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                new HeldChangeDetail("hrm.case_type.detail.committee", "text", Text: Count("committee").ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                new HeldChangeDetail("hrm.case_type.detail.anonymous", "text", Text: w?.AnonymousAllowed == true ? "yes" : "no"),
+                new HeldChangeDetail("hrm.case_type.detail.reason", "text", Text: change.Reason),
+            ]));
+    }
+
+    private async Task<HeldChangeProblem?> ApplyOnAsync(HrmDbContext db, HeldChange change, CancellationToken ct)
+    {
+        if (Read(change) is not { } c)
+        {
+            return new HeldChangeProblem("errors.data.invalid_request");
+        }
+
+        var now = clock.UtcNow;
+        PeopleResult result;
+        switch (c.Op)
+        {
+            case CaseTypeChange.Create:
+                if (!await CaseTypeService.CompanyExistsAsync(db, c.CompanyId, ct).ConfigureAwait(false))
+                {
+                    return new HeldChangeProblem("errors.data.not_found");
+                }
+
+                var (row, refusal) = CaseTypeWrites.Build(c.Write, c.CompanyId, 1, null, now, change.RequestedBy);
+                if (refusal is not null)
+                {
+                    return Problem(refusal);
+                }
+
+                if (await db.Set<CaseType>().AnyAsync(t => t.CompanyId == c.CompanyId && t.Code == row!.Code, ct).ConfigureAwait(false))
+                {
+                    return new HeldChangeProblem(CaseTypeService.Duplicate);
+                }
+
+                result = await CaseTypeWrites.CreateAsync(db, row!, ct).ConfigureAwait(false);
+                break;
+            case CaseTypeChange.Version when c.TypeId is { } id:
+                result = await CaseTypeWrites.NewVersionAsync(db, id, c.Write, now, change.RequestedBy, ct, ownTransaction: false).ConfigureAwait(false);
+                break;
+            case CaseTypeChange.Retire when c.TypeId is { } id:
+                result = await CaseTypeWrites.RetireAsync(db, id, now, change.RequestedBy, ct).ConfigureAwait(false);
+                break;
+            default:
+                return new HeldChangeProblem("errors.data.invalid_request");
+        }
+
+        return result.Outcome is PeopleOutcome.Created or PeopleOutcome.Done ? null : Problem(result);
+    }
+
+    private static HeldChangeProblem Problem(PeopleResult r) =>
+        new(r.FieldErrors is { Count: > 0 } f ? f.Values.First()[0] : r.Error ?? "errors.data.invalid_request", r.Outcome == PeopleOutcome.Forbidden);
+
+    private static CaseTypeChange? Read(HeldChange change)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<CaseTypeChange>(change.Payload, JsonSerializerOptions.Web);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 }

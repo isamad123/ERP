@@ -39,7 +39,7 @@ export class Uploader {
   ) {}
 
   /** `onProgress(sentPieces, totalPieces)` is called after each piece (OFF-13: progress and retry controls); an upload that fails is run again with the same name and resumes. */
-  async run(name: string, request: UploadRequest, onProgress?: (sent: number, total: number) => void): Promise<UploadOutcome> {
+  async run(name: string, request: UploadRequest, onProgress?: (sent: number, total: number) => void, onComplete?: (fileId: string | null) => Promise<void>): Promise<UploadOutcome> {
     const saved = await this.store.get(`upload.${name}`);
     let state: UploadState | null = saved ? (JSON.parse(saved) as UploadState) : null;
     if (!state) {
@@ -67,6 +67,8 @@ export class Uploader {
     }
     try {
       const done = await this.api.json<{ fileId?: string }>('POST', `/api/sync/uploads/${state.uploadId}/complete`);
+      // The caller records the file first (S1.70b review L3): an app killed between the two completes the same upload again (the same file), never a second one.
+      await onComplete?.(done.body?.fileId ?? null);
       await this.store.remove(`upload.${name}`);
       return { uploadId: state.uploadId, fileId: done.body?.fileId ?? null, sent };
     } catch (error) {

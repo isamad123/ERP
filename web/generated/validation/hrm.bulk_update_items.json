@@ -44,6 +44,15 @@
       "format": "uuid",
       "nullable": true
     },
+    "replacedValue": {
+      "type": "string",
+      "nullable": true
+    },
+    "replacedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

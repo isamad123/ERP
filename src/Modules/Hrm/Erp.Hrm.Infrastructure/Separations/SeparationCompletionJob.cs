@@ -4,6 +4,7 @@ using Erp.Hrm.Contracts.Separations;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Documents;
 using Erp.Hrm.Infrastructure.Employments;
+using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Contracts.Workflow;
@@ -17,7 +18,7 @@ namespace Erp.Hrm.Infrastructure.Separations;
 /// time zone) the employment is separated: a separation event dated the day after the last working day is put into force (status <c>separated</c>, the separation date the last working
 /// day, <c>hrm.employee_separated</c> raised once), the separation is completed (never reopened afterwards) and HR is told. When the company's setting
 /// <c>hrm.user_link.disable_on_separation</c> is on, the linked user is disabled only after their open approval tasks are handed over: while any remain HR gets a high-priority notice instead
-/// and the job tries again every day. Checklist reminders continue until the offboarding checklist is done. Each separation is its own transaction with the job checkpoint; the change log names the job actor.
+/// and the job tries again every day. A user that holds another current employment (a concurrent job, S1.73a) is never disabled here (review S1.73a H2). Checklist reminders continue until the offboarding checklist is done. Each separation is its own transaction with the job checkpoint; the change log names the job actor.
 /// </summary>
 internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
 {
@@ -31,7 +32,7 @@ internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
         ArgumentNullException.ThrowIfNull(job);
         var context = new DocumentJobContext(job, clock);
         var disabling = job.Services.GetRequiredService<IUserDisabling>();
-        var (completed, disabled, waiting, refusedCount) = (0, 0, 0, 0);
+        var (completed, disabled, waiting, refusedCount, kept) = (0, 0, 0, 0, 0);
 
         // Pass 1: accepted separations whose last working day is over, a company's own date deciding.
         var horizon = DateOnly.FromDateTime(context.Now.UtcDateTime).AddDays(1);
@@ -88,6 +89,14 @@ internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
                     completed++;
                     if (employment.UserRef is { } user && await DisableWantedAsync(context, separation.CompanyId, ct).ConfigureAwait(false))
                     {
+                        // The user stays while it holds another current employment, in any company (review S1.73a H2, FR-HRM-EMP-13): a concurrent job continues.
+                        if (await OtherCurrentAsync(db, user, employment.Id, ct).ConfigureAwait(false))
+                        {
+                            kept++;
+                            await job.LogAsync("info", $"The user of separation {separation.Id} stays enabled: it holds another current employment.", ct).ConfigureAwait(false);
+                            continue;
+                        }
+
                         if ((await approvals.OpenApprovalsOfAsync(user, transaction, ct).ConfigureAwait(false)).TasksToDecide.Count > 0)
                         {
                             waiting++;
@@ -122,6 +131,7 @@ internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
                 var user = await reader.Set<Employment>().AsNoTracking().Where(e => e.Id == s.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
                 _ = readerApplier;
                 if (user is { } u && await DisableWantedAsync(context, s.CompanyId, cancellationToken).ConfigureAwait(false)
+                    && !await OtherCurrentAsync(reader, u, s.EmploymentId, cancellationToken).ConfigureAwait(false)
                     && (await approvals.OpenApprovalsOfAsync(u, null, cancellationToken).ConfigureAwait(false)).TasksToDecide.Count == 0)
                 {
                     retry.Add((s.Id, u));
@@ -130,8 +140,12 @@ internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
         }
 
         disabled += await DisableAsync(job, context, disabling, retry, cancellationToken).ConfigureAwait(false);
-        await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture, $"{completed} separations completed, {disabled} users disabled, {waiting} waiting for open tasks to be handed over, {refusedCount} refused by the timeline."), cancellationToken).ConfigureAwait(false);
+        await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture, $"{completed} separations completed, {disabled} users disabled, {waiting} waiting for open tasks to be handed over, {kept} kept for another current employment, {refusedCount} refused by the timeline."), cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>Whether the user is linked to another employment that is still current (any company of the customer); such a user is never disabled by this separation.</summary>
+    private static Task<bool> OtherCurrentAsync(HrmDbContext db, Guid user, Guid ended, CancellationToken ct) =>
+        db.Set<Employment>().AsNoTracking().AnyAsync(e => e.UserRef == user && e.Id != ended && (e.Status == "pre_joining" || e.Status == "active" || e.Status == "on_notice"), ct);
 
     private static async Task<bool> DisableWantedAsync(DocumentJobContext context, Guid company, CancellationToken ct) =>
         (await context.SettingAsync(Erp.Hrm.Contracts.Generated.HrmSettingKeys.HrmUserLinkDisableOnSeparation, company, ct).ConfigureAwait(false)).ValueKind != System.Text.Json.JsonValueKind.False;

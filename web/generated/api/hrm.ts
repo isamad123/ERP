@@ -509,6 +509,8 @@ export interface BulkUpdateItem
     message: string | null;
     eventId: string | null;
     rollbackEventId: string | null;
+    replacedValue: string | null;
+    replacedAt: string | null;
     status: 'planned' | 'unchanged' | 'blocked' | 'applied' | 'failed' | 'rolled_back' | 'changed_since' | 'rollback_failed';
     createdAt: string;
     createdBy: string;
@@ -558,7 +560,8 @@ export interface BulkUpdate
     rolledBackAt: string | null;
     rollbackReasonCode: string | null;
     rollbackEffectiveDate: string | null;
-    status: 'draft' | 'pending_approval' | 'approved' | 'applying' | 'applied' | 'rolling_back' | 'rolled_back' | 'rejected' | 'cancelled';
+    rollbackInstanceId: string | null;
+    status: 'draft' | 'pending_approval' | 'approved' | 'applying' | 'applied' | 'rollback_pending' | 'rollback_approved' | 'rolling_back' | 'rolled_back' | 'rejected' | 'cancelled';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
@@ -572,7 +575,7 @@ export interface BulkUpdateListQuery
     limit?: number;
     companyId?: string;
     workflowInstanceId?: string;
-    status?: 'draft' | 'pending_approval' | 'approved' | 'applying' | 'applied' | 'rolling_back' | 'rolled_back' | 'rejected' | 'cancelled';
+    status?: 'draft' | 'pending_approval' | 'approved' | 'applying' | 'applied' | 'rollback_pending' | 'rollback_approved' | 'rolling_back' | 'rolled_back' | 'rejected' | 'cancelled';
 }
 
 export const bulkUpdates =
@@ -4441,6 +4444,7 @@ export interface Restructure
     reason: string | null;
     workflowInstanceId: string | null;
     publishedAt: string | null;
+    approvedPeople: unknown | null;
     status: 'draft' | 'pending_approval' | 'approved' | 'published' | 'rejected' | 'cancelled';
     createdAt: string;
     createdBy: string;

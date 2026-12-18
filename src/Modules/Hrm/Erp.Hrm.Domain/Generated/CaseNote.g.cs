@@ -48,6 +48,9 @@ public sealed partial class CaseNote : global::Erp.BuildingBlocks.Domain.Entitie
     /// <summary>hash: sha256(prev_hash || the note's canonical text), checked by the database</summary>
     public byte[] Hash { get; set; } = null!;
 
+    /// <summary>purged_at: S1.72b: the retention job cleared body and file_ids (the case's purged_at is set); the hash, numbers and links stay, so the chain's order still verifies</summary>
+    public global::System.DateTimeOffset? PurgedAt { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

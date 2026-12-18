@@ -57,6 +57,7 @@ public static class BulkUpdateAccess
         new("rolled_back_at", "RolledBackAt", null),
         new("rollback_reason_code", "RollbackReasonCode", null),
         new("rollback_effective_date", "RollbackEffectiveDate", null),
+        new("rollback_instance_id", "RollbackInstanceId", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

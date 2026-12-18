@@ -26,6 +26,11 @@ public sealed class IdCardTests(TenancyFixture fx) : IAsyncLifetime
         _h = await AccessHarness.ForAsync(fx);
         _h.Clock.Reset();
         ReportOrg.AvoidMidnight(_h);
+
+        // A card is printed only with the customer's https verify address (review S1.73a L10).
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var set = await _h.PutAsync(admin, "/api/cfg/settings/hrm.idcard.verify_base_url", new { layer = "tenant", value = "https://hr.example.test", reason = "test" }, Ct);
+        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
     }
 
     private static readonly TimeZoneInfo Karachi = TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi");

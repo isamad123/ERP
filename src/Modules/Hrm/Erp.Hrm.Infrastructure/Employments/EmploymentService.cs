@@ -49,7 +49,8 @@ internal sealed partial class EmploymentService(
     IUserDirectory users,
     EmploymentApplier applier,
     EmploymentChangeCheck impact,
-    PersonService persons) : IEmploymentService
+    PersonService persons,
+    BatchApproval batchApproval) : IEmploymentService
 {
     public const string DocumentType = "hrm.employment_event";
     public const string ApprovalKindsSetting = "hrm.employment_events.approval_kinds";

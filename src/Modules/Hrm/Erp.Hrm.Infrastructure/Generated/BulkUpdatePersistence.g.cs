@@ -38,6 +38,7 @@ internal sealed class BulkUpdateConfiguration : IEntityTypeConfiguration<global:
         builder.Property(e => e.RolledBackAt).HasColumnName("rolled_back_at").HasColumnType("timestamptz");
         builder.Property(e => e.RollbackReasonCode).HasColumnName("rollback_reason_code").HasColumnType("text");
         builder.Property(e => e.RollbackEffectiveDate).HasColumnName("rollback_effective_date").HasColumnType("date");
+        builder.Property(e => e.RollbackInstanceId).HasColumnName("rollback_instance_id").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

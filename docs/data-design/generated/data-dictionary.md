@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 319 tables. Control-plane database: 33 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 322 tables. Control-plane database: 33 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 22 |
 | customer | doc | 7 |
-| customer | hrm | 195 |
+| customer | hrm | 198 |
 | customer | iam | 31 |
 | customer | itg | 14 |
 | customer | job | 5 |
@@ -1902,6 +1902,8 @@ One person of a bulk update: the old and the new value, what happened and the em
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| replaced_value | text | yes |  | the value in force on the effective date just before the change was written (what a rollback puts back; review S1.73a M2); empty when the field was empty |
+| replaced_at | timestamp with time zone | yes |  | when replaced_value was read; empty for an item applied before review S1.73a M2 (its rollback uses old_value) |
 
 Constraints:
 
@@ -1957,6 +1959,7 @@ A bulk update of one assignment or job field across a selected set of employees:
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| rollback_instance_id | uuid | yes |  | the id of the approval of the rollback in wf.workflow_instances, without a key (a column added later) (document type hrm.bulk_update_rollback; review S1.73a M2) |
 
 Constraints:
 
@@ -1966,7 +1969,7 @@ Constraints:
 - `ck_bulk_updates_reason_code_code` CHECK ((((length(reason_code) >= 1) AND (length(reason_code) <= 40)) AND (reason_code = btrim(reason_code))))
 - `ck_bulk_updates_rollback_reason_code_code` CHECK ((((length(rollback_reason_code) >= 1) AND (length(rollback_reason_code) <= 40)) AND (rollback_reason_code = btrim(rollback_reason_code))))
 - `ck_bulk_updates_selection` CHECK ((jsonb_typeof(selection) = 'object'::text))
-- `ck_bulk_updates_status` CHECK ((status = ANY (ARRAY['draft'::text, 'pending_approval'::text, 'approved'::text, 'applying'::text, 'applied'::text, 'rolling_back'::text, 'rolled_back'::text, 'rejected'::text, 'cancelled'::text])))
+- `ck_bulk_updates_status` CHECK ((status = ANY (ARRAY['draft'::text, 'pending_approval'::text, 'approved'::text, 'applying'::text, 'applied'::text, 'rollback_pending'::text, 'rollback_approved'::text, 'rolling_back'::text, 'rolled_back'::text, 'rejected'::text, 'cancelled'::text])))
 - `ck_bulk_updates_value` CHECK (((clear_value AND (new_value = ''::text)) OR ((NOT clear_value) AND (new_value <> ''::text))))
 - `fk_bulk_updates_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_bulk_updates_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
@@ -2118,6 +2121,138 @@ Indexes:
 - `ix_candidates_national_id_hmac` CREATE INDEX ix_candidates_national_id_hmac ON hrm.candidates USING btree (national_id_hmac)
 - `ix_candidates_phone_hash` CREATE INDEX ix_candidates_phone_hash ON hrm.candidates USING btree (phone_hash)
 
+### hrm.case_actions
+
+A disciplinary action a decided outcome proposes (warning, suspension, termination): a proposal only, which the case owner starts in the existing HR flows or dismisses; nothing is applied by the case (ERL-02, finding 6). Requirements: ERL-02. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| case_id | uuid | no |  | fk hrm.cases |
+| decision_note_id | uuid | no |  | fk hrm.case_notes; the decision note that proposed it |
+| outcome | text | no |  | the decided outcome (one of the type's outcomes) |
+| action | text | no |  | the action the type's outcome proposes |
+| employment_id | uuid | yes |  | fk hrm.employments; the respondent's employment the action would concern |
+| resolved_at | timestamp with time zone | yes |  |  |
+| resolved_by | uuid | yes |  |  |
+| resolution_kind | text | yes |  | the existing flow the owner started (S1.24b letter, S1.25b separation, S1.20b employment event) or other |
+| resolution_ref | uuid | yes |  | the record of that flow (a letter, separation or employment event of the respondent); empty for other or dismissed |
+| resolution_note | text | yes |  | why it was dismissed or what was started; cleared when the case is purged |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_case_actions_action` CHECK ((action = ANY (ARRAY['warning'::text, 'suspension'::text, 'termination'::text, 'other'::text])))
+- `ck_case_actions_outcome_code` CHECK ((((length(outcome) >= 1) AND (length(outcome) <= 40)) AND (outcome = btrim(outcome))))
+- `ck_case_actions_resolution` CHECK (((status = 'started'::text) OR ((resolution_kind IS NULL) AND (resolution_ref IS NULL))))
+- `ck_case_actions_resolution_kind` CHECK ((resolution_kind = ANY (ARRAY['letter'::text, 'separation'::text, 'employment_event'::text, 'other'::text])))
+- `ck_case_actions_resolved` CHECK (((status = 'proposed'::text) = (resolved_at IS NULL)))
+- `ck_case_actions_resolver` CHECK (((resolved_at IS NULL) = (resolved_by IS NULL)))
+- `ck_case_actions_started` CHECK (((status <> 'started'::text) OR (resolution_kind IS NOT NULL)))
+- `ck_case_actions_status` CHECK ((status = ANY (ARRAY['proposed'::text, 'started'::text, 'dismissed'::text, 'superseded'::text])))
+- `fk_case_actions_case_id` FOREIGN KEY (company_id, case_id) REFERENCES hrm.cases(company_id, id)
+- `fk_case_actions_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_case_actions_decision_note_id` FOREIGN KEY (company_id, decision_note_id) REFERENCES hrm.case_notes(company_id, id)
+- `fk_case_actions_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_case_actions` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_case_actions_company_id` CREATE INDEX ix_case_actions_company_id ON hrm.case_actions USING btree (company_id)
+- `ix_case_actions_company_id_case_id` CREATE INDEX ix_case_actions_company_id_case_id ON hrm.case_actions USING btree (company_id, case_id)
+- `ix_case_actions_company_id_decision_note_id` CREATE INDEX ix_case_actions_company_id_decision_note_id ON hrm.case_actions USING btree (company_id, decision_note_id)
+- `ix_case_actions_company_id_employment_id` CREATE INDEX ix_case_actions_company_id_employment_id ON hrm.case_actions USING btree (company_id, employment_id)
+- `ix_case_actions_decision_note_id` CREATE INDEX ix_case_actions_decision_note_id ON hrm.case_actions USING btree (decision_note_id)
+- `ix_case_actions_employment_id` CREATE INDEX ix_case_actions_employment_id ON hrm.case_actions USING btree (employment_id)
+- `uq_case_actions_case_id_decision_note_id` CREATE UNIQUE INDEX uq_case_actions_case_id_decision_note_id ON hrm.case_actions USING btree (case_id, decision_note_id) WHERE (status <> 'superseded'::text)
+
+Triggers:
+
+- `tg_case_actions_rules` CREATE TRIGGER tg_case_actions_rules BEFORE DELETE OR UPDATE ON hrm.case_actions FOR EACH ROW EXECUTE FUNCTION hrm.tg_case_actions_rules()
+
+### hrm.case_anonymous_reporters
+
+The follow-up of an anonymous report (ERL-03, finding 5): the keyed hash of the reporter's one-time-shown code, nothing that could identify the reporter (no address, agent, account or time of day: its times are the start of the UTC day, review R-1309). Requirements: ERL-03, BR-14. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| case_id | uuid | no |  | fk hrm.cases |
+| code_hash | bytea | no |  | keyed hash (customer's field key, purpose hrm.case_anonymous_reporters.code_hash) of the 128-bit random code shown once to the reporter; never the code |
+| last_checked_on | date | yes |  | the day the reporter last looked (a date, never a time, so a visit cannot be matched with an office log) |
+| notice_pending_on | date | yes |  | review R-1309 (M4): the day of report or reply the team has not been told of yet; the daily job hrm.case_anonymous_notices tells them and clears it, so no notice carries the time of a report |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `fk_case_anonymous_reporters_case_id` FOREIGN KEY (company_id, case_id) REFERENCES hrm.cases(company_id, id)
+- `fk_case_anonymous_reporters_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_case_anonymous_reporters` PRIMARY KEY (id)
+- `uq_case_anonymous_reporters_case_id` UNIQUE (case_id)
+- `uq_case_anonymous_reporters_code_hash` UNIQUE (code_hash)
+
+Indexes:
+
+- `ix_case_anonymous_reporters_company_id` CREATE INDEX ix_case_anonymous_reporters_company_id ON hrm.case_anonymous_reporters USING btree (company_id)
+- `ix_case_anonymous_reporters_company_id_case_id` CREATE INDEX ix_case_anonymous_reporters_company_id_case_id ON hrm.case_anonymous_reporters USING btree (company_id, case_id)
+
+### hrm.case_exports
+
+An export of one case's record, held for a second person who may read the case; the file carries a watermark with the case, the requester, the approver and the case-specific reason (item 12, BR-14). Requirements: BR-14. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| case_id | uuid | no |  | fk hrm.cases |
+| requested_by | uuid | no |  | the owner or designated auditor who asked |
+| requested_at | timestamp with time zone | no |  |  |
+| reason | text | no |  | the case-specific reason (shown in the watermark); cleared when the case is purged |
+| decided_by | uuid | yes |  | the other owner or designated auditor who approved or refused (never the requester, FR-XM-32) |
+| decided_at | timestamp with time zone | yes |  |  |
+| decision_note | text | yes |  |  |
+| file_id | uuid | yes |  | the CSV made on approval (kernel attachment of owner type hrm.case_exports, sensitive, read by the requester only) |
+| expires_at | timestamp with time zone | yes |  | after this the file is no longer served (hrm.erl.case_export_days) |
+| row_count | integer | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_case_exports_decided` CHECK (((status = 'awaiting_approval'::text) = (decided_at IS NULL)))
+- `ck_case_exports_decider` CHECK (((decided_at IS NULL) = (decided_by IS NULL)))
+- `ck_case_exports_file` CHECK (((status <> 'approved'::text) OR ((file_id IS NOT NULL) AND (expires_at IS NOT NULL))))
+- `ck_case_exports_second_person` CHECK (((decided_by IS NULL) OR (decided_by <> requested_by)))
+- `ck_case_exports_status` CHECK ((status = ANY (ARRAY['awaiting_approval'::text, 'approved'::text, 'refused'::text])))
+- `fk_case_exports_case_id` FOREIGN KEY (company_id, case_id) REFERENCES hrm.cases(company_id, id)
+- `fk_case_exports_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_case_exports` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_case_exports_case_id_requested_at` CREATE INDEX ix_case_exports_case_id_requested_at ON hrm.case_exports USING btree (case_id, requested_at)
+- `ix_case_exports_company_id` CREATE INDEX ix_case_exports_company_id ON hrm.case_exports USING btree (company_id)
+- `ix_case_exports_company_id_case_id` CREATE INDEX ix_case_exports_company_id_case_id ON hrm.case_exports USING btree (company_id, case_id)
+
+Triggers:
+
+- `tg_case_exports_rules` CREATE TRIGGER tg_case_exports_rules BEFORE DELETE OR UPDATE ON hrm.case_exports FOR EACH ROW EXECUTE FUNCTION hrm.tg_case_exports_rules()
+
 ### hrm.case_members
 
 Who may see a case and in which role, with the conflict-of-interest declaration that opens access; a removed member's row is kept (BR-14, ERL-01, -03). Requirements: ERL-01, ERL-03, BR-14. Source: hrm-relations.yaml.
@@ -2167,7 +2302,7 @@ Triggers:
 
 ### hrm.case_notes
 
-The tamper-evident record of a case: notes, the decision proposal, decisions and addenda, each sealed and chained to the one before by its hash (ERL-01, FR-XM-05). Requirements: ERL-01, ERL-02. Source: hrm-relations.yaml.
+The tamper-evident record of a case: notes, the decision proposal, decisions and addenda, each sealed and chained to the one before by its hash (ERL-01, FR-XM-05). Requirements: ERL-01, ERL-02. From S1.72b the case retention job clears a purged case's note bodies and file lists once and records purged_at (rule hrm.tg_case_purge_rules); nothing else ever changes. Source: hrm-relations.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -2185,6 +2320,7 @@ The tamper-evident record of a case: notes, the decision proposal, decisions and
 | hash | bytea | no |  | sha256(prev_hash \|\| the note's canonical text), checked by the database |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
+| purged_at | timestamp with time zone | yes |  | S1.72b: the retention job cleared body and file_ids (the case's purged_at is set); the hash, numbers and links stay, so the chain's order still verifies |
 
 Constraints:
 
@@ -2208,14 +2344,15 @@ Indexes:
 
 Triggers:
 
-- `tg_case_notes_append_only` CREATE TRIGGER tg_case_notes_append_only BEFORE DELETE OR UPDATE ON hrm.case_notes FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_case_notes_append_only` CREATE TRIGGER tg_case_notes_append_only BEFORE DELETE OR UPDATE ON hrm.case_notes FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change('body', 'file_ids', 'purged_at')
 - `tg_case_notes_chain` CREATE TRIGGER tg_case_notes_chain BEFORE INSERT ON hrm.case_notes FOR EACH ROW EXECUTE FUNCTION hrm.tg_case_notes_chain()
 - `tg_case_notes_head` CREATE TRIGGER tg_case_notes_head AFTER INSERT ON hrm.case_notes FOR EACH ROW EXECUTE FUNCTION hrm.tg_case_notes_head()
 - `tg_case_notes_no_truncate` CREATE TRIGGER tg_case_notes_no_truncate BEFORE TRUNCATE ON hrm.case_notes FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_case_notes_purge` CREATE TRIGGER tg_case_notes_purge BEFORE UPDATE ON hrm.case_notes FOR EACH ROW EXECUTE FUNCTION hrm.tg_case_purge_rules()
 
 ### hrm.case_stage_log
 
-Every stage move of a case with who moved it, when, why and the new stage's deadline (ERL-02). Requirements: ERL-02. Source: hrm-relations.yaml.
+Every stage move of a case with who moved it, when, why and the new stage's deadline (ERL-02). Requirements: ERL-02. From S1.72b the case retention job clears the free-text reason of a purged case's stage moves once (rule hrm.tg_case_purge_rules). Source: hrm-relations.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -2247,8 +2384,9 @@ Indexes:
 
 Triggers:
 
-- `tg_case_stage_log_append_only` CREATE TRIGGER tg_case_stage_log_append_only BEFORE DELETE OR UPDATE ON hrm.case_stage_log FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_case_stage_log_append_only` CREATE TRIGGER tg_case_stage_log_append_only BEFORE DELETE OR UPDATE ON hrm.case_stage_log FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change('reason')
 - `tg_case_stage_log_no_truncate` CREATE TRIGGER tg_case_stage_log_no_truncate BEFORE TRUNCATE ON hrm.case_stage_log FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_case_stage_log_purge` CREATE TRIGGER tg_case_stage_log_purge BEFORE UPDATE ON hrm.case_stage_log FOR EACH ROW EXECUTE FUNCTION hrm.tg_case_purge_rules()
 
 ### hrm.case_types
 
@@ -2346,12 +2484,25 @@ A confidential case: grievance, complaint, incident or (part b) disciplinary or 
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| appealed_at | timestamp with time zone | yes |  | S1.72b: when the decision was appealed; the case went back to open in the type's appeal stage (one appeal per case, ERL-02) |
+| appealed_by | uuid | yes |  | S1.72b: the owner who recorded the appeal |
+| legal_hold_at | timestamp with time zone | yes |  | S1.72b: the case is on legal hold: its content is never purged while set (item 12) |
+| legal_hold_by | uuid | yes |  | S1.72b: who set the hold |
+| legal_hold_reason | text | yes |  | S1.72b: why the case is held |
+| hold_release_requested_at | timestamp with time zone | yes |  | S1.72b review M5: an owner or designated auditor asked to lift the hold; a second such person lifts it (FR-XM-32) |
+| hold_release_requested_by | uuid | yes |  | S1.72b review M5: who asked to lift the hold (never the one who lifts it) |
+| hold_release_reason | text | yes |  | S1.72b review M5: why the hold may be lifted |
+| purged_at | timestamp with time zone | yes |  | S1.72b: when the retention job destroyed the case's content (summary, note bodies, files and free-text reasons) after hrm.erl.closed_case_retention_months; the numbers, dates, statuses and the chain's hashes stay |
 
 Constraints:
 
+- `ck_cases_appealed` CHECK (((appealed_at IS NULL) = (appealed_by IS NULL)))
 - `ck_cases_closed` CHECK (((status = ANY (ARRAY['closed'::text, 'withdrawn'::text])) = (closed_at IS NOT NULL)))
 - `ck_cases_confidentiality` CHECK ((confidentiality = ANY (ARRAY['standard'::text, 'restricted'::text, 'sensitive'::text])))
+- `ck_cases_hold_release_held` CHECK (((hold_release_requested_at IS NULL) OR (legal_hold_at IS NOT NULL)))
+- `ck_cases_hold_release_request` CHECK ((((hold_release_requested_at IS NULL) = (hold_release_requested_by IS NULL)) AND ((hold_release_requested_at IS NULL) = (hold_release_reason IS NULL))))
 - `ck_cases_kind` CHECK ((kind = ANY (ARRAY['grievance'::text, 'complaint'::text, 'incident'::text, 'disciplinary'::text, 'harassment'::text, 'other'::text])))
+- `ck_cases_legal_hold` CHECK (((legal_hold_at IS NULL) = (legal_hold_by IS NULL)))
 - `ck_cases_notes_count` CHECK ((notes_count >= 0))
 - `ck_cases_notes_head` CHECK (((notes_count = 0) = (notes_head_hash IS NULL)))
 - `ck_cases_notes_head_length` CHECK (((notes_head_hash IS NULL) OR (octet_length(notes_head_hash) = 32)))
@@ -2359,6 +2510,7 @@ Constraints:
 - `ck_cases_outcome` CHECK ((((status = ANY (ARRAY['decided'::text, 'closed'::text])) AND (outcome IS NOT NULL)) OR (status <> ALL (ARRAY['decided'::text, 'closed'::text]))))
 - `ck_cases_outcome_code` CHECK ((((length(outcome) >= 1) AND (length(outcome) <= 40)) AND (outcome = btrim(outcome))))
 - `ck_cases_proposed_outcome_code` CHECK ((((length(proposed_outcome) >= 1) AND (length(proposed_outcome) <= 40)) AND (proposed_outcome = btrim(proposed_outcome))))
+- `ck_cases_purged` CHECK (((purged_at IS NULL) OR ((status = ANY (ARRAY['closed'::text, 'withdrawn'::text])) AND (legal_hold_at IS NULL))))
 - `ck_cases_source` CHECK ((source = ANY (ARRAY['employee'::text, 'hr'::text, 'anonymous'::text])))
 - `ck_cases_source_opener` CHECK (((source = 'anonymous'::text) = (opened_by IS NULL)))
 - `ck_cases_stage_code` CHECK ((((length(stage) >= 1) AND (length(stage) <= 40)) AND (stage = btrim(stage))))
@@ -7802,6 +7954,7 @@ A staged restructure of positions and the people in them, to be published atomic
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| approved_people | jsonb | yes |  | the employments the steps move, fixed when the restructure is submitted (a sorted array of ids; review S1.73a M4): publication moves exactly these or refuses |
 
 Constraints:
 
@@ -12361,9 +12514,12 @@ Constraints:
 - `hrm.tg_attendance_periods_lock` 
 - `hrm.tg_attendance_sites_rules` 
 - `hrm.tg_bulk_updates_fixed` 
+- `hrm.tg_case_actions_rules` 
+- `hrm.tg_case_exports_rules` 
 - `hrm.tg_case_members_rules` 
 - `hrm.tg_case_notes_chain` 
 - `hrm.tg_case_notes_head` 
+- `hrm.tg_case_purge_rules` 
 - `hrm.tg_case_types_rules` 
 - `hrm.tg_cases_rules` 
 - `hrm.tg_company_contribution_lines_frozen` 

@@ -347,6 +347,30 @@ public static class HrmSettingKeys
     /// <summary>Months after the end of the last employment before the identity of a party or team member of an employee-relations case may be erased (the cases themselves are kept); 0 means not set.</summary>
     public const string HrmPrivacyRetentionCases = "hrm.privacy.retention.cases";
 
+    /// <summary>Whether the public anonymous report page takes reports on this customer's address.</summary>
+    public const string HrmErlAnonymousReportingEnabled = "hrm.erl.anonymous_reporting_enabled";
+
+    /// <summary>The most calls the public report page answers in a minute for the whole customer; 0 means not set (the page stays closed).</summary>
+    public const string HrmErlAnonymousRatePerMinute = "hrm.erl.anonymous_rate_per_minute";
+
+    /// <summary>The most calls one network address may make in a minute, counted in each server's memory only and never stored; 0 means not set (the page stays closed).</summary>
+    public const string HrmErlAnonymousAddressRatePerMinute = "hrm.erl.anonymous_address_rate_per_minute";
+
+    /// <summary>What the report page tells a reporter in English: who reads reports, what happens next and that only their code brings them back to the report.</summary>
+    public const string HrmErlAnonymousNoticeEn = "hrm.erl.anonymous_notice_en";
+
+    /// <summary>The same notice in Urdu; while empty, the English notice is shown.</summary>
+    public const string HrmErlAnonymousNoticeUr = "hrm.erl.anonymous_notice_ur";
+
+    /// <summary>Months after a case is closed or withdrawn before its content (summary, notes, documents, files and reasons) is destroyed; 0 means not set (never destroyed). A case on legal hold is never destroyed..</summary>
+    public const string HrmErlClosedCaseRetentionMonths = "hrm.erl.closed_case_retention_months";
+
+    /// <summary>How many days the person who asked may download an approved export of a case.</summary>
+    public const string HrmErlCaseExportDays = "hrm.erl.case_export_days";
+
+    /// <summary>Whether creating, changing or retiring a case type waits for a second person who may manage case types (who takes cases in and who sits on a committee are set there).</summary>
+    public const string HrmErlCaseTypesNeedApproval = "hrm.erl.case_types_need_approval";
+
     /// <summary>Months after the end of the last employment before this data may be erased: Pay, tax, loans and settlement (kept; the identity waits for this period); 0 means not set.</summary>
     public const string HrmPrivacyRetentionPayroll = "hrm.privacy.retention.payroll";
 
@@ -437,7 +461,7 @@ public static class HrmSettingKeys
     /// <summary>How many ID card checks the public address answers in a minute for this customer in all; 0 means not set and keeps the public check closed.</summary>
     public const string HrmIdcardVerifyCustomerRatePerMinute = "hrm.idcard.verify_customer_rate_per_minute";
 
-    /// <summary>The customer's own public web address (for example https://hr.example.com): the QR code of a card opens the check on it; empty puts only the card's reference in the QR code.</summary>
+    /// <summary>The customer's own public web address (for example https://hr.example.com): the QR code of a card opens the check on it. No ID card is issued until it is set.</summary>
     public const string HrmIdcardVerifyBaseUrl = "hrm.idcard.verify_base_url";
 
     /// <summary>How many months an issued ID card is valid; 0 means not set and a new card has no end date unless one is entered.</summary>

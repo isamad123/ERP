@@ -39,6 +39,12 @@ public sealed partial class BulkUpdateItem : global::Erp.BuildingBlocks.Domain.E
     /// <summary>rollback_event_id: the corrective employment event</summary>
     public global::System.Guid? RollbackEventId { get; set; }
 
+    /// <summary>replaced_value: the value in force on the effective date just before the change was written (what a rollback puts back; review S1.73a M2); empty when the field was empty</summary>
+    public string? ReplacedValue { get; set; }
+
+    /// <summary>replaced_at: when replaced_value was read; empty for an item applied before review S1.73a M2 (its rollback uses old_value)</summary>
+    public global::System.DateTimeOffset? ReplacedAt { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

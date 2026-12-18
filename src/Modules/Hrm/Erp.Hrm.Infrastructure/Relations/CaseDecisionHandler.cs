@@ -82,6 +82,17 @@ internal sealed class CaseDecisionHandler(IServiceProvider services, IClock cloc
             {
                 throw new WorkflowException(DeciderNotMember);
             }
+
+            // An appeal is decided by nobody who decided the case before (R-1294; review S1.72 part b H1), checked again here against every approver.
+            if (c.AppealedAt is not null)
+            {
+                var earlierEnc = await services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(cancellationToken).ConfigureAwait(false);
+                var earlier = await CaseNoteRows.EarlierDecidersAsync(db, c, earlierEnc, cancellationToken).ConfigureAwait(false);
+                if (earlier.Contains(outcome.DecidedBy) || approvals.Any(a => earlier.Contains(a.ApprovedBy)))
+                {
+                    throw new WorkflowException(CaseService.AppealDeciderInvalid);
+                }
+            }
         }
 
         var result = outcome.Outcome switch
@@ -92,8 +103,14 @@ internal sealed class CaseDecisionHandler(IServiceProvider services, IClock cloc
             _ => "cancelled",
         };
         var enc = await services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(cancellationToken).ConfigureAwait(false);
-        var body = JsonSerializer.Serialize(new { result, outcome = c.ProposedOutcome, comment = string.IsNullOrWhiteSpace(outcome.Comment) ? null : outcome.Comment.Trim(), actingFor = outcome.ActingFor }, JsonSerializerOptions.Web);
-        await CaseNoteRows.AppendAsync(db, c, CaseNoteKinds.Decision, body, outcome.DecidedBy, null, [], enc, now, cancellationToken).ConfigureAwait(false);
+        // Everyone who approved a step of this request is kept with the decision (review S1.72 part b H1), so an appeal can exclude them all.
+        var decidedBy = (outcome.Approvals ?? []).Select(a => a.ApprovedBy).Append(outcome.DecidedBy).Distinct().Select(u => u.ToString("D")).ToList();
+        var body = JsonSerializer.Serialize(new
+        {
+            result, outcome = c.ProposedOutcome, comment = string.IsNullOrWhiteSpace(outcome.Comment) ? null : outcome.Comment.Trim(), actingFor = outcome.ActingFor,
+            deciders = decidedBy,
+        }, JsonSerializerOptions.Web);
+        var decision = await CaseNoteRows.AppendAsync(db, c, CaseNoteKinds.Decision, body, outcome.DecidedBy, null, [], enc, now, cancellationToken).ConfigureAwait(false);
 
         // The note trigger moved the head; reload the row so the status change below keeps it.
         await db.Entry(c).ReloadAsync(cancellationToken).ConfigureAwait(false);
@@ -121,6 +138,28 @@ internal sealed class CaseDecisionHandler(IServiceProvider services, IClock cloc
         if (result == "approved")
         {
             CaseEvents.Raise(db, CaseNames.DecidedEvent, c, now, outcome.DecidedBy); // ids, number and status only, never the outcome code (review L7)
+
+            // S1.72b (Build item 8, finding 6): an outcome whose type names a disciplinary action proposes it to the case's owners; nothing is applied here or anywhere
+            // by the case: the owner starts it in the existing flow (letter, separation, employment event) or dismisses it.
+            var type = await db.Set<CaseType>().AsNoTracking().FirstAsync(t => t.Id == c.TypeId, cancellationToken).ConfigureAwait(false);
+            if (CaseTypeRows.Config(type).Outcomes.FirstOrDefault(o => o.Code == c.Outcome)?.Action is { } action)
+            {
+                db.Add(new CaseAction
+                {
+                    Id = Guid.CreateVersion7(now),
+                    CompanyId = c.CompanyId,
+                    CaseId = c.Id,
+                    DecisionNoteId = decision.Id,
+                    Outcome = c.Outcome!,
+                    Action = action,
+                    EmploymentId = c.RespondentEmploymentId,
+                    Status = CaseActions.Proposed,
+                    CreatedAt = now,
+                    CreatedBy = outcome.DecidedBy,
+                    UpdatedAt = now,
+                    UpdatedBy = outcome.DecidedBy,
+                });
+            }
         }
 
         var members = await CaseEvents.MembersAsync(db, c.Id, CaseRoles.Notified, cancellationToken).ConfigureAwait(false);

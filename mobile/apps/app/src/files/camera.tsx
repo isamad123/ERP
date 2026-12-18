@@ -1,10 +1,12 @@
 // The in-app capture screen (slice S1.68c; FR-HRM-MOB-63, -71, OFF-13; R-1117): a full-screen camera with one button to take the picture and one to cancel. It is asked for by a controller
 // (`askCapture`), shown by the host mounted once in the app, and answers with the picture's bytes. The camera permission is asked here, only when a person wants to take a picture, and a picture is
-// taken only on their tap. The picture is made smaller until it fits the limit (`captureWithinLimit`); nothing is kept anywhere but in the memory of the caller.
+// taken only on their tap, after a line that says why the camera is asked for (S1.70b). The picture is made smaller until it fits the limit (`captureWithinLimit`); the file the camera
+// writes to the app's cache is deleted as soon as it is read (S1.70b: a picture stays only where its caller keeps it, the encrypted store for task evidence).
 import { useEffect, useRef, useState } from 'react';
 import { Modal, StyleSheet, View } from 'react-native';
 import { theme } from '@erp/mobile-theme';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { File } from 'expo-file-system';
 import type { CameraView as CameraViewType } from 'expo-camera';
 import { captureWithinLimit, fromBase64 } from '@erp/mobile-api-client';
 import type { PickResult } from './port';
@@ -31,6 +33,15 @@ export function askCapture(limitBytes: number): Promise<PickResult> {
   });
 }
 
+/** Deletes the picture file the camera wrote to the cache (the bytes are already in memory). */
+function dropCacheFile(uri: string): void {
+  try {
+    new File(uri).delete();
+  } catch {
+    /* already gone; the system clears the cache anyway */
+  }
+}
+
 export function CaptureHost() {
   const { t } = useLook();
   const [, force] = useState(0);
@@ -43,10 +54,8 @@ export function CaptureHost() {
     return () => { listeners.delete(l); };
   }, []);
   const request = pending;
-  useEffect(() => {
-    if (request && permission && !permission.granted && permission.canAskAgain) void requestPermission();
-  }, [request, permission, requestPermission]);
   if (!request) return null;
+  const mayAsk = permission !== null && !permission.granted && permission.canAskAgain;
   const cancel = () => request.done({ kind: 'cancelled' });
   const take = async () => {
     setBusy(true);
@@ -54,6 +63,7 @@ export function CaptureHost() {
       const result = await captureWithinLimit(async (quality) => {
         const photo = await camera.current?.takePictureAsync({ base64: true, quality, shutterSound: false });
         const bytes = photo?.base64 ? fromBase64(photo.base64) : null;
+        if (photo?.uri) dropCacheFile(photo.uri);
         if (!photo || !bytes) throw new Error('no picture');
         return { uri: photo.uri, bytes };
       }, request.limitBytes);
@@ -67,9 +77,10 @@ export function CaptureHost() {
   return (
     <Modal visible animationType="slide" onRequestClose={cancel}>
       <View style={styles.full}>
-        {permission?.granted ? <CameraView ref={camera} style={styles.camera} facing="back" /> : <View style={styles.camera}><Body>{t('fl.camera.denied')}</Body></View>}
+        {permission?.granted ? <CameraView ref={camera} style={styles.camera} facing="back" /> : <View style={styles.camera}><Body>{t(mayAsk ? 'fl.camera.why' : 'fl.camera.denied')}</Body></View>}
         <View style={styles.bar}>
           {permission?.granted ? <Button label={t('fl.camera.take')} busy={busy} onPress={() => { void take(); }} /> : null}
+          {mayAsk ? <Button label={t('fl.camera.allow')} onPress={() => { void requestPermission(); }} /> : null}
           <Button label={t('fl.camera.cancel')} secondary onPress={cancel} />
         </View>
       </View>

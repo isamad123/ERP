@@ -561,9 +561,8 @@
 - table: hrm.bulk_updates
   purpose: "A bulk update of one assignment or job field across a selected set of employees: what, from when, for whom, its status and counts (FR-HRM-EMP-12)"
   traits: [std, co]
-  added_in: S1.73a
   never_deleted: true
-  status: [draft, pending_approval, approved, applying, applied, rolling_back, rolled_back, rejected, cancelled]
+  status: [draft, pending_approval, approved, applying, applied, rollback_pending, rollback_approved, rolling_back, rolled_back, rejected, cancelled]
   columns:
     - [field_code, "enum(org_unit_id,branch_id,location_id,position_id,grade_id,title,manager_employment_id,work_schedule,fte)", req, "the one field changed (the assignment and job fields the employment event catalogue allows; never pay, statutory or personal fields)"]
     - [new_value, text, req, "the new value as text: an id, a title, a schedule or a decimal; the empty text when the field is cleared"]
@@ -585,15 +584,18 @@
     - [rolled_back_at, ts, opt]
     - [rollback_reason_code, code, opt, "the reason code of the corrective events"]
     - [rollback_effective_date, date, opt]
+    - [rollback_instance_id, uuid, opt, "the id of the approval of the rollback in wf.workflow_instances, without a key (a column added later) (document type hrm.bulk_update_rollback; review S1.73a M2)"]
   checks: ["planned_count >= 0 and unchanged_count >= 0 and blocked_count >= 0 and applied_count >= 0 and failed_count >= 0 and rolled_back_count >= 0 and changed_since_count >= 0", "(clear_value and new_value = '') or (not clear_value and new_value <> '')", "jsonb_typeof(selection) = 'object'"]
   scope: {company: company_id}
   api_actions: [read]
   reqs: [EMP-12]
+  # Review S1.73a M2 (R-1351): a rollback waits for a second person (rollback_pending, then rollback_approved) under document type hrm.bulk_update_rollback.
+  added_in: {table: S1.73a, S1.73a-r1: [rollback_instance_id]}
+  enum_added_in: {S1.73a-r1: {status: [rollback_pending, rollback_approved]}}
 
 - table: hrm.bulk_update_items
   purpose: "One person of a bulk update: the old and the new value, what happened and the employment events written (FR-HRM-EMP-12)"
   traits: [std, co]
-  added_in: S1.73a
   never_deleted: true
   status: [planned, unchanged, blocked, applied, failed, rolled_back, changed_since, rollback_failed]
   columns:
@@ -604,11 +606,14 @@
     - [message, text, opt, "the localization key of why an item is blocked or failed"]
     - [event_id, uuid, opt, "the employment event written for the change"]
     - [rollback_event_id, uuid, opt, "the corrective employment event"]
+    - [replaced_value, text, opt, "the value in force on the effective date just before the change was written (what a rollback puts back; review S1.73a M2); empty when the field was empty"]
+    - [replaced_at, ts, opt, "when replaced_value was read; empty for an item applied before review S1.73a M2 (its rollback uses old_value)"]
   unique: [[bulk_update_id, employment_id]]
   indexes: [[employment_id]]
   scope: {company: company_id, employment: employment_id}
   api_actions: [read]
   reqs: [EMP-12]
+  added_in: {table: S1.73a, S1.73a-r1: [replaced_value, replaced_at]}
 
 # S1.73a instalment 2 (CR-149; FR-HRM-POS-05, R-959; data design D-35): the restructure tool. A restructure is a draft of steps over positions and the people in them (move a position to
 # another unit or reporting line, merge a position into another, split a position into parts, reassign people to a position) with an impact view (strength before and after, reporting
@@ -619,7 +624,6 @@
 - table: hrm.restructures
   purpose: "A staged restructure of positions and the people in them, to be published atomically on an effective date (FR-HRM-POS-05)"
   traits: [std, co]
-  added_in: S1.73a
   never_deleted: true
   status: [draft, pending_approval, approved, published, rejected, cancelled]
   columns:
@@ -629,9 +633,11 @@
     - [reason, text, opt, "why (shown to the approver)"]
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
     - [published_at, ts, opt]
+    - [approved_people, json, opt, "the employments the steps move, fixed when the restructure is submitted (a sorted array of ids; review S1.73a M4): publication moves exactly these or refuses"]
   scope: {company: company_id}
   api_actions: [read]
   reqs: [POS-05]
+  added_in: {table: S1.73a, S1.73a-r1: [approved_people]}
 
 - table: hrm.restructure_steps
   purpose: "One step of a restructure: move, merge, split or reassign, with its plan (FR-HRM-POS-05)"

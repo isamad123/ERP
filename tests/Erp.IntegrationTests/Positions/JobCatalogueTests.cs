@@ -81,22 +81,27 @@ public sealed class JobCatalogueTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task FR_HRM_POS_07_a_new_version_starts_from_a_date_ends_the_one_before_and_never_edits_it()
+    public async Task FR_HRM_POS_07_a_new_version_starts_from_a_later_date_never_a_past_one_ends_the_one_before_and_never_edits_it()
     {
         var hr = await _h.UserAsync(Ct, null, "hr_admin");
         var company = await _h.CompanyAsync(Ct);
         var id = await JobAsync(hr, company, "J-VER", Iso(Today.AddDays(-300)));
-        var date = Iso(Today.AddDays(-100));
 
+        // A new version never starts on a day already past (review S1.73a L3, R-1156): it would end the version in force for days it already held.
+        var backDated = await _h.PostAsync(hr, $"/api/hrm/jobs/{id}/versions", new { effectiveDate = Iso(Today.AddDays(-100)), expectedVersionNo = 1, title = "Senior analyst" }, Ct);
+        Assert.Equal("errors.hrm.job.date_not_future", backDated.Json.GetProperty("errors").GetProperty("effectiveDate")[0].GetString());
+        Assert.Equal("errors.hrm.job.date_not_future", (await _h.PostAsync(hr, $"/api/hrm/jobs/{id}/versions", new { effectiveDate = Iso(Today), expectedVersionNo = 1, title = "Senior analyst" }, Ct)).Json.GetProperty("errors").GetProperty("effectiveDate")[0].GetString());
+
+        var date = Iso(Today.AddDays(1));
         var second = await _h.PostAsync(hr, $"/api/hrm/jobs/{id}/versions", new { effectiveDate = date, expectedVersionNo = 1, title = "Senior analyst", competencies = new[] { new { code = "excel", level = (string?)"expert" }, new { code = "sql", level = (string?)null } }, reason = "Grew" }, Ct);
         Assert.True(second.Status == HttpStatusCode.Created, second.Body);
         Assert.Equal(2, second.Json.GetProperty("version").GetProperty("versionNo").GetInt32());
         Assert.Equal(date, Iso(await _h.ScalarAsync<DateOnly>("select valid_to from hrm.job_versions where job_id = $1 and version_no = 1", Ct, id)));
 
-        // The earlier day still reads the earlier text; today reads the new one; fields not named carry over.
-        var before = await _h.GetAsync(hr, $"/api/hrm/jobs/{id}/description?asOf={Iso(Today.AddDays(-200))}", Ct);
+        // Today still reads the earlier text; from its date the new one; fields not named carry over.
+        var before = await _h.GetAsync(hr, $"/api/hrm/jobs/{id}/description?asOf={Iso(Today)}", Ct);
         Assert.Equal("Analyst J-VER", before.Json.GetProperty("inForce").GetProperty("title").GetString());
-        var now = await _h.GetAsync(hr, $"/api/hrm/jobs/{id}/description", Ct);
+        var now = await _h.GetAsync(hr, $"/api/hrm/jobs/{id}/description?asOf={date}", Ct);
         Assert.Equal("Senior analyst", now.Json.GetProperty("inForce").GetProperty("title").GetString());
         Assert.Equal("Looks at numbers", now.Json.GetProperty("inForce").GetProperty("description").GetString());
         Assert.Equal(2, now.Json.GetProperty("inForce").GetProperty("competencies").GetArrayLength());
@@ -104,9 +109,10 @@ public sealed class JobCatalogueTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(System.Text.Json.JsonValueKind.Null, (await _h.GetAsync(hr, $"/api/hrm/jobs/{id}/description?asOf={Iso(Today.AddDays(-400))}", Ct)).Json.GetProperty("inForce").ValueKind);
 
         // A stale version number, a date not after the start, and a version that changes nothing are refused.
-        Assert.Equal("errors.data.concurrency_conflict", (await _h.PostAsync(hr, $"/api/hrm/jobs/{id}/versions", new { effectiveDate = Iso(Today), expectedVersionNo = 1, title = "x" }, Ct)).Text("title"));
+        var later = Iso(Today.AddDays(5));
+        Assert.Equal("errors.data.concurrency_conflict", (await _h.PostAsync(hr, $"/api/hrm/jobs/{id}/versions", new { effectiveDate = later, expectedVersionNo = 1, title = "x" }, Ct)).Text("title"));
         Assert.Equal("errors.hrm.job.date_after_start", (await _h.PostAsync(hr, $"/api/hrm/jobs/{id}/versions", new { effectiveDate = date, expectedVersionNo = 2, title = "x" }, Ct)).Json.GetProperty("errors").GetProperty("effectiveDate")[0].GetString());
-        Assert.Equal("errors.hrm.job.nothing_changes", (await _h.PostAsync(hr, $"/api/hrm/jobs/{id}/versions", new { effectiveDate = Iso(Today), expectedVersionNo = 2, title = "Senior analyst" }, Ct)).Text("title"));
+        Assert.Equal("errors.hrm.job.nothing_changes", (await _h.PostAsync(hr, $"/api/hrm/jobs/{id}/versions", new { effectiveDate = later, expectedVersionNo = 2, title = "Senior analyst" }, Ct)).Text("title"));
 
         // The database refuses an edit of a version and the deletion of a job or a version (FR-XM-05).
         var edit = await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync("update hrm.job_versions set title = 'Edited' where job_id = $1 and version_no = 1", Ct, id));

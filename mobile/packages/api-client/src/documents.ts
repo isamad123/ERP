@@ -206,13 +206,15 @@ export interface FileInfo {
   fileName: string;
   contentType: string | null;
   size: number | null;
+  /** The record's kind of file (S1.70b: a task's `task_photo`, `task_document`, `task_signature`). */
+  documentType: string | null;
 }
 
 /** The current files of a record (the owner decides who may list them). */
 export async function listFiles(api: ApiClient, ownerType: string, ownerId: string): Promise<FileInfo[]> {
   const body = (await api.json('GET', `/api/doc/attachments?ownerType=${encodeURIComponent(ownerType)}&ownerId=${encodeURIComponent(ownerId)}`)).body;
   const rows = Array.isArray(body) ? body : list(obj(body).items);
-  return list(rows).map((f) => ({ id: str(f.id) ?? '', fileName: str(f.fileName) ?? str(f.name) ?? '', contentType: str(f.contentType), size: num(f.sizeBytes) ?? num(f.size) }));
+  return list(rows).map((f) => ({ id: str(f.id) ?? '', fileName: str(f.fileName) ?? str(f.name) ?? '', contentType: str(f.contentType), size: num(f.sizeBytes) ?? num(f.size), documentType: str(f.documentType) }));
 }
 
 export interface LoadedFile {
