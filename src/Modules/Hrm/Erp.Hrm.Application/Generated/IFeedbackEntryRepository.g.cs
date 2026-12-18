@@ -12,7 +12,6 @@ public sealed record FeedbackEntryFilter
     public global::System.Guid? CompanyId { get; init; }
     public global::System.Guid? FromEmploymentId { get; init; }
     public global::System.Guid? ToEmploymentId { get; init; }
-    public global::System.Guid? CheckInId { get; init; }
 }
 
 /// <summary>Generated repository of hrm.feedback_entries.</summary>
@@ -27,9 +26,6 @@ public interface IFeedbackEntryRepository : global::Erp.BuildingBlocks.Applicati
 
     /// <summary>Rows matching (from_employment_id); at most PageRequest.MaxLimit rows.</summary>
     global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.FeedbackEntry>> FindByFromEmploymentIdAsync(global::System.Guid fromEmploymentId, global::System.Threading.CancellationToken cancellationToken);
-
-    /// <summary>Rows matching (check_in_id); at most PageRequest.MaxLimit rows.</summary>
-    global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.FeedbackEntry>> FindByCheckInIdAsync(global::System.Guid? checkInId, global::System.Threading.CancellationToken cancellationToken);
 }
 
 /// <summary>How data scopes locate rows of hrm.feedback_entries and which fields its API shows (slice S1.06, CR-018).</summary>
@@ -53,7 +49,6 @@ public static class FeedbackEntryAccess
         new("to_employment_id", "ToEmploymentId", null),
         new("body", "Body", "personal"),
         new("visibility", "Visibility", null),
-        new("check_in_id", "CheckInId", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),

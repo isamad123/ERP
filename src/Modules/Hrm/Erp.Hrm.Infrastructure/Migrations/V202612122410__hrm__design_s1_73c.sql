@@ -52,17 +52,17 @@ create table if not exists hrm.check_ins (
     updated_by uuid not null,
     row_version bigint not null default 1,
     constraint pk_check_ins primary key (id),
-    constraint uq_check_ins_company_id_id unique (company_id, id),
     constraint ck_check_ins_status check (status in ('planned', 'held', 'cancelled')),
     constraint ck_check_ins_not_self check (manager_employment_id <> employee_employment_id),
     constraint ck_check_ins_agenda check (jsonb_typeof(agenda) = 'array')
 );
 create index if not exists ix_check_ins_manager_employment_id_meeting_date on hrm.check_ins (manager_employment_id, meeting_date); -- listed in the data design
 create index if not exists ix_check_ins_employee_employment_id_meeting_date on hrm.check_ins (employee_employment_id, meeting_date); -- listed in the data design
+create index if not exists ix_check_ins_company_id on hrm.check_ins (company_id); -- foreign key fk_check_ins_company_id
 create index if not exists ix_check_ins_company_id_manager_employment_id on hrm.check_ins (company_id, manager_employment_id); -- foreign key fk_check_ins_manager_employment_id
 create index if not exists ix_check_ins_company_id_employee_employment_id on hrm.check_ins (company_id, employee_employment_id); -- foreign key fk_check_ins_employee_employment_id
 
--- hrm.feedback_entries: A piece of continuous feedback, a recognition or a check-in note given to a colleague between review cycles (FR-HRM-PRF-07) [PRF-07]
+-- hrm.feedback_entries: A piece of continuous feedback or a recognition given to a colleague between review cycles (FR-HRM-PRF-07) [PRF-07]
 create table if not exists hrm.feedback_entries (
     id uuid not null,
     company_id uuid not null,
@@ -71,24 +71,21 @@ create table if not exists hrm.feedback_entries (
     to_employment_id uuid not null,
     body text not null,
     visibility text not null,
-    check_in_id uuid,
     created_at timestamptz not null,
     created_by uuid not null,
     updated_at timestamptz not null,
     updated_by uuid not null,
     row_version bigint not null default 1,
     constraint pk_feedback_entries primary key (id),
-    constraint ck_feedback_entries_kind check (kind in ('feedback', 'recognition', 'check_in_note')),
+    constraint ck_feedback_entries_kind check (kind in ('feedback', 'recognition')),
     constraint ck_feedback_entries_visibility check (visibility in ('private', 'manager', 'shared')),
-    constraint ck_feedback_entries_not_self check (from_employment_id <> to_employment_id or kind = 'check_in_note')
+    constraint ck_feedback_entries_not_self check (from_employment_id <> to_employment_id)
 );
 create index if not exists ix_feedback_entries_to_employment_id on hrm.feedback_entries (to_employment_id); -- listed in the data design
 create index if not exists ix_feedback_entries_from_employment_id on hrm.feedback_entries (from_employment_id); -- listed in the data design
-create index if not exists ix_feedback_entries_check_in_id on hrm.feedback_entries (check_in_id); -- listed in the data design
 create index if not exists ix_feedback_entries_company_id on hrm.feedback_entries (company_id); -- foreign key fk_feedback_entries_company_id
 create index if not exists ix_feedback_entries_company_id_from_employment_id on hrm.feedback_entries (company_id, from_employment_id); -- foreign key fk_feedback_entries_from_employment_id
 create index if not exists ix_feedback_entries_company_id_to_employment_id on hrm.feedback_entries (company_id, to_employment_id); -- foreign key fk_feedback_entries_to_employment_id
-create index if not exists ix_feedback_entries_company_id_check_in_id on hrm.feedback_entries (company_id, check_in_id); -- foreign key fk_feedback_entries_check_in_id
 
 -- hrm.improvement_plan_items: An objective, a milestone or a review date of an improvement plan, with its result (FR-HRM-PRF-08) [PRF-08]
 create table if not exists hrm.improvement_plan_items (
@@ -136,7 +133,7 @@ create table if not exists hrm.improvement_plans (
     row_version bigint not null default 1,
     constraint pk_improvement_plans primary key (id),
     constraint uq_improvement_plans_company_id_id unique (company_id, id),
-    constraint ck_improvement_plans_outcome check (outcome in ('successful', 'extended', 'unsuccessful')),
+    constraint ck_improvement_plans_outcome check (outcome in ('successful', 'unsuccessful')),
     constraint ck_improvement_plans_status check (status in ('draft', 'active', 'completed', 'cancelled')),
     constraint ck_improvement_plans_dates check (end_date >= start_date),
     constraint ck_improvement_plans_outcome_set check ((status = 'completed') = (outcome is not null)),
@@ -227,11 +224,6 @@ do $do$ begin
     end if;
 end $do$;
 do $do$ begin
-    if not exists (select 1 from pg_constraint where conname = 'fk_feedback_entries_check_in_id' and conrelid = 'hrm.feedback_entries'::regclass) then
-        alter table hrm.feedback_entries add constraint fk_feedback_entries_check_in_id foreign key (company_id, check_in_id) references hrm.check_ins (company_id, id);
-    end if;
-end $do$;
-do $do$ begin
     if not exists (select 1 from pg_constraint where conname = 'fk_improvement_plan_items_company_id' and conrelid = 'hrm.improvement_plan_items'::regclass) then
         alter table hrm.improvement_plan_items add constraint fk_improvement_plan_items_company_id foreign key (company_id) references org.companies (id);
     end if;
@@ -296,11 +288,10 @@ comment on table hrm.check_ins is 'A one-on-one meeting between a manager and a 
 comment on column hrm.check_ins.manager_employment_id is 'fk hrm.employments';
 comment on column hrm.check_ins.employee_employment_id is 'fk hrm.employments';
 comment on column hrm.check_ins.agenda is 'a list of {text, addedBy} items';
-comment on table hrm.feedback_entries is 'A piece of continuous feedback, a recognition or a check-in note given to a colleague between review cycles (FR-HRM-PRF-07). Requirements: PRF-07. Source: hrm-talent.yaml.';
+comment on table hrm.feedback_entries is 'A piece of continuous feedback or a recognition given to a colleague between review cycles (FR-HRM-PRF-07). Requirements: PRF-07. Source: hrm-talent.yaml.';
 comment on column hrm.feedback_entries.from_employment_id is 'fk hrm.employments';
 comment on column hrm.feedback_entries.to_employment_id is 'fk hrm.employments';
 comment on column hrm.feedback_entries.visibility is 'private: the giver and the receiver; manager: also the receiver''s line manager; shared: also HR';
-comment on column hrm.feedback_entries.check_in_id is 'fk hrm.check_ins';
 comment on table hrm.improvement_plan_items is 'An objective, a milestone or a review date of an improvement plan, with its result (FR-HRM-PRF-08). Requirements: PRF-08. Source: hrm-talent.yaml.';
 comment on column hrm.improvement_plan_items.plan_id is 'fk hrm.improvement_plans';
 comment on column hrm.improvement_plan_items.employment_id is 'fk hrm.employments';

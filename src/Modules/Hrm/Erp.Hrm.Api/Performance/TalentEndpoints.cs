@@ -46,7 +46,7 @@ public static class TalentEndpoints
 
         Tag(app.MapPost("/api/hrm/check-ins", async (CheckInInput body, ITalentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.PlanCheckInAsync(body, ct).ConfigureAwait(false))), "record_action", "hrm.check_ins", TalentPermissions.CheckIns);
-        Tag(app.MapPatch("/api/hrm/check-ins/{id:guid}", async (Guid id, CheckInChangeInput body, ITalentService s, CancellationToken ct) =>
+        Tag(app.MapPost("/api/hrm/check-ins/{id:guid}/change", async (Guid id, CheckInChangeInput body, ITalentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ChangeCheckInAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.check_ins", TalentPermissions.CheckIns);
         Tag(app.MapGet("/api/hrm/my/check-ins", async (ITalentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.MyCheckInsAsync(ct).ConfigureAwait(false))), "catalog", "hrm.check_ins", TalentPermissions.CheckIns);

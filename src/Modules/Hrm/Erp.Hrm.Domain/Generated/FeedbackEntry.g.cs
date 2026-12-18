@@ -7,7 +7,7 @@
 namespace Erp.Hrm.Domain.Generated;
 
 /// <summary>
-/// hrm.feedback_entries: A piece of continuous feedback, a recognition or a check-in note given to a colleague between review cycles (FR-HRM-PRF-07).
+/// hrm.feedback_entries: A piece of continuous feedback or a recognition given to a colleague between review cycles (FR-HRM-PRF-07).
 /// Requirements: PRF-07.
 /// </summary>
 public sealed partial class FeedbackEntry : global::Erp.BuildingBlocks.Domain.Entities.IEntity, global::Erp.BuildingBlocks.Domain.Entities.ICreationAudited, global::Erp.BuildingBlocks.Domain.Entities.IVersioned, global::Erp.BuildingBlocks.Domain.Entities.ICompanyScoped
@@ -32,9 +32,6 @@ public sealed partial class FeedbackEntry : global::Erp.BuildingBlocks.Domain.En
 
     /// <summary>visibility: private: the giver and the receiver; manager: also the receiver's line manager; shared: also HR</summary>
     public string Visibility { get; set; } = null!;
-
-    /// <summary>check_in_id: fk hrm.check_ins</summary>
-    public global::System.Guid? CheckInId { get; set; }
 
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }

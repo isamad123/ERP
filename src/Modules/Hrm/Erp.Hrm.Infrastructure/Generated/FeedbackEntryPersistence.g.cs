@@ -23,7 +23,6 @@ internal sealed class FeedbackEntryConfiguration : IEntityTypeConfiguration<glob
         builder.Property(e => e.ToEmploymentId).HasColumnName("to_employment_id").HasColumnType("uuid");
         builder.Property(e => e.Body).HasColumnName("body").HasColumnType("text").IsRequired();
         builder.Property(e => e.Visibility).HasColumnName("visibility").HasColumnType("text").IsRequired();
-        builder.Property(e => e.CheckInId).HasColumnName("check_in_id").HasColumnType("uuid");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");
@@ -57,10 +56,6 @@ internal sealed class FeedbackEntryRepository(
         {
             query = query.Where(e => e.ToEmploymentId == toEmploymentIdFilter);
         }
-        if (filter.CheckInId is { } checkInIdFilter)
-        {
-            query = query.Where(e => e.CheckInId == checkInIdFilter);
-        }
         return await PageAsync(query, page, cancellationToken).ConfigureAwait(false);
     }
 
@@ -77,11 +72,5 @@ internal sealed class FeedbackEntryRepository(
     {
         var query = await QueryAsync(cancellationToken).ConfigureAwait(false);
         return await query.Where(e => e.FromEmploymentId == fromEmploymentId).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.FeedbackEntry>> FindByCheckInIdAsync(global::System.Guid? checkInId, global::System.Threading.CancellationToken cancellationToken)
-    {
-        var query = await QueryAsync(cancellationToken).ConfigureAwait(false);
-        return await query.Where(e => e.CheckInId == checkInId).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
     }
 }

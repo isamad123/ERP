@@ -21330,9 +21330,7 @@
           "enum_values": []
         }
       ],
-      "uniques": [
-        "uq_check_ins_company_id_id"
-      ],
+      "uniques": [],
       "checks": [
         "ck_check_ins_status",
         "ck_check_ins_not_self",
@@ -21378,6 +21376,7 @@
       "indexes": [
         "ix_check_ins_manager_employment_id_meeting_date",
         "ix_check_ins_employee_employment_id_meeting_date",
+        "ix_check_ins_company_id",
         "ix_check_ins_company_id_manager_employment_id",
         "ix_check_ins_company_id_employee_employment_id"
       ],
@@ -29171,8 +29170,7 @@
           "sensitive": false,
           "enum_values": [
             "feedback",
-            "recognition",
-            "check_in_note"
+            "recognition"
           ]
         },
         {
@@ -29218,16 +29216,6 @@
             "manager",
             "shared"
           ]
-        },
-        {
-          "name": "check_in_id",
-          "kind": "Uuid",
-          "type": "uuid",
-          "not_null": false,
-          "has_default": false,
-          "generated": false,
-          "sensitive": false,
-          "enum_values": []
         },
         {
           "name": "created_at",
@@ -29321,28 +29309,14 @@
             "company_id",
             "id"
           ]
-        },
-        {
-          "name": "fk_feedback_entries_check_in_id",
-          "columns": [
-            "company_id",
-            "check_in_id"
-          ],
-          "target": "hrm.check_ins",
-          "target_columns": [
-            "company_id",
-            "id"
-          ]
         }
       ],
       "indexes": [
         "ix_feedback_entries_to_employment_id",
         "ix_feedback_entries_from_employment_id",
-        "ix_feedback_entries_check_in_id",
         "ix_feedback_entries_company_id",
         "ix_feedback_entries_company_id_from_employment_id",
-        "ix_feedback_entries_company_id_to_employment_id",
-        "ix_feedback_entries_company_id_check_in_id"
+        "ix_feedback_entries_company_id_to_employment_id"
       ],
       "triggers": [],
       "append_only_updatable": [],
@@ -33679,7 +33653,6 @@
           "sensitive": false,
           "enum_values": [
             "successful",
-            "extended",
             "unsuccessful"
           ]
         },

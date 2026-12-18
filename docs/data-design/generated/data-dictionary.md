@@ -2684,10 +2684,10 @@ Constraints:
 - `fk_check_ins_employee_employment_id` FOREIGN KEY (company_id, employee_employment_id) REFERENCES hrm.employments(company_id, id)
 - `fk_check_ins_manager_employment_id` FOREIGN KEY (company_id, manager_employment_id) REFERENCES hrm.employments(company_id, id)
 - `pk_check_ins` PRIMARY KEY (id)
-- `uq_check_ins_company_id_id` UNIQUE (company_id, id)
 
 Indexes:
 
+- `ix_check_ins_company_id` CREATE INDEX ix_check_ins_company_id ON hrm.check_ins USING btree (company_id)
 - `ix_check_ins_company_id_employee_employment_id` CREATE INDEX ix_check_ins_company_id_employee_employment_id ON hrm.check_ins USING btree (company_id, employee_employment_id)
 - `ix_check_ins_company_id_manager_employment_id` CREATE INDEX ix_check_ins_company_id_manager_employment_id ON hrm.check_ins USING btree (company_id, manager_employment_id)
 - `ix_check_ins_employee_employment_id_meeting_date` CREATE INDEX ix_check_ins_employee_employment_id_meeting_date ON hrm.check_ins USING btree (employee_employment_id, meeting_date)
@@ -3987,7 +3987,7 @@ Triggers:
 
 ### hrm.feedback_entries
 
-A piece of continuous feedback, a recognition or a check-in note given to a colleague between review cycles (FR-HRM-PRF-07). Requirements: PRF-07. Source: hrm-talent.yaml.
+A piece of continuous feedback or a recognition given to a colleague between review cycles (FR-HRM-PRF-07). Requirements: PRF-07. Source: hrm-talent.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -3998,7 +3998,6 @@ A piece of continuous feedback, a recognition or a check-in note given to a coll
 | to_employment_id | uuid | no |  | fk hrm.employments |
 | body | text | no |  |  |
 | visibility | text | no |  | private: the giver and the receiver; manager: also the receiver's line manager; shared: also HR |
-| check_in_id | uuid | yes |  | fk hrm.check_ins |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
 | updated_at | timestamp with time zone | no |  |  |
@@ -4007,10 +4006,9 @@ A piece of continuous feedback, a recognition or a check-in note given to a coll
 
 Constraints:
 
-- `ck_feedback_entries_kind` CHECK ((kind = ANY (ARRAY['feedback'::text, 'recognition'::text, 'check_in_note'::text])))
-- `ck_feedback_entries_not_self` CHECK (((from_employment_id <> to_employment_id) OR (kind = 'check_in_note'::text)))
+- `ck_feedback_entries_kind` CHECK ((kind = ANY (ARRAY['feedback'::text, 'recognition'::text])))
+- `ck_feedback_entries_not_self` CHECK ((from_employment_id <> to_employment_id))
 - `ck_feedback_entries_visibility` CHECK ((visibility = ANY (ARRAY['private'::text, 'manager'::text, 'shared'::text])))
-- `fk_feedback_entries_check_in_id` FOREIGN KEY (company_id, check_in_id) REFERENCES hrm.check_ins(company_id, id)
 - `fk_feedback_entries_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_feedback_entries_from_employment_id` FOREIGN KEY (company_id, from_employment_id) REFERENCES hrm.employments(company_id, id)
 - `fk_feedback_entries_to_employment_id` FOREIGN KEY (company_id, to_employment_id) REFERENCES hrm.employments(company_id, id)
@@ -4018,9 +4016,7 @@ Constraints:
 
 Indexes:
 
-- `ix_feedback_entries_check_in_id` CREATE INDEX ix_feedback_entries_check_in_id ON hrm.feedback_entries USING btree (check_in_id)
 - `ix_feedback_entries_company_id` CREATE INDEX ix_feedback_entries_company_id ON hrm.feedback_entries USING btree (company_id)
-- `ix_feedback_entries_company_id_check_in_id` CREATE INDEX ix_feedback_entries_company_id_check_in_id ON hrm.feedback_entries USING btree (company_id, check_in_id)
 - `ix_feedback_entries_company_id_from_employment_id` CREATE INDEX ix_feedback_entries_company_id_from_employment_id ON hrm.feedback_entries USING btree (company_id, from_employment_id)
 - `ix_feedback_entries_company_id_to_employment_id` CREATE INDEX ix_feedback_entries_company_id_to_employment_id ON hrm.feedback_entries USING btree (company_id, to_employment_id)
 - `ix_feedback_entries_from_employment_id` CREATE INDEX ix_feedback_entries_from_employment_id ON hrm.feedback_entries USING btree (from_employment_id)
@@ -4785,7 +4781,7 @@ Constraints:
 
 - `ck_improvement_plans_activated` CHECK (((status = 'draft'::text) OR (status = 'cancelled'::text) OR (activated_at IS NOT NULL)))
 - `ck_improvement_plans_dates` CHECK ((end_date >= start_date))
-- `ck_improvement_plans_outcome` CHECK ((outcome = ANY (ARRAY['successful'::text, 'extended'::text, 'unsuccessful'::text])))
+- `ck_improvement_plans_outcome` CHECK ((outcome = ANY (ARRAY['successful'::text, 'unsuccessful'::text])))
 - `ck_improvement_plans_outcome_set` CHECK (((status = 'completed'::text) = (outcome IS NOT NULL)))
 - `ck_improvement_plans_status` CHECK ((status = ANY (ARRAY['draft'::text, 'active'::text, 'completed'::text, 'cancelled'::text])))
 - `fk_improvement_plans_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
