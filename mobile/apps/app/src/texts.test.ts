@@ -8,6 +8,7 @@ type Fresh = { i18n: typeof I18n; texts: typeof Texts };
 function fresh(): Fresh {
   let out: Fresh | undefined;
   jest.isolateModules(() => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- a fresh module registry needs require (jest.isolateModules)
     out = { i18n: require('@erp/mobile-i18n') as typeof I18n, texts: require('./texts') as typeof Texts };
   });
   return out as Fresh;
