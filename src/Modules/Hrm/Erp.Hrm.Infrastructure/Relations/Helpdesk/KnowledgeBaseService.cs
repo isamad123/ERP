@@ -182,6 +182,11 @@ internal sealed class KnowledgeBaseService(
             return PeopleResult.Invalid(CodeInvalid);
         }
 
+        if (!await CaseTypeService.CompanyExistsAsync(db, company, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
         if (Check(write, out var title, out var body) is { } refusal)
         {
             return refusal;

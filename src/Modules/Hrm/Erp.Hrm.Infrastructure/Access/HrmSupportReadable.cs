@@ -33,6 +33,7 @@ public static class HrmSupportReadable
         ["hrm.onboarding_buddies.read"] = "it names a new hire's buddy and the reason a buddy was replaced, which is HR's note about two people",
         ["hrm.change_requests.read"] = "a change request keeps the person's current and proposed values as text",
         ["hrm.service_requests.read"] = "free text the employee typed",
+        ["hrm.kb.read"] = "the knowledge base is read through its own screens by the employees it is meant for, and its audience rules name people (S1.72c)",
         ["hrm.privacy_requests.read"] = "a data subject's own requests",
         ["hrm.tax_declarations.read"] = "tax affairs of a person",
         ["hrm.tax_elections.read"] = "tax affairs with earlier years' income",

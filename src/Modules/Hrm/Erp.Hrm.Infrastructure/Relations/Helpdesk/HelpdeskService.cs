@@ -140,6 +140,11 @@ internal sealed partial class HelpdeskService(
             return PeopleResult.Invalid(CodeInvalid);
         }
 
+        if (!await CaseTypeService.CompanyExistsAsync(db, company, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound; // a company this customer does not have: the same answer as for anything else it does not show
+        }
+
         if (!NameOk(write.Name))
         {
             return PeopleResult.Invalid(NameInvalid);
@@ -386,6 +391,11 @@ internal sealed partial class HelpdeskService(
         if (Code(write.Code) is not { } code || write.CompanyId is not { } company)
         {
             return PeopleResult.Invalid(CodeInvalid);
+        }
+
+        if (!await CaseTypeService.CompanyExistsAsync(db, company, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
         }
 
         if (!NameOk(write.Title) || write.Body is null || !write.Body.TryGetValue("en", out var en) || string.IsNullOrWhiteSpace(en) || write.Body.Values.Any(v => v.Length > MaxText))
