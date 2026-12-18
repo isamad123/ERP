@@ -203,6 +203,26 @@
       "labelKey": "fields.hrm.review_cycles.outcome_rules"
     },
     {
+      "column": "calibration_guideline",
+      "field": "calibrationGuideline",
+      "kind": "Json",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.review_cycles.calibration_guideline"
+    },
+    {
+      "column": "grid_rules",
+      "field": "gridRules",
+      "kind": "Json",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.review_cycles.grid_rules"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",
