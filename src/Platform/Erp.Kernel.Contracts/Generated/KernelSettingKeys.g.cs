@@ -227,6 +227,18 @@ public static class KernelSettingKeys
     /// <summary>The terms of use notice shown under the sign-in form, in Urdu.</summary>
     public const string CfgBrandingTermsUr = "cfg.branding.terms_ur";
 
+    /// <summary>Once a day this installation tells the vendor which licence it has and takes a newer licence file the vendor issued, if there is one.</summary>
+    public const string CfgLicenceOnlineActivation = "cfg.licence.online_activation";
+
+    /// <summary>Once a day this installation sends the vendor this month's usage counts: users, employees, companies, storage and API calls.</summary>
+    public const string CfgLicenceUsageReporting = "cfg.licence.usage_reporting";
+
+    /// <summary>Your brand's main colour for buttons and links, as #rrggbb in lower case; empty keeps the standard colour.</summary>
+    public const string CfgBrandingAccentColour = "cfg.branding.accent_colour";
+
+    /// <summary>The colour of text on the accent colour, as #rrggbb in lower case; used only together with the accent colour.</summary>
+    public const string CfgBrandingAccentTextColour = "cfg.branding.accent_text_colour";
+
     /// <summary>The https address of your map provider's tiles with {z}, {x} and {y}; empty shows maps on a plain grid.</summary>
     public const string CfgMapTileUrl = "cfg.map.tile_url";
 

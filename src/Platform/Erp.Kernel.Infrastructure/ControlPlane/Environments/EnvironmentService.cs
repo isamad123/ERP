@@ -341,8 +341,9 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
             throw new InvalidOperationException("The copy's keys are production's; a copy never reuses production's keys (finding 6).");
         }
 
+        // S1.74a2 (R-1380): production values may use any readable version of production's field key.
         var inputs = new MaskingInputs(profiles, [.. plan.Modules, MigrationSet.Kernel], classification,
-            new AesGcmFieldEncryptor(productionKey, TenantFieldKeys.KeyVersion), new AesGcmFieldEncryptor(copyKey, TenantFieldKeys.KeyVersion), copyFileKey, files, plan.Code);
+            await TenantFieldKeys.LoadAsync(secrets, plan.CustomerCode, ct).ConfigureAwait(false), new AesGcmFieldEncryptor(copyKey, TenantFieldKeys.KeyVersion), copyFileKey, files, plan.Code);
         await using var copy = await admin.OpenAdminAsync(plan.Cluster, plan.DatabaseName, ct).ConfigureAwait(false);
         var secret = MaskingValues.NewSecret();
         try

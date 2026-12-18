@@ -4797,11 +4797,22 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "licence_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
         "uq_entitlements_tenant_id_version",
-        "uq_entitlements_tenant_id"
+        "uq_entitlements_tenant_id",
+        "uq_entitlements_licence_id"
       ],
       "checks": [
         "ck_entitlements_edition",
@@ -6698,7 +6709,8 @@
             "tenant_maintenance",
             "fleet_rollback",
             "push_relay_unblock",
-            "tenant_move"
+            "tenant_move",
+            "licence_clock_reset"
           ]
         },
         {
@@ -8935,7 +8947,8 @@
           "enum_values": [
             "entitlement",
             "pack",
-            "update"
+            "update",
+            "revocation"
           ]
         },
         {
@@ -63808,6 +63821,137 @@
       "append_only_updatable": [],
       "has_api": false,
       "full_name": "iam.devices"
+    },
+    {
+      "database": "tenant",
+      "schema": "iam",
+      "name": "field_key_hosts",
+      "module": "kernel",
+      "traits": [
+        "std"
+      ],
+      "requirements": [
+        "ADM-SEC-04"
+      ],
+      "partition_column": null,
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "host_id",
+          "kind": "Text",
+          "type": "text",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "key_version",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "readable_max",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "seen_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "created_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "created_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "updated_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "updated_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "row_version",
+          "kind": "BigInteger",
+          "type": "bigint",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        }
+      ],
+      "uniques": [
+        "uq_field_key_hosts_host_id"
+      ],
+      "checks": [],
+      "exclusions": [],
+      "foreign_keys": [],
+      "indexes": [
+        "ix_field_key_hosts_seen_at"
+      ],
+      "triggers": [],
+      "append_only_updatable": [],
+      "has_api": false,
+      "full_name": "iam.field_key_hosts"
     },
     {
       "database": "tenant",

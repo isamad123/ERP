@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 322 tables. Control-plane database: 33 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 323 tables. Control-plane database: 33 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Release 1.0. Customer database: 322 tables. Control-plane database: 33 tables. E
 | customer | cfg | 22 |
 | customer | doc | 7 |
 | customer | hrm | 198 |
-| customer | iam | 31 |
+| customer | iam | 32 |
 | customer | itg | 14 |
 | customer | job | 5 |
 | customer | meta | 4 |
@@ -9988,6 +9988,32 @@ Indexes:
 - `ix_devices_last_seen_at` CREATE INDEX ix_devices_last_seen_at ON iam.devices USING btree (last_seen_at)
 - `ix_devices_trust_decided_by` CREATE INDEX ix_devices_trust_decided_by ON iam.devices USING btree (trust_decided_by)
 
+### iam.field_key_hosts
+
+The field-key versions each running host holds, so a key rotation waits until every host can read the new version (FR-ADM-SEC-04; slice S1.74a2). Requirements: ADM-SEC-04. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| host_id | text | no |  | the process: machine name and process id; at most 200 characters |
+| key_version | integer | no |  | the version new values are encrypted with in that process |
+| readable_max | integer | no |  | the highest version that process can read |
+| seen_at | timestamp with time zone | no |  | when that process last read the key index |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `pk_field_key_hosts` PRIMARY KEY (id)
+- `uq_field_key_hosts_host_id` UNIQUE (host_id)
+
+Indexes:
+
+- `ix_field_key_hosts_seen_at` CREATE INDEX ix_field_key_hosts_seen_at ON iam.field_key_hosts USING btree (seen_at)
+
 ### iam.field_policies
 
 Field-level security per role. Requirements: KRN-IAM-13, ADM-ROL-07. Source: kernel.yaml.
@@ -12708,6 +12734,7 @@ Signed entitlement per tenant (edition, modules, limits, term); history kept. Re
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| licence_id | uuid | yes |  | S1.74a-r1 (CR-164, R-1259; FR-KRN-ENT-10): the payload licence_id of the signed file (UUIDv7 set by entitlement sign); files signed before S1.74a have none |
 
 Constraints:
 
@@ -12720,6 +12747,7 @@ Constraints:
 
 Indexes:
 
+- `uq_entitlements_licence_id` CREATE UNIQUE INDEX uq_entitlements_licence_id ON cp.entitlements USING btree (licence_id) NULLS NOT DISTINCT WHERE (licence_id IS NOT NULL)
 - `uq_entitlements_tenant_id` CREATE UNIQUE INDEX uq_entitlements_tenant_id ON cp.entitlements USING btree (tenant_id) WHERE (status <> ALL (ARRAY['superseded'::text, 'scheduled'::text]))
 
 ### cp.fleet_run_tenants
@@ -13070,7 +13098,7 @@ A change one platform user asks for and another approves before it happens (make
 Constraints:
 
 - `ck_platform_requests_applied_after_decision` CHECK (((applied_by IS NULL) OR (decided_by IS NOT NULL)))
-- `ck_platform_requests_kind` CHECK ((kind = ANY (ARRAY['platform_user_create'::text, 'platform_user_reset'::text, 'platform_user_role'::text, 'entitlement_change'::text, 'tenant_suspend'::text, 'tenant_resume'::text, 'fleet_run'::text, 'tenant_maintenance'::text, 'fleet_rollback'::text, 'push_relay_unblock'::text])))
+- `ck_platform_requests_kind` CHECK ((kind = ANY (ARRAY['platform_user_create'::text, 'platform_user_reset'::text, 'platform_user_role'::text, 'entitlement_change'::text, 'tenant_suspend'::text, 'tenant_resume'::text, 'fleet_run'::text, 'tenant_maintenance'::text, 'fleet_rollback'::text, 'push_relay_unblock'::text, 'tenant_move'::text, 'licence_clock_reset'::text])))
 - `ck_platform_requests_not_own` CHECK (((decided_by IS NULL) OR (decided_by <> requested_by)))
 - `ck_platform_requests_status` CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'withdrawn'::text, 'expired'::text, 'applied'::text, 'failed'::text])))
 - `fk_platform_requests_applied_by` FOREIGN KEY (applied_by) REFERENCES cp.platform_users(id)
@@ -13464,7 +13492,7 @@ Public keys for entitlement and pack signatures; private keys are never stored. 
 Constraints:
 
 - `ck_signing_keys_key_id_code` CHECK ((((length(key_id) >= 1) AND (length(key_id) <= 40)) AND (key_id = btrim(key_id))))
-- `ck_signing_keys_purpose` CHECK ((purpose = ANY (ARRAY['entitlement'::text, 'pack'::text, 'update'::text])))
+- `ck_signing_keys_purpose` CHECK ((purpose = ANY (ARRAY['entitlement'::text, 'pack'::text, 'update'::text, 'revocation'::text])))
 - `pk_signing_keys` PRIMARY KEY (id)
 - `uq_signing_keys_key_id` UNIQUE (key_id)
 

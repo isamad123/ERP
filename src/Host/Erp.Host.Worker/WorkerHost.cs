@@ -63,8 +63,11 @@ public static class WorkerHost
         ArgumentNullException.ThrowIfNull(config);
         var controlPlane = config["ERP_CONTROL_PLANE"] ?? config.GetConnectionString("ControlPlane")
             ?? throw new InvalidOperationException("ERP_CONTROL_PLANE is not set (docs/runbooks/tenant-operations.md).");
-        var options = new ControlPlaneOptions { ConnectionString = controlPlane };
+        var options = new ControlPlaneOptions { ConnectionString = controlPlane, DeploymentMode = DeploymentModes.FromSetting(config["Deployment:Mode"]) }; // S1.74a-r1 (R-1253)
         var secretStore = secrets ?? EncryptedFileSecretStore.FromSettings(config["ERP_SECRETS_FILE"], config["ERP_SECRETS_KEY"]);
+        services.AddSingleton(sp => new Erp.Kernel.Infrastructure.ControlPlane.Entitlements.LicenceStartupCheck(options, secretStore, sp.GetRequiredService<IClock>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Erp.Kernel.Infrastructure.ControlPlane.Entitlements.LicenceStartupCheck>>()));
+        services.AddHostedService<LicenceStartupService>(); // S1.74a-r1 (FR-KRN-ENT-07): the stored licences verified again at start
 
         services.AddSingleton<IClock, SystemClock>();
         services.AddSingleton(TimeProvider.System);

@@ -37,8 +37,28 @@ public static class LicenceEndpoints
         app.MapGet("/api/cfg/licence/version", (Erp.Kernel.Contracts.Releases.IReleaseVersions s, IPermissionChecker p, CancellationToken ct) =>
                 RunAsync(p, LicencePermissions.Read, async () => Results.Ok(await s.VersionAsync(ct).ConfigureAwait(false)), ct))
             .WithTags("cfg.licence").WithMetadata(new LicenceEndpointMetadata("version", LicencePermissions.Read), new AllowedWhenLockedMetadata());
+        // Slice S1.74a-r1 (FR-KRN-ENT-08, R-1257): a renewed, upgraded or re-issued licence file, uploaded without reinstalling. Allowed in read-only and locked
+        // states (that is how a lapsed customer recovers); refused in SaaS (errors.licence.vendor_managed).
+        app.MapPost("/api/cfg/licence/file", (IFormFile file, ILicenceUpload s, IPermissionChecker p, CancellationToken ct) =>
+                RunAsync(p, LicencePermissions.Upload, async () =>
+                {
+                    if (file.Length is <= 0 or > MaxLicenceFileBytes)
+                    {
+                        return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "errors.licence.file_invalid");
+                    }
+
+                    using var reader = new StreamReader(file.OpenReadStream());
+                    var result = await s.UploadAsync(await reader.ReadToEndAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+                    return Results.Ok(result);
+                }, ct))
+            .DisableAntiforgery()
+            .WithMetadata(new RequestFormLimitsAttribute { MultipartBodyLengthLimit = MaxLicenceFileBytes + 16_384 })
+            .WithTags("cfg.licence").WithMetadata(new LicenceEndpointMetadata("upload", LicencePermissions.Upload), new AllowedWhenLockedMetadata());
         return app;
     }
+
+    /// <summary>A licence file is a few kilobytes; anything above this is not one.</summary>
+    private const int MaxLicenceFileBytes = 256 * 1024;
 
     private static async Task<IResult> RunAsync(IPermissionChecker permissions, string permission, Func<Task<IResult>> action, CancellationToken cancellationToken)
     {
@@ -53,7 +73,8 @@ public static class LicenceEndpoints
         }
         catch (ArgumentException ex) when (ex.Message.StartsWith("errors.licence.", StringComparison.Ordinal))
         {
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: ex.Message);
+            // The checks' own words (an unknown key, a lower version) go in the detail for the person who reads it to the vendor; the title is the key.
+            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: ex.Message, detail: ex.InnerException?.Message);
         }
     }
 }

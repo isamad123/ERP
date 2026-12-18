@@ -221,15 +221,22 @@ public sealed class AesGcmFieldEncryptor : IFieldEncryptor
 }
 
 /// <summary>
-/// One field key per customer in the secret store (<c>tenants/{code}/field-key-v1</c>). Created when the customer's
-/// database is migrated (provisioning and the fleet migrator, one process), never lazily by the API, so two API
-/// instances can never create different keys for the same customer.
+/// The customer's field keys in the secret store (<c>tenants/{code}/field-key-v{n}</c>). Version 1 is created when the customer's database is migrated
+/// (provisioning and the fleet migrator, one process), never lazily by the API, so two API instances can never create different keys for the same customer.
+/// S1.74a2 (FR-ADM-SEC-04, R-1380): a rotation adds version n+1. The index <c>tenants/{code}/field-key-index</c> names the version new values are encrypted
+/// with and every version still readable; without an index there is only version 1. Old versions are never removed by the product: a value encrypted with one
+/// may remain (a locked record, a sealed copy inside a document) and must stay readable. Blind indexes always use version 1, so a rotation never changes a lookup.
 /// </summary>
 public static class TenantFieldKeys
 {
+    /// <summary>The first version, made at provisioning; also the key of every blind index.</summary>
     public const byte KeyVersion = 1;
 
-    public static string Reference(string tenantCode) => $"tenants/{tenantCode}/field-key-v{KeyVersion}";
+    public static string Reference(string tenantCode) => Reference(tenantCode, KeyVersion);
+
+    public static string Reference(string tenantCode, int version) => $"tenants/{tenantCode}/field-key-v{version}";
+
+    public static string IndexReference(string tenantCode) => $"tenants/{tenantCode}/field-key-index";
 
     public static async Task EnsureAsync(ISecretStore secrets, string tenantCode, CancellationToken cancellationToken)
     {
@@ -239,30 +246,184 @@ public static class TenantFieldKeys
             await secrets.PutAsync(Reference(tenantCode), Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), cancellationToken).ConfigureAwait(false);
         }
     }
+
+    /// <summary>The index: the version new values use and the readable versions (version 1 alone when none was written).</summary>
+    public static async Task<FieldKeyIndex> IndexAsync(ISecretStore secrets, string tenantCode, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(secrets);
+        var text = await secrets.GetAsync(IndexReference(tenantCode), cancellationToken).ConfigureAwait(false);
+        return text is null ? FieldKeyIndex.First : JsonSerializer.Deserialize<FieldKeyIndex>(text) ?? FieldKeyIndex.First;
+    }
+
+    public static Task PutIndexAsync(ISecretStore secrets, string tenantCode, FieldKeyIndex index, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(secrets);
+        return secrets.PutAsync(IndexReference(tenantCode), JsonSerializer.Serialize(index), cancellationToken);
+    }
+
+    /// <summary>Every readable version of the customer's field key, new values with the current one; throws when a version named by the index is missing.</summary>
+    public static async Task<VersionedFieldEncryptor> LoadAsync(ISecretStore secrets, string tenantCode, CancellationToken cancellationToken, Func<byte, IFieldEncryptor?>? newer = null)
+    {
+        var index = await IndexAsync(secrets, tenantCode, cancellationToken).ConfigureAwait(false);
+        var keys = new Dictionary<byte, byte[]>();
+        foreach (var version in index.Readable.Append(index.Current).Append(KeyVersion).Distinct())
+        {
+            var stored = await secrets.GetAsync(Reference(tenantCode, version), cancellationToken).ConfigureAwait(false)
+                ?? throw new InvalidOperationException($"No field key version {version} for customer {tenantCode}; run the migrator (it creates the first key).");
+            keys[(byte)version] = Convert.FromBase64String(stored);
+        }
+
+        return new VersionedFieldEncryptor(keys, (byte)index.Current, newer);
+    }
 }
 
-/// <summary>The bound customer's field encryptor, its key cached per customer for the life of the process.</summary>
-public sealed class TenantFieldEncryptorProvider(ITenantContext tenant, ISecretStore secrets, FieldKeyCache cache) : IFieldEncryptorProvider
+/// <summary>The field key index (S1.74a2, R-1380): the version new values use and every version that is read.</summary>
+public sealed record FieldKeyIndex(int Current, IReadOnlyList<int> Readable)
+{
+    public static FieldKeyIndex First { get; } = new(TenantFieldKeys.KeyVersion, [TenantFieldKeys.KeyVersion]);
+}
+
+/// <summary>
+/// The customer's field encryptor over every readable key version (S1.74a2, R-1380): encrypts with the current version, decrypts by the version byte of the
+/// ciphertext, and makes blind indexes with version 1 only (a rotation never changes a lookup).
+/// </summary>
+public sealed class VersionedFieldEncryptor : IFieldEncryptor
+{
+    private readonly Dictionary<byte, AesGcmFieldEncryptor> _byVersion;
+    private readonly AesGcmFieldEncryptor _current;
+
+    private readonly Func<byte, IFieldEncryptor?>? _newer;
+
+    /// <param name="keys">Every readable version.</param>
+    /// <param name="current">The version new values use.</param>
+    /// <param name="newer">Review S1.74a2 M4: where a value of a version this set does not hold is opened instead (the process's freshest keys of the customer), so an
+    /// operation that kept this set across a rotation still reads values written after it.</param>
+    public VersionedFieldEncryptor(IReadOnlyDictionary<byte, byte[]> keys, byte current, Func<byte, IFieldEncryptor?>? newer = null)
+    {
+        _newer = newer;
+        ArgumentNullException.ThrowIfNull(keys);
+        _byVersion = keys.ToDictionary(k => k.Key, k => new AesGcmFieldEncryptor(k.Value, k.Key));
+        _current = _byVersion.TryGetValue(current, out var c) ? c : throw new ArgumentException("The current key version has no key.", nameof(current));
+        if (!_byVersion.ContainsKey(TenantFieldKeys.KeyVersion))
+        {
+            throw new ArgumentException("Version 1 (the blind-index key) is required.", nameof(keys));
+        }
+
+        Current = current;
+    }
+
+    public byte Current { get; }
+
+    public IReadOnlyCollection<byte> Versions => _byVersion.Keys;
+
+    public byte[] Encrypt(ReadOnlySpan<byte> plaintext, string purpose) => _current.Encrypt(plaintext, purpose);
+
+    public byte[] Decrypt(ReadOnlySpan<byte> ciphertext, string purpose)
+    {
+        if (ciphertext.Length >= 2 && _byVersion.TryGetValue(ciphertext[1], out var key))
+        {
+            return key.Decrypt(ciphertext, purpose);
+        }
+
+        return ciphertext.Length >= 2 && _newer?.Invoke(ciphertext[1]) is { } newer && !ReferenceEquals(newer, this)
+            ? newer.Decrypt(ciphertext, purpose)
+            : throw new CryptographicException("Unknown field ciphertext format or key version.");
+    }
+
+    public byte[] BlindIndex(ReadOnlySpan<byte> normalizedPlaintext, string purpose) => _byVersion[TenantFieldKeys.KeyVersion].BlindIndex(normalizedPlaintext, purpose);
+
+    /// <summary>The key version of a field ciphertext, or null when the bytes are not one.</summary>
+    public static byte? VersionOf(ReadOnlySpan<byte> ciphertext) => ciphertext.Length >= 30 && ciphertext[0] == 1 ? ciphertext[1] : null;
+}
+
+/// <summary>
+/// The bound customer's field encryptor, its keys cached per customer and read again at most every <see cref="FieldKeyCache.RefreshAfter"/>. Review S1.74a2 M4
+/// (R-1389): every read of the index is acknowledged in the customer's <c>iam.field_key_hosts</c> (this process, the version it encrypts with, the highest it reads),
+/// and the rotation job switches only when every process seen recently can read the new version.
+/// </summary>
+public sealed class TenantFieldEncryptorProvider(ITenantContext tenant, ISecretStore secrets, FieldKeyCache cache, ITenantConnectionProvider? connections = null) : IFieldEncryptorProvider
 {
     public async ValueTask<IFieldEncryptor> GetAsync(CancellationToken cancellationToken)
     {
         var code = tenant.TenantCode;
-        if (cache.Keys.TryGetValue(code, out var cached))
+        var now = Environment.TickCount64;
+        if (cache.Keys.TryGetValue(code, out var cached) && now - cached.LoadedAt < (long)cache.RefreshAfter.TotalMilliseconds)
         {
-            return cached;
+            return cached.Encryptor;
         }
 
-        var stored = await secrets.GetAsync(TenantFieldKeys.Reference(code), cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"No field key for customer {code}; run the migrator (it creates the key).");
-        var encryptor = new AesGcmFieldEncryptor(Convert.FromBase64String(stored), TenantFieldKeys.KeyVersion);
-        return cache.Keys.GetOrAdd(code, encryptor);
+        var encryptor = await TenantFieldKeys.LoadAsync(secrets, code, cancellationToken,
+            version => cache.Keys.TryGetValue(code, out var fresh) && fresh.Encryptor is VersionedFieldEncryptor v && v.Versions.Contains(version) ? v : null).ConfigureAwait(false);
+        cache.Keys[code] = (encryptor, now);
+        if (connections is not null)
+        {
+            await FieldKeyHosts.AcknowledgeAsync(connections.DataSource, encryptor, cancellationToken).ConfigureAwait(false);
+        }
+
+        return encryptor;
+    }
+}
+
+/// <summary>The acknowledgements of the field-key versions each process holds (review S1.74a2 M4, R-1389; table <c>iam.field_key_hosts</c>).</summary>
+public static class FieldKeyHosts
+{
+    /// <summary>This process: machine, process id and a start marker (a process id may be reused after a restart).</summary>
+    public static string HostId { get; } = $"{Environment.MachineName}:{Environment.ProcessId}:{Guid.NewGuid().ToString("N")[..8]}";
+
+    /// <summary>Records that this process holds <paramref name="encryptor"/>'s versions. A failure is not the caller's: the rotation then waits for this process.</summary>
+    public static async Task AcknowledgeAsync(System.Data.Common.DbDataSource dataSource, VersionedFieldEncryptor encryptor, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(dataSource);
+        ArgumentNullException.ThrowIfNull(encryptor);
+        try
+        {
+            await using var c = await IdentityDb.OpenAsync(dataSource, cancellationToken).ConfigureAwait(false);
+            await IdentityDb.ExecuteAsync(c, null, """
+                insert into iam.field_key_hosts (id, host_id, key_version, readable_max, seen_at, created_at, created_by, updated_at, updated_by)
+                values (gen_random_uuid(), $1, $2, $3, now(), now(), $4, now(), $4)
+                on conflict (host_id) do update set key_version = excluded.key_version, readable_max = excluded.readable_max, seen_at = excluded.seen_at, updated_at = excluded.updated_at,
+                    row_version = iam.field_key_hosts.row_version + 1
+                """, cancellationToken, HostId, (int)encryptor.Current, (int)encryptor.Versions.Max(), ControlPlane.Provisioning.BaselineSeed.SystemUserId).ConfigureAwait(false);
+        }
+        catch (Npgsql.NpgsqlException)
+        {
+            // Not recorded: a rotation keeps waiting for this process until a later read records it.
+        }
+    }
+
+    /// <summary>
+    /// The processes seen within <paramref name="window"/> that cannot read <paramref name="version"/> yet, or with <paramref name="encrypting"/> that do not encrypt
+    /// with it yet (empty = every process is there).
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> BehindAsync(System.Data.Common.DbDataSource dataSource, int version, bool encrypting, TimeSpan window, CancellationToken cancellationToken)
+    {
+        await using var c = await IdentityDb.OpenAsync(dataSource, cancellationToken).ConfigureAwait(false);
+        await using var command = IdentityDb.Command(c, null, encrypting
+            ? "select host_id from iam.field_key_hosts where seen_at > now() - $1 and key_version < $2 order by host_id"
+            : "select host_id from iam.field_key_hosts where seen_at > now() - $1 and readable_max < $2 order by host_id", window, version);
+        var hosts = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            hosts.Add(reader.GetString(0));
+        }
+
+        return hosts;
     }
 }
 
 /// <summary>Process-wide cache of customer field encryptors (singleton).</summary>
 public sealed class FieldKeyCache
 {
-    internal ConcurrentDictionary<string, IFieldEncryptor> Keys { get; } = new(StringComparer.Ordinal);
+    /// <summary>How long a host keeps a customer's keys before reading the index again (a rotation waits twice this before using a new version).</summary>
+    public static readonly TimeSpan DefaultRefresh = TimeSpan.FromSeconds(60);
+
+    public TimeSpan RefreshAfter { get; init; } = DefaultRefresh;
+
+    internal ConcurrentDictionary<string, (IFieldEncryptor Encryptor, long LoadedAt)> Keys { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Forgets a customer's keys (this process reads them again at the next use).</summary>
+    public void Forget(string tenantCode) => Keys.TryRemove(tenantCode, out _);
 }
 
 /// <summary>

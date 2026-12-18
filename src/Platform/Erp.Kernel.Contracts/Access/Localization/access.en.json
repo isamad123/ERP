@@ -86,7 +86,7 @@
   "permissions.iam.access.explain": "Check what a user can do on a record and why",
   "permissions.cfg.field_classifications.read": "See the classes administrators gave to fields",
   "permissions.cfg.field_classifications.manage": "Mark fields as personal, restricted or salary and end such a mark",
-  "permissions.cfg.licence.upload": "Upload a new signed licence file",
+  "permissions.cfg.licence.upload": "Upload a new licence file from the vendor (on-premises installations)",
   "errors.security_alerts.code_invalid": "Give the rule a code of 1 to 40 characters without spaces at either end.",
   "errors.security_alerts.name_invalid": "Give the rule a name of 1 to 200 characters.",
   "errors.security_alerts.kind_invalid": "Choose what the rule watches from the list.",
@@ -106,5 +106,16 @@
   "fieldClasses.class.personal": "Personal",
   "fieldClasses.class.restricted": "Restricted",
   "fieldClasses.class.salary": "Salary",
-  "errors.field_classes.custom_not_supported": "A class cannot be given to a custom field yet: the access log and export approval cannot follow it."
+  "errors.field_classes.custom_not_supported": "A class cannot be given to a custom field yet: the access log and export approval cannot follow it.",
+  "permissions.iam.keys.rotate": "Ask for and approve a rotation of the field encryption key (on premises)",
+  "errors.keys.vendor_managed": "The keys of this service are rotated by the vendor; this page shows their status only.",
+  "errors.keys.reason_required": "Give a reason of at most 500 characters.",
+  "errors.keys.rotation_pending": "A rotation of the field key already waits for a second person.",
+  "errors.keys.rotation_running": "A rotation of the field key is already running.",
+  "errors.keys.no_more_versions": "The field key has reached its last version number; ask the vendor.",
+  "errors.keys.index_changed": "The field key index changed while the rotation ran; start the rotation again.",
+  "keys.held.rotation": "Key",
+  "keys.held.rotation_field_values": "Field encryption key: a new version for new values, existing values encrypted again",
+  "errors.keys.rotation_not_approved": "Only a rotation a second person approved can run, and only once.",
+  "errors.keys.hosts_not_ready": "Not every server holds the new key version yet; the rotation waits and tries again. A server with its own copy of the secrets must be given the shared copy."
 }
