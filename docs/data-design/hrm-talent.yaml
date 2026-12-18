@@ -1013,19 +1013,18 @@
   reqs: [PRF-06]
 
 - table: hrm.feedback_entries
-  purpose: "A piece of continuous feedback, a recognition or a check-in note given to a colleague between review cycles (FR-HRM-PRF-07)"
+  purpose: "A piece of continuous feedback or a recognition given to a colleague between review cycles (FR-HRM-PRF-07)"
   entitlement: hrm.performance
   traits: [std, co]
   added_in: S1.73c
   columns:
-    - [kind, "enum(feedback,recognition,check_in_note)", req]
+    - [kind, "enum(feedback,recognition)", req]
     - [from_employment_id, uuid, req, fk hrm.employments]
     - [to_employment_id, uuid, req, fk hrm.employments]
     - [body, text, req]
     - [visibility, "enum(private,manager,shared)", req, "private: the giver and the receiver; manager: also the receiver's line manager; shared: also HR"]
-    - [check_in_id, uuid, opt, fk hrm.check_ins]
-  checks: ["from_employment_id <> to_employment_id or kind = 'check_in_note'"]
-  indexes: [[to_employment_id], [from_employment_id], [check_in_id]]
+  checks: ["from_employment_id <> to_employment_id"]
+  indexes: [[to_employment_id], [from_employment_id]]
   scope: {company: company_id, employment: to_employment_id}
   field_class: {body: personal}
   api_actions: [read]
@@ -1067,7 +1066,7 @@
     - [end_date, date, req]
     - [activated_at, ts, opt]
     - [activated_by, uuid, opt]
-    - [outcome, "enum(successful,extended,unsuccessful)", opt]
+    - [outcome, "enum(successful,unsuccessful)", opt]
     - [outcome_note, text, opt]
   checks: ["end_date >= start_date", "(status = 'completed') = (outcome is not null)", "status = 'draft' or status = 'cancelled' or activated_at is not null"]
   indexes: [[employment_id, status]]

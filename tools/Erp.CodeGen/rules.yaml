@@ -2047,8 +2047,8 @@ tables:
         check: { name: ck_talent_placements_reason, sql: "performance_band is null or reason is not null" }
   hrm.feedback_entries:
     checks:
-      - text: "from_employment_id <> to_employment_id or kind = 'check_in_note'"
-        check: { name: ck_feedback_entries_not_self, sql: "from_employment_id <> to_employment_id or kind = 'check_in_note'" }
+      - text: "from_employment_id <> to_employment_id"
+        check: { name: ck_feedback_entries_not_self, sql: "from_employment_id <> to_employment_id" }
   hrm.check_ins:
     checks:
       - text: "manager_employment_id <> employee_employment_id"
