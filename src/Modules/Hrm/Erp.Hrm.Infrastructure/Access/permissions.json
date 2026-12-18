@@ -1228,6 +1228,12 @@
       "sensitive": false
     },
     {
+      "code": "hrm.compliance_risk.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.compliance_risk.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.compliance_registers.run",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.compliance_registers.run",

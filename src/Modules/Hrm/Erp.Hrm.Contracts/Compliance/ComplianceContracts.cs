@@ -24,9 +24,12 @@ public static class CompliancePermissions
     /// <summary>Run a register (muster roll, wage register) and export it. The register's own data keeps its permissions (attendance reports, payroll results, the salary class).</summary>
     public const string RegistersRun = "hrm.compliance_registers.run";
 
+    /// <summary>Read the compliance risk dashboard (S1.75c, FR-HRM-CPL-03). Each category also needs the permission and scope of the data behind it (pay runs, employments, compliance tasks).</summary>
+    public const string RiskRead = "hrm.compliance_risk.read";
+
     /// <summary>Every code declared in permissions.json for compliance (kept in step by a unit test).</summary>
     public static IReadOnlyList<string> HandWritten { get; } =
-        [ObligationsCreate, ObligationsUpdate, ObligationsDelete, TasksUpdate, TemplatesCreate, TemplatesUpdate, TemplatesDelete, RegistersRun];
+        [ObligationsCreate, ObligationsUpdate, ObligationsDelete, TasksUpdate, TemplatesCreate, TemplatesUpdate, TemplatesDelete, RegistersRun, RiskRead];
 }
 
 /// <summary>Events, jobs and owner types of the compliance calendar (slice S1.46a). Payloads are snake_case for the notification catalogue.</summary>
