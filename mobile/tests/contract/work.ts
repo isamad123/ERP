@@ -1,4 +1,4 @@
-// The learning and performance scenarios of the contract tests (slice S1.71b Build item 12; R-1507), run by tests/Erp.IntegrationTests/Mobile/WorkContractTests.cs against a real host of a customer
+// The learning and performance scenarios of the contract tests (slice S1.71b Build item 12; R-1502), run by tests/Erp.IntegrationTests/Mobile/WorkContractTests.cs against a real host of a customer
 // with an HR user, an approver, an employee with a phone, a course and an open session. They use the app's real client layer (learning.ts, performance.ts): the person's own learning,
 // the catalogue, the server's enrolment check, the request that waits for approval, a withdrawal, and the performance reads of a person with no cycle. The app never decides: every
 // verdict below is the server's.

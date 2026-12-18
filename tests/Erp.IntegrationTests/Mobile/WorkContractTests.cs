@@ -15,7 +15,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Erp.IntegrationTests.Mobile;
 
 /// <summary>
-/// Slice S1.71b Build item 12 (FR-HRM-API-12, MOB-120, MOB-130, LND-10, PRF-11; R-1507): the learning and performance functions of the app's REAL client layer
+/// Slice S1.71b Build item 12 (FR-HRM-API-12, MOB-120, MOB-130, LND-10, PRF-11; R-1502): the learning and performance functions of the app's REAL client layer
 /// (<c>mobile/packages/api-client/src/learning.ts</c> and <c>performance.ts</c>) run under Node against a real API host of a customer with an HR user, an approver, an employee with
 /// a device-bound phone session, a course and an open session: the person's own learning, the catalogue, the server's enrolment check, a request that waits for approval,
 /// a second request refused, the approval by HR, a withdrawal, and the performance reads of a person who is in no cycle.
