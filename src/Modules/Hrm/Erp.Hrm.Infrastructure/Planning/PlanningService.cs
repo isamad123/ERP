@@ -226,7 +226,12 @@ internal sealed class PlanningService(
 
         var units = await org.FindAsync(OrgRecordKind.OrgUnit, [input.OrgUnitId!.Value], cancellationToken).ConfigureAwait(false);
         var unit = units.Count > 0 ? units[0] : null;
-        if (unit is null || !unit.IsActive)
+        if (unit is null)
+        {
+            return PeopleResult.NotFound;
+        }
+
+        if (!unit.IsActive)
         {
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["orgUnitId"] = [TalentRules.UnitUnknown] });
         }
@@ -427,9 +432,9 @@ internal sealed class PlanningService(
             errors["reviewedOn"] = ["errors.data.required"];
         }
 
-        if (readiness is null || !(await ReadinessAsync(cancellationToken).ConfigureAwait(false)).Contains(readiness))
+        if (readiness is null)
         {
-            errors["readiness"] = [TalentRules.ReadinessUnknown];
+            errors["readiness"] = ["errors.data.required"];
         }
 
         if ((input.Note?.Length ?? 0) > TalentRules.MaxText)
@@ -447,7 +452,12 @@ internal sealed class PlanningService(
             var role = await db.Set<CriticalRole>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == input.CriticalRoleId && r.IsActive, cancellationToken).ConfigureAwait(false);
             if (role is null || !await scope.AllowsAsync(role, CriticalRoleAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
             {
-                return PeopleResult.Conflict(TalentRules.RoleUnknown);
+                return PeopleResult.NotFound;
+            }
+
+            if (!(await ReadinessAsync(cancellationToken).ConfigureAwait(false)).Contains(readiness!))
+            {
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["readiness"] = [TalentRules.ReadinessUnknown] });
             }
 
             var person = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == input.EmploymentId && e.CompanyId == role.CompanyId && CurrentStatuses.Contains(e.Status), cancellationToken).ConfigureAwait(false);
