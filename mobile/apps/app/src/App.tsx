@@ -39,6 +39,8 @@ import { jobsOfflineFeatures, registerJobs } from './jobs/register';
 import { benefitsOfflineFeatures, registerBenefits } from './benefits/register';
 import { Shell } from './shell/Shell';
 import { LookProvider } from './shell/ui';
+import { loadTexts } from './texts';
+import { phoneCatalogues } from './texts-phone';
 
 const PREF_LANGUAGE = 'erp.pref.language';
 const PREF_APPEARANCE = 'erp.pref.appearance';
@@ -53,7 +55,21 @@ function deviceLanguage(): Language {
   return getLocales()[0]?.languageCode === 'ur' ? 'ur' : 'en';
 }
 
+/**
+ * S1.78c item 6 (CR-171): the texts are asset files, not part of the bundle. English and the phone's language are read before the first screen; nothing is shown until
+ * then (a few milliseconds of the splash). A package whose English file cannot be read still starts, so the person is never stuck on the splash.
+ */
 export function App() {
+  const [textsRead, setTextsRead] = useState(false);
+  useEffect(() => {
+    void loadTexts(phoneCatalogues, deviceLanguage())
+      .catch(() => undefined)
+      .then(() => setTextsRead(true));
+  }, []);
+  return textsRead ? <AppBody /> : null;
+}
+
+function AppBody() {
   const [language, setLanguageState] = useState<Language>(deviceLanguage);
   const languageRef = useRef<Language>(language);
   useEffect(() => {
@@ -113,14 +129,19 @@ export function App() {
   useEffect(() => {
     void (async () => {
       const l = await secureKeyStore.get(PREF_LANGUAGE);
-      if (l === 'en' || l === 'ur') setLanguageState(l);
+      if (l === 'en' || l === 'ur') {
+        await loadTexts(phoneCatalogues, l).catch(() => undefined); // the saved language's texts are read before it is shown (S1.78c)
+        setLanguageState(l);
+      }
       const a = await secureKeyStore.get(PREF_APPEARANCE);
       if (a === 'system' || a === 'light' || a === 'dark' || a === 'contrast') setAppearanceState(a);
     })();
   }, []);
   const setLanguage = useCallback((l: Language) => {
-    setLanguageState(l);
     void secureKeyStore.set(PREF_LANGUAGE, l);
+    void loadTexts(phoneCatalogues, l)
+      .catch(() => undefined)
+      .then(() => setLanguageState(l)); // the new language's texts are read first (S1.78c); a file that cannot be read leaves English texts in the chosen layout
   }, []);
   const setAppearance = useCallback((a: Appearance) => {
     setAppearanceState(a);
