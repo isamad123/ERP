@@ -33,6 +33,10 @@ import { documentsOfflineFeatures, makeProof, registerDocuments } from './docume
 import { profileOfflineFeatures, registerProfile } from './profile/register';
 import { registerTasks, tasksOfflineFeatures } from './tasks/register';
 import { payOfflineFeatures, registerPay } from './pay/register';
+import { learningOfflineFeatures, registerLearning } from './learning/register';
+import { performanceOfflineFeatures, registerPerformance } from './performance/register';
+import { jobsOfflineFeatures, registerJobs } from './jobs/register';
+import { benefitsOfflineFeatures, registerBenefits } from './benefits/register';
 import { Shell } from './shell/Shell';
 import { LookProvider } from './shell/ui';
 
@@ -97,6 +101,11 @@ export function App() {
     registerDocuments(shell, { clock: systemClock, files: phoneFiles, language: () => languageRef.current, proof });
     // S1.68d: the person's own pay (payslips, year to date, salary history, loans, expenses, tax certificates) behind a fresh proof, with no screenshot and amounts that hide.
     registerPay(shell, { clock: systemClock, files: phoneFiles });
+    // S1.71b: learning, performance (goals, reviews, the person's own result), internal jobs, and the benefits and tax declaration; screens load when first opened.
+    registerLearning(shell, { clock: systemClock });
+    registerPerformance(shell, { clock: systemClock });
+    registerJobs(shell);
+    registerBenefits(shell);
     return { controller: session, runtime: shell, vault };
   }, [version, extra.endpointLookupHost]);
 
@@ -178,7 +187,7 @@ export function App() {
         <Shell
           runtime={runtime}
           policy={screen.policy}
-          features={[...attendanceOfflineFeatures, ...tasksOfflineFeatures, ...leaveOfflineFeatures, ...profileOfflineFeatures, ...documentsOfflineFeatures, ...payOfflineFeatures]}
+          features={[...attendanceOfflineFeatures, ...tasksOfflineFeatures, ...leaveOfflineFeatures, ...profileOfflineFeatures, ...documentsOfflineFeatures, ...payOfflineFeatures, ...learningOfflineFeatures, ...performanceOfflineFeatures, ...jobsOfflineFeatures, ...benefitsOfflineFeatures]}
           link={link}
           onLinkOpened={() => setLink(null)}
           now={() => systemClock.now()}

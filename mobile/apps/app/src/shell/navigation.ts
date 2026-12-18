@@ -32,6 +32,10 @@ export const SERVICES: readonly Destination[] = [
   { code: 'requests', label: 'nav.requests', feature: 'hrm.core' },
   { code: 'learning', label: 'nav.learning', feature: 'hrm.learning' },
   { code: 'performance', label: 'nav.performance', feature: 'hrm.performance' },
+  // S1.71b: internal jobs (hidden where recruitment is not licensed), and the benefits and tax declaration, behind the phone gate of pay (R-1490, R-1500)
+  { code: 'jobs', label: 'nav.jobs', feature: 'hrm.recruitment' },
+  { code: 'benefits', label: 'nav.benefits', feature: 'hrm.payroll', trustedFunction: 'payslip' },
+  { code: 'tax', label: 'nav.tax', feature: 'hrm.payroll', trustedFunction: 'payslip' },
 ];
 
 export type Availability = 'ready' | 'not_licensed' | 'not_built' | 'needs_trust';

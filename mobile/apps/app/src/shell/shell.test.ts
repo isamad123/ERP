@@ -31,11 +31,14 @@ describe('navigation (FR-HRM-MUX-01 to -04, MOB-11 to -14, GHR-16)', () => {
     const registry = new ScreenRegistry();
     registry.register('payslips');
     const trusted = servicesMenu(policy(['platform.base', 'hrm.core', 'hrm.payroll'], { trustRequired: true, trustedFunctions: ['payslip'], deviceTrust: 'trusted' }), registry);
-    expect(trusted.map((e) => e.destination.code)).toEqual(['payslips', 'documents', 'requests']);
+    expect(trusted.map((e) => e.destination.code)).toEqual(['payslips', 'documents', 'requests', 'benefits', 'tax']); // S1.71b adds benefits and tax behind the same trusted-phone gate as pay
     expect(trusted[0]?.availability).toBe('ready');
     const untrusted = servicesMenu(policy(['platform.base', 'hrm.core', 'hrm.payroll'], { trustRequired: true, trustedFunctions: ['payslip'], deviceTrust: 'pending' }), registry);
     expect(untrusted[0]?.availability).toBe('needs_trust');
     expect(servicesMenu(policy(['platform.base']), registry)).toEqual([]);
+    // S1.71b: internal jobs show only where recruitment is licensed (GHR-16)
+    expect(servicesMenu(policy(['platform.base', 'hrm.core']), registry).map((e) => e.destination.code)).not.toContain('jobs');
+    expect(servicesMenu(policy(['platform.base', 'hrm.core', 'hrm.recruitment']), registry).map((e) => e.destination.code)).toContain('jobs');
   });
 
   it('MOB-34, E2E-F1: the workspace switch shows only with a role AND a built AND licensed workspace', () => {
