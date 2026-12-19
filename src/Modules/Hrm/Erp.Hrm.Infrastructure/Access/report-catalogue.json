@@ -1222,7 +1222,7 @@
       "descriptionKey": "reports.mob.devices.description",
       "permission": "hrm.reports.mobile.read",
       "api": "/api/hrm/mobile-reports/devices",
-      "source": "iam.devices",
+      "source": "kernel.mobile_admin_reports.devices",
       "filters": [
         "from",
         "to",
@@ -1245,7 +1245,7 @@
       "descriptionKey": "reports.mob.usage.description",
       "permission": "hrm.reports.mobile.read",
       "api": "/api/hrm/mobile-reports/usage",
-      "source": "itg.client_actions",
+      "source": "kernel.mobile_admin_reports.usage",
       "filters": [
         "from",
         "to",
@@ -1268,7 +1268,7 @@
       "descriptionKey": "reports.mob.sign_ins.description",
       "permission": "hrm.reports.mobile.read",
       "api": "/api/hrm/mobile-reports/sign_ins",
-      "source": "iam.login_attempts",
+      "source": "kernel.mobile_admin_reports.sign_ins",
       "filters": [
         "from",
         "to",
@@ -1291,7 +1291,7 @@
       "descriptionKey": "reports.mob.sync_status.description",
       "permission": "hrm.reports.mobile.read",
       "api": "/api/hrm/mobile-reports/sync_status",
-      "source": "itg.client_actions",
+      "source": "kernel.mobile_admin_reports.sync_status",
       "filters": [
         "from",
         "to",
@@ -1314,7 +1314,7 @@
       "descriptionKey": "reports.mob.sync_failures.description",
       "permission": "hrm.reports.mobile.read",
       "api": "/api/hrm/mobile-reports/sync_failures",
-      "source": "itg.client_actions",
+      "source": "kernel.mobile_admin_reports.sync_failures",
       "filters": [
         "from",
         "to",
@@ -1337,7 +1337,7 @@
       "descriptionKey": "reports.mob.notifications.description",
       "permission": "hrm.reports.mobile.read",
       "api": "/api/hrm/mobile-reports/notifications",
-      "source": "ntf.outbound_messages",
+      "source": "kernel.mobile_admin_reports.notifications",
       "filters": [
         "from",
         "to",
