@@ -245,7 +245,7 @@ internal sealed partial class HelpdeskService(
             return PeopleResult.Invalid(NameInvalid);
         }
 
-        if (write.ResponseHours is not > 0 or null || write.ResolutionHours is not > 0 or null || write.ResponseHours > 8760 || write.ResolutionHours > 8760)
+        if (write.ResponseHours is not > 0 || write.ResolutionHours is not > 0 || write.ResponseHours > 8760 || write.ResolutionHours > 8760)
         {
             return PeopleResult.Invalid(HoursInvalid);
         }
