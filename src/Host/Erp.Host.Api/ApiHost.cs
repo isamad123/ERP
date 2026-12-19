@@ -107,6 +107,7 @@ public static partial class ApiHost
             StatementTimeoutSeconds = config.GetValue("Tenancy:StatementTimeoutSeconds", 30),
             HostCacheSeconds = config.GetValue("Tenancy:HostCacheSeconds", 30),
             MaxPoolSizePerTenant = config.GetValue("Tenancy:MaxPoolSizePerTenant", 20),
+            DeploymentMode = DeploymentModes.FromSetting(config["Deployment:Mode"]), // S1.74a-r1 (R-1253)
         };
         var services = builder.Services;
         services.AddSingleton<IClock, SystemClock>();
@@ -162,6 +163,7 @@ public static partial class ApiHost
         Erp.Hrm.Infrastructure.Attendance.Sites.SiteServices.AddHrmSites(services); // S1.64a attendance sites, geo-fences, applicability, the temporary-site approval
         Erp.Hrm.Infrastructure.Tasks.TaskServices.AddHrmTasks(services); // S1.67a field tasks, their review, files and field-duty assignments (mode D)
         Erp.Hrm.Infrastructure.Relations.CaseServices.AddHrmCases(services); // S1.72a employee-relations cases, their decision's end and files
+        Erp.Hrm.Infrastructure.Relations.Helpdesk.HelpdeskServices.AddHrmHelpdesk(services); // S1.72c the HR helpdesk and the knowledge base
         services.AddScoped<Erp.Kernel.Contracts.Identity.IRoleDirectory, Erp.Kernel.Infrastructure.Identity.RoleDirectory>(); // S1.25a owners by role
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDisabling, Erp.Kernel.Infrastructure.Identity.UserDisabling>(); // S1.25b the user is disabled at separation
         services.AddSingleton<Erp.Kernel.Contracts.Workflow.IWorkflowDocumentTypeSource>(new WorkflowManifestSource(EmploymentServices.WorkflowManifest));
@@ -187,6 +189,9 @@ public static partial class ApiHost
         services.AddScoped<ISecurityAlertRules, SecurityAlertService>();
         services.AddScoped<ISecurityDashboard, SecurityDashboardService>();
         services.AddScoped<IKeyStatus, KeyStatusService>();
+        services.AddScoped<Erp.Kernel.Application.Access.IFieldKeyRotation, Erp.Kernel.Infrastructure.Access.FieldKeyRotationService>(); // S1.74a2 (FR-ADM-SEC-04, R-1380)
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services,
+            ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Access.IHeldChangeHandler, Erp.Kernel.Infrastructure.Access.FieldKeyRotationHandler>());
         services.AddScoped<IAccessExplainer, AccessExplainer>();
         services.AddScoped<IRoleExport, RoleExportService>();
         services.AddScoped<IFieldClassifications, Erp.Kernel.Infrastructure.Settings.FieldClassificationService>();
@@ -273,6 +278,7 @@ public static partial class ApiHost
         services.AddScoped<ISettingChanges>(sp => sp.GetRequiredService<SettingsService>()); // S1.64c (R-981)
         services.AddScoped<ISettingsAdministration, SettingsAdministrationService>();
         Erp.Kernel.Infrastructure.Settings.LanguageSettingGuards.AddLanguageSettingGuards(services); // S1.19a
+        Erp.Kernel.Infrastructure.Settings.BrandingColourGuards.AddBrandingColourGuards(services); // S1.74a-r1 (R-1254)
         services.AddScoped<Erp.Kernel.Contracts.Settings.IBrandingService, Erp.Kernel.Infrastructure.Settings.BrandingService>(); // S1.15a
 
         // Workflow engine (S1.10): modules register their document types (IWorkflowDocumentTypeSource), outcome handlers
@@ -313,7 +319,11 @@ public static partial class ApiHost
         services.AddSingleton(platformIssuer);
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformSignIn>(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformSignIn(
             options, sp.GetRequiredService<IClock>(), sp.GetRequiredService<IPasswordHasher>(), platformIssuer, platformEncryptor));
+        services.AddSingleton<Erp.Kernel.Application.ControlPlane.Tenancy.IDomainCheck>(new Erp.Kernel.Infrastructure.ControlPlane.Tenancy.DomainCheck(options));
         AddPlatformOperations(services, config, options, secretStore, platformHosts);
+        services.AddSingleton(sp => new Erp.Kernel.Infrastructure.ControlPlane.Entitlements.LicenceStartupCheck(options, secretStore, sp.GetRequiredService<IClock>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Erp.Kernel.Infrastructure.ControlPlane.Entitlements.LicenceStartupCheck>>()));
+        services.AddHostedService<LicenceStartupService>(); // S1.74a-r1 (FR-KRN-ENT-07): the stored licences verified again at start
         AddPushRelay(services, config, options, secretStore); // S1.77a: the vendor's push relay (platform hosts only) and its console page
 
         // Slice S1.65b (Build item 6, R-850): the phone's setup turns a company code into the customer's host name on the control-plane host names only.
@@ -415,6 +425,7 @@ public static partial class ApiHost
         app.UseErpApiClientGate();
         app.UseAuthorization();
         app.MapHealthChecks("/health");
+        Erp.Kernel.Api.ControlPlane.Tenancy.DomainCheckEndpoints.MapDomainCheckEndpoints(app); // S1.74a-r1 (FR-KRN-TEN-08): before tenant resolution, on any host
         app.MapIdentityAuthEndpoints();
         app.MapDeviceAuthEndpoints(); // S1.61a: the phone's wipe confirmation
         app.MapBrandingEndpoints(); // S1.15a: the public sign-in page's branding
@@ -481,6 +492,7 @@ public static partial class ApiHost
         Erp.Hrm.Api.Attendance.AttendanceDayEndpoints.MapHrmAttendanceDayEndpoints(api); // S1.29a attendance engine: process, days, explanation, exception queue
         Erp.Hrm.Api.Attendance.AttendanceReportEndpoints.MapHrmAttendanceReportEndpoints(api); // S1.30b live dashboard and standard attendance reports
         Erp.Hrm.Api.Reports.HrReportEndpoints.MapHrmHrReportEndpoints(api); // S1.51a report catalogue and the standard HR reports
+        Erp.Hrm.Api.Reports.ExecutiveEndpoints.MapHrmExecutiveEndpoints(api); // S1.69c executive workspace
         Erp.Hrm.Api.Attendance.AttendanceRequestEndpoints.MapHrmAttendanceRequestEndpoints(api); // S1.30a regularization and duty requests
         Erp.Hrm.Api.Documents.DocumentEndpoints.MapHrmDocumentEndpoints(api); // S1.24a employee document vault
         Erp.Hrm.Api.Letters.LetterEndpoints.MapHrmLetterEndpoints(api); // S1.24b letters
@@ -500,6 +512,7 @@ public static partial class ApiHost
         Erp.Hrm.Api.Attendance.LocationEndpoints.MapHrmLocationEndpoints(api); // S1.64b phone punches with location, notices, exceptions, simulator
         Erp.Hrm.Api.Tasks.TaskEndpoints.MapHrmTaskEndpoints(api); // S1.67a field tasks, task types and templates, field-duty assignments
         Erp.Hrm.Api.Relations.CaseEndpoints.MapHrmCaseEndpoints(api); // S1.72a case types and cases
+        Erp.Hrm.Api.Relations.HelpdeskEndpoints.MapHrmHelpdeskEndpoints(api); // S1.72c the HR helpdesk and the knowledge base
         Erp.Hrm.Api.Compensation.FundEndpoints.MapHrmFundEndpoints(api); // S1.44b provident fund, liabilities, total rewards
         Erp.Hrm.Api.Learning.TrainingEndpoints.MapHrmTrainingEndpoints(api); // S1.50b mandatory training, certifications, learning reports
         Erp.Hrm.Api.Learning.BondEndpoints.MapHrmBondEndpoints(api); // S1.50b training bonds
@@ -553,13 +566,33 @@ public static partial class ApiHost
     private static void AddPlatformOperations(IServiceCollection services, ConfigurationManager config, ControlPlaneOptions options, ISecretStore secretStore, IReadOnlySet<string> consoleHosts)
     {
         var customers = config.GetConnectionString("ControlPlaneConsole") is { Length: > 0 } consoleConnection
-            ? new ControlPlaneOptions { ConnectionString = consoleConnection, StatementTimeoutSeconds = options.StatementTimeoutSeconds, HostCacheSeconds = options.HostCacheSeconds, MaxPoolSizePerTenant = options.MaxPoolSizePerTenant }
+            ? new ControlPlaneOptions
+            {
+                ConnectionString = consoleConnection, StatementTimeoutSeconds = options.StatementTimeoutSeconds, HostCacheSeconds = options.HostCacheSeconds, MaxPoolSizePerTenant = options.MaxPoolSizePerTenant,
+                DeploymentMode = options.DeploymentMode, Trust = options.Trust,
+            }
             : options;
         var migrationsRoot = config["Migrations:Root"] ?? config["ERP_MIGRATIONS_ROOT"] ?? Path.Combine(AppContext.BaseDirectory, "migrations");
         var console = new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformConsoleOptions(customers, migrationsRoot, config["Backup:Folder"] ?? config["ERP_BACKUP_FOLDER"],
             config["ERP_BACKUP_KEY"], config["Backup:PostgresBin"] ?? config["ERP_PG_BIN"], [.. consoleHosts], config["Platform:SmokeTest:BaseAddress"]);
         IReadOnlyList<Erp.Kernel.Contracts.Packs.IPackObjectHandler> packHandlers = [.. Erp.Kernel.Infrastructure.Packs.KernelPackHandlers.All, .. Erp.Hrm.Infrastructure.Policies.HrmPackHandlers.Default];
         services.AddSingleton(console);
+        // S1.74a-r1 (FR-KRN-ENT-08): the customer's licence upload applies with the console login, like the vendor's apply.
+        services.AddScoped<Erp.Kernel.Contracts.Entitlements.ILicenceUpload>(sp => new Erp.Kernel.Infrastructure.Entitlements.LicenceUpload(
+            customers.WithTrust(sp.GetService<Erp.Kernel.Infrastructure.ControlPlane.Entitlements.EntitlementTrust>()), secretStore, sp.GetRequiredService<IClock>(),
+            Erp.Kernel.Infrastructure.ControlPlane.Migration.MigrationSet.FromRoot(migrationsRoot), sp.GetRequiredService<Erp.BuildingBlocks.Application.Tenancy.ITenantContext>(),
+            sp.GetRequiredService<Erp.BuildingBlocks.Application.Security.ICurrentActor>(), sp.GetRequiredService<Erp.BuildingBlocks.Application.Tenancy.ITenantConnectionProvider>(),
+            sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Tenancy.TenantDirectory>()));
+        // S1.74a2 (FR-KRN-ENT-11, R-1378): on premises, the consented online activation and usage report run here (the console login may apply a licence).
+        if (options.DeploymentMode == Erp.Kernel.Infrastructure.ControlPlane.DeploymentModes.OnPrem)
+        {
+            services.AddSingleton(sp => new Erp.Kernel.Infrastructure.ControlPlane.Entitlements.LicenceOnline(
+                customers.WithTrust(sp.GetService<Erp.Kernel.Infrastructure.ControlPlane.Entitlements.EntitlementTrust>()), secretStore, sp.GetRequiredService<IClock>(),
+                Erp.Kernel.Infrastructure.ControlPlane.Migration.MigrationSet.FromRoot(migrationsRoot), Erp.Kernel.Infrastructure.Notifications.Push.Relay.PushRelayClientOptions.From(config),
+                applied: sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Tenancy.TenantDirectory>().Invalidate,
+                revocationList: Uri.TryCreate(config["Licence:RevocationUrl"], UriKind.Absolute, out var list) && list.Scheme == Uri.UriSchemeHttps ? list : null));
+            services.AddHostedService<LicenceOnlineService>();
+        }
         services.AddSingleton(new Erp.Kernel.Infrastructure.Notifications.Email.MailOptions(
             config["Mail:Smtp:Host"], config.GetValue("Mail:Smtp:Port", 587), config["Mail:Smtp:Security"] ?? "starttls", config["Mail:Smtp:Username"], config["Mail:Smtp:PasswordRef"], config["Mail:From"],
             null, 993, "ssl", null, null, "INBOX", config["Alerts:OperatorEmail"]));
@@ -655,6 +688,10 @@ public static partial class ApiHost
             sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayUpstream>(), sp.GetRequiredService<IClock>()));
         services.AddSingleton<Erp.Kernel.Application.ControlPlane.PushRelay.IPushRelaySender>(sp => sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayService>());
         services.AddSingleton<Erp.Kernel.Application.ControlPlane.PushRelay.IPushRelayRegistration>(sp => sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayService>());
+        // S1.74a2 (FR-KRN-ENT-11, R-1378): the licence service of the same deployment; LicenceService:Enabled has no default (503 when off).
+        var licenceService = bool.TryParse(config["LicenceService:Enabled"], out var licenceServiceOn) && licenceServiceOn;
+        services.AddSingleton<Erp.Kernel.Application.ControlPlane.PushRelay.ILicenceServiceVendor>(sp =>
+            new Erp.Kernel.Infrastructure.ControlPlane.PushRelay.LicenceServiceVendor(relay, licenceService, sp.GetRequiredService<IClock>()));
         services.AddScoped(sp => new Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayConsole(options, relay,
             sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayUpstream>(), sp.GetRequiredService<IClock>()));
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PushRelay.IPlatformPushRelay>(sp => sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayConsole>());

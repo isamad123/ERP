@@ -9,12 +9,15 @@
 # The archive is reproducible: the same commit gives the same bytes (file times are the commit's time, names sorted, owner 0, gzip without a name).
 #
 # Usage: build/release/package.sh --version 1.0.0 [--out out/release] [--key-id rel-2026-1 --private-key /vault/release-private.pem] [--skip-web yes]
+#        [--entitlement-trust /vault/entitlement-trust.json]
+# --entitlement-trust (S1.74a-r1, FR-KRN-ENT-02, R-1255): the vendor's licence public keys built into the hosts; an on-premises installation verifies every
+# licence only against them. Without it the release carries none, and the on-premises install refuses to install it.
 # A signed release can also be signed later, after a reproducibility check: build/release/sign.sh --out out/release --key-id ... --private-key ...
 # Needs: .NET SDK of global.json, Node 22 with corepack (pnpm), python3, git, tar, gzip, sha256sum.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-VERSION="" OUT="$ROOT/out/release" KEY_ID="" PRIVATE_KEY="" SKIP_WEB="no"
+VERSION="" OUT="$ROOT/out/release" KEY_ID="" PRIVATE_KEY="" SKIP_WEB="no" TRUST=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --version) VERSION="$2"; shift 2 ;;
@@ -22,6 +25,7 @@ while [ $# -gt 0 ]; do
     --key-id) KEY_ID="$2"; shift 2 ;;
     --private-key) PRIVATE_KEY="$2"; shift 2 ;;
     --skip-web) SKIP_WEB="$2"; shift 2 ;;
+    --entitlement-trust) TRUST="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"; shift 2 ;;
     *) echo "unknown option $1" >&2; exit 1 ;;
   esac
 done
@@ -45,11 +49,18 @@ mkdir -p "$STAGE"
 echo "release $VERSION from $COMMIT ($BUILT_AT) into $STAGE"
 
 # 1. The hosts: Release, deterministic, paths mapped so the build folder does not end up in the binaries.
+TRUST_ARG=()
+if [ -n "$TRUST" ]; then
+  [ -f "$TRUST" ] || { echo "--entitlement-trust: no file $TRUST" >&2; exit 1; }
+  TRUST_ARG=(-p:EntitlementTrustFile="$TRUST")
+else
+  echo "warning: no --entitlement-trust: the release carries no vendor licence key; an on-premises installation of it refuses every licence (R-1255)" >&2
+fi
 for host in Api Worker Migrator; do
   lower="$(echo "$host" | tr '[:upper:]' '[:lower:]')"
   dotnet publish "src/Host/Erp.Host.$host/Erp.Host.$host.csproj" -c Release -o "$STAGE/$lower" --nologo -v q \
     -p:Version="$VERSION" -p:SourceRevisionId="$COMMIT" -p:ContinuousIntegrationBuild=true -p:Deterministic=true \
-    -p:PathMap="$ROOT=/src" -p:IncludeSourceRevisionInInformationalVersion=true
+    -p:PathMap="$ROOT=/src" -p:IncludeSourceRevisionInInformationalVersion=true "${TRUST_ARG[@]}"
 done
 
 # 2. The web application (production build; the size budgets are checked by the build) and the shipped texts it carries.

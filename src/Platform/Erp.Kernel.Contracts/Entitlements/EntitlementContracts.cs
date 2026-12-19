@@ -74,6 +74,27 @@ public static class LicenceEvents
     public const string StateChanged = "kernel.licence.state_changed";
     public const string LimitWarning = "kernel.licence.limit_warning";
     public const string LimitReached = "kernel.licence.limit_reached";
+
+    /// <summary>S1.74a-r1 (FR-KRN-ENT-08): a customer's administrator uploaded a licence file (info; who, version, licence id).</summary>
+    public const string Uploaded = "kernel.licence.uploaded";
+
+    /// <summary>S1.74a-r1 (FR-KRN-ENT-07, R-1256): the clock is behind the highest time seen (critical, at most once a day, alerts).</summary>
+    public const string ClockRollback = "kernel.licence.clock_rollback";
+
+    /// <summary>S1.74a-r1 (FR-KRN-ENT-10, R-1259): the licence in force is on a verified revocation list (critical, once per licence id, alerts).</summary>
+    public const string Revoked = "kernel.licence.revoked";
+
+    /// <summary>
+    /// S1.74a2 review M5 (R-1256 as amended): the licence clock marks were reset after a forward clock jump, approved by a second platform admin (critical; reset time, the
+    /// bad times now ignored, who asked and who approved).
+    /// </summary>
+    public const string ClockReset = "kernel.licence.clock_reset";
+
+    /// <summary>S1.74a2 (FR-KRN-ENT-11, R-1378): the consented daily online activation ran (state word, versions; info, or warning when it did not succeed).</summary>
+    public const string OnlineActivation = "kernel.licence.online_activation";
+
+    /// <summary>S1.74a2 (FR-KRN-ENT-11, R-1378): the consented daily usage report ran (state word, the month and the exact counts sent).</summary>
+    public const string UsageReported = "kernel.licence.usage_reported";
 }
 
 /// <summary>Error titles of the licence (localization keys, <c>Entitlements/Localization/licence.*.json</c>).</summary>
@@ -94,7 +115,27 @@ public static class LicencePermissions
 {
     public const string Read = "cfg.licence.read";
 
-    public static IReadOnlyList<PermissionDefinition> All { get; } = [new(Read, "cfg", "permissions.cfg.licence.read", false)];
+    /// <summary>S1.74a-r1 (FR-KRN-ENT-08, R-1257): upload a new signed licence file (on premises; baseline Tenant Admin through <c>cfg.*</c>).</summary>
+    public const string Upload = "cfg.licence.upload";
+
+    public static IReadOnlyList<PermissionDefinition> All { get; } =
+    [
+        new(Read, "cfg", "permissions.cfg.licence.read", false),
+        new(Upload, "cfg", "permissions.cfg.licence.upload", true),
+    ];
+}
+
+/// <summary>The outcome of a licence file upload: the version and whether it is in force now or scheduled for its start day.</summary>
+public sealed record LicenceUploadResult(int Version, string Status, DateOnly EffectiveFrom, IReadOnlyList<string> ModulesInstalled);
+
+/// <summary>
+/// Renewal, upgrade or re-issue by uploading a new signed licence file without reinstalling (S1.74a-r1, FR-KRN-ENT-08, ruling R-1257): the very checks of
+/// <c>entitlement apply</c> (on premises against the vendor keys built into the release), allowed in read-only and locked states, in force from the next request.
+/// A SaaS installation refuses it (<c>errors.licence.vendor_managed</c>): the vendor applies licences through its console.
+/// </summary>
+public interface ILicenceUpload
+{
+    Task<LicenceUploadResult> UploadAsync(string signedFile, CancellationToken cancellationToken);
 }
 
 /// <summary>A limit on the licence page: the limit, what is used now and the percentage (null max: no limit).</summary>

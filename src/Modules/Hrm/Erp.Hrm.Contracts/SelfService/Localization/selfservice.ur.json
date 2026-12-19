@@ -19,6 +19,7 @@
   "permissions.hrm.team.request": "اپنے زیرِ انتظام شخص کے لیے تبدیلی یا خدمت کی درخواست کریں",
   "permissions.hrm.workspace.hr": "ایچ آر ورک اسپیس کھولیں",
   "permissions.hrm.workspace.payroll": "پے رول ورک اسپیس کھولیں",
+  "permissions.hrm.executive_dashboard.read": "ایگزیکٹو ڈیش بورڈ کھولیں: کردار کے دائرے میں مجموعی اشاریے، ان کی تعریفیں اور تفصیل",
   "errors.hrm.ssp.photo_file_missing": "تصویر نہیں ملی۔ اسے دوبارہ اپ لوڈ کریں اور درخواست دوبارہ بھیجیں۔",
   "errors.hrm.ssp.photo_file_refused": "تصویر حفاظتی جانچ نے مسترد کر دی۔ کوئی دوسری تصویر منتخب کریں۔",
   "errors.hrm.ssp.photo_not_image": "فائل جے پیگ یا پی این جی تصویر نہیں ہے۔"

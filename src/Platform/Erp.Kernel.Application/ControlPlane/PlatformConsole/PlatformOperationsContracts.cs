@@ -64,6 +64,10 @@ public sealed record PlatformEntitlementRow(int Version, string Edition, string 
 
 public sealed record PlatformBackupRow(DateTimeOffset At, string Action, string? By, string Outcome);
 
+/// <summary>S1.74a-r1 (FR-KRN-TEN-06, R-1252): one move of a customer's database, with the source database it left for the operator.</summary>
+public sealed record PlatformMoveRow(Guid Id, string FromCluster, string ToCluster, string FromRegion, string ToRegion, string FromDatabase, string Status, string? FailureCode,
+    DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, string? StartedBy);
+
 public sealed record PlatformSavedView(Guid Id, string Name, JsonElement Filters);
 
 /// <summary>The customer list, detail pages, export and saved views (FR-ADM-PLT-01; slice S1.17b). Reads the control plane only: never a customer's business data.</summary>
@@ -76,6 +80,9 @@ public interface IPlatformCustomers
     Task<IReadOnlyList<PlatformEntitlementRow>> EntitlementsAsync(PlatformCaller caller, string code, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<PlatformBackupRow>> BackupsAsync(PlatformCaller caller, string code, CancellationToken cancellationToken);
+
+    /// <summary>S1.74a-r1: the customer's moves between clusters or regions, newest first.</summary>
+    Task<IReadOnlyList<PlatformMoveRow>> MovesAsync(PlatformCaller caller, string code, CancellationToken cancellationToken);
 
     /// <summary>The list as CSV text (formulas neutralised), recorded in the platform audit (ruling Q10).</summary>
     Task<string> ExportCsvAsync(PlatformCaller caller, PlatformCustomerQuery query, PlatformRequestInfo request, CancellationToken cancellationToken);

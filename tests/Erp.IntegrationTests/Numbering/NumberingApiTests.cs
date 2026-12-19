@@ -192,7 +192,8 @@ public sealed class NumberingApiTests(TenancyFixture fx) : IAsyncLifetime
         var types = await _h.GetAsync(admin, "/api/cfg/numbering/document-types?companyId=" + company, Ct);
         Assert.True(types.Status == HttpStatusCode.OK, types.Body);
         var byCode = types.Json.EnumerateArray().ToDictionary(t => t.GetProperty("code").GetString()!);
-        Assert.Equal(14, byCode.Count); // S1.66a: hrm.requisition_no; S1.67a: hrm.task_no; S1.72a: hrm.case_no; S1.73a: hrm.id_card_no
+        Assert.Equal(15, byCode.Count); // S1.72c: hrm.ticket_no; S1.66a: hrm.requisition_no; S1.67a: hrm.task_no; S1.72a: hrm.case_no; S1.73a: hrm.id_card_no
+        Assert.True(byCode.ContainsKey("hrm.ticket_no"));
         Assert.True(byCode.ContainsKey("hrm.requisition_no"));
         Assert.True(byCode.ContainsKey("hrm.task_no"));
         Assert.True(byCode.ContainsKey("hrm.case_no"));
@@ -234,7 +235,7 @@ public sealed class NumberingApiTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_KRN_TEN_02_provisioning_seeds_a_default_scheme_per_company_and_document_type_and_a_second_run_changes_nothing()
     {
         var company = await _h.DefaultCompanyAsync(Ct);
-        Assert.Equal(13L, await _h.ScalarAsync<long>("select count(distinct document_type) from cfg.numbering_schemes where company_id = $1", Ct, company)); // S1.66a: hrm.requisition_no; S1.67a: hrm.task_no; S1.72a: hrm.case_no; S1.73a: hrm.id_card_no
+        Assert.Equal(14L, await _h.ScalarAsync<long>("select count(distinct document_type) from cfg.numbering_schemes where company_id = $1", Ct, company)); // S1.72c: + hrm.ticket_no; S1.66a: hrm.requisition_no; S1.67a: hrm.task_no; S1.72a: hrm.case_no; S1.73a: hrm.id_card_no
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from cfg.numbering_schemes where company_id is null and document_type = 'hrm.person_no'", Ct));
         await using var owner = await _h.OwnerAsync(null, Ct);
 
@@ -247,7 +248,7 @@ public sealed class NumberingApiTests(TenancyFixture fx) : IAsyncLifetime
         var newCompany = await _h.CompanyAsync(Ct); // added after provisioning: the next migrate gives it its defaults
         var created = await NumberingSetup.EnsureAsync(owner, null, fx.Migrations.AccessFolders(["hrm"]), _h.Clock.UtcNow, Ct);
         Assert.True(created >= 9);
-        Assert.Equal(13L, await _h.ScalarAsync<long>("select count(*) from cfg.numbering_schemes where company_id = $1", Ct, newCompany)); // S1.66a: + hrm.requisition_no; S1.67a: + hrm.task_no; S1.72a: + hrm.case_no; S1.73a: + hrm.id_card_no
+        Assert.Equal(14L, await _h.ScalarAsync<long>("select count(*) from cfg.numbering_schemes where company_id = $1", Ct, newCompany)); // S1.72c: + hrm.ticket_no; S1.66a: + hrm.requisition_no; S1.67a: + hrm.task_no; S1.72a: + hrm.case_no; S1.73a: + hrm.id_card_no
         Assert.Equal(0, await NumberingSetup.EnsureAsync(owner, null, fx.Migrations.AccessFolders(["hrm"]), _h.Clock.UtcNow, Ct));
     }
 }

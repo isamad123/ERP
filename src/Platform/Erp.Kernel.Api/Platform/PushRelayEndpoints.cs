@@ -32,6 +32,17 @@ public static class PushRelayEndpoints
             .AllowAnonymous()
             .WithTags("platform.push_relay")
             .WithMetadata(new PlatformEndpointMetadata(Kind, null));
+        // S1.74a2 (FR-KRN-ENT-11, R-1378): the licence service, signed by the same installation key (LicenceServiceVendor).
+        app.MapPost(LicenceServiceProtocol.ActivationPath, async (HttpContext http, ILicenceServiceVendor service, CancellationToken ct) =>
+                await RunAsync(http, LicenceServiceProtocol.ActivationPath, service.ActivateAsync, ct).ConfigureAwait(false))
+            .AllowAnonymous()
+            .WithTags("platform.licence_service")
+            .WithMetadata(new PlatformEndpointMetadata(Kind, null));
+        app.MapPost(LicenceServiceProtocol.UsagePath, async (HttpContext http, ILicenceServiceVendor service, CancellationToken ct) =>
+                await RunAsync(http, LicenceServiceProtocol.UsagePath, service.ReportUsageAsync, ct).ConfigureAwait(false))
+            .AllowAnonymous()
+            .WithTags("platform.licence_service")
+            .WithMetadata(new PlatformEndpointMetadata(Kind, null));
         return app;
     }
 

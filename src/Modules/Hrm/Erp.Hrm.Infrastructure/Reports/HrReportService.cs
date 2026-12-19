@@ -396,10 +396,11 @@ internal sealed partial class HrReportService(
 
     // ---- the reports ----
 
-    private async Task<IQueryable<EmployeeRow>> ScopedEmployeesAsync(CancellationToken ct)
+    /// <summary>The employee rows in the caller's scope: of the read grant on <c>hrm.employments</c>, or (S1.69c) of another resource's grant, the executive scope.</summary>
+    private async Task<IQueryable<EmployeeRow>> ScopedEmployeesAsync(CancellationToken ct, string resource = "hrm.employments")
     {
         var all = db.Database.SqlQueryRaw<EmployeeRow>("select * from hrm.rpt_hr_employees").AsNoTracking();
-        return await scope.ApplyAsync(all, Target<EmployeeRow>("hrm.employments", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
+        return await scope.ApplyAsync(all, Target<EmployeeRow>(resource, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -422,11 +423,11 @@ internal sealed partial class HrReportService(
         where T : class =>
         (await fields.PlanAsync(PersonAccess.Fields, target, "read", Source, ct).ConfigureAwait(false)).RowsWhere("date_of_birth", FieldAccessLevel.ReadOnly);
 
-    private async Task<IQueryable<EmployeeRow>> EmployeesAsync(HrFilters f, CancellationToken ct)
+    private async Task<IQueryable<EmployeeRow>> EmployeesAsync(HrFilters f, CancellationToken ct, string resource = "hrm.employments")
     {
         var b = f.Base;
         var asOf = f.AsOf;
-        var scoped = await ScopedEmployeesAsync(ct).ConfigureAwait(false);
+        var scoped = await ScopedEmployeesAsync(ct, resource).ConfigureAwait(false);
 
         // An age filter matches only rows whose date of birth the caller may read (R-534 N1): ResolveAsync refuses the filter when any row in view is unreadable, and this keeps
         // any other path to the age filter from counting a hidden date of birth.
@@ -501,11 +502,11 @@ internal sealed partial class HrReportService(
     }
 
     /// <summary>The movements in view for a period (the report and the joiners and leavers tiles share it, so a tile equals its list).</summary>
-    private async Task<IQueryable<MovementRow>> MovementsQueryAsync(HrFilters f, DateOnly from, DateOnly to, CancellationToken ct)
+    private async Task<IQueryable<MovementRow>> MovementsQueryAsync(HrFilters f, DateOnly from, DateOnly to, CancellationToken ct, string resource = "hrm.employment_events")
     {
         var b = f.Base;
         var all = db.Database.SqlQueryRaw<MovementRow>("select * from hrm.rpt_hr_movements").AsNoTracking();
-        var scoped = await scope.ApplyAsync(all, Target<MovementRow>("hrm.employment_events", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
+        var scoped = await scope.ApplyAsync(all, Target<MovementRow>(resource, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
         return scoped.Between(r => r.EffectiveDate, from, to)
             .Place(b, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
             .Maybe(b.Kind is { Length: > 0 } k ? (Expression<Func<MovementRow, bool>>)(r => r.Movement == k) : null)

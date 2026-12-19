@@ -207,6 +207,24 @@ internal sealed class AttendanceReportService(
         return (page.Rows.Select(r => (JsonObject)JsonSerializer.SerializeToNode(r, Json)!).ToList(), page.More ? offset + take : null);
     }
 
+    /// <summary>
+    /// The monthly muster's rows from <paramref name="from"/> to <paramref name="to"/> under the data scope of <paramref name="resource"/> (slice S1.69c, R-1390): the executive absenteeism and field
+    /// activity indicators read the very rows of the monthly muster, narrowed to the person, place and day counts. No name leaves here.
+    /// </summary>
+    internal async Task<IReadOnlyList<MonthlyFact>> ExecutiveMonthlyAsync(Guid? companyId, DateOnly from, DateOnly to, string resource, CancellationToken ct)
+    {
+        var report = (ReportDef<MonthlyRow>)Reports.First(r => r.Code == AttendanceReportCodes.MusterMonthly);
+        var filters = await FiltersAsync(report, new AttendanceReportQuery { CompanyId = companyId, From = from, To = to }, ct).ConfigureAwait(false);
+        if (filters.Value is null)
+        {
+            return [];
+        }
+
+        var rows = await report.RowsAsync(new ReportContext(db, scope, Source), filters.Value, resource, ct).ConfigureAwait(false);
+        return await rows.Select(r => new MonthlyFact(r.EmploymentId, r.OrgUnitId, r.LocationId, r.PresentDays, r.AbsentDays, r.LateDays, r.HalfDays, r.LeaveDays, r.DutyDays, r.IncompleteDays))
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
     /// <summary>The query with its defaults: the company's date, the date range (at most a year) and the cut-off date of an age filter.</summary>
     private async Task<(ResolvedFilters? Value, (string Field, string Key)? Error)> FiltersAsync(ReportDef report, AttendanceReportQuery q, CancellationToken ct)
     {
@@ -273,6 +291,9 @@ internal sealed class AttendanceReportService(
         protected override Expression VisitParameter(ParameterExpression node) => node == parameter ? replacement : node;
     }
 }
+
+/// <summary>One person's month of the monthly muster, narrowed to the counts the executive indicators use (slice S1.69c).</summary>
+internal sealed record MonthlyFact(Guid EmploymentId, Guid? UnitId, Guid? LocationId, long Present, long Absent, long Late, long Half, long Leave, long Duty, long Incomplete);
 
 /// <summary>The query after defaults (see <c>AttendanceReportService.FiltersAsync</c>).</summary>
 internal sealed record ResolvedFilters(

@@ -63,8 +63,11 @@ public static class WorkerHost
         ArgumentNullException.ThrowIfNull(config);
         var controlPlane = config["ERP_CONTROL_PLANE"] ?? config.GetConnectionString("ControlPlane")
             ?? throw new InvalidOperationException("ERP_CONTROL_PLANE is not set (docs/runbooks/tenant-operations.md).");
-        var options = new ControlPlaneOptions { ConnectionString = controlPlane };
+        var options = new ControlPlaneOptions { ConnectionString = controlPlane, DeploymentMode = DeploymentModes.FromSetting(config["Deployment:Mode"]) }; // S1.74a-r1 (R-1253)
         var secretStore = secrets ?? EncryptedFileSecretStore.FromSettings(config["ERP_SECRETS_FILE"], config["ERP_SECRETS_KEY"]);
+        services.AddSingleton(sp => new Erp.Kernel.Infrastructure.ControlPlane.Entitlements.LicenceStartupCheck(options, secretStore, sp.GetRequiredService<IClock>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Erp.Kernel.Infrastructure.ControlPlane.Entitlements.LicenceStartupCheck>>()));
+        services.AddHostedService<LicenceStartupService>(); // S1.74a-r1 (FR-KRN-ENT-07): the stored licences verified again at start
 
         services.AddSingleton<IClock, SystemClock>();
         services.AddSingleton(TimeProvider.System);
@@ -141,6 +144,7 @@ public static class WorkerHost
         Erp.Hrm.Infrastructure.Attendance.Sites.SiteServices.AddHrmSitesWorker(services); // S1.64a the temporary-site approval's end, the expiry job, site imports and export
         Erp.Hrm.Infrastructure.Tasks.TaskServices.AddHrmTasksWorker(services); // S1.67a the task review's end, the auto-close job, the separation consumer, mode D field duty
         Erp.Hrm.Infrastructure.Relations.CaseServices.AddHrmCasesWorker(services); // S1.72a the case decision's end, the chain check and the deadline notices
+        Erp.Hrm.Infrastructure.Relations.Helpdesk.HelpdeskServices.AddHrmHelpdeskWorker(services); // S1.72c the helpdesk deadline job
         services.AddScoped<Erp.Kernel.Contracts.Identity.IRoleDirectory, Erp.Kernel.Infrastructure.Identity.RoleDirectory>(); // S1.25a owners by role
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDisabling, Erp.Kernel.Infrastructure.Identity.UserDisabling>(); // S1.25b the user is disabled at separation
         Erp.Kernel.Infrastructure.Identity.DeviceRegistration.AddKernelDevices(services); // S1.61a: phones revoked at separation, the wipe reminder job, the module gate

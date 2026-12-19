@@ -27,6 +27,11 @@ public sealed class LicenceProbe(IsolationFixture fx, WebApplication app)
     public async Task<IReadOnlyList<string>> RunAsync(ApiEndpoint endpoint, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
+        if (endpoint.Pattern == "/api/cfg/licence/file")
+        {
+            return await UploadAsync(endpoint, ct);
+        }
+
         await MaterialAsync(ct);
         var failures = new List<string>();
         var tokenA = fx.Tenancy.Token(fx.CodeA);
@@ -85,6 +90,65 @@ public sealed class LicenceProbe(IsolationFixture fx, WebApplication app)
         }
 
         return failures;
+    }
+
+    /// <summary>
+    /// S1.74a-r1 (FR-KRN-ENT-08): the licence upload. The isolation host is a SaaS installation, so every customer's own upload is refused with
+    /// <c>errors.licence.vendor_managed</c> before the file is read (the positive control: A reaches the endpoint on its own host); a file naming A sent on B's
+    /// host changes nothing of A's; crossed and missing tokens are 401 and an unknown host 404. The on-premises upload itself is tested in
+    /// <c>Entitlements/LicenceTrustTests</c>.
+    /// </summary>
+    private async Task<IReadOnlyList<string>> UploadAsync(ApiEndpoint endpoint, CancellationToken ct)
+    {
+        var failures = new List<string>();
+        var tokenA = fx.Tenancy.Token(fx.CodeA);
+        var tokenB = fx.Tenancy.Token(fx.CodeB);
+        var before = await fx.FingerprintAsync(fx.CodeA, ct);
+        var cpBefore = await EntitlementsOfAsync(fx.CodeA, ct);
+        using var forger = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        foreach (var (label, host, token, status) in new (string, string, string?, HttpStatusCode)[]
+        {
+            ("B host + B token, a file naming A", fx.HostB, tokenB, HttpStatusCode.BadRequest),
+            ("A host + B token", fx.HostA, tokenB, HttpStatusCode.Unauthorized),
+            ("B host + A token", fx.HostB, tokenA, HttpStatusCode.Unauthorized),
+            ("A host + no token", fx.HostA, null, HttpStatusCode.Unauthorized),
+            ("A host + token signed by an untrusted key", fx.HostA, fx.Tenancy.Token(fx.CodeA, key: forger), HttpStatusCode.Unauthorized),
+            ("unknown host + A token", "unknown-" + fx.Tenancy.Suffix + ".erp.test", tokenA, HttpStatusCode.NotFound),
+            ("A host + A token (positive control: reached, SaaS refuses)", fx.HostA, tokenA, HttpStatusCode.BadRequest),
+        })
+        {
+            using var client = TenancyFixture.Client(app, host, token);
+            using var form = new MultipartFormDataContent();
+            form.Add(new StringContent("{\"payload\":{\"tenant\":\"" + fx.CodeA + "\"},\"key_id\":\"x\",\"signature\":\"\"}"), "file", "licence.json");
+            using var response = await client.PostAsync(endpoint.Pattern, form, ct);
+            var body = await response.Content.ReadAsStringAsync(ct);
+            if (response.StatusCode != status || (status == HttpStatusCode.BadRequest && !body.Contains("errors.licence.vendor_managed", StringComparison.Ordinal)))
+            {
+                failures.Add($"{endpoint} [{label}]: expected {(int)status}, got {(int)response.StatusCode}. {Short(body)}");
+            }
+        }
+
+        var changed = IsolationFixture.Changed(before, await fx.FingerprintAsync(fx.CodeA, ct));
+        if (changed.Count > 0)
+        {
+            failures.Add($"{endpoint}: customer A's database changed during the cross-customer calls: {string.Join(", ", changed)}");
+        }
+
+        if (await EntitlementsOfAsync(fx.CodeA, ct) != cpBefore)
+        {
+            failures.Add($"{endpoint}: customer A's entitlements in the control plane changed during the cross-customer calls");
+        }
+
+        return failures;
+    }
+
+    private async Task<string> EntitlementsOfAsync(string code, CancellationToken ct)
+    {
+        await using var cp = await fx.Tenancy.OpenControlPlaneAsync(ct);
+        await using var command = new Npgsql.NpgsqlCommand(
+            "select coalesce(string_agg(e.version::text || ':' || e.status, ',' order by e.version), '') from cp.entitlements e join cp.tenants t on t.id = e.tenant_id where t.code = $1", cp);
+        command.Parameters.Add(new Npgsql.NpgsqlParameter { Value = code });
+        return (string)(await command.ExecuteScalarAsync(ct))!;
     }
 
     /// <summary>A's API-call limit and this month's API-call reading carry values that B's never have.</summary>

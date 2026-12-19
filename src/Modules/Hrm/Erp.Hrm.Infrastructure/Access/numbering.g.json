@@ -68,6 +68,19 @@
       "hasBranch": true
     },
     {
+      "code": "hrm.ticket_no",
+      "module": "hrm",
+      "table": "hrm.helpdesk_tickets",
+      "column": "ticket_no",
+      "assign": "post",
+      "gapFreeAllowed": false,
+      "overrideAllowed": false,
+      "tenantWide": false,
+      "defaultPattern": "HD-{yyyy}-{seq:6}",
+      "defaultReset": "yearly",
+      "hasBranch": false
+    },
+    {
       "code": "hrm.id_card_no",
       "module": "hrm",
       "table": "hrm.id_cards",

@@ -741,6 +741,48 @@ settings:
     description: {en: "The terms of use notice shown under the sign-in form, in Urdu", ur: "سائن ان فارم کے نیچے دکھائی جانے والی شرائطِ استعمال کی اطلاع، اردو میں"}
     help: {en: "Plain text, up to 2000 characters. Leave empty to show the English notice.", ur: "سادہ متن، زیادہ سے زیادہ 2000 حروف۔ خالی ہو تو انگریزی اطلاع دکھائی جاتی ہے۔"}
 
+  # Slice S1.74a-r1 (CR-164, R-1254; FR-KRN-TEN-08): the customer's accent colour and the text colour on it, applied by the web shell to the light theme's
+  # primary colour. No colour ships as a default: empty keeps the design tokens. The server refuses a pair below WCAG AA (4.5:1) against the shell
+  # background and against each other (BrandingColourGuard). Urdu texts to be reviewed by a native speaker (R-062).
+  # S1.74a2 (CR-164, R-1260, R-1378; FR-KRN-ENT-11): an on-premises installation's online activation and usage report. Both off by default; switching one on waits
+  # for a second person (the held request records who asked and who approved, the customer's consent); switching one off is immediate. SaaS ignores both.
+  - key: cfg.licence.online_activation
+    type: bool
+    default: false
+    layers: [tenant]
+    requires_approval: true
+    area: licence
+    name: {en: "Online licence activation", ur: "آن لائن لائسنس ایکٹیویشن"}
+    description: {en: "Once a day this installation tells the vendor which licence it has and takes a newer licence file the vendor issued, if there is one", ur: "دن میں ایک بار یہ تنصیب فروخت کنندہ کو بتاتی ہے کہ اس کے پاس کون سا لائسنس ہے اور اگر فروخت کنندہ نے نیا لائسنس جاری کیا ہو تو اسے لے لیتی ہے"}
+    help: {en: "Off unless you consent. Only the licence id and version are sent. Switching it on waits for a second administrator; switching it off is immediate. On premises only.", ur: "آپ کی رضامندی کے بغیر بند ہے۔ صرف لائسنس کی شناخت اور ورژن بھیجے جاتے ہیں۔ اسے آن کرنا دوسرے منتظم کا انتظار کرتا ہے؛ بند کرنا فوری ہے۔ صرف آن پریمیسز۔"}
+  - key: cfg.licence.usage_reporting
+    type: bool
+    default: false
+    layers: [tenant]
+    requires_approval: true
+    area: licence
+    name: {en: "Usage reporting to the vendor", ur: "فروخت کنندہ کو استعمال کی رپورٹ"}
+    description: {en: "Once a day this installation sends the vendor this month's usage counts: users, employees, companies, storage and API calls", ur: "دن میں ایک بار یہ تنصیب فروخت کنندہ کو اس مہینے کے استعمال کی گنتیاں بھیجتی ہے: صارفین، ملازمین، کمپنیاں، اسٹوریج اور API کالیں"}
+    help: {en: "Off unless you consent. Counts only: no names, no personal data and no business data. Switching it on waits for a second administrator; switching it off is immediate. On premises only.", ur: "آپ کی رضامندی کے بغیر بند ہے۔ صرف گنتیاں: کوئی نام، ذاتی یا کاروباری ڈیٹا نہیں۔ اسے آن کرنا دوسرے منتظم کا انتظار کرتا ہے؛ بند کرنا فوری ہے۔ صرف آن پریمیسز۔"}
+  - key: cfg.branding.accent_colour
+    type: text
+    default: ""
+    validation: {max_length: 7, pattern: "^$|^#[0-9a-f]{6}$"}
+    layers: [tenant]
+    area: branding
+    name: {en: "Accent colour", ur: "نمایاں رنگ"}
+    description: {en: "Your brand's main colour for buttons and links, as #rrggbb in lower case; empty keeps the standard colour", ur: "بٹنوں اور لنکس کے لیے آپ کے برانڈ کا مرکزی رنگ، چھوٹے حروف میں #rrggbb کی صورت؛ خالی ہو تو معیاری رنگ رہتا ہے"}
+    help: {en: "It must stand out from the page background by at least 4.5 to 1 (WCAG AA); set the text colour too. Dark and high-contrast themes keep their own colours.", ur: "یہ صفحے کے پس منظر سے کم از کم 4.5 بمقابلہ 1 (WCAG AA) نمایاں ہونا چاہیے؛ متن کا رنگ بھی مقرر کریں۔ تاریک اور زیادہ کنٹراسٹ والی تھیمز اپنے رنگ رکھتی ہیں۔"}
+  - key: cfg.branding.accent_text_colour
+    type: text
+    default: ""
+    validation: {max_length: 7, pattern: "^$|^#[0-9a-f]{6}$"}
+    layers: [tenant]
+    area: branding
+    name: {en: "Text colour on the accent", ur: "نمایاں رنگ پر متن کا رنگ"}
+    description: {en: "The colour of text on the accent colour, as #rrggbb in lower case; used only together with the accent colour", ur: "نمایاں رنگ پر متن کا رنگ، چھوٹے حروف میں #rrggbb کی صورت؛ صرف نمایاں رنگ کے ساتھ استعمال ہوتا ہے"}
+    help: {en: "It must stand out from the accent colour by at least 4.5 to 1 (WCAG AA).", ur: "یہ نمایاں رنگ سے کم از کم 4.5 بمقابلہ 1 (WCAG AA) نمایاں ہونا چاہیے۔"}
+
   # Slice S1.64a (CR-141; FR-KRN-GEO-02, slice S1.64 finding 7): the map component's tile source is the customer's choice; none is built in and nothing is fetched from another
   # host until one is set (the map then draws fences and points on a plain grid). When set, the content security policy of the web application allows images from that host only.
   # Urdu texts to be reviewed by a native speaker (R-062).

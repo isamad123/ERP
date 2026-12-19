@@ -14,6 +14,17 @@ public sealed record EntitlementRecord(Guid Id, int Version, string Status, stri
     public const string Superseded = "superseded";
 
     public bool IsScheduled => Status == Scheduled;
+
+    /// <summary>The signed file's licence id (S1.74a-r1, FR-KRN-ENT-10); null for a file signed before licence ids.</summary>
+    public Guid? LicenceId { get; init; }
+
+    /// <summary>The licence id is on a verified revocation list (R-1259): a licence in force then gives read-only use, never more.</summary>
+    public bool Revoked { get; init; }
+
+    /// <summary>The stored signature (base64, as <c>encode(signature, 'base64')</c> writes it) and its key id: the stored file is checked again (S1.74a-r1, ENT-07).</summary>
+    public string? Signature { get; init; }
+
+    public string? SigningKeyId { get; init; }
 }
 
 /// <summary>

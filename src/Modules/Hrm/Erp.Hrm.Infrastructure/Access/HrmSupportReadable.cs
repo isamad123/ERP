@@ -26,6 +26,7 @@ public static class HrmSupportReadable
         "hrm.roster_lines.read", "hrm.rosters.read", "hrm.salary_structures.read", "hrm.separations.read", "hrm.shift_effective.read", "hrm.shift_patterns.read",
         "hrm.scorecard_templates.read", "hrm.shifts.read", "hrm.site_applicability.read", "hrm.statutory_return_templates.read", "hrm.statutory_tables.read", "hrm.strength_exceptions.read", "hrm.team.read",
         "hrm.training_requirements.read", "hrm.unmapped_punches.read", "hrm.leave_restrictions.read",
+        "hrm.executive_dashboard.read", // S1.69c: aggregated counts under the small-group floor, no name; the pay tile needs the salary class a support grant never holds
     ],
     new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -36,6 +37,7 @@ public static class HrmSupportReadable
         ["hrm.onboarding_buddies.read"] = "it names a new hire's buddy and the reason a buddy was replaced, which is HR's note about two people",
         ["hrm.change_requests.read"] = "a change request keeps the person's current and proposed values as text",
         ["hrm.service_requests.read"] = "free text the employee typed",
+        ["hrm.kb.read"] = "the knowledge base is read through its own screens by the employees it is meant for, and its audience rules name people (S1.72c)",
         ["hrm.privacy_requests.read"] = "a data subject's own requests",
         ["hrm.tax_declarations.read"] = "tax affairs of a person",
         ["hrm.tax_elections.read"] = "tax affairs with earlier years' income",

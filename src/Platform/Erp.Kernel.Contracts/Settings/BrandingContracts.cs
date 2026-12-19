@@ -4,7 +4,12 @@ namespace Erp.Kernel.Contracts.Settings;
 /// What the public sign-in page may know about the customer (slice S1.15a, FR-ADM-SEC-08, ruling Q3): the product name, the
 /// logo address, the login banner and the terms notice in both languages. Nothing else is ever added here.
 /// </summary>
-public sealed record BrandingInfo(string ProductName, string? LogoUrl, BrandingTexts Banner, BrandingTexts Terms);
+/// <remarks>S1.74a-r1 (FR-KRN-TEN-08, R-1254), additive: the accent colour pair, only when both are set (the design tokens otherwise).</remarks>
+public sealed record BrandingInfo(string ProductName, string? LogoUrl, BrandingTexts Banner, BrandingTexts Terms,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BrandingColoursPair? Colours = null);
+
+/// <summary>The customer's accent colour and the text colour on it (#rrggbb), contrast checked when saved.</summary>
+public sealed record BrandingColoursPair(string Accent, string AccentText);
 
 /// <summary>A text in English and Urdu; an empty Urdu text means "show the English one".</summary>
 public sealed record BrandingTexts(string En, string Ur);
@@ -33,4 +38,6 @@ public static class BrandingKeys
     public const string BannerUr = "cfg.branding.banner_ur";
     public const string TermsEn = "cfg.branding.terms_en";
     public const string TermsUr = "cfg.branding.terms_ur";
+    public const string AccentColour = "cfg.branding.accent_colour";
+    public const string AccentTextColour = "cfg.branding.accent_text_colour";
 }

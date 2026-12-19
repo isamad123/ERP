@@ -1,5 +1,7 @@
 {
   "errors.cfg.language.english_required": "English cannot be switched off: it is the language every text exists in.",
   "errors.cfg.language.not_enabled": "The default and fallback languages must be among the enabled languages. Enable the language first.",
-  "errors.cfg.language.in_use": "This language is the default or fallback of the customer or of a company. Change those first."
+  "errors.cfg.language.in_use": "This language is the default or fallback of the customer or of a company. Change those first.",
+  "errors.cfg.branding.accent_contrast": "The accent colour is too close to the page background: it needs a contrast of at least 4.5 to 1 (WCAG AA). Choose a darker colour.",
+  "errors.cfg.branding.text_contrast": "The text colour is too close to the accent colour: it needs a contrast of at least 4.5 to 1 (WCAG AA)."
 }

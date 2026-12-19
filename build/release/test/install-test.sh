@@ -13,7 +13,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-ARCHIVE="" PROFILE="" PGH="" PGP="" PGU="" PGPW="" PUBLIC_KEY="" WORK="" API_PORT=5180
+ARCHIVE="" PROFILE="" PGH="" PGP="" PGU="" PGPW="" PUBLIC_KEY="" WORK="" API_PORT=5180 ENT_KEY=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --archive) ARCHIVE="$2"; shift 2 ;;
@@ -25,6 +25,7 @@ while [ $# -gt 0 ]; do
     --release-public-key) PUBLIC_KEY="$2"; shift 2 ;;
     --workdir) WORK="$2"; shift 2 ;;
     --api-port) API_PORT="$2"; shift 2 ;;
+    --entitlement-key) ENT_KEY="$2"; shift 2 ;; # S1.74a-r1: the test vendor key whose public key the test package carries (onprem, R-1255)
     *) echo "unknown option $1" >&2; exit 1 ;;
   esac
 done
@@ -47,7 +48,8 @@ M=(dotnet "$RELEASE/migrator/Erp.Host.Migrator.dll")
 
 log "2. the vendor's side for the test: an entitlement key pair"
 KEYS="$WORK/keys"; mkdir -p "$KEYS"
-openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -out "$KEYS/ent-private.pem"
+if [ -n "$ENT_KEY" ]; then cp "$ENT_KEY" "$KEYS/ent-private.pem"; else
+openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -out "$KEYS/ent-private.pem"; fi
 openssl ec -in "$KEYS/ent-private.pem" -pubout -out "$KEYS/ent-public.pem" 2>/dev/null
 
 log "3. settings of the $PROFILE profile (the operator relay is a local mail catcher: the console e-mails activation links)"
@@ -89,6 +91,9 @@ python3 "$HERE/platform_admin.py" activate --url "http://127.0.0.1:$API_PORT" --
 
 log "7. the customer: a signed entitlement and provisioning through the command line"
 "${M[@]}" entitlement draft --edition business --tenant acme --out "$WORK/acme-payload.json"
+if [ "$PROFILE" = "onprem" ]; then # S1.74a-r1 (R-1253): an on-premises installation takes only a licence issued for on premises
+  python3 -c 'import json, sys; p = json.load(open(sys.argv[1])); p["claims"]["deployment"] = "on_prem"; json.dump(p, open(sys.argv[1], "w"), indent=2)' "$WORK/acme-payload.json"
+fi
 "${M[@]}" entitlement sign --payload "$WORK/acme-payload.json" --key-id ent-test-1 --private-key "$KEYS/ent-private.pem" --out "$WORK/acme-entitlement.json"
 "${M[@]}" tenant provision --code acme --name "Acme Install Test" --host "$CUSTOMER_HOST" --region pk-1 --country PK --currency PKR --size-profile sme \
   --cluster main --legal-name "Acme Install Test (Private) Limited" --admin-email hr.admin@acme.install.test --admin-name "Acme HR Admin" \

@@ -14,6 +14,9 @@ public static class HrReportServices
     /// <summary>The registry of standard reports (embedded <c>Access/report-catalogue.json</c>).</summary>
     public static string CatalogueManifest { get; } = Embedded("Erp.Hrm.Infrastructure.Access.report-catalogue.json");
 
+    /// <summary>The executive indicators (embedded <c>Access/executive-indicators.json</c>, slice S1.69c).</summary>
+    public static string ExecutiveManifest { get; } = Embedded("Erp.Hrm.Infrastructure.Access.executive-indicators.json");
+
     public static IServiceCollection AddHrmReports(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -27,6 +30,8 @@ public static class HrReportServices
             services.AddScoped<IExportRowReader>(sp => new HrReportExportReader(sp, code));
         }
 
+        services.TryAddSingleton(new Executive.ExecutiveIndicatorRegistry(ExecutiveManifest)); // S1.69c: the executive indicators as data
+        services.AddScoped<IExecutiveDashboard, Executive.ExecutiveIndicatorService>();
         services.AddScoped<IAllowanceReportService, Compensation.AllowanceReportService>(); // S1.44a item 4: allowances and perquisites report and its export (both hosts)
         services.AddScoped<IExportRowReader, Compensation.AllowanceExportReader>();
         return services;

@@ -72,6 +72,8 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.geo_fences.geometry` | unclassed: a workplace boundary (S1.64a, R-791), not a person's position: sealed at rest, answered only to fence readers, never logged; the change log keeps the sealed value | encrypted | changed only | not in API | service |
 | `hrm.headcount_plan_lines.line_budget` | salary | plain | customer key | hidden | generated |
 | `hrm.headcount_plans.budget_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.helpdesk_messages.body` | unclassed: what an employee and HR wrote to each other on a helpdesk ticket (S1.72c, R-1451): sealed at rest under the customer's key and answered only to the requester and the agents of the ticket's queue (an internal note never to the requester), so no field class applies; kept with the ticket (category helpdesk) | encrypted | not audited | not in API | service |
+| `hrm.helpdesk_ratings.comment` | unclassed: the requester's own words on a satisfaction answer (S1.72c, R-1451): sealed under the customer's key and answered to the agents' managers in the helpdesk report only as a count, never as text | encrypted | not audited | not in API | service |
 | `hrm.improvement_plan_items.note` | personal | plain | per person | role rules | generated |
 | `hrm.improvement_plan_items.title` | personal | plain | per person | role rules | generated |
 | `hrm.improvement_plans.outcome` | personal | plain | per person | role rules | generated |

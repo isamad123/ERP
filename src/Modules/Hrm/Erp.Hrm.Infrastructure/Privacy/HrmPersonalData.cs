@@ -50,6 +50,9 @@ internal sealed partial class HrmPersonalData(
     /// <summary>Employee-relations cases (slice S1.72a, R-1200): kept, never erased or anonymised away by the generic tools; part b adds their retention and export.</summary>
     public const string Cases = "cases";
 
+    /// <summary>HR helpdesk tickets and the knowledge base's votes (slice S1.72c, R-1451): kept for the period set for the helpdesk, the identity waits for it.</summary>
+    public const string Helpdesk = "helpdesk";
+
     /// <summary>The refusal while a person is a party to an open case or one on legal hold (S1.72b).</summary>
     public const string CaseOpen = "privacy.refused.case_open";
     public const string Payroll = "payroll";
@@ -146,6 +149,12 @@ internal sealed partial class HrmPersonalData(
         // legal hold) the category blocks the identity (HoldingsAsync), and the content of a closed case is destroyed by its own job (hrm.case_retention) after
         // hrm.erl.closed_case_retention_months. The person's copy holds the cases they raised themself with their own words, never another person's case content.
         new(Cases, PersonalDataActions.Keep, ["hrm.cases", "hrm.case_members", "hrm.case_notes", "hrm.case_stage_log", "hrm.case_actions", "hrm.case_exports"], Cases, "privacy.keep.cases", AttributesIdentity: true),
+        // S1.72c (CR-174, R-1451): the helpdesk is the person's own correspondence with HR: tickets, their sealed messages and ratings, the agents of a queue and the votes on
+        // knowledge-base articles are kept for the period set in hrm.privacy.retention.helpdesk (no default) and become anonymous with the identity; the person's copy lists their
+        // own tickets and messages (never an internal note).
+        new(Helpdesk, PersonalDataActions.Keep,
+            ["hrm.helpdesk_tickets", "hrm.helpdesk_messages", "hrm.helpdesk_ticket_links", "hrm.helpdesk_ratings", "hrm.helpdesk_queue_members", "hrm.kb_votes"],
+            Helpdesk, "privacy.keep.helpdesk", AttributesIdentity: true),
 
         // S1.64c (R-980; slice item 15, FR-HRM-ATT-77, PRV-02, GHR-05): the evidence of a phone punch. Erasing it clears the kept position and grid cell (the verdict, distance
         // and times stay with the punch, as time records, FR-XM-05); its period is hrm.att.evidence_retention_months, counted from the end of the last employment. The daily
