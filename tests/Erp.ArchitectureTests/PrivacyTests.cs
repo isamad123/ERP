@@ -89,6 +89,8 @@ public sealed partial class PrivacyTests
         ["hrm.tasks.assigned_point"] = "a task's workplace (S1.67a, R-791 pattern): where the work is to be done, not a person's position; sealed at rest, answered only to people who see the task, never logged",
         ["hrm.cases.summary"] = "what an employee-relations case is about (S1.72a, R-1202): sealed at rest under the customer's key and answered only to the case's declared members and designated auditors, every read access-logged (BR-14); no role reads a case, so a field class (which field security applies to role reads) would decide nothing; kept with the case (category cases, R-1200)",
         ["hrm.case_notes.body"] = "as hrm.cases.summary: a case note's text, also covered by the note's hash chain (S1.72a, R-1194, R-1202)",
+        ["hrm.helpdesk_messages.body"] = "what an employee and HR wrote to each other on a helpdesk ticket (S1.72c, R-1451): sealed at rest under the customer's key and answered only to the requester and the agents of the ticket's queue (an internal note never to the requester), so no field class applies; kept with the ticket (category helpdesk)",
+        ["hrm.helpdesk_ratings.comment"] = "the requester's own words on a satisfaction answer (S1.72c, R-1451): sealed under the customer's key and answered to the agents' managers in the helpdesk report only as a count, never as text",
         ["hrm.field_duty_assignments.area_point"] = "the centre of an area where field duty is allowed (S1.67a), a workplace, not a person's position; sealed at rest, never answered or logged",
     };
 

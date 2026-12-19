@@ -225,12 +225,16 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.field_duty_assignments.site_ids"] = _ => new Json("[\"" + Guid.CreateVersion7() + "\"]"),
         // S1.72a: a case type has at least one stage and lists of outcomes, its other settings are objects (ck_case_types_json); a case starts with no note (ck_cases_notes_head);
         // a note is the first of its new case, following 32 zero bytes, with a list of files (ck_case_notes_file_ids); its hash is worked out in InsertRowAsync (tg_case_notes_chain).
+        ["hrm.helpdesk_categories.routing"] = _ => new Json("[]"),
+        ["hrm.helpdesk_tickets.kb_suggested"] = _ => new Json("[]"),
+        ["hrm.kb_article_versions.audience_rule"] = _ => new Json("{}"),
         ["hrm.case_types.stages"] = _ => new Json("[{\"code\": \"intake\", \"name\": {\"en\": \"Intake\", \"ur\": \"Intake\"}}]"),
         ["hrm.case_types.outcomes"] = _ => new Json("[]"),
         ["hrm.case_types.templates"] = _ => new Json("{}"),
         ["hrm.case_types.routing"] = _ => new Json("{}"),
         ["hrm.case_types.forms"] = _ => new Json("{}"),
         ["hrm.cases.notes_count"] = _ => 0,
+        ["hrm.helpdesk_ratings.score"] = _ => 3,
         ["hrm.case_notes.seq"] = _ => 1,
         ["hrm.case_notes.prev_hash"] = _ => new byte[32],
         ["hrm.case_notes.file_ids"] = _ => new Json("[]"),
