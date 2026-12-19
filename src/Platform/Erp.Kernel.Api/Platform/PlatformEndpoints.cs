@@ -154,6 +154,9 @@ public static partial class PlatformEndpoints
             await s.GetAsync(caller, code, Request(http), ct).ConfigureAwait(false) is { } detail ? Results.Ok(detail) : Problem(StatusCodes.Status404NotFound, PlatformErrors.NotFound))), "action", Read);
         Signed(api.MapGet("/customers/{code}/entitlements", (string code, IPlatformCustomers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.customers.entitlements", ct: ct, run: async caller =>
             Results.Ok(await s.EntitlementsAsync(caller, code, ct).ConfigureAwait(false)))), "action", Read);
+        // S1.74b (FR-ADM-PLT-04, R-1511): the licences the vendor issued and recorded, with revocation; never a key or signature value.
+        Signed(api.MapGet("/licences", (string? customer, string? status, int? limit, IPlatformCustomers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.licences.list", ct: ct, run: async caller =>
+            Results.Ok(await s.LicencesAsync(caller, customer, status, limit ?? 100, ct).ConfigureAwait(false)))), "action", Read);
         Signed(api.MapGet("/customers/{code}/backups", (string code, IPlatformCustomers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.customers.backups", ct: ct, run: async caller =>
             Results.Ok(await s.BackupsAsync(caller, code, ct).ConfigureAwait(false)))), "action", Read);
         // S1.74a-r1 (FR-KRN-TEN-06, R-1252): the customer's moves; a move itself is the operator's command (tenant move-request, tenant move).
