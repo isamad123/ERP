@@ -63,6 +63,7 @@ public static class OperatorCommands
                                                          installation side: verifies and applies a vendor list; a customer whose licence
                                                          in force is listed becomes read-only (exit 3 names it)
           pack build --folder <packs/id> --out <file.zip>  checks every object, writes manifest.json, writes the unsigned pack
+          pack validate --folder <packs/id>              checks a pack source as build does, writes nothing; exit 3 on a problem (warnings do not fail)
           pack sign --pack <file.zip> --key-id <id> --private-key <file.pem> --out <signed.zip>
                                                          offline, with the vendor's pack key (never in the repository)
           pack publish --file <signed.zip>               verifies and stores the pack in the catalogue (cp.pack_catalog) [as]
@@ -83,6 +84,8 @@ public static class OperatorCommands
           entitlement apply --tenant <code> --file <signed.json>
                                                          checks and applies a signed entitlement (future start date: scheduled) [as]
           entitlement history --tenant <code>
+          tenant report-refresh [--tenant <code>]        measures each production database (size, job queue, installed packs) for the console's capacity and pack
+                                                         views (S1.74b); exit 3 when a database could not be measured
           licence online [--tenant <code>]               on premises: the consented online activation and usage report now
                                                          (cfg.licence.online_activation, cfg.licence.usage_reporting; S1.74a2); exit 3 unless each is ok or off
           licence refresh [--tenant <code>]              records licence-state changes, activates scheduled entitlements,
@@ -199,6 +202,7 @@ public static class OperatorCommands
                 "signing-key add" => await SigningKeyAddAsync(context, cancellationToken).ConfigureAwait(false),
                 "entitlement sign" => await EntitlementSignAsync(context).ConfigureAwait(false),
                 "pack build" => await PackBuildAsync(context, cancellationToken).ConfigureAwait(false),
+                "pack validate" => await PackValidateAsync(context, cancellationToken).ConfigureAwait(false),
                 "pack sign" => await PackSignAsync(context, cancellationToken).ConfigureAwait(false),
                 "pack publish" => await PackPublishAsync(context, cancellationToken).ConfigureAwait(false),
                 "pack list" => await PackListAsync(context, cancellationToken).ConfigureAwait(false),
@@ -212,6 +216,7 @@ public static class OperatorCommands
                 "push relay register" or "push relay status"
                     => await PushRelayCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock, cancellationToken).ConfigureAwait(false),
                 "licence refresh" => await LicenceRefreshAsync(context, cancellationToken).ConfigureAwait(false),
+                "tenant report-refresh" => await TenantReportAsync(context, cancellationToken).ConfigureAwait(false), // S1.74b (FR-ADM-PLT-06, -08)
                 "licence online" => await LicenceOnlineAsync(context, cancellationToken).ConfigureAwait(false), // S1.74a2 (FR-KRN-ENT-11)
                 "tenant move-request" or "tenant move" or "tenant move-list" or "tenant move-abort" or "cluster status"
                     => await MoveCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock,
@@ -477,6 +482,27 @@ public static class OperatorCommands
         return 0;
     }
 
+    /// <summary>S1.74b (FR-KRN-CFG-07, R-1516): the vendor's check of a pack source before release; builds in a scratch copy and writes nothing.</summary>
+    private static async Task<int> PackValidateAsync(Context c, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var report = PackAuthoring.ValidateFolder(c.Option("folder"), PackHandlers);
+        await c.Output.WriteLineAsync(report.Ok
+            ? $"pack {report.PackId} {report.Version}: valid, {report.Objects} objects"
+            : "pack: not valid").ConfigureAwait(false);
+        foreach (var problem in report.Problems)
+        {
+            await c.Output.WriteLineAsync("problem: " + problem).ConfigureAwait(false);
+        }
+
+        foreach (var warning in report.Warnings)
+        {
+            await c.Output.WriteLineAsync("warning: " + warning).ConfigureAwait(false);
+        }
+
+        return report.Ok ? 0 : 3;
+    }
+
     /// <summary>Slice S1.23b: signs a built pack offline with the vendor's private pack key (ruling Q6: never in the repository or the control plane).</summary>
     private static async Task<int> PackSignAsync(Context c, CancellationToken cancellationToken)
     {
@@ -595,6 +621,18 @@ public static class OperatorCommands
     }
 
     /// <summary>S1.74a2 (FR-KRN-ENT-11, R-1378): the consented online activation and usage report now (on premises; host-only). Exit 3 when a step did not succeed.</summary>
+    private static async Task<int> TenantReportAsync(Context c, CancellationToken cancellationToken)
+    {
+        var outcomes = await new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.TenantReports(Context.ControlPlane, c.Secrets, c.Clock)
+            .RefreshAsync(c.OptionalOption("tenant"), cancellationToken).ConfigureAwait(false);
+        foreach (var o in outcomes)
+        {
+            await c.Output.WriteLineAsync(o.Ok ? $"{o.Customer}: measured, {o.Packs} pack(s)" : $"{o.Customer}: FAILED: {o.Error}").ConfigureAwait(false);
+        }
+
+        return outcomes.Any(o => !o.Ok) ? 3 : 0;
+    }
+
     private static async Task<int> LicenceOnlineAsync(Context c, CancellationToken cancellationToken)
     {
         using var online = new LicenceOnline(Context.ControlPlane, c.Secrets, c.Clock, Context.Migrations,

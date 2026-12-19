@@ -34,6 +34,7 @@ public static class PackErrors
     public const string NoConflict = "errors.packs.no_pack_value";
     public const string ItemNotFound = "errors.packs.item_not_found";
     public const string ChangedSinceRequest = "errors.packs.changed_since_request";
+    public const string InvalidResolution = "errors.packs.invalid_resolution";
 }
 
 /// <summary>What happened to one object (per company for company objects).</summary>
@@ -277,7 +278,15 @@ public sealed class PackInstaller(IEnumerable<IPackObjectHandler> handlers)
     /// "Take the pack value" of one object (ruling Q7): the pack's newer value of a conflict (or, without one, the value the pack
     /// installed) becomes the object's value, an ordinary audited change through its handler. Returns the item's id.
     /// </summary>
-    public async Task<Guid> TakePackValueAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid itemId, Guid actor, DateTimeOffset now, CancellationToken ct)
+    public Task<Guid> TakePackValueAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid itemId, Guid actor, DateTimeOffset now, CancellationToken ct) =>
+        ResolveAsync(c, tx, itemId, null, null, actor, now, ct);
+
+    /// <summary>
+    /// Settles one conflicting object (S1.74b, FR-ADM-PKG-02, R-1517): <c>keep</c> leaves the customer's object as it is and records the pack's offered value as seen, so the same
+    /// pack value is never offered again; <c>merge</c> writes an object built field by field from the customer's and the pack's value (nothing invented); anything else takes the pack value.
+    /// </summary>
+    public async Task<Guid> ResolveAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid itemId, string? resolution, IReadOnlyDictionary<string, string>? fields, Guid actor, DateTimeOffset now,
+        CancellationToken ct)
     {
         var item = await ItemAsync(c, tx, itemId, ct).ConfigureAwait(false)
             ?? throw new PackRefusedException(404, PackErrors.ItemNotFound, "The pack item does not exist.");
@@ -295,6 +304,41 @@ public sealed class PackInstaller(IEnumerable<IPackObjectHandler> handlers)
         var context = new PackObjectContext(c, tx, now, await TodayAsync(c, tx, now, ct).ConfigureAwait(false), actor, country, company);
         var current = await handler.ReadAsync(context, key, ct).ConfigureAwait(false);
         var changes = new List<ChangeEntry>();
+        if (resolution == PackManager.ResolveKeep)
+        {
+            await Sql.ExecuteAsync(c, tx, """
+                update cfg.pack_items set version = coalesce(conflict_version, version), content_hash = $2, pack_value = $3::jsonb,
+                    is_overridden = true, conflict_version = null, conflict_value = null, updated_at = $4, updated_by = $5, row_version = row_version + 1
+                where id = $1
+                """, ct, itemId, PackArchive.Hash(value), value.ToJsonString(), now, actor).ConfigureAwait(false);
+            await AuditDb.AppendChangesAsync(c, tx, [new ChangeEntry(Guid.CreateVersion7(now), now, Actor(actor), ActorKind(actor), "cfg.pack_items", itemId, company, "update",
+                [new JsonObject { ["field"] = "kept_customer_value", ["after"] = item.ConflictVersion ?? item.Version }], null, AuditAmbient.Current?.CorrelationId,
+                AuditAmbient.Current?.IpAddress, Source(actor), actor)], ct).ConfigureAwait(false);
+            return itemId;
+        }
+
+        var offered = value;
+        if (resolution == PackManager.ResolveMerge)
+        {
+            if (current is null)
+            {
+                throw new PackRefusedException(409, PackErrors.NoConflict, "The customer's object no longer exists; there is nothing to merge into.");
+            }
+
+            var merged = new JsonObject();
+            foreach (var name in current.Value.Select(p => p.Key).Union(value.Select(p => p.Key), StringComparer.Ordinal))
+            {
+                var side = fields is not null && fields.TryGetValue(name, out var chosen) ? chosen : "tenant";
+                var source = side == "pack" ? value : current.Value;
+                if (source[name] is { } node)
+                {
+                    merged[name] = node.DeepClone();
+                }
+            }
+
+            value = merged;
+        }
+
         if (current is null || PackArchive.Hash(current.Value) != PackArchive.Hash(value))
         {
             changes.AddRange((await handler.WriteAsync(context, key, value, ct).ConfigureAwait(false)).Select(x => Entry(x, now, actor)));
@@ -305,9 +349,9 @@ public sealed class PackInstaller(IEnumerable<IPackObjectHandler> handlers)
             update cfg.pack_items set version = coalesce(conflict_version, version), content_hash = $2, applied_hash = $3, pack_value = $4::jsonb,
                 is_overridden = false, conflict_version = null, conflict_value = null, updated_at = $5, updated_by = $6, row_version = row_version + 1
             where id = $1
-            """, ct, itemId, PackArchive.Hash(value), after is null ? null : PackArchive.Hash(after.Value), value.ToJsonString(), now, actor).ConfigureAwait(false);
+            """, ct, itemId, PackArchive.Hash(offered), after is null ? null : PackArchive.Hash(after.Value), offered.ToJsonString(), now, actor).ConfigureAwait(false);
         changes.Add(new ChangeEntry(Guid.CreateVersion7(now), now, Actor(actor), ActorKind(actor), "cfg.pack_items", itemId, company, "update",
-            [new JsonObject { ["field"] = "taken_pack_value", ["after"] = item.ConflictVersion ?? item.Version }], null, AuditAmbient.Current?.CorrelationId,
+            [new JsonObject { ["field"] = resolution == PackManager.ResolveMerge ? "merged_pack_value" : "taken_pack_value", ["after"] = item.ConflictVersion ?? item.Version }], null, AuditAmbient.Current?.CorrelationId,
             AuditAmbient.Current?.IpAddress, Source(actor), actor));
         await AuditDb.AppendChangesAsync(c, tx, changes, ct).ConfigureAwait(false);
         return itemId;

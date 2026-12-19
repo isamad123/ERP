@@ -94,7 +94,8 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ["cp.tenants", "cp.tenant_domains", "cp.tenant_databases", "cp.db_clusters", "cp.entitlements", "cp.tenant_module_versions", "cp.usage_meters",
             "cp.pack_catalog", "cp.signing_keys", // S1.23b: the pack manager lists the catalogue and checks signatures again
             "cp.licence_revocations", // S1.74a-r1 (R-1259): the tenant lookup reads whether the licence in force is revoked
-            "cp.tenant_moves"]; // S1.74a-r1 (R-1252): the console lists a customer's moves
+            "cp.tenant_moves", // S1.74a-r1 (R-1252): the console lists a customer's moves
+            "cp.tenant_pack_versions"]; // S1.74b (R-1512): the pack catalogue view shows which customers run which pack versions
 
     /// <summary>
     /// Slice S1.17a (ruling Q1: the console runs in the API host): the platform tables the API host's sign-in and user
@@ -153,6 +154,7 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ("cp.support_grants", "select, update"), // S1.63b: retiring a copy ends its support grants
         // S1.74a-r1 (R-1259): a revoked licence is refused at apply and upload; S1.74a2 (R-1378): on premises the consented online step applies the vendor's signed list
         ("cp.licence_revocations", "select, insert"),
+        ("cp.tenant_pack_versions", "select, insert, update, delete"), // S1.74b (R-1512): the tenant report records the packs each customer database runs; a pack taken out has its row removed
     ];
 
     /// <summary>

@@ -62,6 +62,10 @@ public sealed record PlatformCustomerDetail(
 public sealed record PlatformEntitlementRow(int Version, string Edition, string Status, DateOnly EffectiveFrom, DateOnly? ExpiresAt, DateTimeOffset CreatedAt, string AppliedBy,
     IReadOnlyList<string> Modules, string? RequestedBy, string? ApprovedBy);
 
+/// <summary>S1.74b (FR-ADM-PLT-04, R-1511): one issued licence file as the vendor recorded it. Never a key or a signature value.</summary>
+public sealed record PlatformLicenceRow(string Customer, string Deployment, int Version, Guid? LicenceId, string Edition, string Status, DateOnly EffectiveFrom, DateOnly? ExpiresAt,
+    string SigningKeyId, DateTimeOffset IssuedAt, bool Revoked, string? RevokedReason, DateTimeOffset? RevokedAt);
+
 public sealed record PlatformBackupRow(DateTimeOffset At, string Action, string? By, string Outcome);
 
 /// <summary>S1.74a-r1 (FR-KRN-TEN-06, R-1252): one move of a customer's database, with the source database it left for the operator.</summary>
@@ -78,6 +82,9 @@ public interface IPlatformCustomers
     Task<PlatformCustomerDetail?> GetAsync(PlatformCaller caller, string code, PlatformRequestInfo request, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<PlatformEntitlementRow>> EntitlementsAsync(PlatformCaller caller, string code, CancellationToken cancellationToken);
+
+    /// <summary>The issued licences, newest first, optionally of one customer or one status (S1.74b, FR-ADM-PLT-04).</summary>
+    Task<IReadOnlyList<PlatformLicenceRow>> LicencesAsync(PlatformCaller caller, string? customer, string? status, int limit, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<PlatformBackupRow>> BackupsAsync(PlatformCaller caller, string code, CancellationToken cancellationToken);
 
