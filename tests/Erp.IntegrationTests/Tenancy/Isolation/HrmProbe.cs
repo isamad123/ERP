@@ -3045,7 +3045,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/executive/dashboard" => ("/api/hrm/executive/dashboard", null),
             "GET /api/hrm/executive/indicators/{code}" => ("/api/hrm/executive/indicators/headcount?level=department", null),
             "GET /api/hrm/executive/definitions" => ("/api/hrm/executive/definitions", null),
-            "POST /api/hrm/report-catalogue/{code}/clone" => ("/api/hrm/report-catalogue/hr.employee_master/clone", Json(new { name = "probe view", columns = CloneColumns })), // S1.69d: a saved view of the caller's own
+            "POST /api/hrm/report-catalogue/{code}/clone" => ("/api/hrm/report-catalogue/hr.employee_master/clone", Json(new { name = "probe view " + Guid.NewGuid().ToString("N")[..8], columns = CloneColumns })), // S1.69d: a saved view of the caller's own
             "GET /api/hrm/mobile-reports/{code}" => ("/api/hrm/mobile-reports/devices", null), // S1.69d: counts of the caller's own customer only
             // S1.30a: requests for a date long past; the probe's company has no policy or lock, so a request that got through would be created.
             "POST /api/hrm/attendance/regularization-requests" => ("/api/hrm/attendance/regularization-requests", Json(new { employmentId = m.Employment, workDate = "2024-06-03", requestedIn = "2024-06-03T09:00:00+05:00", reason = "Probe correction" })),
