@@ -12,6 +12,7 @@ import { hrReportsApi, HR_REPORT_CODES, type CatalogueEntry, type HrFilter, type
 import { ApiProblem, sendText } from '../../api/client';
 import { useShell } from '../../shell/context';
 import { useRefusal } from './requests-forms';
+import { CloneDialog } from './hr-report-clone';
 import { isDenied, useNumberText, useOrgNames } from './live-parts';
 import { CODE_COLUMNS, DATE_COLUMNS, FILTER_NAMES, ISO_DAY, KNOWN_COLUMNS, KNOWN_VALUES, RUNNER, dayOf, filtersOf, isIdColumn, validDays } from './hr-dashboard-model';
 import './hr-reports-messages';
@@ -104,6 +105,7 @@ function Runner() {
   // The filters start from the address (a dashboard count arrives with them) and are then the person's to change.
   const [state, setState] = useState<Record<string, string>>(() => ({ ...(code === 'strength' ? { groupBy: 'unit' } : {}), ...filtersOf(params) } as Record<string, string>));
   const [offset, setOffset] = useState(0);
+  const [cloning, setCloning] = useState(false);
   const company = state.companyId ?? activeCompany?.id ?? me.defaultCompanyId ?? me.companies[0]?.id ?? '';
   const names = useOrgNames(company, allowed);
   const catalogue = useQuery({ queryKey: ['hrm', 'hr-reports', 'catalogue'], queryFn: ({ signal }) => hrReportsApi.catalogue(signal), enabled: allowed && known, staleTime: 300_000 });
@@ -179,12 +181,14 @@ function Runner() {
           {shows.has('ageFrom') && <TextField label={t('hrRep.ageFrom')} value={state.ageFrom ?? ''} onChange={(v) => set('ageFrom', v)} inputMode="numeric" isCode maxLength={3} />}
           {shows.has('ageTo') && <TextField label={t('hrRep.ageTo')} value={state.ageTo ?? ''} onChange={(v) => set('ageTo', v)} inputMode="numeric" isCode maxLength={3} />}
           {shows.has('search') && <TextField label={t('hrRep.search')} value={state.search ?? ''} onChange={(v) => set('search', v)} />}
+          {entry && data && columns.length > 0 && <Button variant="secondary" onPress={() => setCloning(true)}>{t('hrRep.clone.open')}</Button>}
           {can('itg.exports.run') && entry && data && (
             <EngineProvider api={exportApi}>
               <ExportButton source={entry.exportType} title={name} companyId={company || null} columns={exportColumns} query={exportQuery} search={filter.search ?? null} />
             </EngineProvider>
           )}
         </form>
+        {cloning && <CloneDialog code={code} columns={columns} label={label} filters={exportQuery} onOpenChange={setCloning} />}
         {carried.length > 0 && (
           <div className="erp-hrd-chips">
             {carried.map((n) => <Button key={n} variant="quiet" icon={<X size={16} aria-hidden="true" />} onPress={() => set(n, '')}>{`${t(`hrRep.carried.${n}` as MessageKey)} · ${t('hrRep.carried.remove')}`}</Button>)}

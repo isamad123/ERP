@@ -1351,6 +1351,167 @@
       ],
       "requirement": "FR-HRM-RPT-07",
       "slice": "S1.69d"
+    },
+    {
+      "code": "exec.workforce_attendance",
+      "module": "hrm",
+      "kind": "executive",
+      "nameKey": "reports.execcat.workforce_attendance.name",
+      "descriptionKey": "reports.execcat.workforce_attendance.description",
+      "permission": "hrm.executive_dashboard.read",
+      "api": "/api/hrm/executive/dashboard?codes=attendance_today,absenteeism",
+      "source": "attendance.today",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "level",
+        "unitId",
+        "locationId",
+        "region"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-08",
+      "slice": "S1.69d"
+    },
+    {
+      "code": "exec.workforce_distribution",
+      "module": "hrm",
+      "kind": "executive",
+      "nameKey": "reports.execcat.workforce_distribution.name",
+      "descriptionKey": "reports.execcat.workforce_distribution.description",
+      "permission": "hrm.executive_dashboard.read",
+      "api": "/api/hrm/executive/dashboard?codes=distribution",
+      "source": "hr.employees",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "level",
+        "unitId",
+        "locationId",
+        "region"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-08",
+      "slice": "S1.69d"
+    },
+    {
+      "code": "exec.employee_availability",
+      "module": "hrm",
+      "kind": "executive",
+      "nameKey": "reports.execcat.employee_availability.name",
+      "descriptionKey": "reports.execcat.employee_availability.description",
+      "permission": "hrm.executive_dashboard.read",
+      "api": "/api/hrm/executive/dashboard?codes=attendance_today",
+      "source": "attendance.today",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "level",
+        "unitId",
+        "locationId",
+        "region"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-08",
+      "slice": "S1.69d"
+    },
+    {
+      "code": "exec.leave_utilisation",
+      "module": "hrm",
+      "kind": "executive",
+      "nameKey": "reports.execcat.leave_utilisation.name",
+      "descriptionKey": "reports.execcat.leave_utilisation.description",
+      "permission": "hrm.executive_dashboard.read",
+      "api": "/api/hrm/executive/dashboard?codes=leave_utilisation",
+      "source": "leave.balances",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "level",
+        "unitId",
+        "locationId",
+        "region"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-08",
+      "slice": "S1.69d"
+    },
+    {
+      "code": "exec.field_activity",
+      "module": "hrm",
+      "kind": "executive",
+      "nameKey": "reports.execcat.field_activity.name",
+      "descriptionKey": "reports.execcat.field_activity.description",
+      "permission": "hrm.executive_dashboard.read",
+      "api": "/api/hrm/executive/dashboard?codes=field_activity",
+      "source": "field.activity",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "level",
+        "unitId",
+        "locationId",
+        "region"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-08",
+      "slice": "S1.69d"
+    },
+    {
+      "code": "exec.task_completion",
+      "module": "hrm",
+      "kind": "executive",
+      "nameKey": "reports.execcat.task_completion.name",
+      "descriptionKey": "reports.execcat.task_completion.description",
+      "permission": "hrm.executive_dashboard.read",
+      "api": "/api/hrm/executive/dashboard?codes=task_completion",
+      "source": "tasks.assignments",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "level",
+        "unitId",
+        "locationId",
+        "region"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-08",
+      "slice": "S1.69d"
+    },
+    {
+      "code": "exec.comparisons",
+      "module": "hrm",
+      "kind": "executive",
+      "nameKey": "reports.execcat.comparisons.name",
+      "descriptionKey": "reports.execcat.comparisons.description",
+      "permission": "hrm.executive_dashboard.read",
+      "api": "/api/hrm/executive/dashboard?codes=department_headcount,absenteeism,task_completion",
+      "source": "hr.employees",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "level",
+        "unitId",
+        "locationId",
+        "region"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-08",
+      "slice": "S1.69d"
     }
   ]
 }
