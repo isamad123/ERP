@@ -2711,7 +2711,7 @@ export interface LoanChangeRequest
     companyId: string;
     loanId: string;
     employmentId: string;
-    kind: 'skip' | 'restructure' | 'early_settlement';
+    kind: 'early_settlement' | 'skip' | 'restructure';
     skipCount: number | null;
     newInstallments: number | null;
     reason: string;

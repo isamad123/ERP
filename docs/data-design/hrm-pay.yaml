@@ -809,7 +809,7 @@
   columns:
     - [loan_id, uuid, req, fk hrm.loans]
     - [employment_id, uuid, req, fk hrm.employments]
-    - [kind, "enum(skip,restructure,early_settlement)", req]
+    - [kind, "enum(early_settlement,skip,restructure)", req]
     - [skip_count, int, opt, "skip only: how many of the next installments move to the end"]
     - [new_installments, int, opt, "restructure only: the number of installments the rest of the principal is spread over"]
     - [reason, text, req, "the employee's reason"]

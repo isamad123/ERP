@@ -27,9 +27,9 @@
     "kind": {
       "type": "string",
       "enum": [
+        "early_settlement",
         "skip",
-        "restructure",
-        "early_settlement"
+        "restructure"
       ]
     },
     "skipCount": {

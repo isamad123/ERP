@@ -60,7 +60,7 @@ create table if not exists hrm.loan_change_requests (
     updated_by uuid not null,
     row_version bigint not null default 1,
     constraint pk_loan_change_requests primary key (id),
-    constraint ck_loan_change_requests_kind check (kind in ('skip', 'restructure', 'early_settlement')),
+    constraint ck_loan_change_requests_kind check (kind in ('early_settlement', 'skip', 'restructure')),
     constraint ck_loan_change_requests_status check (status in ('requested', 'approved', 'rejected', 'applied', 'withdrawn', 'void')),
     constraint ck_loan_change_requests_skip check ((kind = 'skip') = (skip_count is not null) and (skip_count is null or skip_count >= 1)),
     constraint ck_loan_change_requests_restructure check ((kind = 'restructure') = (new_installments is not null) and (new_installments is null or new_installments >= 1)),

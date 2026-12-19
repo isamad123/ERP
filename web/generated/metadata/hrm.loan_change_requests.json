@@ -96,16 +96,16 @@
       "labelKey": "fields.hrm.loan_change_requests.kind",
       "options": [
         {
+          "value": "early_settlement",
+          "labelKey": "options.hrm.loan_change_requests.kind.early_settlement"
+        },
+        {
           "value": "skip",
           "labelKey": "options.hrm.loan_change_requests.kind.skip"
         },
         {
           "value": "restructure",
           "labelKey": "options.hrm.loan_change_requests.kind.restructure"
-        },
-        {
-          "value": "early_settlement",
-          "labelKey": "options.hrm.loan_change_requests.kind.early_settlement"
         }
       ]
     },

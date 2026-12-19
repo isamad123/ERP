@@ -36173,9 +36173,9 @@
           "generated": false,
           "sensitive": false,
           "enum_values": [
+            "early_settlement",
             "skip",
-            "restructure",
-            "early_settlement"
+            "restructure"
           ]
         },
         {

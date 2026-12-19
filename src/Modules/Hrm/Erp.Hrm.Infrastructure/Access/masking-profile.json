@@ -424,6 +424,20 @@
         }
       }
     },
+    "hrm.loan_change_requests": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.loan_adjustments": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
     "hrm.salary_holds": {
       "columns": {
         "reason": {
