@@ -35,6 +35,7 @@
   "hrm.separation.open.approval_request": "A request of the leaver still open ({detail})",
   "hrm.separation.open.approval_task": "An approval waiting for the leaver's decision ({detail})",
   "hrm.separation.open.clearance_item": "Clearance item still open ({detail})",
+  "hrm.separation.open.asset_custody": "Asset {detail} not yet returned",
   "hrm.separation.open.expense_claim": "Expense claim {detail} not yet paid",
   "hrm.separation.open.loan": "Loan or advance {detail} still to be settled",
   "permissions.hrm.probation_records.propose": "Proposing confirm, extend or not confirm at the end of a probation",
