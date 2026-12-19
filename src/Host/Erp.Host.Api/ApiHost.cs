@@ -240,6 +240,9 @@ public static partial class ApiHost
         // The version page (S1.63a, FR-ADM-OPS-09, R-679): installed and shipped versions, the change log and, on premises, the release folder check.
         services.AddSingleton(Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseInstallation.Detect(config["Migrations:Root"] ?? config["ERP_MIGRATIONS_ROOT"] ?? Path.Combine(AppContext.BaseDirectory, "migrations")));
         services.AddSingleton<Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseCheckCache>();
+        services.AddScoped<Erp.Kernel.Contracts.Releases.IDiagnosticsBundle>(sp => new Erp.Kernel.Infrastructure.ControlPlane.Releases.DiagnosticsBundle(options,
+            sp.GetRequiredService<Erp.Kernel.Contracts.Releases.IReleaseVersions>(), sp.GetRequiredService<Erp.Kernel.Application.ControlPlane.Tenancy.ILicenceService>(),
+            sp.GetRequiredService<global::Erp.Kernel.Application.Jobs.ISystemHealth>(), sp.GetRequiredService<Erp.BuildingBlocks.Application.Tenancy.ITenantConnectionProvider>(), sp.GetRequiredService<IClock>()));
         services.AddScoped<Erp.Kernel.Contracts.Releases.IReleaseVersions>(sp => new Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseVersions(
             sp.GetRequiredService<ControlPlaneOptions>(), sp.GetRequiredService<global::Erp.Kernel.Application.ControlPlane.Tenancy.TenantContext>(), sp.GetRequiredService<ILicenceService>(),
             sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseInstallation>(), sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseCheckCache>(),

@@ -32,6 +32,11 @@ public sealed class LicenceProbe(IsolationFixture fx, WebApplication app)
             return await UploadAsync(endpoint, ct);
         }
 
+        if (endpoint.Pattern == "/api/cfg/diagnostics")
+        {
+            return await DiagnosticsAsync(endpoint, ct);
+        }
+
         await MaterialAsync(ct);
         var failures = new List<string>();
         var tokenA = fx.Tenancy.Token(fx.CodeA);
@@ -167,6 +172,44 @@ public sealed class LicenceProbe(IsolationFixture fx, WebApplication app)
             where module_id = 'kernel' and tenant_database_id = (select d.id from cp.tenant_databases d join cp.tenants t on t.id = d.tenant_id where t.code = $2 and d.env_type = 'production')
             """, ct, VersionMarker, fx.CodeA);
         TenancyFixture.ForgetCachedHosts(app); // the host look-up carries the entitlements; the claim was changed with SQL
+    }
+
+    /// <summary>
+    /// S1.74b (FR-ADM-PLT-12): the diagnostic bundle. The isolation host is a SaaS installation, so every customer's own request is refused with
+    /// <c>errors.diagnostics.on_premises_only</c> (the positive control: A reaches the endpoint on its own host); nothing of A reaches B's answer; crossed and missing
+    /// tokens are 401 and an unknown host 404. The on-premises bundle itself is tested in <c>Entitlements/LicenceTrustTests</c>.
+    /// </summary>
+    private async Task<IReadOnlyList<string>> DiagnosticsAsync(ApiEndpoint endpoint, CancellationToken ct)
+    {
+        var failures = new List<string>();
+        var tokenA = fx.Tenancy.Token(fx.CodeA);
+        var tokenB = fx.Tenancy.Token(fx.CodeB);
+        var before = await fx.FingerprintAsync(fx.CodeA, ct);
+        using var forger = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        foreach (var (label, host, token, status) in new (string, string, string?, HttpStatusCode)[]
+        {
+            ("B host + B token (positive control: reached, SaaS refuses)", fx.HostB, tokenB, HttpStatusCode.Conflict),
+            ("A host + B token", fx.HostA, tokenB, HttpStatusCode.Unauthorized),
+            ("B host + A token", fx.HostB, tokenA, HttpStatusCode.Unauthorized),
+            ("A host + no token", fx.HostA, null, HttpStatusCode.Unauthorized),
+            ("A host + token signed by an untrusted key", fx.HostA, fx.Tenancy.Token(fx.CodeA, key: forger), HttpStatusCode.Unauthorized),
+            ("unknown host + A token", "unknown-" + fx.Tenancy.Suffix + ".erp.test", tokenA, HttpStatusCode.NotFound),
+        })
+        {
+            var reply = await SendAsync(host, token, endpoint.Pattern, hints: false, ct);
+            if (reply.Status != status || (status == HttpStatusCode.Conflict && (!reply.Body.Contains("errors.diagnostics.on_premises_only", StringComparison.Ordinal) || reply.Body.Contains(fx.CodeA, StringComparison.OrdinalIgnoreCase))))
+            {
+                failures.Add($"{endpoint} [{label}]: expected {(int)status}, got {(int)reply.Status}. {Short(reply.Body)}");
+            }
+        }
+
+        var changed = IsolationFixture.Changed(before, await fx.FingerprintAsync(fx.CodeA, ct));
+        if (changed.Count > 0)
+        {
+            failures.Add($"{endpoint}: customer A's database changed during the cross-customer calls: {string.Join(", ", changed)}");
+        }
+
+        return failures;
     }
 
     private async Task<Reply> SendAsync(string host, string? token, string path, bool hints, CancellationToken ct)
