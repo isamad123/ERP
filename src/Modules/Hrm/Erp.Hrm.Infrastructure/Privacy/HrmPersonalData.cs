@@ -53,6 +53,9 @@ internal sealed partial class HrmPersonalData(
     /// <summary>HR helpdesk tickets and the knowledge base's votes (slice S1.72c, R-1451): kept for the period set for the helpdesk, the identity waits for it.</summary>
     public const string Helpdesk = "helpdesk";
 
+    /// <summary>Announcement acknowledgements, poll receipts and votes and survey invitations (slice S1.72c instalment 2, R-1551): kept for the period set for engagement, the identity waits for it.</summary>
+    public const string Engagement = "engagement";
+
     /// <summary>The refusal while a person is a party to an open case or one on legal hold (S1.72b).</summary>
     public const string CaseOpen = "privacy.refused.case_open";
     public const string Payroll = "payroll";
@@ -155,6 +158,11 @@ internal sealed partial class HrmPersonalData(
         new(Helpdesk, PersonalDataActions.Keep,
             ["hrm.helpdesk_tickets", "hrm.helpdesk_messages", "hrm.helpdesk_ticket_links", "hrm.helpdesk_ratings", "hrm.helpdesk_queue_members", "hrm.kb_votes"],
             Helpdesk, "privacy.keep.helpdesk", AttributesIdentity: true),
+        // S1.72c instalment 2 (CR-180, R-1551): who an announcement reached and acknowledged, who voted (never what they chose in an anonymous poll) and who a survey asked
+        // are kept for hrm.privacy.retention.engagement (no default). Survey answers and anonymous votes hold no person and are not in any category.
+        new(Engagement, PersonalDataActions.Keep,
+            ["hrm.announcement_audience", "hrm.poll_receipts", "hrm.poll_votes", "hrm.survey_invites"],
+            Engagement, "privacy.keep.engagement", AttributesIdentity: true),
 
         // S1.64c (R-980; slice item 15, FR-HRM-ATT-77, PRV-02, GHR-05): the evidence of a phone punch. Erasing it clears the kept position and grid cell (the verdict, distance
         // and times stay with the punch, as time records, FR-XM-05); its period is hrm.att.evidence_retention_months, counted from the end of the last employment. The daily

@@ -257,6 +257,47 @@ tables:
       - text: "jsonb_typeof(audience_rule) = 'object'"
         check: { name: ck_kb_article_versions_audience, sql: "jsonb_typeof(audience_rule) = 'object'" }
 
+  hrm.announcements:
+    checks:
+      - text: "jsonb_typeof(audience_rule) = 'object'"
+        check: { name: ck_announcements_audience, sql: "jsonb_typeof(audience_rule) = 'object'" }
+      - text: "not critical or requires_ack"
+        check: { name: ck_announcements_critical_ack, sql: "not critical or requires_ack" }
+      - text: "(status = 'published') = (published_at is not null) or status = 'withdrawn'"
+        check: { name: ck_announcements_published, sql: "(status = 'published') = (published_at is not null) or status = 'withdrawn'" }
+  hrm.announcement_audience:
+    checks:
+      - text: "reminders_sent >= 0"
+        check: { name: ck_announcement_audience_reminders, sql: "reminders_sent >= 0" }
+  hrm.polls:
+    checks:
+      - text: "jsonb_typeof(options) = 'array' and jsonb_array_length(options) between 2 and 20"
+        check: { name: ck_polls_options, sql: "jsonb_typeof(options) = 'array' and jsonb_array_length(options) between 2 and 20" }
+      - text: "jsonb_typeof(audience_rule) = 'object'"
+        check: { name: ck_polls_audience, sql: "jsonb_typeof(audience_rule) = 'object'" }
+  hrm.poll_votes:
+    checks:
+      - text: "jsonb_typeof(choices) = 'array' and jsonb_array_length(choices) between 1 and 20"
+        check: { name: ck_poll_votes_choices, sql: "jsonb_typeof(choices) = 'array' and jsonb_array_length(choices) between 1 and 20" }
+  hrm.surveys:
+    checks:
+      - text: "jsonb_typeof(questions) = 'array' and jsonb_array_length(questions) between 1 and 50"
+        check: { name: ck_surveys_questions, sql: "jsonb_typeof(questions) = 'array' and jsonb_array_length(questions) between 1 and 50" }
+      - text: "jsonb_typeof(segment_rule) = 'object'"
+        check: { name: ck_surveys_segment, sql: "jsonb_typeof(segment_rule) = 'object'" }
+      - text: "closes_on >= opens_on"
+        check: { name: ck_surveys_dates, sql: "closes_on >= opens_on" }
+  hrm.survey_invites:
+    checks:
+      - text: "reminders_sent >= 0"
+        check: { name: ck_survey_invites_reminders, sql: "reminders_sent >= 0" }
+  hrm.survey_responses:
+    checks:
+      - text: "jsonb_typeof(answers) = 'object'"
+        check: { name: ck_survey_responses_answers, sql: "jsonb_typeof(answers) = 'object'" }
+      - text: "jsonb_typeof(segment) = 'object'"
+        check: { name: ck_survey_responses_segment, sql: "jsonb_typeof(segment) = 'object'" }
+
   hrm.location_notices:
     checks:
       - text: "version_no >= 1"
