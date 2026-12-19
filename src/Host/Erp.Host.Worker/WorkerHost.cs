@@ -145,6 +145,7 @@ public static class WorkerHost
         Erp.Hrm.Infrastructure.Tasks.TaskServices.AddHrmTasksWorker(services); // S1.67a the task review's end, the auto-close job, the separation consumer, mode D field duty
         Erp.Hrm.Infrastructure.Relations.CaseServices.AddHrmCasesWorker(services); // S1.72a the case decision's end, the chain check and the deadline notices
         Erp.Hrm.Infrastructure.Relations.Helpdesk.HelpdeskServices.AddHrmHelpdeskWorker(services); // S1.72c the helpdesk deadline job
+        Erp.Hrm.Infrastructure.Relations.Assets.AssetServices.AddHrmAssets(services); // S1.72d the clearance source of unreturned assets
         services.AddScoped<Erp.Kernel.Contracts.Identity.IRoleDirectory, Erp.Kernel.Infrastructure.Identity.RoleDirectory>(); // S1.25a owners by role
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDisabling, Erp.Kernel.Infrastructure.Identity.UserDisabling>(); // S1.25b the user is disabled at separation
         Erp.Kernel.Infrastructure.Identity.DeviceRegistration.AddKernelDevices(services); // S1.61a: phones revoked at separation, the wipe reminder job, the module gate

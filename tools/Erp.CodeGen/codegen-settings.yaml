@@ -108,6 +108,15 @@ api_excluded:
   - hrm.parallel_run_lines
   - hrm.parallel_run_differences
   - hrm.parallel_run_mappings
+  # S1.72d (CR-180): assets, resources and consumables are served only through /api/hrm/assets/* (recovery value is salary class, the serial is sealed).
+  - hrm.asset_types
+  - hrm.assets
+  - hrm.asset_issues
+  - hrm.asset_returns
+  - hrm.resources
+  - hrm.resource_assignments
+  - hrm.consumable_entitlements
+  - hrm.consumable_issues
   - iam.user_credentials
   - iam.password_history
   - iam.mfa_devices
