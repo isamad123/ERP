@@ -513,6 +513,7 @@ public static partial class ApiHost
         Erp.Hrm.Api.Tasks.TaskEndpoints.MapHrmTaskEndpoints(api); // S1.67a field tasks, task types and templates, field-duty assignments
         Erp.Hrm.Api.Relations.CaseEndpoints.MapHrmCaseEndpoints(api); // S1.72a case types and cases
         Erp.Hrm.Api.Relations.HelpdeskEndpoints.MapHrmHelpdeskEndpoints(api); // S1.72c the HR helpdesk and the knowledge base
+        Erp.Hrm.Api.Relations.EngagementEndpoints.MapHrmEngagementEndpoints(api); // S1.72c instalment 2: announcements, polls, surveys, directory
         Erp.Hrm.Api.Compensation.FundEndpoints.MapHrmFundEndpoints(api); // S1.44b provident fund, liabilities, total rewards
         Erp.Hrm.Api.Learning.TrainingEndpoints.MapHrmTrainingEndpoints(api); // S1.50b mandatory training, certifications, learning reports
         Erp.Hrm.Api.Learning.BondEndpoints.MapHrmBondEndpoints(api); // S1.50b training bonds
