@@ -21346,8 +21346,7 @@
       "uniques": [],
       "checks": [
         "ck_check_ins_status",
-        "ck_check_ins_not_self",
-        "ck_check_ins_agenda"
+        "ck_check_ins_not_self"
       ],
       "exclusions": [],
       "foreign_keys": [

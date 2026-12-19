@@ -2088,8 +2088,6 @@ tables:
     checks:
       - text: "manager_employment_id <> employee_employment_id"
         check: { name: ck_check_ins_not_self, sql: "manager_employment_id <> employee_employment_id" }
-      - text: "jsonb_typeof(agenda) = 'array'"
-        check: { name: ck_check_ins_agenda, sql: "jsonb_typeof(agenda) = 'array'" }
   hrm.improvement_plans:
     checks:
       - text: "end_date >= start_date"

@@ -2677,7 +2677,6 @@ A one-on-one meeting between a manager and a team member: its date, the agenda i
 
 Constraints:
 
-- `ck_check_ins_agenda` CHECK ((jsonb_typeof(agenda) = 'array'::text))
 - `ck_check_ins_not_self` CHECK ((manager_employment_id <> employee_employment_id))
 - `ck_check_ins_status` CHECK ((status = ANY (ARRAY['planned'::text, 'held'::text, 'cancelled'::text])))
 - `fk_check_ins_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)

@@ -53,8 +53,7 @@ create table if not exists hrm.check_ins (
     row_version bigint not null default 1,
     constraint pk_check_ins primary key (id),
     constraint ck_check_ins_status check (status in ('planned', 'held', 'cancelled')),
-    constraint ck_check_ins_not_self check (manager_employment_id <> employee_employment_id),
-    constraint ck_check_ins_agenda check (jsonb_typeof(agenda) = 'array')
+    constraint ck_check_ins_not_self check (manager_employment_id <> employee_employment_id)
 );
 create index if not exists ix_check_ins_manager_employment_id_meeting_date on hrm.check_ins (manager_employment_id, meeting_date); -- listed in the data design
 create index if not exists ix_check_ins_employee_employment_id_meeting_date on hrm.check_ins (employee_employment_id, meeting_date); -- listed in the data design

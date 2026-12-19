@@ -1044,7 +1044,7 @@
     - [meeting_date, date, req]
     - [agenda, json, req, "a list of {text, addedBy} items"]
     - [notes, text, opt]
-  checks: ["manager_employment_id <> employee_employment_id", "jsonb_typeof(agenda) = 'array'"]
+  checks: ["manager_employment_id <> employee_employment_id"]
   indexes: [[manager_employment_id, meeting_date], [employee_employment_id, meeting_date]]
   scope: {company: company_id, employment: employee_employment_id}
   field_class: {agenda: personal, notes: personal}
@@ -1056,7 +1056,6 @@
   entitlement: hrm.performance
   traits: [std, co]
   added_in: S1.73c
-  never_deleted: true
   status: [draft, active, completed, cancelled]
   columns:
     - [employment_id, uuid, req, fk hrm.employments]
@@ -1101,7 +1100,6 @@
   entitlement: hrm.core
   traits: [std, co]
   added_in: S1.73d
-  never_deleted: true
   status: [draft, approved, superseded, cancelled]
   columns:
     - [org_unit_id, uuid, req, fk org.org_units]
