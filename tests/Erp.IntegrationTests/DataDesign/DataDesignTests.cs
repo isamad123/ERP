@@ -64,7 +64,7 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.74a2 review M4 (R-1389): the field-key versions each process holds (iam.field_key_hosts).
         // S1.72c (CR-174): eleven helpdesk and knowledge-base tables.
         // S1.74b (CR-178): the pack versions each customer database runs (cp.tenant_pack_versions).
-        Assert.Equal(344, design.Count);
+        Assert.Equal(352, design.Count);
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "field_key_hosts");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "case_notes");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_licences");

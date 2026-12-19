@@ -91,6 +91,7 @@ public sealed partial class PrivacyTests
         ["hrm.case_notes.body"] = "as hrm.cases.summary: a case note's text, also covered by the note's hash chain (S1.72a, R-1194, R-1202)",
         ["hrm.helpdesk_messages.body"] = "what an employee and HR wrote to each other on a helpdesk ticket (S1.72c, R-1451): sealed at rest under the customer's key and answered only to the requester and the agents of the ticket's queue (an internal note never to the requester), so no field class applies; kept with the ticket (category helpdesk)",
         ["hrm.helpdesk_ratings.comment"] = "the requester's own words on a satisfaction answer (S1.72c, R-1451): sealed under the customer's key and answered to the agents' managers in the helpdesk report only as a count, never as text",
+        ["hrm.assets.serial"] = "the manufacturer's serial number of a company asset (S1.72d, R-1561): sealed at rest under the customer's key, read only with hrm.assets.read_value and every read logged; it identifies a thing, not a person",
         ["hrm.field_duty_assignments.area_point"] = "the centre of an area where field duty is allowed (S1.67a), a workplace, not a person's position; sealed at rest, never answered or logged",
     };
 

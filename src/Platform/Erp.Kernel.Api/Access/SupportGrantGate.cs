@@ -16,7 +16,7 @@ namespace Erp.Kernel.Api.Access;
 public static class SupportGrantGate
 {
     /// <summary>Paths a support grant never reaches.</summary>
-    public static readonly IReadOnlyList<string> DeniedPrefixes = ["/api/iam", "/api/platform", "/api/itg/exports", "/api/doc/attachments", "/api/hrm/me", "/api/hrm/my", "/api/hrm/payslips", "/api/hrm/cases", "/api/hrm/helpdesk"];
+    public static readonly IReadOnlyList<string> DeniedPrefixes = ["/api/iam", "/api/platform", "/api/itg/exports", "/api/doc/attachments", "/api/hrm/me", "/api/hrm/my", "/api/hrm/payslips", "/api/hrm/cases", "/api/hrm/helpdesk", "/api/hrm/assets"];
 
     /// <summary>Path segments a support grant never reaches: files, downloads, reveals, previews and exports (contents outside field security).</summary>
     public static readonly IReadOnlySet<string> DeniedSegments = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
