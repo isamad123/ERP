@@ -173,5 +173,7 @@
   "errors.hrm.bulk.no_old_value": "واپس جانے کے لیے کوئی پچھلی قدر نہیں۔",
   "errors.hrm.bulk.rollback_before_effective": "واپسی اجتماعی تبدیلی کی مؤثر تاریخ سے پہلے شروع نہیں ہو سکتی۔",
   "errors.hrm.bulk.not_found": "اجتماعی تبدیلی نہیں ملی۔",
-  "errors.hrm.bulk.not_pending": "اجتماعی تبدیلی منظوری کی منتظر نہیں۔"
+  "errors.hrm.bulk.not_pending": "اجتماعی تبدیلی منظوری کی منتظر نہیں۔",
+  "errors.hrm.id_card.no_verify_address": "شناختی کارڈ جاری کرنے سے پہلے صارف کا عوامی https پتہ (ترتیب hrm.idcard.verify_base_url) درج کریں: کارڈ کا QR کوڈ جانچ وہیں کھولتا ہے۔",
+  "errors.hrm.bulk.rollback_waiting": "اس اجتماعی تبدیلی کی واپسی منظوری کی منتظر ہے۔"
 }

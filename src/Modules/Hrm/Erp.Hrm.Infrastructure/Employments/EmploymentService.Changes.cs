@@ -370,9 +370,10 @@ internal sealed partial class EmploymentService
         // correction of the start (hire or rehire, never listed) that changes job details waits when any job-change kind is listed,
         // so the start cannot be used to change a title, grade or unit without the approval those kinds need (follow-up A, FR-XM-32,
         // CR-076 S1.20b detail r). One that only moves the joining date applies as before.
-        var needsApproval = await NeedsApprovalAsync(kind!, employment.CompanyId, ct).ConfigureAwait(false)
+        // A change written by an approved bulk update or restructure was approved with its batch by a second person who saw it in the preview (review S1.73a M1, ruling R-1350).
+        var needsApproval = batchApproval.Covering(kind!, employment.Id, target?.Id) is null && (await NeedsApprovalAsync(kind!, employment.CompanyId, ct).ConfigureAwait(false)
             || (rootKind is not null && await NeedsApprovalAsync(rootKind, employment.CompanyId, ct).ConfigureAwait(false))
-            || (StartsEmployment(rootKind) && delta.Count > 0 && await NeedsApprovalAsync(AssignmentKinds, employment.CompanyId, ct).ConfigureAwait(false));
+            || (StartsEmployment(rootKind) && delta.Count > 0 && await NeedsApprovalAsync(AssignmentKinds, employment.CompanyId, ct).ConfigureAwait(false)));
         if (!save)
         {
             return new PeopleResult(PeopleOutcome.Done, Body: new

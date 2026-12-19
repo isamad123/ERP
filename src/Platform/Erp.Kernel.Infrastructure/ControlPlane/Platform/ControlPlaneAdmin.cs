@@ -92,7 +92,9 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
     /// <summary>The control-plane tables the API host reads (tenant resolution, licence and usage pages); it writes none.</summary>
     public static readonly IReadOnlyList<string> ApiTables =
         ["cp.tenants", "cp.tenant_domains", "cp.tenant_databases", "cp.db_clusters", "cp.entitlements", "cp.tenant_module_versions", "cp.usage_meters",
-            "cp.pack_catalog", "cp.signing_keys"]; // S1.23b: the pack manager lists the catalogue and checks signatures again
+            "cp.pack_catalog", "cp.signing_keys", // S1.23b: the pack manager lists the catalogue and checks signatures again
+            "cp.licence_revocations", // S1.74a-r1 (R-1259): the tenant lookup reads whether the licence in force is revoked
+            "cp.tenant_moves"]; // S1.74a-r1 (R-1252): the console lists a customer's moves
 
     /// <summary>
     /// Slice S1.17a (ruling Q1: the console runs in the API host): the platform tables the API host's sign-in and user
@@ -149,6 +151,8 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ("cp.fleet_run_tenants", "select, insert, update"),
         ("cp.masking_profiles", "select, insert"), // S1.63b (R-755): the shipped profiles are recorded when a copy is made
         ("cp.support_grants", "select, update"), // S1.63b: retiring a copy ends its support grants
+        // S1.74a-r1 (R-1259): a revoked licence is refused at apply and upload; S1.74a2 (R-1378): on premises the consented online step applies the vendor's signed list
+        ("cp.licence_revocations", "select, insert"),
     ];
 
     /// <summary>
@@ -167,13 +171,14 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
     /// </summary>
     public static readonly IReadOnlyList<(string Table, string Privileges)> WorkerGrants =
     [
-        ("cp.tenants", "select"),
+        ("cp.tenants", "select, update (licence_time_seen)"), // S1.74a-r1 (R-1256): the licence refresh moves the clock high-water mark forward
         ("cp.tenant_domains", "select"),
         ("cp.tenant_databases", "select"),
         ("cp.db_clusters", "select"),
         ("cp.tenant_module_versions", "select"),
         ("cp.signing_keys", "select"),
         ("cp.entitlements", "select, update (status, state_since, updated_at, updated_by, row_version)"),
+        ("cp.licence_revocations", "select"), // S1.74a-r1 (R-1259): a revoked licence in force gives read-only use
         ("cp.license_events", "select, insert"),
         ("cp.usage_meters", "select, insert, update (value, as_of, updated_at, updated_by, row_version)"),
         ("cp.audit_anchors", "select, insert"),
@@ -200,7 +205,10 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ("cp.push_relay_windows", "select, update (used_at, used_key_id, updated_at, row_version)"), // review S1.77 H1: a window admits one key
         ("cp.signing_keys", "select (key_id, purpose, public_key, valid_from, valid_to, revoked_at)"),
         ("cp.tenants", "select (id, code, deployment_type)"),
-        ("cp.entitlements", "select (tenant_id, version, claims, expires_at, status)"), // review S1.77 M1: the vendor's own record of the customer's licence
+        // review S1.77 M1: the vendor's own record of the customer's licence; S1.74a2 (R-1378, FR-KRN-ENT-11): the whole signed file, for online activation
+        ("cp.entitlements", "select (tenant_id, version, edition, claims, signature, signing_key_id, effective_from, expires_at, status, licence_id)"),
+        ("cp.usage_meters", "select, insert, update (value, as_of, updated_at, updated_by, row_version)"), // S1.74a2 (R-1378): an installation's consented usage report
+        ("cp.licence_revocations", "select (licence_id)"), // S1.74a-r1 (R-1259): a revoked licence registers nothing
         ("cp.platform_audit", "insert"),
     ];
 

@@ -135,4 +135,23 @@ public sealed class RestructureRulesTests
         Assert.Equal(1m, impact.Positions.Single(l => l.Code == "B").FilledAfter);
         Assert.Equal(["merge", "move", "reassign", "split"], RestructureKinds.All.Order(StringComparer.Ordinal));
     }
+
+    [Fact]
+    public void S173a_M4_FR_HRM_POS_05_publication_moves_exactly_the_people_the_approval_fixed()
+    {
+        var (a, b, c) = (Guid.Parse("00000000-0000-0000-0000-00000000000a"), Guid.Parse("00000000-0000-0000-0000-00000000000b"), Guid.Parse("00000000-0000-0000-0000-00000000000c"));
+
+        var same = RestructureRules.Differences([a, b], [b, a]);
+        Assert.Empty(same.Added);
+        Assert.Empty(same.Removed);
+
+        // Placed in a merged position after the approval: added; taken out since: removed. Either refuses the publication.
+        var changed = RestructureRules.Differences([a, b], [a, c]);
+        Assert.Equal([c], changed.Added);
+        Assert.Equal([b], changed.Removed);
+
+        // An approval that fixed nobody (made before the review) moves nobody: everyone found now is added.
+        Assert.Equal([a], RestructureRules.Differences(null, [a]).Added);
+        Assert.Empty(RestructureRules.Differences(null, []).Added);
+    }
 }

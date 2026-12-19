@@ -6,8 +6,12 @@ using System.Text.Json.Nodes;
 
 namespace Erp.Kernel.Infrastructure.ControlPlane.Entitlements;
 
-/// <summary>The signed part of an entitlement: which customer, which version, edition, term and claims (FR-KRN-ENT-01).</summary>
-public sealed record EntitlementPayload(string Tenant, int Version, string Edition, DateOnly EffectiveFrom, DateOnly? ExpiresAt, JsonObject Claims)
+/// <summary>
+/// The signed part of an entitlement: which customer, which version, edition, term and claims (FR-KRN-ENT-01). <see cref="LicenceId"/> (S1.74a-r1, FR-KRN-ENT-10,
+/// R-1259) is the unique id <c>entitlement sign</c> gives every file, the key of the revocation list; a file signed before it has none and its signed JSON has no
+/// <c>licence_id</c> member, so it still verifies.
+/// </summary>
+public sealed record EntitlementPayload(string Tenant, int Version, string Edition, DateOnly EffectiveFrom, DateOnly? ExpiresAt, JsonObject Claims, Guid? LicenceId = null)
 {
     private static readonly string[] Editions = ["starter", "business", "enterprise"];
 
@@ -17,15 +21,24 @@ public sealed record EntitlementPayload(string Tenant, int Version, string Editi
             ? modules.Select(m => m?.GetValue<string>() ?? throw new InvalidDataException("claims.modules holds an empty entry")).ToList()
             : throw new InvalidDataException("The entitlement claims must list the licensed modules in claims.modules.");
 
-    public JsonObject ToJson() => new()
+    public JsonObject ToJson()
     {
-        ["tenant"] = Tenant,
-        ["version"] = Version,
-        ["edition"] = Edition,
-        ["effective_from"] = EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-        ["expires_at"] = ExpiresAt?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-        ["claims"] = Claims.DeepClone(),
-    };
+        var json = new JsonObject
+        {
+            ["tenant"] = Tenant,
+            ["version"] = Version,
+            ["edition"] = Edition,
+            ["effective_from"] = EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ["expires_at"] = ExpiresAt?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ["claims"] = Claims.DeepClone(),
+        };
+        if (LicenceId is { } id)
+        {
+            json["licence_id"] = id.ToString();
+        }
+
+        return json;
+    }
 
     public static EntitlementPayload FromJson(JsonObject json)
     {
@@ -43,7 +56,10 @@ public sealed record EntitlementPayload(string Tenant, int Version, string Editi
             edition,
             DateOnly.ParseExact(Text(json, "effective_from"), "yyyy-MM-dd", CultureInfo.InvariantCulture),
             expires is null ? null : DateOnly.ParseExact(expires, "yyyy-MM-dd", CultureInfo.InvariantCulture),
-            json["claims"] as JsonObject ?? throw new InvalidDataException("The entitlement has no claims object."));
+            json["claims"] as JsonObject ?? throw new InvalidDataException("The entitlement has no claims object."),
+            json["licence_id"] is { } id
+                ? Guid.TryParseExact(id.GetValue<string>(), "D", out var licenceId) && licenceId != Guid.Empty ? licenceId : throw new InvalidDataException("The entitlement's licence_id is not a valid id.")
+                : null);
         _ = payload.Modules;
         if (payload.ExpiresAt is { } end && end < payload.EffectiveFrom)
         {

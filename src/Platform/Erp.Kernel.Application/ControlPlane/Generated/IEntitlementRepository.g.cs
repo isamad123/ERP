@@ -25,6 +25,9 @@ public interface IEntitlementRepository : global::Erp.BuildingBlocks.Application
 
     /// <summary>Rows matching (tenant_id); at most PageRequest.MaxLimit rows.</summary>
     global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Kernel.Domain.ControlPlane.Generated.Entitlement>> FindByTenantIdAsync(global::System.Guid tenantId, global::System.Threading.CancellationToken cancellationToken);
+
+    /// <summary>Rows matching (licence_id); at most PageRequest.MaxLimit rows.</summary>
+    global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Kernel.Domain.ControlPlane.Generated.Entitlement>> FindByLicenceIdAsync(global::System.Guid? licenceId, global::System.Threading.CancellationToken cancellationToken);
 }
 
 /// <summary>How data scopes locate rows of cp.entitlements and which fields its API shows (slice S1.06, CR-018).</summary>
@@ -47,6 +50,7 @@ public static class EntitlementAccess
         new("effective_from", "EffectiveFrom", null),
         new("expires_at", "ExpiresAt", null),
         new("state_since", "StateSince", null),
+        new("licence_id", "LicenceId", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

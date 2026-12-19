@@ -125,6 +125,16 @@
       "labelKey": "fields.hrm.restructures.published_at"
     },
     {
+      "column": "approved_people",
+      "field": "approvedPeople",
+      "kind": "Json",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.restructures.approved_people"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",

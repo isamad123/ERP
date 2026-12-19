@@ -35,6 +35,15 @@ public sealed class EntitlementApplier(ControlPlaneOptions options, ISecretStore
 {
     private readonly TenantProvisioner _provisioner = new(options, secrets, clock, migrations);
 
+    /// <summary>
+    /// The role of the actor of a licence file a customer's administrator uploads (S1.74a-r1, FR-KRN-ENT-08): no platform user, so no platform audit row; the
+    /// customer's security event names the person, and cp.license_events names the uploader in <c>applied_by</c>.
+    /// </summary>
+    public const string CustomerUploadRole = "customer";
+
+    /// <summary>The actor of an upload by a customer's administrator.</summary>
+    public static PlatformActor CustomerUpload(string who) => new(BaselineSeed.SystemUserId, "customer:" + who, CustomerUploadRole);
+
     public async Task<EntitlementApplyResult> ApplyAsync(PlatformActor actor, string tenantCode, string signedJson, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(actor);
@@ -55,7 +64,8 @@ public sealed class EntitlementApplier(ControlPlaneOptions options, ISecretStore
             throw new InvalidOperationException($"The entitlement is issued to '{payload.Tenant}', not to '{tenant.Code}'.");
         }
 
-        var claims = await EntitlementVerifier.VerifyAsync(cp, null, entitlement, now, cancellationToken).ConfigureAwait(false);
+        var claims = await EntitlementVerifier.VerifyAsync(cp, null, entitlement, now, cancellationToken, options.LicenceTrust).ConfigureAwait(false);
+        RefuseOtherDeployment(options, claims);
         var highest = await Sql.ScalarAsync<int?>(cp, null, "select max(version) from cp.entitlements where tenant_id = $1", cancellationToken, tenant.TenantId).ConfigureAwait(false) ?? 0;
         if (payload.Version <= highest)
         {
@@ -130,8 +140,11 @@ public sealed class EntitlementApplier(ControlPlaneOptions options, ISecretStore
                     ["modules_installed"] = new JsonArray([.. newModules.Select(m => (JsonNode)m)]),
                     ["applied_by"] = actor.Email,
                 }, null, cancellationToken).ConfigureAwait(false);
-            await PlatformAudit.WriteAsync(cp, transaction, clock, actor, scheduled ? "entitlement.schedule" : "entitlement.apply", tenant.TenantId,
-                new { code = tenant.Code, version = payload.Version, effective_from = Day(payload.EffectiveFrom), modules_installed = newModules }, cancellationToken).ConfigureAwait(false);
+            if (actor.Role != CustomerUploadRole)
+            {
+                await PlatformAudit.WriteAsync(cp, transaction, clock, actor, scheduled ? "entitlement.schedule" : "entitlement.apply", tenant.TenantId,
+                    new { code = tenant.Code, version = payload.Version, effective_from = Day(payload.EffectiveFrom), modules_installed = newModules }, cancellationToken).ConfigureAwait(false);
+            }
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -168,6 +181,20 @@ public sealed class EntitlementApplier(ControlPlaneOptions options, ISecretStore
         return new EntitlementApplyResult(tenant.Code, payload.Version, scheduled ? EntitlementRecord.Scheduled : state, payload.EffectiveFrom, newModules, superseded);
     }
 
+    /// <summary>
+    /// R-1253 (FR-KRN-TEN-07): an on-premises installation takes only licences whose claim <c>deployment</c> is <c>on_prem</c>, and a SaaS control plane
+    /// refuses one that claims <c>on_prem</c>.
+    /// </summary>
+    public static void RefuseOtherDeployment(ControlPlaneOptions options, EntitlementClaims claims)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(claims);
+        if (!string.Equals(claims.Deployment, options.DeploymentMode, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"This licence is for deployment '{claims.Deployment}', but this installation runs as '{options.DeploymentMode}' (Deployment:Mode).");
+        }
+    }
+
     /// <summary>Ruling B4: an entitlement whose end date has already passed (the customer's day) is refused.</summary>
     public static void RefuseExpired(EntitlementPayload payload, DateOnly today)
     {
@@ -183,10 +210,10 @@ public sealed class EntitlementApplier(ControlPlaneOptions options, ISecretStore
     {
         var payload = entitlement.Payload;
         await using var command = Sql.Command(cp, transaction, """
-            insert into cp.entitlements (id, tenant_id, version, edition, claims, signature, signing_key_id, effective_from, expires_at, state_since, status, created_at, created_by, updated_at, updated_by)
-            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $10, $12, $10, $12)
+            insert into cp.entitlements (id, tenant_id, version, edition, claims, signature, signing_key_id, effective_from, expires_at, state_since, status, created_at, created_by, updated_at, updated_by, licence_id)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $10, $12, $10, $12, $13)
             on conflict (tenant_id, version) do nothing
-            """, [Guid.CreateVersion7(now), tenantId, payload.Version, payload.Edition, null, entitlement.Signature, entitlement.KeyId, payload.EffectiveFrom, payload.ExpiresAt, now, status, actor]);
+            """, [Guid.CreateVersion7(now), tenantId, payload.Version, payload.Edition, null, entitlement.Signature, entitlement.KeyId, payload.EffectiveFrom, payload.ExpiresAt, now, status, actor, payload.LicenceId]);
         command.Parameters[4] = new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = payload.Claims.ToJsonString() };
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }

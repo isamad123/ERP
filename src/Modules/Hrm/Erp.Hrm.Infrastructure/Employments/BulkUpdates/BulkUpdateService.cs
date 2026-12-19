@@ -10,7 +10,6 @@ using Erp.Hrm.Contracts.Employments;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
-using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -22,7 +21,9 @@ namespace Erp.Hrm.Infrastructure.Employments.BulkUpdates;
 /// Bulk update of one assignment or job field across a selected set of employees (slice S1.73a instalment 2; FR-HRM-EMP-12, R-955, FR-XM-28, FR-XM-32): the batch is previewed as it
 /// is made, held for a second person under document type <c>hrm.bulk_update</c>, applied in chunks and rolled back by corrective events. Every change is an employment event
 /// written by the employment service for the person (so the permission, the data scope, the impact check, the strength rule and every other rule of a single change hold for each),
-/// never a direct edit. An event kind that needs its own approval per person is refused here, so a bulk update never bypasses it. At most 5,000 people.
+/// never a direct edit. The batch's approval stands for each person's approval of a kind in <c>hrm.employment_events.approval_kinds</c> (review S1.73a M1, ruling R-1350): its
+/// creator, its requester and every person it changes are subjects of that approval and never approve it (FR-XM-32). A rollback waits for its own approval (document type
+/// <c>hrm.bulk_update_rollback</c>) and puts back the value each change replaced when it was applied (review S1.73a M2). At most 5,000 people.
 /// </summary>
 internal sealed class BulkUpdateService(
     HrmDbContext db,
@@ -30,10 +31,10 @@ internal sealed class BulkUpdateService(
     ICurrentActor actor,
     IPermissionChecker permissions,
     IDataScopeFilter scope,
-    ISettings settings,
     IWorkflowService workflow,
     IEmploymentService employments,
-    EmploymentApplier applier) : IBulkUpdateService
+    EmploymentApplier applier,
+    BatchApproval batchApproval) : IBulkUpdateService
 {
     private const int DefaultChunk = 100;
     private const int MaxChunk = 500;
@@ -128,12 +129,6 @@ internal sealed class BulkUpdateService(
         var company = request.CompanyId!.Value;
         var date = request.EffectiveDate!.Value;
         var kind = request.Kind!;
-
-        // An event kind that needs its own approval for each person is not for a bulk update (FR-XM-32: a bulk update never bypasses it).
-        if (await KindNeedsEventApprovalAsync(company, kind, cancellationToken).ConfigureAwait(false))
-        {
-            return PeopleResult.Fields(new Dictionary<string, string[]> { ["kind"] = [BulkUpdateRules.KindNeedsEventApproval] });
-        }
 
         var found = await FindAsync(company, date, request.Selection!, cancellationToken).ConfigureAwait(false);
         if (found.Count == 0)
@@ -251,11 +246,8 @@ internal sealed class BulkUpdateService(
                 ["kind"] = JsonSerializer.SerializeToElement(batch.Kind),
                 ["people"] = JsonSerializer.SerializeToElement(batch.PlannedCount.ToString(CultureInfo.InvariantCulture)),
             };
-            // Everybody the batch changes is a subject of the approval: none of them can approve a batch that changes them (FR-XM-32).
-            var subjects = await (from i in db.Set<BulkUpdateItem>().AsNoTracking()
-                                  join e in db.Set<Employment>().AsNoTracking() on i.EmploymentId equals e.Id
-                                  where i.BulkUpdateId == batch.Id && i.Status == BulkUpdateRules.Planned && e.UserRef != null
-                                  select e.UserRef!.Value).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
+            // Everybody the batch changes and whoever made it are subjects of the approval: none of them can approve it (FR-XM-32; review S1.73a L8, the maker may not be the requester).
+            var subjects = await SubjectsAsync(batch, BulkUpdateRules.Planned, cancellationToken).ConfigureAwait(false);
             var started = await workflow.StartAsync(new WorkflowStartRequest(BulkUpdateRules.DocumentType, batch.Id, batch.CompanyId, subjects, values), db.Database.CurrentTransaction!.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
             PersonMerger.Touch(db, batch, batch.RowVersion, clock.UtcNow, actor.UserId);
             batch.Status = BulkUpdateRules.StatusPending;
@@ -311,17 +303,35 @@ internal sealed class BulkUpdateService(
             return PeopleResult.NotFound;
         }
 
-        if (batch.Status is not (BulkUpdateRules.StatusApproved or BulkUpdateRules.StatusApplying))
+        if (batch.Status is not (BulkUpdateRules.StatusApproved or BulkUpdateRules.StatusApplying) || batch.WorkflowInstanceId is not { } approval)
         {
             return PeopleResult.Conflict(BulkUpdateRules.NotApproved);
         }
 
-        // The setting may have changed since the preview: a kind that needs approval per person is never applied in bulk.
-        if (await KindNeedsEventApprovalAsync(batch.CompanyId, batch.Kind, cancellationToken).ConfigureAwait(false))
+        // One call at a time works on a batch (review S1.73a L1): a second one answers 409 instead of failing half way.
+        var held = await BatchLock.TakeAsync(db, BulkUpdateRules.DocumentType, id, cancellationToken).ConfigureAwait(false);
+        if (held is null)
         {
-            return PeopleResult.Conflict(BulkUpdateRules.KindNeedsEventApproval);
+            return PeopleResult.Conflict(BatchLock.Busy);
         }
 
+        await using (held)
+        {
+            try
+            {
+                return await ApplyChunkAsync(batch, approval, request, cancellationToken).ConfigureAwait(false);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                db.ChangeTracker.Clear();
+                return PeopleResult.Conflict(BatchLock.Busy);
+            }
+        }
+    }
+
+    private async Task<PeopleResult> ApplyChunkAsync(BulkUpdate batch, Guid approval, BulkApplyRequest request, CancellationToken cancellationToken)
+    {
+        var id = batch.Id;
         var field = BulkUpdateRules.FieldOf(batch.FieldCode)!;
         var chunk = Math.Clamp(request.Limit ?? DefaultChunk, 1, MaxChunk);
         await SetStatusAsync(id, BulkUpdateRules.StatusApplying, cancellationToken).ConfigureAwait(false);
@@ -345,6 +355,26 @@ internal sealed class BulkUpdateService(
                 continue;
             }
 
+            // The value this change replaces, read after the employment's row version and before the change is written, so a change approved since the draft is what a rollback
+            // puts back (review S1.73a M2). Recorded once: a retried apply keeps the first reading.
+            var before = await AssignmentOnAsync(item.EmploymentId, batch.EffectiveDate, cancellationToken).ConfigureAwait(false);
+            var replaced = before is null ? null : BulkUpdateRules.ValueOf(field, before);
+            if (item.ReplacedAt is null)
+            {
+                PersonMerger.Touch(db, item, item.RowVersion, clock.UtcNow, actor.UserId);
+                item.ReplacedValue = replaced;
+                item.ReplacedAt = clock.UtcNow;
+                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                db.ChangeTracker.Clear();
+                item = await db.Set<BulkUpdateItem>().FirstAsync(i => i.Id == itemId, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (before is not null && BulkUpdateRules.Same(replaced, batch.ClearValue ? null : batch.NewValue))
+            {
+                await FinishItemAsync(item, BulkUpdateRules.Unchanged, null, null, null, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
             var change = new EmploymentChangeRequest
             {
                 Kind = batch.Kind,
@@ -354,7 +384,12 @@ internal sealed class BulkUpdateService(
                 Assignment = BulkUpdateRules.Assignment(field, batch.NewValue, batch.ClearValue),
                 RowVersion = employment.RowVersion,
             };
-            var result = await employments.RecordChangeAsync(item.EmploymentId, change, cancellationToken).ConfigureAwait(false);
+            PeopleResult result;
+            using (batchApproval.Begin(batch.Kind, item.EmploymentId, approval))
+            {
+                result = await employments.RecordChangeAsync(item.EmploymentId, change, cancellationToken).ConfigureAwait(false);
+            }
+
             db.ChangeTracker.Clear();
             item = await db.Set<BulkUpdateItem>().FirstAsync(i => i.Id == itemId, cancellationToken).ConfigureAwait(false);
             if (result.Outcome is PeopleOutcome.Created or PeopleOutcome.Done)
@@ -390,20 +425,30 @@ internal sealed class BulkUpdateService(
             return PeopleResult.NotFound;
         }
 
-        if (batch.Status is not (BulkUpdateRules.StatusApplied or BulkUpdateRules.StatusRollingBack))
+        return batch.Status switch
         {
-            return PeopleResult.Conflict(BulkUpdateRules.NotApplied);
-        }
+            BulkUpdateRules.StatusApplied => await AskRollbackAsync(batch, request, cancellationToken).ConfigureAwait(false),
+            BulkUpdateRules.StatusRollbackPending => PeopleResult.Conflict(BulkUpdateRules.RollbackWaiting),
+            BulkUpdateRules.StatusRollbackApproved or BulkUpdateRules.StatusRollingBack => await RunRollbackAsync(batch, request, cancellationToken).ConfigureAwait(false),
+            _ => PeopleResult.Conflict(BulkUpdateRules.NotApplied),
+        };
+    }
 
+    /// <summary>
+    /// The request for a rollback (review S1.73a M2, R-1351): its reason code and date are checked and kept on the batch, and it waits for a second person under document type
+    /// <c>hrm.bulk_update_rollback</c>, with the people it would change, the batch's creator and the requester as subjects (FR-XM-32). Nothing is changed until it is approved.
+    /// </summary>
+    private async Task<PeopleResult> AskRollbackAsync(BulkUpdate batch, BulkRollbackRequest request, CancellationToken cancellationToken)
+    {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        var reasonCode = request.ReasonCode ?? batch.RollbackReasonCode;
+        var reasonCode = request.ReasonCode;
         if (reasonCode is null || !EmploymentCatalogue.Default.IsReason(batch.Kind, reasonCode))
         {
             errors["reasonCode"] = [reasonCode is null ? PersonService.Required : PersonService.UnknownCode];
         }
 
         var today = await applier.TodayAsync(batch.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
-        var effective = request.EffectiveDate ?? batch.RollbackEffectiveDate ?? today;
+        var effective = request.EffectiveDate ?? today;
         if (effective < batch.EffectiveDate)
         {
             errors["effectiveDate"] = [BulkUpdateRules.RollbackBeforeEffective];
@@ -414,9 +459,85 @@ internal sealed class BulkUpdateService(
             return PeopleResult.Fields(errors);
         }
 
+        try
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            var row = await db.Set<BulkUpdate>().FirstAsync(b => b.Id == batch.Id, cancellationToken).ConfigureAwait(false);
+            if (row.Status != BulkUpdateRules.StatusApplied)
+            {
+                return PeopleResult.Conflict(BulkUpdateRules.NotApplied);
+            }
+
+            var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["company"] = JsonSerializer.SerializeToElement(row.CompanyId.ToString()),
+                ["effective_date"] = JsonSerializer.SerializeToElement(effective.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+                ["field"] = JsonSerializer.SerializeToElement(row.FieldCode),
+                ["kind"] = JsonSerializer.SerializeToElement(row.Kind),
+                ["people"] = JsonSerializer.SerializeToElement(row.AppliedCount.ToString(CultureInfo.InvariantCulture)),
+            };
+            var subjects = await SubjectsAsync(row, BulkUpdateRules.Applied, cancellationToken).ConfigureAwait(false);
+            var started = await workflow.StartAsync(new WorkflowStartRequest(BulkUpdateRules.RollbackDocumentType, row.Id, row.CompanyId, subjects, values), db.Database.CurrentTransaction!.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+            PersonMerger.Touch(db, row, row.RowVersion, clock.UtcNow, actor.UserId);
+            row.Status = BulkUpdateRules.StatusRollbackPending;
+            row.RollbackReasonCode = reasonCode;
+            row.RollbackEffectiveDate = effective;
+            row.RollbackInstanceId = started.InstanceId;
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return new PeopleResult(PeopleOutcome.Pending, Body: new { id = row.Id, status = row.Status, instanceId = started.InstanceId, rowVersion = row.RowVersion });
+        }
+        catch (WorkflowException ex)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(ex.ErrorKey, ex.Details.Count == 0 ? null : new Dictionary<string, object?> { ["details"] = ex.Details });
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(BatchLock.Busy);
+        }
+    }
+
+    /// <summary>
+    /// An approved rollback, a chunk at a time, with the reason code and date that were approved (review S1.73a M2): each person whose field still has the batch's value gets a
+    /// corrective event that puts back the value the change replaced when it was applied; a person changed again since is left alone and listed.
+    /// </summary>
+    private async Task<PeopleResult> RunRollbackAsync(BulkUpdate batch, BulkRollbackRequest request, CancellationToken cancellationToken)
+    {
+        // A rollback begun before review S1.73a M2 (status rolling_back, no rollback approval) finishes under the batch's own approval.
+        if (batch.RollbackReasonCode is not { } reasonCode || batch.RollbackEffectiveDate is not { } effective || (batch.RollbackInstanceId ?? batch.WorkflowInstanceId) is not { } approval)
+        {
+            return PeopleResult.Conflict(BulkUpdateRules.NotApplied);
+        }
+
+        var held = await BatchLock.TakeAsync(db, BulkUpdateRules.DocumentType, batch.Id, cancellationToken).ConfigureAwait(false);
+        if (held is null)
+        {
+            return PeopleResult.Conflict(BatchLock.Busy);
+        }
+
+        await using (held)
+        {
+            try
+            {
+                return await RollbackChunkAsync(batch, reasonCode, effective, approval, request, cancellationToken).ConfigureAwait(false);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                db.ChangeTracker.Clear();
+                return PeopleResult.Conflict(BatchLock.Busy);
+            }
+        }
+    }
+
+    private async Task<PeopleResult> RollbackChunkAsync(BulkUpdate batch, string reasonCode, DateOnly effective, Guid approval, BulkRollbackRequest request, CancellationToken cancellationToken)
+    {
+        var id = batch.Id;
+        var today = await applier.TodayAsync(batch.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         var field = BulkUpdateRules.FieldOf(batch.FieldCode)!;
         var chunk = Math.Clamp(request.Limit ?? DefaultChunk, 1, MaxChunk);
-        await MarkRollbackAsync(id, reasonCode!, effective, cancellationToken).ConfigureAwait(false);
+        await SetStatusAsync(id, BulkUpdateRules.StatusRollingBack, cancellationToken).ConfigureAwait(false);
 
         var itemIds = await db.Set<BulkUpdateItem>().AsNoTracking().Where(i => i.BulkUpdateId == id && i.Status == BulkUpdateRules.Applied).OrderBy(i => i.Id).Select(i => i.Id).Take(chunk).ToListAsync(cancellationToken).ConfigureAwait(false);
         foreach (var itemId in itemIds)
@@ -432,7 +553,7 @@ internal sealed class BulkUpdateService(
                 continue;
             }
 
-            if (BulkUpdateRules.Restore(field, item.OldValue) is not { } restore)
+            if (BulkUpdateRules.Restore(field, BulkUpdateRules.RestoreValue(item.ReplacedAt, item.ReplacedValue, item.OldValue)) is not { } restore)
             {
                 await FinishItemAsync(item, BulkUpdateRules.RollbackFailed, BulkUpdateRules.NoOldValue, null, null, cancellationToken).ConfigureAwait(false);
                 continue;
@@ -445,15 +566,20 @@ internal sealed class BulkUpdateService(
                 continue;
             }
 
-            var result = await employments.RecordChangeAsync(item.EmploymentId, new EmploymentChangeRequest
+            PeopleResult result;
+            using (batchApproval.Begin(batch.Kind, item.EmploymentId, approval))
             {
-                Kind = batch.Kind,
-                ReasonCode = reasonCode,
-                EffectiveDate = effective,
-                Notes = Marker(id, rollback: true),
-                Assignment = restore,
-                RowVersion = employment.RowVersion,
-            }, cancellationToken).ConfigureAwait(false);
+                result = await employments.RecordChangeAsync(item.EmploymentId, new EmploymentChangeRequest
+                {
+                    Kind = batch.Kind,
+                    ReasonCode = reasonCode,
+                    EffectiveDate = effective,
+                    Notes = Marker(id, rollback: true),
+                    Assignment = restore,
+                    RowVersion = employment.RowVersion,
+                }, cancellationToken).ConfigureAwait(false);
+            }
+
             db.ChangeTracker.Clear();
             item = await db.Set<BulkUpdateItem>().FirstAsync(i => i.Id == itemId, cancellationToken).ConfigureAwait(false);
             if (result.Outcome is PeopleOutcome.Created or PeopleOutcome.Done)
@@ -473,10 +599,19 @@ internal sealed class BulkUpdateService(
 
     private static string Marker(Guid id, bool rollback = false) => (rollback ? "bulk-rollback:" : "bulk:") + id.ToString("N");
 
-    private async Task<bool> KindNeedsEventApprovalAsync(Guid company, string kind, CancellationToken ct)
+    /// <summary>The users of the people whose items have the outcome, and the batch's creator: the subjects of its approvals, who never decide them (FR-XM-32).</summary>
+    private async Task<List<Guid>> SubjectsAsync(BulkUpdate batch, string outcome, CancellationToken ct)
     {
-        var value = (await settings.GetAsync(EmploymentService.ApprovalKindsSetting, new SettingContext(company, null), ct).ConfigureAwait(false)).Value;
-        return value.ValueKind == JsonValueKind.Array && value.EnumerateArray().Any(k => k.ValueKind == JsonValueKind.String && k.GetString() == kind);
+        var subjects = await (from i in db.Set<BulkUpdateItem>().AsNoTracking()
+                              join e in db.Set<Employment>().AsNoTracking() on i.EmploymentId equals e.Id
+                              where i.BulkUpdateId == batch.Id && i.Status == outcome && e.UserRef != null
+                              select e.UserRef!.Value).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        if (!subjects.Contains(batch.CreatedBy))
+        {
+            subjects.Add(batch.CreatedBy);
+        }
+
+        return subjects;
     }
 
     /// <summary>The people of the selection with their assignment in force on the date: a list (those the caller may read) or a filter over the company's current employees.</summary>
@@ -586,6 +721,7 @@ internal sealed class BulkUpdateService(
         batch.PlannedCount = Of(BulkUpdateRules.Planned);
         batch.AppliedCount = Of(BulkUpdateRules.Applied);
         batch.FailedCount = Of(BulkUpdateRules.Failed);
+        batch.UnchangedCount = Of(BulkUpdateRules.Unchanged);
         batch.RolledBackCount = Of(BulkUpdateRules.RolledBack);
         batch.ChangedSinceCount = Of(BulkUpdateRules.ChangedSince);
         var remaining = applying ? Of(BulkUpdateRules.Planned) : Of(BulkUpdateRules.Applied);
@@ -630,6 +766,41 @@ internal sealed class BulkUpdateService(
         rowVersion = b.RowVersion,
         blockedItems = blocked.Select(i => new { employmentId = i.EmploymentId, message = i.Message }).ToList(),
     };
+}
+
+/// <summary>
+/// The end of an approval of a bulk update's rollback (document type <c>hrm.bulk_update_rollback</c>; review S1.73a M2, R-1351), on the deciding transaction: approved lets the
+/// rollback run; rejected, returned or cancelled leaves the batch applied as it was (a rollback may be asked for again).
+/// </summary>
+internal sealed class BulkUpdateRollbackHandler(IServiceProvider services, IClock clock, ICurrentActor actor) : IWorkflowOutcomeHandler
+{
+    public string DocumentType => BulkUpdateRules.RollbackDocumentType;
+
+    public async Task OnOutcomeAsync(WorkflowOutcome outcome, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+        ArgumentNullException.ThrowIfNull(transaction);
+        await using var db = new HrmDbContext(Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbContextOptions<HrmDbContext>>(services));
+        db.Database.SetDbConnection(transaction.Connection, contextOwnsConnection: false);
+        await db.Database.UseTransactionAsync(transaction, cancellationToken).ConfigureAwait(false);
+        var row = await db.Set<BulkUpdate>().FirstOrDefaultAsync(x => x.Id == outcome.DocumentId && x.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
+            ?? throw new WorkflowException("errors.hrm.bulk.not_found");
+        if (row.Status != BulkUpdateRules.StatusRollbackPending || row.RollbackInstanceId != outcome.InstanceId)
+        {
+            throw new WorkflowException("errors.hrm.bulk.not_pending");
+        }
+
+        PersonMerger.Touch(db, row, row.RowVersion, clock.UtcNow, actor.UserId);
+        row.Status = outcome.Outcome == WorkflowOutcomes.Approved ? BulkUpdateRules.StatusRollbackApproved : BulkUpdateRules.StatusApplied;
+        if (row.Status == BulkUpdateRules.StatusApplied)
+        {
+            row.RollbackReasonCode = null;
+            row.RollbackEffectiveDate = null;
+            row.RollbackInstanceId = null;
+        }
+
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
 }
 
 /// <summary>

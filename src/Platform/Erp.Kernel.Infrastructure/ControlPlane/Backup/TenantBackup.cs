@@ -89,6 +89,21 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
             cluster = await TenantProvisioner.ReadClusterAsync(cp, null, clusterName!, cancellationToken).ConfigureAwait(false);
         }
 
+        return await RestoreIntoAsync(actor, code, inputPath, cluster, targetDatabase, key, recordDrill: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// S1.74a-r1 (FR-KRN-TEN-06, R-1252): a move restores the backup onto <paramref name="cluster"/>, another server, into the customer's own database name there,
+    /// owned by the customer's owner login (created on that server first by the caller), and compares it table by table with the backup's manifest. It is not
+    /// recorded as a restore drill.
+    /// </summary>
+    internal async Task<RestoreVerification> RestoreForMoveAsync(PlatformActor actor, string code, string inputPath, ClusterInfo cluster, string targetDatabase, byte[] key, CancellationToken cancellationToken,
+        Func<string, CancellationToken, Task>? beforeVerify = null) =>
+        await RestoreIntoAsync(actor, code, inputPath, cluster, targetDatabase, key, recordDrill: false, cancellationToken, beforeVerify).ConfigureAwait(false);
+
+    private async Task<RestoreVerification> RestoreIntoAsync(PlatformActor actor, string code, string inputPath, ClusterInfo cluster, string targetDatabase, byte[] key, bool recordDrill,
+        CancellationToken cancellationToken, Func<string, CancellationToken, Task>? beforeVerify = null)
+    {
         // Read before the target exists, so a missing secret leaves nothing behind (S1.03 review finding 5).
         var adminCredential = DatabaseCredential.Parse(await secrets.GetAsync(cluster.AdminSecretRef, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException($"No administrator credential is stored for cluster {cluster.Name}."));
@@ -145,6 +160,11 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
             throw;
         }
 
+        if (beforeVerify is not null)
+        {
+            await beforeVerify(targetDatabase, cancellationToken).ConfigureAwait(false); // tests only (review S1.74a2 M6: a copy that differs)
+        }
+
         // The copy is compared with what the backup recorded when it was taken, not with the live database (finding 2).
         RestoreVerification verification;
         await using (var target = await admin.OpenAdminAsync(cluster, targetDatabase, cancellationToken).ConfigureAwait(false))
@@ -160,7 +180,7 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
             verification = new RestoreVerification(targetDatabase, expected.Count, differences);
         }
 
-        if (verification.Verified)
+        if (verification.Verified && recordDrill)
         {
             await new TenantLifecycle(options, clock).RecordBackupAsync(actor, code, restoreTest: true,
                 new { code, target_database = targetDatabase, tables = verification.TablesCompared, file = Path.GetFileName(inputPath), backup_taken_at = manifest.TakenAt }, cancellationToken).ConfigureAwait(false);

@@ -200,7 +200,29 @@ public interface IFieldClassifications
 public sealed record KeyStatus(string Purpose, string Version, DateTimeOffset? Since, DateTimeOffset? RotationDue, bool Overdue, string RotatedBy, long? Count = null);
 
 /// <summary>The keys page (FR-ADM-SEC-04; slice S1.74a): the status of every key that protects the customer.</summary>
-public sealed record KeysPage(DateTimeOffset At, int RotationDays, IReadOnlyList<KeyStatus> Keys);
+public sealed record KeysPage(DateTimeOffset At, int RotationDays, IReadOnlyList<KeyStatus> Keys)
+{
+    /// <summary>S1.74a2 (R-1380): whether this installation lets the tenant administrator rotate the field key (on premises only; SaaS keys are the vendor's).</summary>
+    public bool FieldKeyRotationAllowed { get; init; }
+
+    /// <summary>S1.74a2 (R-1380): the latest field-key rotation, or null when none was asked.</summary>
+    public FieldKeyRotationView? FieldKeyRotation { get; init; }
+}
+
+/// <summary>
+/// A field-key rotation as the keys page shows it (S1.74a2, R-1380): the held request (pending, approved or rejected), the job's state and progress, the versions
+/// and, when finished, how many values were re-encrypted and how many stay under an older version and why (a locked record refused the change, or the value
+/// did not open with its column's purpose). The older versions stay readable.
+/// </summary>
+public sealed record FieldKeyRotationView(Guid RequestId, string RequestStatus, Guid RequestedBy, Guid? DecidedBy, DateTimeOffset RequestedAt, string? JobStatus, decimal? ProgressPct,
+    int? FromVersion, int? ToVersion, long? Reencrypted, long? KeptLocked, long? KeptUnreadable, IReadOnlyList<string> ColumnsNotCovered);
+
+/// <summary>Asks for a field-key rotation (S1.74a2, FR-ADM-SEC-04, R-1380).</summary>
+public interface IFieldKeyRotation
+{
+    /// <summary>Holds the rotation for a second person; refused in SaaS, while one is pending or running, or without <c>iam.keys.rotate</c>.</summary>
+    Task<AccessResult> RequestAsync(string? reason, CancellationToken cancellationToken);
+}
 
 public interface IKeyStatus
 {

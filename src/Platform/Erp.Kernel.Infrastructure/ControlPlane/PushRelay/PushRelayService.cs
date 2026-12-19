@@ -501,17 +501,17 @@ public sealed class PushRelayService(PushRelayOptions options, PushRelayUpstream
 
     // ------------------------------------------------------------------ shared
 
-    private sealed record SignedHeaders(string KeyId, long Time, string Nonce, byte[] Signature);
+    internal sealed record SignedHeaders(string KeyId, long Time, string Nonce, byte[] Signature);
 
     /// <summary>The four headers in their shapes, or null when any is missing or malformed (nothing is looked up for such a request).</summary>
-    private static SignedHeaders? Headers(PushRelayRequest request) =>
+    internal static SignedHeaders? Headers(PushRelayRequest request) =>
         PushRelayProtocol.IsKeyId(request.KeyId) && long.TryParse(request.Time, NumberStyles.None, CultureInfo.InvariantCulture, out var time) && PushRelayProtocol.IsNonce(request.Nonce)
             && PushRelayProtocol.FromBase64(request.Signature) is { Length: 64 } signature
             ? new SignedHeaders(request.KeyId!, time, request.Nonce!, signature)
             : null;
 
     /// <summary>Records the nonce of a key; false when the key already used it (a replay). Nonces are purged after the window, when their time can no longer pass.</summary>
-    private static async Task<bool> UseNonceAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid installationId, string nonce, DateTimeOffset now, CancellationToken ct) =>
+    internal static async Task<bool> UseNonceAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid installationId, string nonce, DateTimeOffset now, CancellationToken ct) =>
         await PlatformDb.ExecuteAsync(c, tx, """
             insert into cp.push_relay_nonces (id, push_relay_installation_id, nonce, seen_at, created_at, created_by, updated_at, updated_by, row_version)
             values ($1, $2, $3, $4, $4, $5, $4, $5, 1)

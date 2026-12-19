@@ -303,6 +303,7 @@ public sealed class TenancyFixture : IAsyncLifetime
             await ExecAsync(cp, "update cp.entitlements e set claims = jsonb_set(claims, $2::text[], $3::jsonb) " + Where, cancellationToken, code, path.Split(','), value.ToJsonString());
         }
 
+        await ResignAsync(cp, code, cancellationToken);
         return before;
     }
 
@@ -319,6 +320,7 @@ public sealed class TenancyFixture : IAsyncLifetime
             update cp.entitlements e set expires_at = $2, effective_from = least(e.effective_from, coalesce($2, e.effective_from))
             from cp.tenants t where t.id = e.tenant_id and t.code = $1 and e.status not in ('superseded', 'scheduled')
             """, cancellationToken, code, daysAfterEnd is { } d ? today.AddDays(-d) : DBNull.Value);
+        await ResignAsync(cp, code, cancellationToken);
     }
 
     /// <summary>Puts back claims returned by <see cref="SetClaimAsync"/>.</summary>
@@ -326,6 +328,41 @@ public sealed class TenancyFixture : IAsyncLifetime
     {
         await using var cp = await OpenControlPlaneAsync(cancellationToken);
         await ExecAsync(cp, "update cp.entitlements e set claims = $2::jsonb from cp.tenants t where t.id = e.tenant_id and t.code = $1 and e.status not in ('superseded', 'scheduled')", cancellationToken, code, claims);
+        await ResignAsync(cp, code, cancellationToken);
+    }
+
+    /// <summary>
+    /// After a test shortcut changed a stored entitlement by SQL, signs its rows again with this fixture's key, as the issuer would have signed them: since
+    /// S1.74a-r1 (FR-KRN-ENT-07) the worker and the start-up check verify the stored file again, and a row changed after signing is no licence.
+    /// </summary>
+    public async Task ResignAsync(string code, CancellationToken cancellationToken)
+    {
+        await using var cp = await OpenControlPlaneAsync(cancellationToken);
+        await ResignAsync(cp, code, cancellationToken);
+    }
+
+    private async Task ResignAsync(NpgsqlConnection cp, string code, CancellationToken cancellationToken)
+    {
+        var rows = new List<(Guid Id, EntitlementPayload Payload)>();
+        await using (var command = new NpgsqlCommand("""
+            select e.id, e.version, e.edition, e.effective_from, e.expires_at, e.claims::text, e.licence_id
+            from cp.entitlements e join cp.tenants t on t.id = e.tenant_id where t.code = $1 and e.status <> 'superseded'
+            """, cp))
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = code });
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                rows.Add((reader.GetGuid(0), new EntitlementPayload(code, reader.GetInt32(1), reader.GetString(2), reader.GetFieldValue<DateOnly>(3),
+                    reader.IsDBNull(4) ? null : reader.GetFieldValue<DateOnly>(4), JsonNode.Parse(reader.GetString(5))!.AsObject(), reader.IsDBNull(6) ? null : reader.GetGuid(6))));
+            }
+        }
+
+        foreach (var (id, payload) in rows)
+        {
+            var signed = SignedEntitlement.Sign(payload, EntitlementKeyId, _entitlementKey.ExportECPrivateKeyPem());
+            await ExecAsync(cp, "update cp.entitlements set signature = $2, signing_key_id = $3 where id = $1", cancellationToken, id, signed.Signature, EntitlementKeyId);
+        }
     }
 
     public static async Task<string> ScalarTextAsync(NpgsqlConnection connection, string sql, CancellationToken cancellationToken, params object[] values)

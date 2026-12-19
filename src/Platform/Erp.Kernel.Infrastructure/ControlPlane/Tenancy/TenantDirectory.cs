@@ -38,10 +38,11 @@ public sealed class TenantDirectory(ControlPlaneOptions options, TimeProvider? t
     internal const string SelectAny = "select t.id, " + RuntimeCode + ", t.status, d.id, d.database_name, " + ServedStatus + """
         , c.host, c.port, d.app_secret_ref,
                (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'version', e.version, 'status', e.status, 'edition', e.edition,
-                        'effective_from', e.effective_from, 'expires_at', e.expires_at, 'claims', e.claims) order by e.version), '[]'::jsonb)::text
+                        'effective_from', e.effective_from, 'expires_at', e.expires_at, 'claims', e.claims, 'licence_id', e.licence_id, 'signature', encode(e.signature, 'base64'), 'signing_key_id', e.signing_key_id,
+                        'revoked', e.licence_id is not null and exists (select 1 from cp.licence_revocations r where r.licence_id = e.licence_id)) order by e.version), '[]'::jsonb)::text
                 from cp.entitlements e where e.tenant_id = t.id and e.status <> 'superseded'),
                coalesce((select array_agg(m.module_id order by m.module_id) from cp.tenant_module_versions m where m.tenant_database_id = d.id), '{}'),
-               d.env_type, coalesce(d.outbound_allowlist, '[]'::jsonb)::text, d.source_taken_at, d.expires_at, t.code
+               d.env_type, coalesce(d.outbound_allowlist, '[]'::jsonb)::text, d.source_taken_at, d.expires_at, t.code, t.licence_time_seen
         from cp.tenants t
         join cp.tenant_databases d on d.tenant_id = t.id
         join cp.db_clusters c on c.id = d.db_cluster_id
@@ -86,6 +87,7 @@ public sealed class TenantDirectory(ControlPlaneOptions options, TimeProvider? t
         var tenant = await ReadAsync(connection, SelectAny + """
              join cp.tenant_domains h on h.tenant_id = t.id
             where h.host = $1 and (d.id = h.tenant_database_id or (h.tenant_database_id is null and d.env_type = 'production'))
+              and coalesce(h.domain_state, 'active') = 'active' -- S1.74a-r1 (R-1254): a pending or removed custom domain is never served
             """, normalizedHost, cancellationToken).ConfigureAwait(false);
         _cache[normalizedHost] = (tenant, now.AddSeconds(options.HostCacheSeconds));
         return tenant;
@@ -112,7 +114,7 @@ public sealed class TenantDirectory(ControlPlaneOptions options, TimeProvider? t
             {
                 await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
                 Interlocked.Increment(ref _queries);
-                await using var command = new NpgsqlCommand("select host from cp.tenant_domains", connection);
+                await using var command = new NpgsqlCommand("select host from cp.tenant_domains where coalesce(domain_state, 'active') = 'active'", connection);
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 {
@@ -215,6 +217,7 @@ public sealed class TenantDirectory(ControlPlaneOptions options, TimeProvider? t
             SourceTakenAt = reader.IsDBNull(13) ? null : reader.GetFieldValue<DateTimeOffset>(13),
             ExpiresAt = reader.IsDBNull(14) ? null : reader.GetFieldValue<DateTimeOffset>(14),
             CustomerCode = reader.GetString(15),
+            LicenceTimeSeen = reader.IsDBNull(16) ? null : reader.GetFieldValue<DateTimeOffset>(16),
         };
     }
 
@@ -229,7 +232,13 @@ public sealed class TenantDirectory(ControlPlaneOptions options, TimeProvider? t
                 Guid.Parse(row["id"]!.GetValue<string>()), row["version"]!.GetValue<int>(), row["status"]!.GetValue<string>(), row["edition"]!.GetValue<string>(),
                 DateOnly.ParseExact(row["effective_from"]!.GetValue<string>(), "yyyy-MM-dd", CultureInfo.InvariantCulture),
                 expires is null ? null : DateOnly.ParseExact(expires, "yyyy-MM-dd", CultureInfo.InvariantCulture),
-                row["claims"]!.ToJsonString()));
+                row["claims"]!.ToJsonString())
+            {
+                LicenceId = row["licence_id"]?.GetValue<string>() is { } licence ? Guid.Parse(licence) : null,
+                Revoked = row["revoked"]?.GetValue<bool>() == true,
+                Signature = row["signature"]?.GetValue<string>(),
+                SigningKeyId = row["signing_key_id"]?.GetValue<string>(),
+            });
         }
 
         return rows;

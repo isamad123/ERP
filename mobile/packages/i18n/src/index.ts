@@ -1,7 +1,31 @@
-import { messages } from './generated/messages.g.ts';
+import type { MessageKey } from './generated/keys.g.ts';
 
+export type { MessageKey };
 export type Language = 'en' | 'ur';
-export type MessageKey = keyof (typeof messages)['en'];
+
+/**
+ * The texts of each language (S1.78c item 6, CR-171). They are not compiled into the app: the build ships `en.catalog` and `ur.catalog` (scripts/catalogues.mjs) as
+ * asset files, the app reads them at start and installs them here before its first screen (`apps/app/src/texts.ts`); tests install them from the same files
+ * (`installShippedCatalogues` in `./node.ts`). Shipped texts only: a catalogue never holds customer data.
+ */
+type Catalogue = Readonly<Record<string, string>>;
+const catalogues: Partial<Record<Language, Catalogue>> = {};
+
+/** Installs the texts of one language, read from its shipped catalogue file. Anything that is not an object of texts is refused (a broken file is never half used). */
+export function installCatalogue(language: Language, texts: unknown): void {
+  if (texts === null || typeof texts !== 'object' || Array.isArray(texts)) throw new Error(`catalogue ${language}: not an object of texts`);
+  const checked: Record<string, string> = {};
+  for (const [key, value] of Object.entries(texts as Record<string, unknown>)) {
+    if (typeof value !== 'string') throw new Error(`catalogue ${language}: ${key} is not a text`);
+    checked[key] = value;
+  }
+  catalogues[language] = Object.freeze(checked);
+}
+
+/** Whether the texts of this language have been installed. */
+export function hasCatalogue(language: Language): boolean {
+  return catalogues[language] !== undefined;
+}
 
 /** The plural category of a whole number in the two shipped languages (both have `one` and `other`; `=n` forms are matched first by the formatter). */
 function pluralCategory(n: number): 'one' | 'other' {
@@ -78,7 +102,7 @@ export function format(text: string, values: Record<string, string | number> = {
  * Looks a text up. A key missing in the chosen language falls back to English, never to the key. Placeholders, plural and select forms are filled by `format`.
  */
 export function translate(language: Language, key: MessageKey, values: Record<string, string | number> = {}): string {
-  const text = (messages[language] as Record<string, string>)[key] ?? (messages.en as Record<string, string>)[key] ?? '';
+  const text = catalogues[language]?.[key] ?? catalogues.en?.[key] ?? '';
   return format(text, values);
 }
 
@@ -87,7 +111,8 @@ export const isRtl = (language: Language): boolean => language === 'ur';
 
 /** Whether a text exists for this key (server error codes are shown only when the app has a text for them). */
 export function hasMessage(key: string): key is MessageKey {
-  return Object.prototype.hasOwnProperty.call(messages.en, key);
+  const en = catalogues.en;
+  return en !== undefined && Object.prototype.hasOwnProperty.call(en, key);
 }
 
 const LOCALE: Record<Language, string> = { en: 'en-PK', ur: 'ur-PK' };

@@ -107,6 +107,19 @@ public sealed class PlatformCustomers(ControlPlaneOptions options, IClock clock)
             """, r => new PlatformBackupRow(r.GetFieldValue<DateTimeOffset>(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetString(3)), cancellationToken, code.Trim().ToLowerInvariant()).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<PlatformMoveRow>> MovesAsync(PlatformCaller caller, string code, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        await using var c = await PlatformDb.OpenAsync(options, cancellationToken).ConfigureAwait(false);
+        return await PlatformDb.ReadAsync(c, null, """
+            select m.id, f.name, t.name, m.from_region_code, m.to_region_code, m.from_database, m.status, m.failure_code, m.started_at, m.finished_at, u.email
+            from cp.tenant_moves m join cp.tenants c on c.id = m.tenant_id join cp.db_clusters f on f.id = m.from_cluster_id join cp.db_clusters t on t.id = m.to_cluster_id
+            left join cp.platform_users u on u.id = m.started_by
+            where c.code = $1 order by m.started_at desc limit 100
+            """, r => new PlatformMoveRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetString(5), r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7),
+                r.GetFieldValue<DateTimeOffset>(8), r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9), r.IsDBNull(10) ? null : r.GetString(10)), cancellationToken, code.Trim().ToLowerInvariant()).ConfigureAwait(false);
+    }
+
     public async Task<string> ExportCsvAsync(PlatformCaller caller, PlatformCustomerQuery query, PlatformRequestInfo request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(caller);

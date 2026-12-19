@@ -86,7 +86,7 @@
   "permissions.iam.access.explain": "جانچیں کہ صارف کسی ریکارڈ پر کیا کر سکتا ہے اور کیوں",
   "permissions.cfg.field_classifications.read": "منتظمین کی طرف سے فیلڈز کو دی گئی درجہ بندیاں دیکھیں",
   "permissions.cfg.field_classifications.manage": "فیلڈز کو ذاتی، محدود یا تنخواہ کے طور پر نشان زد کریں اور ایسا نشان ختم کریں",
-  "permissions.cfg.licence.upload": "نئی دستخط شدہ لائسنس فائل اپ لوڈ کریں",
+  "permissions.cfg.licence.upload": "فراہم کنندہ کی نئی لائسنس فائل اپ لوڈ کریں (آن پریمیسز تنصیبات)",
   "errors.security_alerts.code_invalid": "اصول کو 1 سے 40 حروف کا کوڈ دیں جس کے دونوں سروں پر خالی جگہ نہ ہو۔",
   "errors.security_alerts.name_invalid": "اصول کو 1 سے 200 حروف کا نام دیں۔",
   "errors.security_alerts.kind_invalid": "فہرست سے منتخب کریں کہ اصول کس چیز پر نظر رکھتا ہے۔",
@@ -106,5 +106,16 @@
   "fieldClasses.class.personal": "ذاتی",
   "fieldClasses.class.restricted": "محدود",
   "fieldClasses.class.salary": "تنخواہ",
-  "errors.field_classes.custom_not_supported": "ابھی کسی کسٹم فیلڈ کو درجہ نہیں دیا جا سکتا: رسائی کا ریکارڈ اور برآمد کی منظوری اس پر عمل نہیں کر سکتے۔"
+  "errors.field_classes.custom_not_supported": "ابھی کسی کسٹم فیلڈ کو درجہ نہیں دیا جا سکتا: رسائی کا ریکارڈ اور برآمد کی منظوری اس پر عمل نہیں کر سکتے۔",
+  "permissions.iam.keys.rotate": "فیلڈ انکرپشن کلید کی تبدیلی کی درخواست اور منظوری (آن پریمیسز)",
+  "errors.keys.vendor_managed": "اس سروس کی کلیدیں فروخت کنندہ تبدیل کرتا ہے؛ یہ صفحہ صرف ان کی حالت دکھاتا ہے۔",
+  "errors.keys.reason_required": "زیادہ سے زیادہ 500 حروف میں وجہ بتائیں۔",
+  "errors.keys.rotation_pending": "فیلڈ کلید کی ایک تبدیلی پہلے ہی دوسرے شخص کا انتظار کر رہی ہے۔",
+  "errors.keys.rotation_running": "فیلڈ کلید کی ایک تبدیلی پہلے ہی جاری ہے۔",
+  "errors.keys.no_more_versions": "فیلڈ کلید اپنے آخری ورژن نمبر تک پہنچ گئی ہے؛ فروخت کنندہ سے رابطہ کریں۔",
+  "errors.keys.index_changed": "تبدیلی کے دوران فیلڈ کلید کی فہرست بدل گئی؛ تبدیلی دوبارہ شروع کریں۔",
+  "keys.held.rotation": "کلید",
+  "keys.held.rotation_field_values": "فیلڈ انکرپشن کلید: نئی قدروں کے لیے نیا ورژن، موجودہ قدریں دوبارہ انکرپٹ",
+  "errors.keys.rotation_not_approved": "صرف وہی تبدیلی چل سکتی ہے جسے دوسرے شخص نے منظور کیا ہو، اور صرف ایک بار۔",
+  "errors.keys.hosts_not_ready": "ابھی ہر سرور کے پاس کلید کا نیا ورژن نہیں ہے؛ تبدیلی انتظار کر کے دوبارہ کوشش کرتی ہے۔ جس سرور کے پاس رازوں کی اپنی نقل ہو اسے مشترکہ نقل دی جائے۔"
 }

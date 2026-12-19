@@ -54,11 +54,13 @@ browsers HTTPS in front (`docs/runbooks/tenant-operations.md`). Then:
    `/etc/erp/erp.env` (mode 600) and fill it in. Keys left empty are made with `--generate-keys yes` and must then be copied to the operations vault.
 2. As root: `deploy/install.sh --profile onprem --env /etc/erp/erp.env --generate-keys yes --start yes`
    It checks every file against the manifest, creates the control-plane database and its owner login, runs `migrate`, registers the database server and the vendor's
-   entitlement (and pack) keys, creates the hosts' least-privilege control-plane logins (`erp_cp_api` in `cp_api`, `erp_cp_worker` in `cp_worker` (R-578); SaaS also `erp_cp_console` in `cp_console`), writes `api.env`,
+   entitlement (and pack) keys, creates the hosts' least-privilege control-plane logins (`erp_cp_api` in `cp_api`, `erp_cp_worker` in `cp_worker` (R-578) and `erp_cp_console` in `cp_console`: SaaS for the console's customer actions, on premises for the licence upload and the consented online steps, R-1379), writes `api.env`,
    `worker.env`, `migrator.env` (values single-quoted, mode 600) and the systemd units into the state folder, creates the service user (`ERP_SERVICE_USER`,
    default `erp`) and gives it the state, secret, file and backup folders, and with `--start yes` starts both hosts as that user and waits for `/health`.
    Passwords never appear on a command line. Only the migrator keeps the control-plane owner login; the worker uses `erp_cp_worker` (R-578).
    Running it again is safe: every step checks what is already there.
+   S1.74a2: it writes `Deployment__Mode` from the profile (`DEPLOYMENT_MODE`); on premises it stops unless the release carries the vendor's licence keys (`licence trust`,
+   R-1255), and before migrating it stops when a customer's maintenance ended before this release's date (`release maintenance-check`, R-1258).
 3. Activate the first platform admin (a person, by design, R-037): the command printed at the end issues the link; open it on the console host, choose a
    password, scan the authenticator code.
 4. The platform admin invites the people who run customers (console, Users): the admin role itself may not create customers (fixed role matrix,

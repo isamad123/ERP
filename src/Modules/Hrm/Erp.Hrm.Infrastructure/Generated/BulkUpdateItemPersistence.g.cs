@@ -25,6 +25,8 @@ internal sealed class BulkUpdateItemConfiguration : IEntityTypeConfiguration<glo
         builder.Property(e => e.Message).HasColumnName("message").HasColumnType("text");
         builder.Property(e => e.EventId).HasColumnName("event_id").HasColumnType("uuid");
         builder.Property(e => e.RollbackEventId).HasColumnName("rollback_event_id").HasColumnType("uuid");
+        builder.Property(e => e.ReplacedValue).HasColumnName("replaced_value").HasColumnType("text");
+        builder.Property(e => e.ReplacedAt).HasColumnName("replaced_at").HasColumnType("timestamptz");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

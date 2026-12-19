@@ -37,6 +37,9 @@ public sealed record ResolvedTenant(
     /// <summary>When a sandbox is retired.</summary>
     public DateTimeOffset? ExpiresAt { get; init; }
 
+    /// <summary>The highest clock time recorded for the customer (cp.tenants.licence_time_seen, S1.74a-r1, R-1256): the licence is never worked out earlier.</summary>
+    public DateTimeOffset? LicenceTimeSeen { get; init; }
+
     public bool IsProduction => EnvType == EnvironmentTypes.Production;
 }
 

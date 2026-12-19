@@ -69,14 +69,17 @@ public sealed class PlatformCustomerTests(TenancyFixture fx) : IAsyncLifetime
         try
         {
             await TenancyFixture.ExecAsync(cp, "update cp.entitlements e set expires_at = $2 from cp.tenants t where t.id = e.tenant_id and t.code = $1 and e.status not in ('superseded', 'scheduled')", ct, fx.CodeB, today.AddDays(10));
+            await fx.ResignAsync(fx.CodeB, ct); // S1.74a2 review M1: a row changed by SQL is signed again, as the vendor's file would be
             Assert.Equal("warning", (await Row(person, fx.CodeB, ct)).GetProperty("licenceState").GetString());
             Assert.Equal("attention", (await Row(person, fx.CodeB, ct)).GetProperty("health").GetString());
             await TenancyFixture.ExecAsync(cp, "update cp.entitlements e set expires_at = $2 from cp.tenants t where t.id = e.tenant_id and t.code = $1 and e.status not in ('superseded', 'scheduled')", ct, fx.CodeB, today.AddDays(-400));
+            await fx.ResignAsync(fx.CodeB, ct);
             var locked = await Row(person, fx.CodeB, ct);
             Assert.Equal("locked", locked.GetProperty("licenceState").GetString());
             Assert.Equal("critical", locked.GetProperty("health").GetString());
             Assert.Contains((await h.GetConsoleAsync($"/api/platform/customers?licence=locked&q={fx.CodeB}", person.AccessToken, ct)).Json.GetProperty("rows").EnumerateArray(), r => r.GetProperty("code").GetString() == fx.CodeB);
             await TenancyFixture.ExecAsync(cp, "update cp.entitlements e set expires_at = null from cp.tenants t where t.id = e.tenant_id and t.code = $1 and e.status not in ('superseded', 'scheduled')", ct, fx.CodeB);
+            await fx.ResignAsync(fx.CodeB, ct);
             await TenancyFixture.ExecAsync(cp, "update cp.tenant_databases d set last_backup_at = $2 from cp.tenants t where t.id = d.tenant_id and t.code = $1", ct, fx.CodeB, h.Clock.UtcNow);
             Assert.Equal("healthy", (await Row(person, fx.CodeB, ct)).GetProperty("health").GetString());
             h.Clock.Advance(TimeSpan.FromDays(4));
@@ -86,6 +89,7 @@ public sealed class PlatformCustomerTests(TenancyFixture fx) : IAsyncLifetime
         finally
         {
             await TenancyFixture.ExecAsync(cp, "update cp.entitlements e set expires_at = null from cp.tenants t where t.id = e.tenant_id and t.code = $1 and e.status not in ('superseded', 'scheduled')", ct, fx.CodeB);
+            await fx.ResignAsync(fx.CodeB, ct);
             await TenancyFixture.ExecAsync(cp, "update cp.tenant_databases d set last_backup_at = null from cp.tenants t where t.id = d.tenant_id and t.code = $1", ct, fx.CodeB);
         }
     }

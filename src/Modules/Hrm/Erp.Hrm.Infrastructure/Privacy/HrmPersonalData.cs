@@ -120,7 +120,8 @@ internal sealed partial class HrmPersonalData(
             ["hrm.employments", "hrm.employment_assignments", "hrm.employment_events", "hrm.contracts", "hrm.probation_records", "hrm.employee_letters", "hrm.strength_exceptions",
              "hrm.policy_audience", "hrm.policy_acknowledgements", "hrm.checklists", "hrm.checklist_items", "hrm.compliance_tasks", "hrm.separations", "hrm.person_duplicate_cases",
              "hrm.privacy_requests", "hrm.requisitions", "hrm.location_acknowledgements", "hrm.location_use_acknowledgements",
-             // S1.73a (CR-149, R-957): an ID card is a record of the employment (its number, dates and status); its file and reference identify nobody once the identity is anonymised.
+             // S1.73a (CR-149, R-957): an ID card row is a record of the employment (its number, dates and status) and is kept. Its PDF prints the name and photograph, so the
+             // Identity erasure destroys the card files and revokes a card in force (review S1.73a M3, R-1353); the row then identifies nobody and its check answers revoked.
              "hrm.id_cards",
              // S1.73a (CR-149, R-955): a bulk update names the employees it changes and what it changed (FR-HRM-EMP-12), a record of their employment.
              "hrm.bulk_updates", "hrm.bulk_update_items",
@@ -412,6 +413,7 @@ internal sealed partial class HrmPersonalData(
             union all select file_id from hrm.person_qualifications where person_id = any($1) and file_id is not null
             union all select file_id from hrm.employee_documents where employment_id = any($2) and file_id is not null
             union all select unnest(file_ids) from hrm.change_requests where employment_id = any($2)
+            union all select file_id from hrm.id_cards where employment_id = any($2) and file_id is not null
             """, r => r.GetGuid(0), ct, subject.PersonIds.ToArray(), subject.EmploymentIds.ToArray()).ConfigureAwait(false);
         return (ids, named);
     }
@@ -439,10 +441,12 @@ internal sealed partial class HrmPersonalData(
                         await ReadAsync("select file_id from hrm.employee_documents where employment_id = any($1) and file_id is not null", r => r.GetGuid(0), ct, employments).ConfigureAwait(false), ct).ConfigureAwait(false))
                     .Select(f => f.Id)],
                 Requests => await ReadAsync("select unnest(file_ids) from hrm.change_requests where employment_id = any($1)", r => r.GetGuid(0), ct, employments).ConfigureAwait(false),
+                // The ID-card PDFs print the name and photograph (review S1.73a M3): destroyed with the identity; a held one stays, as every held file does.
                 Application.Privacy.PrivacyRules.Identity => await ReadAsync("""
                     select photo_file_id from hrm.persons where id = any($1) and photo_file_id is not null
                     union all select file_id from hrm.person_identifiers where person_id = any($1) and file_id is not null
-                    """, r => r.GetGuid(0), ct, subject.PersonIds.ToArray()).ConfigureAwait(false),
+                    union all select file_id from hrm.id_cards where employment_id = any($2) and file_id is not null
+                    """, r => r.GetGuid(0), ct, subject.PersonIds.ToArray(), employments).ConfigureAwait(false),
                 _ => [],
             };
             var destroyed = fileIds.Count == 0 ? [] : await files.DestroyAsync(fileIds, reason, subject.ActorId, ct).ConfigureAwait(false);
@@ -543,6 +547,7 @@ internal sealed partial class HrmPersonalData(
                     break;
                 case Application.Privacy.PrivacyRules.Identity:
                     anonymised = await AnonymiseIdentityAsync(subject, encryptor, now, ct).ConfigureAwait(false);
+                    anonymised += await EmploymentApplier.EndIdCardsAsync(db, employments, Application.Employments.IdCardEndReasons.IdentityErased, now, actor, ct).ConfigureAwait(false);
                     var passwords = await db.Set<PayslipPassword>().Where(p => employments.Contains(p.EmploymentId)).ToListAsync(ct).ConfigureAwait(false);
                     db.RemoveRange(passwords);
                     deleted = passwords.Count;

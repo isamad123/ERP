@@ -37,7 +37,8 @@ internal sealed class IdCardService(
     IAttachmentReader reader,
     IdCardIssuing issuing,
     IdCardPrinter printer,
-    EmploymentApplier applier) : IIdCardService
+    EmploymentApplier applier,
+    Erp.Kernel.Contracts.Privacy.IPersonalFiles files) : IIdCardService
 {
     public const string AlreadyIssued = "errors.hrm.id_card.already_issued";
     public const string NotInForce = "errors.hrm.id_card.not_in_force";
@@ -49,6 +50,10 @@ internal sealed class IdCardService(
     public const string NoFile = "errors.hrm.id_card.no_file";
     public const string DateBeforeToday = "errors.hrm.id_card.date_before_issue";
     public const string NotCurrent = "errors.hrm.id_card.not_active_employment";
+    public const string NoVerifyAddress = "errors.hrm.id_card.no_verify_address";
+
+    /// <summary>The reason recorded when the PDF of a card that was not saved is destroyed (review S1.73a L6).</summary>
+    private const string UnsavedFileReason = "id card not saved";
 
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
 
@@ -118,6 +123,13 @@ internal sealed class IdCardService(
             return PeopleResult.Conflict(replacing is null ? AlreadyIssued : NotInForce);
         }
 
+        // The QR code must open the customer's own check: no card is printed until the public address is an https address (review S1.73a L10).
+        var baseUrl = (await settings.GetAsync(HrmSettingKeys.HrmIdcardVerifyBaseUrl, SettingContext.Customer, ct).ConfigureAwait(false)).Value;
+        if (!IdCardRules.IsVerifyBase(baseUrl.ValueKind == JsonValueKind.String ? baseUrl.GetString() : null))
+        {
+            return PeopleResult.Conflict(NoVerifyAddress);
+        }
+
         var template = await templates.FindActiveAsync(IdCardDocuments.TemplateCode, language, IdCardDocuments.OwnerType, employment.CompanyId, ct).ConfigureAwait(false);
         if (template is null)
         {
@@ -178,6 +190,7 @@ internal sealed class IdCardService(
             {
                 await tx.RollbackAsync(ct).ConfigureAwait(false);
                 db.ChangeTracker.Clear();
+                await DiscardAsync(file, ct).ConfigureAwait(false);
                 return PeopleResult.Conflict(NotInForce);
             }
 
@@ -194,11 +207,19 @@ internal sealed class IdCardService(
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg)
         {
             db.ChangeTracker.Clear();
+            await DiscardAsync(file, ct).ConfigureAwait(false);
             return Refusal(pg);
         }
 
         return new PeopleResult(PeopleOutcome.Created, Body: Body(card));
     }
+
+    /// <summary>
+    /// Destroys the PDF of a card whose row was not saved (review S1.73a L6): the file carries the person's name and photograph and belongs to a card id that never exists, so the
+    /// privacy tools, which find files through rows, would never find it.
+    /// </summary>
+    private async Task DiscardAsync(Guid file, CancellationToken ct) =>
+        await files.DestroyAsync([file], UnsavedFileReason, actor.UserId, ct).ConfigureAwait(false);
 
     // ================================================================== end
 

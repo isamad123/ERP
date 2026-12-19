@@ -42,8 +42,20 @@ public sealed class IdCardUnitTests
         Assert.Equal(r, IdCardRules.QrContent("hr.example.com", r)); // not an absolute http address
         Assert.Equal(r, IdCardRules.QrContent("ftp://hr.example.com", r));
         Assert.Equal("https://hr.example.com/api/public/id-cards/" + r, IdCardRules.QrContent("https://hr.example.com/", r));
-        Assert.Equal("http://localhost:5080/api/public/id-cards/" + r, IdCardRules.QrContent(" http://localhost:5080 ", r));
+        Assert.Equal("https://hr.example.com:8443/api/public/id-cards/" + r, IdCardRules.QrContent(" https://hr.example.com:8443 ", r));
     }
+
+    [Theory]
+    [InlineData("https://hr.example.com", true)]
+    [InlineData(" https://hr.example.com/ ", true)]
+    [InlineData("http://hr.example.com", false)] // plain http is never put in a card (review S1.73a L10)
+    [InlineData("http://localhost:5080", false)]
+    [InlineData("https://hr.example.com/?next=x", false)]
+    [InlineData("hr.example.com", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void S173a_L10_FR_HRM_EMP_14_only_an_https_address_can_be_the_base_of_the_qr_code(string? baseUrl, bool usable) =>
+        Assert.Equal(usable, IdCardRules.IsVerifyBase(baseUrl));
 
     [Theory]
     [InlineData("issued", true, null, "valid")] // no end date
@@ -55,7 +67,22 @@ public sealed class IdCardUnitTests
     [InlineData("lost", true, 5, "revoked")]
     [InlineData("revoked", true, 5, "revoked")]
     public void FR_HRM_EMP_14_the_check_answers_one_word_from_status_end_date_and_file(string status, bool hasFile, int? endOffset, string expected) =>
-        Assert.Equal(expected, IdCardRules.VerifyAnswer(status, endOffset is { } n ? Jan1.AddDays(n) : null, hasFile, Jan1));
+        Assert.Equal(expected, IdCardRules.VerifyAnswer(status, endOffset is { } n ? Jan1.AddDays(n) : null, hasFile, employmentCurrent: true, Jan1));
+
+    [Theory]
+    [InlineData("active", null, true)]
+    [InlineData("on_notice", 0, true)] // the last working day still counts
+    [InlineData("pre_joining", null, true)]
+    [InlineData("on_notice", -1, false)] // past its separation date, before the nightly job marks it separated
+    [InlineData("separated", -1, false)]
+    [InlineData("cancelled", null, false)]
+    public void S173a_H1_FR_HRM_EMP_14_a_card_is_valid_only_while_its_employment_is_current(string employmentStatus, int? separationOffset, bool current)
+    {
+        Assert.Equal(current, IdCardRules.IsCurrentEmployment(employmentStatus, separationOffset is { } n ? Jan1.AddDays(n) : null, Jan1));
+
+        // An issued card with a file of an employment that ended answers revoked, whatever its own end date says.
+        Assert.Equal(current ? "valid" : "revoked", IdCardRules.VerifyAnswer("issued", null, hasFile: true, current, Jan1));
+    }
 
     [Fact]
     public void FR_HRM_EMP_14_the_validity_comes_from_the_customers_months_and_zero_means_no_end_date()

@@ -7602,6 +7602,105 @@ functions:
       drop trigger if exists tg_restructure_steps_fixed on hrm.restructure_steps;
       create trigger tg_restructure_steps_fixed before insert or update or delete on hrm.restructure_steps
           for each row execute function hrm.tg_restructures_fixed();
+
+  # Review S1.73a L9 and M2 (R-1351, R-1357; FR-HRM-EMP-12, FR-XM-05): S1.73a's rule again, now also moving a bulk update's status and its items' outcomes forward only. A batch goes
+  # draft to pending_approval or cancelled; pending_approval to approved, rejected or cancelled; approved to applying or cancelled; applying to applied; applied to rollback_pending
+  # (or rolling_back, the path of a rollback begun before this rule); rollback_pending to rollback_approved or back to applied (the rollback was not approved);
+  # rollback_approved to rolling_back; rolling_back to rolled_back. An item goes planned to applied, failed or unchanged; applied to rolled_back, changed_since or
+  # rollback_failed. The value an item replaced (replaced_value, replaced_at) is written once. Refused with constraint ck_bulk_updates_fixed.
+  - slice: S1.73a-r1
+    name: hrm.tg_bulk_updates_fixed
+    purpose: "A bulk update and its items are never deleted; after draft their request is fixed, items are added only to a draft batch, statuses and outcomes move forward only and the replaced value is written once; refused with constraint ck_bulk_updates_fixed."
+    triggers:
+      - [hrm.bulk_updates, tg_bulk_updates_fixed]
+      - [hrm.bulk_update_items, tg_bulk_update_items_fixed]
+    sql: |
+      create or replace function hrm.tg_bulk_updates_fixed() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              raise exception '%.% %: a bulk update is never deleted; cancel or roll it back (FR-XM-05)', tg_table_schema, tg_table_name, old.id
+                  using errcode = '23514', constraint = 'ck_bulk_updates_fixed';
+          end if;
+          if tg_table_name = 'bulk_updates' then
+              if old.status <> 'draft' and (new.company_id, new.field_code, new.new_value, new.clear_value, new.kind, new.reason_code, new.effective_date, new.reason, new.selection, new.created_at, new.created_by)
+                      is distinct from
+                      (old.company_id, old.field_code, old.new_value, old.clear_value, old.kind, old.reason_code, old.effective_date, old.reason, old.selection, old.created_at, old.created_by) then
+                  raise exception 'bulk update % is fixed once it has left draft', old.id using errcode = '23514', constraint = 'ck_bulk_updates_fixed';
+              end if;
+              if new.status <> old.status and not (
+                      (old.status = 'draft' and new.status in ('pending_approval', 'cancelled'))
+                      or (old.status = 'pending_approval' and new.status in ('approved', 'rejected', 'cancelled'))
+                      or (old.status = 'approved' and new.status in ('applying', 'cancelled'))
+                      or (old.status = 'applying' and new.status = 'applied')
+                      or (old.status = 'applied' and new.status in ('rollback_pending', 'rolling_back'))
+                      or (old.status = 'rollback_pending' and new.status in ('rollback_approved', 'applied'))
+                      or (old.status = 'rollback_approved' and new.status = 'rolling_back')
+                      or (old.status = 'rolling_back' and new.status = 'rolled_back')) then
+                  raise exception 'bulk update %: status % never moves to %', old.id, old.status, new.status using errcode = '23514', constraint = 'ck_bulk_updates_fixed';
+              end if;
+          elsif tg_op = 'INSERT' then
+              if (select status from hrm.bulk_updates where id = new.bulk_update_id) <> 'draft' then
+                  raise exception 'items are added to a draft bulk update only' using errcode = '23514', constraint = 'ck_bulk_updates_fixed';
+              end if;
+          else
+              if (new.company_id, new.bulk_update_id, new.employment_id, new.old_value, new.new_value) is distinct from (old.company_id, old.bulk_update_id, old.employment_id, old.old_value, old.new_value)
+                      and (select status from hrm.bulk_updates where id = old.bulk_update_id) <> 'draft' then
+                  raise exception 'the items of a bulk update are fixed once it has left draft' using errcode = '23514', constraint = 'ck_bulk_updates_fixed';
+              end if;
+              if old.replaced_at is not null and (new.replaced_value, new.replaced_at) is distinct from (old.replaced_value, old.replaced_at) then
+                  raise exception 'bulk update item %: the value it replaced is written once', old.id using errcode = '23514', constraint = 'ck_bulk_updates_fixed';
+              end if;
+              if new.status <> old.status and not (
+                      (old.status = 'planned' and new.status in ('applied', 'failed', 'unchanged'))
+                      or (old.status = 'applied' and new.status in ('rolled_back', 'changed_since', 'rollback_failed'))) then
+                  raise exception 'bulk update item %: outcome % never moves to %', old.id, old.status, new.status using errcode = '23514', constraint = 'ck_bulk_updates_fixed';
+              end if;
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_bulk_updates_fixed on hrm.bulk_updates;
+      create trigger tg_bulk_updates_fixed before update or delete on hrm.bulk_updates
+          for each row execute function hrm.tg_bulk_updates_fixed();
+      drop trigger if exists tg_bulk_update_items_fixed on hrm.bulk_update_items;
+      create trigger tg_bulk_update_items_fixed before insert or update or delete on hrm.bulk_update_items
+          for each row execute function hrm.tg_bulk_updates_fixed();
+
+  # Review S1.73a M4 (R-1354; FR-HRM-POS-05, FR-XM-32): S1.73a's rule again, now also fixing the people a restructure's approval saw (approved_people) once it has left draft.
+  # Refused with constraint ck_restructures_fixed.
+  - slice: S1.73a-r1
+    name: hrm.tg_restructures_fixed
+    purpose: "A restructure is never deleted; after draft its request, its steps and the people its approval saw are fixed; refused with constraint ck_restructures_fixed."
+    triggers:
+      - [hrm.restructures, tg_restructures_fixed]
+      - [hrm.restructure_steps, tg_restructure_steps_fixed]
+    sql: |
+      create or replace function hrm.tg_restructures_fixed() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_table_name = 'restructures' then
+              if tg_op = 'DELETE' then
+                  raise exception 'restructure % is never deleted; cancel it (FR-XM-05)', old.id using errcode = '23514', constraint = 'ck_restructures_fixed';
+              end if;
+              if old.status <> 'draft' and (new.company_id, new.name, new.effective_date, new.reason_code, new.reason, new.approved_people, new.created_at, new.created_by)
+                      is distinct from (old.company_id, old.name, old.effective_date, old.reason_code, old.reason, old.approved_people, old.created_at, old.created_by) then
+                  raise exception 'restructure % is fixed once it has left draft', old.id using errcode = '23514', constraint = 'ck_restructures_fixed';
+              end if;
+              return new;
+          end if;
+          if (select status from hrm.restructures where id = case when tg_op = 'DELETE' then old.restructure_id else new.restructure_id end) <> 'draft' then
+              raise exception 'the steps of a restructure are fixed once it has left draft' using errcode = '23514', constraint = 'ck_restructures_fixed';
+          end if;
+          return case when tg_op = 'DELETE' then old else new end;
+      end
+      $fn$;
+      drop trigger if exists tg_restructures_fixed on hrm.restructures;
+      create trigger tg_restructures_fixed before update or delete on hrm.restructures
+          for each row execute function hrm.tg_restructures_fixed();
+      drop trigger if exists tg_restructure_steps_fixed on hrm.restructure_steps;
+      create trigger tg_restructure_steps_fixed before insert or update or delete on hrm.restructure_steps
+          for each row execute function hrm.tg_restructures_fixed();
   # S1.66c (CR-160; slice S1.66 Build items 16 and 17, FR-HRM-REC-10, FR-XM-05): an offer starts as a draft, is never deleted, keeps its application, candidate and version, moves only forward
   # (draft to pending; pending to approved, rejected or back to draft; approved to sent, withdrawn or superseded; sent to accepted, declined, expired, withdrawn or superseded; a declined, expired,
   # rejected or approved one to superseded by a new version), has its terms fixed once it leaves draft, its document and link fixed once sent, and once accepted changes only by the company's

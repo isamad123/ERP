@@ -226,6 +226,13 @@ public sealed class JobWorker(
     {
         var dataSource = await dataSources.GetAsync(tenant, ct).ConfigureAwait(false);
         var licence = await licences.ResolveAsync(tenant, dataSource, ct).ConfigureAwait(false);
+        if (licence.Entitlement is not null
+            && await ControlPlane.Entitlements.StoredLicenceCheck.ProblemAsync(controlPlane, tenant, clock.UtcNow, ct).ConfigureAwait(false) is not null)
+        {
+            // S1.74a-r1 (FR-KRN-ENT-07): a stored licence that no longer verifies is no licence for background work (fail closed, as unreadable claims are).
+            licence = LicenceSnapshot.None(licence.Today, licence.TimeZone);
+        }
+
         var mode = TenantAccessPolicy.Decide(tenant.Status, tenant.DatabaseStatus, licence.State);
         var name = mode switch
         {

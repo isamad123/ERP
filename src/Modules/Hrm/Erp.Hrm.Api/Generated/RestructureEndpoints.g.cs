@@ -21,6 +21,7 @@ public sealed class RestructureResponse
     public string? Reason { get; init; }
     public global::System.Guid? WorkflowInstanceId { get; init; }
     public global::System.DateTimeOffset? PublishedAt { get; init; }
+    public global::System.Text.Json.JsonElement? ApprovedPeople { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -84,6 +85,7 @@ internal static class RestructureEndpoints
         Reason = row.Reason,
         WorkflowInstanceId = row.WorkflowInstanceId,
         PublishedAt = row.PublishedAt,
+        ApprovedPeople = row.ApprovedPeople?.RootElement.Clone(),
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,

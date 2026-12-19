@@ -58,6 +58,36 @@ public sealed class BrandingTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_KRN_TEN_08_accent_colours_below_WCAG_AA_are_refused_and_a_readable_pair_reaches_the_sign_in_page()
+    {
+        // The rig's customer: no other test of this class sets colours.
+        var fresh = _rig.Code;
+        var admin = await AdminAsync();
+        async Task<FileAnswer> Set(string key, string value) => await SetAsync(admin, key, value);
+
+        // Too light against the white shell, then a readable accent; a text colour too close to it; then a readable pair.
+        var light = await Set(BrandingKeys.AccentColour, "#ffd700");
+        Assert.Equal(HttpStatusCode.BadRequest, light.Status);
+        Assert.Contains("errors.cfg.branding.accent_contrast", light.Text, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Set(BrandingKeys.AccentColour, "#ABCDEF")).Status); // lower case only
+        Assert.Equal(HttpStatusCode.OK, (await Set(BrandingKeys.AccentColour, "#0b5e3b")).Status);
+        Assert.DoesNotContain("colours", (await PublicAsync("/api/kernel/branding", fresh)).Body, StringComparison.Ordinal); // one colour alone: the tokens stay
+        var close = await Set(BrandingKeys.AccentTextColour, "#2e7d5a");
+        Assert.Contains("errors.cfg.branding.text_contrast", close.Text, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await Set(BrandingKeys.AccentTextColour, "#ffffff")).Status);
+        using (var doc = JsonDocument.Parse((await PublicAsync("/api/kernel/branding", fresh)).Body))
+        {
+            var colours = doc.RootElement.GetProperty("colours");
+            Assert.Equal("#0b5e3b", colours.GetProperty("accent").GetString());
+            Assert.Equal("#ffffff", colours.GetProperty("accentText").GetString());
+        }
+
+        // A dark text on the dark accent is refused, and the stored pair is unchanged.
+        Assert.Contains("errors.cfg.branding.text_contrast", (await Set(BrandingKeys.AccentTextColour, "#1a1a1a")).Text, StringComparison.Ordinal);
+        Assert.Contains("\"accentText\":\"#ffffff\"", (await PublicAsync("/api/kernel/branding", fresh)).Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task FR_ADM_SEC_08_an_administrator_changes_name_banner_and_terms_in_both_languages_and_the_sign_in_page_shows_them()
     {
         var admin = await AdminAsync();
