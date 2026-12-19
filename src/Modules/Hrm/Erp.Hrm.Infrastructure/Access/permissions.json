@@ -1985,6 +1985,36 @@
       "sensitive": false
     },
     {
+      "code": "hrm.assets.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.assets.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.assets.issue",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.assets.issue",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.assets.read_value",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.assets.read_value",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.assets.read_own",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.assets.read_own",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.resources.book",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.resources.book",
+      "sensitive": false
+    },
+    {
       "code": "hrm.offers.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.offers.read",

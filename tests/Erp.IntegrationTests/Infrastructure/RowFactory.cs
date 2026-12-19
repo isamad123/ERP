@@ -202,6 +202,7 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         // (tg_scorecard_scores_rules); a template lists at least one competency.
         ["hrm.interviews.round"] = _ => 1,
         ["hrm.interviews.ends_at"] = _ => new DateTimeOffset(2026, 1, 15, 10, 0, 0, TimeSpan.Zero),
+        ["hrm.resource_assignments.ends_at"] = _ => new DateTimeOffset(2026, 1, 15, 10, 0, 0, TimeSpan.Zero),
         ["hrm.scorecard_templates.competencies"] = _ => new Json("[{\"code\": \"probe\", \"label\": {\"en\": \"Probe\"}, \"weight\": 1}]"),
         ["hrm.scorecard_templates.scale_min"] = _ => 1,
         ["hrm.scorecard_templates.scale_max"] = _ => 5,
@@ -235,6 +236,9 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.case_types.forms"] = _ => new Json("{}"),
         ["hrm.cases.notes_count"] = _ => 0,
         ["hrm.helpdesk_ratings.score"] = _ => 3,
+        ["hrm.consumable_entitlements.quantity"] = _ => 1,
+        ["hrm.consumable_entitlements.cycle_months"] = _ => 12,
+        ["hrm.consumable_issues.quantity"] = _ => 1,
         ["hrm.case_notes.seq"] = _ => 1,
         ["hrm.case_notes.prev_hash"] = _ => new byte[32],
         ["hrm.case_notes.file_ids"] = _ => new Json("[]"),

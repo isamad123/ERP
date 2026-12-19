@@ -1167,6 +1167,17 @@ settings:
     name: {en: "Retention: HR helpdesk", ur: "مدتِ حفاظت: ایچ آر ہیلپ ڈیسک"}
     description: {en: "Months after the end of the last employment before this data may be erased: HR helpdesk tickets, their messages and ratings (kept; the identity waits for this period); 0 means not set", ur: "آخری ملازمت ختم ہونے کے بعد کتنے مہینے تک یہ کوائف مٹائے نہیں جا سکتے: ایچ آر ہیلپ ڈیسک کے ٹکٹ، ان کے پیغامات اور درجہ بندیاں (رکھے جاتے ہیں؛ شناخت اس مدت کا انتظار کرتی ہے)؛ 0 کا مطلب مقرر نہیں"}
     help: {en: "Set by the customer or the country pack, never by the product, and confirmed against the law by a professional. Until it is set, the longest period set for another category applies, with a warning; with no period at all nothing is ever erased.", ur: "یہ قدر صارف یا ملکی پیک طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ جب تک یہ مقرر نہ ہو، کسی دوسری قسم کے لیے مقرر سب سے طویل مدت تنبیہ کے ساتھ لاگو ہوتی ہے؛ کوئی مدت مقرر نہ ہو تو کچھ بھی نہیں مٹایا جاتا۔"}
+  - key: hrm.privacy.retention.assets
+    type: int
+    default: 0
+    validation: {min: 0, max: 1200}
+    layers: [pack, tenant, company]
+    requires_approval: true
+    area: hr.people
+    unit: months
+    name: {en: "Retention: Assets and bookings", ur: "مدتِ حفاظت: اثاثے اور بکنگ"}
+    description: {en: "Months after the end of the last employment before this data may be erased: who held which asset, resource bookings and consumables issued (kept; the identity waits for this period); 0 means not set", ur: "آخری ملازمت ختم ہونے کے بعد کتنے مہینے تک یہ کوائف مٹائے نہیں جا سکتے: کس کے پاس کون سا اثاثہ تھا، وسائل کی بکنگ اور جاری کی گئی استعمالی اشیا (رکھی جاتی ہیں؛ شناخت اس مدت کا انتظار کرتی ہے)؛ 0 کا مطلب مقرر نہیں"}
+    help: {en: "Set by the customer or the country pack, never by the product, and confirmed against the law by a professional. Until it is set, the longest period set for another category applies, with a warning; with no period at all nothing is ever erased.", ur: "یہ قدر صارف یا ملکی پیک طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ جب تک یہ مقرر نہ ہو، کسی دوسری قسم کے لیے مقرر سب سے طویل مدت تنبیہ کے ساتھ لاگو ہوتی ہے؛ کوئی مدت مقرر نہ ہو تو کچھ بھی نہیں مٹایا جاتا۔"}
   # S1.72b (CR-166; slice S1.72 Build items 10 and 12, findings 5 and 12; R-1290 to R-1309): employee relations. The anonymous report page stays closed until a person
   # switches it on and sets its notice and both call limits (no limit or notice is the product's, AS-4); a closed case's content is destroyed only after the customer's own
   # period (no default, held for a second person); a case export is downloadable for a few days; changes of case types wait for a second person while switched on.

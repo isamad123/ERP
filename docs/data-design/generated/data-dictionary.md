@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 334 tables. Control-plane database: 33 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 342 tables. Control-plane database: 33 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 22 |
 | customer | doc | 7 |
-| customer | hrm | 209 |
+| customer | hrm | 217 |
 | customer | iam | 32 |
 | customer | itg | 14 |
 | customer | job | 5 |
@@ -1265,6 +1265,148 @@ Indexes:
 
 - `ix_assessments_application_id_received_at` CREATE INDEX ix_assessments_application_id_received_at ON hrm.assessments USING btree (application_id, received_at)
 - `ix_assessments_stage_id` CREATE INDEX ix_assessments_stage_id ON hrm.assessments USING btree (stage_id)
+
+### hrm.asset_issues
+
+An asset given to an employment: when, the expected return, the employee's acknowledgement and how it ended; the history of an asset is its issues (AST-01, -02, -06). Requirements: AST-01, AST-06. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| asset_id | uuid | no |  | fk hrm.assets |
+| employment_id | uuid | no |  | fk hrm.employments |
+| issued_on | date | no |  |  |
+| expected_return_on | date | yes |  |  |
+| condition_out | text | no |  |  |
+| acknowledged_at | timestamp with time zone | yes |  | when the employee confirmed receiving it; set once |
+| issued_by | uuid | no |  | the user who issued it (plain uuid) |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_asset_issues_condition_out` CHECK ((condition_out = ANY (ARRAY['new'::text, 'good'::text, 'fair'::text, 'poor'::text])))
+- `ck_asset_issues_return_date` CHECK (((expected_return_on IS NULL) OR (expected_return_on >= issued_on)))
+- `ck_asset_issues_status` CHECK ((status = ANY (ARRAY['issued'::text, 'returned'::text, 'lost'::text])))
+- `fk_asset_issues_asset_id` FOREIGN KEY (company_id, asset_id) REFERENCES hrm.assets(company_id, id)
+- `fk_asset_issues_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_asset_issues_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_asset_issues` PRIMARY KEY (id)
+- `uq_asset_issues_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_asset_issues_asset_id_status` CREATE INDEX ix_asset_issues_asset_id_status ON hrm.asset_issues USING btree (asset_id, status)
+- `ix_asset_issues_company_id_asset_id` CREATE INDEX ix_asset_issues_company_id_asset_id ON hrm.asset_issues USING btree (company_id, asset_id)
+- `ix_asset_issues_company_id_employment_id` CREATE INDEX ix_asset_issues_company_id_employment_id ON hrm.asset_issues USING btree (company_id, employment_id)
+- `ix_asset_issues_employment_id_status` CREATE INDEX ix_asset_issues_employment_id_status ON hrm.asset_issues USING btree (employment_id, status)
+
+### hrm.asset_returns
+
+The return of an asset: the day, the condition and who received it; one per issue, never changed (AST-01, -02). Requirements: AST-01, AST-02. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| asset_issue_id | uuid | no |  | fk hrm.asset_issues |
+| returned_on | date | no |  |  |
+| condition_in | text | no |  |  |
+| received_by | uuid | no |  | the user who received it (plain uuid) |
+| note | text | yes |  | up to 500 characters |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_asset_returns_condition_in` CHECK ((condition_in = ANY (ARRAY['new'::text, 'good'::text, 'fair'::text, 'poor'::text])))
+- `fk_asset_returns_asset_issue_id` FOREIGN KEY (company_id, asset_issue_id) REFERENCES hrm.asset_issues(company_id, id)
+- `fk_asset_returns_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_asset_returns` PRIMARY KEY (id)
+- `uq_asset_returns_asset_issue_id` UNIQUE (asset_issue_id)
+
+Indexes:
+
+- `ix_asset_returns_company_id` CREATE INDEX ix_asset_returns_company_id ON hrm.asset_returns USING btree (company_id)
+- `ix_asset_returns_company_id_asset_issue_id` CREATE INDEX ix_asset_returns_company_id_asset_issue_id ON hrm.asset_returns USING btree (company_id, asset_issue_id)
+
+Triggers:
+
+- `tg_asset_returns_append_only` CREATE TRIGGER tg_asset_returns_append_only BEFORE DELETE OR UPDATE ON hrm.asset_returns FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_asset_returns_no_truncate` CREATE TRIGGER tg_asset_returns_no_truncate BEFORE TRUNCATE ON hrm.asset_returns FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.asset_types
+
+A kind of asset, bookable resource or consumable the company tracks (laptop, vehicle, meeting room, uniform), with whether the employee must acknowledge receipt (AST-01, -03, -04). Requirements: AST-01, AST-03, AST-04. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| code | text | no |  | the type's code, unique per company |
+| name_i18n | jsonb | no |  |  |
+| kind | text | no |  | asset: issued to one person and returned; resource: booked for a period; consumable: issued in cycles by entitlement |
+| requires_ack | boolean | no | false | the employee acknowledges receiving an item of this type |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_asset_types_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_asset_types_kind` CHECK ((kind = ANY (ARRAY['asset'::text, 'resource'::text, 'consumable'::text])))
+- `ck_asset_types_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_asset_types_status` CHECK ((status = ANY (ARRAY['active'::text, 'retired'::text])))
+- `fk_asset_types_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_asset_types` PRIMARY KEY (id)
+- `uq_asset_types_company_id_code` UNIQUE (company_id, code)
+- `uq_asset_types_company_id_id` UNIQUE (company_id, id)
+
+### hrm.assets
+
+One tracked asset: its tag, sealed serial number, status, condition and the value HR may recover if it is not returned (AST-01). Requirements: AST-01. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| asset_type_id | uuid | no |  | fk hrm.asset_types |
+| tag | text | no |  | the company's own asset tag, unique per company (up to 60 characters) |
+| description | text | yes |  | up to 500 characters |
+| serial | bytea | yes |  | the manufacturer's serial number, sealed with the customer's data key (purpose hrm.assets.serial) |
+| condition | text | no |  |  |
+| recovery_value | numeric(19,4) | yes |  | what HR may ask back if it is not returned: salary class; a figure for HR to approve as a settlement line, never a deduction rule |
+| acquired_on | date | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_assets_condition` CHECK ((condition = ANY (ARRAY['new'::text, 'good'::text, 'fair'::text, 'poor'::text])))
+- `ck_assets_status` CHECK ((status = ANY (ARRAY['in_stock'::text, 'issued'::text, 'lost'::text, 'retired'::text])))
+- `fk_assets_asset_type_id` FOREIGN KEY (company_id, asset_type_id) REFERENCES hrm.asset_types(company_id, id)
+- `fk_assets_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_assets` PRIMARY KEY (id)
+- `uq_assets_company_id_id` UNIQUE (company_id, id)
+- `uq_assets_company_id_tag` UNIQUE (company_id, tag)
+
+Indexes:
+
+- `ix_assets_asset_type_id` CREATE INDEX ix_assets_asset_type_id ON hrm.assets USING btree (asset_type_id)
+- `ix_assets_company_id_asset_type_id` CREATE INDEX ix_assets_company_id_asset_type_id ON hrm.assets USING btree (company_id, asset_type_id)
+- `ix_assets_company_id_status` CREATE INDEX ix_assets_company_id_status ON hrm.assets USING btree (company_id, status)
 
 ### hrm.attendance_adjustments
 
@@ -3083,6 +3225,71 @@ Indexes:
 - `ix_compliance_tasks_company_id_obligation_id` CREATE INDEX ix_compliance_tasks_company_id_obligation_id ON hrm.compliance_tasks USING btree (company_id, obligation_id)
 - `ix_compliance_tasks_company_id_status_due_date` CREATE INDEX ix_compliance_tasks_company_id_status_due_date ON hrm.compliance_tasks USING btree (company_id, status, due_date)
 - `ix_compliance_tasks_owner_user_id` CREATE INDEX ix_compliance_tasks_owner_user_id ON hrm.compliance_tasks USING btree (owner_user_id)
+
+### hrm.consumable_entitlements
+
+How much of a consumable (a uniform) an employee type is entitled to and how often (AST-04); a setting of the company, never a rule of the product. Requirements: AST-04. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| asset_type_id | uuid | no |  | fk hrm.asset_types |
+| employee_type | text | no |  | the employment's employee type code the entitlement is for |
+| quantity | integer | no |  | items per cycle |
+| cycle_months | integer | no |  | months between issues |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_consumable_entitlements_cycle` CHECK ((cycle_months > 0))
+- `ck_consumable_entitlements_quantity` CHECK ((quantity > 0))
+- `ck_consumable_entitlements_status` CHECK ((status = ANY (ARRAY['active'::text, 'retired'::text])))
+- `fk_consumable_entitlements_asset_type_id` FOREIGN KEY (company_id, asset_type_id) REFERENCES hrm.asset_types(company_id, id)
+- `fk_consumable_entitlements_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_consumable_entitlements` PRIMARY KEY (id)
+- `uq_consumable_entitlements_company_id_asset_type_id_em_89ccc8b6` UNIQUE (company_id, asset_type_id, employee_type)
+
+### hrm.consumable_issues
+
+A consumable given to an employment: how many and when; the next one is due a cycle later (AST-04). Requirements: AST-04. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| asset_type_id | uuid | no |  | fk hrm.asset_types |
+| employment_id | uuid | no |  | fk hrm.employments |
+| quantity | integer | no |  |  |
+| issued_on | date | no |  |  |
+| issued_by | uuid | no |  | plain uuid |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_consumable_issues_quantity` CHECK ((quantity > 0))
+- `fk_consumable_issues_asset_type_id` FOREIGN KEY (company_id, asset_type_id) REFERENCES hrm.asset_types(company_id, id)
+- `fk_consumable_issues_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_consumable_issues_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_consumable_issues` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_consumable_issues_company_id` CREATE INDEX ix_consumable_issues_company_id ON hrm.consumable_issues USING btree (company_id)
+- `ix_consumable_issues_company_id_asset_type_id` CREATE INDEX ix_consumable_issues_company_id_asset_type_id ON hrm.consumable_issues USING btree (company_id, asset_type_id)
+- `ix_consumable_issues_company_id_employment_id` CREATE INDEX ix_consumable_issues_company_id_employment_id ON hrm.consumable_issues USING btree (company_id, employment_id)
+- `ix_consumable_issues_employment_id_asset_type_id` CREATE INDEX ix_consumable_issues_employment_id_asset_type_id ON hrm.consumable_issues USING btree (employment_id, asset_type_id)
+
+Triggers:
+
+- `tg_consumable_issues_append_only` CREATE TRIGGER tg_consumable_issues_append_only BEFORE DELETE OR UPDATE ON hrm.consumable_issues FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_consumable_issues_no_truncate` CREATE TRIGGER tg_consumable_issues_no_truncate BEFORE TRUNCATE ON hrm.consumable_issues FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.contracts
 
@@ -8299,6 +8506,78 @@ Indexes:
 Triggers:
 
 - `tg_requisitions_rules` CREATE TRIGGER tg_requisitions_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.requisitions FOR EACH ROW EXECUTE FUNCTION hrm.tg_requisitions_rules()
+
+### hrm.resource_assignments
+
+A booking of a resource for a period by an employment; two live bookings of one resource never overlap (AST-03). Requirements: AST-03. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| resource_id | uuid | no |  | fk hrm.resources |
+| employment_id | uuid | no |  | fk hrm.employments |
+| starts_at | timestamp with time zone | no |  |  |
+| ends_at | timestamp with time zone | no |  |  |
+| purpose | text | yes |  | up to 200 characters |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_resource_assignments_period` CHECK ((ends_at > starts_at))
+- `ck_resource_assignments_status` CHECK ((status = ANY (ARRAY['booked'::text, 'cancelled'::text, 'done'::text])))
+- `ex_resource_assignments_resource_period` EXCLUDE USING gist (resource_id WITH =, tstzrange(starts_at, ends_at) WITH &&) WHERE ((status = 'booked'::text))
+- `fk_resource_assignments_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_resource_assignments_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_resource_assignments_resource_id` FOREIGN KEY (company_id, resource_id) REFERENCES hrm.resources(company_id, id)
+- `pk_resource_assignments` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_resource_assignments_company_id` CREATE INDEX ix_resource_assignments_company_id ON hrm.resource_assignments USING btree (company_id)
+- `ix_resource_assignments_company_id_employment_id` CREATE INDEX ix_resource_assignments_company_id_employment_id ON hrm.resource_assignments USING btree (company_id, employment_id)
+- `ix_resource_assignments_company_id_resource_id` CREATE INDEX ix_resource_assignments_company_id_resource_id ON hrm.resource_assignments USING btree (company_id, resource_id)
+- `ix_resource_assignments_employment_id_status` CREATE INDEX ix_resource_assignments_employment_id_status ON hrm.resource_assignments USING btree (employment_id, status)
+
+### hrm.resources
+
+A bookable resource (a meeting room, a pool vehicle, a shared device): its code, name and the type (AST-03). Requirements: AST-03. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| asset_type_id | uuid | no |  | fk hrm.asset_types |
+| code | text | no |  | unique per company |
+| name_i18n | jsonb | no |  |  |
+| location_id | uuid | yes |  | the kernel location it is at (plain uuid) |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_resources_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_resources_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_resources_status` CHECK ((status = ANY (ARRAY['active'::text, 'retired'::text])))
+- `fk_resources_asset_type_id` FOREIGN KEY (company_id, asset_type_id) REFERENCES hrm.asset_types(company_id, id)
+- `fk_resources_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_resources` PRIMARY KEY (id)
+- `uq_resources_company_id_code` UNIQUE (company_id, code)
+- `uq_resources_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_resources_asset_type_id` CREATE INDEX ix_resources_asset_type_id ON hrm.resources USING btree (asset_type_id)
+- `ix_resources_company_id_asset_type_id` CREATE INDEX ix_resources_company_id_asset_type_id ON hrm.resources USING btree (company_id, asset_type_id)
 
 ### hrm.restructure_steps
 

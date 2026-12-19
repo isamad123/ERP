@@ -362,6 +362,9 @@ public static class HrmSettingKeys
     /// <summary>Months after the end of the last employment before this data may be erased: HR helpdesk tickets, their messages and ratings (kept; the identity waits for this period); 0 means not set.</summary>
     public const string HrmPrivacyRetentionHelpdesk = "hrm.privacy.retention.helpdesk";
 
+    /// <summary>Months after the end of the last employment before this data may be erased: who held which asset, resource bookings and consumables issued (kept; the identity waits for this period); 0 means not set.</summary>
+    public const string HrmPrivacyRetentionAssets = "hrm.privacy.retention.assets";
+
     /// <summary>Whether the public anonymous report page takes reports on this customer's address.</summary>
     public const string HrmErlAnonymousReportingEnabled = "hrm.erl.anonymous_reporting_enabled";
 
