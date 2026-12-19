@@ -38,6 +38,8 @@ const TeamScreen = lazy(() => import('./hrm/team'));
 // S1.51b: the HR dashboard (six tiles) and the standard HR reports (list and runner), loaded with their routes.
 const HrDashboardScreen = lazy(() => import('./hrm/hr-dashboard'));
 const HrReportsScreen = lazy(() => import('./hrm/hr-reports'));
+// S1.69c: the executive workspace and its definitions page, loaded with its route.
+const ExecutiveScreen = lazy(() => import('./hrm/executive'));
 // S1.33a: leave (my leave, apply, request page) and the team leave calendar, loaded with their routes.
 const LeaveScreen = lazy(() => import('./hrm/leave'));
 const LeaveTeamScreen = lazy(() => import('./hrm/leave-team'));
@@ -198,6 +200,8 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'employees', path: '/people/employees/*', labelKey: 'nav.employees', icon: Users, group: 'people', feature: 'hrm.core', permission: 'hrm.employments.read', component: EmployeesScreen },
   // S1.51b (FR-HRM-RPT-01, RPT-02, RPT-04): the HR dashboard and the standard HR reports; the reports screen also routes /people/reports/:code (the runner).
   { id: 'hr-dashboard', path: '/people/dashboard', labelKey: 'nav.hrDashboard', icon: LayoutGrid, group: 'people', feature: 'hrm.core', permission: 'hrm.reports.hr.read', component: HrDashboardScreen },
+  // S1.69c (FR-HRM-WSP-27 to -33): the executive dashboard; /people/executive/definitions explains every figure.
+  { id: 'executive', path: '/people/executive/*', labelKey: 'nav.executive', icon: LayoutGrid, group: 'people', feature: 'hrm.core', permission: 'hrm.executive_dashboard.read', component: ExecutiveScreen },
   { id: 'hr-reports', path: '/people/reports/*', labelKey: 'nav.hrReports', icon: BarChart3, group: 'people', feature: 'hrm.core', permission: 'hrm.reports.hr.read', component: HrReportsScreen },
   { id: 'unfinished-hires', path: '/people/unfinished-hires', labelKey: 'nav.unfinishedHires', icon: ClipboardEdit, group: 'people', feature: 'hrm.core', permission: 'hrm.employments.create', component: UnfinishedHiresScreen },
   // S1.21b (FR-HRM-EMP-07, -18; slice S1.21 Build items 9 and 10, ruling Q1): importing employees and the possible duplicates to review.

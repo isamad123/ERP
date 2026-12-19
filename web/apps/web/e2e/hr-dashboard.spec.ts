@@ -125,3 +125,50 @@ test('FR-HRM-RPT-02 the menu offers the dashboard and the reports to a person wh
   noProblems(page);
   await user.context.close();
 });
+
+// S1.69c (FR-HRM-WSP-27, -28, -31, FR-UX-A11Y-09): the executive dashboard and its definitions page open in English and Urdu, light and dark, at three widths, with no serious axe finding and no
+// sideways scroll; the in-tile explanation opens by keyboard. The person holds only the executive workspace (aggregates over the people seeded in the first company, no record of anyone).
+test('FR-HRM-WSP-27 FR-HRM-WSP-31 FR-UX-A11Y-09 the executive dashboard and its definitions open in English and Urdu, light and dark, at three widths', async ({ browser }) => {
+  const first = await person(browser, { permissions: ['hrm.executive_dashboard.read', 'org.companies.read'], displayName: 'Ehsan Executive' });
+  await first.context.close();
+  await server.attendanceSeed(first.username);
+  for (const language of ['en', 'ur'] as const) {
+    for (const scheme of ['light', 'dark'] as const) {
+      const context = await browser.newContext({ colorScheme: scheme, viewport: { width: 1280, height: 900 } });
+      await display(context, { language });
+      const page = await openPage(context);
+      await page.goto('/sign-in');
+      await page.locator('input[name="username"]').fill(first.username);
+      await page.locator('input[name="password"]').fill(PASSWORD);
+      await page.locator('button[type="submit"]').click();
+      await expect(page.locator('.erp-shell main h1')).toBeVisible();
+      for (const width of [360, 768, 1280] as const) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const path of ['/people/executive', '/people/executive/definitions']) {
+          await page.goto(path);
+          await expect(page.locator('main h1')).toBeVisible();
+          await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+          await expect(page.locator('main .erp-hrd-tile').first()).toBeVisible();
+          expect(await page.evaluate(() => document.documentElement.dir)).toBe(language === 'ur' ? 'rtl' : 'ltr');
+          await fitsWidth(page).catch((e: Error) => { throw new Error(`${path} ${language} ${scheme} ${width}: ${e.message}`); });
+          if (width === 1280) {
+            await accessible(page, `executive ${path} ${language} ${scheme}`);
+            await shot(page, `executive-${path.endsWith('definitions') ? 'definitions' : 'dashboard'}-${language}-${scheme}-${width}`);
+          }
+        }
+      }
+
+      // the explanation of the first tile, by keyboard
+      await page.goto('/people/executive');
+      const firstTile = page.locator('main .erp-hrd-tile').first();
+      await expect(firstTile).toBeVisible();
+      const how = firstTile.locator('button[aria-expanded]');
+      await how.focus();
+      await page.keyboard.press('Enter');
+      await expect(how).toHaveAttribute('aria-expanded', 'true');
+      await accessible(page, `executive explanation ${language} ${scheme}`);
+      noProblems(page);
+      await context.close();
+    }
+  }
+});

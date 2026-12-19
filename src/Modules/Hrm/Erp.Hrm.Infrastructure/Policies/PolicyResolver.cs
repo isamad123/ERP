@@ -165,6 +165,29 @@ internal static class PolicyAttributeReader
         return [.. employments.Select(e => (e, Of(e, byEmployment.GetValueOrDefault(e.Id), null)))];
     }
 
+    /// <summary>
+    /// The same attributes as <see cref="CompanyAsync"/> (no grade defaults, the assignment in force with the latest start), read as the columns the rules test rather than whole rows
+    /// (slice S1.69c, R-1398: the attendance classification's grace of 50,000 people spent most of its time loading whole employments and assignments). Keyed by employment.
+    /// </summary>
+    public static async Task<Dictionary<Guid, PolicyAttributes>> CompanyAttributesAsync(HrmDbContext db, Guid companyId, IReadOnlyCollection<string> statuses, DateOnly asOf, CancellationToken ct)
+    {
+        var employments = await db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == companyId && statuses.Contains(e.Status))
+            .Select(e => new { e.Id, e.CompanyId, e.EmployeeType, e.Status, e.Custom }).ToListAsync(ct).ConfigureAwait(false);
+        if (employments.Count == 0)
+        {
+            return [];
+        }
+
+        var rows = await db.Set<EmploymentAssignment>().AsNoTracking().Where(a => a.CompanyId == companyId && a.ValidFrom <= asOf && (a.ValidTo == null || a.ValidTo > asOf))
+            .Select(a => new { a.EmploymentId, a.ValidFrom, a.OrgUnitId, a.BranchId, a.LocationId, a.GradeId }).ToListAsync(ct).ConfigureAwait(false);
+        var byEmployment = rows.GroupBy(r => r.EmploymentId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.ValidFrom).First());
+        return employments.ToDictionary(e => e.Id, e =>
+        {
+            var row = byEmployment.GetValueOrDefault(e.Id);
+            return new PolicyAttributes(e.Id, e.CompanyId, e.EmployeeType, e.Status, row is not null, row?.OrgUnitId, row?.BranchId, row?.LocationId, row?.GradeId, e.Custom.RootElement.Clone(), null);
+        });
+    }
+
     private static PolicyAttributes Of(Employment e, EmploymentAssignment? row, JsonElement? gradeDefaults) => new(
         e.Id, e.CompanyId, e.EmployeeType, e.Status, row is not null, row?.OrgUnitId, row?.BranchId, row?.LocationId, row?.GradeId,
         e.Custom.RootElement.Clone(), gradeDefaults);

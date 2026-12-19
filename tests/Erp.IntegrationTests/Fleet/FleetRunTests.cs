@@ -269,7 +269,7 @@ public sealed class FleetRunTests(TenancyFixture fx)
     public async Task FR_ADM_PLT_05_a_rollback_restores_the_pre_migration_backup_after_a_second_person_approves_and_keeps_the_tenant_in_maintenance()
     {
         await AbortOpenRunsAsync();
-        var code = "rb" + fx.Suffix;
+        var code = "fl" + fx.Suffix; // not "rb": the role pack test provisions "rb" in the same shard (S1.69c rebalance)
         await fx.ProvisionAsync(code, Ct);
         var folder = Directory.CreateDirectory(fx.TempFile("fleet-backups-" + Guid.NewGuid().ToString("N")[..6])).FullName;
         var key = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));

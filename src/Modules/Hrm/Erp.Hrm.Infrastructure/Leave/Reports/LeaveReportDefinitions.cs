@@ -67,5 +67,17 @@ internal sealed class LeaveReportDef<T>(
         return new LeaveReportPage([.. rows.Cast<object>()], more, total, summed);
     }
 
+    /// <summary>
+    /// The rows this report lists (its view, the data scope, then its filters) with the data scope of <paramref name="resource"/> in place of the report's own (slice S1.69c, R-1390: the
+    /// executive leave indicator reads the very query of the list under the viewer's executive scope). Neither ordered nor paged.
+    /// </summary>
+    public async Task<IQueryable<T>> RowsAsync(ReportContext context, LeaveFilters filters, string resource, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var all = context.Db.Database.SqlQueryRaw<T>(sql).AsNoTracking();
+        var other = new ScopeTarget<T>(resource, target.Locators, target.Attributes, target.Via);
+        return filter(await context.Scope.ApplyAsync(all, other, "read", context.Source, cancellationToken).ConfigureAwait(false), filters);
+    }
+
     private static string ToSnake(string name) => string.Concat(name.Select((c, i) => i > 0 && char.IsUpper(c) ? "_" + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
 }
