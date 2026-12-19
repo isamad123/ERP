@@ -20,6 +20,10 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ApplicationStageHistoryConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ApplicationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AssessmentConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AssetIssueConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AssetReturnConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AssetTypeConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AssetConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AttendanceAdjustmentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AttendanceDayConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AttendanceDeviceConfiguration());
@@ -61,6 +65,8 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CompensationLineConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ComplianceObligationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ComplianceTaskConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ConsumableEntitlementConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ConsumableIssueConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ContractConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CourseSessionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CourseConfiguration());
@@ -189,6 +195,8 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RequisitionCostConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RequisitionHireConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RequisitionConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ResourceAssignmentConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ResourceConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RestructureStepConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RestructureConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RetroAdjustmentConfiguration());
@@ -247,6 +255,10 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IApplicationStageHistoryRepository, global::Erp.Hrm.Infrastructure.Generated.ApplicationStageHistoryRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IApplicationRepository, global::Erp.Hrm.Infrastructure.Generated.ApplicationRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IAssessmentRepository, global::Erp.Hrm.Infrastructure.Generated.AssessmentRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IAssetIssueRepository, global::Erp.Hrm.Infrastructure.Generated.AssetIssueRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IAssetReturnRepository, global::Erp.Hrm.Infrastructure.Generated.AssetReturnRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IAssetTypeRepository, global::Erp.Hrm.Infrastructure.Generated.AssetTypeRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IAssetRepository, global::Erp.Hrm.Infrastructure.Generated.AssetRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IAttendanceAdjustmentRepository, global::Erp.Hrm.Infrastructure.Generated.AttendanceAdjustmentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IAttendanceDayRepository, global::Erp.Hrm.Infrastructure.Generated.AttendanceDayRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IAttendanceDeviceRepository, global::Erp.Hrm.Infrastructure.Generated.AttendanceDeviceRepository>();
@@ -288,6 +300,8 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICompensationLineRepository, global::Erp.Hrm.Infrastructure.Generated.CompensationLineRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IComplianceObligationRepository, global::Erp.Hrm.Infrastructure.Generated.ComplianceObligationRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IComplianceTaskRepository, global::Erp.Hrm.Infrastructure.Generated.ComplianceTaskRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IConsumableEntitlementRepository, global::Erp.Hrm.Infrastructure.Generated.ConsumableEntitlementRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IConsumableIssueRepository, global::Erp.Hrm.Infrastructure.Generated.ConsumableIssueRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IContractRepository, global::Erp.Hrm.Infrastructure.Generated.ContractRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICourseSessionRepository, global::Erp.Hrm.Infrastructure.Generated.CourseSessionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICourseRepository, global::Erp.Hrm.Infrastructure.Generated.CourseRepository>();
@@ -413,6 +427,8 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRequisitionCostRepository, global::Erp.Hrm.Infrastructure.Generated.RequisitionCostRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRequisitionHireRepository, global::Erp.Hrm.Infrastructure.Generated.RequisitionHireRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRequisitionRepository, global::Erp.Hrm.Infrastructure.Generated.RequisitionRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IResourceAssignmentRepository, global::Erp.Hrm.Infrastructure.Generated.ResourceAssignmentRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IResourceRepository, global::Erp.Hrm.Infrastructure.Generated.ResourceRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRestructureStepRepository, global::Erp.Hrm.Infrastructure.Generated.RestructureStepRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRestructureRepository, global::Erp.Hrm.Infrastructure.Generated.RestructureRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRetroAdjustmentRepository, global::Erp.Hrm.Infrastructure.Generated.RetroAdjustmentRepository>();

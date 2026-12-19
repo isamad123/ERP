@@ -20,6 +20,8 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.application_stage_history.reason` | personal | plain | not audited | role rules | generated |
 | `hrm.applications.disposition_reason` | personal | plain | per person | role rules | generated |
 | `hrm.applications.parsed` | personal | plain | per person | role rules | generated |
+| `hrm.assets.recovery_value` | salary | plain | customer key | hidden | generated |
+| `hrm.assets.serial` | unclassed: the manufacturer's serial number of a company asset (S1.72d, R-1561): sealed at rest under the customer's key, read only with hrm.assets.read_value and every read logged; it identifies a thing, not a person | encrypted | changed only | not in API | service |
 | `hrm.attendance_exceptions.reason` | personal | plain | per person | role rules | generated |
 | `hrm.benefit_claims.amount_approved` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_claims.amount_claimed` | salary | plain | customer key | hidden | generated |

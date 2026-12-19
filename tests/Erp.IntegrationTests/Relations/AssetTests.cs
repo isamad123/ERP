@@ -1,0 +1,168 @@
+#pragma warning disable CA1861 // literal test data arrays, each used once
+using System.Net;
+using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Attendance;
+using Erp.IntegrationTests.Tenancy;
+
+namespace Erp.IntegrationTests.Relations;
+
+/// <summary>
+/// Asset custody, bookable resources, consumables and the clearance source through the real API, access engine and PostgreSQL (slice S1.72d; FR-HRM-AST-01 to -06): the register
+/// with its sealed serial and logged value, issue, acknowledgement and return, an asset still out blocking clearance (and nothing deducted), bookings that never overlap and
+/// consumable cycles.
+/// </summary>
+[Collection(TenancyGroup.Name)]
+public sealed class AssetTests(TenancyFixture fx) : IAsyncLifetime
+{
+    private const string Base = "/api/hrm/assets";
+    private AccessHarness _h = null!;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync() => _h = await AccessHarness.ForTenantAsync(fx, "ast");
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private Task<long> CountAsync(string sql, params object[] values) => _h.ScalarAsync<long>(sql, Ct, values);
+
+    private async Task<Guid> MadeAsync(Guid user, string path, object body)
+    {
+        var made = await _h.PostAsync(user, Base + path, body, Ct);
+        Assert.True(made.Status is HttpStatusCode.Created or HttpStatusCode.OK, made.Body);
+        return made.Json.GetProperty("id").GetGuid();
+    }
+
+    private async Task<(ReportOrg Org, Guid Hr, Guid Employment, Guid User, Guid Type)> RigAsync(string kind = "asset", bool ack = true)
+    {
+        ReportOrg.AvoidMidnight(_h);
+        var org = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        var (employment, user) = await org.HireAsync("employee");
+        var type = await MadeAsync(org.Approver, "/types", new { companyId = org.Company, code = "t" + Guid.NewGuid().ToString("N")[..8], name = new { en = "Laptop", ur = "لیپ ٹاپ" }, kind, requiresAck = ack });
+        return (org, org.Approver, employment, user, type);
+    }
+
+    [Trait("Requirement", "FR-HRM-AST-01")]
+    [Fact]
+    public async Task FR_HRM_AST_01_an_asset_is_registered_with_a_sealed_serial_and_its_value_is_read_only_by_those_who_may()
+    {
+        var (org, hr, _, user, type) = await RigAsync();
+        var id = await MadeAsync(hr, "", new { companyId = org.Company, assetTypeId = type, tag = "LT-001", serial = "SN-SECRET-123", condition = "new", recoveryValue = 1500.25m });
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.assets where id = $1 and position(convert_to('SN-SECRET', 'UTF8') in serial) > 0", id));
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(hr, Base, new { companyId = org.Company, assetTypeId = type, tag = "LT-001" }, Ct)).Status);
+
+        var shown = await _h.GetAsync(hr, $"{Base}/{id}", Ct);
+        Assert.Equal("SN-SECRET-123", shown.Json.GetProperty("asset").GetProperty("serial").GetString());
+        Assert.Equal("1500.2500", shown.Json.GetProperty("asset").GetProperty("recoveryValue").GetString());
+        Assert.True(await CountAsync("select count(*) from aud.access_log where entity_type = 'hrm.assets'") >= 1);
+
+        // An employee has no part of the register at all.
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(user, $"{Base}/{id}", Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, Base, new { companyId = org.Company, assetTypeId = type, tag = "X" }, Ct)).Status);
+    }
+
+    [Trait("Requirement", "FR-HRM-AST-02")]
+    [Trait("Requirement", "FR-HRM-AST-06")]
+    [Fact]
+    public async Task FR_HRM_AST_02_an_asset_is_issued_acknowledged_returned_and_its_history_is_kept()
+    {
+        var (org, hr, employment, user, type) = await RigAsync();
+        var asset = await MadeAsync(hr, "", new { companyId = org.Company, assetTypeId = type, tag = "LT-002", condition = "good" });
+        var issue = await MadeAsync(hr, $"/{asset}/issue", new { employmentId = employment });
+        Assert.Equal(1L, await CountAsync("select count(*) from hrm.outbox_messages where event_type = 'hrm.asset.issued' and aggregate_id = $1 and payload->>'user_id' = $2::text and payload::text not like '%LT-002%'", issue, user));
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(hr, $"{Base}/{asset}/issue", new { employmentId = employment }, Ct)).Status); // already out
+
+        // Only the holder acknowledges, once.
+        var (_, other) = await org.HireAsync("employee");
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(other, $"{Base}/my/{issue}/acknowledge", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(user, $"{Base}/my/{issue}/acknowledge", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(user, $"{Base}/my/{issue}/acknowledge", new { }, Ct)).Status);
+        Assert.Contains("LT-002", (await _h.GetAsync(user, Base + "/my", Ct)).Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("LT-002", (await _h.GetAsync(other, Base + "/my", Ct)).Body, StringComparison.Ordinal);
+
+        // The return records the condition; the asset is in stock again; a second return is refused; the history lists the issue.
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(hr, $"{Base}/issues/{issue}/return", new { condition = "broken" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/issues/{issue}/return", new { condition = "fair", note = "scratched" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(hr, $"{Base}/issues/{issue}/return", new { condition = "fair" }, Ct)).Status);
+        Assert.Equal("in_stock", await _h.ScalarAsync<string>("select status from hrm.assets where id = $1", Ct, asset));
+        Assert.Equal(1L, await CountAsync("select count(*) from hrm.asset_returns where asset_issue_id = $1", issue));
+        var history = await _h.GetAsync(hr, $"{Base}/{asset}", Ct);
+        Assert.Equal(1, history.Json.GetProperty("history").GetArrayLength());
+    }
+
+    [Trait("Requirement", "FR-HRM-AST-02")]
+    [Fact]
+    public async Task FR_HRM_AST_02_an_unreturned_asset_blocks_clearance_and_nothing_is_deducted()
+    {
+        var (org, hr, employment, _, type) = await RigAsync();
+        var asset = await MadeAsync(hr, "", new { companyId = org.Company, assetTypeId = type, tag = "LT-003", condition = "good", recoveryValue = 900m });
+        var issue = await MadeAsync(hr, $"/{asset}/issue", new { employmentId = employment });
+        var out1 = await _h.GetAsync(hr, $"/api/hrm/employments/{employment}/clearance", Ct);
+        Assert.True(out1.Status == HttpStatusCode.OK, out1.Body);
+        Assert.Contains("asset_custody", out1.Body, StringComparison.Ordinal);
+        Assert.Contains("LT-003", out1.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("900", out1.Body, StringComparison.Ordinal); // no amount is shown
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.pay_inputs"));
+
+        await _h.PostAsync(hr, $"{Base}/issues/{issue}/return", new { condition = "good" }, Ct);
+        Assert.DoesNotContain("asset_custody", (await _h.GetAsync(hr, $"/api/hrm/employments/{employment}/clearance", Ct)).Body, StringComparison.Ordinal);
+    }
+
+    [Trait("Requirement", "FR-HRM-AST-03")]
+    [Fact]
+    public async Task FR_HRM_AST_03_two_bookings_of_one_resource_never_overlap()
+    {
+        var (org, hr, _, user, type) = await RigAsync(kind: "resource", ack: false);
+        var resource = await MadeAsync(hr, "/resources", new { companyId = org.Company, assetTypeId = type, code = "room1", name = new { en = "Room 1", ur = "کمرہ 1" } });
+        var start = DateTimeOffset.UtcNow.AddDays(1);
+        var first = await MadeAsync(user, $"/resources/{resource}/bookings", new { startsAt = start, endsAt = start.AddHours(2), purpose = "Meeting" });
+        var (_, other) = await org.HireAsync("employee");
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(other, $"{Base}/resources/{resource}/bookings", new { startsAt = start.AddHours(1), endsAt = start.AddHours(3) }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(other, $"{Base}/resources/{resource}/bookings", new { startsAt = start.AddHours(2), endsAt = start.AddHours(3) }, Ct)).Status); // back to back is fine
+
+        // Somebody else cannot cancel it; the owner can, and then the slot is free again.
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(other, $"{Base}/bookings/{first}/cancel", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(user, $"{Base}/bookings/{first}/cancel", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(other, $"{Base}/resources/{resource}/bookings", new { startsAt = start, endsAt = start.AddHours(1) }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(user, $"{Base}/resources/{resource}/bookings", new { startsAt = start.AddDays(-3), endsAt = start.AddDays(-3).AddHours(1) }, Ct)).Status);
+    }
+
+    [Trait("Requirement", "FR-HRM-AST-04")]
+    [Fact]
+    public async Task FR_HRM_AST_04_a_consumable_is_issued_by_entitlement_and_the_next_one_waits_for_the_cycle()
+    {
+        var (org, hr, employment, user, type) = await RigAsync(kind: "consumable", ack: false);
+        var employeeType = await _h.ScalarAsync<string>("select employee_type from hrm.employments where id = $1", Ct, employment);
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(hr, $"{Base}/consumables/issue", new { employmentId = employment, assetTypeId = type }, Ct)).Status); // no entitlement yet
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PutAsync(hr, $"{Base}/entitlements", new { companyId = org.Company, assetTypeId = type, employeeType, quantity = 0, cycleMonths = 12 }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(hr, $"{Base}/entitlements", new { companyId = org.Company, assetTypeId = type, employeeType, quantity = 2, cycleMonths = 12 }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(hr, $"{Base}/consumables/issue", new { employmentId = employment, assetTypeId = type, quantity = 3 }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(hr, $"{Base}/consumables/issue", new { employmentId = employment, assetTypeId = type }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(hr, $"{Base}/consumables/issue", new { employmentId = employment, assetTypeId = type }, Ct)).Status); // not due for a year
+        var mine = await _h.GetAsync(user, $"{Base}/consumables/{employment}", Ct);
+        Assert.Equal(HttpStatusCode.OK, mine.Status);
+        Assert.False(mine.Json[0].GetProperty("due").GetBoolean());
+    }
+
+    [Trait("Requirement", "FR-HRM-AST-05")]
+    [Fact]
+    public async Task FR_HRM_AST_05_an_import_is_all_or_nothing_and_the_link_report_names_broken_links()
+    {
+        var (org, hr, _, _, type) = await RigAsync();
+        var bad = await _h.PostAsync(hr, $"{Base}/import?companyId={org.Company}", new[] { new { assetTypeId = type, tag = "IM-1", condition = "good" }, new { assetTypeId = type, tag = "IM-1", condition = "good" } }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, bad.Status);
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.assets where tag like 'IM-%'"));
+        var ok = await _h.PostAsync(hr, $"{Base}/import?companyId={org.Company}", new object[] { new { assetTypeId = type, tag = "IM-1", serial = "S1", condition = "good", recoveryValue = 10m }, new { assetTypeId = type, tag = "IM-2", condition = "new" } }, Ct);
+        Assert.Equal(HttpStatusCode.Created, ok.Status);
+        Assert.Equal(2L, await CountAsync("select count(*) from hrm.assets where tag like 'IM-%'"));
+        Assert.Equal(1, (await _h.GetAsync(hr, Base + "/migration-template", Ct)).Json.GetProperty("version").GetInt32());
+
+        // A hand-made break (an asset marked issued with no open issue) is listed.
+        await using (var c = await _h.OwnerAsync(ct: Ct))
+        {
+            await Recruitment.CareersSupport.ExecAsync(c, "update hrm.assets set status = 'issued' where tag = 'IM-2'", Ct);
+        }
+
+        var report = await _h.GetAsync(hr, $"{Base}/link-report?companyId={org.Company}", Ct);
+        Assert.Contains("IM-2", report.Json.GetProperty("issuedWithoutIssue").GetRawText(), StringComparison.Ordinal);
+    }
+}

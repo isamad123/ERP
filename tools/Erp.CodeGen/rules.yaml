@@ -257,6 +257,27 @@ tables:
       - text: "jsonb_typeof(audience_rule) = 'object'"
         check: { name: ck_kb_article_versions_audience, sql: "jsonb_typeof(audience_rule) = 'object'" }
 
+  hrm.asset_issues:
+    checks:
+      - text: "expected_return_on is null or expected_return_on >= issued_on"
+        check: { name: ck_asset_issues_return_date, sql: "expected_return_on is null or expected_return_on >= issued_on" }
+  hrm.resource_assignments:
+    checks:
+      - text: "ends_at > starts_at"
+        check: { name: ck_resource_assignments_period, sql: "ends_at > starts_at" }
+      - text: "exclusion: (resource_id with =, tstzrange(starts_at, ends_at) with &&) where status = 'booked'"
+        exclusion: { name: ex_resource_assignments_resource_period, elements: ["resource_id with =", "tstzrange(starts_at, ends_at) with &&"], where: "status = 'booked'" }
+  hrm.consumable_entitlements:
+    checks:
+      - text: "quantity > 0"
+        check: { name: ck_consumable_entitlements_quantity, sql: "quantity > 0" }
+      - text: "cycle_months > 0"
+        check: { name: ck_consumable_entitlements_cycle, sql: "cycle_months > 0" }
+  hrm.consumable_issues:
+    checks:
+      - text: "quantity > 0"
+        check: { name: ck_consumable_issues_quantity, sql: "quantity > 0" }
+
   hrm.location_notices:
     checks:
       - text: "version_no >= 1"

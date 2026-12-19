@@ -35,6 +35,7 @@
   "hrm.separation.open.approval_request": "جانے والے کی ایک درخواست ابھی کھلی ہے ({detail})",
   "hrm.separation.open.approval_task": "جانے والے کے فیصلے کا منتظر منظوری کا کام ({detail})",
   "hrm.separation.open.clearance_item": "کلیئرنس کا کام ابھی کھلا ہے ({detail})",
+  "hrm.separation.open.asset_custody": "اثاثہ {detail} ابھی واپس نہیں ہوا",
   "hrm.separation.open.expense_claim": "اخراجات کا دعویٰ {detail} ابھی ادا نہیں ہوا",
   "hrm.separation.open.loan": "قرض یا پیشگی {detail} کا تصفیہ باقی ہے",
   "permissions.hrm.probation_records.propose": "آزمائشی مدت کے اختتام پر تصدیق، توسیع یا عدم تصدیق تجویز کرنا",
