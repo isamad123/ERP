@@ -247,4 +247,31 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Single(found.Json.GetProperty("people").EnumerateArray());
         Assert.NotEqual(Guid.Empty, org.Company);
     }
+
+    [Trait("Requirement", "FR-HRM-WSP-17")]
+    [Fact]
+    public async Task FR_HRM_WSP_17_the_hr_workspace_lists_open_helpdesk_tickets_by_deadline_without_their_text()
+    {
+        var (org, hr, _, user, _) = await HelpdeskRigAsync();
+        var queue = await MakeHelpdeskAsync(hr, "/queues", new { companyId = org.Company, code = "q" + Guid.NewGuid().ToString("N")[..8], name = new { en = "Payroll", ur = "پے رول" } });
+        var category = await MakeHelpdeskAsync(hr, "/categories", new { companyId = org.Company, code = "c" + Guid.NewGuid().ToString("N")[..8], name = new { en = "Payslip", ur = "پے سلپ" }, queueId = queue, responseHours = 8, resolutionHours = 48, hoursBasis = "calendar", routing = Array.Empty<object>() });
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(user, "/api/hrm/helpdesk/tickets", new { categoryId = category, subject = "Secret subject", body = "Secret text" }, Ct)).Status);
+        var page = await _h.GetAsync(hr, "/api/hrm/workspaces/hr", Ct);
+        Assert.True(page.Status == HttpStatusCode.OK, page.Body);
+        Assert.Contains("helpdesk", page.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Secret", page.Body, StringComparison.Ordinal);
+    }
+
+    private async Task<(ReportOrg Org, Guid Hr, Guid Employment, Guid User, Guid Type)> HelpdeskRigAsync()
+    {
+        var (org, hr, people) = await OrgAsync(1);
+        return (org, hr, people[0].Employment, people[0].User, Guid.Empty);
+    }
+
+    private async Task<Guid> MakeHelpdeskAsync(Guid user, string path, object body)
+    {
+        var made = await _h.PostAsync(user, "/api/hrm/helpdesk" + path, body, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        return made.Json.GetProperty("id").GetGuid();
+    }
 }
