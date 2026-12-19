@@ -68,12 +68,14 @@
     - [closed_at, ts, opt, "when HR closed the cycle: a closed cycle takes no change to its goals, progress or participants (S1.49a, PRF-01)"]
     - [phase_reminders, json, opt, "phase codes already reminded, with the time: each deadline raises hrm.review.phase_due once (S1.49a)"]
     - [outcome_rules, json, opt, "the customer's map from a final rating label to a suggestion (increment, bonus, promotion or none); no default: without it no suggestion is made (S1.49b, PRF-09)"]
+    - [calibration_guideline, json, opt, "the customer's distribution guideline {enforce, ratings:[{rating, maxPercent}]}; no default: without it no guideline is shown or enforced (S1.73c, PRF-05)"]
+    - [grid_rules, json, opt, "the customer's 9-box rules {performanceBands:[{code, minScore}], potentialBands:[code]}; no default: without it no grid is made (S1.73c, PRF-06)"]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   # S1.49a (CR-104 S1.49a detail a): the cycle service writes (draft, open, advance, close); generated writes closed. The phases are keyed goal_setting, self_review,
   # manager_review, calibration_input and sign_off, each with a deadline date.
   api_actions: [read]
-  added_in: {S1.49: [opened_at, closed_at, phase_reminders], S1.49b: [outcome_rules]}
+  added_in: {S1.49: [opened_at, closed_at, phase_reminders], S1.49b: [outcome_rules], S1.73c: [calibration_guideline, grid_rules]}
   reqs: [PRF-01, PRF-04]
 
 - table: hrm.review_participants
@@ -963,3 +965,213 @@
   scope: {via: requisition_id}
   api_actions: [read]
   reqs: [REC-14]
+
+# S1.73c (CR-175; FR-HRM-PRF-05 to PRF-08, R-1470 to R-1479; data design D-35): calibration, talent grid, continuous feedback and improvement plans. Written by hand-written services
+# (generated writes closed); the original rating of a review is never changed, a calibration is a new row that waits for approval (document type hrm.calibration). Every free text about a
+# person is class personal; no rating band, distribution limit or threshold is built in (AS-4): the customer enters them on the cycle.
+- table: hrm.calibration_adjustments
+  purpose: "A proposed change of one participant's final rating in a calibration session, with the original kept, the reason and the approval (FR-HRM-PRF-05)"
+  entitlement: hrm.performance
+  traits: [std, co]
+  added_in: S1.73c
+  status: [pending, approved, rejected, withdrawn]
+  columns:
+    - [cycle_id, uuid, req, fk hrm.review_cycles]
+    - [participant_id, uuid, req, fk hrm.review_participants]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [original_rating, text, req, "the participant's signed-off final rating when the change was proposed; never edited"]
+    - [new_rating, text, req, "a label of the form's rating scale"]
+    - [reason, text, req, "the justification the person who proposes it gives"]
+    - [instance_id, uuid, opt, fk wf.workflow_instances]
+    - [decided_at, ts, opt]
+    - [decided_by, uuid, opt]
+  checks: ["new_rating <> original_rating"]
+  unique: [[participant_id, "where status = 'pending'"]]
+  indexes: [[cycle_id, status], [employment_id]]
+  scope: {company: company_id, employment: employment_id}
+  field_class: {original_rating: personal, new_rating: personal, reason: personal}
+  api_actions: [read]
+  reqs: [PRF-05]
+
+- table: hrm.talent_placements
+  purpose: "The manual part of the 9-box grid: a person's potential band and an optional performance band that replaces the one worked out from the review, per cycle (FR-HRM-PRF-06)"
+  entitlement: hrm.performance
+  traits: [std, co]
+  added_in: S1.73c
+  columns:
+    - [cycle_id, uuid, req, fk hrm.review_cycles]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [potential_band, text, req, "a code of the cycle's grid_rules potential bands"]
+    - [performance_band, text, opt, "a manual performance band; empty = the band worked out from the final score"]
+    - [reason, text, opt, "required when the performance band is set by hand"]
+  unique: [[cycle_id, employment_id]]
+  checks: ["performance_band is null or reason is not null"]
+  indexes: [[employment_id]]
+  scope: {company: company_id, employment: employment_id}
+  field_class: {potential_band: personal, performance_band: personal, reason: personal}
+  api_actions: [read]
+  reqs: [PRF-06]
+
+- table: hrm.feedback_entries
+  purpose: "A piece of continuous feedback or a recognition given to a colleague between review cycles (FR-HRM-PRF-07)"
+  entitlement: hrm.performance
+  traits: [std, co]
+  added_in: S1.73c
+  columns:
+    - [kind, "enum(feedback,recognition)", req]
+    - [from_employment_id, uuid, req, fk hrm.employments]
+    - [to_employment_id, uuid, req, fk hrm.employments]
+    - [body, text, req]
+    - [visibility, "enum(private,manager,shared)", req, "private: the giver and the receiver; manager: also the receiver's line manager; shared: also HR"]
+  checks: ["from_employment_id <> to_employment_id"]
+  indexes: [[to_employment_id], [from_employment_id]]
+  scope: {company: company_id, employment: to_employment_id}
+  field_class: {body: personal}
+  api_actions: [read]
+  audit: false
+  audit_reason: "append-only: the entry itself is the record and is never changed or deleted; the change log would copy a private text (S1.73c)"
+  reqs: [PRF-07]
+
+- table: hrm.check_ins
+  purpose: "A one-on-one meeting between a manager and a team member: its date, the agenda items both may add and the notes (FR-HRM-PRF-07)"
+  entitlement: hrm.performance
+  traits: [std, co]
+  added_in: S1.73c
+  status: [planned, held, cancelled]
+  columns:
+    - [manager_employment_id, uuid, req, fk hrm.employments]
+    - [employee_employment_id, uuid, req, fk hrm.employments]
+    - [meeting_date, date, req]
+    - [agenda, json, req, "a list of {text, addedBy} items"]
+    - [notes, text, opt]
+  checks: ["manager_employment_id <> employee_employment_id", "jsonb_typeof(agenda) = 'array'"]
+  indexes: [[manager_employment_id, meeting_date], [employee_employment_id, meeting_date]]
+  scope: {company: company_id, employment: employee_employment_id}
+  field_class: {agenda: personal, notes: personal}
+  api_actions: [read]
+  reqs: [PRF-07]
+
+- table: hrm.improvement_plans
+  purpose: "A performance improvement plan: objectives, milestones, review dates and the outcome, started by a manager and overseen by HR (FR-HRM-PRF-08)"
+  entitlement: hrm.performance
+  traits: [std, co]
+  added_in: S1.73c
+  never_deleted: true
+  status: [draft, active, completed, cancelled]
+  columns:
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [owner_employment_id, uuid, opt, fk hrm.employments]
+    - [reason, text, req]
+    - [start_date, date, req]
+    - [end_date, date, req]
+    - [activated_at, ts, opt]
+    - [activated_by, uuid, opt]
+    - [outcome, "enum(successful,unsuccessful)", opt]
+    - [outcome_note, text, opt]
+  checks: ["end_date >= start_date", "(status = 'completed') = (outcome is not null)", "status = 'draft' or status = 'cancelled' or activated_at is not null"]
+  indexes: [[employment_id, status]]
+  scope: {company: company_id, employment: employment_id}
+  field_class: {reason: personal, outcome: personal, outcome_note: personal}
+  api_actions: [read]
+  reqs: [PRF-08]
+
+- table: hrm.improvement_plan_items
+  purpose: "An objective, a milestone or a review date of an improvement plan, with its result (FR-HRM-PRF-08)"
+  entitlement: hrm.performance
+  traits: [std, co]
+  added_in: S1.73c
+  status: [open, met, missed]
+  columns:
+    - [plan_id, uuid, req, fk hrm.improvement_plans]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [kind, "enum(objective,milestone,review)", req]
+    - [title, text, req]
+    - [due_date, date, req]
+    - [note, text, opt, "what was found at a review or why a milestone was missed"]
+  indexes: [[plan_id]]
+  scope: {company: company_id, employment: employment_id}
+  field_class: {title: personal, note: personal}
+  api_actions: [read]
+  reqs: [PRF-08]
+
+# S1.73d (CR-175; FR-HRM-WFP-01, WFP-02, R-1480 to R-1489): headcount plans and succession. Plans are drafts and scenarios until a second person approves one; amounts are the customer's own
+# entries in the salary class and no cost value is built in (AS-4). A requisition is a free reference (no foreign key across the recruitment tables).
+- table: hrm.headcount_plans
+  purpose: "A headcount plan of one organization unit for one period: a budget, growth assumptions and a scenario name (FR-HRM-WFP-01)"
+  entitlement: hrm.core
+  traits: [std, co]
+  added_in: S1.73d
+  never_deleted: true
+  status: [draft, approved, superseded, cancelled]
+  columns:
+    - [org_unit_id, uuid, req, fk org.org_units]
+    - [name, text, req]
+    - [scenario, text, req, "the scenario's name (for example base, growth); a unit and period may have many drafts, one approved"]
+    - [period_start, date, req]
+    - [period_end, date, req]
+    - [growth_percent, pct, opt, "the growth assumption, the customer's own entry"]
+    - [budget_amount, money, opt, "the unit's budget for the period, the customer's own entry"]
+    - [currency_code, text, opt, "three upper-case letters; required with a budget"]
+    - [assumptions, text, opt]
+    - [approved_at, ts, opt]
+    - [approved_by, uuid, opt]
+  checks: ["period_end >= period_start", "status <> 'approved' or approved_at is not null", "budget_amount is null or (currency_code is not null and budget_amount >= 0)", "approved_by is null or approved_by <> created_by"]
+  unique: [[org_unit_id, period_start, period_end, "where status = 'approved'"]]
+  indexes: [[org_unit_id, period_start]]
+  scope: {company: company_id, org_unit: org_unit_id}
+  field_class: {budget_amount: salary}
+  api_actions: [read]
+  reqs: [WFP-01]
+
+- table: hrm.headcount_plan_lines
+  purpose: "One line of a headcount plan: a position or a grade, the headcount planned, its budget and the requisition that fills it (FR-HRM-WFP-01)"
+  entitlement: hrm.core
+  traits: [std, co]
+  added_in: S1.73d
+  columns:
+    - [plan_id, uuid, req, fk hrm.headcount_plans]
+    - [position_id, uuid, opt, fk hrm.positions]
+    - [grade_id, uuid, opt, fk hrm.grades]
+    - [planned_headcount, int, req, "check >= 0"]
+    - [line_budget, money, opt]
+    - [requisition_id, uuid, opt, "a free reference to a requisition of the recruitment area; no foreign key (modules and areas stay separate)"]
+    - [note, text, opt]
+  checks: ["planned_headcount >= 0", "line_budget is null or line_budget >= 0"]
+  indexes: [[plan_id], [position_id]]
+  scope: {company: company_id}
+  field_class: {line_budget: salary}
+  api_actions: [read]
+  reqs: [WFP-01]
+
+- table: hrm.critical_roles
+  purpose: "A role the company marks as critical for succession: its position, why it is critical and who may succeed the holder (FR-HRM-WFP-02)"
+  entitlement: hrm.core
+  traits: [std, co, name]
+  added_in: S1.73d
+  columns:
+    - [position_id, uuid, req, fk hrm.positions]
+    - [rationale, text, opt]
+  unique: [[company_id, position_id, "where is_active"]]
+  indexes: [[position_id]]
+  scope: {company: company_id}
+  api_actions: [read, create, update]
+  reqs: [WFP-02]
+
+- table: hrm.succession_candidates
+  purpose: "A successor named for a critical role with a readiness rating the customer chooses (FR-HRM-WFP-02)"
+  entitlement: hrm.core
+  traits: [std, co]
+  added_in: S1.73d
+  status: [active, withdrawn]
+  columns:
+    - [critical_role_id, uuid, req, fk hrm.critical_roles]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [readiness, text, req, "a code of the option list hrm.succession_readiness; no list is shipped"]
+    - [note, text, opt]
+    - [reviewed_on, date, req, "the talent review the rating was made in"]
+  unique: [[critical_role_id, employment_id, "where status = 'active'"]]
+  indexes: [[employment_id]]
+  scope: {company: company_id, employment: employment_id}
+  field_class: {readiness: personal, note: personal}
+  api_actions: [read]
+  reqs: [WFP-02]

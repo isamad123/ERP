@@ -30,6 +30,9 @@ public static class HrmSupportReadable
     ],
     new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["hrm.headcount_plans.read"] = "headcount plans carry the customer's confidential budgets, growth assumptions and scenarios",
+        ["hrm.critical_roles.read"] = "which roles a company treats as critical is confidential succession-planning information",
+        ["hrm.succession_candidates.read"] = "it names people as successors with a readiness rating, which is a talent judgement about a person",
         ["hrm.id_cards.read"] = "the card's file carries a person's name and photograph, and its reference is what the card's QR code holds",
         ["hrm.onboarding_buddies.read"] = "it names a new hire's buddy and the reason a buddy was replaced, which is HR's note about two people",
         ["hrm.change_requests.read"] = "a change request keeps the person's current and proposed values as text",
