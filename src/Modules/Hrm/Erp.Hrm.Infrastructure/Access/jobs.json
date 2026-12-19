@@ -748,6 +748,7 @@
       "manual": true,
       "request_permission": "job.runs.create",
       "schedule_editable": true
-    }
+    },
+    {"code": "hrm.helpdesk_sla", "name": {"en": "Helpdesk deadlines", "ur": "ہیلپ ڈیسک کی آخری تاریخیں"}, "description": {"en": "Tells the agents of a queue, once for each deadline, when a ticket's first answer or resolution is overdue. Nothing about the ticket is changed and no ticket is closed by it.", "ur": "جب کسی ٹکٹ کا پہلا جواب یا حل مقررہ وقت سے لیٹ ہو جائے تو قطار کے ایجنٹوں کو ہر آخری تاریخ کے لیے ایک بار بتاتا ہے۔ اس سے ٹکٹ میں کچھ تبدیل نہیں ہوتا اور کوئی ٹکٹ بند نہیں ہوتا۔"}, "schedule": {"every_minutes": 60}, "permissions": [], "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]}, "timeout_seconds": 900, "priority": 50, "concurrency": 1, "runs_in": ["full"], "entitlement": "hrm.relations", "manual": true, "request_permission": "job.runs.create", "schedule_editable": true}
   ]
 }

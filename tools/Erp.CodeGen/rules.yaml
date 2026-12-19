@@ -222,6 +222,41 @@ tables:
       - text: "status <> 'approved' or (file_id is not null and expires_at is not null)"
         check: { name: ck_case_exports_file, sql: "status <> 'approved' or (file_id is not null and expires_at is not null)" }
 
+  hrm.helpdesk_categories:
+    checks:
+      - text: "response_hours > 0 and resolution_hours > 0"
+        check: { name: ck_helpdesk_categories_hours, sql: "response_hours > 0 and resolution_hours > 0" }
+      - text: "jsonb_typeof(routing) = 'array'"
+        check: { name: ck_helpdesk_categories_routing, sql: "jsonb_typeof(routing) = 'array'" }
+  hrm.helpdesk_tickets:
+    checks:
+      - text: "(status in ('resolved', 'closed')) = (resolved_at is not null)"
+        check: { name: ck_helpdesk_tickets_resolved, sql: "(status in ('resolved', 'closed')) = (resolved_at is not null)" }
+      - text: "(status = 'closed') = (closed_at is not null)"
+        check: { name: ck_helpdesk_tickets_closed, sql: "(status = 'closed') = (closed_at is not null)" }
+      - text: "(status = 'merged') = (merged_into_id is not null)"
+        check: { name: ck_helpdesk_tickets_merged, sql: "(status = 'merged') = (merged_into_id is not null)" }
+      - text: "jsonb_typeof(kb_suggested) = 'array'"
+        check: { name: ck_helpdesk_tickets_kb_suggested, sql: "jsonb_typeof(kb_suggested) = 'array'" }
+  hrm.helpdesk_ticket_links:
+    checks:
+      - text: "ticket_id <> linked_ticket_id"
+        check: { name: ck_helpdesk_ticket_links_distinct, sql: "ticket_id <> linked_ticket_id" }
+  hrm.helpdesk_ratings:
+    checks:
+      - text: "score between 1 and 5"
+        check: { name: ck_helpdesk_ratings_score, sql: "score between 1 and 5" }
+  hrm.kb_articles:
+    checks:
+      - text: "helpful_yes >= 0 and helpful_no >= 0"
+        check: { name: ck_kb_articles_votes, sql: "helpful_yes >= 0 and helpful_no >= 0" }
+  hrm.kb_article_versions:
+    checks:
+      - text: "version_no >= 1"
+        check: { name: ck_kb_article_versions_version_no, sql: "version_no >= 1" }
+      - text: "jsonb_typeof(audience_rule) = 'object'"
+        check: { name: ck_kb_article_versions_audience, sql: "jsonb_typeof(audience_rule) = 'object'" }
+
   hrm.location_notices:
     checks:
       - text: "version_no >= 1"

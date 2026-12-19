@@ -87,7 +87,7 @@ public sealed partial class HrmProbe
             var id = made.GetProperty("id").GetGuid();
             if (declared)
             {
-                await Recruitment.CareersSupport.ExecAsync(c, "update hrm.case_members set declared_no_conflict_at = now() where id = $1", ct, id);
+                await Recruitment.CareersSupport.ExecAsync(c, "update hrm.case_members set declared_no_conflict_at = added_at where id = $1", ct, id);
             }
 
             markers.Add(id.ToString());

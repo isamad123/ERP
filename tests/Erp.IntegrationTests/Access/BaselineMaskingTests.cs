@@ -21,7 +21,8 @@ namespace Erp.IntegrationTests.Access;
 [Collection(TenancyGroup.Name)]
 public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
 {
-    private static readonly string[] Roles = ["line_manager", "payroll_approver", "finance_approver", "auditor"];
+    /// <summary>The four roles of R-534 and (S1.69c, slice item 18) the executive, which reads no record at all: every classed field of every resource is hidden for it.</summary>
+    private static readonly string[] Roles = ["line_manager", "payroll_approver", "finance_approver", "auditor", "executive"];
 
     /// <summary>
     /// The people's names the four roles read (R-534 review H2, R-607; product owner's ruling of 2026-12-08): the line manager reads the names of the people in its scope,
@@ -41,6 +42,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         ["payroll_approver"] = new(Names),
         ["finance_approver"] = new(Names),
         ["auditor"] = new(Names),
+        ["executive"] = [], // S1.69c: aggregates only (R-1390); no name, no contact, no salary
         ["line_manager"] = new(Names)
         {
             [("hrm.person_contacts", "value")] = "read_only",
@@ -141,6 +143,25 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         var manager = await _h.RoleIdAsync("line_manager", Ct);
         var salary = await _h.GetAsync(admin, $"/api/iam/roles/{manager}/field-preview?resource=hrm.compensation_assignments", Ct);
         Assert.Equal("hidden", salary.Json.GetProperty("fields").EnumerateArray().Single(f => f.GetProperty("field").GetString() == "gross_amount").GetProperty("access").GetString());
+
+        // S1.69c (finding 7, R-1390): the executive holds no salary class, and reads no record even where the engine would open a field.
+        var executive = await _h.RoleIdAsync("executive", Ct);
+        var pay = await _h.GetAsync(admin, $"/api/iam/roles/{executive}/field-preview?resource=hrm.pay_results", Ct);
+        Assert.True(pay.Status == HttpStatusCode.OK, pay.Body);
+        Assert.Equal("hidden", pay.Json.GetProperty("fields").EnumerateArray().Single(f => f.GetProperty("field").GetString() == "gross").GetProperty("access").GetString());
+    }
+
+    [Fact]
+    public async Task S169c_the_executive_reads_no_person_employment_or_pay_record_only_the_executive_dashboard()
+    {
+        var t = await TeamAsync();
+        var executive = await _h.UserAsync(Ct, null, "executive");
+        foreach (var path in new[] { $"/api/hrm/persons/{t.MemberPerson}", $"/api/hrm/employments/{t.Member}", $"/api/hrm/hr-reports/employee_master?companyId={t.Org.Company}", "/api/hrm/pay-results", $"/api/hrm/attendance/dashboard?companyId={t.Org.Company}" })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(executive, path, Ct)).Status);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(executive, $"/api/hrm/executive/dashboard?companyId={t.Org.Company}", Ct)).Status);
     }
 
     private sealed record Team(ReportOrg Org, Guid Manager, Guid ManagerUser, Guid ManagerPerson, Guid Member, Guid MemberPerson, DateOnly Birthday);

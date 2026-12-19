@@ -74,3 +74,23 @@ export {
 export type { EventLocationView, EvidenceCount, EvidenceKind, EvidenceUpload, MyTaskPoint, Plot, PlotMark, Point, ShelfItem, TaskEvent } from './taskEvidence.ts';
 export { DECIMAL_MEMBERS, exactJson, fetchCertificateFile, fetchPaySummary, fetchPaySummaryText, fetchPayslipFile, PayCache, payReason, readPaySummary } from './pay.ts';
 export type { Breakdown, CertificateRow, ClaimRow, LoanRow, PayLine, PayPhoneSettings, PayReason, PaySummary, PayslipRow, SalaryRow } from './pay.ts';
+export {
+  checkEnrolment, fetchCatalogue, fetchMyCertifications, fetchMyLearning, fetchMyRequirements, LearningCache, learningChip, learningReasonCode, readCatalogue, readCertifications, readMyLearning, readRequirements,
+  requestEnrolment, withdrawEnrolment,
+} from './learning.ts';
+export type {
+  CatalogueCourse, Certification, Enrolled as EnrolmentAnswer, EnrolmentCheck, LearningKept, LearningRecord, MyEnrolment, MyLearning, Requirement as TrainingRequirement,
+  SessionSummary as LearningSessionSummary,
+} from './learning.ts';
+export {
+  acknowledgeResult, declineReview, fetchMyCycles, fetchMyGoals, fetchMyResult, fetchMyReviews, fetchReviewForm, goalChip, missingAnswers, performanceReasonCode, progressBody, progressGaps as goalProgressGaps,
+  readReviewForm, recordProgress, reviewChip, ReviewDrafts, saveReviewAnswers, submitReview,
+} from './performance.ts';
+export type {
+  Answers as ReviewAnswers, AnswerValue as ReviewAnswerValue, BlockKind as ReviewBlockKind, FormBlock as ReviewBlock, Goal as PerformanceGoal, GoalProgressInput, MyCycle, MyResult as MyReviewResult,
+  ProgressGap as GoalProgressGap, ReviewDraft, ReviewForm, ReviewTask,
+} from './performance.ts';
+export { applicationChip, applyGaps, applyToPosting, fetchMyApplications, fetchPosting, fetchPostings, jobsReasonCode, plainLines, readPostingDetail, withdrawApplication } from './jobs.ts';
+export type { AnswerValue as JobAnswerValue, ApplyGap, ApplyInput, MyApplication, PostingDetail, PostingPage, PostingRow, Question as JobQuestion } from './jobs.ts';
+export { claimChip, declarationChip, exactMoneyJson, fetchMyBenefits, fetchMyDeclarations, readDeclarations, readMyBenefits, submitDeclaration } from './benefits.ts';
+export type { BenefitClaim, BenefitEnrolment, Declaration as TaxDeclaration, DeclarationLine as TaxDeclarationLine, MyBenefits, MyDeclarations } from './benefits.ts';
