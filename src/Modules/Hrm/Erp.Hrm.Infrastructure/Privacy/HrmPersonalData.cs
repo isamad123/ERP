@@ -53,6 +53,9 @@ internal sealed partial class HrmPersonalData(
     /// <summary>HR helpdesk tickets and the knowledge base's votes (slice S1.72c, R-1451): kept for the period set for the helpdesk, the identity waits for it.</summary>
     public const string Helpdesk = "helpdesk";
 
+    /// <summary>Who held which asset, who booked which resource and who received which consumable (slice S1.72d, R-1565): kept for the period set for assets.</summary>
+    public const string Assets = "assets";
+
     /// <summary>The refusal while a person is a party to an open case or one on legal hold (S1.72b).</summary>
     public const string CaseOpen = "privacy.refused.case_open";
     public const string Payroll = "payroll";
@@ -155,6 +158,10 @@ internal sealed partial class HrmPersonalData(
         new(Helpdesk, PersonalDataActions.Keep,
             ["hrm.helpdesk_tickets", "hrm.helpdesk_messages", "hrm.helpdesk_ticket_links", "hrm.helpdesk_ratings", "hrm.helpdesk_queue_members", "hrm.kb_votes"],
             Helpdesk, "privacy.keep.helpdesk", AttributesIdentity: true),
+        // S1.72d (CR-180, R-1565): custody history is kept for hrm.privacy.retention.assets (no default); the identity waits for it.
+        new(Assets, PersonalDataActions.Keep,
+            ["hrm.asset_issues", "hrm.asset_returns", "hrm.resource_assignments", "hrm.consumable_issues"],
+            Assets, "privacy.keep.assets", AttributesIdentity: true),
 
         // S1.64c (R-980; slice item 15, FR-HRM-ATT-77, PRV-02, GHR-05): the evidence of a phone punch. Erasing it clears the kept position and grid cell (the verdict, distance
         // and times stay with the punch, as time records, FR-XM-05); its period is hrm.att.evidence_retention_months, counted from the end of the last employment. The daily
