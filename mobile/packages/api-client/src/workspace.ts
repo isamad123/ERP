@@ -408,6 +408,8 @@ export function workspaceReasonCode(code: string | null): string {
     'errors.workflow.reason_required': 'reason_required',
     'errors.workflow.status_invalid': 'changed',
     'errors.workflow.bulk_count_mismatch': 'bulk_count',
+    'errors.workflow.bulk_empty': 'bulk_empty',
+    'errors.workflow.bulk_too_many': 'bulk_too_many',
     'errors.workflow.bulk_disabled': 'bulk_off',
     'errors.workflow.bulk_not_allowed': 'bulk_not_allowed',
   };

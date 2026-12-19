@@ -123,5 +123,7 @@
   "ws.matrix.approvals": "منظوریوں کا ان باکس",
   "ws.matrix.hr": "ایچ آر قطاریں",
   "ws.matrix.executive": "آخری ایگزیکٹو ڈیش بورڈ",
-  "ws.hr.age_today": "آج"
+  "ws.hr.age_today": "آج",
+  "ws.reason.bulk_empty": "پہلے کم از کم ایک درخواست منتخب کریں۔",
+  "ws.reason.bulk_too_many": "ایک ساتھ بہت زیادہ منتخب ہیں۔ کم منتخب کریں۔"
 }

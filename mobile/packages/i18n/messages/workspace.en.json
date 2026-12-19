@@ -123,5 +123,7 @@
   "ws.matrix.approvals": "Approvals inbox",
   "ws.matrix.hr": "HR queues",
   "ws.matrix.executive": "Last executive dashboard",
-  "ws.hr.age_today": "Today"
+  "ws.hr.age_today": "Today",
+  "ws.reason.bulk_empty": "Select at least one request first.",
+  "ws.reason.bulk_too_many": "Too many are selected at once. Select fewer."
 }
