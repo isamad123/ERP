@@ -275,6 +275,36 @@ public sealed class PackTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_ADM_PLT_06_the_tenant_report_records_which_pack_version_a_customer_runs_and_the_console_lists_the_customers_per_version()
+    {
+        var id = NewId();
+        await PublishAsync(fx, id, "1.0.0", Content(id));
+        var (code, admin) = await CustomerAsync("q");
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, Packs + "/install", new { packId = id }, Ct, code)).Status);
+
+        var outcome = (await new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.TenantReports(fx.Options, fx.Secrets, fx.Clock).RefreshAsync(code, Ct)).Single();
+        Assert.True(outcome.Ok, outcome.Error);
+        Assert.Equal(1, outcome.Packs);
+        await using (var cp = await fx.OpenControlPlaneAsync(Ct))
+        {
+            Assert.Equal("1.0.0", await TenancyFixture.ScalarTextAsync(cp, "select v.version from cp.tenant_pack_versions v join cp.tenant_databases d on d.id = v.tenant_database_id join cp.tenants t on t.id = d.tenant_id where t.code = $1 and v.pack_id = $2", Ct, code, id));
+        }
+
+        // The upgrade is reported at the next round; the old row is replaced, not duplicated.
+        await PublishAsync(fx, id, "1.0.1", Content(id));
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, $"{Packs}/{id}/upgrade", new { version = "1.0.1" }, Ct, code)).Status);
+        Assert.True((await new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.TenantReports(fx.Options, fx.Secrets, fx.Clock).RefreshAsync(code, Ct)).Single().Ok);
+        var rows = await new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformCapacity(fx.Options, new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.TenantReports(fx.Options, fx.Secrets, fx.Clock), fx.Clock)
+            .PacksAsync(new Erp.Kernel.Application.ControlPlane.PlatformConsole.PlatformCaller(Guid.Empty, Guid.Empty, "t@example.test", "t", "read_only"), id, Ct);
+        var pack = rows.Single();
+        Assert.Equal("1.0.1", pack.LatestVersion);
+        Assert.Equal(1, pack.Customers);
+        Assert.Equal([code], pack.Versions.Single(v => v.Version == "1.0.1").Customers);
+        Assert.Empty(pack.Versions.Single(v => v.Version == "1.0.0").Customers);
+        Assert.All(pack.Versions, v => Assert.True(v.Published));
+    }
+
+    [Fact]
     public async Task FR_KRN_CFG_02_an_upgrade_refuses_an_older_version_an_incompatible_one_and_a_missing_dependency()
     {
         var id = NewId();

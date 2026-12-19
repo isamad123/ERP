@@ -653,6 +653,16 @@ public static partial class ApiHost
                 sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SandboxExpiryService>>()));
         }
 
+        // S1.74b (FR-ADM-PLT-06 and -08, R-1512, R-1513): the tenant report (sizes, queues, installed packs) is recorded in this host's background with the console login.
+        services.AddSingleton(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.TenantReports(customers, secretStore, sp.GetRequiredService<IClock>()));
+        services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformCapacity>(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformCapacity(
+            options, sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.TenantReports>(), sp.GetRequiredService<IClock>()));
+        if (config.GetValue("Platform:TenantReportMinutes", 60) is > 0 and var reportMinutes)
+        {
+            services.AddHostedService(sp => new TenantReportService(sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.TenantReports>(), TimeSpan.FromMinutes(reportMinutes),
+                sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<TenantReportService>>()));
+        }
+
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformFleet>(sp =>
             new Erp.Kernel.Infrastructure.ControlPlane.Fleet.PlatformFleet(sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Fleet.FleetService>()));
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformRequests>(sp =>

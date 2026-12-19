@@ -84,6 +84,8 @@ public static class OperatorCommands
           entitlement apply --tenant <code> --file <signed.json>
                                                          checks and applies a signed entitlement (future start date: scheduled) [as]
           entitlement history --tenant <code>
+          tenant report-refresh [--tenant <code>]        measures each production database (size, job queue, installed packs) for the console's capacity and pack
+                                                         views (S1.74b); exit 3 when a database could not be measured
           licence online [--tenant <code>]               on premises: the consented online activation and usage report now
                                                          (cfg.licence.online_activation, cfg.licence.usage_reporting; S1.74a2); exit 3 unless each is ok or off
           licence refresh [--tenant <code>]              records licence-state changes, activates scheduled entitlements,
@@ -214,6 +216,7 @@ public static class OperatorCommands
                 "push relay register" or "push relay status"
                     => await PushRelayCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock, cancellationToken).ConfigureAwait(false),
                 "licence refresh" => await LicenceRefreshAsync(context, cancellationToken).ConfigureAwait(false),
+                "tenant report-refresh" => await TenantReportAsync(context, cancellationToken).ConfigureAwait(false), // S1.74b (FR-ADM-PLT-06, -08)
                 "licence online" => await LicenceOnlineAsync(context, cancellationToken).ConfigureAwait(false), // S1.74a2 (FR-KRN-ENT-11)
                 "tenant move-request" or "tenant move" or "tenant move-list" or "tenant move-abort" or "cluster status"
                     => await MoveCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock,
@@ -618,6 +621,18 @@ public static class OperatorCommands
     }
 
     /// <summary>S1.74a2 (FR-KRN-ENT-11, R-1378): the consented online activation and usage report now (on premises; host-only). Exit 3 when a step did not succeed.</summary>
+    private static async Task<int> TenantReportAsync(Context c, CancellationToken cancellationToken)
+    {
+        var outcomes = await new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.TenantReports(Context.ControlPlane, c.Secrets, c.Clock)
+            .RefreshAsync(c.OptionalOption("tenant"), cancellationToken).ConfigureAwait(false);
+        foreach (var o in outcomes)
+        {
+            await c.Output.WriteLineAsync(o.Ok ? $"{o.Customer}: measured, {o.Packs} pack(s)" : $"{o.Customer}: FAILED: {o.Error}").ConfigureAwait(false);
+        }
+
+        return outcomes.Any(o => !o.Ok) ? 3 : 0;
+    }
+
     private static async Task<int> LicenceOnlineAsync(Context c, CancellationToken cancellationToken)
     {
         using var online = new LicenceOnline(Context.ControlPlane, c.Secrets, c.Clock, Context.Migrations,

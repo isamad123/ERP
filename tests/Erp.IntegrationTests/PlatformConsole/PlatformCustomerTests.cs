@@ -202,4 +202,58 @@ public sealed class PlatformCustomerTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(("on_prem", licenceId.ToString()), (revoked.GetProperty("deployment").GetString(), revoked.GetProperty("licenceId").GetString()));
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.GetConsoleAsync("/api/platform/licences", null, ct)).Status);
     }
+
+    [Fact]
+    public async Task FR_ADM_PLT_08_the_report_measures_a_customer_and_the_console_shows_capacity_slow_tenants_alerts_and_move_candidates()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var person = await h.PersonAsync(PlatformRoles.ReadOnly, ct);
+        var refreshed = await h.PostConsoleAsync($"/api/platform/capacity/refresh?customer={fx.CodeA}", null, person.AccessToken, ct);
+        Assert.Equal(HttpStatusCode.OK, refreshed.Status);
+        var outcome = refreshed.Json.EnumerateArray().Single();
+        Assert.True(outcome.GetProperty("ok").GetBoolean(), refreshed.Body);
+
+        // A queued run that is old counts as a backlog; a failed one counts as a failure.
+        await using (var owner = await fx.OpenTenantAsync(fx.CodeA, "owner", ct))
+        {
+            var now = DateTimeOffset.UtcNow;
+            await TenancyFixture.ExecAsync(owner, "insert into job.runs (id, definition_id, status, priority, attempt, created_at, created_by, updated_at, updated_by, row_version) select $1, (select id from job.definitions limit 1), 'queued', 0, 0, $2, $3, $2, $3, 1",
+                ct, Guid.CreateVersion7(now), now.AddHours(-2), Guid.Empty);
+            await TenancyFixture.ExecAsync(owner, "insert into job.runs (id, definition_id, status, priority, attempt, finished_at, created_at, created_by, updated_at, updated_by, row_version) select $1, (select id from job.definitions limit 1), 'failed', 0, 1, $2, $2, $3, $2, $3, 1",
+                ct, Guid.CreateVersion7(now), now.AddMinutes(-5), Guid.Empty);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await h.PostConsoleAsync($"/api/platform/capacity/refresh?customer={fx.CodeA}", null, person.AccessToken, ct)).Status);
+        var view = await h.GetConsoleAsync("/api/platform/capacity?slowMinutes=30", person.AccessToken, ct);
+        Assert.Equal(HttpStatusCode.OK, view.Status);
+        var cluster = view.Json.GetProperty("clusters").EnumerateArray().Single(c => c.GetProperty("name").GetString() == fx.ClusterName);
+        Assert.True(cluster.GetProperty("sizeBytes").GetInt64() > 0);
+        Assert.True(cluster.GetProperty("jobsQueued").GetInt32() >= 1);
+        var slow = view.Json.GetProperty("slow").EnumerateArray().Single(r => r.GetProperty("customer").GetString() == fx.CodeA);
+        Assert.True(slow.GetProperty("oldestQueuedMinutes").GetInt32() >= 110);
+        Assert.True(slow.GetProperty("jobsFailed24h").GetInt32() >= 1);
+        Assert.Contains(view.Json.GetProperty("largest").EnumerateArray(), r => r.GetProperty("customer").GetString() == fx.CodeA);
+        Assert.Contains(view.Json.GetProperty("alerts").EnumerateArray(), a => a.GetProperty("code").GetString() == "queue_backlog" && a.GetProperty("subject").GetString() == fx.CodeA);
+        Assert.Contains(view.Json.GetProperty("alerts").EnumerateArray(), a => a.GetProperty("code").GetString() == "jobs_failed" && a.GetProperty("subject").GetString() == fx.CodeA);
+        Assert.DoesNotContain("password", view.Body, StringComparison.OrdinalIgnoreCase);
+
+        // A cluster that is draining lists its customers as move candidates (planning only: nothing moves).
+        await using (var cp = await fx.OpenControlPlaneAsync(ct))
+        {
+            await TenancyFixture.ExecAsync(cp, "update cp.db_clusters set status = 'draining' where name = $1", ct, fx.ClusterName);
+        }
+
+        try
+        {
+            var draining = await h.GetConsoleAsync("/api/platform/capacity", person.AccessToken, ct);
+            Assert.Contains(draining.Json.GetProperty("moveCandidates").EnumerateArray(), m => m.GetProperty("customer").GetString() == fx.CodeA && m.GetProperty("reason").GetString() == "cluster_draining");
+        }
+        finally
+        {
+            await using var cp = await fx.OpenControlPlaneAsync(ct);
+            await TenancyFixture.ExecAsync(cp, "update cp.db_clusters set status = 'active' where name = $1", ct, fx.ClusterName);
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.GetConsoleAsync("/api/platform/capacity", null, ct)).Status);
+    }
 }
