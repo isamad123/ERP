@@ -75,6 +75,18 @@ internal sealed class ReportDef<T>(
         return new ReportPage([.. rows.Cast<object>()], more, total, sums);
     }
 
+    /// <summary>
+    /// The rows this report lists (its view or range function, the data scope, then its filters), with the data scope of <paramref name="resource"/> in place of the report's own (slice S1.69c,
+    /// R-1390: the executive indicators read the very query of the list under the viewer's executive scope). Neither ordered nor paged.
+    /// </summary>
+    public async Task<IQueryable<T>> RowsAsync(ReportContext context, ResolvedFilters filters, string resource, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var all = (ranged is null ? context.Db.Database.SqlQueryRaw<T>(sql) : context.Db.Database.SqlQuery<T>(ranged(filters))).AsNoTracking();
+        var other = new ScopeTarget<T>(resource, target.Locators, target.Attributes, target.Via);
+        return filter(await context.Scope.ApplyAsync(all, other, "read", context.Source, cancellationToken).ConfigureAwait(false), filters);
+    }
+
     /// <summary>A totals query may count the filtered rows under this key; it is the answer's <c>total</c>, not a summary figure.</summary>
     public const string RowsKey = "_rows";
 

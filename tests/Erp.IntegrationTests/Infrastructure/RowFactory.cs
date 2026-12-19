@@ -234,6 +234,7 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.case_types.routing"] = _ => new Json("{}"),
         ["hrm.case_types.forms"] = _ => new Json("{}"),
         ["hrm.cases.notes_count"] = _ => 0,
+        ["hrm.helpdesk_ratings.score"] = _ => 3,
         ["hrm.case_notes.seq"] = _ => 1,
         ["hrm.case_notes.prev_hash"] = _ => new byte[32],
         ["hrm.case_notes.file_ids"] = _ => new Json("[]"),
