@@ -338,7 +338,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         foreach (var hints in new[] { false, true })
         {
             var label = hints ? "B host + B token + headers/query naming A" : "B host + B token";
-            var reply = await SendAsync(fx.HostB, tokenB, method, path, body, hints, ct);
+            // S1.69d: the clone makes the caller's own saved view, whose name must differ at each call.
+            var sent = endpoint.Pattern.EndsWith("/clone", StringComparison.Ordinal) ? Json(new { name = "probe view " + Guid.NewGuid().ToString("N")[..8], columns = CloneColumns }) : body;
+            var reply = await SendAsync(fx.HostB, tokenB, method, path, sent, hints, ct);
             if ((int)reply.Status >= 500)
             {
                 failures.Add($"{endpoint} [{label}]: server error {(int)reply.Status}. {Short(reply.Body)}");
@@ -347,7 +349,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             {
                 failures.Add($"{endpoint} [{label}]: expected 404 for A's record, got {(int)reply.Status}. {Short(reply.Body)}");
             }
-            else if (endpoint.Kind == EndpointKind.HrmCatalog && reply.Status != HttpStatusCode.OK)
+            else if (endpoint.Kind == EndpointKind.HrmCatalog && reply.Status is not (HttpStatusCode.OK or HttpStatusCode.Created))
             {
                 failures.Add($"{endpoint} [{label}]: B's own list was refused ({(int)reply.Status}); the path was not exercised. {Short(reply.Body)}");
             }
