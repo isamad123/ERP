@@ -25,7 +25,7 @@ public sealed record PlatformTenantReportOutcome(string Customer, bool Ok, int P
 /// <summary>The vendor console's capacity and pack-catalogue views (S1.74b, R-1512, R-1513). Figures come from the tenant report, never from a customer at request time.</summary>
 public interface IPlatformCapacity
 {
-    Task<PlatformCapacityView> CapacityAsync(PlatformCaller caller, int slowMinutes, CancellationToken cancellationToken);
+    Task<PlatformCapacityView> CapacityAsync(PlatformCaller caller, int slowMinutes, int top, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<PlatformPackRow>> PacksAsync(PlatformCaller caller, string? packId, CancellationToken cancellationToken);
 

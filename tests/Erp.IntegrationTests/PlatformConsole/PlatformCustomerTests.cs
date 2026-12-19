@@ -224,7 +224,7 @@ public sealed class PlatformCustomerTests(TenancyFixture fx) : IAsyncLifetime
         }
 
         Assert.Equal(HttpStatusCode.OK, (await h.PostConsoleAsync($"/api/platform/capacity/refresh?customer={fx.CodeA}", null, person.AccessToken, ct)).Status);
-        var view = await h.GetConsoleAsync("/api/platform/capacity?slowMinutes=30", person.AccessToken, ct);
+        var view = await h.GetConsoleAsync("/api/platform/capacity?slowMinutes=30&top=500", person.AccessToken, ct);
         Assert.Equal(HttpStatusCode.OK, view.Status);
         var cluster = view.Json.GetProperty("clusters").EnumerateArray().Single(c => c.GetProperty("name").GetString() == fx.ClusterName);
         Assert.True(cluster.GetProperty("sizeBytes").GetInt64() > 0);
@@ -245,7 +245,7 @@ public sealed class PlatformCustomerTests(TenancyFixture fx) : IAsyncLifetime
 
         try
         {
-            var draining = await h.GetConsoleAsync("/api/platform/capacity", person.AccessToken, ct);
+            var draining = await h.GetConsoleAsync("/api/platform/capacity?top=500", person.AccessToken, ct);
             Assert.Contains(draining.Json.GetProperty("moveCandidates").EnumerateArray(), m => m.GetProperty("customer").GetString() == fx.CodeA && m.GetProperty("reason").GetString() == "cluster_draining");
         }
         finally

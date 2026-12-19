@@ -161,8 +161,8 @@ public static partial class PlatformEndpoints
         // from the figures the tenant report recorded (counts and sizes only).
         Signed(api.MapGet("/packs", (string? packId, IPlatformCapacity s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.packs.list", ct: ct, run: async caller =>
             Results.Ok(await s.PacksAsync(caller, packId, ct).ConfigureAwait(false)))), "action", Read);
-        Signed(api.MapGet("/capacity", (int? slowMinutes, IPlatformCapacity s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.capacity.view", ct: ct, run: async caller =>
-            Results.Ok(await s.CapacityAsync(caller, slowMinutes ?? 15, ct).ConfigureAwait(false)))), "action", Read);
+        Signed(api.MapGet("/capacity", (int? slowMinutes, int? top, IPlatformCapacity s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.capacity.view", ct: ct, run: async caller =>
+            Results.Ok(await s.CapacityAsync(caller, slowMinutes ?? 15, top ?? 0, ct).ConfigureAwait(false)))), "action", Read);
         Signed(api.MapPost("/capacity/refresh", (string? customer, IPlatformCapacity s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.capacity.refresh", ct: ct, run: async caller =>
             Results.Ok(await s.RefreshAsync(caller, customer, ct).ConfigureAwait(false)))), "action", Read);
         Signed(api.MapGet("/customers/{code}/backups", (string code, IPlatformCustomers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.customers.backups", ct: ct, run: async caller =>

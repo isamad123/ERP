@@ -91,13 +91,14 @@ public sealed class TenantReports(ControlPlaneOptions options, ISecretStore secr
 /// <summary>The console's reads of what the tenant report recorded (S1.74b, R-1512, R-1513) and its on-demand refresh.</summary>
 public sealed class PlatformCapacity(ControlPlaneOptions apiOptions, TenantReports reports, IClock clock) : IPlatformCapacity
 {
-    private const int Top = 10;
+    private const int DefaultTop = 10;
 
-    public async Task<PlatformCapacityView> CapacityAsync(PlatformCaller caller, int slowMinutes, CancellationToken cancellationToken)
+    public async Task<PlatformCapacityView> CapacityAsync(PlatformCaller caller, int slowMinutes, int top, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(caller);
         var now = clock.UtcNow;
         var slow = Math.Clamp(slowMinutes, 1, 24 * 60);
+        var take = top <= 0 ? DefaultTop : Math.Min(top, 500);
         await using var c = await PlatformDb.OpenAsync(apiOptions, cancellationToken).ConfigureAwait(false);
         var stats = await PlatformDb.ReadAsync(c, null, """
             select t.code, cl.name, cl.region_code, d.status, d.size_bytes, d.jobs_queued, d.jobs_failed_24h, d.oldest_queued_at, d.stats_at, cl.status, t.status
@@ -115,16 +116,16 @@ public sealed class PlatformCapacity(ControlPlaneOptions apiOptions, TenantRepor
             var own = rows.Where(r => r.Cluster == cl.Name).ToList();
             return new PlatformClusterCapacity(cl.Name, cl.Region, cl.Status, own.Count, cl.Max, own.Sum(r => r.SizeBytes ?? 0), own.Sum(r => r.JobsQueued ?? 0), own.Sum(r => r.JobsFailed24h ?? 0));
         }).ToList();
-        var largest = rows.Where(r => r.SizeBytes is not null).OrderByDescending(r => r.SizeBytes).ThenBy(r => r.Customer, StringComparer.Ordinal).Take(Top).ToList();
+        var largest = rows.Where(r => r.SizeBytes is not null).OrderByDescending(r => r.SizeBytes).ThenBy(r => r.Customer, StringComparer.Ordinal).Take(take).ToList();
         var slowRows = rows.Where(r => r.OldestQueuedMinutes >= slow || r.JobsFailed24h > 0).OrderByDescending(r => r.OldestQueuedMinutes ?? 0)
-            .ThenByDescending(r => r.JobsFailed24h ?? 0).ThenBy(r => r.Customer, StringComparer.Ordinal).Take(Top).ToList();
+            .ThenByDescending(r => r.JobsFailed24h ?? 0).ThenBy(r => r.Customer, StringComparer.Ordinal).Take(take).ToList();
 
         // Move planning: customers on a cluster that is full or draining, or at 80% of its databases, largest first, with the active clusters of the region that have room.
         var movers = new List<PlatformMoveCandidate>();
         foreach (var cl in capacity.Where(cl => cl.Status is "full" or "draining" || (cl.MaxDatabases > 0 && cl.Databases * 10 >= cl.MaxDatabases * 8)))
         {
             var targets = capacity.Where(t => t.Name != cl.Name && t.Status == "active" && t.Region == cl.Region && t.Databases < t.MaxDatabases).Select(t => t.Name).ToList();
-            movers.AddRange(rows.Where(r => r.Cluster == cl.Name).OrderByDescending(r => r.SizeBytes ?? 0).Take(Top)
+            movers.AddRange(rows.Where(r => r.Cluster == cl.Name).OrderByDescending(r => r.SizeBytes ?? 0).Take(take)
                 .Select(r => new PlatformMoveCandidate(r.Customer, cl.Name, cl.Status is "full" or "draining" ? "cluster_" + cl.Status : "cluster_nearly_full", r.SizeBytes, targets)));
         }
 
