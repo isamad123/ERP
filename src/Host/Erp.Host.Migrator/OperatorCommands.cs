@@ -63,6 +63,7 @@ public static class OperatorCommands
                                                          installation side: verifies and applies a vendor list; a customer whose licence
                                                          in force is listed becomes read-only (exit 3 names it)
           pack build --folder <packs/id> --out <file.zip>  checks every object, writes manifest.json, writes the unsigned pack
+          pack validate --folder <packs/id>              checks a pack source as build does, writes nothing; exit 3 on a problem (warnings do not fail)
           pack sign --pack <file.zip> --key-id <id> --private-key <file.pem> --out <signed.zip>
                                                          offline, with the vendor's pack key (never in the repository)
           pack publish --file <signed.zip>               verifies and stores the pack in the catalogue (cp.pack_catalog) [as]
@@ -199,6 +200,7 @@ public static class OperatorCommands
                 "signing-key add" => await SigningKeyAddAsync(context, cancellationToken).ConfigureAwait(false),
                 "entitlement sign" => await EntitlementSignAsync(context).ConfigureAwait(false),
                 "pack build" => await PackBuildAsync(context, cancellationToken).ConfigureAwait(false),
+                "pack validate" => await PackValidateAsync(context, cancellationToken).ConfigureAwait(false),
                 "pack sign" => await PackSignAsync(context, cancellationToken).ConfigureAwait(false),
                 "pack publish" => await PackPublishAsync(context, cancellationToken).ConfigureAwait(false),
                 "pack list" => await PackListAsync(context, cancellationToken).ConfigureAwait(false),
@@ -475,6 +477,27 @@ public static class OperatorCommands
         await File.WriteAllBytesAsync(c.Option("out"), pack, cancellationToken).ConfigureAwait(false);
         await c.Output.WriteLineAsync($"pack {manifest.Id} {manifest.Version}: built, {manifest.Objects.Count} objects ({string.Join(", ", manifest.Objects.GroupBy(o => o.Type).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Count()} {g.Key}"))}); sign it next").ConfigureAwait(false);
         return 0;
+    }
+
+    /// <summary>S1.74b (FR-KRN-CFG-07, R-1516): the vendor's check of a pack source before release; builds in a scratch copy and writes nothing.</summary>
+    private static async Task<int> PackValidateAsync(Context c, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var report = PackAuthoring.ValidateFolder(c.Option("folder"), PackHandlers);
+        await c.Output.WriteLineAsync(report.Ok
+            ? $"pack {report.PackId} {report.Version}: valid, {report.Objects} objects"
+            : "pack: not valid").ConfigureAwait(false);
+        foreach (var problem in report.Problems)
+        {
+            await c.Output.WriteLineAsync("problem: " + problem).ConfigureAwait(false);
+        }
+
+        foreach (var warning in report.Warnings)
+        {
+            await c.Output.WriteLineAsync("warning: " + warning).ConfigureAwait(false);
+        }
+
+        return report.Ok ? 0 : 3;
     }
 
     /// <summary>Slice S1.23b: signs a built pack offline with the vendor's private pack key (ruling Q6: never in the repository or the control plane).</summary>
