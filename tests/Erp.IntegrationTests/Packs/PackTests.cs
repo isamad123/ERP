@@ -305,6 +305,40 @@ public sealed class PackTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_KRN_CFG_03_the_pack_manager_shows_contents_versions_updates_and_notes_previews_an_upgrade_and_holds_it_for_a_second_person()
+    {
+        var id = NewId();
+        await PublishAsync(fx, id, "1.0.0", Content(id));
+        var (code, admin) = await CustomerAsync("n");
+        var second = await _h.UserAsync(Ct, code, "tenant_admin");
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, Packs + "/install", new { packId = id }, Ct, code)).Status);
+        await PublishAsync(fx, id, "1.0.1", Content(id, fiscalMonth: 8), notes: "Fiscal year starts in August");
+
+        var pack = (await _h.GetAsync(admin, Packs, Ct, code)).Json.GetProperty("installed").EnumerateArray().Single(p => p.GetProperty("packId").GetString() == id);
+        Assert.Equal("1.0.0", pack.GetProperty("version").GetString());
+        Assert.Contains(pack.GetProperty("contents").EnumerateArray(), c => c.GetProperty("type").GetString() == "holiday");
+        var update = pack.GetProperty("updates").EnumerateArray().Single();
+        Assert.Equal("1.0.1", update.GetProperty("version").GetString());
+        Assert.Equal("Fiscal year starts in August", update.GetProperty("releaseNotes").GetProperty("en").GetString());
+
+        // The change report before anything is applied.
+        var impact = await _h.GetAsync(admin, $"{Packs}/{id}/impact?version=1.0.1", Ct, code);
+        Assert.True(impact.Status == HttpStatusCode.OK, impact.Body);
+        Assert.Equal("1.0.1", impact.Json.GetProperty("toVersion").GetString());
+        Assert.True(impact.Json.GetProperty("total").GetInt32() > 0);
+        Assert.Equal("1.0.0", await TextAsync(code, "select version from cfg.installed_packs where pack_id = $1", id));
+
+        // With approval on, the upgrade waits for a second person.
+        var on = await _h.PutAsync(admin, "/api/cfg/settings/cfg.packs.requires_approval", new { layer = "tenant", value = true, reason = "four eyes" }, Ct, code);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(second, $"/api/iam/maker-checker-requests/{on.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct, code)).Status);
+        var held = await _h.PostAsync(admin, $"{Packs}/{id}/upgrade", new { version = "1.0.1" }, Ct, code);
+        Assert.Equal(HttpStatusCode.Accepted, held.Status);
+        Assert.Equal("1.0.0", await TextAsync(code, "select version from cfg.installed_packs where pack_id = $1", id));
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(second, $"/api/iam/maker-checker-requests/{held.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "reviewed" }, Ct, code)).Status);
+        Assert.Equal("1.0.1", await TextAsync(code, "select version from cfg.installed_packs where pack_id = $1", id));
+    }
+
+    [Fact]
     public async Task FR_KRN_CFG_02_an_upgrade_refuses_an_older_version_an_incompatible_one_and_a_missing_dependency()
     {
         var id = NewId();
