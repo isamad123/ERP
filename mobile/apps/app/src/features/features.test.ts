@@ -1,0 +1,82 @@
+// S1.78c item 8 (CR-171): the functions of a build. The store build carries every function reachable before the diet, registered through the same entry points in
+// the same order; a private build names fewer and imports only those (the others are not in its bundle); the choice is refused where it would be wrong.
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { attendanceOfflineFeatures } from '../attendance/register';
+import { benefitsOfflineFeatures } from '../benefits/register';
+import { documentsOfflineFeatures } from '../documents/register';
+import { jobsOfflineFeatures } from '../jobs/register';
+import { learningOfflineFeatures } from '../learning/register';
+import { leaveOfflineFeatures } from '../leave/register';
+import { payOfflineFeatures } from '../pay/register';
+import { performanceOfflineFeatures } from '../performance/register';
+import { profileOfflineFeatures } from '../profile/register';
+import { tasksOfflineFeatures } from '../tasks/register';
+import { SERVICES, ScreenRegistry, TABS } from '../shell/navigation';
+import type { ShellRuntime } from '../shell/runtime';
+import { FEATURES, LEFT_OUT, OFFLINE } from './chosen.g';
+import type { FeaturePorts } from './types';
+
+const script = join(__dirname, '..', '..', '..', '..', 'scripts', 'features.mjs');
+
+function registered(): string[] {
+  const screens = new ScreenRegistry();
+  const shell = { screens, registerPreparer: () => undefined } as unknown as ShellRuntime;
+  const ports = { clock: { now: () => new Date(0) }, location: {}, files: {}, language: () => 'en', newId: () => 'id', proof: {} } as unknown as FeaturePorts;
+  for (const feature of FEATURES) feature.register(shell, ports);
+  return [...TABS, ...SERVICES].map((d) => d.code).concat(['leave.decision', 'documents.letters']).filter((code) => screens.has(code));
+}
+
+function generate(env: Partial<Record<'ERP_DISTRIBUTION' | 'ERP_FEATURES', string>>): { status: number | null; text: string; error: string } {
+  const out = join(mkdtempSync(join(tmpdir(), 'features-')), 'chosen.g.ts');
+  const childEnv: Record<string, string> = { PATH: process.env.PATH ?? '' };
+  for (const [key, value] of Object.entries(env)) if (value !== undefined) childEnv[key] = value;
+  const run = spawnSync(process.execPath, [script, '--out', out], { env: childEnv as unknown as NodeJS.ProcessEnv, encoding: 'utf8' });
+  let text = '';
+  try { text = readFileSync(out, 'utf8'); } catch { /* refused: nothing written */ }
+  return { status: run.status, text, error: run.stderr };
+}
+
+describe('S1.78c functions of a build (CR-171)', () => {
+  it('the store build carries all ten functions and every screen reachable before the diet', () => {
+    expect(FEATURES.map((f) => f.code)).toEqual(['attendance', 'leave', 'tasks', 'profile', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits']);
+    expect(LEFT_OUT).toEqual([]);
+    expect(registered()).toEqual(['attendance', 'tasks', 'leave', 'profile', 'payslips', 'documents', 'learning', 'performance', 'jobs', 'benefits', 'tax', 'leave.decision', 'documents.letters']);
+  });
+
+  it('the offline matrix is the same list in the same order as before', () => {
+    expect(OFFLINE).toEqual([
+      ...attendanceOfflineFeatures, ...tasksOfflineFeatures, ...leaveOfflineFeatures, ...profileOfflineFeatures, ...documentsOfflineFeatures,
+      ...payOfflineFeatures, ...learningOfflineFeatures, ...performanceOfflineFeatures, ...jobsOfflineFeatures, ...benefitsOfflineFeatures,
+    ]);
+  });
+
+  it('a private build that names fewer functions imports only those; the others are named as left out', () => {
+    const { status, text } = generate({ ERP_DISTRIBUTION: 'private', ERP_FEATURES: 'leave, attendance,profile' });
+    expect(status).toBe(0);
+    expect(text).toContain("import { feature as attendance } from './attendance';");
+    expect(text).toContain("import { feature as leave } from './leave';");
+    expect(text).toContain("import { feature as profile } from './profile';");
+    for (const code of ['tasks', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits']) expect(text).not.toContain(`from './${code}'`);
+    expect(text).toContain('export const FEATURES: readonly AppFeature[] = [attendance, leave, profile];');
+    expect(text).toContain('export const LEFT_OUT: readonly string[] = ["tasks", "documents", "pay", "learning", "performance", "jobs", "benefits"];');
+  });
+
+  it('without a list, or in the store build, every function is carried', () => {
+    const envs: Partial<Record<'ERP_DISTRIBUTION', string>>[] = [{}, { ERP_DISTRIBUTION: 'store' }, { ERP_DISTRIBUTION: 'private' }];
+    for (const env of envs) {
+      const { status, text } = generate(env);
+      expect(status).toBe(0);
+      expect(text).toContain('export const LEFT_OUT: readonly string[] = [];');
+    }
+  });
+
+  it('a list in a store build, an unknown function or an empty list is refused and nothing is written', () => {
+    expect(generate({ ERP_FEATURES: 'leave' })).toMatchObject({ status: 1, text: '' });
+    expect(generate({ ERP_FEATURES: 'leave' }).error).toContain('only for ERP_DISTRIBUTION=private');
+    expect(generate({ ERP_DISTRIBUTION: 'private', ERP_FEATURES: 'leave,payroll' }).error).toContain('unknown functions: payroll');
+    expect(generate({ ERP_DISTRIBUTION: 'private', ERP_FEATURES: ' , ' })).toMatchObject({ status: 1, text: '' });
+  });
+});
