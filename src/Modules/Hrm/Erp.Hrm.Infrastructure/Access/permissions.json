@@ -586,6 +586,12 @@
       "sensitive": false
     },
     {
+      "code": "hrm.reports.mobile.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.reports.mobile.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.attendance_days.process",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.attendance_days.process",

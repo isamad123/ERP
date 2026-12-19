@@ -54,7 +54,7 @@
   "permissions.hrm.reports.hr.read": "Open the report catalogue and run the standard HR reports (employee master, strength, movements, birthdays and anniversaries, document expiry)",
   "errors.hrm.report.group_unknown": "Group the strength by unit, grade, location or branch.",
   "errors.hrm.report.range_order": "The end date is before the start date.",
-  "errors.hrm.report.range_too_long": "Choose at most three years.",
+  "errors.hrm.report.range_too_long": "The period may be at most 92 days.",
   "errors.hrm.report.days_out_of_range": "Choose between 1 and 366 days.",
   "reports.hr.expiries.name": "Contract and probation expiries",
   "reports.hr.expiries.description": "Contracts and probation periods that end in the coming days.",
@@ -123,5 +123,18 @@
   "reports.rec.pipeline_conversion.name": "Pipeline conversion",
   "reports.rec.pipeline_conversion.description": "How many applications reached each stage and how many moved on.",
   "reports.rec.cost_per_hire.name": "Cost per hire",
-  "reports.rec.cost_per_hire.description": "The costs typed for each requisition and the cost of each hire."
+  "reports.rec.cost_per_hire.description": "The costs typed for each requisition and the cost of each hire.",
+  "permissions.hrm.reports.mobile.read": "Open the mobile application reports for administrators",
+  "reports.mob.devices.name": "Active registered devices",
+  "reports.mob.devices.description": "Phones by platform, app version and state, with those revoked and the wipes not yet confirmed. Counts only.",
+  "reports.mob.usage.name": "Application usage",
+  "reports.mob.usage.description": "People and phones using each function of the app, and the roles of the people who used it in the period. Counts only.",
+  "reports.mob.sign_ins.name": "Sign-in and authentication trends",
+  "reports.mob.sign_ins.description": "Sign-ins, failures, second-step failures and lockouts per day, and phone against browser sessions. Counts only, no user names.",
+  "reports.mob.sync_status.name": "Offline synchronisation status",
+  "reports.mob.sync_status.description": "What phones sent each day and how it ended: accepted, rejected, in review, repeated, in conflict, with the success rate and phones that are behind.",
+  "reports.mob.sync_failures.name": "Failed synchronisation events",
+  "reports.mob.sync_failures.description": "Rejected, conflicting and held actions by command and reason, with the phones and people affected and the age of the oldest. Counts only.",
+  "reports.mob.notifications.name": "Notification delivery status",
+  "reports.mob.notifications.description": "Messages queued, sent, failed and given up by channel and event. Counts only."
 }
