@@ -310,7 +310,7 @@ function Queues({ controller }: { controller: WorkspaceController }) {
             <View key={`${i.source}:${i.id}`} style={styles.item}>
               <Body>{i.subject ?? i.employeeNo ?? i.kind}</Body>
               <Body muted>{textOr(t, `ws.hr.source.${i.source}`, i.source)}</Body>
-              {i.ageDays !== null ? <Chip label={t('ws.hr.age', { days: i.ageDays })} tone={i.ageDays > 7 ? 'bad' : 'info'} /> : null}
+              {i.ageDays !== null ? <Chip label={i.ageDays === 0 ? t('ws.hr.age_today') : t('ws.hr.age', { days: i.ageDays })} tone={i.ageDays > 7 ? 'bad' : 'info'} /> : null}
               {i.mine ? <Chip label={t('ws.hr.mine')} tone="ok" /> : null}
               {i.due ? <Body muted>{t('ws.inbox.due', { day: formatDay(language, i.due.slice(0, 10)) })}</Body> : null}
             </View>

@@ -76,7 +76,7 @@
   "ws.hr.tab.workforce": "افرادی قوت",
   "ws.hr.all": "تمام قطاریں",
   "ws.hr.none": "اس قطار میں کچھ منتظر نہیں۔",
-  "ws.hr.age": "{days, plural, =0 {آج} one {1 دن} other {# دن}}",
+  "ws.hr.age": "{days, plural, one {# دن} other {# دن}}",
   "ws.hr.mine": "آپ کا",
   "ws.hr.queue": "قطار",
   "ws.hr.more": "مزید دکھائیں",
@@ -122,5 +122,6 @@
   "ws.matrix.team": "میری ٹیم آج",
   "ws.matrix.approvals": "منظوریوں کا ان باکس",
   "ws.matrix.hr": "ایچ آر قطاریں",
-  "ws.matrix.executive": "آخری ایگزیکٹو ڈیش بورڈ"
+  "ws.matrix.executive": "آخری ایگزیکٹو ڈیش بورڈ",
+  "ws.hr.age_today": "آج"
 }

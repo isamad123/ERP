@@ -76,7 +76,7 @@
   "ws.hr.tab.workforce": "Workforce",
   "ws.hr.all": "All queues",
   "ws.hr.none": "Nothing waits in this queue.",
-  "ws.hr.age": "{days, plural, =0 {Today} one {1 day} other {# days}}",
+  "ws.hr.age": "{days, plural, one {# day} other {# days}}",
   "ws.hr.mine": "Yours",
   "ws.hr.queue": "Queue",
   "ws.hr.more": "Show more",
@@ -122,5 +122,6 @@
   "ws.matrix.team": "My team today",
   "ws.matrix.approvals": "Approvals inbox",
   "ws.matrix.hr": "HR queues",
-  "ws.matrix.executive": "Last executive dashboard"
+  "ws.matrix.executive": "Last executive dashboard",
+  "ws.hr.age_today": "Today"
 }
