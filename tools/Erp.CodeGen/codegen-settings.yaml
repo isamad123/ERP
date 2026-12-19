@@ -80,11 +80,33 @@ api_excluded:
   - hrm.case_anonymous_reporters
   - hrm.case_actions
   - hrm.case_exports
+  # S1.72c (CR-174): the helpdesk and the knowledge base are read and written only through the helpdesk services (/api/hrm/helpdesk/*): a ticket is seen by its
+  # requester and the agents of its queue, which a generated list cannot apply, and message bodies are sealed.
+  - hrm.helpdesk_queues
+  - hrm.helpdesk_queue_members
+  - hrm.helpdesk_categories
+  - hrm.helpdesk_tickets
+  - hrm.helpdesk_messages
+  - hrm.helpdesk_ticket_links
+  - hrm.helpdesk_canned
+  - hrm.helpdesk_ratings
+  - hrm.kb_articles
+  - hrm.kb_article_versions
+  - hrm.kb_votes
   # S1.62a (R-650): the parallel-run tool serves its own reads under /api/hrm/parallel-runs and /api/hrm/parallel-mappings (the generated list of the same address would be ambiguous), with the salary class and the audit of what is shown.
   - hrm.parallel_runs
   - hrm.parallel_run_lines
   - hrm.parallel_run_differences
   - hrm.parallel_run_mappings
+  # S1.72d (CR-180): assets, resources and consumables are served only through /api/hrm/assets/* (recovery value is salary class, the serial is sealed).
+  - hrm.asset_types
+  - hrm.assets
+  - hrm.asset_issues
+  - hrm.asset_returns
+  - hrm.resources
+  - hrm.resource_assignments
+  - hrm.consumable_entitlements
+  - hrm.consumable_issues
   - iam.user_credentials
   - iam.password_history
   - iam.mfa_devices

@@ -1198,6 +1198,12 @@
       "sensitive": false
     },
     {
+      "code": "hrm.executive_dashboard.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.executive_dashboard.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.compliance_obligations.create",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.compliance_obligations.create",
@@ -1953,6 +1959,72 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.cases.audit",
       "sensitive": true
+    },
+    {
+      "code": "hrm.helpdesk.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.helpdesk.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.helpdesk.agent",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.helpdesk.agent",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.helpdesk.read_own",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.helpdesk.read_own",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.helpdesk.reports",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.helpdesk.reports",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.kb.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.kb.manage",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.kb.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.kb.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.assets.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.assets.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.assets.issue",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.assets.issue",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.assets.read_value",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.assets.read_value",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.assets.read_own",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.assets.read_own",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.resources.book",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.resources.book",
+      "sensitive": false
     },
     {
       "code": "hrm.offers.read",

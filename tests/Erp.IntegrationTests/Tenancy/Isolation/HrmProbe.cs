@@ -164,6 +164,22 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = made.Path;
             body = made.Body;
         }
+        else if (HelpdeskRoute(endpoint.Pattern))
+        {
+            // S1.72c: A's queue, category, tickets and articles, made through A's own API by the token user.
+            var made = await HelpdeskSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
+        else if (AssetRoute(endpoint.Pattern))
+        {
+            // S1.72d: A's types, assets, issue, resource, booking and entitlement, made through A's own API by the token user.
+            var made = await AssetSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
         else if (RecordRoute(endpoint.Pattern))
         {
             // S1.73a instalment 2: A's job (and, as the part grows, A's ID card, bulk update and restructure) made through A's API; the record routes are re-pointed at them.
@@ -1258,7 +1274,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         || pattern.StartsWith("/api/hrm/attendance/location-notice", StringComparison.Ordinal) || pattern.StartsWith("/api/hrm/attendance/location-exceptions/", StringComparison.Ordinal)
         // S1.64c: the map, the executive summary, the evidence of one punch, the acceptable use and the purpose register.
         || pattern.StartsWith("/api/hrm/attendance/location-map", StringComparison.Ordinal) || pattern.StartsWith("/api/hrm/attendance/location-evidence/", StringComparison.Ordinal)
-        || pattern.StartsWith("/api/hrm/attendance/location-use", StringComparison.Ordinal) || pattern.StartsWith("/api/hrm/attendance/location-purposes", StringComparison.Ordinal);
+        || pattern.StartsWith("/api/hrm/attendance/location-use", StringComparison.Ordinal) || pattern.StartsWith("/api/hrm/attendance/location-purposes", StringComparison.Ordinal)
+        || pattern == "/api/hrm/executive/map"; // S1.69c: the executive map over the S1.64c summary
 
     /// <summary>A registered phone and a device-bound session of the customer's token user (S1.61a), so a mobile command can be sent as that user.</summary>
     private async Task<string> PhoneTokenAsync(string code, CancellationToken ct)
@@ -1381,6 +1398,19 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 }
 
                 return ($"{root}/location-map/summary?companyId={company}", null, markers);
+            }
+
+            case "GET /api/hrm/executive/map":
+            {
+                // S1.69c: the executive map is the S1.64c summary behind the executive workspace; the switch on in both customers, as for the summary itself.
+                foreach (var (host, code) in new[] { (fx.HostA, fx.CodeA), (fx.HostB, fx.CodeB) })
+                {
+                    var on = await SendAsync(host, fx.Tenancy.Token(code), HttpMethod.Put, "/api/cfg/settings/hrm.att.map_executive_enabled",
+                        Json(new { layer = "tenant", value = true, reason = "probe" }), hints: false, ct);
+                    Assert.True(on.Status == HttpStatusCode.OK, on.Body);
+                }
+
+                return ($"/api/hrm/executive/map?companyId={company}", null, markers);
             }
 
             case "GET /api/hrm/attendance/location-evidence/{eventId:guid}":
@@ -3022,6 +3052,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/report-catalogue" => ("/api/hrm/report-catalogue", null),
             "GET /api/hrm/hr-reports/{code}" => ($"/api/hrm/hr-reports/employee_master?companyId={m.Org.Company}", null),
             "GET /api/hrm/hr-dashboard" => ($"/api/hrm/hr-dashboard?companyId={m.Org.Company}", null),
+            // S1.69c: the executive dashboard, one indicator drilled to departments and the definitions, each over every company of the caller's own customer (a company of A's named
+            // by B is outside B's scope: 404, tested in ExecutiveDashboardTests).
+            "GET /api/hrm/executive/dashboard" => ("/api/hrm/executive/dashboard", null),
+            "GET /api/hrm/executive/indicators/{code}" => ("/api/hrm/executive/indicators/headcount?level=department", null),
+            "GET /api/hrm/executive/definitions" => ("/api/hrm/executive/definitions", null),
             // S1.30a: requests for a date long past; the probe's company has no policy or lock, so a request that got through would be created.
             "POST /api/hrm/attendance/regularization-requests" => ("/api/hrm/attendance/regularization-requests", Json(new { employmentId = m.Employment, workDate = "2024-06-03", requestedIn = "2024-06-03T09:00:00+05:00", reason = "Probe correction" })),
             "POST /api/hrm/attendance/duty-requests" => ("/api/hrm/attendance/duty-requests", Json(new { employmentId = m.Employment, kind = "field_duty", startDate = "2024-06-03", endDate = "2024-06-04", purpose = "Probe duty" })),
@@ -3372,6 +3407,10 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             var key when TaskRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.72a: placeholder; CaseSetupAsync makes A's own material and replaces it.
             var key when CaseRoute(endpoint.Pattern) => (endpoint.Pattern, null),
+            // S1.72c: placeholder; HelpdeskSetupAsync makes A's own material and replaces it.
+            var key when HelpdeskRoute(endpoint.Pattern) => (endpoint.Pattern, null),
+            // S1.72d: placeholder; AssetSetupAsync makes A's own material and replaces it.
+            var key when AssetRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.73a instalment 2: placeholder; RecordSetupAsync makes A's own material and replaces it.
             var key when RecordRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             var key => throw new InvalidOperationException($"No probe target for HR endpoint {key}; extend HrmProbe."),

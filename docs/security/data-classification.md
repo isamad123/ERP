@@ -20,6 +20,8 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.application_stage_history.reason` | personal | plain | not audited | role rules | generated |
 | `hrm.applications.disposition_reason` | personal | plain | per person | role rules | generated |
 | `hrm.applications.parsed` | personal | plain | per person | role rules | generated |
+| `hrm.assets.recovery_value` | salary | plain | customer key | hidden | generated |
+| `hrm.assets.serial` | unclassed: the manufacturer's serial number of a company asset (S1.72d, R-1561): sealed at rest under the customer's key, read only with hrm.assets.read_value and every read logged; it identifies a thing, not a person | encrypted | changed only | not in API | service |
 | `hrm.attendance_exceptions.reason` | personal | plain | per person | role rules | generated |
 | `hrm.benefit_claims.amount_approved` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_claims.amount_claimed` | salary | plain | customer key | hidden | generated |
@@ -64,6 +66,8 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.form_responses.respondent_employment_id` | restricted | plain | per person | role rules | generated |
 | `hrm.form_responses.score` | personal | plain | per person | role rules | generated |
 | `hrm.geo_fences.geometry` | unclassed: a workplace boundary (S1.64a, R-791), not a person's position: sealed at rest, answered only to fence readers, never logged; the change log keeps the sealed value | encrypted | changed only | not in API | service |
+| `hrm.helpdesk_messages.body` | unclassed: what an employee and HR wrote to each other on a helpdesk ticket (S1.72c, R-1451): sealed at rest under the customer's key and answered only to the requester and the agents of the ticket's queue (an internal note never to the requester), so no field class applies; kept with the ticket (category helpdesk) | encrypted | not audited | not in API | service |
+| `hrm.helpdesk_ratings.comment` | unclassed: the requester's own words on a satisfaction answer (S1.72c, R-1451): sealed under the customer's key and answered to the agents' managers in the helpdesk report only as a count, never as text | encrypted | not audited | not in API | service |
 | `hrm.increment_cycles.budget_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.increment_proposals.compa_ratio` | salary | plain | customer key | hidden | generated |
 | `hrm.increment_proposals.current_amount` | salary | plain | customer key | hidden | generated |

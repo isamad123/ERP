@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 325 tables. Control-plane database: 33 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 344 tables. Control-plane database: 33 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 22 |
 | customer | doc | 7 |
-| customer | hrm | 200 |
+| customer | hrm | 219 |
 | customer | iam | 32 |
 | customer | itg | 14 |
 | customer | job | 5 |
@@ -1265,6 +1265,148 @@ Indexes:
 
 - `ix_assessments_application_id_received_at` CREATE INDEX ix_assessments_application_id_received_at ON hrm.assessments USING btree (application_id, received_at)
 - `ix_assessments_stage_id` CREATE INDEX ix_assessments_stage_id ON hrm.assessments USING btree (stage_id)
+
+### hrm.asset_issues
+
+An asset given to an employment: when, the expected return, the employee's acknowledgement and how it ended; the history of an asset is its issues (AST-01, -02, -06). Requirements: AST-01, AST-06. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| asset_id | uuid | no |  | fk hrm.assets |
+| employment_id | uuid | no |  | fk hrm.employments |
+| issued_on | date | no |  |  |
+| expected_return_on | date | yes |  |  |
+| condition_out | text | no |  |  |
+| acknowledged_at | timestamp with time zone | yes |  | when the employee confirmed receiving it; set once |
+| issued_by | uuid | no |  | the user who issued it (plain uuid) |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_asset_issues_condition_out` CHECK ((condition_out = ANY (ARRAY['new'::text, 'good'::text, 'fair'::text, 'poor'::text])))
+- `ck_asset_issues_return_date` CHECK (((expected_return_on IS NULL) OR (expected_return_on >= issued_on)))
+- `ck_asset_issues_status` CHECK ((status = ANY (ARRAY['issued'::text, 'returned'::text, 'lost'::text])))
+- `fk_asset_issues_asset_id` FOREIGN KEY (company_id, asset_id) REFERENCES hrm.assets(company_id, id)
+- `fk_asset_issues_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_asset_issues_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_asset_issues` PRIMARY KEY (id)
+- `uq_asset_issues_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_asset_issues_asset_id_status` CREATE INDEX ix_asset_issues_asset_id_status ON hrm.asset_issues USING btree (asset_id, status)
+- `ix_asset_issues_company_id_asset_id` CREATE INDEX ix_asset_issues_company_id_asset_id ON hrm.asset_issues USING btree (company_id, asset_id)
+- `ix_asset_issues_company_id_employment_id` CREATE INDEX ix_asset_issues_company_id_employment_id ON hrm.asset_issues USING btree (company_id, employment_id)
+- `ix_asset_issues_employment_id_status` CREATE INDEX ix_asset_issues_employment_id_status ON hrm.asset_issues USING btree (employment_id, status)
+
+### hrm.asset_returns
+
+The return of an asset: the day, the condition and who received it; one per issue, never changed (AST-01, -02). Requirements: AST-01, AST-02. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| asset_issue_id | uuid | no |  | fk hrm.asset_issues |
+| returned_on | date | no |  |  |
+| condition_in | text | no |  |  |
+| received_by | uuid | no |  | the user who received it (plain uuid) |
+| note | text | yes |  | up to 500 characters |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_asset_returns_condition_in` CHECK ((condition_in = ANY (ARRAY['new'::text, 'good'::text, 'fair'::text, 'poor'::text])))
+- `fk_asset_returns_asset_issue_id` FOREIGN KEY (company_id, asset_issue_id) REFERENCES hrm.asset_issues(company_id, id)
+- `fk_asset_returns_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_asset_returns` PRIMARY KEY (id)
+- `uq_asset_returns_asset_issue_id` UNIQUE (asset_issue_id)
+
+Indexes:
+
+- `ix_asset_returns_company_id` CREATE INDEX ix_asset_returns_company_id ON hrm.asset_returns USING btree (company_id)
+- `ix_asset_returns_company_id_asset_issue_id` CREATE INDEX ix_asset_returns_company_id_asset_issue_id ON hrm.asset_returns USING btree (company_id, asset_issue_id)
+
+Triggers:
+
+- `tg_asset_returns_append_only` CREATE TRIGGER tg_asset_returns_append_only BEFORE DELETE OR UPDATE ON hrm.asset_returns FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_asset_returns_no_truncate` CREATE TRIGGER tg_asset_returns_no_truncate BEFORE TRUNCATE ON hrm.asset_returns FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.asset_types
+
+A kind of asset, bookable resource or consumable the company tracks (laptop, vehicle, meeting room, uniform), with whether the employee must acknowledge receipt (AST-01, -03, -04). Requirements: AST-01, AST-03, AST-04. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| code | text | no |  | the type's code, unique per company |
+| name_i18n | jsonb | no |  |  |
+| kind | text | no |  | asset: issued to one person and returned; resource: booked for a period; consumable: issued in cycles by entitlement |
+| requires_ack | boolean | no | false | the employee acknowledges receiving an item of this type |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_asset_types_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_asset_types_kind` CHECK ((kind = ANY (ARRAY['asset'::text, 'resource'::text, 'consumable'::text])))
+- `ck_asset_types_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_asset_types_status` CHECK ((status = ANY (ARRAY['active'::text, 'retired'::text])))
+- `fk_asset_types_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_asset_types` PRIMARY KEY (id)
+- `uq_asset_types_company_id_code` UNIQUE (company_id, code)
+- `uq_asset_types_company_id_id` UNIQUE (company_id, id)
+
+### hrm.assets
+
+One tracked asset: its tag, sealed serial number, status, condition and the value HR may recover if it is not returned (AST-01). Requirements: AST-01. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| asset_type_id | uuid | no |  | fk hrm.asset_types |
+| tag | text | no |  | the company's own asset tag, unique per company (up to 60 characters) |
+| description | text | yes |  | up to 500 characters |
+| serial | bytea | yes |  | the manufacturer's serial number, sealed with the customer's data key (purpose hrm.assets.serial) |
+| condition | text | no |  |  |
+| recovery_value | numeric(19,4) | yes |  | what HR may ask back if it is not returned: salary class; a figure for HR to approve as a settlement line, never a deduction rule |
+| acquired_on | date | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_assets_condition` CHECK ((condition = ANY (ARRAY['new'::text, 'good'::text, 'fair'::text, 'poor'::text])))
+- `ck_assets_status` CHECK ((status = ANY (ARRAY['in_stock'::text, 'issued'::text, 'lost'::text, 'retired'::text])))
+- `fk_assets_asset_type_id` FOREIGN KEY (company_id, asset_type_id) REFERENCES hrm.asset_types(company_id, id)
+- `fk_assets_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_assets` PRIMARY KEY (id)
+- `uq_assets_company_id_id` UNIQUE (company_id, id)
+- `uq_assets_company_id_tag` UNIQUE (company_id, tag)
+
+Indexes:
+
+- `ix_assets_asset_type_id` CREATE INDEX ix_assets_asset_type_id ON hrm.assets USING btree (asset_type_id)
+- `ix_assets_company_id_asset_type_id` CREATE INDEX ix_assets_company_id_asset_type_id ON hrm.assets USING btree (company_id, asset_type_id)
+- `ix_assets_company_id_status` CREATE INDEX ix_assets_company_id_status ON hrm.assets USING btree (company_id, status)
 
 ### hrm.attendance_adjustments
 
@@ -3084,6 +3226,71 @@ Indexes:
 - `ix_compliance_tasks_company_id_status_due_date` CREATE INDEX ix_compliance_tasks_company_id_status_due_date ON hrm.compliance_tasks USING btree (company_id, status, due_date)
 - `ix_compliance_tasks_owner_user_id` CREATE INDEX ix_compliance_tasks_owner_user_id ON hrm.compliance_tasks USING btree (owner_user_id)
 
+### hrm.consumable_entitlements
+
+How much of a consumable (a uniform) an employee type is entitled to and how often (AST-04); a setting of the company, never a rule of the product. Requirements: AST-04. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| asset_type_id | uuid | no |  | fk hrm.asset_types |
+| employee_type | text | no |  | the employment's employee type code the entitlement is for |
+| quantity | integer | no |  | items per cycle |
+| cycle_months | integer | no |  | months between issues |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_consumable_entitlements_cycle` CHECK ((cycle_months > 0))
+- `ck_consumable_entitlements_quantity` CHECK ((quantity > 0))
+- `ck_consumable_entitlements_status` CHECK ((status = ANY (ARRAY['active'::text, 'retired'::text])))
+- `fk_consumable_entitlements_asset_type_id` FOREIGN KEY (company_id, asset_type_id) REFERENCES hrm.asset_types(company_id, id)
+- `fk_consumable_entitlements_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_consumable_entitlements` PRIMARY KEY (id)
+- `uq_consumable_entitlements_company_id_asset_type_id_em_89ccc8b6` UNIQUE (company_id, asset_type_id, employee_type)
+
+### hrm.consumable_issues
+
+A consumable given to an employment: how many and when; the next one is due a cycle later (AST-04). Requirements: AST-04. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| asset_type_id | uuid | no |  | fk hrm.asset_types |
+| employment_id | uuid | no |  | fk hrm.employments |
+| quantity | integer | no |  |  |
+| issued_on | date | no |  |  |
+| issued_by | uuid | no |  | plain uuid |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_consumable_issues_quantity` CHECK ((quantity > 0))
+- `fk_consumable_issues_asset_type_id` FOREIGN KEY (company_id, asset_type_id) REFERENCES hrm.asset_types(company_id, id)
+- `fk_consumable_issues_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_consumable_issues_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_consumable_issues` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_consumable_issues_company_id` CREATE INDEX ix_consumable_issues_company_id ON hrm.consumable_issues USING btree (company_id)
+- `ix_consumable_issues_company_id_asset_type_id` CREATE INDEX ix_consumable_issues_company_id_asset_type_id ON hrm.consumable_issues USING btree (company_id, asset_type_id)
+- `ix_consumable_issues_company_id_employment_id` CREATE INDEX ix_consumable_issues_company_id_employment_id ON hrm.consumable_issues USING btree (company_id, employment_id)
+- `ix_consumable_issues_employment_id_asset_type_id` CREATE INDEX ix_consumable_issues_employment_id_asset_type_id ON hrm.consumable_issues USING btree (employment_id, asset_type_id)
+
+Triggers:
+
+- `tg_consumable_issues_append_only` CREATE TRIGGER tg_consumable_issues_append_only BEFORE DELETE OR UPDATE ON hrm.consumable_issues FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_consumable_issues_no_truncate` CREATE TRIGGER tg_consumable_issues_no_truncate BEFORE TRUNCATE ON hrm.consumable_issues FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
 ### hrm.contracts
 
 Requirements: EMP-09. Source: hrm-people.yaml.
@@ -4424,6 +4631,309 @@ Triggers:
 
 - `tg_headcount_budgets_value_checks` CREATE TRIGGER tg_headcount_budgets_value_checks BEFORE INSERT OR UPDATE OF sanctioned_count ON hrm.headcount_budgets FOR EACH ROW EXECUTE FUNCTION hrm.tg_headcount_budgets_value_checks()
 
+### hrm.helpdesk_canned
+
+A canned response an agent may start an answer from, in English and Urdu (ERL-05). Requirements: ERL-05. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| code | text | no |  |  |
+| title_i18n | jsonb | no |  |  |
+| body_i18n | jsonb | no |  |  |
+| category_id | uuid | yes |  | fk hrm.helpdesk_categories; empty: for every category |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_helpdesk_canned_body_i18n_object` CHECK ((jsonb_typeof(body_i18n) = 'object'::text))
+- `ck_helpdesk_canned_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_helpdesk_canned_status` CHECK ((status = ANY (ARRAY['active'::text, 'retired'::text])))
+- `ck_helpdesk_canned_title_i18n_object` CHECK ((jsonb_typeof(title_i18n) = 'object'::text))
+- `fk_helpdesk_canned_category_id` FOREIGN KEY (company_id, category_id) REFERENCES hrm.helpdesk_categories(company_id, id)
+- `fk_helpdesk_canned_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_helpdesk_canned` PRIMARY KEY (id)
+- `uq_helpdesk_canned_company_id_code` UNIQUE (company_id, code)
+
+Indexes:
+
+- `ix_helpdesk_canned_category_id` CREATE INDEX ix_helpdesk_canned_category_id ON hrm.helpdesk_canned USING btree (category_id)
+- `ix_helpdesk_canned_company_id_category_id` CREATE INDEX ix_helpdesk_canned_company_id_category_id ON hrm.helpdesk_canned USING btree (company_id, category_id)
+
+### hrm.helpdesk_categories
+
+What a request is about: its service levels (hours, on the working calendar or round the clock, no default), its queue and the routing rules that send some people's tickets to another queue (ERL-05). Requirements: ERL-05. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| code | text | no |  |  |
+| name_i18n | jsonb | no |  |  |
+| queue_id | uuid | no |  | fk hrm.helpdesk_queues; where its tickets go unless a routing rule says otherwise |
+| response_hours | integer | no |  | hours to a first answer; a parameter the customer sets, no default (AS-4) |
+| resolution_hours | integer | no |  | hours to a resolution; a parameter the customer sets, no default (AS-4) |
+| hours_basis | text | no |  | working: the requester's company calendar and holidays; calendar: round the clock |
+| routing | jsonb | no |  | [{rule: the S1.23 attribute rule over the requester, queueCode}], first match wins, default [] |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_helpdesk_categories_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_helpdesk_categories_hours` CHECK (((response_hours > 0) AND (resolution_hours > 0)))
+- `ck_helpdesk_categories_hours_basis` CHECK ((hours_basis = ANY (ARRAY['working'::text, 'calendar'::text])))
+- `ck_helpdesk_categories_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_helpdesk_categories_routing` CHECK ((jsonb_typeof(routing) = 'array'::text))
+- `ck_helpdesk_categories_status` CHECK ((status = ANY (ARRAY['active'::text, 'retired'::text])))
+- `fk_helpdesk_categories_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_helpdesk_categories_queue_id` FOREIGN KEY (company_id, queue_id) REFERENCES hrm.helpdesk_queues(company_id, id)
+- `pk_helpdesk_categories` PRIMARY KEY (id)
+- `uq_helpdesk_categories_company_id_code` UNIQUE (company_id, code)
+- `uq_helpdesk_categories_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_helpdesk_categories_company_id_queue_id` CREATE INDEX ix_helpdesk_categories_company_id_queue_id ON hrm.helpdesk_categories USING btree (company_id, queue_id)
+- `ix_helpdesk_categories_queue_id` CREATE INDEX ix_helpdesk_categories_queue_id ON hrm.helpdesk_categories USING btree (queue_id)
+
+### hrm.helpdesk_messages
+
+What was written on a ticket: the requester's words, the agents' answers, internal notes and system lines; never changed (ERL-05). Requirements: ERL-05. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| ticket_id | uuid | no |  | fk hrm.helpdesk_tickets |
+| kind | text | no |  | internal notes are never shown to the requester |
+| author_user_id | uuid | yes |  | empty for a system line |
+| captured_at | timestamp with time zone | no |  |  |
+| body | bytea | no |  | sealed with the customer's data key (purpose hrm.helpdesk_messages.body) |
+| canned_code | text | yes |  | the canned response it was made from |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_helpdesk_messages_canned_code_code` CHECK ((((length(canned_code) >= 1) AND (length(canned_code) <= 40)) AND (canned_code = btrim(canned_code))))
+- `ck_helpdesk_messages_kind` CHECK ((kind = ANY (ARRAY['requester'::text, 'agent'::text, 'internal'::text, 'system'::text])))
+- `fk_helpdesk_messages_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_helpdesk_messages_ticket_id` FOREIGN KEY (company_id, ticket_id) REFERENCES hrm.helpdesk_tickets(company_id, id)
+- `pk_helpdesk_messages` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_helpdesk_messages_company_id` CREATE INDEX ix_helpdesk_messages_company_id ON hrm.helpdesk_messages USING btree (company_id)
+- `ix_helpdesk_messages_company_id_ticket_id` CREATE INDEX ix_helpdesk_messages_company_id_ticket_id ON hrm.helpdesk_messages USING btree (company_id, ticket_id)
+- `ix_helpdesk_messages_ticket_id_captured_at` CREATE INDEX ix_helpdesk_messages_ticket_id_captured_at ON hrm.helpdesk_messages USING btree (ticket_id, captured_at)
+
+Triggers:
+
+- `tg_helpdesk_messages_append_only` CREATE TRIGGER tg_helpdesk_messages_append_only BEFORE DELETE OR UPDATE ON hrm.helpdesk_messages FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_helpdesk_messages_no_truncate` CREATE TRIGGER tg_helpdesk_messages_no_truncate BEFORE TRUNCATE ON hrm.helpdesk_messages FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.helpdesk_queue_members
+
+The agents of a queue: only a member of a queue sees and answers its tickets (ERL-05). Requirements: ERL-05. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| queue_id | uuid | no |  | fk hrm.helpdesk_queues |
+| user_id | uuid | no |  | the agent (iam.users; plain uuid) |
+| removed_at | timestamp with time zone | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `fk_helpdesk_queue_members_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_helpdesk_queue_members_queue_id` FOREIGN KEY (company_id, queue_id) REFERENCES hrm.helpdesk_queues(company_id, id)
+- `pk_helpdesk_queue_members` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_helpdesk_queue_members_company_id_queue_id` CREATE INDEX ix_helpdesk_queue_members_company_id_queue_id ON hrm.helpdesk_queue_members USING btree (company_id, queue_id)
+- `ix_helpdesk_queue_members_company_id_user_id` CREATE INDEX ix_helpdesk_queue_members_company_id_user_id ON hrm.helpdesk_queue_members USING btree (company_id, user_id)
+- `uq_helpdesk_queue_members_queue_id_user_id` CREATE UNIQUE INDEX uq_helpdesk_queue_members_queue_id_user_id ON hrm.helpdesk_queue_members USING btree (queue_id, user_id) WHERE (removed_at IS NULL)
+
+### hrm.helpdesk_queues
+
+A queue of agents a category routes its tickets to (ERL-05); the agents are the queue's members. Requirements: ERL-05. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| code | text | no |  | the queue's code, unique per company |
+| name_i18n | jsonb | no |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_helpdesk_queues_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_helpdesk_queues_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_helpdesk_queues_status` CHECK ((status = ANY (ARRAY['active'::text, 'retired'::text])))
+- `fk_helpdesk_queues_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_helpdesk_queues` PRIMARY KEY (id)
+- `uq_helpdesk_queues_company_id_code` UNIQUE (company_id, code)
+- `uq_helpdesk_queues_company_id_id` UNIQUE (company_id, id)
+
+### hrm.helpdesk_ratings
+
+The requester's satisfaction answer when a ticket was resolved: one per ticket (ERL-05). Requirements: ERL-05. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| ticket_id | uuid | no |  | fk hrm.helpdesk_tickets |
+| score | integer | no |  | 1 to 5 |
+| comment | bytea | yes |  | sealed (purpose hrm.helpdesk_ratings.comment) |
+| rated_at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_helpdesk_ratings_score` CHECK (((score >= 1) AND (score <= 5)))
+- `fk_helpdesk_ratings_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_helpdesk_ratings_ticket_id` FOREIGN KEY (company_id, ticket_id) REFERENCES hrm.helpdesk_tickets(company_id, id)
+- `pk_helpdesk_ratings` PRIMARY KEY (id)
+- `uq_helpdesk_ratings_ticket_id` UNIQUE (ticket_id)
+
+Indexes:
+
+- `ix_helpdesk_ratings_company_id` CREATE INDEX ix_helpdesk_ratings_company_id ON hrm.helpdesk_ratings USING btree (company_id)
+- `ix_helpdesk_ratings_company_id_ticket_id` CREATE INDEX ix_helpdesk_ratings_company_id_ticket_id ON hrm.helpdesk_ratings USING btree (company_id, ticket_id)
+
+Triggers:
+
+- `tg_helpdesk_ratings_append_only` CREATE TRIGGER tg_helpdesk_ratings_append_only BEFORE DELETE OR UPDATE ON hrm.helpdesk_ratings FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_helpdesk_ratings_no_truncate` CREATE TRIGGER tg_helpdesk_ratings_no_truncate BEFORE TRUNCATE ON hrm.helpdesk_ratings FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.helpdesk_ticket_links
+
+A link between two tickets (a related or a duplicate request) an agent made (ERL-05). Requirements: ERL-05. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| ticket_id | uuid | no |  | fk hrm.helpdesk_tickets |
+| linked_ticket_id | uuid | no |  | fk hrm.helpdesk_tickets |
+| made_by | uuid | no |  |  |
+| made_at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_helpdesk_ticket_links_distinct` CHECK ((ticket_id <> linked_ticket_id))
+- `fk_helpdesk_ticket_links_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_helpdesk_ticket_links_linked_ticket_id` FOREIGN KEY (company_id, linked_ticket_id) REFERENCES hrm.helpdesk_tickets(company_id, id)
+- `fk_helpdesk_ticket_links_ticket_id` FOREIGN KEY (company_id, ticket_id) REFERENCES hrm.helpdesk_tickets(company_id, id)
+- `pk_helpdesk_ticket_links` PRIMARY KEY (id)
+- `uq_helpdesk_ticket_links_ticket_id_linked_ticket_id` UNIQUE (ticket_id, linked_ticket_id)
+
+Indexes:
+
+- `ix_helpdesk_ticket_links_company_id` CREATE INDEX ix_helpdesk_ticket_links_company_id ON hrm.helpdesk_ticket_links USING btree (company_id)
+- `ix_helpdesk_ticket_links_company_id_linked_ticket_id` CREATE INDEX ix_helpdesk_ticket_links_company_id_linked_ticket_id ON hrm.helpdesk_ticket_links USING btree (company_id, linked_ticket_id)
+- `ix_helpdesk_ticket_links_company_id_ticket_id` CREATE INDEX ix_helpdesk_ticket_links_company_id_ticket_id ON hrm.helpdesk_ticket_links USING btree (company_id, ticket_id)
+- `ix_helpdesk_ticket_links_linked_ticket_id` CREATE INDEX ix_helpdesk_ticket_links_linked_ticket_id ON hrm.helpdesk_ticket_links USING btree (linked_ticket_id)
+
+Triggers:
+
+- `tg_helpdesk_ticket_links_append_only` CREATE TRIGGER tg_helpdesk_ticket_links_append_only BEFORE DELETE OR UPDATE ON hrm.helpdesk_ticket_links FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_helpdesk_ticket_links_no_truncate` CREATE TRIGGER tg_helpdesk_ticket_links_no_truncate BEFORE TRUNCATE ON hrm.helpdesk_ticket_links FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.helpdesk_tickets
+
+A request an employee sent to HR: who, what about, which queue and agent, its service-level clock and its end (ERL-05, ERL-08). Requirements: ERL-05, ERL-08, WSP-17. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| ticket_no | text | no |  | numbered when opened (gap-allowed scheme hrm.ticket_no) |
+| category_id | uuid | no |  | fk hrm.helpdesk_categories |
+| queue_id | uuid | no |  | fk hrm.helpdesk_queues; the queue the routing chose |
+| requester_employment_id | uuid | no |  | fk hrm.employments; the person who asked (the signed-in user's own employment) |
+| requester_user_id | uuid | no |  | the requester's user (plain uuid) |
+| subject | text | no |  | what it is about, the requester's words |
+| priority | text | no |  |  |
+| channel | text | no |  | where it was raised: web, the phone (ERL-08) or by an agent for the person |
+| assignee_user_id | uuid | yes |  | the agent who took it |
+| opened_at | timestamp with time zone | no |  |  |
+| response_due_at | timestamp with time zone | no |  | worked out on the category's basis from the opening time |
+| resolution_due_at | timestamp with time zone | no |  |  |
+| first_response_at | timestamp with time zone | yes |  | the first agent answer (not an internal note) |
+| resolved_at | timestamp with time zone | yes |  |  |
+| closed_at | timestamp with time zone | yes |  |  |
+| merged_into_id | uuid | yes |  | fk hrm.helpdesk_tickets; the ticket this one was merged into |
+| breach_response_at | timestamp with time zone | yes |  | when the response deadline was announced as missed (once) |
+| breach_resolution_at | timestamp with time zone | yes |  | when the resolution deadline was announced as missed (once) |
+| kb_suggested | jsonb | no |  | the article codes offered while the person typed the subject, default [] |
+| kb_deflected | boolean | no | false | default false; the person read a suggestion and still sent the request is false, one who withdrew because of it never creates a ticket |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_helpdesk_tickets_channel` CHECK ((channel = ANY (ARRAY['web'::text, 'mobile'::text, 'hr'::text])))
+- `ck_helpdesk_tickets_closed` CHECK (((status = 'closed'::text) = (closed_at IS NOT NULL)))
+- `ck_helpdesk_tickets_kb_suggested` CHECK ((jsonb_typeof(kb_suggested) = 'array'::text))
+- `ck_helpdesk_tickets_merged` CHECK (((status = 'merged'::text) = (merged_into_id IS NOT NULL)))
+- `ck_helpdesk_tickets_priority` CHECK ((priority = ANY (ARRAY['low'::text, 'normal'::text, 'high'::text, 'urgent'::text])))
+- `ck_helpdesk_tickets_resolved` CHECK (((status = ANY (ARRAY['resolved'::text, 'closed'::text])) = (resolved_at IS NOT NULL)))
+- `ck_helpdesk_tickets_status` CHECK ((status = ANY (ARRAY['open'::text, 'pending_requester'::text, 'resolved'::text, 'closed'::text, 'merged'::text])))
+- `fk_helpdesk_tickets_category_id` FOREIGN KEY (company_id, category_id) REFERENCES hrm.helpdesk_categories(company_id, id)
+- `fk_helpdesk_tickets_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_helpdesk_tickets_merged_into_id` FOREIGN KEY (company_id, merged_into_id) REFERENCES hrm.helpdesk_tickets(company_id, id)
+- `fk_helpdesk_tickets_queue_id` FOREIGN KEY (company_id, queue_id) REFERENCES hrm.helpdesk_queues(company_id, id)
+- `fk_helpdesk_tickets_requester_employment_id` FOREIGN KEY (company_id, requester_employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_helpdesk_tickets` PRIMARY KEY (id)
+- `uq_helpdesk_tickets_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_helpdesk_tickets_assignee_user_id` CREATE INDEX ix_helpdesk_tickets_assignee_user_id ON hrm.helpdesk_tickets USING btree (assignee_user_id)
+- `ix_helpdesk_tickets_category_id` CREATE INDEX ix_helpdesk_tickets_category_id ON hrm.helpdesk_tickets USING btree (category_id)
+- `ix_helpdesk_tickets_company_id_category_id` CREATE INDEX ix_helpdesk_tickets_company_id_category_id ON hrm.helpdesk_tickets USING btree (company_id, category_id)
+- `ix_helpdesk_tickets_company_id_merged_into_id` CREATE INDEX ix_helpdesk_tickets_company_id_merged_into_id ON hrm.helpdesk_tickets USING btree (company_id, merged_into_id)
+- `ix_helpdesk_tickets_company_id_queue_id_status` CREATE INDEX ix_helpdesk_tickets_company_id_queue_id_status ON hrm.helpdesk_tickets USING btree (company_id, queue_id, status)
+- `ix_helpdesk_tickets_company_id_requester_employment_id` CREATE INDEX ix_helpdesk_tickets_company_id_requester_employment_id ON hrm.helpdesk_tickets USING btree (company_id, requester_employment_id)
+- `ix_helpdesk_tickets_company_id_status_resolution_due_at` CREATE INDEX ix_helpdesk_tickets_company_id_status_resolution_due_at ON hrm.helpdesk_tickets USING btree (company_id, status, resolution_due_at)
+- `ix_helpdesk_tickets_merged_into_id` CREATE INDEX ix_helpdesk_tickets_merged_into_id ON hrm.helpdesk_tickets USING btree (merged_into_id)
+- `ix_helpdesk_tickets_queue_id` CREATE INDEX ix_helpdesk_tickets_queue_id ON hrm.helpdesk_tickets USING btree (queue_id)
+- `ix_helpdesk_tickets_requester_employment_id` CREATE INDEX ix_helpdesk_tickets_requester_employment_id ON hrm.helpdesk_tickets USING btree (requester_employment_id)
+- `ix_helpdesk_tickets_requester_user_id` CREATE INDEX ix_helpdesk_tickets_requester_user_id ON hrm.helpdesk_tickets USING btree (requester_user_id)
+
 ### hrm.id_cards
 
 An ID card issued for an employment: its number, the opaque reference its QR code holds, its dates, status and PDF file (FR-HRM-EMP-14). Requirements: EMP-14. Source: hrm-people.yaml.
@@ -4779,6 +5289,106 @@ Constraints:
 Triggers:
 
 - `tg_jobs_fixed` CREATE TRIGGER tg_jobs_fixed BEFORE DELETE OR UPDATE ON hrm.jobs FOR EACH ROW EXECUTE FUNCTION hrm.tg_jobs_fixed()
+
+### hrm.kb_article_versions
+
+One language of one version of an article: title, body and who it is for; never changed once published (ERL-05, ERL-07). Requirements: ERL-05. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| article_id | uuid | no |  | fk hrm.kb_articles |
+| version_no | integer | no |  | 1, then one more per new version |
+| language | text | no |  | en or ur (a language the customer enabled) |
+| title | text | no |  |  |
+| body | text | no |  | plain text with the allow-listed rich text of the recruitment sanitiser |
+| audience_rule | jsonb | no |  | the S1.23 attribute rule of who may read it; {} means every employee |
+| keywords | text | yes |  | words the deflection match also reads |
+| published_at | timestamp with time zone | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_kb_article_versions_audience` CHECK ((jsonb_typeof(audience_rule) = 'object'::text))
+- `ck_kb_article_versions_language_code` CHECK ((((length(language) >= 1) AND (length(language) <= 40)) AND (language = btrim(language))))
+- `ck_kb_article_versions_version_no` CHECK ((version_no >= 1))
+- `fk_kb_article_versions_article_id` FOREIGN KEY (company_id, article_id) REFERENCES hrm.kb_articles(company_id, id)
+- `fk_kb_article_versions_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_kb_article_versions` PRIMARY KEY (id)
+- `uq_kb_article_versions_article_id_version_no_language` UNIQUE (article_id, version_no, language)
+
+Indexes:
+
+- `ix_kb_article_versions_company_id` CREATE INDEX ix_kb_article_versions_company_id ON hrm.kb_article_versions USING btree (company_id)
+- `ix_kb_article_versions_company_id_article_id` CREATE INDEX ix_kb_article_versions_company_id_article_id ON hrm.kb_article_versions USING btree (company_id, article_id)
+
+Triggers:
+
+- `tg_kb_article_versions_append_only` CREATE TRIGGER tg_kb_article_versions_append_only BEFORE DELETE OR UPDATE ON hrm.kb_article_versions FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_kb_article_versions_no_truncate` CREATE TRIGGER tg_kb_article_versions_no_truncate BEFORE TRUNCATE ON hrm.kb_article_versions FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.kb_articles
+
+A knowledge-base article: its code and the version in force; the texts are its versions (ERL-05). Requirements: ERL-05. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| code | text | no |  |  |
+| current_version_id | uuid | yes |  | the published version (plain uuid, hrm.kb_article_versions) |
+| helpful_yes | integer | no | 0 | default 0; counted helpful votes |
+| helpful_no | integer | no | 0 | default 0 |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_kb_articles_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_kb_articles_status` CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text, 'retired'::text])))
+- `ck_kb_articles_votes` CHECK (((helpful_yes >= 0) AND (helpful_no >= 0)))
+- `fk_kb_articles_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_kb_articles` PRIMARY KEY (id)
+- `uq_kb_articles_company_id_code` UNIQUE (company_id, code)
+- `uq_kb_articles_company_id_id` UNIQUE (company_id, id)
+
+### hrm.kb_votes
+
+One person's 'was this helpful' answer on an article, once per person and article (ERL-05). Requirements: ERL-05. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| article_id | uuid | no |  | fk hrm.kb_articles |
+| user_id | uuid | no |  | the voter (iam.users; plain uuid) |
+| helpful | boolean | no | false |  |
+| voted_at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `fk_kb_votes_article_id` FOREIGN KEY (company_id, article_id) REFERENCES hrm.kb_articles(company_id, id)
+- `fk_kb_votes_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_kb_votes` PRIMARY KEY (id)
+- `uq_kb_votes_article_id_user_id` UNIQUE (article_id, user_id)
+
+Indexes:
+
+- `ix_kb_votes_company_id` CREATE INDEX ix_kb_votes_company_id ON hrm.kb_votes USING btree (company_id)
+- `ix_kb_votes_company_id_article_id` CREATE INDEX ix_kb_votes_company_id_article_id ON hrm.kb_votes USING btree (company_id, article_id)
+
+Triggers:
+
+- `tg_kb_votes_append_only` CREATE TRIGGER tg_kb_votes_append_only BEFORE DELETE OR UPDATE ON hrm.kb_votes FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_kb_votes_no_truncate` CREATE TRIGGER tg_kb_votes_no_truncate BEFORE TRUNCATE ON hrm.kb_votes FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.learning_records
 
@@ -7982,6 +8592,78 @@ Indexes:
 Triggers:
 
 - `tg_requisitions_rules` CREATE TRIGGER tg_requisitions_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.requisitions FOR EACH ROW EXECUTE FUNCTION hrm.tg_requisitions_rules()
+
+### hrm.resource_assignments
+
+A booking of a resource for a period by an employment; two live bookings of one resource never overlap (AST-03). Requirements: AST-03. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| resource_id | uuid | no |  | fk hrm.resources |
+| employment_id | uuid | no |  | fk hrm.employments |
+| starts_at | timestamp with time zone | no |  |  |
+| ends_at | timestamp with time zone | no |  |  |
+| purpose | text | yes |  | up to 200 characters |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_resource_assignments_period` CHECK ((ends_at > starts_at))
+- `ck_resource_assignments_status` CHECK ((status = ANY (ARRAY['booked'::text, 'cancelled'::text, 'done'::text])))
+- `ex_resource_assignments_resource_period` EXCLUDE USING gist (resource_id WITH =, tstzrange(starts_at, ends_at) WITH &&) WHERE ((status = 'booked'::text))
+- `fk_resource_assignments_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_resource_assignments_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_resource_assignments_resource_id` FOREIGN KEY (company_id, resource_id) REFERENCES hrm.resources(company_id, id)
+- `pk_resource_assignments` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_resource_assignments_company_id` CREATE INDEX ix_resource_assignments_company_id ON hrm.resource_assignments USING btree (company_id)
+- `ix_resource_assignments_company_id_employment_id` CREATE INDEX ix_resource_assignments_company_id_employment_id ON hrm.resource_assignments USING btree (company_id, employment_id)
+- `ix_resource_assignments_company_id_resource_id` CREATE INDEX ix_resource_assignments_company_id_resource_id ON hrm.resource_assignments USING btree (company_id, resource_id)
+- `ix_resource_assignments_employment_id_status` CREATE INDEX ix_resource_assignments_employment_id_status ON hrm.resource_assignments USING btree (employment_id, status)
+
+### hrm.resources
+
+A bookable resource (a meeting room, a pool vehicle, a shared device): its code, name and the type (AST-03). Requirements: AST-03. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| asset_type_id | uuid | no |  | fk hrm.asset_types |
+| code | text | no |  | unique per company |
+| name_i18n | jsonb | no |  |  |
+| location_id | uuid | yes |  | the kernel location it is at (plain uuid) |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_resources_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_resources_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_resources_status` CHECK ((status = ANY (ARRAY['active'::text, 'retired'::text])))
+- `fk_resources_asset_type_id` FOREIGN KEY (company_id, asset_type_id) REFERENCES hrm.asset_types(company_id, id)
+- `fk_resources_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_resources` PRIMARY KEY (id)
+- `uq_resources_company_id_code` UNIQUE (company_id, code)
+- `uq_resources_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_resources_asset_type_id` CREATE INDEX ix_resources_asset_type_id ON hrm.resources USING btree (asset_type_id)
+- `ix_resources_company_id_asset_type_id` CREATE INDEX ix_resources_company_id_asset_type_id ON hrm.resources USING btree (company_id, asset_type_id)
 
 ### hrm.restructure_steps
 

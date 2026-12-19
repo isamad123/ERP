@@ -16,6 +16,17 @@ else {
   const size = statSync(join(js, bundles[0])).size;
   console.log(`Hermes bundle: ${size} bytes (budget ${budget.hermesBundleBytes})`);
   if (size > budget.hermesBundleBytes) failures.push(`the Hermes bundle is ${size} bytes, over the budget of ${budget.hermesBundleBytes}`);
+  // S1.78c item 6 (CR-171): the texts are asset files read at start; none may be compiled back into the bundle (English stored as Latin-1, Urdu as UTF-16 by Hermes).
+  const hbc = readFileSync(join(js, bundles[0]));
+  const generated = join(root, 'packages', 'i18n', 'src', 'generated');
+  const compiledIn = [];
+  for (const [language, encoding, min] of [['en', 'latin1', 40], ['ur', 'utf16le', 20]]) {
+    const texts = Object.values(JSON.parse(readFileSync(join(generated, `${language}.catalog`), 'utf8'))).filter((t) => t.length >= min && (language !== 'en' || /^[\x20-\x7e]*$/.test(t)));
+    const found = texts.filter((t) => hbc.includes(Buffer.from(t, encoding)));
+    if (found.length) compiledIn.push(`${found.length} ${language} texts, for example "${found[0].slice(0, 40)}"`);
+  }
+  if (compiledIn.length) failures.push(`catalogue texts are compiled into the Hermes bundle (they must stay asset files, S1.78c): ${compiledIn.join('; ')}`);
+  else console.log('catalogue texts: none in the Hermes bundle (asset files)');
 }
 
 const at = process.argv.indexOf('--package');

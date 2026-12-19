@@ -1,8 +1,7 @@
 // Registers the documents function with the shell (slice S1.68c; S1.65c's contract). The screens are loaded when first opened (R-1119).
 import { createElement } from 'react';
 import type { FilePort } from '../files/port';
-import { ProofController } from '../files/proof';
-import { makeUploader } from '../files/uploader';
+import type { ProofController } from '../files/proof';
 import type { OfflineFeature } from '../shell/offlineMatrix';
 import type { ShellRuntime } from '../shell/runtime';
 import { DocumentsController } from './controller';
@@ -20,10 +19,8 @@ export const documentsOfflineFeatures: readonly OfflineFeature[] = [
   { code: 'documents.letters', label: 'dc.matrix.letters', feature: 'hrm.core', mode: 'online_only' },
 ];
 
-/** The proof controller is shared with the leave and attendance screens: one place that picks, checks and uploads a file. */
-export function makeProof(runtime: ShellRuntime, files: FilePort): ProofController {
-  return new ProofController({ api: () => runtime.client, files, uploader: () => makeUploader(runtime.client, runtime.keyValues, runtime.rawPolicyAnswer) });
-}
+/** The proof controller is shared with the leave and attendance screens; it lives in the files kit since S1.78c (a build without documents still has it). */
+export { makeProof } from '../files/makeProof';
 
 export function registerDocuments(runtime: ShellRuntime, deps: { clock: Clock; files: FilePort; language: () => string; proof: ProofController }): DocumentsController {
   const controller = new DocumentsController({ api: () => runtime.client, store: () => runtime.keyValues, clock: deps.clock, files: deps.files, language: deps.language });

@@ -408,7 +408,7 @@ public sealed class CaseDisciplineTests(TenancyFixture fx) : IAsyncLifetime
         var raised = await _h.PostAsync(r.ComplainantUser, "/api/hrm/my/cases", new { typeId = type, summary = "My own words about the shift roster." }, Ct);
         Assert.True(raised.Status == HttpStatusCode.Created, raised.Body);
         var id = raised.Json.GetProperty("id").GetGuid();
-        await _h.ExecAsync("update hrm.case_members set declared_no_conflict_at = now() where case_id = $1", Ct, id);
+        await _h.ExecAsync("update hrm.case_members set declared_no_conflict_at = added_at where case_id = $1", Ct, id);
         Assert.Equal(HttpStatusCode.Created, (await r.NoteAsync(r.Intake, id, "Team assessment: roster rules applied correctly.")).Status);
 
         var person = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, r.Complainant);

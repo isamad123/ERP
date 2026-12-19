@@ -24,21 +24,15 @@ import { systemClock } from './clock';
 import { readBranding } from './shell/branding';
 import { readHelpUrl } from './shell/links';
 import { ShellRuntime } from './shell/runtime';
-import { attendanceOfflineFeatures, registerAttendance } from './attendance/register';
 import { phoneLocation } from './attendance/location';
-import { leaveOfflineFeatures, registerLeave } from './leave/register';
 import { CaptureHost } from './files/camera';
 import { phoneFiles } from './files/phone';
-import { documentsOfflineFeatures, makeProof, registerDocuments } from './documents/register';
-import { profileOfflineFeatures, registerProfile } from './profile/register';
-import { registerTasks, tasksOfflineFeatures } from './tasks/register';
-import { payOfflineFeatures, registerPay } from './pay/register';
-import { learningOfflineFeatures, registerLearning } from './learning/register';
-import { performanceOfflineFeatures, registerPerformance } from './performance/register';
-import { jobsOfflineFeatures, registerJobs } from './jobs/register';
-import { benefitsOfflineFeatures, registerBenefits } from './benefits/register';
+import { makeProof } from './files/makeProof';
+import { FEATURES, OFFLINE } from './features/chosen.g';
 import { Shell } from './shell/Shell';
 import { LookProvider } from './shell/ui';
+import { loadTexts } from './texts';
+import { phoneCatalogues } from './texts-phone';
 
 const PREF_LANGUAGE = 'erp.pref.language';
 const PREF_APPEARANCE = 'erp.pref.appearance';
@@ -53,7 +47,21 @@ function deviceLanguage(): Language {
   return getLocales()[0]?.languageCode === 'ur' ? 'ur' : 'en';
 }
 
+/**
+ * S1.78c item 6 (CR-171): the texts are asset files, not part of the bundle. English and the phone's language are read before the first screen; nothing is shown until
+ * then (a few milliseconds of the splash). A package whose English file cannot be read still starts, so the person is never stuck on the splash.
+ */
 export function App() {
+  const [textsRead, setTextsRead] = useState(false);
+  useEffect(() => {
+    void loadTexts(phoneCatalogues, deviceLanguage())
+      .catch(() => undefined)
+      .then(() => setTextsRead(true));
+  }, []);
+  return textsRead ? <AppBody /> : null;
+}
+
+function AppBody() {
   const [language, setLanguageState] = useState<Language>(deviceLanguage);
   const languageRef = useRef<Language>(language);
   useEffect(() => {
@@ -89,23 +97,12 @@ export function App() {
       schedule,
     });
     const shell = new ShellRuntime({ controller: session, keeper, clock: systemClock, newKey: () => Crypto.randomUUID(), requestPushToken: requestToken, syncEveryMs: 5 * 60_000, schedule });
-    // S1.68a: the attendance function registers its screen with the shell; the notice is asked in the person's chosen language.
     const proof = makeProof(shell, phoneFiles);
-    registerAttendance(shell, { location: phoneLocation, clock: systemClock, language: () => languageRef.current, proof });
-    // S1.68b: the leave function registers its screens (balances, requests, apply) and the approver's decision page.
-    registerLeave(shell, { clock: systemClock, newId: () => Crypto.randomUUID(), proof });
-    // S1.70a: the field tasks function registers its screens (list, calendar, one task, handover) and its offline behaviour; S1.70b gives it the camera, the file chooser and the foreground location.
-    registerTasks(shell, { clock: systemClock, location: phoneLocation, files: phoneFiles, language: () => languageRef.current, newRef: () => Crypto.randomUUID(), proof });
-    // S1.68c: the profile (with the payment accounts, the change requests and the photo) and the documents and letters; the files are picked or taken through the phone's own chooser and camera.
-    registerProfile(shell, { clock: systemClock, newId: () => Crypto.randomUUID(), files: phoneFiles });
-    registerDocuments(shell, { clock: systemClock, files: phoneFiles, language: () => languageRef.current, proof });
-    // S1.68d: the person's own pay (payslips, year to date, salary history, loans, expenses, tax certificates) behind a fresh proof, with no screenshot and amounts that hide.
-    registerPay(shell, { clock: systemClock, files: phoneFiles });
-    // S1.71b: learning, performance (goals, reviews, the person's own result), internal jobs, and the benefits and tax declaration; screens load when first opened.
-    registerLearning(shell, { clock: systemClock });
-    registerPerformance(shell, { clock: systemClock });
-    registerJobs(shell);
-    registerBenefits(shell);
+    // Each function registers its screens and offline behaviour with the shell (S1.68a attendance, S1.68b leave, S1.70 field tasks, S1.68c profile and documents,
+    // S1.68d pay, S1.71b learning, performance, internal jobs, benefits and tax). Which functions this build carries is the generated list (S1.78c item 8,
+    // scripts/features.mjs): every one in the store build; a private build may name fewer, and the others are not in its bundle at all.
+    const ports = { clock: systemClock, location: phoneLocation, files: phoneFiles, language: () => languageRef.current, newId: () => Crypto.randomUUID(), proof };
+    for (const feature of FEATURES) feature.register(shell, ports);
     return { controller: session, runtime: shell, vault };
   }, [version, extra.endpointLookupHost]);
 
@@ -113,14 +110,19 @@ export function App() {
   useEffect(() => {
     void (async () => {
       const l = await secureKeyStore.get(PREF_LANGUAGE);
-      if (l === 'en' || l === 'ur') setLanguageState(l);
+      if (l === 'en' || l === 'ur') {
+        await loadTexts(phoneCatalogues, l).catch(() => undefined); // the saved language's texts are read before it is shown (S1.78c)
+        setLanguageState(l);
+      }
       const a = await secureKeyStore.get(PREF_APPEARANCE);
       if (a === 'system' || a === 'light' || a === 'dark' || a === 'contrast') setAppearanceState(a);
     })();
   }, []);
   const setLanguage = useCallback((l: Language) => {
-    setLanguageState(l);
     void secureKeyStore.set(PREF_LANGUAGE, l);
+    void loadTexts(phoneCatalogues, l)
+      .catch(() => undefined)
+      .then(() => setLanguageState(l)); // the new language's texts are read first (S1.78c); a file that cannot be read leaves English texts in the chosen layout
   }, []);
   const setAppearance = useCallback((a: Appearance) => {
     setAppearanceState(a);
@@ -187,7 +189,7 @@ export function App() {
         <Shell
           runtime={runtime}
           policy={screen.policy}
-          features={[...attendanceOfflineFeatures, ...tasksOfflineFeatures, ...leaveOfflineFeatures, ...profileOfflineFeatures, ...documentsOfflineFeatures, ...payOfflineFeatures, ...learningOfflineFeatures, ...performanceOfflineFeatures, ...jobsOfflineFeatures, ...benefitsOfflineFeatures]}
+          features={OFFLINE}
           link={link}
           onLinkOpened={() => setLink(null)}
           now={() => systemClock.now()}
