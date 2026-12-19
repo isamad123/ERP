@@ -46,6 +46,7 @@ public static class SurveyAccess
         new("questions", "Questions", null),
         new("segment_rule", "SegmentRule", null),
         new("anonymous", "Anonymous", null),
+        new("breakdown_by", "BreakdownBy", null),
         new("opens_on", "OpensOn", null),
         new("closes_on", "ClosesOn", null),
         new("opened_at", "OpenedAt", null),

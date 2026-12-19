@@ -318,6 +318,17 @@ tables:
       - text: "quantity > 0"
         check: { name: ck_consumable_issues_quantity, sql: "quantity > 0" }
 
+  hrm.survey_holds:
+    checks:
+      - text: "jsonb_typeof(answers) = 'object'"
+        check: { name: ck_survey_holds_answers, sql: "jsonb_typeof(answers) = 'object'" }
+      - text: "jsonb_typeof(segment) = 'object'"
+        check: { name: ck_survey_holds_segment, sql: "jsonb_typeof(segment) = 'object'" }
+  hrm.poll_holds:
+    checks:
+      - text: "jsonb_typeof(choices) = 'array' and jsonb_array_length(choices) between 1 and 20"
+        check: { name: ck_poll_holds_choices, sql: "jsonb_typeof(choices) = 'array' and jsonb_array_length(choices) between 1 and 20" }
+
   hrm.location_notices:
     checks:
       - text: "version_no >= 1"

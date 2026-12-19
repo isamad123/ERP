@@ -2024,6 +2024,12 @@
       "code": "hrm.directory.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.directory.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.directory.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.directory.read",
       "code": "hrm.assets.manage",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.assets.manage",

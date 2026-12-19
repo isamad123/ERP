@@ -29,88 +29,145 @@ internal sealed class EngagementJob(IClock clock) : IJobHandler
         ArgumentNullException.ThrowIfNull(job);
         var context = new DocumentJobContext(job, clock);
         var done = 0;
-        await job.CommitChunkAsync(async (connection, transaction, ct) =>
-        {
-            var (db, applier) = context.Open(connection);
-            await using var __ = db;
-            await db.Database.UseTransactionAsync(transaction, ct).ConfigureAwait(false);
-            var org = job.Services.GetRequiredService<IOrgStructure>();
-            var now = context.Now;
-            var actor = context.Actor;
 
-            // 1. scheduled announcements that are due go out
-            var due = await db.Set<Announcement>().Where(a => a.Status == "draft" && a.PublishAt != null && a.PublishAt <= now && (a.ExpiresAt == null || a.ExpiresAt > now)).OrderBy(a => a.Id).Take(Chunk).ToListAsync(ct).ConfigureAwait(false);
-            foreach (var a in due)
+        // Every step pages through all rows in id order, one committed chunk per page (review S1.72c-2 M3: nobody past the first page is left out, and nobody is read twice).
+        done += await PagesAsync<Announcement>(job, context, (db, last, ct) => db.Set<Announcement>().Where(a => a.Status == "draft" && a.PublishAt != null && a.PublishAt <= context.Now && (a.ExpiresAt == null || a.ExpiresAt > context.Now) && a.Id > last).OrderBy(a => a.Id).Take(Chunk).ToListAsync(ct),
+            async (db, applier, org, rows, ct) =>
             {
-                await EngagementSync.PublishAsync(db, org, applier, a, now, actor, ct).ConfigureAwait(false);
-                done++;
-            }
-
-            // 2. live announcements: new joiners, people who left the audience, and reminders
-            var live = await db.Set<Announcement>().Where(a => a.Status == "published" && (a.ExpiresAt == null || a.ExpiresAt > now)).OrderBy(a => a.Id).Take(Chunk).ToListAsync(ct).ConfigureAwait(false);
-            foreach (var a in live)
-            {
-                var today = await context.TodayAsync(applier, a.CompanyId, ct).ConfigureAwait(false);
-                await EngagementSync.SyncAudienceAsync(db, org, a, today, now, actor, ct).ConfigureAwait(false);
-                if (!a.RequiresAck)
+                foreach (var a in rows)
                 {
-                    continue;
+                    await EngagementSync.PublishAsync(db, org, applier, a, context.Now, context.Actor, ct).ConfigureAwait(false);
                 }
 
-                var interval = Interval(await context.SettingAsync(HrmSettingKeys.HrmErlAckReminderDays, a.CompanyId, ct).ConfigureAwait(false));
-                var since = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(a.PublishedAt ?? now, await applier.ZoneAsync(a.CompanyId, ct).ConfigureAwait(false)).DateTime);
-                var open = await db.Set<AnnouncementAudience>().Where(x => x.AnnouncementId == a.Id && x.RemovedAt == null && x.AcknowledgedAt == null && x.UserId != null).ToListAsync(ct).ConfigureAwait(false);
-                foreach (var x in open.Where(x => EngagementRules.ReminderDue(interval, today, x.LastRemindedOn, since, x.RemindersSent)))
-                {
-                    x.RemindersSent++;
-                    x.LastRemindedOn = today;
-                    EmploymentApplier.Bump(x, now, actor);
-                    EngagementSupport.Notify(db, EngagementNames.AnnouncementReminderEvent, EngagementNames.AnnouncementAggregate, a.Id, a.CompanyId, "/announcements/" + a.Id.ToString("D"), x.UserId!.Value, now, actor, a.Critical);
-                    done++;
-                }
-            }
+                return rows.Count;
+            }, a => a.Id, cancellationToken).ConfigureAwait(false);
 
-            // 3. polls and surveys after their last day close
-            foreach (var p in await db.Set<Poll>().Where(p => p.Status == "open").OrderBy(p => p.Id).Take(Chunk).ToListAsync(ct).ConfigureAwait(false))
+        done += await PagesAsync<Announcement>(job, context, (db, last, ct) => db.Set<Announcement>().Where(a => a.Status == "published" && (a.ExpiresAt == null || a.ExpiresAt > context.Now) && a.Id > last).OrderBy(a => a.Id).Take(Chunk).ToListAsync(ct),
+            async (db, applier, org, rows, ct) =>
             {
-                if (p.ClosesOn < await context.TodayAsync(applier, p.CompanyId, ct).ConfigureAwait(false))
+                var count = 0;
+                foreach (var a in rows)
                 {
-                    p.Status = "closed";
-                    EmploymentApplier.Bump(p, now, actor);
-                    done++;
-                }
-            }
+                    var today = await context.TodayAsync(applier, a.CompanyId, ct).ConfigureAwait(false);
+                    await EngagementSync.SyncAudienceAsync(db, org, a, today, context.Now, context.Actor, ct).ConfigureAwait(false);
+                    if (!a.RequiresAck)
+                    {
+                        continue;
+                    }
 
-            foreach (var s in await db.Set<Survey>().Where(s => s.Status == "open").OrderBy(s => s.Id).Take(Chunk).ToListAsync(ct).ConfigureAwait(false))
+                    var interval = Interval(await context.SettingAsync(HrmSettingKeys.HrmErlAckReminderDays, a.CompanyId, ct).ConfigureAwait(false));
+                    var since = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(a.PublishedAt ?? context.Now, await applier.ZoneAsync(a.CompanyId, ct).ConfigureAwait(false)).DateTime);
+                    var open = await db.Set<AnnouncementAudience>().Where(x => x.AnnouncementId == a.Id && x.RemovedAt == null && x.AcknowledgedAt == null && x.UserId != null).ToListAsync(ct).ConfigureAwait(false);
+                    foreach (var x in open.Where(x => EngagementRules.ReminderDue(interval, today, x.LastRemindedOn, since, x.RemindersSent)))
+                    {
+                        x.RemindersSent++;
+                        x.LastRemindedOn = today;
+                        EmploymentApplier.Bump(x, context.Now, context.Actor);
+                        EngagementSupport.Notify(db, EngagementNames.AnnouncementReminderEvent, EngagementNames.AnnouncementAggregate, a.Id, a.CompanyId, "/announcements/" + a.Id.ToString("D"), x.UserId!.Value, context.Now, context.Actor, a.Critical);
+                        count++;
+                    }
+                }
+
+                return count;
+            }, a => a.Id, cancellationToken).ConfigureAwait(false);
+
+        // polls and surveys after their last day close, and their held answers are released in random order
+        done += await PagesAsync<Poll>(job, context, (db, last, ct) => db.Set<Poll>().Where(p => p.Status == "open" && p.Id > last).OrderBy(p => p.Id).Take(Chunk).ToListAsync(ct),
+            async (db, applier, org, rows, ct) =>
             {
-                var today = await context.TodayAsync(applier, s.CompanyId, ct).ConfigureAwait(false);
-                if (s.ClosesOn < today)
+                var count = 0;
+                foreach (var p in rows)
                 {
-                    s.Status = "closed";
-                    EmploymentApplier.Bump(s, now, actor);
-                    done++;
-                    continue;
+                    if (p.ClosesOn < await context.TodayAsync(applier, p.CompanyId, ct).ConfigureAwait(false))
+                    {
+                        await EngagementClose.ClosePollAsync(db, p, context.Now, context.Actor, ct).ConfigureAwait(false);
+                        count++;
+                    }
                 }
 
-                // 4. a survey reminder goes to people who have not finished; nothing in it says who finished
-                var interval = Interval(await context.SettingAsync(HrmSettingKeys.HrmErlSurveyReminderDays, s.CompanyId, ct).ConfigureAwait(false));
-                var since = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(s.OpenedAt ?? now, await applier.ZoneAsync(s.CompanyId, ct).ConfigureAwait(false)).DateTime);
-                foreach (var i in await db.Set<SurveyInvite>().Where(i => i.SurveyId == s.Id && i.CompletedOn == null && i.UserId != null).Take(Chunk).ToListAsync(ct).ConfigureAwait(false))
+                return count;
+            }, p => p.Id, cancellationToken).ConfigureAwait(false);
+
+        done += await PagesAsync<Survey>(job, context, (db, last, ct) => db.Set<Survey>().Where(s => s.Status == "open" && s.Id > last).OrderBy(s => s.Id).Take(Chunk).ToListAsync(ct),
+            async (db, applier, org, rows, ct) =>
+            {
+                var count = 0;
+                foreach (var s in rows)
                 {
-                    if (EngagementRules.ReminderDue(interval, today, i.LastRemindedOn, since, i.RemindersSent))
+                    if (s.ClosesOn < await context.TodayAsync(applier, s.CompanyId, ct).ConfigureAwait(false))
+                    {
+                        await EngagementClose.CloseSurveyAsync(db, s, context.Now, context.Actor, ct).ConfigureAwait(false);
+                        count++;
+                    }
+                }
+
+                return count;
+            }, s => s.Id, cancellationToken).ConfigureAwait(false);
+
+        // survey reminders go to people who have not finished; nothing in a reminder says who finished
+        done += await PagesAsync<SurveyInvite>(job, context, (db, last, ct) => (from i in db.Set<SurveyInvite>()
+                                                                               join s in db.Set<Survey>() on i.SurveyId equals s.Id
+                                                                               where s.Status == "open" && i.CompletedOn == null && i.UserId != null && i.Id > last
+                                                                               orderby i.Id
+                                                                               select i).Take(Chunk).ToListAsync(ct),
+            async (db, applier, org, rows, ct) =>
+            {
+                var count = 0;
+                var ids = rows.Select(r => r.SurveyId).Distinct().ToList();
+                var surveys = await db.Set<Survey>().AsNoTracking().Where(s => ids.Contains(s.Id)).ToDictionaryAsync(s => s.Id, ct).ConfigureAwait(false);
+                foreach (var i in rows)
+                {
+                    var s = surveys[i.SurveyId];
+                    var today = await context.TodayAsync(applier, s.CompanyId, ct).ConfigureAwait(false);
+                    var interval = Interval(await context.SettingAsync(HrmSettingKeys.HrmErlSurveyReminderDays, s.CompanyId, ct).ConfigureAwait(false));
+                    var since = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(s.OpenedAt ?? context.Now, await applier.ZoneAsync(s.CompanyId, ct).ConfigureAwait(false)).DateTime);
+                    if (s.ClosesOn >= today && EngagementRules.ReminderDue(interval, today, i.LastRemindedOn, since, i.RemindersSent))
                     {
                         i.RemindersSent++;
                         i.LastRemindedOn = today;
-                        EmploymentApplier.Bump(i, now, actor);
-                        EngagementSupport.Notify(db, EngagementNames.SurveyReminderEvent, EngagementNames.SurveyAggregate, s.Id, s.CompanyId, "/surveys/" + s.Id.ToString("D"), i.UserId!.Value, now, actor);
-                        done++;
+                        EmploymentApplier.Bump(i, context.Now, context.Actor);
+                        EngagementSupport.Notify(db, EngagementNames.SurveyReminderEvent, EngagementNames.SurveyAggregate, s.Id, s.CompanyId, "/surveys/" + s.Id.ToString("D"), i.UserId!.Value, context.Now, context.Actor);
+                        count++;
                     }
                 }
-            }
 
-            await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        }, null, null, cancellationToken).ConfigureAwait(false);
+                return count;
+            }, i => i.Id, cancellationToken).ConfigureAwait(false);
+
         await job.LogAsync("info", $"engagement items handled: {done}", cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Runs one step page by page: each page is read after the last id of the previous one and handled in its own committed chunk.</summary>
+    private static async Task<int> PagesAsync<T>(
+        IJobExecution job,
+        DocumentJobContext context,
+        Func<Erp.Hrm.Infrastructure.Generated.HrmDbContext, Guid, CancellationToken, Task<List<T>>> read,
+        Func<Erp.Hrm.Infrastructure.Generated.HrmDbContext, EmploymentApplier, IOrgStructure, List<T>, CancellationToken, Task<int>> handle,
+        Func<T, Guid> idOf,
+        CancellationToken cancellationToken)
+    {
+        var total = 0;
+        var last = Guid.Empty;
+        var size = Chunk;
+        while (size == Chunk)
+        {
+            await job.CommitChunkAsync(async (connection, transaction, ct) =>
+            {
+                var (db, applier) = context.Open(connection);
+                await using var __ = db;
+                await db.Database.UseTransactionAsync(transaction, ct).ConfigureAwait(false);
+                var rows = await read(db, last, ct).ConfigureAwait(false);
+                size = rows.Count;
+                if (rows.Count > 0)
+                {
+                    last = idOf(rows[^1]); // the database orders the page, so its last row is the cursor
+                    total += await handle(db, applier, job.Services.GetRequiredService<IOrgStructure>(), rows, ct).ConfigureAwait(false);
+                    await db.SaveChangesAsync(ct).ConfigureAwait(false);
+                }
+            }, null, null, cancellationToken).ConfigureAwait(false);
+        }
+
+        return total;
     }
 
     private static int Interval(JsonElement value) => value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) ? n : 0;

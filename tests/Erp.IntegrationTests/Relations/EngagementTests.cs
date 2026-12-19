@@ -120,7 +120,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         var poll = await MakeAsync(hr, "/polls", new
         {
             companyId = org.Company, question = "Lunch?", options = new[] { new { code = "pizza", text = "Pizza" }, new { code = "rice", text = "Rice" } }, anonymous = true, audienceRule = new { },
-            closesOn = _h.Today.AddDays(5),
+            closesOn = org.Today.AddDays(5),
         });
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/polls/{poll}/open", new { }, Ct)).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(people[0].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "sushi" } }, Ct)).Status);
@@ -128,18 +128,23 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(people[0].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "rice" } }, Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(people[1].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "pizza" } }, Ct)).Status);
 
+        Assert.Equal(2L, await CountAsync("select count(*) from hrm.poll_holds where poll_id = $1", poll)); // waiting for the close (review H1)
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.poll_votes where poll_id = $1", poll));
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.GetAsync(hr, $"{Base}/polls/{poll}/results", Ct)).Status); // a moving result would show how the next person voted
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/polls/{poll}/close", new { }, Ct)).Status);
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.poll_holds where poll_id = $1", poll));
+
         // The vote: no voter, the system as author, the start of a day, a random (not time-ordered) id; the receipt holds the person and no choice.
         Assert.Equal(2L, await CountAsync("select count(*) from hrm.poll_votes where poll_id = $1 and voter_employment_id is null and created_by = '019a8a00-0000-7000-8000-000000000001'::uuid and created_at = date_trunc('day', created_at at time zone 'UTC') at time zone 'UTC' and substr(id::text, 15, 1) = '4'", poll));
         Assert.Equal(2L, await CountAsync("select count(*) from hrm.poll_receipts where poll_id = $1", poll));
         Assert.Equal(0L, await CountAsync("select count(*) from information_schema.columns where table_schema = 'hrm' and table_name = 'poll_receipts' and column_name in ('choices', 'vote_id')"));
 
-        // While it is open nothing is shown (a moving result would show how the next person voted); after the close the floor of 10 applies (no minimum group is set).
-        Assert.Equal(HttpStatusCode.Conflict, (await _h.GetAsync(hr, $"{Base}/polls/{poll}/results", Ct)).Status);
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/polls/{poll}/close", new { }, Ct)).Status);
+        // After the close the floor of 10 applies (no minimum group is set); every reading is access-logged (review L1).
         var shown = await _h.GetAsync(hr, $"{Base}/polls/{poll}/results", Ct);
         Assert.Equal(HttpStatusCode.OK, shown.Status);
         Assert.False(shown.Json.GetProperty("shown").GetBoolean());
         Assert.DoesNotContain("pizza", shown.Body, StringComparison.Ordinal);
+        Assert.True(await CountAsync("select count(*) from aud.access_log where entity_type = 'hrm.polls' and entity_id = $1", poll) >= 1);
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(people[1].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "rice" } }, Ct)).Status); // closed
     }
 
@@ -150,7 +155,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         var (org, hr, people) = await OrgAsync(10);
         var survey = await MakeAsync(hr, "/surveys", new
         {
-            companyId = org.Company, kind = "pulse", title = "How is it going?", anonymous = true, segmentRule = new { }, opensOn = _h.Today, closesOn = _h.Today.AddDays(7),
+            companyId = org.Company, kind = "pulse", title = "How is it going?", anonymous = true, segmentRule = new { }, opensOn = org.Today, closesOn = org.Today.AddDays(7), breakdownBy = "unit",
             questions = new object[]
             {
                 new { code = "mood", text = "How do you feel?", type = "rating" },
@@ -158,7 +163,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
                 new { code = "note", text = "Anything else?", type = "text" },
             },
         });
-        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(hr, Base + "/surveys", new { companyId = org.Company, kind = "pulse", title = "Named", anonymous = false, segmentRule = new { }, opensOn = _h.Today, closesOn = _h.Today, questions = new[] { new { code = "q", text = "Q", type = "rating" } } }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(hr, Base + "/surveys", new { companyId = org.Company, kind = "pulse", title = "Named", anonymous = false, segmentRule = new { }, opensOn = org.Today, closesOn = org.Today, questions = new[] { new { code = "q", text = "Q", type = "rating" } } }, Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/surveys/{survey}/open", new { }, Ct)).Status);
         Assert.True(await CountAsync("select count(*) from hrm.survey_invites where survey_id = $1", survey) >= 10);
         Assert.Equal(1L, await CountAsync("select count(*) from hrm.outbox_messages where event_type = 'hrm.survey.invited' and aggregate_id = $1 and payload->>'user_id' = $2::text", survey, people[0].User));
@@ -169,6 +174,11 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
             Assert.True(sent.Status == HttpStatusCode.OK, sent.Body);
         }
 
+        // While it is open the sheets wait in the holding table, and the invitations carry only the day (review S1.72c-2 H1).
+        Assert.Equal(10L, await CountAsync("select count(*) from hrm.survey_holds where survey_id = $1", survey));
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.survey_responses where survey_id = $1", survey));
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.survey_invites where survey_id = $1 and completed_on is not null and updated_at <> date_trunc('day', updated_at at time zone 'UTC') at time zone 'UTC'", survey));
+
         // A second sheet from the same person is refused; a person who was not asked gets "not found".
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(people[0].User, $"{Base}/my/surveys/{survey}/respond", new { answers = new Dictionary<string, object> { ["mood"] = 3, ["team"] = "a" } }, Ct)).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(hr, $"{Base}/my/surveys/{survey}/respond", new { answers = new Dictionary<string, object> { ["mood"] = 9 } }, Ct)).Status);
@@ -177,12 +187,18 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(0L, await CountAsync("select count(*) from information_schema.columns where table_schema = 'hrm' and table_name = 'survey_responses' and (column_name like '%employment%' or column_name like '%user%' or column_name like '%token%' or column_name like '%invite%' or column_name like '%person%') and column_name not in ('created_by')"));
         Assert.Equal(0L, await CountAsync("select count(*) from pg_constraint c join pg_class t on t.oid = c.conrelid where t.relname = 'survey_responses' and c.contype = 'f' and c.confrelid::regclass::text not in ('hrm.surveys', 'org.companies')"));
         Assert.Equal(0L, await CountAsync("select count(*) from information_schema.columns where table_schema = 'hrm' and table_name = 'survey_invites' and (column_name like '%answer%' or column_name like '%response%')"));
-        Assert.Equal(10L, await CountAsync("select count(*) from hrm.survey_responses where survey_id = $1 and created_by = '019a8a00-0000-7000-8000-000000000001'::uuid and created_at = date_trunc('day', created_at at time zone 'UTC') at time zone 'UTC' and substr(id::text, 15, 1) = '4'", survey));
         Assert.Equal(10L, await CountAsync("select count(*) from hrm.survey_invites where survey_id = $1 and completed_on is not null", survey));
 
         // While it is open: nothing. After the close: the overall result from 10 answers; comments in alphabetical order.
         Assert.Equal(HttpStatusCode.Conflict, (await _h.GetAsync(hr, $"{Base}/surveys/{survey}/results", Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/surveys/{survey}/close", new { }, Ct)).Status);
+
+        // After the close the sheets are moved, shuffled, in one transaction: no holds are left and no sheet is one transaction after an invitation (review H1).
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.survey_holds where survey_id = $1", survey));
+        Assert.Equal(10L, await CountAsync("select count(*) from hrm.survey_responses where survey_id = $1", survey));
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.survey_invites i join hrm.survey_responses r on r.survey_id = i.survey_id and r.xmin::text::bigint = i.xmin::text::bigint + 1 where i.survey_id = $1", survey));
+        Assert.Equal(1L, await CountAsync("select count(distinct xmin::text) from hrm.survey_responses where survey_id = $1", survey));
+        Assert.Equal(10L, await CountAsync("select count(*) from hrm.survey_responses where survey_id = $1 and created_by = '019a8a00-0000-7000-8000-000000000001'::uuid and created_at = date_trunc('day', created_at at time zone 'UTC') at time zone 'UTC' and substr(id::text, 15, 1) = '4'", survey));
         var overall = await _h.GetAsync(hr, $"{Base}/surveys/{survey}/results", Ct);
         Assert.True(overall.Status == HttpStatusCode.OK, overall.Body);
         Assert.True(overall.Json.GetProperty("shown").GetBoolean());
@@ -202,6 +218,8 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(10, split.Json.GetProperty("breakdown")[0].GetProperty("responses").GetInt32());
         Assert.DoesNotContain("comments", split.Json.GetProperty("breakdown").GetRawText(), StringComparison.Ordinal); // free text is never split
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.GetAsync(hr, $"{Base}/surveys/{survey}/results?by=person", Ct)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.GetAsync(hr, $"{Base}/surveys/{survey}/results?by=location", Ct)).Status); // one key per survey (review H2)
+        Assert.Equal(1L, await CountAsync("select count(*) from hrm.survey_responses where survey_id = $1 and segment ? 'unit' and not segment ? 'location' and not segment ? 'grade' and not segment ? 'employee_type'", survey) / 10);
 
         // Employees never read results.
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(people[0].User, $"{Base}/surveys/{survey}/results", Ct)).Status);
@@ -214,7 +232,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         var (org, hr, people) = await OrgAsync(2);
         var survey = await MakeAsync(hr, "/surveys", new
         {
-            companyId = org.Company, kind = "exit", title = "Exit", anonymous = true, segmentRule = new { }, opensOn = _h.Today, closesOn = _h.Today, questions = new[] { new { code = "why", text = "Why?", type = "text" } },
+            companyId = org.Company, kind = "exit", title = "Exit", anonymous = true, segmentRule = new { }, opensOn = org.Today, closesOn = org.Today, questions = new[] { new { code = "why", text = "Why?", type = "text" } },
         });
         await _h.PostAsync(hr, $"{Base}/surveys/{survey}/open", new { }, Ct);
         await _h.PostAsync(people[0].User, $"{Base}/my/surveys/{survey}/respond", new { answers = new Dictionary<string, object> { ["why"] = "private reason" } }, Ct);
@@ -235,17 +253,35 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
     [Fact]
     public async Task FR_HRM_ERL_07_the_directory_lists_the_callers_company_with_unit_and_search_filters()
     {
-        var (org, _, people) = await OrgAsync(2);
-        var all = await _h.GetAsync(people[0].User, "/api/hrm/directory", Ct);
+        var (org, hr, people) = await OrgAsync(2);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(people[0].User, "/api/hrm/directory", Ct)).Status); // not an employee permission until R-1555 is ruled
+        var all = await _h.GetAsync(hr, $"/api/hrm/directory?companyId={org.Company}", Ct);
         Assert.True(all.Status == HttpStatusCode.OK, all.Body);
         Assert.True(all.Json.GetProperty("people").GetArrayLength() >= 2, all.Body);
-        var foreign = await _h.GetAsync(people[0].User, $"/api/hrm/directory?companyId={Guid.NewGuid()}", Ct); // another company answers like an empty one
+        var foreign = await _h.GetAsync(hr, $"/api/hrm/directory?companyId={Guid.NewGuid()}", Ct); // another company answers like an empty one
         Assert.Equal(HttpStatusCode.OK, foreign.Status);
         Assert.Equal(0, foreign.Json.GetProperty("people").GetArrayLength());
         var number = await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, people[1].Employment);
-        var found = await _h.GetAsync(people[0].User, $"/api/hrm/directory?search={number}", Ct);
+        var found = await _h.GetAsync(hr, $"/api/hrm/directory?companyId={org.Company}&search={number}", Ct);
         Assert.Single(found.Json.GetProperty("people").EnumerateArray());
         Assert.NotEqual(Guid.Empty, org.Company);
+    }
+
+    [Trait("Requirement", "FR-HRM-NTF-13")]
+    [Fact]
+    public async Task FR_HRM_NTF_13_a_manager_limited_to_one_company_reaches_nothing_of_another()
+    {
+        var (org, hr, people) = await OrgAsync(1);
+        var other = await _h.CompanyAsync(Ct);
+        var foreign = await MakeAsync(hr, "/announcements", new { companyId = other, title = "Other company", body = "<p>Other</p>", audienceRule = new { } });
+        var role = await _h.RoleAsync(Ct, ["hrm.announcements.manage", "hrm.polls.manage", "hrm.surveys.manage", "hrm.surveys.results"], [("*", "all")]);
+        await _h.AssignAsync(people[0].User, role, org.Company, _h.Today.AddDays(-1), null, Ct);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(people[0].User, $"{Base}/announcements/{foreign}/withdraw", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(people[0].User, $"{Base}/announcements/{foreign}/tracking", Ct)).Status);
+        Assert.DoesNotContain(foreign.ToString("D"), (await _h.GetAsync(people[0].User, $"{Base}/announcements?companyId={other}", Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(people[0].User, $"{Base}/announcements", new { companyId = other, title = "Nope", body = "<p>x</p>", audienceRule = new { } }, Ct)).Status);
+        Assert.Equal("draft", await _h.ScalarAsync<string>("select status from hrm.announcements where id = $1", Ct, foreign));
     }
 
     [Trait("Requirement", "FR-HRM-WSP-17")]

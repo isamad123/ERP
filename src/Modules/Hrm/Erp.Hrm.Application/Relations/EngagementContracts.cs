@@ -19,7 +19,7 @@ public sealed record PollVoteWrite(IReadOnlyList<string>? Choices);
 public sealed record SurveyQuestionWrite(string? Code, string? Text, string? Type, IReadOnlyList<ChoiceWrite>? Options);
 
 /// <summary>A survey draft. Answers are always stored without a person (R-1552), so <c>Anonymous</c> must be true.</summary>
-public sealed record SurveyWrite(Guid? CompanyId, string? Kind, string? Title, IReadOnlyList<SurveyQuestionWrite>? Questions, JsonElement? SegmentRule, bool? Anonymous, DateOnly? OpensOn, DateOnly? ClosesOn);
+public sealed record SurveyWrite(Guid? CompanyId, string? Kind, string? Title, IReadOnlyList<SurveyQuestionWrite>? Questions, JsonElement? SegmentRule, bool? Anonymous, DateOnly? OpensOn, DateOnly? ClosesOn, string? BreakdownBy = null);
 
 /// <summary>A survey answer sheet: a value per question code (a number, a choice code or text).</summary>
 public sealed record SurveyAnswerWrite(IReadOnlyDictionary<string, JsonElement>? Answers);

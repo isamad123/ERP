@@ -1,3 +1,4 @@
+using Erp.Hrm.Application.Generated;
 using System.Text.Json;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Recruitment;
@@ -30,7 +31,7 @@ internal sealed partial class EngagementService
             return Done(Array.Empty<object>()); // a company that is not the caller's answers like one with nothing in it
         }
 
-        var rows = await db.Set<Announcement>().AsNoTracking().Where(a => a.CompanyId == company).OrderByDescending(a => a.Id).Take(200).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var rows = await (await InScopeAsync(db.Set<Announcement>().AsNoTracking(), AnnouncementAccess.Scope, "manage", cancellationToken).ConfigureAwait(false)).Where(a => a.CompanyId == company).OrderByDescending(a => a.Id).Take(200).ToListAsync(cancellationToken).ConfigureAwait(false);
         var ids = rows.Select(r => r.Id).ToList();
         var counts = await db.Set<AnnouncementAudience>().AsNoTracking().Where(x => ids.Contains(x.AnnouncementId) && x.RemovedAt == null)
             .GroupBy(x => x.AnnouncementId).Select(g => new { Id = g.Key, Reached = g.Count(), Acked = g.Count(x => x.AcknowledgedAt != null) }).ToDictionaryAsync(x => x.Id, cancellationToken).ConfigureAwait(false);
@@ -102,6 +103,11 @@ internal sealed partial class EngagementService
 
         EmploymentApplier.Bump(row, Now(), actor.UserId);
         row.RowVersion = 1;
+        if (!await AllowedAsync(row, AnnouncementAccess.Scope, "manage", cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
         db.Add(row);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return Done(Body(row));
@@ -116,7 +122,7 @@ internal sealed partial class EngagementService
         }
 
         var row = await db.Set<Announcement>().FirstOrDefaultAsync(a => a.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null)
+        if (row is null || !await AllowedAsync(row, AnnouncementAccess.Scope, "manage", cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -145,7 +151,7 @@ internal sealed partial class EngagementService
         }
 
         var row = await db.Set<Announcement>().FirstOrDefaultAsync(a => a.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null)
+        if (row is null || !await AllowedAsync(row, AnnouncementAccess.Scope, "manage", cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -174,7 +180,7 @@ internal sealed partial class EngagementService
         }
 
         var row = await db.Set<Announcement>().FirstOrDefaultAsync(a => a.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null)
+        if (row is null || !await AllowedAsync(row, AnnouncementAccess.Scope, "manage", cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -198,12 +204,13 @@ internal sealed partial class EngagementService
         }
 
         var row = await db.Set<Announcement>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null)
+        if (row is null || !await AllowedAsync(row, AnnouncementAccess.Scope, "manage", cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
 
-        var audience = await db.Set<AnnouncementAudience>().AsNoTracking().Where(x => x.AnnouncementId == id && x.RemovedAt == null).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var readable = await InScopeAsync(db.Set<Employment>().AsNoTracking(), EmploymentAccess.Scope, "read", cancellationToken).ConfigureAwait(false);
+        var audience = await db.Set<AnnouncementAudience>().AsNoTracking().Where(x => x.AnnouncementId == id && x.RemovedAt == null && readable.Any(e => e.Id == x.EmploymentId)).ToListAsync(cancellationToken).ConfigureAwait(false);
         var acked = audience.Count(x => x.AcknowledgedAt != null);
         var pendingIds = audience.Where(x => x.AcknowledgedAt == null).Select(x => x.EmploymentId).ToList();
         var numbers = await db.Set<Employment>().AsNoTracking().Where(e => pendingIds.Contains(e.Id)).Select(e => new { e.Id, e.EmployeeNo }).ToDictionaryAsync(e => e.Id, e => e.EmployeeNo, cancellationToken).ConfigureAwait(false);

@@ -1,4 +1,6 @@
+using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Contracts.Relations;
+using Erp.Hrm.Application.Relations;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
@@ -58,5 +60,52 @@ internal static class EngagementSync
         }
 
         return meetIds.Count;
+    }
+}
+
+/// <summary>
+/// Closing a survey or a poll and releasing the held answers (review S1.72c-2 H1, R-1566): the held rows are shuffled and written into the answer tables in one transaction, with
+/// new random ids, the system as author and the start of the day, and the holds are deleted. The answer tables therefore show neither the order of arrival nor a transaction number
+/// that a person's completion shares. Called by the close endpoints and by the hourly job.
+/// </summary>
+internal static class EngagementClose
+{
+    public static async Task CloseSurveyAsync(HrmDbContext db, Survey survey, DateTimeOffset now, Guid actor, CancellationToken ct)
+    {
+        var stamp = EngagementRules.DayStamp(now);
+        var held = await db.Set<SurveyHold>().Where(h => h.SurveyId == survey.Id).ToListAsync(ct).ConfigureAwait(false);
+        var order = held.ToArray();
+        System.Security.Cryptography.RandomNumberGenerator.Shuffle(order.AsSpan());
+        foreach (var h in order)
+        {
+            db.Add(new SurveyResponse
+            {
+                Id = Guid.NewGuid(), CompanyId = survey.CompanyId, SurveyId = survey.Id, Answers = h.Answers, Segment = h.Segment, SubmittedOn = h.SubmittedOn,
+                CreatedAt = stamp, CreatedBy = PublicRequestActor.SystemUserId,
+            });
+        }
+
+        db.RemoveRange(held);
+        survey.Status = "closed";
+        EmploymentApplier.Bump(survey, now, actor);
+    }
+
+    public static async Task ClosePollAsync(HrmDbContext db, Poll poll, DateTimeOffset now, Guid actor, CancellationToken ct)
+    {
+        var stamp = EngagementRules.DayStamp(now);
+        var held = await db.Set<PollHold>().Where(h => h.PollId == poll.Id).ToListAsync(ct).ConfigureAwait(false);
+        var order = held.ToArray();
+        System.Security.Cryptography.RandomNumberGenerator.Shuffle(order.AsSpan());
+        foreach (var h in order)
+        {
+            db.Add(new PollVote
+            {
+                Id = Guid.NewGuid(), CompanyId = poll.CompanyId, PollId = poll.Id, Choices = h.Choices, VoterEmploymentId = null, VotedOn = h.VotedOn, CreatedAt = stamp, CreatedBy = PublicRequestActor.SystemUserId,
+            });
+        }
+
+        db.RemoveRange(held);
+        poll.Status = "closed";
+        EmploymentApplier.Bump(poll, now, actor);
     }
 }

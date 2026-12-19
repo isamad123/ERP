@@ -17,7 +17,6 @@
         "hrm.announcements.read",
         "hrm.polls.vote",
         "hrm.surveys.respond",
-        "hrm.directory.read",
         "hrm.assets.read_own",
         "hrm.resources.book",
         "org.companies.read",

@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.BuildingBlocks.Infrastructure.Persistence;
+using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Relations;
 using Erp.Hrm.Contracts.Generated;
@@ -54,6 +56,14 @@ internal sealed partial class EngagementService(
     public const string NobodyAsked = "errors.hrm.engagement.nobody_asked";
 
     private static readonly string[] Current = EngagementSupport.Current;
+
+    private DbContextScopeSource Source => new(db);
+
+    private async Task<IQueryable<T>> InScopeAsync<T>(IQueryable<T> query, ScopeTarget<T> target, string action, CancellationToken ct)
+        where T : class => await scope.ApplyAsync(query, target, action, Source, ct).ConfigureAwait(false);
+
+    private async Task<bool> AllowedAsync<T>(T row, ScopeTarget<T> target, string action, CancellationToken ct)
+        where T : class => await scope.AllowsAsync(row, target, action, Source, ct).ConfigureAwait(false);
 
     private DateTimeOffset Now() => new(clock.UtcNow.UtcTicks / 10 * 10, TimeSpan.Zero);
 
@@ -109,7 +119,8 @@ internal sealed partial class EngagementService(
 
         var today = await TodayAsync(c, cancellationToken).ConfigureAwait(false);
         var take = Math.Clamp(limit ?? 50, 1, 200);
-        var query = from e in db.Set<Employment>().AsNoTracking()
+        var readable = await InScopeAsync(db.Set<Employment>().AsNoTracking(), EmploymentAccess.Scope, "read", cancellationToken).ConfigureAwait(false);
+        var query = from e in readable
                     join a in db.Set<EmploymentAssignment>().AsNoTracking() on e.Id equals a.EmploymentId
                     where e.CompanyId == c && Current.Contains(e.Status) && a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today)
                     select new { e.Id, e.PersonId, e.EmployeeNo, a.OrgUnitId, a.LocationId, a.Title, a.PositionId };
@@ -128,7 +139,7 @@ internal sealed partial class EngagementService(
         var term = search?.Trim();
         if (!string.IsNullOrEmpty(term))
         {
-            query = query.Where(x => x.EmployeeNo == term || (x.Title != null && EF.Functions.ILike(x.Title, "%" + term.Replace("%", "\\%", StringComparison.Ordinal) + "%")));
+            query = query.Where(x => x.EmployeeNo == term || (x.Title != null && EF.Functions.ILike(x.Title, "%" + term.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%")));
         }
 
         var rows = await query.OrderBy(x => x.EmployeeNo).Take(take + 1).ToListAsync(cancellationToken).ConfigureAwait(false);

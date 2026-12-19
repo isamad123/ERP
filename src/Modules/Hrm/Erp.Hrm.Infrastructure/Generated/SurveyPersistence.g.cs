@@ -23,6 +23,7 @@ internal sealed class SurveyConfiguration : IEntityTypeConfiguration<global::Erp
         builder.Property(e => e.Questions).HasColumnName("questions").HasColumnType("jsonb").IsRequired();
         builder.Property(e => e.SegmentRule).HasColumnName("segment_rule").HasColumnType("jsonb").IsRequired();
         builder.Property(e => e.Anonymous).HasColumnName("anonymous").HasColumnType("boolean");
+        builder.Property(e => e.BreakdownBy).HasColumnName("breakdown_by").HasColumnType("text");
         builder.Property(e => e.OpensOn).HasColumnName("opens_on").HasColumnType("date");
         builder.Property(e => e.ClosesOn).HasColumnName("closes_on").HasColumnType("date");
         builder.Property(e => e.OpenedAt).HasColumnName("opened_at").HasColumnType("timestamptz");

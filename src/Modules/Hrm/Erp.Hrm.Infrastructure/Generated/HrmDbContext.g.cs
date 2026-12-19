@@ -176,6 +176,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PolicyAudienceConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PolicyPublicationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PolicyVersionConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PollHoldConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PollReceiptConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PollVoteConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PollConfiguration());
@@ -219,6 +220,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StatutoryTableRowConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StatutoryTableConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StrengthExceptionConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.SurveyHoldConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.SurveyInviteConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.SurveyResponseConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.SurveyConfiguration());
@@ -406,6 +408,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPolicyAudienceRepository, global::Erp.Hrm.Infrastructure.Generated.PolicyAudienceRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPolicyPublicationRepository, global::Erp.Hrm.Infrastructure.Generated.PolicyPublicationRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPolicyVersionRepository, global::Erp.Hrm.Infrastructure.Generated.PolicyVersionRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IPollHoldRepository, global::Erp.Hrm.Infrastructure.Generated.PollHoldRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPollReceiptRepository, global::Erp.Hrm.Infrastructure.Generated.PollReceiptRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPollVoteRepository, global::Erp.Hrm.Infrastructure.Generated.PollVoteRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPollRepository, global::Erp.Hrm.Infrastructure.Generated.PollRepository>();
@@ -449,6 +452,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IStatutoryTableRowRepository, global::Erp.Hrm.Infrastructure.Generated.StatutoryTableRowRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IStatutoryTableRepository, global::Erp.Hrm.Infrastructure.Generated.StatutoryTableRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IStrengthExceptionRepository, global::Erp.Hrm.Infrastructure.Generated.StrengthExceptionRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ISurveyHoldRepository, global::Erp.Hrm.Infrastructure.Generated.SurveyHoldRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ISurveyInviteRepository, global::Erp.Hrm.Infrastructure.Generated.SurveyInviteRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ISurveyResponseRepository, global::Erp.Hrm.Infrastructure.Generated.SurveyResponseRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ISurveyRepository, global::Erp.Hrm.Infrastructure.Generated.SurveyRepository>();

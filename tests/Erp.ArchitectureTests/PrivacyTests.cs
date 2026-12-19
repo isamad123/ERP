@@ -57,6 +57,7 @@ public sealed partial class PrivacyTests
         ["hrm.candidate_accounts.email_verified_at"] = "the time a candidate's address was proved by a code (S1.66a), not personal",
         ["hrm.task_submissions.answers"] = "a task's checklist answers about the work done (S1.67a, R-998), not about the person; read only with the task's evidence permission (hrm.tasks.view_evidence) or by its assignee and reviewer",
         ["hrm.survey_responses.answers"] = "the answers of one anonymous survey sheet (S1.72c instalment 2, R-1550): the sheet holds no person, user, token or time of day, so the answers belong to nobody; shown only as results of at least the minimum group, free text only in the overall result and in alphabetical order",
+        ["hrm.survey_holds.answers"] = "the answers of one anonymous sheet waiting for its survey to close (S1.72c, R-1566): no person, user, token or time of day; moved at the close in random order",
     };
 
     /// <summary>

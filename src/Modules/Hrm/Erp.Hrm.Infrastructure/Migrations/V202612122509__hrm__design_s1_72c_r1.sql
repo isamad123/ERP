@@ -72,6 +72,25 @@ create table if not exists hrm.announcements (
 );
 create index if not exists ix_announcements_company_id_status_published_at on hrm.announcements (company_id, status, published_at); -- listed in the data design
 
+-- hrm.poll_holds: An anonymous vote waiting for its poll to close: the choices, no person; moved in random order into hrm.poll_votes at the close (R-1566) [ERL-07]
+create table if not exists hrm.poll_holds (
+    id uuid not null,
+    company_id uuid not null,
+    poll_id uuid not null,
+    choices jsonb not null,
+    voted_on date not null,
+    created_at timestamptz not null,
+    created_by uuid not null,
+    updated_at timestamptz not null,
+    updated_by uuid not null,
+    row_version bigint not null default 1,
+    constraint pk_poll_holds primary key (id),
+    constraint ck_poll_holds_choices check (jsonb_typeof(choices) = 'array' and jsonb_array_length(choices) between 1 and 20)
+);
+create index if not exists ix_poll_holds_poll_id on hrm.poll_holds (poll_id); -- listed in the data design
+create index if not exists ix_poll_holds_company_id on hrm.poll_holds (company_id); -- foreign key fk_poll_holds_company_id
+create index if not exists ix_poll_holds_company_id_poll_id on hrm.poll_holds (company_id, poll_id); -- foreign key fk_poll_holds_poll_id
+
 -- hrm.poll_receipts: That a person voted in a poll, and on which day; never what they chose (stops a second vote; ERL-07) [ERL-07]
 create table if not exists hrm.poll_receipts (
     id uuid not null,
@@ -137,6 +156,27 @@ create table if not exists hrm.polls (
 );
 create index if not exists ix_polls_company_id_status_closes_on on hrm.polls (company_id, status, closes_on); -- listed in the data design
 
+-- hrm.survey_holds: A finished answer sheet waiting for its survey to close: answers and the one segment key, no person; moved in random order into hrm.survey_responses at the close (R-1566) [ERL-06]
+create table if not exists hrm.survey_holds (
+    id uuid not null,
+    company_id uuid not null,
+    survey_id uuid not null,
+    answers jsonb not null,
+    segment jsonb not null,
+    submitted_on date not null,
+    created_at timestamptz not null,
+    created_by uuid not null,
+    updated_at timestamptz not null,
+    updated_by uuid not null,
+    row_version bigint not null default 1,
+    constraint pk_survey_holds primary key (id),
+    constraint ck_survey_holds_answers check (jsonb_typeof(answers) = 'object'),
+    constraint ck_survey_holds_segment check (jsonb_typeof(segment) = 'object')
+);
+create index if not exists ix_survey_holds_survey_id on hrm.survey_holds (survey_id); -- listed in the data design
+create index if not exists ix_survey_holds_company_id on hrm.survey_holds (company_id); -- foreign key fk_survey_holds_company_id
+create index if not exists ix_survey_holds_company_id_survey_id on hrm.survey_holds (company_id, survey_id); -- foreign key fk_survey_holds_survey_id
+
 -- hrm.survey_invites: Who a survey asked and whether they finished it: the person and a completed date, never an answer and never a key to one (ERL-06, R-1550) [ERL-06]
 create table if not exists hrm.survey_invites (
     id uuid not null,
@@ -191,6 +231,7 @@ create table if not exists hrm.surveys (
     questions jsonb not null,
     segment_rule jsonb not null,
     anonymous boolean not null default false,
+    breakdown_by text,
     opens_on date not null,
     closes_on date not null,
     opened_at timestamptz,
@@ -203,6 +244,7 @@ create table if not exists hrm.surveys (
     constraint pk_surveys primary key (id),
     constraint uq_surveys_company_id_id unique (company_id, id),
     constraint ck_surveys_kind check (kind in ('pulse', 'engagement', 'exit')),
+    constraint ck_surveys_breakdown_by check (breakdown_by in ('unit', 'location', 'grade', 'employee_type')),
     constraint ck_surveys_status check (status in ('draft', 'open', 'closed')),
     constraint ck_surveys_questions check (jsonb_typeof(questions) = 'array' and jsonb_array_length(questions) between 1 and 50),
     constraint ck_surveys_segment check (jsonb_typeof(segment_rule) = 'object'),
@@ -228,6 +270,16 @@ end $do$;
 do $do$ begin
     if not exists (select 1 from pg_constraint where conname = 'fk_announcements_company_id' and conrelid = 'hrm.announcements'::regclass) then
         alter table hrm.announcements add constraint fk_announcements_company_id foreign key (company_id) references org.companies (id);
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_poll_holds_company_id' and conrelid = 'hrm.poll_holds'::regclass) then
+        alter table hrm.poll_holds add constraint fk_poll_holds_company_id foreign key (company_id) references org.companies (id);
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_poll_holds_poll_id' and conrelid = 'hrm.poll_holds'::regclass) then
+        alter table hrm.poll_holds add constraint fk_poll_holds_poll_id foreign key (company_id, poll_id) references hrm.polls (company_id, id);
     end if;
 end $do$;
 do $do$ begin
@@ -266,6 +318,16 @@ do $do$ begin
     end if;
 end $do$;
 do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_survey_holds_company_id' and conrelid = 'hrm.survey_holds'::regclass) then
+        alter table hrm.survey_holds add constraint fk_survey_holds_company_id foreign key (company_id) references org.companies (id);
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_survey_holds_survey_id' and conrelid = 'hrm.survey_holds'::regclass) then
+        alter table hrm.survey_holds add constraint fk_survey_holds_survey_id foreign key (company_id, survey_id) references hrm.surveys (company_id, id);
+    end if;
+end $do$;
+do $do$ begin
     if not exists (select 1 from pg_constraint where conname = 'fk_survey_invites_company_id' and conrelid = 'hrm.survey_invites'::regclass) then
         alter table hrm.survey_invites add constraint fk_survey_invites_company_id foreign key (company_id) references org.companies (id);
     end if;
@@ -297,9 +359,11 @@ do $do$ begin
 end $do$;
 grant select, insert, update, delete on hrm.announcement_audience to app_rw;
 grant select, insert, update, delete on hrm.announcements to app_rw;
+grant select, insert, update, delete on hrm.poll_holds to app_rw;
 grant select, insert on hrm.poll_receipts to app_rw;
 grant select, insert on hrm.poll_votes to app_rw;
 grant select, insert, update, delete on hrm.polls to app_rw;
+grant select, insert, update, delete on hrm.survey_holds to app_rw;
 grant select, insert, update, delete on hrm.survey_invites to app_rw;
 grant select, insert on hrm.survey_responses to app_rw;
 grant select, insert, update, delete on hrm.surveys to app_rw;
@@ -318,6 +382,10 @@ comment on column hrm.announcements.requires_ack is 'the employee must acknowled
 comment on column hrm.announcements.critical is 'a critical announcement always requires acknowledgement and is reminded until acknowledged';
 comment on column hrm.announcements.publish_at is 'when a scheduled announcement goes out; empty: when published by hand';
 comment on column hrm.announcements.expires_at is 'after this it is no longer shown (an unacknowledged one stays in the tracking report)';
+comment on table hrm.poll_holds is 'An anonymous vote waiting for its poll to close: the choices, no person; moved in random order into hrm.poll_votes at the close (R-1566). Requirements: ERL-07. Source: hrm-relations.yaml.';
+comment on column hrm.poll_holds.poll_id is 'fk hrm.polls';
+comment on column hrm.poll_holds.choices is 'the codes ticked';
+comment on column hrm.poll_holds.voted_on is 'the day only';
 comment on table hrm.poll_receipts is 'That a person voted in a poll, and on which day; never what they chose (stops a second vote; ERL-07). Requirements: ERL-07. Source: hrm-relations.yaml.';
 comment on column hrm.poll_receipts.poll_id is 'fk hrm.polls';
 comment on column hrm.poll_receipts.employment_id is 'fk hrm.employments';
@@ -332,6 +400,11 @@ comment on column hrm.polls.options is 'the choices: [{code, text}], 2 to 20';
 comment on column hrm.polls.multiple is 'more than one choice may be ticked';
 comment on column hrm.polls.anonymous is 'votes hold no person; results follow the minimum group rule';
 comment on column hrm.polls.audience_rule is '{} means every employee of the company';
+comment on table hrm.survey_holds is 'A finished answer sheet waiting for its survey to close: answers and the one segment key, no person; moved in random order into hrm.survey_responses at the close (R-1566). Requirements: ERL-06. Source: hrm-relations.yaml.';
+comment on column hrm.survey_holds.survey_id is 'fk hrm.surveys';
+comment on column hrm.survey_holds.answers is '{question code: value}';
+comment on column hrm.survey_holds.segment is '{key: code} for the survey''s breakdown key, {} when it has none';
+comment on column hrm.survey_holds.submitted_on is 'the day only';
 comment on table hrm.survey_invites is 'Who a survey asked and whether they finished it: the person and a completed date, never an answer and never a key to one (ERL-06, R-1550). Requirements: ERL-06. Source: hrm-relations.yaml.';
 comment on column hrm.survey_invites.survey_id is 'fk hrm.surveys';
 comment on column hrm.survey_invites.employment_id is 'fk hrm.employments';
@@ -347,3 +420,4 @@ comment on table hrm.surveys is 'A pulse, engagement or exit survey: its questio
 comment on column hrm.surveys.questions is '[{code, text, type: rating|choice|text, options?: [{code, text}], scale?: 5}], 1 to 50';
 comment on column hrm.surveys.segment_rule is 'the S1.23 rule of who is asked; {} means every employee of the company';
 comment on column hrm.surveys.anonymous is 'answers hold no person and results follow the minimum group rule';
+comment on column hrm.surveys.breakdown_by is 'the one key results may be split by, fixed when the survey is made (review S1.72c-2 H2: two keys subtract to a group of one); empty: never split';

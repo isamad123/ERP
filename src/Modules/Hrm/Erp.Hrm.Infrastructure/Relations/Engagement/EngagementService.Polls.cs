@@ -1,3 +1,4 @@
+using Erp.Hrm.Application.Generated;
 using Erp.BuildingBlocks.Application.Security;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -58,7 +59,7 @@ internal sealed partial class EngagementService
             return Done(Array.Empty<object>()); // a company that is not the caller's answers like one with nothing in it
         }
 
-        var rows = await db.Set<Poll>().AsNoTracking().Where(p => p.CompanyId == company).OrderByDescending(p => p.Id).Take(200).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var rows = await (await InScopeAsync(db.Set<Poll>().AsNoTracking(), PollAccess.Scope, "manage", cancellationToken).ConfigureAwait(false)).Where(p => p.CompanyId == company).OrderByDescending(p => p.Id).Take(200).ToListAsync(cancellationToken).ConfigureAwait(false);
         return Done(rows.Select(Body));
     }
 
@@ -106,6 +107,11 @@ internal sealed partial class EngagementService
             Options = JsonSerializer.SerializeToDocument(options.Select(o => new { code = o.Code, text = o.Text })), AudienceRule = JsonSerializer.SerializeToDocument(rule), ClosesOn = closes,
             RowVersion = 1, CreatedAt = now, CreatedBy = actor.UserId, UpdatedAt = now, UpdatedBy = actor.UserId,
         };
+        if (!await AllowedAsync(row, PollAccess.Scope, "manage", cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
         db.Add(row);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return Done(Body(row));
@@ -119,7 +125,7 @@ internal sealed partial class EngagementService
         }
 
         var row = await db.Set<Poll>().FirstOrDefaultAsync(p => p.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null)
+        if (row is null || !await AllowedAsync(row, PollAccess.Scope, "manage", cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -158,15 +164,14 @@ internal sealed partial class EngagementService
         }
 
         var row = await db.Set<Poll>().FirstOrDefaultAsync(p => p.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null)
+        if (row is null || !await AllowedAsync(row, PollAccess.Scope, "manage", cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
 
         if (row.Status == "open")
         {
-            row.Status = "closed";
-            EmploymentApplier.Bump(row, Now(), actor.UserId);
+            await EngagementClose.ClosePollAsync(db, row, Now(), actor.UserId, cancellationToken).ConfigureAwait(false);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
         else if (row.Status != "closed")
@@ -180,13 +185,13 @@ internal sealed partial class EngagementService
     public async Task<PeopleResult> PollResultsAsync(Guid id, string? by, CancellationToken cancellationToken)
     {
         _ = by; // a vote holds no segment: a poll's result is never split (R-1552)
-        if (!await MayAsync(EngagementPermissions.SurveysResults, cancellationToken).ConfigureAwait(false))
+        if (!await MayAsync(EngagementPermissions.PollsManage, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
         }
 
         var poll = await db.Set<Poll>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, cancellationToken).ConfigureAwait(false);
-        if (poll is null)
+        if (poll is null || !await AllowedAsync(poll, PollAccess.Scope, "manage", cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -199,6 +204,7 @@ internal sealed partial class EngagementService
         var votes = await db.Set<PollVote>().AsNoTracking().Where(v => v.PollId == id).Select(v => v.Choices).ToListAsync(cancellationToken).ConfigureAwait(false);
         var min = await MinGroupAsync(cancellationToken).ConfigureAwait(false);
         var total = votes.Count;
+        await accessLog.RecordAsync("hrm.polls", id, ["results"], "view", total, cancellationToken).ConfigureAwait(false);
         var reach = (await EngagementSupport.AudienceAsync(db, org, poll.CompanyId, poll.AudienceRule.RootElement, await TodayAsync(poll.CompanyId, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false)).Count;
         if (poll.Anonymous && total < EngagementRules.OverallFloor(min))
         {
@@ -285,12 +291,16 @@ internal sealed partial class EngagementService
         var system = PublicRequestActor.SystemUserId;
         await using var tx = await HrmTransactions.BeginAsync(db, cancellationToken).ConfigureAwait(false);
         db.Add(new PollReceipt { Id = Guid.CreateVersion7(stamp), CompanyId = own.CompanyId, PollId = id, EmploymentId = own.Id, VotedOn = today, CreatedAt = stamp, CreatedBy = poll.Anonymous ? system : actor.UserId });
-        db.Add(new PollVote
+        if (poll.Anonymous)
         {
-            // an anonymous vote: a random id, the day only, the system as author, no voter (R-1550)
-            Id = poll.Anonymous ? Guid.NewGuid() : Guid.CreateVersion7(now), CompanyId = own.CompanyId, PollId = id, Choices = JsonSerializer.SerializeToDocument(chosen), VoterEmploymentId = poll.Anonymous ? null : own.Id,
-            VotedOn = today, CreatedAt = poll.Anonymous ? stamp : now, CreatedBy = poll.Anonymous ? system : actor.UserId,
-        });
+            // an anonymous vote waits in the holding table until the poll closes (R-1566): a random id, the day only, the system as author, no voter
+            db.Add(new PollHold { Id = Guid.NewGuid(), CompanyId = own.CompanyId, PollId = id, Choices = JsonSerializer.SerializeToDocument(chosen), VotedOn = today, RowVersion = 1, CreatedAt = stamp, CreatedBy = system, UpdatedAt = stamp, UpdatedBy = system });
+        }
+        else
+        {
+            db.Add(new PollVote { Id = Guid.CreateVersion7(now), CompanyId = own.CompanyId, PollId = id, Choices = JsonSerializer.SerializeToDocument(chosen), VoterEmploymentId = own.Id, VotedOn = today, CreatedAt = now, CreatedBy = actor.UserId });
+        }
+
         try
         {
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

@@ -776,6 +776,8 @@
     "hrm.poll_receipts": {"action": "clear", "reason": "who voted in a poll (S1.72c, R-1551)"},
     "hrm.poll_votes": {"action": "clear", "reason": "votes, named in an open poll (S1.72c, R-1551)"},
     "hrm.survey_invites": {"action": "clear", "reason": "who a survey asked and who finished (S1.72c, R-1551)"},
+    "hrm.survey_holds": {"action": "clear", "reason": "anonymous answers waiting for the close (S1.72c, R-1566)"},
+    "hrm.poll_holds": {"action": "clear", "reason": "anonymous votes waiting for the close (S1.72c, R-1566)"},
     "hrm.survey_responses": {"action": "clear", "reason": "survey answers with their segment (S1.72c, R-1551)"},
     "hrm.asset_issues": {"action": "clear", "reason": "who holds which asset (S1.72d, R-1565)"},
     "hrm.asset_returns": {"action": "clear", "reason": "who received an asset back and a note (S1.72d, R-1565)"},

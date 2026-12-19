@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 342 tables. Control-plane database: 33 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 352 tables. Control-plane database: 33 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 22 |
 | customer | doc | 7 |
-| customer | hrm | 217 |
+| customer | hrm | 227 |
 | customer | iam | 32 |
 | customer | itg | 14 |
 | customer | job | 5 |
@@ -8060,6 +8060,36 @@ Triggers:
 
 - `tg_policy_versions_fixed` CREATE TRIGGER tg_policy_versions_fixed BEFORE DELETE OR UPDATE ON hrm.policy_versions FOR EACH ROW EXECUTE FUNCTION hrm.tg_policy_versions_fixed()
 
+### hrm.poll_holds
+
+An anonymous vote waiting for its poll to close: the choices, no person; moved in random order into hrm.poll_votes at the close (R-1566). Requirements: ERL-07. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| poll_id | uuid | no |  | fk hrm.polls |
+| choices | jsonb | no |  | the codes ticked |
+| voted_on | date | no |  | the day only |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_poll_holds_choices` CHECK (((jsonb_typeof(choices) = 'array'::text) AND ((jsonb_array_length(choices) >= 1) AND (jsonb_array_length(choices) <= 20))))
+- `fk_poll_holds_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_poll_holds_poll_id` FOREIGN KEY (company_id, poll_id) REFERENCES hrm.polls(company_id, id)
+- `pk_poll_holds` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_poll_holds_company_id` CREATE INDEX ix_poll_holds_company_id ON hrm.poll_holds USING btree (company_id)
+- `ix_poll_holds_company_id_poll_id` CREATE INDEX ix_poll_holds_company_id_poll_id ON hrm.poll_holds USING btree (company_id, poll_id)
+- `ix_poll_holds_poll_id` CREATE INDEX ix_poll_holds_poll_id ON hrm.poll_holds USING btree (poll_id)
+
 ### hrm.poll_receipts
 
 That a person voted in a poll, and on which day; never what they chose (stops a second vote; ERL-07). Requirements: ERL-07. Source: hrm-relations.yaml.
@@ -9829,6 +9859,38 @@ Indexes:
 - `ix_strength_exceptions_company_id_workflow_instance_id` CREATE INDEX ix_strength_exceptions_company_id_workflow_instance_id ON hrm.strength_exceptions USING btree (company_id, workflow_instance_id)
 - `ix_strength_exceptions_employment_id_status` CREATE INDEX ix_strength_exceptions_employment_id_status ON hrm.strength_exceptions USING btree (employment_id, status)
 
+### hrm.survey_holds
+
+A finished answer sheet waiting for its survey to close: answers and the one segment key, no person; moved in random order into hrm.survey_responses at the close (R-1566). Requirements: ERL-06. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| survey_id | uuid | no |  | fk hrm.surveys |
+| answers | jsonb | no |  | {question code: value} |
+| segment | jsonb | no |  | {key: code} for the survey's breakdown key, {} when it has none |
+| submitted_on | date | no |  | the day only |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_survey_holds_answers` CHECK ((jsonb_typeof(answers) = 'object'::text))
+- `ck_survey_holds_segment` CHECK ((jsonb_typeof(segment) = 'object'::text))
+- `fk_survey_holds_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_survey_holds_survey_id` FOREIGN KEY (company_id, survey_id) REFERENCES hrm.surveys(company_id, id)
+- `pk_survey_holds` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_survey_holds_company_id` CREATE INDEX ix_survey_holds_company_id ON hrm.survey_holds USING btree (company_id)
+- `ix_survey_holds_company_id_survey_id` CREATE INDEX ix_survey_holds_company_id_survey_id ON hrm.survey_holds USING btree (company_id, survey_id)
+- `ix_survey_holds_survey_id` CREATE INDEX ix_survey_holds_survey_id ON hrm.survey_holds USING btree (survey_id)
+
 ### hrm.survey_invites
 
 Who a survey asked and whether they finished it: the person and a completed date, never an answer and never a key to one (ERL-06, R-1550). Requirements: ERL-06. Source: hrm-relations.yaml.
@@ -9913,6 +9975,7 @@ A pulse, engagement or exit survey: its questions, who is asked, when it is open
 | questions | jsonb | no |  | [{code, text, type: rating\|choice\|text, options?: [{code, text}], scale?: 5}], 1 to 50 |
 | segment_rule | jsonb | no |  | the S1.23 rule of who is asked; {} means every employee of the company |
 | anonymous | boolean | no | false | answers hold no person and results follow the minimum group rule |
+| breakdown_by | text | yes |  | the one key results may be split by, fixed when the survey is made (review S1.72c-2 H2: two keys subtract to a group of one); empty: never split |
 | opens_on | date | no |  |  |
 | closes_on | date | no |  |  |
 | opened_at | timestamp with time zone | yes |  |  |
@@ -9925,6 +9988,7 @@ A pulse, engagement or exit survey: its questions, who is asked, when it is open
 
 Constraints:
 
+- `ck_surveys_breakdown_by` CHECK ((breakdown_by = ANY (ARRAY['unit'::text, 'location'::text, 'grade'::text, 'employee_type'::text])))
 - `ck_surveys_dates` CHECK ((closes_on >= opens_on))
 - `ck_surveys_kind` CHECK ((kind = ANY (ARRAY['pulse'::text, 'engagement'::text, 'exit'::text])))
 - `ck_surveys_questions` CHECK (((jsonb_typeof(questions) = 'array'::text) AND ((jsonb_array_length(questions) >= 1) AND (jsonb_array_length(questions) <= 50))))

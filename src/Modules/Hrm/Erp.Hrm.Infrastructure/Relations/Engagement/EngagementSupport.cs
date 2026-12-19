@@ -65,13 +65,17 @@ internal static class EngagementSupport
         });
     }
 
-    /// <summary>The segment of a person today: codes only (unit, location, grade, employee type), copied to an answer sheet without the person (R-1550).</summary>
-    public static JsonDocument SegmentOf(PolicyAttributes a) => JsonSerializer.SerializeToDocument(new Dictionary<string, string?>(StringComparer.Ordinal)
+    /// <summary>
+    /// The segment of a person for the one key a survey may be split by (review S1.72c-2 H1, H2): that single code and nothing else, so the four codes are never kept together and
+    /// two breakdowns cannot be subtracted. A survey without a key keeps an empty segment.
+    /// </summary>
+    public static JsonDocument SegmentOf(PolicyAttributes a, string? key) => JsonSerializer.SerializeToDocument(key switch
     {
-        ["unit"] = a.OrgUnitId?.ToString("D"),
-        ["location"] = a.LocationId?.ToString("D"),
-        ["grade"] = a.GradeId?.ToString("D"),
-        ["employee_type"] = a.EmployeeType,
+        "unit" => new Dictionary<string, string?> { ["unit"] = a.OrgUnitId?.ToString("D") },
+        "location" => new Dictionary<string, string?> { ["location"] = a.LocationId?.ToString("D") },
+        "grade" => new Dictionary<string, string?> { ["grade"] = a.GradeId?.ToString("D") },
+        "employee_type" => new Dictionary<string, string?> { ["employee_type"] = a.EmployeeType },
+        _ => new Dictionary<string, string?>(),
     });
 
     public static readonly string[] SegmentKeys = ["unit", "location", "grade", "employee_type"];

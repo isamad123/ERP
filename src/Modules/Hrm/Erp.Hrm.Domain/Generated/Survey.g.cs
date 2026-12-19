@@ -33,6 +33,9 @@ public sealed partial class Survey : global::Erp.BuildingBlocks.Domain.Entities.
     /// <summary>anonymous: answers hold no person and results follow the minimum group rule</summary>
     public bool Anonymous { get; set; }
 
+    /// <summary>breakdown_by: the one key results may be split by, fixed when the survey is made (review S1.72c-2 H2: two keys subtract to a group of one); empty: never split</summary>
+    public string? BreakdownBy { get; set; }
+
     /// <summary>opens_on</summary>
     public global::System.DateOnly OpensOn { get; set; }
 

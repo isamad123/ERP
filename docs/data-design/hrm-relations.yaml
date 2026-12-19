@@ -531,6 +531,7 @@
     - [questions, json, req, "[{code, text, type: rating|choice|text, options?: [{code, text}], scale?: 5}], 1 to 50"]
     - [segment_rule, json, req, "the S1.23 rule of who is asked; {} means every employee of the company"]
     - [anonymous, bool, req, "answers hold no person and results follow the minimum group rule"]
+    - [breakdown_by, "enum(unit,location,grade,employee_type)", opt, "the one key results may be split by, fixed when the survey is made (review S1.72c-2 H2: two keys subtract to a group of one); empty: never split"]
     - [opens_on, date, req]
     - [closes_on, date, req]
     - [opened_at, ts, opt]
@@ -703,3 +704,36 @@
   audit: false
   audit_reason: "append-only issuance record: an issue is never changed; a mistake is a note on the next issue (AST-04)"
   reqs: [AST-04]
+
+# Review S1.72c-2 H1 (R-1566): while a survey or an anonymous poll is open an answer waits in a holding table; at the close the held rows are moved in random order, in one
+# transaction, into the answer tables and deleted. The answer tables then show no order of arrival and no transaction number shared with a person's completion.
+- table: hrm.survey_holds
+  purpose: "A finished answer sheet waiting for its survey to close: answers and the one segment key, no person; moved in random order into hrm.survey_responses at the close (R-1566)"
+  traits: [std, co]
+  added_in: S1.72c-r1
+  columns:
+    - [survey_id, uuid, req, fk hrm.surveys]
+    - [answers, json, req, "{question code: value}"]
+    - [segment, json, req, "{key: code} for the survey's breakdown key, {} when it has none"]
+    - [submitted_on, date, req, "the day only"]
+  checks: ["jsonb_typeof(answers) = 'object'", "jsonb_typeof(segment) = 'object'"]
+  indexes: [[survey_id]]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "holds anonymous answers: a change-log entry would carry the actor and the time of the answer; the rows live until the survey closes (R-1566)"
+  reqs: [ERL-06]
+
+- table: hrm.poll_holds
+  purpose: "An anonymous vote waiting for its poll to close: the choices, no person; moved in random order into hrm.poll_votes at the close (R-1566)"
+  traits: [std, co]
+  added_in: S1.72c-r1
+  columns:
+    - [poll_id, uuid, req, fk hrm.polls]
+    - [choices, json, req, "the codes ticked"]
+    - [voted_on, date, req, "the day only"]
+  checks: ["jsonb_typeof(choices) = 'array' and jsonb_array_length(choices) between 1 and 20"]
+  indexes: [[poll_id]]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "holds anonymous votes: a change-log entry would carry the actor and the time of the vote; the rows live until the poll closes (R-1566)"
+  reqs: [ERL-07]

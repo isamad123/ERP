@@ -1,3 +1,4 @@
+using Erp.Hrm.Application.Generated;
 using System.Text.Json;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Relations;
@@ -10,7 +11,7 @@ namespace Erp.Hrm.Infrastructure.Relations.Engagement;
 
 internal sealed partial class EngagementService
 {
-    private sealed record Sheet(JsonElement Answers, string Unit, string Location, string Grade, string EmployeeType);
+    private sealed record Sheet(JsonElement Answers, string Key);
 
     private static string Seg(JsonElement segment, string key) =>
         segment.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "none";
@@ -46,12 +47,13 @@ internal sealed partial class EngagementService
         }
 
         var survey = await db.Set<Survey>().AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken).ConfigureAwait(false);
-        if (survey is null)
+        if (survey is null || !await AllowedAsync(survey, SurveyAccess.Scope, "results", cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
 
-        if (by is not null && !EngagementSupport.SegmentKeys.Contains(by))
+        // one key per survey, fixed when it was made: two breakdowns of one survey would subtract to a group of one (review S1.72c-2 H2)
+        if (by is not null && by != survey.BreakdownBy)
         {
             return PeopleResult.Invalid(ByInvalid);
         }
@@ -62,7 +64,7 @@ internal sealed partial class EngagementService
         }
 
         var rows = await db.Set<SurveyResponse>().AsNoTracking().Where(r => r.SurveyId == id).Select(r => new { r.Answers, r.Segment }).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var sheets = rows.Select(r => new Sheet(r.Answers.RootElement, Seg(r.Segment.RootElement, "unit"), Seg(r.Segment.RootElement, "location"), Seg(r.Segment.RootElement, "grade"), Seg(r.Segment.RootElement, "employee_type"))).ToList();
+        var sheets = rows.Select(r => new Sheet(r.Answers.RootElement, survey.BreakdownBy is { } key ? Seg(r.Segment.RootElement, key) : "none")).ToList();
         var asked = await db.Set<SurveyInvite>().AsNoTracking().CountAsync(i => i.SurveyId == id, cancellationToken).ConfigureAwait(false);
         var min = await MinGroupAsync(cancellationToken).ConfigureAwait(false);
         await accessLog.RecordAsync("hrm.surveys", id, [by is null ? "results" : "results_by_" + by], "view", sheets.Count, cancellationToken).ConfigureAwait(false);
@@ -78,8 +80,7 @@ internal sealed partial class EngagementService
         string? breakdownNote = null;
         if (by is not null)
         {
-            Func<Sheet, string> key = by switch { "unit" => s => s.Unit, "location" => s => s.Location, "grade" => s => s.Grade, _ => s => s.EmployeeType };
-            var groups = sheets.GroupBy(key).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+            var groups = sheets.GroupBy(s => s.Key).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
             var shaped = EngagementRules.Shape([.. groups.Select(g => new SegmentCell(g.Key, g.Value.Count))], min);
             if (shaped.Suppressed)
             {
