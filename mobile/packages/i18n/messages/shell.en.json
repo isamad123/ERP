@@ -149,5 +149,6 @@
   "settings.appearance.light": "Light",
   "settings.appearance.dark": "Dark",
   "settings.appearance.contrast": "High contrast",
-  "settings.push.type_required": "required"
+  "settings.push.type_required": "required",
+  "nav.workspace.executive": "Executive"
 }

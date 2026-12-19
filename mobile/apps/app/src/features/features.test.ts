@@ -14,6 +14,7 @@ import { payOfflineFeatures } from '../pay/register';
 import { performanceOfflineFeatures } from '../performance/register';
 import { profileOfflineFeatures } from '../profile/register';
 import { tasksOfflineFeatures } from '../tasks/register';
+import { workspaceOfflineFeatures } from '../workspace/register';
 import { SERVICES, ScreenRegistry, TABS } from '../shell/navigation';
 import type { ShellRuntime } from '../shell/runtime';
 import { FEATURES, LEFT_OUT, OFFLINE } from './chosen.g';
@@ -40,8 +41,8 @@ function generate(env: Partial<Record<'ERP_DISTRIBUTION' | 'ERP_FEATURES', strin
 }
 
 describe('S1.78c functions of a build (CR-171)', () => {
-  it('the store build carries all ten functions and every screen reachable before the diet', () => {
-    expect(FEATURES.map((f) => f.code)).toEqual(['attendance', 'leave', 'tasks', 'profile', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits']);
+  it('the store build carries all eleven functions and every screen reachable before the diet', () => {
+    expect(FEATURES.map((f) => f.code)).toEqual(['attendance', 'leave', 'tasks', 'profile', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'workspace']);
     expect(LEFT_OUT).toEqual([]);
     expect(registered()).toEqual(['attendance', 'tasks', 'leave', 'profile', 'payslips', 'documents', 'learning', 'performance', 'jobs', 'benefits', 'tax', 'leave.decision', 'documents.letters']);
   });
@@ -49,7 +50,7 @@ describe('S1.78c functions of a build (CR-171)', () => {
   it('the offline matrix is the same list in the same order as before', () => {
     expect(OFFLINE).toEqual([
       ...attendanceOfflineFeatures, ...tasksOfflineFeatures, ...leaveOfflineFeatures, ...profileOfflineFeatures, ...documentsOfflineFeatures,
-      ...payOfflineFeatures, ...learningOfflineFeatures, ...performanceOfflineFeatures, ...jobsOfflineFeatures, ...benefitsOfflineFeatures,
+      ...payOfflineFeatures, ...learningOfflineFeatures, ...performanceOfflineFeatures, ...jobsOfflineFeatures, ...benefitsOfflineFeatures, ...workspaceOfflineFeatures,
     ]);
   });
 
@@ -59,9 +60,9 @@ describe('S1.78c functions of a build (CR-171)', () => {
     expect(text).toContain("import { feature as attendance } from './attendance';");
     expect(text).toContain("import { feature as leave } from './leave';");
     expect(text).toContain("import { feature as profile } from './profile';");
-    for (const code of ['tasks', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits']) expect(text).not.toContain(`from './${code}'`);
+    for (const code of ['tasks', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'workspace']) expect(text).not.toContain(`from './${code}'`);
     expect(text).toContain('export const FEATURES: readonly AppFeature[] = [attendance, leave, profile];');
-    expect(text).toContain('export const LEFT_OUT: readonly string[] = ["tasks", "documents", "pay", "learning", "performance", "jobs", "benefits"];');
+    expect(text).toContain('export const LEFT_OUT: readonly string[] = ["tasks", "documents", "pay", "learning", "performance", "jobs", "benefits", "workspace"];');
   });
 
   it('without a list, or in the store build, every function is carried', () => {

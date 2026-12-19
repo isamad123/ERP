@@ -623,6 +623,41 @@ settings:
     name: {en: "Seconds a revealed bank number stays on the phone screen", ur: "ظاہر کیا گیا بینک نمبر فون اسکرین پر کتنے سیکنڈ رہے"}
     description: {en: "After the person proves it is them again, the full account number shows for this many seconds and then masks itself; it is never copied to the clipboard by the app", ur: "شخص کے دوبارہ ثبوت دینے کے بعد مکمل اکاؤنٹ نمبر اتنے سیکنڈ نظر آتا ہے اور پھر خود چھپ جاتا ہے؛ ایپ اسے کبھی کلپ بورڈ میں کاپی نہیں کرتی"}
     help: {en: "Every reveal is written to the access log.", ur: "ہر بار ظاہر کرنا رسائی کے لاگ میں لکھا جاتا ہے۔"}
+  # S1.69d (CR-181, R-1575; FR-HRM-MUX-02, SSP-10, SSP-11, MOB-13): a role workspace can be switched off for the phone app, like hrm.ssp.function.<code>.web is for the web.
+  - key: hrm.ssp.workspace.manager.mobile
+    type: bool
+    default: true
+    layers: [tenant, company]
+    area: hr.employment
+    name: {en: "Phone: Manager workspace (My team)", ur: "فون: مینیجر ورک اسپیس (میری ٹیم)"}
+    description: {en: "Shows the manager workspace (My team) in the phone app's My view / workspace switch", ur: "فون ایپ کے «میرا منظر / ورک اسپیس» سوئچ میں مینیجر ورک اسپیس (میری ٹیم) دکھاتا ہے"}
+    help: {en: "On by default for people whose role has the workspace and whose company is licensed for it. Switch it off to hide it on the phone; a person without the role never sees it, whatever this says.", ur: "جن کے کردار میں یہ ورک اسپیس ہو اور جن کی کمپنی کو اس کا لائسنس ہو ان کے لیے پہلے سے آن ہے۔ فون پر چھپانے کے لیے بند کریں؛ جس کے پاس کردار نہ ہو وہ اسے اس ترتیب سے قطع نظر کبھی نہیں دیکھتا۔"}
+  - key: hrm.ssp.workspace.hr.mobile
+    type: bool
+    default: true
+    layers: [tenant, company]
+    area: hr.employment
+    name: {en: "Phone: HR workspace", ur: "فون: ایچ آر ورک اسپیس"}
+    description: {en: "Shows the HR workspace in the phone app's My view / workspace switch", ur: "فون ایپ کے «میرا منظر / ورک اسپیس» سوئچ میں ایچ آر ورک اسپیس دکھاتا ہے"}
+    help: {en: "On by default for people whose role has the workspace and whose company is licensed for it. Switch it off to hide it on the phone; a person without the role never sees it, whatever this says.", ur: "جن کے کردار میں یہ ورک اسپیس ہو اور جن کی کمپنی کو اس کا لائسنس ہو ان کے لیے پہلے سے آن ہے۔ فون پر چھپانے کے لیے بند کریں؛ جس کے پاس کردار نہ ہو وہ اسے اس ترتیب سے قطع نظر کبھی نہیں دیکھتا۔"}
+  - key: hrm.ssp.workspace.executive.mobile
+    type: bool
+    default: true
+    layers: [tenant, company]
+    area: hr.employment
+    name: {en: "Phone: Executive workspace", ur: "فون: ایگزیکٹو ورک اسپیس"}
+    description: {en: "Shows the executive workspace in the phone app's My view / workspace switch", ur: "فون ایپ کے «میرا منظر / ورک اسپیس» سوئچ میں ایگزیکٹو ورک اسپیس دکھاتا ہے"}
+    help: {en: "On by default for people whose role has the workspace and whose company is licensed for it. Switch it off to hide it on the phone; a person without the role never sees it, whatever this says.", ur: "جن کے کردار میں یہ ورک اسپیس ہو اور جن کی کمپنی کو اس کا لائسنس ہو ان کے لیے پہلے سے آن ہے۔ فون پر چھپانے کے لیے بند کریں؛ جس کے پاس کردار نہ ہو وہ اسے اس ترتیب سے قطع نظر کبھی نہیں دیکھتا۔"}
+  - key: hrm.mobile.workspace_cache_hours
+    type: int
+    default: 72
+    validation: {min: 0, max: 168}
+    layers: [tenant]
+    area: hr.employment
+    unit: hours
+    name: {en: "Hours the phone may keep the last dashboard", ur: "فون آخری ڈیش بورڈ کتنے گھنٹے رکھ سکتا ہے"}
+    description: {en: "The phone app keeps the last executive dashboard it received (only the aggregated tiles the server marks as keepable, never pay figures or drill-downs) in its encrypted store for this many hours, and shows it offline with the time it was made. 0 means nothing is kept", ur: "فون ایپ آخری موصولہ ایگزیکٹو ڈیش بورڈ (صرف مجموعی ٹائلیں جنہیں سرور رکھنے کے قابل بتائے، کبھی تنخواہ کے اعداد یا تفصیلی کھدائی نہیں) اتنے گھنٹے اپنے خفیہ ذخیرے میں رکھتی ہے اور آف لائن بنانے کے وقت کے ساتھ دکھاتی ہے۔ 0 کا مطلب کچھ نہیں رکھا جاتا"}
+    help: {en: "The kept copy is removed when the hours pass, at sign-out, when the phone is wiped and when the app's offline limit locks the data. A figure that needs a connection (a drill-down, pay, the map) is never kept.", ur: "رکھی ہوئی کاپی گھنٹے گزرنے پر، سائن آؤٹ پر، فون صاف ہونے پر اور جب ایپ کی آف لائن حد ڈیٹا بند کر دے تب ہٹا دی جاتی ہے۔ جس عدد کو کنکشن چاہیے (کھدائی، تنخواہ، نقشہ) وہ کبھی نہیں رکھا جاتا۔"}
   # S1.68d (CR-162, R-1213; FR-HRM-MOB-81, MD-27): payroll data on the phone is never kept unless the customer sets minutes; amounts mask themselves after the idle seconds when set.
   - key: hrm.mobile.cache_payroll_minutes
     type: int
