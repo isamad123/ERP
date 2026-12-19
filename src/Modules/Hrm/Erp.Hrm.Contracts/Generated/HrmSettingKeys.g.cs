@@ -194,6 +194,18 @@ public static class HrmSettingKeys
     /// <summary>After the person proves it is them again, the full account number shows for this many seconds and then masks itself; it is never copied to the clipboard by the app.</summary>
     public const string HrmMobileBankRevealSeconds = "hrm.mobile.bank_reveal_seconds";
 
+    /// <summary>Shows the manager workspace (My team) in the phone app's My view / workspace switch.</summary>
+    public const string HrmSspWorkspaceManagerMobile = "hrm.ssp.workspace.manager.mobile";
+
+    /// <summary>Shows the HR workspace in the phone app's My view / workspace switch.</summary>
+    public const string HrmSspWorkspaceHrMobile = "hrm.ssp.workspace.hr.mobile";
+
+    /// <summary>Shows the executive workspace in the phone app's My view / workspace switch.</summary>
+    public const string HrmSspWorkspaceExecutiveMobile = "hrm.ssp.workspace.executive.mobile";
+
+    /// <summary>The phone app keeps the last executive dashboard it received (only the aggregated tiles the server marks as keepable, never pay figures or drill-downs) in its encrypted store for this many hours, and shows it offline with the time it was made. 0 means nothing is kept.</summary>
+    public const string HrmMobileWorkspaceCacheHours = "hrm.mobile.workspace_cache_hours";
+
     /// <summary>0 (the default) means the phone app never keeps payslips or other pay data: every pay screen is read from the company each time. A number keeps the last pay summary in the app's encrypted store for that many minutes, so it opens without a connection.</summary>
     public const string HrmMobileCachePayrollMinutes = "hrm.mobile.cache_payroll_minutes";
 

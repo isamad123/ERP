@@ -38,6 +38,7 @@ const TeamScreen = lazy(() => import('./hrm/team'));
 // S1.51b: the HR dashboard (six tiles) and the standard HR reports (list and runner), loaded with their routes.
 const HrDashboardScreen = lazy(() => import('./hrm/hr-dashboard'));
 const HrReportsScreen = lazy(() => import('./hrm/hr-reports'));
+const MobileReportsScreen = lazy(() => import('./hrm/mobile-reports'));
 // S1.69c: the executive workspace and its definitions page, loaded with its route.
 const ExecutiveScreen = lazy(() => import('./hrm/executive'));
 // S1.33a: leave (my leave, apply, request page) and the team leave calendar, loaded with their routes.
@@ -203,6 +204,8 @@ export const hrmScreens: ScreenDeclaration[] = [
   // S1.69c (FR-HRM-WSP-27 to -33): the executive dashboard; /people/executive/definitions explains every figure.
   { id: 'executive', path: '/people/executive/*', labelKey: 'nav.executive', icon: LayoutGrid, group: 'people', feature: 'hrm.core', permission: 'hrm.executive_dashboard.read', component: ExecutiveScreen },
   { id: 'hr-reports', path: '/people/reports/*', labelKey: 'nav.hrReports', icon: BarChart3, group: 'people', feature: 'hrm.core', permission: 'hrm.reports.hr.read', component: HrReportsScreen },
+  // S1.69d (FR-HRM-RPT-07, spec 06a section 13A.3): the administrators' reports of how the phone app is used.
+  { id: 'mobile-reports', path: '/people/mobile-reports', labelKey: 'nav.mobileReports', icon: BarChart3, group: 'people', feature: 'hrm.core', permission: 'hrm.reports.mobile.read', component: MobileReportsScreen },
   { id: 'unfinished-hires', path: '/people/unfinished-hires', labelKey: 'nav.unfinishedHires', icon: ClipboardEdit, group: 'people', feature: 'hrm.core', permission: 'hrm.employments.create', component: UnfinishedHiresScreen },
   // S1.21b (FR-HRM-EMP-07, -18; slice S1.21 Build items 9 and 10, ruling Q1): importing employees and the possible duplicates to review.
   { id: 'import-employees', path: '/people/import', labelKey: 'nav.importEmployees', icon: Upload, group: 'people', feature: 'hrm.core', permission: 'hrm.employments.create', component: ImportEmployeesScreen },
