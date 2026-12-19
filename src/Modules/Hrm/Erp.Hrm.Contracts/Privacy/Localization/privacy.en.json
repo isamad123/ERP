@@ -69,6 +69,8 @@
   "privacy.category.tasks": "Field tasks",
   "privacy.category.helpdesk": "HR helpdesk",
   "privacy.keep.helpdesk": "HR helpdesk tickets, their sealed messages, ratings and the knowledge-base votes are kept as correspondence with HR for the period set for the helpdesk; the identity waits for that period.",
+  "privacy.category.engagement": "Announcements, polls and surveys",
+  "privacy.keep.engagement": "Who an announcement reached and acknowledged, who voted in a poll and who a survey asked are kept for the period set for engagement; anonymous votes and survey answers hold no person and are not part of a person's record.",
   "privacy.keep.tasks": "Field tasks, what was submitted for them and their reminders are kept as work records for the period set for tasks; their evidence files are destroyed by their own retention and a file under a legal hold is never destroyed.",
   "privacy.keep.cases": "Employee-relations cases, their team, sealed notes and stage history are confidential records kept as they are; the generic privacy tools never erase or anonymise them, and their retention is set for cases.",
   "privacy.refused.case_open": "The person is a party to an employee-relations case that is still open or on legal hold; their identity is kept until it is closed and released."
