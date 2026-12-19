@@ -240,7 +240,6 @@
   purpose: "A queue of agents a category routes its tickets to (ERL-05); the agents are the queue's members"
   traits: [std, co]
   added_in: S1.72c
-  never_deleted: true
   status: [active, retired]
   columns:
     - [code, code, req, "the queue's code, unique per company"]
@@ -266,7 +265,6 @@
   purpose: "What a request is about: its service levels (hours, on the working calendar or round the clock, no default), its queue and the routing rules that send some people's tickets to another queue (ERL-05)"
   traits: [std, co]
   added_in: S1.72c
-  never_deleted: true
   status: [active, retired]
   columns:
     - [code, code, req]
@@ -286,7 +284,6 @@
   purpose: "A request an employee sent to HR: who, what about, which queue and agent, its service-level clock and its end (ERL-05, ERL-08)"
   traits: [std, co]
   added_in: S1.72c
-  never_deleted: true
   status: [open, pending_requester, resolved, closed, merged]
   columns:
     - [ticket_no, text, req, "numbered when opened (gap-allowed scheme hrm.ticket_no)"]
@@ -353,7 +350,6 @@
   purpose: "A canned response an agent may start an answer from, in English and Urdu (ERL-05)"
   traits: [std, co]
   added_in: S1.72c
-  never_deleted: true
   status: [active, retired]
   columns:
     - [code, code, req]
@@ -385,7 +381,6 @@
   purpose: "A knowledge-base article: its code and the version in force; the texts are its versions (ERL-05)"
   traits: [std, co]
   added_in: S1.72c
-  never_deleted: true
   status: [draft, published, retired]
   columns:
     - [code, code, req]
