@@ -36,6 +36,12 @@ public sealed partial class LoanInstallment : global::Erp.BuildingBlocks.Domain.
     /// <summary>pay_result_line_id: fk hrm.pay_result_lines</summary>
     public global::System.Guid? PayResultLineId { get; set; }
 
+    /// <summary>schedule_version: default 1; the version of the loan's schedule the installment belongs to (S1.75c): a skip, restructure or early settlement starts the next one</summary>
+    public int ScheduleVersion { get; set; } = 1;
+
+    /// <summary>change_request_id: the loan change request that made this installment (S1.75c)</summary>
+    public global::System.Guid? ChangeRequestId { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

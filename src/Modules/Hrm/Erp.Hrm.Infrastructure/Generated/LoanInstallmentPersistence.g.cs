@@ -24,6 +24,8 @@ internal sealed class LoanInstallmentConfiguration : IEntityTypeConfiguration<gl
         builder.Property(e => e.PrincipalAmount).HasColumnName("principal_amount").HasColumnType("numeric(19,4)");
         builder.Property(e => e.InterestAmount).HasColumnName("interest_amount").HasColumnType("numeric(19,4)");
         builder.Property(e => e.PayResultLineId).HasColumnName("pay_result_line_id").HasColumnType("uuid");
+        builder.Property(e => e.ScheduleVersion).HasColumnName("schedule_version").HasColumnType("integer");
+        builder.Property(e => e.ChangeRequestId).HasColumnName("change_request_id").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

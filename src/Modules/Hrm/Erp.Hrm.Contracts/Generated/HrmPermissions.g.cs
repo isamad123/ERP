@@ -93,6 +93,8 @@ public static class HrmPermissions
         new("hrm.leave_types.read", "hrm", "permissions.hrm.leave_types.read", false),
         new("hrm.leave_year_end_runs.read", "hrm", "permissions.hrm.leave_year_end_runs.read", false),
         new("hrm.liability_accruals.read", "hrm", "permissions.hrm.liability_accruals.read", true),
+        new("hrm.loan_adjustments.read", "hrm", "permissions.hrm.loan_adjustments.read", false),
+        new("hrm.loan_change_requests.read", "hrm", "permissions.hrm.loan_change_requests.read", false),
         new("hrm.loan_installments.read", "hrm", "permissions.hrm.loan_installments.read", true),
         new("hrm.loan_transactions.read", "hrm", "permissions.hrm.loan_transactions.read", true),
         new("hrm.loan_types.read", "hrm", "permissions.hrm.loan_types.read", false),

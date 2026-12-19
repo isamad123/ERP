@@ -35,8 +35,14 @@ public static class LoanPermissions
     /// <summary>The outstanding-loans and reconciliation reports (FR-HRM-LON-05, LON-07).</summary>
     public const string ReportsRead = "hrm.loan_reports.read";
 
+    /// <summary>Ask to skip installments, restructure the rest of a loan or settle it early, for one's own loan (FR-HRM-LON-04, S1.75c); it is decided through the workflow.</summary>
+    public const string ChangeRequest = "hrm.loan_change_requests.create";
+
+    /// <summary>Hold, release or move one installment with a reason (FR-HRM-LON-04, S1.75c). Sensitive: it changes what payroll recovers; never on one's own loan.</summary>
+    public const string InstallmentsAdjust = "hrm.loans.installments_adjust";
+
     /// <summary>Every code declared in permissions.json for the loan services (kept in step by a unit test).</summary>
-    public static IReadOnlyList<string> HandWritten { get; } = [TypesCreate, TypesUpdate, Apply, Cancel, Disburse, Receipt, ReceiptApprove, ReportsRead];
+    public static IReadOnlyList<string> HandWritten { get; } = [TypesCreate, TypesUpdate, Apply, Cancel, Disburse, Receipt, ReceiptApprove, ReportsRead, ChangeRequest, InstallmentsAdjust];
 }
 
 /// <summary>Events of the loan services in <c>hrm.outbox_messages</c> for Finance (slice S1.41 Q5; D-43: no ledger here, an export and a reconciliation report only).</summary>
@@ -58,6 +64,15 @@ public static class LoanEvents
 
     /// <summary>The document type of an application (workflow.json).</summary>
     public const string ApplicationDocumentType = "hrm.loan_application";
+
+    /// <summary>The document type of a request to change how a loan is repaid (workflow.json, S1.75c).</summary>
+    public const string ChangeDocumentType = "hrm.loan_change";
+
+    /// <summary>
+    /// A loan's schedule was changed by an approved request (FR-HRM-LON-04): {loanId, loanNo, companyId, employmentId, kind, scheduleVersion, requestId, installmentsReplaced, installmentsMade}.
+    /// No amount: Finance reads the ledger and the schedule.
+    /// </summary>
+    public const string ScheduleChanged = "hrm.loan.schedule_changed";
 
     /// <summary>The held change (maker-checker) of a repayment received outside payroll.</summary>
     public const string ReceiptKind = "hrm.loan.receipt";

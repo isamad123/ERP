@@ -83,4 +83,14 @@ internal sealed class LoanFacts(HrmDbContext db, ISettings settings)
 
         return new LoanPeriods(periods, periods.Count == count);
     }
+
+    /// <summary>The first <paramref name="count"/> periods of the pay group that start after <paramref name="after"/> and are still open to a run (a skip puts installments after the last one).</summary>
+    public async Task<LoanPeriods> PeriodsAfterAsync(Guid payGroupId, DateOnly after, int count, CancellationToken ct)
+    {
+        var periods = await db.Set<PayPeriod>().AsNoTracking()
+            .Where(p => p.PayGroupId == payGroupId && (p.Status == "future" || p.Status == "open") && p.StartDate > after
+                        && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Status != "cancelled"))
+            .OrderBy(p => p.StartDate).Take(count).ToListAsync(ct).ConfigureAwait(false);
+        return new LoanPeriods(periods, periods.Count == count);
+    }
 }

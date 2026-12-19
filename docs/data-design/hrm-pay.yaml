@@ -748,7 +748,7 @@
 
 - table: hrm.loan_installments
   traits: [std, co]
-  status: [scheduled, deducted, skipped, settled_early]
+  status: [scheduled, deducted, skipped, settled_early, held, superseded]
   columns:
     - [loan_id, uuid, req, fk hrm.loans]
     - [seq, int, req]
@@ -756,11 +756,18 @@
     - [principal_amount, money, req]
     - [interest_amount, money, req]
     - [pay_result_line_id, uuid, opt, fk hrm.pay_result_lines]
+    - [schedule_version, int, req, "default 1; the version of the loan's schedule the installment belongs to (S1.75c): a skip, restructure or early settlement starts the next one"]
+    - [change_request_id, uuid, opt, "the loan change request that made this installment (S1.75c)"]
   unique: [[loan_id, seq]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   field_class: {principal_amount: salary, interest_amount: salary}
   # S1.41 (CR-097): written by the loan services and the payroll provider only.
+  # S1.75c (CR-179, R-1530; FR-HRM-LON-04): an installment HR holds is `held` (payroll leaves it, the balance still counts it); a change of schedule (skip, restructure, early
+  # settlement) makes the rest of the old schedule `superseded` (kept, never changed) and new installments of the next `schedule_version`; `change_request_id` is the request
+  # that made them (a plain uuid: the request table is made by the same slice).
+  added_in: {S1.75c: [schedule_version, change_request_id]}
+  enum_added_in: {S1.75c: {status: [held, superseded]}}
   api_actions: [read]
   reqs: [LON-03]
   notes: Frozen by trigger once status = deducted.
@@ -789,6 +796,51 @@
   unique: [[loan_id, source_type, source_id, kind, where source_id is not null]]
   checks: ["trigger: a recovery cannot exceed the outstanding balance"]
   notes: Recovery entries are written only when the pay run locks.
+
+# S1.75c (CR-179, R-1530 to R-1535; FR-HRM-LON-04): an employee's request to change how a loan is repaid. It is a request for approval, not a change: the approval route
+# `hrm.loan_change` decides it and its outcome handler applies it in the deciding transaction (skip: the next installments move to the end; restructure: the rest of the
+# principal is spread over a new number of installments; early settlement: the rest is recovered by payroll in the next open period). The old installments are kept as
+# `superseded`; nothing in the ledger changes until payroll recovers. One open request per loan. No number is built in: what a type allows is its loan policy.
+- table: hrm.loan_change_requests
+  purpose: "An employee's request to skip installments, restructure the rest of a loan or settle it early through payroll"
+  traits: [std, co]
+  added_in: S1.75c
+  status: [requested, approved, rejected, applied, withdrawn, void]
+  columns:
+    - [loan_id, uuid, req, fk hrm.loans]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [kind, "enum(skip,restructure,early_settlement)", req]
+    - [skip_count, int, opt, "skip only: how many of the next installments move to the end"]
+    - [new_installments, int, opt, "restructure only: the number of installments the rest of the principal is spread over"]
+    - [reason, text, req, "the employee's reason"]
+    - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+    - [applied_on, date, opt, "the company date the approved change was applied"]
+    - [schedule_version, int, opt, "the schedule version the change made"]
+  unique: [[loan_id, "where status = 'requested'"]]
+  checks: ["(kind = 'skip') = (skip_count is not null) and (skip_count is null or skip_count >= 1)", "(kind = 'restructure') = (new_installments is not null) and (new_installments is null or new_installments >= 1)", "(status = 'applied') = (applied_on is not null)"]
+  scope: {company: company_id, employment: employment_id}
+  api_actions: [read]
+  reqs: [LON-04]
+
+# S1.75c (CR-179, R-1531; FR-HRM-LON-04): what HR did to one installment with the reason: held (payroll leaves it until released), released, or moved to another open pay
+# period. Appended by the loan service only, never changed (the row is the record).
+- table: hrm.loan_adjustments
+  purpose: "HR's hold, release or move of one loan installment, with the reason (append-only)"
+  traits: [app, co]
+  added_in: S1.75c
+  columns:
+    - [loan_id, uuid, req, fk hrm.loans]
+    - [installment_id, uuid, req, "the installment held, released or moved (a plain uuid: the installment table is not referenced by a composite key, the first migrations are frozen)"]
+    - [action, "enum(hold,release,move)", req]
+    - [from_period_id, uuid, opt, fk hrm.pay_periods]
+    - [to_period_id, uuid, opt, fk hrm.pay_periods]
+    - [reason, text, req]
+  checks: ["(action = 'move') = (to_period_id is not null)"]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "append-only: the row itself is the record and is never changed (S1.07 Q4)"
+  api_actions: [read]
+  reqs: [LON-04]
 
 - table: hrm.expense_categories
   traits: [std, co, soft, name]

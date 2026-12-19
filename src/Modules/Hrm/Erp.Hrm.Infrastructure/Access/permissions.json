@@ -748,6 +748,18 @@
       "sensitive": true
     },
     {
+      "code": "hrm.loan_change_requests.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.loan_change_requests.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.loans.installments_adjust",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.loans.installments_adjust",
+      "sensitive": true
+    },
+    {
       "code": "hrm.loan_reports.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.loan_reports.read",

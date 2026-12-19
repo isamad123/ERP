@@ -2036,6 +2036,20 @@ tables:
       - text: "ended_on is null or ended_on >= assigned_on"
         check: { name: ck_onboarding_buddies_dates, sql: "ended_on is null or ended_on >= assigned_on" }
 
+  # S1.75c (CR-179, R-1530; FR-HRM-LON-04): the literal checks of loan change requests and adjustments.
+  hrm.loan_change_requests:
+    checks:
+      - text: "(kind = 'skip') = (skip_count is not null) and (skip_count is null or skip_count >= 1)"
+        check: { name: ck_loan_change_requests_skip, sql: "(kind = 'skip') = (skip_count is not null) and (skip_count is null or skip_count >= 1)" }
+      - text: "(kind = 'restructure') = (new_installments is not null) and (new_installments is null or new_installments >= 1)"
+        check: { name: ck_loan_change_requests_restructure, sql: "(kind = 'restructure') = (new_installments is not null) and (new_installments is null or new_installments >= 1)" }
+      - text: "(status = 'applied') = (applied_on is not null)"
+        check: { name: ck_loan_change_requests_applied, sql: "(status = 'applied') = (applied_on is not null)" }
+  hrm.loan_adjustments:
+    checks:
+      - text: "(action = 'move') = (to_period_id is not null)"
+        check: { name: ck_loan_adjustments_move, sql: "(action = 'move') = (to_period_id is not null)" }
+
 # Database functions written by a slice (S1.07). Reviewed SQL, emitted as V…03(30+n)__kernel__functions_<slice>.sql after
 # the slice's design file. Never edit a merged entry: a later change is a new entry with a new name or slice.
 functions:
@@ -8350,3 +8364,50 @@ functions:
             from hrm.requisition_costs group by requisition_id, currency_code) c on c.requisition_id = r.id
       left join (select requisition_id, count(*) as hires from hrm.requisition_hires group by requisition_id) h on h.requisition_id = r.id;
       grant select on hrm.rpt_rec_cost_per_hire to app_rw, app_ro, backup;
+
+  # S1.75c (CR-179, R-1531; FR-HRM-LON-04, FR-XM-05): replaces S1.41's rule of an installment (expand only, a new file): an installment a change of schedule replaced (superseded) is kept as it
+  # was and never changes or goes, like a recovered one. A held installment may be released or moved by the loan service, and a held or scheduled one that no run holds may be superseded.
+  # Everything else stays as S1.41 made it. Refused with constraint ck_loan_installments_frozen.
+  - slice: S1.75c
+    name: hrm.tg_loan_installments_freeze
+    purpose: "A recovered, settled-early or superseded loan installment never changes or goes; a used installment is not deleted; once the run holding its line is locked it only becomes deducted; refused with constraint ck_loan_installments_frozen."
+    triggers:
+      - [hrm.loan_installments, tg_loan_installments_freeze]
+    sql: |
+      create or replace function hrm.tg_loan_installments_freeze() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_final constant text[] := array['locked', 'paid', 'posted', 'closed'];
+          v_free constant text[] := array['status', 'updated_at', 'updated_by', 'row_version'];
+          v_run text;
+      begin
+          if tg_op = 'DELETE' then
+              if old.status <> 'scheduled' or old.pay_result_line_id is not null then
+                  raise exception 'loan installment %: a recovered, skipped, held, superseded or used installment is never deleted', old.id
+                      using errcode = '23514', constraint = 'ck_loan_installments_frozen';
+              end if;
+              return old;
+          end if;
+          if old.status in ('deducted', 'settled_early', 'superseded') then
+              raise exception 'loan installment %: a recovered or replaced installment never changes (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_loan_installments_frozen';
+          end if;
+          if old.pay_result_line_id is not null then
+              select r.status into v_run
+                from hrm.pay_result_lines l
+                join hrm.pay_results x on x.id = l.result_id
+                join hrm.pay_runs r on r.id = x.pay_run_id
+               where l.id = old.pay_result_line_id
+                 for share of r;
+              if v_run = any (v_final)
+                 and (new.status <> 'deducted' or (to_jsonb(new) - v_free) is distinct from (to_jsonb(old) - v_free)) then
+                  raise exception 'loan installment %: the pay run that took it is locked; the installment only becomes deducted (FR-XM-26)', old.id
+                      using errcode = '23514', constraint = 'ck_loan_installments_frozen';
+              end if;
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_loan_installments_freeze on hrm.loan_installments;
+      create trigger tg_loan_installments_freeze before update or delete on hrm.loan_installments
+          for each row execute function hrm.tg_loan_installments_freeze();

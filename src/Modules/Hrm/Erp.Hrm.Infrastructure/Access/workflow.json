@@ -277,6 +277,29 @@
       ]}
     },
     {
+      "code": "hrm.loan_change",
+      "entitlement_key": "hrm.payroll",
+      "name": {"en": "Loan repayment change", "ur": "قرض کی ادائیگی میں تبدیلی"},
+      "fields": [
+        {"name": "company", "type": "company", "label": {"en": "Company", "ur": "کمپنی"}},
+        {"name": "employee", "type": "user", "label": {"en": "Employee", "ur": "ملازم"}},
+        {"name": "line_manager", "type": "user", "label": {"en": "Line manager of the employee", "ur": "ملازم کا لائن مینیجر"}},
+        {"name": "employee_no", "type": "text", "label": {"en": "Employee number", "ur": "ملازم نمبر"}},
+        {"name": "loan_no", "type": "text", "label": {"en": "Loan number", "ur": "قرض نمبر"}},
+        {"name": "kind", "type": "choice", "choices": ["skip", "restructure", "early_settlement"], "label": {"en": "Kind of change", "ur": "تبدیلی کی قسم"}}
+      ],
+      "company_field": "company",
+      "subject_fields": ["employee"],
+      "title": {"en": "Repayment change ({kind}) of loan {loan_no} of {employee_no}", "ur": "قرض {loan_no} کی ادائیگی میں تبدیلی ({kind})، {employee_no}"},
+      "link": "/pay/loans",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "default_route": {"steps": [
+        {"key": "manager", "name": {"en": "Line manager", "ur": "لائن مینیجر"}, "approver": {"kind": "document_user", "field": "line_manager"}, "fallback": {"kind": "role", "role": "hr_admin"}},
+        {"key": "finance", "name": {"en": "Finance approval", "ur": "مالیات کی منظوری"}, "approver": {"kind": "role", "role": "finance_approver"}, "fallback": {"kind": "role", "role": "hr_admin"}}
+      ]}
+    },
+    {
       "code": "hrm.expense_claim",
       "entitlement_key": "hrm.payroll",
       "name": {"en": "Employee expense claim", "ur": "ملازم کے اخراجات کا دعویٰ"},

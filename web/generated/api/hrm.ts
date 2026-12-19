@@ -2673,6 +2673,76 @@ export const liabilityAccruals =
     get: (id: string) => request<LiabilityAccrual>('GET', `/api/hrm/liability-accruals/${id}`),
 };
 
+/** hrm.loan_adjustments: HR's hold, release or move of one loan installment, with the reason (append-only). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface LoanAdjustment
+{
+    id: string;
+    companyId: string;
+    loanId: string;
+    installmentId: string;
+    action: 'hold' | 'release' | 'move';
+    fromPeriodId: string | null;
+    toPeriodId: string | null;
+    reason: string;
+    createdAt: string;
+    createdBy: string;
+}
+
+export interface LoanAdjustmentListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    loanId?: string;
+    fromPeriodId?: string;
+    toPeriodId?: string;
+}
+
+export const loanAdjustments =
+{
+    list: (query: LoanAdjustmentListQuery = {}) => request<PagedResult<LoanAdjustment>>('GET', '/api/hrm/loan-adjustments', { query }),
+    get: (id: string) => request<LoanAdjustment>('GET', `/api/hrm/loan-adjustments/${id}`),
+};
+
+/** hrm.loan_change_requests: An employee's request to skip installments, restructure the rest of a loan or settle it early through payroll. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface LoanChangeRequest
+{
+    id: string;
+    companyId: string;
+    loanId: string;
+    employmentId: string;
+    kind: 'skip' | 'restructure' | 'early_settlement';
+    skipCount: number | null;
+    newInstallments: number | null;
+    reason: string;
+    workflowInstanceId: string | null;
+    appliedOn: string | null;
+    scheduleVersion: number | null;
+    status: 'requested' | 'approved' | 'rejected' | 'applied' | 'withdrawn' | 'void';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface LoanChangeRequestListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    loanId?: string;
+    employmentId?: string;
+    workflowInstanceId?: string;
+    status?: 'requested' | 'approved' | 'rejected' | 'applied' | 'withdrawn' | 'void';
+}
+
+export const loanChangeRequests =
+{
+    list: (query: LoanChangeRequestListQuery = {}) => request<PagedResult<LoanChangeRequest>>('GET', '/api/hrm/loan-change-requests', { query }),
+    get: (id: string) => request<LoanChangeRequest>('GET', `/api/hrm/loan-change-requests/${id}`),
+};
+
 /** hrm.loan_installments: LoanInstallment. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface LoanInstallment
 {
@@ -2684,7 +2754,9 @@ export interface LoanInstallment
     principalAmount?: number | string;
     interestAmount?: number | string;
     payResultLineId: string | null;
-    status: 'scheduled' | 'deducted' | 'skipped' | 'settled_early';
+    scheduleVersion: number;
+    changeRequestId: string | null;
+    status: 'scheduled' | 'deducted' | 'skipped' | 'settled_early' | 'held' | 'superseded';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
@@ -2700,7 +2772,7 @@ export interface LoanInstallmentListQuery
     loanId?: string;
     payPeriodId?: string;
     payResultLineId?: string;
-    status?: 'scheduled' | 'deducted' | 'skipped' | 'settled_early';
+    status?: 'scheduled' | 'deducted' | 'skipped' | 'settled_early' | 'held' | 'superseded';
     /** seq; a leading minus sorts descending. */
     sort?: 'seq' | '-seq';
 }
