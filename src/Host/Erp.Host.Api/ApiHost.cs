@@ -164,6 +164,7 @@ public static partial class ApiHost
         Erp.Hrm.Infrastructure.Tasks.TaskServices.AddHrmTasks(services); // S1.67a field tasks, their review, files and field-duty assignments (mode D)
         Erp.Hrm.Infrastructure.Relations.CaseServices.AddHrmCases(services); // S1.72a employee-relations cases, their decision's end and files
         Erp.Hrm.Infrastructure.Relations.Helpdesk.HelpdeskServices.AddHrmHelpdesk(services); // S1.72c the HR helpdesk and the knowledge base
+        Erp.Hrm.Infrastructure.Relations.Assets.AssetServices.AddHrmAssets(services); // S1.72d assets, resources and consumables
         services.AddScoped<Erp.Kernel.Contracts.Identity.IRoleDirectory, Erp.Kernel.Infrastructure.Identity.RoleDirectory>(); // S1.25a owners by role
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDisabling, Erp.Kernel.Infrastructure.Identity.UserDisabling>(); // S1.25b the user is disabled at separation
         services.AddSingleton<Erp.Kernel.Contracts.Workflow.IWorkflowDocumentTypeSource>(new WorkflowManifestSource(EmploymentServices.WorkflowManifest));
@@ -513,6 +514,7 @@ public static partial class ApiHost
         Erp.Hrm.Api.Tasks.TaskEndpoints.MapHrmTaskEndpoints(api); // S1.67a field tasks, task types and templates, field-duty assignments
         Erp.Hrm.Api.Relations.CaseEndpoints.MapHrmCaseEndpoints(api); // S1.72a case types and cases
         Erp.Hrm.Api.Relations.HelpdeskEndpoints.MapHrmHelpdeskEndpoints(api); // S1.72c the HR helpdesk and the knowledge base
+        Erp.Hrm.Api.Relations.AssetEndpoints.MapHrmAssetEndpoints(api); // S1.72d assets, resources and consumables
         Erp.Hrm.Api.Compensation.FundEndpoints.MapHrmFundEndpoints(api); // S1.44b provident fund, liabilities, total rewards
         Erp.Hrm.Api.Learning.TrainingEndpoints.MapHrmTrainingEndpoints(api); // S1.50b mandatory training, certifications, learning reports
         Erp.Hrm.Api.Learning.BondEndpoints.MapHrmBondEndpoints(api); // S1.50b training bonds

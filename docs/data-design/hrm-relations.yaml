@@ -426,3 +426,136 @@
   audit: false
   audit_reason: "a vote is counted on the article; the row only stops a second vote (ERL-05, S1.72c)"
   reqs: [ERL-05]
+
+# S1.72d (CR-180; slice S1.72 Part S1.72d, items 21 to 25; data design addendum, D-35, expand only): asset custody (AST-01, -02, -06), bookable resources (AST-03), consumable
+# entitlement cycles (AST-04) and the migration template (AST-05). Licence hrm.relations (R-1450: the catalogue has no assets key), generated API excluded. Nothing here applies a
+# deduction: the recovery value of an unreturned asset is a figure HR approves as a line of the leaver's settlement (S1.43), never a rule of this module (R-1561).
+- table: hrm.asset_types
+  purpose: "A kind of asset, bookable resource or consumable the company tracks (laptop, vehicle, meeting room, uniform), with whether the employee must acknowledge receipt (AST-01, -03, -04)"
+  traits: [std, co]
+  added_in: S1.72d
+  status: [active, retired]
+  columns:
+    - [code, code, req, "the type's code, unique per company"]
+    - [name_i18n, i18n, req]
+    - [kind, "enum(asset,resource,consumable)", req, "asset: issued to one person and returned; resource: booked for a period; consumable: issued in cycles by entitlement"]
+    - [requires_ack, bool, req, "the employee acknowledges receiving an item of this type"]
+  unique: [[company_id, code]]
+  scope: {company: company_id}
+  reqs: [AST-01, AST-03, AST-04]
+
+- table: hrm.assets
+  purpose: "One tracked asset: its tag, sealed serial number, status, condition and the value HR may recover if it is not returned (AST-01)"
+  traits: [std, co]
+  added_in: S1.72d
+  status: [in_stock, issued, lost, retired]
+  columns:
+    - [asset_type_id, uuid, req, fk hrm.asset_types]
+    - [tag, text, req, "the company's own asset tag, unique per company (up to 60 characters)"]
+    - [description, text, opt, "up to 500 characters"]
+    - [serial, enc, opt, "the manufacturer's serial number, sealed with the customer's data key (purpose hrm.assets.serial)"]
+    - [condition, "enum(new,good,fair,poor)", req]
+    - [recovery_value, money, opt, "what HR may ask back if it is not returned: salary class; a figure for HR to approve as a settlement line, never a deduction rule"]
+    - [acquired_on, date, opt]
+  field_class: {recovery_value: salary}
+  unique: [[company_id, tag]]
+  indexes: [[asset_type_id], [company_id, status]]
+  scope: {company: company_id}
+  reqs: [AST-01]
+
+- table: hrm.asset_issues
+  purpose: "An asset given to an employment: when, the expected return, the employee's acknowledgement and how it ended; the history of an asset is its issues (AST-01, -02, -06)"
+  traits: [std, co]
+  added_in: S1.72d
+  status: [issued, returned, lost]
+  columns:
+    - [asset_id, uuid, req, fk hrm.assets]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [issued_on, date, req]
+    - [expected_return_on, date, opt]
+    - [condition_out, "enum(new,good,fair,poor)", req]
+    - [acknowledged_at, ts, opt, "when the employee confirmed receiving it; set once"]
+    - [issued_by, uuid, req, "the user who issued it (plain uuid)"]
+  checks: ["expected_return_on is null or expected_return_on >= issued_on"]
+  indexes: [[asset_id, status], [employment_id, status]]
+  scope: {company: company_id}
+  reqs: [AST-01, AST-06]
+
+- table: hrm.asset_returns
+  purpose: "The return of an asset: the day, the condition and who received it; one per issue, never changed (AST-01, -02)"
+  traits: [app, co]
+  added_in: S1.72d
+  columns:
+    - [asset_issue_id, uuid, req, fk hrm.asset_issues]
+    - [returned_on, date, req]
+    - [condition_in, "enum(new,good,fair,poor)", req]
+    - [received_by, uuid, req, "the user who received it (plain uuid)"]
+    - [note, text, opt, "up to 500 characters"]
+  unique: [[asset_issue_id]]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "append-only: a return is recorded once and never changes; the issue it closes is audited (AST-02)"
+  reqs: [AST-01, AST-02]
+
+- table: hrm.resources
+  purpose: "A bookable resource (a meeting room, a pool vehicle, a shared device): its code, name and the type (AST-03)"
+  traits: [std, co]
+  added_in: S1.72d
+  status: [active, retired]
+  columns:
+    - [asset_type_id, uuid, req, fk hrm.asset_types]
+    - [code, code, req, "unique per company"]
+    - [name_i18n, i18n, req]
+    - [location_id, uuid, opt, "the kernel location it is at (plain uuid)"]
+  unique: [[company_id, code]]
+  indexes: [[asset_type_id]]
+  scope: {company: company_id}
+  reqs: [AST-03]
+
+- table: hrm.resource_assignments
+  purpose: "A booking of a resource for a period by an employment; two live bookings of one resource never overlap (AST-03)"
+  traits: [std, co]
+  added_in: S1.72d
+  status: [booked, cancelled, done]
+  columns:
+    - [resource_id, uuid, req, fk hrm.resources]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [starts_at, ts, req]
+    - [ends_at, ts, req]
+    - [purpose, text, opt, "up to 200 characters"]
+  checks: ["ends_at > starts_at", "exclusion: (resource_id with =, tstzrange(starts_at, ends_at) with &&) where status = 'booked'"]
+  indexes: [[employment_id, status]]
+  scope: {company: company_id}
+  reqs: [AST-03]
+
+- table: hrm.consumable_entitlements
+  purpose: "How much of a consumable (a uniform) an employee type is entitled to and how often (AST-04); a setting of the company, never a rule of the product"
+  traits: [std, co]
+  added_in: S1.72d
+  status: [active, retired]
+  columns:
+    - [asset_type_id, uuid, req, fk hrm.asset_types]
+    - [employee_type, text, req, "the employment's employee type code the entitlement is for"]
+    - [quantity, int, req, "items per cycle"]
+    - [cycle_months, int, req, "months between issues"]
+  checks: ["quantity > 0", "cycle_months > 0"]
+  unique: [[company_id, asset_type_id, employee_type]]
+  scope: {company: company_id}
+  reqs: [AST-04]
+
+- table: hrm.consumable_issues
+  purpose: "A consumable given to an employment: how many and when; the next one is due a cycle later (AST-04)"
+  traits: [app, co]
+  added_in: S1.72d
+  columns:
+    - [asset_type_id, uuid, req, fk hrm.asset_types]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [quantity, int, req]
+    - [issued_on, date, req]
+    - [issued_by, uuid, req, "plain uuid"]
+  checks: ["quantity > 0"]
+  indexes: [[employment_id, asset_type_id]]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "append-only issuance record: an issue is never changed; a mistake is a note on the next issue (AST-04)"
+  reqs: [AST-04]
