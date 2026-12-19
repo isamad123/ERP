@@ -38,6 +38,9 @@ public interface ITrainingService
 
     Task<PeopleResult> HoursAndCostReportAsync(DateOnly? firstDay, DateOnly? lastDay, CancellationToken cancellationToken);
 
+    /// <summary>Training budget against actual cost by unit, course and month for one year (S1.73d, FR-HRM-LND-09).</summary>
+    Task<PeopleResult> BudgetActualReportAsync(int? year, Guid? unitId, CancellationToken cancellationToken);
+
     Task<PeopleResult> ComplianceReportAsync(CancellationToken cancellationToken);
 
     Task<PeopleResult> ExpiringReportAsync(int? withinDays, Guid? unitId, CancellationToken cancellationToken);

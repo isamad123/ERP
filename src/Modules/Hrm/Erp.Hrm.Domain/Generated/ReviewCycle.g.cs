@@ -54,6 +54,12 @@ public sealed partial class ReviewCycle : global::Erp.BuildingBlocks.Domain.Enti
     /// <summary>outcome_rules: the customer's map from a final rating label to a suggestion (increment, bonus, promotion or none); no default: without it no suggestion is made (S1.49b, PRF-09)</summary>
     public global::System.Text.Json.JsonDocument? OutcomeRules { get; set; }
 
+    /// <summary>calibration_guideline: the customer's distribution guideline {enforce, ratings:[{rating, maxPercent}]}; no default: without it no guideline is shown or enforced (S1.73c, PRF-05)</summary>
+    public global::System.Text.Json.JsonDocument? CalibrationGuideline { get; set; }
+
+    /// <summary>grid_rules: the customer's 9-box rules {performanceBands:[{code, minScore}], potentialBands:[code]}; no default: without it no grid is made (S1.73c, PRF-06)</summary>
+    public global::System.Text.Json.JsonDocument? GridRules { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

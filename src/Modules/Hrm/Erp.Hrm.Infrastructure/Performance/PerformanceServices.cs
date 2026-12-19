@@ -21,6 +21,7 @@ public static class PerformanceServices
         services.AddScoped<IWorkflowOutcomeHandler, GoalHandler>();
         services.AddScoped<IAttachmentOwner, PerformanceFileOwner>();
         services.AddScoped<IWorkflowOutcomeHandler, ReviewSignoffHandler>();
+        services.AddScoped<IWorkflowOutcomeHandler, Talent.CalibrationHandler>(); // S1.73c: the end of a rating calibration
         services.AddSingleton<IAuditAnonymity, ReviewAuditAnonymity>();
         return services;
     }
@@ -31,6 +32,8 @@ public static class PerformanceServices
         services.TryAddScoped<ReviewService>();
         services.TryAddScoped<IReviewService>(sp => sp.GetRequiredService<ReviewService>());
         services.TryAddScoped<IReviewOutcomes>(sp => sp.GetRequiredService<ReviewService>());
+        services.TryAddScoped<ITalentService, Talent.TalentService>(); // S1.73c calibration, talent grid, feedback, check-ins, improvement plans
+        services.TryAddScoped<IPlanningService, Planning.PlanningService>(); // S1.73d headcount plans and succession
         return services;
     }
 
