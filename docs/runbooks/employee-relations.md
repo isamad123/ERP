@@ -66,3 +66,11 @@ Then mark the types that take reports with `anonymousAllowed` (kinds complaint, 
 - `GET /cases/{id}/verify` and the daily job `hrm.case_chain_verify`: a changed, removed or inserted note raises the critical security event `hrm.case.chain_broken`.
 - A purged case: `summary` is empty and `purgedAt` is set; that is expected.
 - "errors.hrm.relations.unavailable" from the public page: nobody of the type's intake can take the report in (no current employment, or conflicted). Fix the type's intake.
+
+## Anonymous surveys and polls: what a database owner can and cannot still see (S1.72c instalment 2, R-1550, R-1566)
+
+Through the product nobody can tell who gave which answer: answers hold no person, user, token or time of day, results appear only after the survey or poll closes, and only for groups of at least the minimum group (`hrm.erl.survey_min_group`; 10 overall when it is not set, no breakdown when it is not set; one breakdown key per survey).
+
+**What is removed by design.** A finished sheet and an anonymous vote wait in `hrm.survey_holds` / `hrm.poll_holds` while the survey or poll is open. The person's completion (`hrm.survey_invites`, `hrm.poll_receipts`) carries only the day. At the close, the held rows are shuffled and written into `hrm.survey_responses` / `hrm.poll_votes` in **one** transaction with new random ids, the system as author and the start of the day, and the holds are deleted. After the close the answer tables show no order of arrival, no time finer than a day, no id that orders them and no transaction number that any person's completion shares.
+
+**What a database owner (or anyone with a read login, a backup or, on premises, the customer's own administrator) can still see.** While a survey or an anonymous poll is **open**: the holding rows can be paired with invitations by transaction number and by order of arrival, so an owner who reads the database during that time can tell who gave which answer. The write-ahead log and backups taken while it was open keep that pairing until they are recycled or deleted. After the close the tables no longer show it. Customers who cannot accept this must not use anonymous surveys on a database whose owner they do not trust; the screens say that results come only after the close.

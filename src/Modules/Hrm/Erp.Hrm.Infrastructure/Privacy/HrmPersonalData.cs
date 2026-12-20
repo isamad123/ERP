@@ -182,7 +182,9 @@ internal sealed partial class HrmPersonalData(
             Payroll, "privacy.keep.payroll", AttributesIdentity: true),
         new(Talent, PersonalDataActions.Keep,
             ["hrm.form_responses", "hrm.review_participants", "hrm.review_assignments", "hrm.goals", "hrm.session_enrollments", "hrm.learning_records", "hrm.training_requirements",
-             "hrm.training_bonds"],
+             "hrm.training_bonds",
+             // S1.73c, S1.73d (R-1470, R-1480): calibration, talent grid, feedback, one-on-ones, improvement plans and successors are employment and talent records about a person.
+             "hrm.calibration_adjustments", "hrm.talent_placements", "hrm.feedback_entries", "hrm.check_ins", "hrm.improvement_plans", "hrm.improvement_plan_items", "hrm.succession_candidates"],
             Talent, "privacy.keep.talent"),
 
         // S1.66a (CR-136, R-691): a candidate is not a person of HR; the candidate's own id is the data subject of these rows, so an employee's privacy request never

@@ -27,6 +27,8 @@ public sealed class ReviewCycleResponse
     public global::System.DateTimeOffset? ClosedAt { get; init; }
     public global::System.Text.Json.JsonElement? PhaseReminders { get; init; }
     public global::System.Text.Json.JsonElement? OutcomeRules { get; init; }
+    public global::System.Text.Json.JsonElement? CalibrationGuideline { get; init; }
+    public global::System.Text.Json.JsonElement? GridRules { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -96,6 +98,8 @@ internal static class ReviewCycleEndpoints
         ClosedAt = row.ClosedAt,
         PhaseReminders = row.PhaseReminders?.RootElement.Clone(),
         OutcomeRules = row.OutcomeRules?.RootElement.Clone(),
+        CalibrationGuideline = row.CalibrationGuideline?.RootElement.Clone(),
+        GridRules = row.GridRules?.RootElement.Clone(),
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,

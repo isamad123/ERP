@@ -92,6 +92,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             var asked = await SendAsync(fx.HostA, tokenA, HttpMethod.Post, $"/api/hrm/pay-runs/{a.PayRun}/calculate", Json(new { acceptOpenItems = true }), hints: false, ct);
             Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
         }
+        else if (TalentRoute(endpoint.Pattern))
+        {
+            // S1.73c, S1.73d: A's colleague who reports to the token user, A's signed-off participant, plans, headcount plan and successors (through A's API or SQL); the other customer's calls name A's ids.
+            var made = await TalentSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
         else if (endpoint.Pattern == "/api/hrm/pay-results/{id:guid}/trace")
         {
             // S1.35b: a result of A's run with its trace, written as the engine writes them (no worker runs here); the trace's id is A's result.
@@ -3413,6 +3421,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             var key when AssetRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.73a instalment 2: placeholder; RecordSetupAsync makes A's own material and replaces it.
             var key when RecordRoute(endpoint.Pattern) => (endpoint.Pattern, null),
+            // S1.73c, S1.73d: placeholder; TalentSetupAsync makes A's own material and replaces it.
+            var key when TalentRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             var key => throw new InvalidOperationException($"No probe target for HR endpoint {key}; extend HrmProbe."),
         };
     }

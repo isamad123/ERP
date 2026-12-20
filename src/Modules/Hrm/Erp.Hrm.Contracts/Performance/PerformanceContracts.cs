@@ -64,3 +64,67 @@ public static class PerformanceStatus
     public const string GoalInProgress = "in_progress";
     public const string GoalCancelled = "cancelled";
 }
+
+/// <summary>Permissions, events and the document type of slice S1.73c (calibration, talent grid, feedback, check-ins, improvement plans; FR-HRM-PRF-05 to PRF-08).</summary>
+public static class TalentPermissions
+{
+    /// <summary>Read the distribution and the adjustments of a cycle, and enter the cycle's guideline and 9-box rules (HR).</summary>
+    public const string Calibrate = "hrm.calibration_adjustments.manage";
+
+    /// <summary>Read the 9-box grid and place people on it by hand (HR). In no masked baseline role.</summary>
+    public const string Grid = "hrm.talent_placements.manage";
+
+    /// <summary>Give feedback, recognition and check-in notes to a colleague, and keep one's own one-on-ones.</summary>
+    public const string Feedback = "hrm.feedback_entries.give";
+
+    /// <summary>Read the feedback visible to a line manager or to HR for a person inside the data scope of the grant.</summary>
+    public const string FeedbackTeam = "hrm.feedback_entries.read_team";
+
+    /// <summary>Plan and keep one-on-ones with a direct report, and answer the ones planned with oneself (employee, line manager).</summary>
+    public const string CheckIns = "hrm.check_ins.use";
+
+    /// <summary>Draft a plan, add items and record their results for people inside the data scope of the grant (line manager, HR).</summary>
+    public const string PlansManage = "hrm.improvement_plans.manage";
+
+    /// <summary>HR oversight: activate a plan, record its outcome, cancel it and read every plan (HR).</summary>
+    public const string PlansOversee = "hrm.improvement_plans.oversee";
+
+    /// <summary>Read the plans one is the subject of.</summary>
+    public const string PlansReadOwn = "hrm.improvement_plans.read_own";
+
+    public static IReadOnlyList<string> HandWritten { get; } = [Calibrate, Grid, Feedback, FeedbackTeam, CheckIns, PlansManage, PlansOversee, PlansReadOwn];
+}
+
+/// <summary>Names of calibration and plan events and the approval document type (S1.73c).</summary>
+public static class TalentEvents
+{
+    public const string CalibrationDocumentType = "hrm.calibration";
+
+    /// <summary>Raised when an adjustment is decided; carries ids only (no rating).</summary>
+    public const string CalibrationDecided = "hrm.calibration.decided";
+
+    public const string PlanActivated = "hrm.improvement_plan.activated";
+}
+
+/// <summary>Permissions and events of slice S1.73d (headcount plans and succession; FR-HRM-WFP-01, WFP-02).</summary>
+public static class PlanningPermissions
+{
+    public const string PlansManage = "hrm.headcount_plans.manage";
+
+    public const string PlansApprove = "hrm.headcount_plans.approve";
+
+    public const string SuccessionRead = "hrm.succession_candidates.read";
+
+    public const string SuccessionManage = "hrm.succession_candidates.manage";
+
+    /// <summary>The hand-written codes (declared in permissions.json; kept in step by a unit test).</summary>
+    public static IReadOnlyList<string> HandWritten { get; } = [PlansManage, PlansApprove, SuccessionRead, SuccessionManage];
+}
+
+/// <summary>Names of the events of S1.73d.</summary>
+public static class PlanningEvents
+{
+    public const string PlanApproved = "hrm.headcount_plan.approved";
+
+    public const string ReadinessList = "hrm.succession_readiness";
+}

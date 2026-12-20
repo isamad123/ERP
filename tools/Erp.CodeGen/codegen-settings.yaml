@@ -26,6 +26,15 @@ control_plane_schemas: [cp]
 # keys and internal machinery get purpose-built code in their own slices. Outbox and inbox tables, control-plane
 # tables (cp.*) and tables without a single `id` key are excluded automatically.
 api_excluded:
+  # S1.73c, S1.73d (CR-175, R-1470, R-1480): who sees a piece of feedback, a check-in, a calibration, a talent placement, an improvement plan or a successor depends on more than a data scope
+  # (the giver and the receiver, the cycle's approval, HR oversight), so these are read only through the performance and planning services.
+  - hrm.calibration_adjustments
+  - hrm.talent_placements
+  - hrm.feedback_entries
+  - hrm.check_ins
+  - hrm.improvement_plans
+  - hrm.improvement_plan_items
+  - hrm.succession_candidates
   # S1.66a (CR-136, R-690): candidates, their sign-in, consents, codes and applications are read only through the recruitment services (/api/hrm/recruitment/*)
   # and the public careers service (/api/public/careers/*): a candidate has no company, so a generated read could not apply the recruiter's company scope.
   - hrm.candidates

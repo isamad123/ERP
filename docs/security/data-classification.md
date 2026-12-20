@@ -27,6 +27,9 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.benefit_claims.amount_claimed` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_enrollments.employee_premium` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_enrollments.employer_premium` | salary | plain | customer key | hidden | generated |
+| `hrm.calibration_adjustments.new_rating` | personal | plain | per person | role rules | generated |
+| `hrm.calibration_adjustments.original_rating` | personal | plain | per person | role rules | generated |
+| `hrm.calibration_adjustments.reason` | personal | plain | per person | role rules | generated |
 | `hrm.candidate_accounts.credential` | restricted | plain | per person | role rules | generated |
 | `hrm.candidates.city` | personal | plain | per person | role rules | generated |
 | `hrm.candidates.email` | personal | plain | per person | role rules | generated |
@@ -41,6 +44,8 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.cases.summary` | unclassed: what an employee-relations case is about (S1.72a, R-1202): sealed at rest under the customer's key and answered only to the case's declared members and designated auditors, every read access-logged (BR-14); no role reads a case, so a field class (which field security applies to role reads) would decide nothing; kept with the case (category cases, R-1200) | encrypted | changed only | not in API | service |
 | `hrm.change_requests.current_snapshot` | personal | plain | per person | role rules | generated |
 | `hrm.change_requests.proposed` | personal | plain | per person | role rules | generated |
+| `hrm.check_ins.agenda` | personal | plain | per person | role rules | generated |
+| `hrm.check_ins.notes` | personal | plain | per person | role rules | generated |
 | `hrm.company_contribution_workers.share_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.company_contribution_workers.wages` | salary | plain | customer key | hidden | generated |
 | `hrm.compensation_assignments.gross_amount` | salary | plain | customer key | hidden | generated |
@@ -57,6 +62,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.expense_claim_lines.original_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.expense_claims.approved_total` | salary | plain | customer key | hidden | generated |
 | `hrm.expense_claims.total_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.feedback_entries.body` | personal | plain | not audited | role rules | generated |
 | `hrm.field_duty_assignments.area_point` | unclassed: the centre of an area where field duty is allowed (S1.67a), a workplace, not a person's position; sealed at rest, never answered or logged | encrypted | changed only | not in API | service |
 | `hrm.final_settlement_items.amount` | salary | plain | customer key | hidden | generated |
 | `hrm.final_settlement_lines.amount` | salary | plain | customer key | hidden | generated |
@@ -66,8 +72,15 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.form_responses.respondent_employment_id` | restricted | plain | per person | role rules | generated |
 | `hrm.form_responses.score` | personal | plain | per person | role rules | generated |
 | `hrm.geo_fences.geometry` | unclassed: a workplace boundary (S1.64a, R-791), not a person's position: sealed at rest, answered only to fence readers, never logged; the change log keeps the sealed value | encrypted | changed only | not in API | service |
+| `hrm.headcount_plan_lines.line_budget` | salary | plain | customer key | hidden | generated |
+| `hrm.headcount_plans.budget_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.helpdesk_messages.body` | unclassed: what an employee and HR wrote to each other on a helpdesk ticket (S1.72c, R-1451): sealed at rest under the customer's key and answered only to the requester and the agents of the ticket's queue (an internal note never to the requester), so no field class applies; kept with the ticket (category helpdesk) | encrypted | not audited | not in API | service |
 | `hrm.helpdesk_ratings.comment` | unclassed: the requester's own words on a satisfaction answer (S1.72c, R-1451): sealed under the customer's key and answered to the agents' managers in the helpdesk report only as a count, never as text | encrypted | not audited | not in API | service |
+| `hrm.improvement_plan_items.note` | personal | plain | per person | role rules | generated |
+| `hrm.improvement_plan_items.title` | personal | plain | per person | role rules | generated |
+| `hrm.improvement_plans.outcome` | personal | plain | per person | role rules | generated |
+| `hrm.improvement_plans.outcome_note` | personal | plain | per person | role rules | generated |
+| `hrm.improvement_plans.reason` | personal | plain | per person | role rules | generated |
 | `hrm.increment_cycles.budget_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.increment_proposals.compa_ratio` | salary | plain | customer key | hidden | generated |
 | `hrm.increment_proposals.current_amount` | salary | plain | customer key | hidden | generated |
@@ -148,6 +161,11 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.separations.is_rehire_eligible` | restricted | plain | per person | role rules | generated |
 | `hrm.separations.rehire_note` | restricted | plain | per person | role rules | generated |
 | `hrm.statutory_returns.figures` | salary | plain | not audited | hidden | generated |
+| `hrm.succession_candidates.note` | personal | plain | per person | role rules | generated |
+| `hrm.succession_candidates.readiness` | personal | plain | per person | role rules | generated |
+| `hrm.talent_placements.performance_band` | personal | plain | per person | role rules | generated |
+| `hrm.talent_placements.potential_band` | personal | plain | per person | role rules | generated |
+| `hrm.talent_placements.reason` | personal | plain | per person | role rules | generated |
 | `hrm.talent_pool_members.note` | personal | plain | per person | role rules | generated |
 | `hrm.talent_pool_members.removed_reason` | personal | plain | per person | role rules | generated |
 | `hrm.tasks.assigned_point` | unclassed: a task's workplace (S1.67a, R-791 pattern): where the work is to be done, not a person's position; sealed at rest, answered only to people who see the task, never logged | encrypted | changed only | not in API | service |
