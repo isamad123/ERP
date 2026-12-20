@@ -242,6 +242,9 @@ public static partial class ApiHost
         // The version page (S1.63a, FR-ADM-OPS-09, R-679): installed and shipped versions, the change log and, on premises, the release folder check.
         services.AddSingleton(Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseInstallation.Detect(config["Migrations:Root"] ?? config["ERP_MIGRATIONS_ROOT"] ?? Path.Combine(AppContext.BaseDirectory, "migrations")));
         services.AddSingleton<Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseCheckCache>();
+        services.AddScoped<Erp.Kernel.Contracts.Releases.IDiagnosticsBundle>(sp => new Erp.Kernel.Infrastructure.ControlPlane.Releases.DiagnosticsBundle(options,
+            sp.GetRequiredService<Erp.Kernel.Contracts.Releases.IReleaseVersions>(), sp.GetRequiredService<Erp.Kernel.Application.ControlPlane.Tenancy.ILicenceService>(),
+            sp.GetRequiredService<global::Erp.Kernel.Application.Jobs.ISystemHealth>(), sp.GetRequiredService<Erp.BuildingBlocks.Application.Tenancy.ITenantConnectionProvider>(), sp.GetRequiredService<IClock>()));
         services.AddScoped<Erp.Kernel.Contracts.Releases.IReleaseVersions>(sp => new Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseVersions(
             sp.GetRequiredService<ControlPlaneOptions>(), sp.GetRequiredService<global::Erp.Kernel.Application.ControlPlane.Tenancy.TenantContext>(), sp.GetRequiredService<ILicenceService>(),
             sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseInstallation>(), sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseCheckCache>(),
@@ -657,6 +660,16 @@ public static partial class ApiHost
         {
             services.AddHostedService(sp => new SandboxExpiryService(sp.GetRequiredService<IServiceScopeFactory>(), TimeSpan.FromMinutes(expiryMinutes),
                 sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SandboxExpiryService>>()));
+        }
+
+        // S1.74b (FR-ADM-PLT-06 and -08, R-1512, R-1513): the tenant report (sizes, queues, installed packs) is recorded in this host's background with the console login.
+        services.AddSingleton(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.TenantReports(customers, secretStore, sp.GetRequiredService<IClock>()));
+        services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformCapacity>(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformCapacity(
+            options, sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.TenantReports>(), sp.GetRequiredService<IClock>()));
+        if (config.GetValue("Platform:TenantReportMinutes", 60) is > 0 and var reportMinutes)
+        {
+            services.AddHostedService(sp => new TenantReportService(sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.TenantReports>(), TimeSpan.FromMinutes(reportMinutes),
+                sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<TenantReportService>>()));
         }
 
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformFleet>(sp =>

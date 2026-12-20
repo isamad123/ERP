@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 364 tables. Control-plane database: 33 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 364 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Release 1.0. Customer database: 364 tables. Control-plane database: 33 tables. E
 | customer | org | 11 |
 | customer | ref | 7 |
 | customer | wf | 7 |
-| control plane | cp | 33 |
+| control plane | cp | 34 |
 
 ## Customer database
 
@@ -15081,6 +15081,10 @@ The one production database of each tenant (UAT and sandbox are Release 1.1). Re
 | is_canary | boolean | yes |  | S1.63a (CR-135, slice finding 2): true puts the database in a fleet run's first, canary batches; empty is not a canary (a table changed later gains only optional columns) |
 | maintenance_reason | text | yes |  | S1.63a (CR-135, finding 3): why the database is in maintenance (a fleet run's error code, or an operator's reason); no customer value |
 | maintenance_since | timestamp with time zone | yes |  | S1.63a: when the database went into maintenance |
+| jobs_queued | integer | yes |  | S1.74b (CR-178, R-1513; FR-ADM-PLT-08): queued job runs when the figures were measured; a count, never a customer value |
+| jobs_failed_24h | integer | yes |  | S1.74b: job runs that failed in the 24 hours before the measure |
+| oldest_queued_at | timestamp with time zone | yes |  | S1.74b: when the oldest queued job run was queued (the queue's backlog age is measured minus this) |
+| stats_at | timestamp with time zone | yes |  | S1.74b: when size_bytes and the job figures were measured by the tenant report |
 | parent_tenant_database_id | uuid | yes |  | fk cp.tenant_databases; S1.63b (CR-139): the production database a UAT or sandbox copy was made from |
 | source_taken_at | timestamp with time zone | yes |  | S1.63b: when the production backup the copy was restored from was taken |
 | masked_at | timestamp with time zone | yes |  | S1.63b: when the masking pass finished; a copy is served only when it is set (fails closed) |
@@ -15221,6 +15225,35 @@ Indexes:
 - `ix_tenant_moves_tenant_database_id` CREATE INDEX ix_tenant_moves_tenant_database_id ON cp.tenant_moves USING btree (tenant_database_id)
 - `ix_tenant_moves_tenant_id_started_at` CREATE INDEX ix_tenant_moves_tenant_id_started_at ON cp.tenant_moves USING btree (tenant_id, started_at)
 - `ix_tenant_moves_to_cluster_id` CREATE INDEX ix_tenant_moves_to_cluster_id ON cp.tenant_moves USING btree (to_cluster_id)
+
+### cp.tenant_pack_versions
+
+Pack versions installed in each customer database, as last reported (FR-ADM-PLT-06). Requirements: ADM-PLT-06. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| tenant_database_id | uuid | no |  | fk cp.tenant_databases |
+| pack_id | text | no |  |  |
+| version | text | no |  |  |
+| installed_at | timestamp with time zone | no |  | when the customer installed or last upgraded it |
+| reported_at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_tenant_pack_versions_pack_id_code` CHECK ((((length(pack_id) >= 1) AND (length(pack_id) <= 40)) AND (pack_id = btrim(pack_id))))
+- `fk_tenant_pack_versions_tenant_database_id` FOREIGN KEY (tenant_database_id) REFERENCES cp.tenant_databases(id)
+- `pk_tenant_pack_versions` PRIMARY KEY (id)
+- `uq_tenant_pack_versions_tenant_database_id_pack_id` UNIQUE (tenant_database_id, pack_id)
+
+Indexes:
+
+- `ix_tenant_pack_versions_pack_id_version` CREATE INDEX ix_tenant_pack_versions_pack_id_version ON cp.tenant_pack_versions USING btree (pack_id, version)
 
 ### cp.tenants
 

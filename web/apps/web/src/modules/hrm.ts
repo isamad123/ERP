@@ -2,7 +2,7 @@
 // ruling 2026-11-21: People, Time and Payroll show now and open "not available yet" until their slices build them).
 // Features are D-24 keys of the licence; permissions are the read permission of each area's main table.
 import { lazy } from 'react';
-import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck, ClipboardEdit, ClipboardList, Clock, Copy, FilePen, FileSearch, FileText, GitCompare, GitFork, Gift, GraduationCap, Grid3x3, HandCoins, HeartPulse, Landmark, LayoutGrid, ListChecks, ListTree, Lock, Mail, MailCheck, Map as MapIcon, MapPin, Megaphone, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, ShieldCheck, Sigma, SunMoon, Tags, Target, Timer, TrendingUp, Upload, UserCheck, UserPlus, UserCog, UserMinus, UserRound, UserRoundX, Users, UsersRound, Wallet } from 'lucide-react';
+import { LifeBuoy, Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck, ClipboardEdit, ClipboardList, Clock, Copy, FilePen, FileSearch, FileText, GitCompare, GitFork, Gift, GraduationCap, Grid3x3, HandCoins, HeartPulse, Landmark, LayoutGrid, ListChecks, ListTree, Lock, Mail, MailCheck, Map as MapIcon, MapPin, Megaphone, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, ShieldCheck, Sigma, SunMoon, Tags, Target, Timer, TrendingUp, Upload, UserCheck, UserPlus, UserCog, UserMinus, UserRound, UserRoundX, Users, UsersRound, Wallet } from 'lucide-react';
 import type { ScreenDeclaration } from '../navigation/screens';
 import { registerApprovalCard } from './kernel/approval-cards';
 import { registerHomeWidget } from './home-widgets';
@@ -74,6 +74,10 @@ registerHomeWidget({ id: 'workspace-hr', permission: 'hrm.workspace.hr', compone
 registerHomeWidget({ id: 'workspace-payroll', permission: 'hrm.workspace.payroll', component: lazy(() => import('./hrm/workspace-widgets').then((m) => ({ default: m.PayrollWorkspaceWidget }))) });
 registerHomeWidget({ id: 'compliance', permission: 'hrm.compliance_tasks.read', component: lazy(() => import('./payroll/compliance-widget').then((m) => ({ default: m.ComplianceWidget }))) }); // S1.46a
 // S1.67c (FR-HRM-TFA-01 to -70, web screens): my field tasks, the assigner's list, form and assignment, the task page, types and templates, the task map and the task reports, the review card and the home tile, loaded with their routes.
+// S1.72c instalment 4 (FR-HRM-ERL-05, -08): the help desk for employees, the agents' queue with set-up and report, and one ticket, loaded with their routes.
+const HelpdeskScreen = lazy(() => import('./hrm/helpdesk'));
+const HelpdeskQueueScreen = lazy(() => import('./hrm/helpdesk-queue'));
+const HelpdeskTicketScreen = lazy(() => import('./hrm/helpdesk-ticket'));
 const MyFieldTasksScreen = lazy(() => import('./hrm/tasks-mine'));
 const TasksScreen = lazy(() => import('./hrm/tasks-manage'));
 const TaskFormScreen = lazy(() => import('./hrm/task-form'));
@@ -345,6 +349,9 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'payment-batch', path: '/payroll/payment-batches/:id', labelKey: 'nav.payroll', icon: Wallet, feature: 'hrm.payroll', permission: 'hrm.payment_batches.read', component: PaymentBatchScreen },
   { id: 'payments-failed', path: '/payroll/payments/failed', labelKey: 'nav.payroll', icon: Wallet, feature: 'hrm.payroll', permission: 'hrm.payment_batches.read', component: FailedPaymentsScreen },
   // S1.67c (FR-HRM-TFA-01 to -70): field tasks. The task page and the forms are reached by links (the server answers who may see a task); the licence key is hrm.tasks (R-990).
+  { id: 'helpdesk', path: '/helpdesk', labelKey: 'nav.helpdesk', icon: LifeBuoy, group: 'people', feature: 'hrm.relations', permission: 'hrm.helpdesk.read_own', component: HelpdeskScreen },
+  { id: 'helpdesk-queue', path: '/helpdesk/queue', labelKey: 'nav.helpdeskQueue', icon: LifeBuoy, group: 'people', feature: 'hrm.relations', permission: 'hrm.helpdesk.agent', orPermissions: ['hrm.helpdesk.manage'], component: HelpdeskQueueScreen },
+  { id: 'helpdesk-ticket', path: '/helpdesk/:id', labelKey: 'nav.helpdesk', icon: LifeBuoy, feature: 'hrm.relations', permission: 'hrm.helpdesk.read_own', orPermissions: ['hrm.helpdesk.agent', 'hrm.helpdesk.manage'], component: HelpdeskTicketScreen },
   { id: 'my-field-tasks', path: '/tasks/mine', labelKey: 'nav.myFieldTasks', icon: ClipboardList, group: 'people', feature: 'hrm.tasks', permission: 'hrm.tasks.update', component: MyFieldTasksScreen },
   { id: 'tasks', path: '/tasks', labelKey: 'nav.tasks', icon: ClipboardCheck, group: 'people', feature: 'hrm.tasks', permission: 'hrm.tasks.read', component: TasksScreen },
   { id: 'task-new', path: '/tasks/new', labelKey: 'nav.tasks', icon: ClipboardCheck, feature: 'hrm.tasks', permission: 'hrm.tasks.create', component: TaskFormScreen },

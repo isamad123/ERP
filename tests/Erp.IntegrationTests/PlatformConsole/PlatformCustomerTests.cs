@@ -153,4 +153,107 @@ public sealed class PlatformCustomerTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1, history[0].GetProperty("version").GetInt32());
         Assert.Contains(await h.AuditOfAsync(person.Id, ct), a => a is ("platform.customers.view", "success", _, _));
     }
+
+    [Fact]
+    public async Task FR_ADM_PLT_04_the_console_lists_issued_licences_with_revocation_and_never_a_key_or_signature()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var person = await h.PersonAsync(PlatformRoles.ReadOnly, ct);
+        var all = await h.GetConsoleAsync($"/api/platform/licences?customer={fx.CodeA}", person.AccessToken, ct);
+        Assert.Equal(HttpStatusCode.OK, all.Status);
+        var rows = all.Json.EnumerateArray().ToList();
+        Assert.NotEmpty(rows);
+        Assert.All(rows, r => Assert.Equal(fx.CodeA, r.GetProperty("customer").GetString()));
+        Assert.Equal("saas", rows[0].GetProperty("deployment").GetString());
+        Assert.False(rows[0].GetProperty("revoked").GetBoolean());
+        Assert.DoesNotContain("signature", all.Body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("PRIVATE", all.Body, StringComparison.Ordinal);
+
+        // A status filter and an unknown customer.
+        Assert.Empty((await h.GetConsoleAsync($"/api/platform/licences?customer={fx.CodeA}&status=locked", person.AccessToken, ct)).Json.EnumerateArray());
+        Assert.Empty((await h.GetConsoleAsync("/api/platform/licences?customer=nobody", person.AccessToken, ct)).Json.EnumerateArray());
+
+        // A revoked licence is shown as revoked with its reason (a customer row of its own: no shared customer is revoked).
+        var code = "lic" + Guid.NewGuid().ToString("N")[..8];
+        var licenceId = Guid.CreateVersion7();
+        await using (var cp = await fx.OpenControlPlaneAsync(ct))
+        {
+            var now = DateTimeOffset.UtcNow;
+            var tenant = Guid.CreateVersion7(now);
+            await TenancyFixture.ExecAsync(cp, """
+                insert into cp.tenants (id, code, name, region_code, deployment_type, country_code, size_profile, legal_hold, status, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, 'Licence list customer', 'pk-1', 'on_prem', 'PK', 'sme', false, 'active', $3, $4, $3, $4, 1)
+                """, ct, tenant, code, now, fx.Admin.Id);
+            var claims = TenancyFixture.Claims(["hrm"]);
+            claims["deployment"] = "on_prem";
+            await TenancyFixture.ExecAsync(cp, """
+                insert into cp.entitlements (id, tenant_id, version, edition, claims, signature, signing_key_id, effective_from, expires_at, state_since, status, created_at, created_by, updated_at, updated_by, row_version, licence_id)
+                values ($1, $2, 1, 'business', $3::jsonb, $4, $5, $6, null, $7, 'active', $7, $8, $7, $8, 1, $9)
+                """, ct, Guid.CreateVersion7(now), tenant, claims.ToJsonString(), new byte[] { 1 }, fx.EntitlementKeyId, new DateOnly(2026, 11, 1), now, fx.Admin.Id, licenceId);
+            await TenancyFixture.ExecAsync(cp, """
+                insert into cp.licence_revocations (id, licence_id, tenant_code, reason, revoked_at, source, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, $3, 'test', $4, 'issuer', $4, $5, $4, $5, 1)
+                """, ct, Guid.CreateVersion7(now), licenceId, code, now, fx.Admin.Id);
+        }
+
+        var revoked = (await h.GetConsoleAsync($"/api/platform/licences?customer={code}", person.AccessToken, ct)).Json.EnumerateArray().Single();
+        Assert.True(revoked.GetProperty("revoked").GetBoolean());
+        Assert.Equal("test", revoked.GetProperty("revokedReason").GetString());
+        Assert.Equal(("on_prem", licenceId.ToString()), (revoked.GetProperty("deployment").GetString(), revoked.GetProperty("licenceId").GetString()));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.GetConsoleAsync("/api/platform/licences", null, ct)).Status);
+    }
+
+    [Fact]
+    public async Task FR_ADM_PLT_08_the_report_measures_a_customer_and_the_console_shows_capacity_slow_tenants_alerts_and_move_candidates()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var person = await h.PersonAsync(PlatformRoles.ReadOnly, ct);
+        var refreshed = await h.PostConsoleAsync($"/api/platform/capacity/refresh?customer={fx.CodeA}", null, person.AccessToken, ct);
+        Assert.Equal(HttpStatusCode.OK, refreshed.Status);
+        var outcome = refreshed.Json.EnumerateArray().Single();
+        Assert.True(outcome.GetProperty("ok").GetBoolean(), refreshed.Body);
+
+        // A queued run that is old counts as a backlog; a failed one counts as a failure.
+        await using (var owner = await fx.OpenTenantAsync(fx.CodeA, "owner", ct))
+        {
+            var now = DateTimeOffset.UtcNow;
+            await TenancyFixture.ExecAsync(owner, "insert into job.runs (id, definition_id, status, priority, attempt, created_at, created_by, updated_at, updated_by, row_version) select $1, (select id from job.definitions limit 1), 'queued', 0, 0, $2, $3, $2, $3, 1",
+                ct, Guid.CreateVersion7(now), now.AddHours(-2), Guid.Empty);
+            await TenancyFixture.ExecAsync(owner, "insert into job.runs (id, definition_id, status, priority, attempt, finished_at, created_at, created_by, updated_at, updated_by, row_version) select $1, (select id from job.definitions limit 1), 'failed', 0, 1, $2, $2, $3, $2, $3, 1",
+                ct, Guid.CreateVersion7(now), now.AddMinutes(-5), Guid.Empty);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await h.PostConsoleAsync($"/api/platform/capacity/refresh?customer={fx.CodeA}", null, person.AccessToken, ct)).Status);
+        var view = await h.GetConsoleAsync("/api/platform/capacity?slowMinutes=30&top=500", person.AccessToken, ct);
+        Assert.Equal(HttpStatusCode.OK, view.Status);
+        var cluster = view.Json.GetProperty("clusters").EnumerateArray().Single(c => c.GetProperty("name").GetString() == fx.ClusterName);
+        Assert.True(cluster.GetProperty("sizeBytes").GetInt64() > 0);
+        Assert.True(cluster.GetProperty("jobsQueued").GetInt32() >= 1);
+        var slow = view.Json.GetProperty("slow").EnumerateArray().Single(r => r.GetProperty("customer").GetString() == fx.CodeA);
+        Assert.True(slow.GetProperty("oldestQueuedMinutes").GetInt32() >= 110);
+        Assert.True(slow.GetProperty("jobsFailed24h").GetInt32() >= 1);
+        Assert.Contains(view.Json.GetProperty("largest").EnumerateArray(), r => r.GetProperty("customer").GetString() == fx.CodeA);
+        Assert.Contains(view.Json.GetProperty("alerts").EnumerateArray(), a => a.GetProperty("code").GetString() == "queue_backlog" && a.GetProperty("subject").GetString() == fx.CodeA);
+        Assert.Contains(view.Json.GetProperty("alerts").EnumerateArray(), a => a.GetProperty("code").GetString() == "jobs_failed" && a.GetProperty("subject").GetString() == fx.CodeA);
+        Assert.DoesNotContain("password", view.Body, StringComparison.OrdinalIgnoreCase);
+
+        // A cluster that is draining lists its customers as move candidates (planning only: nothing moves).
+        await using (var cp = await fx.OpenControlPlaneAsync(ct))
+        {
+            await TenancyFixture.ExecAsync(cp, "update cp.db_clusters set status = 'draining' where name = $1", ct, fx.ClusterName);
+        }
+
+        try
+        {
+            var draining = await h.GetConsoleAsync("/api/platform/capacity?top=500", person.AccessToken, ct);
+            Assert.Contains(draining.Json.GetProperty("moveCandidates").EnumerateArray(), m => m.GetProperty("customer").GetString() == fx.CodeA && m.GetProperty("reason").GetString() == "cluster_draining");
+        }
+        finally
+        {
+            await using var cp = await fx.OpenControlPlaneAsync(ct);
+            await TenancyFixture.ExecAsync(cp, "update cp.db_clusters set status = 'active' where name = $1", ct, fx.ClusterName);
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.GetConsoleAsync("/api/platform/capacity", null, ct)).Status);
+    }
 }

@@ -76,11 +76,15 @@
     - [masking_report, json, opt, "S1.63b: rows changed per table and the scan for production values (counts and hashes only, never a value)"]
     - [outbound_allowlist, json, opt, "S1.63b: e-mail addresses a UAT or sandbox copy may send to (test recipients); empty sends nothing"]
     - [expires_at, ts, opt, "S1.63b: a sandbox is retired at this time by the expiry run"]
+    - [jobs_queued, int, opt, "S1.74b (CR-178, R-1513; FR-ADM-PLT-08): queued job runs when the figures were measured; a count, never a customer value"]
+    - [jobs_failed_24h, int, opt, "S1.74b: job runs that failed in the 24 hours before the measure"]
+    - [oldest_queued_at, ts, opt, "S1.74b: when the oldest queued job run was queued (the queue's backlog age is measured minus this)"]
+    - [stats_at, ts, opt, "S1.74b: when size_bytes and the job figures were measured by the tenant report"]
   unique: [[db_cluster_id, database_name], [tenant_id, env_type]]
   # S1.63b (CR-139): a customer keeps at most one database of each environment that is not retired, so a sandbox can be made again after it was retired.
   uniques_replaced_in: {S1.63b: [[tenant_id, env_type, "where status <> 'retired'"]]}
   indexes_added_in: {S1.63b: [[status, expires_at]]}
-  added_in: {S1.63a: [is_canary, maintenance_reason, maintenance_since], S1.63b: [parent_tenant_database_id, source_taken_at, masked_at, masking_profile_version, masking_report, outbound_allowlist, expires_at]}
+  added_in: {S1.63a: [is_canary, maintenance_reason, maintenance_since], S1.63b: [parent_tenant_database_id, source_taken_at, masked_at, masking_profile_version, masking_report, outbound_allowlist, expires_at], S1.74b: [jobs_queued, jobs_failed_24h, oldest_queued_at, stats_at]}
   reqs: [KRN-TEN-02, KRN-TEN-03, ADM-DAT-08]
 
 - table: cp.entitlements
@@ -598,3 +602,19 @@
   unique: [[licence_id]]
   added_in: S1.74a
   reqs: [KRN-ENT-10]
+
+# S1.74b (CR-178, R-1512; FR-ADM-PLT-06): which pack versions each customer database runs, reported by the tenant report (the API host's background and the
+# operator command), never read from a customer at request time. A row per database and pack; a pack no longer installed has its row removed at the next report.
+- table: cp.tenant_pack_versions
+  purpose: "Pack versions installed in each customer database, as last reported (FR-ADM-PLT-06)"
+  traits: [std]
+  columns:
+    - [tenant_database_id, uuid, req, fk cp.tenant_databases]
+    - [pack_id, code, req]
+    - [version, text, req]
+    - [installed_at, ts, req, "when the customer installed or last upgraded it"]
+    - [reported_at, ts, req]
+  unique: [[tenant_database_id, pack_id]]
+  indexes: [[pack_id, version]]
+  added_in: S1.74b
+  reqs: [ADM-PLT-06]
