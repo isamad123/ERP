@@ -484,6 +484,9 @@ public static class HrmSettingKeys
 
     /// <summary>Whether an employee's line manager is told when the employee applies to an internal posting.</summary>
     public const string HrmRecInternalNotifyManager = "hrm.rec.internal_notify_manager";
+
+    /// <summary>The codes of the succession readiness list (hrm.succession_readiness) that mean a successor can take the role now; a critical role with no successor of these codes shows the risk 'no ready successor'.</summary>
+    public const string HrmWfpReadyReadiness = "hrm.wfp.ready_readiness";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

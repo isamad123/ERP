@@ -51,6 +51,8 @@ public static class ReviewCycleAccess
         new("closed_at", "ClosedAt", null),
         new("phase_reminders", "PhaseReminders", null),
         new("outcome_rules", "OutcomeRules", null),
+        new("calibration_guideline", "CalibrationGuideline", null),
+        new("grid_rules", "GridRules", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

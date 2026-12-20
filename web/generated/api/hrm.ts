@@ -1155,6 +1155,51 @@ export const courses =
     remove: (id: string, rowVersion: number) => request<void>('DELETE', `/api/hrm/courses/${id}`, { query: { rowVersion } }),
 };
 
+/** hrm.critical_roles: A role the company marks as critical for succession: its position, why it is critical and who may succeed the holder (FR-HRM-WFP-02). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface CriticalRole
+{
+    id: string;
+    companyId: string;
+    code: string;
+    nameI18n: Record<string, string>;
+    positionId: string;
+    rationale: string | null;
+    isActive: boolean;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface CriticalRoleWrite
+{
+    companyId: string;
+    code: string;
+    nameI18n: Record<string, string>;
+    positionId: string;
+    rationale?: string | null;
+    isActive?: boolean;
+}
+
+export interface CriticalRoleListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    positionId?: string;
+    isActive?: boolean;
+    search?: string;
+}
+
+export const criticalRoles =
+{
+    list: (query: CriticalRoleListQuery = {}) => request<PagedResult<CriticalRole>>('GET', '/api/hrm/critical-roles', { query }),
+    get: (id: string) => request<CriticalRole>('GET', `/api/hrm/critical-roles/${id}`),
+    create: (body: CriticalRoleWrite) => request<CriticalRole>('POST', '/api/hrm/critical-roles', { body }),
+    update: (id: string, body: CriticalRoleWrite & { rowVersion: number }) => request<CriticalRole>('PUT', `/api/hrm/critical-roles/${id}`, { body }),
+};
+
 /** hrm.device_user_maps: Device user number to employee (ATT-03); biometric templates never stored (ATT-20). Field rules (S1.06) may leave a field out or mask it as text. */
 export interface DeviceUserMap
 {
@@ -2080,6 +2125,83 @@ export const headcountBudgets =
     get: (id: string) => request<HeadcountBudget>('GET', `/api/hrm/headcount-budgets/${id}`),
     create: (body: HeadcountBudgetWrite) => request<HeadcountBudget>('POST', '/api/hrm/headcount-budgets', { body }),
     update: (id: string, body: HeadcountBudgetWrite & { rowVersion: number }) => request<HeadcountBudget>('PUT', `/api/hrm/headcount-budgets/${id}`, { body }),
+};
+
+/** hrm.headcount_plan_lines: One line of a headcount plan: a position or a grade, the headcount planned, its budget and the requisition that fills it (FR-HRM-WFP-01). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface HeadcountPlanLine
+{
+    id: string;
+    companyId: string;
+    planId: string;
+    positionId: string | null;
+    gradeId: string | null;
+    plannedHeadcount: number;
+    lineBudget?: number | string | null;
+    requisitionId: string | null;
+    note: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface HeadcountPlanLineListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    planId?: string;
+    positionId?: string;
+    gradeId?: string;
+}
+
+export const headcountPlanLines =
+{
+    list: (query: HeadcountPlanLineListQuery = {}) => request<PagedResult<HeadcountPlanLine>>('GET', '/api/hrm/headcount-plan-lines', { query }),
+    get: (id: string) => request<HeadcountPlanLine>('GET', `/api/hrm/headcount-plan-lines/${id}`),
+};
+
+/** hrm.headcount_plans: A headcount plan of one organization unit for one period: a budget, growth assumptions and a scenario name (FR-HRM-WFP-01). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface HeadcountPlan
+{
+    id: string;
+    companyId: string;
+    orgUnitId: string;
+    name: string;
+    scenario: string;
+    periodStart: string;
+    periodEnd: string;
+    growthPercent: number | null;
+    budgetAmount?: number | string | null;
+    currencyCode: string | null;
+    assumptions: string | null;
+    approvedAt: string | null;
+    approvedBy: string | null;
+    status: 'draft' | 'approved' | 'superseded' | 'cancelled';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface HeadcountPlanListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    orgUnitId?: string;
+    status?: 'draft' | 'approved' | 'superseded' | 'cancelled';
+    /** periodStart, periodEnd; a leading minus sorts descending. */
+    sort?: 'periodStart' | '-periodStart' | 'periodEnd' | '-periodEnd';
+    search?: string;
+}
+
+export const headcountPlans =
+{
+    list: (query: HeadcountPlanListQuery = {}) => request<PagedResult<HeadcountPlan>>('GET', '/api/hrm/headcount-plans', { query }),
+    get: (id: string) => request<HeadcountPlan>('GET', `/api/hrm/headcount-plans/${id}`),
 };
 
 /** hrm.id_cards: An ID card issued for an employment: its number, the opaque reference its QR code holds, its dates, status and PDF file (FR-HRM-EMP-14). Field rules (S1.06) may leave a field out or mask it as text. */
@@ -4601,6 +4723,8 @@ export interface ReviewCycle
     closedAt: string | null;
     phaseReminders: unknown | null;
     outcomeRules: unknown | null;
+    calibrationGuideline: unknown | null;
+    gridRules: unknown | null;
     status: 'draft' | 'goal_setting' | 'in_progress' | 'reviewing' | 'closed';
     createdAt: string;
     createdBy: string;

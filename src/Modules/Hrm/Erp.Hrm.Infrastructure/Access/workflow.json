@@ -1770,6 +1770,83 @@
           }
         ]
       }
+    },
+    {
+      "code": "hrm.calibration",
+      "entitlement_key": "hrm.performance",
+      "name": {
+        "en": "Rating calibration",
+        "ur": "درجہ بندی کی نظرثانی"
+      },
+      "fields": [
+        {
+          "name": "company",
+          "type": "company",
+          "label": {
+            "en": "Company",
+            "ur": "کمپنی"
+          }
+        },
+        {
+          "name": "employee",
+          "type": "user",
+          "label": {
+            "en": "Employee",
+            "ur": "ملازم"
+          }
+        },
+        {
+          "name": "employment",
+          "type": "text",
+          "label": {
+            "en": "Employment of the employee",
+            "ur": "ملازم کی ملازمت"
+          }
+        },
+        {
+          "name": "employee_no",
+          "type": "text",
+          "label": {
+            "en": "Employee number",
+            "ur": "ملازم نمبر"
+          }
+        },
+        {
+          "name": "cycle",
+          "type": "text",
+          "label": {
+            "en": "Review cycle",
+            "ur": "جائزے کا دور"
+          }
+        }
+      ],
+      "company_field": "company",
+      "subject_fields": [
+        "employee"
+      ],
+      "subject_employment_field": "employment",
+      "title": {
+        "en": "Calibration of the rating of {employee_no} for {cycle}",
+        "ur": "{cycle} کے لیے {employee_no} کی درجہ بندی کی نظرثانی"
+      },
+      "link": "/performance/calibration/{document_id}",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "default_route": {
+        "steps": [
+          {
+            "key": "hr",
+            "name": {
+              "en": "HR decision",
+              "ur": "ایچ آر کا فیصلہ"
+            },
+            "approver": {
+              "kind": "role",
+              "role": "hr_admin"
+            }
+          }
+        ]
+      }
     }
   ]
 }

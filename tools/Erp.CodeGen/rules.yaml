@@ -2105,6 +2105,47 @@ tables:
     checks:
       - text: "(action = 'move') = (to_period_id is not null)"
         check: { name: ck_loan_adjustments_move, sql: "(action = 'move') = (to_period_id is not null)" }
+  # S1.73c and S1.73d (CR-175, R-1470 to R-1489): the literal checks of calibration, talent grid, feedback, improvement plans and headcount plans.
+  hrm.calibration_adjustments:
+    checks:
+      - text: "new_rating <> original_rating"
+        check: { name: ck_calibration_adjustments_changed, sql: "new_rating <> original_rating" }
+  hrm.talent_placements:
+    checks:
+      - text: "performance_band is null or reason is not null"
+        check: { name: ck_talent_placements_reason, sql: "performance_band is null or reason is not null" }
+  hrm.feedback_entries:
+    checks:
+      - text: "from_employment_id <> to_employment_id"
+        check: { name: ck_feedback_entries_not_self, sql: "from_employment_id <> to_employment_id" }
+  hrm.check_ins:
+    checks:
+      - text: "manager_employment_id <> employee_employment_id"
+        check: { name: ck_check_ins_not_self, sql: "manager_employment_id <> employee_employment_id" }
+  hrm.improvement_plans:
+    checks:
+      - text: "end_date >= start_date"
+        check: { name: ck_improvement_plans_dates, sql: "end_date >= start_date" }
+      - text: "(status = 'completed') = (outcome is not null)"
+        check: { name: ck_improvement_plans_outcome_set, sql: "(status = 'completed') = (outcome is not null)" }
+      - text: "status = 'draft' or status = 'cancelled' or activated_at is not null"
+        check: { name: ck_improvement_plans_activated, sql: "status = 'draft' or status = 'cancelled' or activated_at is not null" }
+  hrm.headcount_plans:
+    checks:
+      - text: "period_end >= period_start"
+        check: { name: ck_headcount_plans_dates, sql: "period_end >= period_start" }
+      - text: "status <> 'approved' or approved_at is not null"
+        check: { name: ck_headcount_plans_approved, sql: "status <> 'approved' or approved_at is not null" }
+      - text: "budget_amount is null or (currency_code is not null and budget_amount >= 0)"
+        check: { name: ck_headcount_plans_budget, sql: "budget_amount is null or (currency_code is not null and budget_amount >= 0)" }
+      - text: "approved_by is null or approved_by <> created_by"
+        check: { name: ck_headcount_plans_two_people, sql: "approved_by is null or approved_by <> created_by" }
+  hrm.headcount_plan_lines:
+    checks:
+      - text: "planned_headcount >= 0"
+        check: { name: ck_headcount_plan_lines_count, sql: "planned_headcount >= 0" }
+      - text: "line_budget is null or line_budget >= 0"
+        check: { name: ck_headcount_plan_lines_budget, sql: "line_budget is null or line_budget >= 0" }
 
 # Database functions written by a slice (S1.07). Reviewed SQL, emitted as V…03(30+n)__kernel__functions_<slice>.sql after
 # the slice's design file. Never edit a merged entry: a later change is a new entry with a new name or slice.

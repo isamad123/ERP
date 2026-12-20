@@ -1576,3 +1576,13 @@ settings:
     name: {en: "Tell the line manager of an internal application", ur: "اندرونی درخواست کی اطلاع لائن مینیجر کو دیں"}
     description: {en: "Whether an employee's line manager is told when the employee applies to an internal posting", ur: "کیا ملازم کے اندرونی اسامی کے لیے درخواست دینے پر اس کے لائن مینیجر کو اطلاع دی جائے"}
     help: {en: "Off by default: an employee may look for another post without their manager being told. When on, the manager gets a notice with the posting title and the employee number, nothing more.", ur: "بطورِ طے شدہ بند: ملازم اپنے مینیجر کو بتائے بغیر دوسری اسامی تلاش کر سکتا ہے۔ آن ہونے پر مینیجر کو صرف اسامی کا عنوان اور ملازم نمبر بتایا جاتا ہے، اس سے زیادہ کچھ نہیں۔"}
+  # S1.73d (CR-175, R-1483; FR-HRM-WFP-02): which readiness ratings of the customer's own list count as "ready" when vacancy risk is worked out. No default: with none named, no successor counts as ready.
+  - key: hrm.wfp.ready_readiness
+    type: list
+    default: []
+    validation: {max_items: 20}
+    layers: [tenant, company]
+    area: hr.workforce_planning
+    name: {en: "Succession ratings that count as ready", ur: "جانشینی کی وہ درجہ بندیاں جو تیار شمار ہوں"}
+    description: {en: "The codes of the succession readiness list (hrm.succession_readiness) that mean a successor can take the role now; a critical role with no successor of these codes shows the risk 'no ready successor'", ur: "جانشینی کی تیاری کی فہرست کے وہ کوڈ جن کا مطلب ہے کہ جانشین ابھی عہدہ سنبھال سکتا ہے؛ جس اہم عہدے کا ان کوڈز والا کوئی جانشین نہ ہو وہاں خطرہ 'کوئی تیار جانشین نہیں' دکھایا جاتا ہے"}
+    help: {en: "The customer chooses its own ratings and says which of them mean ready; the product ships none.", ur: "صارف اپنی درجہ بندیاں خود چنتا ہے اور بتاتا ہے کہ ان میں سے کون سی تیار کا مطلب رکھتی ہیں؛ مصنوعات کوئی نہیں دیتی۔"}
