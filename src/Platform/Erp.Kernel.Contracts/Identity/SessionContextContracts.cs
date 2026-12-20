@@ -41,8 +41,14 @@ public sealed record SessionContextView(
 /// The environment of the database the request reached (slice S1.63b): <c>production</c>, <c>uat</c> or <c>sandbox</c>; a copy's production snapshot time and a
 /// sandbox's end; whether saving in production is confirmed first.
 /// </summary>
+/// <summary>A partner's sandbox (S1.74b, FR-KRN-INT-08): the OAuth token path of the S1.27c API clients, how many active clients the sandbox has and how many test recipients its outbound list allows.</summary>
+public sealed record SandboxView(string TokenPath, int ApiClients, int AllowedRecipients);
+
 public sealed record EnvironmentView(string Type, DateTimeOffset? CopiedAt, DateTimeOffset? ExpiresAt, bool ConfirmEdits)
 {
+    /// <summary>S1.74b (FR-KRN-INT-08, R-1521): only in a sandbox copy, what a partner needs to connect: the token path, the machine clients and the recipients mail may reach. Never on production.</summary>
+    public SandboxView? Sandbox { get; init; }
+
     public static EnvironmentView Production { get; } = new("production", null, null, false);
 }
 

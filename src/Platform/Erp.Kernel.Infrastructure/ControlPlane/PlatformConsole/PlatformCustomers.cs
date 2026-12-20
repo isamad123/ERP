@@ -95,6 +95,23 @@ public sealed class PlatformCustomers(ControlPlaneOptions options, IClock clock)
                 r.GetString(6), r.GetFieldValue<string[]>(7), r.IsDBNull(8) ? null : r.GetString(8), r.IsDBNull(9) ? null : r.GetString(9)), cancellationToken, code.Trim().ToLowerInvariant()).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<PlatformLicenceRow>> LicencesAsync(PlatformCaller caller, string? customer, string? status, int limit, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        await using var c = await PlatformDb.OpenAsync(options, cancellationToken).ConfigureAwait(false);
+        return await PlatformDb.ReadAsync(c, null, """
+            select t.code, t.deployment_type, e.version, e.licence_id, e.edition, e.status, e.effective_from, e.expires_at, e.signing_key_id, e.created_at,
+                   r.licence_id is not null, r.reason, r.revoked_at
+            from cp.entitlements e join cp.tenants t on t.id = e.tenant_id
+            left join cp.licence_revocations r on r.licence_id = e.licence_id
+            where ($1::text is null or t.code = $1) and ($2::text is null or e.status = $2)
+            order by e.created_at desc, e.version desc limit $3
+            """, r => new PlatformLicenceRow(r.GetString(0), r.GetString(1), r.GetInt32(2), r.IsDBNull(3) ? null : r.GetGuid(3), r.GetString(4), r.GetString(5), r.GetFieldValue<DateOnly>(6),
+                r.IsDBNull(7) ? null : r.GetFieldValue<DateOnly>(7), r.GetString(8), r.GetFieldValue<DateTimeOffset>(9), r.GetBoolean(10), r.IsDBNull(11) ? null : r.GetString(11),
+                r.IsDBNull(12) ? null : r.GetFieldValue<DateTimeOffset>(12)), cancellationToken,
+            string.IsNullOrWhiteSpace(customer) ? null : customer.Trim().ToLowerInvariant(), string.IsNullOrWhiteSpace(status) ? null : status.Trim().ToLowerInvariant(), Math.Clamp(limit, 1, 500)).ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<PlatformBackupRow>> BackupsAsync(PlatformCaller caller, string code, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(caller);

@@ -18,6 +18,9 @@ public static class SecurityAdminPermissions
     public const string ClassificationsManage = "cfg.field_classifications.manage";
     public const string LicenceUpload = "cfg.licence.upload";
 
+    /// <summary>S1.74b (FR-ADM-PLT-12, R-1514): on premises, download the diagnostic bundle for the vendor's support (no personal data, no values, no secrets).</summary>
+    public const string DiagnosticsExport = "cfg.diagnostics.export";
+
     /// <summary>S1.74a2 (FR-ADM-SEC-04, R-1380): on premises, ask for and approve a rotation of the field key (a second person approves).</summary>
     public const string KeysRotate = "iam.keys.rotate";
 
@@ -31,6 +34,7 @@ public static class SecurityAdminPermissions
         new(ClassificationsRead, "cfg", "permissions.cfg.field_classifications.read", false),
         new(ClassificationsManage, "cfg", "permissions.cfg.field_classifications.manage", true),
         new(LicenceUpload, "cfg", "permissions.cfg.licence.upload", true),
+        new(DiagnosticsExport, "cfg", "permissions.cfg.diagnostics.export", true),
         new(KeysRotate, "iam", "permissions.iam.keys.rotate", true),
     ];
 }

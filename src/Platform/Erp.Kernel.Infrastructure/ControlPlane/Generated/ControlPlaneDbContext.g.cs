@@ -46,6 +46,7 @@ public sealed partial class ControlPlaneDbContext(DbContextOptions<ControlPlaneD
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.TenantDomainConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.TenantModuleVersionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.TenantMoveConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.TenantPackVersionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.TenantConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.UsageMeterConfiguration());
     }
@@ -86,6 +87,7 @@ public static class ControlPlaneGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ITenantDomainRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.TenantDomainRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ITenantModuleVersionRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.TenantModuleVersionRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ITenantMoveRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.TenantMoveRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ITenantPackVersionRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.TenantPackVersionRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ITenantRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.TenantRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IUsageMeterRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.UsageMeterRepository>();
         return services;

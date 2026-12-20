@@ -298,6 +298,61 @@ public sealed class LicenceTrustTests(TenancyFixture fx)
         Assert.Equal(1, await SecurityEventsAsync(h.Code, LicenceEvents.Uploaded));
     }
 
+    // ------------------------------------------------------------------ FR-ADM-PLT-12
+
+    [Fact]
+    public async Task FR_ADM_PLT_12_the_diagnostic_bundle_lists_versions_licence_health_and_job_failures_without_values_and_is_on_premises_only()
+    {
+        var trust = EntitlementTrust.Of([(fx.EntitlementKeyId, await FixtureKeyAsync(), "entitlement")]);
+        var h = await AccessHarness.ForTenantAsync(fx, "dg", new Dictionary<string, string?> { ["Deployment:Mode"] = DeploymentModes.OnPrem }, services => services.AddSingleton(trust));
+        var admin = await h.UserAsync(Ct, null, "tenant_admin");
+        var clerk = await h.UserAsync(Ct, null, "employee");
+        const string marker = "PERSONAL-VALUE-MARKER-4417";
+        await using (var owner = await fx.OpenTenantAsync(h.Code, "owner", Ct))
+        {
+            await TenancyFixture.ExecAsync(owner, "insert into job.runs (id, definition_id, status, priority, attempt, error, finished_at, created_at, created_by, updated_at, updated_by, row_version) select $1, (select id from job.definitions limit 1), 'failed', 0, 1, $2, now(), now(), $3, now(), $3, 1",
+                Ct, Guid.CreateVersion7(), "boom " + marker, Guid.Empty);
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.GetAsync(clerk, "/api/cfg/diagnostics", Ct)).Status);
+        using var client = TenancyFixture.Client(h.App, TenancyFixture.HostOf(h.Code), h.Token(admin));
+        using var response = await client.GetAsync("/api/cfg/diagnostics", Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/zip", response.Content.Headers.ContentType?.MediaType);
+        var bytes = await response.Content.ReadAsByteArrayAsync(Ct);
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(bytes));
+        string[] expected = ["environment.json", "health.json", "job-failures.json", "licence.json", "manifest.json", "setting-keys.json", "versions.json"];
+        Assert.Equal(expected, zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal).ToArray());
+        var texts = zip.Entries.ToDictionary(e => e.FullName, e => new StreamReader(e.Open()).ReadToEnd());
+        Assert.All(texts.Values, t => Assert.DoesNotContain(marker, t, StringComparison.Ordinal));
+        Assert.All(texts.Values, t => Assert.DoesNotContain("\"signature\"", t, StringComparison.OrdinalIgnoreCase)); // the release check's "signatureValid" is a yes or no, not a value
+        Assert.Contains("on_prem", texts["environment.json"], StringComparison.Ordinal);
+        Assert.Contains("\"failed\": 1", texts["job-failures.json"], StringComparison.Ordinal);
+        Assert.Contains("iam.device.max_per_user", texts["setting-keys.json"], StringComparison.Ordinal);
+
+        // The manifest names every other part with its hash.
+        var manifest = System.Text.Json.JsonDocument.Parse(texts["manifest.json"]).RootElement.GetProperty("files").EnumerateArray().ToList();
+        Assert.Equal(expected.Where(n => n != "manifest.json").Order(StringComparer.Ordinal), manifest.Select(f => f.GetProperty("name").GetString()!).Order(StringComparer.Ordinal));
+        foreach (var f in manifest)
+        {
+            var entry = zip.GetEntry(f.GetProperty("name").GetString()!)!;
+            using var stream = entry.Open();
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            Assert.Equal(f.GetProperty("sha256").GetString(), Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(ms.ToArray())));
+        }
+    }
+
+    [Fact]
+    public async Task FR_ADM_PLT_12_a_saas_installation_refuses_the_diagnostic_bundle()
+    {
+        var h = await AccessHarness.ForAsync(fx);
+        var admin = await h.UserAsync(Ct, null, "tenant_admin");
+        var answer = await h.GetAsync(admin, "/api/cfg/diagnostics", Ct);
+        Assert.Equal(HttpStatusCode.Conflict, answer.Status);
+        Assert.Contains("errors.diagnostics.on_premises_only", answer.Body, StringComparison.Ordinal);
+    }
+
     private static async Task<Answer> UploadAsync(AccessHarness h, Guid user, string file)
     {
         using var client = TenancyFixture.Client(h.App, TenancyFixture.HostOf(h.Code), h.Token(user));

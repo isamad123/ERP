@@ -154,6 +154,17 @@ public static partial class PlatformEndpoints
             await s.GetAsync(caller, code, Request(http), ct).ConfigureAwait(false) is { } detail ? Results.Ok(detail) : Problem(StatusCodes.Status404NotFound, PlatformErrors.NotFound))), "action", Read);
         Signed(api.MapGet("/customers/{code}/entitlements", (string code, IPlatformCustomers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.customers.entitlements", ct: ct, run: async caller =>
             Results.Ok(await s.EntitlementsAsync(caller, code, ct).ConfigureAwait(false)))), "action", Read);
+        // S1.74b (FR-ADM-PLT-04, R-1511): the licences the vendor issued and recorded, with revocation; never a key or signature value.
+        Signed(api.MapGet("/licences", (string? customer, string? status, int? limit, IPlatformCustomers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.licences.list", ct: ct, run: async caller =>
+            Results.Ok(await s.LicencesAsync(caller, customer, status, limit ?? 100, ct).ConfigureAwait(false)))), "action", Read);
+        // S1.74b (FR-ADM-PLT-06 and -08, R-1512, R-1513): the pack catalogue with the customers on each version, and capacity, slow tenants, backlogs, alerts and move planning,
+        // from the figures the tenant report recorded (counts and sizes only).
+        Signed(api.MapGet("/packs", (string? packId, IPlatformCapacity s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.packs.list", ct: ct, run: async caller =>
+            Results.Ok(await s.PacksAsync(caller, packId, ct).ConfigureAwait(false)))), "action", Read);
+        Signed(api.MapGet("/capacity", (int? slowMinutes, int? top, IPlatformCapacity s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.capacity.view", ct: ct, run: async caller =>
+            Results.Ok(await s.CapacityAsync(caller, slowMinutes ?? 15, top ?? 0, ct).ConfigureAwait(false)))), "action", Read);
+        Signed(api.MapPost("/capacity/refresh", (string? customer, IPlatformCapacity s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.capacity.refresh", ct: ct, run: async caller =>
+            Results.Ok(await s.RefreshAsync(caller, customer, ct).ConfigureAwait(false)))), "action", Read);
         Signed(api.MapGet("/customers/{code}/backups", (string code, IPlatformCustomers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.customers.backups", ct: ct, run: async caller =>
             Results.Ok(await s.BackupsAsync(caller, code, ct).ConfigureAwait(false)))), "action", Read);
         // S1.74a-r1 (FR-KRN-TEN-06, R-1252): the customer's moves; a move itself is the operator's command (tenant move-request, tenant move).

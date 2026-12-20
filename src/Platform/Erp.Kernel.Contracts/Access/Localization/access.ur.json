@@ -86,6 +86,7 @@
   "permissions.iam.access.explain": "جانچیں کہ صارف کسی ریکارڈ پر کیا کر سکتا ہے اور کیوں",
   "permissions.cfg.field_classifications.read": "منتظمین کی طرف سے فیلڈز کو دی گئی درجہ بندیاں دیکھیں",
   "permissions.cfg.field_classifications.manage": "فیلڈز کو ذاتی، محدود یا تنخواہ کے طور پر نشان زد کریں اور ایسا نشان ختم کریں",
+  "permissions.cfg.diagnostics.export": "فراہم کنندہ کی معاونت کے لیے تشخیصی بنڈل ڈاؤن لوڈ کریں (آن پریمیسز تنصیبات)",
   "permissions.cfg.licence.upload": "فراہم کنندہ کی نئی لائسنس فائل اپ لوڈ کریں (آن پریمیسز تنصیبات)",
   "errors.security_alerts.code_invalid": "اصول کو 1 سے 40 حروف کا کوڈ دیں جس کے دونوں سروں پر خالی جگہ نہ ہو۔",
   "errors.security_alerts.name_invalid": "اصول کو 1 سے 200 حروف کا نام دیں۔",

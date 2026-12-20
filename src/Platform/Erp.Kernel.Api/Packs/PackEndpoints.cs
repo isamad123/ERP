@@ -42,6 +42,9 @@ public static class PackEndpoints
         Tag(g.MapPost("/items/{id:guid}/take-pack-value", (Guid id, PackReasonRequest body, IPackManager s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, PackPermissions.Upgrade, async () => Answer(await s.TakePackValueAsync(id, body, ct).ConfigureAwait(false)), ct)),
             "record_action", PackPermissions.Upgrade);
+        Tag(g.MapPost("/items/{id:guid}/resolve", (Guid id, PackResolveRequest body, IPackManager s, IPermissionChecker p, CancellationToken ct) =>
+            RunAsync(p, PackPermissions.Upgrade, async () => Answer(await s.ResolveAsync(id, body, ct).ConfigureAwait(false)), ct)),
+            "record_action", PackPermissions.Upgrade);
         return app;
     }
 
