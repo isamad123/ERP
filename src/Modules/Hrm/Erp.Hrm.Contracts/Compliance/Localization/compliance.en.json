@@ -30,6 +30,7 @@
   "permissions.hrm.compliance_obligations.create": "Making compliance obligations",
   "permissions.hrm.compliance_obligations.delete": "Retiring compliance obligations",
   "permissions.hrm.compliance_obligations.update": "Changing compliance obligations and making their tasks",
+  "permissions.hrm.compliance_risk.read": "Reading the compliance risk dashboard",
   "permissions.hrm.compliance_registers.run": "Running and exporting the muster roll and wage register",
   "permissions.hrm.compliance_tasks.update": "Filing compliance tasks with their proof, marking them not applicable and giving them to a person",
   "permissions.hrm.statutory_return_templates.create": "Making register templates",

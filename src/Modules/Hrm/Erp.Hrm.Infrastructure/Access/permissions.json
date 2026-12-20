@@ -748,6 +748,18 @@
       "sensitive": true
     },
     {
+      "code": "hrm.loan_change_requests.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.loan_change_requests.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.loans.installments_adjust",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.loans.installments_adjust",
+      "sensitive": true
+    },
+    {
       "code": "hrm.loan_reports.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.loan_reports.read",
@@ -1231,6 +1243,12 @@
       "code": "hrm.statutory_return_templates.delete",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.statutory_return_templates.delete",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.compliance_risk.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.compliance_risk.read",
       "sensitive": false
     },
     {

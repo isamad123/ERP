@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 362 tables. Control-plane database: 33 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 364 tables. Control-plane database: 33 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 22 |
 | customer | doc | 7 |
-| customer | hrm | 237 |
+| customer | hrm | 239 |
 | customer | iam | 32 |
 | customer | itg | 14 |
 | customer | job | 5 |
@@ -6161,6 +6161,90 @@ Triggers:
 - `tg_liability_accruals_no_truncate` CREATE TRIGGER tg_liability_accruals_no_truncate BEFORE TRUNCATE ON hrm.liability_accruals FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 - `tg_liability_accruals_rules` CREATE TRIGGER tg_liability_accruals_rules BEFORE INSERT ON hrm.liability_accruals FOR EACH ROW EXECUTE FUNCTION hrm.tg_liability_accruals_rules()
 
+### hrm.loan_adjustments
+
+HR's hold, release or move of one loan installment, with the reason (append-only). Requirements: LON-04. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| loan_id | uuid | no |  | fk hrm.loans |
+| installment_id | uuid | no |  | the installment held, released or moved (a plain uuid: the installment table is not referenced by a composite key, the first migrations are frozen) |
+| action | text | no |  |  |
+| from_period_id | uuid | yes |  | fk hrm.pay_periods |
+| to_period_id | uuid | yes |  | fk hrm.pay_periods |
+| reason | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_loan_adjustments_action` CHECK ((action = ANY (ARRAY['hold'::text, 'release'::text, 'move'::text])))
+- `ck_loan_adjustments_move` CHECK (((action = 'move'::text) = (to_period_id IS NOT NULL)))
+- `fk_loan_adjustments_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_loan_adjustments_from_period_id` FOREIGN KEY (company_id, from_period_id) REFERENCES hrm.pay_periods(company_id, id)
+- `fk_loan_adjustments_loan_id` FOREIGN KEY (company_id, loan_id) REFERENCES hrm.loans(company_id, id)
+- `fk_loan_adjustments_to_period_id` FOREIGN KEY (company_id, to_period_id) REFERENCES hrm.pay_periods(company_id, id)
+- `pk_loan_adjustments` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_loan_adjustments_company_id` CREATE INDEX ix_loan_adjustments_company_id ON hrm.loan_adjustments USING btree (company_id)
+- `ix_loan_adjustments_company_id_from_period_id` CREATE INDEX ix_loan_adjustments_company_id_from_period_id ON hrm.loan_adjustments USING btree (company_id, from_period_id)
+- `ix_loan_adjustments_company_id_loan_id` CREATE INDEX ix_loan_adjustments_company_id_loan_id ON hrm.loan_adjustments USING btree (company_id, loan_id)
+- `ix_loan_adjustments_company_id_to_period_id` CREATE INDEX ix_loan_adjustments_company_id_to_period_id ON hrm.loan_adjustments USING btree (company_id, to_period_id)
+
+Triggers:
+
+- `tg_loan_adjustments_append_only` CREATE TRIGGER tg_loan_adjustments_append_only BEFORE DELETE OR UPDATE ON hrm.loan_adjustments FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_loan_adjustments_no_truncate` CREATE TRIGGER tg_loan_adjustments_no_truncate BEFORE TRUNCATE ON hrm.loan_adjustments FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.loan_change_requests
+
+An employee's request to skip installments, restructure the rest of a loan or settle it early through payroll. Requirements: LON-04. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| loan_id | uuid | no |  | fk hrm.loans |
+| employment_id | uuid | no |  | fk hrm.employments |
+| kind | text | no |  |  |
+| skip_count | integer | yes |  | skip only: how many of the next installments move to the end |
+| new_installments | integer | yes |  | restructure only: the number of installments the rest of the principal is spread over |
+| reason | text | no |  | the employee's reason |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
+| applied_on | date | yes |  | the company date the approved change was applied |
+| schedule_version | integer | yes |  | the schedule version the change made |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_loan_change_requests_applied` CHECK (((status = 'applied'::text) = (applied_on IS NOT NULL)))
+- `ck_loan_change_requests_kind` CHECK ((kind = ANY (ARRAY['early_settlement'::text, 'skip'::text, 'restructure'::text])))
+- `ck_loan_change_requests_restructure` CHECK ((((kind = 'restructure'::text) = (new_installments IS NOT NULL)) AND ((new_installments IS NULL) OR (new_installments >= 1))))
+- `ck_loan_change_requests_skip` CHECK ((((kind = 'skip'::text) = (skip_count IS NOT NULL)) AND ((skip_count IS NULL) OR (skip_count >= 1))))
+- `ck_loan_change_requests_status` CHECK ((status = ANY (ARRAY['requested'::text, 'approved'::text, 'rejected'::text, 'applied'::text, 'withdrawn'::text, 'void'::text])))
+- `fk_loan_change_requests_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_loan_change_requests_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_loan_change_requests_loan_id` FOREIGN KEY (company_id, loan_id) REFERENCES hrm.loans(company_id, id)
+- `fk_loan_change_requests_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
+- `pk_loan_change_requests` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_loan_change_requests_company_id` CREATE INDEX ix_loan_change_requests_company_id ON hrm.loan_change_requests USING btree (company_id)
+- `ix_loan_change_requests_company_id_employment_id` CREATE INDEX ix_loan_change_requests_company_id_employment_id ON hrm.loan_change_requests USING btree (company_id, employment_id)
+- `ix_loan_change_requests_company_id_loan_id` CREATE INDEX ix_loan_change_requests_company_id_loan_id ON hrm.loan_change_requests USING btree (company_id, loan_id)
+- `ix_loan_change_requests_company_id_workflow_instance_id` CREATE INDEX ix_loan_change_requests_company_id_workflow_instance_id ON hrm.loan_change_requests USING btree (company_id, workflow_instance_id)
+- `uq_loan_change_requests_loan_id` CREATE UNIQUE INDEX uq_loan_change_requests_loan_id ON hrm.loan_change_requests USING btree (loan_id) WHERE (status = 'requested'::text)
+
 ### hrm.loan_installments
 
 Requirements: LON-03. Rule (implemented in S1.41): Frozen by trigger once status = deducted. Source: hrm-pay.yaml.
@@ -6181,10 +6265,12 @@ Requirements: LON-03. Rule (implemented in S1.41): Frozen by trigger once status
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| schedule_version | integer | no | 1 | default 1; the version of the loan's schedule the installment belongs to (S1.75c): a skip, restructure or early settlement starts the next one |
+| change_request_id | uuid | yes |  | the loan change request that made this installment (S1.75c) |
 
 Constraints:
 
-- `ck_loan_installments_status` CHECK ((status = ANY (ARRAY['scheduled'::text, 'deducted'::text, 'skipped'::text, 'settled_early'::text])))
+- `ck_loan_installments_status` CHECK ((status = ANY (ARRAY['scheduled'::text, 'deducted'::text, 'skipped'::text, 'settled_early'::text, 'held'::text, 'superseded'::text])))
 - `fk_loan_installments_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_loan_installments_loan_id` FOREIGN KEY (company_id, loan_id) REFERENCES hrm.loans(company_id, id)
 - `fk_loan_installments_pay_period_id` FOREIGN KEY (company_id, pay_period_id) REFERENCES hrm.pay_periods(company_id, id)

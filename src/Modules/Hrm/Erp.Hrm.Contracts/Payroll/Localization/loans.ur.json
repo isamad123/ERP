@@ -64,5 +64,22 @@
   "hrm.loan.receipt.detail.date": "وصولی کی تاریخ",
   "hrm.loan.receipt.detail.reference": "رسید کا حوالہ",
   "hrm.loan.receipt.full": "پورا قرض ادا",
-  "hrm.loan.receipt.extra": "اضافی ادائیگی"
+  "hrm.loan.receipt.extra": "اضافی ادائیگی",
+  "permissions.hrm.loan_change_requests.create": "اپنے قرض کی اقساط چھوڑنے، نئی ترتیب دینے یا جلد ادا کرنے کی درخواست",
+  "permissions.hrm.loans.installments_adjust": "وجہ کے ساتھ قرض کی ایک قسط روکنا، چھوڑنا یا منتقل کرنا",
+  "errors.hrm.loan.change.reason_required": "بتائیں کہ آپ یہ تبدیلی کیوں چاہتے ہیں۔",
+  "errors.hrm.loan.change.kind_unknown": "اس قسم کی تبدیلی موجود نہیں۔",
+  "errors.hrm.loan.change.action_unknown": "روکنا، جاری کرنا یا منتقل کرنا چنیں۔",
+  "errors.hrm.loan.change.period_required": "وہ تنخواہ کی مدت چنیں جس میں قسط منتقل کرنی ہے۔",
+  "errors.hrm.loan.change.period_not_free": "یہ تنخواہ کی مدت اس قرض کے پے گروپ کی تنخواہ کے لیے کھلی نہیں۔",
+  "errors.hrm.loan.change.not_adjustable": "اس قسط میں اب یہ تبدیلی نہیں ہو سکتی۔",
+  "errors.hrm.loan.change.run_open": "ابھی مقفل نہ ہونے والا تنخواہ کا رن اس قرض کی ایک قسط لیے ہوئے ہے۔ اس کے مقفل ہونے کا انتظار کریں۔",
+  "errors.hrm.loan.change.held": "ایچ آر نے اس قرض کی ایک قسط روکی ہوئی ہے۔ پہلے اسے جاری کریں۔",
+  "errors.hrm.loan.change.nothing_left": "اس قرض پر ادا کرنے کو کچھ باقی نہیں، یا اس کی اقساط کا حساب پورا نہیں رہا۔",
+  "errors.hrm.loan.change.skip_too_many": "اس قرض پر اتنی اقساط چھوڑنے کی اجازت نہیں۔",
+  "errors.hrm.loan.change.not_offered": "اس قرض کی قسم میں یہ تبدیلی دستیاب نہیں۔",
+  "errors.hrm.loan.change.count_above": "اقساط کی تعداد اس قرض کی قسم کی زیادہ سے زیادہ مدت سے زیادہ ہے۔",
+  "errors.hrm.loan.change.count_required": "بتائیں کہ کتنی اقساط۔",
+  "errors.hrm.loan.change.pending": "اس قرض کی ایک تبدیلی پہلے ہی منظوری کی منتظر ہے۔",
+  "errors.hrm.loan.change.not_pending": "یہ درخواست اب منتظر نہیں۔"
 }

@@ -50,6 +50,8 @@ public static class LoanInstallmentAccess
         new("principal_amount", "PrincipalAmount", "salary"),
         new("interest_amount", "InterestAmount", "salary"),
         new("pay_result_line_id", "PayResultLineId", null),
+        new("schedule_version", "ScheduleVersion", null),
+        new("change_request_id", "ChangeRequestId", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

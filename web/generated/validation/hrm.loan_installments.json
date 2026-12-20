@@ -45,13 +45,25 @@
       "format": "uuid",
       "nullable": true
     },
+    "scheduleVersion": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647
+    },
+    "changeRequestId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [
         "scheduled",
         "deducted",
         "skipped",
-        "settled_early"
+        "settled_early",
+        "held",
+        "superseded"
       ]
     }
   }

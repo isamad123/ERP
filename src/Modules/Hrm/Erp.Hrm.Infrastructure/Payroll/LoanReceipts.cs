@@ -38,7 +38,7 @@ internal static class LoanReceipts
             return (0m, LoanService.ReceiptNothing);
         }
 
-        var open = await db.Set<LoanInstallment>().AsNoTracking().Where(i => i.LoanId == loan.Id && (i.Status == "scheduled" || i.Status == "skipped")).ToListAsync(ct).ConfigureAwait(false);
+        var open = await db.Set<LoanInstallment>().AsNoTracking().Where(i => i.LoanId == loan.Id && (i.Status == "scheduled" || i.Status == "skipped" || i.Status == "held")).ToListAsync(ct).ConfigureAwait(false);
         if (open.Any(i => i.PayResultLineId is not null))
         {
             return (0m, LoanService.ReceiptRunOpen);
@@ -62,7 +62,7 @@ internal static class LoanReceipts
     public static async Task ApplyAsync(HrmDbContext db, Loan loan, LoanReceiptPlan plan, Guid requestId, DateTimeOffset now, Guid actor, CancellationToken ct)
     {
         db.Add(LoanLedger.Entry(loan, "early_settlement", -plan.Amount, plan.Date, LoanLedger.SourceReceipt, requestId, plan.Reference, now, actor));
-        var open = await db.Set<LoanInstallment>().Where(i => i.LoanId == loan.Id && (i.Status == "scheduled" || i.Status == "skipped")).OrderByDescending(i => i.Seq).ToListAsync(ct).ConfigureAwait(false);
+        var open = await db.Set<LoanInstallment>().Where(i => i.LoanId == loan.Id && (i.Status == "scheduled" || i.Status == "skipped" || i.Status == "held")).OrderByDescending(i => i.Seq).ToListAsync(ct).ConfigureAwait(false);
         var left = plan.Amount;
         foreach (var installment in open)
         {

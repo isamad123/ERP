@@ -29,7 +29,10 @@ public sealed record LoanPolicyRules(
     string InterestMethod,
     decimal AnnualInterestPercent,
     int MaxInstallments,
-    bool RequiresGuarantor);
+    bool RequiresGuarantor,
+    int? MaxSkips = null,
+    bool AllowRestructure = false,
+    bool AllowEarlySettlement = false);
 
 /// <summary>Reads and checks the parameters of the <c>loan</c> policy type.</summary>
 public static class LoanPolicy
@@ -52,7 +55,10 @@ public static class LoanPolicy
             parameters.GetProperty("maxAmountBasis").GetString()!, Number("maxAmount"), Number("salaryMultiple"),
             parameters.GetProperty("interestMethod").GetString()!, Number("annualInterestPercent") ?? 0m,
             parameters.GetProperty("maxInstallments").GetInt32(),
-            parameters.TryGetProperty("requiresGuarantor", out var rg) && rg.ValueKind == JsonValueKind.True);
+            parameters.TryGetProperty("requiresGuarantor", out var rg) && rg.ValueKind == JsonValueKind.True,
+            Whole("maxSkips"),
+            parameters.TryGetProperty("allowRestructure", out var ar) && ar.ValueKind == JsonValueKind.True,
+            parameters.TryGetProperty("allowEarlySettlement", out var ae) && ae.ValueKind == JsonValueKind.True);
     }
 
     /// <summary>What the JSON schema cannot say: the figure the amount basis needs, and a rate only with an interest method.</summary>

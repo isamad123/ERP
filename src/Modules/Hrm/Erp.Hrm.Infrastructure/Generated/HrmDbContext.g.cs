@@ -132,6 +132,8 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LeaveTypeConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LeaveYearEndRunConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LiabilityAccrualConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LoanAdjustmentConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LoanChangeRequestConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LoanInstallmentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LoanTransactionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LoanTypeConfiguration());
@@ -376,6 +378,8 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILeaveTypeRepository, global::Erp.Hrm.Infrastructure.Generated.LeaveTypeRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILeaveYearEndRunRepository, global::Erp.Hrm.Infrastructure.Generated.LeaveYearEndRunRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILiabilityAccrualRepository, global::Erp.Hrm.Infrastructure.Generated.LiabilityAccrualRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ILoanAdjustmentRepository, global::Erp.Hrm.Infrastructure.Generated.LoanAdjustmentRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ILoanChangeRequestRepository, global::Erp.Hrm.Infrastructure.Generated.LoanChangeRequestRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILoanInstallmentRepository, global::Erp.Hrm.Infrastructure.Generated.LoanInstallmentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILoanTransactionRepository, global::Erp.Hrm.Infrastructure.Generated.LoanTransactionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILoanTypeRepository, global::Erp.Hrm.Infrastructure.Generated.LoanTypeRepository>();
