@@ -44,6 +44,11 @@ public static class LoanEndpoints
         Tag(app.MapPost("/api/hrm/loans/{id:guid}/receipts", async (Guid id, LoanReceiptRequest body, ILoanService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ReceiptAsync(id, body, ct).ConfigureAwait(false))), "record_action", Loans, LoanPermissions.Receipt);
 
+        Tag(app.MapPost("/api/hrm/loan-change-requests", async (LoanChangeRequestBody body, ILoanChangeService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.RequestAsync(body, ct).ConfigureAwait(false))), "create", Loans, LoanPermissions.ChangeRequest); // S1.75c
+        Tag(app.MapPost("/api/hrm/loans/{id:guid}/installments/{installmentId:guid}/adjust", async (Guid id, Guid installmentId, LoanInstallmentAdjustBody body, ILoanChangeService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.AdjustAsync(id, installmentId, body, ct).ConfigureAwait(false))), "record_action", Loans, LoanPermissions.InstallmentsAdjust); // S1.75c
+
         Tag(app.MapGet("/api/hrm/loan-reports/outstanding", async ([FromQuery] Guid? companyId, [FromQuery] int? limit, [FromQuery] int? offset, ILoanReportService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.OutstandingAsync(companyId, limit ?? 100, offset ?? 0, ct).ConfigureAwait(false))), "catalog", Loans, LoanPermissions.ReportsRead);
         Tag(app.MapGet("/api/hrm/loan-reports/reconciliation", async ([FromQuery] Guid? companyId, ILoanReportService s, CancellationToken ct) =>

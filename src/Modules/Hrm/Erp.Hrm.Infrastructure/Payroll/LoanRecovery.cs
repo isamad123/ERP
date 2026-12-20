@@ -217,7 +217,7 @@ internal sealed class OutstandingLoans(HrmDbContext db) : IOutstandingLoans
             .Select(g => new { LoanId = g.Key, Balance = g.Sum(t => t.Amount) }).ToDictionaryAsync(x => x.LoanId, x => x.Balance, cancellationToken).ConfigureAwait(false);
         var open = await (from i in db.Set<LoanInstallment>().AsNoTracking()
                           join p in db.Set<PayPeriod>().AsNoTracking() on i.PayPeriodId equals p.Id
-                          where loanIds.Contains(i.LoanId) && (i.Status == "scheduled" || i.Status == "skipped")
+                          where loanIds.Contains(i.LoanId) && (i.Status == "scheduled" || i.Status == "skipped" || i.Status == "held")
                           select new { i.LoanId, i.PrincipalAmount, i.InterestAmount, p.StartDate }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var list = new List<OutstandingLoan>();
         foreach (var l in loans)

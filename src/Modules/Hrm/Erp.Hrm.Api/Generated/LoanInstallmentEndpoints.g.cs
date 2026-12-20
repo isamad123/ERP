@@ -21,6 +21,8 @@ public sealed class LoanInstallmentResponse
     public decimal PrincipalAmount { get; init; }
     public decimal InterestAmount { get; init; }
     public global::System.Guid? PayResultLineId { get; init; }
+    public int ScheduleVersion { get; init; }
+    public global::System.Guid? ChangeRequestId { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -88,6 +90,8 @@ internal static class LoanInstallmentEndpoints
         PrincipalAmount = row.PrincipalAmount,
         InterestAmount = row.InterestAmount,
         PayResultLineId = row.PayResultLineId,
+        ScheduleVersion = row.ScheduleVersion,
+        ChangeRequestId = row.ChangeRequestId,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,

@@ -778,4 +778,97 @@ public sealed class LoanTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.loan_installments where loan_id = $1", Ct, id));
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.loan_transactions where loan_id = $1", Ct, id));
     }
+
+    // ------------------------------------------------------------------ S1.75c: loan changes (FR-HRM-LON-04)
+
+    private async Task ApproveChangeAsync(Guid approver, Guid request)
+    {
+        var task = await _h.ScalarAsync<Guid>("""
+            select t.id from wf.workflow_tasks t join wf.workflow_instances i on i.id = t.instance_id
+            where i.document_type = 'hrm.loan_change' and i.document_id = $1 and t.status = 'pending' order by t.created_at desc limit 1
+            """, Ct, request);
+        var approved = await _h.PostAsync(approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+    }
+
+    private async Task<Guid> ChangeAsync(Rig rig, Staff s, Guid loan, string kind, int? skip = null, int? count = null)
+    {
+        var asked = await _h.PostAsync(s.User, "/api/hrm/loan-change-requests", new { loanId = loan, kind, skipCount = skip, newInstallments = count, reason = "Medical bills" }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var id = asked.Json.GetProperty("id").GetGuid();
+        await ApproveChangeAsync(s.ManagerUser, id);
+        await ApproveChangeAsync(rig.Finance, id);
+        Assert.Equal("applied", await _h.ScalarAsync<string>("select status from hrm.loan_change_requests where id = $1", Ct, id));
+        return id;
+    }
+
+    private async Task AssertScheduleMatchesLedgerAsync(Guid loan, int openCount)
+    {
+        Assert.Equal(await _h.ScalarAsync<decimal>("select sum(amount) from hrm.loan_transactions where loan_id = $1", Ct, loan),
+            await _h.ScalarAsync<decimal>("select sum(principal_amount) from hrm.loan_installments where loan_id = $1 and status in ('scheduled', 'skipped', 'held')", Ct, loan));
+        Assert.Equal((long)openCount, await _h.ScalarAsync<long>("select count(*) from hrm.loan_installments where loan_id = $1 and status in ('scheduled', 'skipped', 'held')", Ct, loan));
+    }
+
+    [Fact]
+    public async Task S175c_FR_HRM_LON_04_an_employee_skips_restructures_and_settles_early_each_after_approval_and_the_schedule_keeps_adding_up_to_the_ledger()
+    {
+        var rig = await RigAsync();
+        var offered = await TypeAsync(rig, LoanParameters(new { maxSkips = 2, allowRestructure = true, allowEarlySettlement = true }));
+        var plain = await TypeAsync(rig);
+        var staff = await StaffAsync(rig, Today.AddYears(-2));
+        var other = await StaffAsync(rig, Today.AddYears(-2));
+        var loan = await ApplyAndApproveAsync(rig, staff, offered, 12_000m, 4);
+        await DisburseAsync(rig, loan);
+
+        // Only the borrower asks, and a reason is needed; one request waits at a time.
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(other.User, "/api/hrm/loan-change-requests", new { loanId = loan, kind = "skip", skipCount = 1, reason = "x" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(staff.User, "/api/hrm/loan-change-requests", new { loanId = loan, kind = "skip", skipCount = 1 }, Ct)).Status);
+        var first = await _h.PostAsync(staff.User, "/api/hrm/loan-change-requests", new { loanId = loan, kind = "skip", skipCount = 1, reason = "Medical bills" }, Ct);
+        Assert.True(first.Status == HttpStatusCode.Accepted, first.Body);
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(staff.User, "/api/hrm/loan-change-requests", new { loanId = loan, kind = "skip", skipCount = 1, reason = "again" }, Ct)).Status);
+        Assert.Equal(4L, await _h.ScalarAsync<long>("select count(*) from hrm.loan_installments where loan_id = $1 and status = 'scheduled'", Ct, loan)); // nothing changes while it waits
+        var skipId = first.Json.GetProperty("id").GetGuid();
+        Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(staff.User, $"/api/wf/tasks/{await _h.ScalarAsync<Guid>("select t.id from wf.workflow_tasks t join wf.workflow_instances i on i.id = t.instance_id where i.document_id = $1 and t.status = 'pending' limit 1", Ct, skipId)}/approve", new { comment = "mine" }, Ct)).Status);
+        await ApproveChangeAsync(staff.ManagerUser, skipId);
+        await ApproveChangeAsync(rig.Finance, skipId);
+
+        // Skip: the first installment is kept as superseded and its twin is at the end, of the next schedule version.
+        Assert.Equal("superseded", await _h.ScalarAsync<string>("select status from hrm.loan_installments where loan_id = $1 and seq = 1", Ct, loan));
+        Assert.Equal((3_000m, 2), (await _h.ScalarAsync<decimal>("select principal_amount from hrm.loan_installments where loan_id = $1 and seq = 5", Ct, loan), await _h.ScalarAsync<int>("select schedule_version from hrm.loan_installments where loan_id = $1 and seq = 5", Ct, loan)));
+        await AssertScheduleMatchesLedgerAsync(loan, 4);
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.loan.schedule_changed' and aggregate_id = $1", Ct, loan));
+
+        // A second skip beyond the policy's most is refused; a loan type that does not offer a change refuses it.
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(staff.User, "/api/hrm/loan-change-requests", new { loanId = loan, kind = "skip", skipCount = 2, reason = "too many" }, Ct)).Status);
+        var second = await ApplyAndApproveAsync(rig, other, plain, 6_000m, 3);
+        await DisburseAsync(rig, second);
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(other.User, "/api/hrm/loan-change-requests", new { loanId = second, kind = "early_settlement", reason = "not offered" }, Ct)).Status);
+
+        // Restructure: the rest of the principal over six installments.
+        await ChangeAsync(rig, staff, loan, "restructure", count: 6);
+        await AssertScheduleMatchesLedgerAsync(loan, 6);
+        Assert.Equal(2_000m, await _h.ScalarAsync<decimal>("select max(principal_amount) from hrm.loan_installments where loan_id = $1 and status = 'scheduled'", Ct, loan));
+
+        // HR holds one installment (payroll leaves it, the balance still counts it), releases it and moves it; every step has its reason and its row.
+        var one = await _h.ScalarAsync<Guid>("select id from hrm.loan_installments where loan_id = $1 and status = 'scheduled' order by seq limit 1", Ct, loan);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(rig.Hr, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "hold" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(staff.User, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "hold", reason = "my own" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Hr, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "hold", reason = "Dispute with the employee" }, Ct)).Status);
+        Assert.Equal("held", await _h.ScalarAsync<string>("select status from hrm.loan_installments where id = $1", Ct, one));
+        await AssertScheduleMatchesLedgerAsync(loan, 6);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Hr, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "release", reason = "Settled" }, Ct)).Status);
+        Assert.Equal("scheduled", await _h.ScalarAsync<string>("select status from hrm.loan_installments where id = $1", Ct, one));
+        Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.loan_adjustments where installment_id = $1", Ct, one));
+
+        // Early settlement through payroll: everything left becomes one installment without interest.
+        await ChangeAsync(rig, staff, loan, "early_settlement");
+        await AssertScheduleMatchesLedgerAsync(loan, 1);
+        Assert.Equal(12_000m, await _h.ScalarAsync<decimal>("select principal_amount from hrm.loan_installments where loan_id = $1 and status = 'scheduled'", Ct, loan));
+        Assert.Equal(0m, await _h.ScalarAsync<decimal>("select interest_amount from hrm.loan_installments where loan_id = $1 and status = 'scheduled'", Ct, loan));
+
+        // A replaced installment is kept as it was: the database refuses to change or delete it.
+        var old = await _h.ScalarAsync<Guid>("select id from hrm.loan_installments where loan_id = $1 and status = 'superseded' limit 1", Ct, loan);
+        await Assert.ThrowsAnyAsync<Exception>(() => _h.ExecAsync("update hrm.loan_installments set principal_amount = 1 where id = $1", Ct, old));
+        await Assert.ThrowsAnyAsync<Exception>(() => _h.ExecAsync("delete from hrm.loan_installments where id = $1", Ct, old));
+    }
 }
