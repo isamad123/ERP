@@ -112,3 +112,10 @@ public interface IRegisterService
     /// <summary>The column keys a register kind offers (the wage register adds one column per pay component of the company).</summary>
     Task<IReadOnlyList<string>> ColumnKeysAsync(string registerKind, Guid? companyId, CancellationToken cancellationToken);
 }
+
+/// <summary>The compliance risk dashboard (slice S1.75c item 8; FR-HRM-CPL-03): counts and the first people or filings in each risk category, read only.</summary>
+public interface IComplianceRiskService
+{
+    /// <summary>The five categories of <see cref="ComplianceRiskRules"/> for the caller's scope, optionally one company. A category the caller may not read is answered as not available, never as zero.</summary>
+    Task<PeopleResult> RiskAsync(Guid? companyId, int listed, CancellationToken cancellationToken);
+}

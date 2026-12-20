@@ -28,7 +28,7 @@
     "principalAmount",
     "interestAmount",
     "payResultLineId",
-    "status"
+    "scheduleVersion"
   ],
   "search": [],
   "constraints": {
@@ -127,6 +127,26 @@
       "references": "hrm.pay_result_lines"
     },
     {
+      "column": "schedule_version",
+      "field": "scheduleVersion",
+      "kind": "Int4",
+      "required": true,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.loan_installments.schedule_version"
+    },
+    {
+      "column": "change_request_id",
+      "field": "changeRequestId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.loan_installments.change_request_id"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",
@@ -151,6 +171,14 @@
         {
           "value": "settled_early",
           "labelKey": "options.hrm.loan_installments.status.settled_early"
+        },
+        {
+          "value": "held",
+          "labelKey": "options.hrm.loan_installments.status.held"
+        },
+        {
+          "value": "superseded",
+          "labelKey": "options.hrm.loan_installments.status.superseded"
         }
       ]
     },

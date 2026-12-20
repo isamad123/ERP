@@ -64,5 +64,22 @@
   "hrm.loan.receipt.detail.date": "Received on",
   "hrm.loan.receipt.detail.reference": "Receipt reference",
   "hrm.loan.receipt.full": "Settles the whole loan",
-  "hrm.loan.receipt.extra": "Extra repayment"
+  "hrm.loan.receipt.extra": "Extra repayment",
+  "permissions.hrm.loan_change_requests.create": "Ask to skip installments, restructure or settle early one's own loan",
+  "permissions.hrm.loans.installments_adjust": "Hold, release or move one installment of a loan, with a reason",
+  "errors.hrm.loan.change.reason_required": "Say why you are asking for the change.",
+  "errors.hrm.loan.change.kind_unknown": "This kind of change does not exist.",
+  "errors.hrm.loan.change.action_unknown": "Choose hold, release or move.",
+  "errors.hrm.loan.change.period_required": "Choose the pay period to move the installment to.",
+  "errors.hrm.loan.change.period_not_free": "That pay period is not open to a payroll run of this loan's pay group.",
+  "errors.hrm.loan.change.not_adjustable": "This installment cannot be changed that way now.",
+  "errors.hrm.loan.change.run_open": "A payroll run that has not been locked yet holds an installment of this loan. Wait for it to be locked.",
+  "errors.hrm.loan.change.held": "HR is holding an installment of this loan. It must be released first.",
+  "errors.hrm.loan.change.nothing_left": "There is nothing left to repay on this loan, or its schedule no longer adds up.",
+  "errors.hrm.loan.change.skip_too_many": "This is more installments than may be skipped on this loan.",
+  "errors.hrm.loan.change.not_offered": "This loan type does not offer that change.",
+  "errors.hrm.loan.change.count_above": "The number of installments is above the longest repayment this loan type allows.",
+  "errors.hrm.loan.change.count_required": "Say how many installments.",
+  "errors.hrm.loan.change.pending": "A change of this loan is already waiting for approval.",
+  "errors.hrm.loan.change.not_pending": "This request is no longer waiting."
 }

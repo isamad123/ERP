@@ -43,6 +43,8 @@ public static class ComplianceEndpoints
             PersonEndpoints.Answer(await s.TasksAsync(new ComplianceTaskQuery(q.CompanyId, q.Status, q.ObligationId, q.Mine ?? false, q.From, q.To, q.Page ?? 1, q.PageSize ?? 100), ct).ConfigureAwait(false))), "catalog", Tasks, CompliancePermissions.TasksRead);
         Tag(app.MapGet(root + "/summary", async ([AsParameters] SummaryParameters q, IComplianceService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.SummaryAsync(q.CompanyId, ct).ConfigureAwait(false))), "catalog", Tasks, CompliancePermissions.TasksRead);
+        Tag(app.MapGet(root + "/risk", async ([AsParameters] RiskParameters q, IComplianceRiskService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.RiskAsync(q.CompanyId, q.Listed ?? 10, ct).ConfigureAwait(false))), "catalog", Tasks, CompliancePermissions.RiskRead);
         Tag(app.MapPost(root + "/tasks/{id:guid}/file", async (Guid id, TaskFileRequest body, IComplianceService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.FileAsync(id, body, ct).ConfigureAwait(false))), "record_action", Tasks, CompliancePermissions.TasksUpdate);
         Tag(app.MapPost(root + "/tasks/{id:guid}/not-applicable", async (Guid id, TaskReasonRequest body, IComplianceService s, CancellationToken ct) =>
@@ -73,6 +75,13 @@ public static class ComplianceEndpoints
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
         endpoint.WithTags(resource).WithMetadata(new HrmEndpointMetadata(kind, resource, permission), Payroll);
+
+    public sealed class RiskParameters
+    {
+        public Guid? CompanyId { get; init; }
+
+        public int? Listed { get; init; }
+    }
 
     public sealed class ListParameters
     {
