@@ -48,6 +48,8 @@ public static class TrainingEndpoints
 
         Tag(app.MapGet("/api/hrm/learning/reports/hours-cost", async (DateOnly? from, DateOnly? to, ITrainingService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.HoursAndCostReportAsync(from, to, ct).ConfigureAwait(false))), "catalog", "hrm.learning_records", LearningPermissions.ReadRecords);
+        Tag(app.MapGet("/api/hrm/learning/reports/budget-actual", async (int? year, Guid? unitId, ITrainingService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.BudgetActualReportAsync(year, unitId, ct).ConfigureAwait(false))), "catalog", "hrm.learning_records", LearningPermissions.ReadRecords);
         Tag(app.MapGet("/api/hrm/learning/reports/compliance", async (ITrainingService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ComplianceReportAsync(ct).ConfigureAwait(false))), "catalog", "hrm.training_requirements", LearningPermissions.ReadRequirements);
         Tag(app.MapGet("/api/hrm/learning/reports/expiring", async (int? withinDays, Guid? unitId, ITrainingService s, CancellationToken ct) =>
