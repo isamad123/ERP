@@ -121,6 +121,8 @@ public sealed class AccessHarness
 
     public Task<Answer> PutAsync(Guid user, string path, object body, CancellationToken ct, string? code = null) => SendAsync(HttpMethod.Put, user, path, body, code, ct);
 
+    public Task<Answer> PatchAsync(Guid user, string path, object body, CancellationToken ct, string? code = null) => SendAsync(HttpMethod.Patch, user, path, body, code, ct);
+
     public Task<Answer> SendDeleteAsync(Guid user, string path) => SendAsync(HttpMethod.Delete, user, path, null, null, CancellationToken.None);
 
     public Task<Answer> DeleteAsync(Guid user, string path, CancellationToken ct, string? code = null) => SendAsync(HttpMethod.Delete, user, path, null, code, ct);

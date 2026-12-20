@@ -255,6 +255,24 @@
       "sensitive": true
     },
     {
+      "code": "itg.webhook_attempts.read",
+      "module": "itg",
+      "descriptionKey": "permissions.itg.webhook_attempts.read",
+      "sensitive": false
+    },
+    {
+      "code": "itg.webhook_deliveries.read",
+      "module": "itg",
+      "descriptionKey": "permissions.itg.webhook_deliveries.read",
+      "sensitive": false
+    },
+    {
+      "code": "itg.webhook_endpoints.read",
+      "module": "itg",
+      "descriptionKey": "permissions.itg.webhook_endpoints.read",
+      "sensitive": false
+    },
+    {
       "code": "job.definitions.read",
       "module": "job",
       "descriptionKey": "permissions.job.definitions.read",

@@ -355,6 +355,22 @@
       "schedule_editable": false
     },
     {
+      "code": "kernel.webhook_send",
+      "name": {"en": "Send webhooks", "ur": "ویب ہک بھیجنا"},
+      "description": {"en": "Sends the queued event notices to the customer's webhook endpoints, signed, and tries again after 1, 5 and 30 minutes, 2 and 6 hours before giving up (S1.74b).", "ur": "قطار میں موجود واقعات کے نوٹس صارف کے ویب ہک اینڈ پوائنٹس کو دستخط کے ساتھ بھیجتا ہے اور ترک کرنے سے پہلے 1، 5 اور 30 منٹ، 2 اور 6 گھنٹے بعد دوبارہ کوشش کرتا ہے۔"},
+      "schedule": {"every_minutes": 1},
+      "permissions": [],
+      "retry": {"max_attempts": 2, "backoff_seconds": [30]},
+      "timeout_seconds": 300,
+      "priority": 80,
+      "concurrency": 1,
+      "runs_in": ["full"],
+      "entitlement": "platform.base",
+      "manual": true,
+      "request_permission": "job.runs.create",
+      "schedule_editable": false
+    },
+    {
       "code": "kernel.push_send",
       "name": {"en": "Send push messages", "ur": "پش پیغامات بھیجنا"},
       "description": {"en": "Hands the queued push messages to the configured push provider and ends tokens the provider reports as no longer valid (S1.61b).", "ur": "قطار میں موجود پش پیغامات ترتیب شدہ پش فراہم کنندہ کو دیتا ہے اور ان ٹوکنز کو ختم کرتا ہے جنہیں فراہم کنندہ غیر درست بتائے۔"},

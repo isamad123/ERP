@@ -17,6 +17,7 @@ using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Api.Generated;
 using Erp.Kernel.Infrastructure.Itg;
 using Erp.Kernel.Infrastructure.Itg.Journal;
+using Erp.Kernel.Infrastructure.Itg.Webhooks;
 using Erp.Hrm.Infrastructure.Payroll.Journal;
 using Erp.Hrm.Infrastructure.Positions;
 using Erp.Kernel.Application.ControlPlane.Tenancy;
@@ -79,6 +80,7 @@ public static class WorkerHost
         services.AddKernelGeneratedRepositories().AddHrmGeneratedRepositories();
         services.AddKernelImportEngine().AddKernelImportWriters();
         services.AddKernelExportEngine().AddKernelExportReaders().AddHrmExportReaders().AddKernelJournals(); // S1.16b, S1.45
+        services.AddKernelWebhookWorker(); // S1.74b: webhook consumer and sender
         services.AddScoped<Erp.Kernel.Application.Audit.IAuditQueryService, Erp.Kernel.Infrastructure.Audit.AuditQueryService>(); // the audit export reader
         services.AddScoped<Erp.Kernel.Application.Access.IUserConsoleService, Erp.Kernel.Infrastructure.Access.UserConsoleService>(); // the user list export reader
         services.AddLogging(); // the generated import writers run the endpoints' results, which log (S1.16a)
