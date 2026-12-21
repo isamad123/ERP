@@ -121,7 +121,7 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
         return values;
     }
 
-    private static bool Matches(NotificationEventSpec spec, JsonElement payload, Dictionary<string, JsonElement> values)
+    internal static bool Matches(NotificationEventSpec spec, JsonElement payload, Dictionary<string, JsonElement> values)
     {
         foreach (var (property, expected) in spec.When)
         {

@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 354 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 357 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ Release 1.0. Customer database: 354 tables. Control-plane database: 34 tables. E
 | customer | doc | 7 |
 | customer | hrm | 229 |
 | customer | iam | 32 |
-| customer | itg | 14 |
+| customer | itg | 17 |
 | customer | job | 5 |
 | customer | meta | 4 |
 | customer | ntf | 8 |
@@ -12422,6 +12422,105 @@ Indexes:
 - `ix_upload_sessions_file_id` CREATE INDEX ix_upload_sessions_file_id ON itg.upload_sessions USING btree (file_id)
 - `ix_upload_sessions_status_expires_at` CREATE INDEX ix_upload_sessions_status_expires_at ON itg.upload_sessions USING btree (status, expires_at)
 - `ix_upload_sessions_user_id` CREATE INDEX ix_upload_sessions_user_id ON itg.upload_sessions USING btree (user_id)
+
+### itg.webhook_attempts
+
+Every send of a webhook delivery: time, answer and error; never changed (S1.74b2). Requirements: KRN-INT-02. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| delivery_id | uuid | no |  | fk itg.webhook_deliveries |
+| attempt_no | integer | no |  |  |
+| attempted_at | timestamp with time zone | no |  |  |
+| http_status | integer | yes |  |  |
+| error_key | text | yes |  |  |
+| duration_ms | integer | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `fk_webhook_attempts_delivery_id` FOREIGN KEY (delivery_id) REFERENCES itg.webhook_deliveries(id)
+- `pk_webhook_attempts` PRIMARY KEY (id)
+- `uq_webhook_attempts_delivery_id_attempt_no` UNIQUE (delivery_id, attempt_no)
+
+Triggers:
+
+- `tg_webhook_attempts_append_only` CREATE TRIGGER tg_webhook_attempts_append_only BEFORE DELETE OR UPDATE ON itg.webhook_attempts FOR EACH ROW EXECUTE FUNCTION itg.tg_refuse_change()
+- `tg_webhook_attempts_no_truncate` CREATE TRIGGER tg_webhook_attempts_no_truncate BEFORE TRUNCATE ON itg.webhook_attempts FOR EACH STATEMENT EXECUTE FUNCTION itg.tg_refuse_change()
+
+### itg.webhook_deliveries
+
+One event for one endpoint: payload, state and next attempt (S1.74b2); the dead-letter queue is the status dead. Requirements: KRN-INT-02. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| endpoint_id | uuid | no |  | fk itg.webhook_endpoints |
+| event_id | uuid | no |  | the outbox event, or a new id for a test delivery |
+| event_code | text | no |  |  |
+| payload | jsonb | no |  | only the declared fields of the event |
+| attempts | integer | no | 0 | default 0 |
+| next_attempt_at | timestamp with time zone | yes |  | null once delivered or dead |
+| last_http_status | integer | yes |  |  |
+| last_error_key | text | yes |  |  |
+| delivered_at | timestamp with time zone | yes |  |  |
+| replay_of_id | uuid | yes |  | the dead delivery this one replays |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_webhook_deliveries_event_code_code` CHECK ((((length(event_code) >= 1) AND (length(event_code) <= 40)) AND (event_code = btrim(event_code))))
+- `ck_webhook_deliveries_status` CHECK ((status = ANY (ARRAY['pending'::text, 'delivered'::text, 'dead'::text])))
+- `fk_webhook_deliveries_endpoint_id` FOREIGN KEY (endpoint_id) REFERENCES itg.webhook_endpoints(id)
+- `pk_webhook_deliveries` PRIMARY KEY (id)
+- `uq_webhook_deliveries_endpoint_id_event_id` UNIQUE (endpoint_id, event_id)
+
+Indexes:
+
+- `ix_webhook_deliveries_endpoint_id_created_at` CREATE INDEX ix_webhook_deliveries_endpoint_id_created_at ON itg.webhook_deliveries USING btree (endpoint_id, created_at)
+- `ix_webhook_deliveries_status_next_attempt_at` CREATE INDEX ix_webhook_deliveries_status_next_attempt_at ON itg.webhook_deliveries USING btree (status, next_attempt_at)
+
+### itg.webhook_endpoints
+
+Customer endpoints that receive signed event notices (S1.74b2, FR-KRN-INT-02). Requirements: KRN-INT-02. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| name | text | no |  |  |
+| url | text | no |  | https address; checked again at every send |
+| event_codes | text[] | no | '{}'::text[] | catalogue codes of events marked webhook |
+| secret_ref | text | no |  | secret-store reference of the signing secret; the value is shown once at creation or rotation |
+| secret_version | integer | no | 1 | default 1 |
+| consecutive_failures | integer | no | 0 | default 0 |
+| disabled_reason | text | yes |  | localization key of why the endpoint was switched off |
+| last_success_at | timestamp with time zone | yes |  |  |
+| last_failure_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_webhook_endpoints_events_count` CHECK (((cardinality(event_codes) >= 1) AND (cardinality(event_codes) <= 50)))
+- `ck_webhook_endpoints_name_length` CHECK (((length(name) >= 1) AND (length(name) <= 100)))
+- `ck_webhook_endpoints_status` CHECK ((status = ANY (ARRAY['active'::text, 'disabled'::text])))
+- `ck_webhook_endpoints_url_https` CHECK ((url ~~ 'https://%'::text))
+- `pk_webhook_endpoints` PRIMARY KEY (id)
+
+Indexes:
+
+- `uq_webhook_endpoints_name` CREATE UNIQUE INDEX uq_webhook_endpoints_name ON itg.webhook_endpoints USING btree (lower(name))
 
 ### job.definitions
 
