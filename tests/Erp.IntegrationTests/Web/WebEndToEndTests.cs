@@ -848,11 +848,17 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                     await Policy("shift", new { weeklyOffKind = "fixed", offDays = new[] { 6, 7 } });
                 }
 
+                // A grant in the leave year the screens open on (the one in force today) and in the leave year of the seeded week. From the last days of December the week is in
+                // the next year (see above), and the ledger's "current leave year" would otherwise be empty.
+                var grantYears = new[] { today.Year, monday.Year }.Distinct().ToArray();
                 foreach (var employment in reports.Append(me))
                 {
                     foreach (var type in new[] { annual, sick })
                     {
-                        await Send(admin, HttpMethod.Post, $"/api/hrm/employments/{employment}/leave-ledger", new { leaveTypeId = type, kind = "grant", quantity = 12m, entryDate = Iso(new DateOnly(monday.Year, 1, 1)), reason = "Seeded for the browser tests" });
+                        foreach (var grantYear in grantYears)
+                        {
+                            await Send(admin, HttpMethod.Post, $"/api/hrm/employments/{employment}/leave-ledger", new { leaveTypeId = type, kind = "grant", quantity = 12m, entryDate = Iso(new DateOnly(grantYear, 1, 1)), reason = "Seeded for the browser tests" });
+                        }
                     }
                 }
 
