@@ -1,0 +1,18 @@
+{
+  "permissions.itg.webhooks.manage": "Create, change, test and replay webhook endpoints (receivers of event notices)",
+  "errors.webhook.not_found": "The webhook endpoint or delivery was not found.",
+  "errors.webhook.name_invalid": "Give the endpoint a name of 1 to 100 characters.",
+  "errors.webhook.url_invalid": "The address must be a public https address without a user name or password.",
+  "errors.webhook.events_invalid": "Choose 1 to 50 events from the list of events that may be sent.",
+  "errors.webhook.not_dead": "Only a delivery that was given up can be replayed.",
+  "errors.webhook.disabled": "The endpoint is switched off.",
+  "errors.webhook.name_taken": "Another endpoint already has this name.",
+  "errors.webhook.disabled_by_person": "A person switched this endpoint off.",
+  "errors.webhook.too_many_failures": "Switched off after ten deliveries in a row were given up.",
+  "errors.webhook.address_not_public": "The address does not lead to a public server.",
+  "errors.webhook.unreachable": "The receiver could not be reached.",
+  "errors.webhook.timed_out": "The receiver did not answer in time.",
+  "errors.webhook.rejected": "The receiver did not accept the notice.",
+  "errors.webhook.blocked_in_copy": "A test or sandbox copy sends nothing outside.",
+  "errors.webhook.secret_missing": "The signing secret is not available."
+}

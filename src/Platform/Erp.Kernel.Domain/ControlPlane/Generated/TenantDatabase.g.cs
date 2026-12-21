@@ -72,6 +72,18 @@ public sealed partial class TenantDatabase : global::Erp.BuildingBlocks.Domain.E
     /// <summary>expires_at: S1.63b: a sandbox is retired at this time by the expiry run</summary>
     public global::System.DateTimeOffset? ExpiresAt { get; set; }
 
+    /// <summary>jobs_queued: S1.74b (CR-178, R-1513; FR-ADM-PLT-08): queued job runs when the figures were measured; a count, never a customer value</summary>
+    public int? JobsQueued { get; set; }
+
+    /// <summary>jobs_failed_24h: S1.74b: job runs that failed in the 24 hours before the measure</summary>
+    public int? JobsFailed24h { get; set; }
+
+    /// <summary>oldest_queued_at: S1.74b: when the oldest queued job run was queued (the queue's backlog age is measured minus this)</summary>
+    public global::System.DateTimeOffset? OldestQueuedAt { get; set; }
+
+    /// <summary>stats_at: S1.74b: when size_bytes and the job figures were measured by the tenant report</summary>
+    public global::System.DateTimeOffset? StatsAt { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

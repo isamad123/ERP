@@ -97,6 +97,12 @@ public sealed record PackInstallRequest(string? PackId, string? Version, string?
 /// <summary>"Take the pack value" of one object, with the reason shown to an approver.</summary>
 public sealed record PackReasonRequest(string? Reason);
 
+/// <summary>
+/// S1.74b (FR-ADM-PKG-02, R-1517): how a conflicting pack object is settled: <c>keep</c> the customer's value, <c>take_pack</c> the pack's value or <c>merge</c>
+/// (each top-level field of the object from <c>tenant</c> or <c>pack</c>, the customer's value where a field is not named). No value is invented.
+/// </summary>
+public sealed record PackResolveRequest(string Resolution, IReadOnlyDictionary<string, string>? Fields, string? Reason);
+
 /// <summary>The answer of a pack action: an HTTP status, a refusal key and explanation, or the body (applied report or pending request).</summary>
 public sealed record PackActionResult(int Status, object? Body = null, string? ErrorKey = null, string? Detail = null);
 
@@ -116,4 +122,7 @@ public interface IPackManager
     Task<PackActionResult> UpgradeAsync(string packId, PackInstallRequest request, CancellationToken cancellationToken);
 
     Task<PackActionResult> TakePackValueAsync(Guid itemId, PackReasonRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Settles one conflicting object: keep the customer's value, take the pack's or merge field by field; held for a second person while approval is on (S1.74b, FR-ADM-PKG-02).</summary>
+    Task<PackActionResult> ResolveAsync(Guid itemId, PackResolveRequest request, CancellationToken cancellationToken);
 }

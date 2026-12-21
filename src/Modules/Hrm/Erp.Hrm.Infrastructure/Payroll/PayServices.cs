@@ -128,6 +128,8 @@ public static class PayServices
         services.AddScoped<ILoanReportService, LoanReportService>();
         services.AddScoped<IPayReadinessCheck, LoansUpdatedCheck>(); // the readiness item loans_updated
         services.AddScoped<IWorkflowOutcomeHandler, LoanApplicationHandler>();
+        services.AddScoped<ILoanChangeService, LoanChangeService>(); // S1.75c loan changes: the employee's request and HR's hold, release and move
+        services.AddScoped<IWorkflowOutcomeHandler, LoanChangeHandler>();
         services.AddScoped<IHeldChangeHandler, LoanReceiptHandler>();
         services.AddScoped<IOutstandingLoans, OutstandingLoans>();
         return services;

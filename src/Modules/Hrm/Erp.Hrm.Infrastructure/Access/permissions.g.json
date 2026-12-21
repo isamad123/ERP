@@ -183,6 +183,24 @@
       "sensitive": true
     },
     {
+      "code": "hrm.critical_roles.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.critical_roles.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.critical_roles.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.critical_roles.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.critical_roles.update",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.critical_roles.update",
+      "sensitive": false
+    },
+    {
       "code": "hrm.device_user_maps.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.device_user_maps.read",
@@ -393,6 +411,18 @@
       "sensitive": false
     },
     {
+      "code": "hrm.headcount_plan_lines.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.headcount_plan_lines.read",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.headcount_plans.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.headcount_plans.read",
+      "sensitive": true
+    },
+    {
       "code": "hrm.id_cards.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.id_cards.read",
@@ -493,6 +523,18 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.liability_accruals.read",
       "sensitive": true
+    },
+    {
+      "code": "hrm.loan_adjustments.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.loan_adjustments.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.loan_change_requests.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.loan_change_requests.read",
+      "sensitive": false
     },
     {
       "code": "hrm.loan_installments.read",

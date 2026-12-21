@@ -30,6 +30,7 @@
   "permissions.hrm.compliance_obligations.create": "تعمیلی ذمہ داریاں بنانا",
   "permissions.hrm.compliance_obligations.delete": "تعمیلی ذمہ داریاں ختم کرنا",
   "permissions.hrm.compliance_obligations.update": "تعمیلی ذمہ داریاں بدلنا اور ان کے کام بنانا",
+  "permissions.hrm.compliance_risk.read": "تعمیل کے خطرات کا ڈیش بورڈ دیکھنا",
   "permissions.hrm.compliance_registers.run": "مسٹر رول اور اجرت رجسٹر چلانا اور برآمد کرنا",
   "permissions.hrm.compliance_tasks.update": "تعمیلی کام ثبوت کے ساتھ جمع کرنا، لاگو نہیں کے طور پر نشان زد کرنا اور کسی کو سونپنا",
   "permissions.hrm.statutory_return_templates.create": "رجسٹر کے سانچے بنانا",

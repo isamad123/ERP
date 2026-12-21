@@ -2,23 +2,23 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 342 tables. Control-plane database: 33 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 357 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 22 |
 | customer | doc | 7 |
-| customer | hrm | 217 |
+| customer | hrm | 229 |
 | customer | iam | 32 |
-| customer | itg | 14 |
+| customer | itg | 17 |
 | customer | job | 5 |
 | customer | meta | 4 |
 | customer | ntf | 8 |
 | customer | org | 11 |
 | customer | ref | 7 |
 | customer | wf | 7 |
-| control plane | cp | 33 |
+| control plane | cp | 34 |
 
 ## Customer database
 
@@ -2126,6 +2126,52 @@ Triggers:
 
 - `tg_bulk_updates_fixed` CREATE TRIGGER tg_bulk_updates_fixed BEFORE DELETE OR UPDATE ON hrm.bulk_updates FOR EACH ROW EXECUTE FUNCTION hrm.tg_bulk_updates_fixed()
 
+### hrm.calibration_adjustments
+
+A proposed change of one participant's final rating in a calibration session, with the original kept, the reason and the approval (FR-HRM-PRF-05). Requirements: PRF-05. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| cycle_id | uuid | no |  | fk hrm.review_cycles |
+| participant_id | uuid | no |  | fk hrm.review_participants |
+| employment_id | uuid | no |  | fk hrm.employments |
+| original_rating | text | no |  | the participant's signed-off final rating when the change was proposed; never edited |
+| new_rating | text | no |  | a label of the form's rating scale |
+| reason | text | no |  | the justification the person who proposes it gives |
+| instance_id | uuid | yes |  | fk wf.workflow_instances |
+| decided_at | timestamp with time zone | yes |  |  |
+| decided_by | uuid | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_calibration_adjustments_changed` CHECK ((new_rating <> original_rating))
+- `ck_calibration_adjustments_status` CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'withdrawn'::text])))
+- `fk_calibration_adjustments_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_calibration_adjustments_cycle_id` FOREIGN KEY (company_id, cycle_id) REFERENCES hrm.review_cycles(company_id, id)
+- `fk_calibration_adjustments_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_calibration_adjustments_instance_id` FOREIGN KEY (company_id, instance_id) REFERENCES wf.workflow_instances(company_id, id)
+- `fk_calibration_adjustments_participant_id` FOREIGN KEY (company_id, participant_id) REFERENCES hrm.review_participants(company_id, id)
+- `pk_calibration_adjustments` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_calibration_adjustments_company_id` CREATE INDEX ix_calibration_adjustments_company_id ON hrm.calibration_adjustments USING btree (company_id)
+- `ix_calibration_adjustments_company_id_cycle_id` CREATE INDEX ix_calibration_adjustments_company_id_cycle_id ON hrm.calibration_adjustments USING btree (company_id, cycle_id)
+- `ix_calibration_adjustments_company_id_employment_id` CREATE INDEX ix_calibration_adjustments_company_id_employment_id ON hrm.calibration_adjustments USING btree (company_id, employment_id)
+- `ix_calibration_adjustments_company_id_instance_id` CREATE INDEX ix_calibration_adjustments_company_id_instance_id ON hrm.calibration_adjustments USING btree (company_id, instance_id)
+- `ix_calibration_adjustments_company_id_participant_id` CREATE INDEX ix_calibration_adjustments_company_id_participant_id ON hrm.calibration_adjustments USING btree (company_id, participant_id)
+- `ix_calibration_adjustments_cycle_id_status` CREATE INDEX ix_calibration_adjustments_cycle_id_status ON hrm.calibration_adjustments USING btree (cycle_id, status)
+- `ix_calibration_adjustments_employment_id` CREATE INDEX ix_calibration_adjustments_employment_id ON hrm.calibration_adjustments USING btree (employment_id)
+- `uq_calibration_adjustments_participant_id` CREATE UNIQUE INDEX uq_calibration_adjustments_participant_id ON hrm.calibration_adjustments USING btree (participant_id) WHERE (status = 'pending'::text)
+
 ### hrm.candidate_accounts
 
 The candidate's own sign-in, separate from iam.users: no role, no scope; signs in with a one-time code to the verified e-mail (finding 2). Requirements: REC-03. Source: hrm-talent.yaml.
@@ -2750,6 +2796,43 @@ Indexes:
 - `ix_change_requests_company_id` CREATE INDEX ix_change_requests_company_id ON hrm.change_requests USING btree (company_id)
 - `ix_change_requests_company_id_employment_id` CREATE INDEX ix_change_requests_company_id_employment_id ON hrm.change_requests USING btree (company_id, employment_id)
 - `ix_change_requests_company_id_workflow_instance_id` CREATE INDEX ix_change_requests_company_id_workflow_instance_id ON hrm.change_requests USING btree (company_id, workflow_instance_id)
+
+### hrm.check_ins
+
+A one-on-one meeting between a manager and a team member: its date, the agenda items both may add and the notes (FR-HRM-PRF-07). Requirements: PRF-07. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| manager_employment_id | uuid | no |  | fk hrm.employments |
+| employee_employment_id | uuid | no |  | fk hrm.employments |
+| meeting_date | date | no |  |  |
+| agenda | jsonb | no |  | a list of {text, addedBy} items |
+| notes | text | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_check_ins_not_self` CHECK ((manager_employment_id <> employee_employment_id))
+- `ck_check_ins_status` CHECK ((status = ANY (ARRAY['planned'::text, 'held'::text, 'cancelled'::text])))
+- `fk_check_ins_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_check_ins_employee_employment_id` FOREIGN KEY (company_id, employee_employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_check_ins_manager_employment_id` FOREIGN KEY (company_id, manager_employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_check_ins` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_check_ins_company_id` CREATE INDEX ix_check_ins_company_id ON hrm.check_ins USING btree (company_id)
+- `ix_check_ins_company_id_employee_employment_id` CREATE INDEX ix_check_ins_company_id_employee_employment_id ON hrm.check_ins USING btree (company_id, employee_employment_id)
+- `ix_check_ins_company_id_manager_employment_id` CREATE INDEX ix_check_ins_company_id_manager_employment_id ON hrm.check_ins USING btree (company_id, manager_employment_id)
+- `ix_check_ins_employee_employment_id_meeting_date` CREATE INDEX ix_check_ins_employee_employment_id_meeting_date ON hrm.check_ins USING btree (employee_employment_id, meeting_date)
+- `ix_check_ins_manager_employment_id_meeting_date` CREATE INDEX ix_check_ins_manager_employment_id_meeting_date ON hrm.check_ins USING btree (manager_employment_id, meeting_date)
 
 ### hrm.checklist_items
 
@@ -3418,6 +3501,40 @@ Indexes:
 
 - `uq_courses_company_id_code` CREATE UNIQUE INDEX uq_courses_company_id_code ON hrm.courses USING btree (company_id, lower(code)) WHERE (NOT is_deleted)
 
+### hrm.critical_roles
+
+A role the company marks as critical for succession: its position, why it is critical and who may succeed the holder (FR-HRM-WFP-02). Requirements: WFP-02. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| code | text | no |  |  |
+| name_i18n | jsonb | no |  |  |
+| position_id | uuid | no |  | fk hrm.positions |
+| rationale | text | yes |  |  |
+| is_active | boolean | no | true |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_critical_roles_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_critical_roles_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `fk_critical_roles_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_critical_roles_position_id` FOREIGN KEY (company_id, position_id) REFERENCES hrm.positions(company_id, id)
+- `pk_critical_roles` PRIMARY KEY (id)
+- `uq_critical_roles_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_critical_roles_company_id_position_id` CREATE INDEX ix_critical_roles_company_id_position_id ON hrm.critical_roles USING btree (company_id, position_id)
+- `ix_critical_roles_position_id` CREATE INDEX ix_critical_roles_position_id ON hrm.critical_roles USING btree (position_id)
+- `uq_critical_roles_company_id_position_id` CREATE UNIQUE INDEX uq_critical_roles_company_id_position_id ON hrm.critical_roles USING btree (company_id, position_id) WHERE is_active
+
 ### hrm.device_user_maps
 
 Device user number to employee (ATT-03); biometric templates never stored (ATT-20). Requirements: ATT-03, ATT-20. Punches resolve the employee by mapping valid on the punch date. Source: hrm-time.yaml.
@@ -4074,6 +4191,43 @@ Triggers:
 - `tg_expiry_reminders_append_only` CREATE TRIGGER tg_expiry_reminders_append_only BEFORE DELETE OR UPDATE ON hrm.expiry_reminders FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
 - `tg_expiry_reminders_no_truncate` CREATE TRIGGER tg_expiry_reminders_no_truncate BEFORE TRUNCATE ON hrm.expiry_reminders FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
+### hrm.feedback_entries
+
+A piece of continuous feedback or a recognition given to a colleague between review cycles (FR-HRM-PRF-07). Requirements: PRF-07. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| kind | text | no |  |  |
+| from_employment_id | uuid | no |  | fk hrm.employments |
+| to_employment_id | uuid | no |  | fk hrm.employments |
+| body | text | no |  |  |
+| visibility | text | no |  | private: the giver and the receiver; manager: also the receiver's line manager; shared: also HR |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_feedback_entries_kind` CHECK ((kind = ANY (ARRAY['feedback'::text, 'recognition'::text])))
+- `ck_feedback_entries_not_self` CHECK ((from_employment_id <> to_employment_id))
+- `ck_feedback_entries_visibility` CHECK ((visibility = ANY (ARRAY['private'::text, 'manager'::text, 'shared'::text])))
+- `fk_feedback_entries_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_feedback_entries_from_employment_id` FOREIGN KEY (company_id, from_employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_feedback_entries_to_employment_id` FOREIGN KEY (company_id, to_employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_feedback_entries` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_feedback_entries_company_id` CREATE INDEX ix_feedback_entries_company_id ON hrm.feedback_entries USING btree (company_id)
+- `ix_feedback_entries_company_id_from_employment_id` CREATE INDEX ix_feedback_entries_company_id_from_employment_id ON hrm.feedback_entries USING btree (company_id, from_employment_id)
+- `ix_feedback_entries_company_id_to_employment_id` CREATE INDEX ix_feedback_entries_company_id_to_employment_id ON hrm.feedback_entries USING btree (company_id, to_employment_id)
+- `ix_feedback_entries_from_employment_id` CREATE INDEX ix_feedback_entries_from_employment_id ON hrm.feedback_entries USING btree (from_employment_id)
+- `ix_feedback_entries_to_employment_id` CREATE INDEX ix_feedback_entries_to_employment_id ON hrm.feedback_entries USING btree (to_employment_id)
+
 ### hrm.field_duty_assignments
 
 A dated field-duty assignment of an employee for attendance mode D: the attendance sites where punches are accepted, optionally an area (FR-HRM-ATT-39). Requirements: ATT-39. Source: hrm-tasks.yaml.
@@ -4631,6 +4785,91 @@ Triggers:
 
 - `tg_headcount_budgets_value_checks` CREATE TRIGGER tg_headcount_budgets_value_checks BEFORE INSERT OR UPDATE OF sanctioned_count ON hrm.headcount_budgets FOR EACH ROW EXECUTE FUNCTION hrm.tg_headcount_budgets_value_checks()
 
+### hrm.headcount_plan_lines
+
+One line of a headcount plan: a position or a grade, the headcount planned, its budget and the requisition that fills it (FR-HRM-WFP-01). Requirements: WFP-01. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| plan_id | uuid | no |  | fk hrm.headcount_plans |
+| position_id | uuid | yes |  | fk hrm.positions |
+| grade_id | uuid | yes |  | fk hrm.grades |
+| planned_headcount | integer | no |  | check >= 0 |
+| line_budget | numeric(19,4) | yes |  |  |
+| requisition_id | uuid | yes |  | a free reference to a requisition of the recruitment area; no foreign key (modules and areas stay separate) |
+| note | text | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_headcount_plan_lines_budget` CHECK (((line_budget IS NULL) OR (line_budget >= (0)::numeric)))
+- `ck_headcount_plan_lines_count` CHECK ((planned_headcount >= 0))
+- `ck_headcount_plan_lines_planned_headcount_rule` CHECK ((planned_headcount >= 0))
+- `fk_headcount_plan_lines_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_headcount_plan_lines_grade_id` FOREIGN KEY (company_id, grade_id) REFERENCES hrm.grades(company_id, id)
+- `fk_headcount_plan_lines_plan_id` FOREIGN KEY (company_id, plan_id) REFERENCES hrm.headcount_plans(company_id, id)
+- `fk_headcount_plan_lines_position_id` FOREIGN KEY (company_id, position_id) REFERENCES hrm.positions(company_id, id)
+- `pk_headcount_plan_lines` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_headcount_plan_lines_company_id` CREATE INDEX ix_headcount_plan_lines_company_id ON hrm.headcount_plan_lines USING btree (company_id)
+- `ix_headcount_plan_lines_company_id_grade_id` CREATE INDEX ix_headcount_plan_lines_company_id_grade_id ON hrm.headcount_plan_lines USING btree (company_id, grade_id)
+- `ix_headcount_plan_lines_company_id_plan_id` CREATE INDEX ix_headcount_plan_lines_company_id_plan_id ON hrm.headcount_plan_lines USING btree (company_id, plan_id)
+- `ix_headcount_plan_lines_company_id_position_id` CREATE INDEX ix_headcount_plan_lines_company_id_position_id ON hrm.headcount_plan_lines USING btree (company_id, position_id)
+- `ix_headcount_plan_lines_plan_id` CREATE INDEX ix_headcount_plan_lines_plan_id ON hrm.headcount_plan_lines USING btree (plan_id)
+- `ix_headcount_plan_lines_position_id` CREATE INDEX ix_headcount_plan_lines_position_id ON hrm.headcount_plan_lines USING btree (position_id)
+
+### hrm.headcount_plans
+
+A headcount plan of one organization unit for one period: a budget, growth assumptions and a scenario name (FR-HRM-WFP-01). Requirements: WFP-01. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| org_unit_id | uuid | no |  | fk org.org_units |
+| name | text | no |  |  |
+| scenario | text | no |  | the scenario's name (for example base, growth); a unit and period may have many drafts, one approved |
+| period_start | date | no |  |  |
+| period_end | date | no |  |  |
+| growth_percent | numeric(9,6) | yes |  | the growth assumption, the customer's own entry |
+| budget_amount | numeric(19,4) | yes |  | the unit's budget for the period, the customer's own entry |
+| currency_code | text | yes |  | three upper-case letters; required with a budget |
+| assumptions | text | yes |  |  |
+| approved_at | timestamp with time zone | yes |  |  |
+| approved_by | uuid | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_headcount_plans_approved` CHECK (((status <> 'approved'::text) OR (approved_at IS NOT NULL)))
+- `ck_headcount_plans_budget` CHECK (((budget_amount IS NULL) OR ((currency_code IS NOT NULL) AND (budget_amount >= (0)::numeric))))
+- `ck_headcount_plans_dates` CHECK ((period_end >= period_start))
+- `ck_headcount_plans_status` CHECK ((status = ANY (ARRAY['draft'::text, 'approved'::text, 'superseded'::text, 'cancelled'::text])))
+- `ck_headcount_plans_two_people` CHECK (((approved_by IS NULL) OR (approved_by <> created_by)))
+- `fk_headcount_plans_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_headcount_plans_org_unit_id` FOREIGN KEY (company_id, org_unit_id) REFERENCES org.org_units(company_id, id)
+- `pk_headcount_plans` PRIMARY KEY (id)
+- `uq_headcount_plans_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_headcount_plans_company_id_org_unit_id` CREATE INDEX ix_headcount_plans_company_id_org_unit_id ON hrm.headcount_plans USING btree (company_id, org_unit_id)
+- `ix_headcount_plans_org_unit_id_period_start` CREATE INDEX ix_headcount_plans_org_unit_id_period_start ON hrm.headcount_plans USING btree (org_unit_id, period_start)
+- `uq_headcount_plans_org_unit_id_period_start_period_end` CREATE UNIQUE INDEX uq_headcount_plans_org_unit_id_period_start_period_end ON hrm.headcount_plans USING btree (org_unit_id, period_start, period_end) WHERE (status = 'approved'::text)
+
 ### hrm.helpdesk_canned
 
 A canned response an agent may start an answer from, in English and Urdu (ERL-05). Requirements: ERL-05. Source: hrm-relations.yaml.
@@ -4985,6 +5224,86 @@ Indexes:
 Triggers:
 
 - `tg_id_cards_fixed` CREATE TRIGGER tg_id_cards_fixed BEFORE DELETE OR UPDATE ON hrm.id_cards FOR EACH ROW EXECUTE FUNCTION hrm.tg_id_cards_fixed()
+
+### hrm.improvement_plan_items
+
+An objective, a milestone or a review date of an improvement plan, with its result (FR-HRM-PRF-08). Requirements: PRF-08. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| plan_id | uuid | no |  | fk hrm.improvement_plans |
+| employment_id | uuid | no |  | fk hrm.employments |
+| kind | text | no |  |  |
+| title | text | no |  |  |
+| due_date | date | no |  |  |
+| note | text | yes |  | what was found at a review or why a milestone was missed |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_improvement_plan_items_kind` CHECK ((kind = ANY (ARRAY['objective'::text, 'milestone'::text, 'review'::text])))
+- `ck_improvement_plan_items_status` CHECK ((status = ANY (ARRAY['open'::text, 'met'::text, 'missed'::text])))
+- `fk_improvement_plan_items_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_improvement_plan_items_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_improvement_plan_items_plan_id` FOREIGN KEY (company_id, plan_id) REFERENCES hrm.improvement_plans(company_id, id)
+- `pk_improvement_plan_items` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_improvement_plan_items_company_id` CREATE INDEX ix_improvement_plan_items_company_id ON hrm.improvement_plan_items USING btree (company_id)
+- `ix_improvement_plan_items_company_id_employment_id` CREATE INDEX ix_improvement_plan_items_company_id_employment_id ON hrm.improvement_plan_items USING btree (company_id, employment_id)
+- `ix_improvement_plan_items_company_id_plan_id` CREATE INDEX ix_improvement_plan_items_company_id_plan_id ON hrm.improvement_plan_items USING btree (company_id, plan_id)
+- `ix_improvement_plan_items_plan_id` CREATE INDEX ix_improvement_plan_items_plan_id ON hrm.improvement_plan_items USING btree (plan_id)
+
+### hrm.improvement_plans
+
+A performance improvement plan: objectives, milestones, review dates and the outcome, started by a manager and overseen by HR (FR-HRM-PRF-08). Requirements: PRF-08. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| owner_employment_id | uuid | yes |  | fk hrm.employments |
+| reason | text | no |  |  |
+| start_date | date | no |  |  |
+| end_date | date | no |  |  |
+| activated_at | timestamp with time zone | yes |  |  |
+| activated_by | uuid | yes |  |  |
+| outcome | text | yes |  |  |
+| outcome_note | text | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_improvement_plans_activated` CHECK (((status = 'draft'::text) OR (status = 'cancelled'::text) OR (activated_at IS NOT NULL)))
+- `ck_improvement_plans_dates` CHECK ((end_date >= start_date))
+- `ck_improvement_plans_outcome` CHECK ((outcome = ANY (ARRAY['successful'::text, 'unsuccessful'::text])))
+- `ck_improvement_plans_outcome_set` CHECK (((status = 'completed'::text) = (outcome IS NOT NULL)))
+- `ck_improvement_plans_status` CHECK ((status = ANY (ARRAY['draft'::text, 'active'::text, 'completed'::text, 'cancelled'::text])))
+- `fk_improvement_plans_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_improvement_plans_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_improvement_plans_owner_employment_id` FOREIGN KEY (company_id, owner_employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_improvement_plans` PRIMARY KEY (id)
+- `uq_improvement_plans_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_improvement_plans_company_id_employment_id` CREATE INDEX ix_improvement_plans_company_id_employment_id ON hrm.improvement_plans USING btree (company_id, employment_id)
+- `ix_improvement_plans_company_id_owner_employment_id` CREATE INDEX ix_improvement_plans_company_id_owner_employment_id ON hrm.improvement_plans USING btree (company_id, owner_employment_id)
+- `ix_improvement_plans_employment_id_status` CREATE INDEX ix_improvement_plans_employment_id_status ON hrm.improvement_plans USING btree (employment_id, status)
 
 ### hrm.inbox_messages
 
@@ -5765,6 +6084,90 @@ Triggers:
 - `tg_liability_accruals_no_truncate` CREATE TRIGGER tg_liability_accruals_no_truncate BEFORE TRUNCATE ON hrm.liability_accruals FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 - `tg_liability_accruals_rules` CREATE TRIGGER tg_liability_accruals_rules BEFORE INSERT ON hrm.liability_accruals FOR EACH ROW EXECUTE FUNCTION hrm.tg_liability_accruals_rules()
 
+### hrm.loan_adjustments
+
+HR's hold, release or move of one loan installment, with the reason (append-only). Requirements: LON-04. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| loan_id | uuid | no |  | fk hrm.loans |
+| installment_id | uuid | no |  | the installment held, released or moved (a plain uuid: the installment table is not referenced by a composite key, the first migrations are frozen) |
+| action | text | no |  |  |
+| from_period_id | uuid | yes |  | fk hrm.pay_periods |
+| to_period_id | uuid | yes |  | fk hrm.pay_periods |
+| reason | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_loan_adjustments_action` CHECK ((action = ANY (ARRAY['hold'::text, 'release'::text, 'move'::text])))
+- `ck_loan_adjustments_move` CHECK (((action = 'move'::text) = (to_period_id IS NOT NULL)))
+- `fk_loan_adjustments_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_loan_adjustments_from_period_id` FOREIGN KEY (company_id, from_period_id) REFERENCES hrm.pay_periods(company_id, id)
+- `fk_loan_adjustments_loan_id` FOREIGN KEY (company_id, loan_id) REFERENCES hrm.loans(company_id, id)
+- `fk_loan_adjustments_to_period_id` FOREIGN KEY (company_id, to_period_id) REFERENCES hrm.pay_periods(company_id, id)
+- `pk_loan_adjustments` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_loan_adjustments_company_id` CREATE INDEX ix_loan_adjustments_company_id ON hrm.loan_adjustments USING btree (company_id)
+- `ix_loan_adjustments_company_id_from_period_id` CREATE INDEX ix_loan_adjustments_company_id_from_period_id ON hrm.loan_adjustments USING btree (company_id, from_period_id)
+- `ix_loan_adjustments_company_id_loan_id` CREATE INDEX ix_loan_adjustments_company_id_loan_id ON hrm.loan_adjustments USING btree (company_id, loan_id)
+- `ix_loan_adjustments_company_id_to_period_id` CREATE INDEX ix_loan_adjustments_company_id_to_period_id ON hrm.loan_adjustments USING btree (company_id, to_period_id)
+
+Triggers:
+
+- `tg_loan_adjustments_append_only` CREATE TRIGGER tg_loan_adjustments_append_only BEFORE DELETE OR UPDATE ON hrm.loan_adjustments FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_loan_adjustments_no_truncate` CREATE TRIGGER tg_loan_adjustments_no_truncate BEFORE TRUNCATE ON hrm.loan_adjustments FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.loan_change_requests
+
+An employee's request to skip installments, restructure the rest of a loan or settle it early through payroll. Requirements: LON-04. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| loan_id | uuid | no |  | fk hrm.loans |
+| employment_id | uuid | no |  | fk hrm.employments |
+| kind | text | no |  |  |
+| skip_count | integer | yes |  | skip only: how many of the next installments move to the end |
+| new_installments | integer | yes |  | restructure only: the number of installments the rest of the principal is spread over |
+| reason | text | no |  | the employee's reason |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
+| applied_on | date | yes |  | the company date the approved change was applied |
+| schedule_version | integer | yes |  | the schedule version the change made |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_loan_change_requests_applied` CHECK (((status = 'applied'::text) = (applied_on IS NOT NULL)))
+- `ck_loan_change_requests_kind` CHECK ((kind = ANY (ARRAY['early_settlement'::text, 'skip'::text, 'restructure'::text])))
+- `ck_loan_change_requests_restructure` CHECK ((((kind = 'restructure'::text) = (new_installments IS NOT NULL)) AND ((new_installments IS NULL) OR (new_installments >= 1))))
+- `ck_loan_change_requests_skip` CHECK ((((kind = 'skip'::text) = (skip_count IS NOT NULL)) AND ((skip_count IS NULL) OR (skip_count >= 1))))
+- `ck_loan_change_requests_status` CHECK ((status = ANY (ARRAY['requested'::text, 'approved'::text, 'rejected'::text, 'applied'::text, 'withdrawn'::text, 'void'::text])))
+- `fk_loan_change_requests_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_loan_change_requests_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_loan_change_requests_loan_id` FOREIGN KEY (company_id, loan_id) REFERENCES hrm.loans(company_id, id)
+- `fk_loan_change_requests_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
+- `pk_loan_change_requests` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_loan_change_requests_company_id` CREATE INDEX ix_loan_change_requests_company_id ON hrm.loan_change_requests USING btree (company_id)
+- `ix_loan_change_requests_company_id_employment_id` CREATE INDEX ix_loan_change_requests_company_id_employment_id ON hrm.loan_change_requests USING btree (company_id, employment_id)
+- `ix_loan_change_requests_company_id_loan_id` CREATE INDEX ix_loan_change_requests_company_id_loan_id ON hrm.loan_change_requests USING btree (company_id, loan_id)
+- `ix_loan_change_requests_company_id_workflow_instance_id` CREATE INDEX ix_loan_change_requests_company_id_workflow_instance_id ON hrm.loan_change_requests USING btree (company_id, workflow_instance_id)
+- `uq_loan_change_requests_loan_id` CREATE UNIQUE INDEX uq_loan_change_requests_loan_id ON hrm.loan_change_requests USING btree (loan_id) WHERE (status = 'requested'::text)
+
 ### hrm.loan_installments
 
 Requirements: LON-03. Rule (implemented in S1.41): Frozen by trigger once status = deducted. Source: hrm-pay.yaml.
@@ -5785,10 +6188,12 @@ Requirements: LON-03. Rule (implemented in S1.41): Frozen by trigger once status
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| schedule_version | integer | no | 1 | default 1; the version of the loan's schedule the installment belongs to (S1.75c): a skip, restructure or early settlement starts the next one |
+| change_request_id | uuid | yes |  | the loan change request that made this installment (S1.75c) |
 
 Constraints:
 
-- `ck_loan_installments_status` CHECK ((status = ANY (ARRAY['scheduled'::text, 'deducted'::text, 'skipped'::text, 'settled_early'::text])))
+- `ck_loan_installments_status` CHECK ((status = ANY (ARRAY['scheduled'::text, 'deducted'::text, 'skipped'::text, 'settled_early'::text, 'held'::text, 'superseded'::text])))
 - `fk_loan_installments_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_loan_installments_loan_id` FOREIGN KEY (company_id, loan_id) REFERENCES hrm.loans(company_id, id)
 - `fk_loan_installments_pay_period_id` FOREIGN KEY (company_id, pay_period_id) REFERENCES hrm.pay_periods(company_id, id)
@@ -8779,6 +9184,8 @@ Requirements: PRF-01, PRF-04. Source: hrm-talent.yaml.
 | closed_at | timestamp with time zone | yes |  | when HR closed the cycle: a closed cycle takes no change to its goals, progress or participants (S1.49a, PRF-01) |
 | phase_reminders | jsonb | yes |  | phase codes already reminded, with the time: each deadline raises hrm.review.phase_due once (S1.49a) |
 | outcome_rules | jsonb | yes |  | the customer's map from a final rating label to a suggestion (increment, bonus, promotion or none); no default: without it no suggestion is made (S1.49b, PRF-09) |
+| calibration_guideline | jsonb | yes |  | the customer's distribution guideline {enforce, ratings:[{rating, maxPercent}]}; no default: without it no guideline is shown or enforced (S1.73c, PRF-05) |
+| grid_rules | jsonb | yes |  | the customer's 9-box rules {performanceBands:[{code, minScore}], potentialBands:[code]}; no default: without it no grid is made (S1.73c, PRF-06) |
 
 Constraints:
 
@@ -9646,6 +10053,77 @@ Indexes:
 - `ix_strength_exceptions_company_id_used_event_id` CREATE INDEX ix_strength_exceptions_company_id_used_event_id ON hrm.strength_exceptions USING btree (company_id, used_event_id)
 - `ix_strength_exceptions_company_id_workflow_instance_id` CREATE INDEX ix_strength_exceptions_company_id_workflow_instance_id ON hrm.strength_exceptions USING btree (company_id, workflow_instance_id)
 - `ix_strength_exceptions_employment_id_status` CREATE INDEX ix_strength_exceptions_employment_id_status ON hrm.strength_exceptions USING btree (employment_id, status)
+
+### hrm.succession_candidates
+
+A successor named for a critical role with a readiness rating the customer chooses (FR-HRM-WFP-02). Requirements: WFP-02. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| critical_role_id | uuid | no |  | fk hrm.critical_roles |
+| employment_id | uuid | no |  | fk hrm.employments |
+| readiness | text | no |  | a code of the option list hrm.succession_readiness; no list is shipped |
+| note | text | yes |  |  |
+| reviewed_on | date | no |  | the talent review the rating was made in |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_succession_candidates_status` CHECK ((status = ANY (ARRAY['active'::text, 'withdrawn'::text])))
+- `fk_succession_candidates_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_succession_candidates_critical_role_id` FOREIGN KEY (company_id, critical_role_id) REFERENCES hrm.critical_roles(company_id, id)
+- `fk_succession_candidates_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_succession_candidates` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_succession_candidates_company_id` CREATE INDEX ix_succession_candidates_company_id ON hrm.succession_candidates USING btree (company_id)
+- `ix_succession_candidates_company_id_critical_role_id` CREATE INDEX ix_succession_candidates_company_id_critical_role_id ON hrm.succession_candidates USING btree (company_id, critical_role_id)
+- `ix_succession_candidates_company_id_employment_id` CREATE INDEX ix_succession_candidates_company_id_employment_id ON hrm.succession_candidates USING btree (company_id, employment_id)
+- `ix_succession_candidates_employment_id` CREATE INDEX ix_succession_candidates_employment_id ON hrm.succession_candidates USING btree (employment_id)
+- `uq_succession_candidates_critical_role_id_employment_id` CREATE UNIQUE INDEX uq_succession_candidates_critical_role_id_employment_id ON hrm.succession_candidates USING btree (critical_role_id, employment_id) WHERE (status = 'active'::text)
+
+### hrm.talent_placements
+
+The manual part of the 9-box grid: a person's potential band and an optional performance band that replaces the one worked out from the review, per cycle (FR-HRM-PRF-06). Requirements: PRF-06. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| cycle_id | uuid | no |  | fk hrm.review_cycles |
+| employment_id | uuid | no |  | fk hrm.employments |
+| potential_band | text | no |  | a code of the cycle's grid_rules potential bands |
+| performance_band | text | yes |  | a manual performance band; empty = the band worked out from the final score |
+| reason | text | yes |  | required when the performance band is set by hand |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_talent_placements_reason` CHECK (((performance_band IS NULL) OR (reason IS NOT NULL)))
+- `fk_talent_placements_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_talent_placements_cycle_id` FOREIGN KEY (company_id, cycle_id) REFERENCES hrm.review_cycles(company_id, id)
+- `fk_talent_placements_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_talent_placements` PRIMARY KEY (id)
+- `uq_talent_placements_cycle_id_employment_id` UNIQUE (cycle_id, employment_id)
+
+Indexes:
+
+- `ix_talent_placements_company_id` CREATE INDEX ix_talent_placements_company_id ON hrm.talent_placements USING btree (company_id)
+- `ix_talent_placements_company_id_cycle_id` CREATE INDEX ix_talent_placements_company_id_cycle_id ON hrm.talent_placements USING btree (company_id, cycle_id)
+- `ix_talent_placements_company_id_employment_id` CREATE INDEX ix_talent_placements_company_id_employment_id ON hrm.talent_placements USING btree (company_id, employment_id)
+- `ix_talent_placements_employment_id` CREATE INDEX ix_talent_placements_employment_id ON hrm.talent_placements USING btree (employment_id)
 
 ### hrm.talent_pool_members
 
@@ -11944,6 +12422,105 @@ Indexes:
 - `ix_upload_sessions_file_id` CREATE INDEX ix_upload_sessions_file_id ON itg.upload_sessions USING btree (file_id)
 - `ix_upload_sessions_status_expires_at` CREATE INDEX ix_upload_sessions_status_expires_at ON itg.upload_sessions USING btree (status, expires_at)
 - `ix_upload_sessions_user_id` CREATE INDEX ix_upload_sessions_user_id ON itg.upload_sessions USING btree (user_id)
+
+### itg.webhook_attempts
+
+Every send of a webhook delivery: time, answer and error; never changed (S1.74b2). Requirements: KRN-INT-02. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| delivery_id | uuid | no |  | fk itg.webhook_deliveries |
+| attempt_no | integer | no |  |  |
+| attempted_at | timestamp with time zone | no |  |  |
+| http_status | integer | yes |  |  |
+| error_key | text | yes |  |  |
+| duration_ms | integer | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `fk_webhook_attempts_delivery_id` FOREIGN KEY (delivery_id) REFERENCES itg.webhook_deliveries(id)
+- `pk_webhook_attempts` PRIMARY KEY (id)
+- `uq_webhook_attempts_delivery_id_attempt_no` UNIQUE (delivery_id, attempt_no)
+
+Triggers:
+
+- `tg_webhook_attempts_append_only` CREATE TRIGGER tg_webhook_attempts_append_only BEFORE DELETE OR UPDATE ON itg.webhook_attempts FOR EACH ROW EXECUTE FUNCTION itg.tg_refuse_change()
+- `tg_webhook_attempts_no_truncate` CREATE TRIGGER tg_webhook_attempts_no_truncate BEFORE TRUNCATE ON itg.webhook_attempts FOR EACH STATEMENT EXECUTE FUNCTION itg.tg_refuse_change()
+
+### itg.webhook_deliveries
+
+One event for one endpoint: payload, state and next attempt (S1.74b2); the dead-letter queue is the status dead. Requirements: KRN-INT-02. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| endpoint_id | uuid | no |  | fk itg.webhook_endpoints |
+| event_id | uuid | no |  | the outbox event, or a new id for a test delivery |
+| event_code | text | no |  |  |
+| payload | jsonb | no |  | only the declared fields of the event |
+| attempts | integer | no | 0 | default 0 |
+| next_attempt_at | timestamp with time zone | yes |  | null once delivered or dead |
+| last_http_status | integer | yes |  |  |
+| last_error_key | text | yes |  |  |
+| delivered_at | timestamp with time zone | yes |  |  |
+| replay_of_id | uuid | yes |  | the dead delivery this one replays |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_webhook_deliveries_event_code_code` CHECK ((((length(event_code) >= 1) AND (length(event_code) <= 40)) AND (event_code = btrim(event_code))))
+- `ck_webhook_deliveries_status` CHECK ((status = ANY (ARRAY['pending'::text, 'delivered'::text, 'dead'::text])))
+- `fk_webhook_deliveries_endpoint_id` FOREIGN KEY (endpoint_id) REFERENCES itg.webhook_endpoints(id)
+- `pk_webhook_deliveries` PRIMARY KEY (id)
+- `uq_webhook_deliveries_endpoint_id_event_id` UNIQUE (endpoint_id, event_id)
+
+Indexes:
+
+- `ix_webhook_deliveries_endpoint_id_created_at` CREATE INDEX ix_webhook_deliveries_endpoint_id_created_at ON itg.webhook_deliveries USING btree (endpoint_id, created_at)
+- `ix_webhook_deliveries_status_next_attempt_at` CREATE INDEX ix_webhook_deliveries_status_next_attempt_at ON itg.webhook_deliveries USING btree (status, next_attempt_at)
+
+### itg.webhook_endpoints
+
+Customer endpoints that receive signed event notices (S1.74b2, FR-KRN-INT-02). Requirements: KRN-INT-02. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| name | text | no |  |  |
+| url | text | no |  | https address; checked again at every send |
+| event_codes | text[] | no | '{}'::text[] | catalogue codes of events marked webhook |
+| secret_ref | text | no |  | secret-store reference of the signing secret; the value is shown once at creation or rotation |
+| secret_version | integer | no | 1 | default 1 |
+| consecutive_failures | integer | no | 0 | default 0 |
+| disabled_reason | text | yes |  | localization key of why the endpoint was switched off |
+| last_success_at | timestamp with time zone | yes |  |  |
+| last_failure_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_webhook_endpoints_events_count` CHECK (((cardinality(event_codes) >= 1) AND (cardinality(event_codes) <= 50)))
+- `ck_webhook_endpoints_name_length` CHECK (((length(name) >= 1) AND (length(name) <= 100)))
+- `ck_webhook_endpoints_status` CHECK ((status = ANY (ARRAY['active'::text, 'disabled'::text])))
+- `ck_webhook_endpoints_url_https` CHECK ((url ~~ 'https://%'::text))
+- `pk_webhook_endpoints` PRIMARY KEY (id)
+
+Indexes:
+
+- `uq_webhook_endpoints_name` CREATE UNIQUE INDEX uq_webhook_endpoints_name ON itg.webhook_endpoints USING btree (lower(name))
 
 ### job.definitions
 
@@ -14248,6 +14825,10 @@ The one production database of each tenant (UAT and sandbox are Release 1.1). Re
 | is_canary | boolean | yes |  | S1.63a (CR-135, slice finding 2): true puts the database in a fleet run's first, canary batches; empty is not a canary (a table changed later gains only optional columns) |
 | maintenance_reason | text | yes |  | S1.63a (CR-135, finding 3): why the database is in maintenance (a fleet run's error code, or an operator's reason); no customer value |
 | maintenance_since | timestamp with time zone | yes |  | S1.63a: when the database went into maintenance |
+| jobs_queued | integer | yes |  | S1.74b (CR-178, R-1513; FR-ADM-PLT-08): queued job runs when the figures were measured; a count, never a customer value |
+| jobs_failed_24h | integer | yes |  | S1.74b: job runs that failed in the 24 hours before the measure |
+| oldest_queued_at | timestamp with time zone | yes |  | S1.74b: when the oldest queued job run was queued (the queue's backlog age is measured minus this) |
+| stats_at | timestamp with time zone | yes |  | S1.74b: when size_bytes and the job figures were measured by the tenant report |
 | parent_tenant_database_id | uuid | yes |  | fk cp.tenant_databases; S1.63b (CR-139): the production database a UAT or sandbox copy was made from |
 | source_taken_at | timestamp with time zone | yes |  | S1.63b: when the production backup the copy was restored from was taken |
 | masked_at | timestamp with time zone | yes |  | S1.63b: when the masking pass finished; a copy is served only when it is set (fails closed) |
@@ -14388,6 +14969,35 @@ Indexes:
 - `ix_tenant_moves_tenant_database_id` CREATE INDEX ix_tenant_moves_tenant_database_id ON cp.tenant_moves USING btree (tenant_database_id)
 - `ix_tenant_moves_tenant_id_started_at` CREATE INDEX ix_tenant_moves_tenant_id_started_at ON cp.tenant_moves USING btree (tenant_id, started_at)
 - `ix_tenant_moves_to_cluster_id` CREATE INDEX ix_tenant_moves_to_cluster_id ON cp.tenant_moves USING btree (to_cluster_id)
+
+### cp.tenant_pack_versions
+
+Pack versions installed in each customer database, as last reported (FR-ADM-PLT-06). Requirements: ADM-PLT-06. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| tenant_database_id | uuid | no |  | fk cp.tenant_databases |
+| pack_id | text | no |  |  |
+| version | text | no |  |  |
+| installed_at | timestamp with time zone | no |  | when the customer installed or last upgraded it |
+| reported_at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_tenant_pack_versions_pack_id_code` CHECK ((((length(pack_id) >= 1) AND (length(pack_id) <= 40)) AND (pack_id = btrim(pack_id))))
+- `fk_tenant_pack_versions_tenant_database_id` FOREIGN KEY (tenant_database_id) REFERENCES cp.tenant_databases(id)
+- `pk_tenant_pack_versions` PRIMARY KEY (id)
+- `uq_tenant_pack_versions_tenant_database_id_pack_id` UNIQUE (tenant_database_id, pack_id)
+
+Indexes:
+
+- `ix_tenant_pack_versions_pack_id_version` CREATE INDEX ix_tenant_pack_versions_pack_id_version ON cp.tenant_pack_versions USING btree (pack_id, version)
 
 ### cp.tenants
 

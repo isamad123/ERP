@@ -30,6 +30,9 @@ public static class HrmSupportReadable
     ],
     new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["hrm.headcount_plans.read"] = "headcount plans carry the customer's confidential budgets, growth assumptions and scenarios",
+        ["hrm.critical_roles.read"] = "which roles a company treats as critical is confidential succession-planning information",
+        ["hrm.succession_candidates.read"] = "it names people as successors with a readiness rating, which is a talent judgement about a person",
         ["hrm.id_cards.read"] = "the card's file carries a person's name and photograph, and its reference is what the card's QR code holds",
         ["hrm.onboarding_buddies.read"] = "it names a new hire's buddy and the reason a buddy was replaced, which is HR's note about two people",
         ["hrm.change_requests.read"] = "a change request keeps the person's current and proposed values as text",
@@ -55,6 +58,9 @@ public static class HrmSupportReadable
         ["hrm.tasks.reports.read"] = "task reports name people and their work (S1.67b)",
         ["hrm.location_map.read"] = "where named people punched, by site and day (S1.64c, R-985): people-level location data, never for support",
         ["hrm.location_evidence.read"] = "exact punch positions and the evidence of a punch (S1.64c, R-985): restricted location data, never for support",
+        ["hrm.loan_change_requests.read"] = "a loan change request carries the employee's own reason in free text (S1.75c)",
+        ["hrm.loan_adjustments.read"] = "HR's reason for holding or moving a loan installment is free text about a person (S1.75c)",
+        ["hrm.compliance_risk.read"] = "lists named employees with a pay validation flag, an expired contract or a missing registration (S1.75c)",
         ["hrm.tasks.read"] = "task comments, progress notes, reasons and submissions are free text people wrote about their own work (S1.67a)",
     });
 }

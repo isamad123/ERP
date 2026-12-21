@@ -754,6 +754,18 @@
       "sensitive": true
     },
     {
+      "code": "hrm.loan_change_requests.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.loan_change_requests.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.loans.installments_adjust",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.loans.installments_adjust",
+      "sensitive": true
+    },
+    {
       "code": "hrm.loan_reports.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.loan_reports.read",
@@ -1237,6 +1249,12 @@
       "code": "hrm.statutory_return_templates.delete",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.statutory_return_templates.delete",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.compliance_risk.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.compliance_risk.read",
       "sensitive": false
     },
     {
@@ -2078,6 +2096,78 @@
       "code": "hrm.candidates.erase",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.candidates.erase",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.calibration_adjustments.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.calibration_adjustments.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.talent_placements.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.talent_placements.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.feedback_entries.give",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.feedback_entries.give",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.feedback_entries.read_team",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.feedback_entries.read_team",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.check_ins.use",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.check_ins.use",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.improvement_plans.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.improvement_plans.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.improvement_plans.oversee",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.improvement_plans.oversee",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.improvement_plans.read_own",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.improvement_plans.read_own",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.headcount_plans.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.headcount_plans.manage",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.headcount_plans.approve",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.headcount_plans.approve",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.succession_candidates.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.succession_candidates.read",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.succession_candidates.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.succession_candidates.manage",
       "sensitive": true
     }
   ]

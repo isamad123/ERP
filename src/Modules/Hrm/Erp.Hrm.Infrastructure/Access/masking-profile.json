@@ -424,6 +424,20 @@
         }
       }
     },
+    "hrm.loan_change_requests": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.loan_adjustments": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
     "hrm.salary_holds": {
       "columns": {
         "reason": {
@@ -759,26 +773,89 @@
         }
       }
     },
-    "hrm.cases": {"action": "clear", "reason": "confidential employee-relations cases (S1.72a, R-1201): a test copy holds no case, its parties or its sealed summary"},
-    "hrm.case_members": {"action": "clear", "reason": "the teams of confidential cases (S1.72a, R-1201)"},
-    "hrm.case_notes": {"action": "clear", "reason": "the sealed, hash-chained notes and decisions of confidential cases (S1.72a, R-1201)"},
-    "hrm.case_stage_log": {"action": "clear", "reason": "the stage history and reasons of confidential cases (S1.72a, R-1201)"},
-    "hrm.case_actions": {"action": "clear", "reason": "the disciplinary actions proposed by decided confidential cases (S1.72b, R-1201)"},
-    "hrm.case_exports": {"action": "clear", "reason": "the exports of confidential cases and their case-specific reasons (S1.72b, R-1201)"},
-    "hrm.assets": {"action": "clear", "reason": "the asset register holds sealed serial numbers and recovery values (S1.72d, R-1565)"},
-    "hrm.helpdesk_tickets": {"action": "clear", "reason": "the requests employees sent to HR and what they are about (S1.72c, R-1451)"},
-    "hrm.helpdesk_messages": {"action": "clear", "reason": "the sealed conversation of helpdesk tickets (S1.72c, R-1451)"},
-    "hrm.helpdesk_ticket_links": {"action": "clear", "reason": "links between helpdesk tickets of named people (S1.72c, R-1451)"},
-    "hrm.helpdesk_ratings": {"action": "clear", "reason": "the satisfaction answers and comments of helpdesk requesters (S1.72c, R-1451)"},
-    "hrm.helpdesk_queue_members": {"action": "clear", "reason": "the HR agents of helpdesk queues (S1.72c, R-1451)"},
-    "hrm.kb_votes": {"action": "clear", "reason": "which person found which article helpful (S1.72c, R-1451)"},
-    "hrm.asset_issues": {"action": "clear", "reason": "who holds which asset (S1.72d, R-1565)"},
-    "hrm.asset_returns": {"action": "clear", "reason": "who received an asset back and a note (S1.72d, R-1565)"},
-    "hrm.resource_assignments": {"action": "clear", "reason": "who booked a resource and what for (S1.72d, R-1565)"},
-    "hrm.consumable_issues": {"action": "clear", "reason": "who received which consumable (S1.72d, R-1565)"},
-    "hrm.case_anonymous_reporters": {"action": "clear", "reason": "the keyed codes of anonymous reporters (S1.72b, finding 5)"},
-    "hrm.location_evidence": {"action": "clear", "reason": "positions and device facts of people's phone punches (S1.64b); the punches in a copy keep only their verdicts"},
-    "hrm.attendance_exceptions": {"columns": {"reason": {"strategy": "text"}}},
+    "hrm.cases": {
+      "action": "clear",
+      "reason": "confidential employee-relations cases (S1.72a, R-1201): a test copy holds no case, its parties or its sealed summary"
+    },
+    "hrm.case_members": {
+      "action": "clear",
+      "reason": "the teams of confidential cases (S1.72a, R-1201)"
+    },
+    "hrm.case_notes": {
+      "action": "clear",
+      "reason": "the sealed, hash-chained notes and decisions of confidential cases (S1.72a, R-1201)"
+    },
+    "hrm.case_stage_log": {
+      "action": "clear",
+      "reason": "the stage history and reasons of confidential cases (S1.72a, R-1201)"
+    },
+    "hrm.case_actions": {
+      "action": "clear",
+      "reason": "the disciplinary actions proposed by decided confidential cases (S1.72b, R-1201)"
+    },
+    "hrm.case_exports": {
+      "action": "clear",
+      "reason": "the exports of confidential cases and their case-specific reasons (S1.72b, R-1201)"
+    },
+    "hrm.assets": {
+      "action": "clear",
+      "reason": "the asset register holds sealed serial numbers and recovery values (S1.72d, R-1565)"
+    },
+    "hrm.helpdesk_tickets": {
+      "action": "clear",
+      "reason": "the requests employees sent to HR and what they are about (S1.72c, R-1451)"
+    },
+    "hrm.helpdesk_messages": {
+      "action": "clear",
+      "reason": "the sealed conversation of helpdesk tickets (S1.72c, R-1451)"
+    },
+    "hrm.helpdesk_ticket_links": {
+      "action": "clear",
+      "reason": "links between helpdesk tickets of named people (S1.72c, R-1451)"
+    },
+    "hrm.helpdesk_ratings": {
+      "action": "clear",
+      "reason": "the satisfaction answers and comments of helpdesk requesters (S1.72c, R-1451)"
+    },
+    "hrm.helpdesk_queue_members": {
+      "action": "clear",
+      "reason": "the HR agents of helpdesk queues (S1.72c, R-1451)"
+    },
+    "hrm.kb_votes": {
+      "action": "clear",
+      "reason": "which person found which article helpful (S1.72c, R-1451)"
+    },
+    "hrm.asset_issues": {
+      "action": "clear",
+      "reason": "who holds which asset (S1.72d, R-1565)"
+    },
+    "hrm.asset_returns": {
+      "action": "clear",
+      "reason": "who received an asset back and a note (S1.72d, R-1565)"
+    },
+    "hrm.resource_assignments": {
+      "action": "clear",
+      "reason": "who booked a resource and what for (S1.72d, R-1565)"
+    },
+    "hrm.consumable_issues": {
+      "action": "clear",
+      "reason": "who received which consumable (S1.72d, R-1565)"
+    },
+    "hrm.case_anonymous_reporters": {
+      "action": "clear",
+      "reason": "the keyed codes of anonymous reporters (S1.72b, finding 5)"
+    },
+    "hrm.location_evidence": {
+      "action": "clear",
+      "reason": "positions and device facts of people's phone punches (S1.64b); the punches in a copy keep only their verdicts"
+    },
+    "hrm.attendance_exceptions": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
     "hrm.geo_fences": {
       "columns": {
         "geometry": {
@@ -828,8 +905,7 @@
           "strategy": "text"
         }
       }
-    }
-,
+    },
     "hrm.tasks": {
       "columns": {
         "description": {
@@ -1010,6 +1086,109 @@
           "strategy": "text"
         },
         "removed_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.calibration_adjustments": {
+      "columns": {
+        "original_rating": {
+          "strategy": "keep",
+          "reason": "a rating code the distribution reads"
+        },
+        "new_rating": {
+          "strategy": "keep",
+          "reason": "a rating code the distribution reads"
+        },
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.talent_placements": {
+      "columns": {
+        "potential_band": {
+          "strategy": "keep",
+          "reason": "a band code of the cycle's own list"
+        },
+        "performance_band": {
+          "strategy": "keep",
+          "reason": "a band code of the cycle's own list"
+        },
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.feedback_entries": {
+      "columns": {
+        "body": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.check_ins": {
+      "columns": {
+        "agenda": {
+          "strategy": "json_text"
+        },
+        "notes": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.improvement_plans": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        },
+        "outcome": {
+          "strategy": "keep",
+          "reason": "one of two codes (successful, unsuccessful); no free text"
+        },
+        "outcome_note": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.improvement_plan_items": {
+      "columns": {
+        "title": {
+          "strategy": "text"
+        },
+        "note": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.succession_candidates": {
+      "columns": {
+        "readiness": {
+          "strategy": "keep",
+          "reason": "a code of the customer's option list hrm.succession_readiness; no free text"
+        },
+        "note": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.headcount_plans": {
+      "columns": {
+        "assumptions": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.headcount_plan_lines": {
+      "columns": {
+        "note": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.critical_roles": {
+      "columns": {
+        "rationale": {
           "strategy": "text"
         }
       }

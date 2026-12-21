@@ -73,6 +73,14 @@
       "readOnly": true,
       "nullable": true
     },
+    "calibrationGuideline": {
+      "readOnly": true,
+      "nullable": true
+    },
+    "gridRules": {
+      "readOnly": true,
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

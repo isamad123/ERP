@@ -169,13 +169,15 @@ internal sealed partial class HrmPersonalData(
         new(Location, PersonalDataActions.Erase, ["hrm.location_evidence"], Location),
         new(Payroll, PersonalDataActions.Keep,
             ["hrm.compensation_assignments", "hrm.pay_run_employees", "hrm.pay_inputs", "hrm.pay_results", "hrm.pay_result_lines", "hrm.retro_adjustments", "hrm.salary_holds",
-             "hrm.tax_declarations", "hrm.previous_employer_income", "hrm.payslips", "hrm.payslip_deliveries", "hrm.final_settlements", "hrm.loans", "hrm.expense_claims",
+             "hrm.tax_declarations", "hrm.previous_employer_income", "hrm.payslips", "hrm.payslip_deliveries", "hrm.final_settlements", "hrm.loans", "hrm.loan_change_requests", "hrm.expense_claims",
              "hrm.increment_proposals", "hrm.benefit_enrollments", "hrm.provident_fund_accounts", "hrm.liability_accruals", "hrm.statutory_returns", "hrm.parallel_run_lines", "hrm.parallel_run_differences",
              "hrm.company_contribution_workers", "hrm.tax_elections", "hrm.taxpayer_class_records"],
             Payroll, "privacy.keep.payroll", AttributesIdentity: true),
         new(Talent, PersonalDataActions.Keep,
             ["hrm.form_responses", "hrm.review_participants", "hrm.review_assignments", "hrm.goals", "hrm.session_enrollments", "hrm.learning_records", "hrm.training_requirements",
-             "hrm.training_bonds"],
+             "hrm.training_bonds",
+             // S1.73c, S1.73d (R-1470, R-1480): calibration, talent grid, feedback, one-on-ones, improvement plans and successors are employment and talent records about a person.
+             "hrm.calibration_adjustments", "hrm.talent_placements", "hrm.feedback_entries", "hrm.check_ins", "hrm.improvement_plans", "hrm.improvement_plan_items", "hrm.succession_candidates"],
             Talent, "privacy.keep.talent"),
 
         // S1.66a (CR-136, R-691): a candidate is not a person of HR; the candidate's own id is the data subject of these rows, so an employee's privacy request never

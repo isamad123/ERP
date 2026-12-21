@@ -43,9 +43,9 @@ internal sealed class LoanReportService(HrmDbContext db, IPermissionChecker perm
                           {
                               Loan = l, TypeCode = t.Code, t.Kind, e.EmployeeNo,
                               Balance = db.Set<LoanTransaction>().Where(x => x.LoanId == l.Id).Sum(x => (decimal?)x.Amount) ?? 0m,
-                              Repayable = db.Set<LoanInstallment>().Where(i => i.LoanId == l.Id && (i.Status == "scheduled" || i.Status == "skipped")).Sum(i => (decimal?)(i.PrincipalAmount + i.InterestAmount)) ?? 0m,
-                              Left = db.Set<LoanInstallment>().Count(i => i.LoanId == l.Id && (i.Status == "scheduled" || i.Status == "skipped")),
-                              Next = db.Set<LoanInstallment>().Where(i => i.LoanId == l.Id && (i.Status == "scheduled" || i.Status == "skipped"))
+                              Repayable = db.Set<LoanInstallment>().Where(i => i.LoanId == l.Id && (i.Status == "scheduled" || i.Status == "skipped" || i.Status == "held")).Sum(i => (decimal?)(i.PrincipalAmount + i.InterestAmount)) ?? 0m,
+                              Left = db.Set<LoanInstallment>().Count(i => i.LoanId == l.Id && (i.Status == "scheduled" || i.Status == "skipped" || i.Status == "held")),
+                              Next = db.Set<LoanInstallment>().Where(i => i.LoanId == l.Id && (i.Status == "scheduled" || i.Status == "skipped" || i.Status == "held"))
                                   .Join(db.Set<PayPeriod>(), i => i.PayPeriodId, p => p.Id, (i, p) => (DateOnly?)p.StartDate).Min(),
                           }).Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, 500)).ToListAsync(cancellationToken).ConfigureAwait(false);
         var plan = await fields.PlanAsync(LoanAccess.Fields, LoanAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
@@ -92,7 +92,7 @@ internal sealed class LoanReportService(HrmDbContext db, IPermissionChecker perm
                                  Disbursed = db.Set<LoanTransaction>().Where(t => t.LoanId == l.Id && t.Kind == "disbursement").Sum(t => (decimal?)t.Amount) ?? 0m,
                                  Recovered = -(db.Set<LoanTransaction>().Where(t => t.LoanId == l.Id && t.Kind != "disbursement" && t.Amount < 0m).Sum(t => (decimal?)t.Amount) ?? 0m),
                                  Balance = db.Set<LoanTransaction>().Where(t => t.LoanId == l.Id).Sum(t => (decimal?)t.Amount) ?? 0m,
-                                 Open = db.Set<LoanInstallment>().Where(i => i.LoanId == l.Id && (i.Status == "scheduled" || i.Status == "skipped")).Sum(i => (decimal?)i.PrincipalAmount) ?? 0m,
+                                 Open = db.Set<LoanInstallment>().Where(i => i.LoanId == l.Id && (i.Status == "scheduled" || i.Status == "skipped" || i.Status == "held")).Sum(i => (decimal?)i.PrincipalAmount) ?? 0m,
                              }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var showAmounts = map.Of("principal") >= FieldAccessLevel.ReadOnly;
         var companies = perLoan.GroupBy(x => (x.CompanyId, x.CurrencyCode)).OrderBy(g => g.Key.CompanyId).Select(g =>

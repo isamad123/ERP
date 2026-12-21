@@ -148,6 +148,48 @@ public sealed class EnvironmentTests(TenancyFixture fx)
     }
 
     [Fact]
+    [Trait("Requirement", "FR-KRN-INT-08")]
+    public async Task FR_KRN_INT_08_a_partner_sandbox_says_where_to_connect_and_production_and_uat_never_do()
+    {
+        var h = await AccessHarness.ForTenantAsync(fx, "sb");
+        await LicenseAsync(fx, h.Code);
+        var hr = await h.UserAsync(Ct, null, "hr_admin");
+        var service = Service(fx, h);
+        var sandbox = await service.CreateAsync(fx.Admin, new EnvironmentRequest(h.Code, "sandbox", [], "partner@qa.example.test", ["second@qa.example.test"], 7), null, Ct);
+        var uat = await service.CreateAsync(fx.Admin, new EnvironmentRequest(h.Code, "uat", [], "tester@qa.example.test", [], null), null, Ct);
+        try
+        {
+            using (var client = TenancyFixture.Client(h.App, sandbox.Hosts[0], fx.Token(sandbox.Code, user: hr)))
+            using (var me = await client.GetAsync(new Uri("/api/kernel/me", UriKind.Relative), Ct))
+            {
+                var body = await me.Content.ReadAsStringAsync(Ct);
+                Assert.True(me.StatusCode == HttpStatusCode.OK, body);
+                var environment = JsonDocument.Parse(body).RootElement.GetProperty("environment");
+                Assert.Equal("sandbox", environment.GetProperty("type").GetString());
+                var view = environment.GetProperty("sandbox");
+                Assert.Equal("/api/iam/oauth/token", view.GetProperty("tokenPath").GetString());
+                Assert.Equal(2, view.GetProperty("allowedRecipients").GetInt32());
+                Assert.True(view.GetProperty("apiClients").GetInt32() >= 0);
+                Assert.DoesNotContain("partner@qa.example.test", body, StringComparison.OrdinalIgnoreCase); // a count, never an address
+            }
+
+            using (var client = TenancyFixture.Client(h.App, uat.Hosts[0], fx.Token(uat.Code, user: hr)))
+            using (var me = await client.GetAsync(new Uri("/api/kernel/me", UriKind.Relative), Ct))
+            {
+                Assert.Equal(JsonValueKind.Null, JsonDocument.Parse(await me.Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("environment").GetProperty("sandbox").ValueKind);
+            }
+
+            var production = await h.GetAsync(hr, "/api/kernel/me", Ct);
+            Assert.Equal(JsonValueKind.Null, production.Json.GetProperty("environment").GetProperty("sandbox").ValueKind);
+        }
+        finally
+        {
+            await service.RetireAsync(fx.Admin, sandbox.Code, "test over", Ct);
+            await service.RetireAsync(fx.Admin, uat.Code, "test over", Ct);
+        }
+    }
+
+    [Fact]
     [Trait("Requirement", "FR-KRN-TEN-05")]
     public async Task FR_KRN_TEN_05_S163b_a_uat_copy_is_a_separate_masked_database_with_its_own_host_logins_and_keys_and_holds_no_seeded_value()
     {

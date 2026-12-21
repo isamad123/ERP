@@ -1641,6 +1641,69 @@
   scope: {company: company_id}
   reqs: [KRN-INT-09, ADM-INT-07]
 
+# S1.74b2 (CR-182; FR-KRN-INT-02; R-1519, R-1590 to R-1594): webhooks. An endpoint names the events it wants (only events whose catalogue entry says `webhook`),
+# a signing secret kept in the secret store (the row holds a reference, never the value), and is switched off after repeated failures. A delivery is one event for
+# one endpoint; its attempts are append-only rows. The payload holds only the fields the catalogue declares for the event, never a salary-class or restricted one.
+- table: itg.webhook_endpoints
+  purpose: "Customer endpoints that receive signed event notices (S1.74b2, FR-KRN-INT-02)"
+  traits: [std]
+  added_in: S1.74b
+  status: [active, disabled]
+  columns:
+    - [name, text, req]
+    - [url, text, req, "https address; checked again at every send"]
+    - [event_codes, "text[]", req, "catalogue codes of events marked webhook"]
+    - [secret_ref, text, req, "secret-store reference of the signing secret; the value is shown once at creation or rotation"]
+    - [secret_version, int, req, default 1]
+    - [consecutive_failures, int, req, default 0]
+    - [disabled_reason, text, opt, "localization key of why the endpoint was switched off"]
+    - [last_success_at, ts, opt]
+    - [last_failure_at, ts, opt]
+  checks: ["length(name) between 1 and 100", "cardinality(event_codes) between 1 and 50", "url like 'https://%'"]
+  unique: [[lower(name)]]
+  api_actions: [read]
+  reqs: [KRN-INT-02]
+
+- table: itg.webhook_deliveries
+  purpose: "One event for one endpoint: payload, state and next attempt (S1.74b2); the dead-letter queue is the status dead"
+  traits: [std]
+  added_in: S1.74b
+  status: [pending, delivered, dead]
+  columns:
+    - [endpoint_id, uuid, req, fk itg.webhook_endpoints]
+    - [event_id, uuid, req, "the outbox event, or a new id for a test delivery"]
+    - [event_code, code, req]
+    - [payload, json, req, "only the declared fields of the event"]
+    - [attempts, int, req, default 0]
+    - [next_attempt_at, ts, opt, "null once delivered or dead"]
+    - [last_http_status, int, opt]
+    - [last_error_key, text, opt]
+    - [delivered_at, ts, opt]
+    - [replay_of_id, uuid, opt, "the dead delivery this one replays"]
+  unique: [[endpoint_id, event_id]]
+  indexes: [[status, next_attempt_at], [endpoint_id, created_at]]
+  api_actions: [read]
+  audit: false
+  audit_reason: "machinery: the delivery log; the endpoint's own changes are audited on itg.webhook_endpoints (S1.74b2)"
+  reqs: [KRN-INT-02]
+
+- table: itg.webhook_attempts
+  purpose: "Every send of a webhook delivery: time, answer and error; never changed (S1.74b2)"
+  traits: [app]
+  added_in: S1.74b
+  columns:
+    - [delivery_id, uuid, req, fk itg.webhook_deliveries]
+    - [attempt_no, int, req]
+    - [attempted_at, ts, req]
+    - [http_status, int, opt]
+    - [error_key, text, opt]
+    - [duration_ms, int, opt]
+  unique: [[delivery_id, attempt_no]]
+  api_actions: [read]
+  audit: false
+  audit_reason: "machinery: append-only attempt log of a delivery (S1.74b2)"
+  reqs: [KRN-INT-02]
+
 # S1.61b (CR-137; slice S1.61 Build items 7 and 8; FR-KRN-SYN-03, FR-KRN-SYN-06, FR-HRM-API-03, API-04, OFF-03, OFF-04, OFF-06, OFF-08, OFF-14): the receipt of every
 # action a phone sends with an Idempotency-Key, written in the same transaction as the action itself, so a repeat answers the first result and never acts twice.
 # Capture time, device time and the server's receipt time are kept apart (GHR-13). Rows are never changed; the purge job removes whole rows after the backdating
