@@ -3527,10 +3527,16 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         return new Hire(company, unit, (Guid)(await command.ExecuteScalarAsync(ct))!);
     }
 
+    /// <summary>
+    /// A random suffix of letters only for a probe person's name. The duplicate check compares names without their digits (<c>PeopleCatalogue.NormalizeName</c>),
+    /// so a hex suffix shrinks to its few letters and two probe people born on the same day were sometimes refused as possible duplicates.
+    /// </summary>
+    private static string LetterSuffix(int length) => new([.. Guid.NewGuid().ToString("N")[..length].Select(c => (char)('a' + Convert.ToInt32(c.ToString(), 16)))]);
+
     /// <summary>Fresh records in one customer, made through its own API (allow-all access in the isolation host).</summary>
     private async Task<Material> MaterialAsync(string host, string token, CancellationToken ct)
     {
-        var first = "Iso" + Guid.NewGuid().ToString("N")[..10];
+        var first = "Iso" + LetterSuffix(10);
         var birth = new DateOnly(1980, 1, 1).AddDays(Random.Shared.Next(0, 9000)).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         var cnic = string.Concat(Enumerable.Range(0, 13).Select(_ => (char)('0' + Random.Shared.Next(10))));
         var created = await PostAsync(host, token, "/api/hrm/persons", new
