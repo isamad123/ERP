@@ -1,3 +1,4 @@
+using Erp.BuildingBlocks.Application.Security;
 using System.Text.Json;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Hrm.Application.Relations;
@@ -80,7 +81,7 @@ internal sealed class EngagementJob(IClock clock) : IJobHandler
                 {
                     if (p.ClosesOn < await context.TodayAsync(applier, p.CompanyId, ct).ConfigureAwait(false))
                     {
-                        await EngagementClose.ClosePollAsync(db, p, context.Now, context.Actor, ct).ConfigureAwait(false);
+                        await EngagementClose.ClosePollAsync(db, p, context.Now, context.Actor, await job.Services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
                         count++;
                     }
                 }
@@ -96,7 +97,7 @@ internal sealed class EngagementJob(IClock clock) : IJobHandler
                 {
                     if (s.ClosesOn < await context.TodayAsync(applier, s.CompanyId, ct).ConfigureAwait(false))
                     {
-                        await EngagementClose.CloseSurveyAsync(db, s, context.Now, context.Actor, ct).ConfigureAwait(false);
+                        await EngagementClose.CloseSurveyAsync(db, s, context.Now, context.Actor, await job.Services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
                         count++;
                     }
                 }

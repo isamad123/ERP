@@ -54727,12 +54727,12 @@
         },
         {
           "name": "choices",
-          "kind": "Json",
-          "type": "jsonb",
+          "kind": "Encrypted",
+          "type": "bytea",
           "not_null": true,
           "has_default": false,
           "generated": false,
-          "sensitive": false,
+          "sensitive": true,
           "enum_values": []
         },
         {
@@ -54797,9 +54797,7 @@
         }
       ],
       "uniques": [],
-      "checks": [
-        "ck_poll_holds_choices"
-      ],
+      "checks": [],
       "exclusions": [],
       "foreign_keys": [
         {
@@ -65241,22 +65239,22 @@
         },
         {
           "name": "answers",
-          "kind": "Json",
-          "type": "jsonb",
+          "kind": "Encrypted",
+          "type": "bytea",
           "not_null": true,
           "has_default": false,
           "generated": false,
-          "sensitive": false,
+          "sensitive": true,
           "enum_values": []
         },
         {
           "name": "segment",
-          "kind": "Json",
-          "type": "jsonb",
+          "kind": "Encrypted",
+          "type": "bytea",
           "not_null": true,
           "has_default": false,
           "generated": false,
-          "sensitive": false,
+          "sensitive": true,
           "enum_values": []
         },
         {
@@ -65321,10 +65319,7 @@
         }
       ],
       "uniques": [],
-      "checks": [
-        "ck_survey_holds_answers",
-        "ck_survey_holds_segment"
-      ],
+      "checks": [],
       "exclusions": [],
       "foreign_keys": [
         {

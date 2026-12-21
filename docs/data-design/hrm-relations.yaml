@@ -713,10 +713,9 @@
   added_in: S1.72c-r1
   columns:
     - [survey_id, uuid, req, fk hrm.surveys]
-    - [answers, json, req, "{question code: value}"]
-    - [segment, json, req, "{key: code} for the survey's breakdown key, {} when it has none"]
-    - [submitted_on, date, req, "the day only"]
-  checks: ["jsonb_typeof(answers) = 'object'", "jsonb_typeof(segment) = 'object'"]
+    - [answers, enc, req, "{question code: value}, sealed with the customer's data key (purpose hrm.survey_holds.answers, R-1570)"]
+    - [segment, enc, req, "{key: code} for the survey's breakdown key, {} when it has none; sealed (purpose hrm.survey_holds.segment)"]
+    - [submitted_on, date, req, "a constant: the survey's first day, never the day of answering (R-1570)"]
   indexes: [[survey_id]]
   scope: {company: company_id}
   audit: false
@@ -729,9 +728,8 @@
   added_in: S1.72c-r1
   columns:
     - [poll_id, uuid, req, fk hrm.polls]
-    - [choices, json, req, "the codes ticked"]
-    - [voted_on, date, req, "the day only"]
-  checks: ["jsonb_typeof(choices) = 'array' and jsonb_array_length(choices) between 1 and 20"]
+    - [choices, enc, req, "the codes ticked, sealed with the customer's data key (purpose hrm.poll_holds.choices, R-1570)"]
+    - [voted_on, date, req, "a constant: the poll's last day, never the day of voting (R-1570)"]
   indexes: [[poll_id]]
   scope: {company: company_id}
   audit: false

@@ -171,7 +171,7 @@ internal sealed partial class EngagementService
 
         if (row.Status == "open")
         {
-            await EngagementClose.ClosePollAsync(db, row, Now(), actor.UserId, cancellationToken).ConfigureAwait(false);
+            await EngagementClose.ClosePollAsync(db, row, Now(), actor.UserId, await keys.GetAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
         else if (row.Status != "closed")
@@ -290,11 +290,16 @@ internal sealed partial class EngagementService
         var stamp = EngagementRules.DayStamp(now);
         var system = PublicRequestActor.SystemUserId;
         await using var tx = await HrmTransactions.BeginAsync(db, cancellationToken).ConfigureAwait(false);
+        if (!await EngagementClose.LockOpenForAnswerAsync(db, "polls", id, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Conflict(NotOpen); // closed while this vote was being made (R2)
+        }
+
         db.Add(new PollReceipt { Id = Guid.CreateVersion7(stamp), CompanyId = own.CompanyId, PollId = id, EmploymentId = own.Id, VotedOn = today, CreatedAt = stamp, CreatedBy = poll.Anonymous ? system : actor.UserId });
         if (poll.Anonymous)
         {
             // an anonymous vote waits in the holding table until the poll closes (R-1566): a random id, the day only, the system as author, no voter
-            db.Add(new PollHold { Id = Guid.NewGuid(), CompanyId = own.CompanyId, PollId = id, Choices = JsonSerializer.SerializeToDocument(chosen), VotedOn = today, RowVersion = 1, CreatedAt = stamp, CreatedBy = system, UpdatedAt = stamp, UpdatedBy = system });
+            db.Add(new PollHold { Id = Guid.NewGuid(), CompanyId = own.CompanyId, PollId = id, Choices = CaseSeal.Seal(await keys.GetAsync(cancellationToken).ConfigureAwait(false), JsonSerializer.Serialize(chosen), EngagementNames.PollHoldChoicesPurpose), VotedOn = poll.ClosesOn, RowVersion = 1, CreatedAt = stamp, CreatedBy = system, UpdatedAt = stamp, UpdatedBy = system });
         }
         else
         {

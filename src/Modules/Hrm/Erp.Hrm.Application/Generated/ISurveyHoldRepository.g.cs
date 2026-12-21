@@ -40,8 +40,6 @@ public static class SurveyHoldAccess
         new("id", "Id", null),
         new("company_id", "CompanyId", null),
         new("survey_id", "SurveyId", null),
-        new("answers", "Answers", null),
-        new("segment", "Segment", null),
         new("submitted_on", "SubmittedOn", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

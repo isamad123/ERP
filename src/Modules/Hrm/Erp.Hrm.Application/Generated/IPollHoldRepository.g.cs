@@ -40,7 +40,6 @@ public static class PollHoldAccess
         new("id", "Id", null),
         new("company_id", "CompanyId", null),
         new("poll_id", "PollId", null),
-        new("choices", "Choices", null),
         new("voted_on", "VotedOn", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

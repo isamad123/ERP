@@ -21,8 +21,9 @@ public sealed partial class HrmProbe
         await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
         var company = await Recruitment.CareersSupport.ScalarAsync<Guid>(c, "select company_id from hrm.employments where id = $1", ct, a.Punching);
         const string Base = "/api/hrm/engagement";
-        var yesterday = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1));
-        var later = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30));
+        var companyToday = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime); // the company date (Asia/Karachi), as the other probes
+        var yesterday = companyToday.AddDays(-1);
+        var later = companyToday.AddDays(30);
 
         async Task<JsonElement> CallAsync(HttpMethod method, string path, object? body = null)
         {

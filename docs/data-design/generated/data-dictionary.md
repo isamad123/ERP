@@ -8474,8 +8474,8 @@ An anonymous vote waiting for its poll to close: the choices, no person; moved i
 | id | uuid | no |  |  |
 | company_id | uuid | no |  |  |
 | poll_id | uuid | no |  | fk hrm.polls |
-| choices | jsonb | no |  | the codes ticked |
-| voted_on | date | no |  | the day only |
+| choices | bytea | no |  | the codes ticked, sealed with the customer's data key (purpose hrm.poll_holds.choices, R-1570) |
+| voted_on | date | no |  | a constant: the poll's last day, never the day of voting (R-1570) |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
 | updated_at | timestamp with time zone | no |  |  |
@@ -8484,7 +8484,6 @@ An anonymous vote waiting for its poll to close: the choices, no person; moved i
 
 Constraints:
 
-- `ck_poll_holds_choices` CHECK (((jsonb_typeof(choices) = 'array'::text) AND ((jsonb_array_length(choices) >= 1) AND (jsonb_array_length(choices) <= 20))))
 - `fk_poll_holds_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_poll_holds_poll_id` FOREIGN KEY (company_id, poll_id) REFERENCES hrm.polls(company_id, id)
 - `pk_poll_holds` PRIMARY KEY (id)
@@ -10311,9 +10310,9 @@ A finished answer sheet waiting for its survey to close: answers and the one seg
 | id | uuid | no |  |  |
 | company_id | uuid | no |  |  |
 | survey_id | uuid | no |  | fk hrm.surveys |
-| answers | jsonb | no |  | {question code: value} |
-| segment | jsonb | no |  | {key: code} for the survey's breakdown key, {} when it has none |
-| submitted_on | date | no |  | the day only |
+| answers | bytea | no |  | {question code: value}, sealed with the customer's data key (purpose hrm.survey_holds.answers, R-1570) |
+| segment | bytea | no |  | {key: code} for the survey's breakdown key, {} when it has none; sealed (purpose hrm.survey_holds.segment) |
+| submitted_on | date | no |  | a constant: the survey's first day, never the day of answering (R-1570) |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
 | updated_at | timestamp with time zone | no |  |  |
@@ -10322,8 +10321,6 @@ A finished answer sheet waiting for its survey to close: answers and the one seg
 
 Constraints:
 
-- `ck_survey_holds_answers` CHECK ((jsonb_typeof(answers) = 'object'::text))
-- `ck_survey_holds_segment` CHECK ((jsonb_typeof(segment) = 'object'::text))
 - `fk_survey_holds_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_survey_holds_survey_id` FOREIGN KEY (company_id, survey_id) REFERENCES hrm.surveys(company_id, id)
 - `pk_survey_holds` PRIMARY KEY (id)

@@ -77,15 +77,14 @@ create table if not exists hrm.poll_holds (
     id uuid not null,
     company_id uuid not null,
     poll_id uuid not null,
-    choices jsonb not null,
+    choices bytea not null,
     voted_on date not null,
     created_at timestamptz not null,
     created_by uuid not null,
     updated_at timestamptz not null,
     updated_by uuid not null,
     row_version bigint not null default 1,
-    constraint pk_poll_holds primary key (id),
-    constraint ck_poll_holds_choices check (jsonb_typeof(choices) = 'array' and jsonb_array_length(choices) between 1 and 20)
+    constraint pk_poll_holds primary key (id)
 );
 create index if not exists ix_poll_holds_poll_id on hrm.poll_holds (poll_id); -- listed in the data design
 create index if not exists ix_poll_holds_company_id on hrm.poll_holds (company_id); -- foreign key fk_poll_holds_company_id
@@ -161,17 +160,15 @@ create table if not exists hrm.survey_holds (
     id uuid not null,
     company_id uuid not null,
     survey_id uuid not null,
-    answers jsonb not null,
-    segment jsonb not null,
+    answers bytea not null,
+    segment bytea not null,
     submitted_on date not null,
     created_at timestamptz not null,
     created_by uuid not null,
     updated_at timestamptz not null,
     updated_by uuid not null,
     row_version bigint not null default 1,
-    constraint pk_survey_holds primary key (id),
-    constraint ck_survey_holds_answers check (jsonb_typeof(answers) = 'object'),
-    constraint ck_survey_holds_segment check (jsonb_typeof(segment) = 'object')
+    constraint pk_survey_holds primary key (id)
 );
 create index if not exists ix_survey_holds_survey_id on hrm.survey_holds (survey_id); -- listed in the data design
 create index if not exists ix_survey_holds_company_id on hrm.survey_holds (company_id); -- foreign key fk_survey_holds_company_id
@@ -384,8 +381,8 @@ comment on column hrm.announcements.publish_at is 'when a scheduled announcement
 comment on column hrm.announcements.expires_at is 'after this it is no longer shown (an unacknowledged one stays in the tracking report)';
 comment on table hrm.poll_holds is 'An anonymous vote waiting for its poll to close: the choices, no person; moved in random order into hrm.poll_votes at the close (R-1566). Requirements: ERL-07. Source: hrm-relations.yaml.';
 comment on column hrm.poll_holds.poll_id is 'fk hrm.polls';
-comment on column hrm.poll_holds.choices is 'the codes ticked';
-comment on column hrm.poll_holds.voted_on is 'the day only';
+comment on column hrm.poll_holds.choices is 'the codes ticked, sealed with the customer''s data key (purpose hrm.poll_holds.choices, R-1570)';
+comment on column hrm.poll_holds.voted_on is 'a constant: the poll''s last day, never the day of voting (R-1570)';
 comment on table hrm.poll_receipts is 'That a person voted in a poll, and on which day; never what they chose (stops a second vote; ERL-07). Requirements: ERL-07. Source: hrm-relations.yaml.';
 comment on column hrm.poll_receipts.poll_id is 'fk hrm.polls';
 comment on column hrm.poll_receipts.employment_id is 'fk hrm.employments';
@@ -402,9 +399,9 @@ comment on column hrm.polls.anonymous is 'votes hold no person; results follow t
 comment on column hrm.polls.audience_rule is '{} means every employee of the company';
 comment on table hrm.survey_holds is 'A finished answer sheet waiting for its survey to close: answers and the one segment key, no person; moved in random order into hrm.survey_responses at the close (R-1566). Requirements: ERL-06. Source: hrm-relations.yaml.';
 comment on column hrm.survey_holds.survey_id is 'fk hrm.surveys';
-comment on column hrm.survey_holds.answers is '{question code: value}';
-comment on column hrm.survey_holds.segment is '{key: code} for the survey''s breakdown key, {} when it has none';
-comment on column hrm.survey_holds.submitted_on is 'the day only';
+comment on column hrm.survey_holds.answers is '{question code: value}, sealed with the customer''s data key (purpose hrm.survey_holds.answers, R-1570)';
+comment on column hrm.survey_holds.segment is '{key: code} for the survey''s breakdown key, {} when it has none; sealed (purpose hrm.survey_holds.segment)';
+comment on column hrm.survey_holds.submitted_on is 'a constant: the survey''s first day, never the day of answering (R-1570)';
 comment on table hrm.survey_invites is 'Who a survey asked and whether they finished it: the person and a completed date, never an answer and never a key to one (ERL-06, R-1550). Requirements: ERL-06. Source: hrm-relations.yaml.';
 comment on column hrm.survey_invites.survey_id is 'fk hrm.surveys';
 comment on column hrm.survey_invites.employment_id is 'fk hrm.employments';

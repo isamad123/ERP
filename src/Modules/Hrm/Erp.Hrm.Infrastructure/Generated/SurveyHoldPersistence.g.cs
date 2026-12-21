@@ -19,8 +19,8 @@ internal sealed class SurveyHoldConfiguration : IEntityTypeConfiguration<global:
         builder.Property(e => e.Id).HasColumnName("id").HasColumnType("uuid").ValueGeneratedNever();
         builder.Property(e => e.CompanyId).HasColumnName("company_id").HasColumnType("uuid");
         builder.Property(e => e.SurveyId).HasColumnName("survey_id").HasColumnType("uuid");
-        builder.Property(e => e.Answers).HasColumnName("answers").HasColumnType("jsonb").IsRequired();
-        builder.Property(e => e.Segment).HasColumnName("segment").HasColumnType("jsonb").IsRequired();
+        builder.Property(e => e.Answers).HasColumnName("answers").HasColumnType("bytea").IsRequired();
+        builder.Property(e => e.Segment).HasColumnName("segment").HasColumnType("bytea").IsRequired();
         builder.Property(e => e.SubmittedOn).HasColumnName("submitted_on").HasColumnType("date");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

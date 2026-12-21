@@ -34,6 +34,11 @@ public static class EngagementPermissions
 /// <summary>Names announcements, polls and surveys share with the kernel and the web (slice S1.72c instalment 2).</summary>
 public static class EngagementNames
 {
+    /// <summary>Sealing purposes of the holding tables (review S1.72c-2 R3, R-1570).</summary>
+    public const string SurveyHoldAnswersPurpose = "hrm.survey_holds.answers";
+    public const string SurveyHoldSegmentPurpose = "hrm.survey_holds.segment";
+    public const string PollHoldChoicesPurpose = "hrm.poll_holds.choices";
+
     public const string AnnouncementAggregate = "hrm.announcements";
     public const string PollAggregate = "hrm.polls";
     public const string SurveyAggregate = "hrm.surveys";

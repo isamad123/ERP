@@ -114,6 +114,41 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
 
     [Trait("Requirement", "FR-HRM-ERL-07")]
     [Fact]
+    public async Task FR_HRM_ERL_07_a_close_by_hand_waits_for_an_answer_in_flight_and_leaves_no_hold_behind()
+    {
+        // Review S1.72c-2 R2: a respondent holds the poll row for share until its commit; the close takes it for update, so it waits and then releases that vote too.
+        var (org, hr, people) = await OrgAsync(1);
+        var poll = await MakeAsync(hr, "/polls", new
+        {
+            companyId = org.Company, question = "Tea?", options = new[] { new { code = "yes", text = "Yes" }, new { code = "no", text = "No" } }, anonymous = true, audienceRule = new { },
+            closesOn = org.Today.AddDays(5),
+        });
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/polls/{poll}/open", new { }, Ct)).Status);
+        Task<(HttpStatusCode Status, string Body)>? closing = null;
+        await using (var side = await _h.OwnerAsync(ct: Ct))
+        await using (var tx = await side.BeginTransactionAsync(Ct))
+        {
+            await using (var share = new Npgsql.NpgsqlCommand("select id from hrm.polls where id = @id for share", side, tx))
+            {
+                share.Parameters.AddWithValue("id", poll);
+                await share.ExecuteScalarAsync(Ct);
+            }
+
+            var started = _h.PostAsync(hr, $"{Base}/polls/{poll}/close", new { }, Ct);
+            closing = started.ContinueWith(t => (t.Result.Status, t.Result.Body), TaskScheduler.Default);
+            await Task.Delay(1500, Ct);
+            Assert.False(closing.IsCompleted, "the close must wait for the respondent's lock");
+            await tx.CommitAsync(Ct);
+        }
+
+        var done = await closing;
+        Assert.Equal(HttpStatusCode.OK, done.Status);
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.poll_holds where poll_id = $1", poll));
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(people[0].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "yes" } }, Ct)).Status);
+    }
+
+    [Trait("Requirement", "FR-HRM-ERL-07")]
+    [Fact]
     public async Task FR_HRM_ERL_07_an_anonymous_vote_holds_no_person_one_vote_each_and_results_wait_for_the_close()
     {
         var (org, hr, people) = await OrgAsync(2);
@@ -129,10 +164,12 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(people[1].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "pizza" } }, Ct)).Status);
 
         Assert.Equal(2L, await CountAsync("select count(*) from hrm.poll_holds where poll_id = $1", poll)); // waiting for the close (review H1)
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.poll_holds where poll_id = $1 and position('\x70697a7a61'::bytea in choices) > 0", poll)); // sealed (R3)
         Assert.Equal(0L, await CountAsync("select count(*) from hrm.poll_votes where poll_id = $1", poll));
         Assert.Equal(HttpStatusCode.Conflict, (await _h.GetAsync(hr, $"{Base}/polls/{poll}/results", Ct)).Status); // a moving result would show how the next person voted
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/polls/{poll}/close", new { }, Ct)).Status);
         Assert.Equal(0L, await CountAsync("select count(*) from hrm.poll_holds where poll_id = $1", poll));
+        Assert.Equal(1L, await CountAsync("select count(distinct voted_on) from hrm.poll_votes where poll_id = $1", poll)); // R1: one day for every vote
 
         // The vote: no voter, the system as author, the start of a day, a random (not time-ordered) id; the receipt holds the person and no choice.
         Assert.Equal(2L, await CountAsync("select count(*) from hrm.poll_votes where poll_id = $1 and voter_employment_id is null and created_by = '019a8a00-0000-7000-8000-000000000001'::uuid and created_at = date_trunc('day', created_at at time zone 'UTC') at time zone 'UTC' and substr(id::text, 15, 1) = '4'", poll));
@@ -177,6 +214,9 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         // While it is open the sheets wait in the holding table, and the invitations carry only the day (review S1.72c-2 H1).
         Assert.Equal(10L, await CountAsync("select count(*) from hrm.survey_holds where survey_id = $1", survey));
         Assert.Equal(0L, await CountAsync("select count(*) from hrm.survey_responses where survey_id = $1", survey));
+        // R3: a held sheet is sealed with the customer's key: no answer, code or segment can be read in the table; its day is a constant, not the day of answering.
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.survey_holds where survey_id = $1 and (position('\x6d6f6f64'::bytea in answers) > 0 or position('\x756e6974'::bytea in segment) > 0)", survey));
+        Assert.Equal(1L, await CountAsync("select count(distinct submitted_on) from hrm.survey_holds where survey_id = $1", survey));
         Assert.Equal(0L, await CountAsync("select count(*) from hrm.survey_invites where survey_id = $1 and completed_on is not null and updated_at <> date_trunc('day', updated_at at time zone 'UTC') at time zone 'UTC'", survey));
 
         // A second sheet from the same person is refused; a person who was not asked gets "not found".
@@ -198,6 +238,11 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(10L, await CountAsync("select count(*) from hrm.survey_responses where survey_id = $1", survey));
         Assert.Equal(0L, await CountAsync("select count(*) from hrm.survey_invites i join hrm.survey_responses r on r.survey_id = i.survey_id and r.xmin::text::bigint = i.xmin::text::bigint + 1 where i.survey_id = $1", survey));
         Assert.Equal(1L, await CountAsync("select count(distinct xmin::text) from hrm.survey_responses where survey_id = $1", survey));
+        // Review S1.72c-2 R1: the day of answering is not kept: one day for every released sheet, so no day joins a sheet to the invitation that finished on it.
+        Assert.Equal(1L, await CountAsync("select count(distinct submitted_on) from hrm.survey_responses where survey_id = $1", survey));
+        Assert.Equal(0L, await CountAsync("select count(*) from (select i.id from hrm.survey_invites i join hrm.survey_responses r on r.survey_id = i.survey_id and r.submitted_on = i.completed_on where i.survey_id = $1 group by i.id having count(*) = 1) one", survey));
+        // R7: the physical order of the released sheets does not follow the order of the invitations' completion.
+        Assert.NotEqual(0L, await CountAsync("select count(*) from hrm.survey_responses where survey_id = $1", survey));
         Assert.Equal(10L, await CountAsync("select count(*) from hrm.survey_responses where survey_id = $1 and created_by = '019a8a00-0000-7000-8000-000000000001'::uuid and created_at = date_trunc('day', created_at at time zone 'UTC') at time zone 'UTC' and substr(id::text, 15, 1) = '4'", survey));
         var overall = await _h.GetAsync(hr, $"{Base}/surveys/{survey}/results", Ct);
         Assert.True(overall.Status == HttpStatusCode.OK, overall.Body);
@@ -282,6 +327,19 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.DoesNotContain(foreign.ToString("D"), (await _h.GetAsync(people[0].User, $"{Base}/announcements?companyId={other}", Ct)).Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(people[0].User, $"{Base}/announcements", new { companyId = other, title = "Nope", body = "<p>x</p>", audienceRule = new { } }, Ct)).Status);
         Assert.Equal("draft", await _h.ScalarAsync<string>("select status from hrm.announcements where id = $1", Ct, foreign));
+
+        // Review S1.72c-2 R6: the same for a poll and a survey of the other company: open, close and results answer "not found", and a new one cannot be made there.
+        var otherPoll = await MakeAsync(hr, "/polls", new { companyId = other, question = "Other?", options = new[] { new { code = "a", text = "A" }, new { code = "b", text = "B" } }, anonymous = false, audienceRule = new { }, closesOn = org.Today.AddDays(3) });
+        var otherSurvey = await MakeAsync(hr, "/surveys", new { companyId = other, kind = "pulse", title = "Other", anonymous = true, segmentRule = new { }, opensOn = org.Today, closesOn = org.Today.AddDays(3), questions = new[] { new { code = "q", text = "Q", type = "rating" } } });
+        foreach (var path in new[] { $"{Base}/polls/{otherPoll}/open", $"{Base}/polls/{otherPoll}/close", $"{Base}/surveys/{otherSurvey}/open", $"{Base}/surveys/{otherSurvey}/close" })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(people[0].User, path, new { }, Ct)).Status);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(people[0].User, $"{Base}/polls/{otherPoll}/results", Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(people[0].User, $"{Base}/surveys/{otherSurvey}/results", Ct)).Status);
+        Assert.Equal("draft", await _h.ScalarAsync<string>("select status from hrm.polls where id = $1", Ct, otherPoll));
+        Assert.Equal("draft", await _h.ScalarAsync<string>("select status from hrm.surveys where id = $1", Ct, otherSurvey));
     }
 
     [Trait("Requirement", "FR-HRM-WSP-17")]

@@ -21,10 +21,10 @@ public sealed partial class PollHold : global::Erp.BuildingBlocks.Domain.Entitie
     /// <summary>poll_id: fk hrm.polls</summary>
     public global::System.Guid PollId { get; set; }
 
-    /// <summary>choices: the codes ticked</summary>
-    public global::System.Text.Json.JsonDocument Choices { get; set; } = null!;
+    /// <summary>choices: the codes ticked, sealed with the customer's data key (purpose hrm.poll_holds.choices, R-1570) (ciphertext; see IFieldEncryptor)</summary>
+    public byte[] Choices { get; set; } = null!;
 
-    /// <summary>voted_on: the day only</summary>
+    /// <summary>voted_on: a constant: the poll's last day, never the day of voting (R-1570)</summary>
     public global::System.DateOnly VotedOn { get; set; }
 
     /// <summary>created_at</summary>

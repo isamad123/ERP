@@ -21,13 +21,13 @@ public sealed partial class SurveyHold : global::Erp.BuildingBlocks.Domain.Entit
     /// <summary>survey_id: fk hrm.surveys</summary>
     public global::System.Guid SurveyId { get; set; }
 
-    /// <summary>answers: {question code: value}</summary>
-    public global::System.Text.Json.JsonDocument Answers { get; set; } = null!;
+    /// <summary>answers: {question code: value}, sealed with the customer's data key (purpose hrm.survey_holds.answers, R-1570) (ciphertext; see IFieldEncryptor)</summary>
+    public byte[] Answers { get; set; } = null!;
 
-    /// <summary>segment: {key: code} for the survey's breakdown key, {} when it has none</summary>
-    public global::System.Text.Json.JsonDocument Segment { get; set; } = null!;
+    /// <summary>segment: {key: code} for the survey's breakdown key, {} when it has none; sealed (purpose hrm.survey_holds.segment) (ciphertext; see IFieldEncryptor)</summary>
+    public byte[] Segment { get; set; } = null!;
 
-    /// <summary>submitted_on: the day only</summary>
+    /// <summary>submitted_on: a constant: the survey's first day, never the day of answering (R-1570)</summary>
     public global::System.DateOnly SubmittedOn { get; set; }
 
     /// <summary>created_at</summary>

@@ -201,7 +201,7 @@ internal sealed partial class EngagementService
 
         if (row.Status == "open")
         {
-            await EngagementClose.CloseSurveyAsync(db, row, Now(), actor.UserId, cancellationToken).ConfigureAwait(false);
+            await EngagementClose.CloseSurveyAsync(db, row, Now(), actor.UserId, await keys.GetAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
         else if (row.Status != "closed")
@@ -315,6 +315,13 @@ internal sealed partial class EngagementService
         var now = Now();
         var stamp = EngagementRules.DayStamp(now);
         await using var tx = await HrmTransactions.BeginAsync(db, cancellationToken).ConfigureAwait(false);
+        // the survey row is held for share until this commit: a close by hand waits for it (or runs first and this is refused), so no sheet is left in the holds (R2)
+        if (!await EngagementClose.LockOpenForAnswerAsync(db, "surveys", id, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Conflict(NotOpen);
+        }
+
+        var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
         // completion first, conditionally (a parallel copy loses it), stamped with the day only: the exact time would pair the invite with its sheet (review S1.72c-2 H1)
         var done = await db.Set<SurveyInvite>().Where(i => i.Id == invite.Id && i.CompletedOn == null).ExecuteUpdateAsync(s => s.SetProperty(i => i.CompletedOn, today).SetProperty(i => i.UpdatedAt, stamp).SetProperty(i => i.UpdatedBy, PublicRequestActor.SystemUserId), cancellationToken).ConfigureAwait(false);
         if (done == 0)
@@ -325,7 +332,8 @@ internal sealed partial class EngagementService
         // the sheet waits in the holding table until the survey closes (R-1566): a random id, the start of the day, the system as author, the one segment key, no person
         db.Add(new SurveyHold
         {
-            Id = Guid.NewGuid(), CompanyId = own.CompanyId, SurveyId = id, Answers = JsonSerializer.SerializeToDocument(answers), Segment = EngagementSupport.SegmentOf(who, survey.BreakdownBy), SubmittedOn = today,
+            Id = Guid.NewGuid(), CompanyId = own.CompanyId, SurveyId = id, Answers = CaseSeal.Seal(enc, JsonSerializer.Serialize(answers), EngagementNames.SurveyHoldAnswersPurpose),
+            Segment = CaseSeal.Seal(enc, JsonSerializer.Serialize(EngagementSupport.SegmentOf(who, survey.BreakdownBy)), EngagementNames.SurveyHoldSegmentPurpose), SubmittedOn = survey.OpensOn,
             RowVersion = 1, CreatedAt = stamp, CreatedBy = PublicRequestActor.SystemUserId, UpdatedAt = stamp, UpdatedBy = PublicRequestActor.SystemUserId,
         });
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

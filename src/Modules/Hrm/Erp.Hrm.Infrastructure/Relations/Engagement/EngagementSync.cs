@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Contracts.Relations;
 using Erp.Hrm.Application.Relations;
@@ -70,9 +71,31 @@ internal static class EngagementSync
 /// </summary>
 internal static class EngagementClose
 {
-    public static async Task CloseSurveyAsync(HrmDbContext db, Survey survey, DateTimeOffset now, Guid actor, CancellationToken ct)
+    /// <summary>
+    /// Locks the survey or poll row so an answer being written waits for the close or is refused by it (review S1.72c-2 R2); false when the row is not open any more.
+    /// The respondent takes the row <c>for share</c> and re-checks <c>open</c>; the close takes it <c>for update</c> before it reads the holds, so a hold is never left behind.
+    /// </summary>
+    public static async Task<bool> LockOpenForCloseAsync(HrmDbContext db, string table, Guid id, CancellationToken ct)
     {
+        var sql = table == "polls" ? "select id as \"Value\" from hrm.polls where id = {0} and status = 'open' for update" : "select id as \"Value\" from hrm.surveys where id = {0} and status = 'open' for update";
+        return (await db.Database.SqlQueryRaw<Guid>(sql, id).ToListAsync(ct).ConfigureAwait(false)).Count > 0;
+    }
+
+    public static async Task<bool> LockOpenForAnswerAsync(HrmDbContext db, string table, Guid id, CancellationToken ct)
+    {
+        var sql = table == "polls" ? "select id as \"Value\" from hrm.polls where id = {0} and status = 'open' for share" : "select id as \"Value\" from hrm.surveys where id = {0} and status = 'open' for share";
+        return (await db.Database.SqlQueryRaw<Guid>(sql, id).ToListAsync(ct).ConfigureAwait(false)).Count > 0;
+    }
+
+    public static async Task CloseSurveyAsync(HrmDbContext db, Survey survey, DateTimeOffset now, Guid actor, IFieldEncryptor enc, CancellationToken ct)
+    {
+        if (!await LockOpenForCloseAsync(db, "surveys", survey.Id, ct).ConfigureAwait(false))
+        {
+            return; // closed meanwhile by another caller: its release already ran
+        }
+
         var stamp = EngagementRules.DayStamp(now);
+        var closeDay = DateOnly.FromDateTime(stamp.UtcDateTime);
         var held = await db.Set<SurveyHold>().Where(h => h.SurveyId == survey.Id).ToListAsync(ct).ConfigureAwait(false);
         var order = held.ToArray();
         System.Security.Cryptography.RandomNumberGenerator.Shuffle(order.AsSpan());
@@ -80,7 +103,8 @@ internal static class EngagementClose
         {
             db.Add(new SurveyResponse
             {
-                Id = Guid.NewGuid(), CompanyId = survey.CompanyId, SurveyId = survey.Id, Answers = h.Answers, Segment = h.Segment, SubmittedOn = h.SubmittedOn,
+                Id = Guid.NewGuid(), CompanyId = survey.CompanyId, SurveyId = survey.Id, Answers = JsonDocument.Parse(CaseSeal.Open(enc, h.Answers, EngagementNames.SurveyHoldAnswersPurpose)),
+                Segment = JsonDocument.Parse(CaseSeal.Open(enc, h.Segment, EngagementNames.SurveyHoldSegmentPurpose)), SubmittedOn = closeDay,
                 CreatedAt = stamp, CreatedBy = PublicRequestActor.SystemUserId,
             });
         }
@@ -90,9 +114,15 @@ internal static class EngagementClose
         EmploymentApplier.Bump(survey, now, actor);
     }
 
-    public static async Task ClosePollAsync(HrmDbContext db, Poll poll, DateTimeOffset now, Guid actor, CancellationToken ct)
+    public static async Task ClosePollAsync(HrmDbContext db, Poll poll, DateTimeOffset now, Guid actor, IFieldEncryptor enc, CancellationToken ct)
     {
+        if (!await LockOpenForCloseAsync(db, "polls", poll.Id, ct).ConfigureAwait(false))
+        {
+            return;
+        }
+
         var stamp = EngagementRules.DayStamp(now);
+        var closeDay = DateOnly.FromDateTime(stamp.UtcDateTime);
         var held = await db.Set<PollHold>().Where(h => h.PollId == poll.Id).ToListAsync(ct).ConfigureAwait(false);
         var order = held.ToArray();
         System.Security.Cryptography.RandomNumberGenerator.Shuffle(order.AsSpan());
@@ -100,7 +130,7 @@ internal static class EngagementClose
         {
             db.Add(new PollVote
             {
-                Id = Guid.NewGuid(), CompanyId = poll.CompanyId, PollId = poll.Id, Choices = h.Choices, VoterEmploymentId = null, VotedOn = h.VotedOn, CreatedAt = stamp, CreatedBy = PublicRequestActor.SystemUserId,
+                Id = Guid.NewGuid(), CompanyId = poll.CompanyId, PollId = poll.Id, Choices = JsonDocument.Parse(CaseSeal.Open(enc, h.Choices, EngagementNames.PollHoldChoicesPurpose)), VoterEmploymentId = null, VotedOn = closeDay, CreatedAt = stamp, CreatedBy = PublicRequestActor.SystemUserId,
             });
         }
 

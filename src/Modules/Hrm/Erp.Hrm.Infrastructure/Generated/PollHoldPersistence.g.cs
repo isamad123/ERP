@@ -19,7 +19,7 @@ internal sealed class PollHoldConfiguration : IEntityTypeConfiguration<global::E
         builder.Property(e => e.Id).HasColumnName("id").HasColumnType("uuid").ValueGeneratedNever();
         builder.Property(e => e.CompanyId).HasColumnName("company_id").HasColumnType("uuid");
         builder.Property(e => e.PollId).HasColumnName("poll_id").HasColumnType("uuid");
-        builder.Property(e => e.Choices).HasColumnName("choices").HasColumnType("jsonb").IsRequired();
+        builder.Property(e => e.Choices).HasColumnName("choices").HasColumnType("bytea").IsRequired();
         builder.Property(e => e.VotedOn).HasColumnName("voted_on").HasColumnType("date");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

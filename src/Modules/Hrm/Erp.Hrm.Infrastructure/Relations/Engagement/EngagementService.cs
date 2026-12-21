@@ -32,7 +32,8 @@ internal sealed partial class EngagementService(
     IOrgStructure org,
     IDataScopeFilter scope,
     IFieldAccess fields,
-    ISensitiveAccessLog accessLog) : IEngagementService
+    ISensitiveAccessLog accessLog,
+    IFieldEncryptorProvider keys) : IEngagementService
 {
     public const string Stale = "errors.data.concurrency";
     public const string TitleInvalid = "errors.hrm.engagement.title_invalid";
