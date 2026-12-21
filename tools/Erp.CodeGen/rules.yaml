@@ -391,6 +391,16 @@ tables:
       - text: "response_status between 200 and 599"
         check: { name: ck_client_actions_response_status, sql: "response_status between 200 and 599" }
 
+  # S1.74b (CR-182; FR-KRN-INT-02): a webhook endpoint has a short name, one to fifty events and an https address.
+  itg.webhook_endpoints:
+    checks:
+      - text: "length(name) between 1 and 100"
+        check: { name: ck_webhook_endpoints_name_length, sql: "length(name) between 1 and 100" }
+      - text: "cardinality(event_codes) between 1 and 50"
+        check: { name: ck_webhook_endpoints_events_count, sql: "cardinality(event_codes) between 1 and 50" }
+      - text: "url like 'https://%'"
+        check: { name: ck_webhook_endpoints_url_https, sql: "url like 'https://%'" }
+
   # S1.61b (CR-137; slice S1.61 Build item 10): a chunked upload declares a positive size and chunking, and never counts more bytes than declared.
   itg.upload_sessions:
     checks:

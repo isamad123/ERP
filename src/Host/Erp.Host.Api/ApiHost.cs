@@ -32,6 +32,7 @@ using Erp.Kernel.Api.Generated;
 using Erp.Kernel.Api.Itg;
 using Erp.Kernel.Infrastructure.Itg;
 using Erp.Kernel.Infrastructure.Itg.Journal;
+using Erp.Kernel.Infrastructure.Itg.Webhooks;
 using Erp.Kernel.Api.Access;
 using Erp.Kernel.Api.Metadata;
 using Erp.Kernel.Api.Texts;
@@ -126,6 +127,7 @@ public static partial class ApiHost
         services.AddKernelGeneratedRepositories().AddHrmGeneratedRepositories();
         services.AddKernelImportEngine().AddKernelImportWriters();
         services.AddKernelExportEngine().AddKernelExportReaders().AddHrmExportReaders().AddKernelJournals(); // S1.16b, S1.45
+        services.AddKernelWebhooks(); // S1.74b: the webhook manager
         services.AddKernelApiClients(); // S1.27c: API clients, key authentication, rate limits and usage
         services.AddScoped<Erp.Kernel.Contracts.Access.ApiClientContext>();
         services.AddHostedService<ApiUsageFlushService>();
@@ -443,6 +445,7 @@ public static partial class ApiHost
         api.MapIdentityAccountEndpoints();
         api.MapAccessEndpoints();
         api.MapApiClientEndpoints(); // S1.27c
+        api.MapWebhookEndpoints(); // S1.74b
         api.MapDeviceEndpoints(); // S1.61a
         Erp.Kernel.Api.Sync.SyncEndpoints.MapSyncEndpoints(api); // S1.61b
         api.MapUserConsoleEndpoints();

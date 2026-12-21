@@ -41,6 +41,8 @@ public sealed partial class PrivacyTests
         ["iam.one_time_tokens.token_hash"] = "a secret's one-way hash, never shown or exported",
         ["iam.trusted_devices.token_hash"] = "a secret's one-way hash, never shown or exported",
         ["ntf.push_tokens.token_hash"] = "a push token's one-way hash (S1.61b), never shown or exported; finds the same token on another phone",
+        ["itg.webhook_endpoints.secret_ref"] = "a secret-store reference of a webhook's signing secret (S1.74b); the value is never in the database",
+        ["itg.webhook_endpoints.secret_version"] = "the version number of a webhook's signing secret, not a value",
         ["iam.api_clients.secret_hash"] = "an integration's secret hash, not a person's",
         ["iam.api_clients.previous_secret_hash"] = "an integration's secret hash, not a person's",
         ["org.company_bank_accounts.salary_file_format"] = "a template code, not personal",

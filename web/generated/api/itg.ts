@@ -352,3 +352,107 @@ export const journalExports =
     list: (query: JournalExportListQuery = {}) => request<PagedResult<JournalExport>>('GET', '/api/itg/journal-exports', { query }),
     get: (id: string) => request<JournalExport>('GET', `/api/itg/journal-exports/${id}`),
 };
+
+/** itg.webhook_attempts: Every send of a webhook delivery: time, answer and error; never changed (S1.74b2). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface WebhookAttempt
+{
+    id: string;
+    deliveryId: string;
+    attemptNo: number;
+    attemptedAt: string;
+    httpStatus: number | null;
+    errorKey: string | null;
+    durationMs: number | null;
+    createdAt: string;
+    createdBy: string;
+}
+
+export interface WebhookAttemptListQuery
+{
+    after?: string;
+    limit?: number;
+    deliveryId?: string;
+    /** attemptNo; a leading minus sorts descending. */
+    sort?: 'attemptNo' | '-attemptNo';
+}
+
+export const webhookAttempts =
+{
+    list: (query: WebhookAttemptListQuery = {}) => request<PagedResult<WebhookAttempt>>('GET', '/api/itg/webhook-attempts', { query }),
+    get: (id: string) => request<WebhookAttempt>('GET', `/api/itg/webhook-attempts/${id}`),
+};
+
+/** itg.webhook_deliveries: One event for one endpoint: payload, state and next attempt (S1.74b2); the dead-letter queue is the status dead. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface WebhookDelivery
+{
+    id: string;
+    endpointId: string;
+    eventId: string;
+    eventCode: string;
+    payload: unknown;
+    attempts: number;
+    nextAttemptAt: string | null;
+    lastHttpStatus: number | null;
+    lastErrorKey: string | null;
+    deliveredAt: string | null;
+    replayOfId: string | null;
+    status: 'pending' | 'delivered' | 'dead';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface WebhookDeliveryListQuery
+{
+    after?: string;
+    limit?: number;
+    endpointId?: string;
+    status?: 'pending' | 'delivered' | 'dead';
+    /** status, createdAt; a leading minus sorts descending. */
+    sort?: 'status' | '-status' | 'createdAt' | '-createdAt';
+}
+
+export const webhookDeliveries =
+{
+    list: (query: WebhookDeliveryListQuery = {}) => request<PagedResult<WebhookDelivery>>('GET', '/api/itg/webhook-deliveries', { query }),
+    get: (id: string) => request<WebhookDelivery>('GET', `/api/itg/webhook-deliveries/${id}`),
+};
+
+/** itg.webhook_endpoints: Customer endpoints that receive signed event notices (S1.74b2, FR-KRN-INT-02). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface WebhookEndpoint
+{
+    id: string;
+    name: string;
+    url: string;
+    eventCodes: string[];
+    secretRef: string;
+    secretVersion: number;
+    consecutiveFailures: number;
+    disabledReason: string | null;
+    lastSuccessAt: string | null;
+    lastFailureAt: string | null;
+    status: 'active' | 'disabled';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface WebhookEndpointListQuery
+{
+    after?: string;
+    limit?: number;
+    status?: 'active' | 'disabled';
+    /** name; a leading minus sorts descending. */
+    sort?: 'name' | '-name';
+    search?: string;
+}
+
+export const webhookEndpoints =
+{
+    list: (query: WebhookEndpointListQuery = {}) => request<PagedResult<WebhookEndpoint>>('GET', '/api/itg/webhook-endpoints', { query }),
+    get: (id: string) => request<WebhookEndpoint>('GET', `/api/itg/webhook-endpoints/${id}`),
+};

@@ -1,0 +1,18 @@
+{
+  "permissions.itg.webhooks.manage": "ویب ہک اینڈ پوائنٹس (واقعات کے نوٹس وصول کرنے والے) بنانا، تبدیل کرنا، آزمانا اور دوبارہ بھیجنا",
+  "errors.webhook.not_found": "ویب ہک اینڈ پوائنٹ یا ترسیل نہیں ملی۔",
+  "errors.webhook.name_invalid": "اینڈ پوائنٹ کو 1 سے 100 حروف کا نام دیں۔",
+  "errors.webhook.url_invalid": "پتہ عوامی https پتہ ہونا چاہیے، جس میں صارف نام یا پاس ورڈ نہ ہو۔",
+  "errors.webhook.events_invalid": "بھیجے جا سکنے والے واقعات کی فہرست میں سے 1 سے 50 واقعات چنیں۔",
+  "errors.webhook.not_dead": "صرف وہ ترسیل دوبارہ بھیجی جا سکتی ہے جسے ترک کر دیا گیا ہو۔",
+  "errors.webhook.disabled": "اینڈ پوائنٹ بند ہے۔",
+  "errors.webhook.name_taken": "اسی نام کا ایک اور اینڈ پوائنٹ پہلے سے موجود ہے۔",
+  "errors.webhook.disabled_by_person": "ایک شخص نے یہ اینڈ پوائنٹ بند کیا۔",
+  "errors.webhook.too_many_failures": "لگاتار دس ترسیلیں ترک ہونے کے بعد بند کر دیا گیا۔",
+  "errors.webhook.address_not_public": "یہ پتہ کسی عوامی سرور تک نہیں لے جاتا۔",
+  "errors.webhook.unreachable": "وصول کنندہ تک رسائی نہ ہو سکی۔",
+  "errors.webhook.timed_out": "وصول کنندہ نے وقت پر جواب نہیں دیا۔",
+  "errors.webhook.rejected": "وصول کنندہ نے نوٹس قبول نہیں کیا۔",
+  "errors.webhook.blocked_in_copy": "آزمائشی یا سینڈ باکس نقل باہر کچھ نہیں بھیجتی۔",
+  "errors.webhook.secret_missing": "دستخط کا خفیہ لفظ دستیاب نہیں۔"
+}

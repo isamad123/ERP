@@ -178,6 +178,9 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         // and never counts more bytes than declared (ck_upload_sessions_*).
         // S1.77a (review H1): a registration window closes after it opened (ck_push_relay_windows_closes); generated timestamps are 2026-01-15 09:00.
         ["cp.push_relay_windows.closes_at"] = _ => new DateTimeOffset(2026, 1, 16, 9, 0, 0, TimeSpan.Zero),
+        // S1.74b2: a webhook endpoint names 1 to 50 events and an https address (ck_webhook_endpoints_*).
+        ["itg.webhook_endpoints.event_codes"] = _ => new[] { "workflow.task_assigned" },
+        ["itg.webhook_endpoints.url"] = n => "https://hooks.example.org/in/" + n.ToString(CultureInfo.InvariantCulture),
         ["itg.client_actions.idempotency_key"] = n => "probe-key-" + n.ToString(CultureInfo.InvariantCulture),
         ["itg.client_actions.response_status"] = _ => 201,
         ["itg.upload_sessions.chunk_hashes"] = _ => new Json("[null]"),
