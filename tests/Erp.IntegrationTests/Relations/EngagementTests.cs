@@ -199,7 +199,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(people[0].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "sushi" } }, Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(people[0].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "pizza" } }, Ct)).Status);
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(people[0].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "rice" } }, Ct)).Status);
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(people[1].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "pizza" } }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(people[1].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "rice" } }, Ct)).Status);
 
         Assert.Equal(2L, await CountAsync("select count(*) from hrm.poll_holds where poll_id = $1", poll)); // waiting for the close (review H1)
         Assert.Equal(0L, await CountAsync("select count(*) from hrm.poll_holds where poll_id = $1 and position('\x70697a7a61'::bytea in choices) > 0", poll)); // sealed (R3)
@@ -246,7 +246,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
 
         for (var i = 0; i < people.Count; i++)
         {
-            var sent = await _h.PostAsync(people[i].User, $"{Base}/my/surveys/{survey}/respond", new { answers = new Dictionary<string, object> { ["mood"] = 1 + (i % 5), ["team"] = i % 2 == 0 ? "a" : "b", ["note"] = "note " + i } }, Ct);
+            var sent = await _h.PostAsync(people[i].User, $"{Base}/my/surveys/{survey}/respond", new { answers = new Dictionary<string, object> { ["mood"] = 1 + (i % 5), ["team"] = i % 2 == 0 ? "a" : "b", ["note"] = "note " + new string((char)(97 + i), i * 40) } }, Ct);
             Assert.True(sent.Status == HttpStatusCode.OK, sent.Body);
         }
 
