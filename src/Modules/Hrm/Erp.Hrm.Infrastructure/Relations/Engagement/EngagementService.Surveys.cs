@@ -201,8 +201,11 @@ internal sealed partial class EngagementService
 
         if (row.Status == "open")
         {
+            // one transaction from the row lock to the commit: an answer that arrives after the lock waits for it and is then refused, never left in the holds (second re-check S1)
+            await using var tx = await HrmTransactions.BeginAsync(db, cancellationToken).ConfigureAwait(false);
             await EngagementClose.CloseSurveyAsync(db, row, Now(), actor.UserId, await keys.GetAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         else if (row.Status != "closed")
         {
@@ -332,9 +335,9 @@ internal sealed partial class EngagementService
         // the sheet waits in the holding table until the survey closes (R-1566): a random id, the start of the day, the system as author, the one segment key, no person
         db.Add(new SurveyHold
         {
-            Id = Guid.NewGuid(), CompanyId = own.CompanyId, SurveyId = id, Answers = CaseSeal.Seal(enc, JsonSerializer.Serialize(answers), EngagementNames.SurveyHoldAnswersPurpose),
-            Segment = CaseSeal.Seal(enc, JsonSerializer.Serialize(EngagementSupport.SegmentOf(who, survey.BreakdownBy)), EngagementNames.SurveyHoldSegmentPurpose), SubmittedOn = survey.OpensOn,
-            RowVersion = 1, CreatedAt = stamp, CreatedBy = PublicRequestActor.SystemUserId, UpdatedAt = stamp, UpdatedBy = PublicRequestActor.SystemUserId,
+            Id = Guid.NewGuid(), CompanyId = own.CompanyId, SurveyId = id, Answers = HoldSeal.Seal(enc, JsonSerializer.Serialize(answers), HoldSeal.SheetBound(questions.Select(q => (q.Code, q.Type, q.Options.Select(o => o.Code)))), EngagementNames.SurveyHoldAnswersPurpose),
+            Segment = HoldSeal.Seal(enc, JsonSerializer.Serialize(EngagementSupport.SegmentOf(who, survey.BreakdownBy)), HoldSeal.SegmentBound, EngagementNames.SurveyHoldSegmentPurpose), SubmittedOn = survey.OpensOn,
+            RowVersion = 1, CreatedAt = HoldSeal.ConstantStamp(survey.OpensOn), CreatedBy = PublicRequestActor.SystemUserId, UpdatedAt = HoldSeal.ConstantStamp(survey.OpensOn), UpdatedBy = PublicRequestActor.SystemUserId,
         });
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);

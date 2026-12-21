@@ -171,8 +171,11 @@ internal sealed partial class EngagementService
 
         if (row.Status == "open")
         {
+            // one transaction from the row lock to the commit: an answer that arrives after the lock waits for it and is then refused, never left in the holds (second re-check S1)
+            await using var tx = await HrmTransactions.BeginAsync(db, cancellationToken).ConfigureAwait(false);
             await EngagementClose.ClosePollAsync(db, row, Now(), actor.UserId, await keys.GetAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         else if (row.Status != "closed")
         {
@@ -299,7 +302,7 @@ internal sealed partial class EngagementService
         if (poll.Anonymous)
         {
             // an anonymous vote waits in the holding table until the poll closes (R-1566): a random id, the day only, the system as author, no voter
-            db.Add(new PollHold { Id = Guid.NewGuid(), CompanyId = own.CompanyId, PollId = id, Choices = CaseSeal.Seal(await keys.GetAsync(cancellationToken).ConfigureAwait(false), JsonSerializer.Serialize(chosen), EngagementNames.PollHoldChoicesPurpose), VotedOn = poll.ClosesOn, RowVersion = 1, CreatedAt = stamp, CreatedBy = system, UpdatedAt = stamp, UpdatedBy = system });
+            db.Add(new PollHold { Id = Guid.NewGuid(), CompanyId = own.CompanyId, PollId = id, Choices = HoldSeal.Seal(await keys.GetAsync(cancellationToken).ConfigureAwait(false), JsonSerializer.Serialize(chosen), HoldSeal.ChoicesBound(codes), EngagementNames.PollHoldChoicesPurpose), VotedOn = poll.ClosesOn, RowVersion = 1, CreatedAt = HoldSeal.ConstantStamp(poll.ClosesOn), CreatedBy = system, UpdatedAt = HoldSeal.ConstantStamp(poll.ClosesOn), UpdatedBy = system });
         }
         else
         {

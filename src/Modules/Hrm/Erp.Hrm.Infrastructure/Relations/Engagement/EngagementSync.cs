@@ -104,8 +104,8 @@ internal static class EngagementClose
         {
             db.Add(new SurveyResponse
             {
-                Id = Guid.NewGuid(), CompanyId = survey.CompanyId, SurveyId = survey.Id, Answers = JsonDocument.Parse(CaseSeal.Open(enc, h.Answers, EngagementNames.SurveyHoldAnswersPurpose)),
-                Segment = JsonDocument.Parse(CaseSeal.Open(enc, h.Segment, EngagementNames.SurveyHoldSegmentPurpose)), SubmittedOn = closeDay,
+                Id = Guid.NewGuid(), CompanyId = survey.CompanyId, SurveyId = survey.Id, Answers = JsonDocument.Parse(HoldSeal.Open(enc, h.Answers, EngagementNames.SurveyHoldAnswersPurpose)),
+                Segment = JsonDocument.Parse(HoldSeal.Open(enc, h.Segment, EngagementNames.SurveyHoldSegmentPurpose)), SubmittedOn = closeDay,
                 CreatedAt = stamp, CreatedBy = PublicRequestActor.SystemUserId,
             });
         }
@@ -134,7 +134,7 @@ internal static class EngagementClose
         {
             db.Add(new PollVote
             {
-                Id = Guid.NewGuid(), CompanyId = poll.CompanyId, PollId = poll.Id, Choices = JsonDocument.Parse(CaseSeal.Open(enc, h.Choices, EngagementNames.PollHoldChoicesPurpose)), VoterEmploymentId = null, VotedOn = closeDay, CreatedAt = stamp, CreatedBy = PublicRequestActor.SystemUserId,
+                Id = Guid.NewGuid(), CompanyId = poll.CompanyId, PollId = poll.Id, Choices = JsonDocument.Parse(HoldSeal.Open(enc, h.Choices, EngagementNames.PollHoldChoicesPurpose)), VoterEmploymentId = null, VotedOn = closeDay, CreatedAt = stamp, CreatedBy = PublicRequestActor.SystemUserId,
             });
         }
 

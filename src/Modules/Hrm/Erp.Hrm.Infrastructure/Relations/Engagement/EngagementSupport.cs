@@ -80,3 +80,37 @@ internal static class EngagementSupport
 
     public static readonly string[] SegmentKeys = ["unit", "location", "grade", "employee_type"];
 }
+
+/// <summary>
+/// Held sheets and votes are sealed at one length per survey or poll (second re-check S2): the length of a sealed value is otherwise the plaintext length plus a constant, which would pair a
+/// held row with its plain released sheet without the key. A value is stored as its length (4 bytes) and the text, filled with zero bytes up to the bound.
+/// </summary>
+internal static class HoldSeal
+{
+    public static byte[] Seal(Erp.BuildingBlocks.Application.Security.IFieldEncryptor enc, string json, int bound, string purpose)
+    {
+        var text = System.Text.Encoding.UTF8.GetBytes(json);
+        var buffer = new byte[4 + Math.Max(bound, text.Length)];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(buffer, text.Length);
+        text.CopyTo(buffer, 4);
+        return enc.Encrypt(buffer, purpose);
+    }
+
+    public static string Open(Erp.BuildingBlocks.Application.Security.IFieldEncryptor enc, byte[] sealedValue, string purpose)
+    {
+        var buffer = enc.Decrypt(sealedValue, purpose);
+        var length = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(buffer);
+        return System.Text.Encoding.UTF8.GetString(buffer, 4, length);
+    }
+
+    /// <summary>The longest a sheet of these questions can be once serialised: every question answered at its largest (a text answer of 2,000 characters escaped to six bytes each).</summary>
+    public static int SheetBound(IEnumerable<(string Code, string Type, IEnumerable<string> OptionCodes)> questions) =>
+        questions.Sum(q => q.Code.Length + 12 + (q.Type == "text" ? 12000 : q.Type == "choice" ? q.OptionCodes.Select(o => o.Length).DefaultIfEmpty(0).Max() + 2 : 1)) + 2;
+
+    public const int SegmentBound = 512;
+
+    public static int ChoicesBound(IEnumerable<string> optionCodes) => optionCodes.Sum(c => c.Length + 4) + 2;
+
+    /// <summary>The one constant date and time every held row carries, never the day of answering (R-1570).</summary>
+    public static DateTimeOffset ConstantStamp(DateOnly day) => new(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+}
