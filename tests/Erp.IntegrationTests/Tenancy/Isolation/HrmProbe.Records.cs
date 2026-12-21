@@ -100,7 +100,7 @@ public sealed partial class HrmProbe
             var org = a.Org;
             var hired = await CallAsync(HttpMethod.Post, "/api/hrm/employments", new
             {
-                person = new { firstName = "Blk" + Guid.NewGuid().ToString("N")[..8], lastName = "Probe", gender = "female", dateOfBirth = "1992-04-05" },
+                person = new { firstName = "Blk" + LetterSuffix(8), lastName = "Probe", gender = "female", dateOfBirth = "1992-04-05" },
                 companyId = org.Company, employeeType = "permanent", joiningDate = "2024-01-01", assignment = new { orgUnitId = org.OrgUnit, branchId = org.Branch, title = "Probe officer" },
             });
             var employment = hired.GetProperty("employment").GetProperty("id").GetGuid();
@@ -186,7 +186,7 @@ public sealed partial class HrmProbe
                 var org = a.Org;
                 var first = await CallAsync(HttpMethod.Post, "/api/hrm/employments", new
                 {
-                    person = new { firstName = "Pri" + Guid.NewGuid().ToString("N")[..8], lastName = "Probe", gender = "female", dateOfBirth = "1991-02-03" },
+                    person = new { firstName = "Pri" + LetterSuffix(8), lastName = "Probe", gender = "female", dateOfBirth = "1991-02-03" },
                     companyId = org.Company, employeeType = "permanent", joiningDate = "2024-01-01", assignment = new { orgUnitId = org.OrgUnit, branchId = org.Branch, title = "Probe officer" },
                 });
                 var firstId = first.GetProperty("employment").GetProperty("id").GetGuid();
