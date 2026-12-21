@@ -105,6 +105,29 @@ internal sealed class EngagementJob(IClock clock) : IJobHandler
                 return count;
             }, s => s.Id, cancellationToken).ConfigureAwait(false);
 
+        // anything a close left in the holding tables (a sheet that predates the row lock of R-1570) is released in the same shuffled way, so no hold stays for good
+        done += await PagesAsync<Poll>(job, context, (db, last, ct) => db.Set<Poll>().Where(p => p.Status == "closed" && p.Id > last && db.Set<PollHold>().Any(h => h.PollId == p.Id)).OrderBy(p => p.Id).Take(Chunk).ToListAsync(ct),
+            async (db, applier, org, rows, ct) =>
+            {
+                foreach (var p in rows)
+                {
+                    await EngagementClose.ClosePollAsync(db, p, context.Now, context.Actor, await job.Services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false), ct, leftovers: true).ConfigureAwait(false);
+                }
+
+                return rows.Count;
+            }, p => p.Id, cancellationToken).ConfigureAwait(false);
+
+        done += await PagesAsync<Survey>(job, context, (db, last, ct) => db.Set<Survey>().Where(s => s.Status == "closed" && s.Id > last && db.Set<SurveyHold>().Any(h => h.SurveyId == s.Id)).OrderBy(s => s.Id).Take(Chunk).ToListAsync(ct),
+            async (db, applier, org, rows, ct) =>
+            {
+                foreach (var s in rows)
+                {
+                    await EngagementClose.CloseSurveyAsync(db, s, context.Now, context.Actor, await job.Services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false), ct, leftovers: true).ConfigureAwait(false);
+                }
+
+                return rows.Count;
+            }, s => s.Id, cancellationToken).ConfigureAwait(false);
+
         // survey reminders go to people who have not finished; nothing in a reminder says who finished
         done += await PagesAsync<SurveyInvite>(job, context, (db, last, ct) => (from i in db.Set<SurveyInvite>()
                                                                                join s in db.Set<Survey>() on i.SurveyId equals s.Id

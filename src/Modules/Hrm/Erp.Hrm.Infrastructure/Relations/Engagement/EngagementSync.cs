@@ -75,10 +75,10 @@ internal static class EngagementClose
     /// Locks the survey or poll row so an answer being written waits for the close or is refused by it (review S1.72c-2 R2); false when the row is not open any more.
     /// The respondent takes the row <c>for share</c> and re-checks <c>open</c>; the close takes it <c>for update</c> before it reads the holds, so a hold is never left behind.
     /// </summary>
-    public static async Task<bool> LockOpenForCloseAsync(HrmDbContext db, string table, Guid id, CancellationToken ct)
+    public static async Task<bool> LockOpenForCloseAsync(HrmDbContext db, string table, Guid id, CancellationToken ct, string status = "open")
     {
-        var sql = table == "polls" ? "select id as \"Value\" from hrm.polls where id = {0} and status = 'open' for update" : "select id as \"Value\" from hrm.surveys where id = {0} and status = 'open' for update";
-        return (await db.Database.SqlQueryRaw<Guid>(sql, id).ToListAsync(ct).ConfigureAwait(false)).Count > 0;
+        var sql = (table == "polls" ? "select id as \"Value\" from hrm.polls where id = {0} and status = {1} for update" : "select id as \"Value\" from hrm.surveys where id = {0} and status = {1} for update");
+        return (await db.Database.SqlQueryRaw<Guid>(sql, id, status).ToListAsync(ct).ConfigureAwait(false)).Count > 0;
     }
 
     public static async Task<bool> LockOpenForAnswerAsync(HrmDbContext db, string table, Guid id, CancellationToken ct)
@@ -87,9 +87,10 @@ internal static class EngagementClose
         return (await db.Database.SqlQueryRaw<Guid>(sql, id).ToListAsync(ct).ConfigureAwait(false)).Count > 0;
     }
 
-    public static async Task CloseSurveyAsync(HrmDbContext db, Survey survey, DateTimeOffset now, Guid actor, IFieldEncryptor enc, CancellationToken ct)
+    // leftovers: true for the sweep of a survey already closed that still has held sheets (a close that predates the row lock): the same shuffled release, no status change.
+    public static async Task CloseSurveyAsync(HrmDbContext db, Survey survey, DateTimeOffset now, Guid actor, IFieldEncryptor enc, CancellationToken ct, bool leftovers = false)
     {
-        if (!await LockOpenForCloseAsync(db, "surveys", survey.Id, ct).ConfigureAwait(false))
+        if (!await LockOpenForCloseAsync(db, "surveys", survey.Id, ct, leftovers ? "closed" : "open").ConfigureAwait(false))
         {
             return; // closed meanwhile by another caller: its release already ran
         }
@@ -110,13 +111,16 @@ internal static class EngagementClose
         }
 
         db.RemoveRange(held);
-        survey.Status = "closed";
-        EmploymentApplier.Bump(survey, now, actor);
+        if (!leftovers)
+        {
+            survey.Status = "closed";
+            EmploymentApplier.Bump(survey, now, actor);
+        }
     }
 
-    public static async Task ClosePollAsync(HrmDbContext db, Poll poll, DateTimeOffset now, Guid actor, IFieldEncryptor enc, CancellationToken ct)
+    public static async Task ClosePollAsync(HrmDbContext db, Poll poll, DateTimeOffset now, Guid actor, IFieldEncryptor enc, CancellationToken ct, bool leftovers = false)
     {
-        if (!await LockOpenForCloseAsync(db, "polls", poll.Id, ct).ConfigureAwait(false))
+        if (!await LockOpenForCloseAsync(db, "polls", poll.Id, ct, leftovers ? "closed" : "open").ConfigureAwait(false))
         {
             return;
         }
@@ -135,7 +139,10 @@ internal static class EngagementClose
         }
 
         db.RemoveRange(held);
-        poll.Status = "closed";
-        EmploymentApplier.Bump(poll, now, actor);
+        if (!leftovers)
+        {
+            poll.Status = "closed";
+            EmploymentApplier.Bump(poll, now, actor);
+        }
     }
 }

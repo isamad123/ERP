@@ -149,6 +149,38 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
 
     [Trait("Requirement", "FR-HRM-ERL-07")]
     [Fact]
+    public async Task FR_HRM_ERL_07_the_hourly_job_releases_a_vote_left_in_the_holds_of_a_closed_poll()
+    {
+        // Review S1.72c-2 R2 (coordinator ruling): nothing stays in the holding tables for good. A vote is made while the poll is open, then the poll is marked closed
+        // behind the service's back (a close that predates the row lock); the next run of the job releases it, shuffled, and deletes the hold.
+        var (org, hr, people) = await OrgAsync(2);
+        var poll = await MakeAsync(hr, "/polls", new
+        {
+            companyId = org.Company, question = "Coffee?", options = new[] { new { code = "yes", text = "Yes" }, new { code = "no", text = "No" } }, anonymous = true, audienceRule = new { },
+            closesOn = org.Today.AddDays(5),
+        });
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/polls/{poll}/open", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(people[0].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "yes" } }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(people[1].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "no" } }, Ct)).Status);
+        await using (var owner = await _h.OwnerAsync(ct: Ct))
+        {
+            await using var close = new Npgsql.NpgsqlCommand("update hrm.polls set status = 'closed' where id = @id", owner);
+            close.Parameters.AddWithValue("id", poll);
+            await close.ExecuteNonQueryAsync(Ct);
+        }
+
+        Assert.Equal(2L, await CountAsync("select count(*) from hrm.poll_holds where poll_id = $1", poll));
+        await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        var worker = rig.Worker();
+        await rig.QueueAsync("hrm.engagement_sync", ct: Ct);
+        await rig.RunUntilIdleAsync(worker, Ct);
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.poll_holds where poll_id = $1", poll));
+        Assert.Equal(2L, await CountAsync("select count(*) from hrm.poll_votes where poll_id = $1 and voter_employment_id is null", poll));
+        Assert.Equal(1L, await CountAsync("select count(distinct voted_on) from hrm.poll_votes where poll_id = $1", poll));
+    }
+
+    [Trait("Requirement", "FR-HRM-ERL-07")]
+    [Fact]
     public async Task FR_HRM_ERL_07_an_anonymous_vote_holds_no_person_one_vote_each_and_results_wait_for_the_close()
     {
         var (org, hr, people) = await OrgAsync(2);
