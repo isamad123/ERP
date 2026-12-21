@@ -4,7 +4,7 @@
 // overflow, no clipped button, no raw message key, directional icons mirrored and the others not, focus order follows reading order).
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 import { display, field, landHome, openPage, PASSWORD, server, shot } from './support';
 
 test.describe.configure({ mode: 'serial', timeout: 900_000 }); // the sweep visits every menu entry six times and took 9 to 10 minutes of the 10 once the helpdesk screens joined the menu (S1.72c); the shard has 30
@@ -153,7 +153,13 @@ async function focusFollowsReading(page: Page): Promise<string[]> {
   return problems;
 }
 
-test('FR-UX-I18-08 FR-UX-I18-13 every menu screen in the pseudo-locale and in Urdu at three widths', async ({ browser }) => {
+/**
+ * The person and the menu the sweep visits: made once and shared by the four sweep tests below, so each pass has a time limit of its own
+ * (the menu grows with every screen slice; one test of all four passes reached its limit, 2026-12-21). Each test makes it when run alone.
+ */
+let sweep: { username: string; hrefs: string[]; served: string[] } | null = null;
+async function sweepSetup(browser: Browser): Promise<{ username: string; hrefs: string[]; served: string[] }> {
+  if (sweep) return sweep;
   const user = await server.newUser({ displayName: 'Sweep Person' });
   await server.role(user.username, declaredPermissions());
 
@@ -170,14 +176,18 @@ test('FR-UX-I18-08 FR-UX-I18-13 every menu screen in the pseudo-locale and in Ur
   const hrefs = [...new Set(await first.getByRole('navigation', { name: 'Main menu' }).getByRole('link').evaluateAll((links) => links.map((a) => (a as HTMLAnchorElement).getAttribute('href') ?? '')))].filter((h) => h.startsWith('/'));
   await english.close();
   expect(hrefs.length, 'menu entries found').toBeGreaterThan(20);
-  const all: string[] = [];
-  const served = servedTexts();
+  sweep = { username: user.username, hrefs, served: servedTexts() };
+  return sweep;
+}
 
+test('FR-UX-I18-08 FR-UX-I18-13 every menu screen in the pseudo-locale', async ({ browser }) => {
+  const { username, hrefs, served } = await sweepSetup(browser);
+  const all: string[] = [];
   // Pseudo-locale: nothing outside the catalogues.
   const pseudo = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await display(pseudo, { language: 'en', pseudo: true });
   const pseudoPage = await openPage(pseudo);
-  await signIn(pseudoPage, user.username);
+  await signIn(pseudoPage, username);
   for (const href of hrefs.filter((h) => !['/settings/labels'].includes(h))) { // the label editor lists the shipped texts it overrides
     await pseudoPage.goto(href);
     await settle(pseudoPage);
@@ -185,15 +195,19 @@ test('FR-UX-I18-08 FR-UX-I18-13 every menu screen in the pseudo-locale and in Ur
     for (const text of plain) all.push(`pseudo ${href}: plain text "${text.slice(0, 60)}"`);
   }
   await pseudo.close();
+  expect(all, `${all.length} findings`).toEqual([]);
+});
 
-  // Urdu at the three widths.
-  const urdu = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  await display(urdu, { language: 'ur' });
-  const page = await openPage(urdu);
-  await signIn(page, user.username);
-  for (const href of hrefs) {
-    for (const width of [360, 768, 1280] as const) {
-      await page.setViewportSize({ width, height: 900 });
+// Urdu at the three widths, one test each.
+for (const width of [360, 768, 1280] as const) {
+  test(`FR-UX-I18-08 FR-UX-I18-13 every menu screen in Urdu at ${width} pixels`, async ({ browser }) => {
+    const { username, hrefs } = await sweepSetup(browser);
+    const all: string[] = [];
+    const urdu = await browser.newContext({ viewport: { width, height: 900 } });
+    await display(urdu, { language: 'ur' });
+    const page = await openPage(urdu);
+    await signIn(page, username);
+    for (const href of hrefs) {
       await page.goto(href);
       await settle(page);
       for (const p of (await page.evaluate(`(${FINDINGS})()`)) as string[]) all.push(`ur ${width} ${href}: ${p}`);
@@ -202,10 +216,10 @@ test('FR-UX-I18-08 FR-UX-I18-13 every menu screen in the pseudo-locale and in Ur
         await shot(page, `rtl-sweep-ur${href.replace(/[/?=]/g, '_')}`);
       }
     }
-  }
-  await urdu.close();
-  expect(all, `${all.length} findings`).toEqual([]);
-});
+    await urdu.close();
+    expect(all, `${all.length} findings`).toEqual([]);
+  });
+}
 
 test('FR-UX-I18-04 an Urdu sentence keeps an employee code, an e-mail address and an amount in the right order', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
