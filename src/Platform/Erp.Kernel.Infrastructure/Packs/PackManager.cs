@@ -44,7 +44,8 @@ public sealed class PackManager(
     /// What a request asks for, as held for the approver (S1.23b review finding 4): install and upgrade carry the exact version resolved
     /// when it was asked; "take the pack value" carries the object (type, key, company) and the hash of the pack value then offered.
     /// </summary>
-    internal sealed record PackPlan(string Action, string PackId, string? Version, Guid? ItemId, string? Type = null, string? Key = null, Guid? CompanyId = null, string? ValueHash = null);
+    internal sealed record PackPlan(string Action, string PackId, string? Version, Guid? ItemId, string? Type = null, string? Key = null, Guid? CompanyId = null, string? ValueHash = null,
+        string? Resolution = null, Dictionary<string, string>? Fields = null, string? CurrentHash = null);
 
     internal const string ActionInstall = "install";
     internal const string ActionUpgrade = "upgrade";
@@ -200,9 +201,36 @@ public sealed class PackManager(
         return RunAsync(new PackPlan(ActionUpgrade, packId, Blank(request.Version), null), request.Reason, cancellationToken);
     }
 
-    public async Task<PackActionResult> TakePackValueAsync(Guid itemId, PackReasonRequest request, CancellationToken cancellationToken)
+    public Task<PackActionResult> TakePackValueAsync(Guid itemId, PackReasonRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return SettleAsync(itemId, null, null, request.Reason, cancellationToken);
+    }
+
+    public Task<PackActionResult> ResolveAsync(Guid itemId, PackResolveRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var resolution = request.Resolution?.Trim();
+        if (resolution is not (ResolveKeep or ResolveTake or ResolveMerge))
+        {
+            return Task.FromResult(new PackActionResult(400, ErrorKey: PackErrors.InvalidResolution));
+        }
+
+        if (resolution == ResolveMerge && (request.Fields is not { Count: > 0 } || request.Fields.Values.Any(v => v is not ("tenant" or "pack"))))
+        {
+            return Task.FromResult(new PackActionResult(400, ErrorKey: PackErrors.InvalidResolution, Detail: "merge needs fields, each 'tenant' or 'pack'."));
+        }
+
+        return SettleAsync(itemId, resolution == ResolveTake ? null : resolution,
+            resolution == ResolveMerge ? request.Fields!.ToDictionary(f => f.Key, f => f.Value, StringComparer.Ordinal) : null, request.Reason, cancellationToken);
+    }
+
+    internal const string ResolveKeep = "keep";
+    internal const string ResolveTake = "take_pack";
+    internal const string ResolveMerge = "merge";
+
+    private async Task<PackActionResult> SettleAsync(Guid itemId, string? resolution, Dictionary<string, string>? fields, string? reason, CancellationToken cancellationToken)
+    {
         PackPlan plan;
         await using (var c = await OpenAsync(cancellationToken).ConfigureAwait(false))
         await using (var command = Sql.Command(c, null, "select pack_id, object_type, object_key, coalesce(conflict_value, pack_value)::text from cfg.pack_items where id = $1", [itemId]))
@@ -215,13 +243,22 @@ public sealed class PackManager(
 
             var (key, company) = PackInstaller.SplitKey(reader.GetString(2));
             plan = new PackPlan(ActionTake, reader.GetString(0), null, itemId, reader.GetString(1), key, company,
-                reader.IsDBNull(3) ? null : PackArchive.Hash(JsonNode.Parse(reader.GetString(3))));
+                reader.IsDBNull(3) ? null : PackArchive.Hash(JsonNode.Parse(reader.GetString(3))), resolution, fields);
+        }
+
+        if (resolution == ResolveMerge)
+        {
+            // The hash of the customer's value as seen now: the approver's check refuses a merge made on a value that changed since (R-1517).
+            await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
+            var country = await Sql.ScalarAsync<string?>(c, null, "select manifest->>'country' from cfg.installed_packs where pack_id = $1", cancellationToken, plan.PackId).ConfigureAwait(false);
+            var current = await installer.CurrentAsync(c, null, plan.Type!, plan.CompanyId is { } id ? plan.Key + "@" + id.ToString("D") : plan.Key!, country, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+            plan = plan with { CurrentHash = current is null ? null : PackArchive.Hash(current.Value) };
         }
 
         // The owning module's own rule (S1.23b review finding 2): for a pack policy, HR's manage permission in its company and HR's approval setting.
         var decision = await TakeDecisionAsync(plan, cancellationToken).ConfigureAwait(false);
         return decision.Allowed
-            ? await RunAsync(plan, request.Reason, cancellationToken, decision.RequiresApproval).ConfigureAwait(false)
+            ? await RunAsync(plan, reason, cancellationToken, decision.RequiresApproval).ConfigureAwait(false)
             : new PackActionResult(403, ErrorKey: decision.ErrorKey ?? "errors.access.forbidden");
     }
 
@@ -290,6 +327,17 @@ public sealed class PackManager(
                 throw new PackRefusedException(409, PackErrors.ChangedSinceRequest, "The pack's value of this object changed after the request (a later upgrade); ask again.");
             }
 
+            if (plan.Resolution == ResolveMerge && plan.CurrentHash is not null)
+            {
+                await reader.CloseAsync().ConfigureAwait(false);
+                var country = await Sql.ScalarAsync<string?>(c, tx, "select manifest->>'country' from cfg.installed_packs where pack_id = $1", ct, plan.PackId).ConfigureAwait(false);
+                var now = await installer.CurrentAsync(c, tx, plan.Type!, plan.CompanyId is { } id ? plan.Key + "@" + id.ToString("D") : plan.Key!, country, clock.UtcNow, ct).ConfigureAwait(false);
+                if (now is null || PackArchive.Hash(now.Value) != plan.CurrentHash)
+                {
+                    throw new PackRefusedException(409, PackErrors.ChangedSinceRequest, "The customer's value of this object changed after the merge was asked; ask again.");
+                }
+            }
+
             return plan;
         }
 
@@ -303,7 +351,7 @@ public sealed class PackManager(
     {
         if (plan.Action == ActionTake)
         {
-            return new { itemId = await installer.TakePackValueAsync(c, tx, plan.ItemId!.Value, by, clock.UtcNow, ct).ConfigureAwait(false) };
+            return new { itemId = await installer.ResolveAsync(c, tx, plan.ItemId!.Value, plan.Resolution, plan.Fields, by, clock.UtcNow, ct).ConfigureAwait(false) };
         }
 
         var pack = await LoadAsync(plan, ct).ConfigureAwait(false);
@@ -517,6 +565,7 @@ public sealed class PackChangeHandler(IServiceProvider services, ICurrentActor a
         if (plan is { Action: PackManager.ActionTake, ItemId: { } itemId } && transaction is NpgsqlTransaction tx && tx.Connection is { } c)
         {
             details.Add(new HeldChangeDetail("packs.held.detail.object", "text", Text: $"{plan.Type} {plan.Key}"));
+            details.Add(new HeldChangeDetail("packs.held.detail.resolution", "text", Text: plan.Resolution ?? PackManager.ResolveTake));
             if (plan.CompanyId is { } company)
             {
                 details.Add(new HeldChangeDetail("packs.held.detail.company", "text",

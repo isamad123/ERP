@@ -42,7 +42,8 @@ public sealed record NotificationEventSpec(
     NotificationAudienceSpec Audience,
     IReadOnlyDictionary<string, NotificationTextSpec> Texts,
     bool Direct = false,
-    bool Push = false)
+    bool Push = false,
+    bool Webhook = false)
 {
     /// <summary>
     /// A direct entry (the identity e-mails of slice S1.11b2) comes from no outbox event: the identity services queue its
@@ -180,7 +181,8 @@ public sealed partial class NotificationCatalog
                     audience.TryGetProperty("role_property", out var rp) ? rp.GetString() : null),
                 texts,
                 e.TryGetProperty("direct", out var direct) && direct.GetBoolean(),
-                e.TryGetProperty("push", out var push) && push.GetBoolean())); // S1.61b: the people the event names are also told by push
+                e.TryGetProperty("push", out var push) && push.GetBoolean(), // S1.61b: the people the event names are also told by push
+                e.TryGetProperty("webhook", out var webhook) && webhook.GetBoolean())); // S1.74b: customers may subscribe a webhook endpoint to it
         }
 
         return specs;
@@ -217,6 +219,12 @@ public sealed partial class NotificationCatalog
             {
                 problems.Add($"field {field.Name}: unknown type or class");
             }
+        }
+
+        // S1.74b (FR-KRN-INT-02, R-1519): a webhook event carries only declared fields of the general class: no personal, salary or restricted value ever leaves.
+        if (spec.Webhook && (spec.Direct || spec.Fields.Any(f => !string.Equals(f.FieldClass, "general", StringComparison.Ordinal))))
+        {
+            problems.Add("a webhook event is not direct and declares only fields of class general");
         }
 
         var map = spec.FieldMap;

@@ -1502,6 +1502,8 @@
   "nav.myTasks": "My checklist tasks",
   "nav.myFieldTasks": "My field tasks",
   "nav.tasks": "Field tasks",
+  "nav.helpdesk": "Help desk",
+  "nav.helpdeskQueue": "Help desk queue",
   "nav.taskMap": "Task map",
   "nav.taskReports": "Task reports",
   "nav.taskSetup": "Task types and templates",

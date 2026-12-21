@@ -2,23 +2,23 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 352 tables. Control-plane database: 33 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 357 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 22 |
 | customer | doc | 7 |
-| customer | hrm | 227 |
+| customer | hrm | 229 |
 | customer | iam | 32 |
-| customer | itg | 14 |
+| customer | itg | 17 |
 | customer | job | 5 |
 | customer | meta | 4 |
 | customer | ntf | 8 |
 | customer | org | 11 |
 | customer | ref | 7 |
 | customer | wf | 7 |
-| control plane | cp | 33 |
+| control plane | cp | 34 |
 
 ## Customer database
 
@@ -6084,6 +6084,90 @@ Triggers:
 - `tg_liability_accruals_no_truncate` CREATE TRIGGER tg_liability_accruals_no_truncate BEFORE TRUNCATE ON hrm.liability_accruals FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 - `tg_liability_accruals_rules` CREATE TRIGGER tg_liability_accruals_rules BEFORE INSERT ON hrm.liability_accruals FOR EACH ROW EXECUTE FUNCTION hrm.tg_liability_accruals_rules()
 
+### hrm.loan_adjustments
+
+HR's hold, release or move of one loan installment, with the reason (append-only). Requirements: LON-04. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| loan_id | uuid | no |  | fk hrm.loans |
+| installment_id | uuid | no |  | the installment held, released or moved (a plain uuid: the installment table is not referenced by a composite key, the first migrations are frozen) |
+| action | text | no |  |  |
+| from_period_id | uuid | yes |  | fk hrm.pay_periods |
+| to_period_id | uuid | yes |  | fk hrm.pay_periods |
+| reason | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_loan_adjustments_action` CHECK ((action = ANY (ARRAY['hold'::text, 'release'::text, 'move'::text])))
+- `ck_loan_adjustments_move` CHECK (((action = 'move'::text) = (to_period_id IS NOT NULL)))
+- `fk_loan_adjustments_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_loan_adjustments_from_period_id` FOREIGN KEY (company_id, from_period_id) REFERENCES hrm.pay_periods(company_id, id)
+- `fk_loan_adjustments_loan_id` FOREIGN KEY (company_id, loan_id) REFERENCES hrm.loans(company_id, id)
+- `fk_loan_adjustments_to_period_id` FOREIGN KEY (company_id, to_period_id) REFERENCES hrm.pay_periods(company_id, id)
+- `pk_loan_adjustments` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_loan_adjustments_company_id` CREATE INDEX ix_loan_adjustments_company_id ON hrm.loan_adjustments USING btree (company_id)
+- `ix_loan_adjustments_company_id_from_period_id` CREATE INDEX ix_loan_adjustments_company_id_from_period_id ON hrm.loan_adjustments USING btree (company_id, from_period_id)
+- `ix_loan_adjustments_company_id_loan_id` CREATE INDEX ix_loan_adjustments_company_id_loan_id ON hrm.loan_adjustments USING btree (company_id, loan_id)
+- `ix_loan_adjustments_company_id_to_period_id` CREATE INDEX ix_loan_adjustments_company_id_to_period_id ON hrm.loan_adjustments USING btree (company_id, to_period_id)
+
+Triggers:
+
+- `tg_loan_adjustments_append_only` CREATE TRIGGER tg_loan_adjustments_append_only BEFORE DELETE OR UPDATE ON hrm.loan_adjustments FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_loan_adjustments_no_truncate` CREATE TRIGGER tg_loan_adjustments_no_truncate BEFORE TRUNCATE ON hrm.loan_adjustments FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.loan_change_requests
+
+An employee's request to skip installments, restructure the rest of a loan or settle it early through payroll. Requirements: LON-04. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| loan_id | uuid | no |  | fk hrm.loans |
+| employment_id | uuid | no |  | fk hrm.employments |
+| kind | text | no |  |  |
+| skip_count | integer | yes |  | skip only: how many of the next installments move to the end |
+| new_installments | integer | yes |  | restructure only: the number of installments the rest of the principal is spread over |
+| reason | text | no |  | the employee's reason |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
+| applied_on | date | yes |  | the company date the approved change was applied |
+| schedule_version | integer | yes |  | the schedule version the change made |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_loan_change_requests_applied` CHECK (((status = 'applied'::text) = (applied_on IS NOT NULL)))
+- `ck_loan_change_requests_kind` CHECK ((kind = ANY (ARRAY['early_settlement'::text, 'skip'::text, 'restructure'::text])))
+- `ck_loan_change_requests_restructure` CHECK ((((kind = 'restructure'::text) = (new_installments IS NOT NULL)) AND ((new_installments IS NULL) OR (new_installments >= 1))))
+- `ck_loan_change_requests_skip` CHECK ((((kind = 'skip'::text) = (skip_count IS NOT NULL)) AND ((skip_count IS NULL) OR (skip_count >= 1))))
+- `ck_loan_change_requests_status` CHECK ((status = ANY (ARRAY['requested'::text, 'approved'::text, 'rejected'::text, 'applied'::text, 'withdrawn'::text, 'void'::text])))
+- `fk_loan_change_requests_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_loan_change_requests_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_loan_change_requests_loan_id` FOREIGN KEY (company_id, loan_id) REFERENCES hrm.loans(company_id, id)
+- `fk_loan_change_requests_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
+- `pk_loan_change_requests` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_loan_change_requests_company_id` CREATE INDEX ix_loan_change_requests_company_id ON hrm.loan_change_requests USING btree (company_id)
+- `ix_loan_change_requests_company_id_employment_id` CREATE INDEX ix_loan_change_requests_company_id_employment_id ON hrm.loan_change_requests USING btree (company_id, employment_id)
+- `ix_loan_change_requests_company_id_loan_id` CREATE INDEX ix_loan_change_requests_company_id_loan_id ON hrm.loan_change_requests USING btree (company_id, loan_id)
+- `ix_loan_change_requests_company_id_workflow_instance_id` CREATE INDEX ix_loan_change_requests_company_id_workflow_instance_id ON hrm.loan_change_requests USING btree (company_id, workflow_instance_id)
+- `uq_loan_change_requests_loan_id` CREATE UNIQUE INDEX uq_loan_change_requests_loan_id ON hrm.loan_change_requests USING btree (loan_id) WHERE (status = 'requested'::text)
+
 ### hrm.loan_installments
 
 Requirements: LON-03. Rule (implemented in S1.41): Frozen by trigger once status = deducted. Source: hrm-pay.yaml.
@@ -6104,10 +6188,12 @@ Requirements: LON-03. Rule (implemented in S1.41): Frozen by trigger once status
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| schedule_version | integer | no | 1 | default 1; the version of the loan's schedule the installment belongs to (S1.75c): a skip, restructure or early settlement starts the next one |
+| change_request_id | uuid | yes |  | the loan change request that made this installment (S1.75c) |
 
 Constraints:
 
-- `ck_loan_installments_status` CHECK ((status = ANY (ARRAY['scheduled'::text, 'deducted'::text, 'skipped'::text, 'settled_early'::text])))
+- `ck_loan_installments_status` CHECK ((status = ANY (ARRAY['scheduled'::text, 'deducted'::text, 'skipped'::text, 'settled_early'::text, 'held'::text, 'superseded'::text])))
 - `fk_loan_installments_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_loan_installments_loan_id` FOREIGN KEY (company_id, loan_id) REFERENCES hrm.loans(company_id, id)
 - `fk_loan_installments_pay_period_id` FOREIGN KEY (company_id, pay_period_id) REFERENCES hrm.pay_periods(company_id, id)
@@ -12337,6 +12423,105 @@ Indexes:
 - `ix_upload_sessions_status_expires_at` CREATE INDEX ix_upload_sessions_status_expires_at ON itg.upload_sessions USING btree (status, expires_at)
 - `ix_upload_sessions_user_id` CREATE INDEX ix_upload_sessions_user_id ON itg.upload_sessions USING btree (user_id)
 
+### itg.webhook_attempts
+
+Every send of a webhook delivery: time, answer and error; never changed (S1.74b2). Requirements: KRN-INT-02. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| delivery_id | uuid | no |  | fk itg.webhook_deliveries |
+| attempt_no | integer | no |  |  |
+| attempted_at | timestamp with time zone | no |  |  |
+| http_status | integer | yes |  |  |
+| error_key | text | yes |  |  |
+| duration_ms | integer | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `fk_webhook_attempts_delivery_id` FOREIGN KEY (delivery_id) REFERENCES itg.webhook_deliveries(id)
+- `pk_webhook_attempts` PRIMARY KEY (id)
+- `uq_webhook_attempts_delivery_id_attempt_no` UNIQUE (delivery_id, attempt_no)
+
+Triggers:
+
+- `tg_webhook_attempts_append_only` CREATE TRIGGER tg_webhook_attempts_append_only BEFORE DELETE OR UPDATE ON itg.webhook_attempts FOR EACH ROW EXECUTE FUNCTION itg.tg_refuse_change()
+- `tg_webhook_attempts_no_truncate` CREATE TRIGGER tg_webhook_attempts_no_truncate BEFORE TRUNCATE ON itg.webhook_attempts FOR EACH STATEMENT EXECUTE FUNCTION itg.tg_refuse_change()
+
+### itg.webhook_deliveries
+
+One event for one endpoint: payload, state and next attempt (S1.74b2); the dead-letter queue is the status dead. Requirements: KRN-INT-02. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| endpoint_id | uuid | no |  | fk itg.webhook_endpoints |
+| event_id | uuid | no |  | the outbox event, or a new id for a test delivery |
+| event_code | text | no |  |  |
+| payload | jsonb | no |  | only the declared fields of the event |
+| attempts | integer | no | 0 | default 0 |
+| next_attempt_at | timestamp with time zone | yes |  | null once delivered or dead |
+| last_http_status | integer | yes |  |  |
+| last_error_key | text | yes |  |  |
+| delivered_at | timestamp with time zone | yes |  |  |
+| replay_of_id | uuid | yes |  | the dead delivery this one replays |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_webhook_deliveries_event_code_code` CHECK ((((length(event_code) >= 1) AND (length(event_code) <= 40)) AND (event_code = btrim(event_code))))
+- `ck_webhook_deliveries_status` CHECK ((status = ANY (ARRAY['pending'::text, 'delivered'::text, 'dead'::text])))
+- `fk_webhook_deliveries_endpoint_id` FOREIGN KEY (endpoint_id) REFERENCES itg.webhook_endpoints(id)
+- `pk_webhook_deliveries` PRIMARY KEY (id)
+- `uq_webhook_deliveries_endpoint_id_event_id` UNIQUE (endpoint_id, event_id)
+
+Indexes:
+
+- `ix_webhook_deliveries_endpoint_id_created_at` CREATE INDEX ix_webhook_deliveries_endpoint_id_created_at ON itg.webhook_deliveries USING btree (endpoint_id, created_at)
+- `ix_webhook_deliveries_status_next_attempt_at` CREATE INDEX ix_webhook_deliveries_status_next_attempt_at ON itg.webhook_deliveries USING btree (status, next_attempt_at)
+
+### itg.webhook_endpoints
+
+Customer endpoints that receive signed event notices (S1.74b2, FR-KRN-INT-02). Requirements: KRN-INT-02. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| name | text | no |  |  |
+| url | text | no |  | https address; checked again at every send |
+| event_codes | text[] | no | '{}'::text[] | catalogue codes of events marked webhook |
+| secret_ref | text | no |  | secret-store reference of the signing secret; the value is shown once at creation or rotation |
+| secret_version | integer | no | 1 | default 1 |
+| consecutive_failures | integer | no | 0 | default 0 |
+| disabled_reason | text | yes |  | localization key of why the endpoint was switched off |
+| last_success_at | timestamp with time zone | yes |  |  |
+| last_failure_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_webhook_endpoints_events_count` CHECK (((cardinality(event_codes) >= 1) AND (cardinality(event_codes) <= 50)))
+- `ck_webhook_endpoints_name_length` CHECK (((length(name) >= 1) AND (length(name) <= 100)))
+- `ck_webhook_endpoints_status` CHECK ((status = ANY (ARRAY['active'::text, 'disabled'::text])))
+- `ck_webhook_endpoints_url_https` CHECK ((url ~~ 'https://%'::text))
+- `pk_webhook_endpoints` PRIMARY KEY (id)
+
+Indexes:
+
+- `uq_webhook_endpoints_name` CREATE UNIQUE INDEX uq_webhook_endpoints_name ON itg.webhook_endpoints USING btree (lower(name))
+
 ### job.definitions
 
 Requirements: KRN-JOB-01. Source: kernel.yaml.
@@ -14640,6 +14825,10 @@ The one production database of each tenant (UAT and sandbox are Release 1.1). Re
 | is_canary | boolean | yes |  | S1.63a (CR-135, slice finding 2): true puts the database in a fleet run's first, canary batches; empty is not a canary (a table changed later gains only optional columns) |
 | maintenance_reason | text | yes |  | S1.63a (CR-135, finding 3): why the database is in maintenance (a fleet run's error code, or an operator's reason); no customer value |
 | maintenance_since | timestamp with time zone | yes |  | S1.63a: when the database went into maintenance |
+| jobs_queued | integer | yes |  | S1.74b (CR-178, R-1513; FR-ADM-PLT-08): queued job runs when the figures were measured; a count, never a customer value |
+| jobs_failed_24h | integer | yes |  | S1.74b: job runs that failed in the 24 hours before the measure |
+| oldest_queued_at | timestamp with time zone | yes |  | S1.74b: when the oldest queued job run was queued (the queue's backlog age is measured minus this) |
+| stats_at | timestamp with time zone | yes |  | S1.74b: when size_bytes and the job figures were measured by the tenant report |
 | parent_tenant_database_id | uuid | yes |  | fk cp.tenant_databases; S1.63b (CR-139): the production database a UAT or sandbox copy was made from |
 | source_taken_at | timestamp with time zone | yes |  | S1.63b: when the production backup the copy was restored from was taken |
 | masked_at | timestamp with time zone | yes |  | S1.63b: when the masking pass finished; a copy is served only when it is set (fails closed) |
@@ -14780,6 +14969,35 @@ Indexes:
 - `ix_tenant_moves_tenant_database_id` CREATE INDEX ix_tenant_moves_tenant_database_id ON cp.tenant_moves USING btree (tenant_database_id)
 - `ix_tenant_moves_tenant_id_started_at` CREATE INDEX ix_tenant_moves_tenant_id_started_at ON cp.tenant_moves USING btree (tenant_id, started_at)
 - `ix_tenant_moves_to_cluster_id` CREATE INDEX ix_tenant_moves_to_cluster_id ON cp.tenant_moves USING btree (to_cluster_id)
+
+### cp.tenant_pack_versions
+
+Pack versions installed in each customer database, as last reported (FR-ADM-PLT-06). Requirements: ADM-PLT-06. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| tenant_database_id | uuid | no |  | fk cp.tenant_databases |
+| pack_id | text | no |  |  |
+| version | text | no |  |  |
+| installed_at | timestamp with time zone | no |  | when the customer installed or last upgraded it |
+| reported_at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_tenant_pack_versions_pack_id_code` CHECK ((((length(pack_id) >= 1) AND (length(pack_id) <= 40)) AND (pack_id = btrim(pack_id))))
+- `fk_tenant_pack_versions_tenant_database_id` FOREIGN KEY (tenant_database_id) REFERENCES cp.tenant_databases(id)
+- `pk_tenant_pack_versions` PRIMARY KEY (id)
+- `uq_tenant_pack_versions_tenant_database_id_pack_id` UNIQUE (tenant_database_id, pack_id)
+
+Indexes:
+
+- `ix_tenant_pack_versions_pack_id_version` CREATE INDEX ix_tenant_pack_versions_pack_id_version ON cp.tenant_pack_versions USING btree (pack_id, version)
 
 ### cp.tenants
 

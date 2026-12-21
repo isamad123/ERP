@@ -87,7 +87,16 @@ public sealed class SessionContextService(ITenantConnectionProvider tenant, ICur
     {
         if (tenantContext is Application.ControlPlane.Tenancy.TenantContext { IsResolved: true } bound && !bound.Tenant.IsProduction)
         {
-            return new EnvironmentView(bound.Tenant.EnvType, bound.Tenant.SourceTakenAt, bound.Tenant.ExpiresAt, false);
+            // S1.74b (FR-KRN-INT-08, R-1521): a partner's sandbox says where to connect; production and UAT never do.
+            SandboxView? sandbox = null;
+            if (bound.Tenant.EnvType == Application.ControlPlane.Tenancy.EnvironmentTypes.Sandbox)
+            {
+                await using var c = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+                await using var command = new NpgsqlCommand("select count(*) from iam.api_clients where status = 'active' and not is_deleted", c);
+                sandbox = new SandboxView("/api/iam/oauth/token", (int)(long)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!, bound.Tenant.OutboundAllowlist.Count);
+            }
+
+            return new EnvironmentView(bound.Tenant.EnvType, bound.Tenant.SourceTakenAt, bound.Tenant.ExpiresAt, false) { Sandbox = sandbox };
         }
 
         var confirm = (await settings.GetAsync(KernelSettingKeys.CfgConfirmProductionEdits, context, cancellationToken).ConfigureAwait(false)).Value;

@@ -227,6 +227,118 @@ public sealed class PackTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_ADM_PKG_02_a_conflict_is_settled_item_by_item_keep_merge_or_take_and_a_kept_pack_value_is_not_offered_again()
+    {
+        var id = NewId();
+        await PublishAsync(fx, id, "1.0.0", Content(id));
+        var (code, admin) = await CustomerAsync("r");
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, Packs + "/install", new { packId = id }, Ct, code)).Status);
+        var lists = await _h.GetAsync(admin, "/api/cfg/option-lists", Ct, code);
+        var list = lists.Json.GetProperty("items").EnumerateArray().Single(l => l.GetProperty("code").GetString() == Code(id));
+        var detail = await _h.GetAsync(admin, "/api/cfg/option-lists/" + list.GetProperty("id").GetGuid(), Ct, code);
+        var spouse = detail.Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("code").GetString() == "spouse");
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(admin, $"/api/cfg/option-lists/{list.GetProperty("id").GetGuid()}/items/{spouse.GetProperty("id").GetGuid()}",
+            new { label = new { en = "Husband or wife", ur = "شوہر یا بیوی" }, rowVersion = spouse.GetProperty("rowVersion").GetInt64() }, Ct, code)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(admin, "/api/cfg/settings/cfg.numbering.fiscal_year_start_month", new { layer = "tenant", value = 1, reason = "calendar year" }, Ct, code)).Status);
+        await PublishAsync(fx, id, "1.0.1", Content(id, fiscalMonth: 8, itemLabel: "Spouse (married)"));
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, $"{Packs}/{id}/upgrade", new { version = "1.0.1" }, Ct, code)).Status);
+        var conflicts = (await _h.GetAsync(admin, $"{Packs}/{id}/items?changed=true", Ct, code)).Json.GetProperty("items").EnumerateArray()
+            .Where(i => i.GetProperty("conflictVersion").GetString() == "1.0.1").ToList();
+        var item = conflicts.Single(c => c.GetProperty("type").GetString() == "option_list_item");
+        var month = conflicts.Single(c => c.GetProperty("type").GetString() == "setting");
+
+        // A wrong word or a merge without fields is refused; nothing changes.
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(admin, $"{Packs}/items/{item.GetProperty("id").GetGuid()}/resolve", new { resolution = "both" }, Ct, code)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(admin, $"{Packs}/items/{item.GetProperty("id").GetGuid()}/resolve", new { resolution = "merge", fields = new { label = "other" } }, Ct, code)).Status);
+
+        // Keep: the customer's setting stays, the conflict is cleared.
+        var kept = await _h.PostAsync(admin, $"{Packs}/items/{month.GetProperty("id").GetGuid()}/resolve", new { resolution = "keep", reason = "calendar year" }, Ct, code);
+        Assert.True(kept.Status == HttpStatusCode.OK, kept.Body);
+        Assert.Equal("1", await TextAsync(code, "select value::text from cfg.setting_values where setting_key = 'cfg.numbering.fiscal_year_start_month' and layer = 'tenant'"));
+
+        // Merge: the label from the customer, the rest of the object from the pack; written through the object's own handler.
+        var merged = await _h.PostAsync(admin, $"{Packs}/items/{item.GetProperty("id").GetGuid()}/resolve", new { resolution = "merge", fields = new { label = "tenant", seq = "pack" } }, Ct, code);
+        Assert.True(merged.Status == HttpStatusCode.OK, merged.Body);
+        Assert.Equal("Husband or wife", await TextAsync(code, "select i.label_i18n->>'en' from cfg.option_list_items i join cfg.option_lists l on l.id = i.list_id where l.code = $1 and i.code = 'spouse'", Code(id)));
+        Assert.Equal(2, await CountAsync(code, "select count(*) from aud.change_log where entity_type = 'cfg.pack_items' and (changes @> '[{\"field\":\"kept_customer_value\"}]' or changes @> '[{\"field\":\"merged_pack_value\"}]') and actor_user_id = $1", admin));
+        Assert.Equal(0, (await _h.GetAsync(admin, $"{Packs}/{id}/items?changed=true", Ct, code)).Json.GetProperty("items").EnumerateArray().Count(i => i.GetProperty("conflictVersion").ValueKind == JsonValueKind.String));
+
+        // The same pack value in a later version is not a conflict again.
+        await PublishAsync(fx, id, "1.0.2", Content(id, fiscalMonth: 8, itemLabel: "Spouse (married)"));
+        var later = await _h.PostAsync(admin, $"{Packs}/{id}/upgrade", new { version = "1.0.2" }, Ct, code);
+        Assert.True(later.Status == HttpStatusCode.OK, later.Body);
+        Assert.Equal(0, (await _h.GetAsync(admin, $"{Packs}/{id}/items?changed=true", Ct, code)).Json.GetProperty("items").EnumerateArray().Count(i => i.GetProperty("conflictVersion").ValueKind == JsonValueKind.String));
+
+        // Only the holder of the upgrade permission settles a conflict.
+        var company = await _h.UserAsync(Ct, code, "company_admin");
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(company, $"{Packs}/items/{Guid.NewGuid()}/resolve", new { resolution = "keep" }, Ct, code)).Status);
+    }
+
+    [Fact]
+    public async Task FR_ADM_PLT_06_the_tenant_report_records_which_pack_version_a_customer_runs_and_the_console_lists_the_customers_per_version()
+    {
+        var id = NewId();
+        await PublishAsync(fx, id, "1.0.0", Content(id));
+        var (code, admin) = await CustomerAsync("q");
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, Packs + "/install", new { packId = id }, Ct, code)).Status);
+
+        var outcome = (await new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.TenantReports(fx.Options, fx.Secrets, fx.Clock).RefreshAsync(code, Ct)).Single();
+        Assert.True(outcome.Ok, outcome.Error);
+        Assert.Equal(1, outcome.Packs);
+        await using (var cp = await fx.OpenControlPlaneAsync(Ct))
+        {
+            Assert.Equal("1.0.0", await TenancyFixture.ScalarTextAsync(cp, "select v.version from cp.tenant_pack_versions v join cp.tenant_databases d on d.id = v.tenant_database_id join cp.tenants t on t.id = d.tenant_id where t.code = $1 and v.pack_id = $2", Ct, code, id));
+        }
+
+        // The upgrade is reported at the next round; the old row is replaced, not duplicated.
+        await PublishAsync(fx, id, "1.0.1", Content(id));
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, $"{Packs}/{id}/upgrade", new { version = "1.0.1" }, Ct, code)).Status);
+        Assert.True((await new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.TenantReports(fx.Options, fx.Secrets, fx.Clock).RefreshAsync(code, Ct)).Single().Ok);
+        var rows = await new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformCapacity(fx.Options, new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.TenantReports(fx.Options, fx.Secrets, fx.Clock), fx.Clock)
+            .PacksAsync(new Erp.Kernel.Application.ControlPlane.PlatformConsole.PlatformCaller(Guid.Empty, Guid.Empty, "t@example.test", "t", "read_only"), id, Ct);
+        var pack = rows.Single();
+        Assert.Equal("1.0.1", pack.LatestVersion);
+        Assert.Equal(1, pack.Customers);
+        Assert.Equal([code], pack.Versions.Single(v => v.Version == "1.0.1").Customers);
+        Assert.Empty(pack.Versions.Single(v => v.Version == "1.0.0").Customers);
+        Assert.All(pack.Versions, v => Assert.True(v.Published));
+    }
+
+    [Fact]
+    public async Task FR_KRN_CFG_03_the_pack_manager_shows_contents_versions_updates_and_notes_previews_an_upgrade_and_holds_it_for_a_second_person()
+    {
+        var id = NewId();
+        await PublishAsync(fx, id, "1.0.0", Content(id));
+        var (code, admin) = await CustomerAsync("n");
+        var second = await _h.UserAsync(Ct, code, "tenant_admin");
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, Packs + "/install", new { packId = id }, Ct, code)).Status);
+        await PublishAsync(fx, id, "1.0.1", Content(id, fiscalMonth: 8), notes: "Fiscal year starts in August");
+
+        var pack = (await _h.GetAsync(admin, Packs, Ct, code)).Json.GetProperty("installed").EnumerateArray().Single(p => p.GetProperty("packId").GetString() == id);
+        Assert.Equal("1.0.0", pack.GetProperty("version").GetString());
+        Assert.Contains(pack.GetProperty("contents").EnumerateArray(), c => c.GetProperty("type").GetString() == "holiday");
+        var update = pack.GetProperty("updates").EnumerateArray().Single();
+        Assert.Equal("1.0.1", update.GetProperty("version").GetString());
+        Assert.Equal("Fiscal year starts in August", update.GetProperty("releaseNotes").GetProperty("en").GetString());
+
+        // The change report before anything is applied.
+        var impact = await _h.GetAsync(admin, $"{Packs}/{id}/impact?version=1.0.1", Ct, code);
+        Assert.True(impact.Status == HttpStatusCode.OK, impact.Body);
+        Assert.Equal("1.0.1", impact.Json.GetProperty("toVersion").GetString());
+        Assert.True(impact.Json.GetProperty("total").GetInt32() > 0);
+        Assert.Equal("1.0.0", await TextAsync(code, "select version from cfg.installed_packs where pack_id = $1", id));
+
+        // With approval on, the upgrade waits for a second person.
+        var on = await _h.PutAsync(admin, "/api/cfg/settings/cfg.packs.requires_approval", new { layer = "tenant", value = true, reason = "four eyes" }, Ct, code);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(second, $"/api/iam/maker-checker-requests/{on.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct, code)).Status);
+        var held = await _h.PostAsync(admin, $"{Packs}/{id}/upgrade", new { version = "1.0.1" }, Ct, code);
+        Assert.Equal(HttpStatusCode.Accepted, held.Status);
+        Assert.Equal("1.0.0", await TextAsync(code, "select version from cfg.installed_packs where pack_id = $1", id));
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(second, $"/api/iam/maker-checker-requests/{held.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "reviewed" }, Ct, code)).Status);
+        Assert.Equal("1.0.1", await TextAsync(code, "select version from cfg.installed_packs where pack_id = $1", id));
+    }
+
+    [Fact]
     public async Task FR_KRN_CFG_02_an_upgrade_refuses_an_older_version_an_incompatible_one_and_a_missing_dependency()
     {
         var id = NewId();

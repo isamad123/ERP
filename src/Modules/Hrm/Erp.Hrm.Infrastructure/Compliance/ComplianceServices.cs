@@ -12,6 +12,7 @@ public static class ComplianceServices
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<IComplianceService, ComplianceService>();
+        services.AddScoped<IComplianceRiskService, ComplianceRiskService>(); // S1.75c the compliance risk dashboard
         services.AddScoped<IReturnTemplateService, ReturnTemplateService>();
         services.AddScoped<IReturnObjectCatalogue, ReturnObjectCatalogue>(); // R-582: the read-only list of loaded return and certificate objects
         services.AddSingleton<Kernel.Contracts.Packs.IPackObjectHandler, ReturnTemplatePackHandler>();

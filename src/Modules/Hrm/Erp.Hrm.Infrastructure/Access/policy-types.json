@@ -873,6 +873,20 @@
           "requiresGuarantor": {
             "type": "boolean",
             "title": "hrm.policy.param.loan.requires_guarantor"
+          },
+          "maxSkips": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 24,
+            "title": "hrm.policy.param.loan.max_skips"
+          },
+          "allowRestructure": {
+            "type": "boolean",
+            "title": "hrm.policy.param.loan.allow_restructure"
+          },
+          "allowEarlySettlement": {
+            "type": "boolean",
+            "title": "hrm.policy.param.loan.allow_early_settlement"
           }
         }
       }

@@ -30,6 +30,12 @@ namespace Erp.IntegrationTests.Tenancy.Isolation;
 /// </summary>
 public sealed partial class HrmProbe(IsolationFixture fx, WebApplication app)
 {
+    /// <summary>S1.75c: the id of the first installment of a probe loan, derived from the loan's id so a route can name it (the isolation suite reads no ids back).</summary>
+    /// <summary>S1.75c: the id of an active loan of the probe token's own employment (a change request is made by the borrower), derived from that employment's id.</summary>
+    private static Guid ProbeOwnLoan(Guid employment) => new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes("probe-own-loan:" + employment.ToString("N"))).AsSpan(0, 16));
+
+    private static Guid ProbeInstallment(Guid loan) => new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes("probe-installment:" + loan.ToString("N"))).AsSpan(0, 16));
+
     private static readonly string PushSecret = "probe-" + Guid.NewGuid().ToString("N");
     private readonly Dictionary<Guid, string> pushSecrets = [];
     private static string packId = string.Empty; // the pack probe's published pack (the same for every run of the fixture)
@@ -3234,6 +3240,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/loans" => ("/api/hrm/loans", Json(new { employmentId = m.LoanEmployment, loanTypeId = m.LoanType, principal = 1000m, installments = 2, reason = "Probe" })),
             "GET /api/hrm/loans/{id:guid}/detail" => ($"/api/hrm/loans/{m.LoanApproved}/detail", null),
             "POST /api/hrm/loans/{id:guid}/cancel" => ($"/api/hrm/loans/{m.LoanApproved}/cancel", null),
+            // S1.75c: a loan change request names A's loan; HR's adjustment names A's loan and an installment that does not exist (the other customer must see no difference).
+            "POST /api/hrm/loan-change-requests" => ("/api/hrm/loan-change-requests", Json(new { loanId = ProbeOwnLoan(m.Punching), kind = "skip", skipCount = 1, reason = "Probe" })),
+            "POST /api/hrm/loans/{id:guid}/installments/{installmentId:guid}/adjust" => ($"/api/hrm/loans/{m.LoanActive}/installments/{ProbeInstallment(m.LoanActive)}/adjust", Json(new { action = "hold", reason = "Probe" })),
             "POST /api/hrm/loans/{id:guid}/disburse" => ($"/api/hrm/loans/{m.LoanApproved}/disburse", Json(new { date = "2025-01-02", reference = "PROBE-REF" })),
             // S1.24a: the document vault. The entries are written directly (handing in needs a file); each mutating action has an entry of its own.
             "GET /api/hrm/documents" => ($"/api/hrm/documents?employmentId={m.Employment}", null),
@@ -3296,6 +3305,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/compliance/obligations/{id:guid}/generate" => ($"/api/hrm/compliance/obligations/{m.CplObligation}/generate", null),
             "GET /api/hrm/compliance/tasks" => ("/api/hrm/compliance/tasks", null),
             "GET /api/hrm/compliance/summary" => ("/api/hrm/compliance/summary", null),
+            "GET /api/hrm/compliance/risk" => ("/api/hrm/compliance/risk", null),
             "POST /api/hrm/compliance/tasks/{id:guid}/file" => ($"/api/hrm/compliance/tasks/{m.CplFile}/file", Json(new { fileId = m.CplFileProof, note = "Probe filing", rowVersion = m.CplFileVersion })),
             "POST /api/hrm/compliance/tasks/{id:guid}/not-applicable" => ($"/api/hrm/compliance/tasks/{m.CplNa}/not-applicable", Json(new { reason = "Probe: does not apply", rowVersion = m.CplNaVersion })),
             "POST /api/hrm/compliance/tasks/{id:guid}/assign" => ($"/api/hrm/compliance/tasks/{m.CplAssign}/assign", Json(new { ownerUserId = (Guid?)null, rowVersion = m.CplAssignVersion })),
@@ -3517,10 +3527,16 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         return new Hire(company, unit, (Guid)(await command.ExecuteScalarAsync(ct))!);
     }
 
+    /// <summary>
+    /// A random suffix of letters only for a probe person's name. The duplicate check compares names without their digits (<c>PeopleCatalogue.NormalizeName</c>),
+    /// so a hex suffix shrinks to its few letters and two probe people born on the same day were sometimes refused as possible duplicates.
+    /// </summary>
+    private static string LetterSuffix(int length) => new([.. Guid.NewGuid().ToString("N")[..length].Select(c => (char)('a' + Convert.ToInt32(c.ToString(), 16)))]);
+
     /// <summary>Fresh records in one customer, made through its own API (allow-all access in the isolation host).</summary>
     private async Task<Material> MaterialAsync(string host, string token, CancellationToken ct)
     {
-        var first = "Iso" + Guid.NewGuid().ToString("N")[..10];
+        var first = "Iso" + LetterSuffix(10);
         var birth = new DateOnly(1980, 1, 1).AddDays(Random.Shared.Next(0, 9000)).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         var cnic = string.Concat(Enumerable.Range(0, 13).Select(_ => (char)('0' + Random.Shared.Next(10))));
         var created = await PostAsync(host, token, "/api/hrm/persons", new
@@ -4027,7 +4043,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var loanPolicy = await PostAsync(host, token, "/api/hrm/policies", new
         {
             companyId = org.Company, policyType = "loan", code = "LP" + Guid.NewGuid().ToString("N")[..8], name = new { en = "Probe loan policy" },
-            parameters = new { maxAmountBasis = "fixed_amount", maxAmount = 1000000, interestMethod = "none", maxInstallments = 12 },
+            parameters = new { maxAmountBasis = "fixed_amount", maxAmount = 1000000, interestMethod = "none", maxInstallments = 12, maxSkips = 2 },
         }, ct);
         var loanPolicyId = loanPolicy.GetProperty("id").GetGuid();
         var loanVersion = loanPolicy.GetProperty("versions")[0];
@@ -4062,12 +4078,12 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             }
 
             var by = BaselineSeed.SystemUserId;
-            foreach (var (id, active) in new[] { (loanApproved, false), (loanActive, true) })
+            foreach (var (id, active, borrower) in new[] { (loanApproved, false, loanEmployment), (loanActive, true, loanEmployment), (ProbeOwnLoan(punching.GetProperty("id").GetGuid()), true, punching.GetProperty("id").GetGuid()) })
             {
                 await Exec("""
                     insert into hrm.loans (id, company_id, loan_no, employment_id, loan_type_id, principal, currency_code, interest_rate, installments, interest_method, status, created_at, created_by, updated_at, updated_by, row_version)
                     values ($1, $2, $3, $4, $5, 5000, 'PKR', 0, 2, 'none', 'applied', now(), $6, now(), $6, 1)
-                    """, id, org.Company, "PL-" + id.ToString("N")[^10..], loanEmployment, loanTypeId, by);
+                    """, id, org.Company, "PL-" + id.ToString("N")[^10..], borrower, loanTypeId, by);
                 await Exec("update hrm.loans set status = 'approved' where id = $1", id);
                 if (!active)
                 {
@@ -4084,7 +4100,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     await Exec("""
                         insert into hrm.loan_installments (id, company_id, loan_id, seq, pay_period_id, principal_amount, interest_amount, status, created_at, created_by, updated_at, updated_by, row_version)
                         values ($1, $2, $3, $4, $5, 2500, 0, 'scheduled', now(), $6, now(), $6, 1)
-                        """, Guid.CreateVersion7(), org.Company, id, seq, loanPeriods[seq], by);
+                        """, seq == 1 ? ProbeInstallment(id) : Guid.CreateVersion7(), org.Company, id, seq, loanPeriods[seq], by);
                 }
             }
         }

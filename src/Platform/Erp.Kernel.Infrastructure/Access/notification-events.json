@@ -3,6 +3,7 @@
  "events": [
   {
    "code": "workflow.task_assigned",
+   "webhook": true,
    "source": "kernel.workflow.task_assigned",
    "group": "approvals",
    "mandatory": false,
@@ -39,6 +40,7 @@
   },
   {
    "code": "workflow.task_escalated",
+   "webhook": true,
    "source": "kernel.workflow.task_escalated",
    "group": "approvals",
    "mandatory": false,

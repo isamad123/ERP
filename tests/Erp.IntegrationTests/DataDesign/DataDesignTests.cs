@@ -62,9 +62,12 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.66d (CR-167): one more table, the recorded cost of a hire (hrm.requisition_costs).
         // S1.72b (CR-166): the anonymous reporters' codes, the actions an outcome proposes and the held case exports.
         // S1.74a2 review M4 (R-1389): the field-key versions each process holds (iam.field_key_hosts).
+        // S1.75c (CR-179): loan change requests (hrm.loan_change_requests) and HR's loan installment adjustments (hrm.loan_adjustments).
         // S1.72c (CR-174): eleven helpdesk and knowledge-base tables.
         // S1.73c, S1.73d (CR-175): ten tables (calibration adjustments, talent placements, feedback, check-ins, improvement plans and items, headcount plans and lines, critical roles, successors).
-        Assert.Equal(361, design.Count);
+        // S1.74b (CR-178): the pack versions each customer database runs (cp.tenant_pack_versions).
+        // S1.74b2 (CR-182): webhooks, three tables (itg.webhook_endpoints, itg.webhook_deliveries, itg.webhook_attempts).
+        Assert.Equal(367, design.Count);
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "field_key_hosts");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "case_notes");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_licences");
@@ -110,7 +113,7 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "one_time_tokens");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "mfa_recovery_codes");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "user_group_roles");
-        Assert.Equal(33, design.Count(t => t.Database == "control_plane")); // S1.74a added cp.tenant_moves and cp.licence_revocations; 15 before S1.17a, which added the four platform sign-in tables, S1.17b two more, S1.63a the two fleet tables, S1.63b the masking profiles and support grants, and S1.77a the six push relay tables
+        Assert.Equal(34, design.Count(t => t.Database == "control_plane")); // S1.74b added cp.tenant_pack_versions; S1.74a added cp.tenant_moves and cp.licence_revocations; 15 before S1.17a, which added the four platform sign-in tables, S1.17b two more, S1.63a the two fleet tables, S1.63b the masking profiles and support grants, and S1.77a the six push relay tables
         Assert.Equal(24, MigratedDatabases.Catalog.Tables.Count(t => t.Name is "outbox_messages" or "inbox_messages"));
     }
 

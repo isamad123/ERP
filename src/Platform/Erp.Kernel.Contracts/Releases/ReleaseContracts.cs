@@ -20,3 +20,21 @@ public interface IReleaseVersions
 {
     Task<VersionView> VersionAsync(CancellationToken cancellationToken);
 }
+
+/// <summary>The diagnostic bundle of an on-premises installation (S1.74b, FR-ADM-PLT-12, R-1514): a zip the customer sends to the vendor's support.</summary>
+public sealed record DiagnosticsFile(string FileName, byte[] Content);
+
+/// <summary>
+/// Builds the diagnostic bundle: versions, licence state without a key or signature, health, job failures as counts per job, setting keys without values and the
+/// environment. It holds no personal data, no setting value and no secret. On premises only; the file's own manifest lists each part with its SHA-256.
+/// </summary>
+public interface IDiagnosticsBundle
+{
+    Task<DiagnosticsFile> BuildAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>The bundle is only for an installation the customer runs: a SaaS customer's support looks at the platform's own tools.</summary>
+public sealed class DiagnosticsRefusedException(string errorKey) : Exception(errorKey)
+{
+    public string ErrorKey { get; } = errorKey;
+}

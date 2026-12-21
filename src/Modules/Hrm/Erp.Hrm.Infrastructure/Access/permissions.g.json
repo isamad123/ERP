@@ -525,6 +525,18 @@
       "sensitive": true
     },
     {
+      "code": "hrm.loan_adjustments.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.loan_adjustments.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.loan_change_requests.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.loan_change_requests.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.loan_installments.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.loan_installments.read",

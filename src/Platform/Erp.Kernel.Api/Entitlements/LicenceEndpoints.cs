@@ -54,6 +54,21 @@ public static class LicenceEndpoints
             .DisableAntiforgery()
             .WithMetadata(new RequestFormLimitsAttribute { MultipartBodyLengthLimit = MaxLicenceFileBytes + 16_384 })
             .WithTags("cfg.licence").WithMetadata(new LicenceEndpointMetadata("upload", LicencePermissions.Upload), new AllowedWhenLockedMetadata());
+        // Slice S1.74b (FR-ADM-PLT-12, R-1514): the diagnostic bundle for the vendor's support; on premises only, allowed whatever the licence state (a lapsed customer needs help most).
+        app.MapGet("/api/cfg/diagnostics", (Erp.Kernel.Contracts.Releases.IDiagnosticsBundle s, IPermissionChecker p, CancellationToken ct) =>
+                RunAsync(p, Erp.Kernel.Contracts.Access.SecurityAdminPermissions.DiagnosticsExport, async () =>
+                {
+                    try
+                    {
+                        var file = await s.BuildAsync(ct).ConfigureAwait(false);
+                        return Results.File(file.Content, "application/zip", file.FileName);
+                    }
+                    catch (Erp.Kernel.Contracts.Releases.DiagnosticsRefusedException ex)
+                    {
+                        return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: ex.ErrorKey);
+                    }
+                }, ct))
+            .WithTags("cfg.licence").WithMetadata(new LicenceEndpointMetadata("diagnostics", Erp.Kernel.Contracts.Access.SecurityAdminPermissions.DiagnosticsExport), new AllowedWhenLockedMetadata());
         return app;
     }
 

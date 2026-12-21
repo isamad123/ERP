@@ -73,3 +73,19 @@ public interface ILoanReportService
     /// <summary>Per company: ledger total against disbursed less recovered, and the installments against the ledger; differences listed.</summary>
     Task<PeopleResult> ReconciliationAsync(Guid? companyId, CancellationToken cancellationToken);
 }
+
+/// <summary>An employee's request to change how a loan is repaid (FR-HRM-LON-04): <c>skipCount</c> for a skip, <c>newInstallments</c> for a restructure, nothing more for an early settlement.</summary>
+public sealed record LoanChangeRequestBody(Guid? LoanId, string? Kind, int? SkipCount, int? NewInstallments, string? Reason);
+
+/// <summary>HR's hold, release or move of one installment (FR-HRM-LON-04); the reason is required, <c>PayPeriodId</c> only for a move.</summary>
+public sealed record LoanInstallmentAdjustBody(string? Action, string? Reason, Guid? PayPeriodId);
+
+/// <summary>Loan changes (slice S1.75c item 6): the employee's request that goes to approval, and HR's hold, release or move of one installment, each with its audit.</summary>
+public interface ILoanChangeService
+{
+    /// <summary>Asks to skip, restructure or settle early one's own active loan (202, the request waits on route <c>hrm.loan_change</c>).</summary>
+    Task<PeopleResult> RequestAsync(LoanChangeRequestBody request, CancellationToken cancellationToken);
+
+    /// <summary>Holds, releases or moves one installment of a loan in the caller's scope that is not the caller's own.</summary>
+    Task<PeopleResult> AdjustAsync(Guid loanId, Guid installmentId, LoanInstallmentAdjustBody request, CancellationToken cancellationToken);
+}
