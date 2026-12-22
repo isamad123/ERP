@@ -245,7 +245,7 @@ internal sealed partial class HrReportService
         return scoped.Between(r => r.EndDate, from, to)
             .Place(b, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
             .Maybe(b.Kind is { Length: > 0 } k ? (Expression<Func<ExpiryRow, bool>>)(r => r.Kind == k) : null)
-            .Maybe(await SearchAsync<ExpiryRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t), (r, t) => EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t), ct).ConfigureAwait(false));
+            .Maybe(await SearchAsync<ExpiryRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t), (r, t) => EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t), ct).ConfigureAwait(false));
     }
 
     private async Task<ReportPage> ExpiriesAsync(HrFilters f, int skip, int take, bool summary, CancellationToken ct)

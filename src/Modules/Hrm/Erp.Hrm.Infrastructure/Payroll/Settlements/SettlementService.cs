@@ -123,8 +123,8 @@ internal sealed partial class SettlementService(
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var term = query.Search.Trim();
-            var like = "%" + term.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
-            joined = joined.Where(x => EF.Functions.ILike(x.EmployeeNo, like) || EF.Functions.ILike(x.Person.FirstName + " " + x.Person.LastName, like));
+            var like = global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(term);
+            joined = joined.Where(x => EF.Functions.ILike(x.EmployeeNo, like) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(x.Person.FirstName + " " + x.Person.LastName), like));
         }
 
         var size = Math.Clamp(query.PageSize <= 0 ? 50 : query.PageSize, 1, 200);

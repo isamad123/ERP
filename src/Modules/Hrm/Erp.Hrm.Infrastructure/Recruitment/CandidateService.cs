@@ -58,9 +58,9 @@ internal sealed class CandidateService(
                 return PeopleResult.Fields(new Dictionary<string, string[]> { ["search"] = [RecruitmentErrors.TooLong] });
             }
 
-            var pattern = "%" + Escape(term) + "%";
+            var pattern = global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(term);
             var email = RecruitmentRules.NormalizeEmail(term);
-            candidates = candidates.Where(c => EF.Functions.ILike(c.FirstName + " " + c.LastName, pattern, "\\") || (email != null && c.Email == email));
+            candidates = candidates.Where(c => EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(c.FirstName + " " + c.LastName), pattern, "\\") || (email != null && c.Email == email));
         }
 
         var (page, size) = RecruitmentSupport.Paging(query.Page, query.PageSize);
