@@ -255,6 +255,18 @@
       "sensitive": true
     },
     {
+      "code": "itg.report_schedule_runs.read",
+      "module": "itg",
+      "descriptionKey": "permissions.itg.report_schedule_runs.read",
+      "sensitive": false
+    },
+    {
+      "code": "itg.report_schedules.read",
+      "module": "itg",
+      "descriptionKey": "permissions.itg.report_schedules.read",
+      "sensitive": false
+    },
+    {
       "code": "itg.webhook_attempts.read",
       "module": "itg",
       "descriptionKey": "permissions.itg.webhook_attempts.read",

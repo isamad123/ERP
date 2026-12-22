@@ -48,6 +48,8 @@ public static class KernelGeneratedEndpoints
         global::Erp.Kernel.Api.Generated.Itg.ImportBatchEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Itg.ImportTemplateEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Itg.JournalExportEndpoints.Map(app);
+        global::Erp.Kernel.Api.Generated.Itg.ReportScheduleRunEndpoints.Map(app);
+        global::Erp.Kernel.Api.Generated.Itg.ReportScheduleEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Itg.WebhookAttemptEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Itg.WebhookDeliveryEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Itg.WebhookEndpointEndpoints.Map(app);
@@ -277,6 +279,8 @@ public static class KernelExportReaders
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Itg.ImportBatchEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Itg.ImportTemplateEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Itg.JournalExportEndpoints.ExportReader>());
+        global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Itg.ReportScheduleRunEndpoints.ExportReader>());
+        global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Itg.ReportScheduleEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Itg.WebhookAttemptEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Itg.WebhookDeliveryEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Itg.WebhookEndpointEndpoints.ExportReader>());

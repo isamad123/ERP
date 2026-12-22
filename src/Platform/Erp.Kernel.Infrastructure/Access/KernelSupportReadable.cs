@@ -31,6 +31,8 @@ public static class KernelSupportReadable
         ["itg.import_batch_rows.read"] = "imported rows are the file's values, people included",
         ["itg.import_batch_errors.read"] = "problem messages quote the imported file's values",
         ["itg.export_jobs.read"] = "exports are never open to support; their list names what was taken out",
+        ["itg.report_schedules.read"] = "a schedule names its recipients and the filter of an export of people's records (S1.74b2)",
+        ["itg.report_schedule_runs.read"] = "runs name recipients and exports (S1.74b2)",
         ["itg.webhook_endpoints.read"] = "an endpoint's address names the customer's outside systems (S1.74b)",
         ["itg.webhook_deliveries.read"] = "a delivery keeps the event's payload and the receiver's answer (S1.74b)",
         ["itg.webhook_attempts.read"] = "attempts belong to deliveries to the customer's outside systems (S1.74b)",
