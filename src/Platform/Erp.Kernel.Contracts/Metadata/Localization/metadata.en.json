@@ -74,5 +74,6 @@
   "permissions.cfg.custom_objects.read": "See the custom objects",
   "permissions.cfg.custom_objects.manage": "Define custom objects",
   "permissions.cfg.custom_records.read": "Read the records of custom objects",
-  "permissions.cfg.custom_records.write": "Add and change the records of custom objects"
+  "permissions.cfg.custom_records.write": "Add and change the records of custom objects",
+  "errors.metadata.object_record_referenced": "This record cannot be deleted because another record refers to it."
 }

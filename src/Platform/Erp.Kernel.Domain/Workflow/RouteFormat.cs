@@ -271,7 +271,12 @@ public static partial class RouteFormat
             if (approver is not null)
             {
                 var (mode, quorum) = ReadMode(s, path, approver, problems);
-            steps.Add(new RouteStep(key ?? string.Empty, name ?? new Dictionary<string, string>(), condition, approver, fallback, limit, escalation, bulk, mode, quorum));
+                if (mode == StepModes.Quorum && fallback?.Kind == ApproverKinds.User)
+                {
+                    problems.Add(new(path + ".fallback", "errors.workflow.step_quorum_one_person")); // one named person can never make a quorum (review S1.74 part c1 L8)
+                }
+
+                steps.Add(new RouteStep(key ?? string.Empty, name ?? new Dictionary<string, string>(), condition, approver, fallback, limit, escalation, bulk, mode, quorum));
             }
         }
 

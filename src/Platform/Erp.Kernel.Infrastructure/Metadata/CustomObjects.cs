@@ -4,13 +4,19 @@ using System.Text.RegularExpressions;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Kernel.Application.Metadata;
 using Erp.Kernel.Contracts.Metadata;
 using Erp.Kernel.Contracts.Numbering;
+using Erp.Kernel.Application.Generated.Cfg;
+using Erp.Kernel.Domain.Generated.Cfg;
+using Erp.Kernel.Infrastructure.Audit;
+using Erp.Kernel.Infrastructure.Generated;
 using Erp.Kernel.Infrastructure.Identity;
 using Erp.Kernel.Infrastructure.Numbering;
 using Erp.Kernel.Infrastructure.Org;
 using Erp.Kernel.Infrastructure.Workflow;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace Erp.Kernel.Infrastructure.Metadata;
@@ -20,7 +26,8 @@ namespace Erp.Kernel.Infrastructure.Metadata;
 /// service, and is read or written by holders of the record permission for that company and, when the object names roles, of one of those roles.
 /// Every change is in the change log. No status model and no workflow hooks (wave B).
 /// </summary>
-public sealed partial class CustomObjectService(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, ICallerAccess caller, INumberAllocator numbers) : ICustomObjectService
+public sealed partial class CustomObjectService(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, ICallerAccess caller, INumberAllocator numbers,
+    KernelDbContext db, IDataScopeFilter scopes, IFieldAccess fields, ISensitiveAccessLog accessLog) : ICustomObjectService
 {
     public const string ObjectsTable = "cfg.custom_objects";
     public const string RecordsTable = "cfg.custom_records";
@@ -33,7 +40,11 @@ public sealed partial class CustomObjectService(ITenantConnectionProvider tenant
     public const string Required = "errors.metadata.object_value_required";
     public const string Stale = "errors.data.concurrency";
     public const string Forbidden = "errors.access.forbidden";
+    public const string Referenced = "errors.metadata.object_record_referenced";
     public const int MaxFields = 60;
+    public const int MaxObjects = 200;
+    public const int MaxOptions = 200;
+    public const int MaxLabel = 200;
     private const string Reference = "reference";
 
     private static readonly string[] Types =
@@ -77,6 +88,12 @@ public sealed partial class CustomObjectService(ITenantConnectionProvider tenant
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await CheckAsync(c, tx, code, write, cancellationToken).ConfigureAwait(false);
+        await IdentityDb.ExecuteAsync(c, tx, "select pg_advisory_xact_lock(hashtext($1))", cancellationToken, ObjectsTable).ConfigureAwait(false);
+        if (await IdentityDb.ScalarAsync<long>(c, tx, "select count(*) from cfg.custom_objects", cancellationToken).ConfigureAwait(false) >= MaxObjects)
+        {
+            throw Refused(Invalid);
+        }
+
         var id = Guid.CreateVersion7(now);
         try
         {
@@ -90,7 +107,7 @@ public sealed partial class CustomObjectService(ITenantConnectionProvider tenant
             throw new MetadataRefusedException(409, Duplicate);
         }
 
-        await LogAsync(c, tx, ObjectsTable, id, null, "create", now, [("code", null, code, false), ("fields", null, Text(write.Fields), false),
+        await LogAsync(c, tx, ObjectsTable, id, null, "create", now, [("code", null, code, false), ("name_i18n", null, Text(write.Name), false), ("fields", null, Text(write.Fields), false),
             ("read_roles", null, Text(write.ReadRoles ?? []), false), ("write_roles", null, Text(write.WriteRoles ?? []), false)], cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return await ObjectAsync(c, null, code, cancellationToken).ConfigureAwait(false);
@@ -107,6 +124,9 @@ public sealed partial class CustomObjectService(ITenantConnectionProvider tenant
         var before = await ObjectAsync(c, tx, code, cancellationToken).ConfigureAwait(false);
         await CheckAsync(c, tx, before.Code, write, cancellationToken).ConfigureAwait(false);
         var status = write.Status ?? before.Status;
+        // A list left out of a change keeps the stored one; only an explicit empty list opens the object (review S1.74 part c1 M1).
+        var readRoles = write.ReadRoles ?? before.ReadRoles;
+        var writeRoles = write.WriteRoles ?? before.WriteRoles;
 
         // A field that records may hold keeps its key and type: nothing already stored is ever reinterpreted.
         var used = await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from cfg.custom_records where object_id = $1)", cancellationToken, before.Id).ConfigureAwait(false);
@@ -119,14 +139,14 @@ public sealed partial class CustomObjectService(ITenantConnectionProvider tenant
         var changed = await IdentityDb.ExecuteAsync(c, tx, """
             update cfg.custom_objects set name_i18n = $2::jsonb, fields = $3::jsonb, read_roles = $4::jsonb, write_roles = $5::jsonb, status = $6, updated_at = $7, updated_by = $8, row_version = row_version + 1
             where id = $1 and row_version = $9
-            """, cancellationToken, before.Id, Text(write.Name), Text(write.Fields), Text(write.ReadRoles ?? []), Text(write.WriteRoles ?? []), status, now, actor.UserId, write.RowVersion ?? 0).ConfigureAwait(false);
+            """, cancellationToken, before.Id, Text(write.Name), Text(write.Fields), Text(readRoles), Text(writeRoles), status, now, actor.UserId, write.RowVersion ?? 0).ConfigureAwait(false);
         if (changed != 1)
         {
             throw new MetadataRefusedException(409, Stale);
         }
 
         await LogAsync(c, tx, ObjectsTable, before.Id, null, "update", now, [("fields", Text(before.Fields), Text(write.Fields), false),
-            ("read_roles", Text(before.ReadRoles), Text(write.ReadRoles ?? []), false), ("write_roles", Text(before.WriteRoles), Text(write.WriteRoles ?? []), false),
+            ("name_i18n", Text(before.Name), Text(write.Name), false), ("read_roles", Text(before.ReadRoles), Text(readRoles), false), ("write_roles", Text(before.WriteRoles), Text(writeRoles), false),
             ("status", before.Status, status, false)], cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return await ObjectAsync(c, null, before.Code, cancellationToken).ConfigureAwait(false);
@@ -139,11 +159,12 @@ public sealed partial class CustomObjectService(ITenantConnectionProvider tenant
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         var definition = await ObjectAsync(c, null, code, cancellationToken).ConfigureAwait(false);
         await RequireRecordAsync(c, null, definition, companyId, write: false, cancellationToken).ConfigureAwait(false);
-        var total = await IdentityDb.ScalarAsync<long>(c, null, "select count(*) from cfg.custom_records where object_id = $1 and company_id = $2 and not is_deleted",
-            cancellationToken, definition.Id, companyId).ConfigureAwait(false);
-        var items = await ReadRecordsAsync(c, null, "where object_id = $1 and company_id = $2 and not is_deleted order by number offset $3 limit $4",
-            cancellationToken, definition.Id, companyId, Math.Max(0, offset), Math.Clamp(limit, 1, 200)).ConfigureAwait(false);
-        return new CustomRecordPage(items, (int)total);
+        var source = new DbContextScopeSource(db);
+        var query = await scopes.ApplyAsync(db.Set<CustomRecord>().AsNoTracking().Where(r => r.ObjectId == definition.Id && r.CompanyId == companyId && !r.IsDeleted),
+            CustomRecordAccess.Scope, "read", source, cancellationToken).ConfigureAwait(false);
+        var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
+        var rows = await query.OrderBy(r => r.Number.Length).ThenBy(r => r.Number).Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, 200)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return new CustomRecordPage(await ShownAsync(rows, "read", null, cancellationToken).ConfigureAwait(false), total);
     }
 
     public async Task<CustomRecordView> RecordAsync(string code, Guid id, CancellationToken cancellationToken)
@@ -160,8 +181,10 @@ public sealed partial class CustomObjectService(ITenantConnectionProvider tenant
         var now = clock.UtcNow;
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await IdentityDb.ExecuteAsync(c, tx, "select 1 from cfg.custom_objects where lower(code) = lower($1) for share", cancellationToken, code).ConfigureAwait(false);
         var definition = await ObjectAsync(c, tx, code, cancellationToken).ConfigureAwait(false);
         await RequireRecordAsync(c, tx, definition, company, write: true, cancellationToken).ConfigureAwait(false);
+        await RequireWritableAsync(new CustomRecord { CompanyId = company, ObjectId = definition.Id }, stored: false, cancellationToken).ConfigureAwait(false);
         if (definition.Status != "active")
         {
             throw Refused(Retired);
@@ -185,6 +208,7 @@ public sealed partial class CustomObjectService(ITenantConnectionProvider tenant
         var now = clock.UtcNow;
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await IdentityDb.ExecuteAsync(c, tx, "select 1 from cfg.custom_objects where lower(code) = lower($1) for share", cancellationToken, code).ConfigureAwait(false);
         var definition = await ObjectAsync(c, tx, code, cancellationToken).ConfigureAwait(false);
         var before = await FindAsync(c, tx, definition, id, write: true, cancellationToken).ConfigureAwait(false);
         if (definition.Status != "active")
@@ -192,6 +216,7 @@ public sealed partial class CustomObjectService(ITenantConnectionProvider tenant
             throw Refused(Retired);
         }
 
+        await RequireWritableAsync(new CustomRecord { Id = id, CompanyId = before.CompanyId, ObjectId = definition.Id }, stored: true, cancellationToken).ConfigureAwait(false);
         var data = await ValuesAsync(c, tx, definition, before.CompanyId, write.Values, cancellationToken).ConfigureAwait(false);
         var changed = await IdentityDb.ExecuteAsync(c, tx, "update cfg.custom_records set data = $2::jsonb, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1 and row_version = $5 and not is_deleted",
             cancellationToken, id, data.ToJsonString(), now, actor.UserId, write.RowVersion ?? 0).ConfigureAwait(false);
@@ -210,6 +235,7 @@ public sealed partial class CustomObjectService(ITenantConnectionProvider tenant
         var now = clock.UtcNow;
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await IdentityDb.ExecuteAsync(c, tx, "select 1 from cfg.custom_objects where lower(code) = lower($1) for share", cancellationToken, code).ConfigureAwait(false);
         var definition = await ObjectAsync(c, tx, code, cancellationToken).ConfigureAwait(false);
         var before = await FindAsync(c, tx, definition, id, write: true, cancellationToken).ConfigureAwait(false);
         var changed = await IdentityDb.ExecuteAsync(c, tx, "update cfg.custom_records set is_deleted = true, updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1 and row_version = $4 and not is_deleted",
@@ -217,6 +243,20 @@ public sealed partial class CustomObjectService(ITenantConnectionProvider tenant
         if (changed != 1)
         {
             throw new MetadataRefusedException(409, Stale);
+        }
+
+        await RequireWritableAsync(new CustomRecord { Id = id, CompanyId = before.CompanyId, ObjectId = definition.Id }, stored: true, cancellationToken).ConfigureAwait(false);
+
+        // A record another one points at stays (review S1.74 part c1 L4); a reference takes a share lock on it, so this check cannot race one.
+        if (await IdentityDb.ScalarAsync<bool>(c, tx, """
+            select exists (
+                select 1 from cfg.custom_records r
+                join cfg.custom_objects o on o.id = r.object_id
+                cross join lateral jsonb_array_elements(o.fields) f
+                where not r.is_deleted and r.id <> $1 and f ->> 'type' = 'reference' and f ->> 'reference' = $2 and r.data ->> (f ->> 'key') = $3)
+            """, cancellationToken, id, definition.Code, id.ToString()).ConfigureAwait(false))
+        {
+            throw Refused(Referenced);
         }
 
         await LogAsync(c, tx, RecordsTable, id, before.CompanyId, "delete", now, [("is_deleted", false, true, false)], cancellationToken).ConfigureAwait(false);
@@ -249,22 +289,22 @@ public sealed partial class CustomObjectService(ITenantConnectionProvider tenant
         var permission = write ? CustomObjectPermissions.RecordsWrite : CustomObjectPermissions.RecordsRead;
         var roles = write ? definition.WriteRoles : definition.ReadRoles;
         if (!await caller.CoversCompanyAsync(permission, companyId, ct).ConfigureAwait(false)
-            || (roles.Count > 0 && !await HoldsRoleAsync(c, tx, roles, companyId, ct).ConfigureAwait(false)))
+            || (roles.Count > 0 && !await HoldsRoleAsync(c, tx, roles, companyId, clock.UtcNow, actor.UserId, ct).ConfigureAwait(false)))
         {
             throw new MetadataRefusedException(403, Forbidden);
         }
     }
 
-    private async Task<bool> HoldsRoleAsync(NpgsqlConnection c, NpgsqlTransaction? tx, IReadOnlyList<string> roles, Guid companyId, CancellationToken ct)
+    internal static async Task<bool> HoldsRoleAsync(NpgsqlConnection c, NpgsqlTransaction? tx, IReadOnlyList<string> roles, Guid companyId, DateTimeOffset now, Guid userId, CancellationToken ct)
     {
         var own = tx is null ? await c.BeginTransactionAsync(ct).ConfigureAwait(false) : null;
         try
         {
-            var work = new WorkflowWork(c, tx ?? own!, clock.UtcNow, actor.UserId);
+            var work = new WorkflowWork(c, tx ?? own!, now, userId);
             foreach (var code in roles)
             {
                 if (await ApproverResolution.RoleIdAsync(work, code, ct).ConfigureAwait(false) is { } role
-                    && (await ApproverResolution.RoleHoldersAsync(work, role, companyId, ApproverResolution.Today(work), ct).ConfigureAwait(false)).Contains(actor.UserId))
+                    && (await ApproverResolution.RoleHoldersAsync(work, role, companyId, ApproverResolution.Today(work), ct).ConfigureAwait(false)).Contains(userId))
                 {
                     return true;
                 }
@@ -283,7 +323,7 @@ public sealed partial class CustomObjectService(ITenantConnectionProvider tenant
 
     private static async Task CheckAsync(NpgsqlConnection c, NpgsqlTransaction tx, string code, CustomObjectWrite write, CancellationToken ct)
     {
-        if (write.Name is null || !write.Name.TryGetValue("en", out var en) || string.IsNullOrWhiteSpace(en) || write.Fields is null || write.Fields.Count is 0 or > MaxFields
+        if (write.Name is null || !Labelled(write.Name) || write.Fields is null || write.Fields.Count is 0 or > MaxFields || write.Fields.Any(f => f is null)
             || write.Fields.Select(f => f.Key).Distinct(StringComparer.Ordinal).Count() != write.Fields.Count)
         {
             throw Refused(Invalid);
@@ -292,7 +332,9 @@ public sealed partial class CustomObjectService(ITenantConnectionProvider tenant
         foreach (var field in write.Fields)
         {
             if (field.Key is null || !FieldKeyPattern().IsMatch(field.Key) || !Types.Contains(field.Type, StringComparer.Ordinal)
-                || field.Label is null || !field.Label.TryGetValue("en", out var label) || string.IsNullOrWhiteSpace(label)
+                || field.Label is null || !Labelled(field.Label)
+                || (field.Options is { } options && (options.Count > MaxOptions || options.Any(o => o is null || string.IsNullOrWhiteSpace(o.Code) || o.Code.Length > MaxLabel)
+                    || options.Select(o => o.Code).Distinct(StringComparer.Ordinal).Count() != options.Count))
                 || (field.Type == CustomFieldTypes.Choice) != (field.Options is { Count: > 0 })
                 || (field.Type == Reference) != !string.IsNullOrWhiteSpace(field.Reference)
                 || (field.Type != Reference && CustomFieldRules.NormalizeValidation(field.Type, field.Settings).ErrorKey is not null))
@@ -315,6 +357,9 @@ public sealed partial class CustomObjectService(ITenantConnectionProvider tenant
             }
         }
     }
+
+    private static bool Labelled(Dictionary<string, string> label) =>
+        label.TryGetValue("en", out var en) && !string.IsNullOrWhiteSpace(en) && label.All(l => l.Key is "en" or "ur" && l.Value is { Length: <= MaxLabel });
 
     private static async Task<JsonObject> ValuesAsync(NpgsqlConnection c, NpgsqlTransaction tx, CustomObjectView definition, Guid company, Dictionary<string, JsonElement>? values, CancellationToken ct)
     {
@@ -343,7 +388,7 @@ public sealed partial class CustomObjectService(ITenantConnectionProvider tenant
                 if (value.ValueKind != JsonValueKind.String || !Guid.TryParse(value.GetString(), out var other)
                     || !await IdentityDb.ScalarAsync<bool>(c, tx, """
                         select exists (select 1 from cfg.custom_records r join cfg.custom_objects o on o.id = r.object_id
-                        where r.id = $1 and o.code = $2 and r.company_id = $3 and not r.is_deleted)
+                        where r.id = $1 and o.code = $2 and r.company_id = $3 and not r.is_deleted for share of r)
                         """, ct, other, field.Reference!, company).ConfigureAwait(false))
                 {
                     throw Refused(ValueInvalid, field.Key);
@@ -419,6 +464,109 @@ public sealed partial class CustomObjectService(ITenantConnectionProvider tenant
         }
 
         await RequireRecordAsync(c, tx, definition, found.CompanyId, write, ct).ConfigureAwait(false);
-        return found;
+        var row = await db.Set<CustomRecord>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct).ConfigureAwait(false);
+        var action = write ? "write" : "read";
+        if (row is not null && !await scopes.AllowsAsync(row, CustomRecordAccess.Scope, action, new DbContextScopeSource(db), ct).ConfigureAwait(false))
+        {
+            throw new MetadataRefusedException(404, Unknown);
+        }
+
+        return row is null
+            ? found // written in this transaction and not yet committed
+            : (await ShownAsync([row], action, id, ct).ConfigureAwait(false))[0];
+    }
+
+    /// <summary>A new row, or a stored one, is inside the caller's data scope for writing and its values may be edited (field rules, review S1.74 part c1 M2).</summary>
+    private async Task RequireWritableAsync(CustomRecord row, bool stored, CancellationToken ct)
+    {
+        var source = new DbContextScopeSource(db);
+        var target = stored ? await db.Set<CustomRecord>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == row.Id, ct).ConfigureAwait(false) ?? row : row;
+        if (!await scopes.AllowsAsync(target, CustomRecordAccess.Scope, "write", source, ct).ConfigureAwait(false)
+            || !(await fields.ForAsync(CustomRecordAccess.Fields, "write", row.CompanyId, ct).ConfigureAwait(false)).CanEdit("data"))
+        {
+            throw new MetadataRefusedException(403, Forbidden);
+        }
+    }
+
+    /// <summary>The rows as the caller's field rules show them; classed values shown unmasked go to the access log.</summary>
+    private async Task<List<CustomRecordView>> ShownAsync(List<CustomRecord> rows, string action, Guid? single, CancellationToken ct)
+    {
+        var source = new DbContextScopeSource(db);
+        var plan = await fields.PlanAsync(CustomRecordAccess.Fields, CustomRecordAccess.Scope, action, source, ct).ConfigureAwait(false);
+        var maps = await plan.ResolveAsync(rows, source, ct).ConfigureAwait(false);
+        var list = new List<CustomRecordView>(rows.Count);
+        var unmasked = false;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            var level = maps[i].Of("data");
+            var values = level == FieldAccessLevel.Hidden
+                ? []
+                : JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(row.Data.RootElement.GetRawText(), Json)!;
+            if (level == FieldAccessLevel.Masked)
+            {
+                values = values.ToDictionary(v => v.Key, v => JsonSerializer.SerializeToElement(FieldShaping.Mask(JsonNode.Parse(v.Value.GetRawText())), Json));
+            }
+
+            unmasked |= level >= FieldAccessLevel.ReadOnly && values.Count > 0;
+            var number = maps[i].Of("number") switch
+            {
+                FieldAccessLevel.Hidden => string.Empty,
+                FieldAccessLevel.Masked => (string?)FieldShaping.Mask(JsonValue.Create(row.Number)) ?? string.Empty,
+                _ => row.Number,
+            };
+            list.Add(new CustomRecordView(row.Id, row.CompanyId, number, values, row.RowVersion));
+        }
+
+        if (unmasked && CustomRecordAccess.Fields.Find("data")?.FieldClass is not null)
+        {
+            await accessLog.RecordAsync(RecordsTable, single, ["data"], "view", list.Count, ct).ConfigureAwait(false);
+        }
+
+        return list;
+    }
+}
+
+/// <summary>A custom object's read roles also guard the change log of its records (review S1.74 part c1 H1, ruling R-1718: no role is excepted).</summary>
+public sealed class CustomRecordValueGate(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, ICallerAccess caller) : IRecordValueGate
+{
+    public string EntityType => CustomObjectService.RecordsTable;
+
+    public async Task<IReadOnlySet<Guid>> RefusedAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var refused = new HashSet<Guid>();
+        await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
+        var narrowed = new List<(Guid Id, Guid Company, List<string> Roles)>();
+        await using (var command = IdentityDb.Command(c, null, """
+            select r.id, r.company_id, o.read_roles::text from cfg.custom_records r join cfg.custom_objects o on o.id = r.object_id
+            where r.id = any($1) and jsonb_array_length(o.read_roles) > 0
+            """, ids.ToArray()))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                narrowed.Add((reader.GetGuid(0), reader.GetGuid(1), JsonSerializer.Deserialize<List<string>>(reader.GetString(2), JsonSerializerOptions.Web)!));
+            }
+        }
+
+        var answers = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var (id, company, roles) in narrowed)
+        {
+            var key = company + "|" + string.Join(',', roles);
+            if (!answers.TryGetValue(key, out var may))
+            {
+                may = await caller.CoversCompanyAsync(CustomObjectPermissions.RecordsRead, company, cancellationToken).ConfigureAwait(false)
+                    && await CustomObjectService.HoldsRoleAsync(c, null, roles, company, clock.UtcNow, actor.UserId, cancellationToken).ConfigureAwait(false);
+                answers[key] = may;
+            }
+
+            if (!may)
+            {
+                refused.Add(id);
+            }
+        }
+
+        return refused;
     }
 }

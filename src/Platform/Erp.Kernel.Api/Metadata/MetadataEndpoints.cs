@@ -90,8 +90,12 @@ public static class MetadataEndpoints
         Tag(g.MapGet("/{code}", (string code, IStatusModelAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, StatusModelPermissions.Read, async () => await s.GetAsync(code, ct).ConfigureAwait(false) is { } view ? Results.Ok(view) : NotFound(), ct)),
             "catalog", resource, StatusModelPermissions.Read);
-        Tag(g.MapPut("/{code}", (string code, StatusModelRulesRequest body, IStatusModelAdministration s, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, StatusModelPermissions.Update, async () => Results.Ok(await s.SetAsync(code, body, ct).ConfigureAwait(false)), ct)),
+        Tag(g.MapPut("/{code}", (string code, StatusModelRulesRequest body, IStatusModelAdministration s, ICallerAccess caller, IPermissionChecker p, CancellationToken ct) =>
+            RunAsync(p, StatusModelPermissions.Update, async () =>
+                // The rules are the whole customer's, so only somebody who holds the right for every company changes them (review S1.74 part c1 M5).
+                await caller.CoversCompanyAsync(StatusModelPermissions.Update, null, ct).ConfigureAwait(false)
+                    ? Results.Ok(await s.SetAsync(code, body, ct).ConfigureAwait(false))
+                    : Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden"), ct)),
             "create", resource, StatusModelPermissions.Update);
     }
 

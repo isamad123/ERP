@@ -56,6 +56,11 @@ public sealed class StatusModelService(ITenantConnectionProvider tenant, IClock 
         ArgumentNullException.ThrowIfNull(request);
         var model = sources.FirstOrDefault(s => s.Model.Code == code)?.Model ?? throw new MetadataRefusedException(404, Unknown);
         var rules = request.Rules ?? [];
+        if (rules.Any(r => r is null || r.Action is null || r.From is null))
+        {
+            throw new MetadataRefusedException(400, RuleUnknown);
+        }
+
         var seen = new HashSet<(string, string)>();
         foreach (var rule in rules)
         {
@@ -95,6 +100,11 @@ public sealed class StatusModelService(ITenantConnectionProvider tenant, IClock 
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await IdentityDb.ExecuteAsync(c, tx, "select pg_advisory_xact_lock(hashtext($1))", cancellationToken, Table + ":" + code).ConfigureAwait(false);
         var before = await RulesAsync(c, tx, code, cancellationToken).ConfigureAwait(false);
+        if (request.Version != VersionOf(before))
+        {
+            throw new MetadataRefusedException(409, "errors.data.concurrency"); // somebody else replaced the rules meanwhile (review S1.74 part c1 L10)
+        }
+
         await IdentityDb.ExecuteAsync(c, tx, "delete from cfg.status_model_rules where model_code = $1", cancellationToken, code).ConfigureAwait(false);
         foreach (var rule in kept)
         {
@@ -111,7 +121,10 @@ public sealed class StatusModelService(ITenantConnectionProvider tenant, IClock 
         return View(model, kept);
     }
 
-    private static StatusModelView View(StatusModelDefinition m, IReadOnlyList<StatusModelRule> rules) => new(m.Code, m.Module, m.Name, m.Statuses, m.Transitions, rules);
+    private static StatusModelView View(StatusModelDefinition m, IReadOnlyList<StatusModelRule> rules) => new(m.Code, m.Module, m.Name, m.Statuses, m.Transitions, rules, VersionOf(rules));
+
+    private static string VersionOf(IReadOnlyList<StatusModelRule> rules) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(rules.OrderBy(r => r.Action, StringComparer.Ordinal).ThenBy(r => r.From, StringComparer.Ordinal)))).AsSpan(0, 8));
 
     private static async Task<List<StatusModelRule>> RulesAsync(NpgsqlConnection c, NpgsqlTransaction? tx, string code, CancellationToken ct)
     {

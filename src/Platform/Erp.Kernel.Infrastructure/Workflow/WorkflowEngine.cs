@@ -399,9 +399,9 @@ public sealed partial class WorkflowEngine(
             await CheckSodAsync(work, req, ct).ConfigureAwait(false);
             var index = req.Route.Steps.ToList().FindIndex(s => s.Key == task.StepKey);
             var step = index >= 0 ? req.Route.Steps[index] : null;
-            if (step is { Mode: not StepModes.Any } && await HasApprovedStepAsync(work, req.Instance.Id, task.StepKey, [work.Actor, actingFor ?? work.Actor], ct).ConfigureAwait(false))
+            if (await AlreadyApprovedAsync(work, req, task, actingFor, ct).ConfigureAwait(false))
             {
-                throw new WorkflowException("errors.workflow.already_decided"); // one person, one approval of a step (FR-KRN-WFL-04)
+                throw new WorkflowException("errors.workflow.already_decided");
             }
 
             await ActOnTaskAsync(work, req, task, "approved", comment, actingFor, ct).ConfigureAwait(false);
@@ -714,6 +714,11 @@ public sealed partial class WorkflowEngine(
             var one = await OneAsync(id, () => DecideAsync(id, async (work, req, task, actingFor, ct) =>
             {
                 await CheckSodAsync(work, req, ct).ConfigureAwait(false);
+                if (await AlreadyApprovedAsync(work, req, task, actingFor, ct).ConfigureAwait(false))
+                {
+                    throw new WorkflowException("errors.workflow.already_decided");
+                }
+
                 return new DecisionResult(req.Instance.Id, "eligible", []);
             }, cancellationToken, requireBulk: true), done: "eligible").ConfigureAwait(false);
             items.Add(new BulkCheckItem(id, one.Outcome, one.Error));
@@ -907,6 +912,11 @@ public sealed partial class WorkflowEngine(
 
         if (task.AssigneeUserId is { } assignee)
         {
+            if (!await StillHoldsStepRoleAsync(work, request, task, assignee, ct).ConfigureAwait(false))
+            {
+                return null;
+            }
+
             if (assignee == userId)
             {
                 return new Capacity(null);
@@ -922,6 +932,34 @@ public sealed partial class WorkflowEngine(
             ? new Capacity(null)
             : null;
     }
+
+    /// <summary>
+    /// In an <c>all</c> or <c>quorum</c> step each holder of the role gets a task of their own, so the role is checked again when they decide, as a queue does
+    /// (review S1.74 part c1 M3). A task given by name, by reassignment or escalation, stands on its own.
+    /// </summary>
+    private static async Task<bool> StillHoldsStepRoleAsync(WorkflowWork work, Request request, TaskRow task, Guid assignee, CancellationToken ct)
+    {
+        var step = request.Route.Steps.FirstOrDefault(s => s.Key == task.StepKey);
+        if (step is null || step.Mode == StepModes.Any)
+        {
+            return true;
+        }
+
+        var via = await work.ScalarAsync<string>("select details ->> 'via' from wf.workflow_history where task_id = $1 and event = 'task_assigned' limit 1", ct, task.Id).ConfigureAwait(false);
+        var spec = via == "approver" ? step.Approver : via == "fallback" ? step.Fallback : null;
+        if (spec is null || spec.Kind != ApproverKinds.Role)
+        {
+            return true;
+        }
+
+        return await ApproverResolution.RoleIdAsync(work, spec.Role!, ct).ConfigureAwait(false) is { } role
+            && (await ApproverResolution.RoleHoldersAsync(work, role, request.Instance.CompanyId, ApproverResolution.Today(work), ct).ConfigureAwait(false)).Contains(assignee);
+    }
+
+    /// <summary>One person, one approval of a step (FR-KRN-WFL-04), also when they act for somebody else.</summary>
+    private static async Task<bool> AlreadyApprovedAsync(WorkflowWork work, Request request, TaskRow task, Guid? actingFor, CancellationToken ct) =>
+        request.Route.Steps.FirstOrDefault(s => s.Key == task.StepKey) is { Mode: not StepModes.Any }
+        && await HasApprovedStepAsync(work, request.Instance.Id, task.StepKey, [work.Actor, actingFor ?? work.Actor], ct).ConfigureAwait(false);
 
     /// <summary>
     /// Whether the user may take a role-queue task: an eligible holder of its role, and not a person whose own task on this

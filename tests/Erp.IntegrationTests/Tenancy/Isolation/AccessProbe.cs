@@ -158,6 +158,9 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
         return failures;
     }
 
+    /// <summary>The version of a status model with no customer rule (the hash of an empty list), which a replacement must name.</summary>
+    private const string NoStatusRules = "4f53cda18c2baa0c";
+
     /// <summary>Path (A's ids in route and query) and body (naming A's ids) of one endpoint.</summary>
     private static (string Path, string? Body) Target(ApiEndpoint endpoint, Material m)
     {
@@ -200,7 +203,7 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             "GET /api/cfg/translations/rows" => ($"{path}?table=ref.exchange_rate_types", null),
             "GET /api/cfg/translations/export" => ($"{path}?table=ref.exchange_rate_types&format=csv", null),
             "GET /api/cfg/status-models/{code}" => (path.Replace("{code}", "hrm.task", StringComparison.Ordinal), null), // S1.74c: a module's model, not a tenant's record
-            "PUT /api/cfg/status-models/{code}" => (path.Replace("{code}", "hrm.task", StringComparison.Ordinal), Json(new { rules = Array.Empty<object>() })),
+            "PUT /api/cfg/status-models/{code}" => (path.Replace("{code}", "hrm.task", StringComparison.Ordinal), Json(new { rules = Array.Empty<object>(), version = NoStatusRules })),
             "GET /api/custom/{code}" => (path.Replace("{code}", m.Org.ObjectCode, StringComparison.Ordinal) + "?companyId=" + m.Org.CompanyId, null), // S1.74c
             "GET /api/custom/{code}/{id:guid}" => (path.Replace("{code}", m.Org.ObjectCode, StringComparison.Ordinal), null),
             "POST /api/custom/{code}" => (path.Replace("{code}", m.Org.ObjectCode, StringComparison.Ordinal), Json(new { companyId = m.Org.CompanyId, values = new { title = "Probe" } })),

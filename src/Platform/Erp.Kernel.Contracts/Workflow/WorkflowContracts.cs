@@ -206,7 +206,9 @@ public sealed class WorkflowException : Exception
 
 /// <summary>
 /// An action a module carries out when a route asks for it (FR-KRN-WFL-11, R-1716): set a field, make a document, run a job. It runs in the worker,
-/// inside the transaction of the event, and is tried again when it fails; it is given no way to decide the request.
+/// inside the transaction of the event, and is tried again when it fails; it is given no way to decide the request. No module offers one yet. Before the first
+/// does (review S1.74 part c1 L6): it must be safe to run again, say whose rights it acts with, not start the route of the same document again, and write its
+/// result to the request's history.
 /// </summary>
 public interface IWorkflowActionHandler
 {

@@ -139,4 +139,33 @@ public sealed class WorkflowParallelTests(TenancyFixture fx) : IClassFixture<Ten
         Assert.Contains("errors.workflow.step_mode_invalid", await TryAsync(Together("a", RoleApprover(role), "most")), StringComparison.Ordinal);
         Assert.Contains("errors.workflow.step_quorum_one_person", await TryAsync(Together("a", UserApprover(people[0]), "quorum", 2)), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task FR_KRN_WFL_04_S174c_review_M3_a_person_taken_off_the_role_no_longer_counts_towards_the_step()
+    {
+        var (admin, requester, people, role) = await PeopleAsync(3);
+        await _w.ActivateRouteAsync(admin, Expense, Route(Together("board", RoleApprover(role), "quorum", 2)), Ct);
+        var instance = InstanceOf(await _w.StartAsync(requester, Expense, await _w.H.DefaultCompanyAsync(Ct), new { amount = "10.00" }, ct: Ct));
+        var task = await TaskOfAsync(instance, people[0]);
+
+        // They keep the general right to decide through another role; only the step's role ends.
+        await _w.DecidingRoleAsync(Ct, people[0]);
+        await using (var c = await _w.H.OwnerAsync(null, Ct))
+        {
+            await Access.AccessHarness.ExecAsync(c, "update iam.user_roles set valid_to = $3 where user_id = $1 and role_id = (select id from iam.roles where code = $2)", Ct, people[0], role, _w.H.Today);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await ApproveAsync(people[0], task)).Status);
+        Assert.Equal("running", await _w.StatusAsync(instance, Ct));
+    }
+
+    [Fact]
+    public async Task FR_KRN_WFL_04_S174c_review_L8_one_named_person_as_the_fallback_of_a_quorum_step_is_refused()
+    {
+        var (admin, _, people, role) = await PeopleAsync(1);
+        var definition = await _w.DefinitionIdAsync(Expense, Ct);
+        var step = Together("a", RoleApprover(role), "quorum", 2)[..^1] + $", \"fallback\": {UserApprover(people[0])}}}";
+        var answer = await _w.PostAsync(admin, $"/api/wf/definitions/{definition}/versions", $$"""{"route": {{Route(step)}}}""", Ct);
+        Assert.Contains("errors.workflow.step_quorum_one_person", answer.Body, StringComparison.Ordinal);
+    }
 }
