@@ -3,6 +3,7 @@ using Erp.Hrm.Api.People;
 using Erp.Hrm.Application.Relations;
 using Erp.Hrm.Contracts;
 using Erp.Hrm.Contracts.Relations;
+using Erp.Kernel.Contracts.Sync;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -56,7 +57,7 @@ public static class HelpdeskEndpoints
         Tag(app.MapGet(Base + "/suggestions", async ([FromQuery] string? subject, IHelpdeskService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.SuggestAsync(subject, ct).ConfigureAwait(false))), "catalog", Tickets, HelpdeskPermissions.ReadOwn);
         Tag(app.MapPost(Base + "/tickets", async (TicketCreate body, IHelpdeskService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))), "create", Tickets, HelpdeskPermissions.ReadOwn);
+            PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))).WithMetadata(new MobileCommandMetadata("hrm.helpdesk.ticket")), "create", Tickets, HelpdeskPermissions.ReadOwn);
         Tag(app.MapGet(Base + "/my-tickets", async (IHelpdeskService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.MineAsync(ct).ConfigureAwait(false))), "catalog", Tickets, HelpdeskPermissions.ReadOwn);
         Tag(app.MapPost(Base + "/tickets/{id:guid}/rating", async (Guid id, TicketRating body, IHelpdeskService s, CancellationToken ct) =>
