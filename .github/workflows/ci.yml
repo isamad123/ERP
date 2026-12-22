@@ -130,6 +130,11 @@ jobs:
           "$GL" detect --no-banner --redact -c .gitleaks.toml --source . --log-opts="HEAD"
           "$GL" dir --no-banner --redact -c .gitleaks.toml .
 
+      - name: Merged migrations are frozen
+        run: |
+          python3 build/migrations-frozen-check.py --self-test
+          python3 build/migrations-frozen-check.py
+
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json

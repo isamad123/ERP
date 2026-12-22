@@ -109,13 +109,14 @@ public static class HrmAccessServices
         services.AddSingleton(HrmSupportReadable.List); // S1.63b (R-762): what a support grant's hrm area may read
         // S1.74a2 (FR-ADM-SEC-04, R-1380): the HR columns a field-key rotation re-encrypts (purpose = schema.table.column). Case notes are left out: their
         // ciphertext is inside the case's hash chain (S1.72a), so re-encrypting them would break it; they stay readable under their version.
+        // Helpdesk messages and rating comments are append-only and are left out too (accepted risk, R-1608).
         services.AddSingleton(new Erp.Kernel.Contracts.Access.FieldKeyColumns("hrm",
         [
             "hrm.person_identifiers.value", "hrm.person_relations.identifier", "hrm.candidates.national_id", "hrm.reference_checks.subject_contact",
             "hrm.employee_bank_accounts.account_number", "hrm.employee_bank_accounts.iban", "hrm.employment_statutory_registrations.registration_no",
             "hrm.payslip_passwords.secret", "hrm.payment_lines.account_number", "hrm.payment_lines.iban", "hrm.cases.summary", "hrm.location_evidence.position",
             "hrm.geo_fences.geometry", "hrm.tasks.assigned_point", "hrm.field_duty_assignments.area_point",
-            "hrm.survey_holds.answers", "hrm.survey_holds.segment", "hrm.poll_holds.choices",
+            "hrm.survey_holds.answers", "hrm.survey_holds.segment", "hrm.poll_holds.choices", "hrm.assets.serial",
         ]));
         return services;
     }

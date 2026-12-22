@@ -1,0 +1,19 @@
+{
+  "_comment": "Texts of the search screens of the app (slice S1.71a). Urdu to be read by a native speaker (R-062).",
+  "fnd.search": "لوگ، کام، درخواستیں اور دستاویزات تلاش کریں",
+  "fnd.go": "تلاش کریں",
+  "fnd.loading": "تلاش جاری ہے…",
+  "fnd.needs_connection": "تلاش کے لیے کنکشن ضروری ہے۔",
+  "fnd.failed": "تلاش نہیں چل سکی۔",
+  "fnd.none": "کچھ نہیں ملا۔",
+  "fnd.recent": "حالیہ تلاشیں",
+  "fnd.forget": "حالیہ تلاشیں مٹائیں",
+  "fnd.group.people": "لوگ",
+  "fnd.group.tasks": "کام",
+  "fnd.group.requests": "ایچ آر درخواستیں",
+  "fnd.group.helpdesk": "ہیلپ ڈیسک",
+  "fnd.group.documents": "دستاویزات",
+  "fnd.group.letters": "خطوط",
+  "fnd.group.other": "دیگر",
+  "fnd.matrix": "تلاش"
+}

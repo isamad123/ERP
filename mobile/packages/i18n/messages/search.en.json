@@ -1,0 +1,19 @@
+{
+  "_comment": "Texts of the search screens of the app (slice S1.71a). Urdu to be read by a native speaker (R-062).",
+  "fnd.search": "Search people, tasks, requests and documents",
+  "fnd.go": "Search",
+  "fnd.loading": "Searching…",
+  "fnd.needs_connection": "Search needs a connection.",
+  "fnd.failed": "The search could not be run.",
+  "fnd.none": "Nothing found.",
+  "fnd.recent": "Recent searches",
+  "fnd.forget": "Clear recent searches",
+  "fnd.group.people": "People",
+  "fnd.group.tasks": "Tasks",
+  "fnd.group.requests": "HR requests",
+  "fnd.group.helpdesk": "Help desk",
+  "fnd.group.documents": "Documents",
+  "fnd.group.letters": "Letters",
+  "fnd.group.other": "Other",
+  "fnd.matrix": "Search"
+}
