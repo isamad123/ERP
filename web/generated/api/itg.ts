@@ -353,6 +353,86 @@ export const journalExports =
     get: (id: string) => request<JournalExport>('GET', `/api/itg/journal-exports/${id}`),
 };
 
+/** itg.report_schedule_runs: One scheduled export for one recipient: the export made, the notice sent, or why it failed (S1.74b2). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface ReportScheduleRun
+{
+    id: string;
+    scheduleId: string;
+    recipientUserId: string;
+    dueAt: string;
+    exportId: string | null;
+    errorKey: string | null;
+    notifiedAt: string | null;
+    status: 'queued' | 'delivered' | 'failed';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface ReportScheduleRunListQuery
+{
+    after?: string;
+    limit?: number;
+    scheduleId?: string;
+    recipientUserId?: string;
+    exportId?: string;
+    status?: 'queued' | 'delivered' | 'failed';
+    /** dueAt, status; a leading minus sorts descending. */
+    sort?: 'dueAt' | '-dueAt' | 'status' | '-status';
+}
+
+export const reportScheduleRuns =
+{
+    list: (query: ReportScheduleRunListQuery = {}) => request<PagedResult<ReportScheduleRun>>('GET', '/api/itg/report-schedule-runs', { query }),
+    get: (id: string) => request<ReportScheduleRun>('GET', `/api/itg/report-schedule-runs/${id}`),
+};
+
+/** itg.report_schedules: Scheduled delivery of an export to named people (S1.74b2, FR-ADM-OPS-10). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface ReportSchedule
+{
+    id: string;
+    companyId: string;
+    name: string;
+    source: string;
+    format: 'csv' | 'xlsx';
+    definition: unknown;
+    recipients: string[];
+    frequency: 'daily' | 'weekly' | 'monthly';
+    runTime: string;
+    timeZone: string;
+    weekday: number | null;
+    monthDay: number | null;
+    nextRunAt: string;
+    lastRunAt: string | null;
+    consecutiveFailures: number;
+    pausedReason: string | null;
+    status: 'active' | 'paused';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface ReportScheduleListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    status?: 'active' | 'paused';
+    /** name, nextRunAt, status; a leading minus sorts descending. */
+    sort?: 'name' | '-name' | 'nextRunAt' | '-nextRunAt' | 'status' | '-status';
+    search?: string;
+}
+
+export const reportSchedules =
+{
+    list: (query: ReportScheduleListQuery = {}) => request<PagedResult<ReportSchedule>>('GET', '/api/itg/report-schedules', { query }),
+    get: (id: string) => request<ReportSchedule>('GET', `/api/itg/report-schedules/${id}`),
+};
+
 /** itg.webhook_attempts: Every send of a webhook delivery: time, answer and error; never changed (S1.74b2). Field rules (S1.06) may leave a field out or mask it as text. */
 export interface WebhookAttempt
 {
