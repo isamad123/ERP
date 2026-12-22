@@ -184,6 +184,7 @@ public static partial class ApiHost
         services.AddScoped<IOrganizationAdministration, OrganizationAdministrationService>(); // S1.14a: registrations, bank accounts, holiday years
         services.AddScoped<ICompanyRelationshipService, CompanyRelationshipService>(); // S1.74c: FR-KRN-ORG-07
         services.AddScoped<IFiscalCalendarService, FiscalCalendarService>(); // S1.74c: FR-KRN-ORG-05
+        services.AddScoped<ICurrencyService, CurrencyService>(); // S1.74c: FR-KRN-LOC-04
         services.AddScoped<IOrgUnitService, OrgUnitService>(); // S1.14b: hierarchy on a date, compare, move of a unit
         services.AddScoped<IAccessConsoleService, AccessConsoleService>();
         services.AddScoped<IAccessSettingsService>(sp => sp.GetRequiredService<AccessAdministrationService>());

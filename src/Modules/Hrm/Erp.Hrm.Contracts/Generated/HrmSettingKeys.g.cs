@@ -158,6 +158,9 @@ public static class HrmSettingKeys
     /// <summary>Moves the Hijri date shown beside each holiday by one day earlier or later, to follow the moon sighting.</summary>
     public const string HrmAttHijriOffsetDays = "hrm.att.hijri_offset_days";
 
+    /// <summary>The calculation used for the Hijri date shown beside holidays and for seasons set by Hijri month.</summary>
+    public const string HrmAttHijriMethod = "hrm.att.hijri_method";
+
     /// <summary>How many optional holidays each employee may choose in a year; 0 means employees cannot choose any.</summary>
     public const string HrmAttOptionalHolidaysPerYear = "hrm.att.optional_holidays_per_year";
 

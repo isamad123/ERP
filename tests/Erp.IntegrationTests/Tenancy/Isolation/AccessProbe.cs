@@ -29,7 +29,7 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
         Guid AssignmentId, Guid GroupRoleId, Guid RequestId, Guid ScopeId, OrgMaterial Org);
 
     /// <summary>S1.14a: a company's registration and bank account (written through the API, so their values are really encrypted) and a tenant calendar.</summary>
-    private sealed record OrgMaterial(Guid CompanyId, Guid RegistrationId, Guid BankAccountId, Guid CalendarId, Guid HierarchyId, Guid UnitId, Guid ParentUnitId, MetaMaterial Meta, Guid FreeCompanyId, Guid RelationshipId, Guid FiscalCalendarId, Guid FiscalPeriodId);
+    private sealed record OrgMaterial(Guid CompanyId, Guid RegistrationId, Guid BankAccountId, Guid CalendarId, Guid HierarchyId, Guid UnitId, Guid ParentUnitId, MetaMaterial Meta, Guid FreeCompanyId, Guid RelationshipId, Guid FiscalCalendarId, Guid FiscalPeriodId, Guid RateTypeId, string RateTypeCode, string CurrencyCode);
 
     /// <summary>S1.15b: an option list with one item, a custom field definition of org units and a label override of the customer.</summary>
     private sealed record MetaMaterial(Guid ListId, string ListCode, Guid ItemId, Guid DefId, string DefKey, string LabelKey, string TextWording);
@@ -161,6 +161,7 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             "org.company_relationships" => m.Org.RelationshipId, // S1.74c
             "org.fiscal_calendars" => m.Org.FiscalCalendarId,
             "org.fiscal_periods" => m.Org.FiscalPeriodId,
+            "ref.exchange_rate_types" => m.Org.RateTypeId,
             "org.org_hierarchies" => m.Org.HierarchyId, // S1.14b: the tree and the comparison of a hierarchy
             "org.org_units" => m.Org.UnitId, // S1.14b: the move of a unit
             "cfg.option_lists" => m.Org.Meta.ListId, // S1.15b
@@ -194,6 +195,11 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             "POST /api/cfg/custom-fields" => (path, Json(new { entityType = "org.org_units", fieldKey = "probe_n_" + unique, dataType = "text", label = new { en = "Probe" } })),
             "PUT /api/cfg/custom-fields/{id:guid}" => (path, Json(new { label = new { en = "Probe renamed" }, rowVersion = 1 })),
             "POST /api/cfg/custom-fields/{id:guid}/retire" or "POST /api/cfg/custom-fields/{id:guid}/restore" => (path, Json(new { rowVersion = 1 })),
+            "POST /api/ref/currencies" => (path, Json(new { code = "Z" + (char)('A' + Random.Shared.Next(26)) + (char)('A' + Random.Shared.Next(26)), name = new { en = "Probe" }, symbol = "P", decimals = 2, isActive = true })),
+            "PUT /api/ref/currencies/{code}" => (path.Replace("{code}", m.Org.CurrencyCode, StringComparison.Ordinal), Json(new { name = new { en = "Probe" }, symbol = "Rs", decimals = 2, isActive = true })),
+            "POST /api/ref/exchange-rate-types" => (path, Json(new { code = "probe_" + unique, name = new { en = "Probe" } })),
+            "POST /api/ref/exchange-rates" => (path, Json(new { rateTypeId = m.Org.RateTypeId, fromCurrency = "XPA", toCurrency = "XPB", rateDate = "2026-01-01", rate = 1 })),
+            "POST /api/ref/exchange-rates/import" => (path, SheetPrefix + "rate_type,from,to,date,rate\n" + m.Org.RateTypeCode + ",XPA,XPB,2026-01-02,1\n"),
             "POST /api/org/fiscal-calendars" => (path, Json(new { companyId = m.Org.CompanyId, code = "probe_" + unique, name = new { en = "Probe" }, pattern = "monthly", startMonth = 1, adjustmentPeriods = 0 })),
             "POST /api/org/fiscal-calendars/{id:guid}/years" => (path, Json(new { fiscalYear = 2040, startsOn = "2040-01-01", fiftyThreeWeeks = false })),
             "POST /api/org/fiscal-periods/{id:guid}/status" => (path, Json(new { status = "open", rowVersion = 1 })),
@@ -320,11 +326,17 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
 
             await ExecAsync(c, "insert into org.company_relationships (id, parent_company_id, subsidiary_company_id, ownership_percent, valid_from, created_at, created_by, updated_at, updated_by) values ($1, $2, $3, 100, '2026-01-01', now(), $4, now(), $4)", ct, relationship, company, linked, system);
 
+            await ExecAsync(c, "insert into ref.currencies (code, name_i18n, symbol, decimals, is_active) values ('XPA', '{\"en\":\"Probe\"}', 'P', 2, true), ('XPB', '{\"en\":\"Probe\"}', 'P', 2, true) on conflict do nothing", ct);
+            // A currency only this customer has, for the change probe.
+            var currency = "Y" + (char)('A' + Random.Shared.Next(26)) + (char)('A' + Random.Shared.Next(26));
+            await ExecAsync(c, "insert into ref.currencies (code, name_i18n, symbol, decimals, is_active) values ($1, '{\"en\":\"Probe\"}', 'P', 2, true) on conflict do nothing", ct, currency);
+            var rateType = Guid.CreateVersion7();
+            await ExecAsync(c, "insert into ref.exchange_rate_types (id, code, name_i18n, is_active, created_at, created_by, updated_at, updated_by) values ($1, $2, '{\"en\":\"Probe\"}', true, now(), $3, now(), $3)", ct, rateType, "probe_r_" + n, system);
             var (fiscal, period) = (Guid.CreateVersion7(), Guid.CreateVersion7());
             await ExecAsync(c, "insert into org.fiscal_calendars (id, company_id, code, name_i18n, pattern, start_month, adjustment_periods, is_active, created_at, created_by, updated_at, updated_by) values ($1, $2, $3, '{\"en\":\"Probe\"}', 'monthly', 1, 0, true, now(), $4, now(), $4)", ct, fiscal, company, "probe_y_" + n, system);
             await ExecAsync(c, "insert into org.fiscal_periods (id, company_id, calendar_id, fiscal_year, number, is_adjustment, starts_on, ends_on, status, created_at, created_by, updated_at, updated_by) values ($1, $2, $3, 2026, 1, false, '2026-01-01', '2026-01-31', 'future', now(), $4, now(), $4)", ct, period, company, fiscal, system);
 
-            return new OrgMaterial(company, IdOf(registration), IdOf(bank), calendar, hierarchy, unit, parent, new MetaMaterial(list, listCode, item, def, defKey, labelKey, textWording), free, relationship, fiscal, period);
+            return new OrgMaterial(company, IdOf(registration), IdOf(bank), calendar, hierarchy, unit, parent, new MetaMaterial(list, listCode, item, def, defKey, labelKey, textWording), free, relationship, fiscal, period, rateType, "probe_r_" + n, currency);
         }
         finally
         {

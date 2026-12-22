@@ -1665,6 +1665,41 @@
       }
     },
     {
+      "key": "hrm.att.hijri_method",
+      "module": "hrm",
+      "type": "choice",
+      "default": "umm_al_qura",
+      "validation": {
+        "choices": [
+          "umm_al_qura",
+          "tabular"
+        ]
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Hijri calendar method",
+        "ur": "ہجری کیلنڈر کا طریقہ"
+      },
+      "description": {
+        "en": "The calculation used for the Hijri date shown beside holidays and for seasons set by Hijri month",
+        "ur": "تعطیلات کے ساتھ دکھائی جانے والی ہجری تاریخ اور ہجری مہینے پر مبنی موسمی اوقات کے لیے استعمال ہونے والا حساب"
+      },
+      "help": {
+        "en": "Umm al-Qura is the Saudi civil calendar and the default. Tabular is the arithmetic civil calendar. Either way, correct for the moon sighting with the Hijri date correction; holiday dates themselves are never moved.",
+        "ur": "ام القریٰ سعودی شہری کیلنڈر ہے اور پہلے سے منتخب ہے۔ جدولی حساب پر مبنی شہری کیلنڈر ہے۔ دونوں صورتوں میں چاند دیکھنے کے مطابق ہجری تاریخ کی تصحیح استعمال کریں؛ تعطیل کی اپنی تاریخ کبھی نہیں بدلتی۔"
+      }
+    },
+    {
       "key": "hrm.att.optional_holidays_per_year",
       "module": "hrm",
       "type": "int",

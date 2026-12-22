@@ -110,6 +110,7 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["org.fiscal_calendars.start_month"] = _ => 1,
         ["org.fiscal_calendars.adjustment_periods"] = _ => 0,
         ["org.company_relationships.ownership_percent"] = _ => 50m,
+        ["ref.exchange_rates.rate"] = _ => 2m,
         ["cfg.saved_views.list_key"] = n => "org.list_" + n.ToString(CultureInfo.InvariantCulture),
         // S1.14a: a location's time zone must be an IANA name the database knows (rules.yaml org.tg_locations_checks).
         ["org.locations.time_zone"] = _ => "Asia/Karachi",
