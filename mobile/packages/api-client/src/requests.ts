@@ -68,7 +68,7 @@ export async function cancelServiceRequest(api: ApiClient, id: string): Promise<
 }
 
 /** A letter request is sent at once (the server makes the letter); any other kind goes through the outbox. */
-export async function requestLetter(api: ApiClient, kind: string, note: string | null, language: string): Promise<void> {
+export async function requestLetterKind(api: ApiClient, kind: string, note: string | null, language: string): Promise<void> {
   await api.json('POST', '/api/hrm/me/service-requests', { kind, note, language });
 }
 

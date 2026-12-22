@@ -13,7 +13,7 @@ import { actedText, refusalText, word } from '../work/says';
 import type { RequestsController, Sent } from './controller';
 
 const pick = (name: Record<string, string>, language: Language, fallback: string) => name[language] ?? name.en ?? fallback;
-const toneOf = (status: string) => (['fulfilled', 'resolved', 'closed'].includes(status) ? 'ok' : ['cancelled', 'rejected'].includes(status) ? 'bad' : 'wait') as const;
+const toneOf = (status: string): 'ok' | 'bad' | 'wait' => (['fulfilled', 'resolved', 'closed'].includes(status) ? 'ok' : ['cancelled', 'rejected'].includes(status) ? 'bad' : 'wait');
 
 export function RequestsScreen({ controller, helpdesk, initial }: { controller: RequestsController; helpdesk: boolean; initial: string | null }) {
   const { t } = useLook();

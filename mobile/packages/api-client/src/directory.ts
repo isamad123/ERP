@@ -17,6 +17,8 @@ export interface Colleague {
   title: string | null;
   unit: string | null;
   location: string | null;
+  workPhone: string | null;
+  workEmail: string | null;
 }
 
 export interface Directory {
@@ -28,7 +30,7 @@ export interface Directory {
 
 const personOf = (p: Record<string, unknown>): Colleague => ({
   id: str(p.employmentId) ?? str(p.id) ?? '', name: str(p.name), nameLocal: str(p.nameLocal), employeeNo: str(p.employeeNo), title: str(p.title),
-  unit: str(p.unit) ?? str(obj(p.unit).name), location: str(p.location) ?? str(obj(p.location).name),
+  unit: str(p.unit) ?? str(obj(p.unit).name), location: str(p.location) ?? str(obj(p.location).name), workPhone: str(p.workPhone), workEmail: str(p.workEmail),
 });
 
 export function readDirectory(raw: unknown): Directory {

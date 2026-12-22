@@ -13,5 +13,7 @@
   "dr.more": "There are more. Search to narrow the list.",
   "dr.number": "Employee number {number}",
   "dr.hidden_name": "Name not shown",
-  "dr.matrix.read": "Staff directory (last list)"
+  "dr.matrix.read": "Staff directory (last list)",
+  "dr.call": "Call {number}",
+  "dr.mail": "E-mail {address}"
 }

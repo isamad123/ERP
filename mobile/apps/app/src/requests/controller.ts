@@ -2,7 +2,7 @@
 // kinds and categories so a request can be written without a connection, and queues a new request or ticket in the outbox (made once on the server). It decides nothing the server decides.
 import {
   OfflineError, RequestCatalogueCache, SERVICE_COMMAND, TICKET_COMMAND, cancelServiceRequest, fetchCategories, fetchMyTickets, fetchServiceKinds, fetchServiceRequests, fetchTicket, rateTicket,
-  replyTicket, requestLetter, serviceCommand, ticketCommand,
+  replyTicket, requestLetterKind, serviceCommand, ticketCommand,
 } from '@erp/mobile-api-client';
 import type { ApiClient, KeyValueStore, Outbox, OutboxItem, RequestCatalogue, ServiceRow, Ticket, TicketThread } from '@erp/mobile-api-client';
 import { Guarded } from '../work/base';
@@ -63,7 +63,7 @@ export class RequestsController extends Guarded {
   async sendRequest(kind: string, isLetter: boolean, note: string, language: string): Promise<Sent> {
     const text = note.trim() || null;
     if (!isLetter) return this.queue(serviceCommand(kind, text, language));
-    const done = await this.act((api) => requestLetter(api, kind, text, language));
+    const done = await this.act((api) => requestLetterKind(api, kind, text, language));
     return done.kind === 'done' ? { kind: 'sent' } : done;
   }
 

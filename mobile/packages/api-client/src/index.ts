@@ -96,7 +96,7 @@ export { claimChip, declarationChip, exactMoneyJson, fetchMyBenefits, fetchMyDec
 export type { BenefitClaim, BenefitEnrolment, Declaration as TaxDeclaration, DeclarationLine as TaxDeclarationLine, MyBenefits, MyDeclarations } from './benefits.ts';
 export { reasonOf } from './read.ts';
 export {
-  cancelServiceRequest, fetchCategories, fetchMyTickets, fetchServiceKinds, fetchServiceRequests, fetchTicket, rateTicket, replyTicket, requestLetter, RequestCatalogueCache, serviceCommand, SERVICE_COMMAND,
+  cancelServiceRequest, fetchCategories, fetchMyTickets, fetchServiceKinds, fetchServiceRequests, fetchTicket, rateTicket, replyTicket, requestLetterKind, RequestCatalogueCache, serviceCommand, SERVICE_COMMAND,
   ticketCommand, TICKET_COMMAND, REQUEST_NOTE_MAX, TICKET_SUBJECT_MAX, TICKET_TEXT_MAX,
 } from './requests.ts';
 export type { Category, RequestCatalogue, ServiceKind, ServiceRow, Ticket, TicketThread } from './requests.ts';
