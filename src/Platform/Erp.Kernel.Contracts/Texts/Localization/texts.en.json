@@ -20,5 +20,12 @@
   "texts.held.detail.key": "Text",
   "texts.held.detail.rows": "Rows",
   "texts.held.detail.en": "English",
-  "texts.held.detail.ur": "Urdu"
+  "texts.held.detail.ur": "Urdu",
+  "errors.translation.table_unknown": "This table cannot be translated.",
+  "errors.translation.language_unknown": "Choose a language that is switched on, other than English.",
+  "errors.translation.too_long": "A name can be at most 200 characters.",
+  "errors.translation.row_unknown": "The record in this row does not exist.",
+  "errors.translation.file": "The file must be CSV or Excel with the columns table, id and at least one language, and every row must be valid.",
+  "permissions.cfg.translations.read": "See the translations of master data names",
+  "permissions.cfg.translations.update": "Translate master data names"
 }
