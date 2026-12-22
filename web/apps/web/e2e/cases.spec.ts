@@ -214,6 +214,13 @@ test('FR-HRM-ERL-03 a signed-in person reports without a name: no cookie, no ses
   const page = await openPage(party.context);
   const calls: Request[] = [];
   page.on('request', (r) => calls.push(r));
+  // The headers as they left the browser, cancelled calls included. Not `Request.allHeaders()`: it has no time limit and never answers for a call the page was left during.
+  const network = await party.context.newCDPSession(page);
+  const addresses = new Map<string, string>();
+  const sent: { id: string; names: string[] }[] = [];
+  network.on('Network.requestWillBeSent', (e) => addresses.set(e.requestId, e.request.url));
+  network.on('Network.requestWillBeSentExtraInfo', (e) => sent.push({ id: e.requestId, names: Object.keys(e.headers).map((name) => name.toLowerCase()) }));
+  await network.send('Network.enable');
   try {
     await page.goto('/report');
     await expect(page.getByRole('heading', { name: 'Report a concern', level: 1 })).toBeVisible();
@@ -252,16 +259,19 @@ test('FR-HRM-ERL-03 a signed-in person reports without a name: no cookie, no ses
     for (const near of ['/report.', '/report/x', '/report%20']) {
       await page.goto(near);
       await expect(page.getByRole('heading', { name: 'Report a concern', level: 1 })).toBeVisible();
+      await expect(page.getByText('TEST notice: your report goes to the case team.')).toBeVisible();
     }
 
     // What left the browser: this page's own files and the public calls, without the session; the code only ever in a body.
     const api = calls.filter((r) => new URL(r.url()).pathname.startsWith('/api/'));
     expect(api.length).toBeGreaterThan(1);
-    for (const r of calls) {
-      const headers = await r.allHeaders();
-      expect(headers.cookie, r.url()).toBeUndefined();
-      expect(headers.authorization, r.url()).toBeUndefined();
-      expect(r.url()).not.toContain(code);
+    for (const r of calls) expect(r.url()).not.toContain(code);
+    const left = sent.map((s) => addresses.get(s.id));
+    for (const r of api) expect(left, 'the record of what left the browser holds every call').toContain(r.url());
+    for (const s of sent) {
+      expect(s.names, addresses.get(s.id)).toContain('user-agent'); // the record is of real headers
+      expect(s.names, addresses.get(s.id)).not.toContain('cookie');
+      expect(s.names, addresses.get(s.id)).not.toContain('authorization');
     }
     for (const r of api) expect(new URL(r.url()).pathname).toMatch(/^\/api\/public\/relations(\/|$)/);
 
