@@ -88,7 +88,7 @@ higher one is a defect in the lower one: stop and report it.
 - Work on the session's branch, then open a pull request to `main` and merge it once CI is green
   and the slice report is done. Do not leave finished work on side branches.
 - Standing instruction (product owner, 2026-11-18): commit, push, open the pull request and merge it yourself when CI is green and the slice report is done. Do not ask for permission each time.
-- Never merge with failing CI. If `main` moved on, update the branch from `main` and rerun CI before merging.
+- Never merge with failing CI. **Relaxed by the product owner on 2026-12-22 (R-1655):** a pull request whose three required checks were green on its last head merges when GitHub shows it mergeable (no conflict with `main`), without being updated from `main` and without a new CI run; the coordinator releases merges one at a time, and the full CI run of `main` after each merge is the check of the combination. A failure on `main` is fixed or reverted at once (fix first, revert within the hour); a branch that conflicts with `main` is updated and rerun as before.
 - Never merge a class B slice (or a part named in `docs/token-strategy.md` section 7) before its fresh Opus review is
   in `docs/reviews/` and its high and medium findings are fixed or ruled on (CR-052 Q8).
 
