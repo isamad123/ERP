@@ -115,6 +115,7 @@ public sealed partial class WorkflowEngine(
             throw new WorkflowException("errors.workflow.no_step_applies"); // never approved without a decision (FR-XM-32)
         }
 
+        await RunActionsAsync(work, new Request(instance, type, route, fields, values), ActionTriggers.Submitted, null, cancellationToken).ConfigureAwait(false);
         await work.FlushAsync(cancellationToken).ConfigureAwait(false);
         return new WorkflowStarted(instance.Id, "running", opened);
     }
@@ -167,6 +168,7 @@ public sealed partial class WorkflowEngine(
             throw new WorkflowException("errors.workflow.no_step_applies");
         }
 
+        await RunActionsAsync(work, new Request(running, type, route, fields, prepared), ActionTriggers.Submitted, null, cancellationToken).ConfigureAwait(false);
         await work.FlushAsync(cancellationToken).ConfigureAwait(false);
         return new WorkflowStarted(instance.Id, "running", opened);
     }
@@ -410,6 +412,7 @@ public sealed partial class WorkflowEngine(
             }
 
             await CloseOthersAsync(work, req, task.Id, "decided_by_other", ct).ConfigureAwait(false);
+            await RunActionsAsync(work, req, ActionTriggers.StepApproved, task.StepKey, ct).ConfigureAwait(false);
             var opened = await AdvanceAsync(work, req, index + 1, ct).ConfigureAwait(false);
             if (opened.Count == 0)
             {
@@ -1057,6 +1060,11 @@ public sealed partial class WorkflowEngine(
         var approvals = outcome == WorkflowOutcomes.Approved ? await ApprovalsOfRoundAsync(work, request.Instance.Id, ct).ConfigureAwait(false) : [];
         await handler.OnOutcomeAsync(new WorkflowOutcome(request.Instance.Id, request.Type.Code, request.Instance.DocumentId, request.Instance.CompanyId, outcome, work.Actor, actingFor, comment, work.Now, approvals),
             work.Transaction, ct).ConfigureAwait(false);
+
+        if (outcome is WorkflowOutcomes.Approved or WorkflowOutcomes.Rejected)
+        {
+            await RunActionsAsync(work, request, outcome == WorkflowOutcomes.Approved ? ActionTriggers.Approved : ActionTriggers.Rejected, null, ct).ConfigureAwait(false);
+        }
 
         var people = request.Instance.SubjectUserIds.Prepend(request.Instance.RequesterUserId).Distinct().ToList();
         await work.RaiseAsync(outcome == WorkflowOutcomes.Returned ? WorkflowEvents.InstanceReturned : WorkflowEvents.InstanceCompleted, "wf.workflow_instance", request.Instance.Id,

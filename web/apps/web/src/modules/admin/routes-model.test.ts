@@ -73,6 +73,8 @@ describe('FR-KRN-WFL-01 changing a route\'s conditions and steps', () => {
     expect(tidy({ steps: [{ ...step, mode: 'quorum', quorum: 2 }] }).steps[0]).toMatchObject({ mode: 'quorum', quorum: 2 });
     expect(tidy({ steps: [{ ...step, mode: 'all', quorum: 2 }] }).steps[0]).not.toHaveProperty('quorum');
     expect(tidy({ steps: [{ ...step, mode: 'any' }] }).steps[0]).not.toHaveProperty('mode');
+    // FR-KRN-WFL-11: the route's automated actions are not lost when the steps are written.
+    expect(tidy({ steps: [step], actions: [{ key: 'action_1', when: 'approved', kind: 'webhook' }] }).actions).toHaveLength(1);
   });
 
   it('finds the step a problem names', () => {

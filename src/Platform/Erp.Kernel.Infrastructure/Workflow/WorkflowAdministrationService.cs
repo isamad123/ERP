@@ -26,6 +26,7 @@ public sealed class WorkflowAdministrationService(
     ILicensedFeatures licence,
     WorkflowCatalog catalog,
     IApproverDirectory directory,
+    IEnumerable<IWorkflowActionHandler> actionHandlers,
     ICallerAccess caller)
     : IWorkflowAdministration
 {
@@ -351,6 +352,23 @@ public sealed class WorkflowAdministrationService(
                 {
                     list.Add(new RouteProblem($"steps[{i}].{part}", problem));
                 }
+            }
+        }
+
+        var actions = route.Actions ?? [];
+        for (var i = 0; i < actions.Count; i++)
+        {
+            var action = actions[i];
+            var problem = action.Kind switch
+            {
+                ActionKinds.Handler => actionHandlers.Any(h => h.Code == action.Code && h.DocumentType == type.Code) ? null : "errors.workflow.action_unavailable",
+                ActionKinds.Notify when action.UserId is { } user => await ApproverResolution.ActiveUserAsync(work, user, ct).ConfigureAwait(false) ? null : "errors.workflow.user_not_active",
+                ActionKinds.Notify => await ApproverResolution.RoleIdAsync(work, action.Role!, ct).ConfigureAwait(false) is null ? "errors.workflow.role_unknown" : null,
+                _ => null,
+            };
+            if (problem is not null)
+            {
+                list.Add(new RouteProblem($"actions[{i}]", problem));
             }
         }
 

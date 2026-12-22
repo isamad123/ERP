@@ -86,7 +86,36 @@ public sealed record RouteStep(
     int Quorum = 0);
 
 /// <summary>A route: the content of <c>wf.workflow_versions.definition</c>.</summary>
-public sealed record Route(IReadOnlyList<RouteStep> Steps);
+public sealed record Route(IReadOnlyList<RouteStep> Steps, IReadOnlyList<RouteAction>? Actions = null);
+
+/// <summary>When an automated action of a route runs (FR-KRN-WFL-11, R-1702).</summary>
+public static class ActionTriggers
+{
+    public const string Submitted = "submitted";
+    public const string StepApproved = "step_approved";
+    public const string Approved = "approved";
+    public const string Rejected = "rejected";
+
+    public static IReadOnlyList<string> All { get; } = [Submitted, StepApproved, Approved, Rejected];
+}
+
+/// <summary>What an automated action does: the closed list of the product.</summary>
+public static class ActionKinds
+{
+    public const string Notify = "notify";
+    public const string Webhook = "webhook";
+
+    /// <summary>An action a module declares and carries out itself (set a field, make a document, run a job).</summary>
+    public const string Handler = "handler";
+
+    public static IReadOnlyList<string> All { get; } = [Notify, Webhook, Handler];
+}
+
+/// <summary>
+/// An automated action beside the approval steps. It decides nothing: it is only asked for when the route passes its point, so a failing action can
+/// never approve, reject or block a request.
+/// </summary>
+public sealed record RouteAction(string Key, string When, string? Step, Condition? Condition, string Kind, Guid? UserId, string? Role, string? Code);
 
 /// <summary>One problem of a route: where (for example <c>steps[1].condition</c>) and what (a localization key).</summary>
 public sealed record RouteProblem(string Path, string ErrorKey)
@@ -105,6 +134,7 @@ public static partial class RouteFormat
     public const int MaxTimeLimitDays = 365;
     public const int MaxManagerLevels = 10;
     public const int MaxQuorum = 20;
+    public const int MaxActions = 20;
     public const int MaxConditionDepth = 3;
 
     public static IReadOnlyList<string> Operators { get; } = ["eq", "ne", "gt", "ge", "lt", "le", "in", "not_in", "empty", "not_empty"];
@@ -121,6 +151,11 @@ public static partial class RouteFormat
     {
         ArgumentNullException.ThrowIfNull(route);
         var problems = new List<RouteProblem>();
+        if (route.Actions is { Count: > 0 })
+        {
+            problems.Add(new RouteProblem("actions", "errors.workflow.action_confidential"));
+        }
+
         for (var i = 0; i < route.Steps.Count; i++)
         {
             var step = route.Steps[i];
@@ -153,7 +188,7 @@ public static partial class RouteFormat
             return (null, [new("route", "errors.workflow.route_format")]);
         }
 
-        Unknown(json, "route", problems, "steps");
+        Unknown(json, "route", problems, "steps", "actions");
         var steps = new List<RouteStep>();
         var count = stepsJson.GetArrayLength();
         if (count == 0 || count > MaxSteps)
@@ -246,7 +281,8 @@ public static partial class RouteFormat
             problems.Add(new("steps", "errors.workflow.route_needs_unconditional_step"));
         }
 
-        return problems.Count == 0 ? (new Route(steps), problems) : (null, problems);
+        var actions = ReadActions(json, fields, steps, problems);
+        return problems.Count == 0 ? (new Route(steps, actions), problems) : (null, problems);
     }
 
     /// <summary>Checks the values a module sends against the declared fields (unknown names and wrong types are refused).</summary>
@@ -268,6 +304,77 @@ public static partial class RouteFormat
         }
 
         return problems;
+    }
+
+    private static List<RouteAction> ReadActions(JsonElement route, IReadOnlyDictionary<string, RouteField> fields, List<RouteStep> steps, List<RouteProblem> problems)
+    {
+        var actions = new List<RouteAction>();
+        if (!route.TryGetProperty("actions", out var list) || list.ValueKind == JsonValueKind.Null)
+        {
+            return actions;
+        }
+
+        if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() > MaxActions)
+        {
+            problems.Add(new("actions", "errors.workflow.route_format"));
+            return actions;
+        }
+
+        var index = 0;
+        foreach (var item in list.EnumerateArray())
+        {
+            var path = $"actions[{index++}]";
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                problems.Add(new(path, "errors.workflow.route_format"));
+                continue;
+            }
+
+            Unknown(item, path, problems, "key", "when", "step", "condition", "kind", "user_id", "role", "code");
+            var key = Text(item, "key");
+            if (key is null || !KeyPattern().IsMatch(key) || actions.Exists(a => a.Key == key))
+            {
+                problems.Add(new(path + ".key", "errors.workflow.action_key_invalid"));
+            }
+
+            var when = Text(item, "when");
+            var step = Text(item, "step");
+            if (when is null || !ActionTriggers.All.Contains(when))
+            {
+                problems.Add(new(path + ".when", "errors.workflow.action_when_invalid"));
+            }
+            else if (when == ActionTriggers.StepApproved ? !steps.Exists(s => s.Key == step) : step is not null)
+            {
+                problems.Add(new(path + ".step", "errors.workflow.action_step_invalid"));
+            }
+
+            Condition? condition = null;
+            if (item.TryGetProperty("condition", out var c) && c.ValueKind != JsonValueKind.Null)
+            {
+                condition = ReadCondition(c, path + ".condition", fields, 1, problems);
+            }
+
+            var kind = Text(item, "kind");
+            var userText = Text(item, "user_id");
+            Guid? user = Guid.TryParse(userText, out var id) ? id : null;
+            var role = Text(item, "role");
+            var code = Text(item, "code");
+            var wellFormed = kind switch
+            {
+                ActionKinds.Notify => code is null && (userText is null ? !string.IsNullOrWhiteSpace(role) : user is not null && role is null),
+                ActionKinds.Webhook => code is null && userText is null && role is null,
+                ActionKinds.Handler => !string.IsNullOrWhiteSpace(code) && userText is null && role is null,
+                _ => false,
+            };
+            if (!wellFormed)
+            {
+                problems.Add(new(path + ".kind", "errors.workflow.action_invalid"));
+            }
+
+            actions.Add(new RouteAction(key ?? string.Empty, when ?? string.Empty, step, condition, kind ?? string.Empty, user, role, code));
+        }
+
+        return actions;
     }
 
     private static (string Mode, int Quorum) ReadMode(JsonElement step, string path, ApproverSpec? approver, List<RouteProblem> problems)
@@ -311,6 +418,52 @@ public static partial class RouteFormat
         }
 
         return (mode, quorum);
+    }
+
+    private static void WriteActions(Utf8JsonWriter w, IReadOnlyList<RouteAction>? actions)
+    {
+        if (actions is not { Count: > 0 })
+        {
+            return;
+        }
+
+        w.WriteStartArray("actions");
+        foreach (var a in actions)
+        {
+            w.WriteStartObject();
+            w.WriteString("key", a.Key);
+            w.WriteString("when", a.When);
+            if (a.Step is not null)
+            {
+                w.WriteString("step", a.Step);
+            }
+
+            if (a.Condition is not null)
+            {
+                w.WritePropertyName("condition");
+                WriteCondition(w, a.Condition);
+            }
+
+            w.WriteString("kind", a.Kind);
+            if (a.UserId is { } user)
+            {
+                w.WriteString("user_id", user);
+            }
+
+            if (a.Role is not null)
+            {
+                w.WriteString("role", a.Role);
+            }
+
+            if (a.Code is not null)
+            {
+                w.WriteString("code", a.Code);
+            }
+
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
     }
 
     /// <summary>Writes a route in its canonical shape (the stored form).</summary>
@@ -369,6 +522,7 @@ public static partial class RouteFormat
             }
 
             w.WriteEndArray();
+            WriteActions(w, route.Actions);
             w.WriteEndObject();
         }
 

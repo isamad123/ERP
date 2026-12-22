@@ -94,6 +94,7 @@ public sealed class WorkflowRig
     private static void RegisterTestModule(IServiceCollection services, TestOutcomes outcomes)
     {
         services.AddSingleton<IWorkflowDocumentTypeSource>(new WorkflowManifestSource(Manifest));
+        services.AddSingleton<IWorkflowActionHandler, TestActionHandler>();
         foreach (var type in Types)
         {
             services.AddSingleton<IWorkflowOutcomeHandler>(new TestHandler(type.Code, outcomes));
@@ -340,6 +341,32 @@ public sealed class WorkflowRig
 
     /// <summary>Today in the customer's time zone (Asia/Karachi by default).</summary>
     public DateOnly KarachiToday() => DateOnly.FromDateTime(H.Clock.UtcNow.ToOffset(TimeSpan.FromHours(5)).DateTime);
+}
+
+/// <summary>The test module's one workflow action (FR-KRN-WFL-11): it keeps what it was asked, and fails as often as a test says.</summary>
+public sealed class TestActionHandler : IWorkflowActionHandler
+{
+    public const string ActionCode = "test.flag";
+
+    public static ConcurrentQueue<WorkflowActionRequest> Ran { get; } = new();
+
+    public static ConcurrentDictionary<Guid, int> FailuresLeft { get; } = new();
+
+    public string Code => ActionCode;
+
+    public string DocumentType => WorkflowRig.Expense;
+
+    public Task RunAsync(WorkflowActionRequest request, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        if (FailuresLeft.TryGetValue(request.DocumentId, out var left) && left > 0)
+        {
+            FailuresLeft[request.DocumentId] = left - 1;
+            throw new InvalidOperationException("the module's action failed");
+        }
+
+        Ran.Enqueue(request);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>The organisation the tests describe: managers, department heads and position holders by user (HR's job from S1.20).</summary>
