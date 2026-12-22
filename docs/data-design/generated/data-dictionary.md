@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 374 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 375 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ Release 1.0. Customer database: 374 tables. Control-plane database: 34 tables. E
 | customer | doc | 7 |
 | customer | hrm | 239 |
 | customer | iam | 32 |
-| customer | itg | 19 |
+| customer | itg | 20 |
 | customer | job | 5 |
 | customer | meta | 4 |
 | customer | ntf | 8 |
@@ -12721,6 +12721,43 @@ Constraints:
 Indexes:
 
 - `ix_outbox_messages_occurred_at_unpublished` CREATE INDEX ix_outbox_messages_occurred_at_unpublished ON itg.outbox_messages USING btree (occurred_at) WHERE (published_at IS NULL)
+
+### itg.portable_exports
+
+Portable tenant export: requests approved, their parts, manifest and expiry (S1.74b2, FR-ADM-DAT-09). Requirements: ADM-DAT-09. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| requested_by | uuid | no |  | fk iam.users |
+| approved_by | uuid | no |  | fk iam.users |
+| request_id | uuid | no |  | the held change that was approved |
+| reason | text | no |  |  |
+| manifest | jsonb | yes |  | tables, row counts, SHA-256 per file, left-out items with their reason |
+| manifest_sha256 | text | yes |  |  |
+| parts | jsonb | yes |  | file id, name, SHA-256 and size of each zip part |
+| expires_at | timestamp with time zone | yes |  |  |
+| finished_at | timestamp with time zone | yes |  |  |
+| error_key | text | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_portable_exports_status` CHECK ((status = ANY (ARRAY['approved'::text, 'queued'::text, 'running'::text, 'done'::text, 'failed'::text, 'expired'::text])))
+- `fk_portable_exports_approved_by` FOREIGN KEY (approved_by) REFERENCES iam.users(id)
+- `fk_portable_exports_requested_by` FOREIGN KEY (requested_by) REFERENCES iam.users(id)
+- `pk_portable_exports` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_portable_exports_approved_by` CREATE INDEX ix_portable_exports_approved_by ON itg.portable_exports USING btree (approved_by)
+- `ix_portable_exports_requested_by` CREATE INDEX ix_portable_exports_requested_by ON itg.portable_exports USING btree (requested_by)
+- `ix_portable_exports_status_expires_at` CREATE INDEX ix_portable_exports_status_expires_at ON itg.portable_exports USING btree (status, expires_at)
 
 ### itg.report_schedule_runs
 

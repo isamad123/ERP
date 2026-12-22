@@ -236,7 +236,8 @@ public sealed class ExportExpireJob : IJobHandler
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        await job.LogAsync("info", $"{expired} export files past their keeping date were deleted.", cancellationToken).ConfigureAwait(false);
+        var portable = await Portable.PortableExportExpiry.RunAsync(c, files, now, system, cancellationToken).ConfigureAwait(false); // S1.74b2 (R-1518)
+        await job.LogAsync("info", $"{expired} export files and {portable} portable exports past their keeping date were deleted.", cancellationToken).ConfigureAwait(false);
     }
 }
 

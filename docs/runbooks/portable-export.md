@@ -1,0 +1,29 @@
+# Portable tenant export (FR-ADM-DAT-09)
+
+A copy of one customer's data and configuration, for leaving the product or moving it (slice S1.74b2, R-1518, R-1600 to R-1603).
+
+## How to get one
+No screen yet (web screens were cut, R-1650); the API is used.
+
+1. An administrator with `itg.portable_exports.manage`: `POST /api/itg/portable-exports` `{"reason": "..."}`. Answer 202 with `requestId`.
+2. A **second** person with the same permission: `POST /api/iam/maker-checker-requests/{requestId}/approve` `{"reason": "..."}`.
+3. The requester starts it: `POST /api/itg/portable-exports/{id}/start`. The worker then writes the export with **the requester's own rights**. `GET /api/itg/portable-exports` shows `status` (`queued`, `running`, `done`, `failed`, `expired`) and the parts.
+4. The requester downloads each part: `GET /api/itg/portable-exports/{id}/parts/{n}`. Nobody else can.
+
+Parts are destroyed after `itg.export.keep_days` days (default 7). One export runs at a time. A failed export leaves no parts; the job centre shows why.
+
+## Checking it
+Compare each downloaded part's SHA-256 with `parts[].sha256`, the SHA-256 of `manifest.json` (last part) with `manifestSha256`,
+and each file inside with `manifest.files[].sha256`. `files[].rows` is the row count.
+
+## What is inside
+`data/<schema>.<table>.NNNN.csv`: UTF-8, every value quoted, an empty unquoted cell is null. Money, dates and times are the database's text.
+`configuration/<schema>.<table>.NNNN.json`: settings, option lists, roles, packs.
+Encrypted values (bank accounts, identity numbers and the like) are **in clear text**: treat the files as you would the database.
+**Do not open the CSV files in a spreadsheet**: a value starting with `=` would be read as a formula.
+
+## What is not inside (also listed in the manifest, with the reason)
+Anything salary, personal, restricted or encrypted that the requester may not read for every record (`not_readable_by_requester`). **For a full exit copy the requester needs HR and payroll read roles as well as tenant administration**; read the manifest before relying on the export.
+Passwords, sessions, tokens, keys and hashes; employee-relations cases and their files; who rated a peer or 360 review; anonymous survey answers and poll votes;
+location positions; queues, drafts and pending approvals; the audit chain; attached and generated files (documents, payslips, letters).
+For a complete copy of everything, use the database backup and file store (`tenant-backup-restore.md`).
