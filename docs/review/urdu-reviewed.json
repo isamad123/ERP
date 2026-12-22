@@ -39259,6 +39259,608 @@
     "changed": false
    }
   },
+  "web/packages/i18n/messages/menu.ur.json": {
+   "nav.accessReports": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.allowances": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.alumni": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.apiClients": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.approvalRoutes": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.approvals": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.attendance": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.attendanceAdjustments": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.attendancePeriods": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.attendanceReports": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.attendanceRequests": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.audit": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.benefits": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.branches": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.checklistTemplates": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.companies": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.compliance": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.contributions": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.courses": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.customFields": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.dataScopes": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.delegations": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.devices": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.document": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.documentTemplates": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.documents": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.employees": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.exceptions": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.exchangeRates": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.expenseCategories": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.expenseFinance": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.expenses": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.exports": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.featureFlags": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.fieldSecurity": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.forms": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.goalTree": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.grades": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.groups": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.headcount": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.holidayCalendars": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.home": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.hrDashboard": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.hrReports": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.hrWorkspace": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.importEmployees": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.imports": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.increments": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.jobs": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.journals": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.kiosk": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.labels": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.languages": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.learningCatalogue": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.learningCompliance": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.learningSessions": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.learningTeam": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.letters": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.licence": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.liveAttendance": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.loanReports": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.loanTypes": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.loans": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.locations": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.myBenefits": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.myDelegation": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.myDocuments": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.myGoals": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.myLearning": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.myLetters": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.myPayslips": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.myProfile": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.myRequests": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.mySettlement": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.myTasks": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.myTax": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.myTeam": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.notificationLog": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.notificationTexts": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.notifications": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.numbering": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.offCycle": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.onboarding": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.optionLists": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.orgChart": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.organizationUnits": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.packs": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.payCalendar": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.payroll": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.payrollReports": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.payrollWorkspace": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.people": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.performanceCycles": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.policies": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.policyResolution": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.positionChart": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.positions": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.possibleDuplicates": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.probations": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.publications": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.punch": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.qr": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.quarantine": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.resign": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.reviews": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.roles": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.rosters": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.separations": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.settings": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.settlements": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.setup": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.shifts": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.signInPage": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.strengthReport": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.systemHealth": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.tax": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.teamAttendance": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.teamGoals": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.unfinishedHires": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   },
+   "nav.users": {
+    "date": "2026-12-02",
+    "reviewer": "Ibrahim Samad",
+    "changed": false
+   }
+  },
   "web/packages/i18n/messages/notify.ur.json": {
    "ntfx.body": {
     "date": "2026-12-02",
@@ -64424,196 +65026,6 @@
     "reviewer": "Ibrahim Samad",
     "changed": false
    },
-   "nav.accessReports": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.allowances": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.alumni": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.apiClients": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.approvalRoutes": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.approvals": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.attendance": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.attendanceAdjustments": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.attendancePeriods": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.attendanceReports": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.attendanceRequests": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.audit": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.benefits": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.branches": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.checklistTemplates": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.companies": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.compliance": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.contributions": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.courses": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.customFields": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.dataScopes": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.delegations": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.devices": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.document": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.documentTemplates": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.documents": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.employees": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.exceptions": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.exchangeRates": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.expenseCategories": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.expenseFinance": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.expenses": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.exports": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.featureFlags": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.fieldSecurity": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.forms": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.goalTree": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.grades": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
    "nav.group.administration": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
@@ -64640,416 +65052,6 @@
     "changed": false
    },
    "nav.group.time": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.groups": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.headcount": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.holidayCalendars": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.home": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.hrDashboard": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.hrReports": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.hrWorkspace": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.importEmployees": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.imports": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.increments": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.jobs": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.journals": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.kiosk": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.labels": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.languages": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.learningCatalogue": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.learningCompliance": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.learningSessions": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.learningTeam": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.letters": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.licence": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.liveAttendance": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.loanReports": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.loanTypes": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.loans": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.locations": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.myBenefits": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.myDelegation": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.myDocuments": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.myGoals": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.myLearning": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.myLetters": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.myPayslips": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.myProfile": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.myRequests": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.mySettlement": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.myTasks": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.myTax": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.myTeam": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.notificationLog": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.notificationTexts": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.notifications": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.numbering": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.offCycle": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.onboarding": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.optionLists": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.orgChart": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.organizationUnits": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.packs": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.payCalendar": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.payroll": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.payrollReports": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.payrollWorkspace": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.people": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.performanceCycles": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.policies": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.policyResolution": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.positionChart": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.positions": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.possibleDuplicates": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.probations": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.publications": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.punch": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.qr": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.quarantine": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.resign": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.reviews": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.roles": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.rosters": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.separations": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.settings": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.settlements": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.setup": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.shifts": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.signInPage": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.strengthReport": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.systemHealth": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.tax": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.teamAttendance": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.teamGoals": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.unfinishedHires": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "nav.users": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
     "changed": false

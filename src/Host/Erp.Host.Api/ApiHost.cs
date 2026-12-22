@@ -190,6 +190,10 @@ public static partial class ApiHost
         services.AddSingleton(new SodSuggestionSource(SodCatalog.KernelManifest));
         services.AddSingleton(new SodSuggestionSource(SodCatalog.Embedded(typeof(EmploymentServices).Assembly, "Erp.Hrm.Infrastructure.Access.sod-rules.json")));
         services.AddSingleton(sp => new SodCatalog(sp.GetServices<SodSuggestionSource>()));
+        // S1.78b: each module's menu manifest, served to the web shell (GET /api/kernel/menu). The order here is the menu order.
+        services.AddSingleton(new MenuSource(MenuCatalog.Embedded(typeof(SodCatalog).Assembly, "Erp.Kernel.Infrastructure.Access.menu.json")));
+        services.AddSingleton(new MenuSource(MenuCatalog.Embedded(typeof(EmploymentServices).Assembly, "Erp.Hrm.Infrastructure.Access.menu.json")));
+        services.AddSingleton(sp => new MenuCatalog(sp.GetServices<MenuSource>()));
         // Security administration (S1.74a, CR-164): alert rules (FR-ADM-SEC-03).
         services.AddScoped<ISecurityAlertRules, SecurityAlertService>();
         services.AddScoped<ISecurityDashboard, SecurityDashboardService>();

@@ -2,8 +2,8 @@
 // ruling 2026-11-21: People, Time and Payroll show now and open "not available yet" until their slices build them).
 // Features are D-24 keys of the licence; permissions are the read permission of each area's main table.
 import { lazy } from 'react';
-import { LifeBuoy, Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck, ClipboardEdit, ClipboardList, Clock, Copy, FilePen, FileSearch, FileText, GitCompare, GitFork, Gift, GraduationCap, Grid3x3, HandCoins, HeartPulse, Landmark, LayoutGrid, ListChecks, ListTree, Lock, Mail, MailCheck, Map as MapIcon, MapPin, Megaphone, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, ShieldCheck, Sigma, SunMoon, Tags, Target, Timer, TrendingUp, Upload, UserCheck, UserPlus, UserCog, UserMinus, UserRound, UserRoundX, Users, UsersRound, Wallet } from 'lucide-react';
-import type { ScreenDeclaration } from '../navigation/screens';
+import menu from '../../../../../src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/menu.json';
+import { declareScreens, type ScreenComponents } from './declare';
 import { registerApprovalCard } from './kernel/approval-cards';
 import { registerHomeWidget } from './home-widgets';
 
@@ -199,167 +199,170 @@ const UnfinishedHiresScreen = lazy(() => import('./hr/unfinished-hires'));
 const DuplicatesScreen = lazy(() => import('./hr/duplicates'));
 const ImportEmployeesScreen = lazy(() => import('./hr/import-employees'));
 
-export const hrmScreens: ScreenDeclaration[] = [
+/** The components of the screens the server declares for this module (its Access/menu.json), by screen id. */
+export const hrmComponents: ScreenComponents = {
   // S1.21a (FR-HRM-EMP-01 to -07; slice S1.21 Build items 1 to 5, ruling Q1): the employee list (hire form and profile under it) and the person's own unfinished hires.
-  { id: 'employees', path: '/people/employees/*', labelKey: 'nav.employees', icon: Users, group: 'people', feature: 'hrm.core', permission: 'hrm.employments.read', component: EmployeesScreen },
+  employees: EmployeesScreen,
   // S1.51b (FR-HRM-RPT-01, RPT-02, RPT-04): the HR dashboard and the standard HR reports; the reports screen also routes /people/reports/:code (the runner).
-  { id: 'hr-dashboard', path: '/people/dashboard', labelKey: 'nav.hrDashboard', icon: LayoutGrid, group: 'people', feature: 'hrm.core', permission: 'hrm.reports.hr.read', component: HrDashboardScreen },
+  'hr-dashboard': HrDashboardScreen,
   // S1.69c (FR-HRM-WSP-27 to -33): the executive dashboard; /people/executive/definitions explains every figure.
-  { id: 'executive', path: '/people/executive/*', labelKey: 'nav.executive', icon: LayoutGrid, group: 'people', feature: 'hrm.core', permission: 'hrm.executive_dashboard.read', component: ExecutiveScreen },
-  { id: 'hr-reports', path: '/people/reports/*', labelKey: 'nav.hrReports', icon: BarChart3, group: 'people', feature: 'hrm.core', permission: 'hrm.reports.hr.read', component: HrReportsScreen },
-  { id: 'unfinished-hires', path: '/people/unfinished-hires', labelKey: 'nav.unfinishedHires', icon: ClipboardEdit, group: 'people', feature: 'hrm.core', permission: 'hrm.employments.create', component: UnfinishedHiresScreen },
+  executive: ExecutiveScreen,
+  'hr-reports': HrReportsScreen,
+  'unfinished-hires': UnfinishedHiresScreen,
   // S1.21b (FR-HRM-EMP-07, -18; slice S1.21 Build items 9 and 10, ruling Q1): importing employees and the possible duplicates to review.
-  { id: 'import-employees', path: '/people/import', labelKey: 'nav.importEmployees', icon: Upload, group: 'people', feature: 'hrm.core', permission: 'hrm.employments.create', component: ImportEmployeesScreen },
-  { id: 'possible-duplicates', path: '/people/duplicates', labelKey: 'nav.possibleDuplicates', icon: Copy, group: 'people', feature: 'hrm.core', permission: 'hrm.person_duplicate_cases.read', component: DuplicatesScreen },
+  'import-employees': ImportEmployeesScreen,
+  'possible-duplicates': DuplicatesScreen,
   // S1.22b (FR-HRM-POS-01 to -04, -06; ruling Q1): the People group; each entry needs the permission to read its main table.
   // S1.24a (FR-HRM-DOC-01 to DOC-03; slice S1.24 Build items 2 to 4, ruling Q1, Q5): HR's vault and the employee's own page.
-  { id: 'documents', path: '/people/documents/*', labelKey: 'nav.documents', icon: FileSearch, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_documents.verify', component: DocumentsScreen },
+  documents: DocumentsScreen,
   // S1.25a (FR-HRM-ONB-01, ONB-04; slice S1.25 Build items 1 to 3, ruling Q1): HR's checklists and templates, and "My checklist tasks" for every owner.
-  { id: 'onboarding', path: '/people/onboarding', labelKey: 'nav.onboarding', icon: ListChecks, group: 'people', feature: 'hrm.core', permission: 'hrm.checklists.create', component: OnboardingScreen },
-  { id: 'checklist-templates', path: '/people/checklist-templates', labelKey: 'nav.checklistTemplates', icon: ClipboardEdit, group: 'people', feature: 'hrm.core', permission: 'hrm.checklist_templates.read', component: ChecklistTemplatesScreen },
-  { id: 'my-tasks', path: '/me/tasks', labelKey: 'nav.myTasks', icon: CalendarCheck, group: 'people', feature: 'hrm.core', permission: 'hrm.checklist_items.read', component: MyTasksScreen },
+  onboarding: OnboardingScreen,
+  'checklist-templates': ChecklistTemplatesScreen,
+  'my-tasks': MyTasksScreen,
   // S1.73b (FR-HRM-ONB-02, ONB-10): the new hire's tasks before day one and the buddy's new colleagues; reached by the notification link and from My checklist tasks (no menu entry of its own).
-  { id: 'preboarding', path: '/me/preboarding', labelKey: 'nav.myTasks', icon: CalendarCheck, feature: 'hrm.core', permission: 'hrm.checklist_items.read', component: PreboardingScreen },
+  preboarding: PreboardingScreen,
   // S1.25b (FR-HRM-ONB-03, -12, -13, -14): the employee's resignation (under Me), HR's separations with the clearance, the alumni and the probation reviews; the detail page is /people/separations/:id.
-  { id: 'resign', path: '/me/resignation', labelKey: 'nav.resign', icon: UserMinus, group: 'people', feature: 'hrm.core', permission: 'hrm.separations.submit', component: ResignScreen },
-  { id: 'separations', path: '/people/separations/*', labelKey: 'nav.separations', icon: UserRoundX, group: 'people', feature: 'hrm.core', permission: 'hrm.separations.read', component: SeparationsScreen },
-  { id: 'alumni', path: '/people/alumni', labelKey: 'nav.alumni', icon: UsersRound, group: 'people', feature: 'hrm.core', permission: 'hrm.separations.exit_data', component: AlumniScreen },
-  { id: 'probations', path: '/people/probations', labelKey: 'nav.probations', icon: UserCheck, group: 'people', feature: 'hrm.core', permission: 'hrm.probation_records.read', component: ProbationsScreen },
+  resign: ResignScreen,
+  separations: SeparationsScreen,
+  alumni: AlumniScreen,
+  probations: ProbationsScreen,
   // S1.26a: the employee portal under Me.
-  { id: 'my-profile', path: '/me/profile', labelKey: 'nav.myProfile', icon: UserRound, group: 'people', feature: 'hrm.core', permission: 'hrm.persons.read', component: MyProfileScreen },
-  { id: 'my-requests', path: '/me/requests', labelKey: 'nav.myRequests', icon: ClipboardList, group: 'people', feature: 'hrm.core', permission: 'hrm.service_requests.read', component: MyRequestsScreen },
-  { id: 'my-delegation', path: '/me/delegation', labelKey: 'nav.myDelegation', icon: UserCog, group: 'people', feature: 'hrm.core', permission: 'iam.delegations.create', component: MyDelegationScreen },
-  { id: 'my-team', path: '/people/team', labelKey: 'nav.myTeam', icon: UsersRound, group: 'people', feature: 'hrm.core', permission: 'hrm.team.read', component: ManagerScreen },
-  { id: 'hr-workspace', path: '/people/workspace', labelKey: 'nav.hrWorkspace', icon: LayoutGrid, group: 'people', feature: 'hrm.core', permission: 'hrm.workspace.hr', component: HrWorkspaceScreen },
-  { id: 'payroll-workspace', path: '/payroll/workspace', labelKey: 'nav.payrollWorkspace', icon: ListChecks, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.workspace.payroll', component: PayrollWorkspaceScreen },
-  { id: 'my-documents', path: '/me/documents', labelKey: 'nav.myDocuments', icon: FilePen, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_documents.create', component: MyDocumentsScreen },
+  'my-profile': MyProfileScreen,
+  'my-requests': MyRequestsScreen,
+  'my-delegation': MyDelegationScreen,
+  'my-team': ManagerScreen,
+  'hr-workspace': HrWorkspaceScreen,
+  'payroll-workspace': PayrollWorkspaceScreen,
+  'my-documents': MyDocumentsScreen,
   // S1.24b (FR-HRM-DOC-04, DOC-05, DOC-07; slice S1.24 Build items 5 to 8): HR's letters and the employee's page of letters to acknowledge.
-  { id: 'letters', path: '/people/letters/*', labelKey: 'nav.letters', icon: Mail, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_letters.create', component: LettersScreen },
-  { id: 'my-letters', path: '/me/letters', labelKey: 'nav.myLetters', icon: MailCheck, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_letters.acknowledge', component: MyLettersScreen },
+  letters: LettersScreen,
+  'my-letters': MyLettersScreen,
   // S1.24c (FR-HRM-DOC-06; slice S1.24 Build items 9 and 10): HR publishes policies to an audience and sees who accepted.
-  { id: 'publications', path: '/people/policy-publications', labelKey: 'nav.publications', icon: Megaphone, group: 'people', feature: 'hrm.core', permission: 'hrm.policy_publications.create', component: PublicationsScreen },
+  publications: PublicationsScreen,
   // S1.66a (REC-01, REC-02): recruitment.
-  { id: 'recruitment', path: '/recruitment', labelKey: 'nav.recruitment', icon: UserPlus, group: 'people', feature: 'hrm.recruitment', permission: 'hrm.requisitions.read', component: RecruitmentScreen, tables: [] },
+  recruitment: RecruitmentScreen,
   // S1.66b (REC-06, REC-07, BR-13): my interviews and scorecards.
-  { id: 'my-interviews', path: '/me/interviews', labelKey: 'nav.myInterviews', icon: UserPlus, group: 'people', feature: 'hrm.recruitment', permission: 'hrm.scorecards.submit', component: MyInterviewsScreen, tables: [] },
-  { id: 'positions', path: '/hr/positions/*', labelKey: 'nav.positions', icon: Briefcase, group: 'people', feature: 'hrm.core', permission: 'hrm.positions.read', component: PositionsScreen, tables: ['hrm.positions'] },
-  { id: 'headcount', path: '/hr/headcount/*', labelKey: 'nav.headcount', icon: Grid3x3, group: 'people', feature: 'hrm.core', permission: 'hrm.headcount_budgets.read', component: BudgetsScreen, tables: ['hrm.headcount_budgets'] },
-  { id: 'grades', path: '/hr/grades/*', labelKey: 'nav.grades', icon: Sigma, group: 'people', feature: 'hrm.core', permission: 'hrm.grades.read', component: GradesScreen, tables: ['hrm.grades'] },
-  { id: 'strength-report', path: '/hr/strength-report', labelKey: 'nav.strengthReport', icon: Users, group: 'people', feature: 'hrm.core', permission: 'hrm.positions.read', component: StrengthScreen },
-  { id: 'position-chart', path: '/hr/position-chart', labelKey: 'nav.positionChart', icon: GitFork, group: 'people', feature: 'hrm.core', permission: 'hrm.positions.read', component: PositionChartScreen },
-  { id: 'attendance', path: '/time/attendance/*', labelKey: 'nav.attendance', icon: Clock, feature: 'hrm.core', permission: 'hrm.attendance_days.read', comesWith: 'S1.29' },
+  'my-interviews': MyInterviewsScreen,
+  positions: PositionsScreen,
+  headcount: BudgetsScreen,
+  grades: GradesScreen,
+  'strength-report': StrengthScreen,
+  'position-chart': PositionChartScreen,
   // S1.30a (FR-HRM-ATT-11, ATT-14; slice S1.30 Build item 4): the more specific routes win over the attendance placeholder above, which S1.30b replaces.
-  { id: 'attendance-exceptions', path: '/time/exceptions', labelKey: 'nav.exceptions', icon: AlertTriangle, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance_exceptions.read', component: ExceptionsScreen },
+  'attendance-exceptions': ExceptionsScreen,
   // S1.30b (FR-HRM-ATT-18, ATT-19, SSP-02, RPT-05): live attendance, reports and the team view.
-  { id: 'attendance-dashboard', path: '/time/dashboard', labelKey: 'nav.liveAttendance', icon: Activity, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance_dashboard.read', component: DashboardScreen },
-  { id: 'attendance-team', path: '/time/team', labelKey: 'nav.teamAttendance', icon: UsersRound, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance_dashboard.read', component: TeamScreen },
-  { id: 'attendance-reports', path: '/time/reports', labelKey: 'nav.attendanceReports', icon: BarChart3, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance_reports.read', component: ReportsScreen },
+  'attendance-dashboard': DashboardScreen,
+  'attendance-team': TeamScreen,
+  'attendance-reports': ReportsScreen,
   // S1.31 (FR-XM-26, FR-HRM-ATT-17, ATT-21, GHR-04): the lock console and the adjustments of locked days.
-  { id: 'attendance-periods', path: '/time/periods/*', labelKey: 'nav.attendancePeriods', icon: Lock, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance_periods.read', component: PeriodsScreen },
-  { id: 'attendance-adjustments', path: '/time/adjustments/*', labelKey: 'nav.attendanceAdjustments', icon: FilePen, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance_adjustments.read', component: AdjustmentsScreen },
-  { id: 'attendance-requests', path: '/time/requests/*', labelKey: 'nav.attendanceRequests', icon: ClipboardEdit, group: 'time', feature: 'hrm.core', permission: 'hrm.regularization_requests.read', component: RequestsScreen },
-  { id: 'punch', path: '/time/punch', labelKey: 'nav.punch', icon: Clock, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance.punch', component: PunchScreen },
-  { id: 'my-locations', path: '/me/locations', labelKey: 'nav.myLocations', icon: MapPin, group: 'people', feature: 'hrm.core', permission: 'hrm.attendance.punch', component: MyLocationsScreen },
-  { id: 'kiosk', path: '/time/kiosk', labelKey: 'nav.kiosk', icon: MonitorSmartphone, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance.kiosk', component: KioskScreen },
-  { id: 'qr', path: '/time/qr', labelKey: 'nav.qr', icon: QrCode, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance.qr_display', component: QrScreen },
-  { id: 'devices', path: '/time/devices', labelKey: 'nav.devices', icon: Router, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance_devices.read', component: DevicesScreen },
-  { id: 'sites', path: '/time/sites/*', labelKey: 'nav.sites', icon: MapPin, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance_sites.read', component: SitesScreen },
-  { id: 'location-map', path: '/time/map', labelKey: 'nav.locationMap', icon: MapIcon, group: 'time', feature: 'hrm.core', permission: 'hrm.location_map.read', component: LocationMapScreen },
-  { id: 'location-purposes', path: '/time/location-purposes', labelKey: 'nav.locationPurposes', icon: ShieldCheck, group: 'time', feature: 'hrm.core', permission: 'hrm.location_purposes.read', component: LocationPurposesScreen },
-  { id: 'location-notices', path: '/time/location-notices', labelKey: 'nav.locationNotices', icon: Megaphone, group: 'time', feature: 'hrm.core', permission: 'hrm.location_notices.read', component: LocationNoticesScreen },
-  { id: 'shifts', path: '/time/shifts/*', labelKey: 'nav.shifts', icon: Timer, group: 'time', feature: 'hrm.core', permission: 'hrm.shifts.read', component: ShiftsScreen, tables: ['hrm.shifts'] },
-  { id: 'rosters', path: '/time/rosters/*', labelKey: 'nav.rosters', icon: LayoutGrid, group: 'time', feature: 'hrm.core', permission: 'hrm.rosters.read', component: RostersScreen, tables: ['hrm.rosters'] },
-  { id: 'optional-holidays', path: '/time/optional-holidays', labelKey: 'nav.optionalHolidays', icon: SunMoon, group: 'time', feature: 'hrm.core', permission: 'hrm.holidays.read', component: OptionalHolidaysScreen },
-  { id: 'leave', path: '/time/leave/*', labelKey: 'nav.leave', icon: CalendarDays, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_requests.read', component: LeaveScreen },
-  { id: 'leave-team', path: '/time/leave-team', labelKey: 'nav.leaveTeam', icon: UsersRound, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_requests.read', component: LeaveTeamScreen },
+  'attendance-periods': PeriodsScreen,
+  'attendance-adjustments': AdjustmentsScreen,
+  'attendance-requests': RequestsScreen,
+  punch: PunchScreen,
+  'my-locations': MyLocationsScreen,
+  kiosk: KioskScreen,
+  qr: QrScreen,
+  devices: DevicesScreen,
+  sites: SitesScreen,
+  'location-map': LocationMapScreen,
+  'location-purposes': LocationPurposesScreen,
+  'location-notices': LocationNoticesScreen,
+  shifts: ShiftsScreen,
+  rosters: RostersScreen,
+  'optional-holidays': OptionalHolidaysScreen,
+  leave: LeaveScreen,
+  'leave-team': LeaveTeamScreen,
   // S1.33b (FR-HRM-LVE-01, -03, -10, -11, -14): HR's leave screens; each needs the permission to read what it shows.
-  { id: 'leave-types', path: '/time/leave-admin/types', labelKey: 'nav.leaveTypes', icon: ListChecks, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_types.update', component: LeaveTypesScreen },
+  'leave-types': LeaveTypesScreen,
   // S1.73b (FR-HRM-LVE-09): blackout periods and the most people of one team on leave on one day.
-  { id: 'leave-restrictions', path: '/time/leave-admin/restrictions', labelKey: 'nav.leaveRestrictions', icon: Lock, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_restrictions.update', component: LeaveRestrictionsScreen },
-  { id: 'leave-rules', path: '/time/leave-admin/rules', labelKey: 'nav.leaveRules', icon: BookOpen, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_types.update', component: LeaveRulesScreen },
-  { id: 'leave-ledger', path: '/time/leave-admin/ledger', labelKey: 'nav.leaveLedger', icon: ScrollText, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_ledger.post', component: LeaveLedgerScreen },
-  { id: 'leave-year-end', path: '/time/leave-admin/year-end', labelKey: 'nav.leaveYearEnd', icon: CalendarCheck, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_year_end_runs.read', component: LeaveYearEndScreen },
-  { id: 'leave-reports', path: '/time/leave-admin/reports', labelKey: 'nav.leaveReports', icon: BarChart3, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_reports.read', component: LeaveReportsScreen },
+  'leave-restrictions': LeaveRestrictionsScreen,
+  'leave-rules': LeaveRulesScreen,
+  'leave-ledger': LeaveLedgerScreen,
+  'leave-year-end': LeaveYearEndScreen,
+  'leave-reports': LeaveReportsScreen,
   // S1.23a (FR-HRM-POL-02, -03; ruling Q1): HR administrators manage policies; both entries need the permission to read policies.
-  { id: 'policies', path: '/hr/policies/*', labelKey: 'nav.policies', icon: ScrollText, group: 'people', feature: 'hrm.core', permission: 'hrm.policies.read', component: PoliciesScreen },
-  { id: 'policy-resolution', path: '/hr/policy-resolution', labelKey: 'nav.policyResolution', icon: FileSearch, group: 'people', feature: 'hrm.core', permission: 'hrm.policies.read', component: ResolutionScreen },
+  policies: PoliciesScreen,
+  'policy-resolution': ResolutionScreen,
   // S1.34a (FR-HRM-PAY-01, FR-HRM-PAY-38): the more specific routes win over the placeholder below, which S1.35 replaces.
-  { id: 'pay-groups', path: '/payroll/pay-groups/*', labelKey: 'nav.payGroups', icon: UsersRound, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay_groups.read', component: PayGroupsScreen, tables: ['hrm.pay_groups'] },
-  { id: 'pay-calendar', path: '/payroll/calendar', labelKey: 'nav.payCalendar', icon: CalendarRange, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay_periods.read', component: PayCalendarScreen },
+  'pay-groups': PayGroupsScreen,
+  'pay-calendar': PayCalendarScreen,
   // S1.42 (FR-HRM-EXP-01 to -03, -05): claims, payments and the master data behind them; the more specific routes win over the placeholder below.
-  { id: 'expenses', path: '/expenses/*', labelKey: 'nav.expenses', icon: Receipt, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.expense_claims.read', component: ExpensesScreen, tables: ['hrm.expense_claims'] },
-  { id: 'expense-payments', path: '/expenses/finance', labelKey: 'nav.expenseFinance', icon: Banknote, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.expense_claims.read', component: ExpenseFinanceScreen },
-  { id: 'expense-categories', path: '/payroll/expense-categories/*', labelKey: 'nav.expenseCategories', icon: Tags, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.expense_categories.update', component: ExpenseCategoriesScreen, tables: ['hrm.expense_categories'] },
-  { id: 'exchange-rates', path: '/payroll/exchange-rates/*', labelKey: 'nav.exchangeRates', icon: ArrowLeftRight, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.exchange_rates.update', component: ExchangeRatesScreen, tables: ['hrm.exchange_rates'] },
+  expenses: ExpensesScreen,
+  'expense-payments': ExpenseFinanceScreen,
+  'expense-categories': ExpenseCategoriesScreen,
+  'exchange-rates': ExchangeRatesScreen,
   // S1.50a (FR-HRM-LND-01 to LND-03, GHR-09): learning; each entry needs the read permission of what it shows.
-  { id: 'learning-catalogue', path: '/learning/catalogue', labelKey: 'nav.learningCatalogue', icon: GraduationCap, group: 'people', feature: 'hrm.learning', permission: 'hrm.courses.read', component: LearningCatalogueScreen },
-  { id: 'learning-my', path: '/learning/my', labelKey: 'nav.myLearning', icon: BookOpen, group: 'people', feature: 'hrm.learning', permission: 'hrm.learning_records.read', component: MyLearningScreen },
-  { id: 'learning-team', path: '/learning/team', labelKey: 'nav.learningTeam', icon: UsersRound, group: 'people', feature: 'hrm.learning', permission: 'hrm.session_enrollments.read', component: LearningTeamScreen },
-  { id: 'learning-sessions', path: '/learning/sessions/*', labelKey: 'nav.learningSessions', icon: CalendarRange, group: 'people', feature: 'hrm.learning', permission: 'hrm.course_sessions.read', component: LearningSessionsScreen },
+  'learning-catalogue': LearningCatalogueScreen,
+  'learning-my': MyLearningScreen,
+  'learning-team': LearningTeamScreen,
+  'learning-sessions': LearningSessionsScreen,
   // S1.50b (FR-HRM-LND-04 to LND-07): required training, certifications and learning reports.
-  { id: 'learning-compliance', path: '/learning/compliance', labelKey: 'nav.learningCompliance', icon: ShieldCheck, group: 'people', feature: 'hrm.learning', permission: 'hrm.training_requirements.read', component: TrainingComplianceScreen },
+  'learning-compliance': TrainingComplianceScreen,
   // The approvals inbox links an enrolment to /learning/enrolments/<id>: it opens the person's learning (a link target only, not in the menu).
-  { id: 'learning-enrolment', path: '/learning/enrolments/*', labelKey: 'nav.myLearning', icon: GraduationCap, feature: 'hrm.learning', permission: 'hrm.learning_records.read', component: MyLearningScreen },
-  { id: 'learning-courses', path: '/learning/courses/*', labelKey: 'nav.courses', icon: ListChecks, group: 'people', feature: 'hrm.learning', permission: 'hrm.courses.create', component: LearningCoursesScreen },
+  'learning-enrolment': MyLearningScreen,
+  'learning-courses': LearningCoursesScreen,
   // S1.49a (FR-HRM-PRF-01, FR-HRM-PRF-02): performance; each entry needs the read permission of what it shows. The approvals inbox links a goal to /performance/goals/<id>.
-  { id: 'performance-cycles', path: '/performance/cycles/*', labelKey: 'nav.performanceCycles', icon: CalendarClock, group: 'people', feature: 'hrm.performance', permission: 'hrm.review_cycles.read', component: PerformanceCyclesScreen },
-  { id: 'performance-goals', path: '/performance/goals/*', labelKey: 'nav.myGoals', icon: Target, group: 'people', feature: 'hrm.performance', permission: 'hrm.goals.read', component: PerformanceGoalsScreen },
-  { id: 'performance-team', path: '/performance/team', labelKey: 'nav.teamGoals', icon: UsersRound, group: 'people', feature: 'hrm.performance', permission: 'hrm.goals.read', component: PerformanceTeamScreen },
-  { id: 'performance-tree', path: '/performance/tree', labelKey: 'nav.goalTree', icon: ListTree, group: 'people', feature: 'hrm.performance', permission: 'hrm.goals.read', component: PerformanceTreeScreen },
+  'performance-cycles': PerformanceCyclesScreen,
+  'performance-goals': PerformanceGoalsScreen,
+  'performance-team': PerformanceTeamScreen,
+  'performance-tree': PerformanceTreeScreen,
   // S1.49b (FR-HRM-PRF-04, FR-HRM-PRF-09, GHR-02): reviews; the approvals inbox links a review sign-off to /performance/reviews/<participant id>.
-  { id: 'performance-reviews', path: '/performance/reviews/*', labelKey: 'nav.reviews', icon: ClipboardCheck, group: 'people', feature: 'hrm.performance', permission: 'hrm.review_participants.read', component: ReviewsScreen },
+  'performance-reviews': ReviewsScreen,
   // S1.48b (FR-HRM-PRF-03, FR-HRM-ONB-12): a person's reviews, and HR's forms with the builder.
-  { id: 'forms', path: '/people/forms/*', labelKey: 'nav.forms', icon: ClipboardEdit, group: 'people', feature: 'hrm.performance', permission: 'hrm.form_responses.respond', component: FormsScreen },
+  forms: FormsScreen,
   // S1.41 (FR-HRM-LON-01 to -03, -05, -07): the more specific routes win over the placeholder below.
-  { id: 'compliance', path: '/payroll/compliance/*', labelKey: 'nav.compliance', icon: CalendarClock, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.compliance_tasks.read', component: ComplianceScreen },
-  { id: 'contributions', path: '/payroll/contributions', labelKey: 'nav.contributions', icon: Sigma, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay.results.read', component: ContributionsScreen }, // S1.37b
-  { id: 'what-if', path: '/payroll/what-if', labelKey: 'nav.whatIf', icon: GitCompare, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay.simulate', component: WhatIfScreen }, // S1.75a
+  compliance: ComplianceScreen,
+  contributions: ContributionsScreen, // S1.37b
+  'what-if': WhatIfScreen, // S1.75a
   // S1.54d (FR-HRM-PAY-17 to -20): company-level funds (never an employee deduction), and tax elections with the recorded taxpayer class.
-  { id: 'company-funds', path: '/payroll/company-funds', labelKey: 'nav.companyFunds', icon: Sigma, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.company_contributions.read', component: CompanyFundsScreen },
-  { id: 'tax-elections', path: '/payroll/tax-elections', labelKey: 'nav.taxElections', icon: FileText, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.tax_elections.read', component: TaxElectionsScreen },
-  { id: 'loans', path: '/payroll/loans/*', labelKey: 'nav.loans', icon: HandCoins, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loans.read', component: LoansScreen, tables: ['hrm.loans'] },
-  { id: 'loan-types', path: '/payroll/loan-types/*', labelKey: 'nav.loanTypes', icon: ListChecks, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loan_types.update', component: LoanTypesScreen, tables: ['hrm.loan_types'] },
-  { id: 'loan-reports', path: '/payroll/loan-reports', labelKey: 'nav.loanReports', icon: BarChart3, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loan_reports.read', component: LoanReportsScreen },
+  'company-funds': CompanyFundsScreen,
+  'tax-elections': TaxElectionsScreen,
+  loans: LoansScreen,
+  'loan-types': LoanTypesScreen,
+  'loan-reports': LoanReportsScreen,
   // S1.36b (FR-HRM-PAY-19 to PAY-22): the employee's tax declarations and payroll's income tax screen; the approval of a declaration links to /payroll/tax/declarations/<id>.
-  { id: 'my-tax', path: '/me/tax', labelKey: 'nav.myTax', icon: FileText, group: 'people', feature: 'hrm.payroll', permission: 'hrm.tax_declarations.declare', component: MyTaxScreen },
-  { id: 'tax', path: '/payroll/tax/*', labelKey: 'nav.tax', icon: Landmark, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.tax_declarations.read', component: TaxScreen },
-  { id: 'my-payslips', path: '/me/payslips', labelKey: 'nav.myPayslips', icon: Receipt, group: 'people', feature: 'hrm.payroll', permission: 'hrm.pay_results.read', component: MyPayslipsScreen },
-  { id: 'payroll-reports', path: '/payroll/reports', labelKey: 'nav.payrollReports', icon: BarChart3, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay_reports.read', component: PayrollReportsScreen },
-  { id: 'run-payslips', path: '/payroll/runs/:id/payslips', labelKey: 'nav.payroll', icon: Wallet, feature: 'hrm.payroll', permission: 'hrm.pay.payslip.read_all', component: RunPayslipsScreen },
+  'my-tax': MyTaxScreen,
+  tax: TaxScreen,
+  'my-payslips': MyPayslipsScreen,
+  'payroll-reports': PayrollReportsScreen,
+  'run-payslips': RunPayslipsScreen,
   // S1.45 (FR-XM-27): the payroll journal export; the more specific route wins over the placeholder below.
-  { id: 'journals', path: '/payroll/journals/*', labelKey: 'nav.journals', icon: BookOpen, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay.journal.read', component: JournalsScreen, tables: ['itg.account_mappings'] },
+  journals: JournalsScreen,
   // S1.44a (FR-HRM-CMP-02): increment cycles.
-  { id: 'increments', path: '/payroll/increments', labelKey: 'nav.increments', icon: TrendingUp, group: 'payroll', feature: 'hrm.core', permission: 'hrm.increment_cycles.read', component: IncrementsScreen },
+  increments: IncrementsScreen,
   // S1.62a (FR-HRM-PAY-35): the parallel-run comparison.
-  { id: 'parallel', path: '/payroll/parallel', labelKey: 'nav.parallel', icon: GitCompare, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.parallel_runs.read', component: ParallelScreen, tables: [] },
+  parallel: ParallelScreen,
   // S1.44a (FR-HRM-CMP-05, CMP-03): benefits, my benefits, the allowances report.
-  { id: 'benefits', path: '/payroll/benefits', labelKey: 'nav.benefits', icon: HeartPulse, group: 'payroll', feature: 'hrm.core', permission: 'hrm.benefit_plans.read', component: BenefitsScreen },
-  { id: 'allowances', path: '/payroll/allowances', labelKey: 'nav.allowances', icon: Gift, group: 'payroll', feature: 'hrm.core', permission: 'hrm.comp.allowances.read', component: AllowancesScreen },
-  { id: 'my-benefits', path: '/me/benefits', labelKey: 'nav.myBenefits', icon: HeartPulse, group: 'people', feature: 'hrm.core', permission: 'hrm.benefit_enrollments.read', component: MyBenefitsScreen },
+  benefits: BenefitsScreen,
+  allowances: AllowancesScreen,
+  'my-benefits': MyBenefitsScreen,
   // S1.44b (FR-HRM-CMP-04, CMP-06, CMP-07): the provident fund, liabilities and total rewards, and a person's own fund and rewards.
-  { id: 'fund', path: '/payroll/fund', labelKey: 'nav.fund', icon: Landmark, group: 'payroll', feature: 'hrm.core', permission: 'hrm.provident_fund_accounts.read', component: FundScreen },
-  { id: 'liabilities', path: '/payroll/liabilities', labelKey: 'nav.liabilities', icon: Sigma, group: 'payroll', feature: 'hrm.core', permission: 'hrm.liability_accruals.read', component: LiabilitiesScreen },
-  { id: 'rewards', path: '/payroll/rewards', labelKey: 'nav.rewards', icon: Gift, group: 'payroll', feature: 'hrm.core', permission: 'hrm.comp.rewards.read', component: RewardsScreen },
-  { id: 'my-fund', path: '/me/fund', labelKey: 'nav.myFund', icon: Landmark, group: 'people', feature: 'hrm.core', permission: 'hrm.provident_fund_accounts.read', component: MyFundScreen },
-  { id: 'my-rewards', path: '/me/rewards', labelKey: 'nav.myRewards', icon: Gift, group: 'people', feature: 'hrm.core', permission: 'hrm.comp.rewards.read', component: MyRewardsScreen },
-  { id: 'off-cycle', path: '/payroll/off-cycle', labelKey: 'nav.offCycle', icon: Wallet, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay_runs.read', component: OffCycleScreen }, // S1.39b
-  { id: 'settlements', path: '/payroll/settlements/*', labelKey: 'nav.settlements', icon: Wallet, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.settlement.manage', component: SettlementsScreen }, // S1.43
-  { id: 'my-settlement', path: '/me/settlement', labelKey: 'nav.mySettlement', icon: FileText, group: 'people', feature: 'hrm.payroll', permission: 'hrm.settlement.acknowledge', component: MySettlementScreen }, // S1.43
-  { id: 'run-payments', path: '/payroll/runs/:id/payments', labelKey: 'nav.payroll', icon: Wallet, feature: 'hrm.payroll', permission: 'hrm.payment_batches.read', component: RunPaymentsScreen },
-  { id: 'payment-batch', path: '/payroll/payment-batches/:id', labelKey: 'nav.payroll', icon: Wallet, feature: 'hrm.payroll', permission: 'hrm.payment_batches.read', component: PaymentBatchScreen },
-  { id: 'payments-failed', path: '/payroll/payments/failed', labelKey: 'nav.payroll', icon: Wallet, feature: 'hrm.payroll', permission: 'hrm.payment_batches.read', component: FailedPaymentsScreen },
+  fund: FundScreen,
+  liabilities: LiabilitiesScreen,
+  rewards: RewardsScreen,
+  'my-fund': MyFundScreen,
+  'my-rewards': MyRewardsScreen,
+  'off-cycle': OffCycleScreen, // S1.39b
+  settlements: SettlementsScreen, // S1.43
+  'my-settlement': MySettlementScreen, // S1.43
+  'run-payments': RunPaymentsScreen,
+  'payment-batch': PaymentBatchScreen,
+  'payments-failed': FailedPaymentsScreen,
   // S1.67c (FR-HRM-TFA-01 to -70): field tasks. The task page and the forms are reached by links (the server answers who may see a task); the licence key is hrm.tasks (R-990).
-  { id: 'helpdesk', path: '/helpdesk', labelKey: 'nav.helpdesk', icon: LifeBuoy, group: 'people', feature: 'hrm.relations', permission: 'hrm.helpdesk.read_own', component: HelpdeskScreen },
-  { id: 'helpdesk-queue', path: '/helpdesk/queue', labelKey: 'nav.helpdeskQueue', icon: LifeBuoy, group: 'people', feature: 'hrm.relations', permission: 'hrm.helpdesk.agent', orPermissions: ['hrm.helpdesk.manage'], component: HelpdeskQueueScreen },
-  { id: 'helpdesk-ticket', path: '/helpdesk/:id', labelKey: 'nav.helpdesk', icon: LifeBuoy, feature: 'hrm.relations', permission: 'hrm.helpdesk.read_own', orPermissions: ['hrm.helpdesk.agent', 'hrm.helpdesk.manage'], component: HelpdeskTicketScreen },
-  { id: 'my-field-tasks', path: '/tasks/mine', labelKey: 'nav.myFieldTasks', icon: ClipboardList, group: 'people', feature: 'hrm.tasks', permission: 'hrm.tasks.update', component: MyFieldTasksScreen },
-  { id: 'tasks', path: '/tasks', labelKey: 'nav.tasks', icon: ClipboardCheck, group: 'people', feature: 'hrm.tasks', permission: 'hrm.tasks.read', component: TasksScreen },
-  { id: 'task-new', path: '/tasks/new', labelKey: 'nav.tasks', icon: ClipboardCheck, feature: 'hrm.tasks', permission: 'hrm.tasks.create', component: TaskFormScreen },
-  { id: 'task-edit', path: '/tasks/:id/edit', labelKey: 'nav.tasks', icon: ClipboardCheck, feature: 'hrm.tasks', permission: 'hrm.tasks.create', component: TaskFormScreen },
-  { id: 'task-assign', path: '/tasks/:id/assign', labelKey: 'nav.tasks', icon: ClipboardCheck, feature: 'hrm.tasks', permission: 'hrm.tasks.assign', component: TaskAssignScreen },
-  { id: 'task-map', path: '/tasks/map', labelKey: 'nav.taskMap', icon: MapIcon, group: 'people', feature: 'hrm.tasks', permission: 'hrm.tasks.map', orPermissions: ['hrm.tasks.map_executive'], component: TaskMapScreen },
-  { id: 'task-reports', path: '/tasks/reports', labelKey: 'nav.taskReports', icon: BarChart3, group: 'people', feature: 'hrm.tasks', permission: 'hrm.tasks.reports.read', component: TaskReportsScreen },
-  { id: 'task-setup', path: '/tasks/setup', labelKey: 'nav.taskSetup', icon: ClipboardEdit, group: 'people', feature: 'hrm.tasks', permission: 'hrm.task_types.manage', orPermissions: ['hrm.task_templates.manage'], component: TaskSetupScreen },
-  { id: 'task-page', path: '/tasks/:id', labelKey: 'nav.tasks', icon: ClipboardCheck, feature: 'hrm.tasks', component: TaskPageScreen },
-  { id: 'payroll', path: '/payroll/runs/*', labelKey: 'nav.payroll', icon: Wallet, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay_runs.read', component: PayRunsScreen, tables: ['hrm.pay_runs'] },
-];
+  helpdesk: HelpdeskScreen,
+  'helpdesk-queue': HelpdeskQueueScreen,
+  'helpdesk-ticket': HelpdeskTicketScreen,
+  'my-field-tasks': MyFieldTasksScreen,
+  tasks: TasksScreen,
+  'task-new': TaskFormScreen,
+  'task-edit': TaskFormScreen,
+  'task-assign': TaskAssignScreen,
+  'task-map': TaskMapScreen,
+  'task-reports': TaskReportsScreen,
+  'task-setup': TaskSetupScreen,
+  'task-page': TaskPageScreen,
+  payroll: PayRunsScreen,
+};
+
+/** The declarations with their components, for tests and the labels editor; the running shell gets the declarations from the server. */
+export const hrmScreens = /* @__PURE__ */ declareScreens(menu.screens, hrmComponents);

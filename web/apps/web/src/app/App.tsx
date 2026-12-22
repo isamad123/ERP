@@ -10,10 +10,7 @@ import { RequireSession, SessionProvider, useSessionState } from './session-cont
 import { SignInFlowProvider } from '../pages/auth-layout';
 import { NewPasswordPage, RecoveryCodesPage, ReminderPage, SetUpPage, SignInPage, VerifyPage } from '../pages/sign-in';
 import { ActivatePage, ForgotPasswordPage, ResetPasswordPage } from '../pages/account-links';
-import { NotFoundPage } from '../pages/errors';
-import { kernelScreens } from '../modules/kernel';
-import { hrmScreens } from '../modules/hrm';
-import { Screen } from '../navigation/Screen';
+import { ScreenRoutes } from '../navigation/ScreenRoutes';
 import { SessionWatch } from '../shell/context';
 import { ShellLayout } from '../shell/Shell';
 
@@ -26,9 +23,6 @@ const CareersOffer = lazy(() => import('../modules/recruitment/careers-offer').t
 const CareersAccount = lazy(() => import('../modules/recruitment/careers').then((m) => ({ default: m.CareersAccountPage })));
 
 const Catalogue = import.meta.env.DEV || import.meta.env.MODE === 'e2e' || import.meta.env.VITE_ERP_CATALOGUE === 'true' ? lazy(() => import('../catalogue/CataloguePage')) : null;
-
-/** Every module's screens, in menu order within each group (ruling Q8). */
-const screens = [...kernelScreens, ...hrmScreens];
 
 const queryClient = new QueryClient({
   // The API client already refreshes the session once and retries a busy server once (S1.12a); no second retry layer.
@@ -85,9 +79,9 @@ const routes = createRoutesFromElements(
     <Route path="/careers/account" element={<Suspense fallback={<Spinner />}><CareersAccount /></Suspense>} />
     <Route path="/careers/:publicId" element={<Suspense fallback={<Spinner />}><CareersPosting /></Suspense>} />
     {Catalogue && <Route path="/catalogue" element={<Suspense fallback={<Spinner />}><Catalogue /></Suspense>} />}
-    <Route element={<RequireSession><ShellLayout screens={screens} /></RequireSession>}>
-      {screens.map((screen) => <Route key={screen.id} path={screen.path} element={<Screen screen={screen} />} />)}
-      <Route path="*" element={<NotFoundPage />} />
+    <Route element={<RequireSession><ShellLayout /></RequireSession>}>
+      {/* The screens come from the server (S1.78b), so they are matched when the menu has arrived. */}
+      <Route path="*" element={<ScreenRoutes />} />
     </Route>
   </Route>,
 );
