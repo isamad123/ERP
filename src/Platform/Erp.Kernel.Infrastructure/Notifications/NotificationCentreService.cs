@@ -35,7 +35,7 @@ public sealed class NotificationCentreService(ITenantConnectionProvider tenant, 
         var rows = await NotificationConsumer.ReadAsync(c, null, """
             select id, event_code, event_group, title, body, link, created_at, read_at, count(*) over ()
             from ntf.in_app_items
-            where user_id = $1 and ($2 = false or read_at is null) and ($3::text is null or title ilike $3 or body ilike $3) and ($4::text is null or event_group = $4)
+            where user_id = $1 and ($2 = false or read_at is null) and ($3::text is null or meta.search_fold(title) ilike meta.search_fold($3) or meta.search_fold(body) ilike meta.search_fold($3)) and ($4::text is null or event_group = $4)
             order by created_at desc, id desc limit $5 offset $6
             """, r => (Item: new NotificationItem(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetString(3), r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5),
                 r.GetFieldValue<DateTimeOffset>(6), r.IsDBNull(7) ? null : r.GetFieldValue<DateTimeOffset>(7)), Total: (int)r.GetInt64(8)),

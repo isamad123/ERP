@@ -408,9 +408,13 @@ public static class CSharpEmitter
                 w.Line("var pattern = global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(filter.Search);");
                 const string like = "global::Microsoft.EntityFrameworkCore.EF.Functions.ILike";
                 const string escape = "global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Escape";
+                // FR-KRN-LOC-08: the searched column is folded as the pattern is; the control plane has no folding function and holds no Arabic or Urdu names.
+                var fold = N.Namespace(t, "Infrastructure").Contains(".ControlPlane", StringComparison.Ordinal) ? string.Empty
+                    : N.Namespace(t, "Infrastructure").StartsWith("Erp.Hrm.", StringComparison.Ordinal) ? "global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold"
+                    : "global::Erp.Kernel.Infrastructure.Generated.KernelDbContext.SearchFold";
                 var terms = search.SelectMany(c => c.Kind is ColumnKind.I18n
-                    ? SearchLanguages.Select(l => $"{like}(e.{N.Property(t, c)}.RootElement.GetProperty({CodeWriter.CSharpString(l)}).GetString()!, pattern, {escape})")
-                    : [$"{like}(e.{N.Property(t, c)}{(c.Required ? string.Empty : "!")}, pattern, {escape})"]);
+                    ? SearchLanguages.Select(l => $"{like}({fold}(e.{N.Property(t, c)}.RootElement.GetProperty({CodeWriter.CSharpString(l)}).GetString()!), pattern, {escape})")
+                    : [$"{like}({fold}(e.{N.Property(t, c)}{(c.Required ? string.Empty : "!")}), pattern, {escape})"]);
                 w.Line($"query = query.Where(e => {string.Join(" || ", terms)});");
                 w.Close();
             }

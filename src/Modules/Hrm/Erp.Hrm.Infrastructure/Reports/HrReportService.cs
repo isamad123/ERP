@@ -445,7 +445,7 @@ internal sealed partial class HrReportService(
             .Maybe(f.AgeFrom is { } ageFrom ? (Expression<Func<EmployeeRow, bool>>)(r => r.DateOfBirth != null && r.DateOfBirth <= DashboardRules.BornOnOrBefore(asOf, ageFrom)) : null)
             .Maybe(f.AgeTo is { } ageTo ? (Expression<Func<EmployeeRow, bool>>)(r => r.DateOfBirth != null && r.DateOfBirth >= DashboardRules.BornOnOrAfter(asOf, ageTo)) : null)
             .Maybe(ageReadable)
-            .Maybe(await SearchAsync<EmployeeRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t), (r, t) => EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t), ct).ConfigureAwait(false));
+            .Maybe(await SearchAsync<EmployeeRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t), (r, t) => EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t), ct).ConfigureAwait(false));
         return q;
     }
 
@@ -510,7 +510,7 @@ internal sealed partial class HrReportService(
         return scoped.Between(r => r.EffectiveDate, from, to)
             .Place(b, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
             .Maybe(b.Kind is { Length: > 0 } k ? (Expression<Func<MovementRow, bool>>)(r => r.Movement == k) : null)
-            .Maybe(await SearchAsync<MovementRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t), (r, t) => EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t), ct).ConfigureAwait(false));
+            .Maybe(await SearchAsync<MovementRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t), (r, t) => EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t), ct).ConfigureAwait(false));
     }
 
     private async Task<ReportPage> MovementsAsync(HrFilters f, int skip, int take, bool summary, CancellationToken ct)
@@ -556,7 +556,7 @@ internal sealed partial class HrReportService(
             .Place(b, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
             .Where(listed)
             .Maybe(b.Kind is { Length: > 0 } k ? (Expression<Func<CelebrationRow, bool>>)(r => r.Kind == k) : null)
-            .Maybe(await SearchAsync<CelebrationRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t), (r, t) => EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t), ct).ConfigureAwait(false));
+            .Maybe(await SearchAsync<CelebrationRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t), (r, t) => EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t), ct).ConfigureAwait(false));
 
         // The window is at most a year, so its rows are held in memory to be put in order of the day they fall on (a window across New Year wraps).
         var found = await q.ToListAsync(ct).ConfigureAwait(false);
@@ -585,7 +585,7 @@ internal sealed partial class HrReportService(
             .Place(b, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
             .Maybe(b.Status is { Length: > 0 } s ? (Expression<Func<DocumentExpiryRow, bool>>)(r => r.Status == s) : null)
             .Maybe(b.Kind is { Length: > 0 } k ? (Expression<Func<DocumentExpiryRow, bool>>)(r => r.DocumentType == k) : null)
-            .Maybe(await SearchAsync<DocumentExpiryRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t), (r, t) => EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t), ct).ConfigureAwait(false));
+            .Maybe(await SearchAsync<DocumentExpiryRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t), (r, t) => EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t), ct).ConfigureAwait(false));
 
         // What the caller may see of a paper depends on its type (field class, "HR only"): decided by the vault's own rule on the paper's entry, before the page is cut.
         var found = await q.OrderBy(r => r.ExpiryDate).ThenBy(r => r.EmployeeNo).ThenBy(r => r.DocumentId).Take(MostDocumentRows).ToListAsync(ct).ConfigureAwait(false);
@@ -698,7 +698,7 @@ internal sealed partial class HrReportService(
             return null;
         }
 
-        var pattern = "%" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+        var pattern = global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(text);
         var body = new ReplaceParameter(test.Parameters[1], Expression.Constant(pattern)).Visit(test.Body)!;
         return Expression.Lambda<Func<T, bool>>(body, test.Parameters[0]);
     }

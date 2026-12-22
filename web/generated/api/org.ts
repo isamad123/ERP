@@ -175,6 +175,112 @@ export const companyRegistrations =
     get: (id: string) => request<CompanyRegistration>('GET', `/api/org/company-registrations/${id}`),
 };
 
+/** org.company_relationships: Parent, subsidiary and ownership percentage between legal entities, effective-dated (FR-KRN-ORG-07; slice S1.74c). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface CompanyRelationship
+{
+    id: string;
+    parentCompanyId: string;
+    subsidiaryCompanyId: string;
+    ownershipPercent: number;
+    validFrom: string;
+    validTo: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface CompanyRelationshipListQuery
+{
+    after?: string;
+    limit?: number;
+    parentCompanyId?: string;
+    subsidiaryCompanyId?: string;
+    /** Only the rows valid on this date (YYYY-MM-DD). */
+    asOf?: string;
+}
+
+export const companyRelationships =
+{
+    list: (query: CompanyRelationshipListQuery = {}) => request<PagedResult<CompanyRelationship>>('GET', '/api/org/company-relationships', { query }),
+    get: (id: string) => request<CompanyRelationship>('GET', `/api/org/company-relationships/${id}`),
+};
+
+/** org.fiscal_calendars: A legal entity's fiscal calendar: pattern, first month and adjustment periods (FR-KRN-ORG-05; slice S1.74c-r1). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface FiscalCalendar
+{
+    id: string;
+    companyId: string;
+    code: string;
+    nameI18n: Record<string, string>;
+    pattern: 'monthly' | 'four_four_five' | 'four_five_four' | 'five_four_four' | 'thirteen_periods';
+    startMonth: number;
+    adjustmentPeriods: number;
+    isActive: boolean;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface FiscalCalendarListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    isActive?: boolean;
+    /** code; a leading minus sorts descending. */
+    sort?: 'code' | '-code';
+    search?: string;
+}
+
+export const fiscalCalendars =
+{
+    list: (query: FiscalCalendarListQuery = {}) => request<PagedResult<FiscalCalendar>>('GET', '/api/org/fiscal-calendars', { query }),
+    get: (id: string) => request<FiscalCalendar>('GET', `/api/org/fiscal-calendars/${id}`),
+};
+
+/** org.fiscal_periods: One period of a fiscal year with its status (FR-KRN-ORG-05; slice S1.74c-r1). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface FiscalPeriod
+{
+    id: string;
+    companyId: string;
+    calendarId: string;
+    fiscalYear: number;
+    number: number;
+    isAdjustment: boolean;
+    startsOn: string;
+    endsOn: string;
+    closedAt: string | null;
+    closedBy: string | null;
+    closeReason: string | null;
+    status: 'future' | 'open' | 'soft_closed' | 'closed';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface FiscalPeriodListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    calendarId?: string;
+    status?: 'future' | 'open' | 'soft_closed' | 'closed';
+    /** fiscalYear, number; a leading minus sorts descending. */
+    sort?: 'fiscalYear' | '-fiscalYear' | 'number' | '-number';
+}
+
+export const fiscalPeriods =
+{
+    list: (query: FiscalPeriodListQuery = {}) => request<PagedResult<FiscalPeriod>>('GET', '/api/org/fiscal-periods', { query }),
+    get: (id: string) => request<FiscalPeriod>('GET', `/api/org/fiscal-periods/${id}`),
+};
+
 /** org.locations: Physical sites (office, factory, warehouse). Field rules (S1.06) may leave a field out or mask it as text. */
 export interface Location
 {

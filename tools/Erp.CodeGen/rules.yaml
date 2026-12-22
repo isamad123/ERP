@@ -383,6 +383,26 @@ tables:
       - text: "(kind = 'component' and employment_id is null and (is_net or component_id is not null) and not (is_net and component_id is not null)) or (kind = 'employee' and component_id is null and not is_net and employment_id is not null)"
         check: { name: ck_parallel_run_mappings_target, sql: "(kind = 'component' and employment_id is null and (is_net or component_id is not null) and not (is_net and component_id is not null)) or (kind = 'employee' and component_id is null and not is_net and employment_id is not null)" }
 
+  # S1.74c (CR-187, R-1705; FR-KRN-ORG-05): a calendar starts in a real month with a few adjustment periods; a period ends on or after it starts.
+  org.fiscal_calendars:
+    checks:
+      - text: "start_month between 1 and 12"
+        check: { name: ck_fiscal_calendars_start_month, sql: "start_month between 1 and 12" }
+      - text: "adjustment_periods between 0 and 4"
+        check: { name: ck_fiscal_calendars_adjustments, sql: "adjustment_periods between 0 and 4" }
+  org.fiscal_periods:
+    checks:
+      - text: "ends_on >= starts_on"
+        check: { name: ck_fiscal_periods_dates, sql: "ends_on >= starts_on" }
+
+  # S1.74c (CR-187, R-1706; FR-KRN-ORG-07): a company never owns itself; a holding is above 0 and up to 100 per cent.
+  org.company_relationships:
+    checks:
+      - text: "parent_company_id <> subsidiary_company_id"
+        check: { name: ck_company_relationships_distinct, sql: "parent_company_id <> subsidiary_company_id" }
+      - text: "ownership_percent > 0 and ownership_percent <= 100"
+        check: { name: ck_company_relationships_percent, sql: "ownership_percent > 0 and ownership_percent <= 100" }
+
   # S1.61b (CR-137; slice S1.61 Build item 7): an idempotency key has 8 to 100 characters; the first answer's status is a real HTTP status.
   itg.client_actions:
     checks:
@@ -8558,3 +8578,41 @@ functions:
       drop trigger if exists tg_loan_installments_freeze on hrm.loan_installments;
       create trigger tg_loan_installments_freeze before update or delete on hrm.loan_installments
           for each row execute function hrm.tg_loan_installments_freeze();
+
+  # S1.74c (CR-187, R-1710; FR-KRN-LOC-08): searches compare Arabic and Urdu text without vowel marks, tatweel or joiners, with letter variants made one letter and
+  # Arabic and Urdu digits made ASCII. ListSearch.Fold does the same to the typed text (a test compares the two).
+  - slice: S1.74c
+    name: meta.search_fold
+    purpose: "The text as searches compare it (FR-KRN-LOC-08): Arabic and Urdu marks and joiners dropped, letter variants and digit systems unified. Immutable; NULL gives NULL."
+    sql: |
+      create or replace function meta.search_fold(p text) returns text
+      language sql immutable strict parallel safe
+      as $fn$
+          select translate(
+              regexp_replace(p, '[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u200C\u200D]', '', 'g'),
+              U&'\0623\0625\0622\0671\064A\0649\0626\0643\0629\0647\06C3\06C0\06D5\0624\0660\0661\0662\0663\0664\0665\0666\0667\0668\0669\06F0\06F1\06F2\06F3\06F4\06F5\06F6\06F7\06F8\06F9', U&'\0627\0627\0627\0627\06CC\06CC\06CC\06A9\06C1\06C1\06C1\06C1\06C1\0648\0030\0031\0032\0033\0034\0035\0036\0037\0038\0039\0030\0031\0032\0033\0034\0035\0036\0037\0038\0039')
+      $fn$;
+      grant execute on function meta.search_fold(text) to app_rw, app_ro;
+
+  # S1.74c (CR-187, R-1705): a period's status only moves forward, except that a soft-closed period can be reopened; a closed one carries who, when and why.
+  - slice: S1.74c-r1
+    name: org.tg_fiscal_periods_status
+    purpose: "Statuses of a fiscal period move future, open, soft_closed, closed (a soft-closed one can reopen); a closed period records closed_at, closed_by and a reason and never changes again. Refused with constraint ck_fiscal_periods_status."
+    triggers:
+      - [org.fiscal_periods, tg_fiscal_periods_status]
+    sql: |
+      create or replace function org.tg_fiscal_periods_status() returns trigger
+      language plpgsql as $fn$
+      begin
+          if old.status = 'closed' or (new.status <> old.status and not (
+                  (old.status = 'future' and new.status = 'open') or (old.status = 'open' and new.status = 'soft_closed')
+                  or (old.status = 'soft_closed' and new.status in ('open', 'closed'))))
+              or (new.status = 'closed' and (new.closed_at is null or new.closed_by is null or new.close_reason is null or length(btrim(new.close_reason)) = 0)) then
+              raise exception 'fiscal period %: status % cannot become %', old.id, old.status, new.status
+                  using errcode = '23514', constraint = 'ck_fiscal_periods_status';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_fiscal_periods_status on org.fiscal_periods;
+      create trigger tg_fiscal_periods_status before update on org.fiscal_periods for each row execute function org.tg_fiscal_periods_status();
