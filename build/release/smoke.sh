@@ -39,6 +39,8 @@ check "an API version the host does not serve is refused" 400 "$(status -H "Host
 if [ -n "$CUSTOMER" ]; then
   check "the customer's public branding" 200 "$(status -H "Host: $CUSTOMER" "$URL/api/kernel/branding")"
   check "the customer's sign-in page (web application)" 200 "$(status -H "Host: $CUSTOMER" "$URL/")"
+  check "the anonymous-report page is a page of its own" 200 "$(status -H "Host: $CUSTOMER" "$URL/report")"
+  check "the anonymous-report page is never indexed" "noindex, nofollow, noarchive" "$(header "$CUSTOMER" /report X-Robots-Tag)"
   check "the console page is never served on a customer host" 404 "$(status -H "Host: $CUSTOMER" "$URL/platform.html")"
   check "customer data needs a signed-in person" 401 "$(status -H "Host: $CUSTOMER" "$URL/api/kernel/me")"
   page="$(curl -s -H "Host: $CUSTOMER" "$URL/")"

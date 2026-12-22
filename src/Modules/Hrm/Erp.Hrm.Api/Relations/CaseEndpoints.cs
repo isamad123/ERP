@@ -35,6 +35,8 @@ public static class CaseEndpoints
             PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))), "create", "hrm.case_types", CasePermissions.TypesManage);
         Tag(app.MapGet(Types + "/raisable", async (ICaseTypeService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RaisableAsync(ct).ConfigureAwait(false))), "catalog", "hrm.case_types", CasePermissions.Raise);
+        Tag(app.MapGet(Types + "/openable", async ([FromQuery] Guid? companyId, ICaseTypeService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.OpenableAsync(companyId, ct).ConfigureAwait(false))), "catalog", "hrm.cases", CasePermissions.Create); // S1.72e
         Tag(app.MapGet(Types + "/{id:guid}", async (Guid id, ICaseTypeService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.case_types", CasePermissions.TypesManage);
         Tag(app.MapPost(Types + "/{id:guid}/versions", async (Guid id, CaseTypeWrite body, ICaseTypeService s, CancellationToken ct) =>
