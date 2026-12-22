@@ -17,63 +17,6 @@ begin
 end
 $fn$;
 
--- itg.report_schedule_runs: One scheduled export for one recipient: the export made, the notice sent, or why it failed (S1.74b2) [ADM-OPS-10]
-create table if not exists itg.report_schedule_runs (
-    id uuid not null,
-    schedule_id uuid not null,
-    recipient_user_id uuid not null,
-    due_at timestamptz not null,
-    export_id uuid,
-    error_key text,
-    notified_at timestamptz,
-    status text not null,
-    created_at timestamptz not null,
-    created_by uuid not null,
-    updated_at timestamptz not null,
-    updated_by uuid not null,
-    row_version bigint not null default 1,
-    constraint pk_report_schedule_runs primary key (id),
-    constraint uq_report_schedule_runs_schedule_id_recipient_user_id_due_at unique (schedule_id, recipient_user_id, due_at),
-    constraint ck_report_schedule_runs_status check (status in ('queued', 'delivered', 'failed'))
-);
-create index if not exists ix_report_schedule_runs_status_due_at on itg.report_schedule_runs (status, due_at); -- listed in the data design
-create index if not exists ix_report_schedule_runs_recipient_user_id on itg.report_schedule_runs (recipient_user_id); -- foreign key fk_report_schedule_runs_recipient_user_id
-create index if not exists ix_report_schedule_runs_export_id on itg.report_schedule_runs (export_id); -- foreign key fk_report_schedule_runs_export_id
-
--- itg.report_schedules: Scheduled delivery of an export to named people (S1.74b2, FR-ADM-OPS-10) [ADM-OPS-10]
-create table if not exists itg.report_schedules (
-    id uuid not null,
-    company_id uuid not null,
-    name text not null,
-    source text not null,
-    format text not null,
-    definition jsonb not null,
-    recipients uuid[] not null default '{}',
-    frequency text not null,
-    run_time text not null,
-    time_zone text not null,
-    weekday integer,
-    month_day integer,
-    next_run_at timestamptz not null,
-    last_run_at timestamptz,
-    consecutive_failures integer not null default 0,
-    paused_reason text,
-    status text not null,
-    created_at timestamptz not null,
-    created_by uuid not null,
-    updated_at timestamptz not null,
-    updated_by uuid not null,
-    row_version bigint not null default 1,
-    constraint pk_report_schedules primary key (id),
-    constraint ck_report_schedules_format check (format in ('csv', 'xlsx')),
-    constraint ck_report_schedules_frequency check (frequency in ('daily', 'weekly', 'monthly')),
-    constraint ck_report_schedules_status check (status in ('active', 'paused')),
-    constraint ck_report_schedules_recipients_count check (cardinality(recipients) between 1 and 50),
-    constraint ck_report_schedules_name_length check (length(name) between 1 and 100)
-);
-create unique index if not exists uq_report_schedules_company_id_name on itg.report_schedules (company_id, lower(name));
-create index if not exists ix_report_schedules_status_next_run_at on itg.report_schedules (status, next_run_at); -- listed in the data design
-
 -- itg.webhook_attempts: Every send of a webhook delivery: time, answer and error; never changed (S1.74b2) [KRN-INT-02]
 create table if not exists itg.webhook_attempts (
     id uuid not null,
@@ -145,26 +88,6 @@ create table if not exists itg.webhook_endpoints (
 create unique index if not exists uq_webhook_endpoints_name on itg.webhook_endpoints (lower(name));
 
 do $do$ begin
-    if not exists (select 1 from pg_constraint where conname = 'fk_report_schedule_runs_schedule_id' and conrelid = 'itg.report_schedule_runs'::regclass) then
-        alter table itg.report_schedule_runs add constraint fk_report_schedule_runs_schedule_id foreign key (schedule_id) references itg.report_schedules (id);
-    end if;
-end $do$;
-do $do$ begin
-    if not exists (select 1 from pg_constraint where conname = 'fk_report_schedule_runs_recipient_user_id' and conrelid = 'itg.report_schedule_runs'::regclass) then
-        alter table itg.report_schedule_runs add constraint fk_report_schedule_runs_recipient_user_id foreign key (recipient_user_id) references iam.users (id);
-    end if;
-end $do$;
-do $do$ begin
-    if not exists (select 1 from pg_constraint where conname = 'fk_report_schedule_runs_export_id' and conrelid = 'itg.report_schedule_runs'::regclass) then
-        alter table itg.report_schedule_runs add constraint fk_report_schedule_runs_export_id foreign key (export_id) references itg.export_jobs (id);
-    end if;
-end $do$;
-do $do$ begin
-    if not exists (select 1 from pg_constraint where conname = 'fk_report_schedules_company_id' and conrelid = 'itg.report_schedules'::regclass) then
-        alter table itg.report_schedules add constraint fk_report_schedules_company_id foreign key (company_id) references org.companies (id);
-    end if;
-end $do$;
-do $do$ begin
     if not exists (select 1 from pg_constraint where conname = 'fk_webhook_attempts_delivery_id' and conrelid = 'itg.webhook_attempts'::regclass) then
         alter table itg.webhook_attempts add constraint fk_webhook_attempts_delivery_id foreign key (delivery_id) references itg.webhook_deliveries (id);
     end if;
@@ -174,27 +97,11 @@ do $do$ begin
         alter table itg.webhook_deliveries add constraint fk_webhook_deliveries_endpoint_id foreign key (endpoint_id) references itg.webhook_endpoints (id);
     end if;
 end $do$;
-grant select, insert, update, delete on itg.report_schedule_runs to app_rw;
-grant select, insert, update, delete on itg.report_schedules to app_rw;
 grant select, insert on itg.webhook_attempts to app_rw;
 grant select, insert, update, delete on itg.webhook_deliveries to app_rw;
 grant select, insert, update, delete on itg.webhook_endpoints to app_rw;
 grant select on all tables in schema itg to app_ro, backup;
 
-comment on table itg.report_schedule_runs is 'One scheduled export for one recipient: the export made, the notice sent, or why it failed (S1.74b2). Requirements: ADM-OPS-10. Source: kernel.yaml.';
-comment on column itg.report_schedule_runs.schedule_id is 'fk itg.report_schedules';
-comment on column itg.report_schedule_runs.recipient_user_id is 'fk iam.users';
-comment on column itg.report_schedule_runs.due_at is 'the run time this row is for';
-comment on column itg.report_schedule_runs.export_id is 'fk itg.export_jobs';
-comment on table itg.report_schedules is 'Scheduled delivery of an export to named people (S1.74b2, FR-ADM-OPS-10). Requirements: ADM-OPS-10. Source: kernel.yaml.';
-comment on column itg.report_schedules.source is 'the export type (an IExportRowReader code)';
-comment on column itg.report_schedules.definition is 'the list''s query, search, sort, columns and language as the export centre takes them';
-comment on column itg.report_schedules.recipients is 'users who each get their own export; checked again at every run';
-comment on column itg.report_schedules.run_time is 'HH:mm in time_zone';
-comment on column itg.report_schedules.weekday is '1 (Monday) to 7 (Sunday) for weekly';
-comment on column itg.report_schedules.month_day is '1 to 28 for monthly';
-comment on column itg.report_schedules.consecutive_failures is 'default 0';
-comment on column itg.report_schedules.paused_reason is 'localization key of why the schedule was paused';
 comment on table itg.webhook_attempts is 'Every send of a webhook delivery: time, answer and error; never changed (S1.74b2). Requirements: KRN-INT-02. Source: kernel.yaml.';
 comment on column itg.webhook_attempts.delivery_id is 'fk itg.webhook_deliveries';
 comment on table itg.webhook_deliveries is 'One event for one endpoint: payload, state and next attempt (S1.74b2); the dead-letter queue is the status dead. Requirements: KRN-INT-02. Source: kernel.yaml.';
