@@ -28,7 +28,7 @@ namespace Erp.IntegrationTests.Tenancy.Isolation;
 /// </summary>
 public sealed class WorkflowProbe(IsolationFixture fx, WebApplication app)
 {
-    private sealed record Material(Guid Admin, Guid OtherAdmin, Guid Requester, Guid Definition, Guid Draft, Guid Instance, Guid Task, Guid Delegation);
+    private sealed record Material(Guid Admin, Guid OtherAdmin, Guid Requester, Guid Definition, Guid Draft, Guid Instance, Guid Task, Guid Delegation, Guid Company);
 
     public async Task<IReadOnlyList<string>> RunAsync(ApiEndpoint endpoint, CancellationToken ct)
     {
@@ -126,6 +126,7 @@ public sealed class WorkflowProbe(IsolationFixture fx, WebApplication app)
             "POST /api/wf/definitions/{id:guid}/deactivate" => ($"/api/wf/definitions/{m.Definition}/deactivate", Json(new { reason = "probe", rowVersion = 1 }), false),
             "PUT /api/wf/versions/{id:guid}" => ($"/api/wf/versions/{m.Draft}", $$"""{"rowVersion": 1, "route": {{route}}}""", false),
             "POST /api/wf/versions/{id:guid}/check" => ($"/api/wf/versions/{m.Draft}/check", "{}", false),
+            "POST /api/wf/versions/{id:guid}/simulate" => ($"/api/wf/versions/{m.Draft}/simulate", Json(new { companyId = m.Company }), false),
             "POST /api/wf/versions/{id:guid}/activate" => ($"/api/wf/versions/{m.Draft}/activate", Json(new { rowVersion = 1 }), false),
             "GET /api/wf/tasks/{id:guid}" => ($"/api/wf/tasks/{m.Task}", null, false),
             "POST /api/wf/tasks/{id:guid}/approve" or "POST /api/wf/tasks/{id:guid}/reject" or "POST /api/wf/tasks/{id:guid}/return"
@@ -224,7 +225,7 @@ public sealed class WorkflowProbe(IsolationFixture fx, WebApplication app)
             insert into iam.delegations (id, from_user_id, to_user_id, scope, valid_from, valid_to, reason, status, created_at, created_by, updated_at, updated_by)
             values ($1, $2, $3, '{"document_types": [], "company_ids": []}', now() - interval '1 day', now() + interval '5 days', 'probe', 'active', now(), $2, now(), $2)
             """, ct, delegation, admin, other);
-        return new Material(admin, other, requester, definition, draft, instance, task, delegation);
+        return new Material(admin, other, requester, definition, draft, instance, task, delegation, company);
     }
 
     private async Task<Reply> SendAsync(string host, string? token, HttpMethod method, string pathAndQuery, string? body, bool hints, CancellationToken ct)

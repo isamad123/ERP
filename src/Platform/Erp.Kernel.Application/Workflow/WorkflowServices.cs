@@ -67,6 +67,35 @@ public sealed record ActivationResult(string Outcome, WorkflowVersionView? Versi
 
 public sealed record DeactivateDefinitionRequest(string? Reason, long? RowVersion);
 
+/// <summary>A sample document for the simulator (FR-KRN-WFL-12): the company, the field values the conditions read, who asks and whom it is about.</summary>
+public sealed record SimulationRequest(Guid CompanyId, Guid? RequesterUserId, IReadOnlyList<Guid>? SubjectUserIds, IReadOnlyDictionary<string, JsonElement>? Values);
+
+/// <summary>A person the simulator names.</summary>
+public sealed record SimulatedPerson(Guid UserId, string Name);
+
+/// <summary>
+/// One step of a simulated route. <see cref="Outcome"/> is <c>assigned</c>, <c>skipped</c> or <c>cannot_assign</c>; <see cref="Reason"/> says why
+/// a step is skipped or stuck; <see cref="Via"/> is <c>approver</c>, <c>fallback</c> or <c>moved_up</c>; <see cref="Role"/> is the role of a queue step.
+/// </summary>
+public sealed record SimulatedStep(
+    string Key,
+    IReadOnlyDictionary<string, string> Name,
+    string Outcome,
+    string? Reason,
+    string? Via,
+    string? Role,
+    int? TimeLimitWorkingDays,
+    IReadOnlyList<SimulatedPerson> People);
+
+/// <summary>The route as the engine would run it now, assuming every assigned step is approved. <see cref="Approvable"/> is false when no step gets a task or one has no approver.</summary>
+public sealed record SimulationResult(bool Approvable, IReadOnlyList<SimulatedStep> Steps);
+
+/// <summary>Runs a route version (draft or not) against a sample document and writes nothing (FR-KRN-WFL-12, R-1700).</summary>
+public interface IWorkflowSimulator
+{
+    Task<SimulationResult> SimulateAsync(Guid versionId, SimulationRequest request, CancellationToken cancellationToken);
+}
+
 /// <summary>Route administration (slice S1.10 build item 2, rulings Q2, Q10).</summary>
 public interface IWorkflowAdministration
 {
