@@ -18,7 +18,7 @@ public static class KernelSupportReadable
         "itg.account_mappings.read", "itg.import_templates.read",
         "job.definitions.read",
         "ntf.catalogue.read", "ntf.preferences.read", "ntf.subscriptions.read", "ntf.templates.read",
-        "org.branches.read", "org.companies.read", "org.company_relationships.read", "org.fiscal_calendars.read", "org.fiscal_periods.read", "ref.currencies.read", "cfg.translations.read", "ref.exchange_rate_types.read", "ref.exchange_rates.read", "org.locations.read", "org.org_hierarchies.read", "org.org_unit_links.read", "org.org_unit_types.read", "org.org_units.read",
+        "org.branches.read", "org.companies.read", "org.company_relationships.read", "org.fiscal_calendars.read", "org.fiscal_periods.read", "ref.currencies.read", "cfg.translations.read", "cfg.status_models.read", "cfg.status_model_rules.read", "ref.exchange_rate_types.read", "ref.exchange_rates.read", "org.locations.read", "org.org_hierarchies.read", "org.org_unit_links.read", "org.org_unit_types.read", "org.org_units.read",
         "ref.banks.read", "ref.calendars.read", "ref.holidays.read",
         "wf.workflow_definitions.read", "wf.workflow_versions.read",
     ],

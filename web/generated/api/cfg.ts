@@ -331,6 +331,37 @@ export const setupTasks =
     get: (id: string) => request<SetupTask>('GET', `/api/cfg/setup-tasks/${id}`),
 };
 
+/** cfg.status_model_rules: Tenant tightening of a module's status model: a transition switched off, or a reason or comment made compulsory. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface StatusModelRule
+{
+    id: string;
+    modelCode: string;
+    action: string;
+    fromStatus: string;
+    removed: boolean;
+    reasonRequired: boolean;
+    commentRequired: boolean;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface StatusModelRuleListQuery
+{
+    after?: string;
+    limit?: number;
+    /** modelCode, action, fromStatus; a leading minus sorts descending. */
+    sort?: 'modelCode' | '-modelCode' | 'action' | '-action' | 'fromStatus' | '-fromStatus';
+}
+
+export const statusModelRules =
+{
+    list: (query: StatusModelRuleListQuery = {}) => request<PagedResult<StatusModelRule>>('GET', '/api/cfg/status-model-rules', { query }),
+    get: (id: string) => request<StatusModelRule>('GET', `/api/cfg/status-model-rules/${id}`),
+};
+
 /** cfg.text_overrides: Customer's own wording of a shipped text per catalogue, key and language; the shipped text is the fallback and is never changed (FR-ADM-LOC-02, CR-127). Field rules (S1.06) may leave a field out or mask it as text. */
 export interface TextOverride
 {

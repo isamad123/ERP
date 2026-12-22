@@ -6,6 +6,7 @@ using Erp.Hrm.Contracts.Tasks;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Geo;
+using Erp.Kernel.Contracts.Metadata;
 
 namespace Erp.Hrm.Infrastructure.Tasks;
 
@@ -13,6 +14,21 @@ namespace Erp.Hrm.Infrastructure.Tasks;
 internal static class TaskModel
 {
     public static TaskStateMachine Machine { get; } = TaskStateMachine.Load(Embedded("Erp.Hrm.Infrastructure.Access.task-status-model.json"));
+
+    /// <summary>The moves a person asks for with a reason and a comment; the others (assign, start, submit, review, jobs) carry neither.</summary>
+    public static IReadOnlyList<string> TextActions { get; } = [TaskActions.Cancel, TaskActions.Hold, TaskActions.Resume, TaskActions.Close, TaskActions.Reopen, TaskActions.Acknowledge, TaskActions.Rework];
+
+    /// <summary>
+    /// The model with the customer's tightening applied (FR-KRN-MET-30): switched-off moves are gone and the asked texts are compulsory. Moves made by
+    /// the system or by a review cannot be switched off, so the review and the jobs keep reading <see cref="Machine"/>.
+    /// </summary>
+    public static TaskStateMachine Adjusted(IReadOnlyList<StatusModelRule> rules) => rules.Count == 0 ? Machine : Machine.Adjusted(
+        [.. rules.Where(r => r.Removed).Select(r => (r.Action, r.From))],
+        [.. rules.Where(r => r.ReasonRequired).Select(r => (r.Action, r.From))],
+        [.. rules.Where(r => r.CommentRequired).Select(r => (r.Action, r.From))]);
+
+    /// <summary>A transition the system or a review makes: nobody may switch it off.</summary>
+    public static bool IsFixed(TaskTransition t) => t.Actors.All(a => a is TaskActors.Reviewer or TaskActors.System) || t.Actors.Contains(TaskActors.System) || t.Action == TaskActions.Assign;
 
     private static string Embedded(string name)
     {
@@ -162,4 +178,13 @@ internal static class TaskIds
         b[8] = (byte)(0x80 | (b[8] & 0x3F));
         return new Guid(b, bigEndian: true);
     }
+}
+
+/// <summary>The task status model as the customer's status model screen and API show it (FR-KRN-MET-30).</summary>
+internal sealed class TaskStatusModelSource : IStatusModelSource
+{
+    public StatusModelDefinition Model { get; } = new("hrm.task", "hrm", new Dictionary<string, string> { ["en"] = "Field task", ["ur"] = "فیلڈ کا کام" },
+        TaskModel.Machine.Statuses, TaskStatuses.Closed,
+        [.. TaskModel.Machine.Transitions.SelectMany(t => t.From.Select(f => new StatusTransition(t.Action, f, t.To, TaskModel.IsFixed(t), TaskModel.TextActions.Contains(t.Action),
+            t.Reason == TaskTextRule.Required, t.Comment == TaskTextRule.Required)))]);
 }

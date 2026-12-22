@@ -135,6 +135,14 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
                 failures.Add($"{endpoint}: positive control failed: A's catalogue does not list {expected}.");
             }
         }
+        else if (endpoint.Kind == EndpointKind.AccessCatalog && endpoint.Resource == "cfg.status_models")
+        {
+            // S1.74c: the models are the product's, the same for every customer; the rules beside them are the customer's own database.
+            if (!own.Body.Contains("hrm.task", StringComparison.Ordinal))
+            {
+                failures.Add($"{endpoint}: positive control failed: A's catalogue does not list the task model.");
+            }
+        }
         else if (endpoint.Kind == EndpointKind.AccessCatalog && !own.Body.Contains(a.RoleCode, StringComparison.Ordinal))
         {
             failures.Add($"{endpoint}: positive control failed: A's catalogue does not list A's role {a.RoleCode}.");
@@ -183,6 +191,8 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             "GET /api/cfg/texts/export" => ($"{path}?format=csv", null), // S1.19c
             "GET /api/cfg/translations/rows" => ($"{path}?table=ref.exchange_rate_types", null),
             "GET /api/cfg/translations/export" => ($"{path}?table=ref.exchange_rate_types&format=csv", null),
+            "GET /api/cfg/status-models/{code}" => (path.Replace("{code}", "hrm.task", StringComparison.Ordinal), null), // S1.74c: a module's model, not a tenant's record
+            "PUT /api/cfg/status-models/{code}" => (path.Replace("{code}", "hrm.task", StringComparison.Ordinal), Json(new { rules = Array.Empty<object>() })),
             _ when endpoint.Method == "GET" => (path, null),
             // S1.15b: labels, option lists and custom fields (the material of the customer the ids belong to).
             // S1.19c: the customer's own wording of a shipped text, its reset and a one-row sheet (multipart; see SendAsync).

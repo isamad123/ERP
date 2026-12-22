@@ -56,5 +56,13 @@
   "errors.custom.duplicate": "کسی اور ریکارڈ میں یہی قدر پہلے سے موجود ہے۔",
   "errors.custom.unknown_field": "یہ اپنی مرضی کا خانہ موجود نہیں۔",
   "errors.custom.field_retired": "یہ خانہ ریٹائر ہو چکا ہے اور بدلا نہیں جا سکتا۔",
-  "errors.custom.unknown_reference": "منتخب شخص موجود نہیں۔"
+  "errors.custom.unknown_reference": "منتخب شخص موجود نہیں۔",
+  "errors.metadata.status_model_unknown": "ایسا کوئی سٹیٹس ماڈل نہیں ہے۔",
+  "errors.metadata.status_rule_unknown": "سٹیٹس ماڈل میں ایسی کوئی منتقلی نہیں ہے۔",
+  "errors.metadata.status_rule_duplicate": "ایک ہی منتقلی دو بار درج ہے۔",
+  "errors.metadata.status_rule_fixed": "یہ منتقلی نظام یا منظوری کرتی ہے اور بند نہیں کی جا سکتی۔",
+  "errors.metadata.status_rule_dead_end": "اسے بند کرنے سے کسی ریکارڈ کو مکمل کرنے کا کوئی راستہ نہیں رہے گا۔",
+  "permissions.cfg.status_models.read": "سٹیٹس ماڈلز دیکھنا",
+  "permissions.cfg.status_models.update": "سٹیٹس ماڈلز کو سخت کرنا",
+  "errors.metadata.status_rule_no_text": "اس منتقلی پر وجہ یا تبصرہ طلب نہیں کیا جا سکتا۔"
 }

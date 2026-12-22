@@ -2,12 +2,12 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 374 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 375 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
-| customer | cfg | 22 |
+| customer | cfg | 23 |
 | customer | doc | 7 |
 | customer | hrm | 239 |
 | customer | iam | 32 |
@@ -834,6 +834,30 @@ Constraints:
 Indexes:
 
 - `ix_setup_tasks_company_id` CREATE INDEX ix_setup_tasks_company_id ON cfg.setup_tasks USING btree (company_id)
+
+### cfg.status_model_rules
+
+Tenant tightening of a module's status model: a transition switched off, or a reason or comment made compulsory. Requirements: KRN-MET-30. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| model_code | text | no |  | the module's model, for example hrm.task |
+| action | text | no |  |  |
+| from_status | text | no |  |  |
+| removed | boolean | no | false |  |
+| reason_required | boolean | no | false |  |
+| comment_required | boolean | no | false |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `pk_status_model_rules` PRIMARY KEY (id)
+- `uq_status_model_rules_model_code_action_from_status` UNIQUE (model_code, action, from_status)
 
 ### cfg.text_overrides
 

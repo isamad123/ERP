@@ -63,6 +63,12 @@
       "sensitive": false
     },
     {
+      "code": "cfg.status_model_rules.read",
+      "module": "cfg",
+      "descriptionKey": "permissions.cfg.status_model_rules.read",
+      "sensitive": false
+    },
+    {
       "code": "cfg.text_overrides.read",
       "module": "cfg",
       "descriptionKey": "permissions.cfg.text_overrides.read",

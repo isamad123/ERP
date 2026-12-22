@@ -44,6 +44,7 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.SettingValueConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.SettingConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.SetupTaskConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.StatusModelRuleConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.TextOverrideConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Doc.FileConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Doc.GeneratedDocumentConfiguration());
@@ -177,6 +178,7 @@ public static class KernelGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.ISettingValueHistoryRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.SettingValueHistoryRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.ISettingValueRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.SettingValueRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.ISetupTaskRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.SetupTaskRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.IStatusModelRuleRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.StatusModelRuleRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.ITextOverrideRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.TextOverrideRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Doc.IFileRepository, global::Erp.Kernel.Infrastructure.Generated.Doc.FileRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Doc.IGeneratedDocumentRepository, global::Erp.Kernel.Infrastructure.Generated.Doc.GeneratedDocumentRepository>();

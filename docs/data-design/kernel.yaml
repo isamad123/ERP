@@ -923,6 +923,23 @@
   unique: [[list_id, lower(code)]]
   reqs: [KRN-MET-01]
 
+# S1.74c (FR-KRN-MET-30, R-1703): a tenant's tightening of a module's status model. A rule only ever removes a transition or asks for a text.
+- table: cfg.status_model_rules
+  purpose: "Tenant tightening of a module's status model: a transition switched off, or a reason or comment made compulsory"
+  traits: [std]
+  added_in: S1.74c-r3
+  columns:
+    - [model_code, text, req, "the module's model, for example hrm.task"]
+    - [action, text, req]
+    - [from_status, text, req]
+    - [removed, bool, req]
+    - [reason_required, bool, req]
+    - [comment_required, bool, req]
+  unique: [[model_code, action, from_status]]
+  # Rules change only through the status model service (generated writes closed).
+  api_actions: [read]
+  reqs: [KRN-MET-30]
+
 - table: cfg.labels
   purpose: Label and terminology overrides per language and layer
   traits: [std]

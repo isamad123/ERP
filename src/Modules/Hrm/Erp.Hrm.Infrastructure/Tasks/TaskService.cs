@@ -47,6 +47,7 @@ internal sealed partial class TaskService(
     IWorkflowQueries approvals,
     IApproverDirectory directory,
     ICurrentClientAction current,
+    Erp.Kernel.Contracts.Metadata.IStatusModelRules statusRules,
     IClientActions actions,
     IRecordFiles files,
     IOptionListReader optionLists,
@@ -77,6 +78,9 @@ internal sealed partial class TaskService(
         public required TaskActorRoles Roles { get; init; }
 
         public required TaskTransition Transition { get; init; }
+
+        /// <summary>The model with the customer's tightening, which decided this move (FR-KRN-MET-30).</summary>
+        public required TaskStateMachine Model { get; init; }
 
         public required DateTimeOffset Now { get; init; }
 
@@ -109,6 +113,7 @@ internal sealed partial class TaskService(
     private async Task<PeopleResult> TransitionAsync(Guid id, string action, string? reason, string? comment, long? rowVersion, Func<Step, CancellationToken, Task<PeopleResult?>>? hook,
         CancellationToken ct, string? keepAsComment = null, TaskActorRoles? extraRoles = null)
     {
+        var machine = TaskModel.Adjusted(await statusRules.ReadAsync("hrm.task", ct).ConfigureAwait(false)); // FR-KRN-MET-30
         PeopleResult? answer = null;
         var strategy = db.Database.CreateExecutionStrategy();
         await strategy.ExecuteAsync(async () =>
@@ -125,7 +130,7 @@ internal sealed partial class TaskService(
             if (!await CanReadAsync(task, ct).ConfigureAwait(false))
             {
                 // A person taken off the task no longer reads it (review S1.67a M2); their phone's queued action is still answered as a conflict with its text kept (R-1007).
-                answer = current.IsPresent && Machine.Transitions.Any(t => t.Action == action) && await WasAssigneeAsync(task.Id, ct).ConfigureAwait(false)
+                answer = current.IsPresent && machine.Transitions.Any(t => t.Action == action) && await WasAssigneeAsync(task.Id, ct).ConfigureAwait(false)
                     ? await ConflictAsync(tx, task, keepAsComment, ct).ConfigureAwait(false)
                     : PeopleResult.NotFound;
                 return;
@@ -138,12 +143,12 @@ internal sealed partial class TaskService(
             }
 
             var assignees = await ActiveAssigneesAsync(task.Id, ct).ConfigureAwait(false);
-            var transition = Machine.Find(action, task.Status);
+            var transition = machine.Find(action, task.Status);
             if (transition is null)
             {
-                answer = current.IsPresent && Machine.Transitions.Any(t => t.Action == action) && await IsOrWasAssigneeAsync(task.Id, ct).ConfigureAwait(false) // review S1.67a L8
+                answer = current.IsPresent && machine.Transitions.Any(t => t.Action == action) && await IsOrWasAssigneeAsync(task.Id, ct).ConfigureAwait(false) // review S1.67a L8
                     ? await ConflictAsync(tx, task, keepAsComment, ct).ConfigureAwait(false)
-                    : PeopleResult.Invalid(Machine.Decide(action, task.Status, TaskActorRoles.Of(), reason, comment).Error!);
+                    : PeopleResult.Invalid(machine.Decide(action, task.Status, TaskActorRoles.Of(), reason, comment).Error!);
                 return;
             }
 
@@ -159,7 +164,7 @@ internal sealed partial class TaskService(
                 return;
             }
 
-            var decision = Machine.Decide(action, task.Status, roles, reason, comment);
+            var decision = machine.Decide(action, task.Status, roles, reason, comment);
             if (!decision.Allowed)
             {
                 answer = decision.Error == TaskStateMachine.ActorNotAllowed ? PeopleResult.Forbidden(decision.Error) : PeopleResult.Invalid(decision.Error!);
@@ -179,6 +184,7 @@ internal sealed partial class TaskService(
                 Assignees = assignees,
                 Roles = roles,
                 Transition = decision.Transition!,
+                Model = machine,
                 Now = now,
                 CapturedAt = current.IsPresent ? current.EffectiveCaptureAt : now,
                 Reason = reason,
@@ -281,7 +287,7 @@ internal sealed partial class TaskService(
                 .ToListAsync(ct).ConfigureAwait(false);
             foreach (var child in children)
             {
-                if (Machine.Find(TaskActions.Cancel, child.Status) is { } cancel)
+                if (step.Model.Find(TaskActions.Cancel, child.Status) is { } cancel)
                 {
                     var was = child.Status;
                     child.Status = cancel.To;

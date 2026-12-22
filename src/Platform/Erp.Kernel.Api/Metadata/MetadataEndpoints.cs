@@ -23,7 +23,23 @@ public static class MetadataEndpoints
         MapLabels(app);
         MapOptionLists(app);
         MapCustomFields(app);
+        MapStatusModels(app);
         return app;
+    }
+
+    private static void MapStatusModels(IEndpointRouteBuilder app)
+    {
+        const string resource = "cfg.status_models";
+        var g = app.MapGroup("/api/cfg/status-models").WithTags(resource);
+        Tag(g.MapGet("/", (IStatusModelAdministration s, IPermissionChecker p, CancellationToken ct) =>
+            RunAsync(p, StatusModelPermissions.Read, async () => Results.Ok(new { items = await s.ListAsync(ct).ConfigureAwait(false) }), ct)),
+            "catalog", resource, StatusModelPermissions.Read);
+        Tag(g.MapGet("/{code}", (string code, IStatusModelAdministration s, IPermissionChecker p, CancellationToken ct) =>
+            RunAsync(p, StatusModelPermissions.Read, async () => await s.GetAsync(code, ct).ConfigureAwait(false) is { } view ? Results.Ok(view) : NotFound(), ct)),
+            "catalog", resource, StatusModelPermissions.Read);
+        Tag(g.MapPut("/{code}", (string code, StatusModelRulesRequest body, IStatusModelAdministration s, IPermissionChecker p, CancellationToken ct) =>
+            RunAsync(p, StatusModelPermissions.Update, async () => Results.Ok(await s.SetAsync(code, body, ct).ConfigureAwait(false)), ct)),
+            "create", resource, StatusModelPermissions.Update);
     }
 
     private static void MapLabels(IEndpointRouteBuilder app)
