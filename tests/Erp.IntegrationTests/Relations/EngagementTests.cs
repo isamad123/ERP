@@ -509,6 +509,11 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         await Erp.Kernel.Infrastructure.Settings.SettingsSetup.EnsureAsync(owner, null, _h.Fixture.Migrations.AccessFolders(["hrm"]), Ct);
         await Erp.Kernel.Infrastructure.Settings.SettingsSetup.EnsureAsync(owner, null, _h.Fixture.Migrations.AccessFolders(["hrm"]), Ct);
         Assert.Equal(1L, await CountAsync(Stored));
+
+        // The customer is shared with the other tests of this class: switch the directory on again, through the service so the hosts see it.
+        var on = await _h.PutAsync(hr, "/api/cfg/settings/" + Key, new { layer = "tenant", value = true, reason = "test" }, Ct);
+        Assert.True(on.Status == HttpStatusCode.OK, on.Body);
+        Assert.Equal(0L, await CountAsync(Stored));
     }
 
     private async Task AddContactsAsync(Guid employment, params (string Kind, string Value)[] contacts)
