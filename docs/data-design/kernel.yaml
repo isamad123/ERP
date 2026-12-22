@@ -1703,6 +1703,53 @@
   audit: false
   audit_reason: "machinery: append-only attempt log of a delivery (S1.74b2)"
   reqs: [KRN-INT-02]
+# S1.74b2 (CR-182; FR-ADM-OPS-10; R-1523, R-1595 to R-1599): scheduled report delivery. A schedule is a definition of an export (type, filter, columns, format), who gets it and when.
+# At each run the delivery job makes one export per recipient AS that recipient (their scope and field security; an export file is only ever downloadable by the person it was made for),
+# and tells the recipient with a link to the export centre, never an attachment.
+- table: itg.report_schedules
+  purpose: "Scheduled delivery of an export to named people (S1.74b2, FR-ADM-OPS-10)"
+  traits: [std, co]
+  added_in: S1.74b
+  status: [active, paused]
+  columns:
+    - [name, text, req]
+    - [source, text, req, "the export type (an IExportRowReader code)"]
+    - [format, "enum(csv,xlsx)", req]
+    - [definition, json, req, "the list's query, search, sort, columns and language as the export centre takes them"]
+    - [recipients, "uuid[]", req, "users who each get their own export; checked again at every run"]
+    - [frequency, "enum(daily,weekly,monthly)", req]
+    - [run_time, text, req, "HH:mm in time_zone"]
+    - [time_zone, text, req]
+    - [weekday, int, opt, "1 (Monday) to 7 (Sunday) for weekly"]
+    - [month_day, int, opt, "1 to 28 for monthly"]
+    - [next_run_at, ts, req]
+    - [last_run_at, ts, opt]
+    - [consecutive_failures, int, req, default 0]
+    - [paused_reason, text, opt, "localization key of why the schedule was paused"]
+  checks: ["cardinality(recipients) between 1 and 50", "length(name) between 1 and 100"]
+  unique: [[company_id, lower(name)]]
+  indexes: [[status, next_run_at]]
+  api_actions: [read]
+  reqs: [ADM-OPS-10]
+
+- table: itg.report_schedule_runs
+  purpose: "One scheduled export for one recipient: the export made, the notice sent, or why it failed (S1.74b2)"
+  traits: [std]
+  added_in: S1.74b
+  status: [queued, delivered, failed]
+  columns:
+    - [schedule_id, uuid, req, fk itg.report_schedules]
+    - [recipient_user_id, uuid, req, fk iam.users]
+    - [due_at, ts, req, "the run time this row is for"]
+    - [export_id, uuid, opt, fk itg.export_jobs]
+    - [error_key, text, opt]
+    - [notified_at, ts, opt]
+  unique: [[schedule_id, recipient_user_id, due_at]]
+  indexes: [[status, due_at]]
+  api_actions: [read]
+  audit: false
+  audit_reason: "machinery: the delivery log; changes to the schedule itself are audited on itg.report_schedules (S1.74b2)"
+  reqs: [ADM-OPS-10]
 
 # S1.61b (CR-137; slice S1.61 Build items 7 and 8; FR-KRN-SYN-03, FR-KRN-SYN-06, FR-HRM-API-03, API-04, OFF-03, OFF-04, OFF-06, OFF-08, OFF-14): the receipt of every
 # action a phone sends with an Idempotency-Key, written in the same transaction as the action itself, so a repeat answers the first result and never acts twice.

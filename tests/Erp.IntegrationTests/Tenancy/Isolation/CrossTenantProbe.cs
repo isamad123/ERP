@@ -104,6 +104,11 @@ public sealed class CrossTenantProbe(IsolationFixture fx, WebApplication app)
             return await new WebhookProbe(fx, app).RunAsync(endpoint, ct); // S1.74b: webhooks (FR-KRN-INT-02)
         }
 
+        if (ReportScheduleProbe.Covers(endpoint.Pattern))
+        {
+            return await new ReportScheduleProbe(fx, app).RunAsync(endpoint, ct); // S1.74b2: report schedules (FR-ADM-OPS-10)
+        }
+
         if (SecurityAdminProbe.Covers(endpoint.Pattern))
         {
             return await new SecurityAdminProbe(fx, app).RunAsync(endpoint, ct); // S1.74a

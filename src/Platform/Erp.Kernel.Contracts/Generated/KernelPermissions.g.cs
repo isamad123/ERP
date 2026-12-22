@@ -53,6 +53,8 @@ public static class KernelPermissions
         new("itg.import_batches.read", "itg", "permissions.itg.import_batches.read", false),
         new("itg.import_templates.read", "itg", "permissions.itg.import_templates.read", false),
         new("itg.journal_exports.read", "itg", "permissions.itg.journal_exports.read", true),
+        new("itg.report_schedule_runs.read", "itg", "permissions.itg.report_schedule_runs.read", false),
+        new("itg.report_schedules.read", "itg", "permissions.itg.report_schedules.read", false),
         new("itg.webhook_attempts.read", "itg", "permissions.itg.webhook_attempts.read", false),
         new("itg.webhook_deliveries.read", "itg", "permissions.itg.webhook_deliveries.read", false),
         new("itg.webhook_endpoints.read", "itg", "permissions.itg.webhook_endpoints.read", false),

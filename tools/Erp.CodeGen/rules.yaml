@@ -392,6 +392,13 @@ tables:
         check: { name: ck_client_actions_response_status, sql: "response_status between 200 and 599" }
 
   # S1.74b (CR-182; FR-KRN-INT-02): a webhook endpoint has a short name, one to fifty events and an https address.
+  itg.report_schedules:
+    checks:
+      - text: "cardinality(recipients) between 1 and 50"
+        check: { name: ck_report_schedules_recipients_count, sql: "cardinality(recipients) between 1 and 50" }
+      - text: "length(name) between 1 and 100"
+        check: { name: ck_report_schedules_name_length, sql: "length(name) between 1 and 100" }
+
   itg.webhook_endpoints:
     checks:
       - text: "length(name) between 1 and 100"

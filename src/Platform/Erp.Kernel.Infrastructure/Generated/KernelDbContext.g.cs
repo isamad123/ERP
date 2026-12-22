@@ -97,6 +97,8 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.InboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.JournalExportConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.OutboxMessageConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.ReportScheduleRunConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.ReportScheduleConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.UploadSessionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.WebhookAttemptConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.WebhookDeliveryConfiguration());
@@ -212,6 +214,8 @@ public static class KernelGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IImportBatchRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ImportBatchRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IImportTemplateRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ImportTemplateRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IJournalExportRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.JournalExportRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IReportScheduleRunRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ReportScheduleRunRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IReportScheduleRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ReportScheduleRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IUploadSessionRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.UploadSessionRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IWebhookAttemptRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.WebhookAttemptRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IWebhookDeliveryRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.WebhookDeliveryRepository>();
