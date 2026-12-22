@@ -505,6 +505,16 @@ settings:
     name: {en: "Hijri date correction (days)", ur: "ہجری تاریخ کی تصحیح (دن)"}
     description: {en: "Moves the Hijri date shown beside each holiday by one day earlier or later, to follow the moon sighting", ur: "ہر تعطیل کے ساتھ دکھائی جانے والی ہجری تاریخ کو چاند دیکھنے کے مطابق ایک دن آگے یا پیچھے کرتا ہے"}
     help: {en: "Hijri dates are worked out from the Umm al-Qura calendar and shown for information only; they never decide pay or attendance. Where the moon is sighted a day earlier or later, choose -1 or +1. The holiday date itself is never moved.", ur: "ہجری تاریخیں ام القریٰ کیلنڈر سے نکالی جاتی ہیں اور صرف معلومات کے لیے دکھائی جاتی ہیں؛ وہ تنخواہ یا حاضری کا فیصلہ کبھی نہیں کرتیں۔ جہاں چاند ایک دن پہلے یا بعد نظر آئے وہاں -1 یا +1 چنیں۔ تعطیل کی اپنی تاریخ کبھی نہیں بدلتی۔"}
+  # S1.74c (CR-187, R-1707; FR-KRN-LOC-03): the calendar the Hijri date is worked out with; display and Hijri-month seasons only, never pay.
+  - key: hrm.att.hijri_method
+    type: choice
+    default: "umm_al_qura"
+    validation: {choices: [umm_al_qura, tabular]}
+    layers: [tenant, company]
+    area: hr.attendance
+    name: {en: "Hijri calendar method", ur: "ہجری کیلنڈر کا طریقہ"}
+    description: {en: "The calculation used for the Hijri date shown beside holidays and for seasons set by Hijri month", ur: "تعطیلات کے ساتھ دکھائی جانے والی ہجری تاریخ اور ہجری مہینے پر مبنی موسمی اوقات کے لیے استعمال ہونے والا حساب"}
+    help: {en: "Umm al-Qura is the Saudi civil calendar and the default. Tabular is the arithmetic civil calendar. Either way, correct for the moon sighting with the Hijri date correction; holiday dates themselves are never moved.", ur: "ام القریٰ سعودی شہری کیلنڈر ہے اور پہلے سے منتخب ہے۔ جدولی حساب پر مبنی شہری کیلنڈر ہے۔ دونوں صورتوں میں چاند دیکھنے کے مطابق ہجری تاریخ کی تصحیح استعمال کریں؛ تعطیل کی اپنی تاریخ کبھی نہیں بدلتی۔"}
   - key: hrm.att.optional_holidays_per_year
     type: int
     default: 0

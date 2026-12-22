@@ -33,5 +33,15 @@
   "errors.org.fiscal_year_start": "ماہانہ سال کیلنڈر کے ابتدائی مہینے کی پہلی تاریخ سے شروع ہوتا ہے؛ ہفتہ وار سال اس کے ایک ہفتے کے اندر۔ 53واں ہفتہ صرف ہفتہ وار سال میں ہو سکتا ہے۔",
   "errors.org.fiscal_status": "مدت مستقبل سے کھلی، پھر عارضی بند، پھر بند ہوتی ہے؛ صرف عارضی بند مدت دوبارہ کھولی جا سکتی ہے۔",
   "errors.org.fiscal_reason": "مدت بند کرنے کی وجہ لکھیں۔",
-  "permissions.org.fiscal_calendars.manage": "مالیاتی کیلنڈر اور سال بنانا اور ادوار کھولنا اور بند کرنا"
+  "permissions.org.fiscal_calendars.manage": "مالیاتی کیلنڈر اور سال بنانا اور ادوار کھولنا اور بند کرنا",
+  "errors.org.currency_code": "تین حرفی کوڈ، انگریزی نام، علامت، 0 سے 4 اعشاریے اور اعشاریوں کے مطابق گول کرنے کا قدم دیں۔",
+  "errors.org.currency_duplicate": "اس کوڈ والی کرنسی پہلے سے موجود ہے۔",
+  "errors.org.rate_type_invalid": "شرح کی قسم کا کوڈ اور انگریزی نام دیں۔",
+  "errors.org.rate_type_duplicate": "اس کوڈ والی شرح کی قسم پہلے سے موجود ہے۔",
+  "errors.org.rate_type_unknown": "شرح کی قسم موجود نہیں۔",
+  "errors.org.rate_invalid": "تاریخ، دو مختلف کرنسیاں اور 0 سے بڑی شرح (دس اعشاریوں تک) دیں، ہر قسم، جوڑے اور تاریخ کے لیے ایک بار۔",
+  "errors.org.rate_file": "فائل CSV یا ایکسل ہو جس میں کالم rate_type، from، to، date اور rate ہوں، اور ہر قطار درست ہو۔",
+  "permissions.ref.currencies.read": "کرنسیاں دیکھنا",
+  "permissions.ref.currencies.manage": "کرنسیاں شامل اور تبدیل کرنا",
+  "permissions.ref.exchange_rates.manage": "شرح تبادلہ درج اور درآمد کرنا"
 }

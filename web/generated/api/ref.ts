@@ -92,6 +92,71 @@ export const calendars =
     update: (id: string, body: CalendarWrite & { rowVersion: number }) => request<Calendar>('PUT', `/api/ref/calendars/${id}`, { body }),
 };
 
+/** ref.exchange_rate_types: Kinds of exchange rate, for example daily, average, budget (FR-KRN-LOC-04; slice S1.74c-r2). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface ExchangeRateType
+{
+    id: string;
+    code: string;
+    nameI18n: Record<string, string>;
+    isActive: boolean;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface ExchangeRateTypeListQuery
+{
+    after?: string;
+    limit?: number;
+    isActive?: boolean;
+    /** code; a leading minus sorts descending. */
+    sort?: 'code' | '-code';
+    search?: string;
+}
+
+export const exchangeRateTypes =
+{
+    list: (query: ExchangeRateTypeListQuery = {}) => request<PagedResult<ExchangeRateType>>('GET', '/api/ref/exchange-rate-types', { query }),
+    get: (id: string) => request<ExchangeRateType>('GET', `/api/ref/exchange-rate-types/${id}`),
+};
+
+/** ref.exchange_rates: Units of the target currency for one unit of the source currency on a date (FR-KRN-LOC-04; slice S1.74c-r2). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface ExchangeRate
+{
+    id: string;
+    rateTypeId: string;
+    fromCurrency: string;
+    toCurrency: string;
+    rateDate: string;
+    rate: number;
+    source: 'manual' | 'import' | 'feed';
+    supersededAt: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface ExchangeRateListQuery
+{
+    after?: string;
+    limit?: number;
+    rateTypeId?: string;
+    fromCurrency?: string;
+    toCurrency?: string;
+    /** fromCurrency, toCurrency, rateDate; a leading minus sorts descending. */
+    sort?: 'fromCurrency' | '-fromCurrency' | 'toCurrency' | '-toCurrency' | 'rateDate' | '-rateDate';
+}
+
+export const exchangeRates =
+{
+    list: (query: ExchangeRateListQuery = {}) => request<PagedResult<ExchangeRate>>('GET', '/api/ref/exchange-rates', { query }),
+    get: (id: string) => request<ExchangeRate>('GET', `/api/ref/exchange-rates/${id}`),
+};
+
 /** ref.holidays: Holiday. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface Holiday
 {
