@@ -940,6 +940,36 @@
   api_actions: [read]
   reqs: [KRN-MET-30]
 
+# S1.74c (FR-KRN-MET-10, R-1704, R-1718): basic custom objects (wave A). Definitions and records change only through the custom object service.
+- table: cfg.custom_objects
+  purpose: "A custom object a customer defines: its fields and the roles that may read or write its records"
+  traits: [std]
+  added_in: S1.74c-r3
+  status: [active, retired]
+  columns:
+    - [code, code, req]
+    - [name_i18n, i18n, req]
+    - [fields, json, req, "field definitions: key, type, label, required, settings, options, reference"]
+    - [read_roles, json, req, "role codes; empty means every holder of the read permission"]
+    - [write_roles, json, req, "role codes; empty means every holder of the write permission"]
+  unique: [[lower(code)]]
+  api_actions: [read]
+  reqs: [KRN-MET-10]
+
+- table: cfg.custom_records
+  purpose: "One record of a custom object"
+  traits: [std, co]
+  added_in: S1.74c-r3
+  columns:
+    - [object_id, uuid, req, fk cfg.custom_objects]
+    - [number, text, req]
+    - [data, json, req, "the field values"]
+    - [is_deleted, bool, req]
+  unique: [[object_id, company_id, number]]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [KRN-MET-10]
+
 - table: cfg.labels
   purpose: Label and terminology overrides per language and layer
   traits: [std]

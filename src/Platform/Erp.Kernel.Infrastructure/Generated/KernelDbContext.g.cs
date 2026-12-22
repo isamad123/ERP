@@ -25,6 +25,8 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Aud.SubjectKeyConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.ConfigVersionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.CustomFieldDefConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.CustomObjectConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.CustomRecordConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.FeatureFlagOverrideConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.FeatureFlagConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.FieldClassificationConfiguration());
@@ -164,6 +166,8 @@ public static class KernelGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.Generated.Aud.IChangeLogRepository, global::Erp.Kernel.Infrastructure.Generated.Aud.ChangeLogRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Aud.ISecurityEventRepository, global::Erp.Kernel.Infrastructure.Generated.Aud.SecurityEventRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.ICustomFieldDefRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.CustomFieldDefRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.ICustomObjectRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.CustomObjectRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.ICustomRecordRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.CustomRecordRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.IFeatureFlagOverrideRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.FeatureFlagOverrideRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.IFieldClassificationRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.FieldClassificationRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.IFormDraftRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.FormDraftRepository>();

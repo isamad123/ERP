@@ -64,5 +64,15 @@
   "errors.metadata.status_rule_dead_end": "Switching this off would leave a record with no way to be finished.",
   "permissions.cfg.status_models.read": "See the status models",
   "permissions.cfg.status_models.update": "Tighten the status models",
-  "errors.metadata.status_rule_no_text": "A reason or a comment cannot be asked for on this move."
+  "errors.metadata.status_rule_no_text": "A reason or a comment cannot be asked for on this move.",
+  "errors.metadata.object_invalid": "The custom object is not complete or cannot be changed this way.",
+  "errors.metadata.object_duplicate": "A custom object with this code already exists.",
+  "errors.metadata.object_retired": "This custom object is retired and takes no new or changed records.",
+  "errors.metadata.object_field_invalid": "This field is not set up correctly.",
+  "errors.metadata.object_value_invalid": "This value is not accepted.",
+  "errors.metadata.object_value_required": "This value is required.",
+  "permissions.cfg.custom_objects.read": "See the custom objects",
+  "permissions.cfg.custom_objects.manage": "Define custom objects",
+  "permissions.cfg.custom_records.read": "Read the records of custom objects",
+  "permissions.cfg.custom_records.write": "Add and change the records of custom objects"
 }

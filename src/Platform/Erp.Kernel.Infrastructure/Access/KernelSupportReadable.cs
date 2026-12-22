@@ -11,7 +11,7 @@ public static class KernelSupportReadable
 {
     public static SupportReadable List { get; } = new("kernel",
     [
-        "cfg.custom_field_defs.read", "cfg.feature_flag_overrides.read", "cfg.installed_packs.read", "cfg.labels.read", "cfg.licence.read", "cfg.numbering_schemes.read",
+        "cfg.custom_field_defs.read", "cfg.custom_objects.read", "cfg.feature_flag_overrides.read", "cfg.installed_packs.read", "cfg.labels.read", "cfg.licence.read", "cfg.numbering_schemes.read",
         "cfg.numbering_voids.read", "cfg.option_list_items.read", "cfg.option_lists.read", "cfg.pack_items.read", "cfg.setting_values.read", "cfg.setup_tasks.read",
         "cfg.text_overrides.read", "cfg.field_classifications.read",
         "doc.retention_rules.read", "doc.template_versions.read", "doc.templates.read",
@@ -24,6 +24,7 @@ public static class KernelSupportReadable
     ],
     new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["cfg.custom_records.read"] = "a custom record holds whatever the customer keeps in it",
         ["wf.workflow_instances.read"] = "a route's values copy the request: amounts of pay runs, loans and write-offs, people's proposed changes (review H2)",
         ["wf.workflow_history.read"] = "the history keeps the route's values at every step (review H2)",
         ["wf.workflow_tasks.read"] = "deciders' comments are free text about people",

@@ -64,5 +64,15 @@
   "errors.metadata.status_rule_dead_end": "اسے بند کرنے سے کسی ریکارڈ کو مکمل کرنے کا کوئی راستہ نہیں رہے گا۔",
   "permissions.cfg.status_models.read": "سٹیٹس ماڈلز دیکھنا",
   "permissions.cfg.status_models.update": "سٹیٹس ماڈلز کو سخت کرنا",
-  "errors.metadata.status_rule_no_text": "اس منتقلی پر وجہ یا تبصرہ طلب نہیں کیا جا سکتا۔"
+  "errors.metadata.status_rule_no_text": "اس منتقلی پر وجہ یا تبصرہ طلب نہیں کیا جا سکتا۔",
+  "errors.metadata.object_invalid": "کسٹم آبجیکٹ مکمل نہیں یا اس طرح تبدیل نہیں کیا جا سکتا۔",
+  "errors.metadata.object_duplicate": "اس کوڈ والا کسٹم آبجیکٹ پہلے سے موجود ہے۔",
+  "errors.metadata.object_retired": "یہ کسٹم آبجیکٹ ختم کر دیا گیا ہے؛ نیا یا تبدیل شدہ ریکارڈ قبول نہیں ہوتا۔",
+  "errors.metadata.object_field_invalid": "یہ خانہ درست طور پر ترتیب نہیں دیا گیا۔",
+  "errors.metadata.object_value_invalid": "یہ قدر قبول نہیں ہے۔",
+  "errors.metadata.object_value_required": "یہ قدر لازمی ہے۔",
+  "permissions.cfg.custom_objects.read": "کسٹم آبجیکٹس دیکھنا",
+  "permissions.cfg.custom_objects.manage": "کسٹم آبجیکٹس بنانا",
+  "permissions.cfg.custom_records.read": "کسٹم آبجیکٹس کے ریکارڈ پڑھنا",
+  "permissions.cfg.custom_records.write": "کسٹم آبجیکٹس کے ریکارڈ شامل اور تبدیل کرنا"
 }
