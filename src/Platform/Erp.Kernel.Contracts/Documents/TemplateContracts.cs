@@ -121,8 +121,11 @@ public sealed record TemplateCreate(string Code, IReadOnlyDictionary<string, str
 /// <summary>A change to a draft version, or a new draft version when it is sent to the versions endpoint.</summary>
 public sealed record TemplateVersionEdit(string Body, string? OutputFormat);
 
-/// <summary>Previews a body against sample values; nothing is stored. Without sample data the declared fields get invented values.</summary>
-public sealed record TemplatePreviewRequest(string Body, string OutputFormat, string Language, string EntityType, Guid? CompanyId, JsonElement? SampleData);
+/// <summary>
+/// Previews a body against sample values; nothing is stored. Without sample data the declared fields get invented values. <paramref name="LetterheadBody"/> (additive, slice S1.74c,
+/// FR-KRN-DOC-06) is a letterhead not yet saved: the body is printed inside it instead of inside the letterhead in force, so a design can be seen before it is activated.
+/// </summary>
+public sealed record TemplatePreviewRequest(string Body, string OutputFormat, string Language, string EntityType, Guid? CompanyId, JsonElement? SampleData, string? LetterheadBody = null);
 
 /// <summary>The rendered HTML of a preview, and the PDF when the format is pdf.</summary>
 public sealed record TemplatePreview(string Html, byte[]? Pdf, IReadOnlyList<string> UsedFields);
