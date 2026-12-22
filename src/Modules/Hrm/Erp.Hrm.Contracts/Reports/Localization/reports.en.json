@@ -123,5 +123,8 @@
   "reports.rec.pipeline_conversion.name": "Pipeline conversion",
   "reports.rec.pipeline_conversion.description": "How many applications reached each stage and how many moved on.",
   "reports.rec.cost_per_hire.name": "Cost per hire",
-  "reports.rec.cost_per_hire.description": "The costs typed for each requisition and the cost of each hire."
+  "reports.rec.cost_per_hire.description": "The costs typed for each requisition and the cost of each hire.",
+  "reports.erl.helpdesk.name": "Helpdesk",
+  "reports.erl.helpdesk.description": "Tickets by status and category, ageing, answer and resolution times met, and satisfaction.",
+  "errors.hrm.report.helpdesk_not_permitted": "You may not read the helpdesk report of this company."
 }
