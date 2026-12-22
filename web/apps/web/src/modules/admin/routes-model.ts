@@ -149,6 +149,8 @@ export function tidy(route: RouteJson): RouteJson {
     if (s.fallback) step.fallback = s.fallback;
     if (s.time_limit_working_days) step.time_limit_working_days = s.time_limit_working_days;
     if (s.escalation) step.escalation = s.escalation;
+    if (s.mode && s.mode !== 'any') step.mode = s.mode;
+    if (s.mode === 'quorum' && s.quorum) step.quorum = s.quorum;
     return step;
   }) };
 }

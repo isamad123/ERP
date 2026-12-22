@@ -19,7 +19,7 @@ export interface ApproverJson { kind: string; user_id?: string; role?: string; f
 export interface ConditionJson { field?: string; op?: string; value?: unknown; all?: ConditionJson[]; any?: ConditionJson[] }
 export interface StepJson {
   key: string; name: Names; condition?: ConditionJson | null; approver: ApproverJson; fallback?: ApproverJson | null;
-  time_limit_working_days?: number | null; escalation?: ApproverJson | null; bulk_approval?: boolean;
+  time_limit_working_days?: number | null; escalation?: ApproverJson | null; bulk_approval?: boolean; mode?: 'any' | 'all' | 'quorum'; quorum?: number;
 }
 export interface RouteJson { steps: StepJson[] }
 

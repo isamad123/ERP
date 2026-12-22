@@ -69,6 +69,10 @@ describe('FR-KRN-WFL-01 changing a route\'s conditions and steps', () => {
   it('writes a route in the server\'s canonical shape, without the empty parts the editor leaves behind', () => {
     const step = { key: 'a', name: { en: 'A', ur: 'ا' }, condition: null, approver: { kind: 'role', role: 'hr' }, escalation: null, fallback: null, time_limit_working_days: null };
     expect(tidy({ steps: [step] })).toEqual({ steps: [{ key: 'a', name: { en: 'A', ur: 'ا' }, approver: { kind: 'role', role: 'hr' }, bulk_approval: false }] });
+    // FR-KRN-WFL-04: who must approve survives the editor; "any one" is the default and is not written.
+    expect(tidy({ steps: [{ ...step, mode: 'quorum', quorum: 2 }] }).steps[0]).toMatchObject({ mode: 'quorum', quorum: 2 });
+    expect(tidy({ steps: [{ ...step, mode: 'all', quorum: 2 }] }).steps[0]).not.toHaveProperty('quorum');
+    expect(tidy({ steps: [{ ...step, mode: 'any' }] }).steps[0]).not.toHaveProperty('mode');
   });
 
   it('finds the step a problem names', () => {

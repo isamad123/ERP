@@ -75,7 +75,7 @@ public sealed record SimulatedPerson(Guid UserId, string Name);
 
 /// <summary>
 /// One step of a simulated route. <see cref="Outcome"/> is <c>assigned</c>, <c>skipped</c> or <c>cannot_assign</c>; <see cref="Reason"/> says why
-/// a step is skipped or stuck; <see cref="Via"/> is <c>approver</c>, <c>fallback</c> or <c>moved_up</c>; <see cref="Role"/> is the role of a queue step.
+/// a step is skipped or stuck; <see cref="Via"/> is <c>approver</c>, <c>fallback</c> or <c>moved_up</c>; <see cref="Role"/> is the role of a queue step; <see cref="Mode"/> and <see cref="Quorum"/> say how many of the people must approve (FR-KRN-WFL-04).
 /// </summary>
 public sealed record SimulatedStep(
     string Key,
@@ -85,7 +85,9 @@ public sealed record SimulatedStep(
     string? Via,
     string? Role,
     int? TimeLimitWorkingDays,
-    IReadOnlyList<SimulatedPerson> People);
+    IReadOnlyList<SimulatedPerson> People,
+    string Mode = "any",
+    int Quorum = 0);
 
 /// <summary>The route as the engine would run it now, assuming every assigned step is approved. <see cref="Approvable"/> is false when no step gets a task or one has no approver.</summary>
 public sealed record SimulationResult(bool Approvable, IReadOnlyList<SimulatedStep> Steps);

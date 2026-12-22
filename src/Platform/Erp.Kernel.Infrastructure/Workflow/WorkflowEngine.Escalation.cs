@@ -1,4 +1,5 @@
 using Erp.Kernel.Contracts.Workflow;
+using Erp.Kernel.Domain.Workflow;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.Identity;
 
@@ -132,6 +133,22 @@ public sealed partial class WorkflowEngine
         }
 
         people = [.. people.Where(p => !open.Any(t => t.AssigneeUserId == p))];
+
+        // Where each approval counts (FR-KRN-WFL-04), a task is only moved to somebody who adds one: it is never dropped.
+        if (step.Mode != StepModes.Any)
+        {
+            var all = await work.TasksOfAsync(request.Instance.Id, ct).ConfigureAwait(false);
+            var round = await RoundAsync(work, request.Instance.Id, all, ct).ConfigureAwait(false);
+            people = [.. people.Where(p => !round.Any(t => t.StepKey == task.StepKey && t.Status == "approved" && (t.ActedBy == p || t.ActingForUserId == p)))];
+            roleId = null;
+            if (people.Count == 0)
+            {
+                await NotPossibleAsync(work, request, task, "nobody_above", ct).ConfigureAwait(false);
+                return false;
+            }
+
+            people = [people[0]];
+        }
 
         await work.ExecuteAsync("""
             update wf.workflow_tasks set status = 'escalated', escalated_at = $2, updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1

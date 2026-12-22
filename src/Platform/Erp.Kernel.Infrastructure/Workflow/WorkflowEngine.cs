@@ -158,7 +158,8 @@ public sealed partial class WorkflowEngine(
             work.Change("wf.workflow_instances", instance.Id, instance.CompanyId, "status", ("status", "returned", "running"), ("context", before.RootElement.Clone(), after.RootElement.Clone()));
         }
 
-        await work.HistoryAsync(instance.Id, null, "resubmitted", work.Actor, null, new { values = prepared }, cancellationToken).ConfigureAwait(false);
+        var earlier = (await work.TasksOfAsync(instance.Id, cancellationToken).ConfigureAwait(false)).Select(t => t.Id).ToList();
+        await work.HistoryAsync(instance.Id, null, "resubmitted", work.Actor, null, new { values = prepared, previous_tasks = earlier }, cancellationToken).ConfigureAwait(false);
         var running = instance with { Status = "running", ContextJson = context };
         var opened = await AdvanceAsync(work, new Request(running, type, route, fields, prepared), 0, cancellationToken).ConfigureAwait(false);
         if (opened.Count == 0)
@@ -206,6 +207,22 @@ public sealed partial class WorkflowEngine(
 
     /// <summary>The decision about step <paramref name="index"/>, without writing anything: the engine acts on it and the simulator (FR-KRN-WFL-12) shows it.</summary>
     private async Task<StepPlan> PlanStepAsync(WorkflowWork work, Request request, int index, CancellationToken ct)
+    {
+        var plan = await PlanApproversAsync(work, request, index, ct).ConfigureAwait(false);
+        var step = request.Route.Steps[index];
+        if (step.Mode == StepModes.Any || plan.Skip is not null || plan.Cannot is not null)
+        {
+            return plan;
+        }
+
+        // Each person gets a task of their own (a role queue has one, which cannot collect several approvals). Fewer people than the quorum
+        // is a step nobody can complete, so it waits for an administrator like any step without an approver (never approved, FR-XM-32).
+        return step.Mode == StepModes.Quorum && plan.People.Count < step.Quorum
+            ? StepPlan.Stuck("quorum_unreachable")
+            : StepPlan.Assign(plan.People, null, plan.Via);
+    }
+
+    private async Task<StepPlan> PlanApproversAsync(WorkflowWork work, Request request, int index, CancellationToken ct)
     {
         var step = request.Route.Steps[index];
         if (!Applies(step, request))
@@ -378,11 +395,21 @@ public sealed partial class WorkflowEngine(
         DecideAsync(taskId, async (work, req, task, actingFor, ct) =>
         {
             await CheckSodAsync(work, req, ct).ConfigureAwait(false);
+            var index = req.Route.Steps.ToList().FindIndex(s => s.Key == task.StepKey);
+            var step = index >= 0 ? req.Route.Steps[index] : null;
+            if (step is { Mode: not StepModes.Any } && await HasApprovedStepAsync(work, req.Instance.Id, task.StepKey, [work.Actor, actingFor ?? work.Actor], ct).ConfigureAwait(false))
+            {
+                throw new WorkflowException("errors.workflow.already_decided"); // one person, one approval of a step (FR-KRN-WFL-04)
+            }
 
             await ActOnTaskAsync(work, req, task, "approved", comment, actingFor, ct).ConfigureAwait(false);
             await work.HistoryAsync(req.Instance.Id, task.Id, "approved", work.Actor, actingFor, new { step = task.StepKey, comment, bulk }, ct).ConfigureAwait(false);
+            if (step is { Mode: not StepModes.Any } && !await StepCompleteAsync(work, req, step, ct).ConfigureAwait(false))
+            {
+                return new DecisionResult(req.Instance.Id, "running", await OpenTasksAsync(work, req.Instance.Id, ct).ConfigureAwait(false));
+            }
+
             await CloseOthersAsync(work, req, task.Id, "decided_by_other", ct).ConfigureAwait(false);
-            var index = req.Route.Steps.ToList().FindIndex(s => s.Key == task.StepKey);
             var opened = await AdvanceAsync(work, req, index + 1, ct).ConfigureAwait(false);
             if (opened.Count == 0)
             {
@@ -460,6 +487,12 @@ public sealed partial class WorkflowEngine(
         if ((await work.TasksOfAsync(req.Instance.Id, ct).ConfigureAwait(false)).Any(t => t.Status == "pending" && t.StepKey == task.StepKey && t.Id != task.Id && t.AssigneeUserId == to))
         {
             throw new WorkflowException("errors.workflow.reassign_target_has_task");
+        }
+
+        if (req.Route.Steps.FirstOrDefault(s => s.Key == task.StepKey) is { Mode: not StepModes.Any }
+            && await HasApprovedStepAsync(work, req.Instance.Id, task.StepKey, [to], ct).ConfigureAwait(false))
+        {
+            throw new WorkflowException("errors.workflow.reassign_target_has_task"); // they have had their say on this step
         }
 
         await ActOnTaskAsync(work, req, task, "reassigned", reason, actingFor, ct, claim: false).ConfigureAwait(false);
@@ -944,6 +977,58 @@ public sealed partial class WorkflowEngine(
             ("assignee_user_id", task.AssigneeUserId, claim ? task.AssigneeUserId ?? work.Actor : task.AssigneeUserId), ("comment", task.Comment, comment));
     }
 
+    /// <summary>
+    /// Whether an "all" or "quorum" step has the approvals it needs after this one. A quorum that can no longer be reached (nobody left with an
+    /// open task) opens a task with no one for an administrator; it is never counted as reached.
+    /// </summary>
+    private static async Task<bool> StepCompleteAsync(WorkflowWork work, Request request, RouteStep step, CancellationToken ct)
+    {
+        var tasks = await work.TasksOfAsync(request.Instance.Id, ct).ConfigureAwait(false);
+        var open = tasks.Any(t => t.StepKey == step.Key && t.Status == "pending");
+        var approved = (await RoundAsync(work, request.Instance.Id, tasks, ct).ConfigureAwait(false)).Count(t => t.StepKey == step.Key && t.Status == "approved");
+        if (step.Mode == StepModes.All ? !open : approved >= step.Quorum)
+        {
+            return true;
+        }
+
+        if (!open)
+        {
+            await CannotAssignAsync(work, request, step, "quorum_unreachable", ct).ConfigureAwait(false);
+        }
+
+        return false;
+    }
+
+    private static async Task<bool> HasApprovedStepAsync(WorkflowWork work, Guid instanceId, string stepKey, IReadOnlyList<Guid> people, CancellationToken ct)
+    {
+        var tasks = await work.TasksOfAsync(instanceId, ct).ConfigureAwait(false);
+        return (await RoundAsync(work, instanceId, tasks, ct).ConfigureAwait(false)).Any(t => t.StepKey == stepKey && t.Status == "approved"
+            && ((t.ActedBy is { } by && people.Contains(by)) || (t.ActingForUserId is { } principal && people.Contains(principal))));
+    }
+
+    /// <summary>
+    /// The tasks of the current round: those that did not exist when the request was last resubmitted (each resubmission records them, so the answer
+    /// does not depend on the order of tasks written at the same moment). A request resubmitted before that was recorded counts the tasks after the
+    /// last one that returned it.
+    /// </summary>
+    private static async Task<IReadOnlyList<TaskRow>> RoundAsync(WorkflowWork work, Guid instanceId, List<TaskRow> tasks, CancellationToken ct)
+    {
+        var earlier = new HashSet<Guid>();
+        await using (var command = work.Command("""
+            select t::uuid from wf.workflow_history h cross join lateral jsonb_array_elements_text(h.details -> 'previous_tasks') t
+            where h.instance_id = $1 and h.event = 'resubmitted'
+            """, instanceId))
+        await using (var r = await command.ExecuteReaderAsync(ct).ConfigureAwait(false))
+        {
+            while (await r.ReadAsync(ct).ConfigureAwait(false))
+            {
+                earlier.Add(r.GetGuid(0));
+            }
+        }
+
+        return earlier.Count > 0 ? [.. tasks.Where(t => !earlier.Contains(t.Id))] : [.. tasks.Skip(tasks.FindLastIndex(t => t.Status == "changes_requested") + 1)];
+    }
+
     /// <summary>Closes the request's other open tasks (another holder decided, or the request ended).</summary>
     private static async Task CloseOthersAsync(WorkflowWork work, Request request, Guid? keep, string reason, CancellationToken ct)
     {
@@ -985,8 +1070,7 @@ public sealed partial class WorkflowEngine(
     private static async Task<List<WorkflowApproval>> ApprovalsOfRoundAsync(WorkflowWork work, Guid instanceId, CancellationToken ct)
     {
         var tasks = await work.TasksOfAsync(instanceId, ct).ConfigureAwait(false);
-        var start = tasks.FindLastIndex(t => t.Status == "changes_requested") + 1;
-        return [.. tasks.Skip(start).Where(t => t.Status == "approved" && t.ActedBy is not null)
+        return [.. (await RoundAsync(work, instanceId, tasks, ct).ConfigureAwait(false)).Where(t => t.Status == "approved" && t.ActedBy is not null)
             .Select(t => new WorkflowApproval(t.StepKey, t.ActedBy!.Value, t.ActingForUserId, t.ActedAt ?? work.Now))];
     }
 

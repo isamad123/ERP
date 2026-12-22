@@ -61,7 +61,18 @@ public sealed record FieldCondition(string Field, string Op, JsonElement? Value)
 /// <summary>All of (<see cref="All"/> true) or any of the items.</summary>
 public sealed record ConditionGroup(bool All, IReadOnlyList<Condition> Items) : Condition;
 
-/// <summary>One step of a route, run top to bottom (no branches or parallel steps in 1.0, ruling Q3).</summary>
+/// <summary>How many of a step's approvers must approve (FR-KRN-WFL-04, R-1701). A rejection or a return by any one of them ends the step for all.</summary>
+public static class StepModes
+{
+    public const string Any = "any";
+    public const string All = "all";
+    public const string Quorum = "quorum";
+}
+
+/// <summary>
+/// One step of a route, run top to bottom. Its approvers decide together: any one of them (the default), all of them, or
+/// <paramref name="Quorum"/> of them (FR-KRN-WFL-04); a condition skips the step (ruling Q3).
+/// </summary>
 public sealed record RouteStep(
     string Key,
     IReadOnlyDictionary<string, string> Name,
@@ -70,7 +81,9 @@ public sealed record RouteStep(
     ApproverSpec? Fallback,
     int? TimeLimitWorkingDays,
     ApproverSpec? Escalation,
-    bool BulkApproval);
+    bool BulkApproval,
+    string Mode = StepModes.Any,
+    int Quorum = 0);
 
 /// <summary>A route: the content of <c>wf.workflow_versions.definition</c>.</summary>
 public sealed record Route(IReadOnlyList<RouteStep> Steps);
@@ -91,6 +104,7 @@ public static partial class RouteFormat
     public const int MaxSteps = 20;
     public const int MaxTimeLimitDays = 365;
     public const int MaxManagerLevels = 10;
+    public const int MaxQuorum = 20;
     public const int MaxConditionDepth = 3;
 
     public static IReadOnlyList<string> Operators { get; } = ["eq", "ne", "gt", "ge", "lt", "le", "in", "not_in", "empty", "not_empty"];
@@ -157,7 +171,7 @@ public static partial class RouteFormat
                 continue;
             }
 
-            Unknown(s, path, problems, "key", "name", "condition", "approver", "fallback", "time_limit_working_days", "escalation", "bulk_approval");
+            Unknown(s, path, problems, "key", "name", "condition", "approver", "fallback", "time_limit_working_days", "escalation", "bulk_approval", "mode", "quorum");
             var key = Text(s, "key");
             if (key is null || !KeyPattern().IsMatch(key))
             {
@@ -221,7 +235,8 @@ public static partial class RouteFormat
 
             if (approver is not null)
             {
-                steps.Add(new RouteStep(key ?? string.Empty, name ?? new Dictionary<string, string>(), condition, approver, fallback, limit, escalation, bulk));
+                var (mode, quorum) = ReadMode(s, path, approver, problems);
+            steps.Add(new RouteStep(key ?? string.Empty, name ?? new Dictionary<string, string>(), condition, approver, fallback, limit, escalation, bulk, mode, quorum));
             }
         }
 
@@ -253,6 +268,49 @@ public static partial class RouteFormat
         }
 
         return problems;
+    }
+
+    private static (string Mode, int Quorum) ReadMode(JsonElement step, string path, ApproverSpec? approver, List<RouteProblem> problems)
+    {
+        var mode = StepModes.Any;
+        if (step.TryGetProperty("mode", out var m) && m.ValueKind != JsonValueKind.Null)
+        {
+            var text = m.ValueKind == JsonValueKind.String ? m.GetString() : null;
+            if (text is StepModes.Any or StepModes.All or StepModes.Quorum)
+            {
+                mode = text;
+            }
+            else
+            {
+                problems.Add(new(path + ".mode", "errors.workflow.step_mode_invalid"));
+            }
+        }
+
+        var quorum = 0;
+        var given = step.TryGetProperty("quorum", out var q) && q.ValueKind != JsonValueKind.Null;
+        if (mode == StepModes.Quorum)
+        {
+            if (given && q.ValueKind == JsonValueKind.Number && q.TryGetInt32(out var n) && n is >= 2 and <= MaxQuorum)
+            {
+                quorum = n;
+            }
+            else
+            {
+                problems.Add(new(path + ".quorum", "errors.workflow.step_quorum_invalid"));
+            }
+
+            // One person can never be a quorum of two.
+            if (approver?.Kind is ApproverKinds.User or ApproverKinds.DocumentUser)
+            {
+                problems.Add(new(path + ".quorum", "errors.workflow.step_quorum_one_person"));
+            }
+        }
+        else if (given)
+        {
+            problems.Add(new(path + ".quorum", "errors.workflow.step_quorum_invalid"));
+        }
+
+        return (mode, quorum);
     }
 
     /// <summary>Writes a route in its canonical shape (the stored form).</summary>
@@ -298,6 +356,15 @@ public static partial class RouteFormat
                 }
 
                 w.WriteBoolean("bulk_approval", s.BulkApproval);
+                if (s.Mode != StepModes.Any)
+                {
+                    w.WriteString("mode", s.Mode);
+                    if (s.Mode == StepModes.Quorum)
+                    {
+                        w.WriteNumber("quorum", s.Quorum);
+                    }
+                }
+
                 w.WriteEndObject();
             }
 
