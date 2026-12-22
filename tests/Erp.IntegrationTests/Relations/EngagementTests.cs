@@ -483,6 +483,33 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         }
     }
 
+    /// <summary>Review S1.71 L2, L3 and L8: HR switches the directory; a self-typed work e-mail is not shown; an existing customer gets the directory switched off at upgrade.</summary>
+    [Trait("Requirement", "FR-HRM-MOB-141")]
+    [Fact]
+    public async Task FR_HRM_MOB_141_HR_switches_it_a_self_typed_work_email_stays_hidden_and_an_upgrade_seeds_it_off()
+    {
+        var (org, hr, people) = await OrgAsync(2);
+        await AddContactsAsync(people[1].Employment, ("email_work", "typed.by.self@example.test"));
+        await _h.ExecAsync("update hrm.person_contacts set updated_by = $1 where value = 'typed.by.self@example.test'", Ct, people[1].User);
+        Assert.DoesNotContain("typed.by.self", (await _h.GetAsync(people[0].User, "/api/hrm/directory", Ct)).Body, StringComparison.Ordinal);
+
+        const string Key = "hrm.directory.staff_enabled";
+        const string Stored = "select count(*) from cfg.setting_values where setting_key = 'hrm.directory.staff_enabled' and layer = 'tenant' and value = 'false'::jsonb";
+        Assert.Equal(0L, await CountAsync(Stored)); // a new customer: on, by the default
+        var body = new { layer = "company", scopeId = org.Company, value = false, reason = "test" };
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PutAsync(people[0].User, "/api/cfg/settings/" + Key, body, Ct)).Status);
+        var off = await _h.PutAsync(hr, "/api/cfg/settings/" + Key, body, Ct);
+        Assert.True(off.Status == HttpStatusCode.OK, off.Body);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PutAsync(hr, "/api/cfg/settings/hrm.mobile.directory_enabled", body, Ct)).Status); // this one setting only
+
+        // As an upgrade finds it: HR's settings are registered already and this one is new.
+        await _h.ExecAsync("delete from cfg.settings where key = 'hrm.directory.staff_enabled'", Ct);
+        await using var owner = await _h.OwnerAsync(ct: Ct);
+        await Erp.Kernel.Infrastructure.Settings.SettingsSetup.EnsureAsync(owner, null, _h.Fixture.Migrations.AccessFolders(["hrm"]), Ct);
+        await Erp.Kernel.Infrastructure.Settings.SettingsSetup.EnsureAsync(owner, null, _h.Fixture.Migrations.AccessFolders(["hrm"]), Ct);
+        Assert.Equal(1L, await CountAsync(Stored));
+    }
+
     private async Task AddContactsAsync(Guid employment, params (string Kind, string Value)[] contacts)
     {
         var person = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, employment);

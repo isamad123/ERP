@@ -23,7 +23,7 @@ public sealed record ManifestSetting(
     string? Unit,
     IReadOnlyDictionary<string, string> Name,
     IReadOnlyDictionary<string, string> Description,
-    IReadOnlyDictionary<string, string> Help);
+    IReadOnlyDictionary<string, string> Help, bool? UpgradeDefault = null);
 
 /// <summary>One feature flag declared in a module manifest (ruling Q14).</summary>
 public sealed record ManifestFlag(
@@ -48,7 +48,7 @@ public static partial class SettingsManifestLoader
     public const string ManifestPath = "Settings/settings.yaml";
 
     private static readonly string[] SettingKeys =
-        ["key", "type", "default", "validation", "layers", "role_rule", "tighten_only", "self_service", "visible", "requires_approval", "area", "unit", "name", "description", "help"];
+        ["key", "type", "default", "validation", "layers", "role_rule", "tighten_only", "self_service", "visible", "requires_approval", "area", "unit", "name", "description", "help", "upgrade_default"];
 
     private static readonly string[] FlagKeys = ["key", "default", "entitlement_key", "name", "description", "help"];
 
@@ -181,9 +181,16 @@ public static partial class SettingsManifestLoader
             throw new DesignException(where, "area is a code such as security.passwords (lower case, at most 40 characters)");
         }
 
+        bool? upgradeDefault = null;
+        if (map.ContainsKey("upgrade_default"))
+        {
+            upgradeDefault = type == SettingTypes.Bool ? Flag(map, "upgrade_default", false, where)
+                : throw new DesignException(where, "upgrade_default applies to bool settings only (S1.71a)");
+        }
+
         return new ManifestSetting(key, moduleId, type, defaultValue, validation.ToJson(), layers, roleRule, tightenOnly, selfService,
             Flag(map, "visible", true, where), requiresApproval, area, YamlNode.OptionalText(map, "unit", where),
-            Texts(map, "name", where), Texts(map, "description", where), Texts(map, "help", where));
+            Texts(map, "name", where), Texts(map, "description", where), Texts(map, "help", where), upgradeDefault);
     }
 
     private static ManifestFlag ReadFlag(object? entry, IReadOnlyList<string> moduleIds, string file)

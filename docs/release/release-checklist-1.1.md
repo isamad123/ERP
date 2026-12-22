@@ -25,5 +25,5 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
 - [ ] The executive load figures of `docs/performance/S1.69-executive.md` re-run on the release candidate (`Suite=Load`, `ExecutiveLoadTests`, 10,000 and 50,000 employees).
 
 ## Staff directory (S1.71a, R-1651)
-- [ ] Each customer told **before upgrading** that every employee will see the colleagues of their own company (name, job title, unit, work telephone, work e-mail), and has chosen whether to switch `hrm.directory.staff_enabled` off (a company or tenant administrator changes it).
-- [ ] Work e-mail addresses already on file checked (employees could type them before this release); from this release HR records the work telephone and work e-mail, employees cannot.
+- [ ] Release note to existing customers: the staff directory for all employees **arrives switched off**. HR switches it on (`hrm.directory.staff_enabled`); every employee then sees the colleagues of their own company with name, job title, unit, work telephone and work e-mail. A new customer starts with it on.
+- [ ] Before switching it on, HR checks the work telephones and work e-mail addresses on file. HR records both; an address the employee last typed themself is not shown.

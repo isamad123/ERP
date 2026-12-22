@@ -360,6 +360,7 @@
         "hrm.surveys.manage",
         "hrm.surveys.results",
         "hrm.surveys.respond",
+        "hrm.directory.manage",
         "hrm.directory.read",
         "hrm.assets.manage",
         "hrm.assets.issue",

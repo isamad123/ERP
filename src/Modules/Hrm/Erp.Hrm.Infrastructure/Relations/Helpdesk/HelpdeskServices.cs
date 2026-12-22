@@ -21,6 +21,7 @@ public static class HelpdeskServices
         services.TryAddScoped<IHelpdeskService, HelpdeskService>();
         services.TryAddScoped<IKnowledgeBaseService, KnowledgeBaseService>();
         services.TryAddScoped<IEngagementService, Engagement.EngagementService>(); // S1.72c instalment 2 (CR-180)
+        services.AddSingleton(new Kernel.Contracts.Settings.SettingDelegation(Contracts.Generated.HrmSettingKeys.HrmDirectoryStaffEnabled, EngagementPermissions.DirectoryManage)); // S1.71a
         return services;
     }
 

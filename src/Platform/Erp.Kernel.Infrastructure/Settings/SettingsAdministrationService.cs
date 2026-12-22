@@ -36,7 +36,8 @@ public sealed class SettingsAdministrationService(
     ICallerAccess caller,
     SettingsService settings,
     AccessAdministrationService access,
-    IEnumerable<ISettingChangeGuard> guards) : ISettingsAdministration
+    IEnumerable<ISettingChangeGuard> guards,
+    IEnumerable<SettingDelegation> delegations) : ISettingsAdministration
 {
     public const string Forbidden = "errors.access.forbidden";
 
@@ -253,6 +254,12 @@ public sealed class SettingsAdministrationService(
         }
 
         var permission = selfService ? SettingsPermissions.SelfService : SettingsPermissions.Update;
+        if (!selfService && delegations.FirstOrDefault(d => string.Equals(d.Key, key, StringComparison.Ordinal)) is { } delegated
+            && !await permissions.HasPermissionAsync(SettingsPermissions.Update, ct).ConfigureAwait(false)
+            && await permissions.HasPermissionAsync(delegated.Permission, ct).ConfigureAwait(false))
+        {
+            permission = delegated.Permission;
+        }
         var result = await RunAsync(permission, async (c, tx, now, by) =>
         {
             if (!selfService && string.IsNullOrWhiteSpace(reason))

@@ -27,6 +27,9 @@ public static class EngagementPermissions
     /// <summary>Reads the staff directory of the caller's company (baseline: every employee).</summary>
     public const string DirectoryRead = "hrm.directory.read";
 
+    /// <summary>Switch the staff directory for all employees on or off (S1.71a, R-1651).</summary>
+    public const string DirectoryManage = "hrm.directory.manage";
+
     public static IReadOnlyList<string> HandWritten { get; } =
         [AnnouncementsManage, AnnouncementsRead, PollsManage, PollsVote, SurveysManage, SurveysResults, SurveysRespond, DirectoryRead];
 }

@@ -312,6 +312,11 @@ internal sealed partial class EngagementService(
             rows = [.. rows.Where((_, i) => maps[i].Of("value") >= FieldAccessLevel.ReadOnly)];
         }
 
+        // R-1662: the work e-mail colleagues see is HR's entry. One the person last wrote themself (before HR took it over) is not shown.
+        var own = (await db.Set<Employment>().AsNoTracking().Where(e => personIds.Contains(e.PersonId) && e.UserRef != null)
+            .Select(e => new { e.PersonId, e.UserRef }).ToListAsync(ct).ConfigureAwait(false)).Select(e => (e.PersonId, e.UserRef!.Value)).ToHashSet();
+        rows = [.. rows.Where(x => x.Kind != "email_work" || !own.Contains((x.PersonId, x.UpdatedBy)))];
+
         foreach (var group in rows.GroupBy(x => x.PersonId))
         {
             var phone = group.FirstOrDefault(x => x.Kind == "phone_work" && PhoneShape().IsMatch(x.Value))?.Value;
