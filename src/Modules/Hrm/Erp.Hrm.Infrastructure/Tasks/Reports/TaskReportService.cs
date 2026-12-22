@@ -271,7 +271,7 @@ internal sealed class TaskReportService(
 
         if (q.Search is { Length: > 0 } search)
         {
-            var pattern = "%" + search.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+            var pattern = global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(search.Trim());
             scoped = scoped.Where(r => EF.Functions.ILike(r.TaskNo, pattern) || EF.Functions.ILike(r.EmployeeNo, pattern));
         }
 

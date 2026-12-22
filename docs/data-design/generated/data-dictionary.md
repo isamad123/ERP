@@ -14291,6 +14291,7 @@ Constraints:
 - `itg.tg_refuse_change` 
 - `job.tg_refuse_change` 
 - `meta.ensure_partitions` 
+- `meta.search_fold` 
 - `meta.tg_refuse_change` 
 - `org.org_unit_link_would_cycle` 
 - `org.tg_branches_keep_one_per_company` 

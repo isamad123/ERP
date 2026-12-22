@@ -140,7 +140,7 @@ internal sealed partial class EngagementService(
         var term = search?.Trim();
         if (!string.IsNullOrEmpty(term))
         {
-            query = query.Where(x => x.EmployeeNo == term || (x.Title != null && EF.Functions.ILike(x.Title, "%" + term.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%")));
+            query = query.Where(x => x.EmployeeNo == term || (x.Title != null && EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(x.Title), global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(term))));
         }
 
         var rows = await query.OrderBy(x => x.EmployeeNo).Take(take + 1).ToListAsync(cancellationToken).ConfigureAwait(false);

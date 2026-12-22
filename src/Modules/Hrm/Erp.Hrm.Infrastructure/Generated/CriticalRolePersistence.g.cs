@@ -59,7 +59,7 @@ internal sealed class CriticalRoleRepository(
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var pattern = global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(filter.Search);
-            query = query.Where(e => global::Microsoft.EntityFrameworkCore.EF.Functions.ILike(e.Code, pattern, global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Escape) || global::Microsoft.EntityFrameworkCore.EF.Functions.ILike(e.NameI18n.RootElement.GetProperty("en").GetString()!, pattern, global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Escape) || global::Microsoft.EntityFrameworkCore.EF.Functions.ILike(e.NameI18n.RootElement.GetProperty("ur").GetString()!, pattern, global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Escape));
+            query = query.Where(e => global::Microsoft.EntityFrameworkCore.EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(e.Code), pattern, global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Escape) || global::Microsoft.EntityFrameworkCore.EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(e.NameI18n.RootElement.GetProperty("en").GetString()!), pattern, global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Escape) || global::Microsoft.EntityFrameworkCore.EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(e.NameI18n.RootElement.GetProperty("ur").GetString()!), pattern, global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Escape));
         }
         return await PageAsync(query, page, cancellationToken).ConfigureAwait(false);
     }

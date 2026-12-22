@@ -41,12 +41,12 @@ internal sealed class AttendanceReportService(
         new ReportDef<MusterRow>(AttendanceReportCodes.MusterDaily, "select * from hrm.rpt_att_muster", Target<MusterRow>("hrm.attendance_days", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
             (q, f) => q.Dated(f, r => r.WorkDate).Place(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
                 .Maybe(f.Status is { Length: > 0 } s ? (Expression<Func<MusterRow, bool>>)(r => r.Result == s) : null)
-                .Maybe(Search<MusterRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t))),
+                .Maybe(Search<MusterRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t))),
             q => q.OrderBy(r => r.WorkDate).ThenBy(r => r.EmployeeNo).ThenBy(r => r.DayId),
             async (q, ct) => (await q.GroupBy(r => r.Result).Select(g => new { g.Key, N = g.LongCount() }).ToListAsync(ct).ConfigureAwait(false)).ToDictionary(x => "result." + x.Key, x => x.N)),
         new ReportDef<MonthlyRow>(AttendanceReportCodes.MusterMonthly, "select * from hrm.rpt_att_muster_monthly", Target<MonthlyRow>("hrm.attendance_days", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
             (q, f) => q.Months(f, r => r.Month).Place(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
-                .Maybe(Search<MonthlyRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t))),
+                .Maybe(Search<MonthlyRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t))),
             q => q.OrderBy(r => r.Month).ThenBy(r => r.EmployeeNo).ThenBy(r => r.EmploymentId),
             async (q, ct) => (await q.GroupBy(_ => 1).Select(g => new
             {
@@ -61,7 +61,7 @@ internal sealed class AttendanceReportService(
         new ReportDef<AbsenteeismRow>(AttendanceReportCodes.Absenteeism, "select * from hrm.rpt_att_absenteeism", Target<AbsenteeismRow>("hrm.attendance_days", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
             (q, f) => q.Months(f, r => r.Month).Place(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
                 .Where(r => r.AbsentDays > 0 || r.HalfDays > 0)
-                .Maybe(Search<AbsenteeismRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t))),
+                .Maybe(Search<AbsenteeismRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t))),
             q => q.OrderBy(r => r.Month).ThenByDescending(r => r.AbsentDays).ThenBy(r => r.EmployeeNo).ThenBy(r => r.EmploymentId),
             async (q, ct) => (await q.GroupBy(_ => 1).Select(g => new { Scheduled = g.Sum(r => r.ScheduledDays), Absent = g.Sum(r => r.AbsentDays), Half = g.Sum(r => r.HalfDays), People = g.LongCount() })
                 .ToListAsync(ct).ConfigureAwait(false)).SelectMany(x => new Dictionary<string, long> { ["scheduledDays"] = x.Scheduled, ["absentDays"] = x.Absent, ["halfDays"] = x.Half, ["rows"] = x.People, [ReportDef<AbsenteeismRow>.RowsKey] = x.People })
@@ -69,7 +69,7 @@ internal sealed class AttendanceReportService(
             ranged: f => Ranged("hrm.rpt_att_absenteeism_between", f)),
         new ReportDef<LateEarlyRow>(AttendanceReportCodes.LateEarly, "select * from hrm.rpt_att_late_early", Target<LateEarlyRow>("hrm.attendance_days", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
             (q, f) => q.Dated(f, r => r.WorkDate).Place(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
-                .Maybe(Search<LateEarlyRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t))),
+                .Maybe(Search<LateEarlyRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t))),
             q => q.OrderBy(r => r.WorkDate).ThenBy(r => r.EmployeeNo).ThenBy(r => r.DayId),
             async (q, ct) => (await q.GroupBy(_ => 1).Select(g => new { N = g.LongCount(), Late = g.Sum(r => (long)r.LateMinutes), Early = g.Sum(r => (long)r.EarlyMinutes) })
                 .ToListAsync(ct).ConfigureAwait(false)).SelectMany(x => new Dictionary<string, long> { ["days"] = x.N, ["lateMinutes"] = x.Late, ["earlyMinutes"] = x.Early })
@@ -77,7 +77,7 @@ internal sealed class AttendanceReportService(
         new ReportDef<PunchRow>(AttendanceReportCodes.PunchLog, "select * from hrm.rpt_att_punch_log", Target<PunchRow>("hrm.attendance_events", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
             (q, f) => q.Dated(f, r => r.EventDate).Place(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
                 .Maybe(f.Kind is { Length: > 0 } k ? (Expression<Func<PunchRow, bool>>)(r => r.Source == k) : null)
-                .Maybe(Search<PunchRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t))),
+                .Maybe(Search<PunchRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t))),
             q => q.OrderBy(r => r.EventAt).ThenBy(r => r.EventId),
             async (q, ct) => (await q.GroupBy(r => r.Source).Select(g => new { g.Key, N = g.LongCount() }).ToListAsync(ct).ConfigureAwait(false)).ToDictionary(x => "source." + x.Key, x => x.N)),
         new ReportDef<DeviceRow>(AttendanceReportCodes.DeviceSync, "select * from hrm.rpt_att_device_sync", Target<DeviceRow>("hrm.attendance_devices", r => r.CompanyId, null, null, null),
@@ -92,7 +92,7 @@ internal sealed class AttendanceReportService(
                 .Maybe(f.Status is { Length: > 0 } s ? (Expression<Func<ExceptionRow, bool>>)(r => r.Status == s) : (r => r.Status == "open"))
                 .Maybe(f.Kind is { Length: > 0 } k ? (Expression<Func<ExceptionRow, bool>>)(r => r.Kind == k) : null)
                 .Maybe(f.OldestWorkDate is { } latest ? (Expression<Func<ExceptionRow, bool>>)(r => r.WorkDate <= latest) : null)
-                .Maybe(Search<ExceptionRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t))),
+                .Maybe(Search<ExceptionRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t))),
             q => q.OrderBy(r => r.WorkDate).ThenBy(r => r.EmployeeNo).ThenBy(r => r.ExceptionId),
             async (q, ct) => (await q.GroupBy(r => r.Kind).Select(g => new { g.Key, N = g.LongCount() }).ToListAsync(ct).ConfigureAwait(false)).ToDictionary(x => "kind." + x.Key, x => x.N),
             (rows, today) => { foreach (var r in rows) { r.AgeDays = Math.Max(0, today.DayNumber - r.WorkDate.DayNumber); } }),
@@ -281,7 +281,7 @@ internal sealed class AttendanceReportService(
             return null;
         }
 
-        var pattern = "%" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+        var pattern = global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(text);
         var body = new ReplaceParameter(test.Parameters[1], Expression.Constant(pattern)).Visit(test.Body)!;
         return Expression.Lambda<Func<T, bool>>(body, test.Parameters[0]);
     }

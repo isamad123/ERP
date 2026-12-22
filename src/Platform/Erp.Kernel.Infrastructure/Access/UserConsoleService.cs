@@ -42,7 +42,7 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
                    exists (select 1 from active_roles a where a.user_id = u.id and a.company_id is null) as all_companies
             from iam.users u
             where not u.is_deleted and not u.is_system
-              and ($2::text is null or u.username ilike $2 or u.email ilike $2 or u.display_name ilike $2)
+              and ($2::text is null or meta.search_fold(u.username) ilike meta.search_fold($2) or meta.search_fold(u.email) ilike meta.search_fold($2) or meta.search_fold(u.display_name) ilike meta.search_fold($2))
               and ($3::text is null or u.status = $3)
               and ($4::uuid is null or exists (select 1 from active_roles a where a.user_id = u.id and a.role_id = $4))
               and ($5::uuid is null or u.default_company_id = $5
@@ -225,7 +225,7 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
             select u.id, u.display_name, u.username
             from iam.users u
             where u.status = 'active' and not u.is_deleted and not u.is_system
-              and ($3::text is null or u.username ilike $3 or u.display_name ilike $3)
+              and ($3::text is null or meta.search_fold(u.username) ilike meta.search_fold($3) or meta.search_fold(u.display_name) ilike meta.search_fold($3))
               and (exists (select 1 from iam.user_roles a where a.user_id = $1 and a.company_id is null and a.valid_from <= $2 and (a.valid_to is null or a.valid_to >= $2))
                    or u.id = $1
                    or u.default_company_id in (select company_id from mine where company_id is not null)

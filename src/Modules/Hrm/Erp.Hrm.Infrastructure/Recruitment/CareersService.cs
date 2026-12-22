@@ -124,8 +124,8 @@ internal sealed partial class CareersService(
                 return CareersResult.Invalid("errors.data.invalid_request");
             }
 
-            var pattern = "%" + term.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
-            rows = rows.Where(p => EF.Functions.ILike(p.Title, pattern, "\\"));
+            var pattern = global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(term);
+            rows = rows.Where(p => EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(p.Title), pattern, "\\"));
         }
 
         var page = Math.Max(1, query.Page);

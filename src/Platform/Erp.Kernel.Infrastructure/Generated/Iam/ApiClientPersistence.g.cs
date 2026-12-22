@@ -62,7 +62,7 @@ internal sealed class ApiClientRepository(
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var pattern = global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(filter.Search);
-            query = query.Where(e => global::Microsoft.EntityFrameworkCore.EF.Functions.ILike(e.Name, pattern, global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Escape));
+            query = query.Where(e => global::Microsoft.EntityFrameworkCore.EF.Functions.ILike(global::Erp.Kernel.Infrastructure.Generated.KernelDbContext.SearchFold(e.Name), pattern, global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Escape));
         }
         return await Sorts.PageAsync(Context.Set<global::Erp.Kernel.Domain.Generated.Iam.ApiClient>().AsNoTracking(), query, filter.Sort, page, cancellationToken).ConfigureAwait(false);
     }
