@@ -33,5 +33,15 @@
   "errors.org.fiscal_year_start": "A monthly year starts on the first day of the calendar's start month; a week-based year starts within a week of it. Only week-based years can have a 53rd week.",
   "errors.org.fiscal_status": "A period moves from future to open to soft-closed to closed; only a soft-closed period can be reopened.",
   "errors.org.fiscal_reason": "Give a reason to close a period.",
-  "permissions.org.fiscal_calendars.manage": "Set up fiscal calendars and years and open and close periods"
+  "permissions.org.fiscal_calendars.manage": "Set up fiscal calendars and years and open and close periods",
+  "errors.org.currency_code": "Give a three-letter code, an English name, a symbol, 0 to 4 decimals, and a rounding step that fits the decimals.",
+  "errors.org.currency_duplicate": "A currency with this code already exists.",
+  "errors.org.rate_type_invalid": "Give the rate type a code and an English name.",
+  "errors.org.rate_type_duplicate": "A rate type with this code already exists.",
+  "errors.org.rate_type_unknown": "The rate type does not exist.",
+  "errors.org.rate_invalid": "Give a date, two different currencies and a rate above 0 with up to ten decimals, once per type, pair and date.",
+  "errors.org.rate_file": "The file must be CSV or Excel with the columns rate_type, from, to, date and rate, and every row must be valid.",
+  "permissions.ref.currencies.read": "See currencies",
+  "permissions.ref.currencies.manage": "Add and change currencies",
+  "permissions.ref.exchange_rates.manage": "Enter and import exchange rates"
 }

@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 372 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 374 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ Release 1.0. Customer database: 372 tables. Control-plane database: 34 tables. E
 | customer | meta | 4 |
 | customer | ntf | 8 |
 | customer | org | 14 |
-| customer | ref | 7 |
+| customer | ref | 9 |
 | customer | wf | 7 |
 | control plane | cp | 34 |
 
@@ -13994,11 +13994,78 @@ Requirements: KRN-LOC-04. Source: kernel.yaml.
 | symbol | text | no |  |  |
 | decimals | integer | no |  |  |
 | is_active | boolean | no | false |  |
+| rounding_increment | numeric(19,4) | yes |  | smallest amount step of the currency, for example 0.05 or 1; empty means the decimals alone decide (FR-KRN-LOC-04) |
 
 Constraints:
 
 - `ck_currencies_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
 - `pk_currencies` PRIMARY KEY (code)
+
+### ref.exchange_rate_types
+
+Kinds of exchange rate, for example daily, average, budget (FR-KRN-LOC-04; slice S1.74c-r2). Requirements: KRN-LOC-04. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| code | text | no |  |  |
+| name_i18n | jsonb | no |  |  |
+| is_active | boolean | no | true |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_exchange_rate_types_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_exchange_rate_types_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `pk_exchange_rate_types` PRIMARY KEY (id)
+
+Indexes:
+
+- `uq_exchange_rate_types_code` CREATE UNIQUE INDEX uq_exchange_rate_types_code ON ref.exchange_rate_types USING btree (lower(code))
+
+### ref.exchange_rates
+
+Units of the target currency for one unit of the source currency on a date (FR-KRN-LOC-04; slice S1.74c-r2). Requirements: KRN-LOC-04. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| rate_type_id | uuid | no |  | fk ref.exchange_rate_types |
+| from_currency | character(3) | no |  | fk ref.currencies |
+| to_currency | character(3) | no |  | fk ref.currencies |
+| rate_date | date | no |  |  |
+| rate | numeric(19,10) | no |  |  |
+| source | text | no |  |  |
+| superseded_at | timestamp with time zone | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_exchange_rates_pair` CHECK (((from_currency <> to_currency) AND (rate > (0)::numeric)))
+- `ck_exchange_rates_source` CHECK ((source = ANY (ARRAY['manual'::text, 'import'::text, 'feed'::text])))
+- `fk_exchange_rates_from_currency` FOREIGN KEY (from_currency) REFERENCES ref.currencies(code)
+- `fk_exchange_rates_rate_type_id` FOREIGN KEY (rate_type_id) REFERENCES ref.exchange_rate_types(id)
+- `fk_exchange_rates_to_currency` FOREIGN KEY (to_currency) REFERENCES ref.currencies(code)
+- `pk_exchange_rates` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_exchange_rates_from_currency` CREATE INDEX ix_exchange_rates_from_currency ON ref.exchange_rates USING btree (from_currency)
+- `ix_exchange_rates_rate_type_id` CREATE INDEX ix_exchange_rates_rate_type_id ON ref.exchange_rates USING btree (rate_type_id)
+- `ix_exchange_rates_to_currency` CREATE INDEX ix_exchange_rates_to_currency ON ref.exchange_rates USING btree (to_currency)
+- `uq_exchange_rates_rate_type_id_from_currency_to_curren_7ee65aa3` CREATE UNIQUE INDEX uq_exchange_rates_rate_type_id_from_currency_to_curren_7ee65aa3 ON ref.exchange_rates USING btree (rate_type_id, from_currency, to_currency, rate_date) WHERE (superseded_at IS NULL)
+
+Triggers:
+
+- `tg_exchange_rates_append` CREATE TRIGGER tg_exchange_rates_append BEFORE DELETE OR UPDATE ON ref.exchange_rates FOR EACH ROW EXECUTE FUNCTION ref.tg_exchange_rates_append()
 
 ### ref.holidays
 
@@ -14455,6 +14522,7 @@ Constraints:
 - `org.tg_fiscal_periods_status` 
 - `org.tg_locations_checks` 
 - `org.tg_org_unit_links_checks` 
+- `ref.tg_exchange_rates_append` 
 - `wf.tg_refuse_change` 
 - `wf.tg_workflow_instances_parties_fixed` 
 - `wf.tg_workflow_tasks_no_self_approval` 

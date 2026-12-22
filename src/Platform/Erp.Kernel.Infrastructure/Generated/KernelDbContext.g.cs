@@ -138,6 +138,8 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Ref.CalendarConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Ref.CountryConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Ref.CurrencyConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Ref.ExchangeRateTypeConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Ref.ExchangeRateConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Ref.HolidayConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Ref.InboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Ref.OutboxMessageConfiguration());
@@ -247,6 +249,8 @@ public static class KernelGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.Generated.Org.IOrgUnitRepository, global::Erp.Kernel.Infrastructure.Generated.Org.OrgUnitRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Ref.IBankRepository, global::Erp.Kernel.Infrastructure.Generated.Ref.BankRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Ref.ICalendarRepository, global::Erp.Kernel.Infrastructure.Generated.Ref.CalendarRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Ref.IExchangeRateTypeRepository, global::Erp.Kernel.Infrastructure.Generated.Ref.ExchangeRateTypeRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Ref.IExchangeRateRepository, global::Erp.Kernel.Infrastructure.Generated.Ref.ExchangeRateRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Ref.IHolidayRepository, global::Erp.Kernel.Infrastructure.Generated.Ref.HolidayRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Wf.IWorkflowDefinitionRepository, global::Erp.Kernel.Infrastructure.Generated.Wf.WorkflowDefinitionRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Wf.IWorkflowHistoryRepository, global::Erp.Kernel.Infrastructure.Generated.Wf.WorkflowHistoryRepository>();
