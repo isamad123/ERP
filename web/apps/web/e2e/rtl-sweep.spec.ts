@@ -7,9 +7,9 @@ import { join } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { display, field, landHome, openPage, PASSWORD, server, shot } from './support';
 
-test.describe.configure({ mode: 'serial', timeout: 600_000 });
+test.describe.configure({ mode: 'serial', timeout: 900_000 }); // the sweep visits every menu entry six times and took 9 to 10 minutes of the 10 once the helpdesk screens joined the menu (S1.72c); the shard has 30
 
-/** Every permission the screen declarations and home tiles name, read from the module declarations. */
+/** Every permission the screen declarations (the server's menu manifests, S1.78b) and home tiles (the web module files) name. */
 function declaredPermissions(): string[] {
   const root = join(process.cwd(), 'src', 'modules');
   const found = new Set<string>();
@@ -23,6 +23,11 @@ function declaredPermissions(): string[] {
     }
   };
   walk(root);
+  const repo = join(process.cwd(), '..', '..', '..');
+  for (const manifest of ['src/Platform/Erp.Kernel.Infrastructure', 'src/Modules/Hrm/Erp.Hrm.Infrastructure']) {
+    const { screens } = JSON.parse(readFileSync(join(repo, manifest, 'Access', 'menu.json'), 'utf8')) as { screens: { permission?: string }[] };
+    for (const screen of screens) if (screen.permission) found.add(screen.permission);
+  }
   return [...found];
 }
 

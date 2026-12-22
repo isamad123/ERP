@@ -11,6 +11,8 @@ public static class HrmAuditCatalog
 {
     public static global::System.Collections.Generic.IReadOnlyList<global::Erp.BuildingBlocks.Application.Audit.AuditedTable> All { get; } =
     [
+        new(typeof(global::Erp.Hrm.Domain.Generated.AnnouncementAudience), "hrm.announcement_audience", true, null, "id", "company_id", null, null, null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.Announcement), "hrm.announcements", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.ApplicationAnswer), "hrm.application_answers", true, null, "id", null, "candidate_id", null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["value"] = "personal" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.ApplicationFile), "hrm.application_files", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.ApplicationStageHistory), "hrm.application_stage_history", false, "append-only: the row is the record of the move and is never changed or deleted; the application's own change log shows its status (S1.66b)", "id", null, null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["reason"] = "personal" }),
@@ -180,6 +182,10 @@ public static class HrmAuditCatalog
         new(typeof(global::Erp.Hrm.Domain.Generated.PolicyAudience), "hrm.policy_audience", true, null, "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.PolicyPublication), "hrm.policy_publications", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.PolicyVersion), "hrm.policy_versions", true, null, "id", null, null, null, null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.PollHold), "hrm.poll_holds", false, "holds anonymous votes: a change-log entry would carry the actor and the time of the vote; the rows live until the poll closes (R-1566)", "id", "company_id", null, null, null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.PollReceipt), "hrm.poll_receipts", false, "append-only: a receipt is the proof a person voted and never changes; no answer is on it (ERL-07, R-1550)", "id", "company_id", null, null, null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.PollVote), "hrm.poll_votes", false, "append-only: a vote is cast once and never changes; an anonymous one must not be linked to a person through a change-log entry (ERL-07, R-1550)", "id", "company_id", null, null, null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.Poll), "hrm.polls", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.Position), "hrm.positions", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.PostingQuestion), "hrm.posting_questions", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.PreviousEmployerIncome), "hrm.previous_employer_income", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["taxable_income"] = "salary", ["tax_deducted"] = "salary" }),
@@ -221,6 +227,10 @@ public static class HrmAuditCatalog
         new(typeof(global::Erp.Hrm.Domain.Generated.StatutoryTable), "hrm.statutory_tables", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.StrengthException), "hrm.strength_exceptions", true, null, "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.SuccessionCandidate), "hrm.succession_candidates", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["readiness"] = "personal", ["note"] = "personal" }),
+        new(typeof(global::Erp.Hrm.Domain.Generated.SurveyHold), "hrm.survey_holds", false, "holds anonymous answers: a change-log entry would carry the actor and the time of the answer; the rows live until the survey closes (R-1566)", "id", "company_id", null, null, null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.SurveyInvite), "hrm.survey_invites", true, null, "id", "company_id", null, null, null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.SurveyResponse), "hrm.survey_responses", false, "append-only and anonymous: a change-log entry would carry the actor and the time of the answer (ERL-06, R-1550)", "id", "company_id", null, null, null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.Survey), "hrm.surveys", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.TalentPlacement), "hrm.talent_placements", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["potential_band"] = "personal", ["performance_band"] = "personal", ["reason"] = "personal" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.TalentPoolMember), "hrm.talent_pool_members", true, null, "id", null, "candidate_id", null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["note"] = "personal", ["removed_reason"] = "personal" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.TalentPool), "hrm.talent_pools", true, null, "id", "company_id", null, null, null),

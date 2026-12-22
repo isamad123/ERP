@@ -63,6 +63,8 @@ public static class WorkflowEndpoints
             RunAsync(p, WorkflowPermissions.RoutesUpdate, async () => Results.Ok(await s.EditDraftAsync(id, body, ct).ConfigureAwait(false)), ct)), "record_action", Versions, WorkflowPermissions.RoutesUpdate);
         Tag(g.MapPost("/versions/{id:guid}/check", (Guid id, IWorkflowAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, WorkflowPermissions.RoutesRead, async () => Results.Ok(await s.CheckAsync(id, ct).ConfigureAwait(false)), ct)), "record_action", Versions, WorkflowPermissions.RoutesRead);
+        Tag(g.MapPost("/versions/{id:guid}/simulate", (Guid id, SimulationRequest body, IWorkflowSimulator s, IPermissionChecker p, CancellationToken ct) =>
+            RunAsync(p, WorkflowPermissions.RoutesUpdate, async () => Results.Ok(await s.SimulateAsync(id, body, ct).ConfigureAwait(false)), ct)), "record_action", Versions, WorkflowPermissions.RoutesUpdate);
         Tag(g.MapPost("/versions/{id:guid}/activate", (Guid id, ActivateVersionRequest body, IWorkflowAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, WorkflowPermissions.RoutesUpdate, async () =>
             {

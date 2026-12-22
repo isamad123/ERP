@@ -17,6 +17,7 @@ import ObligationsTab from './compliance-obligations';
 import RegistersTab from './compliance-registers';
 import PacksTab from './compliance-packs';
 import ObjectsTab from './compliance-objects';
+import RiskTab from './compliance-risk';
 import { CertificatesTab, ReturnsTab } from './compliance-returns';
 import { TASKS_KEY, useDateText, useRefusal } from './compliance-common';
 import './compliance-messages';
@@ -30,6 +31,7 @@ export default function ComplianceScreen() {
   const tabs = [
     { id: 'calendar', title: t('cpl.tab.calendar'), content: <CalendarTab /> },
     { id: 'tasks', title: t('cpl.tab.tasks'), content: <TasksTab /> },
+    ...(can('hrm.compliance_risk.read') ? [{ id: 'risk', title: t('cpl.tab.risk'), content: <RiskTab /> }] : []),
     ...(can('hrm.compliance_obligations.read') ? [{ id: 'obligations', title: t('cpl.tab.obligations'), content: <ObligationsTab /> }] : []),
     ...(can('hrm.compliance_registers.run') ? [{ id: 'registers', title: t('cpl.tab.registers'), content: <RegistersTab /> }] : []),
     ...(can('hrm.statutory_returns.read') ? [{ id: 'returns', title: t('cpl.tab.returns'), content: <ReturnsTab /> }] : []),

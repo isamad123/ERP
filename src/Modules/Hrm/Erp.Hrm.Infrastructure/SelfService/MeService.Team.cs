@@ -64,8 +64,8 @@ internal sealed partial class MeService
             .Join(db.Set<Person>().AsNoTracking(), e => e.PersonId, p => p.Id, (e, p) => new { E = e, P = p });
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var like = "%" + search.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
-            query = query.Where(x => EF.Functions.ILike(x.E.EmployeeNo, like) || (names && (EF.Functions.ILike(x.P.FirstName, like) || EF.Functions.ILike(x.P.LastName ?? string.Empty, like))));
+            var like = global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(search.Trim());
+            query = query.Where(x => EF.Functions.ILike(x.E.EmployeeNo, like) || (names && (EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(x.P.FirstName), like) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(x.P.LastName ?? string.Empty), like))));
         }
 
         var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);

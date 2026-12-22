@@ -2003,6 +2003,54 @@
       "sensitive": false
     },
     {
+      "code": "hrm.announcements.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.announcements.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.announcements.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.announcements.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.polls.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.polls.manage",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.polls.vote",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.polls.vote",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.surveys.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.surveys.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.surveys.results",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.surveys.results",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.surveys.respond",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.surveys.respond",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.directory.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.directory.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.assets.manage",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.assets.manage",

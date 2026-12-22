@@ -44,7 +44,7 @@ public sealed partial class WorkflowEngine(
     IApproverDirectory directory,
     IEnumerable<IWorkflowOutcomeHandler> handlers,
     Access.SodRuntime? sod = null)
-    : IWorkflowService, IWorkflowInbox, IWorkflowMonitor, IWorkflowQueries
+    : IWorkflowService, IWorkflowInbox, IWorkflowMonitor, IWorkflowQueries, IWorkflowSimulator
 {
     public const string TaskNotFound = "errors.workflow.task_not_found";
     public const string RequestNotFound = "errors.workflow.request_not_found";
@@ -172,6 +172,16 @@ public sealed partial class WorkflowEngine(
 
     // ================================================================== routing
 
+    /// <summary>What the engine does with one step: skip it, give it to people (a role queue when <see cref="RoleId"/> is set), or record that nobody can decide it.</summary>
+    private sealed record StepPlan(string? Skip, IReadOnlyList<Guid> People, Guid? RoleId, string Via, string? Cannot)
+    {
+        public static StepPlan Skipped(string reason) => new(reason, [], null, string.Empty, null);
+
+        public static StepPlan Assign(IReadOnlyList<Guid> people, Guid? roleId, string via) => new(null, people, roleId, via, null);
+
+        public static StepPlan Stuck(string reason) => new(null, [], null, string.Empty, reason);
+    }
+
     /// <summary>Runs the route from step <paramref name="from"/> until a step gets a task; returns the tasks opened (none = route finished).</summary>
     private async Task<List<Guid>> AdvanceAsync(WorkflowWork work, Request request, int from, CancellationToken ct)
     {
@@ -179,58 +189,72 @@ public sealed partial class WorkflowEngine(
         for (var i = from; i < steps.Count; i++)
         {
             var step = steps[i];
-            if (!Applies(step, request))
+            var plan = await PlanStepAsync(work, request, i, ct).ConfigureAwait(false);
+            if (plan.Skip is { } reason)
             {
-                await work.HistoryAsync(request.Instance.Id, null, "step_skipped", work.Actor, null, new { step = step.Key, reason = "condition_not_met" }, ct).ConfigureAwait(false);
+                await work.HistoryAsync(request.Instance.Id, null, "step_skipped", work.Actor, null, new { step = step.Key, reason }, ct).ConfigureAwait(false);
                 continue;
             }
 
-            var (target, via) = await TargetAsync(work, request, step, ct).ConfigureAwait(false);
-            var eligible = target.People.Where(p => !request.Instance.Excludes(p)).ToList();
-            if (eligible.Count > 0)
-            {
-                return await AssignAsync(work, request, step, target.RoleId, eligible, via, ct).ConfigureAwait(false);
-            }
-
-            if (target.IsEmpty)
-            {
-                return [await CannotAssignAsync(work, request, step, "no_approver", ct).ConfigureAwait(false)];
-            }
-
-            // A confidential request never skips its named approver's step nor moves it to their manager (S1.72a review H1, M1).
-            if (request.Type.Confidential)
-            {
-                return [await CannotAssignAsync(work, request, step, "only_excluded", ct).ConfigureAwait(false)];
-            }
-
-            // Only the requester or people the document is about were found (ruling Q6).
-            if (await LaterStepDecidableAsync(work, request, i + 1, ct).ConfigureAwait(false))
-            {
-                await work.HistoryAsync(request.Instance.Id, null, "step_skipped", work.Actor, null, new { step = step.Key, reason = "approver_excluded" }, ct).ConfigureAwait(false);
-                continue;
-            }
-
-            var up = (await DecidersAsync(work, request, new ApproverTarget(await _people.ManagersOfAsync(work, target.People.Where(request.Instance.Excludes), ct).ConfigureAwait(false), null), ct)
-                .ConfigureAwait(false)).People.Where(p => !request.Instance.Excludes(p)).ToList();
-            if (up.Count > 0)
-            {
-                return await AssignAsync(work, request, step, null, up, "moved_up", ct).ConfigureAwait(false);
-            }
-
-            if (via != "fallback" && step.Fallback is not null)
-            {
-                var fallback = await DecidersAsync(work, request, await _people.ResolveAsync(work, step.Fallback, request.Instance, request.Type, request.Values, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
-                var others = fallback.People.Where(p => !request.Instance.Excludes(p)).ToList();
-                if (others.Count > 0)
-                {
-                    return await AssignAsync(work, request, step, fallback.RoleId, others, "fallback", ct).ConfigureAwait(false);
-                }
-            }
-
-            return [await CannotAssignAsync(work, request, step, "only_excluded", ct).ConfigureAwait(false)];
+            return plan.Cannot is { } cannot
+                ? [await CannotAssignAsync(work, request, step, cannot, ct).ConfigureAwait(false)]
+                : await AssignAsync(work, request, step, plan.RoleId, [.. plan.People], plan.Via, ct).ConfigureAwait(false);
         }
 
         return [];
+    }
+
+    /// <summary>The decision about step <paramref name="index"/>, without writing anything: the engine acts on it and the simulator (FR-KRN-WFL-12) shows it.</summary>
+    private async Task<StepPlan> PlanStepAsync(WorkflowWork work, Request request, int index, CancellationToken ct)
+    {
+        var step = request.Route.Steps[index];
+        if (!Applies(step, request))
+        {
+            return StepPlan.Skipped("condition_not_met");
+        }
+
+        var (target, via) = await TargetAsync(work, request, step, ct).ConfigureAwait(false);
+        var eligible = target.People.Where(p => !request.Instance.Excludes(p)).ToList();
+        if (eligible.Count > 0)
+        {
+            return StepPlan.Assign(eligible, target.RoleId, via);
+        }
+
+        if (target.IsEmpty)
+        {
+            return StepPlan.Stuck("no_approver");
+        }
+
+        // A confidential request never skips its named approver's step nor moves it to their manager (S1.72a review H1, M1).
+        if (request.Type.Confidential)
+        {
+            return StepPlan.Stuck("only_excluded");
+        }
+
+        // Only the requester or people the document is about were found (ruling Q6).
+        if (await LaterStepDecidableAsync(work, request, index + 1, ct).ConfigureAwait(false))
+        {
+            return StepPlan.Skipped("approver_excluded");
+        }
+
+        var up = (await DecidersAsync(work, request, new ApproverTarget(await _people.ManagersOfAsync(work, target.People.Where(request.Instance.Excludes), ct).ConfigureAwait(false), null), ct)
+            .ConfigureAwait(false)).People.Where(p => !request.Instance.Excludes(p)).ToList();
+        if (up.Count > 0)
+        {
+            return StepPlan.Assign(up, null, "moved_up");
+        }
+
+        if (via != "fallback" && step.Fallback is not null)
+        {
+            var fallback = await DecidersAsync(work, request, await _people.ResolveAsync(work, step.Fallback, request.Instance, request.Type, request.Values, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+            var others = fallback.People.Where(p => !request.Instance.Excludes(p)).ToList();
+            if (others.Count > 0)
+            {
+                return StepPlan.Assign(others, fallback.RoleId, "fallback");
+            }
+        }
+
+        return StepPlan.Stuck("only_excluded");
     }
 
     private static bool Applies(RouteStep step, Request request) =>

@@ -143,10 +143,36 @@ public static class ListSearch
 {
     public const string Escape = "\\";
 
+    /// <summary>
+    /// Arabic and Urdu search folding (FR-KRN-LOC-08, R-1710): vowel marks, tatweel and joiners are dropped, letter variants become one letter and Arabic and
+    /// Urdu digits become ASCII digits. The database function <c>meta.search_fold</c> does the same to the searched column; both must stay in step (a test compares them).
+    /// </summary>
+    public static string Fold(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var folded = new System.Text.StringBuilder(text.Length);
+        foreach (var c in text)
+        {
+            if (c is (>= '\u0610' and <= '\u061A') or (>= '\u064B' and <= '\u065F') or '\u0670' or (>= '\u06D6' and <= '\u06ED') or '\u0640' or '\u200C' or '\u200D')
+            {
+                continue;
+            }
+
+            var at = VariantLetters.IndexOf(c, StringComparison.Ordinal);
+            folded.Append(at >= 0 ? BaseLetters[at] : c);
+        }
+
+        return folded.ToString();
+    }
+
+    // alef with hamza or madda; yeh forms; kaf; heh forms; waw with hamza; Arabic-Indic and Urdu digits. The same two lists are in meta.search_fold.
+    private const string VariantLetters = "\u0623\u0625\u0622\u0671\u064A\u0649\u0626\u0643\u0629\u0647\u06C3\u06C0\u06D5\u0624\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9";
+    private const string BaseLetters = "\u0627\u0627\u0627\u0627\u06CC\u06CC\u06CC\u06A9\u06C1\u06C1\u06C1\u06C1\u06C1\u064801234567890123456789";
+
     public static string Pattern(string search)
     {
         ArgumentNullException.ThrowIfNull(search);
-        var escaped = search.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
+        var escaped = Fold(search.Trim()).Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
         return "%" + escaped + "%";
     }
 }

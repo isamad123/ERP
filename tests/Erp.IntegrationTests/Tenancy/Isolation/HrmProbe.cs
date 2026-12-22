@@ -181,6 +181,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = made.Path;
             body = made.Body;
         }
+        else if (EngagementRoute(endpoint.Pattern))
+        {
+            // S1.72c instalment 2: A's announcement, poll and survey, made through A's own API by the token user.
+            var made = await EngagementSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
         else if (AssetRoute(endpoint.Pattern))
         {
             // S1.72d: A's types, assets, issue, resource, booking and entitlement, made through A's own API by the token user.
@@ -3422,6 +3430,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             var key when CaseRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.72c: placeholder; HelpdeskSetupAsync makes A's own material and replaces it.
             var key when HelpdeskRoute(endpoint.Pattern) => (endpoint.Pattern, null),
+            // S1.72c instalment 2: placeholder; EngagementSetupAsync makes A's own material and replaces it.
+            var key when EngagementRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.72d: placeholder; AssetSetupAsync makes A's own material and replaces it.
             var key when AssetRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.73a instalment 2: placeholder; RecordSetupAsync makes A's own material and replaces it.

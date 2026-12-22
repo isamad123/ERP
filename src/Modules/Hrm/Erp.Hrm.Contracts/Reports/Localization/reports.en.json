@@ -156,5 +156,8 @@
   "errors.hrm.report.clone.filter_unknown": "A filter is not one the report offers.",
   "errors.hrm.report.clone.filter_value": "A filter value is too long or has control characters.",
   "errors.hrm.report.clone.group_unsupported": "This report cannot be grouped.",
-  "errors.hrm.report.clone.sort_invalid": "Sort by one of the chosen columns, ascending or descending."
+  "errors.hrm.report.clone.sort_invalid": "Sort by one of the chosen columns, ascending or descending.",
+  "reports.erl.helpdesk.name": "Helpdesk",
+  "reports.erl.helpdesk.description": "Tickets by status and category, ageing, answer and resolution times met, and satisfaction.",
+  "errors.hrm.report.helpdesk_not_permitted": "You may not read the helpdesk report of this company."
 }

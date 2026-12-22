@@ -58,6 +58,7 @@ public sealed partial class PrivacyTests
         ["org.company_bank_accounts.account_title"] = "a company's account title, not a person's",
         ["hrm.candidate_accounts.email_verified_at"] = "the time a candidate's address was proved by a code (S1.66a), not personal",
         ["hrm.task_submissions.answers"] = "a task's checklist answers about the work done (S1.67a, R-998), not about the person; read only with the task's evidence permission (hrm.tasks.view_evidence) or by its assignee and reviewer",
+        ["hrm.survey_responses.answers"] = "the answers of one anonymous survey sheet (S1.72c instalment 2, R-1550): the sheet holds no person, user, token or time of day, so the answers belong to nobody; shown only as results of at least the minimum group, free text only in the overall result and in alphabetical order",
     };
 
     /// <summary>
@@ -78,6 +79,9 @@ public sealed partial class PrivacyTests
     /// <summary>Encrypted columns without a field class, each with the reviewed reason (they are secrets or a company's own values, or never shown by the generated API).</summary>
     private static readonly Dictionary<string, string> ReviewedUnclassedEncrypted = new(StringComparer.Ordinal)
     {
+        ["hrm.survey_holds.answers"] = "the answers of one anonymous sheet waiting for its survey to close (S1.72c, R-1566, R-1570): sealed so a deleted or backed-up hold shows no answer without the key; no person, user, token or time of day",
+        ["hrm.survey_holds.segment"] = "the one segment code of a held anonymous sheet (R-1570): sealed with the sheet",
+        ["hrm.poll_holds.choices"] = "the choices of one anonymous vote waiting for its poll to close (R-1570): sealed; no voter",
         ["hrm.payment_lines.iban"] = "a payment record's snapshot of the account paid (S1.40a): never in a generated read, shown in full only through the access-logged reveal endpoint; kept with the payment (FR-XM-05)",
         ["hrm.payment_lines.account_number"] = "as hrm.payment_lines.iban",
         ["iam.mfa_devices.secret"] = "an authenticator secret, never shown or exported",

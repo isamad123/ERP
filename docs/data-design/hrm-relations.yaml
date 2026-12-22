@@ -427,6 +427,151 @@
   audit_reason: "a vote is counted on the article; the row only stops a second vote (ERL-05, S1.72c)"
   reqs: [ERL-05]
 
+# S1.72c instalment 2 (CR-180; slice S1.72 Part S1.72c, items 16 to 19; data design addendum, D-35, expand only): announcements with acknowledgement tracking
+# (ERL-07, NTF-13), polls, surveys (ERL-06). Licence hrm.relations (R-1450), generated API excluded.
+# ANONYMITY (R-1550): a survey response and an anonymous poll vote hold the answers and the segment (unit, location, grade codes at the time) and NO person, user,
+# token, address or time of day: created_by is the system user, created_at the start of the UTC day, the id a random uuid (not time-ordered), and who has
+# answered lives in another table (survey_invites, poll_receipts) that holds the person and the date but no answer and no key to the answer.
+- table: hrm.announcements
+  purpose: "A notice from HR to a group of employees, optionally to be acknowledged (critical ones always are), with its audience rule, schedule and expiry (ERL-07, NTF-13)"
+  traits: [std, co]
+  added_in: S1.72c-r1
+  status: [draft, published, withdrawn]
+  columns:
+    - [title, text, req, "up to 200 characters"]
+    - [body, text, req, "plain text with the allow-listed rich text of the recruitment sanitiser"]
+    - [audience_rule, json, req, "the S1.23 attribute rule of who it reaches (entity, unit, location, grade, employee type); {} means every employee of the company"]
+    - [requires_ack, bool, req, "the employee must acknowledge it"]
+    - [critical, bool, req, "a critical announcement always requires acknowledgement and is reminded until acknowledged"]
+    - [publish_at, ts, opt, "when a scheduled announcement goes out; empty: when published by hand"]
+    - [expires_at, ts, opt, "after this it is no longer shown (an unacknowledged one stays in the tracking report)"]
+    - [published_at, ts, opt]
+    - [published_by, uuid, opt]
+  checks: ["jsonb_typeof(audience_rule) = 'object'", "not critical or requires_ack", "(status = 'published') = (published_at is not null) or status = 'withdrawn'"]
+  indexes: [[company_id, status, published_at]]
+  scope: {company: company_id}
+  reqs: [ERL-07, NTF-13]
+
+- table: hrm.announcement_audience
+  purpose: "Who an announcement reached and whether they acknowledged it; a person who no longer meets the rule is marked removed, an acknowledgement stays (NTF-13)"
+  traits: [std, co]
+  added_in: S1.72c-r1
+  columns:
+    - [announcement_id, uuid, req, fk hrm.announcements]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [user_id, uuid, opt, "the employment's user when it has one, for the notice (plain uuid)"]
+    - [added_on, date, req]
+    - [removed_at, ts, opt]
+    - [acknowledged_at, ts, opt]
+    - [reminders_sent, int, req, "default 0"]
+    - [last_reminded_on, date, opt]
+  unique: [[announcement_id, employment_id]]
+  checks: ["reminders_sent >= 0"]
+  indexes: [[employment_id], [announcement_id, acknowledged_at]]
+  scope: {company: company_id}
+  reqs: [ERL-07, NTF-13]
+
+- table: hrm.polls
+  purpose: "A question to a group of employees with choices, one or several answers, named or anonymous, closing on a date (ERL-07)"
+  traits: [std, co]
+  added_in: S1.72c-r1
+  status: [draft, open, closed]
+  columns:
+    - [question, text, req, "up to 500 characters"]
+    - [options, json, req, "the choices: [{code, text}], 2 to 20"]
+    - [multiple, bool, req, "more than one choice may be ticked"]
+    - [anonymous, bool, req, "votes hold no person; results follow the minimum group rule"]
+    - [audience_rule, json, req, "{} means every employee of the company"]
+    - [closes_on, date, req]
+    - [opened_at, ts, opt]
+  checks: ["jsonb_typeof(options) = 'array' and jsonb_array_length(options) between 2 and 20", "jsonb_typeof(audience_rule) = 'object'"]
+  indexes: [[company_id, status, closes_on]]
+  scope: {company: company_id}
+  reqs: [ERL-07]
+
+- table: hrm.poll_receipts
+  purpose: "That a person voted in a poll, and on which day; never what they chose (stops a second vote; ERL-07)"
+  traits: [app, co]
+  added_in: S1.72c-r1
+  columns:
+    - [poll_id, uuid, req, fk hrm.polls]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [voted_on, date, req]
+  unique: [[poll_id, employment_id]]
+  indexes: [[employment_id]]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "append-only: a receipt is the proof a person voted and never changes; no answer is on it (ERL-07, R-1550)"
+  reqs: [ERL-07]
+
+- table: hrm.poll_votes
+  purpose: "A vote: the choices ticked; the voter only when the poll is not anonymous (ERL-07, R-1550)"
+  traits: [app, co]
+  added_in: S1.72c-r1
+  columns:
+    - [poll_id, uuid, req, fk hrm.polls]
+    - [choices, json, req, "the codes ticked"]
+    - [voter_employment_id, uuid, opt, "fk hrm.employments; empty in an anonymous poll"]
+    - [voted_on, date, req, "the day only"]
+  checks: ["jsonb_typeof(choices) = 'array' and jsonb_array_length(choices) between 1 and 20"]
+  indexes: [[poll_id], [voter_employment_id]]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "append-only: a vote is cast once and never changes; an anonymous one must not be linked to a person through a change-log entry (ERL-07, R-1550)"
+  reqs: [ERL-07]
+
+- table: hrm.surveys
+  purpose: "A pulse, engagement or exit survey: its questions, who is asked, when it is open and whether answers are anonymous (ERL-06)"
+  traits: [std, co]
+  added_in: S1.72c-r1
+  status: [draft, open, closed]
+  columns:
+    - [kind, "enum(pulse,engagement,exit)", req]
+    - [title, text, req]
+    - [questions, json, req, "[{code, text, type: rating|choice|text, options?: [{code, text}], scale?: 5}], 1 to 50"]
+    - [segment_rule, json, req, "the S1.23 rule of who is asked; {} means every employee of the company"]
+    - [anonymous, bool, req, "answers hold no person and results follow the minimum group rule"]
+    - [breakdown_by, "enum(unit,location,grade,employee_type)", opt, "the one key results may be split by, fixed when the survey is made (review S1.72c-2 H2: two keys subtract to a group of one); empty: never split"]
+    - [opens_on, date, req]
+    - [closes_on, date, req]
+    - [opened_at, ts, opt]
+  checks: ["jsonb_typeof(questions) = 'array' and jsonb_array_length(questions) between 1 and 50", "jsonb_typeof(segment_rule) = 'object'", "closes_on >= opens_on"]
+  indexes: [[company_id, status, closes_on]]
+  scope: {company: company_id}
+  reqs: [ERL-06]
+
+- table: hrm.survey_invites
+  purpose: "Who a survey asked and whether they finished it: the person and a completed date, never an answer and never a key to one (ERL-06, R-1550)"
+  traits: [std, co]
+  added_in: S1.72c-r1
+  columns:
+    - [survey_id, uuid, req, fk hrm.surveys]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [user_id, uuid, opt, "for the notice (plain uuid)"]
+    - [completed_on, date, opt, "the day only"]
+    - [reminders_sent, int, req, "default 0"]
+    - [last_reminded_on, date, opt]
+  unique: [[survey_id, employment_id]]
+  checks: ["reminders_sent >= 0"]
+  indexes: [[employment_id], [survey_id, completed_on]]
+  scope: {company: company_id}
+  reqs: [ERL-06]
+
+- table: hrm.survey_responses
+  purpose: "One finished answer sheet: the answers and the segment of the person at the time; no person, no user, no token, no time of day (ERL-06, R-1550)"
+  traits: [app, co]
+  added_in: S1.72c-r1
+  columns:
+    - [survey_id, uuid, req, fk hrm.surveys]
+    - [answers, json, req, "{question code: value}"]
+    - [segment, json, req, "{unit, location, grade, employeeType: codes} at the time of answering"]
+    - [submitted_on, date, req, "the day only"]
+  checks: ["jsonb_typeof(answers) = 'object'", "jsonb_typeof(segment) = 'object'"]
+  indexes: [[survey_id]]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "append-only and anonymous: a change-log entry would carry the actor and the time of the answer (ERL-06, R-1550)"
+  reqs: [ERL-06]
 # S1.72d (CR-180; slice S1.72 Part S1.72d, items 21 to 25; data design addendum, D-35, expand only): asset custody (AST-01, -02, -06), bookable resources (AST-03), consumable
 # entitlement cycles (AST-04) and the migration template (AST-05). Licence hrm.relations (R-1450: the catalogue has no assets key), generated API excluded. Nothing here applies a
 # deduction: the recovery value of an unreturned asset is a figure HR approves as a line of the leaver's settlement (S1.43), never a rule of this module (R-1561).
@@ -559,3 +704,34 @@
   audit: false
   audit_reason: "append-only issuance record: an issue is never changed; a mistake is a note on the next issue (AST-04)"
   reqs: [AST-04]
+
+# Review S1.72c-2 H1 (R-1566): while a survey or an anonymous poll is open an answer waits in a holding table; at the close the held rows are moved in random order, in one
+# transaction, into the answer tables and deleted. The answer tables then show no order of arrival and no transaction number shared with a person's completion.
+- table: hrm.survey_holds
+  purpose: "A finished answer sheet waiting for its survey to close: answers and the one segment key, no person; moved in random order into hrm.survey_responses at the close (R-1566)"
+  traits: [std, co]
+  added_in: S1.72c-r1
+  columns:
+    - [survey_id, uuid, req, fk hrm.surveys]
+    - [answers, enc, req, "{question code: value}, sealed with the customer's data key (purpose hrm.survey_holds.answers, R-1570)"]
+    - [segment, enc, req, "{key: code} for the survey's breakdown key, {} when it has none; sealed (purpose hrm.survey_holds.segment)"]
+    - [submitted_on, date, req, "a constant: the survey's first day, never the day of answering (R-1570)"]
+  indexes: [[survey_id]]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "holds anonymous answers: a change-log entry would carry the actor and the time of the answer; the rows live until the survey closes (R-1566)"
+  reqs: [ERL-06]
+
+- table: hrm.poll_holds
+  purpose: "An anonymous vote waiting for its poll to close: the choices, no person; moved in random order into hrm.poll_votes at the close (R-1566)"
+  traits: [std, co]
+  added_in: S1.72c-r1
+  columns:
+    - [poll_id, uuid, req, fk hrm.polls]
+    - [choices, enc, req, "the codes ticked, sealed with the customer's data key (purpose hrm.poll_holds.choices, R-1570)"]
+    - [voted_on, date, req, "a constant: the poll's last day, never the day of voting (R-1570)"]
+  indexes: [[poll_id]]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "holds anonymous votes: a change-log entry would carry the actor and the time of the vote; the rows live until the poll closes (R-1566)"
+  reqs: [ERL-07]

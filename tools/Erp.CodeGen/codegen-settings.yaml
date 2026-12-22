@@ -102,6 +102,18 @@ api_excluded:
   - hrm.kb_articles
   - hrm.kb_article_versions
   - hrm.kb_votes
+  # S1.72c instalment 2 (CR-180): announcements, polls and surveys are read and written only through /api/hrm/engagement/*: audiences, acknowledgements and the anonymity
+  # of surveys and polls cannot be applied by a generated list.
+  - hrm.announcements
+  - hrm.announcement_audience
+  - hrm.polls
+  - hrm.poll_receipts
+  - hrm.poll_votes
+  - hrm.surveys
+  - hrm.survey_invites
+  - hrm.survey_responses
+  - hrm.survey_holds
+  - hrm.poll_holds
   # S1.62a (R-650): the parallel-run tool serves its own reads under /api/hrm/parallel-runs and /api/hrm/parallel-mappings (the generated list of the same address would be ambiguous), with the salary class and the audit of what is shown.
   - hrm.parallel_runs
   - hrm.parallel_run_lines

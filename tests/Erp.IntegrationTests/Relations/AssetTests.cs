@@ -89,6 +89,37 @@ public sealed class AssetTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1, history.Json.GetProperty("history").GetArrayLength());
     }
 
+    private static List<string> AmountLikeValues(System.Text.Json.JsonElement element)
+    {
+        var found = new List<string>();
+        void Walk(System.Text.Json.JsonElement e)
+        {
+            switch (e.ValueKind)
+            {
+                case System.Text.Json.JsonValueKind.Object:
+                    foreach (var property in e.EnumerateObject())
+                    {
+                        if (property.Name.Contains("recovery", StringComparison.OrdinalIgnoreCase) || property.Name.Contains("amount", StringComparison.OrdinalIgnoreCase)) found.Add("property " + property.Name);
+                        Walk(property.Value);
+                    }
+
+                    break;
+                case System.Text.Json.JsonValueKind.Array:
+                    foreach (var item in e.EnumerateArray()) Walk(item);
+                    break;
+                case System.Text.Json.JsonValueKind.Number:
+                    if (e.GetDecimal() == 900m) found.Add("number " + e.GetRawText());
+                    break;
+                case System.Text.Json.JsonValueKind.String:
+                    if (decimal.TryParse(e.GetString(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var value) && value == 900m) found.Add("text " + e.GetString());
+                    break;
+            }
+        }
+
+        Walk(element);
+        return found;
+    }
+
     [Trait("Requirement", "FR-HRM-AST-02")]
     [Fact]
     public async Task FR_HRM_AST_02_an_unreturned_asset_blocks_clearance_and_nothing_is_deducted()
@@ -100,7 +131,9 @@ public sealed class AssetTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(out1.Status == HttpStatusCode.OK, out1.Body);
         Assert.Contains("asset_custody", out1.Body, StringComparison.Ordinal);
         Assert.Contains("LT-003", out1.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain("900", out1.Body, StringComparison.Ordinal); // no amount is shown
+        // No amount is shown: no number or text value of the answer is the recovery value, and no property is named for it (a substring test would hit a random id).
+        using (var answer = System.Text.Json.JsonDocument.Parse(out1.Body))
+            Assert.Empty(AmountLikeValues(answer.RootElement));
         Assert.Equal(0L, await CountAsync("select count(*) from hrm.pay_inputs"));
 
         await _h.PostAsync(hr, $"{Base}/issues/{issue}/return", new { condition = "good" }, Ct);

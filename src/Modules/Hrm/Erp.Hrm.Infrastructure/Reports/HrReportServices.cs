@@ -41,6 +41,7 @@ public static class HrReportServices
 
         services.AddScoped<IAllowanceReportService, Compensation.AllowanceReportService>(); // S1.44a item 4: allowances and perquisites report and its export (both hosts)
         services.AddScoped<IExportRowReader, Compensation.AllowanceExportReader>();
+        services.AddScoped<IExportRowReader, Relations.Helpdesk.HelpdeskExportReader>(); // S1.72c R-1560: the helpdesk report's export (both hosts)
         return services;
     }
 

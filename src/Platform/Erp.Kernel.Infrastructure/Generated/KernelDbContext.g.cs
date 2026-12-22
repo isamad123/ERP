@@ -97,6 +97,8 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.InboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.JournalExportConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.OutboxMessageConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.ReportScheduleRunConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.ReportScheduleConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.UploadSessionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.WebhookAttemptConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.WebhookDeliveryConfiguration());
@@ -122,6 +124,9 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Org.CompanyConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Org.CompanyBankAccountConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Org.CompanyRegistrationConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Org.CompanyRelationshipConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Org.FiscalCalendarConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Org.FiscalPeriodConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Org.InboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Org.LocationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Org.OrgHierarchyConfiguration());
@@ -212,6 +217,8 @@ public static class KernelGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IImportBatchRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ImportBatchRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IImportTemplateRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ImportTemplateRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IJournalExportRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.JournalExportRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IReportScheduleRunRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ReportScheduleRunRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IReportScheduleRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ReportScheduleRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IUploadSessionRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.UploadSessionRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IWebhookAttemptRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.WebhookAttemptRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IWebhookDeliveryRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.WebhookDeliveryRepository>();
@@ -230,6 +237,9 @@ public static class KernelGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.Generated.Org.ICompanyRepository, global::Erp.Kernel.Infrastructure.Generated.Org.CompanyRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Org.ICompanyBankAccountRepository, global::Erp.Kernel.Infrastructure.Generated.Org.CompanyBankAccountRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Org.ICompanyRegistrationRepository, global::Erp.Kernel.Infrastructure.Generated.Org.CompanyRegistrationRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Org.ICompanyRelationshipRepository, global::Erp.Kernel.Infrastructure.Generated.Org.CompanyRelationshipRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Org.IFiscalCalendarRepository, global::Erp.Kernel.Infrastructure.Generated.Org.FiscalCalendarRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Org.IFiscalPeriodRepository, global::Erp.Kernel.Infrastructure.Generated.Org.FiscalPeriodRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Org.ILocationRepository, global::Erp.Kernel.Infrastructure.Generated.Org.LocationRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Org.IOrgHierarchyRepository, global::Erp.Kernel.Infrastructure.Generated.Org.OrgHierarchyRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Org.IOrgUnitLinkRepository, global::Erp.Kernel.Infrastructure.Generated.Org.OrgUnitLinkRepository>();

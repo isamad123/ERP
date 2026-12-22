@@ -1,6 +1,7 @@
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Kernel.Application.Access;
 using Erp.Kernel.Application.Org;
+using Erp.Kernel.Contracts.Org;
 using Erp.Kernel.Api.Access;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -21,6 +22,9 @@ public static class OrganizationEndpoints
     private const string Calendars = "ref.calendars";
     private const string Hierarchies = "org.org_hierarchies";
     private const string Units = "org.org_units";
+    private const string Relationships = "org.company_relationships";
+    private const string Fiscal = "org.fiscal_calendars";
+    private const string FiscalPeriods = "org.fiscal_periods";
 
     public static IEndpointRouteBuilder MapOrganizationEndpoints(this IEndpointRouteBuilder app)
     {
@@ -61,6 +65,18 @@ public static class OrganizationEndpoints
         }).WithTags(Hierarchies), "query", Hierarchies, "org.org_unit_links.read");
         Tag(app.MapPost("/api/org/org-units/{id:guid}/move", (Guid id, MoveUnitRequest body, IOrgUnitService s, CancellationToken ct) =>
             Answer(s.MoveAsync(id, body, ct), "/api/org/org-unit-links/")).WithTags(Units), "record_action", Units, "org.org_unit_links.update");
+        // S1.74c (FR-KRN-ORG-07): ownership between legal entities (reads are generated).
+        Tag(app.MapPost("/api/org/company-relationships", (CompanyRelationshipRequest body, ICompanyRelationshipService s, CancellationToken ct) =>
+            Answer(s.CreateAsync(body, ct), "/api/org/company-relationships/")).WithTags(Relationships), "create", Relationships, CompanyRelationshipPermissions.Manage);
+        Tag(app.MapPut("/api/org/company-relationships/{id:guid}", (Guid id, CompanyRelationshipChange body, ICompanyRelationshipService s, CancellationToken ct) =>
+            Answer(s.ChangeAsync(id, body, ct))).WithTags(Relationships), "record_action", Relationships, CompanyRelationshipPermissions.Manage);
+        // S1.74c (FR-KRN-ORG-05): fiscal calendars, their years and period statuses (reads are generated).
+        Tag(app.MapPost("/api/org/fiscal-calendars", (FiscalCalendarRequest body, IFiscalCalendarService s, CancellationToken ct) =>
+            Answer(s.CreateAsync(body, ct), "/api/org/fiscal-calendars/")).WithTags(Fiscal), "create", Fiscal, FiscalCalendarPermissions.Manage);
+        Tag(app.MapPost("/api/org/fiscal-calendars/{id:guid}/years", (Guid id, FiscalYearRequest body, IFiscalCalendarService s, CancellationToken ct) =>
+            Answer(s.GenerateYearAsync(id, body, ct))).WithTags(Fiscal), "record_action", Fiscal, FiscalCalendarPermissions.Manage);
+        Tag(app.MapPost("/api/org/fiscal-periods/{id:guid}/status", (Guid id, FiscalPeriodStatusRequest body, IFiscalCalendarService s, CancellationToken ct) =>
+            Answer(s.SetStatusAsync(id, body, ct))).WithTags(FiscalPeriods), "record_action", FiscalPeriods, FiscalCalendarPermissions.Manage);
         return app;
     }
 

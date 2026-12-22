@@ -156,5 +156,8 @@
   "errors.hrm.report.clone.filter_unknown": "فلٹر رپورٹ میں موجود نہیں۔",
   "errors.hrm.report.clone.filter_value": "فلٹر کی قدر بہت لمبی ہے یا اس میں کنٹرول حروف ہیں۔",
   "errors.hrm.report.clone.group_unsupported": "یہ رپورٹ گروپ نہیں کی جا سکتی۔",
-  "errors.hrm.report.clone.sort_invalid": "منتخب کالموں میں سے کسی ایک پر ترتیب دیں، صعودی یا نزولی۔"
+  "errors.hrm.report.clone.sort_invalid": "منتخب کالموں میں سے کسی ایک پر ترتیب دیں، صعودی یا نزولی۔",
+  "reports.erl.helpdesk.name": "ہیلپ ڈیسک",
+  "reports.erl.helpdesk.description": "حالت اور زمرے کے لحاظ سے ٹکٹ، ان کی عمر، وقت پر جواب اور حل، اور اطمینان۔",
+  "errors.hrm.report.helpdesk_not_permitted": "آپ اس کمپنی کی ہیلپ ڈیسک رپورٹ نہیں دیکھ سکتے۔"
 }

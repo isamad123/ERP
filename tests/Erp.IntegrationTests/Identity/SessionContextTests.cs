@@ -87,6 +87,29 @@ public sealed class SessionContextTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task S178b_FR_UX_IA_01_FR_KRN_ENT_03_the_menu_lists_the_modules_screens_of_licensed_features_only()
+    {
+        var user = await _h.UserAsync(Ct, null, "business_user");
+        var menu = await _h.GetAsync(user, "/api/kernel/menu", Ct);
+        Assert.True(menu.Status == HttpStatusCode.OK, menu.Body);
+        var screens = menu.Json.GetProperty("screens").EnumerateArray().ToList();
+        var capabilities = (await _h.GetAsync(user, "/api/kernel/capabilities", Ct)).Json;
+        var licensed = capabilities.GetProperty("features").EnumerateArray().Select(f => f.GetString()).ToHashSet();
+
+        var ids = screens.Select(s => s.GetProperty("id").GetString()).ToList();
+        Assert.Equal("home", ids[0]); // the kernel's screens come first, in the manifest's order
+        Assert.Contains("employees", ids); // and the HR module's follow
+        Assert.All(screens, s => Assert.True(!s.TryGetProperty("feature", out var f) || f.ValueKind == JsonValueKind.Null || licensed.Contains(f.GetString()), s.GetRawText()));
+        Assert.All(screens, s => Assert.False(s.TryGetProperty("tables", out _) || s.TryGetProperty("comesWith", out _), s.GetRawText()));
+
+        var nobody = await _h.UserAsync(Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(nobody, "/api/kernel/menu", Ct)).Status);
+        using var anonymous = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(_h.Code), null);
+        using var response = await anonymous.GetAsync(new Uri("/api/kernel/menu", UriKind.Relative), Ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task S112b_FR_KRN_LOC_02_number_style_follows_the_user_then_the_company_in_hand_then_the_customer()
     {
         var a = await CompanyAsync();

@@ -12,4 +12,8 @@ public sealed partial class HrmDbContext
     /// </summary>
     [DbFunction("pay_allocation_key", "hrm")]
     public static string AllocationKey(JsonDocument allocation) => throw new NotSupportedException("Only for queries translated to SQL.");
+
+    /// <summary>The column as searches compare it (FR-KRN-LOC-08; SQL function <c>meta.search_fold</c>, the same folding as <c>ListSearch.Fold</c>).</summary>
+    [DbFunction("search_fold", "meta")]
+    public static string SearchFold(string text) => throw new NotSupportedException("Only for queries translated to SQL.");
 }

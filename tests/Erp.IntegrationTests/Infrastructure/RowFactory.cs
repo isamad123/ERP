@@ -107,6 +107,9 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
 
     private static readonly Dictionary<string, Func<int, object>> KnownFormats = new(StringComparer.Ordinal)
     {
+        ["org.fiscal_calendars.start_month"] = _ => 1,
+        ["org.fiscal_calendars.adjustment_periods"] = _ => 0,
+        ["org.company_relationships.ownership_percent"] = _ => 50m,
         ["cfg.saved_views.list_key"] = n => "org.list_" + n.ToString(CultureInfo.InvariantCulture),
         // S1.14a: a location's time zone must be an IANA name the database knows (rules.yaml org.tg_locations_checks).
         ["org.locations.time_zone"] = _ => "Asia/Karachi",
@@ -181,6 +184,10 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         // S1.74b2: a webhook endpoint names 1 to 50 events and an https address (ck_webhook_endpoints_*).
         ["itg.webhook_endpoints.event_codes"] = _ => new[] { "workflow.task_assigned" },
         ["itg.webhook_endpoints.url"] = n => "https://hooks.example.org/in/" + n.ToString(CultureInfo.InvariantCulture),
+        // S1.74b2: a report schedule names 1 to 50 recipients, a time of day as HH:mm and a frequency whose day fields fit (ck_report_schedules_*).
+        ["itg.report_schedules.recipients"] = _ => new[] { Guid.NewGuid() },
+        ["itg.report_schedules.run_time"] = _ => "08:00",
+        ["itg.report_schedules.frequency"] = _ => "daily",
         ["itg.client_actions.idempotency_key"] = n => "probe-key-" + n.ToString(CultureInfo.InvariantCulture),
         ["itg.client_actions.response_status"] = _ => 201,
         ["itg.upload_sessions.chunk_hashes"] = _ => new Json("[null]"),
@@ -239,6 +246,15 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.case_types.forms"] = _ => new Json("{}"),
         ["hrm.cases.notes_count"] = _ => 0,
         ["hrm.helpdesk_ratings.score"] = _ => 3,
+        // S1.72c instalment 2: json columns the generic row cannot guess (object or array shapes the checks demand).
+        ["hrm.announcements.audience_rule"] = _ => new Json("{}"),
+        ["hrm.polls.options"] = _ => new Json("[{\"code\": \"a\", \"text\": \"A\"}, {\"code\": \"b\", \"text\": \"B\"}]"),
+        ["hrm.polls.audience_rule"] = _ => new Json("{}"),
+        ["hrm.poll_votes.choices"] = _ => new Json("[\"a\"]"),
+        ["hrm.surveys.questions"] = _ => new Json("[{\"code\": \"q1\", \"text\": \"Q\", \"type\": \"rating\"}]"),
+        ["hrm.surveys.segment_rule"] = _ => new Json("{}"),
+        ["hrm.survey_responses.answers"] = _ => new Json("{}"),
+        ["hrm.survey_responses.segment"] = _ => new Json("{}"),
         ["hrm.consumable_entitlements.quantity"] = _ => 1,
         ["hrm.consumable_entitlements.cycle_months"] = _ => 12,
         ["hrm.consumable_issues.quantity"] = _ => 1,

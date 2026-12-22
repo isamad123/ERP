@@ -93,6 +93,8 @@ public static class KernelJobs
         services.AddSingleton<IJobHandler, Access.TemporaryAccessReminderJob>(); // S1.63c
         services.AddSingleton<IJobHandler, Access.SecurityAlertJob>(); // S1.74a (FR-ADM-SEC-03)
         services.AddSingleton<IJobHandler, Itg.Webhooks.WebhookSendJob>(); // S1.74b (FR-KRN-INT-02)
+        services.AddSingleton<IJobHandler, Itg.ReportSchedules.ReportDeliveryJob>(); // S1.74b2 (FR-ADM-OPS-10)
+        services.AddSingleton<IJobHandler, Itg.ReportSchedules.ReportScheduleRunJob>();
         return services;
     }
 

@@ -22,7 +22,7 @@ export interface LoanPreview {
 export interface LoanApplied { id: string; loanNo: string; status: string; instanceId: string; employmentId: string; onBehalf: boolean }
 
 export interface LoanInstallmentView {
-  id: string; seq: number; payPeriodId: string; periodStart: string; periodEnd: string; status: 'scheduled' | 'deducted' | 'skipped' | 'settled_early' | string; recovered: boolean;
+  id: string; seq: number; payPeriodId: string; periodStart: string; periodEnd: string; status: 'scheduled' | 'deducted' | 'skipped' | 'settled_early' | 'held' | 'superseded' | string; recovered: boolean;
   principalAmount?: number; interestAmount?: number;
 }
 export interface LoanLedgerView { id: string; kind: string; txnDate: string; reference: string | null; sourceType: string | null; amount?: number }
@@ -33,6 +33,9 @@ export interface LoanDetail {
   disbursedOn: string | null; workflowInstanceId: string | null; reason: string | null; rowVersion: number;
   principal?: number; balance?: number; schedule: LoanInstallmentView[]; ledger: LoanLedgerView[]; pendingReceipts: number;
 }
+/** S1.75c (FR-HRM-LON-04): the borrower's request to skip installments, spread the rest over a new count, or settle the rest through payroll. */
+export interface LoanChangeBody { loanId: string; kind: 'skip' | 'restructure' | 'early_settlement'; skipCount?: number; newInstallments?: number; reason: string }
+export interface LoanAdjustBody { action: 'hold' | 'release' | 'move'; reason: string; payPeriodId?: string }
 export interface LoanRequestBody { employmentId?: string; loanTypeId: string; principal: string; installments: number; startPeriodId?: string; guarantorEmploymentId?: string; reason?: string }
 
 export interface OutstandingRow {
@@ -67,6 +70,9 @@ export const loansApi = {
     const text = JSON.stringify({ fullSettlement: v.fullSettlement, date: v.date, reference: v.reference, ...(v.reason ? { reason: v.reason } : {}) }).replace(/}$/, `${money}}`);
     return requestJson<{ status: string; requestId: string }>('POST', `/api/hrm/loans/${id}/receipts`, { rawBody: text });
   },
+  changeRequest: (b: LoanChangeBody) => requestJson<{ id: string; loanId: string; kind: string; status: string; instanceId: string }>('POST', '/api/hrm/loan-change-requests', { body: b }),
+  adjust: (loanId: string, installmentId: string, b: LoanAdjustBody) =>
+    requestJson<{ loanId: string; installmentId: string; status: string; payPeriodId: string; action: string }>('POST', `/api/hrm/loans/${loanId}/installments/${installmentId}/adjust`, { body: b }),
   outstanding: (companyId: string, paging: { limit: number; offset: number }, signal?: AbortSignal) =>
     requestJson<{ total: number; items: OutstandingRow[] }>('GET', `/api/hrm/loan-reports/outstanding?companyId=${enc(companyId)}&limit=${paging.limit}&offset=${paging.offset}`, { signal }),
   reconciliation: (companyId: string, signal?: AbortSignal) =>

@@ -32,6 +32,7 @@ using Erp.Kernel.Api.Generated;
 using Erp.Kernel.Api.Itg;
 using Erp.Kernel.Infrastructure.Itg;
 using Erp.Kernel.Infrastructure.Itg.Journal;
+using Erp.Kernel.Infrastructure.Itg.ReportSchedules;
 using Erp.Kernel.Infrastructure.Itg.Webhooks;
 using Erp.Kernel.Api.Access;
 using Erp.Kernel.Api.Metadata;
@@ -128,6 +129,7 @@ public static partial class ApiHost
         services.AddKernelImportEngine().AddKernelImportWriters();
         services.AddKernelExportEngine().AddKernelExportReaders().AddHrmExportReaders().AddKernelJournals(); // S1.16b, S1.45
         services.AddKernelWebhooks(); // S1.74b: the webhook manager
+        services.AddKernelReportSchedules(); // S1.74b2: scheduled report delivery
         services.AddKernelApiClients(); // S1.27c: API clients, key authentication, rate limits and usage
         services.AddScoped<Erp.Kernel.Contracts.Access.ApiClientContext>();
         services.AddHostedService<ApiUsageFlushService>();
@@ -180,6 +182,8 @@ public static partial class ApiHost
         services.AddScoped<IAccessPreviewService>(sp => sp.GetRequiredService<AccessAdministrationService>());
         services.AddScoped<IUserConsoleService, UserConsoleService>();
         services.AddScoped<IOrganizationAdministration, OrganizationAdministrationService>(); // S1.14a: registrations, bank accounts, holiday years
+        services.AddScoped<ICompanyRelationshipService, CompanyRelationshipService>(); // S1.74c: FR-KRN-ORG-07
+        services.AddScoped<IFiscalCalendarService, FiscalCalendarService>(); // S1.74c: FR-KRN-ORG-05
         services.AddScoped<IOrgUnitService, OrgUnitService>(); // S1.14b: hierarchy on a date, compare, move of a unit
         services.AddScoped<IAccessConsoleService, AccessConsoleService>();
         services.AddScoped<IAccessSettingsService>(sp => sp.GetRequiredService<AccessAdministrationService>());
@@ -188,6 +192,10 @@ public static partial class ApiHost
         services.AddSingleton(new SodSuggestionSource(SodCatalog.KernelManifest));
         services.AddSingleton(new SodSuggestionSource(SodCatalog.Embedded(typeof(EmploymentServices).Assembly, "Erp.Hrm.Infrastructure.Access.sod-rules.json")));
         services.AddSingleton(sp => new SodCatalog(sp.GetServices<SodSuggestionSource>()));
+        // S1.78b: each module's menu manifest, served to the web shell (GET /api/kernel/menu). The order here is the menu order.
+        services.AddSingleton(new MenuSource(MenuCatalog.Embedded(typeof(SodCatalog).Assembly, "Erp.Kernel.Infrastructure.Access.menu.json")));
+        services.AddSingleton(new MenuSource(MenuCatalog.Embedded(typeof(EmploymentServices).Assembly, "Erp.Hrm.Infrastructure.Access.menu.json")));
+        services.AddSingleton(sp => new MenuCatalog(sp.GetServices<MenuSource>()));
         // Security administration (S1.74a, CR-164): alert rules (FR-ADM-SEC-03).
         services.AddScoped<ISecurityAlertRules, SecurityAlertService>();
         services.AddScoped<ISecurityDashboard, SecurityDashboardService>();
@@ -446,6 +454,7 @@ public static partial class ApiHost
         api.MapAccessEndpoints();
         api.MapApiClientEndpoints(); // S1.27c
         api.MapWebhookEndpoints(); // S1.74b
+        api.MapReportScheduleEndpoints(); // S1.74b2
         api.MapDeviceEndpoints(); // S1.61a
         Erp.Kernel.Api.Sync.SyncEndpoints.MapSyncEndpoints(api); // S1.61b
         api.MapUserConsoleEndpoints();
@@ -521,6 +530,7 @@ public static partial class ApiHost
         Erp.Hrm.Api.Tasks.TaskEndpoints.MapHrmTaskEndpoints(api); // S1.67a field tasks, task types and templates, field-duty assignments
         Erp.Hrm.Api.Relations.CaseEndpoints.MapHrmCaseEndpoints(api); // S1.72a case types and cases
         Erp.Hrm.Api.Relations.HelpdeskEndpoints.MapHrmHelpdeskEndpoints(api); // S1.72c the HR helpdesk and the knowledge base
+        Erp.Hrm.Api.Relations.EngagementEndpoints.MapHrmEngagementEndpoints(api); // S1.72c instalment 2: announcements, polls, surveys, directory
         Erp.Hrm.Api.Relations.AssetEndpoints.MapHrmAssetEndpoints(api); // S1.72d assets, resources and consumables
         Erp.Hrm.Api.Compensation.FundEndpoints.MapHrmFundEndpoints(api); // S1.44b provident fund, liabilities, total rewards
         Erp.Hrm.Api.Learning.TrainingEndpoints.MapHrmTrainingEndpoints(api); // S1.50b mandatory training, certifications, learning reports

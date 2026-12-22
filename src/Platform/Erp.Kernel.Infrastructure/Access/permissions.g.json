@@ -255,6 +255,18 @@
       "sensitive": true
     },
     {
+      "code": "itg.report_schedule_runs.read",
+      "module": "itg",
+      "descriptionKey": "permissions.itg.report_schedule_runs.read",
+      "sensitive": false
+    },
+    {
+      "code": "itg.report_schedules.read",
+      "module": "itg",
+      "descriptionKey": "permissions.itg.report_schedules.read",
+      "sensitive": false
+    },
+    {
       "code": "itg.webhook_attempts.read",
       "module": "itg",
       "descriptionKey": "permissions.itg.webhook_attempts.read",
@@ -403,6 +415,24 @@
       "module": "org",
       "descriptionKey": "permissions.org.company_registrations.update",
       "sensitive": true
+    },
+    {
+      "code": "org.company_relationships.read",
+      "module": "org",
+      "descriptionKey": "permissions.org.company_relationships.read",
+      "sensitive": false
+    },
+    {
+      "code": "org.fiscal_calendars.read",
+      "module": "org",
+      "descriptionKey": "permissions.org.fiscal_calendars.read",
+      "sensitive": false
+    },
+    {
+      "code": "org.fiscal_periods.read",
+      "module": "org",
+      "descriptionKey": "permissions.org.fiscal_periods.read",
+      "sensitive": false
     },
     {
       "code": "org.locations.read",
