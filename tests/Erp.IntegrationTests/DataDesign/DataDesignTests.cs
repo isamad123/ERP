@@ -68,7 +68,8 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.72c instalment 2 (CR-180): eight announcement, poll and survey tables and two holding tables.
         // S1.74b (CR-178): the pack versions each customer database runs (cp.tenant_pack_versions).
         // S1.74b2 (CR-182): webhooks, three tables (itg.webhook_endpoints, itg.webhook_deliveries, itg.webhook_attempts).
-        Assert.Equal(377, design.Count);
+        // S1.74c (CR-187): ownership links, fiscal calendars and periods (org.company_relationships, org.fiscal_calendars, org.fiscal_periods).
+        Assert.Equal(382, design.Count);
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "field_key_hosts");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "case_notes");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_licences");

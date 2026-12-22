@@ -123,5 +123,8 @@
   "reports.rec.pipeline_conversion.name": "پائپ لائن کی تبدیلی",
   "reports.rec.pipeline_conversion.description": "کتنی درخواستیں ہر مرحلے تک پہنچیں اور کتنی آگے بڑھیں۔",
   "reports.rec.cost_per_hire.name": "فی بھرتی لاگت",
-  "reports.rec.cost_per_hire.description": "ہر بھرتی کی درخواست کے لیے درج اخراجات اور ہر بھرتی کی لاگت۔"
+  "reports.rec.cost_per_hire.description": "ہر بھرتی کی درخواست کے لیے درج اخراجات اور ہر بھرتی کی لاگت۔",
+  "reports.erl.helpdesk.name": "ہیلپ ڈیسک",
+  "reports.erl.helpdesk.description": "حالت اور زمرے کے لحاظ سے ٹکٹ، ان کی عمر، وقت پر جواب اور حل، اور اطمینان۔",
+  "errors.hrm.report.helpdesk_not_permitted": "آپ اس کمپنی کی ہیلپ ڈیسک رپورٹ نہیں دیکھ سکتے۔"
 }

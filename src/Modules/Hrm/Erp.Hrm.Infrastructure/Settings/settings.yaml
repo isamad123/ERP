@@ -593,7 +593,7 @@ settings:
     area: hr.employment
     name: {en: "Staff directory for all employees", ur: "تمام ملازمین کے لیے عملے کی ڈائریکٹری"}
     description: {en: "On: every employee sees the colleagues of their own company with name, job title, unit, work telephone and work e-mail. Off: employees see no directory; HR keeps theirs", ur: "آن: ہر ملازم اپنی کمپنی کے ساتھیوں کا نام، عہدہ، یونٹ، دفتری فون اور دفتری ای میل دیکھتا ہے۔ آف: ملازمین کو کوئی ڈائریکٹری نہیں دکھتی؛ ایچ آر کی ڈائریکٹری برقرار رہتی ہے"}
-    help: {en: "No private telephone, address, date of birth or salary is ever shown. A work telephone is the contact kind HR records as work phone.", ur: "کوئی ذاتی فون، پتہ، تاریخ پیدائش یا تنخواہ کبھی نہیں دکھائی جاتی۔ دفتری فون وہ رابطہ ہے جو ایچ آر دفتری فون کے طور پر درج کرتا ہے۔"}
+    help: {en: "No private telephone, address, date of birth or salary is ever shown. A work telephone is the contact kind HR records as work phone; work telephone and work e-mail are recorded by HR. Changing this setting needs the settings permission (a company or tenant administrator).", ur: "کوئی ذاتی فون، پتہ، تاریخ پیدائش یا تنخواہ کبھی نہیں دکھائی جاتی۔ دفتری فون وہ رابطہ ہے جو ایچ آر دفتری فون کے طور پر درج کرتا ہے؛ دفتری فون اور دفتری ای میل ایچ آر درج کرتا ہے۔ یہ سیٹنگ بدلنے کے لیے سیٹنگز کی اجازت (کمپنی یا ٹیننٹ ایڈمنسٹریٹر) درکار ہے۔"}
   # What the phone's staff directory shows on top of the above (slice data design). The web directory is not changed by these.
   - key: hrm.mobile.directory_enabled
     type: bool

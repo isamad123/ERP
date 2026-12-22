@@ -1,9 +1,10 @@
-#pragma warning disable CA1861 // literal test data arrays, each used once
 using System.Net;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Attendance;
+using Erp.IntegrationTests.Documents;
 using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Tenancy;
+#pragma warning disable CA1861 // literal test data arrays, each used once
 
 namespace Erp.IntegrationTests.Relations;
 
@@ -161,6 +162,27 @@ public sealed class HelpdeskTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(2, report.Json.GetProperty("ageing").GetProperty("0-1").GetInt32()); // the two tickets still live are new
         Assert.Equal("100.0000", report.Json.GetProperty("responseHitRate").GetString()); // one ticket answered in time, none overdue
         Assert.Equal("0.0000", report.Json.GetProperty("satisfaction").GetProperty("average").GetString());
+
+        // R-1560: the same figures leave through the export centre, as measure, key and value, and hold no subject or person.
+        Assert.Contains((await _h.GetAsync(d.HrAdmin, "/api/hrm/report-catalogue", Ct)).Json.GetProperty("entries").EnumerateArray(), e => e.GetProperty("code").GetString() == "erl.helpdesk");
+        await _h.AssignAsync(d.HrAdmin, await _h.RoleAsync(Ct, ["itg.exports.run"], [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
+        var asked = await _h.PostAsync(d.HrAdmin, "/api/itg/exports", new
+        {
+            source = "hrm.rpt_erl_helpdesk", query = new { companyId = d.Org.Company }, format = "csv", companyId = d.Org.Company, language = "en",
+            columns = new[] { "measure", "key", "value" }.Select(c => new { field = c, label = c }).ToArray(),
+        }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var exportId = asked.Json.GetProperty("id").GetGuid();
+        await using (var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+        {
+            await rig.RunUntilIdleAsync(rig.Worker(extra: x => DocumentTestServices.Register(x, _h.FilesRoot)), Ct);
+        }
+
+        Assert.Equal("done", (await _h.GetAsync(d.HrAdmin, $"/api/itg/exports/{exportId}", Ct)).Json.GetProperty("status").GetString());
+        var file = (await _h.GetAsync(d.HrAdmin, $"/api/itg/exports/{exportId}/download", Ct)).Body;
+        Assert.Contains("total,,3", file, StringComparison.Ordinal);
+        Assert.Contains("byStatus,merged,1", file, StringComparison.Ordinal);
+        Assert.DoesNotContain("Payslip month wrong", file, StringComparison.Ordinal);
 
         // Only holders of the reports permission read it.
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(d.Requester, $"{Base}/report", Ct)).Status);

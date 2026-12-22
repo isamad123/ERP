@@ -403,6 +403,102 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(await _h.UserAsync(Ct, null), "/api/hrm/directory", Ct)).Status);
     }
 
+    /// <summary>Review S1.71 M1 and M2: with the staff directory off, the four masked roles gain nothing from the employee role's directory permission; HR keeps the contacts.</summary>
+    [Trait("Requirement", "FR-HRM-MOB-141")]
+    [Theory]
+    [InlineData("payroll_approver")]
+    [InlineData("finance_approver")]
+    [InlineData("auditor")]
+    [InlineData("payroll_officer")]
+    [InlineData("line_manager")]
+    public async Task FR_HRM_MOB_141_with_the_staff_directory_off_a_role_sees_no_contacts_its_own_reads_do_not_show(string role)
+    {
+        var (org, hr, people) = await OrgAsync(2);
+        await AddContactsAsync(people[1].Employment, ("phone_work", "+92 42 7770001"), ("email_work", "target.work@example.test"));
+        var roleId = await _h.ScalarAsync<Guid>("select id from iam.roles where code = $1", Ct, role);
+        await _h.AssignAsync(people[0].User, roleId, org.Company, _h.Today.AddDays(-1), null, Ct);
+
+        var on = await _h.GetAsync(people[0].User, "/api/hrm/directory", Ct);
+        Assert.Contains("7770001", on.Body, StringComparison.Ordinal);
+
+        await StaffDirectoryAsync(org.Company, false);
+        var off = await _h.GetAsync(people[0].User, "/api/hrm/directory", Ct);
+        Assert.True(off.Status == HttpStatusCode.OK, off.Body);
+        Assert.DoesNotContain("7770001", off.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("target.work", off.Body, StringComparison.Ordinal);
+        Assert.Contains("7770001", (await _h.GetAsync(hr, $"/api/hrm/directory?companyId={org.Company}", Ct)).Body, StringComparison.Ordinal);
+    }
+
+    /// <summary>Review S1.71 L1, L4, L5 and M2: a name is found by any of its words, a search has limits, hidden details are not searched and leavers are not listed.</summary>
+    [Trait("Requirement", "FR-HRM-MOB-141")]
+    [Fact]
+    public async Task FR_HRM_MOB_141_a_search_finds_by_every_word_of_a_name_within_limits_and_never_lists_leavers()
+    {
+        var (org, _, people) = await OrgAsync(3);
+        var person = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, people[1].Employment);
+        await _h.ExecAsync("update hrm.persons set first_name = 'Zarqa', middle_name = 'Bibi', last_name = 'Qureshi' where id = $1", Ct, person);
+
+        async Task<List<Guid>> FindAsync(string search)
+        {
+            var got = await _h.GetAsync(people[0].User, "/api/hrm/directory?search=" + Uri.EscapeDataString(search), Ct);
+            Assert.True(got.Status == HttpStatusCode.OK, got.Body);
+            return [.. got.Json.GetProperty("people").EnumerateArray().Select(x => x.GetProperty("employmentId").GetGuid())];
+        }
+
+        foreach (var text in new[] { "zar", "bib", "qur", "Zarqa Bibi", "Zarqa Qureshi", "Zarqa Bibi Qureshi" })
+        {
+            Assert.Contains(people[1].Employment, await FindAsync(text));
+        }
+
+        Assert.Empty(await FindAsync("Zarqa Nobody"));
+        Assert.Empty(await FindAsync("z"));
+        Assert.Empty(await FindAsync(new string('z', 61)));
+
+        await _h.ExecAsync("update hrm.employments set status = 'separated' where id = $1", Ct, people[2].Employment);
+        var all = await _h.GetAsync(people[0].User, "/api/hrm/directory", Ct);
+        Assert.DoesNotContain(people[2].Employment.ToString("D"), all.Body, StringComparison.Ordinal);
+    }
+
+    /// <summary>R-1662 (review S1.71 L2, M2): the work telephone and work e-mail are HR's; a self-service request neither adds nor changes them.</summary>
+    [Trait("Requirement", "FR-HRM-MOB-141")]
+    [Fact]
+    public async Task FR_HRM_MOB_141_an_employee_cannot_add_or_change_their_work_contacts()
+    {
+        var (_, _, people) = await OrgAsync(1);
+        await AddContactsAsync(people[0].Employment, ("phone_work", "+92 42 5550001"), ("mobile", "+92 300 5550002"));
+        var work = await _h.ScalarAsync<Guid>("select id from hrm.person_contacts where value = '+92 42 5550001'", Ct);
+        var mobile = await _h.ScalarAsync<Guid>("select id from hrm.person_contacts where value = '+92 300 5550002'", Ct);
+        object[] refused =
+        [
+            new { kind = "contact", proposed = new { kind = "phone_work", value = "+92 42 1", isPrimary = false } },
+            new { kind = "contact", proposed = new { kind = "email_work", value = "help@evil.example", isPrimary = false } },
+            new { kind = "contact", entityId = work, proposed = new { kind = "phone_work", value = "+92 42 2", isPrimary = false } },
+            new { kind = "contact", entityId = work, proposed = new { kind = "mobile", value = "+92 42 3", isPrimary = false } },
+            new { kind = "contact", entityId = mobile, proposed = new { kind = "email_work", value = "help@evil.example", isPrimary = false } },
+        ];
+        foreach (var body in refused)
+        {
+            var got = await _h.PostAsync(people[0].User, "/api/hrm/me/change-requests", body, Ct);
+            Assert.True(got.Status == HttpStatusCode.BadRequest, got.Body);
+        }
+    }
+
+    private async Task AddContactsAsync(Guid employment, params (string Kind, string Value)[] contacts)
+    {
+        var person = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, employment);
+        foreach (var (kind, value) in contacts)
+        {
+            await _h.RowAsync("hrm.person_contacts", Guid.Empty, new Dictionary<string, object?> { ["person_id"] = person, ["kind"] = kind, ["value"] = value, ["is_primary"] = false }, Ct);
+        }
+    }
+
+    private async Task StaffDirectoryAsync(Guid company, bool on)
+    {
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var put = await _h.PutAsync(admin, "/api/cfg/settings/hrm.directory.staff_enabled", new { layer = "company", scopeId = company, value = on, reason = "test" }, Ct);
+        Assert.True(put.Status == HttpStatusCode.OK, put.Body);
+    }
+
     /// <summary>S1.71a (R-1660): a phone session follows the company's phone settings; the browser is not changed by them.</summary>
     [Trait("Requirement", "FR-HRM-MOB-141")]
     [Fact]

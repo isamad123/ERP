@@ -355,6 +355,38 @@
       "schedule_editable": false
     },
     {
+      "code": "kernel.report_delivery",
+      "name": {"en": "Deliver scheduled reports", "ur": "طے شدہ رپورٹیں پہنچانا"},
+      "description": {"en": "Starts the scheduled exports that are due, one for each recipient as that recipient, and tells each recipient when their file is ready (S1.74b2).", "ur": "واجب الادا طے شدہ برآمدات شروع کرتا ہے، ہر وصول کنندہ کے لیے ایک، اسی کے اختیارات کے ساتھ، اور فائل تیار ہونے پر ہر وصول کنندہ کو اطلاع دیتا ہے۔"},
+      "schedule": {"every_minutes": 5},
+      "permissions": [],
+      "retry": {"max_attempts": 2, "backoff_seconds": [60]},
+      "timeout_seconds": 600,
+      "priority": 70,
+      "concurrency": 1,
+      "runs_in": ["full"],
+      "entitlement": "platform.base",
+      "manual": true,
+      "request_permission": "job.runs.create",
+      "schedule_editable": false
+    },
+    {
+      "code": "kernel.report_schedule_run",
+      "name": {"en": "Make one scheduled report", "ur": "ایک طے شدہ رپورٹ بنانا"},
+      "description": {"en": "Asks for one recipient's scheduled export with that person's own rights (permission, data scope and field security); the export file itself is made by the export job (S1.74b2).", "ur": "ایک وصول کنندہ کی طے شدہ برآمد اسی شخص کے اپنے اختیارات (اجازت، ڈیٹا کی حد اور فیلڈ کی حفاظت) کے ساتھ طلب کرتا ہے؛ برآمدی فائل برآمدی کام خود بناتا ہے۔"},
+      "permissions": [],
+      "retry": {"max_attempts": 2, "backoff_seconds": [60]},
+      "timeout_seconds": 600,
+      "priority": 40,
+      "concurrency": 4,
+      "runs_in": ["full"],
+      "entitlement": "platform.base",
+      "manual": true,
+      "request_permission": "itg.exports.run",
+      "runs_as": "requester",
+      "schedule_editable": false
+    },
+    {
       "code": "kernel.webhook_send",
       "name": {"en": "Send webhooks", "ur": "ویب ہک بھیجنا"},
       "description": {"en": "Sends the queued event notices to the customer's webhook endpoints, signed, and tries again after 1, 5 and 30 minutes, 2 and 6 hours before giving up (S1.74b).", "ur": "قطار میں موجود واقعات کے نوٹس صارف کے ویب ہک اینڈ پوائنٹس کو دستخط کے ساتھ بھیجتا ہے اور ترک کرنے سے پہلے 1، 5 اور 30 منٹ، 2 اور 6 گھنٹے بعد دوبارہ کوشش کرتا ہے۔"},

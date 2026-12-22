@@ -634,7 +634,7 @@ internal sealed class PayRunService(
         if (search?.Trim() is { Length: > 0 } text)
         {
             // The employee number contains the text (S1.52b review finding 1: a person of a large run is found without paging).
-            var pattern = "%" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+            var pattern = global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(text);
             query = query.Where(r => db.Set<Employment>().Any(e => e.Id == r.EmploymentId && EF.Functions.ILike(e.EmployeeNo, pattern)));
         }
 

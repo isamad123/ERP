@@ -1673,6 +1673,36 @@
      "body": "ایک منتظم نے سیکیورٹی انتباہی اصول {rule} بدل دیا یا ختم کر دیا۔ یہ دیکھنے کے لیے کہ آپ کو اب بھی اس کے انتباہ ملتے ہیں، سیکیورٹی صفحہ کھولیں۔"
     }
    }
+  },
+  {
+   "code": "itg.report_ready",
+   "source": "kernel.report_schedule.ready",
+   "group": "documents",
+   "mandatory": false,
+   "audited": false,
+   "link": "link",
+   "fields": [
+    {
+     "name": "schedule_name",
+     "type": "text",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "recipients"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "Your scheduled report is ready",
+     "body": "The report {schedule_name} is ready. Open the export centre to download your file."
+    },
+    "ur": {
+     "title": "آپ کی طے شدہ رپورٹ تیار ہے",
+     "body": "رپورٹ {schedule_name} تیار ہے۔ اپنی فائل ڈاؤن لوڈ کرنے کے لیے برآمدی مرکز کھولیں۔"
+    }
+   }
   }
  ]
 }

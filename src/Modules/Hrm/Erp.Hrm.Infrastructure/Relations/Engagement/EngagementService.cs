@@ -137,7 +137,8 @@ internal sealed partial class EngagementService(
         // the staff directory with the minimal columns only, while the company keeps it on.
         var readable = await InScopeAsync(db.Set<Employment>().AsNoTracking(), EmploymentAccess.Scope, "read", cancellationToken).ConfigureAwait(false);
         var staff = own is not null && await StaffDirectoryOnAsync(c, cancellationToken).ConfigureAwait(false);
-        if (own is not null && !staff && !await readable.AnyAsync(e => e.CompanyId == c && e.Id != own.Id, cancellationToken).ConfigureAwait(false))
+        var ownId = own?.Id ?? Guid.Empty;
+        if (!staff && !await readable.AnyAsync(e => e.CompanyId == c && e.Id != ownId, cancellationToken).ConfigureAwait(false))
         {
             return Done(new { companyId = c, enabled = false, more = false, people = Array.Empty<object>() });
         }
@@ -159,23 +160,45 @@ internal sealed partial class EngagementService(
             query = query.Where(x => x.LocationId == l && readable.Any(e => e.Id == x.Id)); // a location is not a minimal column: filtering by it must not reveal it
         }
 
+        bool Shows(string field) => shownFields is null || shownFields.Contains(field);
         var term = search?.Trim();
-        var pattern = string.IsNullOrEmpty(term) ? null : DirectoryMatch.Pattern(term);
-        if (pattern is not null)
+        var words = string.IsNullOrEmpty(term) ? [] : ListSearch.Fold(term).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length > 0)
         {
-            // S1.71a (MOB-141, finding 6): number, title, or the start of a name. A name is a candidate here only; it counts below only where this caller is shown it. An employee
-            // number is not a minimal column, so it finds only a record the caller reads in full.
-            var named = db.Set<Person>().AsNoTracking().Where(p => EF.Functions.ILike(p.FirstName, pattern) || EF.Functions.ILike(p.MiddleName!, pattern) || EF.Functions.ILike(p.LastName!, pattern)
-                || EF.Functions.ILike(p.NameLocal!, pattern) || EF.Functions.ILike(p.FirstName + " " + p.LastName, pattern));
-            var contains = "%" + pattern;
-            query = query.Where(x => (x.EmployeeNo == term && readable.Any(e => e.Id == x.Id)) || (x.Title != null && EF.Functions.ILike(x.Title, contains)) || named.Any(p => p.Id == x.PersonId));
+            if (term!.Length is < DirectoryMatch.MinLength or > DirectoryMatch.MaxLength)
+            {
+                return Done(new { companyId = c, enabled = true, more = false, people = Array.Empty<object>() });
+            }
+
+            take = Math.Min(take, MaxSearchRows);
+
+            // S1.71a (MOB-141, finding 6): number, title, or the start of a word of a name, folded for Arabic and Urdu (R-1710). A name is a candidate here only; it counts below
+            // only where this caller is shown it. A number and a title count only where they are shown: searching never finds through a detail the answer leaves out.
+            var named = db.Set<Person>().AsNoTracking();
+            foreach (var word in words)
+            {
+                var start = DirectoryMatch.Pattern(word);
+                var inside = "% " + start;
+                named = named.Where(p =>
+                    EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(p.FirstName), start) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(p.FirstName), inside)
+                    || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(p.MiddleName!), start) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(p.MiddleName!), inside)
+                    || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(p.LastName!), start) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(p.LastName!), inside)
+                    || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(p.NameLocal!), start) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(p.NameLocal!), inside));
+            }
+
+            var byNumber = Shows("employee_no") ? term : null;
+            var byTitle = Shows("title") ? ListSearch.Pattern(term) : null;
+            query = query.Where(x => (byNumber != null && x.EmployeeNo == byNumber && readable.Any(e => e.Id == x.Id))
+                || (byTitle != null && x.Title != null && EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(x.Title), byTitle))
+                || named.Any(p => p.Id == x.PersonId));
         }
 
         var ordered = from x in query
                       join p in db.Set<Person>().AsNoTracking() on x.PersonId equals p.Id
                       orderby p.FirstName, p.LastName, x.EmployeeNo
                       select x;
-        var rows = await ordered.Take(pattern is null ? take + 1 : MaxSearchCandidates).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var rows = await ordered.Take(words.Length == 0 ? take + 1 : MaxSearchCandidates).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var cut = words.Length > 0 && rows.Count == MaxSearchCandidates;
         var rowIds = rows.Select(r => r.Id).ToList();
         var full = (await readable.Where(e => rowIds.Contains(e.Id)).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
         var data = new Positions.StrengthData(db, scope, fields, org, accessLog);
@@ -186,21 +209,22 @@ internal sealed partial class EngagementService(
             await AddStaffNamesAsync(rows.Select(r => r.PersonId), c, cards, shown, cancellationToken).ConfigureAwait(false);
         }
 
-        if (term is { Length: > 0 })
+        if (words.Length > 0)
         {
             // a row found only through a name the caller may not read (hidden or masked) is dropped: searching must not reveal it
-            rows = [.. rows.Where(r => (r.EmployeeNo == term && full.Contains(r.Id)) || (r.Title is { } t && t.Contains(term, StringComparison.OrdinalIgnoreCase))
-                || (cards.TryGetValue(r.PersonId, out var k) && (DirectoryMatch.Starts(k.Name, term) || DirectoryMatch.Starts(k.NameLocal, term))))];
+            var folded = ListSearch.Fold(term!);
+            rows = [.. rows.Where(r => (Shows("employee_no") && r.EmployeeNo == term && full.Contains(r.Id))
+                || (Shows("title") && r.Title is { } t && ListSearch.Fold(t).Contains(folded, StringComparison.OrdinalIgnoreCase))
+                || (cards.TryGetValue(r.PersonId, out var k) && ListSearch.Fold($"{k.Name} {k.NameLocal}") is var names && words.All(w => DirectoryMatch.Starts(names, w))))];
         }
 
-        var more = rows.Count > take;
+        var more = cut || rows.Count > take;
         rows = [.. rows.Take(take)];
         await data.LogShownAsync(shown, "view", rows.Count, cancellationToken).ConfigureAwait(false);
-        var contacts = staff || full.Count > 0
-            ? await WorkContactsAsync(rows.Where(r => staff || full.Contains(r.Id)).Select(r => r.PersonId).ToList(), c, cancellationToken).ConfigureAwait(false)
+        var contacts = (Shows("work_phone") || Shows("work_email")) && (staff || full.Count > 0)
+            ? await WorkContactsAsync(rows.Where(r => staff || full.Contains(r.Id)).Select(r => r.PersonId).ToList(), c, staff, cancellationToken).ConfigureAwait(false)
             : [];
         var records = await data.OrgRecordsAsync(rows.Select(r => r.OrgUnitId), rows.Where(r => r.LocationId is not null).Select(r => r.LocationId!.Value), cancellationToken).ConfigureAwait(false);
-        bool Shows(string field) => shownFields is null || shownFields.Contains(field);
         return Done(new
         {
             companyId = c,
@@ -223,6 +247,9 @@ internal sealed partial class EngagementService(
 
     /// <summary>A name search scans at most this many candidates before the field rules are applied.</summary>
     private const int MaxSearchCandidates = 200;
+
+    /// <summary>A search answers at most this many people (slice finding 4).</summary>
+    private const int MaxSearchRows = 25;
 
     private async Task<bool> PhoneDirectoryOnAsync(Guid company, CancellationToken ct) =>
         (await settings.GetAsync(HrmSettingKeys.HrmMobileDirectoryEnabled, new SettingContext(company, null), ct).ConfigureAwait(false)).Value.ValueKind != JsonValueKind.False;
@@ -253,20 +280,38 @@ internal sealed partial class EngagementService(
     }
 
     /// <summary>
-    /// The work telephone and work e-mail of each person (never a mobile, a home telephone or a personal e-mail), in the shape of a number or an address, where the field rules of the
-    /// caller's roles show the value; the showing is access-logged once.
+    /// The work telephone and work e-mail of each person (never a mobile, a home telephone or a personal e-mail), in the shape of a number or an address; the showing is access-logged
+    /// once. With the staff directory on (R-1651) every colleague's are shown where the field rules of the caller's roles show the value. With it off they are judged row by row
+    /// (R-611): only of persons whose contacts the caller may read, and only where the roles covering that row show the value (review S1.71 M1).
     /// </summary>
-    private async Task<Dictionary<Guid, (string? Phone, string? Email)>> WorkContactsAsync(List<Guid> personIds, Guid company, CancellationToken ct)
+    private async Task<Dictionary<Guid, (string? Phone, string? Email)>> WorkContactsAsync(List<Guid> personIds, Guid company, bool staff, CancellationToken ct)
     {
         var result = new Dictionary<Guid, (string?, string?)>();
-        var access = await fields.ForAsync(PersonContactAccess.Fields, "read", company, ct).ConfigureAwait(false);
-        if (personIds.Count == 0 || access.Of("value") < FieldAccessLevel.ReadOnly)
+        if (personIds.Count == 0 || (!staff && !await MayAsync("hrm.person_contacts.read", ct).ConfigureAwait(false)))
         {
             return result;
         }
 
-        var rows = await db.Set<PersonContact>().AsNoTracking().Where(x => personIds.Contains(x.PersonId) && (x.Kind == "phone_work" || x.Kind == "email_work"))
+        var source = staff
+            ? db.Set<PersonContact>().AsNoTracking()
+            : await InScopeAsync(db.Set<PersonContact>().AsNoTracking(), PersonContactAccess.Scope, "read", ct).ConfigureAwait(false);
+        var rows = await source.Where(x => personIds.Contains(x.PersonId) && (x.Kind == "phone_work" || x.Kind == "email_work"))
             .OrderByDescending(x => x.IsPrimary).ThenBy(x => x.Id).ToListAsync(ct).ConfigureAwait(false);
+        if (staff)
+        {
+            var access = await fields.ForAsync(PersonContactAccess.Fields, "read", company, ct).ConfigureAwait(false);
+            if (access.Of("value") < FieldAccessLevel.ReadOnly)
+            {
+                return result;
+            }
+        }
+        else if (rows.Count > 0)
+        {
+            var plan = await fields.PlanAsync(PersonContactAccess.Fields, PersonContactAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+            var maps = await plan.ResolveAsync(rows, Source, ct).ConfigureAwait(false);
+            rows = [.. rows.Where((_, i) => maps[i].Of("value") >= FieldAccessLevel.ReadOnly)];
+        }
+
         foreach (var group in rows.GroupBy(x => x.PersonId))
         {
             var phone = group.FirstOrDefault(x => x.Kind == "phone_work" && PhoneShape().IsMatch(x.Value))?.Value;
