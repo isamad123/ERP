@@ -4,6 +4,7 @@ using Erp.Hrm.Api.People;
 using Erp.Hrm.Application.Employments;
 using Erp.Hrm.Application.SelfService;
 using Erp.Hrm.Contracts;
+using Erp.Kernel.Contracts.Sync;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -38,6 +39,10 @@ public static class MeEndpoints
         Tag(app.MapGet("/api/hrm/me/home", async (Guid? employmentId, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.HomeAsync(employmentId, ct).ConfigureAwait(false))),
             "catalog", "hrm.employments", "hrm.employments.read");
 
+        // S1.71a (MUX-11, finding 6): the phone's global search; every source applies its own permission, scope and licence.
+        Tag(app.MapGet("/api/hrm/me/search", async (string? q, IMeSearch s, CancellationToken ct) => PersonEndpoints.Answer(await s.SearchAsync(q, ct).ConfigureAwait(false))),
+            "catalog", "hrm.employments", "hrm.employments.read");
+
         // Change requests (EMP-08, SSP-12): the rules, my requests, ask. Withdrawing a waiting one is the kernel's /api/wf/instances/{id}/withdraw.
         Tag(app.MapGet("/api/hrm/me/change-rules", async (Guid? employmentId, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.ChangeRulesAsync(employmentId, ct).ConfigureAwait(false))),
             "catalog", "hrm.change_requests", "hrm.change_requests.read");
@@ -51,7 +56,7 @@ public static class MeEndpoints
             "catalog", "hrm.service_requests", "hrm.service_requests.read");
         Tag(app.MapGet("/api/hrm/me/service-requests", async (Guid? employmentId, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.ServiceRequestsAsync(employmentId, ct).ConfigureAwait(false))),
             "catalog", "hrm.service_requests", "hrm.service_requests.read");
-        Tag(app.MapPost("/api/hrm/me/service-requests", async (ServiceRequestInput body, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.RequestServiceAsync(body, ct).ConfigureAwait(false))),
+        Tag(app.MapPost("/api/hrm/me/service-requests", async (ServiceRequestInput body, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.RequestServiceAsync(body, ct).ConfigureAwait(false))).WithMetadata(new MobileCommandMetadata("hrm.service.request")), // S1.71a: a phone may queue it
             "create", "hrm.service_requests", SelfServicePermissions.ServiceCreate);
         Tag(app.MapPost("/api/hrm/me/service-requests/{id:guid}/cancel", async (Guid id, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.CancelServiceAsync(id, ct).ConfigureAwait(false))),
             "record_action", "hrm.service_requests", SelfServicePermissions.ServiceCancel);

@@ -22,6 +22,7 @@ const item = (over: Partial<OutboxItem>): OutboxItem => ({ key: 'k', command: 'h
 function runtime(items: OutboxItem[] = []): ShellRuntime {
   const registry = new ScreenRegistry();
   return {
+    onOpen: () => undefined,
     state: baseState, screens: registry, subscribe: () => () => undefined, items: async () => items, syncNow: async () => 'done', pushTypes: async () => [], apiForSettings: () => ({ json: async () => ({ body: [{ id: 'a', model: 'Pixel', current: true }, { id: 'b', model: 'Old phone', current: false }] }) }),
     resubmit: async () => undefined, discard: async () => undefined, registerPush: async () => 'registered', turnPushOff: async () => undefined, unsent: async () => 0, signOut: async () => undefined,
   } as unknown as ShellRuntime;

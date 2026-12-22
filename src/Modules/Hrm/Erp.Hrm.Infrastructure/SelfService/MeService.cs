@@ -12,6 +12,7 @@ using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Kernel.Contracts.Metadata;
 using Erp.Kernel.Contracts.Numbering;
+using Erp.Kernel.Contracts.Sync;
 using Erp.Kernel.Contracts.Org;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
@@ -40,6 +41,8 @@ internal sealed partial class MeService(
     EmploymentApplier applier,
     IHolidayCalendars holidays,
     IOrgStructure org,
+    ICurrentClientAction currentAction,
+    IClientActions actions,
     IServiceProvider services) : IMeService, ITeamPortal
 {
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
