@@ -13,6 +13,7 @@ import metadataJson from '@erp/generated/metadata/hrm.loans.json';
 import { loansApi, type LoanDetail, type LoanPreview, type LoanProblemItem } from '../../api/loans';
 import { ApiProblem, sendText } from '../../api/client';
 import { useShell } from '../../shell/context';
+import { AdjustDialog, ChangeRequestDialog, type AdjustAction } from './loan-changes';
 import './loans-messages';
 import './loans.css';
 
@@ -21,7 +22,7 @@ const api: EngineApi = { send: sendText };
 export const LOANS_PATH = '/payroll/loans';
 const MONEY = /^\d+(\.\d{1,4})?$/;
 const STATUS_CHIP: Record<string, Status> = { applied: 'pending', approved: 'approved', rejected: 'rejected', disbursed: 'active', active: 'active', settled: 'inactive', written_off: 'inactive', cancelled: 'inactive' };
-const INSTALLMENT_CHIP: Record<string, Status> = { scheduled: 'pending', deducted: 'approved', skipped: 'on_hold', settled_early: 'info' };
+const INSTALLMENT_CHIP: Record<string, Status> = { scheduled: 'pending', deducted: 'approved', skipped: 'on_hold', settled_early: 'info', held: 'on_hold', superseded: 'inactive' };
 
 export default function LoansScreen() {
   return (
@@ -106,7 +107,7 @@ export function Problems({ items, title }: { items: LoanProblemItem[]; title: st
   );
 }
 
-function Schedule({ lines, currency, hidden }: { lines: { seq: number; periodStart: string | null; periodEnd: string | null; principalAmount?: number | undefined; interestAmount?: number | undefined; total?: number | undefined; status?: string | undefined }[]; currency: string | null; hidden: boolean }) {
+function Schedule({ lines, currency, hidden, actions }: { actions?: ((id: string, status: string) => React.ReactNode) | undefined; lines: { id?: string | undefined; seq: number; periodStart: string | null; periodEnd: string | null; principalAmount?: number | undefined; interestAmount?: number | undefined; total?: number | undefined; status?: string | undefined }[]; currency: string | null; hidden: boolean }) {
   const { t } = useText();
   const { numbers } = useLocaleSettings();
   const money = useMoney(currency);
@@ -118,6 +119,7 @@ function Schedule({ lines, currency, hidden }: { lines: { seq: number; periodSta
       <th scope="col">{t('loan.col.seq')}</th><th scope="col">{t('loan.col.period')}</th>
       <th scope="col" className="erp-loan-num">{t('loan.col.principal')}</th><th scope="col" className="erp-loan-num">{t('loan.col.interest')}</th><th scope="col" className="erp-loan-num">{t('loan.col.total')}</th>
       {withStatus && <th scope="col">{t('loan.col.status')}</th>}
+      {actions && <th scope="col">{t('loan.col.actions')}</th>}
     </>}>
       {lines.map((l) => (
         <tr key={l.seq}>
@@ -127,6 +129,7 @@ function Schedule({ lines, currency, hidden }: { lines: { seq: number; periodSta
           <td className="erp-loan-num">{money(l.interestAmount)}</td>
           <td className="erp-loan-num">{l.total !== undefined ? money(l.total) : l.principalAmount !== undefined ? money(addDecimal(l.principalAmount, l.interestAmount ?? 0)) : ''}</td>
           {withStatus && <td>{l.status ? <StatusChip status={INSTALLMENT_CHIP[l.status] ?? 'inactive'} label={t(`loan.inst.${l.status}` as MessageKey)} /> : ''}</td>}
+          {actions && <td>{l.id && l.status ? actions(l.id, l.status) : null}</td>}
         </tr>
       ))}
     </Region>
@@ -229,7 +232,7 @@ function LoanView() {
   const refusal = useRefusal();
   const detail = useQuery({ queryKey: ['hrm', 'loans', id], queryFn: ({ signal }) => loansApi.detail(id, signal), retry: false, enabled: can('hrm.loans.read') });
   useDocumentTitle(detail.data ? `${t('loan.title')} ${detail.data.loanNo}` : t('loan.title'));
-  const [dialog, setDialog] = useState<'disburse' | 'receipt' | 'cancel' | null>(null);
+  const [dialog, setDialog] = useState<'disburse' | 'receipt' | 'cancel' | 'change' | null>(null);
   if (!can('hrm.loans.read')) return <div className="erp-page"><PageHeader title={t('loan.title')} /><EmptyState title={t('loan.denied')} /></div>;
   if (detail.isPending) return <div className="erp-page"><Skeleton lines={6} /></div>;
   if (detail.isError) {
@@ -239,13 +242,22 @@ function LoanView() {
   return <LoanPage d={detail.data} dialog={dialog} setDialog={setDialog} can={can} writable={writable} />;
 }
 
-function LoanPage({ d, dialog, setDialog, can, writable }: { d: LoanDetail; dialog: 'disburse' | 'receipt' | 'cancel' | null; setDialog: (v: 'disburse' | 'receipt' | 'cancel' | null) => void; can: (code: string) => boolean; writable: boolean }) {
+function LoanPage({ d, dialog, setDialog, can, writable }: { d: LoanDetail; dialog: 'disburse' | 'receipt' | 'cancel' | 'change' | null; setDialog: (v: 'disburse' | 'receipt' | 'cancel' | 'change' | null) => void; can: (code: string) => boolean; writable: boolean }) {
   const { t } = useText();
   const { locale, numbers } = useLocaleSettings();
   const m = useMoney(d.currencyCode);
   const day = useDay();
   const hidden = d.principal === undefined;
   const typeName = nameIn2(d.loanType.nameI18n, locale) || d.loanType.code;
+  const [adjust, setAdjust] = useState<{ id: string; action: AdjustAction } | null>(null);
+  const replaced = d.schedule.filter((s) => s.status === 'superseded').length;
+  const current = d.schedule.filter((s) => s.status !== 'superseded');
+  const mayAdjust = writable && d.status === 'active' && can('hrm.loans.installments_adjust');
+  const adjustActions = mayAdjust ? (id: string, status: string) => {
+    const choices: AdjustAction[] = status === 'held' ? ['release', 'move'] : status === 'scheduled' || status === 'skipped' ? ['hold', 'move'] : [];
+    return <div className="erp-row">{choices.map((a) => <Button key={a} variant="quiet" onPress={() => setAdjust({ id, action: a })}>{t(`loan.adjust.${a}` as MessageKey)}</Button>)}</div>;
+  } : undefined;
+  const adjusting = adjust ? d.schedule.find((s) => s.id === adjust.id) : undefined;
   return (
     <div className="erp-page">
       <PageHeader title={`${t('loan.title')} ${d.loanNo}`} breadcrumbs={[{ label: t('loan.title'), href: LOANS_PATH }, { label: d.loanNo }]}
@@ -253,6 +265,7 @@ function LoanPage({ d, dialog, setDialog, can, writable }: { d: LoanDetail; dial
           <div className="erp-row">
             {d.status === 'approved' && can('hrm.loans.disburse') && <Button variant="primary" onPress={() => setDialog('disburse')}>{t('loan.disburse')}</Button>}
             {d.status === 'active' && can('hrm.loans.receipt') && d.pendingReceipts === 0 && <Button onPress={() => setDialog('receipt')}>{t('loan.receipt')}</Button>}
+            {d.status === 'active' && can('hrm.loan_change_requests.create') && <Button onPress={() => setDialog('change')}>{t('loan.change')}</Button>}
             {d.status === 'approved' && can('hrm.loans.cancel') && <Button variant="danger" onPress={() => setDialog('cancel')}>{t('loan.cancel')}</Button>}
           </div>)} />
       <div className="erp-stack">
@@ -271,7 +284,8 @@ function LoanPage({ d, dialog, setDialog, can, writable }: { d: LoanDetail; dial
         {hidden && <Banner tone="info">{t('loan.amounts.hidden')}</Banner>}
         <h2>{t('loan.schedule')}</h2>
         {d.schedule.length === 0 ? <p className="erp-muted" role="status">{t('loan.schedule.empty')}</p>
-          : <Schedule hidden={hidden} currency={d.currencyCode} lines={d.schedule.map((s) => ({ seq: s.seq, periodStart: s.periodStart, periodEnd: s.periodEnd, principalAmount: s.principalAmount, interestAmount: s.interestAmount, status: s.status }))} />}
+          : <Schedule hidden={hidden} currency={d.currencyCode} actions={adjustActions} lines={current.map((s) => ({ id: s.id, seq: s.seq, periodStart: s.periodStart, periodEnd: s.periodEnd, principalAmount: s.principalAmount, interestAmount: s.interestAmount, status: s.status }))} />}
+        {replaced > 0 && <p className="erp-muted">{t('loan.schedule.replaced', { count: formatInteger(replaced, numbers) })}</p>}
         <h2>{t('loan.ledger')}</h2>
         {d.ledger.length === 0 ? <p className="erp-muted" role="status">{t('loan.ledger.empty')}</p> : (
           <Region label={t('loan.ledger')} head={<>
@@ -286,6 +300,8 @@ function LoanPage({ d, dialog, setDialog, can, writable }: { d: LoanDetail; dial
       {dialog === 'disburse' && <DisburseDialog d={d} onClose={() => setDialog(null)} />}
       {dialog === 'receipt' && <ReceiptDialog d={d} onClose={() => setDialog(null)} />}
       {dialog === 'cancel' && <CancelDialog d={d} onClose={() => setDialog(null)} />}
+      {dialog === 'change' && <ChangeRequestDialog d={d} onClose={() => setDialog(null)} />}
+      {adjust && adjusting && <AdjustDialog d={d} installment={adjusting} action={adjust.action} onClose={() => setAdjust(null)} />}
     </div>
   );
 }
