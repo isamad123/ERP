@@ -29,6 +29,22 @@ public sealed class CurrencyTests(TenancyFixture fx) : IAsyncLifetime
     private static object Currency(string? code, string symbol, int decimals, decimal? step) =>
         new { code, name = new { en = "Test currency " + symbol }, symbol, decimals, roundingIncrement = step, isActive = true };
 
+    private readonly HashSet<string> _taken = new(StringComparer.Ordinal);
+
+    /// <summary>A code no other test of this customer uses.</summary>
+    private async Task<string> NewCodeAsync()
+    {
+        await using var owner = await _h.OwnerAsync(null, Ct);
+        while (true)
+        {
+            var code = "Q" + (char)('A' + Random.Shared.Next(16)) + (char)('A' + Random.Shared.Next(26));
+            if (_taken.Add(code) && await AccessHarness.ScalarAsync<long>(owner, "select count(*) from ref.currencies where code = $1", Ct, code) == 0)
+            {
+                return code;
+            }
+        }
+    }
+
     private async Task<HttpResponseMessage> ImportAsync(Guid user, string csv)
     {
         using var client = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(_h.Code), _h.Token(user));
@@ -43,12 +59,11 @@ public sealed class CurrencyTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_KRN_LOC_04_S174c_a_currency_has_decimals_and_a_rounding_step_and_a_new_rate_supersedes_the_old_one()
     {
         var admin = await _h.UserAsync(Ct, null, "tenant_admin");
-        const string from = "XQA";
-        const string to = "XQB";
+        var (from, to) = (await NewCodeAsync(), await NewCodeAsync());
         Expect(HttpStatusCode.Created, await _h.PostAsync(admin, "/api/ref/currencies", Currency(from, "A", 2, 0.05m), Ct));
         Expect(HttpStatusCode.Created, await _h.PostAsync(admin, "/api/ref/currencies", Currency(to, "B", 0, 1m), Ct));
         Expect(HttpStatusCode.Conflict, await _h.PostAsync(admin, "/api/ref/currencies", Currency(to, "B", 0, null), Ct));
-        foreach (var bad in new[] { Currency("xq", "C", 2, null), Currency("XQC", "C", 2, 0.005m), Currency("XQC", "C", 5, null) })
+        foreach (var bad in new[] { Currency("xq", "C", 2, null), Currency("QQQ", "C", 2, 0.005m), Currency("QQQ", "C", 5, null) })
         {
             Assert.Contains("errors.org.currency_code", (await _h.PostAsync(admin, "/api/ref/currencies", bad, Ct)).Body, StringComparison.Ordinal);
         }
@@ -77,7 +92,7 @@ public sealed class CurrencyTests(TenancyFixture fx) : IAsyncLifetime
 
         var clerk = await _h.UserAsync(Ct, null, "business_user");
         Expect(HttpStatusCode.Forbidden, await _h.PostAsync(clerk, "/api/ref/exchange-rates", Rate(1m), Ct));
-        Expect(HttpStatusCode.Forbidden, await _h.PostAsync(clerk, "/api/ref/currencies", Currency("XQF", "F", 2, null), Ct));
+        Expect(HttpStatusCode.Forbidden, await _h.PostAsync(clerk, "/api/ref/currencies", Currency("QQQ", "F", 2, null), Ct));
         Expect(HttpStatusCode.Forbidden, await _h.PostAsync(clerk, "/api/ref/exchange-rate-types", new { code = "nope", name = new { en = "Nope" } }, Ct));
         using var denied = await ImportAsync(clerk, "rate_type,from,to,date,rate\n");
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
@@ -89,8 +104,7 @@ public sealed class CurrencyTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_KRN_LOC_04_S174c_an_import_writes_every_row_or_none()
     {
         var admin = await _h.UserAsync(Ct, null, "tenant_admin");
-        const string from = "XQD";
-        const string to = "XQE";
+        var (from, to) = (await NewCodeAsync(), await NewCodeAsync());
         await _h.PostAsync(admin, "/api/ref/currencies", Currency(from, "D", 2, null), Ct);
         await _h.PostAsync(admin, "/api/ref/currencies", Currency(to, "E", 2, null), Ct);
         var code = "avg_" + Guid.NewGuid().ToString("N")[..6];

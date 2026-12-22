@@ -135,7 +135,7 @@ public static class KernelAuditCatalog
         new(typeof(global::Erp.Kernel.Domain.Generated.Ref.Country), "ref.countries", false, "reference data keyed by code, written only by migrations and country packs (no uuid key, no API) (S1.07 Q4)", null, null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Ref.Currency), "ref.currencies", false, "reference data keyed by code (no uuid key); migrations and packs write it, and the currency service (S1.74c) writes its own change entry for a customer change", null, null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Ref.ExchangeRateType), "ref.exchange_rate_types", true, null, "id", null, null, null, null),
-        new(typeof(global::Erp.Kernel.Domain.Generated.Ref.ExchangeRate), "ref.exchange_rates", true, null, "id", null, null, null, null),
+        new(typeof(global::Erp.Kernel.Domain.Generated.Ref.ExchangeRate), "ref.exchange_rates", true, null, "id", null, null, null, null, true),
         new(typeof(global::Erp.Kernel.Domain.Generated.Ref.Holiday), "ref.holidays", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Ref.InboxMessage), "ref.inbox_messages", false, "machinery: transactional outbox and inbox (S1.07 Q4)", "message_id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Ref.OutboxMessage), "ref.outbox_messages", false, "machinery: transactional outbox and inbox (S1.07 Q4)", "id", null, null, null, null),

@@ -721,6 +721,7 @@
 - table: ref.exchange_rates
   purpose: "Units of the target currency for one unit of the source currency on a date (FR-KRN-LOC-04; slice S1.74c-r2)"
   traits: [std]
+  never_deleted: true
   added_in: S1.74c-r2
   columns:
     - [rate_type_id, uuid, req, fk ref.exchange_rate_types]

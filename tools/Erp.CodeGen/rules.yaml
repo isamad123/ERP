@@ -8645,6 +8645,9 @@ functions:
                   is not distinct from (old.rate_type_id, old.from_currency, old.to_currency, old.rate_date, old.rate, old.source) then
               return new;
           end if;
+          if tg_op = 'DELETE' then
+              raise exception 'exchange rate %: a rate is never deleted', old.id using errcode = '23514', constraint = 'ck_exchange_rates_append';
+          end if;
           raise exception 'exchange rate %: only superseding is allowed', old.id using errcode = '23514', constraint = 'ck_exchange_rates_append';
       end
       $fn$;
