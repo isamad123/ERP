@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 357 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 359 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ Release 1.0. Customer database: 357 tables. Control-plane database: 34 tables. E
 | customer | doc | 7 |
 | customer | hrm | 229 |
 | customer | iam | 32 |
-| customer | itg | 17 |
+| customer | itg | 19 |
 | customer | job | 5 |
 | customer | meta | 4 |
 | customer | ntf | 8 |
@@ -12369,6 +12369,85 @@ Constraints:
 Indexes:
 
 - `ix_outbox_messages_occurred_at_unpublished` CREATE INDEX ix_outbox_messages_occurred_at_unpublished ON itg.outbox_messages USING btree (occurred_at) WHERE (published_at IS NULL)
+
+### itg.report_schedule_runs
+
+One scheduled export for one recipient: the export made, the notice sent, or why it failed (S1.74b2). Requirements: ADM-OPS-10. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| schedule_id | uuid | no |  | fk itg.report_schedules |
+| recipient_user_id | uuid | no |  | fk iam.users |
+| due_at | timestamp with time zone | no |  | the run time this row is for |
+| export_id | uuid | yes |  | fk itg.export_jobs |
+| error_key | text | yes |  |  |
+| notified_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_report_schedule_runs_status` CHECK ((status = ANY (ARRAY['queued'::text, 'delivered'::text, 'failed'::text])))
+- `fk_report_schedule_runs_export_id` FOREIGN KEY (export_id) REFERENCES itg.export_jobs(id)
+- `fk_report_schedule_runs_recipient_user_id` FOREIGN KEY (recipient_user_id) REFERENCES iam.users(id)
+- `fk_report_schedule_runs_schedule_id` FOREIGN KEY (schedule_id) REFERENCES itg.report_schedules(id)
+- `pk_report_schedule_runs` PRIMARY KEY (id)
+- `uq_report_schedule_runs_schedule_id_recipient_user_id_due_at` UNIQUE (schedule_id, recipient_user_id, due_at)
+
+Indexes:
+
+- `ix_report_schedule_runs_export_id` CREATE INDEX ix_report_schedule_runs_export_id ON itg.report_schedule_runs USING btree (export_id)
+- `ix_report_schedule_runs_recipient_user_id` CREATE INDEX ix_report_schedule_runs_recipient_user_id ON itg.report_schedule_runs USING btree (recipient_user_id)
+- `ix_report_schedule_runs_status_due_at` CREATE INDEX ix_report_schedule_runs_status_due_at ON itg.report_schedule_runs USING btree (status, due_at)
+
+### itg.report_schedules
+
+Scheduled delivery of an export to named people (S1.74b2, FR-ADM-OPS-10). Requirements: ADM-OPS-10. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| name | text | no |  |  |
+| source | text | no |  | the export type (an IExportRowReader code) |
+| format | text | no |  |  |
+| definition | jsonb | no |  | the list's query, search, sort, columns and language as the export centre takes them |
+| recipients | uuid[] | no | '{}'::uuid[] | users who each get their own export; checked again at every run |
+| frequency | text | no |  |  |
+| run_time | text | no |  | HH:mm in time_zone |
+| time_zone | text | no |  |  |
+| weekday | integer | yes |  | 1 (Monday) to 7 (Sunday) for weekly |
+| month_day | integer | yes |  | 1 to 28 for monthly |
+| next_run_at | timestamp with time zone | no |  |  |
+| last_run_at | timestamp with time zone | yes |  |  |
+| consecutive_failures | integer | no | 0 | default 0 |
+| paused_reason | text | yes |  | localization key of why the schedule was paused |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_report_schedules_format` CHECK ((format = ANY (ARRAY['csv'::text, 'xlsx'::text])))
+- `ck_report_schedules_frequency` CHECK ((frequency = ANY (ARRAY['daily'::text, 'weekly'::text, 'monthly'::text])))
+- `ck_report_schedules_name_length` CHECK (((length(name) >= 1) AND (length(name) <= 100)))
+- `ck_report_schedules_recipients_count` CHECK (((cardinality(recipients) >= 1) AND (cardinality(recipients) <= 50)))
+- `ck_report_schedules_status` CHECK ((status = ANY (ARRAY['active'::text, 'paused'::text])))
+- `fk_report_schedules_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_report_schedules` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_report_schedules_status_next_run_at` CREATE INDEX ix_report_schedules_status_next_run_at ON itg.report_schedules USING btree (status, next_run_at)
+- `uq_report_schedules_company_id_name` CREATE UNIQUE INDEX uq_report_schedules_company_id_name ON itg.report_schedules USING btree (company_id, lower(name))
 
 ### itg.upload_sessions
 

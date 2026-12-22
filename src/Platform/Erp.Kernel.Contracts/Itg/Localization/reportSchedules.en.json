@@ -1,0 +1,18 @@
+{
+  "permissions.itg.report_schedules.manage": "See and manage scheduled report delivery (who gets which export, when, and what failed)",
+  "errors.report_schedule.not_found": "The report schedule was not found.",
+  "errors.report_schedule.invalid": "Give the schedule a name (1 to 100 characters), an export type, a format (csv or xlsx) and a company.",
+  "errors.report_schedule.name_taken": "Another schedule of this company already has this name.",
+  "errors.report_schedule.recipients_invalid": "Name 1 to 50 people who can sign in.",
+  "errors.report_schedule.needs_approval": "This export needs a second person's approval, so it cannot be scheduled.",
+  "errors.report_schedule.needs_reason": "This export holds sensitive fields and needs a reason each time, so it cannot be scheduled.",
+  "errors.report_schedule.time_invalid": "Choose daily, weekly (with a weekday) or monthly (with a day 1 to 28), a time as HH:mm and a known time zone.",
+  "errors.report_schedule.not_paused": "The schedule is not paused.",
+  "errors.report_schedule.paused_by_person": "A person paused this schedule.",
+  "errors.report_schedule.too_many_failures": "Paused after three runs in a row failed.",
+  "errors.report_schedule.not_active": "The schedule was paused or the person was removed from it.",
+  "errors.report_schedule.timed_out": "The export was never started.",
+  "errors.report_schedule.export_failed": "The export failed.",
+  "errors.report_schedule.export_rejected": "The export was refused.",
+  "errors.report_schedule.export_expired": "The export file expired before it was read."
+}

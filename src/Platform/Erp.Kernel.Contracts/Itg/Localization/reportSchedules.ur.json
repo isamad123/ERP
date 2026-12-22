@@ -1,0 +1,18 @@
+{
+  "permissions.itg.report_schedules.manage": "طے شدہ رپورٹوں کی ترسیل دیکھنا اور سنبھالنا (کس کو کون سی برآمد، کب، اور کیا ناکام ہوا)",
+  "errors.report_schedule.not_found": "رپورٹ کا شیڈول نہیں ملا۔",
+  "errors.report_schedule.invalid": "شیڈول کو نام (1 سے 100 حروف)، برآمد کی قسم، فارمیٹ (csv یا xlsx) اور کمپنی دیں۔",
+  "errors.report_schedule.name_taken": "اس کمپنی کے کسی اور شیڈول کا یہی نام ہے۔",
+  "errors.report_schedule.recipients_invalid": "1 سے 50 ایسے افراد کا نام دیں جو سائن ان کر سکتے ہوں۔",
+  "errors.report_schedule.needs_approval": "اس برآمد کو دوسرے شخص کی منظوری چاہیے، اس لیے اسے شیڈول نہیں کیا جا سکتا۔",
+  "errors.report_schedule.needs_reason": "اس برآمد میں حساس فیلڈز ہیں اور ہر بار وجہ چاہیے، اس لیے اسے شیڈول نہیں کیا جا سکتا۔",
+  "errors.report_schedule.time_invalid": "روزانہ، ہفتہ وار (ہفتے کے دن کے ساتھ) یا ماہانہ (دن 1 سے 28) چنیں، وقت HH:mm میں اور معلوم ٹائم زون۔",
+  "errors.report_schedule.not_paused": "شیڈول رکا ہوا نہیں ہے۔",
+  "errors.report_schedule.paused_by_person": "ایک شخص نے یہ شیڈول روک دیا۔",
+  "errors.report_schedule.too_many_failures": "لگاتار تین بار ناکام ہونے کے بعد روک دیا گیا۔",
+  "errors.report_schedule.not_active": "شیڈول روک دیا گیا یا شخص کو اس سے ہٹا دیا گیا۔",
+  "errors.report_schedule.timed_out": "برآمد کبھی شروع نہیں ہوئی۔",
+  "errors.report_schedule.export_failed": "برآمد ناکام ہو گئی۔",
+  "errors.report_schedule.export_rejected": "برآمد مسترد کر دی گئی۔",
+  "errors.report_schedule.export_expired": "برآمدی فائل پڑھے جانے سے پہلے ختم ہو گئی۔"
+}
