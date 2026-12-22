@@ -71,6 +71,8 @@ export const server = {
   sitesSeed: () => call<{ company: string; location: string }>('POST', '/sites/seed', {}),
   /** S1.64c: an active site with a circular boundary, an employee and today's phone punch judged outside it with its evidence (map cell, no position) and open exception. */
   locationSeed: () => call<{ company: string; employeeNo: string; site: string }>('POST', '/location/seed', {}),
+  /** S1.72e: every named person becomes an employee of the customer's company; the opener (who may set up case types) makes a disciplinary kind and a complaint the public report page offers. */
+  casesSeed: (opener: string, usernames: string[]) => call<{ numbers: Record<string, string>; discipline: string; complaint: string }>('POST', '/cases/seed', { opener, usernames }),
   payrollSeed: () => call<{ company: string; group: string; period: string; run: string }>('POST', '/payroll/seed', {}),
   /** S1.17a: a platform user of the role with a one-time activation link on the console host (`/activate?token=...`). */
   platformInvite: (role: string, displayName?: string) => call<{ email: string; link: string }>('POST', '/platform/invite', { role, displayName: displayName ?? null }),

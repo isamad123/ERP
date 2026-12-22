@@ -30,6 +30,7 @@
   "errors.hrm.case.not_open": "یہ کیس اب اس تبدیلی کے لیے کھلا نہیں۔ فیصلہ شدہ، بند یا واپس لیا گیا کیس صرف ضمیمے قبول کرتا ہے۔",
   "errors.hrm.case.note_kind_invalid": "نوٹ یا تو عام نوٹ ہوتا ہے یا ضمیمہ۔",
   "errors.hrm.case.note_not_documentable": "دستاویز صرف نوٹس، سماعت کے ریکارڈ، فیصلے یا اپیل سے بنائی جا سکتی ہے۔",
+  "errors.hrm.case.note_reserved": "یہ متن اس اندراج کی شکل میں ہے جو نظام خود لکھتا ہے۔ اسے اپنے الفاظ میں لکھیں۔",
   "errors.hrm.case.note_text_invalid": "متن لکھیں، زیادہ سے زیادہ 20,000 حروف۔",
   "errors.hrm.case.outcome_invalid": "اس قسم کے کیس کے لیے مقرر نتائج میں سے ایک منتخب کریں۔",
   "errors.hrm.case.owner_invalid": "مالک ایسا شخص ہونا چاہیے جس کی موجودہ ملازمت اور سائن اِن ہو۔",

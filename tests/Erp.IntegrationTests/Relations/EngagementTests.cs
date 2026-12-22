@@ -153,6 +153,97 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1L, await CountAsync("select count(distinct xmin::text) from hrm.poll_votes where poll_id = $1", poll));
     }
 
+    /// <summary>Waits until <paramref name="waiting"/> gives a lock request that is not granted (the state itself, never a pause; pg_locks, because the owner may not read the statements of another login).</summary>
+    private async Task WaitForLockAsync(string waiting, string what)
+    {
+        for (var i = 0; i < 600; i++)
+        {
+            if (await CountAsync(waiting) > 0)
+            {
+                return;
+            }
+
+            await Task.Delay(50, Ct);
+        }
+
+        Assert.Fail($"nothing waits for {what}");
+    }
+
+    [Trait("Requirement", "FR-HRM-ERL-06")]
+    [Fact]
+    public async Task FR_HRM_ERL_06_S172e_an_answer_arriving_after_the_close_of_a_survey_took_its_lock_is_refused_and_no_sheet_is_left()
+    {
+        // Review S1.72c-2 N1 (R-1570): the survey's own race test. The holding table is locked from a side connection, so the close by hand, which has locked the survey row, waits
+        // on the holds inside its one transaction; an answer sent then waits for the survey row and is refused, so no sheet stays in the holds of a closed survey.
+        var (org, hr, people) = await OrgAsync(2);
+        var survey = await MakeAsync(hr, "/surveys", new
+        {
+            companyId = org.Company, kind = "pulse", title = "Race", anonymous = true, segmentRule = new { }, opensOn = org.Today, closesOn = org.Today.AddDays(5),
+            questions = new object[] { new { code = "mood", text = "How do you feel?", type = "rating" } },
+        });
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/surveys/{survey}/open", new { }, Ct)).Status);
+        object Reply(int mood) => new { answers = new Dictionary<string, object> { ["mood"] = mood } };
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(people[0].User, $"{Base}/my/surveys/{survey}/respond", Reply(4), Ct)).Status);
+
+        Task<Identity.Answer>? closing;
+        Task<Identity.Answer>? answering;
+        await using (var side = await _h.OwnerAsync(ct: Ct))
+        await using (var tx = await side.BeginTransactionAsync(Ct))
+        {
+            await using (var lockAll = new Npgsql.NpgsqlCommand("lock table hrm.survey_holds in access exclusive mode", side, tx))
+            {
+                await lockAll.ExecuteNonQueryAsync(Ct);
+            }
+
+            closing = Task.Run(() => _h.PostAsync(hr, $"{Base}/surveys/{survey}/close", new { }, Ct), Ct);
+            await WaitForLockAsync("select count(*) from pg_locks where not granted and relation = 'hrm.survey_holds'::regclass", "the holds");
+            answering = Task.Run(() => _h.PostAsync(people[1].User, $"{Base}/my/surveys/{survey}/respond", Reply(1), Ct), Ct);
+            await WaitForLockAsync("select count(*) from pg_locks w where not w.granted and w.locktype in ('transactionid', 'tuple') and exists (select 1 from pg_locks h where h.pid = w.pid and h.granted and h.relation = 'hrm.surveys'::regclass)", "the survey's row");
+            Assert.False(closing.IsCompleted || answering.IsCompleted);
+            await tx.CommitAsync(Ct);
+        }
+
+        var closed = await closing;
+        var refused = await answering;
+        Assert.True(closed.Status == HttpStatusCode.OK, closed.Body);
+        Assert.True(refused.Status == HttpStatusCode.Conflict, refused.Body);
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.survey_holds where survey_id = $1", survey));
+        Assert.Equal(1L, await CountAsync("select count(*) from hrm.survey_responses where survey_id = $1", survey));
+
+        // The refused person's invitation is untouched too: they are not counted as having answered.
+        Assert.Equal(1L, await CountAsync("select count(*) from hrm.survey_invites where survey_id = $1 and completed_on is not null", survey));
+
+        // The release was one transaction: the closed status and the released sheet share it (the sheet's insert may run in a savepoint of it, so only the release's own rows are compared).
+        Assert.Equal(1L, await CountAsync("select count(distinct xmin::text) from hrm.survey_responses where survey_id = $1", survey));
+    }
+
+    [Trait("Requirement", "FR-HRM-ERL-06")]
+    [Fact]
+    public async Task FR_HRM_ERL_06_S172e_the_largest_survey_holds_every_sheet_at_one_size_whatever_was_written()
+    {
+        // Review S1.72c-2 N2 (ruling R-1688): a held sheet is stored at its largest possible size, so its length says nothing. This records what that costs at the limit of the
+        // product: 50 questions of free text. One person leaves everything empty, the other fills every answer with 2,000 Urdu letters.
+        var (org, hr, people) = await OrgAsync(2);
+        var codes = Enumerable.Range(1, 50).Select(i => $"q{i:00}").ToList();
+        var survey = await MakeAsync(hr, "/surveys", new
+        {
+            companyId = org.Company, kind = "engagement", title = "Long", anonymous = true, segmentRule = new { }, opensOn = org.Today, closesOn = org.Today.AddDays(5),
+            questions = codes.Select(c => new { code = c, text = "Tell us", type = "text" }).ToArray(),
+        });
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/surveys/{survey}/open", new { }, Ct)).Status);
+        var empty = await _h.PostAsync(people[0].User, $"{Base}/my/surveys/{survey}/respond", new { answers = new Dictionary<string, object>() }, Ct);
+        Assert.True(empty.Status == HttpStatusCode.OK, empty.Body);
+        var full = await _h.PostAsync(people[1].User, $"{Base}/my/surveys/{survey}/respond", new { answers = codes.ToDictionary(c => c, _ => (object)new string('ش', 2000)) }, Ct);
+        Assert.True(full.Status == HttpStatusCode.OK, full.Body);
+
+        Assert.Equal(1L, await CountAsync("select count(distinct octet_length(answers)) from hrm.survey_holds where survey_id = $1", survey));
+        var bytes = await CountAsync("select max(octet_length(answers))::bigint from hrm.survey_holds where survey_id = $1", survey);
+        TestContext.Current.TestOutputHelper?.WriteLine($"one held sheet of 50 text questions: {bytes} bytes");
+        Assert.InRange(bytes, 600_000, 602_000); // the figure of R-1688; a change of the bound changes the ruling
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/surveys/{survey}/close", new { }, Ct)).Status);
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.survey_holds where survey_id = $1", survey)); // the cost ends with the close
+    }
+
     [Trait("Requirement", "FR-HRM-ERL-07")]
     [Fact]
     public async Task FR_HRM_ERL_07_the_hourly_job_releases_a_vote_left_in_the_holds_of_a_closed_poll()

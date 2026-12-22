@@ -647,7 +647,15 @@ internal sealed partial class CaseService(
             summary = c.PurgedAt is null ? CaseSeal.Open(enc, c.Summary, CaseNames.SummaryPurpose) : null,
             appealStage = config.AppealStage?.Code,
             appealedAt = c.AppealedAt,
-            legalHold = c.LegalHoldAt is null ? null : new { at = c.LegalHoldAt, by = c.LegalHoldBy, reason = c.LegalHoldReason },
+            legalHold = c.LegalHoldAt is null ? null : new
+            {
+                at = c.LegalHoldAt,
+                by = c.LegalHoldBy,
+                reason = c.LegalHoldReason,
+
+                // S1.72e (R-1683): a lift one person asked for and another must decide (FR-XM-32); without it nobody could see that it waits.
+                release = c.HoldReleaseRequestedAt is null ? null : new { at = c.HoldReleaseRequestedAt, by = c.HoldReleaseRequestedBy, reason = c.HoldReleaseReason },
+            },
             purgedAt = c.PurgedAt,
             templates = CaseTypeRows.Templates(type),
             ownerUserId = c.OwnerUserId,
