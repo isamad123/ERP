@@ -33,6 +33,7 @@
     {"id": "licence", "path": "/settings/licence", "labelKey": "nav.licence", "icon": "KeyRound", "group": "administration", "permission": "cfg.licence.read", "allowedWhenLocked": true},
     {"id": "version", "path": "/settings/version", "labelKey": "nav.version", "icon": "Package", "group": "administration", "permission": "cfg.licence.read", "allowedWhenLocked": true},
     {"id": "languages", "path": "/settings/languages", "labelKey": "nav.languages", "icon": "Languages", "group": "administration", "permission": "cfg.setting_values.read"},
+    {"id": "translations", "path": "/settings/translations", "labelKey": "nav.translations", "icon": "Languages", "group": "administration", "permission": "cfg.translations.read"},
     {"id": "notification-log", "path": "/admin/jobs/messages", "labelKey": "nav.notificationLog", "icon": "Bell", "group": "administration", "permission": "ntf.outbound_messages.read"},
     {"id": "system-health", "path": "/admin/jobs/health", "labelKey": "nav.systemHealth", "icon": "Activity", "group": "administration", "permission": "job.runs.read"},
     {"id": "jobs", "path": "/admin/jobs/*", "labelKey": "nav.jobs", "icon": "Activity", "group": "administration", "permission": "job.runs.read"},

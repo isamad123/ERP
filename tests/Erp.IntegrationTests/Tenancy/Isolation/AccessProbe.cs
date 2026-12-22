@@ -160,6 +160,7 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             "ref.calendars" => m.Org.CalendarId,
             "org.company_relationships" => m.Org.RelationshipId, // S1.74c
             "org.fiscal_calendars" => m.Org.FiscalCalendarId,
+            "cfg.translations" => m.Org.RateTypeId, // S1.74c: a record of a translatable table
             "org.fiscal_periods" => m.Org.FiscalPeriodId,
             "ref.exchange_rate_types" => m.Org.RateTypeId,
             "org.org_hierarchies" => m.Org.HierarchyId, // S1.14b: the tree and the comparison of a hierarchy
@@ -180,12 +181,16 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             "GET /api/iam/data-scope-preview" => ($"{path}?userId={m.UserId}&resource={Resource}", null),
             "GET /api/cfg/custom-fields" => ($"{path}?entityType=org.org_units", null),
             "GET /api/cfg/texts/export" => ($"{path}?format=csv", null), // S1.19c
+            "GET /api/cfg/translations/rows" => ($"{path}?table=ref.exchange_rate_types", null),
+            "GET /api/cfg/translations/export" => ($"{path}?table=ref.exchange_rate_types&format=csv", null),
             _ when endpoint.Method == "GET" => (path, null),
             // S1.15b: labels, option lists and custom fields (the material of the customer the ids belong to).
             // S1.19c: the customer's own wording of a shipped text, its reset and a one-row sheet (multipart; see SendAsync).
             "PUT /api/cfg/texts" => (path, Json(new { catalogue = "web", key = "test.plain", texts = new { en = "Probe start" } })),
             "POST /api/cfg/texts/reset" => (path, Json(new { catalogue = "web", key = "test.plain" })),
             "POST /api/cfg/texts/import" => (path, SheetPrefix + "Catalogue,Key,English (shipped),Urdu (shipped),English (in force),Urdu (in force),Urdu reviewed on\nweb,test.plain,Home,ہوم,Probe sheet,ہوم,\n"),
+            "PUT /api/cfg/translations/rows/{id:guid}" => ($"{path}?table=ref.exchange_rate_types", Json(new { values = new { ur = "جانچ" }, rowVersion = 1 })),
+            "POST /api/cfg/translations/import" => (path, SheetPrefix + "table,id,english,ur\nref.exchange_rate_types," + m.Org.RateTypeId + ",x,جانچ\n"),
             "PUT /api/cfg/label-overrides" => (path, Json(new { key = m.Org.Meta.LabelKey, layer = "company", companyId = m.Org.CompanyId, texts = new { en = "Probe company text" } })),
             "POST /api/cfg/option-lists" => (path, Json(new { code = "probe_n_" + unique, name = new { en = "Probe" } })),
             "PUT /api/cfg/option-lists/{id:guid}" => (path, Json(new { name = new { en = "Probe renamed" }, rowVersion = 1 })),
