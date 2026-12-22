@@ -30,6 +30,7 @@
     {"id": "packs", "path": "/settings/packs", "labelKey": "nav.packs", "icon": "Package", "group": "administration", "permission": "cfg.installed_packs.read"},
     {"id": "notification-texts", "path": "/settings/notification-texts", "labelKey": "nav.notificationTexts", "icon": "Bell", "group": "administration", "permission": "ntf.templates.read"},
     {"id": "document-templates", "path": "/settings/document-templates", "labelKey": "nav.documentTemplates", "icon": "FileText", "group": "administration", "permission": "doc.templates.read"},
+    {"id": "page-design", "path": "/settings/page-design", "labelKey": "nav.pageDesign", "icon": "FileText", "group": "administration", "permission": "doc.templates.read"},
     {"id": "licence", "path": "/settings/licence", "labelKey": "nav.licence", "icon": "KeyRound", "group": "administration", "permission": "cfg.licence.read", "allowedWhenLocked": true},
     {"id": "version", "path": "/settings/version", "labelKey": "nav.version", "icon": "Package", "group": "administration", "permission": "cfg.licence.read", "allowedWhenLocked": true},
     {"id": "languages", "path": "/settings/languages", "labelKey": "nav.languages", "icon": "Languages", "group": "administration", "permission": "cfg.setting_values.read"},
