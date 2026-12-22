@@ -114,14 +114,41 @@ public sealed class PortableExportJob : IJobHandler
         var watermark = $"Portable export {id} of {code}. Made for {requesterName} ({requester}) on {takenAt}. Confidential: contains personal data.";
         var shown = new List<(string Table, List<string> Fields, int Rows)>();
         var masked = sp.GetServices<PortableExportMasking>().SelectMany(m => m.Columns).ToHashSet(StringComparer.Ordinal);
-        var permissions = sp.GetRequiredService<IPermissionChecker>();
-        var coverage = sp.GetRequiredService<ICallerAccess>();
-        async Task<bool> HoldsAsync(string permission) =>
-            await permissions.HasPermissionAsync(permission, ct).ConfigureAwait(false) && await coverage.CoversCompanyAsync(permission, null, ct).ConfigureAwait(false);
+        static string ResourceOf(string permission) => permission[..permission.LastIndexOf('.')];
+        // Held by a role whose assignment is for all companies and whose data scope covers every record (review R3).
+        async Task<bool> HoldsAsync(string permission, string scopeResource) =>
+            await fields.ForEveryRowGrantedAsync(new FieldCatalog(scopeResource, []), catalog.Find(scopeResource)?.IsScoped ?? true, permission, scopeResource, ct).ConfigureAwait(false) is not null;
         async Task<bool> ReadsSalaryAsync(string table) =>
             catalog.Find(table) is { } r
-            && (await fields.ForEveryRowAsync(r.Fields, r.IsScoped, "read", null, ct).ConfigureAwait(false)) is var map
+            && await fields.ForEveryRowGrantedAsync(r.Fields, r.IsScoped, table + ".read", table, ct).ConfigureAwait(false) is { } map
             && r.Fields.Fields.Where(f => f.FieldClass == "salary").All(f => map.Of(f.Key) >= FieldAccessLevel.ReadOnly);
+
+        // Rows the services show only to holders of a further right (review R1): salary letters, and papers of a restricted type.
+        async Task<(string Keep, string Reason)?> HiddenRowsAsync(string table)
+        {
+            if (table == "hrm.employee_letters")
+            {
+                return await HoldsAsync("hrm.pay.compensation.read", "hrm.compensation_assignments").ConfigureAwait(false) ? null : ("not contains_salary", PortableExportRules.NotReadable);
+            }
+
+            if (table == "hrm.employee_documents")
+            {
+                var papers = new FieldCatalog("hrm.employee_documents",
+                    [new FieldInfo("personal_paper", "PersonalPaper", "personal"), new FieldInfo("restricted_paper", "RestrictedPaper", "restricted")]);
+                var levels = await fields.ForEveryRowGrantedAsync(papers, true, "hrm.employee_documents.read", "hrm.employee_documents", ct).ConfigureAwait(false);
+                if (levels is null || levels.Of("personal_paper") < FieldAccessLevel.ReadOnly)
+                {
+                    return ("false", PortableExportRules.NotReadable);
+                }
+
+                return levels.Of("restricted_paper") >= FieldAccessLevel.ReadOnly ? null : ("""
+                    document_type not in (select i.code from cfg.option_list_items i join cfg.option_lists l on l.id = i.list_id
+                      where l.code = 'hrm.document_types' and coalesce(i.attributes ->> 'fieldClass', 'personal') <> 'personal')
+                    """, PortableExportRules.NotReadable);
+            }
+
+            return null;
+        }
         var listed = new JsonArray();
         using var zip = new PartWriter(options, watermark, async (bytes, number) =>
         {
@@ -141,21 +168,25 @@ public sealed class PortableExportJob : IJobHandler
 
             // What the requester may read of this table. Fail closed: a table they hold no covering read right for is left out whole (R-1604).
             var resource = catalog.Find(table);
-            FieldAccessMap? access = null;
-            if (resource is not null)
-            {
-                var governing = PortableExportRules.Governing(table) ?? table + ".read";
-                var dot = governing.LastIndexOf('.');
-                access = await fields.ForEveryRowAsync(new FieldCatalog(governing[..dot], resource.Fields.Fields), resource.IsScoped, governing[(dot + 1)..], null, ct).ConfigureAwait(false);
-            }
-
-            var mayRead = access is not null
-                ? access.Levels.Values.Any(l => l > FieldAccessLevel.Hidden)
-                : PortableExportRules.IsOpen(table) || (PortableExportRules.Governing(table) is { } needed && await HoldsAsync(needed).ConfigureAwait(false));
+            var governing = PortableExportRules.Governing(table);
             var payTable = PortableExportRules.PayTable(table);
+            FieldAccessMap? access = null;
+            var mayRead = false;
             if (payTable is { } pay)
             {
-                mayRead = await HoldsAsync(pay.Permission).ConfigureAwait(false) && await ReadsSalaryAsync(pay.SalaryOf).ConfigureAwait(false);
+                mayRead = await HoldsAsync(pay.Permission, pay.SalaryOf).ConfigureAwait(false) && await ReadsSalaryAsync(pay.SalaryOf).ConfigureAwait(false);
+            }
+            else if (resource is not null)
+            {
+                // The right to read may be another resource's permission; the field rules are always this table's own (review R2).
+                var permission = governing ?? table + ".read";
+                var scoped = ResourceOf(permission);
+                access = await fields.ForEveryRowGrantedAsync(resource.Fields, catalog.Find(scoped)?.IsScoped ?? true, permission, scoped, ct).ConfigureAwait(false);
+                mayRead = access is not null && (access.Levels.Count == 0 || access.Levels.Values.Any(l => l > FieldAccessLevel.Hidden));
+            }
+            else
+            {
+                mayRead = PortableExportRules.IsOpen(table) || (governing is not null && await HoldsAsync(governing, ResourceOf(governing)).ConfigureAwait(false));
             }
 
             if (!mayRead)
@@ -181,7 +212,7 @@ public sealed class PortableExportJob : IJobHandler
                     }
                     else if (reveal is not null)
                     {
-                        if (await HoldsAsync(reveal).ConfigureAwait(false) && (info is null || access!.Of(info.Key) >= FieldAccessLevel.ReadOnly))
+                        if (await HoldsAsync(reveal, ResourceOf(reveal)).ConfigureAwait(false) && (info is null || access!.Of(info.Key) >= FieldAccessLevel.ReadOnly))
                         {
                             classed.Add(name);
                         }
@@ -229,7 +260,7 @@ public sealed class PortableExportJob : IJobHandler
                 continue;
             }
 
-            var filter = PortableExportRules.RowFilter(table);
+            var filter = PortableExportRules.RowFilter(table) ?? await HiddenRowsAsync(table).ConfigureAwait(false);
             if (filter is { } f)
             {
                 omittedTables.Add(new JsonObject { ["table"] = table, ["reason"] = f.Reason, ["rows"] = "some" });

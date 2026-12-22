@@ -24,6 +24,9 @@ public static partial class PortableExportRules
     /// <summary>A sealed value with no reviewed reveal right: nobody takes it out in this copy.</summary>
     public const string Sealed = "sealed";
 
+    /// <summary>A table nobody has decided about yet: left out until it is on the reviewed list.</summary>
+    public const string Unreviewed = "not_reviewed";
+
     /// <summary>Workflow text that repeats values of the record behind the document, which the field rules of that record guard.</summary>
     public const string CopiedValues = "copied_values";
 
@@ -52,13 +55,13 @@ public static partial class PortableExportRules
         ["hrm.task_assignees"] = "hrm.tasks.read", ["hrm.task_checkpoints"] = "hrm.tasks.read", ["hrm.task_reminders"] = "hrm.tasks.read", ["hrm.task_submissions"] = "hrm.tasks.read",
         ["hrm.task_templates"] = "hrm.task_templates.manage", ["hrm.task_types"] = "hrm.task_types.manage",
         ["hrm.headcount_plan_lines"] = "hrm.headcount_plans.read", ["iam.sod_rules"] = "iam.sod.read", ["iam.sod_findings"] = "iam.sod.read", ["iam.support_grant_mirrors"] = "iam.support_grants.read",
+        ["iam.user_group_members"] = "iam.user_groups.read", ["iam.role_permissions"] = "iam.roles.read", ["iam.role_data_scopes"] = "iam.roles.read",
     };
 
     /// <summary>Set-up tables with no resource of their own and nothing about a person's life in them: the export permission is enough.</summary>
     private static readonly HashSet<string> Open = new(StringComparer.Ordinal)
     {
         "ref.countries", "ref.currencies", "cfg.settings", "cfg.feature_flags", "cfg.numbering_counters", "cfg.config_versions",
-        "iam.role_permissions", "iam.role_data_scopes", "iam.user_group_members",
     };
 
     public static bool IsOpen(string table) => Open.Contains(table);
@@ -92,7 +95,7 @@ public static partial class PortableExportRules
         ["iam.maker_checker_requests"] = Machinery, ["cfg.form_drafts"] = Machinery, ["ntf.in_app_items"] = Machinery, ["itg.client_actions"] = Machinery, ["itg.upload_sessions"] = Machinery,
         ["itg.portable_exports"] = Machinery, ["iam.devices"] = Security,
         ["hrm.case_members"] = Confidential, ["hrm.case_notes"] = Confidential, ["hrm.case_stage_log"] = Confidential, ["hrm.case_actions"] = Confidential, ["hrm.case_exports"] = Confidential,
-        ["hrm.cases"] = Confidential, ["hrm.case_anonymous_reporters"] = Anonymous, ["hrm.review_assignments"] = Anonymous, ["hrm.survey_holds"] = Anonymous, ["hrm.poll_holds"] = Anonymous,
+        ["hrm.cases"] = Confidential, ["hrm.case_anonymous_reporters"] = Anonymous, ["hrm.survey_responses"] = Anonymous, ["hrm.poll_votes"] = Anonymous, ["hrm.review_assignments"] = Anonymous, ["hrm.survey_holds"] = Anonymous, ["hrm.poll_holds"] = Anonymous,
     };
 
     private static readonly Dictionary<string, string> Columns = new(StringComparer.Ordinal)
@@ -100,7 +103,7 @@ public static partial class PortableExportRules
         ["hrm.location_evidence.position"] = Location, ["hrm.location_evidence.grid_cell"] = Location, ["hrm.location_evidence.distance_m"] = Location,
         ["hrm.location_evidence.accuracy_m"] = Location, ["hrm.location_evidence.device_id"] = Location, ["hrm.location_evidence.device_time"] = Location,
         ["hrm.location_evidence.platform"] = Location, ["hrm.location_evidence.app_version"] = Location, ["hrm.location_evidence.risk_flags"] = Location,
-        ["hrm.attendance_events.distance_band"] = Location, ["hrm.attendance_exceptions.distance_m"] = Location, ["hrm.tasks.assigned_point"] = Location,
+        ["hrm.attendance_events.distance_band"] = Location, ["hrm.attendance_exceptions.distance_m"] = Location, ["hrm.tasks.assigned_point"] = Location, ["hrm.task_activity.details"] = Location,
         ["hrm.field_duty_assignments.area_point"] = Location,
         ["hrm.id_cards.verify_code"] = Security, ["iam.support_grant_mirrors.instruction"] = Security,
         ["wf.workflow_instances.context"] = CopiedValues, ["wf.workflow_history.details"] = CopiedValues, ["wf.workflow_tasks.comment"] = CopiedValues,
@@ -120,13 +123,17 @@ public static partial class PortableExportRules
         ["wf.workflow_instances"] = ("document_type <> 'hrm.case_decision'", Confidential),
         ["wf.workflow_tasks"] = ("instance_id not in (select id from wf.workflow_instances where document_type = 'hrm.case_decision')", Confidential),
         ["wf.workflow_history"] = ("instance_id not in (select id from wf.workflow_instances where document_type = 'hrm.case_decision')", Confidential),
-        ["hrm.survey_responses"] = ("survey_id not in (select id from hrm.surveys where anonymous)", Anonymous),
-        ["hrm.poll_votes"] = ("poll_id not in (select id from hrm.polls where anonymous)", Anonymous),
+        // Rows a service hides from readers of the table (review R1): the same rule for everybody, the stricter reading of it.
+        ["hrm.feedback_entries"] = ("visibility = 'shared' or kind = 'recognition'", Confidential),
+        ["hrm.task_activity"] = ("visibility = 'all'", Confidential),
+        ["hrm.scorecards"] = ("status = 'submitted'", Confidential),
+        ["hrm.scorecard_scores"] = ("scorecard_id in (select id from hrm.scorecards where status = 'submitted')", Confidential),
     };
 
     /// <summary>The reason this table is left out, or null when it is exported.</summary>
     public static string? TableOmitted(string table) =>
-        table.EndsWith(".outbox_messages", StringComparison.Ordinal) || table.EndsWith(".inbox_messages", StringComparison.Ordinal) ? Machinery : Tables.GetValueOrDefault(table);
+        table.EndsWith(".outbox_messages", StringComparison.Ordinal) || table.EndsWith(".inbox_messages", StringComparison.Ordinal) ? Machinery
+        : Tables.GetValueOrDefault(table) ?? (IsReviewed(table) ? null : Unreviewed);
 
     /// <summary>The reason this column is left out, or null. A secret-bearing name is always left out, whatever its type.</summary>
     public static string? ColumnOmitted(string table, string column) =>

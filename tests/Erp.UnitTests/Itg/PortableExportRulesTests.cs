@@ -43,6 +43,9 @@ public sealed class PortableExportRulesTests
     [InlineData("hrm.outbox_messages")]
     [InlineData("iam.inbox_messages")]
     [InlineData("iam.devices")]
+    [InlineData("hrm.survey_responses")]
+    [InlineData("hrm.poll_votes")]
+    [InlineData("hrm.a_table_nobody_reviewed")]
     public void FR_ADM_DAT_09_protected_tables_are_left_out(string table) => Assert.NotNull(PortableExportRules.TableOmitted(table));
 
     [Theory]
@@ -50,8 +53,9 @@ public sealed class PortableExportRulesTests
     [InlineData("wf.workflow_tasks")]
     [InlineData("wf.workflow_history")]
     [InlineData("doc.files")]
-    [InlineData("hrm.survey_responses")]
-    [InlineData("hrm.poll_votes")]
+    [InlineData("hrm.feedback_entries")]
+    [InlineData("hrm.task_activity")]
+    [InlineData("hrm.scorecards")]
     [InlineData("hrm.form_responses")]
     public void FR_ADM_DAT_09_confidential_and_anonymous_rows_are_filtered(string table) => Assert.NotNull(PortableExportRules.RowFilter(table));
 }

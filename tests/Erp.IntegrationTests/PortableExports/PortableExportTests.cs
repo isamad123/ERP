@@ -7,8 +7,12 @@ using Erp.IntegrationTests.ImportCentre;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.Identity;
+using Erp.Kernel.Infrastructure.ControlPlane;
+using Erp.Kernel.Infrastructure.Documents;
 using Erp.Kernel.Infrastructure.Itg.Portable;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Npgsql;
 
 namespace Erp.IntegrationTests.PortableExports;
 
@@ -130,6 +134,8 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1, await _rig.ScalarAsync<long>("select count(*) from aud.security_events where event_type = 'itg.portable_export.completed'", Ct));
         var registrations = Encoding.UTF8.GetString(files[names.First(n => n.StartsWith("data/org.company_registrations.", StringComparison.Ordinal))]);
         Assert.Contains(account, registrations, StringComparison.Ordinal);
+        Assert.True(await _rig.ScalarAsync<long>("select count(*) from aud.security_events where event_type = 'itg.portable_export.completed' and details::text like '%\"username\"%'", Ct) == 1, "a column the masking profile rules on counts as sensitive");
+        Assert.True(await _rig.ScalarAsync<long>("select count(*) from aud.access_log where action = 'export' and entity_type = 'org.company_registrations'", Ct) > 0);
         Assert.DoesNotContain("value_hmac", registrations, StringComparison.Ordinal);
         Assert.True(await _rig.ScalarAsync<long>("select count(*) from aud.security_events where event_type like 'itg.portable_export.%'", Ct) >= 2);
     }
@@ -198,6 +204,7 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         await _rig.ExecAsync("update iam.user_roles set company_id = $2 where user_id = $1", Ct, narrow, _rig.Docs.Company);
         var refused = await _rig.PostJsonAsync($"{Base}/approvals/{request}/approve", new { reason = "agreed" }, Ct, narrow);
         Assert.True(refused.Status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound, refused.Text);
+        Assert.NotEqual(HttpStatusCode.OK, (await _rig.PostJsonAsync($"/api/iam/maker-checker-requests/{request}/approve", new { reason = "agreed" }, Ct, narrow)).Status);
         await fx.SetDaysAfterEndAsync(_rig.Code, 80, Ct);
         try
         {
@@ -248,6 +255,122 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         var (request, checker) = await AskAsync();
         var files = await RunAndReadAsync(request, checker);
         Assert.Contains(files.Keys, n => n.StartsWith("configuration/iam.role_permissions.0002", StringComparison.Ordinal));
+    }
+
+    private async Task GiveAsync(params string[] roles) =>
+        await _rig.ExecAsync("insert into iam.user_roles (id, user_id, role_id, company_id, reason, valid_from, created_at, created_by, updated_at, updated_by) select gen_random_uuid(), $1, id, null, 'test', current_date - 1, now(), $2, now(), $2 from iam.roles where code = any($3)",
+            Ct, _rig.Admin, BaselineSeed.SystemUserId, roles);
+
+    /// <summary>Rows without their parent records, written past the foreign keys: the export reads rows, not the services that make them.</summary>
+    private async Task SeedAsync(string sql, params object[] values)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(fx.AdminConnectionString) { Database = TenantLogins.DatabaseName(_rig.Code), Pooling = false };
+        await using var c = new NpgsqlConnection(builder.ConnectionString);
+        await c.OpenAsync(Ct);
+        await using (var replica = new NpgsqlCommand("set session_replication_role = replica", c))
+        {
+            await replica.ExecuteNonQueryAsync(Ct);
+        }
+
+        await using var command = new NpgsqlCommand(sql, c);
+        foreach (var value in values)
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = value });
+        }
+
+        await command.ExecuteNonQueryAsync(Ct);
+    }
+
+    private static string All(Dictionary<string, byte[]> files) => string.Concat(files.Values.Select(Encoding.UTF8.GetString));
+
+    [Fact]
+    public async Task FR_ADM_DAT_09_rows_the_product_hides_from_HR_are_not_in_HRs_export()
+    {
+        await GiveAsync("hr_admin");
+        const string Std = "id, company_id, created_at, created_by, updated_at, updated_by";
+        foreach (var (visibility, marker) in new[] { ("private", "MARK-PRIVATE-FEEDBACK"), ("shared", "MARK-SHARED-FEEDBACK") })
+        {
+            await SeedAsync($"insert into hrm.feedback_entries ({Std}, kind, from_employment_id, to_employment_id, body, visibility) values (gen_random_uuid(), $1, now(), $2, now(), $2, 'feedback', gen_random_uuid(), gen_random_uuid(), '{marker}', '{visibility}')", _rig.Docs.Company, BaselineSeed.SystemUserId);
+        }
+
+        foreach (var (salary, marker) in new[] { (true, "MARK-SALARY-LETTER"), (false, "MARK-PLAIN-LETTER") })
+        {
+            await SeedAsync($$"""insert into hrm.employee_letters ({{Std}}, status, letter_no, employment_id, template_id, letter_type, data, contains_salary) values (gen_random_uuid(), $1, now(), $2, now(), $2, 'draft', '{{marker}}', gen_random_uuid(), gen_random_uuid(), 'experience', '{"v":"{{marker}}"}', {{(salary ? "true" : "false")}})""", _rig.Docs.Company, BaselineSeed.SystemUserId);
+        }
+
+        var (request, checker) = await AskAsync();
+        var files = await RunAndReadAsync(request, checker);
+        var all = All(files);
+        Assert.Contains("MARK-SHARED-FEEDBACK", all, StringComparison.Ordinal);
+        Assert.Contains("MARK-PLAIN-LETTER", all, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARK-PRIVATE-FEEDBACK", all, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARK-SALARY-LETTER", all, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FR_ADM_DAT_09_a_field_hidden_by_the_requesters_own_rule_stays_out_of_a_table_opened_by_another_permission()
+    {
+        await GiveAsync("hr_admin");
+        await _rig.ExecAsync("insert into iam.field_policies (id, role_id, resource_type, field_key, access, created_at, created_by, updated_at, updated_by) select gen_random_uuid(), id, 'hrm.task_submissions', 'recipient_name', 'hidden', now(), $1, now(), $1 from iam.roles where code = 'hr_admin'", Ct, BaselineSeed.SystemUserId);
+        var (request, checker) = await AskAsync();
+        var files = await RunAndReadAsync(request, checker);
+        var columns = JsonDocument.Parse(files["manifest.json"]).RootElement.GetProperty("omittedColumns").EnumerateArray().Select(c => c.GetProperty("column").GetString()).ToList();
+        Assert.Contains("hrm.task_submissions.recipient_name", columns);
+    }
+
+    [Fact]
+    public async Task FR_ADM_DAT_09_a_reveal_right_over_ones_own_records_only_opens_nobodys_number()
+    {
+        await GiveAsync("hr_admin");
+        // The reveal permission is taken out of the HR role and given by a role whose data scope is the holder's own records (review R3).
+        await _rig.ExecAsync("delete from iam.role_permissions where permission_id in (select id from iam.permissions where code = 'hrm.person_identifiers.reveal')", Ct);
+        var narrow = await PersonAsync("hrm.person_identifiers.reveal");
+        await _rig.ExecAsync("update iam.role_data_scopes set data_scope_id = (select id from iam.data_scopes where code = 'own') where role_id in (select role_id from iam.user_roles where user_id = $1)", Ct, narrow);
+        await _rig.ExecAsync("update iam.user_roles set user_id = $2 where user_id = $1", Ct, narrow, _rig.Admin);
+        var (request, checker) = await AskAsync();
+        var files = await RunAndReadAsync(request, checker);
+        var columns = JsonDocument.Parse(files["manifest.json"]).RootElement.GetProperty("omittedColumns").EnumerateArray().Select(c => c.GetProperty("column").GetString()).ToList();
+        Assert.Contains("hrm.person_identifiers.value", columns);
+    }
+
+    [Fact]
+    public async Task FR_ADM_DAT_09_every_table_of_the_business_schemas_has_a_recorded_decision()
+    {
+        var tables = await _rig.ScalarAsync<string>("select string_agg(n.nspname || '.' || t.relname, ',') from pg_class t join pg_namespace n on n.oid = t.relnamespace where t.relkind in ('r', 'p') and not t.relispartition and n.nspname = any($1)", Ct, (object)Erp.Kernel.Application.Itg.PortableExportRules.Schemas.ToArray());
+        var undecided = tables.Split(',').Where(t => Erp.Kernel.Application.Itg.PortableExportRules.TableOmitted(t) == Erp.Kernel.Application.Itg.PortableExportRules.Unreviewed).ToList();
+        Assert.True(undecided.Count == 0, "Decide these in PortableExportRules (exported, exported with a row rule, or left out): " + string.Join(", ", undecided));
+    }
+
+    [Fact]
+    public async Task FR_ADM_DAT_09_a_worker_that_stops_in_the_middle_leaves_no_parts_behind()
+    {
+        _rig.NewWorker(extra: s =>
+        {
+            s.AddSingleton(new PortableExportOptions(PartBytes: 1));
+            s.RemoveAll<IFileStore>();
+            s.AddSingleton<IFileStore>(new StoppingStore(new LocalFolderFileStore(_rig.Docs.Root), after: 3));
+        });
+        var (request, checker) = await AskAsync();
+        Assert.Equal(HttpStatusCode.OK, (await _rig.PostJsonAsync($"{Base}/approvals/{request}/approve", new { reason = "agreed" }, Ct, checker)).Status);
+        var waiting = (await _rig.GetAsync(Base, Ct)).Json.EnumerateArray().Single().GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Accepted, (await _rig.PostJsonAsync($"{Base}/{waiting}/start", null, Ct)).Status);
+        await _rig.RunJobsAsync(Ct);
+        Assert.Equal("failed", await _rig.ScalarAsync<string>("select status from itg.portable_exports", Ct));
+        Assert.Equal(0, await _rig.ScalarAsync<long>("select count(*) from doc.files where owner_type = 'itg.portable_exports' and storage_key <> 'purged'", Ct));
+    }
+
+    private sealed class StoppingStore(IFileStore inner, int after) : IFileStore
+    {
+        private int _puts;
+
+        public Task PutAsync(string key, byte[] content, CancellationToken cancellationToken) =>
+            Interlocked.Increment(ref _puts) > after ? throw new OperationCanceledException() : inner.PutAsync(key, content, cancellationToken);
+
+        public Task<byte[]?> GetAsync(string key, CancellationToken cancellationToken) => inner.GetAsync(key, cancellationToken);
+
+        public Task DeleteAsync(string key, CancellationToken cancellationToken) => inner.DeleteAsync(key, cancellationToken);
+
+        public Task<bool> ExistsAsync(string key, CancellationToken cancellationToken) => inner.ExistsAsync(key, cancellationToken);
     }
 
     [Fact]
