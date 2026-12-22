@@ -702,9 +702,37 @@
     - [symbol, text, req]
     - [decimals, int, req]
     - [is_active, bool, req]
+    - [rounding_increment, money, opt, "smallest amount step of the currency, for example 0.05 or 1; empty means the decimals alone decide (FR-KRN-LOC-04)"]
+  added_in: {S1.74c-r2: [rounding_increment]}
   # S1.07 audit key (CR-026): the change log skips this table, for the reason given.
   audit: false
-  audit_reason: "reference data keyed by code, written only by migrations and country packs (no uuid key, no API) (S1.07 Q4)"
+  audit_reason: "reference data keyed by code (no uuid key); migrations and packs write it, and the currency service (S1.74c) writes its own change entry for a customer change"
+  reqs: [KRN-LOC-04]
+
+# S1.74c (CR-187, R-1708; FR-KRN-LOC-04): the customer's rate types and exchange rates. No rate is shipped; a correction is a new row that supersedes the old one.
+- table: ref.exchange_rate_types
+  purpose: "Kinds of exchange rate, for example daily, average, budget (FR-KRN-LOC-04; slice S1.74c-r2)"
+  traits: [std, name]
+  added_in: S1.74c-r2
+  unique: [[lower(code)]]
+  api_actions: [read]
+  reqs: [KRN-LOC-04]
+
+- table: ref.exchange_rates
+  purpose: "Units of the target currency for one unit of the source currency on a date (FR-KRN-LOC-04; slice S1.74c-r2)"
+  traits: [std]
+  added_in: S1.74c-r2
+  columns:
+    - [rate_type_id, uuid, req, fk ref.exchange_rate_types]
+    - [from_currency, char(3), req, fk ref.currencies]
+    - [to_currency, char(3), req, fk ref.currencies]
+    - [rate_date, date, req]
+    - [rate, rate, req]
+    - [source, "enum(manual,import,feed)", req]
+    - [superseded_at, ts, opt]
+  checks: ["from_currency <> to_currency and rate > 0"]
+  unique: [[rate_type_id, from_currency, to_currency, rate_date, "where superseded_at is null"]]
+  api_actions: [read]
   reqs: [KRN-LOC-04]
 
 - table: ref.countries

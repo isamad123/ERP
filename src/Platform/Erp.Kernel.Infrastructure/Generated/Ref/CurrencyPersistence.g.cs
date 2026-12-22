@@ -21,5 +21,6 @@ internal sealed class CurrencyConfiguration : IEntityTypeConfiguration<global::E
         builder.Property(e => e.Symbol).HasColumnName("symbol").HasColumnType("text").IsRequired();
         builder.Property(e => e.Decimals).HasColumnName("decimals").HasColumnType("integer");
         builder.Property(e => e.IsActive).HasColumnName("is_active").HasColumnType("boolean");
+        builder.Property(e => e.RoundingIncrement).HasColumnName("rounding_increment").HasColumnType("numeric(19,4)");
     }
 }

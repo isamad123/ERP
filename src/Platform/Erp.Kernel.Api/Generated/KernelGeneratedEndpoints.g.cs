@@ -74,6 +74,8 @@ public static class KernelGeneratedEndpoints
         global::Erp.Kernel.Api.Generated.Org.OrgUnitEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Ref.BankEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Ref.CalendarEndpoints.Map(app);
+        global::Erp.Kernel.Api.Generated.Ref.ExchangeRateTypeEndpoints.Map(app);
+        global::Erp.Kernel.Api.Generated.Ref.ExchangeRateEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Ref.HolidayEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Wf.WorkflowDefinitionEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Wf.WorkflowHistoryEndpoints.Map(app);
@@ -305,6 +307,8 @@ public static class KernelExportReaders
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Org.OrgUnitEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Ref.BankEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Ref.CalendarEndpoints.ExportReader>());
+        global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Ref.ExchangeRateTypeEndpoints.ExportReader>());
+        global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Ref.ExchangeRateEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Ref.HolidayEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Wf.WorkflowDefinitionEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Wf.WorkflowHistoryEndpoints.ExportReader>());
