@@ -236,8 +236,8 @@ internal sealed partial class TaskService
 
         if (query.Search is { Length: > 0 } search)
         {
-            var pattern = "%" + search.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
-            tasks = tasks.Where(t => EF.Functions.ILike(t.Title, pattern) || EF.Functions.ILike(t.TaskNo, pattern)
+            var pattern = global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(search.Trim());
+            tasks = tasks.Where(t => EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(t.Title), pattern) || EF.Functions.ILike(t.TaskNo, pattern)
                 || db.Set<TaskAssignee>().Any(a => a.TaskId == t.Id && a.Active && db.Set<Employment>().Any(e => e.Id == a.EmploymentId && EF.Functions.ILike(e.EmployeeNo, pattern)))); // title, number or an assignee's employee number (TFA-67)
         }
 

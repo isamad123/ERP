@@ -101,7 +101,7 @@ internal sealed partial class EmploymentService
 
             if (Clean(query.Title) is { } title)
             {
-                rows = rows.Where(r => r.a != null && EF.Functions.ILike(r.a.Title, Like(title)));
+                rows = rows.Where(r => r.a != null && EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.a.Title), Like(title)));
             }
 
             if (query.ManagerEmploymentId is { } manager)
@@ -127,16 +127,16 @@ internal sealed partial class EmploymentService
                 var middle = Readable("middle_name");
                 var last = Readable("last_name");
                 var local = Readable("name_local");
-                rows = rows.Where(r => EF.Functions.ILike(r.e.EmployeeNo, pattern) || (canAssignments && r.a != null && EF.Functions.ILike(r.a.Title, pattern))
-                    || (EF.Functions.ILike(r.p.FirstName, pattern) && first.Contains(r.p.Id))
-                    || (r.p.MiddleName != null && EF.Functions.ILike(r.p.MiddleName, pattern) && middle.Contains(r.p.Id))
-                    || (r.p.LastName != null && EF.Functions.ILike(r.p.LastName, pattern) && last.Contains(r.p.Id))
-                    || (r.p.NameLocal != null && EF.Functions.ILike(r.p.NameLocal, pattern) && local.Contains(r.p.Id))
+                rows = rows.Where(r => EF.Functions.ILike(r.e.EmployeeNo, pattern) || (canAssignments && r.a != null && EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.a.Title), pattern))
+                    || (EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.p.FirstName), pattern) && first.Contains(r.p.Id))
+                    || (r.p.MiddleName != null && EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.p.MiddleName), pattern) && middle.Contains(r.p.Id))
+                    || (r.p.LastName != null && EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.p.LastName), pattern) && last.Contains(r.p.Id))
+                    || (r.p.NameLocal != null && EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.p.NameLocal), pattern) && local.Contains(r.p.Id))
                     || EF.Functions.ILike(r.p.PersonNo, pattern));
             }
             else
             {
-                rows = rows.Where(r => EF.Functions.ILike(r.e.EmployeeNo, pattern) || (canAssignments && r.a != null && EF.Functions.ILike(r.a.Title, pattern)));
+                rows = rows.Where(r => EF.Functions.ILike(r.e.EmployeeNo, pattern) || (canAssignments && r.a != null && EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.a.Title), pattern)));
             }
         }
 
@@ -311,5 +311,5 @@ internal sealed partial class EmploymentService
     private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     /// <summary>A contains pattern for <c>ILIKE</c> with the wildcard characters of the text taken literally.</summary>
-    private static string Like(string text) => "%" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+    private static string Like(string text) => global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(text);
 }

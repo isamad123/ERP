@@ -14,6 +14,7 @@
   "errors.delegation.to_self_admin": "An administrator cannot name themselves as the delegate. Ask another administrator, or the person can hand their approvals to you themselves.",
   "errors.delegation.too_long": "A delegation is longer than the allowed number of days.",
   "errors.delegation.type_unknown": "Unknown document type.",
+  "errors.workflow.company_unknown": "The chosen company does not exist.",
   "errors.workflow.all_companies_required": "Approval routes apply to every company, so changing them needs the right to edit routes for all companies.",
   "errors.workflow.answer_required": "Write an answer.",
   "errors.workflow.approver_cannot_decide": "The approver of this step is not allowed to decide this document type.",

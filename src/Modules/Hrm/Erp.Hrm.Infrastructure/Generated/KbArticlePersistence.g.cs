@@ -55,7 +55,7 @@ internal sealed class KbArticleRepository(
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var pattern = global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(filter.Search);
-            query = query.Where(e => global::Microsoft.EntityFrameworkCore.EF.Functions.ILike(e.Code, pattern, global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Escape));
+            query = query.Where(e => global::Microsoft.EntityFrameworkCore.EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(e.Code), pattern, global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Escape));
         }
         return await Sorts.PageAsync(Context.Set<global::Erp.Hrm.Domain.Generated.KbArticle>().AsNoTracking(), query, filter.Sort, page, cancellationToken).ConfigureAwait(false);
     }
