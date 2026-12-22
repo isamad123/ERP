@@ -244,7 +244,12 @@ public sealed partial class TemplateService(
         var limits = await LimitsAsync(c, request.CompanyId, now, cancellationToken).ConfigureAwait(false);
         CheckBody(request.Body, request.OutputFormat, request.Language, fields, false, limits.MaxKb, now, cancellationToken, strict: request.SampleData is null && provider is not null);
         var values = request.SampleData is { ValueKind: JsonValueKind.Object } sample ? JsonValues(sample) : TemplateSandbox.SampleValues(fields);
-        var rendered = await ComposeAsync(c, request.Body, request.OutputFormat, request.Language, request.CompanyId, values, now, cancellationToken).ConfigureAwait(false);
+        if (request.LetterheadBody is { } design)
+        {
+            CheckBody(design, request.OutputFormat, request.Language, [], true, limits.MaxKb, now, cancellationToken, strict: false);
+        }
+
+        var rendered = await ComposeAsync(c, request.Body, request.OutputFormat, request.Language, request.CompanyId, values, now, cancellationToken, request.LetterheadBody).ConfigureAwait(false);
         var pdf = request.OutputFormat == TemplateFormats.Pdf ? await PdfAsync(rendered, limits.MaxPages, cancellationToken).ConfigureAwait(false) : null;
         return new TemplatePreview(rendered, pdf, [.. TemplateSandbox.UsedFields(request.Body, fields).Select(f => f.Path)]);
     }
@@ -441,7 +446,7 @@ public sealed partial class TemplateService(
 
     // ---- rendering ----
 
-    private static async Task<string> ComposeAsync(NpgsqlConnection c, string body, string format, string language, Guid? companyId, IReadOnlyDictionary<string, object?> values, DateTimeOffset now, CancellationToken ct)
+    private static async Task<string> ComposeAsync(NpgsqlConnection c, string body, string format, string language, Guid? companyId, IReadOnlyDictionary<string, object?> values, DateTimeOffset now, CancellationToken ct, string? design = null)
     {
         var content = TemplateSandbox.Render(body, values, format, language, now, strict: false, ct);
         if (format is not (TemplateFormats.Pdf or TemplateFormats.Html))
@@ -449,7 +454,7 @@ public sealed partial class TemplateService(
             return content;
         }
 
-        var letterhead = await LetterheadAsync(c, companyId, language, ct).ConfigureAwait(false);
+        var letterhead = design ?? await LetterheadAsync(c, companyId, language, ct).ConfigureAwait(false);
         if (letterhead is not null)
         {
             var withContent = new Dictionary<string, object?>(values, StringComparer.Ordinal) { ["content"] = new RawHtml(content) };
