@@ -503,6 +503,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PutAsync(hr, "/api/cfg/settings/hrm.mobile.directory_enabled", body, Ct)).Status); // this one setting only
 
         // As an upgrade finds it: HR's settings are registered already and this one is new.
+        await _h.ExecAsync("delete from cfg.setting_values where setting_key = 'hrm.directory.staff_enabled'", Ct);
         await _h.ExecAsync("delete from cfg.settings where key = 'hrm.directory.staff_enabled'", Ct);
         await using var owner = await _h.OwnerAsync(ct: Ct);
         await Erp.Kernel.Infrastructure.Settings.SettingsSetup.EnsureAsync(owner, null, _h.Fixture.Migrations.AccessFolders(["hrm"]), Ct);

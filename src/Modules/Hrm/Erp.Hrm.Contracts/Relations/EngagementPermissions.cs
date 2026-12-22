@@ -31,7 +31,7 @@ public static class EngagementPermissions
     public const string DirectoryManage = "hrm.directory.manage";
 
     public static IReadOnlyList<string> HandWritten { get; } =
-        [AnnouncementsManage, AnnouncementsRead, PollsManage, PollsVote, SurveysManage, SurveysResults, SurveysRespond, DirectoryRead];
+        [AnnouncementsManage, AnnouncementsRead, PollsManage, PollsVote, SurveysManage, SurveysResults, SurveysRespond, DirectoryRead, DirectoryManage];
 }
 
 /// <summary>Names announcements, polls and surveys share with the kernel and the web (slice S1.72c instalment 2).</summary>
