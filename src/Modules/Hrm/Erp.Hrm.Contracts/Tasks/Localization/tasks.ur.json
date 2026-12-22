@@ -108,5 +108,6 @@
   "hrm.task.visibility.aggregated_map": "نقشے پر علاقے کے حساب سے کام کے واقعات کی گنتی، آپ کا نام لیے بغیر",
   "hrm.task.visibility.task_analytics": "آپ کی کام کی تاریخ اور تجزیہ، آپ، آپ کی رپورٹنگ لائن اور مجاز ایچ آر کے لیے",
   "hrm.task.visibility.never_continuous": "کام کے واقعات کے درمیان کوئی آپ کی جگہ کا پیچھا نہیں کرتا۔",
-  "hrm.task.visibility.never_in_lists": "کوئی جگہ کبھی فہرست، رپورٹ یا برآمد میں نہیں آتی۔"
+  "hrm.task.visibility.never_in_lists": "کوئی جگہ کبھی فہرست، رپورٹ یا برآمد میں نہیں آتی۔",
+  "errors.hrm.task.group_cancel_blocked": "گروپ منسوخ نہیں ہو سکتا: اس کے کم از کم ایک کام کی حالت کے لیے منسوخی بند ہے۔"
 }

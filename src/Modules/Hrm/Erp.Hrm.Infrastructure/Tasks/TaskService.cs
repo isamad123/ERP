@@ -60,6 +60,7 @@ internal sealed partial class TaskService(
 {
     public const string Stale = "errors.data.concurrency";
     public const string GroupTask = "errors.hrm.task.group";
+    public const string GroupCancelBlocked = "errors.hrm.task.group_cancel_blocked";
     public const string Changed = "errors.hrm.task.changed";
 
     private static readonly string[] CurrentEmployment = ["active", "on_notice"];
@@ -175,6 +176,20 @@ internal sealed partial class TaskService(
             {
                 answer = PeopleResult.Conflict(Stale, new Dictionary<string, object?> { ["status"] = task.Status, ["rowVersion"] = task.RowVersion });
                 return;
+            }
+
+            if (task.IsGroup && action == TaskActions.Cancel)
+            {
+                // With cancel switched off for a status (FR-KRN-MET-30) a group is not cancelled around the rule: nothing is left open unsaid (review S1.74 part c1 M4).
+                var open = await db.Set<WorkTask>().AsNoTracking()
+                    .Where(c => c.ParentTaskId == task.Id && c.Status != TaskStatuses.Closed && c.Status != TaskStatuses.Completed && c.Status != TaskStatuses.Rejected)
+                    .Select(c => c.Status).ToListAsync(ct).ConfigureAwait(false);
+                var blocked = open.Count(s => machine.Find(TaskActions.Cancel, s) is null);
+                if (blocked > 0)
+                {
+                    answer = PeopleResult.Invalid(GroupCancelBlocked);
+                    return;
+                }
             }
 
             var now = clock.UtcNow;

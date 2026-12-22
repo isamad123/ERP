@@ -74,5 +74,6 @@
   "permissions.cfg.custom_objects.read": "کسٹم آبجیکٹس دیکھنا",
   "permissions.cfg.custom_objects.manage": "کسٹم آبجیکٹس بنانا",
   "permissions.cfg.custom_records.read": "کسٹم آبجیکٹس کے ریکارڈ پڑھنا",
-  "permissions.cfg.custom_records.write": "کسٹم آبجیکٹس کے ریکارڈ شامل اور تبدیل کرنا"
+  "permissions.cfg.custom_records.write": "کسٹم آبجیکٹس کے ریکارڈ شامل اور تبدیل کرنا",
+  "errors.metadata.object_record_referenced": "یہ ریکارڈ حذف نہیں ہو سکتا کیونکہ کوئی اور ریکارڈ اس کا حوالہ دیتا ہے۔"
 }

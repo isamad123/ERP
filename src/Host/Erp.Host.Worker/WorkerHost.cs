@@ -85,6 +85,7 @@ public static class WorkerHost
         services.AddSingleton<Erp.Kernel.Contracts.Jobs.IEventConsumer, Erp.Kernel.Infrastructure.Workflow.WorkflowActionConsumer>(); // S1.74c: module actions of approval routes
         services.AddKernelReportSchedules(); // S1.74b2: scheduled report delivery
         services.AddScoped<Erp.Kernel.Application.Audit.IAuditQueryService, Erp.Kernel.Infrastructure.Audit.AuditQueryService>(); // the audit export reader
+        services.AddScoped<Erp.Kernel.Infrastructure.Audit.IRecordValueGate, Erp.Kernel.Infrastructure.Metadata.CustomRecordValueGate>(); // the export applies a custom object's roles too
         services.AddScoped<Erp.Kernel.Application.Access.IUserConsoleService, Erp.Kernel.Infrastructure.Access.UserConsoleService>(); // the user list export reader
         services.AddLogging(); // the generated import writers run the endpoints' results, which log (S1.16a)
 

@@ -41,9 +41,10 @@ public interface IStatusModelRules
 }
 
 public sealed record StatusModelView(string Code, string Module, IReadOnlyDictionary<string, string> Name, IReadOnlyList<string> Statuses,
-    IReadOnlyList<StatusTransition> Transitions, IReadOnlyList<StatusModelRule> Rules);
+    IReadOnlyList<StatusTransition> Transitions, IReadOnlyList<StatusModelRule> Rules, string Version);
 
-public sealed record StatusModelRulesRequest(IReadOnlyList<StatusModelRule> Rules);
+/// <summary>The rules that replace the ones in force; <see cref="Version"/> is the one read with them.</summary>
+public sealed record StatusModelRulesRequest(IReadOnlyList<StatusModelRule> Rules, string? Version = null);
 
 public interface IStatusModelAdministration
 {
