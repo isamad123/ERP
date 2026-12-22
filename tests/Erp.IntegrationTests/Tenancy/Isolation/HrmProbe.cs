@@ -3280,6 +3280,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/me/employments" => ("/api/hrm/me/employments", null),
             "GET /api/hrm/me/profile" => ("/api/hrm/me/profile", null),
             "GET /api/hrm/me/home" => ("/api/hrm/me/home", null),
+            "GET /api/hrm/me/search" => ("/api/hrm/me/search?q=Probe", null),
             // S1.68c: the phone's profile summary and the person's own payment accounts (the token user's own; the reveal names A's account, which B's token must not reach).
             "GET /api/hrm/me/profile/summary" => ("/api/hrm/me/profile/summary", null),
             "GET /api/hrm/me/bank-accounts" => ("/api/hrm/me/bank-accounts", null),

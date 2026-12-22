@@ -150,5 +150,8 @@
   "settings.appearance.dark": "تاریک",
   "settings.appearance.contrast": "زیادہ تضاد",
   "settings.push.type_required": "لازمی",
-  "nav.workspace.executive": "ایگزیکٹو"
+  "nav.workspace.executive": "ایگزیکٹو",
+  "nav.announcements": "خبریں",
+  "nav.directory": "ڈائریکٹری",
+  "nav.search": "تلاش"
 }

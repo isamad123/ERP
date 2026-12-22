@@ -102,3 +102,15 @@ export type {
   BulkChecked, BulkDone, DayStatus, DelegationRow, ExecDashboard, ExecDefinitionRow, ExecGroup, ExecMap, ExecMapSite, ExecMapView, ExecTile, InboxSummary, InboxTask, InboxTaskDetail, InboxType, TeamDay, TeamDayItem,
   Workforce, WorkspaceFlags, WorkspaceItem, WorkspaceKind, WorkspacePage,
 } from './workspace.ts';
+export { reasonOf } from './read.ts';
+export {
+  cancelServiceRequest, fetchCategories, fetchMyTickets, fetchServiceKinds, fetchServiceRequests, fetchTicket, rateTicket, replyTicket, requestLetterKind, RequestCatalogueCache, serviceCommand, SERVICE_COMMAND,
+  ticketCommand, TICKET_COMMAND, REQUEST_NOTE_MAX, TICKET_SUBJECT_MAX, TICKET_TEXT_MAX,
+} from './requests.ts';
+export type { Category, RequestCatalogue, ServiceKind, ServiceRow, Ticket, TicketThread } from './requests.ts';
+export {
+  acknowledgeAnnouncement, acknowledgePublication, AnnouncementCache, fetchAnnouncements, fetchMyPolls, fetchMyPublications, fetchMySurveys, respondSurvey, vote,
+} from './news.ts';
+export type { Announcement, Choice, Poll, Publication, Question as SurveyQuestion, Survey } from './news.ts';
+export { DirectoryCache, DIRECTORY_LIMIT, fetchDirectory, fetchSearch, readDirectory, RecentSearches, SEARCH_MIN } from './directory.ts';
+export type { Colleague, Directory, SearchGroup, SearchHit } from './directory.ts';

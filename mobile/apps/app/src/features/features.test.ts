@@ -6,13 +6,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { attendanceOfflineFeatures } from '../attendance/register';
 import { benefitsOfflineFeatures } from '../benefits/register';
+import { directoryOfflineFeatures } from '../directory/register';
 import { documentsOfflineFeatures } from '../documents/register';
 import { jobsOfflineFeatures } from '../jobs/register';
 import { learningOfflineFeatures } from '../learning/register';
 import { leaveOfflineFeatures } from '../leave/register';
+import { newsOfflineFeatures } from '../news/register';
 import { payOfflineFeatures } from '../pay/register';
 import { performanceOfflineFeatures } from '../performance/register';
 import { profileOfflineFeatures } from '../profile/register';
+import { requestsOfflineFeatures } from '../requests/register';
+import { searchOfflineFeatures } from '../search/register';
 import { tasksOfflineFeatures } from '../tasks/register';
 import { workspaceOfflineFeatures } from '../workspace/register';
 import { SERVICES, ScreenRegistry, TABS } from '../shell/navigation';
@@ -41,16 +45,17 @@ function generate(env: Partial<Record<'ERP_DISTRIBUTION' | 'ERP_FEATURES', strin
 }
 
 describe('S1.78c functions of a build (CR-171)', () => {
-  it('the store build carries all eleven functions and every screen reachable before the diet', () => {
-    expect(FEATURES.map((f) => f.code)).toEqual(['attendance', 'leave', 'tasks', 'profile', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'workspace']);
+  it('the store build carries all fifteen functions and every screen reachable before the diet', () => {
+    expect(FEATURES.map((f) => f.code)).toEqual(['attendance', 'leave', 'tasks', 'profile', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'requests', 'announcements', 'directory', 'search', 'workspace']);
     expect(LEFT_OUT).toEqual([]);
-    expect(registered()).toEqual(['attendance', 'tasks', 'leave', 'profile', 'payslips', 'documents', 'learning', 'performance', 'jobs', 'benefits', 'tax', 'leave.decision', 'documents.letters']);
+    expect(registered()).toEqual(['attendance', 'tasks', 'leave', 'profile', 'payslips', 'documents', 'requests', 'learning', 'performance', 'announcements', 'directory', 'search', 'jobs', 'benefits', 'tax', 'leave.decision', 'documents.letters']);
   });
 
   it('the offline matrix is the same list in the same order as before', () => {
     expect(OFFLINE).toEqual([
       ...attendanceOfflineFeatures, ...tasksOfflineFeatures, ...leaveOfflineFeatures, ...profileOfflineFeatures, ...documentsOfflineFeatures,
-      ...payOfflineFeatures, ...learningOfflineFeatures, ...performanceOfflineFeatures, ...jobsOfflineFeatures, ...benefitsOfflineFeatures, ...workspaceOfflineFeatures,
+      ...payOfflineFeatures, ...learningOfflineFeatures, ...performanceOfflineFeatures, ...jobsOfflineFeatures, ...benefitsOfflineFeatures,
+      ...requestsOfflineFeatures, ...newsOfflineFeatures, ...directoryOfflineFeatures, ...searchOfflineFeatures, ...workspaceOfflineFeatures,
     ]);
   });
 
@@ -60,9 +65,9 @@ describe('S1.78c functions of a build (CR-171)', () => {
     expect(text).toContain("import { feature as attendance } from './attendance';");
     expect(text).toContain("import { feature as leave } from './leave';");
     expect(text).toContain("import { feature as profile } from './profile';");
-    for (const code of ['tasks', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'workspace']) expect(text).not.toContain(`from './${code}'`);
+    for (const code of ['tasks', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'requests', 'announcements', 'directory', 'search', 'workspace']) expect(text).not.toContain(`from './${code}'`);
     expect(text).toContain('export const FEATURES: readonly AppFeature[] = [attendance, leave, profile];');
-    expect(text).toContain('export const LEFT_OUT: readonly string[] = ["tasks", "documents", "pay", "learning", "performance", "jobs", "benefits", "workspace"];');
+    expect(text).toContain('export const LEFT_OUT: readonly string[] = ["tasks", "documents", "pay", "learning", "performance", "jobs", "benefits", "requests", "announcements", "directory", "search", "workspace"];');
   });
 
   it('without a list, or in the store build, every function is carried', () => {

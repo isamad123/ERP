@@ -45,6 +45,14 @@ export function Shell(props: ShellProps) {
   const [view, setView] = useState<'my' | WorkspaceCode>('my');
   useEffect(() => props.runtime.subscribe(() => setState(props.runtime.state)), [props.runtime]);
 
+  useEffect(() => {
+    props.runtime.onOpen((l) => {
+      const parsed = parseDeepLink(l);
+      if (parsed) setRoute({ kind: 'dest', code: openLink(props.policy, props.runtime.screens, parsed).destination, id: parsed.id });
+    });
+    return () => props.runtime.onOpen(null);
+  }, [props.runtime, props.policy]);
+
   // MUX-10: a link opens its screen once, and only through the same availability checks as the menu.
   const { link, onLinkOpened, runtime, policy } = props;
   useEffect(() => {

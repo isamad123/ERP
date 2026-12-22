@@ -71,6 +71,17 @@ export class ShellRuntime {
     return this.outbox;
   }
 
+  private opener: ((link: string) => void) | null = null;
+
+  /** The shell registers how a link opens (S1.71a: a search hit opens its screen); the same availability checks as a tapped notice apply. */
+  onOpen(opener: ((link: string) => void) | null): void {
+    this.opener = opener;
+  }
+
+  open(link: string): void {
+    this.opener?.(link);
+  }
+
   get policyView(): PolicyView {
     return this.policy;
   }
