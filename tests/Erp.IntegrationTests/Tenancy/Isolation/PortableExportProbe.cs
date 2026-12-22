@@ -123,7 +123,7 @@ public sealed class PortableExportProbe(IsolationFixture fx, WebApplication app)
             """, ct, export, admin, system, Guid.CreateVersion7(), reason);
         var request = Guid.CreateVersion7();
         await ExecAsync(c, """
-            insert into iam.maker_checker_requests (id, action_type, entity_type, entity_id, payload, status, requested_by, reason, created_at, created_by, updated_at, updated_by)
+            insert into iam.maker_checker_requests (id, action_type, subject_type, subject_id, payload, status, requested_by, reason, created_at, created_by, updated_at, updated_by)
             values ($1, 'itg.portable_export', 'itg.portable_exports', $2, '{"all":true}', 'pending', $3, 'probe', now(), $3, now(), $3)
             """, ct, request, Guid.CreateVersion7(), admin);
         return new Material(admin, export, request, reason);
