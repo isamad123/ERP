@@ -4,6 +4,8 @@
   "commands": [
     { "code": "hrm.attendance.mobile_punch", "kind": "capture", "offline": true, "review": true, "requiresEmployment": true },
     { "code": "hrm.attendance.regularization", "kind": "request", "offline": true, "review": false, "requiresEmployment": true },
+    { "code": "hrm.service.request", "kind": "request", "offline": true, "review": false, "requiresEmployment": true },
+    { "code": "hrm.helpdesk.ticket", "kind": "request", "offline": true, "review": false, "requiresEmployment": true },
     { "code": "hrm.task.acknowledge", "kind": "request", "offline": true, "review": false, "requiresEmployment": true, "entity": "hrm.tasks" },
     { "code": "hrm.task.start", "kind": "capture", "offline": true, "review": false, "requiresEmployment": true, "entity": "hrm.tasks" },
     { "code": "hrm.task.progress", "kind": "capture", "offline": true, "review": false, "requiresEmployment": true, "entity": "hrm.tasks" },

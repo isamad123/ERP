@@ -9,6 +9,7 @@ using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Numbering;
 using Erp.Kernel.Contracts.Org;
+using Erp.Kernel.Contracts.Sync;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Relations.Helpdesk;
@@ -27,7 +28,9 @@ internal sealed partial class HelpdeskService(
     IFieldEncryptorProvider keys,
     EmploymentApplier applier,
     CaseCalendar calendar,
-    IOrgStructure org) : IHelpdeskService
+    IOrgStructure org,
+    ICurrentClientAction currentAction,
+    IClientActions actions) : IHelpdeskService
 {
     public const string Stale = "errors.data.concurrency";
     public const string CodeInvalid = "errors.hrm.helpdesk.code_invalid";

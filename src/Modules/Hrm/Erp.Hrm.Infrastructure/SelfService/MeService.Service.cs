@@ -6,7 +6,9 @@ using Erp.Hrm.Application.SelfService;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Kernel.Contracts.Numbering;
+using Erp.Kernel.Contracts.Sync;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace Erp.Hrm.Infrastructure.SelfService;
@@ -14,6 +16,9 @@ namespace Erp.Hrm.Infrastructure.SelfService;
 internal sealed partial class MeService
 {
     private const int NoteLength = 1000;
+
+    /// <summary>A letter request from a phone's queued command: a letter is made with a connection.</summary>
+    public const string LetterNeedsConnection = "errors.sync.online_only";
 
     public async Task<PeopleResult> ServiceKindsAsync(CancellationToken cancellationToken)
     {
@@ -87,6 +92,13 @@ internal sealed partial class MeService
 
     public async Task<PeopleResult> RequestServiceAsync(ServiceRequestInput input, CancellationToken cancellationToken)
     {
+        var result = await MakeServiceRequestAsync(input, cancellationToken).ConfigureAwait(false);
+        // S1.71a (R-1661): a phone keeps only the title and the receipt of a refusal, so a field refusal of the queued command is titled with its first field key.
+        return currentAction.IsPresent && result.FieldErrors is { Count: > 0 } fields && fields.First().Value is [var first, ..] ? result with { Error = first } : result;
+    }
+
+    private async Task<PeopleResult> MakeServiceRequestAsync(ServiceRequestInput input, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(input);
         if (!await permissions.HasPermissionAsync(SelfServicePermissions.ServiceCreate, cancellationToken).ConfigureAwait(false))
         {
@@ -113,6 +125,11 @@ internal sealed partial class MeService
 
         Guid? letterId = null;
         string? letterType = LetterTypeOf(item.Attributes);
+        if (letterType is not null && currentAction.IsPresent)
+        {
+            return PeopleResult.Invalid(LetterNeedsConnection); // S1.71a: the letter is made in other transactions, so it cannot be part of a queued command
+        }
+
         if (letterType is not null)
         {
             // The S1.24 letter request does the rest: a self-service type is made at once, any other waits for HR.
@@ -128,26 +145,48 @@ internal sealed partial class MeService
 
         var now = clock.UtcNow;
         var today = await TodayAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false);
+        var number = new NumberRequest(SelfServiceNames.NumberType, employment.CompanyId, null, today);
+        var row = new ServiceRequest
+        {
+            Id = Guid.CreateVersion7(now),
+            CompanyId = employment.CompanyId,
+            EmploymentId = employment.Id,
+            Kind = item.Code,
+            Details = JsonSerializer.SerializeToDocument(new { note, language = input.Language, letterId, letterType }, JsonSerializerOptions.Web),
+            Status = letterId is null ? "submitted" : "in_progress",
+            CreatedAt = now,
+            CreatedBy = actor.UserId,
+            UpdatedAt = now,
+            UpdatedBy = actor.UserId,
+            RowVersion = 1,
+        };
+        object Made() => new { id = row.Id, requestNo = row.RequestNo, kind = row.Kind, status = row.Status, letterId, rowVersion = row.RowVersion };
         try
         {
-            var row = new ServiceRequest
+            if (!currentAction.IsPresent)
             {
-                Id = Guid.CreateVersion7(now),
-                CompanyId = employment.CompanyId,
-                RequestNo = await numbers.AssignOnCreateAsync(new NumberRequest(SelfServiceNames.NumberType, employment.CompanyId, null, today), cancellationToken).ConfigureAwait(false),
-                EmploymentId = employment.Id,
-                Kind = item.Code,
-                Details = JsonSerializer.SerializeToDocument(new { note, language = input.Language, letterId, letterType }, JsonSerializerOptions.Web),
-                Status = letterId is null ? "submitted" : "in_progress",
-                CreatedAt = now,
-                CreatedBy = actor.UserId,
-                UpdatedAt = now,
-                UpdatedBy = actor.UserId,
-                RowVersion = 1,
-            };
-            db.Add(row);
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            return new PeopleResult(PeopleOutcome.Created, Body: new { id = row.Id, requestNo = row.RequestNo, kind = row.Kind, status = row.Status, letterId, rowVersion = row.RowVersion });
+                row.RequestNo = await numbers.AssignOnCreateAsync(number, cancellationToken).ConfigureAwait(false);
+                db.Add(row);
+                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                return new PeopleResult(PeopleOutcome.Created, Body: Made());
+            }
+
+            // S1.71a (R-1661): a phone's command records its receipt with the request (never caught: a parallel copy's ClientActionSupersededException rolls this back).
+            ClientActionReceipt? receipt = null;
+            var strategy = db.Database.CreateExecutionStrategy();
+            await strategy.ExecuteAsync(async () =>
+            {
+                db.ChangeTracker.Clear();
+                await using var tx = await HrmTransactions.BeginAsync(db, cancellationToken).ConfigureAwait(false);
+                row.RequestNo = await numbers.AssignAsync(number, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+                db.Add(row);
+                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                receipt = await actions.RecordAsync(tx.GetDbTransaction(), new ClientActionResult(ClientActionOutcome.Accepted, 201, row.Id.ToString("D")), cancellationToken).ConfigureAwait(false);
+                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+            var body = JsonSerializer.SerializeToNode(receipt, JsonSerializerOptions.Web)!.AsObject();
+            body["request"] = JsonSerializer.SerializeToNode(Made(), JsonSerializerOptions.Web);
+            return new PeopleResult(PeopleOutcome.Created, Body: body);
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg)
         {

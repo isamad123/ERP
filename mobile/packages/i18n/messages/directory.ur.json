@@ -1,0 +1,17 @@
+{
+  "_comment": "Texts of the directory screens of the app (slice S1.71a). Urdu to be read by a native speaker (R-062).",
+  "dr.search": "نام، نمبر یا عہدہ",
+  "dr.find": "تلاش کریں",
+  "dr.min": "کم از کم {count} حروف لکھیں۔",
+  "dr.loading": "لوڈ ہو رہا ہے…",
+  "dr.needs_connection": "اس کے لیے کنکشن ضروری ہے۔",
+  "dr.failed": "ڈائریکٹری پڑھی نہیں جا سکی۔",
+  "dr.denied": "آپ کے کردار میں عملے کی ڈائریکٹری شامل نہیں۔",
+  "dr.off": "آپ کی کمپنی نے فون ڈائریکٹری بند کر رکھی ہے۔",
+  "dr.kept": "اس فون پر محفوظ نقل؛ پرانی ہو سکتی ہے۔",
+  "dr.none": "کوئی نہیں ملا۔",
+  "dr.more": "مزید بھی ہیں۔ فہرست محدود کرنے کے لیے تلاش کریں۔",
+  "dr.number": "ملازم نمبر {number}",
+  "dr.hidden_name": "نام نہیں دکھایا گیا",
+  "dr.matrix.read": "عملے کی ڈائریکٹری (آخری فہرست)"
+}
