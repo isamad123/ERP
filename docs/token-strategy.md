@@ -11,6 +11,8 @@ Binding for every build session. Goal: lowest token use without lowering quality
 - Rule: if the same kind of code is needed three times, extend the generator instead of asking a model to write it again.
 
 ## 2. Model choice by risk class
+A model line, here or in a slice file, names a model **family** and an effort: a newer version of the named family satisfies it (R-1652, product owner 2026-12-22).
+
 | Class | Work | Model and effort |
 | --- | --- | --- |
 | A | Data design, contracts, security model, payroll and tax calculation design, generator design | Opus 5.5, high effort |

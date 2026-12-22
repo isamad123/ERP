@@ -3,7 +3,7 @@
 Scope: the anonymous endpoints under `/api/public/relations` (slice S1.72 Build item 10, finding 5) and the staff paths that read and answer what reporters send
 (`POST /api/hrm/cases/{id}/reporter-messages`, the case reads of S1.72a). It is the second unauthenticated entry to a customer's data besides sign-in and the careers page
 (`docs/security/recruitment-threat-model.md`), and the first whose users must stay unidentifiable. Rulings R-1290 to R-1309 (`docs/registers/risks-and-changes.md`, CR-166).
-The fresh review is `docs/reviews/S1.72-review.md`, part b. The page itself (the reporter's screens) is part S1.72e; this part is the API only (R-1290).
+The fresh review is `docs/reviews/S1.72-review.md`, part b. The page itself (the reporter's screens) is part S1.72e: section "The page" below (R-1680, R-1681).
 
 ## The four endpoints
 | Endpoint | What it does | Answers |
@@ -42,7 +42,22 @@ find out who reported (by addresses, browsers, times, logs or codes); a person w
 | **Reports kept for ever** | A closed or withdrawn anonymous case is purged like any other after `hrm.erl.closed_case_retention_months` (no default; 0 = kept) unless on legal hold; the purge deletes the reporter's code row, so the code then leads nowhere. | `GHR_05_item_12_a_closed_case_is_purged_…` |
 | **Over-reading by administrators or support** | S1.72a: membership only, 404 for everyone else (HR administrators included), support grants never reach `/api/hrm/cases`, test copies clear the case tables and `hrm.case_anonymous_reporters`. | S1.72a tests, masking-profile coverage test |
 
+## The page (`/report`, slice S1.72e, CR-186)
+The reporter's screens are a page of their own (`web/apps/web/report.html`, code in `web/apps/web/src/report`), served on customer hosts only. It shows the notice and the form,
+the code once, and the follow-up by code.
+
+| Threat | Control | Test |
+|---|---|---|
+| **The reporter's own signed-in session sits next to the report** (same browser, same host) | The page never loads the application, which would restore the session and read its storage (R-1680): no import from `app`, `session`, `shell` or `api`. Calls omit cookies, send no token and no referrer. | `report.test.tsx` (reads the imports and every call); `cases.spec.ts` (a signed-in person reports: no request carries a cookie or token, only `/api/public/relations` is called) |
+| **Traces on the device** | Everything lives in the page's memory: no storage, cookie, cache or database of the browser. The document and every answer are `no-store`; a page the browser kept for the Back button starts again empty; the forms ask the browser not to remember; "Clear" empties the page. The browser's history does keep the address `/report`: the page asks people to use their own phone. | `cases.spec.ts` (storage, cookies, IndexedDB and caches empty after a follow-up), `report.test.tsx` |
+| **The code leaks through an address, a title or a log** | The code is shown once, typed by hand and sent in a body only; it is never in the address, the title or a link. No log line of the four calls, at the level production writes, holds the address, the browser, the words or the code (review S1.72 part b L2, closed). | `CaseScreenTests.FR_HRM_ERL_03_S172e_no_log_line_…` (every log category open at Information level), `cases.spec.ts` |
+| **The host answers the application instead of the page** (a missing file, another spelling) | `/report`, `/report/`, `/report.html` answer the page or 404, never `index.html`; 404 on the vendor console host (R-1681). | `WebHostingTests.FR_HRM_ERL_03_S172e_…` |
+| **Search engines, scripts from elsewhere** | `X-Robots-Tag: noindex, nofollow, noarchive`; the product's content security policy (own files only, no inline script, no frame); fonts are bundled, nothing is fetched from another host. | `WebHostingTests`, `cases.spec.ts` (no policy violation) |
+| **A staff member's text plays tricks on the reporter, or the reverse** | Texts are shown as plain text with isolated direction, never as HTML or links. | React text rendering; review |
+
 ## Residual risks
+- The network's own equipment (an office proxy, the internet provider) sees that a browser opened the company's address, and a proxy that decrypts traffic sees the page. The page
+  tells people to use their own phone and connection; the product can do no more.
 - R-1306: the form token and the honeypot slow scripts but do not stop a determined flood; the per-customer limit then closes the page for everyone for the rest of the
   minute. A customer that sees abuse switches the page off (`hrm.erl.anonymous_reporting_enabled`).
 - What a reporter writes may identify them; the customer's notice must say so (the settings' help text says it too).
