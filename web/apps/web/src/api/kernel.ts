@@ -1,6 +1,7 @@
 // Hand-written clients of the shell's server data (slice S1.12b): who is signed in (contract "Session context API", S1.12
 // ruling Q9), what the customer's licence allows (contract "Licence API"), the notification centre (contract
 // "Notification API") and the inbox counts of the home page (contract "Workflow API").
+import type { MenuEntry } from '../navigation/menu';
 import type { Digits, Grouping } from '@erp/i18n';
 import { requestJson } from './client';
 
@@ -110,6 +111,8 @@ function query(values: Record<string, string | number | boolean | undefined | nu
 export const kernel = {
   me: (companyId?: string | null) => requestJson<Me>('GET', `/api/kernel/me${query({ companyId })}`),
   capabilities: () => requestJson<Capabilities>('GET', '/api/kernel/capabilities'),
+  /** The screens of the licensed modules, in menu order (S1.78b): the shell adds the components. */
+  menu: () => requestJson<{ screens: MenuEntry[] }>('GET', '/api/kernel/menu'),
   inboxCounts: () => requestJson<InboxCounts>('GET', '/api/wf/inbox/counts'),
   /** Label overrides of the customer and the company in hand, language → key → text (S1.12c Build item 15). */
   labels: (companyId?: string | null) => requestJson<Record<string, Record<string, string>>>('GET', `/api/kernel/labels${query({ companyId })}`),
