@@ -14,5 +14,6 @@
   "errors.report_schedule.timed_out": "برآمد کبھی شروع نہیں ہوئی۔",
   "errors.report_schedule.export_failed": "برآمد ناکام ہو گئی۔",
   "errors.report_schedule.export_rejected": "برآمد مسترد کر دی گئی۔",
-  "errors.report_schedule.export_expired": "برآمدی فائل پڑھے جانے سے پہلے ختم ہو گئی۔"
+  "errors.report_schedule.export_expired": "برآمدی فائل پڑھے جانے سے پہلے ختم ہو گئی۔",
+  "errors.report_schedule.recipient_inactive": "وصول کنندہ اب فعال صارف نہیں رہا؛ یہ رن چھوڑ دیا گیا۔"
 }

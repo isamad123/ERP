@@ -14,5 +14,6 @@
   "errors.report_schedule.timed_out": "The export was never started.",
   "errors.report_schedule.export_failed": "The export failed.",
   "errors.report_schedule.export_rejected": "The export was refused.",
-  "errors.report_schedule.export_expired": "The export file expired before it was read."
+  "errors.report_schedule.export_expired": "The export file expired before it was read.",
+  "errors.report_schedule.recipient_inactive": "The recipient is no longer an active user; the run was skipped."
 }
