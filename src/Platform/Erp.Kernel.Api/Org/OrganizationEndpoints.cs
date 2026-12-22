@@ -25,6 +25,8 @@ public static class OrganizationEndpoints
     private const string Relationships = "org.company_relationships";
     private const string Fiscal = "org.fiscal_calendars";
     private const string FiscalPeriods = "org.fiscal_periods";
+    private const string Currencies = "ref.currencies";
+    private const string Rates = "ref.exchange_rates";
 
     public static IEndpointRouteBuilder MapOrganizationEndpoints(this IEndpointRouteBuilder app)
     {
@@ -77,6 +79,27 @@ public static class OrganizationEndpoints
             Answer(s.GenerateYearAsync(id, body, ct))).WithTags(Fiscal), "record_action", Fiscal, FiscalCalendarPermissions.Manage);
         Tag(app.MapPost("/api/org/fiscal-periods/{id:guid}/status", (Guid id, FiscalPeriodStatusRequest body, IFiscalCalendarService s, CancellationToken ct) =>
             Answer(s.SetStatusAsync(id, body, ct))).WithTags(FiscalPeriods), "record_action", FiscalPeriods, FiscalCalendarPermissions.Manage);
+        // S1.74c (FR-KRN-LOC-04): currencies, rate types and exchange rates (rate reads are generated).
+        Tag(app.MapGet("/api/ref/currencies", async (ICurrencyService s, CancellationToken ct) =>
+            await s.CurrenciesAsync(ct).ConfigureAwait(false) is { } list ? Results.Ok(list) : Problem(AccessResult.Forbidden("errors.access.forbidden"))).WithTags(Currencies),
+            "query", Currencies, CurrencyPermissions.CurrenciesRead);
+        Tag(app.MapPost("/api/ref/currencies", (CurrencyRequest body, ICurrencyService s, CancellationToken ct) =>
+            Answer(s.SaveCurrencyAsync(null, body, ct), "/api/ref/currencies/")).WithTags(Currencies), "create", Currencies, CurrencyPermissions.CurrenciesManage);
+        Tag(app.MapPut("/api/ref/currencies/{code}", (string code, CurrencyRequest body, ICurrencyService s, CancellationToken ct) =>
+            Answer(s.SaveCurrencyAsync(code, body, ct))).WithTags(Currencies), "record_action", Currencies, CurrencyPermissions.CurrenciesManage);
+        Tag(app.MapPost("/api/ref/exchange-rate-types", (RateTypeRequest body, ICurrencyService s, CancellationToken ct) =>
+            Answer(s.CreateRateTypeAsync(body, ct), "/api/ref/exchange-rate-types/")).WithTags(Rates), "create", Rates, CurrencyPermissions.RatesManage);
+        Tag(app.MapPost("/api/ref/exchange-rates", (ExchangeRateRequest body, ICurrencyService s, CancellationToken ct) =>
+            Answer(s.SetRateAsync(body, ct), "/api/ref/exchange-rates/")).WithTags(Rates), "create", Rates, CurrencyPermissions.RatesManage);
+        Tag(app.MapPost("/api/ref/exchange-rates/import", async (IFormFile file, ICurrencyService s, CancellationToken ct) =>
+        {
+            using var stream = new MemoryStream();
+            await file.CopyToAsync(stream, ct).ConfigureAwait(false);
+            var outcome = await s.ImportRatesAsync(stream.ToArray(), file.FileName, ct).ConfigureAwait(false);
+            return outcome.Result.Outcome == AccessOutcome.Done ? Results.Ok(new { imported = outcome.Imported })
+                : outcome.Result.Outcome != AccessOutcome.Invalid ? Problem(outcome.Result)
+                : Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: outcome.Result.Error, extensions: new Dictionary<string, object?> { ["problems"] = outcome.Problems });
+        }).DisableAntiforgery().WithTags(Rates), "create", Rates, CurrencyPermissions.RatesManage);
         return app;
     }
 

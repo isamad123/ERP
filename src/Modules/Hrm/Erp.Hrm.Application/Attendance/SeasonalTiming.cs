@@ -19,11 +19,11 @@ public sealed record SeasonalRule(
     int? ShortenPercent)
 {
     /// <summary>True when the day falls in this season; <paramref name="hijriOffsetDays"/> is the company's moon-sighting correction.</summary>
-    public bool Covers(DateOnly date, int hijriOffsetDays)
+    public bool Covers(DateOnly date, int hijriOffsetDays, string? hijriMethod = null)
     {
         if (HijriMonth is { } month)
         {
-            return HijriDates.Of(date, hijriOffsetDays)?.Month == month;
+            return HijriDates.Of(date, hijriOffsetDays, hijriMethod)?.Month == month;
         }
 
         return From is { } from && To is { } to && date >= from && date <= to;
@@ -130,10 +130,10 @@ public static class SeasonalTiming
     }
 
     /// <summary>The first season that covers the day, or null.</summary>
-    public static SeasonalRule? Find(IReadOnlyList<SeasonalRule> rules, DateOnly date, int hijriOffsetDays)
+    public static SeasonalRule? Find(IReadOnlyList<SeasonalRule> rules, DateOnly date, int hijriOffsetDays, string? hijriMethod = null)
     {
         ArgumentNullException.ThrowIfNull(rules);
-        return rules.FirstOrDefault(r => r.Covers(date, hijriOffsetDays));
+        return rules.FirstOrDefault(r => r.Covers(date, hijriOffsetDays, hijriMethod));
     }
 
     /// <summary>

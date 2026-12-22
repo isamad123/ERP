@@ -28,6 +28,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
 
     private static readonly Dictionary<string, string> NeverDeletedRetire = new(StringComparer.Ordinal)
     {
+        // S1.74c: one current rate per type, pair and date, so the original is superseded first (the one change of a rate).
+        ["ref.exchange_rates"] = "update ref.exchange_rates set superseded_at = now() where id = $1",
         ["hrm.payment_batches"] = "update hrm.payment_batches set status = 'cancelled' where id = $1",
         ["hrm.payment_lines"] = "update hrm.payment_lines set status = 'failed' where id = $1",
         ["hrm.payslips"] = "update hrm.payslips set status = 'superseded', superseded_at = now() where id = $1", // S1.40b: one current payslip per result
@@ -90,6 +92,7 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         // S1.72a: a membership changes only by its declaration or its removal (tg_case_members_rules); a type version only by its status (tg_case_types_rules).
         ["hrm.case_members"] = [("declared_no_conflict_at", _ => new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero))],
         ["hrm.case_types"] = [("status", _ => "retired")],
+        ["ref.exchange_rates"] = [("superseded_at", _ => new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero))],
         // S1.74a (FR-ADM-SEC-05): an administrator's field class only ever changes by being ended, both columns together (rules.yaml cfg.tg_field_classifications_rules).
         ["cfg.field_classifications"] = [("ended_at", _ => new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero)), ("ended_by", _ => Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId)],
     };

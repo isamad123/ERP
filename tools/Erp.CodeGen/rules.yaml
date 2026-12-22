@@ -395,6 +395,12 @@ tables:
       - text: "ends_on >= starts_on"
         check: { name: ck_fiscal_periods_dates, sql: "ends_on >= starts_on" }
 
+  # S1.74c (CR-187, R-1708; FR-KRN-LOC-04): a rate is positive and between two different currencies.
+  ref.exchange_rates:
+    checks:
+      - text: "from_currency <> to_currency and rate > 0"
+        check: { name: ck_exchange_rates_pair, sql: "from_currency <> to_currency and rate > 0" }
+
   # S1.74c (CR-187, R-1706; FR-KRN-ORG-07): a company never owns itself; a holding is above 0 and up to 100 per cent.
   org.company_relationships:
     checks:
@@ -8623,3 +8629,27 @@ functions:
       $fn$;
       drop trigger if exists tg_fiscal_periods_status on org.fiscal_periods;
       create trigger tg_fiscal_periods_status before update on org.fiscal_periods for each row execute function org.tg_fiscal_periods_status();
+
+  # S1.74c (CR-187, R-1708): one current rate per type, pair and date; a rate is never changed or deleted, only superseded once.
+  - slice: S1.74c-r2
+    name: ref.tg_exchange_rates_append
+    purpose: "An exchange rate changes only by being superseded, once; rows are not deleted. Refused with constraint ck_exchange_rates_append. One current row per rate type, currency pair and date."
+    triggers:
+      - [ref.exchange_rates, tg_exchange_rates_append]
+    sql: |
+      create or replace function ref.tg_exchange_rates_append() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'UPDATE' and old.superseded_at is null and new.superseded_at is not null
+              and (new.rate_type_id, new.from_currency, new.to_currency, new.rate_date, new.rate, new.source)
+                  is not distinct from (old.rate_type_id, old.from_currency, old.to_currency, old.rate_date, old.rate, old.source) then
+              return new;
+          end if;
+          if tg_op = 'DELETE' then
+              raise exception 'exchange rate %: a rate is never deleted', old.id using errcode = '23514', constraint = 'ck_exchange_rates_append';
+          end if;
+          raise exception 'exchange rate %: only superseding is allowed', old.id using errcode = '23514', constraint = 'ck_exchange_rates_append';
+      end
+      $fn$;
+      drop trigger if exists tg_exchange_rates_append on ref.exchange_rates;
+      create trigger tg_exchange_rates_append before update or delete on ref.exchange_rates for each row execute function ref.tg_exchange_rates_append();
