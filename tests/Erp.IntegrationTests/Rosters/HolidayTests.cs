@@ -182,6 +182,26 @@ public sealed class HolidayTests(TenancyFixture fx) : IAsyncLifetime
     // ------------------------------------------------------------------ FR-HRM-ATT-15: optional holidays
 
     [Fact]
+    public async Task FR_KRN_LOC_03_S174c_the_company_setting_chooses_the_hijri_method_and_the_holiday_date_stays()
+    {
+        var o = await OrgAsync();
+        await CalendarAsync(o, ("2025-03-01", "public", "First"));
+        async Task<(string Date, int Day)> FirstAsync()
+        {
+            var holiday = (await _h.GetAsync(o.Planner, $"/api/hrm/holidays?companyId={o.Company}&year=2025", Ct)).Json.GetProperty("holidays")[0];
+            return (holiday.GetProperty("date").GetString()!, holiday.GetProperty("hijri").GetProperty("day").GetInt32());
+        }
+
+        var plain = await FirstAsync();
+        await SettingAsync(o, "hrm.att.hijri_method", "tabular");
+        var tabular = await FirstAsync();
+
+        var at = new DateOnly(2025, 3, 1).ToDateTime(TimeOnly.MinValue);
+        Assert.Equal((plain.Date, new System.Globalization.HijriCalendar().GetDayOfMonth(at)), tabular);
+        Assert.Equal(("2025-03-01", 1), plain);
+    }
+
+    [Fact]
     public async Task FR_HRM_ATT_15_an_optional_holiday_chosen_beyond_the_limit_or_after_the_cutoff_is_refused()
     {
         var o = await OrgAsync();

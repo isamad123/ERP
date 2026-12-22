@@ -130,8 +130,9 @@ internal sealed class EffectiveShiftReader(
         if (resolution?.Policy is { } match)
         {
             var offset = await settings.IntAsync(HrmSettingKeys.HrmAttHijriOffsetDays, employment.CompanyId, 0, cancellationToken).ConfigureAwait(false);
+            var method = await settings.TextAsync(HrmSettingKeys.HrmAttHijriMethod, employment.CompanyId, cancellationToken).ConfigureAwait(false);
             var (rules, errors) = SeasonalTiming.Parse(match.Parameters);
-            if (errors.Count == 0 && SeasonalTiming.Find(rules, date, HijriDates.ValidOffset(offset) ? offset : 0) is { } season)
+            if (errors.Count == 0 && SeasonalTiming.Find(rules, date, HijriDates.ValidOffset(offset) ? offset : 0, method) is { } season)
             {
                 times = SeasonalTiming.Apply(season, shift.StartTime, shift.EndTime, shift.CrossesMidnight, breakMinutes);
                 applied = new AppliedSeason(match.PolicyId, match.PolicyCode, season.Name, times.Start, times.End, times.BreakMinutes, season.ShortenPercent);
@@ -169,12 +170,13 @@ internal sealed class EffectiveShiftReader(
 
         var holidays = await calendars.HolidaysAsync(id, date, date, cancellationToken).ConfigureAwait(false);
         var offset = await settings.IntAsync(HrmSettingKeys.HrmAttHijriOffsetDays, employment.CompanyId, 0, cancellationToken).ConfigureAwait(false);
+        var hijriMethod = await settings.TextAsync(HrmSettingKeys.HrmAttHijriMethod, employment.CompanyId, cancellationToken).ConfigureAwait(false);
         foreach (var h in holidays)
         {
             var optional = string.Equals(h.Kind, HolidayService.OptionalKind, StringComparison.Ordinal);
             if (!optional || await db.Set<OptionalHolidayChoice>().AsNoTracking().AnyAsync(c => c.EmploymentId == employment.Id && c.HolidayId == h.Id, cancellationToken).ConfigureAwait(false))
             {
-                return HolidayService.View(h, HijriDates.ValidOffset(offset) ? offset : 0);
+                return HolidayService.View(h, HijriDates.ValidOffset(offset) ? offset : 0, hijriMethod);
             }
         }
 
