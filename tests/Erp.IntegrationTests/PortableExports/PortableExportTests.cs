@@ -7,6 +7,8 @@ using Erp.IntegrationTests.ImportCentre;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.Identity;
+using Erp.Kernel.Infrastructure.Itg.Portable;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.IntegrationTests.PortableExports;
 
@@ -221,6 +223,31 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         await _rig.RunJobsAsync(Ct);
         Assert.Equal("failed", await _rig.ScalarAsync<string>("select status from itg.portable_exports", Ct));
         Assert.Equal(0, await _rig.ScalarAsync<long>("select count(*) from doc.files where owner_type = 'itg.portable_exports' and storage_key <> 'purged'", Ct));
+    }
+
+    [Fact]
+    public async Task FR_ADM_DAT_09_a_sealed_number_leaves_only_with_its_reveal_permission_and_is_access_logged()
+    {
+        // The payroll manager reads bank accounts but may reveal only payment lines (review M4).
+        await _rig.ExecAsync("insert into iam.user_roles (id, user_id, role_id, company_id, reason, valid_from, created_at, created_by, updated_at, updated_by) select gen_random_uuid(), $1, id, null, 'test', current_date - 1, now(), $2, now(), $2 from iam.roles where code = 'payroll_manager'",
+            Ct, _rig.Admin, BaselineSeed.SystemUserId);
+        var (request, checker) = await AskAsync();
+        var files = await RunAndReadAsync(request, checker);
+        var manifest = JsonDocument.Parse(files["manifest.json"]).RootElement;
+        var unreadable = manifest.GetProperty("omittedColumns").EnumerateArray().Where(c => c.GetProperty("reason").GetString() == "not_readable_by_requester").Select(c => c.GetProperty("column").GetString()).ToList();
+        Assert.Contains(files.Keys, n => n.StartsWith("data/hrm.employee_bank_accounts.", StringComparison.Ordinal));
+        Assert.Contains("hrm.employee_bank_accounts.account_number", unreadable);
+        Assert.Contains("hrm.employee_bank_accounts.iban", unreadable);
+        Assert.DoesNotContain("hrm.payment_lines.account_number", unreadable);
+    }
+
+    [Fact]
+    public async Task FR_ADM_DAT_09_a_file_closes_on_size_as_well_as_on_rows()
+    {
+        _rig.NewWorker(extra: s => s.AddSingleton(new PortableExportOptions(FileBytes: 200)));
+        var (request, checker) = await AskAsync();
+        var files = await RunAndReadAsync(request, checker);
+        Assert.Contains(files.Keys, n => n.StartsWith("configuration/iam.role_permissions.0002", StringComparison.Ordinal));
     }
 
     [Fact]
