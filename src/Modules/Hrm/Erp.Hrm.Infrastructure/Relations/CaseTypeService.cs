@@ -13,6 +13,7 @@ using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Expenses;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Contracts.Org;
 using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -37,7 +38,10 @@ internal sealed class CaseTypeService(
     IPermissionChecker permissions,
     IDataScopeFilter scope,
     ISettings settings,
-    IHeldChanges held) : ICaseTypeService
+    IHeldChanges held,
+    IFieldAccess fields,
+    IOrgStructure org,
+    ISensitiveAccessLog accessLog) : ICaseTypeService
 {
     public const string Duplicate = "errors.hrm.case_type.duplicate";
     public const string NotActive = "errors.hrm.case_type.not_active";
@@ -67,9 +71,69 @@ internal sealed class CaseTypeService(
     public async Task<PeopleResult> GetAsync(Guid id, CancellationToken cancellationToken)
     {
         var row = await db.Set<CaseType>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, cancellationToken).ConfigureAwait(false);
-        return row is null || !await MayManageAsync(row.CompanyId, cancellationToken).ConfigureAwait(false)
-            ? PeopleResult.NotFound
-            : new PeopleResult(PeopleOutcome.Done, Body: Body(row));
+        if (row is null || !await MayManageAsync(row.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        var body = JsonSerializer.SerializeToNode(Body(row), JsonSerializerOptions.Web)!.AsObject();
+        body["people"] = JsonSerializer.SerializeToNode(await RoutingPeopleAsync(row, cancellationToken).ConfigureAwait(false), JsonSerializerOptions.Web);
+        return new PeopleResult(PeopleOutcome.Done, Body: body);
+    }
+
+    /// <summary>
+    /// Who the type's intake and committee are (S1.72e, R-1683), so an editor shows people and not ids: the employee number, whether the person still has a current
+    /// employment and a sign-in, and the name as the reader may see it (the person scope and field rules row by row, R-533, R-611; access-logged when shown).
+    /// </summary>
+    private async Task<List<object>> RoutingPeopleAsync(CaseType type, CancellationToken ct)
+    {
+        var routing = CaseTypeRows.Config(type).Routing;
+        var users = routing.Intake.Concat(routing.CommitteeUsers).Distinct().ToList();
+        if (users.Count == 0)
+        {
+            return [];
+        }
+
+        var rows = await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef != null && users.Contains(e.UserRef.Value))
+            .Select(e => new { User = e.UserRef!.Value, e.PersonId, e.EmployeeNo, e.CompanyId, e.Status }).ToListAsync(ct).ConfigureAwait(false);
+        var shown = new SortedSet<string>(StringComparer.Ordinal);
+        var data = new Positions.StrengthData(db, scope, fields, org, accessLog);
+        var cards = await data.CardsAsync([.. rows.Select(r => r.PersonId).Distinct()], shown, ct).ConfigureAwait(false);
+        await data.LogShownAsync(shown, "view", cards.Count, ct).ConfigureAwait(false);
+        return
+        [
+            .. users.Select(object (u) =>
+            {
+                var who = rows.Where(r => r.User == u).OrderBy(r => Current.Contains(r.Status) ? 0 : 1).ThenBy(r => r.CompanyId == type.CompanyId ? 0 : 1).FirstOrDefault();
+                return new
+                {
+                    userId = u,
+                    employeeNo = who?.EmployeeNo,
+                    name = who is not null && cards.TryGetValue(who.PersonId, out var card) ? card.Name : null,
+                    available = who is not null && Current.Contains(who.Status),
+                };
+            }),
+        ];
+    }
+
+    public async Task<PeopleResult> OpenableAsync(Guid? companyId, CancellationToken cancellationToken)
+    {
+        if (companyId is not { } company)
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["companyId"] = ["errors.data.required"] });
+        }
+
+        if (!await permissions.HasPermissionAsync(CasePermissions.Create, cancellationToken).ConfigureAwait(false)
+            || !await scope.AllowsAsync(new Case { CompanyId = company }, CaseAccess.Scope, "create", Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var rows = await db.Set<CaseType>().AsNoTracking().Where(t => t.CompanyId == company && t.Status == "active").OrderBy(t => t.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            items = rows.Select(t => new { id = t.Id, companyId = t.CompanyId, code = t.Code, name = t.NameI18n.RootElement, kind = t.Kind, confidentiality = t.Confidentiality }).ToList(),
+        });
     }
 
     public async Task<PeopleResult> RaisableAsync(CancellationToken cancellationToken)
@@ -87,7 +151,8 @@ internal sealed class CaseTypeService(
             .OrderBy(t => t.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
-            items = rows.Select(t => new { id = t.Id, companyId = t.CompanyId, code = t.Code, name = t.NameI18n.RootElement, kind = t.Kind }).ToList(),
+            // S1.72e (R-1682): whether the raiser's own line manager can read this kind, so nobody raises a matter about their manager into the manager's view unawares.
+            items = rows.Select(t => new { id = t.Id, companyId = t.CompanyId, code = t.Code, name = t.NameI18n.RootElement, kind = t.Kind, lineManagerSees = CaseTypeRows.Config(t).Routing.LineManagerSees }).ToList(),
         });
     }
 

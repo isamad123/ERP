@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import en from '@erp/i18n/messages/recruitmentFlow.en.json';
 import ur from '@erp/i18n/messages/recruitmentFlow.ur.json';
-import { zonedToIso } from './recruitment-flow';
+import { zonedToIso } from '../zoned-time';
 
 describe('FR-HRM-REC-06 interview time', () => {
   it('FR-HRM-REC-06_reads_the_company_wall_clock_in_its_zone', () => {

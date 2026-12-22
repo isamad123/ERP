@@ -157,6 +157,9 @@ public sealed partial class HrmProbe
             case "GET /api/hrm/case-types/raisable":
                 await TypeAsync(mayRaise: true, intake: [colleague]);
                 return ("/api/hrm/case-types/raisable", null, markers);
+            case "GET /api/hrm/case-types/openable": // S1.72e
+                await TypeAsync();
+                return ($"/api/hrm/case-types/openable?companyId={company}", null, markers);
             case "GET /api/hrm/case-types/{id:guid}":
             case "POST /api/hrm/case-types/{id:guid}/retire":
                 return (endpoint.Pattern.Replace("{id:guid}", (await TypeAsync()).ToString(), StringComparison.Ordinal), endpoint.Method == "POST" ? Json(new { }) : null, markers);

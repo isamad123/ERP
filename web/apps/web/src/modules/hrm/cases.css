@@ -1,0 +1,115 @@
+/* The employee-relations case screens (slice S1.72e): logical properties and tokens only. */
+.erp-case-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.erp-case-table th,
+.erp-case-table td {
+  padding-block: var(--space-2);
+  padding-inline: var(--space-2);
+  text-align: start;
+  vertical-align: top;
+  border-block-end: var(--border-width) solid var(--color-border-subtle);
+}
+
+.erp-case-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.erp-case-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-3);
+}
+
+.erp-case-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-raised);
+}
+
+.erp-case-card h3,
+.erp-case-card h4,
+.erp-case-card p {
+  margin: 0;
+}
+
+.erp-case-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* What people wrote keeps its line breaks and never pushes the page sideways. */
+.erp-case-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.erp-case-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+}
+
+.erp-case-facts dt {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.erp-case-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.erp-case-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.erp-case-stage {
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-raised);
+}
+
+.erp-case-stage[aria-current="step"] {
+  border-color: var(--color-primary);
+  background: var(--color-primary-subtle);
+  font-weight: var(--font-weight-strong);
+}
+
+.erp-case-late {
+  color: var(--color-danger);
+  font-weight: var(--font-weight-strong);
+}
+
+.erp-case-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.erp-case-hash {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  overflow-wrap: anywhere;
+}
