@@ -381,6 +381,8 @@ jobs:
           # Shard 5 took 27 to 29 minutes of tests on the branches of 2026-12-15 and was cancelled at the 30-minute limit three times on PR #287 (S1.73b) with no failing test,
           # so it was split by the first letter of the route: shard 5 keeps a to k (118 cases), shard 13 takes l to z (129 cases); a route starts with a letter, so every case still runs in exactly one shard.
           # A new HR area lands in shard 5 or 13 by its first letter without any change.
+          # Shard 12 was cancelled at the 30-minute limit again on 2026-12-21 and 2026-12-22 (PRs #312 and #316, no failing test), so shard 15 takes the recruitment routes whose
+          # name after `recruitment/` starts with i, o, p, r, s or t (interviews, offers, postings, pipelines, requisitions, reference checks, scorecards, talent pools) and the internal-job routes; shard 12 keeps the rest of recruitment.
           # Every case runs in exactly one shard.
           - name: 1 (HR, people, leave)
             args: --filter-display-name "*/api/hrm/employments*" "*/api/hrm/persons*" "*/api/hrm/leave*"
@@ -402,8 +404,10 @@ jobs:
             args: --filter-display-name "*/api/hrm/comp/*" "*/api/hrm/benefit*" "*/api/hrm/fund*" "*/api/hrm/provident*" "*/api/hrm/hr-dashboard*" "*/api/hrm/hr-reports*" "*/api/hrm/report-catalogue*" "*/api/hrm/documents*" "*/api/hrm/document-*" "*/api/hrm/letter*" "*/api/hrm/pf/*" "*/api/hrm/liabilities*" "*/api/hrm/rewards/*" "*/api/hrm/my/provident-fund*" "*/api/hrm/my/rewards*"
           - name: 9 (HR, settlements, company funds, parallel run, tax elections and certificates, privacy)
             args: --filter-display-name "*/api/hrm/settlements*" "*/api/hrm/company-funds*" "*/api/hrm/parallel-*" "*/api/hrm/tax-elections*" "*/api/hrm/tax-election-queue*" "*/api/hrm/tax-certificates*" "*/api/hrm/privacy*"
-          - name: 12 (HR, recruitment)
-            args: --filter-display-name "*/api/hrm/recruitment*" "*/api/hrm/me/internal-*"
+          - name: 12 (HR, recruitment: applications, assessments, candidates)
+            args: --filter-display-name "*/api/hrm/recruitment*" --filter-not-display-name "*/api/hrm/recruitment/i*" "*/api/hrm/recruitment/o*" "*/api/hrm/recruitment/p*" "*/api/hrm/recruitment/r*" "*/api/hrm/recruitment/s*" "*/api/hrm/recruitment/t*"
+          - name: 15 (HR, recruitment: interviews, offers, postings, pipelines, requisitions, reference checks, scorecards, talent pools; internal jobs)
+            args: --filter-display-name "*/api/hrm/recruitment/i*" "*/api/hrm/recruitment/o*" "*/api/hrm/recruitment/p*" "*/api/hrm/recruitment/r*" "*/api/hrm/recruitment/s*" "*/api/hrm/recruitment/t*" "*/api/hrm/me/internal-*"
           - name: 11 (HR, field tasks, field duty and employee-relations cases)
             args: --filter-display-name "*/api/hrm/task*" "*/api/hrm/my/tasks*" "*/api/hrm/my/task-activity*" "*/api/hrm/field-duty*" "*/api/hrm/case*" "*/api/hrm/my/case*"
           - name: 14 (HR, helpdesk, knowledge base, announcements, polls, surveys, directory and assets; split from shard 5, S1.72c and d)
