@@ -93,7 +93,7 @@ internal sealed class SeparationService(
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var like = "%" + query.Search.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+            var like = global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(query.Search.Trim());
             q = q.Where(s => db.Set<Employment>().Any(e => e.Id == s.EmploymentId && EF.Functions.ILike(e.EmployeeNo, like)));
         }
 

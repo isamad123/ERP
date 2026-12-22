@@ -47,7 +47,7 @@ internal sealed partial class AssetService
 
         if (search?.Trim() is { Length: > 0 } term)
         {
-            q = q.Where(a => a.Tag == term || (a.Description != null && EF.Functions.ILike(a.Description, "%" + term.Replace("%", "\\%", StringComparison.Ordinal) + "%")));
+            q = q.Where(a => a.Tag == term || (a.Description != null && EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(a.Description), global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(term))));
         }
 
         var total = await q.CountAsync(cancellationToken).ConfigureAwait(false);

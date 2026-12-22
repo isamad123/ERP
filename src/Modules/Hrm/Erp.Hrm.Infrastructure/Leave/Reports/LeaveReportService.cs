@@ -42,7 +42,7 @@ internal sealed class LeaveReportService(
         new LeaveReportDef<LeaveBalanceRow>(LeaveReportCodes.BalanceSummary, "select * from hrm.rpt_leave_balances",
             Target<LeaveBalanceRow>("hrm.leave_ledger", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
             (q, f) => q.PlaceLeave(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.LeaveTypeId).Where(r => r.LeaveYear == f.LeaveYear)
-                .Maybe(Search<LeaveBalanceRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t))),
+                .Maybe(Search<LeaveBalanceRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t))),
             q => q.OrderBy(r => r.OrgUnitId).ThenBy(r => r.LeaveTypeCode).ThenBy(r => r.EmployeeNo).ThenBy(r => r.EmploymentId),
             async (q, _, ct) => (await q.GroupBy(r => new { r.OrgUnitId, r.LeaveTypeCode, r.Unit })
                 .Select(g => new BalanceGroup(g.Key.OrgUnitId, g.Key.LeaveTypeCode, g.Key.Unit, g.LongCount(), g.Sum(r => r.Added), g.Sum(r => r.Used), g.Sum(r => r.Adjusted), g.Sum(r => r.Removed), g.Sum(r => r.Balance)))
@@ -51,7 +51,7 @@ internal sealed class LeaveReportService(
             Target<LeaveTakenRow>("hrm.leave_request_days", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
             (q, f) => q.Between(r => r.Month, MonthOf(f.From ?? new DateOnly(f.Today.Year, 1, 1)), MonthOf(f.To ?? f.Today))
                 .PlaceLeave(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.LeaveTypeId)
-                .Maybe(Search<LeaveTakenRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t))),
+                .Maybe(Search<LeaveTakenRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t))),
             q => q.OrderBy(r => r.Month).ThenBy(r => r.LeaveTypeCode).ThenBy(r => r.EmployeeNo).ThenBy(r => r.EmploymentId).ThenBy(r => r.OrgUnitId),
             async (q, _, ct) => (await q.GroupBy(r => new { r.LeaveTypeCode, r.Unit, r.Month })
                 .Select(g => new TakenGroup(g.Key.LeaveTypeCode, g.Key.Unit, g.Key.Month, g.Select(r => r.EmploymentId).Distinct().Count(), g.Sum(r => r.Requests), g.Sum(r => r.Taken), g.Sum(r => r.Unpaid)))
@@ -60,7 +60,7 @@ internal sealed class LeaveReportService(
             Target<LeavePendingRow>("hrm.leave_requests", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
             (q, f) => q.Between(r => r.StartDate, f.From, f.To).PlaceLeave(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.LeaveTypeId)
                 .Maybe(f.Status is { Length: > 0 } s ? (Expression<Func<LeavePendingRow, bool>>)(r => r.Status == s) : null)
-                .Maybe(Search<LeavePendingRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(r.RequestNo, t) || EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t))),
+                .Maybe(Search<LeavePendingRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(r.RequestNo, t) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t))),
             q => q.OrderBy(r => r.RequestedAt).ThenBy(r => r.RequestNo).ThenBy(r => r.RequestId),
             async (q, f, ct) => (await q.GroupBy(r => new { r.LeaveTypeCode, r.Status })
                 .Select(g => new { g.Key.LeaveTypeCode, g.Key.Status, Requests = g.LongCount(), Oldest = g.Min(r => r.RequestedAt) })
@@ -209,7 +209,7 @@ internal sealed class LeaveReportService(
             return null;
         }
 
-        var pattern = "%" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+        var pattern = global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(text);
         var body = new ReplaceParameter(test.Parameters[1], Expression.Constant(pattern)).Visit(test.Body)!;
         return Expression.Lambda<Func<T, bool>>(body, test.Parameters[0]);
     }

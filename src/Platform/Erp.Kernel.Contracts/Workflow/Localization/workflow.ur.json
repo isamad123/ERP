@@ -14,6 +14,7 @@
   "errors.delegation.to_self_admin": "منتظم خود کو نائب مقرر نہیں کر سکتا۔ کسی دوسرے منتظم سے کہیں، یا وہ شخص اپنی منظوریاں خود آپ کو سونپ دے۔",
   "errors.delegation.too_long": "تفویض اجازت شدہ دنوں سے لمبی ہے۔",
   "errors.delegation.type_unknown": "نامعلوم دستاویز کی قسم۔",
+  "errors.workflow.company_unknown": "منتخب کردہ کمپنی موجود نہیں۔",
   "errors.workflow.all_companies_required": "منظوری کے راستے ہر کمپنی پر لاگو ہوتے ہیں، اس لیے انہیں بدلنے کے لیے تمام کمپنیوں کے راستے بدلنے کا اختیار درکار ہے۔",
   "errors.workflow.answer_required": "جواب لکھیں۔",
   "errors.workflow.approver_cannot_decide": "اس مرحلے کا منظور کنندہ اس قسم کی دستاویز کا فیصلہ کرنے کا مجاز نہیں۔",

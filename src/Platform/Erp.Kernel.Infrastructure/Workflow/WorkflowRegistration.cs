@@ -23,6 +23,7 @@ public static class WorkflowRegistration
         services.AddScoped<IWorkflowRestart>(sp => sp.GetRequiredService<WorkflowEngine>()); // S1.67a review M1: a returned request closed and opened again
         services.AddScoped<IWorkflowInbox>(sp => sp.GetRequiredService<WorkflowEngine>());
         services.AddScoped<IWorkflowMonitor>(sp => sp.GetRequiredService<WorkflowEngine>());
+        services.AddScoped<IWorkflowSimulator>(sp => sp.GetRequiredService<WorkflowEngine>());
         services.AddScoped<IWorkflowQueries>(sp => sp.GetRequiredService<WorkflowEngine>());
         services.AddScoped<IWorkflowTaskHandover, WorkflowTaskHandover>();
         services.AddScoped<DelegationService>();
