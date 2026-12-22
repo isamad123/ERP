@@ -1,3 +1,4 @@
+using Erp.Kernel.Application.Texts;
 using System.Security.Cryptography;
 using Erp.BuildingBlocks.Application.Audit;
 using Erp.BuildingBlocks.Application.Security;
@@ -185,6 +186,11 @@ public static partial class ApiHost
         services.AddScoped<ICompanyRelationshipService, CompanyRelationshipService>(); // S1.74c: FR-KRN-ORG-07
         services.AddScoped<IFiscalCalendarService, FiscalCalendarService>(); // S1.74c: FR-KRN-ORG-05
         services.AddScoped<ICurrencyService, CurrencyService>(); // S1.74c: FR-KRN-LOC-04
+        services.AddScoped<ITranslationService, TranslationService>(); // S1.74c: FR-KRN-LOC-05
+        foreach (var table in KernelTranslatableTables.All.Concat(Erp.Hrm.Infrastructure.Persistence.HrmTranslatableTables.All))
+        {
+            services.AddSingleton(table);
+        }
         services.AddScoped<IOrgUnitService, OrgUnitService>(); // S1.14b: hierarchy on a date, compare, move of a unit
         services.AddScoped<IAccessConsoleService, AccessConsoleService>();
         services.AddScoped<IAccessSettingsService>(sp => sp.GetRequiredService<AccessAdministrationService>());
@@ -473,6 +479,7 @@ public static partial class ApiHost
         api.MapDraftEndpoints();
         api.MapMetadataEndpoints();
         api.MapTextEndpoints(); // S1.19c
+        api.MapTranslationEndpoints(); // S1.74c
         api.MapSetupEndpoints();
         Erp.Kernel.Api.Packs.PackEndpoints.MapPackEndpoints(api);
         api.MapWorkflowEndpoints();
