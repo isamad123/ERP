@@ -32,6 +32,18 @@
     },
     "isPasswordProtected": {
       "type": "boolean"
+    },
+    "mark": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^[^ ](.*[^ ])?$",
+      "nullable": true
+    },
+    "signedFromId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
     }
   }
 }

@@ -275,6 +275,13 @@
         }
       }
     },
+    "doc.print_jobs": {
+      "columns": {
+        "reprint_reason": {
+          "strategy": "text"
+        }
+      }
+    },
     "cfg.custom_records": {
       "columns": {
         "data": {

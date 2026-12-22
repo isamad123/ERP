@@ -13,6 +13,8 @@ export interface GeneratedDocument
     ownerId: string;
     fileId: string;
     isPasswordProtected: boolean;
+    mark: string | null;
+    signedFromId: string | null;
     createdAt: string;
     createdBy: string;
 }

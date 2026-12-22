@@ -23,6 +23,8 @@ internal sealed class GeneratedDocumentConfiguration : IEntityTypeConfiguration<
         builder.Property(e => e.OwnerId).HasColumnName("owner_id").HasColumnType("uuid");
         builder.Property(e => e.FileId).HasColumnName("file_id").HasColumnType("uuid");
         builder.Property(e => e.IsPasswordProtected).HasColumnName("is_password_protected").HasColumnType("boolean");
+        builder.Property(e => e.Mark).HasColumnName("mark").HasColumnType("text");
+        builder.Property(e => e.SignedFromId).HasColumnName("signed_from_id").HasColumnType("uuid");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
     }

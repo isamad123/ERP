@@ -16,7 +16,7 @@ namespace Erp.Hrm.Infrastructure.Letters;
 /// was drafted, plus the letter's number and date (the number of an issued letter, today's date until then). Only a letter the caller may see (or the letter the service is
 /// issuing for them) is loaded, so the template service never prints a letter the letter rules hide (salary letters, drafts of other people).
 /// </summary>
-internal sealed class LetterDataProvider(HrmDbContext db, LetterAccess access, LetterIssuing issuing, LetterMergeFields merge, EmploymentApplier applier, IClock clock) : ITemplateDataProvider
+internal sealed class LetterDataProvider(HrmDbContext db, LetterAccess access, LetterIssuing issuing, LetterMergeFields merge, EmploymentApplier applier, IClock clock) : ITemplateDataProvider, IDocumentRecipients
 {
     public string EntityType => LetterEvents.OwnerType;
 
@@ -48,6 +48,19 @@ internal sealed class LetterDataProvider(HrmDbContext db, LetterAccess access, L
         };
         values["letter"] = letter;
         return new TemplateData(row.CompanyId, values);
+    }
+
+    /// <summary>An issued letter may be sent to the employee it is about, and only to them.</summary>
+    public async Task<DocumentRecipients?> RecipientsAsync(Guid ownerId, CancellationToken cancellationToken)
+    {
+        if (await LoadAsync(ownerId, cancellationToken).ConfigureAwait(false) is null)
+        {
+            return null;
+        }
+
+        var user = await db.Set<EmployeeLetter>().AsNoTracking().Where(r => r.Id == ownerId && r.IssuedAt != null)
+            .Join(db.Set<Employment>(), l => l.EmploymentId, e => e.Id, (l, e) => e.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        return user is { } id ? new DocumentRecipients([id], "/me/letters") : null;
     }
 
     /// <summary>The JSON of a letter's frozen values as the objects the template sandbox reads (ISO dates become dates).</summary>

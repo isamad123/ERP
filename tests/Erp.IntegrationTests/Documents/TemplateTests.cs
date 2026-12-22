@@ -19,8 +19,14 @@ public sealed class TestTemplateBook
 }
 
 /// <summary>A module's provider for the test record kind: fields with their class, values of one record the caller may read.</summary>
-public sealed class TestTemplateProvider(TestTemplateBook data, TestRecordBook records, ICurrentActor actor) : ITemplateDataProvider
+public sealed class TestTemplateProvider(TestTemplateBook data, TestRecordBook records, ICurrentActor actor) : ITemplateDataProvider, IDocumentRecipients
 {
+    /// <summary>The people a record names as its own (FR-KRN-DOC-07).</summary>
+    public static ConcurrentDictionary<Guid, Guid> People { get; } = new();
+
+    public Task<DocumentRecipients?> RecipientsAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        Task.FromResult(People.TryGetValue(ownerId, out var user) ? new DocumentRecipients([user], "/test/records/" + ownerId) : null);
+
     public string EntityType => TestRecordBook.OwnerType;
 
     public IReadOnlyList<TemplateFieldDefinition> Fields { get; } =

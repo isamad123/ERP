@@ -187,6 +187,8 @@ public static partial class ApiHost
         services.AddScoped<IFiscalCalendarService, FiscalCalendarService>(); // S1.74c: FR-KRN-ORG-05
         services.AddScoped<ICurrencyService, CurrencyService>(); // S1.74c: FR-KRN-LOC-04
         services.AddScoped<ITranslationService, TranslationService>(); // S1.74c: FR-KRN-LOC-05
+        services.AddScoped<Erp.Kernel.Contracts.Documents.IPrintService, Erp.Kernel.Infrastructure.Documents.PrintService>(); // S1.74c: FR-KRN-DOC-09 to -11
+        services.AddScoped<Erp.Kernel.Contracts.Documents.IDocumentDeliveries, Erp.Kernel.Infrastructure.Documents.DocumentDeliveryService>(); // S1.74c: FR-KRN-DOC-07
         services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomObjectService, Erp.Kernel.Infrastructure.Metadata.CustomObjectService>(); // S1.74c: FR-KRN-MET-10
         services.AddScoped<Erp.Kernel.Contracts.Metadata.IStatusModelAdministration, Erp.Kernel.Infrastructure.Metadata.StatusModelService>(); // S1.74c: FR-KRN-MET-30
         foreach (var table in KernelTranslatableTables.All.Concat(Erp.Hrm.Infrastructure.Persistence.HrmTranslatableTables.All))
@@ -482,6 +484,7 @@ public static partial class ApiHost
         api.MapMetadataEndpoints();
         api.MapTextEndpoints(); // S1.19c
         api.MapTranslationEndpoints(); // S1.74c
+        api.MapPrintEndpoints(); // S1.74c
         api.MapSetupEndpoints();
         Erp.Kernel.Api.Packs.PackEndpoints.MapPackEndpoints(api);
         api.MapWorkflowEndpoints();

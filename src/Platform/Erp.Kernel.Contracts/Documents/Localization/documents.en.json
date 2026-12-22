@@ -28,5 +28,18 @@
   "permissions.doc.templates.update": "Retire document templates",
   "permissions.doc.template_versions.create": "Start a new version of a document template",
   "permissions.doc.template_versions.update": "Change a draft version or make it active",
-  "permissions.doc.generated_documents.create": "Produce documents from templates"
+  "permissions.doc.generated_documents.create": "Produce documents from templates",
+  "errors.doc.print_invalid": "The print request is not complete or not accepted.",
+  "errors.doc.printer_duplicate": "A printer with this code already exists.",
+  "errors.doc.no_printer": "No active printer takes this document. Choose one or set up a route.",
+  "errors.doc.print_content_gone": "The document is no longer available to print.",
+  "errors.doc.no_recipients": "This document cannot be sent: nobody may receive it.",
+  "errors.doc.signing_unavailable": "No signing service is installed.",
+  "errors.doc.not_pdf": "Only a PDF can be signed.",
+  "permissions.doc.generated_documents.send": "Send a document to the person it is about",
+  "permissions.doc.printers.read": "See the printers",
+  "permissions.doc.printers.manage": "Set up printers",
+  "permissions.doc.print_jobs.read": "See the print jobs",
+  "permissions.doc.print_jobs.create": "Print and reprint documents",
+  "permissions.doc.print_jobs.agent": "Print jobs as an on-site print agent"
 }

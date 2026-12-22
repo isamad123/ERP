@@ -8,6 +8,7 @@ using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Documents;
 using Erp.Kernel.Contracts.Documents;
+using Erp.Kernel.Infrastructure.Itg;
 using Erp.Kernel.Contracts.Generated;
 using Erp.Kernel.Infrastructure.Audit;
 using Erp.Kernel.Infrastructure.Identity;
@@ -287,7 +288,9 @@ public sealed partial class TemplateService(
 
         var now = clock.UtcNow;
         var limits = await LimitsAsync(c, data.CompanyId, now, cancellationToken).ConfigureAwait(false);
-        var rendered = await ComposeAsync(c, version.Body, version.OutputFormat, template.Language, data.CompanyId, data.Values, now, cancellationToken).ConfigureAwait(false);
+        // The caller may only add "draft"; "approved" is printed only when the record itself says so.
+        var mark = request.Draft || data.Status == DocumentMarks.Draft ? DocumentMarks.Draft : data.Status == DocumentMarks.Approved ? DocumentMarks.Approved : null;
+        var rendered = await ComposeAsync(c, version.Body, version.OutputFormat, template.Language, data.CompanyId, data.Values, now, cancellationToken, mark: mark).ConfigureAwait(false);
         var id = Guid.CreateVersion7(now);
         var sensitive = used.Where(f => f.FieldClass != TemplateFieldClasses.General).ToList();
         // S1.72b (review S1.72 part b M2; additive): a document of an owner type a module restricts (IRestrictedAuditEntities, e.g. a case note) is logged under
@@ -307,9 +310,9 @@ public sealed partial class TemplateService(
             var textName = string.Create(CultureInfo.InvariantCulture, $"{template.Code}-{request.OwnerId.ToString("N")[..8]}-{now:yyyyMMdd}.{extension}");
             var textFile = await attachments.UploadAsync(new AttachmentUpload(template.EntityType, request.OwnerId, textName, System.Text.Encoding.UTF8.GetBytes(rendered), template.Code, null, sensitive.Count > 0, null), cancellationToken).ConfigureAwait(false);
             await IdentityDb.ExecuteAsync(c, null, """
-                insert into doc.generated_documents (id, company_id, template_version_id, owner_type, owner_id, file_id, is_password_protected, created_at, created_by)
-                values ($1, $2, $3, $4, $5, $6, false, $7, $8)
-                """, cancellationToken, id, data.CompanyId, version.Id, template.EntityType, request.OwnerId, textFile.Id, now, actor.UserId).ConfigureAwait(false);
+                insert into doc.generated_documents (id, company_id, template_version_id, owner_type, owner_id, file_id, is_password_protected, created_at, created_by, mark)
+                values ($1, $2, $3, $4, $5, $6, false, $7, $8, $9)
+                """, cancellationToken, id, data.CompanyId, version.Id, template.EntityType, request.OwnerId, textFile.Id, now, actor.UserId, mark).ConfigureAwait(false);
             return new GeneratedDocumentInfo(id, version.Id, template.EntityType, request.OwnerId, textFile.Id, version.OutputFormat, rendered, now);
         }
 
@@ -330,9 +333,9 @@ public sealed partial class TemplateService(
         }
 
         await IdentityDb.ExecuteAsync(c, null, """
-            insert into doc.generated_documents (id, company_id, template_version_id, owner_type, owner_id, file_id, is_password_protected, created_at, created_by)
-            values ($1, $2, $3, $4, $5, $6, false, $7, $8)
-            """, cancellationToken, id, data.CompanyId, version.Id, template.EntityType, request.OwnerId, file.Id, now, actor.UserId).ConfigureAwait(false);
+            insert into doc.generated_documents (id, company_id, template_version_id, owner_type, owner_id, file_id, is_password_protected, created_at, created_by, mark)
+            values ($1, $2, $3, $4, $5, $6, false, $7, $8, $9)
+            """, cancellationToken, id, data.CompanyId, version.Id, template.EntityType, request.OwnerId, file.Id, now, actor.UserId, mark).ConfigureAwait(false);
         return new GeneratedDocumentInfo(id, version.Id, template.EntityType, request.OwnerId, file.Id, TemplateFormats.Pdf, null, now);
     }
 
@@ -446,7 +449,7 @@ public sealed partial class TemplateService(
 
     // ---- rendering ----
 
-    private static async Task<string> ComposeAsync(NpgsqlConnection c, string body, string format, string language, Guid? companyId, IReadOnlyDictionary<string, object?> values, DateTimeOffset now, CancellationToken ct, string? design = null)
+    private static async Task<string> ComposeAsync(NpgsqlConnection c, string body, string format, string language, Guid? companyId, IReadOnlyDictionary<string, object?> values, DateTimeOffset now, CancellationToken ct, string? design = null, string? mark = null)
     {
         var content = TemplateSandbox.Render(body, values, format, language, now, strict: false, ct);
         if (format is not (TemplateFormats.Pdf or TemplateFormats.Html))
@@ -461,7 +464,7 @@ public sealed partial class TemplateService(
             content = TemplateSandbox.Render(letterhead, withContent, format, language, now, strict: false, ct);
         }
 
-        return DocumentHtml.Page(content, language);
+        return DocumentHtml.Page(content, language, mark is null ? null : ExportTexts.Text("document.mark." + mark, language));
     }
 
     private async Task<byte[]> PdfAsync(string html, int maxPages, CancellationToken ct)

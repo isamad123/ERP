@@ -20,6 +20,8 @@ public sealed class GeneratedDocumentResponse
     public global::System.Guid OwnerId { get; init; }
     public global::System.Guid FileId { get; init; }
     public bool IsPasswordProtected { get; init; }
+    public string? Mark { get; init; }
+    public global::System.Guid? SignedFromId { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
 }
@@ -78,6 +80,8 @@ internal static class GeneratedDocumentEndpoints
         OwnerId = row.OwnerId,
         FileId = row.FileId,
         IsPasswordProtected = row.IsPasswordProtected,
+        Mark = row.Mark,
+        SignedFromId = row.SignedFromId,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
     };

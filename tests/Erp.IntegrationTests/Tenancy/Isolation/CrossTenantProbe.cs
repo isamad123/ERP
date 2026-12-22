@@ -94,6 +94,12 @@ public sealed class CrossTenantProbe(IsolationFixture fx, WebApplication app)
             return await new ExportProbe(fx, app).RunAsync(endpoint, ct);
         }
 
+        // S1.74c: sending, signing and printing documents, and the print agent's calls with its API key.
+        if (endpoint.Pattern.StartsWith("/api/doc/print", StringComparison.Ordinal) || endpoint.Pattern.StartsWith("/api/doc/generated/{", StringComparison.Ordinal))
+        {
+            return await new DocumentPrintProbe(fx, app).RunAsync(endpoint, ct);
+        }
+
         if (endpoint.Pattern.StartsWith("/api/iam/api-clients", StringComparison.Ordinal))
         {
             return await new ApiClientProbe(fx, app).RunAsync(endpoint, ct);

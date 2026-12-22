@@ -28,5 +28,18 @@
   "permissions.doc.templates.update": "دستاویزی سانچے ریٹائر کریں",
   "permissions.doc.template_versions.create": "دستاویزی سانچے کا نیا نسخہ شروع کریں",
   "permissions.doc.template_versions.update": "مسودہ نسخہ بدلیں یا اسے فعال کریں",
-  "permissions.doc.generated_documents.create": "سانچوں سے دستاویزات تیار کریں"
+  "permissions.doc.generated_documents.create": "سانچوں سے دستاویزات تیار کریں",
+  "errors.doc.print_invalid": "پرنٹ کی درخواست مکمل نہیں یا قبول نہیں۔",
+  "errors.doc.printer_duplicate": "اس کوڈ والا پرنٹر پہلے سے موجود ہے۔",
+  "errors.doc.no_printer": "کوئی فعال پرنٹر یہ دستاویز نہیں لیتا۔ ایک منتخب کریں یا راستہ مقرر کریں۔",
+  "errors.doc.print_content_gone": "دستاویز اب پرنٹ کے لیے دستیاب نہیں۔",
+  "errors.doc.no_recipients": "یہ دستاویز نہیں بھیجی جا سکتی: کوئی اسے وصول نہیں کر سکتا۔",
+  "errors.doc.signing_unavailable": "دستخط کی کوئی سروس نصب نہیں ہے۔",
+  "errors.doc.not_pdf": "صرف PDF پر دستخط ہو سکتے ہیں۔",
+  "permissions.doc.generated_documents.send": "دستاویز متعلقہ شخص کو بھیجنا",
+  "permissions.doc.printers.read": "پرنٹرز دیکھنا",
+  "permissions.doc.printers.manage": "پرنٹرز ترتیب دینا",
+  "permissions.doc.print_jobs.read": "پرنٹ کے کام دیکھنا",
+  "permissions.doc.print_jobs.create": "دستاویزات پرنٹ اور دوبارہ پرنٹ کرنا",
+  "permissions.doc.print_jobs.agent": "مقامی پرنٹ ایجنٹ کے طور پر کام پرنٹ کرنا"
 }
