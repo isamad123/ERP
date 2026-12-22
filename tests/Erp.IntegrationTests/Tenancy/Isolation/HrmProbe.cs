@@ -34,6 +34,9 @@ public sealed partial class HrmProbe(IsolationFixture fx, WebApplication app)
     /// <summary>S1.75c: the id of an active loan of the probe token's own employment (a change request is made by the borrower), derived from that employment's id.</summary>
     private static Guid ProbeOwnLoan(Guid employment) => new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes("probe-own-loan:" + employment.ToString("N"))).AsSpan(0, 16));
 
+    /// <summary>S1.75c: a deterministic id of the probe's card statement material, so the routes need no extra material field.</summary>
+    private static Guid ProbeCard(Guid seed, string tag) => new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes("probe-card:" + tag + ":" + seed.ToString("N"))).AsSpan(0, 16));
+
     private static Guid ProbeInstallment(Guid loan) => new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes("probe-installment:" + loan.ToString("N"))).AsSpan(0, 16));
 
     private static readonly string PushSecret = "probe-" + Guid.NewGuid().ToString("N");
@@ -3241,6 +3244,13 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/loans/{id:guid}/detail" => ($"/api/hrm/loans/{m.LoanApproved}/detail", null),
             "POST /api/hrm/loans/{id:guid}/cancel" => ($"/api/hrm/loans/{m.LoanApproved}/cancel", null),
             // S1.75c: a loan change request names A's loan; HR's adjustment names A's loan and an installment that does not exist (the other customer must see no difference).
+            "POST /api/hrm/card-statements" => ("/api/hrm/card-statements", Json(new { companyId = m.Org.Company, statementRef = "PS-" + Guid.NewGuid().ToString("N")[..10], currencyCode = m.ClaimCurrency, lines = new[] { new { date = "2025-01-02", amount = 1m } } })),
+            "GET /api/hrm/card-statements/{id:guid}/lines" => ($"/api/hrm/card-statements/{ProbeCard(m.WaitingClaim, "stmt")}/lines", null),
+            "POST /api/hrm/card-statements/{id:guid}/rematch" => ($"/api/hrm/card-statements/{ProbeCard(m.WaitingClaim, "empty")}/rematch", Json(new { })),
+            "GET /api/hrm/card-statement-lines/{id:guid}/candidates" => ($"/api/hrm/card-statement-lines/{ProbeCard(m.WaitingClaim, "ignore")}/candidates", null),
+            "POST /api/hrm/card-statement-lines/{id:guid}/match" => ($"/api/hrm/card-statement-lines/{ProbeCard(m.WaitingClaim, "match")}/match", Json(new { claimLineId = m.WaitingLine })),
+            "POST /api/hrm/card-statement-lines/{id:guid}/unmatch" => ($"/api/hrm/card-statement-lines/{ProbeCard(m.WaitingClaim, "unmatch")}/unmatch", Json(new { })),
+            "POST /api/hrm/card-statement-lines/{id:guid}/ignore" => ($"/api/hrm/card-statement-lines/{ProbeCard(m.WaitingClaim, "ignore")}/ignore", Json(new { reason = "Probe" })),
             "POST /api/hrm/loan-change-requests" => ("/api/hrm/loan-change-requests", Json(new { loanId = ProbeOwnLoan(m.Punching), kind = "skip", skipCount = 1, reason = "Probe" })),
             "POST /api/hrm/loans/{id:guid}/installments/{installmentId:guid}/adjust" => ($"/api/hrm/loans/{m.LoanActive}/installments/{ProbeInstallment(m.LoanActive)}/adjust", Json(new { action = "hold", reason = "Probe" })),
             "POST /api/hrm/loans/{id:guid}/disburse" => ($"/api/hrm/loans/{m.LoanApproved}/disburse", Json(new { date = "2025-01-02", reference = "PROBE-REF" })),
@@ -4102,6 +4112,39 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                         values ($1, $2, $3, $4, $5, 2500, 0, 'scheduled', now(), $6, now(), $6, 1)
                         """, seq == 1 ? ProbeInstallment(id) : Guid.CreateVersion7(), org.Company, id, seq, loanPeriods[seq], by);
                 }
+            }
+        }
+
+        // S1.75c: a card statement with an empty one, an unmatched line that fits the waiting claim line, one to ignore and one already matched (written directly: the import is an HR service with a body of its own).
+        await using (var c = await fx.OpenAdminAsync(code, ct))
+        {
+            async Task Exec(string sql, params object[] values)
+            {
+                await using var command = new NpgsqlCommand(sql, c);
+                foreach (var value in values)
+                {
+                    command.Parameters.Add(new NpgsqlParameter { Value = value });
+                }
+
+                await command.ExecuteNonQueryAsync(ct);
+            }
+
+            var by = BaselineSeed.SystemUserId;
+            foreach (var (tag, lines) in new[] { ("stmt", 3), ("empty", 0) })
+            {
+                await Exec("""
+                    insert into hrm.card_statements (id, company_id, statement_ref, currency_code, line_count, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, $4, $5, now(), $6, now(), $6, 1)
+                    """, ProbeCard(waitingId, tag), org.Company, "PS-" + tag + "-" + waitingId.ToString("N")[^8..], claimCurrency, lines, by);
+            }
+
+            foreach (var (tag, amount, matched) in new[] { ("match", 10m, false), ("ignore", 11m, false), ("unmatch", 12m, true) })
+            {
+                await Exec("""
+                    insert into hrm.card_statement_lines (id, company_id, statement_id, txn_date, amount, currency_code, match_status, match_method, claim_line_id, matched_at, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now(), $11, now(), $11, 1)
+                    """, ProbeCard(waitingId, tag), org.Company, ProbeCard(waitingId, "stmt"), DateOnly.Parse(claimDay, System.Globalization.CultureInfo.InvariantCulture), amount, claimCurrency,
+                    matched ? "matched" : "unmatched", matched ? "manual" : DBNull.Value, matched ? Guid.CreateVersion7() : DBNull.Value, matched ? DateTimeOffset.UtcNow : DBNull.Value, by);
             }
         }
 

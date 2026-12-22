@@ -33,5 +33,14 @@
   "hrm.expense.flag.over_limit": "Over the limit",
   "hrm.expense.flag.duplicate": "Receipt used before",
   "hrm.expense.flag.missing_receipt": "Receipt missing",
-  "hrm.expense.flag.out_of_policy": "Outside the claim period"
+  "hrm.expense.flag.out_of_policy": "Outside the claim period",
+  "permissions.hrm.card_statements.manage": "Import corporate card statements and match their transactions to expense claims",
+  "errors.hrm.card.no_lines": "The statement has no transactions.",
+  "errors.hrm.card.too_many_lines": "A statement can have at most 2,000 transactions in one import.",
+  "errors.hrm.card.statement_exists": "A statement with this reference was already imported for this company.",
+  "errors.hrm.card.line_not_matchable": "That expense line does not fit this transaction (amount, currency, person or it is already matched).",
+  "errors.hrm.card.claim_line_taken": "That expense line is already matched to another card transaction.",
+  "errors.hrm.card.own_card": "You cannot match, unmatch or ignore a transaction on your own card.",
+  "errors.hrm.card.not_unmatched": "Only a transaction that is not matched yet can be matched or ignored.",
+  "errors.hrm.card.not_matched": "This transaction is not matched or ignored."
 }

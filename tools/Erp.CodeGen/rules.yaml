@@ -2115,6 +2115,23 @@ tables:
     checks:
       - text: "(action = 'move') = (to_period_id is not null)"
         check: { name: ck_loan_adjustments_move, sql: "(action = 'move') = (to_period_id is not null)" }
+  # S1.75c (CR-179, R-1535): the literal checks of card statements and their lines.
+  hrm.card_statements:
+    checks:
+      - text: "line_count >= 0"
+        check: { name: ck_card_statements_lines, sql: "line_count >= 0" }
+      - text: "period_start is null or period_end is null or period_end >= period_start"
+        check: { name: ck_card_statements_period, sql: "period_start is null or period_end is null or period_end >= period_start" }
+  hrm.card_statement_lines:
+    checks:
+      - text: "(match_status = 'matched') = (claim_line_id is not null)"
+        check: { name: ck_card_statement_lines_matched, sql: "(match_status = 'matched') = (claim_line_id is not null)" }
+      - text: "(match_status = 'matched') = (match_method is not null)"
+        check: { name: ck_card_statement_lines_method, sql: "(match_status = 'matched') = (match_method is not null)" }
+      - text: "(match_status = 'ignored') = (ignore_reason is not null)"
+        check: { name: ck_card_statement_lines_ignored, sql: "(match_status = 'ignored') = (ignore_reason is not null)" }
+      - text: "amount <> 0"
+        check: { name: ck_card_statement_lines_amount, sql: "amount <> 0" }
   # S1.73c and S1.73d (CR-175, R-1470 to R-1489): the literal checks of calibration, talent grid, feedback, improvement plans and headcount plans.
   hrm.calibration_adjustments:
     checks:

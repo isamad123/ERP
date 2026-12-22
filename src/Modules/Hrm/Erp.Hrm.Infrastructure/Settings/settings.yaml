@@ -807,6 +807,17 @@ settings:
     name: {en: "Expense claim total that needs finance approval", ur: "وہ دعوے کی کل رقم جس پر مالیات کی منظوری درکار ہے"}
     description: {en: "A claim whose total reaches this amount, in the claim currency, goes to the finance step after the manager; 0 means no finance step", ur: "جس دعوے کی کل رقم دعوے کی کرنسی میں اس تک پہنچے وہ مینیجر کے بعد مالیات کے مرحلے میں جاتا ہے؛ 0 کا مطلب مالیات کا مرحلہ نہیں"}
     help: {en: "The decision is taken when the claim is submitted: a claim below the amount is approved by the manager alone. The amount is compared with the claimed total, not the approved one. Who the finance step goes to is set in the approval route of expense claims.", ur: "فیصلہ دعویٰ جمع کرتے وقت ہوتا ہے: اس رقم سے کم دعویٰ صرف مینیجر منظور کرتا ہے۔ رقم کا موازنہ دعوے کی کل رقم سے ہوتا ہے، منظور شدہ سے نہیں۔ مالیات کا مرحلہ کس کے پاس جائے یہ اخراجات کے دعووں کے منظوری راستے میں طے ہوتا ہے۔"}
+  # S1.75c (CR-179, R-1535; FR-HRM-EXP-08). Urdu texts to be reviewed by a native speaker (R-062).
+  - key: hrm.exp.card_match_days
+    type: int
+    default: 0
+    validation: {min: 0, max: 31}
+    layers: [tenant, company]
+    area: hr.expenses
+    unit: days
+    name: {en: "Card transaction date tolerance (days)", ur: "کارڈ لین دین کی تاریخ کی رعایت (دن)"}
+    description: {en: "How many days apart a card transaction and an expense line may be and still match by amount and date; 0 means the same day", ur: "کارڈ کا لین دین اور اخراجات کی لائن رقم اور تاریخ سے ملنے کے لیے کتنے دن کے فرق پر بھی ملائی جا سکتی ہیں؛ 0 کا مطلب ایک ہی دن"}
+    help: {en: "A transaction is matched on its own only when exactly one claim line has the same amount and currency within this many days; with two or more it stays unmatched for a person to choose.", ur: "لین دین خود بخود تب ملایا جاتا ہے جب اتنے دنوں کے اندر ٹھیک ایک دعوے کی لائن کی رقم اور کرنسی وہی ہو؛ دو یا زیادہ ہوں تو وہ کسی شخص کے انتخاب کے لیے غیر ملائی رہتی ہے۔"}
   # S1.43 (CR-099 S1.43 detail; ruling Q2; FR-XM-29, FR-XM-32). No number is filled in for you. Urdu texts to be reviewed by a native speaker (R-062).
   - key: hrm.settlement.writeoff_threshold
     type: decimal

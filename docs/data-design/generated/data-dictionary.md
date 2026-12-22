@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 357 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 359 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 22 |
 | customer | doc | 7 |
-| customer | hrm | 229 |
+| customer | hrm | 231 |
 | customer | iam | 32 |
 | customer | itg | 17 |
 | customer | job | 5 |
@@ -2308,6 +2308,85 @@ Indexes:
 
 - `ix_candidates_national_id_hmac` CREATE INDEX ix_candidates_national_id_hmac ON hrm.candidates USING btree (national_id_hmac)
 - `ix_candidates_phone_hash` CREATE INDEX ix_candidates_phone_hash ON hrm.candidates USING btree (phone_hash)
+
+### hrm.card_statement_lines
+
+One transaction of a corporate card statement and what it was matched to. Requirements: EXP-08. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| statement_id | uuid | no |  | fk hrm.card_statements |
+| employment_id | uuid | yes |  | fk hrm.employments; the cardholder when the statement names one |
+| txn_date | date | no |  |  |
+| amount | numeric(19,4) | no |  |  |
+| currency_code | character(3) | no |  |  |
+| merchant | text | yes |  |  |
+| reference | text | yes |  | the reference the cardholder or issuer put on the transaction (an expense claim number) |
+| match_status | text | no | 'unmatched'::text | default unmatched |
+| match_method | text | yes |  |  |
+| claim_line_id | uuid | yes |  | the expense claim line this transaction was matched to (a plain uuid) |
+| matched_at | timestamp with time zone | yes |  |  |
+| ignore_reason | text | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_card_statement_lines_amount` CHECK ((amount <> (0)::numeric))
+- `ck_card_statement_lines_ignored` CHECK (((match_status = 'ignored'::text) = (ignore_reason IS NOT NULL)))
+- `ck_card_statement_lines_match_method` CHECK ((match_method = ANY (ARRAY['reference'::text, 'amount_date'::text, 'manual'::text])))
+- `ck_card_statement_lines_match_status` CHECK ((match_status = ANY (ARRAY['unmatched'::text, 'matched'::text, 'ignored'::text])))
+- `ck_card_statement_lines_matched` CHECK (((match_status = 'matched'::text) = (claim_line_id IS NOT NULL)))
+- `ck_card_statement_lines_method` CHECK (((match_status = 'matched'::text) = (match_method IS NOT NULL)))
+- `fk_card_statement_lines_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_card_statement_lines_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_card_statement_lines_statement_id` FOREIGN KEY (company_id, statement_id) REFERENCES hrm.card_statements(company_id, id)
+- `pk_card_statement_lines` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_card_statement_lines_company_id` CREATE INDEX ix_card_statement_lines_company_id ON hrm.card_statement_lines USING btree (company_id)
+- `ix_card_statement_lines_company_id_employment_id` CREATE INDEX ix_card_statement_lines_company_id_employment_id ON hrm.card_statement_lines USING btree (company_id, employment_id)
+- `ix_card_statement_lines_company_id_statement_id` CREATE INDEX ix_card_statement_lines_company_id_statement_id ON hrm.card_statement_lines USING btree (company_id, statement_id)
+- `ix_card_statement_lines_statement_id` CREATE INDEX ix_card_statement_lines_statement_id ON hrm.card_statement_lines USING btree (statement_id)
+- `uq_card_statement_lines_claim_line_id` CREATE UNIQUE INDEX uq_card_statement_lines_claim_line_id ON hrm.card_statement_lines USING btree (claim_line_id) NULLS NOT DISTINCT WHERE (match_status = 'matched'::text)
+
+### hrm.card_statements
+
+One imported corporate card statement. Requirements: EXP-08. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| statement_ref | text | no |  | the issuer's statement reference or the file's own |
+| card_issuer | text | yes |  |  |
+| currency_code | character(3) | no |  | the currency the lines are in unless a line says otherwise |
+| period_start | date | yes |  |  |
+| period_end | date | yes |  |  |
+| line_count | integer | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_card_statements_lines` CHECK ((line_count >= 0))
+- `ck_card_statements_period` CHECK (((period_start IS NULL) OR (period_end IS NULL) OR (period_end >= period_start)))
+- `fk_card_statements_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_card_statements` PRIMARY KEY (id)
+- `uq_card_statements_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `uq_card_statements_company_id_statement_ref` CREATE UNIQUE INDEX uq_card_statements_company_id_statement_ref ON hrm.card_statements USING btree (company_id, lower(statement_ref))
 
 ### hrm.case_actions
 

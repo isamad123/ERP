@@ -2694,6 +2694,39 @@
       }
     },
     {
+      "key": "hrm.exp.card_match_days",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 31
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.expenses",
+      "unit": "days",
+      "name": {
+        "en": "Card transaction date tolerance (days)",
+        "ur": "کارڈ لین دین کی تاریخ کی رعایت (دن)"
+      },
+      "description": {
+        "en": "How many days apart a card transaction and an expense line may be and still match by amount and date; 0 means the same day",
+        "ur": "کارڈ کا لین دین اور اخراجات کی لائن رقم اور تاریخ سے ملنے کے لیے کتنے دن کے فرق پر بھی ملائی جا سکتی ہیں؛ 0 کا مطلب ایک ہی دن"
+      },
+      "help": {
+        "en": "A transaction is matched on its own only when exactly one claim line has the same amount and currency within this many days; with two or more it stays unmatched for a person to choose.",
+        "ur": "لین دین خود بخود تب ملایا جاتا ہے جب اتنے دنوں کے اندر ٹھیک ایک دعوے کی لائن کی رقم اور کرنسی وہی ہو؛ دو یا زیادہ ہوں تو وہ کسی شخص کے انتخاب کے لیے غیر ملائی رہتی ہے۔"
+      }
+    },
+    {
       "key": "hrm.settlement.writeoff_threshold",
       "module": "hrm",
       "type": "decimal",

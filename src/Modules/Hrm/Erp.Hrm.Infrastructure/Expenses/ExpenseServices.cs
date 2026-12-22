@@ -29,6 +29,7 @@ public static class ExpenseServices
     {
         services.TryAddScoped<ExpensePolicyReader>();
         services.TryAddScoped<IExpenseClaimService, ExpenseClaimService>();
+        services.TryAddScoped<ICardStatementService, CardStatementService>(); // S1.75c, FR-HRM-EXP-08
         return services;
     }
 }

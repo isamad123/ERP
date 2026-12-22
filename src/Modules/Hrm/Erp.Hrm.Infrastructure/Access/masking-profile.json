@@ -431,6 +431,19 @@
         }
       }
     },
+    "hrm.card_statement_lines": {
+      "columns": {
+        "merchant": {
+          "strategy": "text"
+        },
+        "reference": {
+          "strategy": "text"
+        },
+        "ignore_reason": {
+          "strategy": "text"
+        }
+      }
+    },
     "hrm.loan_adjustments": {
       "columns": {
         "reason": {

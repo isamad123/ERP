@@ -858,6 +858,51 @@
   added_in: {S1.42: [kind, flags_block_submit, tax_treatment]}
   reqs: [EXP-01]
 
+# S1.75c (CR-179, R-1535; FR-HRM-EXP-08): a corporate card statement the finance team imports, and its lines. A line is matched to one expense claim line by the claim's
+# reference, or by amount and date (the date tolerance is a setting); a person's own card lines are never matched by that person. The claim line is a plain uuid (the claim tables
+# are not referenced again, the first migrations are frozen).
+- table: hrm.card_statements
+  purpose: "One imported corporate card statement"
+  traits: [std, co]
+  added_in: S1.75c-r1
+  columns:
+    - [statement_ref, text, req, "the issuer's statement reference or the file's own"]
+    - [card_issuer, text, opt]
+    - [currency_code, char(3), req, "the currency the lines are in unless a line says otherwise"]
+    - [period_start, date, opt]
+    - [period_end, date, opt]
+    - [line_count, int, req]
+  unique: [[company_id, lower(statement_ref)]]
+  checks: ["line_count >= 0", "period_start is null or period_end is null or period_end >= period_start"]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [EXP-08]
+
+- table: hrm.card_statement_lines
+  purpose: "One transaction of a corporate card statement and what it was matched to"
+  traits: [std, co]
+  added_in: S1.75c-r1
+  columns:
+    - [statement_id, uuid, req, fk hrm.card_statements]
+    - [employment_id, uuid, opt, "fk hrm.employments; the cardholder when the statement names one"]
+    - [txn_date, date, req]
+    - [amount, money, req]
+    - [currency_code, char(3), req]
+    - [merchant, text, opt]
+    - [reference, text, opt, "the reference the cardholder or issuer put on the transaction (an expense claim number)"]
+    - [match_status, "enum(unmatched,matched,ignored)", req, "default unmatched"]
+    - [match_method, "enum(reference,amount_date,manual)", opt]
+    - [claim_line_id, uuid, opt, "the expense claim line this transaction was matched to (a plain uuid)"]
+    - [matched_at, ts, opt]
+    - [ignore_reason, text, opt]
+  indexes: [[statement_id]]
+  unique: [[claim_line_id, "where match_status = 'matched'"]]
+  checks: ["(match_status = 'matched') = (claim_line_id is not null)", "(match_status = 'matched') = (match_method is not null)", "(match_status = 'ignored') = (ignore_reason is not null)", "amount <> 0"]
+  scope: {company: company_id, employment: employment_id}
+  field_class: {amount: salary}
+  api_actions: [read]
+  reqs: [EXP-08]
+
 - table: hrm.expense_claims
   traits: [std, co, br]
   status: [draft, submitted, approved, rejected, reimbursed, cancelled]

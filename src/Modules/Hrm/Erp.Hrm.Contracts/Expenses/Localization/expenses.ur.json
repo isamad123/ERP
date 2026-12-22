@@ -33,5 +33,14 @@
   "hrm.expense.flag.over_limit": "حد سے زیادہ",
   "hrm.expense.flag.duplicate": "رسید پہلے استعمال ہو چکی",
   "hrm.expense.flag.missing_receipt": "رسید موجود نہیں",
-  "hrm.expense.flag.out_of_policy": "دعوے کی مدت سے باہر"
+  "hrm.expense.flag.out_of_policy": "دعوے کی مدت سے باہر",
+  "permissions.hrm.card_statements.manage": "کارپوریٹ کارڈ کے گوشوارے درآمد کرنا اور ان کے لین دین کو اخراجات کے دعووں سے ملانا",
+  "errors.hrm.card.no_lines": "گوشوارے میں کوئی لین دین نہیں۔",
+  "errors.hrm.card.too_many_lines": "ایک درآمد میں گوشوارے کے زیادہ سے زیادہ 2,000 لین دین ہو سکتے ہیں۔",
+  "errors.hrm.card.statement_exists": "اس حوالے والا گوشوارہ اس کمپنی کے لیے پہلے درآمد ہو چکا ہے۔",
+  "errors.hrm.card.line_not_matchable": "اخراجات کی وہ لائن اس لین دین سے نہیں ملتی (رقم، کرنسی، شخص، یا وہ پہلے ہی ملائی جا چکی ہے)۔",
+  "errors.hrm.card.claim_line_taken": "اخراجات کی وہ لائن پہلے ہی کارڈ کے دوسرے لین دین سے ملائی جا چکی ہے۔",
+  "errors.hrm.card.own_card": "آپ اپنے کارڈ کے لین دین کو ملا، الگ یا نظرانداز نہیں کر سکتے۔",
+  "errors.hrm.card.not_unmatched": "صرف وہ لین دین ملایا یا نظرانداز کیا جا سکتا ہے جو ابھی ملایا نہیں گیا۔",
+  "errors.hrm.card.not_matched": "یہ لین دین نہ ملایا گیا ہے نہ نظرانداز کیا گیا ہے۔"
 }

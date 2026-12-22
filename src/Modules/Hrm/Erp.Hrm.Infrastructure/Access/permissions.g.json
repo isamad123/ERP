@@ -81,6 +81,18 @@
       "sensitive": false
     },
     {
+      "code": "hrm.card_statement_lines.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.card_statement_lines.read",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.card_statements.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.card_statements.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.certification_reminders.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.certification_reminders.read",

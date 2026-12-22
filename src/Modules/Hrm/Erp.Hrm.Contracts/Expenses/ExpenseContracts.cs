@@ -19,7 +19,14 @@ public static class ExpensePermissions
     public const string Read = "hrm.expense_claims.read";
 
     /// <summary>The hand-written codes (declared in permissions.json; kept in step by a unit test).</summary>
-    public static IReadOnlyList<string> HandWritten { get; } = [Create, Decide];
+    public static IReadOnlyList<string> HandWritten { get; } = [Create, Decide, CardStatementPermissions.Manage];
+}
+
+/// <summary>Permission of the corporate card statements (slice S1.75c, FR-HRM-EXP-08); the reads are generated.</summary>
+public static class CardStatementPermissions
+{
+    /// <summary>Import statements and match, unmatch or ignore their transactions. Sensitive.</summary>
+    public const string Manage = "hrm.card_statements.manage";
 }
 
 /// <summary>Events, owner types and document types of expense claims (slice S1.42).</summary>

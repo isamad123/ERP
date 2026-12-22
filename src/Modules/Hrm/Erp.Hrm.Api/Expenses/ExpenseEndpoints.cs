@@ -20,6 +20,8 @@ namespace Erp.Hrm.Api.Expenses;
 public static class ExpenseEndpoints
 {
     private const string Claims = "hrm.expense_claims";
+    private const string Cards = "hrm.card_statements";
+    private const string CardLines = "hrm.card_statement_lines";
     private static readonly EntitlementMetadata Payroll = new("hrm.payroll", "hrm");
 
     public static IEndpointRouteBuilder MapHrmExpenseEndpoints(this IEndpointRouteBuilder app)
@@ -42,6 +44,22 @@ public static class ExpenseEndpoints
             PersonEndpoints.Answer(await s.DecideLinesAsync(id, body, ct).ConfigureAwait(false))), "record_action", Claims, ExpensePermissions.Decide);
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/open-expense-claims", async (Guid id, IExpenseClaimService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.OpenClaimsAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.employments", ExpensePermissions.Read);
+
+        // S1.75c (FR-HRM-EXP-08): corporate card statements and their matching to claim lines.
+        Tag(app.MapPost("/api/hrm/card-statements", async (CardStatementInput body, ICardStatementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ImportAsync(body, ct).ConfigureAwait(false))), "create", Cards, CardStatementPermissions.Manage);
+        Tag(app.MapGet("/api/hrm/card-statements/{id:guid}/lines", async (Guid id, string? status, ICardStatementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.LinesAsync(id, status, ct).ConfigureAwait(false))), "record_action", Cards, "hrm.card_statements.read");
+        Tag(app.MapPost("/api/hrm/card-statements/{id:guid}/rematch", async (Guid id, ICardStatementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.RematchAsync(id, ct).ConfigureAwait(false))), "record_action", Cards, CardStatementPermissions.Manage);
+        Tag(app.MapGet("/api/hrm/card-statement-lines/{id:guid}/candidates", async (Guid id, ICardStatementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CandidatesAsync(id, ct).ConfigureAwait(false))), "record_action", CardLines, CardStatementPermissions.Manage);
+        Tag(app.MapPost("/api/hrm/card-statement-lines/{id:guid}/match", async (Guid id, CardMatchBody body, ICardStatementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.MatchAsync(id, body, ct).ConfigureAwait(false))), "record_action", CardLines, CardStatementPermissions.Manage);
+        Tag(app.MapPost("/api/hrm/card-statement-lines/{id:guid}/unmatch", async (Guid id, ICardStatementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.UnmatchAsync(id, ct).ConfigureAwait(false))), "record_action", CardLines, CardStatementPermissions.Manage);
+        Tag(app.MapPost("/api/hrm/card-statement-lines/{id:guid}/ignore", async (Guid id, CardMatchBody body, ICardStatementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.IgnoreAsync(id, body, ct).ConfigureAwait(false))), "record_action", CardLines, CardStatementPermissions.Manage);
         return app;
     }
 

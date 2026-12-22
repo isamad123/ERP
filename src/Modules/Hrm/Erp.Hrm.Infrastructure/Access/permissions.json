@@ -760,6 +760,12 @@
       "sensitive": true
     },
     {
+      "code": "hrm.card_statements.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.card_statements.manage",
+      "sensitive": true
+    },
+    {
       "code": "hrm.loan_reports.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.loan_reports.read",

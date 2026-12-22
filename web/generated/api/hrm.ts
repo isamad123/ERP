@@ -584,6 +584,78 @@ export const bulkUpdates =
     get: (id: string) => request<BulkUpdate>('GET', `/api/hrm/bulk-updates/${id}`),
 };
 
+/** hrm.card_statement_lines: One transaction of a corporate card statement and what it was matched to. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface CardStatementLine
+{
+    id: string;
+    companyId: string;
+    statementId: string;
+    employmentId: string | null;
+    txnDate: string;
+    amount?: number | string;
+    currencyCode: string;
+    merchant: string | null;
+    reference: string | null;
+    matchStatus: 'unmatched' | 'matched' | 'ignored';
+    matchMethod: 'reference' | 'amount_date' | 'manual' | null;
+    claimLineId: string | null;
+    matchedAt: string | null;
+    ignoreReason: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface CardStatementLineListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    statementId?: string;
+    employmentId?: string;
+}
+
+export const cardStatementLines =
+{
+    list: (query: CardStatementLineListQuery = {}) => request<PagedResult<CardStatementLine>>('GET', '/api/hrm/card-statement-lines', { query }),
+    get: (id: string) => request<CardStatementLine>('GET', `/api/hrm/card-statement-lines/${id}`),
+};
+
+/** hrm.card_statements: One imported corporate card statement. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface CardStatement
+{
+    id: string;
+    companyId: string;
+    statementRef: string;
+    cardIssuer: string | null;
+    currencyCode: string;
+    periodStart: string | null;
+    periodEnd: string | null;
+    lineCount: number;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface CardStatementListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    /** statementRef; a leading minus sorts descending. */
+    sort?: 'statementRef' | '-statementRef';
+}
+
+export const cardStatements =
+{
+    list: (query: CardStatementListQuery = {}) => request<PagedResult<CardStatement>>('GET', '/api/hrm/card-statements', { query }),
+    get: (id: string) => request<CardStatement>('GET', `/api/hrm/card-statements/${id}`),
+};
+
 /** hrm.certification_reminders: Expiry reminders already sent for a certification or licence. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface CertificationReminder
 {

@@ -43,6 +43,8 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CandidateConsentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CandidateVerificationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CandidateConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CardStatementLineConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CardStatementConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CaseActionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CaseAnonymousReporterConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CaseExportConfiguration());
@@ -280,6 +282,8 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICandidateConsentRepository, global::Erp.Hrm.Infrastructure.Generated.CandidateConsentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICandidateVerificationRepository, global::Erp.Hrm.Infrastructure.Generated.CandidateVerificationRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICandidateRepository, global::Erp.Hrm.Infrastructure.Generated.CandidateRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ICardStatementLineRepository, global::Erp.Hrm.Infrastructure.Generated.CardStatementLineRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ICardStatementRepository, global::Erp.Hrm.Infrastructure.Generated.CardStatementRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICaseActionRepository, global::Erp.Hrm.Infrastructure.Generated.CaseActionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICaseAnonymousReporterRepository, global::Erp.Hrm.Infrastructure.Generated.CaseAnonymousReporterRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICaseExportRepository, global::Erp.Hrm.Infrastructure.Generated.CaseExportRepository>();
