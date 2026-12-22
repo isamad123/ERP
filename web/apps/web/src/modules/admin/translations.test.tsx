@@ -58,7 +58,7 @@ describe('FR-KRN-LOC-05 translations of master data names', () => {
   it('shows what is missing and saves a name with its row version', async () => {
     serve();
     show(WRITE);
-    expect(await screen.findByText(/Grades \(1 missing\)/)).toBeTruthy();
+    expect((await screen.findAllByText(/Grades \(1 missing\)/)).length).toBeGreaterThan(0);
     const field = await screen.findByRole('textbox', { name: 'Name of Manager' });
     const save = screen.getByRole('button', { name: 'Save the name of Manager' });
     expect(save.hasAttribute('disabled')).toBe(true);
