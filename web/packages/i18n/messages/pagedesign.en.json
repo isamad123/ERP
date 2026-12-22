@@ -49,5 +49,8 @@
   "design.preview.title": "Preview",
   "design.preview.pdf": "Open the preview (PDF, new tab)",
   "design.preview.nopdf": "No PDF was produced for this preview.",
-  "design.preview.note": "The preview uses invented sample values."
+  "design.preview.note": "The preview uses invented sample values.",
+  "design.pageSize.A4": "A4",
+  "design.pageSize.Letter": "Letter",
+  "design.pageSize.Legal": "Legal"
 }

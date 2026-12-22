@@ -118,7 +118,7 @@ function Designer({ template, versions, language, companyId, documents }: { temp
       </div>
       <div className="erp-row erp-wrap">
         <SelectField label={t('design.align')} options={options(ALIGNS, (v) => t(`design.align.${v}` as MessageKey))} value={design.align} onChange={(v) => set('align', v as PageDesign['align'])} isDisabled={!editable} />
-        <SelectField label={t('design.pageSize')} options={options(PAGE_SIZES, (v) => v)} value={design.pageSize} onChange={(v) => set('pageSize', v as PageDesign['pageSize'])} isDisabled={!editable} />
+        <SelectField label={t('design.pageSize')} options={options(PAGE_SIZES, (v) => t(`design.pageSize.${v}` as MessageKey))} value={design.pageSize} onChange={(v) => set('pageSize', v as PageDesign['pageSize'])} isDisabled={!editable} />
         <SelectField label={t('design.orientation')} options={options(ORIENTATIONS, (v) => t(`design.orientation.${v}` as MessageKey))} value={design.orientation} onChange={(v) => set('orientation', v as PageDesign['orientation'])} isDisabled={!editable} />
         <SelectField label={t('design.margin')} options={options(MARGINS, (n) => t('design.margin.value', { n }))} value={String(design.margin)} onChange={(v) => set('margin', Number(v))} isDisabled={!editable} />
         <SelectField label={t('design.fontSize')} options={options(SIZES, (n) => t('design.fontSize.value', { n }))} value={String(design.fontSize)} onChange={(v) => set('fontSize', Number(v))} isDisabled={!editable} />

@@ -49,5 +49,8 @@
   "design.preview.title": "پیش نظارہ",
   "design.preview.pdf": "پیش نظارہ کھولیں (PDF، نیا ٹیب)",
   "design.preview.nopdf": "اس پیش نظارے کے لیے کوئی PDF نہیں بنا۔",
-  "design.preview.note": "پیش نظارہ فرضی نمونہ قدریں استعمال کرتا ہے۔"
+  "design.preview.note": "پیش نظارہ فرضی نمونہ قدریں استعمال کرتا ہے۔",
+  "design.pageSize.A4": "A4",
+  "design.pageSize.Letter": "لیٹر",
+  "design.pageSize.Legal": "لیگل"
 }
