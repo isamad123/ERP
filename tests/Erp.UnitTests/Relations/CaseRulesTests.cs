@@ -20,6 +20,27 @@ public sealed class CaseRulesTests
 
     private static readonly JsonElement Outcomes = Json("""[{"code":"upheld","name":{"en":"Upheld","ur":"برقرار"}},{"code":"not_upheld","name":{"en":"Not upheld","ur":"مسترد"}}]""");
 
+    [Theory]
+    [InlineData("""{"legalHold":"lifted","reason":"Released by the court"}""", true)]
+    [InlineData("""{"reason":"x","legal\u0048old":"anything"}""", true)]
+    [InlineData("""{"actionId":"a","action":"warning","status":"started"}""", true)]
+    [InlineData("""{"legalHold":"set","reason":"x","more":1}""", true)]
+    [InlineData("""{"\ud800":1,"legalHold":"set"}""", true)]
+    [InlineData("""{"witness":"legalHold was mentioned"}""", false)]
+    [InlineData("""{"inner":{"legalHold":"set"}}""", false)]
+    [InlineData("""[{"legalHold":"set"}]""", false)]
+    [InlineData("{ the legalHold was lifted }", false)]
+    [InlineData("The hold was lifted.", false)]
+    public void FR_HRM_ERL_01_S172e_M2_a_typed_note_never_has_the_shape_of_an_entry_of_the_system(string text, bool imitates) =>
+        Assert.Equal(imitates, CaseNoteKinds.ImitatesSystemEntry(text));
+
+    [Fact]
+    public void FR_HRM_ERL_01_S172e_M2_depth_does_not_hide_the_shape()
+    {
+        var deep = "{\"legalHold\":\"lifted\",\"reason\":" + new string('[', 9_000) + new string(']', 9_000) + "}"; // a browser reads this, so the server must too
+        Assert.True(CaseNoteKinds.ImitatesSystemEntry(deep));
+    }
+
     [Fact]
     public void FR_HRM_ERL_01_a_case_type_reads_its_stages_outcomes_and_routing()
     {

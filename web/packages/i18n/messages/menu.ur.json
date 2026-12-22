@@ -158,5 +158,8 @@
   "nav.resign": "استعفیٰ دیں",
   "nav.separations": "علیحدگیاں",
   "nav.alumni": "سابق ملازمین",
-  "nav.probations": "آزمائشی مدت کے جائزے"
+  "nav.probations": "آزمائشی مدت کے جائزے",
+  "nav.myCases": "شکایات اور کیس",
+  "nav.cases": "میرے زیرِ کار کیس",
+  "nav.caseTypes": "کیسوں کی اقسام"
 }

@@ -158,5 +158,8 @@
   "nav.resign": "Resign",
   "nav.separations": "Separations",
   "nav.alumni": "Alumni",
-  "nav.probations": "Probation reviews"
+  "nav.probations": "Probation reviews",
+  "nav.myCases": "Grievances and cases",
+  "nav.cases": "Cases I work on",
+  "nav.caseTypes": "Kinds of case"
 }
