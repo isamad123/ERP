@@ -17,6 +17,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Slice S1.11c2: Noto Sans and Noto Nastaliq Urdu (SIL Open Font Licence 1.1, fonts only, ruling Q18) travel with the product. -->
+    <EmbeddedResource Include="Access/menu.json" LogicalName="Erp.Kernel.Infrastructure.Access.menu.json" />
     <EmbeddedResource Include="Access/sod-rules.json" LogicalName="Erp.Kernel.Infrastructure.Access.sod-rules.json" />
     <EmbeddedResource Include="Documents/Templates/Fonts/*.ttf" LogicalName="Erp.Kernel.Fonts.%(Filename)%(Extension)" />
   </ItemGroup>
