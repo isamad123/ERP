@@ -30,6 +30,7 @@
   "errors.hrm.case.not_open": "This case is no longer open for this change. A decided, closed or withdrawn case takes only addenda.",
   "errors.hrm.case.note_kind_invalid": "A note is a note or an addendum.",
   "errors.hrm.case.note_not_documentable": "A document can be made only from a notice, a hearing record, a decision or an appeal.",
+  "errors.hrm.case.note_reserved": "This text has the form of an entry the system writes itself. Write it in your own words.",
   "errors.hrm.case.note_text_invalid": "Write the text, up to 20,000 characters.",
   "errors.hrm.case.outcome_invalid": "Choose one of the outcomes this kind of case allows.",
   "errors.hrm.case.owner_invalid": "The owner must be a person with a current employment and a sign-in.",
