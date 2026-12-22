@@ -63,6 +63,7 @@ const HealthScreen = lazy(() => import('./admin/jobs').then((m) => ({ default: m
 const VersionScreen = lazy(() => import('./admin/version'));
 const LicenceScreen = lazy(() => import('./admin/licence'));
 const LanguagesScreen = lazy(() => import('./admin/languages')); // S1.19a
+const TranslationsScreen = lazy(() => import('./admin/translations')); // S1.74c
 
 /** The components of the screens the server declares for this module (its Access/menu.json), by screen id. */
 export const kernelComponents: ScreenComponents = {
@@ -113,6 +114,7 @@ export const kernelComponents: ScreenComponents = {
   // S1.63a (FR-ADM-OPS-09, R-679): the release notes and version page after "Licence", for the same people; it answers in the locked state too.
   version: VersionScreen,
   languages: LanguagesScreen,
+  translations: TranslationsScreen,
   'notification-log': MessagesScreen,
   'system-health': HealthScreen,
   jobs: JobsScreen,

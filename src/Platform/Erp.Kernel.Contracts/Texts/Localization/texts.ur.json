@@ -20,5 +20,12 @@
   "texts.held.detail.key": "عبارت",
   "texts.held.detail.rows": "قطاریں",
   "texts.held.detail.en": "انگریزی",
-  "texts.held.detail.ur": "اردو"
+  "texts.held.detail.ur": "اردو",
+  "errors.translation.table_unknown": "اس ٹیبل کا ترجمہ نہیں کیا جا سکتا۔",
+  "errors.translation.language_unknown": "انگریزی کے علاوہ کوئی فعال زبان چنیں۔",
+  "errors.translation.too_long": "نام زیادہ سے زیادہ 200 حروف کا ہو سکتا ہے۔",
+  "errors.translation.row_unknown": "اس قطار کا ریکارڈ موجود نہیں۔",
+  "errors.translation.file": "فائل CSV یا ایکسل ہو جس میں کالم table، id اور کم از کم ایک زبان ہو، اور ہر قطار درست ہو۔",
+  "permissions.cfg.translations.read": "ماسٹر ڈیٹا کے ناموں کے تراجم دیکھنا",
+  "permissions.cfg.translations.update": "ماسٹر ڈیٹا کے ناموں کا ترجمہ کرنا"
 }
