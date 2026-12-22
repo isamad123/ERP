@@ -58,7 +58,8 @@ export const engageScenarios: Record<string, (w: World) => Promise<void>> = {
     await c.replyTicket(api, tickets[0].id, 'Thank you');
     const thread = await c.fetchTicket(api, tickets[0].id);
     assert.equal(thread.messages.length, 2);
-    assert.equal(thread.messages[1].body, 'Thank you');
+    // the test's clock stands still, so the two messages have one capture time and no order between them
+    assert.deepEqual(thread.messages.map((m: any) => m.body).sort(), ['Thank you', 'Where is my payslip?']);
     assert.equal((await c.fetchCategories(api)).length, 1);
     // a queued letter request is refused in words the app has, and nothing is made
     await assert.rejects(() => api.command('POST', '/api/hrm/me/service-requests', { kind: s.letterKind, note: null, language: 'en' }, { idempotencyKey: randomUUID() }), (e: any) => e.code === 'errors.sync.online_only');
