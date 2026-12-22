@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 368 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 370 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ Release 1.0. Customer database: 368 tables. Control-plane database: 34 tables. E
 | customer | job | 5 |
 | customer | meta | 4 |
 | customer | ntf | 8 |
-| customer | org | 12 |
+| customer | org | 14 |
 | customer | ref | 7 |
 | customer | wf | 7 |
 | control plane | cp | 34 |
@@ -13531,6 +13531,83 @@ Indexes:
 - `ix_company_relationships_parent_company_id` CREATE INDEX ix_company_relationships_parent_company_id ON org.company_relationships USING btree (parent_company_id)
 - `ix_company_relationships_subsidiary_company_id` CREATE INDEX ix_company_relationships_subsidiary_company_id ON org.company_relationships USING btree (subsidiary_company_id)
 
+### org.fiscal_calendars
+
+A legal entity's fiscal calendar: pattern, first month and adjustment periods (FR-KRN-ORG-05; slice S1.74c-r1). Requirements: KRN-ORG-05. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| code | text | no |  |  |
+| name_i18n | jsonb | no |  |  |
+| pattern | text | no |  |  |
+| start_month | integer | no |  |  |
+| adjustment_periods | integer | no |  | extra periods after the last regular one, on its last day |
+| is_active | boolean | no | true |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_fiscal_calendars_adjustments` CHECK (((adjustment_periods >= 0) AND (adjustment_periods <= 4)))
+- `ck_fiscal_calendars_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_fiscal_calendars_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_fiscal_calendars_pattern` CHECK ((pattern = ANY (ARRAY['monthly'::text, 'four_four_five'::text, 'four_five_four'::text, 'five_four_four'::text, 'thirteen_periods'::text])))
+- `ck_fiscal_calendars_start_month` CHECK (((start_month >= 1) AND (start_month <= 12)))
+- `fk_fiscal_calendars_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_fiscal_calendars` PRIMARY KEY (id)
+- `uq_fiscal_calendars_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `uq_fiscal_calendars_company_id_code` CREATE UNIQUE INDEX uq_fiscal_calendars_company_id_code ON org.fiscal_calendars USING btree (company_id, lower(code))
+
+### org.fiscal_periods
+
+One period of a fiscal year with its status (FR-KRN-ORG-05; slice S1.74c-r1). Requirements: KRN-ORG-05. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| calendar_id | uuid | no |  | fk org.fiscal_calendars |
+| fiscal_year | integer | no |  |  |
+| number | integer | no |  |  |
+| is_adjustment | boolean | no | false |  |
+| starts_on | date | no |  |  |
+| ends_on | date | no |  |  |
+| closed_at | timestamp with time zone | yes |  |  |
+| closed_by | uuid | yes |  |  |
+| close_reason | text | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_fiscal_periods_dates` CHECK ((ends_on >= starts_on))
+- `ck_fiscal_periods_status` CHECK ((status = ANY (ARRAY['future'::text, 'open'::text, 'soft_closed'::text, 'closed'::text])))
+- `fk_fiscal_periods_calendar_id` FOREIGN KEY (company_id, calendar_id) REFERENCES org.fiscal_calendars(company_id, id)
+- `fk_fiscal_periods_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_fiscal_periods` PRIMARY KEY (id)
+- `uq_fiscal_periods_calendar_id_fiscal_year_number` UNIQUE (calendar_id, fiscal_year, number)
+
+Indexes:
+
+- `ix_fiscal_periods_company_id` CREATE INDEX ix_fiscal_periods_company_id ON org.fiscal_periods USING btree (company_id)
+- `ix_fiscal_periods_company_id_calendar_id` CREATE INDEX ix_fiscal_periods_company_id_calendar_id ON org.fiscal_periods USING btree (company_id, calendar_id)
+
+Triggers:
+
+- `tg_fiscal_periods_status` CREATE TRIGGER tg_fiscal_periods_status BEFORE UPDATE ON org.fiscal_periods FOR EACH ROW EXECUTE FUNCTION org.tg_fiscal_periods_status()
+
 ### org.inbox_messages
 
 Messages already processed by a consumer, so consumers are idempotent (spec 03 section 7.5). Source: spec 03 section 7.5.
@@ -14296,6 +14373,7 @@ Constraints:
 - `org.org_unit_link_would_cycle` 
 - `org.tg_branches_keep_one_per_company` 
 - `org.tg_companies_default_branch` 
+- `org.tg_fiscal_periods_status` 
 - `org.tg_locations_checks` 
 - `org.tg_org_unit_links_checks` 
 - `wf.tg_refuse_change` 

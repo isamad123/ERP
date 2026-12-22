@@ -411,6 +411,18 @@
       "sensitive": false
     },
     {
+      "code": "org.fiscal_calendars.read",
+      "module": "org",
+      "descriptionKey": "permissions.org.fiscal_calendars.read",
+      "sensitive": false
+    },
+    {
+      "code": "org.fiscal_periods.read",
+      "module": "org",
+      "descriptionKey": "permissions.org.fiscal_periods.read",
+      "sensitive": false
+    },
+    {
       "code": "org.locations.read",
       "module": "org",
       "descriptionKey": "permissions.org.locations.read",

@@ -24,5 +24,14 @@
   "errors.org.relationship_overlap": "This company already has a parent for these dates. End the earlier link first.",
   "errors.org.relationship_percent": "Ownership must be above 0 and at most 100 per cent, with up to four decimals.",
   "errors.org.relationship_same": "A company cannot own itself.",
-  "permissions.org.company_relationships.manage": "Record and end ownership links between legal entities"
+  "permissions.org.company_relationships.manage": "Record and end ownership links between legal entities",
+  "errors.org.fiscal_pattern": "Choose a pattern: monthly, 4-4-5, 4-5-4, 5-4-4 or 13 periods.",
+  "errors.org.fiscal_code": "Give the calendar a code and a name, and a start month from 1 to 12 with at most four adjustment periods.",
+  "errors.org.fiscal_duplicate": "This company already has a fiscal calendar with this code.",
+  "errors.org.fiscal_year_exists": "This fiscal year is already set up.",
+  "errors.org.fiscal_year_overlap": "These dates overlap another year of the calendar.",
+  "errors.org.fiscal_year_start": "A monthly year starts on the first day of the calendar's start month; a week-based year starts within a week of it. Only week-based years can have a 53rd week.",
+  "errors.org.fiscal_status": "A period moves from future to open to soft-closed to closed; only a soft-closed period can be reopened.",
+  "errors.org.fiscal_reason": "Give a reason to close a period.",
+  "permissions.org.fiscal_calendars.manage": "Set up fiscal calendars and years and open and close periods"
 }

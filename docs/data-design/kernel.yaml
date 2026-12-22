@@ -643,6 +643,40 @@
   indexes: [[hierarchy_id, parent_unit_id]]
   reqs: [KRN-ORG-03, ADM-ORG-03]
 
+# S1.74c (CR-187, R-1705; FR-KRN-ORG-05): fiscal calendars of a legal entity and their periods. Nothing else reads them yet (no Finance, D-43).
+- table: org.fiscal_calendars
+  purpose: "A legal entity's fiscal calendar: pattern, first month and adjustment periods (FR-KRN-ORG-05; slice S1.74c-r1)"
+  traits: [std, co, name]
+  added_in: S1.74c-r1
+  columns:
+    - [pattern, "enum(monthly,four_four_five,four_five_four,five_four_four,thirteen_periods)", req]
+    - [start_month, int, req]
+    - [adjustment_periods, int, req, "extra periods after the last regular one, on its last day"]
+  checks: ["start_month between 1 and 12", "adjustment_periods between 0 and 4"]
+  unique: [[company_id, lower(code)]]
+  api_actions: [read]
+  reqs: [KRN-ORG-05]
+
+- table: org.fiscal_periods
+  purpose: "One period of a fiscal year with its status (FR-KRN-ORG-05; slice S1.74c-r1)"
+  traits: [std, co]
+  added_in: S1.74c-r1
+  status: [future, open, soft_closed, closed]
+  columns:
+    - [calendar_id, uuid, req, fk org.fiscal_calendars]
+    - [fiscal_year, int, req]
+    - [number, int, req]
+    - [is_adjustment, bool, req]
+    - [starts_on, date, req]
+    - [ends_on, date, req]
+    - [closed_at, ts, opt]
+    - [closed_by, uuid, opt]
+    - [close_reason, text, opt]
+  checks: ["ends_on >= starts_on"]
+  unique: [[calendar_id, fiscal_year, number]]
+  api_actions: [read]
+  reqs: [KRN-ORG-05]
+
 # S1.74c (CR-187, R-1706; FR-KRN-ORG-07): who owns whom among the customer's legal entities. One parent per company and day (the effective-dated key is the
 # subsidiary); a cycle is refused by the service under one lock. Data only: consolidation is a later wave.
 - table: org.company_relationships

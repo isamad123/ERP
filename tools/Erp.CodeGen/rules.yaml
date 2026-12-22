@@ -383,6 +383,18 @@ tables:
       - text: "(kind = 'component' and employment_id is null and (is_net or component_id is not null) and not (is_net and component_id is not null)) or (kind = 'employee' and component_id is null and not is_net and employment_id is not null)"
         check: { name: ck_parallel_run_mappings_target, sql: "(kind = 'component' and employment_id is null and (is_net or component_id is not null) and not (is_net and component_id is not null)) or (kind = 'employee' and component_id is null and not is_net and employment_id is not null)" }
 
+  # S1.74c (CR-187, R-1705; FR-KRN-ORG-05): a calendar starts in a real month with a few adjustment periods; a period ends on or after it starts.
+  org.fiscal_calendars:
+    checks:
+      - text: "start_month between 1 and 12"
+        check: { name: ck_fiscal_calendars_start_month, sql: "start_month between 1 and 12" }
+      - text: "adjustment_periods between 0 and 4"
+        check: { name: ck_fiscal_calendars_adjustments, sql: "adjustment_periods between 0 and 4" }
+  org.fiscal_periods:
+    checks:
+      - text: "ends_on >= starts_on"
+        check: { name: ck_fiscal_periods_dates, sql: "ends_on >= starts_on" }
+
   # S1.74c (CR-187, R-1706; FR-KRN-ORG-07): a company never owns itself; a holding is above 0 and up to 100 per cent.
   org.company_relationships:
     checks:
@@ -8581,3 +8593,26 @@ functions:
               U&'\0623\0625\0622\0671\064A\0649\0626\0643\0629\0647\06C3\06C0\06D5\0624\0660\0661\0662\0663\0664\0665\0666\0667\0668\0669\06F0\06F1\06F2\06F3\06F4\06F5\06F6\06F7\06F8\06F9', U&'\0627\0627\0627\0627\06CC\06CC\06CC\06A9\06C1\06C1\06C1\06C1\06C1\0648\0030\0031\0032\0033\0034\0035\0036\0037\0038\0039\0030\0031\0032\0033\0034\0035\0036\0037\0038\0039')
       $fn$;
       grant execute on function meta.search_fold(text) to app_rw, app_ro;
+
+  # S1.74c (CR-187, R-1705): a period's status only moves forward, except that a soft-closed period can be reopened; a closed one carries who, when and why.
+  - slice: S1.74c-r1
+    name: org.tg_fiscal_periods_status
+    purpose: "Statuses of a fiscal period move future, open, soft_closed, closed (a soft-closed one can reopen); a closed period records closed_at, closed_by and a reason and never changes again. Refused with constraint ck_fiscal_periods_status."
+    triggers:
+      - [org.fiscal_periods, tg_fiscal_periods_status]
+    sql: |
+      create or replace function org.tg_fiscal_periods_status() returns trigger
+      language plpgsql as $fn$
+      begin
+          if old.status = 'closed' or (new.status <> old.status and not (
+                  (old.status = 'future' and new.status = 'open') or (old.status = 'open' and new.status = 'soft_closed')
+                  or (old.status = 'soft_closed' and new.status in ('open', 'closed'))))
+              or (new.status = 'closed' and (new.closed_at is null or new.closed_by is null or new.close_reason is null or length(btrim(new.close_reason)) = 0)) then
+              raise exception 'fiscal period %: status % cannot become %', old.id, old.status, new.status
+                  using errcode = '23514', constraint = 'ck_fiscal_periods_status';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_fiscal_periods_status on org.fiscal_periods;
+      create trigger tg_fiscal_periods_status before update on org.fiscal_periods for each row execute function org.tg_fiscal_periods_status();

@@ -123,6 +123,8 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Org.CompanyBankAccountConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Org.CompanyRegistrationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Org.CompanyRelationshipConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Org.FiscalCalendarConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Org.FiscalPeriodConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Org.InboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Org.LocationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Org.OrgHierarchyConfiguration());
@@ -232,6 +234,8 @@ public static class KernelGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.Generated.Org.ICompanyBankAccountRepository, global::Erp.Kernel.Infrastructure.Generated.Org.CompanyBankAccountRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Org.ICompanyRegistrationRepository, global::Erp.Kernel.Infrastructure.Generated.Org.CompanyRegistrationRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Org.ICompanyRelationshipRepository, global::Erp.Kernel.Infrastructure.Generated.Org.CompanyRelationshipRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Org.IFiscalCalendarRepository, global::Erp.Kernel.Infrastructure.Generated.Org.FiscalCalendarRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Org.IFiscalPeriodRepository, global::Erp.Kernel.Infrastructure.Generated.Org.FiscalPeriodRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Org.ILocationRepository, global::Erp.Kernel.Infrastructure.Generated.Org.LocationRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Org.IOrgHierarchyRepository, global::Erp.Kernel.Infrastructure.Generated.Org.OrgHierarchyRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Org.IOrgUnitLinkRepository, global::Erp.Kernel.Infrastructure.Generated.Org.OrgUnitLinkRepository>();

@@ -63,6 +63,8 @@ public static class KernelGeneratedEndpoints
         global::Erp.Kernel.Api.Generated.Org.CompanyBankAccountEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Org.CompanyRegistrationEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Org.CompanyRelationshipEndpoints.Map(app);
+        global::Erp.Kernel.Api.Generated.Org.FiscalCalendarEndpoints.Map(app);
+        global::Erp.Kernel.Api.Generated.Org.FiscalPeriodEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Org.LocationEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Org.OrgHierarchyEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Org.OrgUnitLinkEndpoints.Map(app);
@@ -290,6 +292,8 @@ public static class KernelExportReaders
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Org.CompanyBankAccountEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Org.CompanyRegistrationEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Org.CompanyRelationshipEndpoints.ExportReader>());
+        global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Org.FiscalCalendarEndpoints.ExportReader>());
+        global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Org.FiscalPeriodEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Org.LocationEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Org.OrgHierarchyEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Org.OrgUnitLinkEndpoints.ExportReader>());
