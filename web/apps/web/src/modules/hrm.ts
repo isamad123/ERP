@@ -38,6 +38,7 @@ const TeamScreen = lazy(() => import('./hrm/team'));
 // S1.51b: the HR dashboard (six tiles) and the standard HR reports (list and runner), loaded with their routes.
 const HrDashboardScreen = lazy(() => import('./hrm/hr-dashboard'));
 const HrReportsScreen = lazy(() => import('./hrm/hr-reports'));
+const MobileReportsScreen = lazy(() => import('./hrm/mobile-reports'));
 // S1.69c: the executive workspace and its definitions page, loaded with its route.
 const ExecutiveScreen = lazy(() => import('./hrm/executive'));
 // S1.33a: leave (my leave, apply, request page) and the team leave calendar, loaded with their routes.
@@ -214,6 +215,7 @@ export const hrmComponents: ScreenComponents = {
   // S1.69c (FR-HRM-WSP-27 to -33): the executive dashboard; /people/executive/definitions explains every figure.
   executive: ExecutiveScreen,
   'hr-reports': HrReportsScreen,
+  'mobile-reports': MobileReportsScreen,
   'unfinished-hires': UnfinishedHiresScreen,
   // S1.21b (FR-HRM-EMP-07, -18; slice S1.21 Build items 9 and 10, ruling Q1): importing employees and the possible duplicates to review.
   'import-employees': ImportEmployeesScreen,

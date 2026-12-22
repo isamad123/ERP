@@ -85,6 +85,7 @@ internal sealed partial class ExecutiveIndicatorService(
             floor = v.Floor,
             tiles,
             map = await MapTileAsync(v, ct).ConfigureAwait(false),
+            mobile = new { cacheHours = await CacheHoursAsync(ct).ConfigureAwait(false) }, // S1.69d (WSP-32): how long the phone may keep the cacheable tiles
         });
     }
 
@@ -509,6 +510,13 @@ internal sealed partial class ExecutiveIndicatorService(
         }
 
         return (new ViewOf(q, today, from, to, ExecutiveRules.Floor(floors), people, regions, department), null);
+    }
+
+    /// <summary>Hours the phone may keep the cacheable tiles (tenant setting <c>hrm.mobile.workspace_cache_hours</c>; 0 = none; bounded as the setting is).</summary>
+    private async Task<int> CacheHoursAsync(CancellationToken ct)
+    {
+        var value = (await settings.GetAsync(HrmSettingKeys.HrmMobileWorkspaceCacheHours, SettingContext.Customer, ct).ConfigureAwait(false)).Value;
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) ? Math.Clamp(n, 0, 168) : 0;
     }
 
     private async Task<int> IntAsync(string key, Guid company, CancellationToken ct)

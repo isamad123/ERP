@@ -50,6 +50,8 @@ describe('navigation (FR-HRM-MUX-01 to -04, MOB-11 to -14, GHR-16)', () => {
     expect(workspaces(p, registry, [])).toEqual([]);
     registry.register('workspace.payroll');
     expect(workspaces(p, registry, ['payroll'])).toEqual([]); // payroll workspace needs hrm.payroll
+    registry.register('workspace.executive'); // S1.69d (MUX-02)
+    expect(workspaces(p, registry, ['executive', 'manager'])).toEqual(['executive', 'manager']);
   });
 
   it('MUX-10: deep links from a push or notification are read strictly', () => {

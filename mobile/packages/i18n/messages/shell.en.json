@@ -150,6 +150,7 @@
   "settings.appearance.dark": "Dark",
   "settings.appearance.contrast": "High contrast",
   "settings.push.type_required": "required",
+  "nav.workspace.executive": "Executive",
   "nav.announcements": "News",
   "nav.directory": "Directory",
   "nav.search": "Search"

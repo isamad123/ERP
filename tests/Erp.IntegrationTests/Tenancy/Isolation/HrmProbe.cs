@@ -30,6 +30,7 @@ namespace Erp.IntegrationTests.Tenancy.Isolation;
 /// </summary>
 public sealed partial class HrmProbe(IsolationFixture fx, WebApplication app)
 {
+    private static readonly string[] CloneColumns = ["employeeNo"];
     /// <summary>S1.75c: the id of the first installment of a probe loan, derived from the loan's id so a route can name it (the isolation suite reads no ids back).</summary>
     /// <summary>S1.75c: the id of an active loan of the probe token's own employment (a change request is made by the borrower), derived from that employment's id.</summary>
     private static Guid ProbeOwnLoan(Guid employment) => new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes("probe-own-loan:" + employment.ToString("N"))).AsSpan(0, 16));
@@ -366,7 +367,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         foreach (var hints in new[] { false, true })
         {
             var label = hints ? "B host + B token + headers/query naming A" : "B host + B token";
-            var reply = await SendAsync(fx.HostB, tokenB, method, path, body, hints, ct);
+            // S1.69d: the clone makes the caller's own saved view, whose name must differ at each call.
+            var sent = endpoint.Pattern.EndsWith("/clone", StringComparison.Ordinal) ? Json(new { name = "probe view " + Guid.NewGuid().ToString("N")[..8], columns = CloneColumns }) : body;
+            var reply = await SendAsync(fx.HostB, tokenB, method, path, sent, hints, ct);
             if ((int)reply.Status >= 500)
             {
                 failures.Add($"{endpoint} [{label}]: server error {(int)reply.Status}. {Short(reply.Body)}");
@@ -375,7 +378,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             {
                 failures.Add($"{endpoint} [{label}]: expected 404 for A's record, got {(int)reply.Status}. {Short(reply.Body)}");
             }
-            else if (endpoint.Kind == EndpointKind.HrmCatalog && reply.Status != HttpStatusCode.OK)
+            else if (endpoint.Kind == EndpointKind.HrmCatalog && reply.Status is not (HttpStatusCode.OK or HttpStatusCode.Created))
             {
                 failures.Add($"{endpoint} [{label}]: B's own list was refused ({(int)reply.Status}); the path was not exercised. {Short(reply.Body)}");
             }
@@ -3073,6 +3076,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/executive/dashboard" => ("/api/hrm/executive/dashboard", null),
             "GET /api/hrm/executive/indicators/{code}" => ("/api/hrm/executive/indicators/headcount?level=department", null),
             "GET /api/hrm/executive/definitions" => ("/api/hrm/executive/definitions", null),
+            "POST /api/hrm/report-catalogue/{code}/clone" => ("/api/hrm/report-catalogue/hr.employee_master/clone", Json(new { name = "probe view " + Guid.NewGuid().ToString("N")[..8], columns = CloneColumns })), // S1.69d: a saved view of the caller's own
+            "GET /api/hrm/mobile-reports/{code}" => ("/api/hrm/mobile-reports/devices", null), // S1.69d: counts of the caller's own customer only
             // S1.30a: requests for a date long past; the probe's company has no policy or lock, so a request that got through would be created.
             "POST /api/hrm/attendance/regularization-requests" => ("/api/hrm/attendance/regularization-requests", Json(new { employmentId = m.Employment, workDate = "2024-06-03", requestedIn = "2024-06-03T09:00:00+05:00", reason = "Probe correction" })),
             "POST /api/hrm/attendance/duty-requests" => ("/api/hrm/attendance/duty-requests", Json(new { employmentId = m.Employment, kind = "field_duty", startDate = "2024-06-03", endDate = "2024-06-04", purpose = "Probe duty" })),
