@@ -97,7 +97,7 @@ function CaseView() {
           {c.parties.map((p) => <div key={p.role}><dt>{t(`cas.party.${p.role}` as MessageKey)}</dt><dd><bdi>{f.party(p)}</bdi></dd></div>)}
           {c.parties.length === 0 && <div><dt>{t('cas.parties')}</dt><dd>{t('cas.party.none')}</dd></div>}
           <div><dt>{t('cas.role.owner')}</dt><dd><bdi>{nameOf(c.ownerUserId)}</bdi></dd></div>
-          <div><dt>{t('cas.col.opened')}</dt><dd>{f.day(c.openedAt)}</dd></div>
+          <div><dt>{t('cas.col.opened')}</dt><dd>{f.entered(c.openedAt)}</dd></div>
           {c.outcome && <div><dt>{t('cas.outcome')}</dt><dd>{outcomeName(c, c.outcome, f.name)}{c.decidedAt && <> · {f.day(c.decidedAt)}</>}</dd></div>}
           {c.appealedAt && <div><dt>{t('cas.appealed')}</dt><dd>{f.day(c.appealedAt)}</dd></div>}
           {c.closedAt && <div><dt>{t(`cas.status.${c.status}` as MessageKey)}</dt><dd>{f.day(c.closedAt)}{c.closeReason && <> · <bdi>{c.closeReason}</bdi></>}</dd></div>}

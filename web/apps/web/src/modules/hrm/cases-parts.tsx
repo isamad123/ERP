@@ -48,6 +48,8 @@ export function useCaseFormat() {
     name: (n: Names | null | undefined, fallback = '') => n?.[lang] ?? n?.en ?? fallback,
     when: (at: string | null | undefined) => (at ? formatDateTime(at, lang, timeZone, numbers) : ''),
     day: (at: string | null | undefined) => (at ? formatDate(at, lang, timeZone, numbers) : ''),
+    /** The day something entered the case. An anonymous entry keeps only its UTC day (midnight UTC), which is named as that day wherever the company is. */
+    entered: (at: string | null | undefined) => (at ? formatDate(at, lang, /T00:00:00(?:\.0+)?(?:Z|\+00:00)$/.test(at) ? 'UTC' : timeZone, numbers) : ''),
     /** The last day of a deadline (it is stored as the moment after it). */
     lastDay: (dueAt: string | null | undefined) => (dueAt ? formatDate(lastMoment(dueAt), lang, timeZone, numbers) : ''),
     count: (n: number) => formatInteger(n, numbers),

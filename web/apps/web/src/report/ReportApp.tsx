@@ -48,7 +48,6 @@ type Load = { state: 'loading' } | { state: 'closed' } | { state: 'failed' } | {
 function Page({ lang, onLanguage }: { lang: Lang; onLanguage: (next: Lang) => void }) {
   const { t } = useText();
   const [load, setLoad] = useState<Load>({ state: 'loading' });
-  const [tab, setTab] = useState('new');
   const [round, setRound] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const read = useCallback(async () => {
@@ -57,27 +56,45 @@ function Page({ lang, onLanguage }: { lang: Lang; onLanguage: (next: Lang) => vo
   useEffect(() => { void read(); }, [read]);
   useEffect(() => { document.title = t('anr.title'); }, [t]);
   const other: Lang = lang === 'en' ? 'ur' : 'en';
-  // Clearing makes every part of the page anew, so nothing typed or shown before is left anywhere on it.
-  const clear = () => { setRound(round + 1); setTab('new'); void read(); heading.current?.focus(); };
+  // Clearing makes the desk anew, so nothing typed or shown before is left anywhere on the page.
+  const clear = () => { setRound(round + 1); void read(); heading.current?.focus(); };
   return (
     <div className="erp-report">
       <header className="erp-report-top"><Button variant="quiet" onPress={() => onLanguage(other)}><span lang={other}>{t(other === 'ur' ? 'language.ur' : 'language.en')}</span></Button></header>
       <main className="erp-report-main">
         <h1 ref={heading} tabIndex={-1}>{t('anr.title')}</h1>
-        {load.state === 'loading' && <><Skeleton lines={5} /><span className="erp-visually-hidden" role="status">{t('anr.loading')}</span></>}
-        {load.state === 'closed' && <EmptyState title={t('anr.closed')}>{t('anr.closed.body')}</EmptyState>}
-        {load.state === 'failed' && <ErrorPanel message={t('anr.err.load')} action={<Button onPress={() => { setLoad({ state: 'loading' }); void read(); }}>{t('anr.retry')}</Button>} />}
-        {load.state === 'ready' && (<>
-          <p>{t('anr.intro')}</p>
-          <Banner tone="info">{t('anr.device')}</Banner>
-          <Tabs key={round} label={t('anr.tabs')} selectedKey={tab} onSelectionChange={setTab} tabs={[
-            { id: 'new', title: t('anr.tab.new'), content: <NewReport site={load.site} lang={lang} onRenew={read} onClear={clear} /> },
-            { id: 'follow', title: t('anr.tab.follow'), content: <FollowUp lang={lang} onClear={clear} /> },
-          ]} />
-        </>)}
+        <Desk key={round} load={load} lang={lang} onRead={read} onRetry={() => { setLoad({ state: 'loading' }); void read(); }} onClear={clear} />
       </main>
     </div>
   );
+}
+
+interface Draft { typeId: string; text: string; website: string; sending: boolean }
+interface Follow { typed: string; found: { code: string; report: ReportStatus } | null; text: string; website: string }
+
+/**
+ * Everything the reporter typed or was shown is held here, above the tabs (a tab that is not chosen is taken off the page) and whatever the page's own state is, so neither a
+ * look at the other tab, nor a change of the language, nor the company closing the page takes it away (review S1.72 part e M1). While the code is on show it is alone on the
+ * page: it leaves only when the reporter says it is written down.
+ */
+function Desk({ load, lang, onRead, onRetry, onClear }: { load: Load; lang: Lang; onRead: () => Promise<void>; onRetry: () => void; onClear: () => void }) {
+  const { t } = useText();
+  const [tab, setTab] = useState('new');
+  const [code, setCode] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Draft>({ typeId: '', text: '', website: '', sending: false });
+  const [follow, setFollow] = useState<Follow>({ typed: '', found: null, text: '', website: '' });
+  if (code !== null) return <CodeOnce code={code} onDone={onClear} />;
+  if (load.state === 'loading') return <><Skeleton lines={5} /><span className="erp-visually-hidden" role="status">{t('anr.loading')}</span></>;
+  if (load.state === 'closed') return <EmptyState title={t('anr.closed')}>{t('anr.closed.body')}</EmptyState>;
+  if (load.state === 'failed') return <ErrorPanel message={t('anr.err.load')} action={<Button onPress={onRetry}>{t('anr.retry')}</Button>} />;
+  return (<>
+    <p>{t('anr.intro')}</p>
+    <Banner tone="info">{t('anr.device')}</Banner>
+    <Tabs label={t('anr.tabs')} selectedKey={tab} onSelectionChange={setTab} tabs={[
+      { id: 'new', title: t('anr.tab.new'), content: <NewReport site={load.site} lang={lang} draft={draft} onDraft={(part) => setDraft((d) => ({ ...d, ...part }))} onRenew={onRead} onCode={setCode} /> },
+      { id: 'follow', title: t('anr.tab.follow'), content: <FollowUp lang={lang} follow={follow} onFollow={(part) => setFollow((f) => ({ ...f, ...part }))} onClear={onClear} /> },
+    ]} />
+  </>);
 }
 
 /** A form the browser is asked not to remember: no suggestions, nothing kept to fill it in again. */
@@ -95,30 +112,25 @@ function Trap({ id, value, onChange }: { id: string; value: string; onChange: (v
   );
 }
 
-function NewReport({ site, lang, onRenew, onClear }: { site: Site; lang: Lang; onRenew: () => Promise<void>; onClear: () => void }) {
+function NewReport({ site, lang, draft, onDraft, onRenew, onCode }: { site: Site; lang: Lang; draft: Draft; onDraft: (part: Partial<Draft>) => void; onRenew: () => Promise<void>; onCode: (code: string) => void }) {
   const { t } = useText();
   const problem = useProblem();
-  const [typeId, setTypeId] = useState('');
-  const [text, setText] = useState('');
-  const [website, setWebsite] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { typeId, text, website, sending: busy } = draft; // held above the tabs, so a look at the other tab never lets the same report go twice
   const [error, setError] = useState<string | null>(null);
-  const [code, setCode] = useState<string | null>(null);
   const send = async () => {
-    setBusy(true);
+    onDraft({ sending: true });
     setError(null);
     try {
       const answer = await reportApi.send(lang, { typeId, summary: text.trim(), formToken: site.formToken, website });
-      setText('');
-      setCode(answer.code);
+      onDraft({ text: '' });
+      onCode(answer.code);
     } catch (e) {
       setError(problem(e));
       if (e instanceof ReportProblem && e.key === FORM_INVALID) await onRenew(); // the page was open for too long: a new form, the same words
     } finally {
-      setBusy(false);
+      onDraft({ sending: false });
     }
   };
-  if (code !== null) return <CodeOnce code={code} onDone={onClear} />;
   if (site.types.length === 0) return <EmptyState title={t('anr.none')} />;
   const several = new Set(site.types.map((x) => x.company?.en ?? '')).size > 1;
   const label = (n: Record<string, string> | null) => n?.[lang] ?? n?.en ?? '';
@@ -128,9 +140,9 @@ function NewReport({ site, lang, onRenew, onClear }: { site: Site; lang: Lang; o
         <h2 id="report-notice">{t('anr.notice')}</h2>
         <p className="erp-report-text">{site.notice}</p>
       </section>
-      <RadioGroupField label={t('anr.type')} isRequired value={typeId} onChange={setTypeId} options={site.types.map((x) => ({ id: x.id, label: label(x.name), ...(several ? { detail: label(x.company) } : {}) }))} />
-      <TextAreaField label={t('anr.text')} isRequired help={t('anr.text.help')} value={text} onChange={setText} maxLength={MAX_TEXT} />
-      <Trap id="report-website" value={website} onChange={setWebsite} />
+      <RadioGroupField label={t('anr.type')} isRequired value={typeId} onChange={(v) => onDraft({ typeId: v })} options={site.types.map((x) => ({ id: x.id, label: label(x.name), ...(several ? { detail: label(x.company) } : {}) }))} />
+      <TextAreaField label={t('anr.text')} isRequired help={t('anr.text.help')} spellCheck="false" value={text} onChange={(v) => onDraft({ text: v })} maxLength={MAX_TEXT} />
+      <Trap id="report-website" value={website} onChange={(v) => onDraft({ website: v })} />
       {error && <Banner tone="danger">{error}</Banner>}
       <div><Button type="submit" variant="primary" isPending={busy} isDisabled={typeId === '' || text.trim() === ''}>{t('anr.send')}</Button></div>
     </PrivateForm>
@@ -163,13 +175,10 @@ function CodeOnce({ code, onDone }: { code: string; onDone: () => void }) {
   );
 }
 
-function FollowUp({ lang, onClear }: { lang: Lang; onClear: () => void }) {
+function FollowUp({ lang, follow, onFollow, onClear }: { lang: Lang; follow: Follow; onFollow: (part: Partial<Follow>) => void; onClear: () => void }) {
   const { t } = useText();
   const problem = useProblem();
-  const [typed, setTyped] = useState('');
-  const [found, setFound] = useState<{ code: string; report: ReportStatus } | null>(null);
-  const [text, setText] = useState('');
-  const [website, setWebsite] = useState('');
+  const { typed, found, text, website } = follow;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
@@ -178,20 +187,20 @@ function FollowUp({ lang, onClear }: { lang: Lang; onClear: () => void }) {
     setError(null);
     try { await work(); } catch (e) { setError(e instanceof ReportProblem && e.status === 404 ? t('anr.follow.missing') : problem(e)); throw e; } finally { setBusy(false); }
   };
-  const show = (code: string) => run(async () => setFound({ code, report: await reportApi.status(lang, code) })).catch(() => undefined);
+  const show = (code: string) => run(async () => onFollow({ found: { code, report: await reportApi.status(lang, code) } })).catch(() => undefined);
   const reply = async () => {
     if (!found) return;
     const { code, report } = found;
     setSent(false);
     try {
       await run(() => reportApi.message(lang, { code, text: text.trim(), formToken: report.formToken, website }).then(() => undefined));
-      setText('');
+      onFollow({ text: '' });
       setSent(true);
       await show(code);
     } catch (e) {
       if (e instanceof ReportProblem && (e.key === FORM_INVALID || e.status === 409)) {
         // A new form for the same words, or the report was closed meanwhile: read it again, and keep the message that says why.
-        try { setFound({ code, report: await reportApi.status(lang, code) }); } catch { /* the refusal is already shown */ }
+        try { onFollow({ found: { code, report: await reportApi.status(lang, code) } }); } catch { /* the refusal is already shown */ }
       }
     }
   };
@@ -199,7 +208,7 @@ function FollowUp({ lang, onClear }: { lang: Lang; onClear: () => void }) {
     return (
       <PrivateForm onSubmit={() => { if (typed.trim()) void show(typed.trim()); }}>
         <p>{t('anr.follow.body')}</p>
-        <TextField label={t('anr.code.label')} isRequired isCode autoComplete="off" value={typed} onChange={setTyped} maxLength={64} />
+        <TextField label={t('anr.code.label')} isRequired isCode autoComplete="off" spellCheck="false" value={typed} onChange={(v) => onFollow({ typed: v })} maxLength={64} />
         {error && <Banner tone="danger">{error}</Banner>}
         <div><Button type="submit" variant="primary" isPending={busy} isDisabled={typed.trim() === ''}>{t('anr.follow.go')}</Button></div>
       </PrivateForm>
@@ -221,8 +230,8 @@ function FollowUp({ lang, onClear }: { lang: Lang; onClear: () => void }) {
         </ol>)}
       {report.canReply ? (
         <PrivateForm onSubmit={() => { if (text.trim()) void reply(); }}>
-          <TextAreaField label={t('anr.reply')} isRequired help={t('anr.reply.help')} value={text} onChange={(v) => { setText(v); setSent(false); }} maxLength={MAX_TEXT} />
-          <Trap id="reply-website" value={website} onChange={setWebsite} />
+          <TextAreaField label={t('anr.reply')} isRequired help={t('anr.reply.help')} spellCheck="false" value={text} onChange={(v) => { onFollow({ text: v }); setSent(false); }} maxLength={MAX_TEXT} />
+          <Trap id="reply-website" value={website} onChange={(v) => onFollow({ website: v })} />
           {error && <Banner tone="danger">{error}</Banner>}
           {sent && <Banner tone="success">{t('anr.reply.sent')}</Banner>}
           <div><Button type="submit" variant="primary" isPending={busy} isDisabled={text.trim() === ''}>{t('anr.reply.send')}</Button></div>

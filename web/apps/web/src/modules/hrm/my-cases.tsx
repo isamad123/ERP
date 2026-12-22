@@ -64,7 +64,7 @@ function RaiseCase({ onClose }: { onClose: () => void }) {
   const refusal = useCaseRefusal();
   const [typeId, setTypeId] = useState('');
   const [chosen, setChosen] = useState('');
-  const [about, setAbout] = useState<About | ''>('');
+  const [picked, setAbout] = useState<About | ''>('');
   const [other, setOther] = useState<Option | null>(null);
   const [summary, setSummary] = useState('');
   const types = useQuery({ queryKey: [...CASES_KEY, 'raisable'], queryFn: ({ signal }) => caseTypesApi.raisable(signal), retry: false });
@@ -78,6 +78,8 @@ function RaiseCase({ onClose }: { onClose: () => void }) {
     queryFn: async ({ signal }) => (await requestJson<{ job: { manager: Manager | null } | null }>('GET', `/api/hrm/me/profile/summary?employmentId=${encodeURIComponent(employmentId ?? '')}`, { signal })).job?.manager ?? null,
   });
   const boss = manager.data ?? null;
+  // "My line manager" stands only while the manager is known: after a change to another company's kind of case the person chooses again, so nothing goes without them (review part e L3).
+  const about = picked === 'manager' && !boss ? '' : picked;
   const respondent = about === 'manager' ? boss?.employmentId : about === 'other' ? other?.id : undefined;
   const choices: Option[] = [
     ...(boss ? [{ id: 'manager', label: t('cas.raise.about.manager', { name: boss.name || boss.employeeNo }) }] : []),
@@ -96,6 +98,7 @@ function RaiseCase({ onClose }: { onClose: () => void }) {
         {own.length > 1 && <SelectField label={t('cas.raise.employment')} isRequired options={own.map((e) => ({ id: e.id, label: e.employeeNo }))} value={employmentId ?? ''} onChange={setChosen} />}
         <RadioGroupField label={t('cas.raise.about')} isRequired options={choices} value={about} onChange={(v) => setAbout(v as About)} />
         {about === 'other' && type && <EmploymentField label={t('cas.raise.person')} help={t('cas.raise.person.help')} companyId={type.companyId} value={other} onChange={setOther} />}
+        {about === 'other' && !other && <Banner tone="info">{t('cas.raise.nobodyKeptOut')}</Banner>}
         {type?.lineManagerSees && about !== '' && about !== 'manager' && <Banner tone="warning" title={t('cas.raise.managerSees.title')}>{t('cas.raise.managerSees')}</Banner>}
         <TextAreaField label={t('cas.raise.summary')} isRequired help={t('cas.raise.summary.help')} value={summary} onChange={setSummary} maxLength={MAX_TEXT} />
       </>)}

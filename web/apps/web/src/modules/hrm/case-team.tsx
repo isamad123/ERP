@@ -33,7 +33,7 @@ export function TeamTab() {
             <tr key={m.id}>
               <th scope="row"><bdi>{nameOf(m.userId)}</bdi></th><td>{t(`cas.role.${m.role}` as MessageKey)}</td>
               <td>{m.declaredAt ? <StatusChip status="approved" label={t('cas.team.clear')} /> : <StatusChip status="pending" label={t('cas.team.waiting')} />}</td>
-              <td>{f.day(m.addedAt)}</td>
+              <td>{f.entered(m.addedAt)}</td>
               {owner && open && <td><Button variant="quiet" isDisabled={!writable} onPress={() => setRemoving(m)}>{t('cas.team.remove')} <span className="erp-visually-hidden"><bdi>{nameOf(m.userId)}</bdi> {t(`cas.role.${m.role}` as MessageKey)}</span></Button></td>}
             </tr>))}</tbody>
         </table>
@@ -96,7 +96,7 @@ function StageHistory() {
         <caption className="erp-visually-hidden">{t('cas.history')}</caption>
         <thead><tr><th scope="col">{t('cas.history.when')}</th><th scope="col">{t('cas.col.stage')}</th><th scope="col">{t('cas.history.by')}</th><th scope="col">{t('cas.reason')}</th><th scope="col">{t('cas.col.due')}</th></tr></thead>
         <tbody>{log.data.map((s) => (
-          <tr key={s.id}><td>{c.source === 'anonymous' && s.from === null ? f.day(s.at) : f.when(s.at)}</td><td>{s.from ? t('cas.history.move', { from: stage(s.from), to: stage(s.to) }) : stage(s.to)}</td>
+          <tr key={s.id}><td>{c.source === 'anonymous' && s.from === null ? f.entered(s.at) : f.when(s.at)}</td><td>{s.from ? t('cas.history.move', { from: stage(s.from), to: stage(s.to) }) : stage(s.to)}</td>
             <td><bdi>{s.from === null && c.source === 'anonymous' ? t('cas.source.anonymous') : nameOf(s.byUserId)}</bdi></td><td><bdi>{s.reason === 'appeal' ? t('cas.appealed') : s.reason}</bdi></td><td>{f.lastDay(s.deadlineAt)}</td></tr>))}</tbody>
       </table>
     </ScrollRegion>

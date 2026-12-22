@@ -68,10 +68,13 @@ public static class WebHosting
     /// </summary>
     public const string ReportPagePath = "/report";
 
-    /// <summary>True for the anonymous-report page's address (with or without a slash at the end) or its file name.</summary>
+    /// <summary>
+    /// True for the anonymous-report page's address and everything typed after it that does not make another word (review S1.72 part e L2): a slash, a full stop or a space copied
+    /// from a notice, or the file name. The application must not answer those, because it would use the reporter's own sign-in moments before the report.
+    /// </summary>
     public static bool IsReportPage(PathString path) =>
-        path.Equals(ReportPagePath, StringComparison.OrdinalIgnoreCase) || path.Equals(ReportPagePath + "/", StringComparison.OrdinalIgnoreCase)
-        || path.Equals("/report.html", StringComparison.OrdinalIgnoreCase);
+        path.Value is { } value && value.StartsWith(ReportPagePath, StringComparison.OrdinalIgnoreCase)
+        && (value.Length == ReportPagePath.Length || !(char.IsLetterOrDigit(value[ReportPagePath.Length]) || value[ReportPagePath.Length] is '-' or '_'));
 
     private static async Task SendReportPageAsync(HttpContext context, IFileInfo page)
     {

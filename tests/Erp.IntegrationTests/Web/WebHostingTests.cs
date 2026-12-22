@@ -109,7 +109,7 @@ public sealed class WebHostingTests(TenancyFixture fx) : IAsyncLifetime
     {
         // The application's page restores a signed-in session when it loads, so the report address must never answer it, under any spelling, nor when the page is missing.
         var host = TenancyFixture.HostOf(A);
-        foreach (var path in new[] { "/report", "/report/", "/report.html", "/REPORT", "/report?lang=ur" })
+        foreach (var path in new[] { "/report", "/report/", "/report.html", "/REPORT", "/report?lang=ur", "/report/x", "/report.", "/report//", "/report%20", "/report%2Fx", "/report%DB%94" })
         {
             using var page = await GetAsync(host, path);
             Assert.True(page.StatusCode == HttpStatusCode.OK, path);
@@ -121,8 +121,9 @@ public sealed class WebHostingTests(TenancyFixture fx) : IAsyncLifetime
             HasSecurityHeaders(page);
         }
 
-        using (var application = await GetAsync(host, "/reports"))
+        foreach (var other in new[] { "/reports", "/report-x" })
         {
+            using var application = await GetAsync(host, other);
             Assert.Equal(Page, await application.Content.ReadAsStringAsync(Ct)); // only the page's own address
             Assert.False(application.Headers.Contains("X-Robots-Tag"));
         }

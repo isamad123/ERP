@@ -119,6 +119,30 @@ public sealed class CaseScreenTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "FR-XM-05")]
+    public async Task FR_XM_05_S172e_M2_nobody_types_an_entry_that_only_the_system_writes()
+    {
+        var r = await CaseRig.CreateAsync(_h);
+        var id = await r.OpenAsync(await r.TypeAsync());
+        var plain = await r.NoteAsync(r.Intake, id, "The hold was discussed.");
+        Assert.True(plain.Status == HttpStatusCode.Created, plain.Body);
+        var first = plain.Json.GetProperty("id").GetGuid();
+        foreach (var text in new[] { """{"legalHold":"lifted","reason":"Released by the court"}""", """{"legalHold":"anything","reason":"x"}""", """ {"actionId":"a","action":"warning","status":"started"}""" })
+        {
+            foreach (var refused in new[] { await r.NoteAsync(r.Intake, id, text), await r.NoteAsync(r.Intake, id, text, "addendum", first) })
+            {
+                Assert.True(refused.Status == HttpStatusCode.BadRequest, refused.Body);
+                Assert.Contains("errors.hrm.case.note_reserved", refused.Body, StringComparison.Ordinal);
+            }
+        }
+
+        // The system's own entry still goes in, in the shape the screen reads.
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Intake, $"{CaseRig.Cases}/{id}/legal-hold", new { hold = true, reason = "Court" }, Ct)).Status);
+        var notes = (await _h.GetAsync(r.Intake, $"{CaseRig.Cases}/{id}/notes", Ct)).Json.GetProperty("items").EnumerateArray().Select(n => n.GetProperty("text").GetString()).ToList();
+        Assert.Equal(["The hold was discussed.", """{"legalHold":"set","reason":"Court"}"""], notes);
+    }
+
+    [Fact]
     [Trait("Requirement", "FR-XM-32")]
     public async Task FR_XM_32_S172e_a_lift_of_the_legal_hold_that_waits_shows_who_asked_until_it_is_decided()
     {

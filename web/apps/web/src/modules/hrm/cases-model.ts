@@ -1,6 +1,6 @@
 // Pure helpers of the case screens (slice S1.72e): what a note of the chain says (records are stored as facts, plain notes as text), the last day of a deadline, the stage a case
 // goes to next, and the case-type editor's draft with the checks made before it is sent (the server checks everything again).
-import type { CaseType, CaseTypeWrite, Names, Outcome, Stage } from '../../api/cases';
+import { OUTCOME_ACTIONS, type CaseType, type CaseTypeWrite, type Names, type Outcome, type Stage } from '../../api/cases';
 
 /** What a note says: its words and the facts beside them. Unknown or unreadable facts are never guessed: the text is shown as it was written. */
 export interface NoteView {
@@ -8,6 +8,14 @@ export interface NoteView {
   to?: string; from?: string; outcome?: string; result?: string; against?: string; heldAt?: string; place?: string; replyDueAt?: string; deciders?: string[];
   legalHold?: string; action?: { id?: string; action: string; status: string; kind?: string; note?: string };
 }
+
+// The values the server writes. Each becomes part of a text's key, so a value outside its list is never used: the entry is then shown exactly as it is stored.
+const PARTIES: readonly string[] = ['complainant', 'respondent', 'reporter'];
+const RESULTS: readonly string[] = ['approved', 'rejected', 'returned', 'cancelled'];
+const HOLD_STEPS: readonly string[] = ['set', 'release_requested', 'release_withdrawn', 'lifted'];
+const ACTIONS: readonly string[] = OUTCOME_ACTIONS;
+const ANSWERS: readonly string[] = ['started', 'dismissed'];
+const known = (list: readonly string[], v: unknown): boolean => v === undefined || v === null || (typeof v === 'string' && list.includes(v));
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
 
@@ -25,7 +33,8 @@ const defined = <T extends object>(values: T): T => Object.fromEntries(Object.en
 
 /**
  * Reads a note's stored text by its kind (contracts S1.72a, S1.72b). A plain note or addendum is a person's own words and is shown as typed, except the two entries the server
- * itself writes under those kinds (a step of the legal hold, the answer to a proposed action), recognised by their exact keys. The case's real hold and actions are always shown
+ * itself writes under those kinds (a step of the legal hold, the answer to a proposed action), recognised by their exact keys and known values; the server refuses a typed note in
+ * either shape (review S1.72 part e M2). The case's real hold and actions are always shown
  * from the case itself, never from a note.
  */
 export function readNote(kind: string, text: string | null): NoteView {
@@ -36,18 +45,20 @@ export function readNote(kind: string, text: string | null): NoteView {
     case 'proposal':
       return defined({ text: str(f.reasons) ?? '', outcome: str(f.outcome) });
     case 'decision':
+      if (!known(RESULTS, f.result)) return { text };
       return defined({ text: str(f.comment) ?? '', outcome: str(f.outcome), result: str(f.result), deciders: Array.isArray(f.deciders) ? f.deciders.filter((d): d is string => typeof d === 'string') : undefined });
     case 'notice':
     case 'reply':
     case 'hearing':
+      if (!known(PARTIES, f.to) || !known(PARTIES, f.from)) return { text };
       return defined({ text: str(f.text) ?? '', to: str(f.to), from: str(f.from), heldAt: str(f.heldAt), place: str(f.place), replyDueAt: str(f.replyDueAt) });
     case 'appeal':
       return defined({ text: str(f.text) ?? '', against: str(f.against) });
     case 'note':
     case 'addendum': {
       const keys = Object.keys(f).sort().join();
-      if (keys === 'legalHold,reason' && str(f.legalHold)) return { text: str(f.reason) ?? '', legalHold: String(f.legalHold) };
-      if (kind === 'addendum' && str(f.actionId) && str(f.action) && str(f.status)) {
+      if (keys === 'legalHold,reason' && HOLD_STEPS.includes(String(f.legalHold))) return { text: str(f.reason) ?? '', legalHold: String(f.legalHold) };
+      if (kind === 'addendum' && str(f.actionId) && ACTIONS.includes(String(f.action)) && ANSWERS.includes(String(f.status))) {
         return { text: str(f.note) ?? '', action: defined({ id: str(f.actionId), action: String(f.action), status: String(f.status), kind: str(f.kind), note: str(f.note) }) };
       }
       return { text };

@@ -111,6 +111,7 @@
   "cas.raise.about.none": "Nobody in particular",
   "cas.raise.person": "Name of the person",
   "cas.raise.person.help": "You find only people you may look up. If the person is not in the list, name them in your text.",
+  "cas.raise.nobodyKeptOut": "Nobody is chosen yet. If you send it like this, nobody is kept out of the case, even if you name them in your text.",
   "cas.raise.managerSees.title": "Your line manager can read this kind of matter",
   "cas.raise.managerSees": "If any part of it concerns your line manager, choose them above: they are then kept out of it. Or choose another kind of case.",
   "cas.raise.summary": "What happened?",

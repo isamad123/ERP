@@ -78,7 +78,7 @@ function NoteCard({ note, all, files, onCorrect }: { note: CaseNote; all: CaseNo
     <li className="erp-case-card">
       <div className="erp-case-row">
         <strong>{t('cas.note.no', { no: f.count(note.seq) })} · {t(`cas.note.kind.${note.kind}` as MessageKey)}</strong>
-        <span className="erp-muted"><bdi>{fromReporter ? t('cas.party.reporter') : nameOf(note.authorUserId)}</bdi> · {fromReporter ? f.day(note.capturedAt) : f.when(note.capturedAt)}</span>
+        <span className="erp-muted"><bdi>{fromReporter ? t('cas.party.reporter') : nameOf(note.authorUserId)}</bdi> · {fromReporter ? f.entered(note.capturedAt) : f.when(note.capturedAt)}</span>
       </div>
       {corrected && <p className="erp-muted">{t('cas.note.corrects', { no: f.count(corrected.seq) })}</p>}
       {facts.length > 0 && <dl className="erp-case-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd><bdi>{v}</bdi></dd></div>)}</dl>}

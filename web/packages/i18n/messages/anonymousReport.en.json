@@ -11,7 +11,7 @@
   "anr.err.load": "The page could not be loaded. Check your connection and try again.",
   "anr.err.network": "Nothing was sent: the server could not be reached. Your text is still here. Try again.",
   "anr.err.generic": "That did not work. Your text is still here. Try again.",
-  "anr.err.expired": "The page was open too long. Your text is still here: send it again now.",
+  "anr.err.expired": "The form had to be renewed. Your text is still here: press the button again.",
   "anr.retry": "Try again",
   "anr.notice": "Before you write",
   "anr.none": "No kind of report is offered at the moment.",

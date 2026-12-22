@@ -71,6 +71,15 @@ test('FR-HRM-ERL-01 BR-14 a case from opening to its decision, and nobody outsid
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('list', { name: 'Notes' }).getByText(NOTE)).toBeVisible();
 
+  // Review part e M2: a note in the shape of the system's own entry is refused, with the reason, and the page stays whole.
+  await page.getByRole('button', { name: 'Add a note' }).click();
+  await field(page, 'Text').fill('{"legalHold":"secret words of the case","reason":"x"}');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog').getByText(/an entry the system writes itself/)).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.reload();
+  await expect(page.getByRole('list', { name: 'Notes' }).getByRole('listitem')).toHaveCount(1);
+
   await page.getByRole('button', { name: 'Change the stage' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Move', exact: true }).click();
   await expect(page.getByText('The stage was changed.')).toBeVisible();
@@ -218,16 +227,32 @@ test('FR-HRM-ERL-03 a signed-in person reports without a name: no cookie, no ses
     await shot(page, 'report-en-1280');
     await page.getByText(seed.complaint).click();
     await field(page, 'What happened?').fill(REPORT);
+    // Review part e M1: a look at the other tab takes nothing away.
+    await page.getByRole('tab', { name: 'Follow up with my code' }).click();
+    await page.getByRole('tab', { name: 'Make a report' }).click();
+    await expect(field(page, 'What happened?')).toHaveValue(REPORT);
     await advance([page], 5_000); // a form sent within three seconds is refused as a machine's
     await page.getByRole('button', { name: 'Send the report' }).click();
     await expect(page.getByRole('heading', { name: 'Write this code down now' })).toBeVisible();
     const code = (await page.locator('output').innerText()).trim();
     expect(code.length).toBeGreaterThan(20);
+    await expect(page.getByRole('tab')).toHaveCount(0); // the code is alone on the page until it is written down
+    await page.getByRole('button', { name: 'اردو' }).click();
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.locator('output')).toHaveText(code);
+    await page.getByRole('button', { name: 'English' }).click();
+    await expect(page.getByRole('heading', { name: 'Write this code down now' })).toBeVisible();
     await accessible(page, 'report code en');
     await shot(page, 'report-code-en-1280');
     await page.getByText('I have written the code down').click();
     await page.getByRole('button', { name: 'Clear this page' }).click();
     await expect(page.locator('body')).not.toContainText(code);
+
+    // A full stop copied from a notice, or anything else after the address, opens the same page and never the application (review part e L2).
+    for (const near of ['/report.', '/report/x', '/report%20']) {
+      await page.goto(near);
+      await expect(page.getByRole('heading', { name: 'Report a concern', level: 1 })).toBeVisible();
+    }
 
     // What left the browser: this page's own files and the public calls, without the session; the code only ever in a body.
     const api = calls.filter((r) => new URL(r.url()).pathname.startsWith('/api/'));

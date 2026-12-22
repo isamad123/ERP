@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event';
 import en from '@erp/i18n/messages/anonymousReport.en.json';
 import ur from '@erp/i18n/messages/anonymousReport.ur.json';
 import { ReportApp } from './ReportApp';
+import { clock } from './api';
 
 const CODE = 'ABCDE-FGHJK-MNPQR-STVWX-YZ012-3';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -26,7 +27,10 @@ function serve(answer: (url: string, body: Record<string, unknown> | undefined, 
 const bodies = () => calls.filter((c) => c.init.method === 'POST').map((c) => ({ url: c.url, body: JSON.parse(String(c.init.body)) as Record<string, unknown> }));
 
 let writes: string[] = [];
+let passed = 0;
 beforeEach(() => {
+  // Every look at the page's clock finds a minute gone, so a form is always old enough; the test of the wait stops the clock itself.
+  vi.spyOn(clock, 'now').mockImplementation(() => (passed += 60_000));
   writes = [];
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation((k) => { writes.push(k); });
   vi.spyOn(Storage.prototype, 'getItem').mockImplementation((k) => { writes.push(`read ${k}`); return null; });
@@ -81,11 +85,77 @@ describe('FR-HRM-ERL-03 S172e the page of its own', () => {
     serve((url, body) => (url.includes('/reports') ? (body?.formToken === 'f1' ? problem('errors.hrm.relations.form_invalid', 400) : json({ code: CODE }, 202)) : json(site(`f${(made += 1)}`))));
     render(<ReportApp />);
     await report();
-    expect(await screen.findByText(/open too long/)).toBeTruthy();
+    expect(await screen.findByText(/form had to be renewed/)).toBeTruthy();
     expect((screen.getByRole('textbox', { name: /What happened/ }) as HTMLTextAreaElement).value).toBe('Money is missing.');
     await userEvent.click(screen.getByRole('button', { name: 'Send the report' }));
     expect(await screen.findByText(CODE)).toBeTruthy();
     expect(bodies().map((b) => b.body.formToken)).toEqual(['f1', 'f2']);
+  });
+
+  it('M1 keeps the code on show, alone on the page, through a change of language and the company closing the page', async () => {
+    let closed = false;
+    serve((url) => (url.includes('/reports') ? json({ code: CODE }, 202) : closed ? problem('errors.data.not_found', 404) : json(site())));
+    render(<ReportApp />);
+    await report();
+    expect(await screen.findByText(CODE)).toBeTruthy();
+    expect(screen.queryByRole('tab')).toBeNull(); // nothing beside it to press by mistake
+    closed = true;
+    const before = calls.length;
+    await userEvent.click(screen.getByRole('button', { name: 'اردو' }));
+    await screen.findByRole('checkbox', { name: ur['anr.code.kept'] });
+    await waitFor(() => expect(calls.length).toBeGreaterThan(before));
+    expect(screen.getByText(CODE)).toBeTruthy();
+    expect(screen.queryByText(ur['anr.closed'])).toBeNull();
+    await userEvent.click(screen.getByRole('checkbox'));
+    await userEvent.click(screen.getByRole('button', { name: ur['anr.code.done'] }));
+    await waitFor(() => expect(document.body.textContent).not.toContain(CODE));
+    expect(await screen.findByText(ur['anr.closed'])).toBeTruthy();
+  });
+
+  it('M1 keeps what was typed when the other tab is opened, and never sends one report twice', async () => {
+    let answer: (r: Response) => void = () => undefined;
+    serve((url) => (url.includes('/reports') ? json({ code: CODE }, 202) : json(site())));
+    const plain = globalThis.fetch;
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => { const made = plain(url, init); return url.includes('/reports') ? new Promise<Response>((done) => { answer = done; }) : made; });
+    render(<ReportApp />);
+    await userEvent.click(await screen.findByRole('radio', { name: 'Ethics committee' }));
+    await userEvent.type(screen.getByRole('textbox', { name: /What happened/ }), 'Money is missing.');
+    const there = async () => { await userEvent.click(screen.getByRole('tab', { name: 'Follow up with my code' })); await userEvent.click(screen.getByRole('tab', { name: 'Make a report' })); };
+    await there();
+    expect((screen.getByRole('textbox', { name: /What happened/ }) as HTMLTextAreaElement).value).toBe('Money is missing.');
+    expect((screen.getByRole('radio', { name: 'Ethics committee' }) as HTMLInputElement).checked).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Send the report' }));
+    await waitFor(() => expect(bodies()).toHaveLength(1));
+    await there();
+    await userEvent.click(screen.getByRole('button', { name: /Send the report/ }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Follow up with my code' }));
+    answer(json({ code: CODE }, 202));
+    expect(await screen.findByText(CODE)).toBeTruthy(); // the code finds the reporter wherever they are on the page
+    expect(bodies()).toHaveLength(1);
+  });
+
+  it('L1 waits until the server will take the form instead of being refused for being quick', async () => {
+    let now = 0;
+    vi.spyOn(clock, 'now').mockImplementation(() => now);
+    const wait = vi.spyOn(window, 'setTimeout');
+    serve((url) => (url.includes('/reports') ? json({ code: CODE }, 202) : json(site())));
+    render(<ReportApp />);
+    await screen.findByText('TEST notice of the company.');
+    now = 3_400;
+    await report();
+    await waitFor(() => expect(wait.mock.calls.some(([, ms]) => ms === 100)).toBe(true)); // 3.5 seconds, less the 3.4 it was open
+    expect(await screen.findByText(CODE)).toBeTruthy();
+  });
+
+  it('N1 never has the browser check the spelling of what a reporter types', async () => {
+    serve((url) => (url.includes('/status') ? json(status()) : json(site())));
+    render(<ReportApp />);
+    expect((await screen.findByRole('textbox', { name: /What happened/ })).getAttribute('spellcheck')).toBe('false');
+    await userEvent.click(screen.getByRole('tab', { name: 'Follow up with my code' }));
+    expect(screen.getByRole('textbox', { name: /Your code/ }).getAttribute('spellcheck')).toBe('false');
+    await userEvent.type(screen.getByRole('textbox', { name: /Your code/ }), CODE);
+    await userEvent.click(screen.getByRole('button', { name: 'Show my report' }));
+    expect((await screen.findByRole('textbox', { name: /Your message/ })).getAttribute('spellcheck')).toBe('false');
   });
 
   it('says only that it is not available while the customer has not opened it', async () => {

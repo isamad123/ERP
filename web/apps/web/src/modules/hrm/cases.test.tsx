@@ -15,6 +15,7 @@ import { NotFoundPage } from '../../pages/errors';
 import { COMPANY, json, posts, problem, sent, serve, shell, show } from './leave-test-kit';
 import CasePage from './case-page';
 import CasesScreen from './cases';
+import { useCaseFormat } from './cases-parts';
 import CaseTypesScreen, { CaseTypeScreen } from './case-types';
 import MyCasesScreen from './my-cases';
 
@@ -143,6 +144,24 @@ describe('FR-HRM-ERL-01 S172e working on a case', () => {
     expect(button('Issue a notice')).toBeNull(); // nobody to send it to
   });
 
+  it('N2 names the UTC day of an anonymous entry wherever the company is, and the company’s own day otherwise', () => {
+    let days: string[] = [];
+    function Days() { const f = useCaseFormat(); days = [f.entered('2026-12-03T00:00:00Z'), f.entered('2026-12-03T00:00:00.0000000+00:00'), f.entered('2026-12-03T01:00:00Z')]; return null; }
+    render(<I18nRoot locale="en" timeZone="America/New_York"><Days /></I18nRoot>);
+    expect(days).toEqual(['3 December 2026', '3 December 2026', '2 December 2026']);
+  });
+
+  it('M2 stays open whatever a note says, and writes none of it to the console', async () => {
+    const said = ['error', 'warn', 'log'].map((m) => vi.spyOn(console, m as 'error').mockImplementation(() => undefined));
+    const words = '{"legalHold":"secret words of the case","reason":"x"}';
+    serveCase({ notes: [note({ text: words }), note({ id: 'n2', seq: 2, text: 'An ordinary note.' })] });
+    open();
+    expect(await screen.findByText(words)).toBeTruthy();
+    expect(screen.getByText('An ordinary note.')).toBeTruthy();
+    expect(JSON.stringify(said.flatMap((s) => s.mock.calls.map(String)))).not.toContain('secret words');
+    said.forEach((s) => s.mockRestore());
+  });
+
   it('proposes a decision only to a decider who declared no conflict', async () => {
     serveCase();
     open();
@@ -256,6 +275,32 @@ describe('FR-HRM-ERL-01 S172e the lists', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(posts()[0]!.body).toEqual({ typeId: 't1', summary: 'Shouted at me', employmentId: 'e1', respondentEmploymentId: 'e-boss' });
+  });
+
+  it('L3 never sends a grievance about the manager without the manager, and says when nobody is kept out', async () => {
+    const other = '00000000-0000-7000-8000-0000000000b2';
+    serve((method, url) => {
+      if (method === 'POST') return json({ id: 'r2', caseNo: 'CASE-9' }, 201);
+      if (url.includes('/raisable')) return json({ items: [{ id: 't1', companyId: COMPANY, code: 'g', name: names('Grievance'), kind: 'grievance', lineManagerSees: true }, { id: 't2', companyId: other, code: 'h', name: names('Second company'), kind: 'grievance', lineManagerSees: true }] });
+      if (url.includes('/me/employments')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', companyId: COMPANY, status: 'active', isPrimary: true }, { id: 'e2', employeeNo: 'E-9', companyId: other, status: 'active', isPrimary: false }] });
+      if (url.includes('/profile/summary')) return json({ job: { manager: url.includes('=e1') ? { employmentId: 'e-boss', employeeNo: 'E-2', name: 'Bano Boss' } : null } });
+      return json({ items: [] });
+    });
+    show(<MyCasesScreen />, shell(['hrm.cases.raise']));
+    await userEvent.click(await screen.findByRole('button', { name: 'Raise a grievance' }));
+    const dialog = await screen.findByRole('dialog');
+    const choose = async (kind: string) => { await userEvent.click(await within(dialog).findByRole('button', { name: /Kind of case/ })); await userEvent.click(await screen.findByRole('option', { name: kind })); };
+    const send = () => within(dialog).getByRole('button', { name: 'Send' }) as HTMLButtonElement;
+    await choose('Grievance');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /What happened/ }), 'Shouted at me');
+    await userEvent.click(await within(dialog).findByRole('radio', { name: 'My line manager, Bano Boss' }));
+    expect(send().disabled).toBe(false);
+    await choose('Second company'); // the employment there has no manager: the choice is asked again
+    await waitFor(() => expect(within(dialog).queryByRole('radio', { name: /My line manager/ })).toBeNull());
+    expect(send().disabled).toBe(true);
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'Someone else' }));
+    expect(within(dialog).getByText(/nobody is kept out of the case/)).toBeTruthy();
+    expect(posts()).toHaveLength(0);
   });
 });
 

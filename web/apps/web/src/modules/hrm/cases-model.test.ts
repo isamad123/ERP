@@ -19,6 +19,11 @@ describe('FR-HRM-ERL-01 S172e what a note of the chain says', () => {
     expect(readNote('note', '{ not json').text).toBe('{ not json');
     expect(readNote('note', '{"a":1}')).toEqual({ text: '{"a":1}' });
     expect(readNote('note', '{"legalHold":"lifted","reason":"x","extra":1}')).toEqual({ text: '{"legalHold":"lifted","reason":"x","extra":1}' });
+    // Review part e M2: an entry of the system's shape with a value the system never writes is shown as typed, so it can neither break the page nor pose as an entry.
+    for (const [kind, words] of [
+      ['note', { legalHold: 'secret words of the case', reason: 'x' }], ['addendum', { legalHold: 'toString', reason: 'x' }], ['addendum', { actionId: 'a', action: 'promotion', status: 'started' }],
+      ['addendum', { actionId: 'a', action: 'warning', status: 'done' }], ['decision', { result: 'maybe', comment: 'x' }], ['notice', { to: 'press', text: 'x' }], ['reply', { from: 7, text: 'x' }],
+    ] as const) expect(readNote(kind, JSON.stringify(words))).toEqual({ text: JSON.stringify(words) });
     expect(readNote('note', '["x"]').text).toBe('["x"]');
     expect(readNote('note', null)).toEqual({ text: null });
   });

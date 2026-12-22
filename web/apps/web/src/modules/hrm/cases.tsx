@@ -74,7 +74,7 @@ function CaseList({ view }: { view: CaseView }) {
               <tr key={c.id}>
                 <th scope="row"><Link href={`/cases/${c.id}`}><bdi>{c.caseNo}</bdi></Link></th>
                 <td>{f.name(c.type.name, c.type.code)}</td><td><LevelChip level={c.confidentiality} /></td><td><CaseStatusChip status={c.status} /></td>
-                <td>{f.lastDay(c.stageDueAt)}</td><td>{f.day(c.openedAt)}</td>
+                <td>{f.lastDay(c.stageDueAt)}</td><td>{f.entered(c.openedAt)}</td>
               </tr>))}</tbody>
           </table>
         </ScrollRegion>

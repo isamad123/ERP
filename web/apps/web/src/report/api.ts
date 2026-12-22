@@ -16,6 +16,21 @@ export class ReportProblem extends Error {
   }
 }
 
+/** The page's own clock (it only measures how long a form has been open; no time is ever sent). */
+export const clock = { now: (): number => performance.now() };
+
+// The server takes a form only some seconds after it gave it out, because machines answer at once (S1.72b: three seconds). A person who is quicker waits here instead of being refused.
+const FORM_READY_MS = 3_500;
+const given = new Map<string, number>();
+const keep = <T extends { formToken: string }>(answer: T): T => {
+  given.set(answer.formToken, clock.now());
+  return answer;
+};
+async function untilReady(formToken: string): Promise<void> {
+  const left = (given.get(formToken) ?? -Infinity) + FORM_READY_MS - clock.now();
+  if (left > 0) await new Promise((done) => { window.setTimeout(done, left); });
+}
+
 async function call<T>(method: 'GET' | 'POST', path: string, lang: Lang, body?: unknown): Promise<T> {
   let response: Response;
   try {
@@ -37,8 +52,14 @@ async function call<T>(method: 'GET' | 'POST', path: string, lang: Lang, body?: 
 }
 
 export const reportApi = {
-  site: (lang: Lang) => call<Site>('GET', '', lang),
-  send: (lang: Lang, body: { typeId: string; summary: string; formToken: string; website: string }) => call<{ code: string }>('POST', '/reports', lang, body),
-  status: (lang: Lang, code: string) => call<ReportStatus>('POST', '/reports/status', lang, { code }),
-  message: (lang: Lang, body: { code: string; text: string; formToken: string; website: string }) => call<unknown>('POST', '/reports/messages', lang, body),
+  site: (lang: Lang) => call<Site>('GET', '', lang).then(keep),
+  send: async (lang: Lang, body: { typeId: string; summary: string; formToken: string; website: string }) => {
+    await untilReady(body.formToken);
+    return call<{ code: string }>('POST', '/reports', lang, body);
+  },
+  status: (lang: Lang, code: string) => call<ReportStatus>('POST', '/reports/status', lang, { code }).then(keep),
+  message: async (lang: Lang, body: { code: string; text: string; formToken: string; website: string }) => {
+    await untilReady(body.formToken);
+    return call<unknown>('POST', '/reports/messages', lang, body);
+  },
 };

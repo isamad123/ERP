@@ -19,6 +19,8 @@ export interface FieldBase {
   isDisabled?: boolean;
   isReadOnly?: boolean;
   name?: string;
+  /** `false` keeps the browser from checking the spelling, which some browsers do at their maker's servers. */
+  spellCheck?: 'true' | 'false';
 }
 
 export function FieldLabel({ label, isRequired }: { label: string; isRequired?: boolean | undefined }) {
