@@ -183,6 +183,21 @@ public sealed class TemplateTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task S174c_FR_KRN_DOC_06_a_letterhead_not_yet_saved_is_previewed_around_the_body_and_nothing_is_stored()
+    {
+        var admin = await AdminAsync();
+        var before = await _rig.ScalarAsync<long>("select count(*) from doc.template_versions", Ct);
+        var preview = await PostAsync(admin, "/api/doc/templates/preview", new { body = "<p>Inside</p>", outputFormat = "html", language = "en", entityType = "-", letterheadBody = "<header>DRAFT HEAD</header>{{ content }}<footer>DRAFT FOOT</footer>" });
+        Assert.True(preview.Status == HttpStatusCode.OK, preview.Text);
+        var html = preview.Json.GetProperty("html").GetString()!;
+        Assert.Contains("<header>DRAFT HEAD</header><p>Inside</p><footer>DRAFT FOOT</footer>", html, StringComparison.Ordinal);
+        Assert.Equal(before, await _rig.ScalarAsync<long>("select count(*) from doc.template_versions", Ct));
+
+        var broken = await PostAsync(admin, "/api/doc/templates/preview", new { body = "<p>x</p>", outputFormat = "html", language = "en", entityType = "-", letterheadBody = "{{ if }}" });
+        Assert.Equal(HttpStatusCode.BadRequest, broken.Status); // the design is checked like any body
+    }
+
+    [Fact]
     public async Task S111c2_KRN_DOC_05_versions_go_draft_active_retired_and_the_active_one_is_never_changed()
     {
         var admin = await AdminAsync();
