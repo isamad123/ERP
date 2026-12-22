@@ -15,6 +15,8 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         global::System.ArgumentNullException.ThrowIfNull(modelBuilder);
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AnnouncementAudienceConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AnnouncementConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ApplicationAnswerConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ApplicationFileConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ApplicationStageHistoryConfiguration());
@@ -184,6 +186,10 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PolicyAudienceConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PolicyPublicationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PolicyVersionConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PollHoldConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PollReceiptConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PollVoteConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PollConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PositionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PostingQuestionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PreviousEmployerIncomeConfiguration());
@@ -225,6 +231,10 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StatutoryTableConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StrengthExceptionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.SuccessionCandidateConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.SurveyHoldConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.SurveyInviteConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.SurveyResponseConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.SurveyConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TalentPlacementConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TalentPoolMemberConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TalentPoolConfiguration());
@@ -252,6 +262,8 @@ public static class HrmGeneratedServices
 {
     public static IServiceCollection AddHrmGeneratedRepositories(this IServiceCollection services)
     {
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IAnnouncementAudienceRepository, global::Erp.Hrm.Infrastructure.Generated.AnnouncementAudienceRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IAnnouncementRepository, global::Erp.Hrm.Infrastructure.Generated.AnnouncementRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IApplicationAnswerRepository, global::Erp.Hrm.Infrastructure.Generated.ApplicationAnswerRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IApplicationFileRepository, global::Erp.Hrm.Infrastructure.Generated.ApplicationFileRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IApplicationStageHistoryRepository, global::Erp.Hrm.Infrastructure.Generated.ApplicationStageHistoryRepository>();
@@ -418,6 +430,10 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPolicyAudienceRepository, global::Erp.Hrm.Infrastructure.Generated.PolicyAudienceRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPolicyPublicationRepository, global::Erp.Hrm.Infrastructure.Generated.PolicyPublicationRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPolicyVersionRepository, global::Erp.Hrm.Infrastructure.Generated.PolicyVersionRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IPollHoldRepository, global::Erp.Hrm.Infrastructure.Generated.PollHoldRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IPollReceiptRepository, global::Erp.Hrm.Infrastructure.Generated.PollReceiptRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IPollVoteRepository, global::Erp.Hrm.Infrastructure.Generated.PollVoteRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IPollRepository, global::Erp.Hrm.Infrastructure.Generated.PollRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPositionRepository, global::Erp.Hrm.Infrastructure.Generated.PositionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPostingQuestionRepository, global::Erp.Hrm.Infrastructure.Generated.PostingQuestionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPreviousEmployerIncomeRepository, global::Erp.Hrm.Infrastructure.Generated.PreviousEmployerIncomeRepository>();
@@ -459,6 +475,10 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IStatutoryTableRepository, global::Erp.Hrm.Infrastructure.Generated.StatutoryTableRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IStrengthExceptionRepository, global::Erp.Hrm.Infrastructure.Generated.StrengthExceptionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ISuccessionCandidateRepository, global::Erp.Hrm.Infrastructure.Generated.SuccessionCandidateRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ISurveyHoldRepository, global::Erp.Hrm.Infrastructure.Generated.SurveyHoldRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ISurveyInviteRepository, global::Erp.Hrm.Infrastructure.Generated.SurveyInviteRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ISurveyResponseRepository, global::Erp.Hrm.Infrastructure.Generated.SurveyResponseRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ISurveyRepository, global::Erp.Hrm.Infrastructure.Generated.SurveyRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITalentPlacementRepository, global::Erp.Hrm.Infrastructure.Generated.TalentPlacementRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITalentPoolMemberRepository, global::Erp.Hrm.Infrastructure.Generated.TalentPoolMemberRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITalentPoolRepository, global::Erp.Hrm.Infrastructure.Generated.TalentPoolRepository>();

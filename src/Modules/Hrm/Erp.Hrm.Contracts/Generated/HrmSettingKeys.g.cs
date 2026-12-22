@@ -353,6 +353,18 @@ public static class HrmSettingKeys
     /// <summary>Months after the end of the last employment before this data may be erased: who held which asset, resource bookings and consumables issued (kept; the identity waits for this period); 0 means not set.</summary>
     public const string HrmPrivacyRetentionAssets = "hrm.privacy.retention.assets";
 
+    /// <summary>Months after the end of the last employment before this data may be erased: announcement acknowledgements, poll receipts and survey invitations (kept; the identity waits for this period); 0 means not set.</summary>
+    public const string HrmPrivacyRetentionEngagement = "hrm.privacy.retention.engagement";
+
+    /// <summary>The fewest answers a group needs before its result of an anonymous survey or poll is shown; 0 means not set: no breakdown is ever shown and the overall result shows only from 10 answers (a safe floor).</summary>
+    public const string HrmErlSurveyMinGroup = "hrm.erl.survey_min_group";
+
+    /// <summary>Days between reminders to people who have not acknowledged an announcement that requires it; 0 means not set (no reminders).</summary>
+    public const string HrmErlAckReminderDays = "hrm.erl.ack_reminder_days";
+
+    /// <summary>Days between reminders to people who have not finished a survey; 0 means not set (no reminders). A reminder never reveals who answered what..</summary>
+    public const string HrmErlSurveyReminderDays = "hrm.erl.survey_reminder_days";
+
     /// <summary>Whether the public anonymous report page takes reports on this customer's address.</summary>
     public const string HrmErlAnonymousReportingEnabled = "hrm.erl.anonymous_reporting_enabled";
 

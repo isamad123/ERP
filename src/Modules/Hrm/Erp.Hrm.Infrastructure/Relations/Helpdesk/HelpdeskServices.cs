@@ -20,6 +20,7 @@ public static class HelpdeskServices
         services.TryAddScoped<CaseCalendar>();
         services.TryAddScoped<IHelpdeskService, HelpdeskService>();
         services.TryAddScoped<IKnowledgeBaseService, KnowledgeBaseService>();
+        services.TryAddScoped<IEngagementService, Engagement.EngagementService>(); // S1.72c instalment 2 (CR-180)
         return services;
     }
 
@@ -29,6 +30,7 @@ public static class HelpdeskServices
         ArgumentNullException.ThrowIfNull(services);
         services.AddHrmHelpdesk();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, HelpdeskSlaJob>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, Engagement.EngagementJob>());
         return services;
     }
 }

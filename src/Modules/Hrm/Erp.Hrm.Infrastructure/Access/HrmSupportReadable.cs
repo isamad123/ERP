@@ -38,6 +38,8 @@ public static class HrmSupportReadable
         ["hrm.change_requests.read"] = "a change request keeps the person's current and proposed values as text",
         ["hrm.service_requests.read"] = "free text the employee typed",
         ["hrm.kb.read"] = "the knowledge base is read through its own screens by the employees it is meant for, and its audience rules name people (S1.72c)",
+        ["hrm.announcements.read"] = "announcements are read and acknowledged by the employees they reach, and acknowledging is the employee's own act (S1.72c)",
+        ["hrm.directory.read"] = "the staff directory lists people by name and role, which a support session never needs (S1.72c)",
         ["hrm.privacy_requests.read"] = "a data subject's own requests",
         ["hrm.tax_declarations.read"] = "tax affairs of a person",
         ["hrm.tax_elections.read"] = "tax affairs with earlier years' income",
