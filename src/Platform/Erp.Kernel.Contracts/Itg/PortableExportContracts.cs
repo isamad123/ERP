@@ -43,6 +43,9 @@ public interface IPortableExportService
 {
     Task<PortableExportRequested> RequestAsync(string? reason, CancellationToken cancellationToken);
 
+    /// <summary>404 unless the held request is a portable export one and the caller holds the export permission for all companies.</summary>
+    Task RequireRequestAsync(Guid requestId, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<PortableExportView>> ListAsync(CancellationToken cancellationToken);
 
     Task<PortableExportView> GetAsync(Guid id, CancellationToken cancellationToken);

@@ -38,7 +38,7 @@ public sealed class PortableExportService(ITenantConnectionProvider tenant, ICur
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await IdentityDb.ExecuteAsync(c, tx, "select pg_advisory_xact_lock(hashtext('itg.portable_export'))", cancellationToken).ConfigureAwait(false);
-        if (await PortableExportRules2.BusyAsync(c, tx, clock.UtcNow, cancellationToken).ConfigureAwait(false))
+        if (await PortableExportQueue.BusyAsync(c, tx, clock.UtcNow, cancellationToken).ConfigureAwait(false))
         {
             throw new PortableExportException("errors.portable_export.already_running", 409);
         }
@@ -55,6 +55,16 @@ public sealed class PortableExportService(ITenantConnectionProvider tenant, ICur
             new JsonObject { ["request_id"] = request.ToString(), ["reason"] = reason.Trim() }, actor.UserId), cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new PortableExportRequested(request);
+    }
+
+    public async Task RequireRequestAsync(Guid requestId, CancellationToken cancellationToken)
+    {
+        await RequireAsync(cancellationToken).ConfigureAwait(false);
+        await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
+        if (!await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from iam.maker_checker_requests where id = $1 and action_type = $2)", cancellationToken, requestId, PortableExportCodes.HeldKind).ConfigureAwait(false))
+        {
+            throw new PortableExportException("errors.portable_export.not_found", 404);
+        }
     }
 
     public async Task<IReadOnlyList<PortableExportView>> ListAsync(CancellationToken cancellationToken)
@@ -90,7 +100,7 @@ public sealed class PortableExportService(ITenantConnectionProvider tenant, ICur
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await IdentityDb.ExecuteAsync(c, tx, "select pg_advisory_xact_lock(hashtext('itg.portable_export'))", cancellationToken).ConfigureAwait(false);
-        if (await PortableExportRules2.BusyAsync(c, tx, clock.UtcNow, cancellationToken).ConfigureAwait(false))
+        if (await PortableExportQueue.BusyAsync(c, tx, clock.UtcNow, cancellationToken).ConfigureAwait(false))
         {
             throw new PortableExportException("errors.portable_export.already_running", 409);
         }
@@ -154,7 +164,7 @@ public sealed class PortableExportService(ITenantConnectionProvider tenant, ICur
     }
 }
 
-internal static class PortableExportRules2
+internal static class PortableExportQueue
 {
     /// <summary>One export at a time; a row untouched for longer than the run may take belongs to a stopped worker and no longer blocks.</summary>
     public static Task<bool> BusyAsync(NpgsqlConnection c, NpgsqlTransaction tx, DateTimeOffset now, CancellationToken ct) =>
@@ -168,17 +178,24 @@ public sealed class PortableExportHandler(IServiceProvider services) : IHeldChan
 
     public string ApprovePermission => PortableExportPermissions.Manage;
 
-    public Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => Task.FromResult(true);
+    // The copy holds every company, so only an approver for all companies sees or decides it (review M1).
+    public Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
+        services.GetRequiredService<ICallerAccess>().CoversCompanyAsync(PortableExportPermissions.Manage, null, cancellationToken).AsTask();
 
     public async Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
     {
         var tx = (NpgsqlTransaction)transaction;
-        return await PortableExportRules2.BusyAsync(tx.Connection!, tx, services.GetRequiredService<IClock>().UtcNow, cancellationToken).ConfigureAwait(false) ? new HeldChangeProblem("errors.portable_export.already_running") : null;
+        return await PortableExportQueue.BusyAsync(tx.Connection!, tx, services.GetRequiredService<IClock>().UtcNow, cancellationToken).ConfigureAwait(false) ? new HeldChangeProblem("errors.portable_export.already_running") : null;
     }
 
     public async Task<HeldChangeProblem?> ApplyAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(change);
+        if (!await VisibleAsync(change, transaction, cancellationToken).ConfigureAwait(false))
+        {
+            return new HeldChangeProblem("errors.access.forbidden");
+        }
+
         if (await CheckAsync(change, transaction, cancellationToken).ConfigureAwait(false) is { } problem)
         {
             return problem;

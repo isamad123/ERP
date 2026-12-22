@@ -19,7 +19,10 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public async ValueTask InitializeAsync() => _rig = await ImportRig.StartAsync(fx, Ct, "pe");
+    private static int _customers;
+
+    // Each test its own customer: an export and its held request are customer-wide.
+    public async ValueTask InitializeAsync() => _rig = await ImportRig.StartAsync(fx, Ct, "pe" + Interlocked.Increment(ref _customers));
 
     public async ValueTask DisposeAsync() => await _rig.DisposeAsync();
 
@@ -104,9 +107,20 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         var users = Encoding.UTF8.GetString(files[names.First(n => n.StartsWith("data/iam.users.", StringComparison.Ordinal))]);
         Assert.Contains("\"username\"", users, StringComparison.Ordinal);
         // Run with the requester's rights only: a tenant administrator holds no HR read right, so HR's sensitive columns are left out and named (R-1604).
-        var unreadable = manifest.GetProperty("omittedColumns").EnumerateArray().Where(c => c.GetProperty("reason").GetString() == "not_readable_by_requester").Select(c => c.GetProperty("column").GetString()).ToList();
-        Assert.Contains("hrm.employee_bank_accounts.account_number", unreadable);
-        Assert.Contains("hrm.persons.first_name", unreadable);
+        
+        foreach (var table in new[] { "hrm.persons", "hrm.employments", "hrm.employee_bank_accounts", "hrm.pay_traces", "hrm.leave_requests", "hrm.separations", "hrm.helpdesk_tickets", "hrm.pay_runs" })
+        {
+            Assert.Contains(table, omitted); // fail closed (review H1, H3): no HR read right, the whole table stays out
+        }
+
+        foreach (var schema in new[] { "cfg", "doc", "hrm", "iam", "itg", "ntf", "org", "ref", "wf" })
+        {
+            Assert.DoesNotContain(names, n => n.StartsWith($"data/{schema}.outbox_messages", StringComparison.Ordinal) || n.StartsWith($"data/{schema}.inbox_messages", StringComparison.Ordinal)); // review H2
+        }
+
+        Assert.Contains("hrm.outbox_messages", omitted);
+        Assert.DoesNotContain(names, n => n.StartsWith("data/hrm.persons", StringComparison.Ordinal) || n.StartsWith("data/hrm.pay_", StringComparison.Ordinal));
+        Assert.Contains("wf.workflow_instances.context", manifest.GetProperty("omittedColumns").EnumerateArray().Select(c => c.GetProperty("column").GetString()));
         Assert.Contains(names, n => n == "WATERMARK.txt");
         Assert.Contains(manifest.GetProperty("requestedBy").GetString()!, Encoding.UTF8.GetString(files["WATERMARK.txt"]), StringComparison.Ordinal);
         Assert.Equal(_rig.Admin.ToString("D"), manifest.GetProperty("requestedBy").GetString());
@@ -116,6 +130,97 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains(account, registrations, StringComparison.Ordinal);
         Assert.DoesNotContain("value_hmac", registrations, StringComparison.Ordinal);
         Assert.True(await _rig.ScalarAsync<long>("select count(*) from aud.security_events where event_type like 'itg.portable_export.%'", Ct) >= 2);
+    }
+
+    private async Task<(Guid Request, Guid Checker)> AskAsync()
+    {
+        var checker = await PersonAsync("itg.portable_exports.manage");
+        var asked = await _rig.PostJsonAsync(Base, new { reason = "leaving" }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Text);
+        return (asked.Json.GetProperty("requestId").GetGuid(), checker);
+    }
+
+    private async Task<Dictionary<string, byte[]>> RunAndReadAsync(Guid request, Guid checker)
+    {
+        var approved = await _rig.PostJsonAsync($"{Base}/approvals/{request}/approve", new { reason = "agreed" }, Ct, checker);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Text);
+        var waiting = (await _rig.GetAsync(Base, Ct)).Json.EnumerateArray().Single().GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Accepted, (await _rig.PostJsonAsync($"{Base}/{waiting}/start", null, Ct)).Status);
+        await _rig.RunJobsAsync(Ct);
+        var row = (await _rig.GetAsync(Base, Ct)).Json.EnumerateArray().Single();
+        Assert.Equal("done", row.GetProperty("status").GetString());
+        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var part in row.GetProperty("parts").EnumerateArray())
+        {
+            var download = await _rig.GetAsync($"{Base}/{waiting}/parts/{part.GetProperty("number").GetInt32()}", Ct);
+            using var zip = new ZipArchive(new MemoryStream(download.Bytes), ZipArchiveMode.Read);
+            foreach (var entry in zip.Entries)
+            {
+                await using var s = entry.Open();
+                var copy = new MemoryStream();
+                await s.CopyToAsync(copy, Ct);
+                files[entry.FullName] = copy.ToArray();
+            }
+        }
+
+        return files;
+    }
+
+    [Fact]
+    public async Task FR_ADM_DAT_09_a_requester_with_the_HR_and_payroll_read_rights_gets_the_personal_and_pay_tables()
+    {
+        await _rig.ExecAsync("insert into iam.user_roles (id, user_id, role_id, company_id, reason, valid_from, created_at, created_by, updated_at, updated_by) select gen_random_uuid(), $1, id, null, 'test', current_date - 1, now(), $2, now(), $2 from iam.roles where code in ('hr_admin', 'payroll_manager')",
+            Ct, _rig.Admin, BaselineSeed.SystemUserId);
+        var (request, checker) = await AskAsync();
+        var files = await RunAndReadAsync(request, checker);
+        var manifest = JsonDocument.Parse(files["manifest.json"]).RootElement;
+        var omitted = manifest.GetProperty("omittedTables").EnumerateArray().Where(t => t.GetProperty("reason").GetString() == "not_readable_by_requester").Select(t => t.GetProperty("table").GetString()!).ToList();
+        TestContext.Current.TestOutputHelper?.WriteLine("not readable: " + string.Join(", ", omitted));
+        foreach (var table in new[] { "hrm.persons", "hrm.employments", "hrm.person_identifiers", "hrm.employee_bank_accounts", "hrm.pay_runs", "hrm.pay_results", "hrm.pay_traces", "hrm.payslips", "hrm.leave_requests", "hrm.separations", "hrm.task_activity", "hrm.offer_lines", "hrm.assets", "ref.currencies", "iam.role_permissions", "cfg.numbering_counters" })
+        {
+            Assert.True(files.Keys.Any(n => n.Contains($"/{table}.", StringComparison.Ordinal)), $"{table} missing; not readable: {string.Join(", ", omitted)}");
+        }
+
+        var columns = manifest.GetProperty("omittedColumns").EnumerateArray().Select(c => c.GetProperty("column").GetString()).ToList();
+        Assert.Contains("hrm.location_evidence.distance_m", columns);
+        Assert.Contains("hrm.id_cards.verify_code", columns);
+        Assert.DoesNotContain("hrm.persons.first_name", columns);
+        Assert.DoesNotContain("hrm.person_identifiers.value", columns);
+    }
+
+    [Fact]
+    public async Task FR_ADM_DAT_09_an_approver_for_one_company_only_is_refused_and_an_ended_licence_still_lets_the_export_finish()
+    {
+        var (request, checker) = await AskAsync();
+        var narrow = await PersonAsync("itg.portable_exports.manage");
+        await _rig.ExecAsync("update iam.user_roles set company_id = $2 where user_id = $1", Ct, narrow, _rig.Docs.Company);
+        var refused = await _rig.PostJsonAsync($"{Base}/approvals/{request}/approve", new { reason = "agreed" }, Ct, narrow);
+        Assert.True(refused.Status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound, refused.Text);
+        await fx.SetDaysAfterEndAsync(_rig.Code, 80, Ct);
+        try
+        {
+            var files = await RunAndReadAsync(request, checker);
+            Assert.Contains("manifest.json", files.Keys);
+        }
+        finally
+        {
+            await fx.SetDaysAfterEndAsync(_rig.Code, null, Ct);
+        }
+    }
+
+    [Fact]
+    public async Task FR_ADM_DAT_09_a_stopped_run_is_failed_and_its_stored_parts_are_destroyed()
+    {
+        var (request, checker) = await AskAsync();
+        await RunAndReadAsync(request, checker);
+        // As if the worker had been killed after storing its parts: the row still says running, long ago, and names nothing.
+        await _rig.ExecAsync("update itg.portable_exports set status = 'running', parts = null, updated_at = now() - interval '30 days'", Ct);
+        await _rig.ExecAsync("update doc.files set retention_until = null where owner_type = 'itg.portable_exports'", Ct);
+        _rig.Docs.Clock.Advance(TimeSpan.FromDays(1));
+        await _rig.Jobs.QueueAsync(Erp.Kernel.Contracts.Itg.ExportCodes.ExpireJob, ct: Ct);
+        await _rig.RunJobsAsync(Ct);
+        Assert.Equal("failed", await _rig.ScalarAsync<string>("select status from itg.portable_exports", Ct));
+        Assert.Equal(0, await _rig.ScalarAsync<long>("select count(*) from doc.files where owner_type = 'itg.portable_exports' and storage_key <> 'purged'", Ct));
     }
 
     [Fact]

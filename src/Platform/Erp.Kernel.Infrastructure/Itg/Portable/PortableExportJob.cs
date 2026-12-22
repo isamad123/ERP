@@ -21,7 +21,7 @@ using Npgsql;
 namespace Erp.Kernel.Infrastructure.Itg.Portable;
 
 /// <summary>Sizes of the parts; a test shrinks them.</summary>
-public sealed record PortableExportOptions(long PartBytes = 64 * 1024 * 1024, int RowsPerFile = 50_000)
+public sealed record PortableExportOptions(long PartBytes = 64 * 1024 * 1024, int RowsPerFile = 50_000, long FileBytes = 16 * 1024 * 1024)
 {
     public static PortableExportOptions Default { get; } = new();
 }
@@ -58,10 +58,12 @@ public sealed class PortableExportJob : IJobHandler
             return;
         }
 
-        var requester = sp.GetRequiredService<ICurrentActor>().UserId;
         var parts = new List<PortablePart>();
         try
         {
+            // A run taken again starts clean: the parts of the stopped attempt are destroyed.
+            await PortableExportExpiry.PurgeFilesAsync(c, files, id, system, cancellationToken).ConfigureAwait(false);
+
             // Made with the requester's rights: they must still hold the permission for all companies when the run starts.
             if (!await sp.GetRequiredService<IPermissionChecker>().HasPermissionAsync(PortableExportPermissions.Manage, cancellationToken).ConfigureAwait(false)
                 || !await sp.GetRequiredService<ICallerAccess>().CoversCompanyAsync(PortableExportPermissions.Manage, null, cancellationToken).ConfigureAwait(false))
@@ -79,12 +81,10 @@ public sealed class PortableExportJob : IJobHandler
                 new JsonPayload(JsonSerializer.Serialize(parts)), now, now.AddDays(keep), system).ConfigureAwait(false);
             await job.LogAsync("info", $"Portable export written in {parts.Count} part(s).", cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception)
         {
-            foreach (var part in parts)
-            {
-                await files.PurgeAsync(part.FileId, system, CancellationToken.None).ConfigureAwait(false);
-            }
+            // A time limit or a stopping worker is a failure too: nothing of the run may stay behind.
+            await PortableExportExpiry.PurgeFilesAsync(c, files, id, system, CancellationToken.None).ConfigureAwait(false);
 
             await IdentityDb.ExecuteAsync(c, null, "update itg.portable_exports set status = 'failed', error_key = 'errors.portable_export.failed', parts = null, updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1",
                 CancellationToken.None, id, clock.UtcNow, system).ConfigureAwait(false);
@@ -113,6 +113,15 @@ public sealed class PortableExportJob : IJobHandler
         var takenAt = clock.UtcNow.ToString("O", CultureInfo.InvariantCulture);
         var watermark = $"Portable export {id} of {code}. Made for {requesterName} ({requester}) on {takenAt}. Confidential: contains personal data.";
         var shown = new List<(string Table, List<string> Fields, int Rows)>();
+        var masked = sp.GetServices<PortableExportMasking>().SelectMany(m => m.Columns).ToHashSet(StringComparer.Ordinal);
+        var permissions = sp.GetRequiredService<IPermissionChecker>();
+        var coverage = sp.GetRequiredService<ICallerAccess>();
+        async Task<bool> HoldsAsync(string permission) =>
+            await permissions.HasPermissionAsync(permission, ct).ConfigureAwait(false) && await coverage.CoversCompanyAsync(permission, null, ct).ConfigureAwait(false);
+        async Task<bool> ReadsSalaryAsync(string table) =>
+            catalog.Find(table) is { } r
+            && (await fields.ForEveryRowAsync(r.Fields, r.IsScoped, "read", null, ct).ConfigureAwait(false)) is var map
+            && r.Fields.Fields.Where(f => f.FieldClass == "salary").All(f => map.Of(f.Key) >= FieldAccessLevel.ReadOnly);
         var listed = new JsonArray();
         using var zip = new PartWriter(options, watermark, async (bytes, number) =>
         {
@@ -130,10 +139,31 @@ public sealed class PortableExportJob : IJobHandler
                 continue;
             }
 
-            // What the requester may read of this table: only roles whose scope covers every row count (R-1604).
+            // What the requester may read of this table. Fail closed: a table they hold no covering read right for is left out whole (R-1604).
             var resource = catalog.Find(table);
-            var access = resource is null ? null : await fields.ForEveryRowAsync(resource.Fields, resource.IsScoped, "read", null, ct).ConfigureAwait(false);
-            var mayRead = access is not null && access.Levels.Values.Any(l => l > FieldAccessLevel.Hidden);
+            FieldAccessMap? access = null;
+            if (resource is not null)
+            {
+                var governing = PortableExportRules.Governing(table) ?? table + ".read";
+                var dot = governing.LastIndexOf('.');
+                access = await fields.ForEveryRowAsync(new FieldCatalog(governing[..dot], resource.Fields.Fields), resource.IsScoped, governing[(dot + 1)..], null, ct).ConfigureAwait(false);
+            }
+
+            var mayRead = access is not null
+                ? access.Levels.Values.Any(l => l > FieldAccessLevel.Hidden)
+                : PortableExportRules.IsOpen(table) || (PortableExportRules.Governing(table) is { } needed && await HoldsAsync(needed).ConfigureAwait(false));
+            var payTable = PortableExportRules.PayTable(table);
+            if (payTable is { } pay)
+            {
+                mayRead = await HoldsAsync(pay.Permission).ConfigureAwait(false) && await ReadsSalaryAsync(pay.SalaryOf).ConfigureAwait(false);
+            }
+
+            if (!mayRead)
+            {
+                omittedTables.Add(new JsonObject { ["table"] = table, ["reason"] = PortableExportRules.NotReadable });
+                continue;
+            }
+
             var classed = new List<string>();
             var kept = new List<(string Name, bool Encrypted)>();
             foreach (var (name, type) in columns)
@@ -141,19 +171,45 @@ public sealed class PortableExportJob : IJobHandler
                 var column = $"{table}.{name}";
                 var omitted = PortableExportRules.ColumnOmitted(table, name);
                 var info = resource?.Fields.Find(name);
-                var sensitive = info?.FieldClass is not null || info?.IsName == true || type == "bytea";
+                var reveal = PortableExportRules.RevealPermission(column);
+                var sensitive = info?.FieldClass is not null || info?.IsName == true || type == "bytea" || masked.Contains(column);
                 if (omitted is null)
                 {
-                    var open = info is not null && mayRead && access!.Of(info.Key) >= FieldAccessLevel.ReadOnly
-                        && (!info.IsCustom || access.Levels.Where(l => l.Key.StartsWith(FieldAccessMap.CustomPrefix, StringComparison.Ordinal)).All(l => l.Value >= FieldAccessLevel.ReadOnly));
-                    // A sensitive column needs the requester's read right; a plain one is left out only when a rule of theirs hides it.
-                    if (!open && (sensitive || (mayRead && info is not null)))
+                    if (payTable is not null)
+                    {
+                        classed.Add(name);
+                    }
+                    else if (reveal is not null)
+                    {
+                        if (await HoldsAsync(reveal).ConfigureAwait(false) && (info is null || access!.Of(info.Key) >= FieldAccessLevel.ReadOnly))
+                        {
+                            classed.Add(name);
+                        }
+                        else
+                        {
+                            omitted = PortableExportRules.NotReadable;
+                        }
+                    }
+                    else if (info is null)
+                    {
+                        // A column the field catalogue does not describe: a sealed one has no reviewed reveal right.
+                        if (type == "bytea")
+                        {
+                            omitted = PortableExportRules.Sealed;
+                        }
+                        else if (sensitive)
+                        {
+                            classed.Add(name);
+                        }
+                    }
+                    else if (access!.Of(info.Key) < FieldAccessLevel.ReadOnly
+                        || (info.IsCustom && access.Levels.Where(l => l.Key.StartsWith(FieldAccessMap.CustomPrefix, StringComparison.Ordinal)).Any(l => l.Value < FieldAccessLevel.ReadOnly)))
                     {
                         omitted = PortableExportRules.NotReadable;
                     }
                     else if (sensitive)
                     {
-                        classed.Add(info!.Key);
+                        classed.Add(info.Key);
                     }
                 }
 
@@ -165,6 +221,12 @@ public sealed class PortableExportJob : IJobHandler
                 {
                     omittedColumns.Add(new JsonObject { ["column"] = column, ["reason"] = omitted });
                 }
+            }
+
+            if (kept.Count == 0)
+            {
+                omittedTables.Add(new JsonObject { ["table"] = table, ["reason"] = PortableExportRules.NotReadable });
+                continue;
             }
 
             var filter = PortableExportRules.RowFilter(table);
@@ -179,6 +241,7 @@ public sealed class PortableExportJob : IJobHandler
             var json = PortableExportRules.IsConfiguration(table);
             var total = 0;
             var chunk = new List<string?[]>();
+            var size = 0L;
             var number = 0;
             async Task FlushAsync()
             {
@@ -189,6 +252,7 @@ public sealed class PortableExportJob : IJobHandler
                 listed.Add(new JsonObject { ["name"] = name, ["table"] = table, ["rows"] = chunk.Count, ["sha256"] = Convert.ToHexStringLower(SHA256.HashData(bytes)), ["part"] = part });
                 total += chunk.Count;
                 chunk.Clear();
+                size = 0;
             }
 
             while (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -205,7 +269,8 @@ public sealed class PortableExportJob : IJobHandler
                 }
 
                 chunk.Add(row);
-                if (chunk.Count >= options.RowsPerFile)
+                size += row.Sum(v => (long)(v?.Length ?? 0));
+                if (chunk.Count >= options.RowsPerFile || size >= options.FileBytes)
                 {
                     await FlushAsync().ConfigureAwait(false);
                 }
@@ -232,7 +297,8 @@ public sealed class PortableExportJob : IJobHandler
             ["files"] = listed,
             ["omittedTables"] = omittedTables,
             ["omittedColumns"] = omittedColumns,
-            ["note"] = "Values are raw text for migration (not spreadsheet-safe). Attached files and the audit chain are not included.",
+            ["omittedSchemas"] = new JsonArray(new JsonObject { ["schema"] = "aud", ["reason"] = "audit" }, new JsonObject { ["schema"] = "job", ["reason"] = "machinery" }, new JsonObject { ["schema"] = "meta", ["reason"] = "machinery" }),
+            ["note"] = "Values are raw text for migration (not spreadsheet-safe). Attached files and the audit chain are not included. A table or column marked not_readable_by_requester needs a requester who holds its read or reveal permission for all companies.",
         }.ToJsonString();
         var manifestBytes = Utf8.GetBytes(manifest);
         await zip.AddAsync("manifest.json", manifestBytes).ConfigureAwait(false);

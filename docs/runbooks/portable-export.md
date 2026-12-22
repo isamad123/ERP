@@ -1,12 +1,12 @@
 # Portable tenant export (FR-ADM-DAT-09)
 
-A copy of one customer's data and configuration, for leaving the product or moving it (slice S1.74b2, R-1518, R-1600 to R-1603).
+A copy of one customer's data and configuration, for leaving the product or moving it (slice S1.74b2, R-1518, R-1600 to R-1606 and R-1609).
 
 ## How to get one
 No screen yet (web screens were cut, R-1650); the API is used.
 
 1. An administrator with `itg.portable_exports.manage`: `POST /api/itg/portable-exports` `{"reason": "..."}`. Answer 202 with `requestId`.
-2. A **second** person with the same permission: `POST /api/iam/maker-checker-requests/{requestId}/approve` `{"reason": "..."}`.
+2. A **second** person with the same permission **for all companies**: `POST /api/itg/portable-exports/approvals/{requestId}/approve` `{"reason": "..."}` (it works when the licence is read-only or locked).
 3. The requester starts it: `POST /api/itg/portable-exports/{id}/start`. The worker then writes the export with **the requester's own rights**. `GET /api/itg/portable-exports` shows `status` (`queued`, `running`, `done`, `failed`, `expired`) and the parts.
 4. The requester downloads each part: `GET /api/itg/portable-exports/{id}/parts/{n}`. Nobody else can.
 
@@ -23,7 +23,9 @@ Encrypted values (bank accounts, identity numbers and the like) are **in clear t
 **Do not open the CSV files in a spreadsheet**: a value starting with `=` would be read as a formula.
 
 ## What is not inside (also listed in the manifest, with the reason)
-Anything salary, personal, restricted or encrypted that the requester may not read for every record (`not_readable_by_requester`). **For a full exit copy the requester needs HR and payroll read roles as well as tenant administration**; read the manifest before relying on the export.
-Passwords, sessions, tokens, keys and hashes; employee-relations cases and their files; who rated a peer or 360 review; anonymous survey answers and poll votes;
-location positions; queues, drafts and pending approvals; the audit chain; attached and generated files (documents, payslips, letters).
+The export reads only what the requester may read. **A table they hold no read right for, for all companies, is left out whole** (`not_readable_by_requester`); a tenant administrator alone gets the set-up and access data only.
+**For a full exit copy the requester needs the HR and payroll roles as well as tenant administration.** Identity numbers, bank accounts, registration numbers and asset serials also need the matching reveal permission.
+Read the manifest before relying on the export: some things stay out even then, because no role reads them for every record (helpdesk tickets and messages, form responses, check-ins, shared-resource bookings, people's saved views and notification preferences).
+Also never inside: passwords, sessions, tokens, keys, hashes, registered phones and card references; employee-relations cases and their files; who rated a peer or 360 review; anonymous survey answers and poll votes;
+location positions, distances and phone facts of a punch; workflow request values, decision details and comments (`copied_values`); queues, drafts and pending approvals; the audit chain; attached and generated files (documents, payslips, letters).
 For a complete copy of everything, use the database backup and file store (`tenant-backup-restore.md`).

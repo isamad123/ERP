@@ -13,7 +13,7 @@ namespace Erp.IntegrationTests.Tenancy.Isolation;
 /// </summary>
 public sealed class PortableExportProbe(IsolationFixture fx, WebApplication app)
 {
-    private sealed record Material(Guid Admin, Guid Export, string Reason);
+    private sealed record Material(Guid Admin, Guid Export, Guid Request, string Reason);
 
     public static bool Covers(string pattern) => pattern.StartsWith("/api/itg/portable-exports", StringComparison.Ordinal);
 
@@ -93,6 +93,8 @@ public sealed class PortableExportProbe(IsolationFixture fx, WebApplication app)
             "GET /api/itg/portable-exports" => new Plan(Base, () => null, Ok, Ok),
             // A blank reason reaches the handler in either customer and asks for nothing.
             "POST /api/itg/portable-exports" => new Plan(Base, () => Json(new { reason = " " }), HttpStatusCode.BadRequest, HttpStatusCode.BadRequest),
+            // A's own request: A is refused as its maker (nobody approves their own), B does not learn that it exists.
+            "POST /api/itg/portable-exports/approvals/{requestId:guid}/approve" => new Plan($"{Base}/approvals/{m.Request}/approve", () => Json(new { reason = "probe" }), None, HttpStatusCode.Forbidden),
             "POST /api/itg/portable-exports/{id:guid}/start" => new Plan($"{Base}/{m.Export}/start", () => Json(new { }), None, HttpStatusCode.Conflict),
             "GET /api/itg/portable-exports/{id:guid}" => new Plan($"{Base}/{m.Export}", () => null, None, Ok),
             // A's row is still waiting, so A is told it is not ready; B does not learn that it exists.
@@ -119,7 +121,12 @@ public sealed class PortableExportProbe(IsolationFixture fx, WebApplication app)
             insert into itg.portable_exports (id, status, requested_by, approved_by, request_id, reason, created_at, created_by, updated_at, updated_by, row_version)
             values ($1, 'queued', $2, $3, $4, $5, now(), $2, now(), $2, 1)
             """, ct, export, admin, system, Guid.CreateVersion7(), reason);
-        return new Material(admin, export, reason);
+        var request = Guid.CreateVersion7();
+        await ExecAsync(c, """
+            insert into iam.maker_checker_requests (id, action_type, entity_type, entity_id, payload, status, requested_by, reason, created_at, created_by, updated_at, updated_by)
+            values ($1, 'itg.portable_export', 'itg.portable_exports', $2, '{"all":true}', 'pending', $3, 'probe', now(), $3, now(), $3)
+            """, ct, request, Guid.CreateVersion7(), admin);
+        return new Material(admin, export, request, reason);
     }
 
     private async Task<(HttpStatusCode Status, string Body)> SendAsync(string host, string? token, HttpMethod method, string pathAndQuery, HttpContent? content, bool hints, CancellationToken ct)

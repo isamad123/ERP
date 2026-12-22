@@ -15,6 +15,10 @@ public sealed class PortableExportRulesTests
     [InlineData("hrm.employee_bank_accounts", "iban_hmac")]
     [InlineData("hrm.offers", "token_hash")]
     [InlineData("hrm.location_evidence", "position")]
+    [InlineData("hrm.location_evidence", "distance_m")]
+    [InlineData("hrm.id_cards", "verify_code")]
+    [InlineData("iam.support_grant_mirrors", "instruction")]
+    [InlineData("wf.workflow_instances", "context")]
     public void FR_ADM_DAT_09_secrets_hashes_and_positions_are_never_exported(string table, string column) =>
         Assert.NotNull(PortableExportRules.ColumnOmitted(table, column));
 
@@ -22,6 +26,8 @@ public sealed class PortableExportRulesTests
     [InlineData("iam.users", "username")]
     [InlineData("hrm.employee_bank_accounts", "account_number")]
     [InlineData("hrm.person_identifiers", "value")]
+    [InlineData("hrm.task_submissions", "signature_file_id")]
+    [InlineData("hrm.leave_types", "color_token")]
     public void FR_ADM_DAT_09_business_values_are_exported(string table, string column) =>
         Assert.Null(PortableExportRules.ColumnOmitted(table, column));
 
@@ -34,6 +40,9 @@ public sealed class PortableExportRulesTests
     [InlineData("hrm.survey_holds")]
     [InlineData("hrm.poll_holds")]
     [InlineData("wf.outbox_messages")]
+    [InlineData("hrm.outbox_messages")]
+    [InlineData("iam.inbox_messages")]
+    [InlineData("iam.devices")]
     public void FR_ADM_DAT_09_protected_tables_are_left_out(string table) => Assert.NotNull(PortableExportRules.TableOmitted(table));
 
     [Theory]
