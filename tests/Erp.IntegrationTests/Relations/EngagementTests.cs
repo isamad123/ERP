@@ -403,6 +403,56 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(await _h.UserAsync(Ct, null), "/api/hrm/directory", Ct)).Status);
     }
 
+    /// <summary>S1.71a (R-1660): a phone session follows the company's phone settings; the browser is not changed by them.</summary>
+    [Trait("Requirement", "FR-HRM-MOB-141")]
+    [Fact]
+    public async Task FR_HRM_MOB_141_a_phone_session_follows_the_companys_phone_directory_settings()
+    {
+        var (org, _, people) = await OrgAsync(2);
+        await fx.SetClaimAsync(_h.Code, "addons", new System.Text.Json.Nodes.JsonArray("mobile.apps"), Ct);
+        var device = Guid.CreateVersion7();
+        var session = Guid.CreateVersion7();
+        var now = _h.Clock.UtcNow;
+        await _h.ExecAsync("""
+            insert into iam.devices (id, user_id, install_id_hash, platform, app_version, label, trust_state, risk_signals, registered_at, last_seen_at, created_at, created_by, updated_at, updated_by)
+            values ($1, $2, $3, 'android', '1.4.0', 'Test phone', 'trusted', '{}'::jsonb, $4, $4, $4, $2, $4, $2)
+            """, Ct, device, people[0].User, "h-" + Guid.NewGuid().ToString("N"), now);
+        await _h.ExecAsync("""
+            insert into iam.sessions (id, user_id, issued_at, last_seen_at, expires_at, refresh_token_hash, device_id, created_at, created_by)
+            values ($1, $2, $3, $3, $4, $5, $6, $3, $2)
+            """, Ct, session, people[0].User, now, now.AddDays(30), "r-" + Guid.NewGuid().ToString("N"), device);
+        var token = fx.SessionToken(_h.Code, people[0].User, session, device);
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+
+        async Task<System.Text.Json.JsonElement> PhoneAsync()
+        {
+            using var client = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(_h.Code), token);
+            using var response = await client.GetAsync(new Uri("/api/hrm/directory", UriKind.Relative), Ct);
+            var body = await response.Content.ReadAsStringAsync(Ct);
+            Assert.True(response.StatusCode == HttpStatusCode.OK, body);
+            return System.Text.Json.JsonDocument.Parse(body).RootElement.Clone();
+        }
+        async Task SetAsync(string key, object value)
+        {
+            var put = await _h.PutAsync(admin, "/api/cfg/settings/" + key, new { layer = "company", scopeId = org.Company, value, reason = "test" }, Ct);
+            Assert.True(put.Status == HttpStatusCode.OK, put.Body);
+        }
+
+        await SetAsync("hrm.mobile.directory_fields", new[] { "title" });
+        var narrow = await PhoneAsync();
+        var colleague = narrow.GetProperty("people").EnumerateArray().Single(x => x.GetProperty("employmentId").GetGuid() == people[1].Employment);
+        Assert.NotEqual(System.Text.Json.JsonValueKind.Null, colleague.GetProperty("name").ValueKind);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, colleague.GetProperty("unit").ValueKind);
+        var browser = await _h.GetAsync(people[0].User, "/api/hrm/directory", Ct);
+        Assert.Contains(browser.Json.GetProperty("people").EnumerateArray(), x => x.GetProperty("unit").ValueKind == System.Text.Json.JsonValueKind.Object);
+
+        await SetAsync("hrm.mobile.directory_enabled", false);
+        var off = await PhoneAsync();
+        Assert.False(off.GetProperty("enabled").GetBoolean());
+        Assert.Empty(off.GetProperty("people").EnumerateArray());
+        Assert.True((await _h.GetAsync(people[0].User, "/api/hrm/directory", Ct)).Json.GetProperty("enabled").GetBoolean());
+    }
+
     [Trait("Requirement", "FR-HRM-NTF-13")]
     [Fact]
     public async Task FR_HRM_NTF_13_a_manager_limited_to_one_company_reaches_nothing_of_another()
