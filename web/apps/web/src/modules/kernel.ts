@@ -52,6 +52,7 @@ const RoutesScreen = lazy(() => import('./admin/routes'));
 // S1.15d: notification texts and rules, document templates.
 const NotifyScreen = lazy(() => import('./admin/notify'));
 const DocumentTemplatesScreen = lazy(() => import('./admin/doctemplates'));
+const PageDesignScreen = lazy(() => import('./admin/pagedesign'));
 // S1.18b: the first-run set-up guide and the readiness checklist.
 const SetupScreen = lazy(() => import('./admin/setup'));
 // S1.23b: the pack manager (country and industry packs; the wizard's pack step links here).
@@ -108,6 +109,7 @@ export const kernelComponents: ScreenComponents = {
   // S1.15d (ruling Q1): "Notification texts" and "Document templates" after "Approval routes".
   'notification-texts': NotifyScreen,
   'document-templates': DocumentTemplatesScreen,
+  'page-design': PageDesignScreen,
   // S1.16c (ruling Q1): "Licence", "Background jobs", "Notification log" and "System health" in the Administration group; the last two open the job centre's tabs
   // (the health path is the one the notification catalogue links to). The licence page answers in the locked state.
   licence: LicenceScreen,
