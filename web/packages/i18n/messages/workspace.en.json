@@ -104,5 +104,8 @@
   "ws.device.state.revoked": "Revoked",
   "ws.device.revoke": "Revoke",
   "ws.device.revoke.reason": "Revoked from the HR workspace",
-  "ws.device.revoked": "The phone was revoked."
+  "ws.device.revoked": "The phone was revoked.",
+  "ws.source.helpdesk": "Helpdesk request",
+  "ws.detail.sla_missed": "Service level missed",
+  "ws.detail.within_service_level": "Within service level"
 }
