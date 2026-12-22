@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 359 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 369 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 22 |
 | customer | doc | 7 |
-| customer | hrm | 229 |
+| customer | hrm | 239 |
 | customer | iam | 32 |
 | customer | itg | 19 |
 | customer | job | 5 |
@@ -1076,6 +1076,83 @@ Indexes:
 - `ix_templates_company_id` CREATE INDEX ix_templates_company_id ON doc.templates USING btree (company_id)
 - `ix_templates_id_active_version_id` CREATE INDEX ix_templates_id_active_version_id ON doc.templates USING btree (id, active_version_id)
 - `uq_templates_code_company_id_language` CREATE UNIQUE INDEX uq_templates_code_company_id_language ON doc.templates USING btree (lower(code), company_id, language) NULLS NOT DISTINCT
+
+### hrm.announcement_audience
+
+Who an announcement reached and whether they acknowledged it; a person who no longer meets the rule is marked removed, an acknowledgement stays (NTF-13). Requirements: ERL-07, NTF-13. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| announcement_id | uuid | no |  | fk hrm.announcements |
+| employment_id | uuid | no |  | fk hrm.employments |
+| user_id | uuid | yes |  | the employment's user when it has one, for the notice (plain uuid) |
+| added_on | date | no |  |  |
+| removed_at | timestamp with time zone | yes |  |  |
+| acknowledged_at | timestamp with time zone | yes |  |  |
+| reminders_sent | integer | no | 0 | default 0 |
+| last_reminded_on | date | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_announcement_audience_reminders` CHECK ((reminders_sent >= 0))
+- `fk_announcement_audience_announcement_id` FOREIGN KEY (company_id, announcement_id) REFERENCES hrm.announcements(company_id, id)
+- `fk_announcement_audience_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_announcement_audience_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_announcement_audience` PRIMARY KEY (id)
+- `uq_announcement_audience_announcement_id_employment_id` UNIQUE (announcement_id, employment_id)
+
+Indexes:
+
+- `ix_announcement_audience_announcement_id_acknowledged_at` CREATE INDEX ix_announcement_audience_announcement_id_acknowledged_at ON hrm.announcement_audience USING btree (announcement_id, acknowledged_at)
+- `ix_announcement_audience_company_id` CREATE INDEX ix_announcement_audience_company_id ON hrm.announcement_audience USING btree (company_id)
+- `ix_announcement_audience_company_id_announcement_id` CREATE INDEX ix_announcement_audience_company_id_announcement_id ON hrm.announcement_audience USING btree (company_id, announcement_id)
+- `ix_announcement_audience_company_id_employment_id` CREATE INDEX ix_announcement_audience_company_id_employment_id ON hrm.announcement_audience USING btree (company_id, employment_id)
+- `ix_announcement_audience_employment_id` CREATE INDEX ix_announcement_audience_employment_id ON hrm.announcement_audience USING btree (employment_id)
+
+### hrm.announcements
+
+A notice from HR to a group of employees, optionally to be acknowledged (critical ones always are), with its audience rule, schedule and expiry (ERL-07, NTF-13). Requirements: ERL-07, NTF-13. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| title | text | no |  | up to 200 characters |
+| body | text | no |  | plain text with the allow-listed rich text of the recruitment sanitiser |
+| audience_rule | jsonb | no |  | the S1.23 attribute rule of who it reaches (entity, unit, location, grade, employee type); {} means every employee of the company |
+| requires_ack | boolean | no | false | the employee must acknowledge it |
+| critical | boolean | no | false | a critical announcement always requires acknowledgement and is reminded until acknowledged |
+| publish_at | timestamp with time zone | yes |  | when a scheduled announcement goes out; empty: when published by hand |
+| expires_at | timestamp with time zone | yes |  | after this it is no longer shown (an unacknowledged one stays in the tracking report) |
+| published_at | timestamp with time zone | yes |  |  |
+| published_by | uuid | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_announcements_audience` CHECK ((jsonb_typeof(audience_rule) = 'object'::text))
+- `ck_announcements_critical_ack` CHECK (((NOT critical) OR requires_ack))
+- `ck_announcements_published` CHECK ((((status = 'published'::text) = (published_at IS NOT NULL)) OR (status = 'withdrawn'::text)))
+- `ck_announcements_status` CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text, 'withdrawn'::text])))
+- `fk_announcements_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_announcements` PRIMARY KEY (id)
+- `uq_announcements_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_announcements_company_id_status_published_at` CREATE INDEX ix_announcements_company_id_status_published_at ON hrm.announcements USING btree (company_id, status, published_at)
 
 ### hrm.application_answers
 
@@ -8388,6 +8465,140 @@ Triggers:
 
 - `tg_policy_versions_fixed` CREATE TRIGGER tg_policy_versions_fixed BEFORE DELETE OR UPDATE ON hrm.policy_versions FOR EACH ROW EXECUTE FUNCTION hrm.tg_policy_versions_fixed()
 
+### hrm.poll_holds
+
+An anonymous vote waiting for its poll to close: the choices, no person; moved in random order into hrm.poll_votes at the close (R-1566). Requirements: ERL-07. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| poll_id | uuid | no |  | fk hrm.polls |
+| choices | bytea | no |  | the codes ticked, sealed with the customer's data key (purpose hrm.poll_holds.choices, R-1570) |
+| voted_on | date | no |  | a constant: the poll's last day, never the day of voting (R-1570) |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `fk_poll_holds_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_poll_holds_poll_id` FOREIGN KEY (company_id, poll_id) REFERENCES hrm.polls(company_id, id)
+- `pk_poll_holds` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_poll_holds_company_id` CREATE INDEX ix_poll_holds_company_id ON hrm.poll_holds USING btree (company_id)
+- `ix_poll_holds_company_id_poll_id` CREATE INDEX ix_poll_holds_company_id_poll_id ON hrm.poll_holds USING btree (company_id, poll_id)
+- `ix_poll_holds_poll_id` CREATE INDEX ix_poll_holds_poll_id ON hrm.poll_holds USING btree (poll_id)
+
+### hrm.poll_receipts
+
+That a person voted in a poll, and on which day; never what they chose (stops a second vote; ERL-07). Requirements: ERL-07. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| poll_id | uuid | no |  | fk hrm.polls |
+| employment_id | uuid | no |  | fk hrm.employments |
+| voted_on | date | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `fk_poll_receipts_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_poll_receipts_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_poll_receipts_poll_id` FOREIGN KEY (company_id, poll_id) REFERENCES hrm.polls(company_id, id)
+- `pk_poll_receipts` PRIMARY KEY (id)
+- `uq_poll_receipts_poll_id_employment_id` UNIQUE (poll_id, employment_id)
+
+Indexes:
+
+- `ix_poll_receipts_company_id` CREATE INDEX ix_poll_receipts_company_id ON hrm.poll_receipts USING btree (company_id)
+- `ix_poll_receipts_company_id_employment_id` CREATE INDEX ix_poll_receipts_company_id_employment_id ON hrm.poll_receipts USING btree (company_id, employment_id)
+- `ix_poll_receipts_company_id_poll_id` CREATE INDEX ix_poll_receipts_company_id_poll_id ON hrm.poll_receipts USING btree (company_id, poll_id)
+- `ix_poll_receipts_employment_id` CREATE INDEX ix_poll_receipts_employment_id ON hrm.poll_receipts USING btree (employment_id)
+
+Triggers:
+
+- `tg_poll_receipts_append_only` CREATE TRIGGER tg_poll_receipts_append_only BEFORE DELETE OR UPDATE ON hrm.poll_receipts FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_poll_receipts_no_truncate` CREATE TRIGGER tg_poll_receipts_no_truncate BEFORE TRUNCATE ON hrm.poll_receipts FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.poll_votes
+
+A vote: the choices ticked; the voter only when the poll is not anonymous (ERL-07, R-1550). Requirements: ERL-07. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| poll_id | uuid | no |  | fk hrm.polls |
+| choices | jsonb | no |  | the codes ticked |
+| voter_employment_id | uuid | yes |  | fk hrm.employments; empty in an anonymous poll |
+| voted_on | date | no |  | the day only |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_poll_votes_choices` CHECK (((jsonb_typeof(choices) = 'array'::text) AND ((jsonb_array_length(choices) >= 1) AND (jsonb_array_length(choices) <= 20))))
+- `fk_poll_votes_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_poll_votes_poll_id` FOREIGN KEY (company_id, poll_id) REFERENCES hrm.polls(company_id, id)
+- `fk_poll_votes_voter_employment_id` FOREIGN KEY (company_id, voter_employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_poll_votes` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_poll_votes_company_id` CREATE INDEX ix_poll_votes_company_id ON hrm.poll_votes USING btree (company_id)
+- `ix_poll_votes_company_id_poll_id` CREATE INDEX ix_poll_votes_company_id_poll_id ON hrm.poll_votes USING btree (company_id, poll_id)
+- `ix_poll_votes_company_id_voter_employment_id` CREATE INDEX ix_poll_votes_company_id_voter_employment_id ON hrm.poll_votes USING btree (company_id, voter_employment_id)
+- `ix_poll_votes_poll_id` CREATE INDEX ix_poll_votes_poll_id ON hrm.poll_votes USING btree (poll_id)
+- `ix_poll_votes_voter_employment_id` CREATE INDEX ix_poll_votes_voter_employment_id ON hrm.poll_votes USING btree (voter_employment_id)
+
+Triggers:
+
+- `tg_poll_votes_append_only` CREATE TRIGGER tg_poll_votes_append_only BEFORE DELETE OR UPDATE ON hrm.poll_votes FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_poll_votes_no_truncate` CREATE TRIGGER tg_poll_votes_no_truncate BEFORE TRUNCATE ON hrm.poll_votes FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.polls
+
+A question to a group of employees with choices, one or several answers, named or anonymous, closing on a date (ERL-07). Requirements: ERL-07. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| question | text | no |  | up to 500 characters |
+| options | jsonb | no |  | the choices: [{code, text}], 2 to 20 |
+| multiple | boolean | no | false | more than one choice may be ticked |
+| anonymous | boolean | no | false | votes hold no person; results follow the minimum group rule |
+| audience_rule | jsonb | no |  | {} means every employee of the company |
+| closes_on | date | no |  |  |
+| opened_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_polls_audience` CHECK ((jsonb_typeof(audience_rule) = 'object'::text))
+- `ck_polls_options` CHECK (((jsonb_typeof(options) = 'array'::text) AND ((jsonb_array_length(options) >= 2) AND (jsonb_array_length(options) <= 20))))
+- `ck_polls_status` CHECK ((status = ANY (ARRAY['draft'::text, 'open'::text, 'closed'::text])))
+- `fk_polls_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_polls` PRIMARY KEY (id)
+- `uq_polls_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_polls_company_id_status_closes_on` CREATE INDEX ix_polls_company_id_status_closes_on ON hrm.polls USING btree (company_id, status, closes_on)
+
 ### hrm.positions
 
 Requirements: POS-01, POS-02, POS-03, POS-04, POS-08. Rule (implemented in S1.22a): Cycle check trigger on reports_to_position_id. Source: hrm-people.yaml.
@@ -10089,6 +10300,147 @@ Indexes:
 - `ix_succession_candidates_company_id_employment_id` CREATE INDEX ix_succession_candidates_company_id_employment_id ON hrm.succession_candidates USING btree (company_id, employment_id)
 - `ix_succession_candidates_employment_id` CREATE INDEX ix_succession_candidates_employment_id ON hrm.succession_candidates USING btree (employment_id)
 - `uq_succession_candidates_critical_role_id_employment_id` CREATE UNIQUE INDEX uq_succession_candidates_critical_role_id_employment_id ON hrm.succession_candidates USING btree (critical_role_id, employment_id) WHERE (status = 'active'::text)
+
+### hrm.survey_holds
+
+A finished answer sheet waiting for its survey to close: answers and the one segment key, no person; moved in random order into hrm.survey_responses at the close (R-1566). Requirements: ERL-06. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| survey_id | uuid | no |  | fk hrm.surveys |
+| answers | bytea | no |  | {question code: value}, sealed with the customer's data key (purpose hrm.survey_holds.answers, R-1570) |
+| segment | bytea | no |  | {key: code} for the survey's breakdown key, {} when it has none; sealed (purpose hrm.survey_holds.segment) |
+| submitted_on | date | no |  | a constant: the survey's first day, never the day of answering (R-1570) |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `fk_survey_holds_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_survey_holds_survey_id` FOREIGN KEY (company_id, survey_id) REFERENCES hrm.surveys(company_id, id)
+- `pk_survey_holds` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_survey_holds_company_id` CREATE INDEX ix_survey_holds_company_id ON hrm.survey_holds USING btree (company_id)
+- `ix_survey_holds_company_id_survey_id` CREATE INDEX ix_survey_holds_company_id_survey_id ON hrm.survey_holds USING btree (company_id, survey_id)
+- `ix_survey_holds_survey_id` CREATE INDEX ix_survey_holds_survey_id ON hrm.survey_holds USING btree (survey_id)
+
+### hrm.survey_invites
+
+Who a survey asked and whether they finished it: the person and a completed date, never an answer and never a key to one (ERL-06, R-1550). Requirements: ERL-06. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| survey_id | uuid | no |  | fk hrm.surveys |
+| employment_id | uuid | no |  | fk hrm.employments |
+| user_id | uuid | yes |  | for the notice (plain uuid) |
+| completed_on | date | yes |  | the day only |
+| reminders_sent | integer | no | 0 | default 0 |
+| last_reminded_on | date | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_survey_invites_reminders` CHECK ((reminders_sent >= 0))
+- `fk_survey_invites_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_survey_invites_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_survey_invites_survey_id` FOREIGN KEY (company_id, survey_id) REFERENCES hrm.surveys(company_id, id)
+- `pk_survey_invites` PRIMARY KEY (id)
+- `uq_survey_invites_survey_id_employment_id` UNIQUE (survey_id, employment_id)
+
+Indexes:
+
+- `ix_survey_invites_company_id` CREATE INDEX ix_survey_invites_company_id ON hrm.survey_invites USING btree (company_id)
+- `ix_survey_invites_company_id_employment_id` CREATE INDEX ix_survey_invites_company_id_employment_id ON hrm.survey_invites USING btree (company_id, employment_id)
+- `ix_survey_invites_company_id_survey_id` CREATE INDEX ix_survey_invites_company_id_survey_id ON hrm.survey_invites USING btree (company_id, survey_id)
+- `ix_survey_invites_employment_id` CREATE INDEX ix_survey_invites_employment_id ON hrm.survey_invites USING btree (employment_id)
+- `ix_survey_invites_survey_id_completed_on` CREATE INDEX ix_survey_invites_survey_id_completed_on ON hrm.survey_invites USING btree (survey_id, completed_on)
+
+### hrm.survey_responses
+
+One finished answer sheet: the answers and the segment of the person at the time; no person, no user, no token, no time of day (ERL-06, R-1550). Requirements: ERL-06. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| survey_id | uuid | no |  | fk hrm.surveys |
+| answers | jsonb | no |  | {question code: value} |
+| segment | jsonb | no |  | {unit, location, grade, employeeType: codes} at the time of answering |
+| submitted_on | date | no |  | the day only |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_survey_responses_answers` CHECK ((jsonb_typeof(answers) = 'object'::text))
+- `ck_survey_responses_segment` CHECK ((jsonb_typeof(segment) = 'object'::text))
+- `fk_survey_responses_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_survey_responses_survey_id` FOREIGN KEY (company_id, survey_id) REFERENCES hrm.surveys(company_id, id)
+- `pk_survey_responses` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_survey_responses_company_id` CREATE INDEX ix_survey_responses_company_id ON hrm.survey_responses USING btree (company_id)
+- `ix_survey_responses_company_id_survey_id` CREATE INDEX ix_survey_responses_company_id_survey_id ON hrm.survey_responses USING btree (company_id, survey_id)
+- `ix_survey_responses_survey_id` CREATE INDEX ix_survey_responses_survey_id ON hrm.survey_responses USING btree (survey_id)
+
+Triggers:
+
+- `tg_survey_responses_append_only` CREATE TRIGGER tg_survey_responses_append_only BEFORE DELETE OR UPDATE ON hrm.survey_responses FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_survey_responses_no_truncate` CREATE TRIGGER tg_survey_responses_no_truncate BEFORE TRUNCATE ON hrm.survey_responses FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.surveys
+
+A pulse, engagement or exit survey: its questions, who is asked, when it is open and whether answers are anonymous (ERL-06). Requirements: ERL-06. Source: hrm-relations.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| kind | text | no |  |  |
+| title | text | no |  |  |
+| questions | jsonb | no |  | [{code, text, type: rating\|choice\|text, options?: [{code, text}], scale?: 5}], 1 to 50 |
+| segment_rule | jsonb | no |  | the S1.23 rule of who is asked; {} means every employee of the company |
+| anonymous | boolean | no | false | answers hold no person and results follow the minimum group rule |
+| breakdown_by | text | yes |  | the one key results may be split by, fixed when the survey is made (review S1.72c-2 H2: two keys subtract to a group of one); empty: never split |
+| opens_on | date | no |  |  |
+| closes_on | date | no |  |  |
+| opened_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_surveys_breakdown_by` CHECK ((breakdown_by = ANY (ARRAY['unit'::text, 'location'::text, 'grade'::text, 'employee_type'::text])))
+- `ck_surveys_dates` CHECK ((closes_on >= opens_on))
+- `ck_surveys_kind` CHECK ((kind = ANY (ARRAY['pulse'::text, 'engagement'::text, 'exit'::text])))
+- `ck_surveys_questions` CHECK (((jsonb_typeof(questions) = 'array'::text) AND ((jsonb_array_length(questions) >= 1) AND (jsonb_array_length(questions) <= 50))))
+- `ck_surveys_segment` CHECK ((jsonb_typeof(segment_rule) = 'object'::text))
+- `ck_surveys_status` CHECK ((status = ANY (ARRAY['draft'::text, 'open'::text, 'closed'::text])))
+- `fk_surveys_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_surveys` PRIMARY KEY (id)
+- `uq_surveys_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_surveys_company_id_status_closes_on` CREATE INDEX ix_surveys_company_id_status_closes_on ON hrm.surveys USING btree (company_id, status, closes_on)
 
 ### hrm.talent_placements
 

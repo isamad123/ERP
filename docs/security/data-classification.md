@@ -147,6 +147,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.persons.middle_name` | personal | plain | per person | role rules | generated, names rule |
 | `hrm.persons.name_local` | personal | plain | per person | role rules | generated, names rule |
 | `hrm.persons.religion` | personal | plain | per person | role rules | generated |
+| `hrm.poll_holds.choices` | unclassed: the choices of one anonymous vote waiting for its poll to close (R-1570): sealed; no voter | encrypted | not audited | not in API | service |
 | `hrm.previous_employer_income.tax_deducted` | salary | plain | customer key | hidden | generated |
 | `hrm.previous_employer_income.taxable_income` | salary | plain | customer key | hidden | generated |
 | `hrm.provident_fund_ledger.amount` | salary | plain | not audited | hidden | generated |
@@ -163,6 +164,8 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.statutory_returns.figures` | salary | plain | not audited | hidden | generated |
 | `hrm.succession_candidates.note` | personal | plain | per person | role rules | generated |
 | `hrm.succession_candidates.readiness` | personal | plain | per person | role rules | generated |
+| `hrm.survey_holds.answers` | unclassed: the answers of one anonymous sheet waiting for its survey to close (S1.72c, R-1566, R-1570): sealed so a deleted or backed-up hold shows no answer without the key; no person, user, token or time of day | encrypted | not audited | not in API | service |
+| `hrm.survey_holds.segment` | unclassed: the one segment code of a held anonymous sheet (R-1570): sealed with the sheet | encrypted | not audited | not in API | service |
 | `hrm.talent_placements.performance_band` | personal | plain | per person | role rules | generated |
 | `hrm.talent_placements.potential_band` | personal | plain | per person | role rules | generated |
 | `hrm.talent_placements.reason` | personal | plain | per person | role rules | generated |

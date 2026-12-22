@@ -104,5 +104,8 @@
   "ws.device.state.revoked": "منسوخ",
   "ws.device.revoke": "منسوخ کریں",
   "ws.device.revoke.reason": "ایچ آر ورک اسپیس سے منسوخ کیا گیا",
-  "ws.device.revoked": "فون منسوخ کر دیا گیا۔"
+  "ws.device.revoked": "فون منسوخ کر دیا گیا۔",
+  "ws.source.helpdesk": "ہیلپ ڈیسک کی درخواست",
+  "ws.detail.sla_missed": "سروس کی سطح پوری نہیں ہوئی",
+  "ws.detail.within_service_level": "سروس کی سطح کے اندر"
 }

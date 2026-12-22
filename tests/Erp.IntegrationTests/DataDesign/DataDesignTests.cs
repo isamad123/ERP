@@ -65,9 +65,10 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.75c (CR-179): loan change requests (hrm.loan_change_requests) and HR's loan installment adjustments (hrm.loan_adjustments).
         // S1.72c (CR-174): eleven helpdesk and knowledge-base tables.
         // S1.73c, S1.73d (CR-175): ten tables (calibration adjustments, talent placements, feedback, check-ins, improvement plans and items, headcount plans and lines, critical roles, successors).
+        // S1.72c instalment 2 (CR-180): eight announcement, poll and survey tables and two holding tables.
         // S1.74b (CR-178): the pack versions each customer database runs (cp.tenant_pack_versions).
         // S1.74b2 (CR-182): webhooks, three tables (itg.webhook_endpoints, itg.webhook_deliveries, itg.webhook_attempts).
-        Assert.Equal(369, design.Count);
+        Assert.Equal(379, design.Count);
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "field_key_hosts");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "case_notes");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_licences");

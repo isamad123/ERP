@@ -363,3 +363,42 @@ internal sealed class TrainingSource(WorkspaceReader r) : IWorkspaceSource
             who.GetValueOrDefault(t.EmploymentId)?.Name, "role:hr", null, t.DueDate, t.Status, "/learning/compliance", "open")).ToList());
     }
 }
+
+/// <summary>
+/// Helpdesk tickets waiting for HR, by deadline (slice S1.72c instalment 2, FR-HRM-WSP-17): a manager sees every open ticket of the company, an agent those of the queues they work.
+/// Only the number, the kind of request and the dates are read, never the subject or a message (R-1453).
+/// </summary>
+internal sealed class HelpdeskSource(WorkspaceReader r) : IWorkspaceSource
+{
+    public string Code => "helpdesk";
+
+    public string Workspace => TeamNames.WorkspaceHr;
+
+    public async Task<WorkspaceSourceResult> ReadAsync(WorkspaceQuery query, CancellationToken ct)
+    {
+        var manager = await r.HasAsync(Erp.Hrm.Contracts.Relations.HelpdeskPermissions.Manage, ct).ConfigureAwait(false);
+        if (!manager && !await r.HasAsync(Erp.Hrm.Contracts.Relations.HelpdeskPermissions.Agent, ct).ConfigureAwait(false))
+        {
+            return WorkspaceEmpty.For(Code);
+        }
+
+        var user = r.Actor.UserId;
+        var q = r.Db.Set<Erp.Hrm.Domain.Generated.HelpdeskTicket>().AsNoTracking().Where(t => t.Status == "open");
+        if (!manager)
+        {
+            q = q.Where(t => r.Db.Set<Erp.Hrm.Domain.Generated.HelpdeskQueueMember>().Any(m => m.QueueId == t.QueueId && m.UserId == user && m.RemovedAt == null));
+        }
+
+        var total = await q.CountAsync(ct).ConfigureAwait(false);
+        var rows = await q.OrderBy(t => t.ResolutionDueAt).ThenBy(t => t.Id).Take(query.Take).ToListAsync(ct).ConfigureAwait(false);
+        var who = await r.WhoAsync(rows.Select(x => x.RequesterEmploymentId).ToList(), ct).ConfigureAwait(false);
+        var local = await r.LocalDateAsync(rows.Select(x => x.CompanyId), ct).ConfigureAwait(false);
+        var age = await r.AgeInDaysAsync(rows.Select(x => x.CompanyId), ct).ConfigureAwait(false);
+        return new WorkspaceSourceResult(Code, total, rows.Select(t =>
+        {
+            var since = local(t.CompanyId, t.CreatedAt);
+            return new WorkspaceItem(Code, t.Priority, t.Id.ToString(), who.GetValueOrDefault(t.RequesterEmploymentId)?.EmployeeNo, t.TicketNo, t.AssigneeUserId is null ? "role:hr" : "user", t.AssigneeUserId,
+                local(t.CompanyId, t.ResolutionDueAt), t.Status, "/helpdesk/" + t.Id.ToString("D"), "open", since, t.BreachResponseAt is not null || t.BreachResolutionAt is not null ? "sla_missed" : "within_service_level", age(t.CompanyId, since));
+        }).ToList());
+    }
+}
