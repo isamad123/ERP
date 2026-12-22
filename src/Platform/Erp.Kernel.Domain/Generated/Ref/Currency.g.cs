@@ -26,4 +26,7 @@ public sealed partial class Currency
 
     /// <summary>is_active</summary>
     public bool IsActive { get; set; }
+
+    /// <summary>rounding_increment: smallest amount step of the currency, for example 0.05 or 1; empty means the decimals alone decide (FR-KRN-LOC-04)</summary>
+    public decimal? RoundingIncrement { get; set; }
 }

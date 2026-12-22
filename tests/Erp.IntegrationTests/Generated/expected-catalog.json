@@ -85812,6 +85812,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "rounding_increment",
+          "kind": "Money",
+          "type": "numeric(19,4)",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [],
@@ -85825,6 +85835,332 @@
       "append_only_updatable": [],
       "has_api": false,
       "full_name": "ref.currencies"
+    },
+    {
+      "database": "tenant",
+      "schema": "ref",
+      "name": "exchange_rate_types",
+      "module": "kernel",
+      "traits": [
+        "std",
+        "name"
+      ],
+      "requirements": [
+        "KRN-LOC-04"
+      ],
+      "partition_column": null,
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "code",
+          "kind": "Code",
+          "type": "text",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "name_i18n",
+          "kind": "I18n",
+          "type": "jsonb",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "is_active",
+          "kind": "Bool",
+          "type": "boolean",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "created_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "created_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "updated_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "updated_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "row_version",
+          "kind": "BigInteger",
+          "type": "bigint",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        }
+      ],
+      "uniques": [
+        "uq_exchange_rate_types_code"
+      ],
+      "checks": [
+        "ck_exchange_rate_types_code_code",
+        "ck_exchange_rate_types_name_i18n_object"
+      ],
+      "exclusions": [],
+      "foreign_keys": [],
+      "indexes": [],
+      "triggers": [],
+      "append_only_updatable": [],
+      "has_api": true,
+      "full_name": "ref.exchange_rate_types"
+    },
+    {
+      "database": "tenant",
+      "schema": "ref",
+      "name": "exchange_rates",
+      "module": "kernel",
+      "traits": [
+        "std"
+      ],
+      "requirements": [
+        "KRN-LOC-04"
+      ],
+      "partition_column": null,
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "rate_type_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "from_currency",
+          "kind": "FixedText",
+          "type": "character(3)",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "to_currency",
+          "kind": "FixedText",
+          "type": "character(3)",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "rate_date",
+          "kind": "Date",
+          "type": "date",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "rate",
+          "kind": "Rate",
+          "type": "numeric(19,10)",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "source",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "manual",
+            "import",
+            "feed"
+          ]
+        },
+        {
+          "name": "superseded_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "created_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "created_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "updated_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "updated_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "row_version",
+          "kind": "BigInteger",
+          "type": "bigint",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        }
+      ],
+      "uniques": [
+        "uq_exchange_rates_rate_type_id_from_currency_to_curren_7ee65aa3"
+      ],
+      "checks": [
+        "ck_exchange_rates_source",
+        "ck_exchange_rates_pair"
+      ],
+      "exclusions": [],
+      "foreign_keys": [
+        {
+          "name": "fk_exchange_rates_rate_type_id",
+          "columns": [
+            "rate_type_id"
+          ],
+          "target": "ref.exchange_rate_types",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_exchange_rates_from_currency",
+          "columns": [
+            "from_currency"
+          ],
+          "target": "ref.currencies",
+          "target_columns": [
+            "code"
+          ]
+        },
+        {
+          "name": "fk_exchange_rates_to_currency",
+          "columns": [
+            "to_currency"
+          ],
+          "target": "ref.currencies",
+          "target_columns": [
+            "code"
+          ]
+        }
+      ],
+      "indexes": [
+        "ix_exchange_rates_rate_type_id",
+        "ix_exchange_rates_from_currency",
+        "ix_exchange_rates_to_currency"
+      ],
+      "triggers": [
+        "tg_exchange_rates_append"
+      ],
+      "append_only_updatable": [],
+      "has_api": true,
+      "full_name": "ref.exchange_rates"
     },
     {
       "database": "tenant",

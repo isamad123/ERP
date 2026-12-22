@@ -40,6 +40,20 @@ public sealed partial class SeasonalUnitTests
     }
 
     [Fact]
+    public void FR_KRN_LOC_03_S174c_the_method_chooses_the_hijri_calendar_and_the_gregorian_day_is_kept()
+    {
+        // 1 March 2025 is 1 Ramadan 1446 by Umm al-Qura and the day before it in the tabular civil calendar.
+        var start = new DateOnly(2025, 3, 1);
+        var tabular = new System.Globalization.HijriCalendar();
+        var at = start.ToDateTime(TimeOnly.MinValue);
+        Assert.Equal(new HijriDate(tabular.GetYear(at), tabular.GetMonth(at), tabular.GetDayOfMonth(at)), HijriDates.Of(start, 0, HijriDates.Tabular));
+        Assert.Equal(new HijriDate(1446, 9, 1), HijriDates.Of(start, 0, HijriDates.UmmAlQura));
+        Assert.Equal(new HijriDate(1446, 9, 1), HijriDates.Of(start));
+        var differing = Enumerable.Range(0, 400).Select(start.AddDays).First(d => HijriDates.Of(d, 0, HijriDates.Tabular) != HijriDates.Of(d));
+        Assert.Equal(HijriDates.Of(differing.AddDays(1), 0, HijriDates.Tabular), HijriDates.Of(differing, 1, HijriDates.Tabular));
+    }
+
+    [Fact]
     public void FR_HRM_ATT_15_a_day_the_calendar_does_not_cover_has_no_hijri_date()
     {
         Assert.Null(HijriDates.Of(new DateOnly(1800, 1, 1)));

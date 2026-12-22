@@ -1,0 +1,19 @@
+{
+  "_comment": "Texts of the directory screens of the app (slice S1.71a). Urdu to be read by a native speaker (R-062).",
+  "dr.search": "Name, number or job title",
+  "dr.find": "Search",
+  "dr.min": "Type at least {count} characters.",
+  "dr.loading": "Loading…",
+  "dr.needs_connection": "This needs a connection.",
+  "dr.failed": "The directory could not be read.",
+  "dr.denied": "Your role does not include the staff directory.",
+  "dr.off": "Your company has turned the phone directory off.",
+  "dr.kept": "Kept on this phone; it may be out of date.",
+  "dr.none": "No one found.",
+  "dr.more": "There are more. Search to narrow the list.",
+  "dr.number": "Employee number {number}",
+  "dr.hidden_name": "Name not shown",
+  "dr.matrix.read": "Staff directory (last list)",
+  "dr.call": "Call {number}",
+  "dr.mail": "E-mail {address}"
+}

@@ -106,6 +106,8 @@ public static class KernelPermissions
         new("ref.calendars.read", "ref", "permissions.ref.calendars.read", false),
         new("ref.calendars.create", "ref", "permissions.ref.calendars.create", false),
         new("ref.calendars.update", "ref", "permissions.ref.calendars.update", false),
+        new("ref.exchange_rate_types.read", "ref", "permissions.ref.exchange_rate_types.read", false),
+        new("ref.exchange_rates.read", "ref", "permissions.ref.exchange_rates.read", false),
         new("ref.holidays.read", "ref", "permissions.ref.holidays.read", false),
         new("ref.holidays.create", "ref", "permissions.ref.holidays.create", false),
         new("ref.holidays.update", "ref", "permissions.ref.holidays.update", false),

@@ -17,7 +17,7 @@ namespace Erp.Hrm.Infrastructure.Attendance;
 /// <summary>
 /// Holidays with Hijri dates and the choice of optional holidays (slice S1.28b Build items 6 and 7; FR-HRM-ATT-15). The calendars are the
 /// kernel's (read through <see cref="IHolidayCalendars"/>, D-10); this service adds the Hijri date (Umm al-Qura moved by the company's
-/// <c>hrm.att.hijri_offset_days</c>, display only) and keeps <c>hrm.optional_holiday_choices</c>. An optional holiday is a holiday of kind
+/// <c>hrm.att.hijri_offset_days</c>; method <c>hrm.att.hijri_method</c>, FR-KRN-LOC-03; display only) and keeps <c>hrm.optional_holiday_choices</c>. An optional holiday is a holiday of kind
 /// <c>optional</c>; how many an employee may choose a year (<c>hrm.att.optional_holidays_per_year</c>, none until the customer sets it) and
 /// how long before the holiday a choice can still change (<c>hrm.att.optional_holiday_cutoff_days</c>) are settings of the company.
 /// </summary>
@@ -57,6 +57,7 @@ internal sealed class HolidayService(
 
         var calendar = calendarId ?? await calendars.CalendarOfAsync(companyId, locationId, cancellationToken).ConfigureAwait(false);
         var offset = await HijriOffsetAsync(companyId, cancellationToken).ConfigureAwait(false);
+        var method = await HijriMethodAsync(companyId, cancellationToken).ConfigureAwait(false);
         var holidays = calendar is { } id
             ? await calendars.HolidaysAsync(id, new DateOnly(year, 1, 1), new DateOnly(year, 12, 31), cancellationToken).ConfigureAwait(false)
             : [];
@@ -66,7 +67,7 @@ internal sealed class HolidayService(
             calendarId = calendar,
             year,
             hijriOffsetDays = offset,
-            holidays = holidays.Select(h => View(h, offset)),
+            holidays = holidays.Select(h => View(h, offset, method)),
         });
     }
 
@@ -220,6 +221,7 @@ internal sealed class HolidayService(
     {
         var calendar = await CalendarAsync(employment, cancellationToken).ConfigureAwait(false);
         var offset = await HijriOffsetAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false);
+        var method = await HijriMethodAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false);
         var limit = await settings.IntAsync(HrmSettingKeys.HrmAttOptionalHolidaysPerYear, employment.CompanyId, 0, cancellationToken).ConfigureAwait(false);
         var cutoff = await settings.IntAsync(HrmSettingKeys.HrmAttOptionalHolidayCutoffDays, employment.CompanyId, 0, cancellationToken).ConfigureAwait(false);
         var holidays = calendar is { } id
@@ -237,10 +239,13 @@ internal sealed class HolidayService(
             optionalLimit = limit,
             optionalChosen = chosen.Count,
             cutoffDays = cutoff,
-            holidays = holidays.Select(h => new ChoiceRow(View(h, offset), chosen.Contains(h.Id),
+            holidays = holidays.Select(h => new ChoiceRow(View(h, offset, method), chosen.Contains(h.Id),
                 string.Equals(h.Kind, OptionalKind, StringComparison.Ordinal) && today <= h.Date.AddDays(-cutoff))),
         };
     }
+
+    private async Task<string?> HijriMethodAsync(Guid companyId, CancellationToken cancellationToken) =>
+        await settings.TextAsync(HrmSettingKeys.HrmAttHijriMethod, companyId, cancellationToken).ConfigureAwait(false);
 
     private async Task<int> HijriOffsetAsync(Guid companyId, CancellationToken cancellationToken)
     {
@@ -248,8 +253,8 @@ internal sealed class HolidayService(
         return HijriDates.ValidOffset(offset) ? offset : 0;
     }
 
-    internal static HolidayView View(HolidayInfo h, int offset) =>
-        new(h.Id, h.CalendarId, h.Date, h.Name, h.Kind, h.IsTentative, string.Equals(h.Kind, OptionalKind, StringComparison.Ordinal), HijriDates.Of(h.Date, offset));
+    internal static HolidayView View(HolidayInfo h, int offset, string? method) =>
+        new(h.Id, h.CalendarId, h.Date, h.Name, h.Kind, h.IsTentative, string.Equals(h.Kind, OptionalKind, StringComparison.Ordinal), HijriDates.Of(h.Date, offset, method));
 
     private sealed record ChoiceRow(HolidayView Holiday, bool Chosen, bool Open);
 }

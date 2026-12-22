@@ -573,6 +573,18 @@
       "sensitive": false
     },
     {
+      "code": "ref.exchange_rate_types.read",
+      "module": "ref",
+      "descriptionKey": "permissions.ref.exchange_rate_types.read",
+      "sensitive": false
+    },
+    {
+      "code": "ref.exchange_rates.read",
+      "module": "ref",
+      "descriptionKey": "permissions.ref.exchange_rates.read",
+      "sensitive": false
+    },
+    {
       "code": "ref.holidays.read",
       "module": "ref",
       "descriptionKey": "permissions.ref.holidays.read",
