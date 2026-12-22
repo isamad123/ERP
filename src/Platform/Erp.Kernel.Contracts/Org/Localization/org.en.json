@@ -19,5 +19,10 @@
   "errors.org.reason_too_long": "The reason can have at most 500 characters.",
   "errors.org.registration_overlap": "This company already has a registration of this kind and authority for these dates. End the earlier one first.",
   "errors.org.value_required": "Enter the registration number (up to 60 characters).",
-  "errors.org.year_invalid": "Choose two different years between 2000 and 2100."
+  "errors.org.year_invalid": "Choose two different years between 2000 and 2100.",
+  "errors.org.relationship_cycle": "This would make a company the owner of its own owner. Check the chain of ownership.",
+  "errors.org.relationship_overlap": "This company already has a parent for these dates. End the earlier link first.",
+  "errors.org.relationship_percent": "Ownership must be above 0 and at most 100 per cent, with up to four decimals.",
+  "errors.org.relationship_same": "A company cannot own itself.",
+  "permissions.org.company_relationships.manage": "Record and end ownership links between legal entities"
 }

@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 367 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 368 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ Release 1.0. Customer database: 367 tables. Control-plane database: 34 tables. E
 | customer | job | 5 |
 | customer | meta | 4 |
 | customer | ntf | 8 |
-| customer | org | 11 |
+| customer | org | 12 |
 | customer | ref | 7 |
 | customer | wf | 7 |
 | control plane | cp | 34 |
@@ -13497,6 +13497,39 @@ Constraints:
 Indexes:
 
 - `ix_company_registrations_company_id` CREATE INDEX ix_company_registrations_company_id ON org.company_registrations USING btree (company_id)
+
+### org.company_relationships
+
+Parent, subsidiary and ownership percentage between legal entities, effective-dated (FR-KRN-ORG-07; slice S1.74c). Requirements: KRN-ORG-07. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| parent_company_id | uuid | no |  | fk org.companies |
+| subsidiary_company_id | uuid | no |  | fk org.companies |
+| ownership_percent | numeric(7,4) | no |  |  |
+| valid_from | date | no |  |  |
+| valid_to | date | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_company_relationships_distinct` CHECK ((parent_company_id <> subsidiary_company_id))
+- `ck_company_relationships_percent` CHECK (((ownership_percent > (0)::numeric) AND (ownership_percent <= (100)::numeric)))
+- `ck_company_relationships_valid_to` CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
+- `ex_company_relationships_subsidiary_company_id` EXCLUDE USING gist (subsidiary_company_id WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
+- `fk_company_relationships_parent_company_id` FOREIGN KEY (parent_company_id) REFERENCES org.companies(id)
+- `fk_company_relationships_subsidiary_company_id` FOREIGN KEY (subsidiary_company_id) REFERENCES org.companies(id)
+- `pk_company_relationships` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_company_relationships_parent_company_id` CREATE INDEX ix_company_relationships_parent_company_id ON org.company_relationships USING btree (parent_company_id)
+- `ix_company_relationships_subsidiary_company_id` CREATE INDEX ix_company_relationships_subsidiary_company_id ON org.company_relationships USING btree (subsidiary_company_id)
 
 ### org.inbox_messages
 

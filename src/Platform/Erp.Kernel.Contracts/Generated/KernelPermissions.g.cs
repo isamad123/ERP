@@ -78,6 +78,7 @@ public static class KernelPermissions
         new("org.company_registrations.read", "org", "permissions.org.company_registrations.read", true),
         new("org.company_registrations.create", "org", "permissions.org.company_registrations.create", true),
         new("org.company_registrations.update", "org", "permissions.org.company_registrations.update", true),
+        new("org.company_relationships.read", "org", "permissions.org.company_relationships.read", false),
         new("org.locations.read", "org", "permissions.org.locations.read", false),
         new("org.locations.create", "org", "permissions.org.locations.create", false),
         new("org.locations.update", "org", "permissions.org.locations.update", false),

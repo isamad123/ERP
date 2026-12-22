@@ -118,6 +118,7 @@ public static class KernelAuditCatalog
         new(typeof(global::Erp.Kernel.Domain.Generated.Org.Company), "org.companies", true, null, "id", "id", null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Org.CompanyBankAccount), "org.company_bank_accounts", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Org.CompanyRegistration), "org.company_registrations", true, null, "id", "company_id", null, null, null),
+        new(typeof(global::Erp.Kernel.Domain.Generated.Org.CompanyRelationship), "org.company_relationships", true, null, "id", "parent_company_id", null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Org.InboxMessage), "org.inbox_messages", false, "machinery: transactional outbox and inbox (S1.07 Q4)", "message_id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Org.Location), "org.locations", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Org.OrgHierarchy), "org.org_hierarchies", true, null, "id", null, null, null, null),

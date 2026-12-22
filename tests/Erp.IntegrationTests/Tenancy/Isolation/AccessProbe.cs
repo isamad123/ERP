@@ -29,7 +29,7 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
         Guid AssignmentId, Guid GroupRoleId, Guid RequestId, Guid ScopeId, OrgMaterial Org);
 
     /// <summary>S1.14a: a company's registration and bank account (written through the API, so their values are really encrypted) and a tenant calendar.</summary>
-    private sealed record OrgMaterial(Guid CompanyId, Guid RegistrationId, Guid BankAccountId, Guid CalendarId, Guid HierarchyId, Guid UnitId, Guid ParentUnitId, MetaMaterial Meta);
+    private sealed record OrgMaterial(Guid CompanyId, Guid RegistrationId, Guid BankAccountId, Guid CalendarId, Guid HierarchyId, Guid UnitId, Guid ParentUnitId, MetaMaterial Meta, Guid FreeCompanyId, Guid RelationshipId);
 
     /// <summary>S1.15b: an option list with one item, a custom field definition of org units and a label override of the customer.</summary>
     private sealed record MetaMaterial(Guid ListId, string ListCode, Guid ItemId, Guid DefId, string DefKey, string LabelKey, string TextWording);
@@ -158,6 +158,7 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             "org.company_registrations" => endpoint.Pattern.StartsWith("/api/org/companies/", StringComparison.Ordinal) ? m.Org.CompanyId : m.Org.RegistrationId,
             "org.company_bank_accounts" => endpoint.Pattern.StartsWith("/api/org/companies/", StringComparison.Ordinal) ? m.Org.CompanyId : m.Org.BankAccountId,
             "ref.calendars" => m.Org.CalendarId,
+            "org.company_relationships" => m.Org.RelationshipId, // S1.74c
             "org.org_hierarchies" => m.Org.HierarchyId, // S1.14b: the tree and the comparison of a hierarchy
             "org.org_units" => m.Org.UnitId, // S1.14b: the move of a unit
             "cfg.option_lists" => m.Org.Meta.ListId, // S1.15b
@@ -191,6 +192,8 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             "POST /api/cfg/custom-fields" => (path, Json(new { entityType = "org.org_units", fieldKey = "probe_n_" + unique, dataType = "text", label = new { en = "Probe" } })),
             "PUT /api/cfg/custom-fields/{id:guid}" => (path, Json(new { label = new { en = "Probe renamed" }, rowVersion = 1 })),
             "POST /api/cfg/custom-fields/{id:guid}/retire" or "POST /api/cfg/custom-fields/{id:guid}/restore" => (path, Json(new { rowVersion = 1 })),
+            "POST /api/org/company-relationships" => (path, Json(new { parentCompanyId = m.Org.CompanyId, subsidiaryCompanyId = m.Org.FreeCompanyId, ownershipPercent = 60, validFrom = "2026-01-01" })),
+            "PUT /api/org/company-relationships/{id:guid}" => (path, Json(new { ownershipPercent = 55, rowVersion = 1 })),
             "POST /api/org/companies/{id:guid}/registrations" => (path, Json(new { kind = "other", authority = "probe" + unique, value = "PROBE-" + unique, validFrom = "2026-01-01" })),
             "PUT /api/org/company-registrations/{id:guid}" => (path, Json(new { validTo = "2030-12-31", rowVersion = 1 })),
             "POST /api/org/companies/{id:guid}/bank-accounts" => (path, Json(new { bankCode = "PROBEBANK", accountTitle = "Probe " + unique, accountNumber = "99" + unique, currencyCode = "PKR" })),
@@ -303,7 +306,16 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             var textWording = "Probe wording " + n + " {name}";
             await ExecAsync(c, "insert into cfg.text_overrides (id, catalogue, key, language, value, created_at, created_by, updated_at, updated_by) values ($1, 'web', 'test.greet', 'en', $2, now(), $3, now(), $3) on conflict (catalogue, key, language) do update set value = excluded.value", ct, Guid.CreateVersion7(), textWording, system);
 
-            return new OrgMaterial(company, IdOf(registration), IdOf(bank), calendar, hierarchy, unit, parent, new MetaMaterial(list, listCode, item, def, defKey, labelKey, textWording));
+            // S1.74c: a subsidiary with an ownership link, and a second company without one for the create probe.
+            var (linked, free, relationship) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+            foreach (var (id, label) in new[] { (linked, "l"), (free, "f") })
+            {
+                await ExecAsync(c, "insert into org.companies (id, code, name_i18n, legal_name, country_code, base_currency_code, default_language, cost_center_model, status, is_active, created_at, created_by, updated_at, updated_by) select $1, $2, '{\"en\":\"Probe\"}', 'Probe', country_code, base_currency_code, default_language, cost_center_model, 'active', true, now(), $3, now(), $3 from org.companies where id = $4", ct, id, "probe_" + label + "_" + n, system, company);
+            }
+
+            await ExecAsync(c, "insert into org.company_relationships (id, parent_company_id, subsidiary_company_id, ownership_percent, valid_from, created_at, created_by, updated_at, updated_by) values ($1, $2, $3, 100, '2026-01-01', now(), $4, now(), $4)", ct, relationship, company, linked, system);
+
+            return new OrgMaterial(company, IdOf(registration), IdOf(bank), calendar, hierarchy, unit, parent, new MetaMaterial(list, listCode, item, def, defKey, labelKey, textWording), free, relationship);
         }
         finally
         {

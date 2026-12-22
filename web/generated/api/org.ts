@@ -175,6 +175,38 @@ export const companyRegistrations =
     get: (id: string) => request<CompanyRegistration>('GET', `/api/org/company-registrations/${id}`),
 };
 
+/** org.company_relationships: Parent, subsidiary and ownership percentage between legal entities, effective-dated (FR-KRN-ORG-07; slice S1.74c). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface CompanyRelationship
+{
+    id: string;
+    parentCompanyId: string;
+    subsidiaryCompanyId: string;
+    ownershipPercent: number;
+    validFrom: string;
+    validTo: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface CompanyRelationshipListQuery
+{
+    after?: string;
+    limit?: number;
+    parentCompanyId?: string;
+    subsidiaryCompanyId?: string;
+    /** Only the rows valid on this date (YYYY-MM-DD). */
+    asOf?: string;
+}
+
+export const companyRelationships =
+{
+    list: (query: CompanyRelationshipListQuery = {}) => request<PagedResult<CompanyRelationship>>('GET', '/api/org/company-relationships', { query }),
+    get: (id: string) => request<CompanyRelationship>('GET', `/api/org/company-relationships/${id}`),
+};
+
 /** org.locations: Physical sites (office, factory, warehouse). Field rules (S1.06) may leave a field out or mask it as text. */
 export interface Location
 {

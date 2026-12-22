@@ -383,6 +383,14 @@ tables:
       - text: "(kind = 'component' and employment_id is null and (is_net or component_id is not null) and not (is_net and component_id is not null)) or (kind = 'employee' and component_id is null and not is_net and employment_id is not null)"
         check: { name: ck_parallel_run_mappings_target, sql: "(kind = 'component' and employment_id is null and (is_net or component_id is not null) and not (is_net and component_id is not null)) or (kind = 'employee' and component_id is null and not is_net and employment_id is not null)" }
 
+  # S1.74c (CR-187, R-1706; FR-KRN-ORG-07): a company never owns itself; a holding is above 0 and up to 100 per cent.
+  org.company_relationships:
+    checks:
+      - text: "parent_company_id <> subsidiary_company_id"
+        check: { name: ck_company_relationships_distinct, sql: "parent_company_id <> subsidiary_company_id" }
+      - text: "ownership_percent > 0 and ownership_percent <= 100"
+        check: { name: ck_company_relationships_percent, sql: "ownership_percent > 0 and ownership_percent <= 100" }
+
   # S1.61b (CR-137; slice S1.61 Build item 7): an idempotency key has 8 to 100 characters; the first answer's status is a real HTTP status.
   itg.client_actions:
     checks:

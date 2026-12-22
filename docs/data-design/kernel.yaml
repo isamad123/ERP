@@ -643,6 +643,23 @@
   indexes: [[hierarchy_id, parent_unit_id]]
   reqs: [KRN-ORG-03, ADM-ORG-03]
 
+# S1.74c (CR-187, R-1706; FR-KRN-ORG-07): who owns whom among the customer's legal entities. One parent per company and day (the effective-dated key is the
+# subsidiary); a cycle is refused by the service under one lock. Data only: consolidation is a later wave.
+- table: org.company_relationships
+  purpose: "Parent, subsidiary and ownership percentage between legal entities, effective-dated (FR-KRN-ORG-07; slice S1.74c)"
+  traits: [std, eff]
+  added_in: S1.74c
+  eff_key: [subsidiary_company_id]
+  columns:
+    - [parent_company_id, uuid, req, fk org.companies]
+    - [subsidiary_company_id, uuid, req, fk org.companies]
+    - [ownership_percent, "numeric(7,4)", req]
+  checks: ["parent_company_id <> subsidiary_company_id", "ownership_percent > 0 and ownership_percent <= 100"]
+  indexes: [[parent_company_id]]
+  scope: {company: parent_company_id}
+  api_actions: [read]
+  reqs: [KRN-ORG-07]
+
 - table: ref.currencies
   key: [code]
   columns:
