@@ -25,7 +25,10 @@ internal sealed partial class PersonService
     public const string AddressFixed = "errors.hrm.address.kind_and_start_fixed";
     public const string RevealMasked = "errors.hrm.identifier.reveal_masked";
 
-    internal static readonly string[] ContactKinds = ["mobile", "phone", "email_personal", "email_work", "other"];
+    internal static readonly string[] ContactKinds = ["mobile", "phone", "phone_work", "email_personal", "email_work", "other"];
+
+    /// <summary>The kinds a person may keep themself (S1.71a, R-1651): the work telephone, which colleagues see in the directory, is HR's.</summary>
+    internal static readonly string[] SelfContactKinds = [.. ContactKinds.Where(k => k != "phone_work")];
     internal static readonly string[] AddressKinds = ["permanent", "current", "mailing"];
     private static readonly string[] QualificationKinds = ["education", "experience", "language", "certification"];
 

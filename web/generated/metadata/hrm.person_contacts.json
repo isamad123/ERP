@@ -72,6 +72,10 @@
           "labelKey": "options.hrm.person_contacts.kind.phone"
         },
         {
+          "value": "phone_work",
+          "labelKey": "options.hrm.person_contacts.kind.phone_work"
+        },
+        {
           "value": "email_personal",
           "labelKey": "options.hrm.person_contacts.kind.email_personal"
         },

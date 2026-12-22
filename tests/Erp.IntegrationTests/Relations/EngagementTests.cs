@@ -342,7 +342,6 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_HRM_ERL_07_the_directory_lists_the_callers_company_with_unit_and_search_filters()
     {
         var (org, hr, people) = await OrgAsync(2);
-        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(people[0].User, "/api/hrm/directory", Ct)).Status); // not an employee permission until R-1555 is ruled
         var all = await _h.GetAsync(hr, $"/api/hrm/directory?companyId={org.Company}", Ct);
         Assert.True(all.Status == HttpStatusCode.OK, all.Body);
         Assert.True(all.Json.GetProperty("people").GetArrayLength() >= 2, all.Body);
@@ -353,6 +352,55 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         var found = await _h.GetAsync(hr, $"/api/hrm/directory?companyId={org.Company}&search={number}", Ct);
         Assert.Single(found.Json.GetProperty("people").EnumerateArray());
         Assert.NotEqual(Guid.Empty, org.Company);
+    }
+
+    /// <summary>R-1651 (the product owner's ruling on R-1555): every employee sees the colleagues of their own company with name, job title, unit and work telephone and e-mail, and nothing else.</summary>
+    [Trait("Requirement", "FR-HRM-MOB-141")]
+    [Fact]
+    public async Task FR_HRM_MOB_141_an_employee_sees_colleagues_of_their_own_company_with_the_minimal_columns_only()
+    {
+        var (org, hr, people) = await OrgAsync(2);
+        var person = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, people[1].Employment);
+        foreach (var (kind, value) in new[] { ("phone_work", "+92 42 1112223"), ("email_work", "colleague.work@example.test"), ("mobile", "+92 300 9998887"), ("email_personal", "colleague.private@example.test") })
+        {
+            await _h.RowAsync("hrm.person_contacts", Guid.Empty, new Dictionary<string, object?> { ["person_id"] = person, ["kind"] = kind, ["value"] = value, ["is_primary"] = false }, Ct);
+        }
+
+        var first = await _h.ScalarAsync<string>("select p.first_name from hrm.persons p where p.id = $1", Ct, person);
+        var number = await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, people[1].Employment);
+        var mine = await _h.GetAsync(people[0].User, "/api/hrm/directory", Ct);
+        Assert.True(mine.Status == HttpStatusCode.OK, mine.Body);
+        var colleague = mine.Json.GetProperty("people").EnumerateArray().Single(x => x.GetProperty("employmentId").GetGuid() == people[1].Employment);
+        Assert.StartsWith(first, colleague.GetProperty("name").GetString(), StringComparison.Ordinal);
+        Assert.Equal("+92 42 1112223", colleague.GetProperty("workPhone").GetString());
+        Assert.Equal("colleague.work@example.test", colleague.GetProperty("workEmail").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Object, colleague.GetProperty("unit").ValueKind);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, colleague.GetProperty("employeeNo").ValueKind);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, colleague.GetProperty("location").ValueKind);
+        Assert.DoesNotContain("9998887", mine.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("colleague.private", mine.Body, StringComparison.Ordinal);
+        Assert.Contains("workPhone", mine.Body, StringComparison.Ordinal);
+        Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.access_log where entity_type = 'hrm.person_contacts' and actor_user_id = $1", Ct, people[0].User) >= 1);
+
+        // A name finds a colleague, an employee number does not (it is not a minimal column), and another company answers like an empty one.
+        var byName = await _h.GetAsync(people[0].User, $"/api/hrm/directory?search={first[..3]}", Ct);
+        Assert.Contains(byName.Json.GetProperty("people").EnumerateArray(), x => x.GetProperty("employmentId").GetGuid() == people[1].Employment);
+        var byNumber = await _h.GetAsync(people[0].User, $"/api/hrm/directory?search={number}", Ct);
+        Assert.Empty(byNumber.Json.GetProperty("people").EnumerateArray());
+        var foreign = await _h.GetAsync(people[0].User, $"/api/hrm/directory?companyId={Guid.NewGuid()}", Ct);
+        Assert.Empty(foreign.Json.GetProperty("people").EnumerateArray());
+
+        // HR keeps the full view; the company's switch takes the employee's directory away and leaves HR's.
+        var full = await _h.GetAsync(hr, $"/api/hrm/directory?companyId={org.Company}&search={number}", Ct);
+        Assert.Equal(number, full.Json.GetProperty("people")[0].GetProperty("employeeNo").GetString());
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var off = await _h.PutAsync(admin, "/api/cfg/settings/hrm.directory.staff_enabled", new { layer = "company", scopeId = org.Company, value = false, reason = "test" }, Ct);
+        Assert.True(off.Status == HttpStatusCode.OK, off.Body);
+        var closed = await _h.GetAsync(people[0].User, "/api/hrm/directory", Ct);
+        Assert.False(closed.Json.GetProperty("enabled").GetBoolean(), closed.Body);
+        Assert.Empty(closed.Json.GetProperty("people").EnumerateArray());
+        Assert.True((await _h.GetAsync(hr, $"/api/hrm/directory?companyId={org.Company}", Ct)).Json.GetProperty("people").GetArrayLength() >= 2);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(await _h.UserAsync(Ct, null), "/api/hrm/directory", Ct)).Status);
     }
 
     [Trait("Requirement", "FR-HRM-NTF-13")]

@@ -44,7 +44,7 @@ internal sealed class ChangeApplier(HrmDbContext db)
                     }
 
                     var kindCode = Text(proposed, "kind") ?? existing?.Kind;
-                    if (kindCode is null || !PersonService.ContactKinds.Contains(kindCode, StringComparer.Ordinal))
+                    if (kindCode is null || !PersonService.SelfContactKinds.Contains(kindCode, StringComparer.Ordinal) || existing?.Kind == "phone_work")
                     {
                         errors["kind"] = [kindCode is null ? Required : UnknownCode];
                     }

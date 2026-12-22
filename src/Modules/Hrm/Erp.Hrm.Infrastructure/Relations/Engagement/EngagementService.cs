@@ -1,15 +1,18 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Relations;
+using Erp.Hrm.Application.SelfService;
 using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Contracts.Relations;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Org;
 using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
@@ -33,7 +36,8 @@ internal sealed partial class EngagementService(
     IDataScopeFilter scope,
     IFieldAccess fields,
     ISensitiveAccessLog accessLog,
-    IFieldEncryptorProvider keys) : IEngagementService
+    IFieldEncryptorProvider keys,
+    ICurrentDevice? device = null) : IEngagementService
 {
     public const string Stale = "errors.data.concurrency";
     public const string TitleInvalid = "errors.hrm.engagement.title_invalid";
@@ -115,13 +119,31 @@ internal sealed partial class EngagementService(
         var company = own?.CompanyId ?? companyId;
         if (company is not { } c || (companyId is { } asked && own is not null && asked != own.CompanyId))
         {
-            return Done(new { companyId = companyId, more = false, people = Array.Empty<object>() }); // one's own company only; another answers like an empty one
+            return Done(new { companyId = companyId, enabled = true, more = false, people = Array.Empty<object>() }); // one's own company only; another answers like an empty one
         }
 
+        // S1.71a (R-1660): a phone follows its company's directory settings; the web directory is as before.
+        var phone = device is not null && await device.FactsAsync(cancellationToken).ConfigureAwait(false) is not null;
+        if (phone && !await PhoneDirectoryOnAsync(c, cancellationToken).ConfigureAwait(false))
+        {
+            return Done(new { companyId = c, enabled = false, more = false, people = Array.Empty<object>() });
+        }
+
+        var shownFields = phone ? await PhoneDirectoryFieldsAsync(c, cancellationToken).ConfigureAwait(false) : null;
         var today = await TodayAsync(c, cancellationToken).ConfigureAwait(false);
         var take = Math.Clamp(limit ?? 50, 1, 200);
+
+        // R-1651: the caller's data scope still says whose record is theirs to read in full (their own, a team, everybody for HR). Every other colleague of their own company is in
+        // the staff directory with the minimal columns only, while the company keeps it on.
         var readable = await InScopeAsync(db.Set<Employment>().AsNoTracking(), EmploymentAccess.Scope, "read", cancellationToken).ConfigureAwait(false);
-        var query = from e in readable
+        var staff = own is not null && await StaffDirectoryOnAsync(c, cancellationToken).ConfigureAwait(false);
+        if (own is not null && !staff && !await readable.AnyAsync(e => e.CompanyId == c && e.Id != own.Id, cancellationToken).ConfigureAwait(false))
+        {
+            return Done(new { companyId = c, enabled = false, more = false, people = Array.Empty<object>() });
+        }
+
+        var population = staff ? db.Set<Employment>().AsNoTracking() : readable;
+        var query = from e in population
                     join a in db.Set<EmploymentAssignment>().AsNoTracking() on e.Id equals a.EmploymentId
                     where e.CompanyId == c && Current.Contains(e.Status) && a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today)
                     select new { e.Id, e.PersonId, e.EmployeeNo, a.OrgUnitId, a.LocationId, a.Title, a.PositionId };
@@ -134,37 +156,138 @@ internal sealed partial class EngagementService(
 
         if (locationId is { } l)
         {
-            query = query.Where(x => x.LocationId == l);
+            query = query.Where(x => x.LocationId == l && readable.Any(e => e.Id == x.Id)); // a location is not a minimal column: filtering by it must not reveal it
         }
 
         var term = search?.Trim();
-        if (!string.IsNullOrEmpty(term))
+        var pattern = string.IsNullOrEmpty(term) ? null : DirectoryMatch.Pattern(term);
+        if (pattern is not null)
         {
-            query = query.Where(x => x.EmployeeNo == term || (x.Title != null && EF.Functions.ILike(x.Title, "%" + term.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%")));
+            // S1.71a (MOB-141, finding 6): number, title, or the start of a name. A name is a candidate here only; it counts below only where this caller is shown it. An employee
+            // number is not a minimal column, so it finds only a record the caller reads in full.
+            var named = db.Set<Person>().AsNoTracking().Where(p => EF.Functions.ILike(p.FirstName, pattern) || EF.Functions.ILike(p.MiddleName!, pattern) || EF.Functions.ILike(p.LastName!, pattern)
+                || EF.Functions.ILike(p.NameLocal!, pattern) || EF.Functions.ILike(p.FirstName + " " + p.LastName, pattern));
+            var contains = "%" + pattern;
+            query = query.Where(x => (x.EmployeeNo == term && readable.Any(e => e.Id == x.Id)) || (x.Title != null && EF.Functions.ILike(x.Title, contains)) || named.Any(p => p.Id == x.PersonId));
         }
 
-        var rows = await query.OrderBy(x => x.EmployeeNo).Take(take + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var ordered = from x in query
+                      join p in db.Set<Person>().AsNoTracking() on x.PersonId equals p.Id
+                      orderby p.FirstName, p.LastName, x.EmployeeNo
+                      select x;
+        var rows = await ordered.Take(pattern is null ? take + 1 : MaxSearchCandidates).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var rowIds = rows.Select(r => r.Id).ToList();
+        var full = (await readable.Where(e => rowIds.Contains(e.Id)).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
+        var data = new Positions.StrengthData(db, scope, fields, org, accessLog);
+        var shown = new SortedSet<string>(StringComparer.Ordinal);
+        var cards = await data.CardsAsync(rows.Select(r => r.PersonId).ToList(), shown, cancellationToken).ConfigureAwait(false);
+        if (staff)
+        {
+            await AddStaffNamesAsync(rows.Select(r => r.PersonId), c, cards, shown, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (term is { Length: > 0 })
+        {
+            // a row found only through a name the caller may not read (hidden or masked) is dropped: searching must not reveal it
+            rows = [.. rows.Where(r => (r.EmployeeNo == term && full.Contains(r.Id)) || (r.Title is { } t && t.Contains(term, StringComparison.OrdinalIgnoreCase))
+                || (cards.TryGetValue(r.PersonId, out var k) && (DirectoryMatch.Starts(k.Name, term) || DirectoryMatch.Starts(k.NameLocal, term))))];
+        }
+
         var more = rows.Count > take;
         rows = [.. rows.Take(take)];
-        var shown = new SortedSet<string>(StringComparer.Ordinal);
-        var data = new Positions.StrengthData(db, scope, fields, org, accessLog);
-        var cards = await data.CardsAsync(rows.Select(r => r.PersonId).ToList(), shown, cancellationToken).ConfigureAwait(false);
-        await data.LogShownAsync(shown, "view", cards.Count, cancellationToken).ConfigureAwait(false);
+        await data.LogShownAsync(shown, "view", rows.Count, cancellationToken).ConfigureAwait(false);
+        var contacts = staff || full.Count > 0
+            ? await WorkContactsAsync(rows.Where(r => staff || full.Contains(r.Id)).Select(r => r.PersonId).ToList(), c, cancellationToken).ConfigureAwait(false)
+            : [];
         var records = await data.OrgRecordsAsync(rows.Select(r => r.OrgUnitId), rows.Where(r => r.LocationId is not null).Select(r => r.LocationId!.Value), cancellationToken).ConfigureAwait(false);
+        bool Shows(string field) => shownFields is null || shownFields.Contains(field);
         return Done(new
         {
             companyId = c,
+            enabled = true,
             more,
             people = rows.Select(r => new
             {
                 employmentId = r.Id,
-                employeeNo = r.EmployeeNo,
+                employeeNo = Shows("employee_no") && full.Contains(r.Id) ? r.EmployeeNo : null,
                 name = cards.TryGetValue(r.PersonId, out var card) ? card.Name : null,
                 nameLocal = cards.TryGetValue(r.PersonId, out var card2) ? card2.NameLocal : null,
-                title = r.Title,
-                unit = records.TryGetValue(r.OrgUnitId, out var unit) ? new { id = r.OrgUnitId, code = unit.Code, name = unit.Name } : null,
-                location = r.LocationId is { } loc && records.TryGetValue(loc, out var place) ? new { id = loc, code = place.Code, name = place.Name } : null,
+                title = Shows("title") ? r.Title : null,
+                unit = Shows("unit") && records.TryGetValue(r.OrgUnitId, out var unit) ? new { id = r.OrgUnitId, code = unit.Code, name = unit.Name } : null,
+                location = Shows("location") && full.Contains(r.Id) && r.LocationId is { } loc && records.TryGetValue(loc, out var place) ? new { id = loc, code = place.Code, name = place.Name } : null,
+                workPhone = Shows("work_phone") && contacts.TryGetValue(r.PersonId, out var at) ? at.Phone : null,
+                workEmail = Shows("work_email") && contacts.TryGetValue(r.PersonId, out var by) ? by.Email : null,
             }),
         });
     }
+
+    /// <summary>A name search scans at most this many candidates before the field rules are applied.</summary>
+    private const int MaxSearchCandidates = 200;
+
+    private async Task<bool> PhoneDirectoryOnAsync(Guid company, CancellationToken ct) =>
+        (await settings.GetAsync(HrmSettingKeys.HrmMobileDirectoryEnabled, new SettingContext(company, null), ct).ConfigureAwait(false)).Value.ValueKind != JsonValueKind.False;
+
+    private async Task<HashSet<string>> PhoneDirectoryFieldsAsync(Guid company, CancellationToken ct)
+    {
+        var value = (await settings.GetAsync(HrmSettingKeys.HrmMobileDirectoryFields, new SettingContext(company, null), ct).ConfigureAwait(false)).Value;
+        return value.ValueKind == JsonValueKind.Array ? value.EnumerateArray().Select(v => v.GetString() ?? string.Empty).ToHashSet(StringComparer.Ordinal) : [];
+    }
+
+    private async Task<bool> StaffDirectoryOnAsync(Guid company, CancellationToken ct) =>
+        (await settings.GetAsync(HrmSettingKeys.HrmDirectoryStaffEnabled, new SettingContext(company, null), ct).ConfigureAwait(false)).Value.ValueKind != JsonValueKind.False;
+
+    /// <summary>The names of the colleagues the caller does not read in full (R-1651: the name is a minimal column), by the field rules of the roles the caller holds in the company.</summary>
+    private async Task AddStaffNamesAsync(IEnumerable<Guid> personIds, Guid company, Dictionary<Guid, Positions.PersonCard> cards, SortedSet<string> shown, CancellationToken ct)
+    {
+        var missing = personIds.Distinct().Where(id => !cards.ContainsKey(id)).ToList();
+        if (missing.Count == 0)
+        {
+            return;
+        }
+
+        var access = await fields.ForAsync(PersonAccess.Fields, "read", company, ct).ConfigureAwait(false);
+        foreach (var p in await db.Set<Person>().AsNoTracking().Where(p => missing.Contains(p.Id)).ToListAsync(ct).ConfigureAwait(false))
+        {
+            cards[p.Id] = new Positions.PersonCard(People.PersonNames.Display(p, access, shown), People.PersonNames.Part(access, "name_local", p.NameLocal, shown), null);
+        }
+    }
+
+    /// <summary>
+    /// The work telephone and work e-mail of each person (never a mobile, a home telephone or a personal e-mail), in the shape of a number or an address, where the field rules of the
+    /// caller's roles show the value; the showing is access-logged once.
+    /// </summary>
+    private async Task<Dictionary<Guid, (string? Phone, string? Email)>> WorkContactsAsync(List<Guid> personIds, Guid company, CancellationToken ct)
+    {
+        var result = new Dictionary<Guid, (string?, string?)>();
+        var access = await fields.ForAsync(PersonContactAccess.Fields, "read", company, ct).ConfigureAwait(false);
+        if (personIds.Count == 0 || access.Of("value") < FieldAccessLevel.ReadOnly)
+        {
+            return result;
+        }
+
+        var rows = await db.Set<PersonContact>().AsNoTracking().Where(x => personIds.Contains(x.PersonId) && (x.Kind == "phone_work" || x.Kind == "email_work"))
+            .OrderByDescending(x => x.IsPrimary).ThenBy(x => x.Id).ToListAsync(ct).ConfigureAwait(false);
+        foreach (var group in rows.GroupBy(x => x.PersonId))
+        {
+            var phone = group.FirstOrDefault(x => x.Kind == "phone_work" && PhoneShape().IsMatch(x.Value))?.Value;
+            var mail = group.FirstOrDefault(x => x.Kind == "email_work" && EmailShape().IsMatch(x.Value))?.Value;
+            if (phone is not null || mail is not null)
+            {
+                result[group.Key] = (phone, mail);
+            }
+        }
+
+        if (result.Count > 0)
+        {
+            await accessLog.RecordAsync(PersonContactAccess.Fields.Resource, null, ["value"], "view", result.Count, ct).ConfigureAwait(false);
+        }
+
+        return result;
+    }
+
+    [GeneratedRegex(@"^\+?[0-9 ()\-]{5,24}$")]
+    private static partial Regex PhoneShape();
+
+    [GeneratedRegex(@"^[^@\s<>,;""]{1,64}@[^@\s<>,;""]{1,255}$")]
+    private static partial Regex EmailShape();
 }

@@ -7953,7 +7953,7 @@ Requirements: EMP-01. Source: hrm-people.yaml.
 
 Constraints:
 
-- `ck_person_contacts_kind` CHECK ((kind = ANY (ARRAY['mobile'::text, 'phone'::text, 'email_personal'::text, 'email_work'::text, 'other'::text])))
+- `ck_person_contacts_kind` CHECK ((kind = ANY (ARRAY['mobile'::text, 'phone'::text, 'phone_work'::text, 'email_personal'::text, 'email_work'::text, 'other'::text])))
 - `fk_person_contacts_person_id` FOREIGN KEY (person_id) REFERENCES hrm.persons(id)
 - `pk_person_contacts` PRIMARY KEY (id)
 

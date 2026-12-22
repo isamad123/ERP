@@ -3296,6 +3296,7 @@
   "options.hrm.person_contacts.kind.mobile": "Mobile",
   "options.hrm.person_contacts.kind.other": "Other",
   "options.hrm.person_contacts.kind.phone": "Phone",
+  "options.hrm.person_contacts.kind.phone_work": "Phone work",
   "options.hrm.person_duplicate_cases.match_kind.bank_account": "Bank account",
   "options.hrm.person_duplicate_cases.match_kind.name_and_birth_date": "Name and birth date",
   "options.hrm.person_duplicate_cases.source.create": "Create",
