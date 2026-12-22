@@ -7,6 +7,8 @@ import en from '@erp/i18n/messages/en.json';
 import ur from '@erp/i18n/messages/ur.json';
 import configEn from '@erp/i18n/messages/config.en.json';
 import configUr from '@erp/i18n/messages/config.ur.json';
+import menuEn from '@erp/i18n/messages/menu.en.json';
+import menuUr from '@erp/i18n/messages/menu.ur.json';
 import type { LabelOverride } from '../../api/config';
 import type { ScreenDeclaration } from '../../navigation/screens';
 
@@ -47,7 +49,7 @@ export function catalogue(): CatalogueEntry[] {
     if (!plain(text)) continue;
     entries.set(key, { key, en: text, ur: LABELS.ur[key] ?? '', kind: 'engine', table: where?.table ?? null });
   }
-  const messages: [Record<string, string>, Record<string, string>][] = [[en, ur], [configEn, configUr]];
+  const messages: [Record<string, string>, Record<string, string>][] = [[en, ur], [menuEn, menuUr], [configEn, configUr]];
   for (const [english, urdu] of messages) {
     for (const [key, text] of Object.entries(english)) {
       if (key.startsWith('_') || !plain(text) || entries.has(key)) continue;

@@ -3,25 +3,44 @@
 // locked the menu is not offered: every address shows the locked page except the licence page and exports (ruling Q17).
 import { useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { Dialog, IconButton, NavList, type NavSection } from '@erp/ui';
+import { Button, Dialog, ErrorPanel, IconButton, NavList, Skeleton, type NavSection } from '@erp/ui';
 import { useText } from '@erp/i18n';
 import { hrefOf, menuFor, type ScreenDeclaration } from '../navigation/screens';
+import { kernel } from '../api/kernel';
+import { ApiProblem } from '../api/client';
 import { LicenceBanners } from './Banners';
 import { EnvironmentBanner } from './EnvironmentBanner';
 import { ShellDataProvider, useShell } from './context';
 import { TopBar, unreadKey } from './TopBar';
 
-export function ShellLayout({ screens }: { screens: readonly ScreenDeclaration[] }) {
+export const menuKey = ['kernel', 'menu'] as const;
+
+/** The server's menu with the module components put to it (S1.78b): both arrive beside /me, so the first screen waits for no extra round trip. */
+function useServedScreens(enabled: boolean) {
+  return useQuery({
+    queryKey: menuKey,
+    queryFn: async () => {
+      const [menu, modules] = await Promise.all([kernel.menu(), import('../modules/all')]);
+      return modules.screensFrom(menu.screens);
+    },
+    enabled,
+    refetchInterval: 5 * 60_000,
+  });
+}
+
+/** `screens` is given by component tests only; the application asks the server. */
+export function ShellLayout({ screens }: { screens?: readonly ScreenDeclaration[] }) {
+  const served = useServedScreens(!screens);
   return (
     <ShellDataProvider>
-      <ShellFrame screens={screens} />
+      <ShellFrame screens={screens ?? served.data} error={served.error} retry={() => { void served.refetch(); }} />
     </ShellDataProvider>
   );
 }
 
-function ShellFrame({ screens }: { screens: readonly ScreenDeclaration[] }) {
+function ShellFrame({ screens, error, retry }: { screens: readonly ScreenDeclaration[] | undefined; error: Error | null; retry: () => void }) {
   const { t } = useText();
   const { facts } = useShell();
   const location = useLocation();
@@ -41,6 +60,26 @@ function ShellFrame({ screens }: { screens: readonly ScreenDeclaration[] }) {
     }
     main.current?.focus();
   }, [location.pathname, client]);
+
+  // A licence change shows or hides modules: ask for the menu again when the licensed features change.
+  const features = [...facts.features].sort().join();
+  const seen = useRef(features);
+  useEffect(() => {
+    if (seen.current === features) return;
+    seen.current = features;
+    void client.invalidateQueries({ queryKey: menuKey });
+  }, [features, client]);
+
+  if (!screens) {
+    return (
+      <main className="erp-auth-main" id="main">
+        {error
+          ? <ErrorPanel level={1} title={t('shell.loadError.title')} message={t('shell.loadError.body')} reference={error instanceof ApiProblem ? error.reference : null}
+              action={<Button variant="primary" onPress={retry}>{t('common.retry')}</Button>} />
+          : <div className="erp-shell-loading"><Skeleton lines={4} /></div>}
+      </main>
+    );
+  }
 
   const sections: NavSection[] = menuFor(screens, facts).map((section) => ({
     id: section.group,
@@ -80,7 +119,7 @@ function ShellFrame({ screens }: { screens: readonly ScreenDeclaration[] }) {
         )}
         <main id="main" ref={main} tabIndex={-1} className="erp-shell-main">
           {!locked && <LicenceBanners />}
-          <Outlet />
+          <Outlet context={screens} />
         </main>
       </div>
     </div>
