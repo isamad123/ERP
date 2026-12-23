@@ -6,9 +6,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Modal, StyleSheet, View } from 'react-native';
 import { theme } from '@erp/mobile-theme';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { File } from 'expo-file-system';
 import type { CameraView as CameraViewType } from 'expo-camera';
 import { captureWithinLimit, fromBase64 } from '@erp/mobile-api-client';
+import { dropCacheFile } from './cache';
 import type { PickResult } from './port';
 import { Body, Button, useLook } from '../shell/ui';
 
@@ -31,15 +31,6 @@ export function askCapture(limitBytes: number): Promise<PickResult> {
     pending = { limitBytes, done: (r) => { pending = null; for (const l of listeners) l(); resolve(r); } };
     for (const l of listeners) l();
   });
-}
-
-/** Deletes the picture file the camera wrote to the cache (the bytes are already in memory). */
-function dropCacheFile(uri: string): void {
-  try {
-    new File(uri).delete();
-  } catch {
-    /* already gone; the system clears the cache anyway */
-  }
 }
 
 export function CaptureHost() {

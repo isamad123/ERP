@@ -10,6 +10,7 @@ module.exports = ({ config }) => {
     ...config,
     android: { ...config.android, ...(present ? { googleServicesFile: file } : {}) },
     // `store` (public store build) or `private` (the customer's own package): same code, different update text (S1.65c item 20, MOB-06).
-    extra: { ...config.extra, pushConfigured: present, distribution: process.env.ERP_DISTRIBUTION === 'private' ? 'private' : 'store' },
+    // The "technology check" screen of the stack spike opens only in a package built for the device workflow (S1.76b): a released app has no way to it.
+    extra: { ...config.extra, pushConfigured: present, distribution: process.env.ERP_DISTRIBUTION === 'private' ? 'private' : 'store', technologyCheck: process.env.ERP_TECHNOLOGY_CHECK === '1' },
   };
 };

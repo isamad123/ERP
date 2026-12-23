@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { subjectOf } from '@erp/mobile-api-client';
 import type { HttpRequest, HttpResponse, Transport } from '@erp/mobile-api-client';
 import { SessionController, StoreKeys } from './controller';
 import { gcmCipher } from './crypto';
@@ -7,6 +8,8 @@ import type { PhonePlatform, SecureKeyStore } from './ports';
 
 const encoder = new TextEncoder();
 const reply = (status: number, body?: unknown): HttpResponse => ({ status, headers: {}, body: body === undefined ? new Uint8Array() : encoder.encode(JSON.stringify(body)) });
+/** An access token of the server's shape (three base64url parts); only its `sub` matters to the phone. */
+const accessToken = (user: string, n: number) => ['{"alg":"ES256"}', JSON.stringify({ sub: user, sid: 'sid', n }), 'signature'].map((part) => Buffer.from(part).toString('base64url')).join('.');
 const random = (n: number) => new Uint8Array(randomBytes(n));
 
 /** A scripted server of the customer's host and the vendor's lookup host, with the answers of docs/runbooks/mobile-api.md and S1.61a. */
@@ -14,11 +17,11 @@ function server() {
   const s = {
     mfa: false, trust: 'trusted', trustRequired: false, update: 'none', biometric: 'optional', lockMinutes: 5, maxOffline: 48 as number | null,
     wipe: false, refreshValid: true, down: false, confirmDown: false, signInStatus: 200, signInProblem: '', minVersion: '',
-    n: 0, requests: [] as { path: string; body: Record<string, unknown>; auth?: string }[], confirms: [] as string[],
+    user: 'user-1', n: 0, requests: [] as { path: string; body: Record<string, unknown>; auth?: string }[], confirms: [] as string[],
   };
   const tokens = () => {
     s.n += 1;
-    return reply(200, { outcome: 'tokens', accessToken: `access-${s.n}`, refreshToken: `refresh-${s.n}`, sessionId: 'sid' });
+    return reply(200, { outcome: 'tokens', accessToken: accessToken(s.user, s.n), refreshToken: `refresh-${s.n}`, sessionId: 'sid' });
   };
   const host: Transport = async (r: HttpRequest) => {
     if (s.down || (s.confirmDown && r.path === '/api/iam/auth/device-wipe')) throw new Error('offline');
@@ -349,5 +352,71 @@ describe('Session controller (S1.65b items 6 to 10)', () => {
     r.controller.foreground();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(r.controller.state).toMatchObject({ name: 'update', mode: 'force' });
+  });
+
+  // ------------------------------------------------------------------ S1.76b: the data on the phone belongs to one person
+  const erased = (r: { p: { log: string[] } }) => r.p.log.filter((l) => l.startsWith('erase:'));
+
+  it('FR-HRM-MSEC-03, FR-HRM-OFF-12 (S1.76b): another person signing in on the phone never meets the first person\'s data or unsent actions; the same person keeps theirs', async () => {
+    const r = await signedIn();
+    expect(r.p.store.get(StoreKeys.owner)).toBe('user-1');
+    r.p.log.length = 0;
+    // the session ends by itself (time, an administrator): the data waits for its owner
+    r.controller.lockNow();
+    r.srv.s.refreshValid = false;
+    expect((await r.controller.unlockWithPassword('pw')).name).toBe('signed_out');
+    r.srv.s.refreshValid = true;
+    await r.controller.start();
+    expect((await r.controller.signIn('E-1001', 'pw')).name).toBe('ready');
+    expect(erased(r)).toEqual([]);
+    // the same again, but somebody else signs in: everything goes before their session shows anything
+    r.controller.lockNow();
+    r.srv.s.refreshValid = false;
+    await r.controller.unlockWithPassword('pw');
+    r.srv.s.refreshValid = true;
+    r.srv.s.user = 'user-2';
+    await r.controller.start();
+    const states: string[] = [];
+    r.controller.subscribe((x) => states.push(`${x.name}:${erased(r).length}`));
+    await r.controller.signIn('E-2002', 'pw');
+    expect(erased(r)).toEqual(['erase:database', 'erase:files']);
+    expect(states.filter((x) => /^(ready|biometric|approval|update)/.test(x)).every((x) => x.endsWith(':2'))).toBe(true);
+    expect(r.p.store.get(StoreKeys.owner)).toBe('user-2');
+  });
+
+  it('FR-HRM-OFF-12 (S1.76b): when the first person\'s data cannot be erased the other person is not let in, and the app tries again until it is gone', async () => {
+    const r = await signedIn();
+    r.controller.lockNow();
+    r.srv.s.refreshValid = false;
+    await r.controller.unlockWithPassword('pw');
+    r.srv.s.refreshValid = true;
+    r.srv.s.user = 'user-2';
+    let fail = true;
+    r.p.platform.eraseDatabase = async () => { if (fail) throw new Error('file in use'); r.p.log.push('erase:database'); };
+    await r.controller.start();
+    expect(await r.controller.signIn('E-2002', 'pw')).toMatchObject({ name: 'wiped', failed: ['database'] });
+    expect(r.p.store.has('erp.session.refresh')).toBe(false);
+    expect(await r.vault.read()).toBeNull();
+    expect(await r.controller.start()).toMatchObject({ name: 'wiped', failed: ['database'] });
+    fail = false;
+    expect(await r.controller.acknowledgeWipe()).toMatchObject({ name: 'sign_in', host: 'acme.erp.example' });
+    expect((await r.controller.signIn('E-2002', 'pw')).name).toBe('biometric');
+  });
+
+  it('FR-HRM-OFF-12, FR-HRM-MSEC-12 (S1.76b): signing out from the lock screen erases the data like signing out from the settings; going back from the web enrolment erases nothing', async () => {
+    const r = await signedIn();
+    r.p.log.length = 0;
+    r.controller.lockNow();
+    expect((await r.controller.signOut()).name).toBe('sign_in');
+    expect(erased(r)).toEqual(['erase:database', 'erase:files']);
+    expect([...r.p.store.keys()].sort()).toEqual([StoreKeys.host, StoreKeys.installId].sort());
+    r.p.log.length = 0;
+    expect(r.controller.backToSignIn()).toMatchObject({ name: 'sign_in', host: 'acme.erp.example' });
+    expect(erased(r)).toEqual([]);
+  });
+
+  it('FR-HRM-MSEC-03 (S1.76b): a token whose person cannot be read counts as somebody else', () => {
+    expect(subjectOf(accessToken('user-9', 1))).toBe('user-9');
+    for (const bad of [undefined, '', 'x', 'a.b.c', `a.${Buffer.from('{"sub":7}').toString('base64url')}.c`, `a.${Buffer.from('[]').toString('base64url')}.c`]) expect(subjectOf(bad)).toBeNull();
   });
 });

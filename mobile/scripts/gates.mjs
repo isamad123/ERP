@@ -4,13 +4,15 @@
 //  2. the native dependency list names every library with a permissive licence (D-09);
 //  3. no hard-coded host of a customer or the vendor in app source (the host is set at setup, R-622);
 //  4. no build output (a `build/` or `.gradle/` folder) in the repository (S1.65b review M4);
-//  5. background location is never asked for (S1.68a, R-1015; scripts/permissions.mjs).
+//  5. background location is never asked for (S1.68a, R-1015; scripts/permissions.mjs);
+//  6. the security rules of the app's own code, configuration and lockfile (S1.76b; scripts/security.mjs).
 // `--self-test` proves each gate fails on a planted problem. The secret scan itself is gitleaks (CI).
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BACKGROUND, mergedManifestProblems, permissionSourceProblems } from './permissions.mjs';
+import { BACKGROUND, mergedManifestProblems, mergedSecurityProblems, permissionSourceProblems } from './permissions.mjs';
+import { configProblems, packageProblems, sourceProblems } from './security.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = join(root, '..');
@@ -68,6 +70,44 @@ if (process.argv[2] === '--self-test') {
   if (permissionSourceProblems({ android: { blockedPermissions: [BACKGROUND] } }, { 'x/AndroidManifest.xml': `<uses-permission android:name="${BACKGROUND}" />` }).length !== 1) failures.push('a manifest asking for background location was not caught');
   if (mergedManifestProblems(`<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /><uses-permission android:name="${BACKGROUND}" />`).length !== 1) failures.push('a merged manifest with background location was not caught');
   if (mergedManifestProblems(`<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /><uses-permission android:name="${BACKGROUND}" tools:node="remove" />`).length !== 0) failures.push('a removed background permission was refused');
+  // S1.76b: each security rule on a planted problem, and a clean example of each kind that must pass
+  const src = 'mobile/apps/app/src/leave/x.ts';
+  const planted = {
+    'a token in plain storage': { [src]: "import * as FS from 'expo-file-system';" },
+    'the secure store used elsewhere': { [src]: "const s = require('expo-secure-store');" },
+    'a session key read elsewhere': { [src]: "keys.get('erp.session.refresh')" },
+    'the database key read elsewhere': { [src]: "keys.get('erp.db.key')" },
+    'a second database': { [src]: "db.openDatabaseAsync('x.db')" },
+    'console output': { [src]: 'console.log(session)' },
+    'the storage rule switched off': { [src]: '// eslint-disable-next-line no-restricted-imports' },
+    "the framework's push service": { [src]: 'Notifications.getExpoPushTokenAsync()' },
+    'code from text': { [src]: 'new Function(answer)' },
+    'a native log line': { 'mobile/apps/app/modules/m/X.kt': 'Log.d("erp", token)' },
+    'a trust manager': { 'mobile/apps/app/modules/m/X.kt': 'object : X509TrustManager {' },
+    'plain native storage': { 'mobile/apps/app/modules/m/X.kt': 'context.getSharedPreferences("a", 0)' },
+    'a hardware identifier': { 'mobile/apps/app/modules/m/X.kt': 'Settings.Secure.ANDROID_ID' },
+  };
+  for (const [what, files] of Object.entries(planted)) if (sourceProblems(files).length !== 1) failures.push(`${what} was not caught`);
+  if (sourceProblems({ [src]: "// console.log is not used, see 'erp.session.x'\nconst url = 'https://x';", 'mobile/apps/app/src/leave/x.test.ts': 'console.log(1)' }).length !== 0) failures.push('a comment or a test was refused');
+  const goodExpo = { android: { allowBackup: false }, plugins: [['expo-sqlite', { useSQLCipher: true }], './plugins/erp-security.js'] };
+  const goodNet = '<network-security-config><base-config cleartextTrafficPermitted="false"><trust-anchors><certificates src="system" /></trust-anchors></base-config></network-security-config>';
+  const goodHttp = '.followRedirects(false).followSslRedirects(false)';
+  if (configProblems(goodExpo, goodNet, goodHttp).length !== 0) failures.push('the good configuration was refused');
+  if (configProblems({}, '', '').length !== 6) failures.push('an empty configuration was not caught in each rule');
+  for (const bad of [goodNet.replace('system', 'user'), goodNet.replace('"false"', '"true"'), goodNet.replace('</base-config>', '</base-config><domain-config cleartextTrafficPermitted="false"/>'), goodNet.replace('</network', '<debug-overrides/></network')]) {
+    if (configProblems(goodExpo, bad, goodHttp).length === 0) failures.push(`a weaker network rule was not caught: ${bad.slice(0, 90)}`);
+  }
+  const lock = Array.from({ length: 60 }, (_, i) => `  pkg${i}@1.0.0:`).join('\n');
+  if (packageProblems(lock).length !== 0) failures.push('a clean lockfile was refused');
+  if (packageProblems(`${lock}\n  '@react-native-async-storage/async-storage@2.0.0':\n  '@sentry/react-native@6.0.0(react@19)':\n  expo-updates@1.0.0(expo@58):`).length !== 3) failures.push('a denied package was not caught');
+  if (packageProblems('').length !== 1) failures.push('an unreadable lockfile passed');
+  const goodManifest = '<uses-permission android:name="android.permission.CAMERA" /><application android:allowBackup="false" android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/network_security_config" android:dataExtractionRules="@xml/erp_no_transfer"><activity android:name="com.miworx.erpplatform.mobile.MainActivity" android:exported="true" android:taskAffinity="">';
+  if (mergedSecurityProblems(goodManifest).length !== 0) failures.push(`a good merged manifest was refused: ${mergedSecurityProblems(goodManifest).join('; ')}`);
+  for (const bad of [goodManifest.replace('CAMERA', 'READ_CONTACTS'), goodManifest.replace('allowBackup="false"', 'allowBackup="true"'), goodManifest.replace('usesCleartextTraffic="false"', ''), goodManifest.replace('erp_no_transfer', 'secure_store_data_extraction_rules'),
+    goodManifest.replace('<application', '<application android:debuggable="true"'), goodManifest.replace(' android:taskAffinity=""', ''), `${goodManifest}<service android:name="x.Y" android:exported="true">`,
+    `${goodManifest}<receiver android:name="androidx.profileinstaller.ProfileInstallReceiver" android:exported="true">`]) {
+    if (mergedSecurityProblems(bad).length !== 1) failures.push(`a weaker merged manifest was not caught once: ${mergedSecurityProblems(bad).join('; ') || bad}`);
+  }
   if (failures.length) { console.error('gates self-test FAILED:\n  ' + failures.join('\n  ')); process.exit(1); }
   console.log('gates self-test passed');
 } else {
@@ -76,7 +116,11 @@ if (process.argv[2] === '--self-test') {
   const manifests = Object.fromEntries(files.filter((f) => f.endsWith('AndroidManifest.xml') && !f.startsWith('mobile/apps/app/android/')).map((f) => [f, readFileSync(join(repo, f), 'utf8')]));
   const expo = JSON.parse(readFileSync(join(root, 'apps', 'app', 'app.json'), 'utf8')).expo;
   const problems = [...signingProblems(files.filter((f) => !f.startsWith('mobile/apps/app/android/'))), ...nativeProblems(list), ...hostProblems(files), ...buildOutputProblems(files),
-    ...permissionSourceProblems(expo, manifests)];
+    ...permissionSourceProblems(expo, manifests),
+    ...sourceProblems(Object.fromEntries(files.filter((f) => /\.(ts|tsx|kt|java)$/.test(f) && !f.startsWith('mobile/apps/app/android/')).map((f) => [f, readFileSync(join(repo, f), 'utf8')]))),
+    ...configProblems(expo, readFileSync(join(root, 'apps', 'app', 'plugins', 'erp-security.js'), 'utf8'),
+      readFileSync(join(root, 'apps/app/modules/erp-security/android/src/main/java/expo/modules/erpsecurity/ErpSecurityPackage.kt'), 'utf8')),
+    ...packageProblems(readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8'))];
   if (problems.length) { console.error('mobile gates FAILED:\n  ' + problems.join('\n  ')); process.exit(1); }
   console.log(`mobile gates passed (${files.length} files, ${list.dependencies.length + list.gradleGroups.length} native dependencies, ${relative(repo, root)})`);
 }

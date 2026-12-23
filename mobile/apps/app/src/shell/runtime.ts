@@ -273,11 +273,10 @@ export class ShellRuntime {
     return this.d.keeper.unsynced();
   }
 
-  /** The person confirmed sign-out: push ends, the database, key and files are erased, then the session ends. */
+  /** The person confirmed sign-out: push ends, the store closes, then the controller ends the session and erases the database, key and files (and retries what failed). */
   async signOut(): Promise<void> {
     await this.turnPushOff().catch(() => undefined);
     await this.stop();
-    await this.d.keeper.erase();
     await this.d.controller.signOut();
   }
 

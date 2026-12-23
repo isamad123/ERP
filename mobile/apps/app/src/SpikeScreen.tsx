@@ -1,6 +1,6 @@
 // Throwaway screen set of the stack spike (S1.65a item 1): it proves the four capabilities of MD-01 on a phone and shows the time to the first
-// screen. Since S1.65b it opens from the setup screen's "Technology check" (the device workflow taps it); S1.65c decides whether it stays as a support
-// check or leaves the release build.
+// screen. Since S1.65b it opens from the setup screen's "Technology check" (the device workflow taps it); since S1.76b only in a package built with
+// ERP_TECHNOLOGY_CHECK=1, so a released app has no way to it.
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as BackgroundTask from 'expo-background-task';

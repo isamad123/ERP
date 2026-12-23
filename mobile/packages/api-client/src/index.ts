@@ -1,4 +1,4 @@
-export { ApiClient, API_VERSION } from './client.ts';
+export { ApiClient, API_VERSION, subjectOf } from './client.ts';
 export type { CommandOptions, JsonAnswer, MobilePolicy, RequestOptions, SignInAnswer, SignInStep, StepUpAnswer } from './client.ts';
 export { ApiError, OfflineError } from './errors.ts';
 export type { Receipt, ReceiptOutcome } from './errors.ts';

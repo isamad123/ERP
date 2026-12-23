@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mergedManifestProblems } from './permissions.mjs';
+import { mergedManifestProblems, mergedSecurityProblems } from './permissions.mjs';
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'app');
 const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
@@ -33,8 +33,12 @@ const merged = (function find(dir) {
   return null;
 })(join(android, 'app', 'build', 'intermediates'));
 if (!merged) { console.error('the merged release manifest was not found'); process.exit(1); }
-const permissionProblems = mergedManifestProblems(readFileSync(merged, 'utf8'));
+const manifest = readFileSync(merged, 'utf8');
+const permissionProblems = mergedManifestProblems(manifest);
 if (permissionProblems.length) { console.error('location permissions FAILED:\n  ' + permissionProblems.join('\n  ')); process.exit(1); }
+// S1.76b (MSEC-01, -03, -18): only reviewed permissions and exported parts, no backup, transfer, debugging or plain text in the package itself.
+const securityProblems = mergedSecurityProblems(manifest);
+if (securityProblems.length) { console.error('release package security FAILED:\n  ' + securityProblems.join('\n  ')); process.exit(1); }
 const list = run('./gradlew', [':app:dependencies', '--configuration', 'releaseRuntimeClasspath', '--no-daemon', '--console=plain', '-q'], android, true);
 writeFileSync(join(android, 'native-dependencies.txt'), list);
 console.log('release package built: android/app/build/outputs/apk/release/app-release.apk');

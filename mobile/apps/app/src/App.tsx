@@ -71,7 +71,7 @@ function AppBody() {
   const [spike, setSpike] = useState(false);
   const [link, setLink] = useState<string | null>(null);
   const system = useColorScheme();
-  const extra = (Constants.expoConfig?.extra ?? {}) as { endpointLookupHost?: string; distribution?: string };
+  const extra = (Constants.expoConfig?.extra ?? {}) as { endpointLookupHost?: string; distribution?: string; technologyCheck?: boolean };
   const version = Constants.expoConfig?.version ?? '0.0.0';
 
   const { controller, runtime, vault } = useMemo(() => {
@@ -212,7 +212,7 @@ function AppBody() {
           }}
         />
       ) : (
-        <SessionScreens controller={controller} language={language} onTechnologyCheck={() => setSpike(true)} />
+        <SessionScreens controller={controller} language={language} onTechnologyCheck={extra.technologyCheck === true ? () => setSpike(true) : undefined} />
       )}
       <CaptureHost />
     </LookProvider>

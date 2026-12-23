@@ -10,6 +10,7 @@ import { hasMessage, translate } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
 import type { Screen, SessionController } from './controller';
+import { dropCacheFile } from '../files/cache';
 import { readQrFromJpeg } from './qr';
 
 const colours = theme.colours.light;
@@ -53,7 +54,7 @@ export function SessionScreens({ controller, language, onTechnologyCheck }: Prop
         <Page title={t('enrol.title')}>
           <Body>{t('enrol.body')}</Body>
           <Button label={t('enrol.open')} onPress={() => void controller.openWeb()} />
-          <Button label={t('enrol.back')} secondary onPress={() => void controller.signOut()} />
+          <Button label={t('enrol.back')} secondary onPress={() => controller.backToSignIn()} />
         </Page>
       );
     case 'biometric':
@@ -71,7 +72,7 @@ export function SessionScreens({ controller, language, onTechnologyCheck }: Prop
           <Body>{t('approval.body')}</Body>
           <ErrorLine text={err(screen.error)} />
           <Button label={t('approval.check')} onPress={() => void controller.checkApproval(screen.attempt)} />
-          <Button label={t('ready.sign_out')} secondary onPress={() => void controller.signOut()} />
+          <Button label={t('ready.sign_out')} secondary onPress={() => confirmSignOut(controller, t)} />
         </Page>
       );
     case 'update':
@@ -111,7 +112,7 @@ export function SessionScreens({ controller, language, onTechnologyCheck }: Prop
           {screen.updatePrompt ? <Body>{t('update.prompt')}</Body> : null}
           <Body>{t('ready.body')}</Body>
           <Body>{t('ready.server', { host: screen.host })}</Body>
-          <Button label={t('ready.sign_out')} onPress={() => void controller.signOut()} />
+          <Button label={t('ready.sign_out')} onPress={() => confirmSignOut(controller, t)} />
         </Page>
       );
   }
@@ -119,6 +120,14 @@ export function SessionScreens({ controller, language, onTechnologyCheck }: Prop
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 type Err = (code: string | undefined, values?: Record<string, string | number>) => string | null;
+
+/** Signing out erases what is on the phone, also what was never sent; behind the lock nobody can count it, so the person is always asked first (OFF-12; S1.76b). */
+function confirmSignOut(controller: SessionController, t: T): void {
+  Alert.alert(t('lock.sign_out'), t('lock.sign_out.warning'), [
+    { text: t('lock.sign_out.confirm'), style: 'destructive', onPress: () => void controller.signOut() },
+    { text: t('lock.sign_out.cancel'), style: 'cancel' },
+  ]);
+}
 
 function SetupScreen({ screen, controller, t, err, onTechnologyCheck }: { screen: Extract<Screen, { name: 'setup' }>; controller: SessionController; t: T; err: Err; onTechnologyCheck?: () => void }) {
   const [value, setValue] = useState('');
@@ -152,6 +161,7 @@ function QrScanner({ t, onText, onCancel }: { t: T; onText: (text: string) => vo
   }, [permission, request]);
   const take = async () => {
     const photo = await camera.current?.takePictureAsync({ base64: true, quality: 0.5, skipProcessing: true, shutterSound: false });
+    if (photo?.uri) dropCacheFile(photo.uri); // the picture the camera wrote to the cache goes as soon as it is read (S1.76b)
     const text = photo?.base64 ? readQrFromJpeg(photo.base64) : null;
     if (text === null) setNone(true);
     else onText(text);
@@ -240,7 +250,7 @@ function LockScreen({ screen, controller, t, err }: { screen: Extract<Screen, { 
         </>
       )}
       <ErrorLine text={err(screen.error)} />
-      <Button label={t('lock.sign_out')} secondary onPress={() => void controller.signOut()} />
+      <Button label={t('lock.sign_out')} secondary onPress={() => confirmSignOut(controller, t)} />
     </Page>
   );
 }
