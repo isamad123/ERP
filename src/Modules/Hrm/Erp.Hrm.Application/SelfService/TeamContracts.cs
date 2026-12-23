@@ -14,6 +14,11 @@ public static class TeamNames
         ["profile", "change_requests", "service_requests", "delegation", "team", "team_requests", "workspace_hr", "workspace_payroll"];
 
     public static string WebSetting(string code) => $"hrm.ssp.function.{code}.web";
+
+    /// <summary>The role workspaces the phone app can show (<c>hrm.ssp.workspace.&lt;code&gt;.mobile</c>, slice S1.69d, FR-HRM-MUX-02).</summary>
+    public static readonly IReadOnlyList<string> MobileWorkspaces = ["manager", "hr", "executive"];
+
+    public static string MobileSetting(string code) => $"hrm.ssp.workspace.{code}.mobile";
 }
 
 /// <summary>Error keys of the manager portal and the workspaces.</summary>

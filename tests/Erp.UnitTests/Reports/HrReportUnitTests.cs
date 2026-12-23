@@ -83,6 +83,13 @@ public sealed class HrReportUnitTests
             {
                 Assert.StartsWith("hrm.rpt_", e.GetProperty("exportType").GetString(), StringComparison.Ordinal); // a tile is not exported: its drill-down report is
             }
+            else if (e.GetProperty("kind").GetString() == "executive")
+            {
+                // S1.69d: the executive reporting of 13A.4 is a set of indicators of the executive workspace (aggregated, not exported), opened with the executive permission.
+                Assert.Equal(string.Empty, e.GetProperty("exportType").GetString());
+                Assert.StartsWith("/api/hrm/executive/dashboard?codes=", e.GetProperty("api").GetString(), StringComparison.Ordinal);
+                Assert.Equal("hrm.executive_dashboard.read", permission);
+            }
             else
             {
                 Assert.Equal(string.Empty, e.GetProperty("exportType").GetString());

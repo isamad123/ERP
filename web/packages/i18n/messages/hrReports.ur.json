@@ -205,5 +205,18 @@
   "hrRep.col.expiryDate": "میعاد ختم ہونے کی تاریخ",
   "hrRep.col.daysToExpiry": "میعاد میں باقی دن",
   "hrRep.col.endDate": "اختتام کی تاریخ",
-  "hrRep.col.daysToEnd": "باقی دن"
+  "hrRep.col.daysToEnd": "باقی دن",
+  "hrRep.clone.open": "اپنے منظر کے طور پر محفوظ کریں",
+  "hrRep.clone.title": "اس رپورٹ کو اپنے منظر کے طور پر محفوظ کریں",
+  "hrRep.clone.name": "منظر کا نام",
+  "hrRep.clone.columns": "رکھنے والے کالم",
+  "hrRep.clone.sort": "ترتیب بلحاظ",
+  "hrRep.clone.sort.none": "کوئی ترتیب نہیں",
+  "hrRep.clone.direction": "سمت",
+  "hrRep.clone.direction.asc": "صعودی",
+  "hrRep.clone.direction.desc": "نزولی",
+  "hrRep.clone.filters": "{count, plural, =0 {کوئی فلٹر نہیں رکھا جاتا۔} one {اس اسکرین کا 1 فلٹر رکھا جاتا ہے۔} other {اس اسکرین کے # فلٹر رکھے جاتے ہیں۔}}",
+  "hrRep.clone.save": "منظر محفوظ کریں",
+  "hrRep.clone.cancel": "منسوخ کریں",
+  "hrRep.clone.saved": "منظر محفوظ ہو گیا۔ یہ صرف آپ کا ہے۔"
 }

@@ -5,6 +5,7 @@
     {"id": "hr-dashboard", "path": "/people/dashboard", "labelKey": "nav.hrDashboard", "icon": "LayoutGrid", "group": "people", "permission": "hrm.reports.hr.read", "feature": "hrm.core"},
     {"id": "executive", "path": "/people/executive/*", "labelKey": "nav.executive", "icon": "LayoutGrid", "group": "people", "permission": "hrm.executive_dashboard.read", "feature": "hrm.core"},
     {"id": "hr-reports", "path": "/people/reports/*", "labelKey": "nav.hrReports", "icon": "BarChart3", "group": "people", "permission": "hrm.reports.hr.read", "feature": "hrm.core"},
+    {"id": "mobile-reports", "path": "/people/mobile-reports", "labelKey": "nav.mobileReports", "icon": "BarChart3", "group": "people", "permission": "hrm.reports.mobile.read", "feature": "hrm.core"},
     {"id": "unfinished-hires", "path": "/people/unfinished-hires", "labelKey": "nav.unfinishedHires", "icon": "ClipboardEdit", "group": "people", "permission": "hrm.employments.create", "feature": "hrm.core"},
     {"id": "import-employees", "path": "/people/import", "labelKey": "nav.importEmployees", "icon": "Upload", "group": "people", "permission": "hrm.employments.create", "feature": "hrm.core"},
     {"id": "possible-duplicates", "path": "/people/duplicates", "labelKey": "nav.possibleDuplicates", "icon": "Copy", "group": "people", "permission": "hrm.person_duplicate_cases.read", "feature": "hrm.core"},

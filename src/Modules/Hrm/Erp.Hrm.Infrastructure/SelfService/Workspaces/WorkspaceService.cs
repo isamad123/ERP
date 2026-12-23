@@ -87,6 +87,14 @@ internal sealed class WorkspaceService(IEnumerable<IWorkspaceSource> sources, IP
             items.Add(new { code, web = value.ValueKind != JsonValueKind.False });
         }
 
-        return new PeopleResult(PeopleOutcome.Done, Body: new { items });
+        // S1.69d (R-1575): the role workspaces the phone app may show; a workspace a company switched off for phones is false here (the person's role and the licence are checked by the app and the server).
+        var workspaces = new List<object>();
+        foreach (var code in TeamNames.MobileWorkspaces)
+        {
+            var value = (await settings.GetAsync(TeamNames.MobileSetting(code), company, cancellationToken).ConfigureAwait(false)).Value;
+            workspaces.Add(new { code, mobile = value.ValueKind != JsonValueKind.False });
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: new { items, workspaces });
     }
 }

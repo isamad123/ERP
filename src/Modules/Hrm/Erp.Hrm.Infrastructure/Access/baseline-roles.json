@@ -552,6 +552,7 @@
         "hrm.attendance_dashboard.read",
         "hrm.attendance_reports.read",
         "hrm.reports.hr.read",
+        "hrm.reports.mobile.read",
         "hrm.leave_reports.read",
         "hrm.attendance_periods.lock",
         "hrm.attendance_periods.reopen",

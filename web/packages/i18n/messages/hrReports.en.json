@@ -205,5 +205,18 @@
   "hrRep.col.expiryDate": "Expires on",
   "hrRep.col.daysToExpiry": "Days to expiry",
   "hrRep.col.endDate": "Ends on",
-  "hrRep.col.daysToEnd": "Days left"
+  "hrRep.col.daysToEnd": "Days left",
+  "hrRep.clone.open": "Save as my view",
+  "hrRep.clone.title": "Save this report as my view",
+  "hrRep.clone.name": "Name of the view",
+  "hrRep.clone.columns": "Columns to keep",
+  "hrRep.clone.sort": "Sort by",
+  "hrRep.clone.sort.none": "No sort",
+  "hrRep.clone.direction": "Direction",
+  "hrRep.clone.direction.asc": "Ascending",
+  "hrRep.clone.direction.desc": "Descending",
+  "hrRep.clone.filters": "{count, plural, =0 {No filter is kept.} one {1 filter from this screen is kept.} other {# filters from this screen are kept.}}",
+  "hrRep.clone.save": "Save view",
+  "hrRep.clone.cancel": "Cancel",
+  "hrRep.clone.saved": "The view was saved. It is yours only."
 }
