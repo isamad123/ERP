@@ -84,6 +84,7 @@ public static class KernelJobs
         services.AddSingleton<IJobHandler, Itg.ImportCommitJob>();
         services.AddSingleton<IJobHandler, Itg.ExportRunJob>(); // S1.16b
         services.AddSingleton<IJobHandler, Itg.ExportExpireJob>();
+        services.AddSingleton<IJobHandler, Itg.Portable.PortableExportJob>(); // S1.74b2 (FR-ADM-DAT-09)
         services.AddSingleton<IJobHandler, Access.ApiClientExpiryJob>(); // S1.27c
         services.AddSingleton<IJobHandler, Identity.DeviceWipeReminderJob>(); // S1.61a
         services.AddSingleton<IJobHandler, Sync.ClientActionPurgeJob>(); // S1.61b

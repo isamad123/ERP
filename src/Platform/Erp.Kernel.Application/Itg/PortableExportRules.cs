@@ -1,0 +1,171 @@
+using System.Text.RegularExpressions;
+
+namespace Erp.Kernel.Application.Itg;
+
+/// <summary>
+/// What a portable tenant export leaves out (slice S1.74b2, R-1518 as amended by R-1600 to R-1603). Everything else of the business schemas is included. Left out: the audit chain, job
+/// and migration machinery, everything that lets somebody sign in or hold a key, drafts and pending approvals, and the records whose confidentiality or anonymity another rule protects
+/// (employee-relations cases, who rated a peer or 360 review, held anonymous votes and answers, location positions).
+/// </summary>
+public static partial class PortableExportRules
+{
+    /// <summary>Schemas read. <c>aud</c>, <c>job</c> and <c>meta</c> are never read.</summary>
+    public static readonly IReadOnlyList<string> Schemas = ["org", "iam", "cfg", "ref", "wf", "doc", "ntf", "itg", "hrm"];
+
+    public const string Security = "security";
+    public const string Confidential = "confidential";
+    public const string Anonymous = "anonymous";
+    public const string Location = "location";
+    public const string Machinery = "machinery";
+
+    /// <summary>The requester's own field security or data scope does not let them read it (R-1604).</summary>
+    public const string NotReadable = "not_readable_by_requester";
+
+    /// <summary>A sealed value with no reviewed reveal right: nobody takes it out in this copy.</summary>
+    public const string Sealed = "sealed";
+
+    /// <summary>A table nobody has decided about yet: left out until it is on the reviewed list.</summary>
+    public const string Unreviewed = "not_reviewed";
+
+    /// <summary>Workflow text that repeats values of the record behind the document, which the field rules of that record guard.</summary>
+    public const string CopiedValues = "copied_values";
+
+    /// <summary>
+    /// A resource with no <c>read</c> permission of its own: the permission (held for every row) that lets the requester read it. A table that is in neither
+    /// this list nor has <c>&lt;table&gt;.read</c> is left out whole (fail closed, R-1604).
+    /// </summary>
+    private static readonly Dictionary<string, string> GovernedBy = new(StringComparer.Ordinal)
+    {
+        ["hrm.announcement_audience"] = "hrm.announcements.read", ["hrm.application_answers"] = "hrm.applications.read", ["hrm.application_files"] = "hrm.applications.read",
+        ["hrm.application_stage_history"] = "hrm.applications.read", ["hrm.asset_issues"] = "hrm.assets.manage", ["hrm.asset_returns"] = "hrm.assets.manage",
+        ["hrm.asset_types"] = "hrm.assets.manage", ["hrm.assets"] = "hrm.assets.manage", ["hrm.consumable_entitlements"] = "hrm.assets.manage", ["hrm.consumable_issues"] = "hrm.assets.manage",
+        ["hrm.attendance_month_totals"] = "hrm.attendance_days.read", ["hrm.calibration_adjustments"] = "hrm.calibration_adjustments.manage",
+        ["hrm.candidate_accounts"] = "hrm.candidates.read", ["hrm.candidate_consents"] = "hrm.candidates.read", ["hrm.case_types"] = "hrm.case_types.manage",
+        ["hrm.checklist_template_items"] = "hrm.checklist_templates.read", ["hrm.expiry_reminders"] = "hrm.employee_documents.read", ["hrm.feedback_entries"] = "hrm.feedback_entries.read_team",
+        ["hrm.helpdesk_canned"] = "hrm.helpdesk.manage", ["hrm.helpdesk_categories"] = "hrm.helpdesk.manage", ["hrm.helpdesk_queue_members"] = "hrm.helpdesk.manage",
+        ["hrm.helpdesk_queues"] = "hrm.helpdesk.manage", ["hrm.improvement_plan_items"] = "hrm.improvement_plans.manage", ["hrm.improvement_plans"] = "hrm.improvement_plans.manage",
+        ["hrm.interview_panel"] = "hrm.interviews.read", ["hrm.kb_article_versions"] = "hrm.kb.manage", ["hrm.kb_articles"] = "hrm.kb.manage", 
+        ["hrm.location_acknowledgements"] = "hrm.location_notices.manage", ["hrm.location_use_acknowledgements"] = "hrm.location_purposes.manage",
+        ["hrm.offer_lines"] = "hrm.offers.read_amounts", ["hrm.payslip_deliveries"] = "hrm.pay.payslip.read_all", ["hrm.payslips"] = "hrm.pay.payslip.read_all",
+        ["hrm.policy_acknowledgements"] = "hrm.policy_publications.read", ["hrm.policy_audience"] = "hrm.policy_publications.read", 
+        ["hrm.poll_votes"] = "hrm.polls.manage", ["hrm.polls"] = "hrm.polls.manage", ["hrm.reference_checks"] = "hrm.reference_checks.read_result",
+        ["hrm.requisition_costs"] = "hrm.requisition_costs.manage", ["hrm.requisition_hires"] = "hrm.requisitions.read", ["hrm.scorecard_scores"] = "hrm.scorecards.read_all",
+        ["hrm.scorecards"] = "hrm.scorecards.read_all", ["hrm.survey_responses"] = "hrm.surveys.results", ["hrm.surveys"] = "hrm.surveys.manage",
+        ["hrm.talent_placements"] = "hrm.talent_placements.manage", ["hrm.talent_pool_members"] = "hrm.talent_pools.read", ["hrm.task_activity"] = "hrm.tasks.read",
+        ["hrm.task_assignees"] = "hrm.tasks.read", ["hrm.task_checkpoints"] = "hrm.tasks.read", ["hrm.task_reminders"] = "hrm.tasks.read", ["hrm.task_submissions"] = "hrm.tasks.read",
+        ["hrm.task_templates"] = "hrm.task_templates.manage", ["hrm.task_types"] = "hrm.task_types.manage",
+        ["hrm.headcount_plan_lines"] = "hrm.headcount_plans.read", ["iam.sod_rules"] = "iam.sod.read", ["iam.sod_findings"] = "iam.sod.read", ["iam.support_grant_mirrors"] = "iam.support_grants.read",
+        ["iam.user_group_members"] = "iam.user_groups.read", ["iam.role_permissions"] = "iam.roles.read", ["iam.role_data_scopes"] = "iam.roles.read",
+        ["cfg.status_model_rules"] = "cfg.status_models.read",
+    };
+
+    /// <summary>Set-up tables with no resource of their own and nothing about a person's life in them: the export permission is enough.</summary>
+    private static readonly HashSet<string> Open = new(StringComparer.Ordinal)
+    {
+        "ref.countries", "ref.currencies", "cfg.settings", "cfg.feature_flags", "cfg.numbering_counters", "cfg.config_versions",
+    };
+
+    public static bool IsOpen(string table) => Open.Contains(table);
+
+    /// <summary>The permission that governs a resource without its own <c>read</c>, or null.</summary>
+    public static string? Governing(string table) => GovernedBy.GetValueOrDefault(table);
+
+    /// <summary>A table with no resource at all that holds restricted pay: the permission needed, and the salary-class resource the requester must also read.</summary>
+    public static (string Permission, string SalaryOf)? PayTable(string table) => table == "hrm.pay_traces" ? ("hrm.pay.trace.read", "hrm.pay_results") : null;
+
+    /// <summary>Sealed or masked numbers that leave only with the matching reveal right, held for every row (R-1604).</summary>
+    private static readonly Dictionary<string, string> Reveal = new(StringComparer.Ordinal)
+    {
+        ["hrm.person_identifiers.value"] = "hrm.person_identifiers.reveal", ["hrm.person_relations.identifier"] = "hrm.person_identifiers.reveal",
+        ["hrm.candidates.national_id"] = "hrm.candidates.reveal_id", ["hrm.employee_bank_accounts.account_number"] = "hrm.employee_bank_accounts.reveal",
+        ["hrm.employee_bank_accounts.iban"] = "hrm.employee_bank_accounts.reveal", ["hrm.payment_lines.account_number"] = "hrm.payment_lines.reveal",
+        ["hrm.payment_lines.iban"] = "hrm.payment_lines.reveal", ["hrm.employment_statutory_registrations.registration_no"] = "hrm.employment_statutory_registrations.reveal",
+        ["hrm.assets.serial"] = "hrm.assets.read_value",
+    };
+
+    public static string? RevealPermission(string column) => Reveal.GetValueOrDefault(column);
+
+    /// <summary>Every <c>bytea</c> column that is not left out holds a value sealed with the customer's key under this purpose (the product's convention; a column that does not open stops the export).</summary>
+    public static string Purpose(string table, string column) => $"{table}.{column}";
+
+    private static readonly Dictionary<string, string> Tables = new(StringComparer.Ordinal)
+    {
+        // Who took part in an anonymous survey, poll or article vote: the product shows counts only (second re-review N2).
+        ["hrm.survey_invites"] = Anonymous, ["hrm.poll_receipts"] = Anonymous, ["hrm.kb_votes"] = Anonymous,
+        ["iam.user_credentials"] = Security, ["iam.password_history"] = Security, ["iam.mfa_devices"] = Security, ["iam.mfa_recovery_codes"] = Security, ["iam.sessions"] = Security,
+        ["iam.login_attempts"] = Security, ["iam.one_time_tokens"] = Security, ["iam.trusted_devices"] = Security, ["iam.field_key_hosts"] = Security,
+        ["ntf.push_tokens"] = Security, ["ntf.outbound_messages"] = Security, ["hrm.payslip_passwords"] = Security, ["hrm.candidate_verifications"] = Security, ["hrm.public_rate_windows"] = Machinery,
+        ["iam.maker_checker_requests"] = Machinery, ["cfg.form_drafts"] = Machinery, ["ntf.in_app_items"] = Machinery, ["itg.client_actions"] = Machinery, ["itg.upload_sessions"] = Machinery,
+        ["itg.portable_exports"] = Machinery, ["iam.devices"] = Security,
+        ["hrm.case_members"] = Confidential, ["hrm.case_notes"] = Confidential, ["hrm.case_stage_log"] = Confidential, ["hrm.case_actions"] = Confidential, ["hrm.case_exports"] = Confidential,
+        ["hrm.cases"] = Confidential, ["hrm.case_anonymous_reporters"] = Anonymous, ["hrm.survey_responses"] = Anonymous, ["hrm.poll_votes"] = Anonymous, ["hrm.review_assignments"] = Anonymous, ["hrm.survey_holds"] = Anonymous, ["hrm.poll_holds"] = Anonymous,
+    };
+
+    private static readonly Dictionary<string, string> Columns = new(StringComparer.Ordinal)
+    {
+        ["hrm.location_evidence.position"] = Location, ["hrm.location_evidence.grid_cell"] = Location, ["hrm.location_evidence.distance_m"] = Location,
+        ["hrm.location_evidence.accuracy_m"] = Location, ["hrm.location_evidence.device_id"] = Location, ["hrm.location_evidence.device_time"] = Location,
+        ["hrm.location_evidence.platform"] = Location, ["hrm.location_evidence.app_version"] = Location, ["hrm.location_evidence.risk_flags"] = Location,
+        ["hrm.attendance_events.distance_band"] = Location, ["hrm.attendance_exceptions.distance_m"] = Location, ["hrm.tasks.assigned_point"] = Location, ["hrm.task_activity.details"] = Location,
+        ["hrm.field_duty_assignments.area_point"] = Location,
+        ["hrm.id_cards.verify_code"] = Security, ["iam.support_grant_mirrors.instruction"] = Security,
+        ["itg.webhook_deliveries.payload"] = CopiedValues, ["wf.workflow_instances.context"] = CopiedValues, ["wf.workflow_history.details"] = CopiedValues, ["wf.workflow_tasks.comment"] = CopiedValues,
+    };
+
+    /// <summary>
+    /// Columns a service shows only with a further permission beside the table's own (second re-review N1). The requester must hold one of them for every row, whatever their field rules say.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> Further = new(StringComparer.Ordinal)
+    {
+        ["hrm.separations.is_rehire_eligible"] = ["hrm.separations.exit_data"], ["hrm.separations.rehire_note"] = ["hrm.separations.exit_data"],
+        ["hrm.offers.terms_text"] = ["hrm.offers.read_amounts"], ["hrm.assets.recovery_value"] = ["hrm.assets.read_value"],
+        ["hrm.applications.score_summary"] = ["hrm.scorecards.read_all"],
+        ["hrm.headcount_plans.budget_amount"] = ["hrm.headcount_plans.manage", "hrm.headcount_plans.approve"],
+        ["hrm.headcount_plans.currency_code"] = ["hrm.headcount_plans.manage", "hrm.headcount_plans.approve"],
+        ["hrm.headcount_plan_lines.line_budget"] = ["hrm.headcount_plans.manage", "hrm.headcount_plans.approve"],
+    };
+
+    /// <summary>The permissions of which one is needed for this column, or null.</summary>
+    public static IReadOnlyList<string>? FurtherPermissions(string column) => Further.GetValueOrDefault(column);
+
+    /// <summary>Ordinary data whose name merely looks secret.</summary>
+    private static readonly HashSet<string> NotSecret = new(StringComparer.Ordinal)
+    {
+        "hrm.leave_types.color_token", "hrm.task_submissions.signature_file_id", "doc.generated_documents.is_password_protected", "cfg.pack_items.content_hash",
+    };
+
+    /// <summary>Rows left out of an included table: a condition of rows to keep (server text only, never request input).</summary>
+    private static readonly Dictionary<string, (string Keep, string Reason)> Rows = new(StringComparer.Ordinal)
+    {
+        ["hrm.form_responses"] = ("context_type <> 'review'", Anonymous),
+        ["doc.files"] = ("owner_type not like 'hrm.case%' and owner_type <> 'itg.portable_exports'", Confidential),
+        ["wf.workflow_instances"] = ("document_type <> 'hrm.case_decision'", Confidential),
+        ["wf.workflow_tasks"] = ("instance_id not in (select id from wf.workflow_instances where document_type = 'hrm.case_decision')", Confidential),
+        ["wf.workflow_history"] = ("instance_id not in (select id from wf.workflow_instances where document_type = 'hrm.case_decision')", Confidential),
+        // Rows a service hides from readers of the table (review R1): the same rule for everybody, the stricter reading of it.
+        ["hrm.feedback_entries"] = ("visibility = 'shared' or kind = 'recognition'", Confidential),
+        ["hrm.task_activity"] = ("visibility = 'all'", Confidential),
+        // A custom object may restrict its records to named roles (R-1718): only unrestricted, live records leave, the stricter reading (R-1251).
+        ["cfg.custom_records"] = ("not is_deleted and object_id in (select id from cfg.custom_objects where read_roles = '[]'::jsonb)", Confidential),
+        ["hrm.scorecards"] = ("status = 'submitted'", Confidential),
+        ["hrm.scorecard_scores"] = ("scorecard_id in (select id from hrm.scorecards where status = 'submitted')", Confidential),
+    };
+
+    /// <summary>The reason this table is left out, or null when it is exported.</summary>
+    public static string? TableOmitted(string table) =>
+        table.EndsWith(".outbox_messages", StringComparison.Ordinal) || table.EndsWith(".inbox_messages", StringComparison.Ordinal) ? Machinery
+        : Tables.GetValueOrDefault(table) ?? (IsReviewed(table) ? null : Unreviewed);
+
+    /// <summary>The reason this column is left out, or null. A secret-bearing name is always left out, whatever its type.</summary>
+    public static string? ColumnOmitted(string table, string column) =>
+        Columns.TryGetValue($"{table}.{column}", out var reason) ? reason : SecretName().IsMatch(column) && !NotSecret.Contains($"{table}.{column}") ? Security : null;
+
+    public static (string Keep, string Reason)? RowFilter(string table) => Rows.TryGetValue(table, out var f) ? f : null;
+
+    /// <summary>Tables written as JSON under <c>configuration/</c> (settings, option lists, roles, packs).</summary>
+    public static bool IsConfiguration(string table) =>
+        table.StartsWith("cfg.", StringComparison.Ordinal) || table is "iam.roles" or "iam.role_permissions" or "iam.role_data_scopes" or "iam.data_scopes" or "iam.field_policies" or "iam.permissions";
+
+    [GeneratedRegex("(^|_)(password|secret|token|salt|credential|credentials|signature)($|_)|hash|hmac|wrapped_key|install_id")]
+    private static partial Regex SecretName();
+}
