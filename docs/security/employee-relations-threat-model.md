@@ -57,6 +57,15 @@ the code once, and the follow-up by code.
 | **Search engines, scripts from elsewhere** | `X-Robots-Tag: noindex, nofollow, noarchive`; the product's content security policy (own files only, no inline script, no frame); fonts are bundled, nothing is fetched from another host. | `WebHostingTests`, `cases.spec.ts` (no policy violation) |
 | **A staff member's text plays tricks on the reporter, or the reverse** | Texts are shown as plain text with isolated direction, never as HTML or links. | React text rendering; review |
 
+## The phone (own grievances, slice S1.71c, CR-189)
+| Threat | Control | Test |
+|---|---|---|
+| **Words of a grievance found on a lost, shared or wiped phone** | The function is given no store and no outbox (R-1744): the text lives in the open screen and goes straight to the company; nothing the server offers for synchronisation is a case. | `exit-cases-assets.test.tsx` (the store and outbox fail the test when touched); `ExitContractTests` (the whole store searched after a real synchronisation) |
+| **Somebody else's case shown on a phone** | The app lists only what the person raised, calls no `/api/hrm/cases` address and opens no case from a link; the server answers 404 to every party. | `shell.test.ts`, `ExitContractTests` (raiser and respondent) |
+| **A screenshot, the task switcher, the keyboard's memory** | Secure window while the screen is open; the fields ask the keyboard and form filler not to learn. A keyboard that ignores the request is a residual risk. | `exit-cases-assets.test.tsx` |
+| **The line manager takes in a matter about themself** | The person says whom it is about (that person never joins the team) and is warned before a kind the line manager can read. | `exit-cases-assets.test.tsx` |
+| **A lost answer read as "not sent"** | The screen says it may have arrived and reads the list again. | `exit-cases-assets.test.tsx` |
+
 ## Residual risks
 - The network's own equipment (an office proxy, the internet provider) sees that a browser opened the company's address, and a proxy that decrypts traffic sees the page. The page
   tells people to use their own phone and connection; the product can do no more.

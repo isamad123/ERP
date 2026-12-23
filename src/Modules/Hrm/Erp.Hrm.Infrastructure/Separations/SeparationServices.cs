@@ -1,8 +1,10 @@
+using Erp.BuildingBlocks.Application.Audit;
 using Erp.Hrm.Application.Separations;
 using Erp.Hrm.Contracts.Separations;
 using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Contracts.Workflow;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Hrm.Infrastructure.Separations;
@@ -17,6 +19,7 @@ public static class SeparationServices
         services.AddScoped<SeparationLifecycle>();
         services.AddScoped<SeparationStarter>();
         services.AddScoped<ISeparationService, SeparationService>();
+        services.AddScoped<IMyExitService, MyExitService>(); // S1.71c: the leaver's own exit on the phone
         services.AddScoped<IProbationReviewService, ProbationReviewService>();
         services.AddScoped<ISeparationClearance, SeparationClearance>();
         services.AddScoped<ISeparationOpenItemSource, LoanOpenItemSource>();
@@ -33,6 +36,7 @@ public static class SeparationServices
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<IWorkflowOutcomeHandler, SeparationWorkflowHandler>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IRecordValueGate, SeparationHistoryGate>()); // both hosts: the change log's export runs in the worker (R-1750)
         services.AddScoped<IWorkflowOutcomeHandler, ProbationReviewHandler>();
         return services;
     }

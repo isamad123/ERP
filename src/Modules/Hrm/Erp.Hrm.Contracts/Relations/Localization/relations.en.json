@@ -166,6 +166,8 @@
   "errors.hrm.asset.not_issued": "This asset is not out with the person.",
   "errors.hrm.asset.in_use": "It is still in use: return the assets or cancel the bookings first.",
   "errors.hrm.asset.retired": "This item is retired.",
+  "errors.hrm.asset.return_already_asked": "You already asked to give this back.",
+  "errors.hrm.asset.note_too_long": "The note is too long (at most 500 characters).",
   "errors.hrm.asset.already_acknowledged": "You have already acknowledged receiving this.",
   "errors.hrm.asset.no_ack_needed": "This type needs no acknowledgement.",
   "errors.hrm.asset.period_invalid": "The period is not valid: the end must follow the start, it may not begin in the past and may not be longer than 14 days.",

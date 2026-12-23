@@ -333,9 +333,8 @@ internal sealed class OnboardingService(
             return PeopleResult.Conflict(OnboardingErrors.NotAForm);
         }
 
-        var existing = await (from r in db.Set<FormResponse>().AsNoTracking()
-                              where r.SubjectEmploymentId == employment.Id && r.ContextType == ChecklistActions.ContextOnboarding && r.ContextId == item.Id
-                              select r.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        var existing = await ChecklistActions.OwnResponses(db, employment.Id, checklist.Kind).Where(r => r.ContextId == item.Id)
+            .OrderBy(r => r.CreatedAt).Select(r => r.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (existing != Guid.Empty)
         {
             return new PeopleResult(PeopleOutcome.Done, Body: new { responseId = existing, started = false });
@@ -347,7 +346,7 @@ internal sealed class OnboardingService(
             return PeopleResult.Conflict(OnboardingErrors.FormMissing);
         }
 
-        var started = await forms.StartAsync(new FormResponseStartRequest(null, formId, employment.Id, employment.Id, ChecklistActions.ContextOnboarding, item.Id), cancellationToken).ConfigureAwait(false);
+        var started = await forms.StartAsync(new FormResponseStartRequest(null, formId, employment.Id, employment.Id, ChecklistActions.ContextOf(checklist.Kind), item.Id), cancellationToken).ConfigureAwait(false);
         return started.Succeeded
             ? new PeopleResult(PeopleOutcome.Done, Body: new { responseId = started.ResponseId, started = true })
             : PeopleResult.Conflict(started.Error ?? "errors.data.rejected");

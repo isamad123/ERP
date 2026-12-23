@@ -1,5 +1,6 @@
 {
   "errors.hrm.separations.already_open": "اس ملازمت کی علیحدگی پہلے ہی زیرِ التوا یا قبول شدہ ہے۔",
+  "errors.hrm.separations.contact_hr": "یہ ابھی یہاں سے نہیں بھیجا جا سکتا۔ براہِ کرم ایچ آر سے بات کریں۔",
   "errors.hrm.separations.comments_required": "عدم تصدیق کے فیصلے کے لیے اپنی رائے لکھیں۔",
   "errors.hrm.separations.employment_closed": "یہ ملازمت موجودہ نہیں ہے۔",
   "errors.hrm.separations.employment_required": "استعفیٰ دینے کے لیے کوئی موجودہ ملازمت نہیں ہے۔",
