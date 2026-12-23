@@ -1,7 +1,8 @@
 name: ci
 
 # Minutes are limited (GitHub free plan), so: no run per branch push (the pull request run covers it), nothing for
-# documents no test reads, and the tenant-isolation job only on pull requests. Run it by hand with "Run workflow".
+# documents no test reads. The tenant-isolation job runs on pull requests and, since R-1696, on every push to main: the run
+# of main after a merge is the check of the combination (R-1655). Run it by hand with "Run workflow".
 # R-040: `build-and-test` and `tenant-isolation` are required checks of main, so every pull request must report them.
 # A pull request therefore always starts this workflow; the `changes` job skips both jobs when every changed file is a
 # document no test reads (the list in DOC_ONLY below, the same as the push filter). GitHub counts a skipped job as passed.
@@ -222,6 +223,9 @@ jobs:
     # 2026-12-19: the five shards took 22, 24, 37, 37 and 31 minutes on main (shard 1 was cancelled at its limit with no failing test on several runs). Test minutes per namespace were
     # measured from the TRX files of that run (138 minutes in all): Mobile (16.9, the Node contract tests) moved from shard 3 to the new shard 6 with Packs (3.0, from shard 5);
     # Documents (8.0, from shard 5) and Recruitment, Relations, Tenancy and ExportCentre (12.7, from shard 4) form the new shard 7. Every shard now holds about 18 to 22 test minutes.
+    # 2026-12-23 (R-1698): shard 2 held 32 to 35 and shard 1 24 to 32 test minutes and both were cancelled at the 40-minute limit. Measured from the TRX files of five green runs
+    # (165 minutes in all, mean per namespace): PushRelay (7.4, from shard 2), Entitlements (5.2) and Access (2.7, both from shard 1) and Relations (4.9, from shard 7) form the new
+    # shard 8; Tasks (5.2) moved from shard 2 to shard 3. Every shard now holds about 19 to 22 test minutes.
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-latest
@@ -231,17 +235,19 @@ jobs:
       matrix:
         shard:
           - name: 1
-            filter: "--filter-namespace Erp.IntegrationTests.Identity --filter-namespace Erp.IntegrationTests.Entitlements --filter-namespace Erp.IntegrationTests.Settings --filter-namespace Erp.IntegrationTests.Access --filter-namespace Erp.IntegrationTests.Org --filter-namespace Erp.IntegrationTests.Views --filter-namespace Erp.IntegrationTests.Workflow --filter-namespace Erp.IntegrationTests.Employments --filter-namespace Erp.IntegrationTests.Performance --filter-namespace Erp.IntegrationTests.Sod"
+            filter: "--filter-namespace Erp.IntegrationTests.Identity --filter-namespace Erp.IntegrationTests.Settings --filter-namespace Erp.IntegrationTests.Org --filter-namespace Erp.IntegrationTests.Views --filter-namespace Erp.IntegrationTests.Workflow --filter-namespace Erp.IntegrationTests.Employments --filter-namespace Erp.IntegrationTests.Performance --filter-namespace Erp.IntegrationTests.Sod"
           - name: 2
-            filter: "--filter-namespace Erp.IntegrationTests.ImportCentre --filter-namespace Erp.IntegrationTests.Numbering --filter-namespace Erp.IntegrationTests.Notifications --filter-namespace Erp.IntegrationTests.Metadata --filter-namespace Erp.IntegrationTests.Setup --filter-namespace Erp.IntegrationTests.Environments --filter-namespace Erp.IntegrationTests.SupportAccess --filter-namespace Erp.IntegrationTests.Sites --filter-namespace Erp.IntegrationTests.Tasks --filter-namespace Erp.IntegrationTests.PushRelay"
+            filter: "--filter-namespace Erp.IntegrationTests.ImportCentre --filter-namespace Erp.IntegrationTests.Numbering --filter-namespace Erp.IntegrationTests.Notifications --filter-namespace Erp.IntegrationTests.Metadata --filter-namespace Erp.IntegrationTests.Setup --filter-namespace Erp.IntegrationTests.Environments --filter-namespace Erp.IntegrationTests.SupportAccess --filter-namespace Erp.IntegrationTests.Sites"
           - name: 3
-            filter: "--filter-namespace Erp.IntegrationTests.Attendance --filter-namespace Erp.IntegrationTests.Jobs --filter-namespace Erp.IntegrationTests.Api --filter-namespace Erp.IntegrationTests.Audit --filter-namespace Erp.IntegrationTests.PayRuns --filter-namespace Erp.IntegrationTests.PaySetup --filter-namespace Erp.IntegrationTests.Learning --filter-namespace Erp.IntegrationTests.Compensation"
+            filter: "--filter-namespace Erp.IntegrationTests.Attendance --filter-namespace Erp.IntegrationTests.Jobs --filter-namespace Erp.IntegrationTests.Api --filter-namespace Erp.IntegrationTests.Audit --filter-namespace Erp.IntegrationTests.PayRuns --filter-namespace Erp.IntegrationTests.PaySetup --filter-namespace Erp.IntegrationTests.Learning --filter-namespace Erp.IntegrationTests.Compensation --filter-namespace Erp.IntegrationTests.Tasks"
           - name: 5
             filter: "--filter-namespace Erp.IntegrationTests.Sync --filter-namespace Erp.IntegrationTests.Devices --filter-namespace Erp.IntegrationTests.Location --filter-namespace Erp.IntegrationTests.Leave --filter-namespace Erp.IntegrationTests.PlatformConsole --filter-namespace Erp.IntegrationTests.Fleet"
           - name: 6
             filter: "--filter-namespace Erp.IntegrationTests.Mobile --filter-namespace Erp.IntegrationTests.Packs"
           - name: 7
-            filter: "--filter-namespace Erp.IntegrationTests.Documents --filter-namespace Erp.IntegrationTests.Recruitment --filter-namespace Erp.IntegrationTests.Relations --filter-namespace Erp.IntegrationTests.Tenancy --filter-namespace Erp.IntegrationTests.ExportCentre"
+            filter: "--filter-namespace Erp.IntegrationTests.Documents --filter-namespace Erp.IntegrationTests.Recruitment --filter-namespace Erp.IntegrationTests.Tenancy --filter-namespace Erp.IntegrationTests.ExportCentre"
+          - name: 8
+            filter: "--filter-namespace Erp.IntegrationTests.PushRelay --filter-namespace Erp.IntegrationTests.Entitlements --filter-namespace Erp.IntegrationTests.Relations --filter-namespace Erp.IntegrationTests.Access"
           - name: 4 (the rest)
             filter: "--filter-not-namespace Erp.IntegrationTests.Identity --filter-not-namespace Erp.IntegrationTests.Entitlements --filter-not-namespace Erp.IntegrationTests.Settings --filter-not-namespace Erp.IntegrationTests.Access --filter-not-namespace Erp.IntegrationTests.Org --filter-not-namespace Erp.IntegrationTests.Views --filter-not-namespace Erp.IntegrationTests.ImportCentre --filter-not-namespace Erp.IntegrationTests.Numbering --filter-not-namespace Erp.IntegrationTests.Notifications --filter-not-namespace Erp.IntegrationTests.Packs --filter-not-namespace Erp.IntegrationTests.Metadata --filter-not-namespace Erp.IntegrationTests.Setup --filter-not-namespace Erp.IntegrationTests.Documents --filter-not-namespace Erp.IntegrationTests.Attendance --filter-not-namespace Erp.IntegrationTests.Jobs --filter-not-namespace Erp.IntegrationTests.Api --filter-not-namespace Erp.IntegrationTests.Audit --filter-not-namespace Erp.IntegrationTests.Leave --filter-not-namespace Erp.IntegrationTests.PlatformConsole --filter-not-namespace Erp.IntegrationTests.Fleet --filter-not-namespace Erp.IntegrationTests.PayRuns --filter-not-namespace Erp.IntegrationTests.Environments --filter-not-namespace Erp.IntegrationTests.SupportAccess --filter-not-namespace Erp.IntegrationTests.Sites --filter-not-namespace Erp.IntegrationTests.Workflow --filter-not-namespace Erp.IntegrationTests.Employments --filter-not-namespace Erp.IntegrationTests.Performance --filter-not-namespace Erp.IntegrationTests.Sod --filter-not-namespace Erp.IntegrationTests.PaySetup --filter-not-namespace Erp.IntegrationTests.Learning --filter-not-namespace Erp.IntegrationTests.Compensation --filter-not-namespace Erp.IntegrationTests.Sync --filter-not-namespace Erp.IntegrationTests.Devices --filter-not-namespace Erp.IntegrationTests.Mobile --filter-not-namespace Erp.IntegrationTests.Location --filter-not-namespace Erp.IntegrationTests.Tasks --filter-not-namespace Erp.IntegrationTests.PushRelay --filter-not-namespace Erp.IntegrationTests.Recruitment --filter-not-namespace Erp.IntegrationTests.Relations --filter-not-namespace Erp.IntegrationTests.Tenancy --filter-not-namespace Erp.IntegrationTests.ExportCentre"
     name: dotnet-integration (shard ${{ matrix.shard.name }})
@@ -318,9 +324,19 @@ jobs:
           "$RUNNER_TEMP/pdfvenv/bin/python" -P -c "import pypdf; print('pypdf', pypdf.__version__)"
 
       - name: Integration tests, shard ${{ matrix.shard.name }} (PostgreSQL 16; the tenant-isolation suite and the browser tests run in their own jobs, the load test only in load-test.yml)
+        # R-1697: no test finishing for 10 minutes (the longest takes under 5) ends the run and names the test in <process>_hang.log beside a small dump of its threads; a shard that
+        # is only slow stops after 32 minutes, so the results of the finished tests are written and uploaded before the job's own 40-minute limit, which leaves nothing.
         env:
           SHARD_FILTER: ${{ matrix.shard.filter }}
-        run: dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-not-trait "Suite=TenantIsolation" --filter-not-trait "Suite=WebE2E" --filter-not-trait "Suite=Load" $SHARD_FILTER --report-xunit-trx --results-directory logs/test-results
+        run: dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-not-trait "Suite=TenantIsolation" --filter-not-trait "Suite=WebE2E" --filter-not-trait "Suite=Load" $SHARD_FILTER --timeout 32m --hangdump --hangdump-timeout 10m --hangdump-type Mini --report-xunit-trx --results-directory logs/test-results
+
+      - name: Name the test that stopped answering, if one did
+        if: failure()
+        run: |
+          for f in logs/test-results/*_hang.log; do
+            [ -e "$f" ] && { echo "::error::A test stopped answering for 10 minutes; running at that moment:"; cat "$f"; }
+          done
+          exit 0
 
       - name: Upload full logs
         if: always()
@@ -359,7 +375,7 @@ jobs:
   # job so it shows by name on every pull request and can be made a required check in the branch protection of main.
   tenant-isolation-shards:
     needs: changes
-    if: ${{ !cancelled() && github.event_name != 'push' && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -467,10 +483,10 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # The check main requires (R-040) under its old name: green only when every shard are. Like the job it replaces it does not run on a push.
+  # The check main requires (R-040) under its old name: green only when every shard is. It runs on a push to main too (R-1696).
   tenant-isolation:
     needs: [changes, tenant-isolation-shards]
-    if: ${{ always() && github.event_name != 'push' }}
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
