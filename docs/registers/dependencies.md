@@ -5,6 +5,7 @@ Only permissive licences (MIT, Apache-2.0, BSD, ISC, PostgreSQL, Zlib). Anything
 | Package | Version | Licence | Used by | Added in slice |
 | --- | --- | --- | --- | --- |
 | xunit.v3 | 4.0.3 | Apache-2.0 | all test projects (test framework) | S1.01 |
+| Microsoft.Testing.Extensions.HangDump | 2.5.2 | MIT | Erp.IntegrationTests (names a test that stops answering and ends the run, R-1697; same version as the test platform xunit.v3 brings); brings Microsoft.Diagnostics.NETCore.Client 0.2.607501 (MIT); test only, never shipped | CI, R-1697 |
 | NetArchTest.Rules | 1.3.2 | MIT (no licence in package metadata; verified from repository LICENSE, recorded as gate override) | Erp.ArchitectureTests | S1.01 |
 | Mono.Cecil | 0.11.6 | MIT | Erp.ArchitectureTests (IL scan for clock calls and tenant_id members) | S1.01 |
 | Npgsql | 10.0.3 | PostgreSQL | Erp.IntegrationTests; tools/Erp.CodeGen (`dictionary` command reads the live database; S1.02, recorded by CR-052) | S1.01 |
