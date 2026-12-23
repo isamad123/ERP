@@ -299,6 +299,19 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         return Merge(catalog, roles);
     }
 
+    public async ValueTask<FieldAccessMap?> ForEveryRowGrantedAsync(FieldCatalog catalog, bool isScoped, string permission, string scopeResource, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        var snapshot = await SnapshotAsync(cancellationToken).ConfigureAwait(false);
+        var roles = snapshot.Granting(permission)
+            .Where(g => g.Assignment.CompanyId is null)
+            .Where(g => !isScoped || CoversEveryRow(g.Role.ScopeFor(scopeResource), null))
+            .Select(g => g.Role)
+            .Distinct()
+            .ToList();
+        return roles.Count == 0 ? null : Merge(catalog, roles);
+    }
+
     /// <summary>A scope that lets through every row of the company: "all", or "companies" naming it, with no conditions.</summary>
     private static bool CoversEveryRow(ScopeRule? scope, Guid? companyId) =>
         scope is { Conditions.Count: 0 }

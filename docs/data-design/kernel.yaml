@@ -1878,6 +1878,28 @@
   audit_reason: "machinery: the delivery log; changes to the schedule itself are audited on itg.report_schedules (S1.74b2)"
   reqs: [ADM-OPS-10]
 
+# S1.74b2 (CR-182, R-1518 as amended; FR-ADM-DAT-09): a portable copy of the customer's data for exit or migration. A row is made only when a second person approves the request;
+# the job writes zip parts into the file store (encrypted), and only the requester downloads them until they expire.
+- table: itg.portable_exports
+  purpose: "Portable tenant export: requests approved, their parts, manifest and expiry (S1.74b2, FR-ADM-DAT-09)"
+  traits: [std]
+  added_in: S1.74b-r2
+  status: [approved,queued, running, done, failed, expired]
+  columns:
+    - [requested_by, uuid, req, fk iam.users]
+    - [approved_by, uuid, req, fk iam.users]
+    - [request_id, uuid, req, "the held change that was approved"]
+    - [reason, text, req]
+    - [manifest, json, opt, "tables, row counts, SHA-256 per file, left-out items with their reason"]
+    - [manifest_sha256, text, opt]
+    - [parts, json, opt, "file id, name, SHA-256 and size of each zip part"]
+    - [expires_at, ts, opt]
+    - [finished_at, ts, opt]
+    - [error_key, text, opt]
+  indexes: [[status, expires_at]]
+  api_actions: [read]
+  reqs: [ADM-DAT-09]
+
 # S1.61b (CR-137; slice S1.61 Build items 7 and 8; FR-KRN-SYN-03, FR-KRN-SYN-06, FR-HRM-API-03, API-04, OFF-03, OFF-04, OFF-06, OFF-08, OFF-14): the receipt of every
 # action a phone sends with an Idempotency-Key, written in the same transaction as the action itself, so a repeat answers the first result and never acts twice.
 # Capture time, device time and the server's receipt time are kept apart (GHR-13). Rows are never changed; the purge job removes whole rows after the backdating
