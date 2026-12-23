@@ -29,6 +29,8 @@ api_excluded:
   # S1.74c (FR-KRN-DOC-09, -11): printers and print jobs are read through the print service (an agent sees only its own printers).
   - doc.printers
   - doc.print_jobs
+  # S1.74b2 (R-1518): the portable export is read only through its own service, under /api/itg/portable-exports.
+  - itg.portable_exports
   # S1.74c (FR-KRN-MET-10): custom objects and records are read only through the custom object service (role lists and company per record).
   - cfg.custom_objects
   - cfg.custom_records

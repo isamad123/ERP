@@ -1,0 +1,13 @@
+{
+  "permissions.itg.portable_exports.manage": "Make and download a copy of all company data",
+  "errors.portable_export.reason_required": "Give a reason of up to 500 characters.",
+  "errors.portable_export.already_running": "An export is already being made.",
+  "errors.portable_export.waiting": "An export request is already waiting for approval.",
+  "errors.portable_export.not_found": "The export was not found.",
+  "errors.portable_export.not_yours": "Only the person who asked can download this export.",
+  "errors.portable_export.expired": "This export has expired.",
+  "errors.portable_export.not_ready": "This export is not ready.",
+  "errors.portable_export.failed": "The export could not be made.",
+  "portable.held.contents": "Contents",
+  "portable.held.all_data": "All company data (settings and business records, without passwords, keys or confidential cases)"
+}

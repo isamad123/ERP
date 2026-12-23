@@ -98,6 +98,7 @@ public static class KernelAuditCatalog
         new(typeof(global::Erp.Kernel.Domain.Generated.Itg.InboxMessage), "itg.inbox_messages", false, "machinery: transactional outbox and inbox (S1.07 Q4)", "message_id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Itg.JournalExport), "itg.journal_exports", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Itg.OutboxMessage), "itg.outbox_messages", false, "machinery: transactional outbox and inbox (S1.07 Q4)", "id", null, null, null, null),
+        new(typeof(global::Erp.Kernel.Domain.Generated.Itg.PortableExport), "itg.portable_exports", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Itg.ReportScheduleRun), "itg.report_schedule_runs", false, "machinery: the delivery log; changes to the schedule itself are audited on itg.report_schedules (S1.74b2)", "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Itg.ReportSchedule), "itg.report_schedules", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Itg.UploadSession), "itg.upload_sessions", false, "machinery: transfer state; the file it makes is audited by the attachment service (S1.61b)", "id", null, null, null, null),

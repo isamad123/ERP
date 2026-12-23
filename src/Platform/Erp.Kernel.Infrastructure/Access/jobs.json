@@ -387,6 +387,23 @@
       "schedule_editable": false
     },
     {
+      "code": "kernel.portable_export",
+      "name": {"en": "Portable data export", "ur": "ڈیٹا کی منتقلی کے قابل برآمد"},
+      "description": {"en": "After a second person approved it: writes the company's business data into encrypted zip files with a manifest; only the person who asked can download them (S1.74b2).", "ur": "دوسرے شخص کی منظوری کے بعد: کمپنی کا کاروباری ڈیٹا فہرست کے ساتھ انکرپٹ شدہ زپ فائلوں میں لکھتا ہے؛ صرف درخواست کرنے والا انہیں ڈاؤن لوڈ کر سکتا ہے۔"},
+      "parameters": [{"name": "export_id", "type": "uuid", "required": true}],
+      "permissions": [],
+      "retry": {"max_attempts": 1, "backoff_seconds": []},
+      "timeout_seconds": 14400,
+      "priority": 20,
+      "concurrency": 1,
+      "runs_in": ["full", "read_only", "locked"],
+      "entitlement": "platform.base",
+      "manual": true,
+      "request_permission": "itg.portable_exports.manage",
+      "runs_as": "requester",
+      "schedule_editable": false
+    },
+    {
       "code": "kernel.report_schedule_run",
       "name": {"en": "Make one scheduled report", "ur": "ایک طے شدہ رپورٹ بنانا"},
       "description": {"en": "Asks for one recipient's scheduled export with that person's own rights (permission, data scope and field security); the export file itself is made by the export job (S1.74b2).", "ur": "ایک وصول کنندہ کی طے شدہ برآمد اسی شخص کے اپنے اختیارات (اجازت، ڈیٹا کی حد اور فیلڈ کی حفاظت) کے ساتھ طلب کرتا ہے؛ برآمدی فائل برآمدی کام خود بناتا ہے۔"},
