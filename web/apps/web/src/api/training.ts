@@ -25,6 +25,11 @@ export interface Certification {
 }
 export interface Money { currency: string; amount: string }
 export interface HoursCostRow { unitId: string | null; unitName: string | null; people: number; records: number; hours: string; cost: Money[] }
+export interface BudgetRow {
+  unitId: string | null; unitName: string | null; budget: string | null; actual: Money[]; remaining: string | null; comparable: boolean;
+  byMonth: { month: string; cost: Money[] }[]; byCourse: { courseId: string; courseCode: string | null; cost: Money[] }[];
+}
+export interface BudgetActual { year: number; rows: BudgetRow[] }
 export interface HoursCost { from: string; to: string; rows: HoursCostRow[]; totals: { records: number; hours: string; cost: Money[] } }
 export interface ComplianceRow { unitId: string | null; unitName: string | null; employees: number; completed: number; due: number; overdue: number; waived: number; overdueEmployees: number; compliancePct: string | null }
 export interface ComplianceReport { rows: ComplianceRow[]; totals: Omit<ComplianceRow, 'unitId' | 'unitName'> & { unitId?: string | null; unitName?: string | null } }
@@ -50,6 +55,7 @@ export const trainingApi = {
     get<{ total: number; certifications: Certification[] }>(`${base}/certifications${query({ ...filter, limit: '200' })}`, signal),
   myCertifications: (signal?: AbortSignal) => get<{ total: number; certifications: Certification[] }>(`${base}/my/certifications`, signal),
   hoursCost: (from: string, to: string, signal?: AbortSignal) => get<HoursCost>(`${base}/reports/hours-cost${query({ from, to })}`, signal),
+  budgetActual: (year: number, signal?: AbortSignal) => get<BudgetActual>(`${base}/reports/budget-actual?year=${year}`, signal),
   compliance: (signal?: AbortSignal) => get<ComplianceReport>(`${base}/reports/compliance`, signal),
   expiring: (signal?: AbortSignal) => get<ExpiringReport>(`${base}/reports/expiring`, signal),
 };

@@ -197,5 +197,22 @@
   "trn.bond.preview.help": "آخری کام کا دن منتخب کریں۔ اصل رقم حتمی تصفیہ دوبارہ نکالتا ہے۔",
   "trn.bond.preview.day": "آخری کام کا دن",
   "trn.bond.preview.amount": "وصولی: {amount}",
-  "trn.bond.preview.months": "{day} تک {total} میں سے {served} پورے ماہ مکمل ہوئے۔"
+  "trn.bond.preview.months": "{day} تک {total} میں سے {served} پورے ماہ مکمل ہوئے۔",
+  "trn.tab.budget": "بجٹ اور اصل خرچ",
+  "trn.budget.year": "سال",
+  "trn.budget.yearInvalid": "2000 اور 2200 کے درمیان سال درج کریں۔",
+  "trn.budget.unit": "یونٹ",
+  "trn.budget.noUnit": "کوئی یونٹ نہیں",
+  "trn.budget.budget": "بجٹ",
+  "trn.budget.actual": "اصل لاگت",
+  "trn.budget.remaining": "باقی",
+  "trn.budget.detail": "تفصیل",
+  "trn.budget.detailFor": "{unit} کی تفصیل",
+  "trn.budget.byMonth": "مہینے کے لحاظ سے",
+  "trn.budget.byCourse": "کورس کے لحاظ سے",
+  "trn.budget.month": "مہینہ",
+  "trn.budget.course": "کورس",
+  "trn.budget.empty": "اس سال تربیت کی کوئی لاگت نہیں",
+  "trn.budget.empty.body": "سال کے سیشنز میں رکھی گئی نشستیں یہاں نظر آتی ہیں۔",
+  "trn.budget.mixed": "کچھ یونٹس کی لاگت کئی کرنسیوں میں ہے، اس لیے ان کا باقی حساب نہیں کیا گیا۔"
 }
