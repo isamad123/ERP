@@ -618,6 +618,23 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         await _h.ExecAsync("update hrm.employments set user_ref = null where id = $1", Ct, people[1].Employment);
         Assert.DoesNotContain("old.self", await SeenAsync(), StringComparison.Ordinal);
 
+        // A duplicate record holding a marked row is merged into the employee: the row moves with its mark.
+        var made = await _h.PostAsync(hr, "/api/hrm/persons", new { firstName = "Dup" + Guid.NewGuid().ToString("N")[..8], gender = "male" }, Ct);
+        Assert.True(made.Status is HttpStatusCode.OK or HttpStatusCode.Created, made.Body);
+        var duplicate = made.Json.GetProperty("id").GetGuid();
+        await _h.RowAsync("hrm.person_contacts", Guid.Empty, new Dictionary<string, object?> { ["person_id"] = duplicate, ["kind"] = "email_work", ["value"] = "merged.self@example.test", ["is_primary"] = false, ["self_entered"] = true }, Ct);
+        var merge = await _h.PostAsync(hr, $"/api/hrm/persons/{duplicate}/merge", new { intoPersonId = person, reason = "duplicate" }, Ct);
+        Assert.True(merge.Status is HttpStatusCode.OK or HttpStatusCode.Accepted, merge.Body);
+        if (merge.Status == HttpStatusCode.Accepted)
+        {
+            var checker = await _h.UserAsync(Ct, null, "hr_admin");
+            var approved = await _h.PostAsync(checker, $"/api/iam/maker-checker-requests/{merge.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "checked" }, Ct);
+            Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+        }
+
+        Assert.Equal(1L, await CountAsync("select count(*) from hrm.person_contacts c join hrm.employments e on e.person_id = c.person_id where c.value = 'merged.self@example.test'"));
+        Assert.DoesNotContain("merged.self", await SeenAsync(), StringComparison.Ordinal);
+
         var written = await _h.PutAsync(hr, $"{contacts}/{row}", new { value = "hr.wrote@example.test", rowVersion = await VersionAsync() }, Ct);
         Assert.True(written.Status == HttpStatusCode.OK, written.Body);
         Assert.Contains("hr.wrote", await SeenAsync(), StringComparison.Ordinal);
