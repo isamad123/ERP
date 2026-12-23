@@ -32,11 +32,14 @@ public sealed class MyLeaveTests(TenancyFixture fx) : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _h = await AccessHarness.ForAsync(fx);
-        _h.Clock.Reset();
-        await ValueTask.CompletedTask;
+        _h.Clock.ResetClearOfYearEnd(20); // the balances are granted in one leave year and the leave is asked for up to 20 days ahead
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+    {
+        _h.Clock.Reset();
+        return ValueTask.CompletedTask;
+    }
 
     private sealed record Org(Guid Company, (Guid OrgUnit, Guid Branch) Place, Guid Admin);
 
