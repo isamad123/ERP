@@ -195,14 +195,16 @@
     },
     "exit-cases-assets": {
       "match": [
+        "^apps/app/src/(assets|cases|exit)/",
+        "^apps/app/src/features/(assets|cases|exit)\\.ts$",
         "^apps/app/src/work/(handover|form)\\.tsx$",
         "^packages/api-client/src/(exit|cases|assets)\\.ts$",
         "^packages/i18n/messages/(exit|cases|assets)\\."
       ],
       "measuredJs": 0,
-      "allowanceJs": 0,
+      "allowanceJs": 31800,
       "measuredTexts": 0,
-      "allowanceTexts": 0
+      "allowanceTexts": 19300
     },
     "sign-in-and-setup": {
       "match": [
