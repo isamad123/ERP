@@ -31,13 +31,17 @@ async function untilReady(formToken: string): Promise<void> {
   if (left > 0) await new Promise((done) => { window.setTimeout(done, left); });
 }
 
-async function call<T>(method: 'GET' | 'POST', path: string, lang: Lang, body?: unknown): Promise<T> {
+// Asking again for something that is only read costs nothing, so such a call ends by itself. A call that sends something never does: its answer may be the code.
+const READ_LIMIT_MS = 30_000;
+const limit = () => AbortSignal.timeout(READ_LIMIT_MS);
+
+async function call<T>(method: 'GET' | 'POST', path: string, lang: Lang, body?: unknown, signal: AbortSignal | null = null): Promise<T> {
   let response: Response;
   let text: string;
   try {
     response = await fetch(`${BASE}${path}?lang=${lang}`, {
       method, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      body: body === undefined ? null : JSON.stringify(body),
+      body: body === undefined ? null : JSON.stringify(body), signal,
     });
     text = await response.text(); // a line cut here leaves the answer unknown too
   } catch {
@@ -53,14 +57,14 @@ async function call<T>(method: 'GET' | 'POST', path: string, lang: Lang, body?: 
 }
 
 export const reportApi = {
-  site: (lang: Lang) => call<Site>('GET', '', lang).then(keep),
+  site: (lang: Lang) => call<Site>('GET', '', lang, undefined, limit()).then(keep),
   send: async (lang: Lang, body: { typeId: string; summary: string; formToken: string; website: string }) => {
     await untilReady(body.formToken);
     const answer = await call<{ code?: string } | undefined>('POST', '/reports', lang, body);
     if (!answer?.code) throw new ReportProblem(0, 'no_code'); // taken, but the code did not reach this page
     return { code: answer.code };
   },
-  status: (lang: Lang, code: string) => call<ReportStatus>('POST', '/reports/status', lang, { code }).then(keep),
+  status: (lang: Lang, code: string) => call<ReportStatus>('POST', '/reports/status', lang, { code }, limit()).then(keep),
   message: async (lang: Lang, body: { code: string; text: string; formToken: string; website: string }) => {
     await untilReady(body.formToken);
     return call<unknown>('POST', '/reports/messages', lang, body);

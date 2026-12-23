@@ -231,6 +231,7 @@ test('FR-HRM-ERL-03 a signed-in person reports without a name: no cookie, no ses
     expect(answer!.headers()['cache-control']).toContain('no-store');
     await expect(page.getByText('TEST notice: your report goes to the case team.')).toBeVisible();
     await accessible(page, 'report page en');
+    await expect(page.getByText('stay on this page until your code appears')).toBeVisible();
     await shot(page, 'report-en-1280');
     await page.getByText(seed.complaint).click();
     await field(page, 'What happened?').fill(REPORT);
