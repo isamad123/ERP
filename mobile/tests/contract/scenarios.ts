@@ -2,7 +2,6 @@
 // previous release has (ApiClient, SyncEngine, Uploader), so the same file runs against the current client and the pinned previous release (ROA-02);
 // the S1.65b scenarios (`currentOnly`) use what part b added and run with the current client until a release pins it as the previous one.
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
 import { key } from './harness.ts';
 import { attendanceScenarios } from './attendance.ts';
 import { leaveScenarios } from './leave.ts';
@@ -114,7 +113,7 @@ export const scenarios: Record<string, (w: World) => Promise<void>> = {
     const api = await signedIn(w);
     const policy = (await api.policy()).body as any;
     const chunk: number = policy?.sync?.uploadChunkBytes ?? 65536;
-    const bytes = new Uint8Array(randomBytes(chunk * 3 + 100));
+    const bytes = Uint8Array.from({ length: chunk * 3 + 100 }, (_, i) => (i * 7 + (i >> 8)) % 251); // the same in every run, so the call can be frozen (S1.76a)
     bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
     const request = { ownerType: 'test.records', ownerId: w.recordId, fileName: 'photo.png', isSensitive: false, bytes };
     const uploader = () => new w.client.Uploader(api, w.kv, w.sha256, chunk, key);
