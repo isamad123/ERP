@@ -76,6 +76,10 @@ registerHomeWidget({ id: 'workspace-payroll', permission: 'hrm.workspace.payroll
 registerHomeWidget({ id: 'compliance', permission: 'hrm.compliance_tasks.read', component: lazy(() => import('./payroll/compliance-widget').then((m) => ({ default: m.ComplianceWidget }))) }); // S1.46a
 // S1.67c (FR-HRM-TFA-01 to -70, web screens): my field tasks, the assigner's list, form and assignment, the task page, types and templates, the task map and the task reports, the review card and the home tile, loaded with their routes.
 // S1.72c instalment 4 (FR-HRM-ERL-05, -08): the help desk for employees, the agents' queue with set-up and report, and one ticket, loaded with their routes.
+// S1.72f (FR-HRM-ERL-06, -07, NTF-13): announcements, polls and surveys; each list screen also opens the address a notice links to.
+const AnnouncementsScreen = lazy(() => import('./hrm/announcements'));
+const PollsScreen = lazy(() => import('./hrm/polls'));
+const SurveysScreen = lazy(() => import('./hrm/surveys'));
 const HelpdeskScreen = lazy(() => import('./hrm/helpdesk'));
 const HelpdeskQueueScreen = lazy(() => import('./hrm/helpdesk-queue'));
 const HelpdeskTicketScreen = lazy(() => import('./hrm/helpdesk-ticket'));
@@ -363,6 +367,12 @@ export const hrmComponents: ScreenComponents = {
   'case-page': CasePageScreen,
   'case-types': CaseTypesScreen,
   'case-type': CaseTypeScreen,
+  announcements: AnnouncementsScreen,
+  'announcement-page': AnnouncementsScreen,
+  polls: PollsScreen,
+  'poll-page': PollsScreen,
+  surveys: SurveysScreen,
+  'survey-page': SurveysScreen,
   helpdesk: HelpdeskScreen,
   'helpdesk-queue': HelpdeskQueueScreen,
   'helpdesk-ticket': HelpdeskTicketScreen,

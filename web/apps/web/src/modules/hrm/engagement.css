@@ -1,0 +1,7 @@
+/* The announcement, poll and survey screens (slice S1.72f): logical properties and tokens only. */
+.erp-eng-card {
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-raised);
+}
