@@ -307,6 +307,24 @@ public sealed class DocumentPrintTests(TenancyFixture fx) : IAsyncLifetime
         await jobs.QueueAsync("kernel.print_job_expiry", ct: Ct);
         await jobs.RunUntilIdleAsync(jobs.Worker(extra: s => DocumentTestServices.Register(s, _rig.Root)), Ct);
         Assert.Equal("purged", await _rig.ScalarAsync<string>("select storage_key from doc.files where id = $1", Ct, file));
+
+        // A reprint whose job cannot be written destroys its copy at once (re-check of review S1.74 part c2).
+        var stored = await _rig.ScalarAsync<long>(Stored, Ct);
+        await _rig.ExecAsync("create function doc.probe_refuse() returns trigger language plpgsql as $$ begin raise exception 'probe'; end $$", Ct);
+        await _rig.ExecAsync("create trigger probe_refuse before insert on doc.print_jobs for each row execute function doc.probe_refuse()", Ct);
+        try
+        {
+            // The test host passes the unhandled database error on to the caller.
+            var refused = await Assert.ThrowsAnyAsync<Exception>(() => PostAsync(admin, $"/api/doc/print-jobs/{job}/reprint", new { reason = "the printer had no paper" }));
+            Assert.Contains("probe", refused.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await _rig.ExecAsync("drop trigger probe_refuse on doc.print_jobs", Ct);
+            await _rig.ExecAsync("drop function doc.probe_refuse()", Ct);
+        }
+
+        Assert.Equal(stored, await _rig.ScalarAsync<long>(Stored, Ct));
     }
 
     [Fact]
