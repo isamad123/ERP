@@ -573,7 +573,7 @@ jobs:
           - name: 5
             files: "rtl-sweep"
           - name: 6
-            files: "journeys parallel periods-width careers sites location cases talent"
+            files: "journeys parallel periods-width careers sites location cases engagement talent"
     name: web-e2e (shard ${{ matrix.shard.name }})
 
     services:

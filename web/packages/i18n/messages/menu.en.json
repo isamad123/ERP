@@ -167,5 +167,9 @@
   "nav.checkIns": "One-on-ones",
   "nav.improvementPlans": "Improvement plans",
   "nav.headcountPlans": "Headcount plans",
-  "nav.succession": "Succession"
+  "nav.succession": "Succession",
+  "nav.announcements": "Announcements",
+  "nav.polls": "Polls",
+  "nav.directory": "Staff directory",
+  "nav.surveys": "Surveys"
 }
