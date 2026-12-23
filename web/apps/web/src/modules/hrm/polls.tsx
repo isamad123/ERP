@@ -107,7 +107,7 @@ function Manage() {
       {list.isError && <ErrorPanel title={t('eng.loadError')} message={refusal(list.error)} />}
       {list.data && (list.data.length === 0 ? <EmptyState title={t('eng.poll.manage.empty')} /> : (
         <ScrollRegion label={t('eng.poll.title')}>
-          <table>
+          <table className="erp-eng-table">
             <caption className="erp-visually-hidden">{t('eng.poll.title')}</caption>
             <thead><tr>
               <th scope="col">{t('eng.poll.col.question')}</th><th scope="col">{t('eng.col.status')}</th><th scope="col">{t('eng.col.closes')}</th><th scope="col">{t('eng.col.actions')}</th>
@@ -190,7 +190,7 @@ function Results({ poll, onClose }: { poll: Poll; onClose: () => void }) {
         <div className="erp-stack">
           <p>{t('eng.responses', { done: f.count(r.responses ?? 0), all: f.count(r.asked) })} ({t('eng.percent', { percent: f.exact(r.responseRate ?? '0') })})</p>
           <ScrollRegion label={t('eng.results')}>
-            <table>
+            <table className="erp-eng-table">
               <caption className="erp-visually-hidden">{t('eng.results')}</caption>
               <thead><tr><th scope="col">{t('eng.poll.field.options')}</th><th scope="col">{t('eng.col.count')}</th><th scope="col">{t('eng.col.share')}</th></tr></thead>
               <tbody>{r.options.map((o) => <tr key={o.code}><th scope="row"><bdi>{o.text}</bdi></th><td>{f.count(o.count)}</td><td>{t('eng.percent', { percent: f.exact(o.percent) })}</td></tr>)}</tbody>

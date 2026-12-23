@@ -16,6 +16,7 @@ import { fromBody, momentDay, dayMoment, questionsOf, sheetBody, sheetReady, toB
 import AnnouncementsScreen from './announcements';
 import PollsScreen from './polls';
 import SurveysScreen from './surveys';
+import DirectoryScreen from './directory';
 
 function at(path: string, pattern: string, element: React.ReactNode, value: ShellValue) {
   render(
@@ -145,6 +146,45 @@ describe('FR-HRM-ERL-07 surveys', () => {
     at('/surveys', '/surveys', <SurveysScreen />, shell(['hrm.surveys.manage', 'hrm.surveys.results']));
     await userEvent.click(await screen.findByRole('button', { name: 'Results' }));
     expect(await screen.findByText('This could not be loaded')).toBeTruthy();
+  });
+});
+
+const colleague = { employmentId: 'e1', employeeNo: 'E-9', name: 'Amna Khan', nameLocal: null, title: 'Analyst', unit: { id: 'u1', code: 'FIN', name: { en: 'Finance' } }, location: null, workPhone: '+92 21 111', workEmail: 'amna@example.com' };
+
+describe('R-1651 staff directory', () => {
+  it('shows only name, title, unit and work contacts, and searches on the server from two characters', async () => {
+    serve(() => json({ companyId: COMPANY, enabled: true, more: true, people: [colleague] }));
+    at('/directory', '/directory', <DirectoryScreen />, shell(['hrm.directory.read']));
+    expect(await screen.findByRole('rowheader', { name: 'Amna Khan' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'amna@example.com' })).toBeTruthy();
+    expect(screen.getByText('Finance')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('E-9');
+    expect(screen.getByText(/Only some people are listed/)).toBeTruthy();
+    expect(sent.every((c) => c.url === '/api/hrm/directory')).toBe(true);
+    await userEvent.type(screen.getByRole('textbox', { name: /Search by name or job title/ }), 'am');
+    await vi.waitFor(() => expect(sent.some((c) => c.url === '/api/hrm/directory?search=am')).toBe(true));
+    expect(sent.some((c) => c.url.endsWith('search=a'))).toBe(false);
+    expect(localStorage.length + sessionStorage.length).toBe(0);
+  });
+
+  it('says in plain words that the company switched the directory off', async () => {
+    serve(() => json({ companyId: COMPANY, enabled: false, more: false, people: [] }));
+    at('/directory', '/directory', <DirectoryScreen />, shell(['hrm.directory.read']));
+    expect(await screen.findByText('The staff directory is switched off for your company.')).toBeTruthy();
+  });
+
+  it('asks an account without an employment about its company', async () => {
+    serve((_method, url) => json(url.includes('companyId=') ? { companyId: COMPANY, enabled: true, more: false, people: [colleague] } : { companyId: null, enabled: true, more: false, people: [] }));
+    at('/directory', '/directory', <DirectoryScreen />, shell(['hrm.directory.read']));
+    expect(await screen.findByRole('rowheader', { name: 'Amna Khan' })).toBeTruthy();
+    expect(sent.some((c) => c.url === `/api/hrm/directory?companyId=${COMPANY}`)).toBe(true);
+  });
+
+  it('shows the denied state without the permission', async () => {
+    serve(() => json({}));
+    at('/directory', '/directory', <DirectoryScreen />, shell([]));
+    expect(await screen.findByText('You do not have access to this page.')).toBeTruthy();
+    expect(sent).toHaveLength(0);
   });
 });
 

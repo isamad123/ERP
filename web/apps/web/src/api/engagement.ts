@@ -1,4 +1,4 @@
-// Hand-written client of announcements, polls, surveys and (slice S1.72f) their web screens; the server rules are slice S1.72c (contract "Announcements, polls, surveys and
+// Hand-written client of announcements, polls, surveys and the staff directory for their web screens (slice S1.72f); the server rules are slice S1.72c (contract "Announcements, polls, surveys and
 // directory API" in docs/registers/contracts.md). The server decides who is asked, what may be read and when a result is large enough to show. Nothing is kept in browser storage.
 import { requestJson } from './client';
 
@@ -53,7 +53,17 @@ export interface SurveyWrite {
   companyId: string; kind: string; title: string; questions: Question[]; segmentRule: RuleConditions; anonymous: true; opensOn: string; closesOn: string; breakdownBy: string | null;
 }
 
+export interface Colleague {
+  employmentId: string; name: string | null; nameLocal: string | null; title: string | null; unit: { id: string; code: string; name: Record<string, string> } | null;
+  workPhone: string | null; workEmail: string | null;
+}
+export interface Directory { companyId: string | null; enabled: boolean; more: boolean; people: Colleague[] }
+
 export const engagementApi = {
+  directory: (companyId: string, search: string, signal?: AbortSignal) => {
+    const query = [companyId ? `companyId=${encodeURIComponent(companyId)}` : '', search ? `search=${encodeURIComponent(search)}` : ''].filter(Boolean).join('&');
+    return requestJson<Directory>('GET', `/api/hrm/directory${query ? `?${query}` : ''}`, { ...(signal ? { signal } : {}) });
+  },
   announcements: (companyId: string, signal?: AbortSignal) => requestJson<Announcement[]>('GET', `${BASE}/announcements${company(companyId)}`, { ...(signal ? { signal } : {}) }),
   createAnnouncement: (body: AnnouncementWrite) => requestJson<Announcement>('POST', `${BASE}/announcements`, { body }),
   updateAnnouncement: (announcement: string, body: AnnouncementWrite) => requestJson<Announcement>('PUT', `${BASE}/announcements/${id(announcement)}`, { body }),

@@ -1,4 +1,4 @@
-// Announcements, polls and surveys end to end (slice S1.72f; FR-HRM-ERL-06, -07, NTF-13): real API host, real access engine, real PostgreSQL. HR writes and publishes through the
+// Announcements, polls, surveys and the staff directory end to end (slice S1.72f; FR-HRM-ERL-06, -07, NTF-13): real API host, real access engine, real PostgreSQL. HR writes and publishes through the
 // screens, an employee acknowledges, votes and answers, and results appear only as the server allows (never under the minimum group). Every page in Urdu is right to left,
 // fits a phone and has no serious or critical axe finding.
 import { expect, test, type Page } from '@playwright/test';
@@ -8,7 +8,7 @@ test.describe.configure({ mode: 'serial' });
 
 const HR = ['hrm.cases.create', 'hrm.case_types.manage', 'hrm.employments.read', 'hrm.persons.read', 'org.companies.read',
   'hrm.announcements.manage', 'hrm.announcements.read', 'hrm.polls.manage', 'hrm.polls.vote', 'hrm.surveys.manage', 'hrm.surveys.respond', 'hrm.surveys.results'];
-const STAFF = ['hrm.announcements.read', 'hrm.polls.vote', 'hrm.surveys.respond', 'hrm.employments.read'];
+const STAFF = ['hrm.announcements.read', 'hrm.polls.vote', 'hrm.surveys.respond', 'hrm.directory.read', 'hrm.employments.read'];
 const ANNOUNCEMENT = 'Fire drill on Friday';
 const QUESTION = 'Which day suits the team lunch?';
 const SURVEY = 'How is work this month';
@@ -33,7 +33,7 @@ const karachiDay = async (offset: number) => new Intl.DateTimeFormat('en-CA', { 
 
 test.beforeAll(async ({ browser }) => {
   hr = await person(browser, { permissions: HR, displayName: 'Ayesha People' });
-  staff = await person(browser, { permissions: STAFF, displayName: 'Sami Staff' });
+  staff = await person(browser, { permissions: STAFF, baselineRole: 'employee', displayName: 'Sami Staff' });
   await server.casesSeed(hr.username, [hr, staff].map((p) => p.username));
   await server.setting('hrm.erl.survey_min_group', '3');
 });
@@ -148,7 +148,21 @@ test('FR-HRM-ERL-07 a survey is answered without a name and its result stays hid
   noProblems(staff.page);
 });
 
-test('FR-HRM-ERL-06 -07 the announcement, poll and survey screens in Urdu are right to left and fit a phone', async ({ browser }) => {
+test('R-1651 the staff directory lists colleagues by name and is searched on the server', async () => {
+  const page = staff.page;
+  await page.goto('/directory');
+  await expect(page.getByRole('heading', { name: 'Staff directory', level: 1 })).toBeVisible();
+  await expect(page.getByRole('rowheader', { name: 'Ayesha People' })).toBeVisible();
+  await field(page, 'Search by name or job title').fill('Ayes');
+  await expect(page.getByRole('rowheader', { name: 'Sami Staff' })).toHaveCount(0);
+  await expect(page.getByRole('rowheader', { name: 'Ayesha People' })).toBeVisible();
+  await field(page, 'Search by name or job title').fill('nobody-at-all');
+  await expect(page.getByText('Nobody matches your search.')).toBeVisible();
+  await accessible(page, 'staff directory');
+  noProblems(page);
+});
+
+test('FR-HRM-ERL-06 -07 the announcement, poll, survey and directory screens in Urdu are right to left and fit a phone', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await display(context, { language: 'ur' });
   const page = await openPage(context);
@@ -159,7 +173,7 @@ test('FR-HRM-ERL-06 -07 the announcement, poll and survey screens in Urdu are ri
   await expect(page.locator('.erp-shell main h1')).toBeVisible();
   for (const width of [360, 1280] as const) {
     await page.setViewportSize({ width, height: 900 });
-    for (const name of ['announcements', 'polls', 'surveys']) {
+    for (const name of ['announcements', 'polls', 'surveys', 'directory']) {
       await page.goto(`/${name}`);
       await expect(page.locator('main h1')).toBeVisible();
       await ready(page);

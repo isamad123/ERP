@@ -80,6 +80,7 @@ registerHomeWidget({ id: 'compliance', permission: 'hrm.compliance_tasks.read', 
 const AnnouncementsScreen = lazy(() => import('./hrm/announcements'));
 const PollsScreen = lazy(() => import('./hrm/polls'));
 const SurveysScreen = lazy(() => import('./hrm/surveys'));
+const DirectoryScreen = lazy(() => import('./hrm/directory'));
 const HelpdeskScreen = lazy(() => import('./hrm/helpdesk'));
 const HelpdeskQueueScreen = lazy(() => import('./hrm/helpdesk-queue'));
 const HelpdeskTicketScreen = lazy(() => import('./hrm/helpdesk-ticket'));
@@ -373,6 +374,7 @@ export const hrmComponents: ScreenComponents = {
   'poll-page': PollsScreen,
   surveys: SurveysScreen,
   'survey-page': SurveysScreen,
+  directory: DirectoryScreen,
   helpdesk: HelpdeskScreen,
   'helpdesk-queue': HelpdeskQueueScreen,
   'helpdesk-ticket': HelpdeskTicketScreen,

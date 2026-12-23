@@ -149,5 +149,19 @@
   "eng.by.combined": "Small groups combined",
   "eng.by.unassigned": "Not assigned",
   "eng.by.unnamed": "A group",
-  "eng.audience.compare": "Do not repeat the same question to an audience that differs by only a few people: the two results could be compared to find how a small group answered."
+  "eng.audience.compare": "Do not repeat the same question to an audience that differs by only a few people: the two results could be compared to find how a small group answered.",
+  "eng.dir.title": "Staff directory",
+  "eng.dir.description": "Colleagues of your company.",
+  "eng.dir.search": "Search by name or job title",
+  "eng.dir.search.help": "Type at least two characters. A name is found by the start of any word.",
+  "eng.dir.off": "The staff directory is switched off for your company.",
+  "eng.dir.empty": "There is nobody to show.",
+  "eng.dir.noMatch": "Nobody matches your search.",
+  "eng.dir.noName": "Name not shown",
+  "eng.dir.more": "Only some people are listed. Search to find others.",
+  "eng.dir.col.name": "Name",
+  "eng.dir.col.title": "Job title",
+  "eng.dir.col.unit": "Unit",
+  "eng.dir.col.phone": "Work telephone",
+  "eng.dir.col.email": "Work e-mail"
 }

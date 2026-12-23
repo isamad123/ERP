@@ -99,7 +99,7 @@ function Manage() {
       {list.isError && <ErrorPanel title={t('eng.loadError')} message={refusal(list.error)} />}
       {list.data && (list.data.length === 0 ? <EmptyState title={t('eng.ann.manage.empty')} /> : (
         <ScrollRegion label={t('eng.ann.title')}>
-          <table>
+          <table className="erp-eng-table">
             <caption className="erp-visually-hidden">{t('eng.ann.title')}</caption>
             <thead><tr>
               <th scope="col">{t('eng.col.title')}</th><th scope="col">{t('eng.col.status')}</th><th scope="col">{t('eng.ann.col.acknowledged')}</th><th scope="col">{t('eng.col.actions')}</th>
@@ -189,7 +189,7 @@ function TrackingDialog({ item, onClose }: { item: Announcement; onClose: () => 
           <p><strong>{t('eng.of', { done: f.count(data.data.acknowledged), all: f.count(data.data.reached) })}</strong> ({t('eng.percent', { percent: f.exact(data.data.percent) })})</p>
           {data.data.notAcknowledged.length === 0 ? <p>{t('eng.ann.tracking.none')}</p> : (
             <ScrollRegion label={t('eng.ann.tracking.waiting')}>
-              <table>
+              <table className="erp-eng-table">
                 <caption>{t('eng.ann.tracking.waiting')}</caption>
                 <thead><tr><th scope="col">{t('eng.ann.col.employee')}</th><th scope="col">{t('eng.ann.col.reminders')}</th><th scope="col">{t('eng.ann.col.lastReminded')}</th></tr></thead>
                 <tbody>{data.data.notAcknowledged.map((p) => (

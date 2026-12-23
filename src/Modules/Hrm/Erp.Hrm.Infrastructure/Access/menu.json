@@ -128,6 +128,7 @@
     {"id": "poll-page", "path": "/polls/:id", "labelKey": "nav.polls", "icon": "BarChart3", "permission": "hrm.polls.vote", "orPermissions": ["hrm.polls.manage"], "feature": "hrm.relations"},
     {"id": "surveys", "path": "/surveys", "labelKey": "nav.surveys", "icon": "ClipboardList", "group": "people", "permission": "hrm.surveys.respond", "orPermissions": ["hrm.surveys.manage"], "feature": "hrm.relations"},
     {"id": "survey-page", "path": "/surveys/:id", "labelKey": "nav.surveys", "icon": "ClipboardList", "permission": "hrm.surveys.respond", "orPermissions": ["hrm.surveys.manage"], "feature": "hrm.relations"},
+    {"id": "directory", "path": "/directory", "labelKey": "nav.directory", "icon": "UsersRound", "group": "people", "permission": "hrm.directory.read", "feature": "hrm.relations"},
     {"id": "my-field-tasks", "path": "/tasks/mine", "labelKey": "nav.myFieldTasks", "icon": "ClipboardList", "group": "people", "permission": "hrm.tasks.update", "feature": "hrm.tasks"},
     {"id": "tasks", "path": "/tasks", "labelKey": "nav.tasks", "icon": "ClipboardCheck", "group": "people", "permission": "hrm.tasks.read", "feature": "hrm.tasks"},
     {"id": "task-new", "path": "/tasks/new", "labelKey": "nav.tasks", "icon": "ClipboardCheck", "permission": "hrm.tasks.create", "feature": "hrm.tasks"},

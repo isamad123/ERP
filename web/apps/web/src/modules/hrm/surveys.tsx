@@ -132,7 +132,7 @@ function Manage() {
       {list.isError && <ErrorPanel title={t('eng.loadError')} message={refusal(list.error)} />}
       {list.data && (list.data.length === 0 ? <EmptyState title={t('eng.sur.manage.empty')} /> : (
         <ScrollRegion label={t('eng.sur.title')}>
-          <table>
+          <table className="erp-eng-table">
             <caption className="erp-visually-hidden">{t('eng.sur.title')}</caption>
             <thead><tr>
               <th scope="col">{t('eng.col.title')}</th><th scope="col">{t('eng.sur.col.kind')}</th><th scope="col">{t('eng.col.status')}</th><th scope="col">{t('eng.col.closes')}</th>
@@ -284,7 +284,7 @@ function QuestionBlock({ q, level }: { q: QuestionResult; level: 3 | 4 }) {
       <Heading dir="auto">{q.text}</Heading>
       <p className="erp-small erp-muted">{t('eng.sur.answers', { count: f.count(q.answered) })}{q.average ? ` · ${t('eng.sur.average', { average: f.exact(q.average) })}` : ''}</p>
       {rows.length > 0 && (
-        <table>
+        <table className="erp-eng-table">
           <caption className="erp-visually-hidden">{q.text}</caption>
           <thead><tr><th scope="col">{t('eng.sur.col.answer')}</th><th scope="col">{t('eng.col.count')}</th></tr></thead>
           <tbody>{rows.map((row) => <tr key={row.key}><th scope="row"><bdi>{row.label}</bdi></th><td>{f.count(row.count)}{row.percent !== null ? ` (${t('eng.percent', { percent: f.exact(row.percent) })})` : ''}</td></tr>)}</tbody>

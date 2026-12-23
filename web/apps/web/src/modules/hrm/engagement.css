@@ -5,3 +5,16 @@
   border-radius: var(--radius-card);
   background: var(--color-surface-raised);
 }
+.erp-eng-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.erp-eng-table th,
+.erp-eng-table td {
+  padding-block: var(--space-2);
+  padding-inline: var(--space-2);
+  text-align: start;
+  vertical-align: top;
+  border-block-end: var(--border-width) solid var(--color-border-subtle);
+}
