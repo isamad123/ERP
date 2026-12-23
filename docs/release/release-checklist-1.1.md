@@ -27,3 +27,8 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
 ## Staff directory (S1.71a, R-1651)
 - [ ] Release note to existing customers: the staff directory for all employees **arrives switched off**. HR switches it on (`hrm.directory.staff_enabled`); every employee then sees the colleagues of their own company with name, job title, unit, work telephone and work e-mail. A new customer starts with it on.
 - [ ] Before switching it on, HR checks the work telephones and work e-mail addresses on file. HR records both; an address the employee last typed themself is not shown.
+
+## Mobile assurance (S1.76a)
+- [ ] `pnpm assurance` green on the release candidate; result table added to `docs/performance/S1.76-offline-matrix.md`.
+- [ ] Workflow `mobile-device-test`, suite `offline`, green on API levels 26 and 34 with the release candidate.
+- [ ] The addresses in `tests/Contracts/mobile/1.1/not-frozen.json` recorded, or accepted by name (R-1798); then 1.1 is frozen for good and never recorded again.

@@ -37,6 +37,8 @@ The signed APK or AAB is hosted by the customer's IT or by the vendor on a link 
 
 ## 7. Release gates (ROA-01 to ROA-04)
 - The **previous-version contract test** passes: the pinned previous client in `tests/Mobile/previous` runs the baseline scenarios against the current server (`MobileContractTests`, ROA-02). At each release the pin is replaced by the released client layer.
+- The **frozen calls** of every released app get the answers they got (`tests/Contracts/mobile`, S1.76a); at each release the new version is frozen with `pnpm contract:record --release <version>`.
+- `pnpm assurance` (offline matrix and replay, `docs/runbooks/mobile-assurance.md`) is green on the release candidate, and the `offline` job of `mobile-device-test.yml` on API levels 26 and 34.
 - All required checks of the pull request are green: `build-and-test`, `web`, `tenant-isolation`, and for mobile files `mobile-checks` and `mobile-build`.
 - **No open severity-1 or severity-2 defect** and **no open privacy or security review finding** (ROA-04) on the release's list; the owner signs the list.
 - Emulator run (manual workflow `mobile-device-test.yml`, never required) on the lowest supported Android version and the newest: sign-in, lock, wipe, offline capture and sync (R-814).

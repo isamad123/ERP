@@ -10,6 +10,7 @@ This page is the contract between the server and the mobile app (S1.65 and later
   no mobile licence 403 `errors.iam.device.not_licensed`.
 - **Version**: `Api-Version: 1` (S1.53b, `docs/runbooks/api-versioning.md`). Every answer names the served versions in `Api-Supported-Versions`; from the next
   major version on, the previous one stays served for at least one release (FR-HRM-API-01, SYN-09).
+  A recorded refusal of a command carries both headers too (S1.76a, R-1796). The answers of Release 1.1 are frozen and replayed (`tests/Contracts/mobile/README.md`).
 - **Errors**: problem details (`application/problem+json`) whose `title` is a stable localization key (section 7); validation errors list field keys in `errors`.
 - **Rate limits** (FR-HRM-API-07, MSEC-08): per phone `itg.mobile.rate_per_minute.device` (300), per person `itg.mobile.rate_per_minute.user` (600), per customer
   `itg.mobile.tenant_rate_per_minute` (30000), fixed one-minute windows counted on each API host (R-715). Over a limit: 429 `errors.api.rate_limited` with
@@ -91,6 +92,8 @@ version and lets the person resubmit with a new key.
 4. `POST /api/sync/uploads/{id}/complete`: size and SHA-256 are checked, the file goes through the attachment service (kind, size, scan, sensitive-file rules);
    `fileId` is the attachment. Completing again answers the same file. A damaged file is 422 `errors.sync.upload.checksum_mismatch` and the upload ends.
 5. Unfinished uploads expire after `itg.upload.expiry_hours` (24; job `kernel.upload_expiry`). Pieces are kept sealed with the customer's key until then.
+   **For a bad network (S1.76a):** save the idempotency key *before* the open is sent and use it again until an answer arrives, else each lost answer leaves an open upload behind (R-1791). When `GET` answers a status other
+   than `open` or `complete`, or 404, or a piece is refused 409 `errors.sync.upload.closed`, the server has ended the upload: start a new one from the first piece (R-1790).
 6. A phone keeps at most `itg.upload.max_open_per_device` (10) uploads open; another open is 429 `errors.sync.upload.too_many_open` (recorded for that key: finish
    or cancel one, then open again with a new key).
 
