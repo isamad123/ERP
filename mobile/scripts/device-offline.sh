@@ -6,7 +6,7 @@ set -euo pipefail
 apk="$1"; out="$2"; app=com.miworx.erpplatform.mobile
 mkdir -p "$out"; results="$out/results.txt"; : > "$results"
 trap 'adb logcat -d > "$out/logcat.txt" 2>&1 || true' EXIT
-fail=0
+fail=0; starts=0
 
 ready() { # the phone has started and takes commands as root
   adb wait-for-device
@@ -15,10 +15,11 @@ ready() { # the phone has started and takes commands as root
 }
 say() { echo "$1" | tee -a "$results"; case "$1" in FAILED*) fail=1 ;; esac; }
 step() { # step <name> <what it proves>: one cold start of the app, one line of its log
-  adb shell am force-stop "$app"; adb logcat -c
-  adb shell am start -W -a android.intent.action.VIEW -d "erpmobile://device-test/$1" -n "$app/.MainActivity" > /dev/null
+  starts=$((starts + 1))
+  adb shell am force-stop "$app"
+  adb shell am start -W -a android.intent.action.VIEW -d "erpmobile://device-test/$1/$starts" -n "$app/.MainActivity" > /dev/null
   local line=""
-  for _ in $(seq 1 60); do line="$(adb logcat -d | grep -o 'DEVICE-TEST {.*}' | tail -1 || true)"; [ -n "$line" ] && break; sleep 1; done
+  for _ in $(seq 1 60); do line="$(adb logcat -d | grep -o "DEVICE-TEST $starts {.*}" | tail -1 || true)"; [ -n "$line" ] && break; sleep 1; done
   case "$line" in *'"ok":true'*) say "passed: $2 ($1)" ;; *) say "FAILED: $2 ($1): ${line:-no answer in 60 seconds}" ;; esac
 }
 clock() { adb shell date "@$(( $(adb shell date +%s | tr -d '\r') + $1 ))" > /dev/null; } # moves the phone's clock by seconds

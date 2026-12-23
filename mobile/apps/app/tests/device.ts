@@ -1,6 +1,6 @@
 // The native cases of the offline matrix (slice S1.76a Build item 4; FR-HRM-OFF-02, OFF-03, OFF-12, OFF-16): the app's REAL encrypted store, key store, outbox and evidence shelf on a phone, driven by
 // mobile/scripts/device-offline.sh, which kills the app, restarts the phone and changes its clock between the steps. This file is the entry of a TEST package only (`ENTRY_FILE=tests/device.ts`, workflow
-// mobile-device-test.yml, job `offline`); nothing of the app imports it, so it is never in a package anybody installs. One step per start, named by the start's link (erpmobile://device-test/<step>); each
+// mobile-device-test.yml, job `offline`); nothing of the app imports it, so it is never in a package anybody installs. One step per start, named by the start's link (erpmobile://device-test/<step>/<number of the start>); each
 // says how it ended on one log line `DEVICE-TEST {…}`. The server's part of the matrix runs under Node against the real host (mobile/tests/offline).
 import { createElement } from 'react';
 import { Linking, Text } from 'react-native';
@@ -22,7 +22,7 @@ const keeper = new DatabaseKeeper({
   keys: { get: (k) => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), remove: (k) => SecureStore.deleteItemAsync(k) },
   randomBytes: (n) => Crypto.getRandomBytes(n),
   open: openEncrypted,
-  deleteFiles: async () => { await SQLite.deleteDatabaseAsync(NAME); },
+  deleteFiles: async () => { await SQLite.deleteDatabaseAsync(NAME).catch(() => undefined); }, // absent is fine, as the app's own (App.tsx)
 }, NAME);
 
 const encoder = new TextEncoder();
@@ -107,17 +107,17 @@ const steps: Record<string, () => Promise<string | null>> = {
   },
 };
 
-function report(step: string, problem: string | null): void {
-  console.warn(`DEVICE-TEST ${JSON.stringify({ step, ok: problem === null, problem })}`);
+function report(start: string, step: string, problem: string | null): void {
+  console.warn(`DEVICE-TEST ${start} ${JSON.stringify({ step, ok: problem === null, problem })}`);
 }
 
 async function run(): Promise<void> {
   const link = (await Linking.getInitialURL()) ?? '';
-  const step = /device-test\/([a-z_]+)/.exec(link)?.[1] ?? '';
+  const [, step = '', start = '0'] = /device-test\/([a-z_]+)\/(\d+)/.exec(link) ?? [];
   try {
-    report(step, steps[step] ? await steps[step]() : `no such step in "${link}"`);
+    report(start, step, steps[step] ? await steps[step]() : `no such step in "${link}"`);
   } catch (error) {
-    report(step, (error as Error).stack ?? String(error));
+    report(start, step, (error as Error).stack ?? String(error));
   }
 }
 
