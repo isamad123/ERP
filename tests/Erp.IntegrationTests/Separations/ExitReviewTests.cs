@@ -5,6 +5,7 @@ using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Attendance;
 using Erp.IntegrationTests.Jobs;
+using Erp.IntegrationTests.Policies;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Erp.Kernel.Contracts.Privacy;
@@ -231,6 +232,38 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
         foreach (var path in new[] { checklists, "/api/hrm/checklist-tasks", $"/api/aud/history/hrm.checklist_items/{meeting}", $"/api/hrm/separations/{l.Separation}" })
         {
             Assert.DoesNotContain("TEST-MEETING-NOTE", (await _h.GetAsync(l.Manager, path, Ct)).Body, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task S171c_R_1751_an_extended_probation_is_told_to_the_employee_alone_and_the_other_outcomes_by_no_notice()
+    {
+        var o = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        await _h.ProbationAsync(o.Hr, o.Company, Ct, months: 3, extra: new { months = 3, extensionMonthsMax = 3 });
+        var (managerEmployment, manager) = await o.HireAsync("line_manager");
+        foreach (var outcome in new[] { "extend", "confirm", "not_confirm" })
+        {
+            var (employment, user) = await o.HireAsync("employee", managerEmployment);
+            await ToldAsync(user); // whatever the set-up raised
+            await _h.ExecAsync("delete from ntf.in_app_items where user_id = any($1)", Ct, new[] { user, manager });
+            var record = await _h.ScalarAsync<Guid>("select id from hrm.probation_records where employment_id = $1", Ct, employment);
+            var until = (await _h.ScalarAsync<DateOnly>("select end_date from hrm.probation_records where id = $1", Ct, record)).AddMonths(2);
+            var proposed = await _h.PostAsync(manager, $"/api/hrm/probations/{record}/proposal", new { outcome, extendTo = outcome == "extend" ? Iso(until) : null, comments = "TEST-PROBATION-COMMENT" }, Ct);
+            Assert.True(proposed.Status == HttpStatusCode.Accepted, proposed.Body);
+            Assert.Empty(await ToldAsync(user));
+            var task = await _h.ScalarAsync<Guid>("select t.id from wf.workflow_tasks t join hrm.probation_records p on p.workflow_instance_id = t.instance_id where p.id = $1 and t.status = 'pending'", Ct, record);
+            var signed = await _h.PostAsync(o.Approver, $"/api/wf/tasks/{task}/approve", new { comment = "TEST-PROBATION-COMMENT" }, Ct);
+            Assert.True(signed.Status == HttpStatusCode.OK, signed.Body);
+            Assert.Equal(outcome == "extend" ? ["hrm.probation.extended"] : [], await ToldAsync(user));
+            Assert.DoesNotContain("hrm.probation.extended", await ToldAsync(manager));
+            if (outcome == "extend")
+            {
+                var text = await _h.ScalarAsync<string>("select title || ' | ' || body || ' | ' || link from ntf.in_app_items where user_id = $1", Ct, user);
+                Assert.StartsWith("Your probation now runs until ", text, StringComparison.Ordinal);
+                Assert.Contains(until.Year.ToString(CultureInfo.InvariantCulture), text, StringComparison.Ordinal);
+                Assert.EndsWith(" | /me/profile", text, StringComparison.Ordinal);
+                Assert.DoesNotContain("TEST-PROBATION-COMMENT", text, StringComparison.Ordinal);
+            }
         }
     }
 

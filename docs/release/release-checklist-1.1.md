@@ -30,4 +30,4 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
 
 ## Exit records and access requests (S1.71c, R-1754)
 - [ ] The customer's counsel confirms whether an access request must include what HR wrote about a person's exit (note, reason, waiver) or an exit that waits for a decision. The person's data copy names these as withheld; if the law asks for them, HR hands them over outside the product until a change is ruled.
-- [ ] HR knows that the workflow no longer tells an employee the outcome of a probation review (R-1751). Confirmed: HR drafts and issues the `confirmation` letter. Extended: the product ships no letter, so HR adds a letter type of its own with its template, or tells the person.
+- [ ] HR knows that the workflow no longer tells an employee the outcome of a probation review (R-1751). Confirmed: HR drafts and issues the `confirmation` letter. Extended: the employee gets a notice with the new last day; the product ships no extension letter. Not confirmed: HR tells the person.

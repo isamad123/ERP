@@ -64,6 +64,9 @@ public static class SeparationEvents
     /// <summary>The probation outcome was proposed, for HR's sign-off.</summary>
     public const string ProbationProposed = "hrm.probation.proposed";
 
+    /// <summary>HR signed off an extension: the employee, and nobody else, is told the new last day (R-1751). A confirmation reaches them by letter; "not confirmed" raises nothing.</summary>
+    public const string ProbationExtended = "hrm.probation.extended";
+
     public const string CompletionJob = "hrm.separation_complete";
 }
 
