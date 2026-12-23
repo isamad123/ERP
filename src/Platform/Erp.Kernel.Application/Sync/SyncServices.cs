@@ -347,6 +347,17 @@ public interface IMobileRateLimiter
 }
 
 /// <summary>
+/// The lanes of phone writes (S1.76c, R-1812): on each API host only a few writes of one customer's phones run at a time; the others wait here, holding no database connection. A write holds one
+/// connection for its transaction (and, once it saved, the customer's audit lock) and may need another one for a permission or a setting. Without the lanes a burst of phones coming back at once took
+/// every connection of the customer's pool: each held one and waited for the next until it timed out.
+/// </summary>
+public interface IPhoneWriteLanes
+{
+    /// <summary>Waits for a free lane; null when none came free in time (the phone is told to try again later). Dispose the lane when the answer is ready.</summary>
+    Task<IDisposable?> EnterAsync(string tenantCode, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// The hash a receipt keeps of its request (slice S1.64c, review S1.64b L1, R-970): an HMAC with the customer's data key (the field encryptor's blind index under its own
 /// purpose), written <c>k1:</c> and the hex digits. Without the key the body cannot be recovered from the row by trying values, even when it holds few possible values
 /// (a position near a known site). Receipts written before keep their unkeyed SHA-256 (no prefix) until the purge job removes them.

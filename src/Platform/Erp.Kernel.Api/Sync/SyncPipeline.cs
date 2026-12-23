@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.Kernel.Application.Identity;
 using Erp.Kernel.Application.Sync;
 using Erp.Kernel.Contracts.Sync;
@@ -13,12 +14,16 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Kernel.Api.Sync;
 
+/// <summary>Marks a phone's write that is not a command (no <c>Idempotency-Key</c>) and needs more than one database connection: it takes one of the customer's lanes (S1.76c, R-1812).</summary>
+public sealed record PhoneWriteLaneMetadata;
+
 /// <summary>
 /// The mobile API conventions in the request pipeline (slice S1.61b Build items 6 and 7; FR-HRM-API-03, API-04, API-07, API-08, FR-KRN-INT-11). Call after
 /// <c>UseErpDeviceSessions</c> (the phone is checked first) and before authorization and the endpoints:
 /// <list type="bullet">
 /// <item>the rate limits per phone, person and customer (429 with <c>Retry-After</c>);</item>
 /// <item>the receipt filter of mobile commands sent with <c>Idempotency-Key</c>;</item>
+/// <item>the lanes of phone writes: commands and the endpoints marked <see cref="PhoneWriteLaneMetadata"/> run a few at a time per customer (S1.76c, R-1812);</item>
 /// <item>conditional reads (<c>ETag</c> and <c>If-None-Match</c>, 304) for a phone's GET answers.</item>
 /// </list>
 /// Browser and API-key requests pass untouched, except that a key on an endpoint that is not a mobile command is refused (never silently ignored).
@@ -30,6 +35,9 @@ public static class SyncPipeline
 
     /// <summary>The largest phone GET answer kept in memory for its <c>ETag</c>; a larger one streams without a tag.</summary>
     private const int MaxTaggedBody = 4 * 1024 * 1024;
+
+    /// <summary>What a phone is told to wait when no lane came free (seconds).</summary>
+    private const int BusyRetrySeconds = 5;
 
     public static IApplicationBuilder UseErpMobileConventions(this IApplicationBuilder app)
     {
@@ -71,8 +79,33 @@ public static class SyncPipeline
                 return;
             }
 
+            if (phone && context.GetEndpoint()?.Metadata.GetMetadata<PhoneWriteLaneMetadata>() is not null)
+            {
+                await InLaneAsync(context, () => next(context)).ConfigureAwait(false);
+                return;
+            }
+
             await ConditionalAsync(context, next, phone).ConfigureAwait(false);
         });
+    }
+
+    /// <summary>
+    /// Runs a phone's write in one of the customer's lanes (<see cref="IPhoneWriteLanes"/>), or answers 429 when none came free: the app keeps the action and tries again. The request's body is read
+    /// before (a slow connection never holds a lane).
+    /// </summary>
+    private static async Task InLaneAsync(HttpContext context, Func<Task> write)
+    {
+        var tenant = context.RequestServices.GetRequiredService<ITenantContext>().TenantCode;
+        using var lane = await context.RequestServices.GetRequiredService<IPhoneWriteLanes>().EnterAsync(tenant, context.RequestAborted).ConfigureAwait(false);
+        if (lane is null)
+        {
+            context.Response.Headers.RetryAfter = BusyRetrySeconds.ToString(CultureInfo.InvariantCulture);
+            await Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: SyncErrors.RateLimited,
+                extensions: new Dictionary<string, object?> { ["retryAfterSeconds"] = BusyRetrySeconds, ["limit"] = "busy" }).ExecuteAsync(context).ConfigureAwait(false);
+            return;
+        }
+
+        await write().ConfigureAwait(false);
     }
 
     private static async Task CommandAsync(HttpContext context, RequestDelegate next, string command, string key)
@@ -84,6 +117,12 @@ public static class SyncPipeline
             return;
         }
 
+        await InLaneAsync(context, () => ReceivedAsync(context, next, command, key, body)).ConfigureAwait(false);
+    }
+
+    /// <summary>The receipt filter around a command whose body was read, inside a lane.</summary>
+    private static async Task ReceivedAsync(HttpContext context, RequestDelegate next, string command, string key, byte[] body)
+    {
         // Review S1.64b L1 (R-970): the receipt keeps a hash keyed with the customer's data key, so a body (a phone punch's position, for example) cannot be found again by
         // trying values against a receipt row in a backup or a copy. The unkeyed hash is only compared with receipts written before this rule.
         var material = Encoding.UTF8.GetBytes(context.Request.Method + "\n" + context.Request.Path + context.Request.QueryString + "\n").Concat(body).ToArray();
