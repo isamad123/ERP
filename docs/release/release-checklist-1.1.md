@@ -27,3 +27,7 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
 ## Staff directory (S1.71a, R-1651)
 - [ ] Release note to existing customers: the staff directory for all employees **arrives switched off**. HR switches it on (`hrm.directory.staff_enabled`); every employee then sees the colleagues of their own company with name, job title, unit, work telephone and work e-mail. A new customer starts with it on.
 - [ ] Before switching it on, HR checks the work telephones and work e-mail addresses on file. HR records both; an address the employee last typed themself is not shown.
+
+## Exit records and access requests (S1.71c, R-1754)
+- [ ] The customer's counsel confirms whether an access request must include what HR wrote about a person's exit (note, reason, waiver) or an exit that waits for a decision. The person's data copy names these as withheld; if the law asks for them, HR hands them over outside the product until a change is ruled.
+- [ ] HR knows that the workflow no longer tells an employee the outcome of a probation review (R-1751): HR's letter does.

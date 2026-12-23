@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Erp.Hrm.Application.Separations;
 using Erp.Hrm.Contracts.Policies;
 using Erp.Hrm.Contracts.Separations;
+using Erp.Kernel.Infrastructure.Workflow;
 
 namespace Erp.UnitTests.Separations;
 
@@ -27,6 +28,15 @@ public sealed class SeparationUnitTests
         var counts = MyExitRules.Counts([Item("loans", "loan"), Item("loans", "loan"), Item("approval", "task"), Item("approval", "request"), Item("asset_custody", "asset")], "approval", "request");
         Assert.Equal(new Dictionary<string, int> { ["approvals"] = 1, ["assets"] = 1, ["loans"] = 2 }, counts.ToDictionary(c => c.Key, c => c.Value));
         Assert.Empty(MyExitRules.Counts([Item("approval", "request")], "approval", "request"));
+    }
+
+    /// <summary>The coordinator's ruling on review finding H2 (R-1751): every other document type tells the people a request is about, as before; leaving the key out means exactly that.</summary>
+    [Fact]
+    public void S171c_R_1751_only_separations_and_probation_reviews_keep_the_outcome_from_the_person_they_are_about()
+    {
+        var types = WorkflowManifest.Parse(File.ReadAllText(Path.Combine(Root(), "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/workflow.json")));
+        Assert.True(types.Count > 30);
+        Assert.Equal(["hrm.probation_review", "hrm.separation"], types.Where(t => !t.TellSubjects).Select(t => t.Code).Order(StringComparer.Ordinal));
     }
 
     [Theory]
