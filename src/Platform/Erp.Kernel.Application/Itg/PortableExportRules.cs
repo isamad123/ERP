@@ -96,7 +96,7 @@ public static partial class PortableExportRules
         ["iam.login_attempts"] = Security, ["iam.one_time_tokens"] = Security, ["iam.trusted_devices"] = Security, ["iam.field_key_hosts"] = Security,
         ["ntf.push_tokens"] = Security, ["ntf.outbound_messages"] = Security, ["hrm.payslip_passwords"] = Security, ["hrm.candidate_verifications"] = Security, ["hrm.public_rate_windows"] = Machinery,
         ["iam.maker_checker_requests"] = Machinery, ["cfg.form_drafts"] = Machinery, ["ntf.in_app_items"] = Machinery, ["itg.client_actions"] = Machinery, ["itg.upload_sessions"] = Machinery,
-        ["itg.portable_exports"] = Machinery, ["iam.devices"] = Security,
+        ["itg.portable_exports"] = Machinery, ["doc.print_jobs"] = Machinery, ["iam.devices"] = Security,
         ["hrm.case_members"] = Confidential, ["hrm.case_notes"] = Confidential, ["hrm.case_stage_log"] = Confidential, ["hrm.case_actions"] = Confidential, ["hrm.case_exports"] = Confidential,
         ["hrm.cases"] = Confidential, ["hrm.case_anonymous_reporters"] = Anonymous, ["hrm.survey_responses"] = Anonymous, ["hrm.poll_votes"] = Anonymous, ["hrm.review_assignments"] = Anonymous, ["hrm.survey_holds"] = Anonymous, ["hrm.poll_holds"] = Anonymous,
     };
@@ -138,7 +138,7 @@ public static partial class PortableExportRules
     private static readonly Dictionary<string, (string Keep, string Reason)> Rows = new(StringComparer.Ordinal)
     {
         ["hrm.form_responses"] = ("context_type <> 'review'", Anonymous),
-        ["doc.files"] = ("owner_type not like 'hrm.case%' and owner_type <> 'itg.portable_exports'", Confidential),
+        ["doc.files"] = ("owner_type not like 'hrm.case%' and owner_type not in ('itg.portable_exports', 'doc.print_jobs')", Confidential),
         ["wf.workflow_instances"] = ("document_type <> 'hrm.case_decision'", Confidential),
         ["wf.workflow_tasks"] = ("instance_id not in (select id from wf.workflow_instances where document_type = 'hrm.case_decision')", Confidential),
         ["wf.workflow_history"] = ("instance_id not in (select id from wf.workflow_instances where document_type = 'hrm.case_decision')", Confidential),

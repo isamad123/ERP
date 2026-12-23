@@ -367,7 +367,6 @@ public sealed partial class PrintService(ITenantConnectionProvider tenant, ICloc
         return ids;
     }
 
-    /// <summary>Copies the document's file (read with the caller's own rights) to the spool.</summary>
     /// <summary>Destroys copies that no job was written for, also when the caller has gone.</summary>
     private async Task DiscardAsync(IEnumerable<Guid> files)
     {
@@ -377,6 +376,7 @@ public sealed partial class PrintService(ITenantConnectionProvider tenant, ICloc
         }
     }
 
+    /// <summary>Copies the document's file (read with the caller's own rights) to the spool.</summary>
     private async Task<Guid> SpoolAsync(GeneratedRow row, Guid job, CancellationToken ct)
     {
         AttachmentContent content;

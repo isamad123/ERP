@@ -29,8 +29,13 @@ public sealed class DocumentPrintTests(TenancyFixture fx) : IAsyncLifetime
     {
         public bool Idle { get; set; }
 
-        public Task<SignedDocument> SignAsync(byte[] pdf, Guid companyId, CancellationToken cancellationToken) =>
-            Task.FromResult(new SignedDocument(Idle ? pdf : [.. pdf, .. Encoding.ASCII.GetBytes("\n% signed")], "test", "CN=Test", DateTimeOffset.UnixEpoch, "ref-1"));
+        public int Calls { get; private set; }
+
+        public Task<SignedDocument> SignAsync(byte[] pdf, Guid companyId, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return Task.FromResult(new SignedDocument(Idle ? pdf : [.. pdf, .. Encoding.ASCII.GetBytes("\n% signed")], "test", "CN=Test", DateTimeOffset.UnixEpoch, "ref-1"));
+        }
     }
 
     public async ValueTask InitializeAsync() => _rig = await DocumentRig.StartAsync(fx, Ct, services =>
@@ -120,6 +125,20 @@ public sealed class DocumentPrintTests(TenancyFixture fx) : IAsyncLifetime
         _signer.Idle = true;
         Assert.Contains("errors.doc.not_signable", (await PostAsync(admin, $"/api/doc/generated/{finalId}/sign", new { })).Text, StringComparison.Ordinal);
         _signer.Idle = false;
+
+        // A record that takes no new file is refused before the adapter signs anything (re-check R4).
+        var readOnly = _rig.Records.Add(_rig.Company, [admin], [], [admin]);
+        _book.Records[readOnly] = (_rig.Company, new Dictionary<string, object?> { ["employee"] = new Dictionary<string, object?> { ["name"] = "Ayesha Khan" } });
+        var owner = await PostAsync(admin, "/api/doc/templates/generate", new { templateId = template, ownerId = record });
+        var moved = owner.Json.GetProperty("id").GetGuid();
+        await _rig.ExecAsync("alter table doc.generated_documents disable trigger user", Ct);
+        await _rig.ExecAsync("update doc.generated_documents set owner_id = $2 where id = $1", Ct, moved, readOnly);
+        await _rig.ExecAsync("alter table doc.generated_documents enable trigger user", Ct);
+        await _rig.ExecAsync("update doc.files set owner_id = $2 where id = (select file_id from doc.generated_documents where id = $1)", Ct, moved, readOnly);
+        var calls = _signer.Calls;
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(admin, $"/api/doc/generated/{moved}/sign", new { })).Status);
+        Assert.Equal(calls, _signer.Calls);
+
         var signed = await PostAsync(admin, $"/api/doc/generated/{finalId}/sign", new { });
         Assert.True(signed.Status == HttpStatusCode.OK, signed.Text);
         var copy = signed.Json.GetProperty("id").GetGuid();
