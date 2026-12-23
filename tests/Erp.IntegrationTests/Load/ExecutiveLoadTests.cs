@@ -27,7 +27,7 @@ public sealed class ExecutiveLoadTests(TenancyFixture fx)
     public async Task S169c_FR_HRM_WSP_27_the_executive_dashboard_and_its_drill_downs_answer_at_p95_under_two_seconds()
     {
         var options = new LoadOptions(Number("ERP_EXEC_PERF_EMPLOYEES", 10_000), "s169c", Number("ERP_LOAD_HISTORY_MONTHS", 4));
-        var a = await AccessHarness.ForTenantAsync(fx, "ex");
+        var a = await AccessHarness.ForTenantAsync(fx, "ex", ProductionHost.Settings(fx));
         a.Clock.Reset();
         var lines = new List<string> { $"employees {options.Employees}, history {options.HistoryMonths} months" };
         var w = await LoadGenerator.BuildAsync(a, fx, options, s => TestContext.Current.SendDiagnosticMessage("S1.69c " + s));

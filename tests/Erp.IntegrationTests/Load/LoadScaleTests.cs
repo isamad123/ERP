@@ -34,9 +34,6 @@ public sealed class LoadScaleTests(TenancyFixture fx)
     private const double PageTargetMs = 2_000;
     private const double NeighbourFactor = 1.5;
 
-    /// <summary>The hosts run with the production refresh interval of settings (1 second; the other tests' hosts check on every read, S1.09a).</summary>
-    private static readonly Dictionary<string, string?> ProductionHost = new(StringComparer.Ordinal) { ["Settings:RefreshMilliseconds"] = "1000" };
-
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static void Log(string text) => TestContext.Current.SendDiagnosticMessage("S1.52 " + text);
@@ -46,8 +43,8 @@ public sealed class LoadScaleTests(TenancyFixture fx)
     {
         var o = LoadOptions.FromEnvironment();
         var report = new LoadReport(o);
-        var a = await AccessHarness.ForTenantAsync(fx, "la", ProductionHost);
-        var b = await AccessHarness.ForTenantAsync(fx, "lb", ProductionHost);
+        var a = await AccessHarness.ForTenantAsync(fx, "la", ProductionHost.Settings(fx));
+        var b = await AccessHarness.ForTenantAsync(fx, "lb", ProductionHost.Settings(fx));
         a.Clock.Reset();
         b.Clock.Reset();
 
@@ -64,7 +61,7 @@ public sealed class LoadScaleTests(TenancyFixture fx)
         var neighbour = await LoadGenerator.BuildAsync(b, fx, new LoadOptions(200, "nb152", 2));
         await SizesAsync(a, report);
 
-        var probe = new Neighbour(a, b, w, neighbour);
+        var probe = new LoadNeighbour(a, b, w, neighbour);
         await PeakAsync(a, w, report);
         await AttendanceAsync(a, w, report);
         await InboxAsync(a, w, report);
@@ -73,7 +70,7 @@ public sealed class LoadScaleTests(TenancyFixture fx)
         await PagesAsync(a, w, report, run);
         await SizesAsync(a, report, "after the scenarios");
 
-        await report.WriteAsync(await EnvironmentAsync(a), Ct);
+        await report.WriteAsync(await LoadReport.EnvironmentAsync(a, Ct), Ct);
         Assert.True(report.Misses.Count == 0, "missed targets:\n" + string.Join("\n", report.Misses));
     }
 
@@ -294,7 +291,7 @@ public sealed class LoadScaleTests(TenancyFixture fx)
 
     // ------------------------------------------------------------------ payroll (GHR-01, FR-HRM-PAY-34) and isolation under load (NFR-09)
 
-    private static async Task<Guid> PayrollAsync(AccessHarness a, LoadWorld w, LoadReport report, Neighbour probe)
+    private static async Task<Guid> PayrollAsync(AccessHarness a, LoadWorld w, LoadReport report, LoadNeighbour probe)
     {
         var rig = w.Pay;
         var lanes = Setting("ERP_LOAD_PAY_LANES");
@@ -387,89 +384,6 @@ public sealed class LoadScaleTests(TenancyFixture fx)
     private static int? Setting(string name) =>
         int.TryParse(Environment.GetEnvironmentVariable(name), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0 ? n : null;
 
-    /// <summary>The neighbour's people at work (their own employee list, attendance dashboard, pay runs, HR dashboard, own profile), and the probes across customers.</summary>
-    private sealed class Neighbour(AccessHarness a, AccessHarness b, LoadWorld wa, LoadWorld wb)
-    {
-        private int _probes;
-        private int _crossed;
-
-        private string[] Paths =>
-        [
-            "/api/hrm/employments?limit=50", $"/api/hrm/attendance/dashboard?companyId={wb.Company}", $"/api/hrm/pay-runs?companyId={wb.Company}",
-            $"/api/hrm/hr-dashboard?companyId={wb.Company}", "/api/kernel/me",
-        ];
-
-        /// <summary>At least <paramref name="count"/> requests (in turn over the paths), with one probe across customers per round.</summary>
-        public async Task<Timing> SampleAsync(int count)
-        {
-            var samples = new List<double>();
-            for (var i = 0; samples.Count < count; i++)
-            {
-                samples.Add(await OneAsync(i));
-                if (i % Paths.Length == 0)
-                {
-                    await ProbeAsync();
-                }
-            }
-
-            return Timing.Of(samples);
-        }
-
-        /// <summary>Requests one after another until <paramref name="load"/> ends.</summary>
-        public async Task<(Timing Timing, int Probes, int Crossed)> WhileAsync(Task load)
-        {
-            var samples = new List<double>();
-            _probes = 0;
-            _crossed = 0;
-            for (var i = 0; !load.IsCompleted || samples.Count < 20; i++)
-            {
-                samples.Add(await OneAsync(i));
-                if (i % Paths.Length == 0)
-                {
-                    await ProbeAsync();
-                }
-            }
-
-            await load;
-            return (Timing.Of(samples), _probes, _crossed);
-        }
-
-        private async Task<double> OneAsync(int i)
-        {
-            var path = Paths[i % Paths.Length];
-            var t = Stopwatch.StartNew();
-            var answer = await b.GetAsync(wb.Hr, path, Ct);
-            var ms = t.Elapsed.TotalMilliseconds;
-            Assert.True(answer.Status == HttpStatusCode.OK, $"{path}: {answer.Status} {answer.Body}");
-            if (path.StartsWith("/api/hrm/employments", StringComparison.Ordinal))
-            {
-                Cross(wa.Templates.Concat(new[] { wa.Manager }).Any(id => answer.Body.Contains(id.ToString(), StringComparison.OrdinalIgnoreCase)));
-            }
-
-            return ms;
-        }
-
-        /// <summary>B asks on its own host for A's employee and A's payroll run; B's token is shown to A's host; A asks for B's employee. Only "not found" or "not signed in" is right.</summary>
-        private async Task ProbeAsync()
-        {
-            Cross((await b.GetAsync(wb.Hr, $"/api/hrm/employments/{wa.Templates[0]}", Ct)).Status != HttpStatusCode.NotFound);
-            Cross((await b.GetAsync(wb.Hr, $"/api/hrm/pay-runs/{wa.HistoryRun}/summary", Ct)).Status != HttpStatusCode.NotFound);
-            Cross((await a.GetAsync(wa.Hr, $"/api/hrm/employments/{wb.Templates[0]}", Ct)).Status != HttpStatusCode.NotFound);
-            using var client = TenancyFixture.Client(a.App, TenancyFixture.HostOf(a.Code), b.Token(wb.Hr));
-            using var response = await client.GetAsync(new Uri($"/api/hrm/employments/{wa.Templates[0]}", UriKind.Relative), Ct);
-            Cross(response.StatusCode is not (HttpStatusCode.Unauthorized or HttpStatusCode.NotFound or HttpStatusCode.Forbidden));
-        }
-
-        private void Cross(bool crossed)
-        {
-            _probes++;
-            if (crossed)
-            {
-                _crossed++;
-            }
-        }
-    }
-
     // ------------------------------------------------------------------ environment and sizes
 
     private static async Task SizesAsync(AccessHarness a, LoadReport report, string when = "after generation")
@@ -496,24 +410,5 @@ public sealed class LoadScaleTests(TenancyFixture fx)
         report.Add("Data", $"Day result row {when} (sample of {read.GetInt64(4):N0}, {read.GetInt64(3):N0} compact)",
             $"{read.GetInt64(0):N0} bytes a row; explanation {read.GetInt64(1):N0} bytes stored, {read.GetInt64(2):N0} bytes in the full form");
         report.Add("Data", $"Monthly totals {when}", $"{read.GetInt64(6):N0} rows, {read.GetString(5)}");
-    }
-
-    private static async Task<string> EnvironmentAsync(AccessHarness a)
-    {
-        var cpu = File.Exists("/proc/cpuinfo") ? (await File.ReadAllLinesAsync("/proc/cpuinfo", Ct)).FirstOrDefault(l => l.StartsWith("model name", StringComparison.Ordinal))?.Split(':', 2)[1].Trim() : null;
-        await using var c = await LoadGenerator.AdministratorAsync(a.Fixture, a.Code);
-        await using var command = new Npgsql.NpgsqlCommand("""
-            select version(), string_agg(name || '=' || setting || coalesce(unit, ''), ', ' order by name) from pg_settings
-            where name in ('shared_buffers', 'work_mem', 'effective_cache_size', 'maintenance_work_mem', 'max_connections', 'max_wal_size', 'synchronous_commit', 'random_page_cost', 'jit')
-            """, c);
-        await using var reader = await command.ExecuteReaderAsync(Ct);
-        await reader.ReadAsync(Ct);
-#if DEBUG
-        const string build = "Debug";
-#else
-        const string build = "Release";
-#endif
-        return $"Environment: {Environment.ProcessorCount} logical processors ({cpu ?? "unknown"}), {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1073741824.0:0.0} GiB memory, {Environment.OSVersion}, .NET {Environment.Version} ({build} build); "
-            + $"API hosts, worker and PostgreSQL on the same machine; {reader.GetString(0).Split(" on ")[0]}; settings {reader.GetString(1)}. Measured {DateTime.UtcNow:yyyy-MM-dd} (UTC).";
     }
 }

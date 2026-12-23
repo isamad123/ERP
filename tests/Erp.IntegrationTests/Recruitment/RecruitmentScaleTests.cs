@@ -37,71 +37,13 @@ public sealed class RecruitmentScaleTests(TenancyFixture fx) : IAsyncLifetime
     public async Task S166c_FR_HRM_REC_05_the_board_lists_pool_search_and_retention_answer_at_p95_under_two_seconds_with_50000_applications_for_one_posting()
     {
         var rig = await PartBRig.CreateAsync(_h);
-        var (application, candidate, _) = await rig.ApplyAsync();
-        var tag = Guid.NewGuid().ToString("N")[..8];
-        await using var c = await _h.OwnerAsync(ct: Ct);
-        await CareersSupport.ExecAsync(c, "update hrm.candidates set city = 'Lahore', profile = '{\"skills\":[\"Excel\"],\"experience\":[\"Auditor\"]}'::jsonb where id = $1", Ct, candidate);
-        var by = Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId;
-
         var load = Stopwatch.StartNew();
-        foreach (var sql in new[]
-        {
-            $"""
-            insert into hrm.candidates
-            select r.* from hrm.candidates t, generate_series(1, {Applications}) g,
-                 lateral jsonb_populate_record(null::hrm.candidates, to_jsonb(t) || jsonb_build_object('id', md5('{tag}c' || g)::uuid, 'email', 'perf-{tag}-' || g || '@example.test',
-                    'email_hash', '\x' || md5('{tag}h' || g), 'phone_hash', null, 'last_name', 'Candidate' || g)) r
-            where t.id = '{candidate}'
-            """,
-            $"""
-            insert into hrm.applications
-            select r.* from hrm.applications t, generate_series(1, {Applications}) g,
-                 lateral jsonb_populate_record(null::hrm.applications, to_jsonb(t) || jsonb_build_object('id', md5('{tag}a' || g)::uuid, 'candidate_id', md5('{tag}c' || g)::uuid,
-                    'review_needed', g % 10 = 0, 'stage_id', case g % 3 when 0 then '{rig.Screening}' when 1 then '{rig.Interview}' else '{rig.Decision}' end)) r
-            where t.id = '{application}'
-            """,
-            $"""
-            insert into hrm.talent_pools (id, company_id, code, name_i18n, is_active, is_deleted, created_at, created_by, updated_at, updated_by, row_version)
-            values ('{Guid.CreateVersion7()}', '{rig.Company}', 'perf{tag}', jsonb_build_object('en', 'Perf pool'), true, false, now(), '{by}', now(), '{by}', 1)
-            """,
-            $"""
-            insert into hrm.candidate_consents (id, candidate_id, kind, action, notice_version, given_at, expires_at, channel, created_at, created_by)
-            select md5('{tag}k' || g)::uuid, md5('{tag}c' || g)::uuid, 'talent_pool', 'given', 'v1', now(), now() + interval '300 days', 'careers_page', now(), '{by}' from generate_series(1, {Members}) g
-            """,
-            $"""
-            insert into hrm.talent_pool_members (id, pool_id, candidate_id, consent_id, added_by, created_at, created_by, updated_at, updated_by, row_version)
-            select md5('{tag}m' || g)::uuid, (select id from hrm.talent_pools where code = 'perf{tag}'), md5('{tag}c' || g)::uuid, md5('{tag}k' || g)::uuid, '{by}', now(), '{by}', now(), '{by}', 1 from generate_series(1, {Members}) g
-            """,
-        })
-        {
-            await CareersSupport.ExecAsync(c, sql, Ct);
-        }
-
-        Assert.Equal(Applications + 1L, await AccessHarness.ScalarAsync<long>(c, "select count(*) from hrm.applications where posting_id = $1", Ct, rig.Posting.Posting));
-        await CareersSupport.ExecAsync(c, "analyze hrm.candidates; analyze hrm.applications; analyze hrm.candidate_consents; analyze hrm.talent_pool_members", Ct);
+        var data = await RecruitmentScaleData.CloneAsync(_h, rig, Applications, Members);
         var timings = new List<string> { $"applications {Applications + 1}", $"pool members {Members}", $"load {load.Elapsed.TotalSeconds:0.0}s" };
-
+        var pool = data.Pool;
         var recruiter = rig.Recruiter;
-        var pool = await AccessHarness.ScalarAsync<Guid>(c, "select id from hrm.talent_pools where code = $1", Ct, "perf" + tag);
         var R = Staff;
-        var calls = new (string Name, Func<Task<HttpStatusCode>> Call)[]
-        {
-            ("board (first page of every stage)", async () => (await _h.GetAsync(recruiter, $"{R}/postings/{rig.Posting.Posting}/board?pageSize=50", Ct)).Status),
-            ("recruiter applications", async () => (await _h.GetAsync(recruiter, $"{R}/applications?postingId={rig.Posting.Posting}&pageSize=50", Ct)).Status),
-            ("recruiter review queue", async () => (await _h.GetAsync(recruiter, $"{R}/applications?postingId={rig.Posting.Posting}&reviewNeeded=true&pageSize=50", Ct)).Status),
-            ("recruiter candidates (search)", async () => (await _h.GetAsync(recruiter, $"{R}/candidates?companyId={rig.Company}&search=Candidate4999&pageSize=50", Ct)).Status),
-            ("offers", async () => (await _h.GetAsync(recruiter, $"{R}/offers?pageSize=50", Ct)).Status),
-            ("pool members", async () => (await _h.GetAsync(recruiter, $"{R}/talent-pools/{pool}/members?pageSize=50", Ct)).Status),
-            ("pool search by skill", async () => (await _h.GetAsync(recruiter, $"{R}/talent-search?skill=excel&pageSize=50", Ct)).Status),
-            // Part d (S1.66d): the recruitment reports read views over every application of the customer, and are asked for the customer's whole company.
-            ("report: time to fill", async () => (await _h.GetAsync(recruiter, $"{R}/reports/time_to_fill?companyId={rig.Company}", Ct)).Status),
-            ("report: source effectiveness", async () => (await _h.GetAsync(recruiter, $"{R}/reports/sources?companyId={rig.Company}", Ct)).Status),
-            ("report: offer acceptance", async () => (await _h.GetAsync(recruiter, $"{R}/reports/offer_acceptance?companyId={rig.Company}", Ct)).Status),
-            ("report: pipeline conversion", async () => (await _h.GetAsync(recruiter, $"{R}/reports/pipeline_conversion?companyId={rig.Company}", Ct)).Status),
-            ("report: time in stage", async () => (await _h.GetAsync(recruiter, $"{R}/reports/time_in_stage?companyId={rig.Company}", Ct)).Status),
-            ("report: cost per hire", async () => (await _h.GetAsync(recruiter, $"{R}/reports/cost_per_hire?companyId={rig.Company}", Ct)).Status),
-        };
-        foreach (var (name, call) in calls)
+        foreach (var (name, call) in RecruitmentScaleData.Calls(_h, rig, pool))
         {
             Assert.Equal(HttpStatusCode.OK, await call()); // the first call of a query shape compiles it
             var times = new List<long>();
@@ -138,5 +80,83 @@ public sealed class RecruitmentScaleTests(TenancyFixture fx) : IAsyncLifetime
         var p95 = times[(int)Math.Ceiling(times.Count * 0.95) - 1];
         timings.Add($"{name}: median {times[times.Count / 2]} ms, p95 {p95} ms");
         Assert.True(p95 < 2000, $"{name} took {p95} ms at p95; {string.Join("; ", timings)}");
+    }
+}
+
+/// <summary>
+/// The recruitment data and requests of the scale measure, shared with the Release 1.1 load test (slice S1.76c): one real application copied with new keys over the three stages of the pipeline, some
+/// of the candidates in a talent pool on a consent in force; then the calls a recruiter's screens make over them.
+/// </summary>
+internal static class RecruitmentScaleData
+{
+    public static async Task<(string Tag, Guid Pool)> CloneAsync(AccessHarness h, PartBRig rig, int applications, int members)
+    {
+        ArgumentNullException.ThrowIfNull(h);
+        ArgumentNullException.ThrowIfNull(rig);
+        var (application, candidate, _) = await rig.ApplyAsync();
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        await using var c = await h.OwnerAsync(ct: Ct);
+        await CareersSupport.ExecAsync(c, "update hrm.candidates set city = 'Lahore', profile = '{\"skills\":[\"Excel\"],\"experience\":[\"Auditor\"]}'::jsonb where id = $1", Ct, candidate);
+        var by = Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId;
+
+        foreach (var sql in new[]
+        {
+            $"""
+            insert into hrm.candidates
+            select r.* from hrm.candidates t, generate_series(1, {applications}) g,
+                 lateral jsonb_populate_record(null::hrm.candidates, to_jsonb(t) || jsonb_build_object('id', md5('{tag}c' || g)::uuid, 'email', 'perf-{tag}-' || g || '@example.test',
+                    'email_hash', '\x' || md5('{tag}h' || g), 'phone_hash', null, 'last_name', 'Candidate' || g)) r
+            where t.id = '{candidate}'
+            """,
+            $"""
+            insert into hrm.applications
+            select r.* from hrm.applications t, generate_series(1, {applications}) g,
+                 lateral jsonb_populate_record(null::hrm.applications, to_jsonb(t) || jsonb_build_object('id', md5('{tag}a' || g)::uuid, 'candidate_id', md5('{tag}c' || g)::uuid,
+                    'review_needed', g % 10 = 0, 'stage_id', case g % 3 when 0 then '{rig.Screening}' when 1 then '{rig.Interview}' else '{rig.Decision}' end)) r
+            where t.id = '{application}'
+            """,
+            $"""
+            insert into hrm.talent_pools (id, company_id, code, name_i18n, is_active, is_deleted, created_at, created_by, updated_at, updated_by, row_version)
+            values ('{Guid.CreateVersion7()}', '{rig.Company}', 'perf{tag}', jsonb_build_object('en', 'Perf pool'), true, false, now(), '{by}', now(), '{by}', 1)
+            """,
+            $"""
+            insert into hrm.candidate_consents (id, candidate_id, kind, action, notice_version, given_at, expires_at, channel, created_at, created_by)
+            select md5('{tag}k' || g)::uuid, md5('{tag}c' || g)::uuid, 'talent_pool', 'given', 'v1', now(), now() + interval '300 days', 'careers_page', now(), '{by}' from generate_series(1, {members}) g
+            """,
+            $"""
+            insert into hrm.talent_pool_members (id, pool_id, candidate_id, consent_id, added_by, created_at, created_by, updated_at, updated_by, row_version)
+            select md5('{tag}m' || g)::uuid, (select id from hrm.talent_pools where code = 'perf{tag}'), md5('{tag}c' || g)::uuid, md5('{tag}k' || g)::uuid, '{by}', now(), '{by}', now(), '{by}', 1 from generate_series(1, {members}) g
+            """,
+        })
+        {
+            await CareersSupport.ExecAsync(c, sql, Ct);
+        }
+
+        Assert.Equal(applications + 1L, await AccessHarness.ScalarAsync<long>(c, "select count(*) from hrm.applications where posting_id = $1", Ct, rig.Posting.Posting));
+        await CareersSupport.ExecAsync(c, "analyze hrm.candidates; analyze hrm.applications; analyze hrm.candidate_consents; analyze hrm.talent_pool_members", Ct);
+        return (tag, await AccessHarness.ScalarAsync<Guid>(c, "select id from hrm.talent_pools where code = $1", Ct, "perf" + tag));
+    }
+
+    public static (string Name, Func<Task<HttpStatusCode>> Call)[] Calls(AccessHarness h, PartBRig rig, Guid pool)
+    {
+        var recruiter = rig.Recruiter;
+        var R = Staff;
+        return new (string Name, Func<Task<HttpStatusCode>> Call)[]
+        {
+            ("board (first page of every stage)", async () => (await h.GetAsync(recruiter, $"{R}/postings/{rig.Posting.Posting}/board?pageSize=50", Ct)).Status),
+            ("recruiter applications", async () => (await h.GetAsync(recruiter, $"{R}/applications?postingId={rig.Posting.Posting}&pageSize=50", Ct)).Status),
+            ("recruiter review queue", async () => (await h.GetAsync(recruiter, $"{R}/applications?postingId={rig.Posting.Posting}&reviewNeeded=true&pageSize=50", Ct)).Status),
+            ("recruiter candidates (search)", async () => (await h.GetAsync(recruiter, $"{R}/candidates?companyId={rig.Company}&search=Candidate4999&pageSize=50", Ct)).Status),
+            ("offers", async () => (await h.GetAsync(recruiter, $"{R}/offers?pageSize=50", Ct)).Status),
+            ("pool members", async () => (await h.GetAsync(recruiter, $"{R}/talent-pools/{pool}/members?pageSize=50", Ct)).Status),
+            ("pool search by skill", async () => (await h.GetAsync(recruiter, $"{R}/talent-search?skill=excel&pageSize=50", Ct)).Status),
+            // Part d (S1.66d): the recruitment reports read views over every application of the customer, and are asked for the customer's whole company.
+            ("report: time to fill", async () => (await h.GetAsync(recruiter, $"{R}/reports/time_to_fill?companyId={rig.Company}", Ct)).Status),
+            ("report: source effectiveness", async () => (await h.GetAsync(recruiter, $"{R}/reports/sources?companyId={rig.Company}", Ct)).Status),
+            ("report: offer acceptance", async () => (await h.GetAsync(recruiter, $"{R}/reports/offer_acceptance?companyId={rig.Company}", Ct)).Status),
+            ("report: pipeline conversion", async () => (await h.GetAsync(recruiter, $"{R}/reports/pipeline_conversion?companyId={rig.Company}", Ct)).Status),
+            ("report: time in stage", async () => (await h.GetAsync(recruiter, $"{R}/reports/time_in_stage?companyId={rig.Company}", Ct)).Status),
+            ("report: cost per hire", async () => (await h.GetAsync(recruiter, $"{R}/reports/cost_per_hire?companyId={rig.Company}", Ct)).Status),
+        };
     }
 }

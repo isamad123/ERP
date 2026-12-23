@@ -1,14 +1,23 @@
 name: load-test
 
-# Slice S1.52 (CR-107, ruling Q4): the release load and scale test, started by hand ("Run workflow"); never part of the required checks and never run on a
+# Slices S1.52 (CR-107, ruling Q4) and S1.76c (CR-191, Release 1.1): the release load and scale test, started by hand ("Run workflow"); never part of the required checks and never run on a
 # push or pull request. It builds a deterministic synthetic customer of the chosen size (tests/Load, tests/Erp.IntegrationTests/Load) and a small neighbour on
 # one PostgreSQL 16 server, runs the punch peak, the attendance month and the nightly run, the approvals inbox, every report and dashboard, and the payroll of
 # everyone through every stage while the neighbour works, then writes the report (artifact `load-report`). The figures are quoted only with the machine they
 # ran on (ruling Q1): a GitHub runner is smaller than the reference machine of docs/performance/release-1.0-load-report.md, so the sizes and the months at
-# rest below are kept to what its disk holds. Optionally a tenant-isolation shard runs at the same time against the same server (Build item 3).
+# rest below are kept to what its disk holds. `scenarios` chooses which of the load suite's tests run (each builds a customer of its own): the 1.0 scenarios, the 1.1 ones (phones, push, the new
+# reports, recruitment, exports, the masked copy; `only` runs some of them), the executive dashboard or the restore drill. Optionally a tenant-isolation shard runs at the same time against the same server (Build item 3).
 on:
   workflow_dispatch:
     inputs:
+      scenarios:
+        description: "Which load tests to run"
+        type: choice
+        options: [release-1.1, release-1.0, executive, restore-drill, all]
+        default: release-1.1
+      only:
+        description: "Release 1.1 only: some of its scenarios, comma separated (sync,uploads,queue,punches,tasks,push,pages,recruitment,export,parallel,copy; empty: all)"
+        default: ""
       employees:
         description: "Employees of the synthetic customer (10000 for the payroll target; 50000 needs a larger runner than the default)"
         default: "10000"
@@ -71,7 +80,10 @@ jobs:
 
       - name: Load test (Suite=Load), with a tenant-isolation shard at the same time when asked
         env:
+          SCENARIOS: ${{ inputs.scenarios }}
+          ERP_LOAD_ONLY: ${{ inputs.only }}
           ERP_LOAD_EMPLOYEES: ${{ inputs.employees }}
+          ERP_EXEC_PERF_EMPLOYEES: ${{ inputs.employees }}
           ERP_LOAD_HISTORY_MONTHS: ${{ inputs.history_months }}
           ERP_LOAD_SEED: ${{ inputs.seed }}
           ERP_LOAD_PAY_LANES: ${{ inputs.pay_lanes }}
@@ -81,11 +93,19 @@ jobs:
           ISOLATION: ${{ inputs.isolation_shard }}
         run: |
           mkdir -p logs
-          dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-trait "Suite=Load" --report-xunit-trx --results-directory logs/load-results &
+          [ -n "$ERP_LOAD_ONLY" ] || unset ERP_LOAD_ONLY
+          case "$SCENARIOS" in
+            release-1.0) which=(--filter-class "Erp.IntegrationTests.Load.LoadScaleTests");;
+            release-1.1) which=(--filter-class "Erp.IntegrationTests.Load.Release11LoadTests");;
+            executive) which=(--filter-class "Erp.IntegrationTests.Load.ExecutiveLoadTests");;
+            restore-drill) which=(--filter-class "Erp.IntegrationTests.Load.LoadRestoreDrillTests");;
+            *) which=(--filter-trait "Suite=Load");;
+          esac
+          dotnet test --project tests/Erp.IntegrationTests --no-build -c Release "${which[@]}" --report-xunit-trx --results-directory logs/load-results &
           load=$!
           status=0
-          if [ -n "$ISOLATION" ]; then
-            # The shard starts when the load test writes its marker: customer A's payroll is calculating (or the load test has ended).
+          if [ -n "$ISOLATION" ] && { [ "$SCENARIOS" = release-1.0 ] || [ "$SCENARIOS" = all ]; }; then
+            # The shard starts when the load test writes its marker: customer A's payroll is calculating (or the load test has ended). Only the 1.0 scenarios write it.
             while [ ! -f "$ERP_LOAD_MARKER" ] && kill -0 "$load" 2>/dev/null; do sleep 10; done
             dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-trait "Suite=TenantIsolation" --filter-display-name "$ISOLATION" --report-xunit-trx --results-directory logs/isolation-results || status=1
           fi

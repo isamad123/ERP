@@ -6,7 +6,7 @@ namespace Erp.IntegrationTests.Load;
 /// <summary>
 /// The load harness stays re-runnable and deterministic (slice S1.52 acceptance: same seed, same data hash). The normal suite builds a small synthetic customer
 /// twice with the same seed, in two customers of their own, and compares the data hashes and the counts; the load scenarios themselves run only in the manual
-/// workflow (<c>Suite=Load</c>).
+/// workflow (<c>Suite=Load</c>). The Release 1.1 part (S1.76c) is built and compared the same way.
 /// </summary>
 [Collection(TenancyGroup.Name)]
 public sealed class LoadGeneratorTests(TenancyFixture fx)
@@ -25,6 +25,11 @@ public sealed class LoadGeneratorTests(TenancyFixture fx)
         var b = await LoadGenerator.BuildAsync(second, fx, options);
         Assert.Matches("^[0-9a-f]{32}$", a.DataHash);
         Assert.Equal(a.DataHash, b.DataHash);
+
+        // What Release 1.1 adds (S1.76c): phones, sessions, accepted notices, push tokens and tasks, by the same rule: the same seed, the same hash.
+        var phones = await Release11World.BuildAsync(first, fx, a);
+        Assert.Matches("^[0-9a-f]{32}$", phones.DataHash);
+        Assert.Equal(phones.DataHash, (await Release11World.BuildAsync(second, fx, b)).DataHash);
 
         // The shape: every copy employed, rostered, punched, with day results and payroll results at rest for each history month, one in five with a loan.
         foreach (var (h, w) in new[] { (first, a), (second, b) })
