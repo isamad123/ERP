@@ -111,6 +111,12 @@ public interface IDocumentRecipients
     Task<DocumentRecipients?> RecipientsAsync(Guid ownerId, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// Declares that a record type's documents may go to a printer through the print queue (FR-KRN-DOC-09, R-1719). Printing is closed for every record type
+/// whose template data provider does not say so.
+/// </summary>
+public interface IPrintableDocuments;
+
 /// <summary>A signing adapter (a certificate or an e-signature service). None ships with the product (FR-KRN-DOC-07, R-1712).</summary>
 public interface IDocumentSigner
 {

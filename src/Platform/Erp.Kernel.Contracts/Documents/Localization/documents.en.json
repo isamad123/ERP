@@ -43,5 +43,6 @@
   "permissions.doc.print_jobs.create": "Print and reprint documents",
   "permissions.doc.print_jobs.agent": "Print jobs as an on-site print agent",
   "errors.doc.not_signable": "This document cannot be signed: it is a draft, already signed, or the signing service changed nothing.",
-  "permissions.doc.generated_documents.sign": "Sign documents"
+  "permissions.doc.generated_documents.sign": "Sign documents",
+  "errors.doc.not_printable": "Documents of this kind cannot be printed through the print queue."
 }

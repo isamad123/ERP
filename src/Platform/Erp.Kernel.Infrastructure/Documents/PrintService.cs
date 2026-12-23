@@ -31,6 +31,7 @@ public sealed partial class PrintService(ITenantConnectionProvider tenant, ICloc
     public const string Invalid = "errors.doc.print_invalid";
     public const string Duplicate = "errors.doc.printer_duplicate";
     public const string NoPrinter = "errors.doc.no_printer";
+    public const string NotPrintable = "errors.doc.not_printable";
     public const string Gone = "errors.doc.print_content_gone";
     public const string Stale = "errors.data.concurrency";
     public const int MaxAttempts = 3;
@@ -173,6 +174,7 @@ public sealed partial class PrintService(ITenantConnectionProvider tenant, ICloc
                     throw new DocumentException(NotFound, 404);
                 }
 
+                RequirePrintable(row.OwnerType);
                 var printer = await RouteAsync(c, request.PrinterId, request.LocationId, row, cancellationToken).ConfigureAwait(false);
                 if (printer.Kind == "label")
                 {
@@ -186,6 +188,7 @@ public sealed partial class PrintService(ITenantConnectionProvider tenant, ICloc
         {
             var template = await TemplateOfAsync(c, request.TemplateId!.Value, cancellationToken).ConfigureAwait(false);
             var provider = providers.FirstOrDefault(p => p.EntityType == template.EntityType) ?? throw new DocumentException(Invalid);
+            RequirePrintable(template.EntityType);
             var printers = new List<(Guid Owner, PrinterView Printer)>();
             foreach (var owner in owners)
             {
@@ -328,6 +331,14 @@ public sealed partial class PrintService(ITenantConnectionProvider tenant, ICloc
             .Where(p => p.LocationId is null || p.LocationId == locationId)
             .OrderByDescending(p => p.LocationId is not null).ThenByDescending(p => p.Routes.Contains(code!, StringComparer.OrdinalIgnoreCase)).ThenBy(p => p.Code, StringComparer.Ordinal)
             .FirstOrDefault() ?? throw new DocumentException(NoPrinter, 409);
+    }
+
+    private void RequirePrintable(string ownerType)
+    {
+        if (!providers.Any(p => p.EntityType == ownerType && p is IPrintableDocuments))
+        {
+            throw new DocumentException(NotPrintable, 409);
+        }
     }
 
     private static async Task<HashSet<Guid>> LocationsOfAsync(NpgsqlConnection c, Guid company, CancellationToken ct)

@@ -1012,7 +1012,8 @@ Requirements: KRN-DOC-05, HRM-PAY-28. Source: kernel.yaml.
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
 | mark | text | yes |  | draft or approved, printed across the pages (S1.74c, FR-KRN-DOC-07) |
-| signed_from_id | uuid | yes |  | the document this signed copy was made from (S1.74c) |
+| signed_from_id | uuid | yes |  | the document this signed copy was made from (S1.74c); no foreign key or index, as for every column added to a frozen table |
+| signature | jsonb | yes |  | what the signing adapter says it did: provider, signer, time and reference (S1.74c review part c2 M3) |
 
 Constraints:
 

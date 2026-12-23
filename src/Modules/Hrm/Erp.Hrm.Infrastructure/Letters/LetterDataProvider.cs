@@ -16,7 +16,7 @@ namespace Erp.Hrm.Infrastructure.Letters;
 /// was drafted, plus the letter's number and date (the number of an issued letter, today's date until then). Only a letter the caller may see (or the letter the service is
 /// issuing for them) is loaded, so the template service never prints a letter the letter rules hide (salary letters, drafts of other people).
 /// </summary>
-internal sealed class LetterDataProvider(HrmDbContext db, LetterAccess access, LetterIssuing issuing, LetterMergeFields merge, EmploymentApplier applier, IClock clock) : ITemplateDataProvider, IDocumentRecipients
+internal sealed class LetterDataProvider(HrmDbContext db, LetterAccess access, LetterIssuing issuing, LetterMergeFields merge, EmploymentApplier applier, IClock clock) : ITemplateDataProvider, IDocumentRecipients, IPrintableDocuments
 {
     public string EntityType => LetterEvents.OwnerType;
 

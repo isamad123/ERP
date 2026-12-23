@@ -19,7 +19,7 @@ public sealed class TestTemplateBook
 }
 
 /// <summary>A module's provider for the test record kind: fields with their class, values of one record the caller may read.</summary>
-public sealed class TestTemplateProvider(TestTemplateBook data, TestRecordBook records, ICurrentActor actor) : ITemplateDataProvider, IDocumentRecipients
+public sealed class TestTemplateProvider(TestTemplateBook data, TestRecordBook records, ICurrentActor actor) : ITemplateDataProvider, IDocumentRecipients, IPrintableDocuments
 {
     /// <summary>The people a record names as its own (FR-KRN-DOC-07).</summary>
     public static ConcurrentDictionary<Guid, Guid> People { get; } = new();

@@ -264,6 +264,16 @@ public sealed class DocumentPrintTests(TenancyFixture fx) : IAsyncLifetime
         var content = await AgentCallAsync(key, HttpMethod.Get, $"/api/doc/print-agent/jobs/{job.RootElement.GetProperty("id").GetGuid()}/content");
         Assert.Equal("^FDAliFSXZJRXAFDforgedx^FS", content.Text);
 
+        // A record type that was not declared printable is closed, also for a document already made.
+        var closed = await _rig.ScalarAsync<long>("select count(*) from doc.print_jobs", Ct);
+        var other = await PostAsync(admin, "/api/doc/templates/generate", new { templateId = template, ownerId = Record(admin), storeText = true });
+        await _rig.ExecAsync("alter table doc.generated_documents disable trigger user", Ct);
+        await _rig.ExecAsync("update doc.generated_documents set owner_type = 'probe.closed' where id = $1", Ct, other.Json.GetProperty("id").GetGuid());
+        await _rig.ExecAsync("alter table doc.generated_documents enable trigger user", Ct);
+        var refused = await PostAsync(admin, "/api/doc/print-jobs", new { generatedDocumentIds = new[] { other.Json.GetProperty("id").GetGuid() } });
+        Assert.Contains("errors.doc.not_printable", refused.Text, StringComparison.Ordinal);
+        Assert.Equal(closed, await _rig.ScalarAsync<long>("select count(*) from doc.print_jobs", Ct));
+
         // A document already made is printed as it is (M1).
         var (document, _, _) = await LabelSetupAsync(admin, "stored-en", "document");
         var made = await PostAsync(admin, "/api/doc/templates/generate", new { templateId = document, ownerId = Record(admin), storeText = true });
