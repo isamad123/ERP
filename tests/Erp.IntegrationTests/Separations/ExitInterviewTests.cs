@@ -32,70 +32,13 @@ public sealed class ExitInterviewTests(TenancyFixture fx) : IAsyncLifetime
 
     private static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    private static string Code(string prefix) => prefix + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
-
-    private sealed record Leaver(ReportOrg Org, Guid Manager, Guid Employment, Guid User, Guid Separation);
+    private Task<ExitLeaver> LeaverAsync() => new ExitRig(_h).LeaverAsync();
 
     private async Task<JsonElement> ExitAsync(Guid user, string query = "")
     {
         var got = await _h.GetAsync(user, "/api/hrm/me/exit" + query, Ct);
         Assert.True(got.Status == HttpStatusCode.OK, got.Body);
         return got.Json;
-    }
-
-    private async Task<string> FormAsync(ReportOrg o)
-    {
-        var form = await _h.PostAsync(o.Hr, "/api/hrm/forms", new { companyId = o.Company, code = Code("EX"), nameI18n = new { en = "Exit form", ur = "رخصتی فارم" }, purpose = "custom" }, Ct);
-        Assert.True(form.Status == HttpStatusCode.Created, form.Body);
-        var id = form.Json.GetProperty("id").GetGuid();
-        var draft = (await _h.GetAsync(o.Hr, $"/api/hrm/forms/{id}/detail", Ct)).Json.GetProperty("versions").EnumerateArray().Single();
-        var version = draft.GetProperty("id").GetGuid();
-        var schema = new
-        {
-            blocks = new object[]
-            {
-                // Open to every role on purpose: the exit context, not only the form's own sections, keeps the manager out.
-                new { id = "s_all", kind = "section", label = new { en = "Leaving", ur = "رخصتی" }, access = new[] { "employee", "manager", "hr" } },
-                new { id = "why", kind = "long_text", label = new { en = "Why are you leaving?", ur = "آپ کیوں جا رہے ہیں؟" }, mandatory = true },
-            },
-        };
-        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(o.Hr, $"/api/hrm/form-versions/{version}/schema", new { schema, rowVersion = draft.GetProperty("rowVersion").GetInt64() }, Ct)).Status);
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(o.Hr, $"/api/hrm/form-versions/{version}/publish", null, Ct)).Status);
-        return await _h.ScalarAsync<string>("select code from hrm.form_definitions where id = $1", Ct, id);
-    }
-
-    /// <summary>A person who resigned, accepted by their manager and HR, whose offboarding checklist asks for an exit form and an exit interview.</summary>
-    private async Task<Leaver> LeaverAsync()
-    {
-        var o = await ReportOrg.CreateAsync(_h, withPolicy: false);
-        var form = await FormAsync(o);
-        var template = await _h.PostAsync(o.Hr, "/api/hrm/checklist-setup/templates", new
-        {
-            companyId = o.Company, code = Code("OF"), kind = "offboarding", name = new { en = "Offboarding", ur = "آف بورڈنگ" }, appliesRule = new { conditions = Array.Empty<object>() }, seq = 1,
-            items = new object[]
-            {
-                new { title = new { en = "Exit form", ur = "رخصتی فارم" }, ownerKind = "employee", dueOffsetDays = -2, isClearance = false, actionKind = "form", actionRef = form },
-                new { title = new { en = "Exit interview", ur = "رخصتی انٹرویو" }, ownerKind = "employee", dueOffsetDays = -1, isClearance = false, actionKind = "check_in" },
-                new { title = new { en = "Hand over the files" }, ownerKind = "employee", dueOffsetDays = 0, isClearance = true },
-            },
-        }, Ct);
-        Assert.True(template.Status == HttpStatusCode.Created, template.Body);
-        var (managerEmployment, manager) = await o.HireAsync("line_manager");
-        var (employment, user) = await o.HireAsync("employee", managerEmployment);
-        var sent = await _h.PostAsync(user, "/api/hrm/separations", new { requestedLastDay = Iso(o.Today.AddDays(20)), exitReasonCode = "relocation" }, Ct);
-        Assert.True(sent.Status == HttpStatusCode.Accepted, sent.Body);
-        var separation = sent.Json.GetProperty("id").GetGuid();
-        foreach (var approver in new[] { manager, o.Approver })
-        {
-            var task = await _h.ScalarAsync<Guid>("""
-                select t.id from wf.workflow_tasks t join hrm.separations s on s.workflow_instance_id = t.instance_id
-                where s.id = $1 and t.status = 'pending' order by t.created_at desc limit 1
-                """, Ct, separation);
-            var done = await _h.PostAsync(approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct);
-            Assert.True(done.Status == HttpStatusCode.OK, done.Body);
-        }
-
-        return new Leaver(o, manager, employment, user, separation);
     }
 
     private static JsonElement Entry(JsonElement exit, string kind) => exit.GetProperty("interview").EnumerateArray().Single(i => i.GetProperty("kind").GetString() == kind);
@@ -156,7 +99,7 @@ public sealed class ExitInterviewTests(TenancyFixture fx) : IAsyncLifetime
         await _h.AssignAsync(designer, await _h.RoleAsync(Ct, ["hrm.form_definitions.design", "hrm.form_responses.respond"], [("*", "all")], []), null, _h.Today.AddDays(-1), null, Ct);
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(designer, detail, Ct)).Status);
         Assert.Contains(Secret, (await _h.GetAsync(l.Org.Approver, detail, Ct)).Body, StringComparison.Ordinal);
-        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where entity_id = $1 and user_id = $2", Ct, response, l.Org.Approver));
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where entity_id = $1 and actor_user_id = $2", Ct, response, l.Org.Approver));
 
         // The item closes because the form was sent.
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(l.User, $"/api/hrm/checklist-tasks/{id}/done", new { }, Ct)).Status);

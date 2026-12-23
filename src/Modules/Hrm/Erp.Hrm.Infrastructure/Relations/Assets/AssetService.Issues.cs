@@ -10,9 +10,10 @@ namespace Erp.Hrm.Infrastructure.Relations.Assets;
 
 internal sealed partial class AssetService
 {
-    private static object IssueView(AssetIssue i, string? tag, string? typeCode, AssetReturn? r) => new
+    private static object IssueView(AssetIssue i, string? tag, AssetType? type, AssetReturn? r) => new
     {
-        i.Id, i.AssetId, tag, typeCode, i.EmploymentId, i.IssuedOn, i.ExpectedReturnOn, i.ConditionOut, i.AcknowledgedAt, i.Status, returnedOn = r?.ReturnedOn, conditionIn = r?.ConditionIn, i.RowVersion,
+        i.Id, i.AssetId, tag, typeCode = type?.Code, typeName = type?.NameI18n.RootElement, i.EmploymentId, i.IssuedOn, i.ExpectedReturnOn, i.ConditionOut, i.AcknowledgedAt, i.Status, returnedOn = r?.ReturnedOn, conditionIn = r?.ConditionIn, i.RowVersion,
+        i.ReturnRequestedAt, i.ReturnRequestNote, // S1.71c (AST-06): the employee asked to give it back
     };
 
     /// <summary>The neutral notice of an issue: the link and the company, never the asset or its tag.</summary>
@@ -181,6 +182,68 @@ internal sealed partial class AssetService
         return Done(new { issue.Id, issue.AcknowledgedAt });
     }
 
+    /// <summary>
+    /// The employee asks to give an asset back (slice S1.71c, FR-HRM-AST-06, R-1745): their own issued asset, once. It records the wish and tells the person who issued it; the asset stays with
+    /// the employee until HR takes it back (<see cref="ReturnAsync"/>).
+    /// </summary>
+    public async Task<PeopleResult> RequestReturnAsync(Guid issueId, AssetReturnAsk ask, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(ask);
+        if (!await MayAsync(AssetPermissions.ReadOwn, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var own = await OwnAsync(cancellationToken).ConfigureAwait(false);
+        var issue = own is null ? null : await db.Set<AssetIssue>().FirstOrDefaultAsync(i => i.Id == issueId && i.EmploymentId == own.Id, cancellationToken).ConfigureAwait(false);
+        if (issue is null)
+        {
+            return PeopleResult.NotFound; // somebody else's asset answers like one that does not exist
+        }
+
+        if (issue.Status != "issued")
+        {
+            return PeopleResult.Conflict(NotIssued);
+        }
+
+        if (issue.ReturnRequestedAt is not null)
+        {
+            return PeopleResult.Conflict(ReturnAlreadyAsked);
+        }
+
+        var note = ask.Note?.Trim();
+        if (note is { Length: > 500 })
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["note"] = [NoteTooLong] });
+        }
+
+        var now = Now();
+        issue.ReturnRequestedAt = now;
+        issue.ReturnRequestNote = string.IsNullOrEmpty(note) ? null : note;
+        EmploymentApplier.Bump(issue, now, actor.UserId);
+        db.Add(new OutboxMessage
+        {
+            Id = Guid.CreateVersion7(now),
+            OccurredAt = now,
+            EventType = AssetNames.ReturnRequestedEvent,
+            AggregateType = AssetNames.AggregateType,
+            AggregateId = issue.Id,
+            Payload = JsonSerializer.SerializeToDocument(new Dictionary<string, object?> { ["id"] = issue.Id, ["company_id"] = issue.CompanyId, ["link"] = "/people/employees/" + issue.EmploymentId.ToString("D"), ["user_id"] = issue.IssuedBy }, JsonSerializerOptions.Web),
+            Headers = JsonSerializer.SerializeToDocument(new { actor = actor.UserId }, JsonSerializerOptions.Web),
+        });
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict("errors.data.concurrency"); // asked twice at once, or HR took it back meanwhile
+        }
+
+        return Done(new { issue.Id, issue.ReturnRequestedAt });
+    }
+
     private async Task<List<object>> IssuesOfAsync(Guid employmentId, bool onlyOut, CancellationToken ct)
     {
         var q = db.Set<AssetIssue>().AsNoTracking().Where(i => i.EmploymentId == employmentId);
@@ -193,7 +256,7 @@ internal sealed partial class AssetService
         var assetIds = issues.Select(i => i.AssetId).ToList();
         var assets = await db.Set<Asset>().AsNoTracking().Where(a => assetIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, ct).ConfigureAwait(false);
         var typeIds = assets.Values.Select(a => a.AssetTypeId).Distinct().ToList();
-        var types = await db.Set<AssetType>().AsNoTracking().Where(t => typeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Code, ct).ConfigureAwait(false);
+        var types = await db.Set<AssetType>().AsNoTracking().Where(t => typeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct).ConfigureAwait(false);
         var ids = issues.Select(i => i.Id).ToList();
         var returns = await db.Set<AssetReturn>().AsNoTracking().Where(r => ids.Contains(r.AssetIssueId)).ToDictionaryAsync(r => r.AssetIssueId, ct).ConfigureAwait(false);
         return [.. issues.Select(i => IssueView(i, assets.GetValueOrDefault(i.AssetId)?.Tag, assets.TryGetValue(i.AssetId, out var a) ? types.GetValueOrDefault(a.AssetTypeId) : null, returns.GetValueOrDefault(i.Id)))];

@@ -79,6 +79,15 @@ public sealed class AssetTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("LT-002", (await _h.GetAsync(user, Base + "/my", Ct)).Body, StringComparison.Ordinal);
         Assert.DoesNotContain("LT-002", (await _h.GetAsync(other, Base + "/my", Ct)).Body, StringComparison.Ordinal);
 
+        // S1.71c (AST-06): only the holder asks to give it back, once; it records the wish and tells who issued it, and the asset stays out until HR takes it back.
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(other, $"{Base}/my/{issue}/return-request", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(user, $"{Base}/my/{issue}/return-request", new { note = new string('x', 501) }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(user, $"{Base}/my/{issue}/return-request", new { note = "TEST-NOTE I have two" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(user, $"{Base}/my/{issue}/return-request", new { }, Ct)).Status);
+        Assert.Equal(1L, await CountAsync("select count(*) from hrm.outbox_messages where event_type = 'hrm.asset.return_requested' and aggregate_id = $1 and payload->>'user_id' = $2::text and payload::text not like '%TEST-NOTE%' and payload::text not like '%LT-002%'", issue, hr));
+        Assert.Equal("issued", await _h.ScalarAsync<string>("select status from hrm.assets where id = $1", Ct, asset));
+        Assert.Contains("TEST-NOTE", (await _h.GetAsync(hr, $"{Base}/{asset}", Ct)).Body, StringComparison.Ordinal);
+
         // The return records the condition; the asset is in stock again; a second return is refused; the history lists the issue.
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(hr, $"{Base}/issues/{issue}/return", new { condition = "broken" }, Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/issues/{issue}/return", new { condition = "fair", note = "scratched" }, Ct)).Status);
