@@ -1,5 +1,6 @@
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Infrastructure.Identity;
 using Erp.Kernel.Infrastructure.Itg;
@@ -10,11 +11,14 @@ namespace Erp.Kernel.Infrastructure.Documents;
 
 /// <summary>
 /// Ends print jobs nobody will finish and destroys their copies (review S1.74 part c2 H1): jobs past their seven days, and jobs whose agent's time is over
-/// with no attempt left (a cheque after one). Runs as the system.
+/// with no attempt left (a cheque after one). It also destroys copies no job points to (a batch or an ending cut off half way; re-check R1): after an
+/// hour, far longer than any request takes, or once their days are over, whatever the jobs say. Runs as the system.
 /// </summary>
 public sealed class PrintJobExpiryJob : IJobHandler
 {
     public const string JobCode = "kernel.print_job_expiry";
+
+    private static readonly TimeSpan OrphanAge = TimeSpan.FromHours(1);
 
     public string Code => JobCode;
 
@@ -39,6 +43,21 @@ public sealed class PrintJobExpiryJob : IJobHandler
             }
         }
 
-        await job.LogAsync("info", $"{ended} print jobs that could not finish were ended and their copies destroyed.", cancellationToken).ConfigureAwait(false);
+        var orphans = await OpsAlerts.ReadAsync(c, """
+            select f.id from doc.files f
+            where f.owner_type = $1 and f.storage_key <> $2 and not f.legal_hold
+              and (f.retention_until < $3 or (f.created_at <= $4 and not exists (select 1 from doc.print_jobs j where j.spool_file_id = f.id)))
+            order by f.created_at limit 500
+            """, r => r.GetGuid(0), cancellationToken, PrintService.OwnerType, FileStatuses.PurgedKey, DateOnly.FromDateTime(now.UtcDateTime), now - OrphanAge).ConfigureAwait(false);
+        var destroyed = 0;
+        foreach (var file in orphans)
+        {
+            if (await spool.PurgeAsync(file, ControlPlane.Provisioning.BaselineSeed.SystemUserId, cancellationToken).ConfigureAwait(false))
+            {
+                destroyed++;
+            }
+        }
+
+        await job.LogAsync("info", $"{ended} print jobs that could not finish were ended and their copies destroyed; {destroyed} copies no job pointed to were destroyed.", cancellationToken).ConfigureAwait(false);
     }
 }

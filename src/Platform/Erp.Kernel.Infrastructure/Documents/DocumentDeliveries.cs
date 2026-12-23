@@ -26,7 +26,8 @@ internal sealed record GeneratedRow(Guid Id, Guid CompanyId, Guid TemplateVersio
 /// sent only to the people its record type names (the message is a notice with a link: no content and no attachment leaves by e-mail).
 /// </summary>
 public sealed class DocumentDeliveryService(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, ICallerAccess caller, IAttachmentService attachments,
-    IEnumerable<ITemplateDataProvider> providers, IEnumerable<IDocumentSigner> signers, IRecordFiles files) : IDocumentDeliveries
+    IEnumerable<ITemplateDataProvider> providers, IEnumerable<IDocumentSigner> signers, IRecordFiles files,
+    IEnumerable<IAttachmentOwner> owners) : IDocumentDeliveries
 {
     public const string EventType = "kernel.doc.document_sent";
     public const string NotFound = "errors.data.not_found";
@@ -74,6 +75,13 @@ public sealed class DocumentDeliveryService(ITenantConnectionProvider tenant, IC
             || await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from doc.generated_documents where signed_from_id = $1)", cancellationToken, row.Id).ConfigureAwait(false))
         {
             throw new DocumentException(NotSignable, 409);
+        }
+
+        // Asked before the adapter signs: a record that takes no new file cannot keep a signed copy (re-check R4).
+        var owner = owners.FirstOrDefault(o => string.Equals(o.OwnerType, row.OwnerType, StringComparison.Ordinal));
+        if (owner is null || await owner.AccessAsync(row.OwnerId, cancellationToken).ConfigureAwait(false) is not { CanWrite: true })
+        {
+            throw new DocumentException(DocumentErrors.Forbidden, 403);
         }
 
         var signed = await signer.SignAsync(original.Content, row.CompanyId, cancellationToken).ConfigureAwait(false);

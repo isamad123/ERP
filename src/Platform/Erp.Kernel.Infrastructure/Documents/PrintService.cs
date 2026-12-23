@@ -213,20 +213,27 @@ public sealed partial class PrintService(ITenantConnectionProvider tenant, ICloc
 
         // The copies first, then every job in one transaction.
         var copies = new List<(GeneratedRow Row, PrinterView Printer, Guid Job, Guid File)>();
-        foreach (var (row, printer) in rows)
+        try
         {
-            var job = Guid.CreateVersion7(clock.UtcNow);
-            copies.Add((row, printer, job, await SpoolAsync(row, job, cancellationToken).ConfigureAwait(false)));
-        }
+            foreach (var (row, printer) in rows)
+            {
+                var job = Guid.CreateVersion7(clock.UtcNow);
+                copies.Add((row, printer, job, await SpoolAsync(row, job, cancellationToken).ConfigureAwait(false)));
+            }
 
-        await using (var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
-        {
+            await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             foreach (var (row, printer, job, file) in copies)
             {
                 await InsertJobAsync(c, tx, job, row, printer, file, request.Copies, null, null, cancellationToken).ConfigureAwait(false);
             }
 
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // No job was written, so nothing would ever end these copies (re-check of review S1.74 part c2, R1). A crash here is the clean-up job's.
+            await DiscardAsync(copies.Select(x => x.File)).ConfigureAwait(false);
+            throw;
         }
 
         return await ReadJobsAsync(c, null, "j.id = any($1) order by j.created_at, j.id", cancellationToken, copies.Select(x => x.Job).ToArray()).ConfigureAwait(false);
@@ -306,10 +313,16 @@ public sealed partial class PrintService(ITenantConnectionProvider tenant, ICloc
 
         var id = Guid.CreateVersion7(clock.UtcNow);
         var file = await SpoolAsync(row, id, cancellationToken).ConfigureAwait(false);
-        await using (var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        try
         {
+            await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             await InsertJobAsync(c, tx, id, row, printer, file, request.Copies, jobId, request.Reason.Trim(), cancellationToken).ConfigureAwait(false);
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await DiscardAsync([file]).ConfigureAwait(false);
+            throw;
         }
 
         return (await ReadJobsAsync(c, null, "j.id = $1", cancellationToken, id).ConfigureAwait(false))[0];
@@ -355,6 +368,15 @@ public sealed partial class PrintService(ITenantConnectionProvider tenant, ICloc
     }
 
     /// <summary>Copies the document's file (read with the caller's own rights) to the spool.</summary>
+    /// <summary>Destroys copies that no job was written for, also when the caller has gone.</summary>
+    private async Task DiscardAsync(IEnumerable<Guid> files)
+    {
+        foreach (var file in files)
+        {
+            await spool.PurgeAsync(file, actor.UserId, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
     private async Task<Guid> SpoolAsync(GeneratedRow row, Guid job, CancellationToken ct)
     {
         AttachmentContent content;

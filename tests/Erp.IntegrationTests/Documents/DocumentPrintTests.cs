@@ -133,6 +133,15 @@ public sealed class DocumentPrintTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(await _rig.ScalarAsync<bool>("select legal_hold and document_type = 'mark-en' from doc.files where id = $1", Ct, file));
         var removed = await _rig.SendAsync(HttpMethod.Delete, admin, $"/api/doc/attachments/{file}", null, Ct);
         Assert.True(removed.Status != HttpStatusCode.NoContent, removed.Text);
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent(TestRecordBook.OwnerType), "ownerType" },
+            { new StringContent(record.ToString()), "ownerId" },
+            { new StringContent(file.ToString()), "replacesFileId" },
+            { new ByteArrayContent(Encoding.ASCII.GetBytes("%PDF-1.4 other")), "file", "other.pdf" },
+        };
+        var replaced = await _rig.SendAsync(HttpMethod.Post, admin, "/api/doc/attachments", form, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, replaced.Status);
     }
 
     [Fact]
@@ -143,7 +152,7 @@ public sealed class DocumentPrintTests(TenancyFixture fx) : IAsyncLifetime
         // New API clients wait for a second administrator by default; this test is about printing, so the company switches that off.
         await _rig.ExecAsync("""
             insert into cfg.setting_values (id, setting_key, layer, scope_id, value, updated_at, updated_by, created_at, created_by)
-            values ($1, 'iam.maker_checker.sensitive_roles', 'tenant', null, 'false'::jsonb, now(), $2, now(), $2)
+            values ($1, 'iam.maker_checker.sensitive_roles', 'tenant', null, 'false'::jsonb, now(), $2, now(), $2) on conflict (setting_key, layer, scope_id) do nothing
             """, Ct, Guid.CreateVersion7(), Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId);
         var (agent, key) = await AgentAsync(admin);
         var (_, otherKey) = await AgentAsync(admin);
@@ -190,7 +199,10 @@ public sealed class DocumentPrintTests(TenancyFixture fx) : IAsyncLifetime
         // The spool copy is destroyed once the job has ended.
         Assert.Equal(0L, await _rig.ScalarAsync<long>("select count(*) from doc.print_jobs where id = $1 and spool_file_id is not null", Ct, copy));
         var list = await _rig.GetAsync(admin, "/api/doc/print-jobs", Ct);
-        Assert.Equal(2, list.Json.GetProperty("items").GetArrayLength());
+        // The customer is shared with the other tests of this class: this job and its reprint are each listed once.
+        var listed = list.Json.GetProperty("items").EnumerateArray().Select(x => x.GetProperty("id").GetGuid()).ToList();
+        Assert.Single(listed, x => x == id);
+        Assert.Single(listed, x => x == copy);
         Assert.True(await _rig.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'doc.print_jobs' and entity_id = $1", Ct, copy) >= 1);
     }
 
@@ -242,6 +254,40 @@ public sealed class DocumentPrintTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("cancelled", cancelled.Json.GetProperty("errorCode").GetString());
         Assert.Equal(HttpStatusCode.Conflict, (await PostAsync(admin, $"/api/doc/print-jobs/{other}/cancel", new { })).Status);
         Assert.Equal(HttpStatusCode.NoContent, (await AgentCallAsync(key, HttpMethod.Post, "/api/doc/print-agent/jobs/claim")).Status);
+    }
+
+    [Fact]
+    public async Task FR_KRN_DOC_09_S174c_recheck_R1_a_print_copy_no_job_points_to_is_destroyed()
+    {
+        var admin = await _rig.UserAsync(Ct, "tenant_admin");
+        var (template, _, _) = await LabelSetupAsync(admin, "orphan-en", "document");
+        var documents = new List<Guid>();
+        for (var i = 0; i < 2; i++)
+        {
+            var made = await PostAsync(admin, "/api/doc/templates/generate", new { templateId = template, ownerId = Record(admin), storeText = true });
+            Assert.True(made.Status == HttpStatusCode.Created, made.Text);
+            documents.Add(made.Json.GetProperty("id").GetGuid());
+        }
+
+        // A batch whose second file is not ready leaves neither a job nor a copy.
+        await _rig.ExecAsync("update doc.files set status = 'uploading' where id = (select file_id from doc.generated_documents where id = $1)", Ct, documents[1]);
+        const string Stored = "select count(*) from doc.files where owner_type = 'doc.print_jobs' and storage_key <> 'purged'";
+        var before = await _rig.ScalarAsync<long>(Stored, Ct);
+        var failing = await PostAsync(admin, "/api/doc/print-jobs", new { generatedDocumentIds = documents });
+        Assert.True(failing.Status == HttpStatusCode.Conflict, failing.Text);
+        Assert.Equal(before, await _rig.ScalarAsync<long>(Stored, Ct));
+
+        // A copy left by a crash (its job lost its link) is destroyed by the clean-up job once it is an hour old.
+        var queued = await PostAsync(admin, "/api/doc/print-jobs", new { generatedDocumentIds = new[] { documents[0] } });
+        Assert.True(queued.Status == HttpStatusCode.OK, queued.Text);
+        var job = queued.Json.GetProperty("items")[0].GetProperty("id").GetGuid();
+        var file = await _rig.ScalarAsync<Guid>("select spool_file_id from doc.print_jobs where id = $1", Ct, job);
+        await _rig.ExecAsync("update doc.print_jobs set spool_file_id = null, status = 'failed', error_code = 'probe', finished_at = now() where id = $1", Ct, job);
+        await _rig.ExecAsync("update doc.files set created_at = created_at - interval '2 hours' where id = $1", Ct, file);
+        await using var jobs = await Jobs.JobRig.ForExistingAsync(fx, _rig.Code, _rig.Clock, Ct);
+        await jobs.QueueAsync("kernel.print_job_expiry", ct: Ct);
+        await jobs.RunUntilIdleAsync(jobs.Worker(extra: s => DocumentTestServices.Register(s, _rig.Root)), Ct);
+        Assert.Equal("purged", await _rig.ScalarAsync<string>("select storage_key from doc.files where id = $1", Ct, file));
     }
 
     [Fact]
