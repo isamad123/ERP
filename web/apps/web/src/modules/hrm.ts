@@ -139,6 +139,13 @@ const ExchangeRatesScreen = lazy(() => import('./hrm/expense-admin').then((m) =>
 // S1.42: the approvals inbox shows this card (lines, flags, receipts and the approver's line decisions) under the fields of an expense claim (lazy, so the shell does not grow).
 const ExpenseApprovalCard = lazy(() => import('./hrm/expense-approval-card'));
 registerApprovalCard('hrm.expense_claim', ExpenseApprovalCard);
+// S1.73e: calibration with the 9-box grid, feedback, one-on-ones, improvement plans, headcount plans and succession, loaded with their routes.
+const CalibrationScreen = lazy(() => import('./hrm/calibration'));
+const FeedbackScreen = lazy(() => import('./hrm/feedback'));
+const CheckInsScreen = lazy(() => import('./hrm/check-ins'));
+const ImprovementPlansScreen = lazy(() => import('./hrm/improvement-plans'));
+const HeadcountPlansScreen = lazy(() => import('./hrm/headcount-plans'));
+const SuccessionScreen = lazy(() => import('./hrm/succession'));
 // S1.50a: learning (catalogue, my learning, sessions with the roster, the manager's team view and the courses), loaded with their routes.
 const LearningCatalogueScreen = lazy(() => import('./hrm/learning-catalogue'));
 const MyLearningScreen = lazy(() => import('./hrm/learning-my'));
@@ -310,6 +317,13 @@ export const hrmComponents: ScreenComponents = {
   'learning-enrolment': MyLearningScreen,
   'learning-courses': LearningCoursesScreen,
   // S1.49a (FR-HRM-PRF-01, FR-HRM-PRF-02): performance; each entry needs the read permission of what it shows. The approvals inbox links a goal to /performance/goals/<id>.
+  // S1.73e (FR-HRM-PRF-05 to PRF-08, WFP-01, WFP-02): the approvals inbox links a calibration to /performance/calibration/<id>.
+  calibration: CalibrationScreen,
+  feedback: FeedbackScreen,
+  'check-ins': CheckInsScreen,
+  'improvement-plans': ImprovementPlansScreen,
+  'headcount-plans': HeadcountPlansScreen,
+  succession: SuccessionScreen,
   'performance-cycles': PerformanceCyclesScreen,
   'performance-goals': PerformanceGoalsScreen,
   'performance-team': PerformanceTeamScreen,
