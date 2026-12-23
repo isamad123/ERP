@@ -5,14 +5,15 @@ import { accessible, display, fitsWidth, noProblems, person, server, shot } from
 
 test.describe.configure({ mode: 'serial' });
 
-const MANAGER = ['hrm.check_ins.use', 'hrm.feedback_entries.give', 'hrm.feedback_entries.read_team', 'hrm.team.read', 'hrm.employments.read', 'hrm.persons.read', 'org.companies.read'];
+// The manager also holds the shipped line-manager role: its team is the direct reports only, whatever other scenarios on the same server have seeded (a browser-test role alone sees every employee).
+const MANAGER = ['org.companies.read'];
 const PLANNER = ['hrm.headcount_plans.read', 'hrm.headcount_plans.manage', 'org.companies.read', 'org.org_units.read', 'hrm.positions.read', 'hrm.grades.read'];
 const APPROVER = ['hrm.headcount_plans.read', 'hrm.headcount_plans.approve', 'org.companies.read', 'org.org_units.read'];
-const EVERYTHING = [...MANAGER, ...PLANNER, ...APPROVER, 'hrm.calibration_adjustments.manage', 'hrm.talent_placements.manage', 'hrm.review_cycles.read', 'hrm.improvement_plans.manage', 'hrm.improvement_plans.oversee',
+const EVERYTHING = ['hrm.check_ins.use', 'hrm.feedback_entries.give', 'hrm.feedback_entries.read_team', 'hrm.team.read', 'hrm.employments.read', 'hrm.persons.read', ...PLANNER, ...APPROVER, 'hrm.calibration_adjustments.manage', 'hrm.talent_placements.manage', 'hrm.review_cycles.read', 'hrm.improvement_plans.manage', 'hrm.improvement_plans.oversee',
   'hrm.improvement_plans.read_own', 'hrm.succession_candidates.read', 'hrm.succession_candidates.manage', 'hrm.critical_roles.read'];
 
 test('FR-HRM-PRF-07 a manager plans a one-on-one with a team member and gives them feedback', async ({ browser }) => {
-  const manager = await person(browser, { permissions: MANAGER, displayName: 'Mina Coach' });
+  const manager = await person(browser, { permissions: MANAGER, baselineRole: 'line_manager', displayName: 'Mina Coach' });
   await server.leaveSeed(manager.username);
   const page = manager.page;
   await page.goto('/people/team');
