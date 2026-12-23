@@ -3,6 +3,22 @@
   "module": "kernel",
   "jobs": [
     {
+      "code": "kernel.print_job_expiry",
+      "name": {"en": "Print queue clean-up", "ur": "پرنٹ قطار کی صفائی"},
+      "description": {"en": "Ends print jobs that can no longer finish and destroys their copies.", "ur": "ایسے پرنٹ کام ختم کرتا ہے جو اب مکمل نہیں ہو سکتے اور ان کی نقول تلف کرتا ہے۔"},
+      "schedule": {"hourly": {"minute": 25}},
+      "permissions": [],
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
+      "timeout_seconds": 600,
+      "priority": 50,
+      "concurrency": 1,
+      "runs_in": ["full", "read_only", "locked"],
+      "entitlement": "platform.base",
+      "manual": true,
+      "request_permission": "job.runs.create",
+      "schedule_editable": false
+    },
+    {
       "code": "kernel.licence_refresh",
       "name": {"en": "Licence check", "ur": "لائسنس کی جانچ"},
       "description": {"en": "Records licence state changes, puts scheduled licences in force, takes the daily usage readings and copies limit warnings.", "ur": "لائسنس کی حالت میں تبدیلیاں درج کرتا ہے، طے شدہ لائسنس نافذ کرتا ہے، روزانہ استعمال کی ریڈنگ لیتا ہے اور حد کے انتباہات نقل کرتا ہے۔"},
