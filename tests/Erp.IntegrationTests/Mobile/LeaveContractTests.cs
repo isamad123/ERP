@@ -44,6 +44,7 @@ public sealed class LeaveContractTests(TenancyFixture fx) : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _h = await AccessHarness.ForTenantAsync(fx, "mgl");
+        _h.Clock.ResetClearOfYearEnd(20); // the scenarios ask for leave some days ahead of the day the balance was granted
         await Licensed.WaitAsync(Ct);
         try
         {
@@ -64,7 +65,11 @@ public sealed class LeaveContractTests(TenancyFixture fx) : IAsyncLifetime
         }, realAccess: true, realServer: web => web.UseKestrel(o => o.Listen(IPAddress.Loopback, 0)));
     }
 
-    public async ValueTask DisposeAsync() => await _real.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        _h.Clock.Reset();
+        await _real.DisposeAsync();
+    }
 
     public static TheoryData<string> Cases() =>
     [
