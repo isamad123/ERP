@@ -81,7 +81,9 @@ describe('the frozen calls (S1.76a, FR-HRM-ROA-02)', () => {
 
   it('every address the app calls is in the newest frozen release, or is listed with the reason why not', () => {
     const release = releases.sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1) as string;
-    const shape = (path: string) => (path.split('?')[0] as string).replace(/\{\{[^}]*\}\}|\$\{[^}]*\}|[0-9a-f]{8}-[0-9a-f-]{27}/g, '*').replace(/\/\d+(?=\/|$)/g, '/*').replace(/\/$/, '');
+    // An address without its query: values are `*`; what is glued to a word (`directory${q}`), or was cut inside a nested text, is the query.
+    const shape = (path: string) => (path.split('?')[0] as string).replace(/\{\{[^}]*\}\}|\$\{[^}]*\}|[0-9a-f]{8}-[0-9a-f-]{27}/g, '*').replace(/\/\d+(?=\/|$)/g, '/*')
+      .replace(/\$\{.*$/, '').replace(/\)\}$/, '').replace(/([a-z])\*$/, '$1').replace(/\/$/, '');
     const recorded = new Set<string>();
     for (const file of readdirSync(join(frozen, release)).filter((f) => f.endsWith('.json') && f !== 'not-frozen.json')) {
       for (const s of (JSON.parse(readFileSync(join(frozen, release, file), 'utf8')) as Fixture).steps) if (!isAsk(s)) recorded.add(shape(s.path));

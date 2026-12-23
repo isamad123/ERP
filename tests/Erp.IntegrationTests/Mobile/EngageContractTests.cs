@@ -53,7 +53,7 @@ public sealed class EngageContractTests(TenancyFixture fx) : IAsyncLifetime
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    public static TheoryData<string> Cases() => ["request_and_ticket_written_offline_are_made_once", "announcements_polls_and_surveys_read_and_answer"];
+    public static TheoryData<string> Cases() => ["request_and_ticket_written_offline_are_made_once", "announcements_polls_and_surveys_read_and_answer", "reads_of_a_person_with_nothing_yet"];
 
     [Theory]
     [MemberData(nameof(Cases))]

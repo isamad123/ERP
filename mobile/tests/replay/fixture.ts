@@ -84,7 +84,7 @@ export class Referrer {
   /** A text that was sent, at the machine time `now`. */
   text(value: string, now: number): string {
     if (INSTANT.test(value)) return this.instant(Date.parse(value), now);
-    if (DATE.test(value)) return this.date(value);
+    if (DATE.test(value)) return this.date(value, now);
     const whole = this.refs.get(value);
     if (whole) return `{{${whole}}}`;
     let out = value;
@@ -92,7 +92,7 @@ export class Referrer {
       for (const form of new Set([known, encodeURIComponent(known)])) if (out.includes(form)) out = out.split(form).join(form === known ? `{{${ref}}}` : `{{%${ref}}}`);
     }
     out = out.replace(UUID, (u) => (isMadeUp(u) ? u : this.key(u)));
-    return out.replace(/(?<![\w{.|-])\d{4}-\d{2}-\d{2}(?![\w-])/g, (d) => this.date(d)).replace(/(?<![\w{.|-])\d{4}-\d{2}(?![\w-])/g, (m) => {
+    return out.replace(/(?<![\w{.|-])\d{4}-\d{2}-\d{2}(?![\w-])/g, (d) => this.date(d, now)).replace(/(?<![\w{.|-])\d{4}-\d{2}(?![\w-])/g, (m) => {
       const found = [...this.refs].find(([v]) => v.startsWith(`${m}-`));
       return found ? `{{${found[1]}|7}}` : m;
     });
@@ -116,7 +116,8 @@ export class Referrer {
     return `{{${name}${by < 0 ? '-' : '+'}${Math.abs(by)}}}`;
   }
 
-  private date(value: string): string {
+  private date(value: string, now: number): string {
+    if (this.dates.length === 0 && value === new Date(now).toISOString().slice(0, 10)) return '{{now|10}}';
     const at = Date.parse(value);
     const near = (this.dates.length > 0 ? this.dates : this.answeredDates).reduce<[number, string] | null>((best, d) => (!best || Math.abs(at - d[0]) < Math.abs(at - best[0]) ? d : best), null);
     if (!near) return value;

@@ -248,7 +248,7 @@ export const scenarios: Record<string, (w: World) => Promise<void>> = {
     const before = outboxOver();
     w.network.cut();
     const titles = ['offline one ' + key(), 'offline two ' + key()];
-    for (const title of titles) await before.enqueue({ command: 'test.note', path: '/api/test/sync/notes', body: { title } });
+    for (const [i, title] of titles.entries()) await before.enqueue({ command: 'test.note', path: '/api/test/sync/notes', body: { title }, capturedAt: new Date(w.clock.now().getTime() - 1000 + i) });
     const down = await before.flush(true);
     assert.equal(down.offline, true);
     assert.equal(await before.unsynced(), 2, 'both actions wait on the phone');

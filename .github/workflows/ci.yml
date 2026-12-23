@@ -69,7 +69,7 @@ jobs:
             # S1.65a: the mobile parts run only for files they read (the workspace, its tests and pinned previous client, and the shared tokens,
             # catalogues, gates and this workflow); every other pull request skips them, and the `web` collector accepts that.
             case "$f" in
-              mobile/*|tests/Mobile/*|web/packages/ui/tokens/*|web/packages/i18n/messages/*|build/i18n*|build/licence*|.github/workflows/ci.yml) mobile=true ;;
+              mobile/*|tests/Mobile/*|tests/Contracts/mobile/*|web/packages/ui/tokens/*|web/packages/i18n/messages/*|build/i18n*|build/licence*|.github/workflows/ci.yml) mobile=true ;;
             esac
             case "$f" in
               docs/specs/*|docs/decisions/*|docs/slices/*|docs/handoff/*|docs/adr/*|docs/runbooks/*|docs/setup/*) ;; # DOC_ONLY
