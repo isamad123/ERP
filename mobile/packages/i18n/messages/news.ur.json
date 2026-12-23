@@ -39,5 +39,7 @@
   "nw.reason.generic": "کمپنی یہ نہیں کر سکی۔ دوبارہ کوشش کریں یا ایچ آر سے پوچھیں۔",
   "nw.reason.not_found": "یہ اب موجود نہیں۔",
   "nw.reason.forbidden": "آپ کے کردار کو اس کی اجازت نہیں۔",
-  "nw.reason.employment_required": "آپ کا اکاؤنٹ کسی ملازمت سے منسلک نہیں۔"
+  "nw.reason.employment_required": "آپ کا اکاؤنٹ کسی ملازمت سے منسلک نہیں۔",
+  "notifications.push.hrm.announcement.published": "ایچ آر کی طرف سے نیا اعلان",
+  "notifications.push.hrm.announcement.reminder": "ایک اعلان کی تصدیق کریں"
 }
