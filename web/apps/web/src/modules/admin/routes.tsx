@@ -14,6 +14,7 @@ import { routesApi, type RouteDefinition, type RouteDocumentType, type RouteJson
 import { users } from '../../api/users';
 import { nameOf } from '../../api/workflow';
 import { companyName, useShell } from '../../shell/context';
+import { ActionList } from './routes-actions';
 import { StepCard } from './routes-step';
 import { canonical, MAX_STEPS, move, newStep, stepOfProblem, stepTitle, tidy, type SentenceContext } from './routes-model';
 import { ReasonDialog, useProblemText } from './users-parts';
@@ -170,7 +171,7 @@ function VersionView({ definition, versions, shown, type, onVersion }: { definit
     setProblems(result.problems);
     setChecked(result.ready);
   });
-  const patchStep = (index: number, step: RouteJson['steps'][number]) => { setRoute({ steps: route.steps.map((s, i) => (i === index ? step : s)) }); setChecked(null); };
+  const patchStep = (index: number, step: RouteJson['steps'][number]) => { setRoute({ ...route, steps: route.steps.map((s, i) => (i === index ? step : s)) }); setChecked(null); };
   const hasPlainStep = route.steps.some((s) => !s.condition);
 
   return (
@@ -207,11 +208,12 @@ function VersionView({ definition, versions, shown, type, onVersion }: { definit
           {route.steps.map((step, index) => (
             <StepCard key={`${index}:${step.key}`} step={step} index={index} count={route.steps.length} type={type} roles={roles.data ?? []} readOnly={!editable} people={people} sentence={sentence}
               problems={(problems ?? []).filter((p) => stepOfProblem(p.path) === index).map(words)}
-              onChange={(s) => patchStep(index, s)} onMove={(by) => { setRoute({ steps: move(route.steps, index, by) }); setChecked(null); }}
-              onRemove={() => { setRoute({ steps: route.steps.filter((_, i) => i !== index) }); setChecked(null); toast.success(t('routes.step.removed')); }}
+              onChange={(s) => patchStep(index, s)} onMove={(by) => { setRoute({ ...route, steps: move(route.steps, index, by) }); setChecked(null); }}
+              onRemove={() => { setRoute({ ...route, steps: route.steps.filter((_, i) => i !== index) }); setChecked(null); toast.success(t('routes.step.removed')); }}
               onPerson={(pid, name) => setPeople((p) => ({ ...p, [pid]: name }))} />
           ))}
-          {editable && route.steps.length < MAX_STEPS && <div><Button variant="secondary" icon={<Plus size={16} aria-hidden="true" />} onPress={() => setRoute({ steps: [...route.steps, newStep(route.steps)] })}>{t('routes.step.add')}</Button></div>}
+          {editable && route.steps.length < MAX_STEPS && <div><Button variant="secondary" icon={<Plus size={16} aria-hidden="true" />} onPress={() => setRoute({ ...route, steps: [...route.steps, newStep(route.steps)] })}>{t('routes.step.add')}</Button></div>}
+          <ActionList actions={route.actions ?? []} steps={route.steps} roles={roles.data ?? []} readOnly={!editable} onChange={(actions) => { setRoute({ ...route, actions }); setChecked(null); }} />
           {editable && route.steps.length > 0 && !hasPlainStep && <Banner tone="warning">{t('routes.when.needStep')}</Banner>}
           {(problems ?? []).some((p) => stepOfProblem(p.path) === null) && <Banner tone="danger"><ul className="erp-route-problems">{(problems ?? []).filter((p) => stepOfProblem(p.path) === null).map((p) => <li key={p.path + p.error}>{words(p)}</li>)}</ul></Banner>}
           {checked === true && <Banner tone="success">{t('routes.check.ok')}</Banner>}

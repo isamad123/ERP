@@ -33,7 +33,6 @@ internal sealed partial class TaskService
     private const string ReviewRestartReason = "hrm.task.review_restarted";
     public const string MinutesInvalid = "errors.hrm.task.work_minutes_invalid";
 
-    private static readonly string[] HttpActions = [TaskActions.Cancel, TaskActions.Hold, TaskActions.Resume, TaskActions.Close, TaskActions.Reopen, TaskActions.Acknowledge, TaskActions.Rework];
     private static readonly string[] CleanOrScanning = ["clean", "uploading"];
 
     public Task<PeopleResult> ActAsync(Guid id, string action, TaskAct act, CancellationToken cancellationToken)
@@ -44,7 +43,7 @@ internal sealed partial class TaskService
             return Task.FromResult(PeopleResult.Forbidden(WorkflowOnly)); // TFA-24: a review decision is the workflow's
         }
 
-        return HttpActions.Contains(action)
+        return TaskModel.TextActions.Contains(action)
             ? TransitionAsync(id, action, act.Reason, act.Comment, act.RowVersion, null, cancellationToken)
             : Task.FromResult(PeopleResult.Invalid(TaskStateMachine.Unknown));
     }

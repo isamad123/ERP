@@ -110,6 +110,14 @@ public sealed class EmployeePortalTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("12 Garden Road", addresses.Single(a => a.GetProperty("kind").GetString() == "current").GetProperty("address").GetProperty("line1").GetString());
         var mine = (await _h.GetAsync(r.User, $"{Me}/change-requests", Ct)).Json.GetProperty("items")[0];
         Assert.Equal("applied", mine.GetProperty("status").GetString());
+
+        // Re-check R3 (R-1662): a request for a work e-mail that was already waiting at the upgrade writes nothing when somebody approves it.
+        var waiting = await _h.PostAsync(r.User, $"{Me}/change-requests", new { kind = "address", proposed = new { kind = "mailing", address = new { line1 = "1", city = "Karachi" } } }, Ct);
+        var instance = waiting.Json.GetProperty("instanceId").GetGuid();
+        await _h.ExecAsync("update hrm.change_requests set entity_type = 'contact', proposed = '{\"kind\":\"email_work\",\"value\":\"waiting@example.test\"}'::jsonb where workflow_instance_id = $1", Ct, instance);
+        var refused = await _h.PostAsync(r.Approver, $"/api/wf/tasks/{await TaskOfAsync(instance)}/approve", new { comment = "ok" }, Ct);
+        Assert.True(refused.Status == HttpStatusCode.BadRequest, refused.Body);
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.person_contacts where value = 'waiting@example.test'", Ct));
         Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.change_request.decided' and aggregate_id = $1", Ct, mine.GetProperty("id").GetGuid()));
 
         // A rejected change leaves the record as it was.

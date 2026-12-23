@@ -23,3 +23,7 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
 - [ ] The baseline role `executive` reviewed with the customer: scope all companies, no salary class, no map; narrowed to a region's units for regional managers, salary class or `hrm.location_map.executive` given only by the customer's choice (R-1390, R-1395, R-1396).
 - [ ] The executive map stays off (`hrm.att.map_executive_enabled` off, `hrm.att.map_executive_level` aggregated) unless the customer's location privacy policy allows it, and the purpose setting reviewed (`hrm.att.evidence_purpose_required`).
 - [ ] The executive load figures of `docs/performance/S1.69-executive.md` re-run on the release candidate (`Suite=Load`, `ExecutiveLoadTests`, 10,000 and 50,000 employees).
+
+## Staff directory (S1.71a, R-1651)
+- [ ] Release note to existing customers: the staff directory for all employees **arrives switched off**. HR switches it on (`hrm.directory.staff_enabled`); every employee then sees the colleagues of their own company with name, job title, unit, work telephone and work e-mail. A new customer starts with it on.
+- [ ] Before switching it on, HR checks the work telephones and work e-mail addresses on file. HR records both; an address the employee last typed themself is not shown.

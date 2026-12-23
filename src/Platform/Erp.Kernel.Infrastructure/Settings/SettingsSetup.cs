@@ -70,6 +70,13 @@ public sealed class ManifestSettingEntry
     [JsonPropertyName("tightenOnly")]
     public bool TightenOnly { get; init; }
 
+    /// <summary>
+    /// The value a customer already in use gets when the setting is first registered (S1.71a, R-1651): a capability that is on for a new
+    /// customer but must not appear by itself at an upgrade. Stored as an ordinary tenant value, which the customer may change.
+    /// </summary>
+    [JsonPropertyName("upgradeDefault")]
+    public bool? UpgradeDefault { get; init; }
+
     [JsonPropertyName("selfService")]
     public bool SelfService { get; init; }
 
@@ -152,10 +159,23 @@ public static class SettingsSetup
         try
         {
             await IdentityDb.ExecuteAsync(connection, tx, "select pg_advisory_xact_lock(hashtext('cfg.settings_setup'))", cancellationToken).ConfigureAwait(false);
+            // The modules this database already had settings of before this run: an upgrade of a module in use, not its first set-up.
+            var inUse = new HashSet<string>(StringComparer.Ordinal);
+            await using (var command = IdentityDb.Command(connection, tx, "select distinct module_id from cfg.settings"))
+            {
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    inUse.Add(reader.GetString(0));
+                }
+            }
+
             foreach (var manifest in manifests)
             {
                 foreach (var s in manifest.Settings)
                 {
+                    var added = s.UpgradeDefault is not null && inUse.Contains(s.Module)
+                        && !await IdentityDb.ScalarAsync<bool>(connection, tx, "select exists (select 1 from cfg.settings where key = $1)", cancellationToken, s.Key).ConfigureAwait(false);
                     await IdentityDb.ExecuteAsync(connection, tx, """
                         insert into cfg.settings (key, module_id, data_type, default_value, validation, allowed_layers, requires_approval, description_i18n,
                                                   is_visible, area, name_i18n, help_i18n, unit, role_rule, self_service, tighten_only)
@@ -175,6 +195,19 @@ public static class SettingsSetup
                         """, cancellationToken, s.Key, s.Module, s.Type, new JsonPayload(s.Default.ToJsonString()), new JsonPayload(s.Validation.ToJsonString()),
                         s.Layers.ToArray(), s.RequiresApproval, new JsonPayload(s.Description.ToJsonString()), s.Visible, s.Area,
                         new JsonPayload(s.Name.ToJsonString()), new JsonPayload(s.Help.ToJsonString()), s.Unit, s.RoleRule, s.SelfService, s.TightenOnly).ConfigureAwait(false);
+                    if (added)
+                    {
+                        await IdentityDb.ExecuteAsync(connection, tx, """
+                            with v as (
+                                insert into cfg.setting_values (id, setting_key, layer, scope_id, value, created_at, created_by, updated_at, updated_by)
+                                values ($1, $2, 'tenant', null, $3, now(), $4, now(), $4)
+                                on conflict (setting_key, layer, scope_id) do nothing
+                                returning id, value)
+                            insert into cfg.setting_value_history (id, setting_value_id, setting_key, layer, scope_id, old_value, new_value, reason, created_at, created_by)
+                            select $5, v.id, $2, 'tenant', null, null, v.value, 'Set at upgrade: an existing customer switches this on itself', now(), $4 from v
+                            """, cancellationToken, Guid.CreateVersion7(), s.Key, new JsonPayload(s.UpgradeDefault!.Value ? "true" : "false"),
+                            ControlPlane.Provisioning.BaselineSeed.SystemUserId, Guid.CreateVersion7()).ConfigureAwait(false);
+                    }
                 }
 
                 // Declared no more: keep the definition and its values, hide it (ruling Q10).

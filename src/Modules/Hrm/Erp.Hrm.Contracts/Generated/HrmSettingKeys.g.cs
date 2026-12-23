@@ -185,6 +185,15 @@ public static class HrmSettingKeys
     /// <summary>How long the exact position of a phone punch is kept as evidence; 0 means not set, and then no position is kept at all, only the result (inside, outside and so on).</summary>
     public const string HrmAttEvidenceRetentionMonths = "hrm.att.evidence_retention_months";
 
+    /// <summary>On: every employee sees the colleagues of their own company with name, job title, unit, work telephone and work e-mail. Off: employees see no directory; HR keeps theirs.</summary>
+    public const string HrmDirectoryStaffEnabled = "hrm.directory.staff_enabled";
+
+    /// <summary>On: people who may use the staff directory can open it in the phone app. Off: the phone app shows no directory.</summary>
+    public const string HrmMobileDirectoryEnabled = "hrm.mobile.directory_enabled";
+
+    /// <summary>Besides the name, the phone directory shows only the details listed here: employee number, job title, unit, location, work telephone and work e-mail.</summary>
+    public const string HrmMobileDirectoryFields = "hrm.mobile.directory_fields";
+
     /// <summary>How many recent months of a person's own attendance the phone app keeps in its encrypted store for viewing without a connection; 0 keeps none.</summary>
     public const string HrmMobileAttendanceCacheMonths = "hrm.mobile.attendance_cache_months";
 
@@ -196,6 +205,18 @@ public static class HrmSettingKeys
 
     /// <summary>After the person proves it is them again, the full account number shows for this many seconds and then masks itself; it is never copied to the clipboard by the app.</summary>
     public const string HrmMobileBankRevealSeconds = "hrm.mobile.bank_reveal_seconds";
+
+    /// <summary>Shows the manager workspace (My team) in the phone app's My view / workspace switch.</summary>
+    public const string HrmSspWorkspaceManagerMobile = "hrm.ssp.workspace.manager.mobile";
+
+    /// <summary>Shows the HR workspace in the phone app's My view / workspace switch.</summary>
+    public const string HrmSspWorkspaceHrMobile = "hrm.ssp.workspace.hr.mobile";
+
+    /// <summary>Shows the executive workspace in the phone app's My view / workspace switch.</summary>
+    public const string HrmSspWorkspaceExecutiveMobile = "hrm.ssp.workspace.executive.mobile";
+
+    /// <summary>The phone app keeps the last executive dashboard it received (only the aggregated tiles the server marks as keepable, never pay figures or drill-downs) in its encrypted store for this many hours, and shows it offline with the time it was made. 0 means nothing is kept.</summary>
+    public const string HrmMobileWorkspaceCacheHours = "hrm.mobile.workspace_cache_hours";
 
     /// <summary>0 (the default) means the phone app never keeps payslips or other pay data: every pay screen is read from the company each time. A number keeps the last pay summary in the app's encrypted store for that many minutes, so it opens without a connection.</summary>
     public const string HrmMobileCachePayrollMinutes = "hrm.mobile.cache_payroll_minutes";

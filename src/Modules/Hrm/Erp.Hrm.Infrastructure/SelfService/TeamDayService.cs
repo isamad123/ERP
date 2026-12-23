@@ -156,7 +156,7 @@ internal sealed partial class TeamDayService(
         }
 
         var visible = await scope.ApplyAsync(db.Set<PersonContact>().AsNoTracking(), PersonContactAccess.Scope, "read", Source, ct).ConfigureAwait(false);
-        var contacts = await visible.Where(c => personIds.Contains(c.PersonId) && (c.Kind == "mobile" || c.Kind == "phone" || c.Kind == "email_work")).ToListAsync(ct).ConfigureAwait(false);
+        var contacts = await visible.Where(c => personIds.Contains(c.PersonId) && (c.Kind == "mobile" || c.Kind == "phone" || c.Kind == "phone_work" || c.Kind == "email_work")).ToListAsync(ct).ConfigureAwait(false);
         if (contacts.Count == 0)
         {
             return result;
@@ -175,7 +175,7 @@ internal sealed partial class TeamDayService(
 
         foreach (var group in open.GroupBy(c => c.PersonId))
         {
-            var phone = group.Where(c => c.Kind is "mobile" or "phone" && PhoneShape().IsMatch(c.Value)).OrderBy(c => c.Kind == "mobile" ? 0 : 1).ThenByDescending(c => c.IsPrimary).FirstOrDefault();
+            var phone = group.Where(c => c.Kind is "mobile" or "phone" or "phone_work" && PhoneShape().IsMatch(c.Value)).OrderBy(c => c.Kind == "phone_work" ? 0 : c.Kind == "mobile" ? 1 : 2).ThenByDescending(c => c.IsPrimary).FirstOrDefault();
             var mail = group.Where(c => c.Kind == "email_work" && EmailShape().IsMatch(c.Value)).OrderByDescending(c => c.IsPrimary).FirstOrDefault();
             if (phone is not null || mail is not null)
             {

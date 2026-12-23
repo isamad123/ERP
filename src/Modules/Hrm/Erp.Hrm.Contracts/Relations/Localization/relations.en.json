@@ -89,6 +89,7 @@
   "permissions.hrm.surveys.manage": "Write, open and close surveys.",
   "permissions.hrm.surveys.results": "Read survey and poll results, shown only for groups at or above the minimum group size.",
   "permissions.hrm.surveys.respond": "See the surveys that ask you and answer them.",
+  "permissions.hrm.directory.manage": "Switch the staff directory for all employees on or off.",
   "permissions.hrm.directory.read": "Look people up in the staff directory of your company.",
   "permissions.hrm.helpdesk.manage": "Set up the HR helpdesk: queues, categories, service levels, routing and canned responses; sees every ticket of the company.",
   "permissions.hrm.helpdesk.agent": "Work the HR helpdesk tickets of the queues you are an agent of.",

@@ -187,6 +187,9 @@ public static partial class ApiHost
         services.AddScoped<IFiscalCalendarService, FiscalCalendarService>(); // S1.74c: FR-KRN-ORG-05
         services.AddScoped<ICurrencyService, CurrencyService>(); // S1.74c: FR-KRN-LOC-04
         services.AddScoped<ITranslationService, TranslationService>(); // S1.74c: FR-KRN-LOC-05
+        services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomObjectService, Erp.Kernel.Infrastructure.Metadata.CustomObjectService>(); // S1.74c: FR-KRN-MET-10
+        services.AddScoped<Erp.Kernel.Infrastructure.Audit.IRecordValueGate, Erp.Kernel.Infrastructure.Metadata.CustomRecordValueGate>();
+        services.AddScoped<Erp.Kernel.Contracts.Metadata.IStatusModelAdministration, Erp.Kernel.Infrastructure.Metadata.StatusModelService>(); // S1.74c: FR-KRN-MET-30
         foreach (var table in KernelTranslatableTables.All.Concat(Erp.Hrm.Infrastructure.Persistence.HrmTranslatableTables.All))
         {
             services.AddSingleton(table);
@@ -517,6 +520,7 @@ public static partial class ApiHost
         Erp.Hrm.Api.Attendance.AttendanceReportEndpoints.MapHrmAttendanceReportEndpoints(api); // S1.30b live dashboard and standard attendance reports
         Erp.Hrm.Api.Reports.HrReportEndpoints.MapHrmHrReportEndpoints(api); // S1.51a report catalogue and the standard HR reports
         Erp.Hrm.Api.Reports.ExecutiveEndpoints.MapHrmExecutiveEndpoints(api); // S1.69c executive workspace
+        Erp.Hrm.Api.Reports.MobileReportEndpoints.MapHrmMobileReportEndpoints(api); // S1.69d mobile administrator reports
         Erp.Hrm.Api.Attendance.AttendanceRequestEndpoints.MapHrmAttendanceRequestEndpoints(api); // S1.30a regularization and duty requests
         Erp.Hrm.Api.Documents.DocumentEndpoints.MapHrmDocumentEndpoints(api); // S1.24a employee document vault
         Erp.Hrm.Api.Letters.LetterEndpoints.MapHrmLetterEndpoints(api); // S1.24b letters

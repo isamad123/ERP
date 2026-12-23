@@ -25,6 +25,8 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Aud.SubjectKeyConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.ConfigVersionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.CustomFieldDefConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.CustomObjectConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.CustomRecordConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.FeatureFlagOverrideConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.FeatureFlagConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.FieldClassificationConfiguration());
@@ -44,6 +46,7 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.SettingValueConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.SettingConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.SetupTaskConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.StatusModelRuleConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.TextOverrideConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Doc.FileConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Doc.GeneratedDocumentConfiguration());
@@ -163,6 +166,8 @@ public static class KernelGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.Generated.Aud.IChangeLogRepository, global::Erp.Kernel.Infrastructure.Generated.Aud.ChangeLogRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Aud.ISecurityEventRepository, global::Erp.Kernel.Infrastructure.Generated.Aud.SecurityEventRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.ICustomFieldDefRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.CustomFieldDefRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.ICustomObjectRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.CustomObjectRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.ICustomRecordRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.CustomRecordRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.IFeatureFlagOverrideRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.FeatureFlagOverrideRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.IFieldClassificationRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.FieldClassificationRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.IFormDraftRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.FormDraftRepository>();
@@ -177,6 +182,7 @@ public static class KernelGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.ISettingValueHistoryRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.SettingValueHistoryRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.ISettingValueRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.SettingValueRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.ISetupTaskRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.SetupTaskRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.IStatusModelRuleRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.StatusModelRuleRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.ITextOverrideRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.TextOverrideRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Doc.IFileRepository, global::Erp.Kernel.Infrastructure.Generated.Doc.FileRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Doc.IGeneratedDocumentRepository, global::Erp.Kernel.Infrastructure.Generated.Doc.GeneratedDocumentRepository>();

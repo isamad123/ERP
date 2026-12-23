@@ -311,7 +311,9 @@ public sealed partial class WorkflowEngine
         var queueOpen = task.AssigneeUserId is null && task.AssigneeRoleId is not null;
         if (await CanDecideAsync(work, request, capacity.ActingFor ?? work.Actor, ct).ConfigureAwait(false))
         {
-            actions.AddRange(["approve", "reject", "return", "reassign"]);
+            actions.AddRange(await AlreadyApprovedAsync(work, request, task, capacity.ActingFor, ct).ConfigureAwait(false)
+                ? ["reject", "return", "reassign"]
+                : ["approve", "reject", "return", "reassign"]);
             if (task.InfoRequestedAt is null)
             {
                 actions.Add("ask");

@@ -17,6 +17,9 @@ public sealed class ReportCatalogue
     public const string ReportKind = "report";
     public const string TileKind = "tile";
 
+    /// <summary>An indicator of the executive workspace listed as standard content (S1.69d, FR-HRM-RPT-08): aggregated, opened with the executive permission, never exported.</summary>
+    public const string ExecutiveKind = "executive";
+
     public ReportCatalogue(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
@@ -28,9 +31,9 @@ public sealed class ReportCatalogue
                 Text(e, "code"), Text(e, "module"), Text(e, "kind"), Text(e, "nameKey"), Text(e, "descriptionKey"), Text(e, "permission"), Text(e, "api"), Text(e, "source"),
                 List(e, "filters"), Text(e, "exportType"), List(e, "exportFormats"), Text(e, "requirement"), Text(e, "slice"),
                 e.TryGetProperty("listedBy", out var l) ? l.GetString() : null, e.TryGetProperty("needs", out var n) ? n.GetString() : null);
-            if (entry.Kind is not (ReportKind or TileKind))
+            if (entry.Kind is not (ReportKind or TileKind or ExecutiveKind))
             {
-                throw new InvalidOperationException($"Catalogue entry {entry.Code}: kind {entry.Kind} is not report or tile.");
+                throw new InvalidOperationException($"Catalogue entry {entry.Code}: kind {entry.Kind} is not report, tile or executive.");
             }
 
             if (entries.Exists(x => x.Code == entry.Code))

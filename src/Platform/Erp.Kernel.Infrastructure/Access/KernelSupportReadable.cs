@@ -11,19 +11,20 @@ public static class KernelSupportReadable
 {
     public static SupportReadable List { get; } = new("kernel",
     [
-        "cfg.custom_field_defs.read", "cfg.feature_flag_overrides.read", "cfg.installed_packs.read", "cfg.labels.read", "cfg.licence.read", "cfg.numbering_schemes.read",
+        "cfg.custom_field_defs.read", "cfg.custom_objects.read", "cfg.feature_flag_overrides.read", "cfg.installed_packs.read", "cfg.labels.read", "cfg.licence.read", "cfg.numbering_schemes.read",
         "cfg.numbering_voids.read", "cfg.option_list_items.read", "cfg.option_lists.read", "cfg.pack_items.read", "cfg.setting_values.read", "cfg.setup_tasks.read",
         "cfg.text_overrides.read", "cfg.field_classifications.read",
         "doc.retention_rules.read", "doc.template_versions.read", "doc.templates.read",
         "itg.account_mappings.read", "itg.import_templates.read",
         "job.definitions.read",
         "ntf.catalogue.read", "ntf.preferences.read", "ntf.subscriptions.read", "ntf.templates.read",
-        "org.branches.read", "org.companies.read", "org.company_relationships.read", "org.fiscal_calendars.read", "org.fiscal_periods.read", "ref.currencies.read", "cfg.translations.read", "ref.exchange_rate_types.read", "ref.exchange_rates.read", "org.locations.read", "org.org_hierarchies.read", "org.org_unit_links.read", "org.org_unit_types.read", "org.org_units.read",
+        "org.branches.read", "org.companies.read", "org.company_relationships.read", "org.fiscal_calendars.read", "org.fiscal_periods.read", "ref.currencies.read", "cfg.translations.read", "cfg.status_models.read", "cfg.status_model_rules.read", "ref.exchange_rate_types.read", "ref.exchange_rates.read", "org.locations.read", "org.org_hierarchies.read", "org.org_unit_links.read", "org.org_unit_types.read", "org.org_units.read",
         "ref.banks.read", "ref.calendars.read", "ref.holidays.read",
         "wf.workflow_definitions.read", "wf.workflow_versions.read",
     ],
     new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["cfg.custom_records.read"] = "a custom record holds whatever the customer keeps in it",
         ["wf.workflow_instances.read"] = "a route's values copy the request: amounts of pay runs, loans and write-offs, people's proposed changes (review H2)",
         ["wf.workflow_history.read"] = "the history keeps the route's values at every step (review H2)",
         ["wf.workflow_tasks.read"] = "deciders' comments are free text about people",

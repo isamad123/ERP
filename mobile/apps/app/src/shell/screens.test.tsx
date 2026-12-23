@@ -1,3 +1,4 @@
+import { Text } from 'react-native';
 import { act, render, screen, fireEvent } from '@testing-library/react-native';
 import { readPolicy } from '@erp/mobile-api-client';
 import type { OutboxItem } from '@erp/mobile-api-client';
@@ -114,3 +115,39 @@ describe('shell screens (FR-HRM-MUX-01 to -08)', () => {
     expect(signedOut).toBe(1);
   });
 });
+
+describe('S1.69d: the My view / workspace switch (FR-HRM-MUX-02, MOB-34, WSP-27)', () => {
+  const withWorkspaces = (permissions: string[], built: string[]): ShellRuntime => {
+    const rt = runtime();
+    (rt as unknown as { state: RuntimeState }).state = { ...baseState, permissions: new Set(permissions) };
+    for (const code of built) rt.screens.register(`workspace.${code}`, () => <Text>{`${code} workspace body`}</Text>);
+    return rt;
+  };
+  const switchName = (key: 'nav.workspace.switch' | 'nav.workspace.manager' | 'nav.workspace.executive' | 'nav.workspace.hr') => translate('en', key);
+
+  it('shows no switch without a role, and no dead entry for a role whose workspace is not built', async () => {
+    await wrap('en', 'light', <Shell {...shellProps(withWorkspaces(['hrm.executive_dashboard.read'], []))} />);
+    expect(screen.queryByRole('button', { name: switchName('nav.workspace.switch') })).toBeNull();
+  });
+
+  it('an executive switches to the executive workspace and back; the five tabs are unchanged and a tab returns to My view', async () => {
+    await wrap('en', 'light', <Shell {...shellProps(withWorkspaces(['hrm.executive_dashboard.read'], ['executive']))} />);
+    await fireEvent.press(screen.getByRole('button', { name: switchName('nav.workspace.switch') }));
+    expect(await screen.findByText('executive workspace body')).toBeTruthy();
+    expect(screen.getAllByRole('tab').length).toBe(TABS.length);
+    await fireEvent.press(screen.getByRole('tab', { name: translate('en', 'nav.leave') }));
+    expect(screen.queryByText('executive workspace body')).toBeNull();
+  });
+
+  it('a person with two workspaces cycles My view, the first, the second, My view', async () => {
+    await wrap('en', 'light', <Shell {...shellProps(withWorkspaces(['hrm.team.read', 'hrm.executive_dashboard.read'], ['manager', 'executive']))} />);
+    await fireEvent.press(screen.getByRole('button', { name: switchName('nav.workspace.switch') }));
+    expect(await screen.findByText('manager workspace body')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: switchName('nav.workspace.manager') }));
+    expect(await screen.findByText('executive workspace body')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: switchName('nav.workspace.executive') }));
+    expect(screen.queryByText('executive workspace body')).toBeNull();
+    expect(screen.getByRole('button', { name: switchName('nav.workspace.switch') })).toBeTruthy();
+  });
+});
+

@@ -24,7 +24,8 @@
     "personId",
     "kind",
     "value",
-    "isPrimary"
+    "isPrimary",
+    "selfEntered"
   ],
   "search": [],
   "constraints": {
@@ -72,6 +73,10 @@
           "labelKey": "options.hrm.person_contacts.kind.phone"
         },
         {
+          "value": "phone_work",
+          "labelKey": "options.hrm.person_contacts.kind.phone_work"
+        },
+        {
           "value": "email_personal",
           "labelKey": "options.hrm.person_contacts.kind.email_personal"
         },
@@ -105,6 +110,16 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.person_contacts.is_primary"
+    },
+    {
+      "column": "self_entered",
+      "field": "selfEntered",
+      "kind": "Bool",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.person_contacts.self_entered"
     },
     {
       "column": "created_at",

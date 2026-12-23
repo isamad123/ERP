@@ -44,7 +44,7 @@ internal sealed class ChangeApplier(HrmDbContext db)
                     }
 
                     var kindCode = Text(proposed, "kind") ?? existing?.Kind;
-                    if (kindCode is null || !PersonService.ContactKinds.Contains(kindCode, StringComparer.Ordinal))
+                    if (kindCode is null || !PersonService.SelfContactKinds.Contains(kindCode, StringComparer.Ordinal) || existing?.Kind is "phone_work" or "email_work")
                     {
                         errors["kind"] = [kindCode is null ? Required : UnknownCode];
                     }
@@ -148,6 +148,12 @@ internal sealed class ChangeApplier(HrmDbContext db)
                     if (entityId is not null && row is null)
                     {
                         return SelfServiceErrors.RowGone;
+                    }
+
+                    // R-1662: a request waiting since before the upgrade may name a work contact; approving it must not write one.
+                    if (!PersonService.SelfContactKinds.Contains(Text(proposed, "kind") ?? row?.Kind, StringComparer.Ordinal) || row?.Kind is "phone_work" or "email_work")
+                    {
+                        return UnknownCode;
                     }
 
                     var adding = row is null;

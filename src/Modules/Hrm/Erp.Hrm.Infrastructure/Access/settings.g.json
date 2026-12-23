@@ -1957,6 +1957,114 @@
       }
     },
     {
+      "key": "hrm.directory.staff_enabled",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.employment",
+      "unit": null,
+      "name": {
+        "en": "Staff directory for all employees",
+        "ur": "تمام ملازمین کے لیے عملے کی ڈائریکٹری"
+      },
+      "description": {
+        "en": "On: every employee sees the colleagues of their own company with name, job title, unit, work telephone and work e-mail. Off: employees see no directory; HR keeps theirs",
+        "ur": "آن: ہر ملازم اپنی کمپنی کے ساتھیوں کا نام، عہدہ، یونٹ، دفتری فون اور دفتری ای میل دیکھتا ہے۔ آف: ملازمین کو کوئی ڈائریکٹری نہیں دکھتی؛ ایچ آر کی ڈائریکٹری برقرار رہتی ہے"
+      },
+      "help": {
+        "en": "No private telephone, address, date of birth or salary is ever shown. A work telephone is the contact kind HR records as work phone; work telephone and work e-mail are recorded by HR. HR or a company or tenant administrator may change it. A customer already in use when this arrives starts with it off.",
+        "ur": "کوئی ذاتی فون، پتہ، تاریخ پیدائش یا تنخواہ کبھی نہیں دکھائی جاتی۔ دفتری فون وہ رابطہ ہے جو ایچ آر دفتری فون کے طور پر درج کرتا ہے؛ دفتری فون اور دفتری ای میل ایچ آر درج کرتا ہے۔ ایچ آر یا کمپنی یا ٹیننٹ ایڈمنسٹریٹر اسے بدل سکتا ہے۔ جو ادارہ پہلے سے استعمال میں ہو اس میں یہ شروع میں آف رہتی ہے۔"
+      },
+      "upgradeDefault": false
+    },
+    {
+      "key": "hrm.mobile.directory_enabled",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.employment",
+      "unit": null,
+      "name": {
+        "en": "Staff directory on the phone",
+        "ur": "فون پر عملے کی ڈائریکٹری"
+      },
+      "description": {
+        "en": "On: people who may use the staff directory can open it in the phone app. Off: the phone app shows no directory",
+        "ur": "آن: جو لوگ عملے کی ڈائریکٹری استعمال کر سکتے ہیں وہ اسے فون ایپ میں کھول سکتے ہیں۔ آف: فون ایپ میں کوئی ڈائریکٹری نہیں"
+      },
+      "help": {
+        "en": "Who may use the directory at all is set by roles; names still follow each person's field rules.",
+        "ur": "ڈائریکٹری کون استعمال کر سکتا ہے یہ کرداروں سے طے ہوتا ہے؛ نام پھر بھی ہر شخص کے فیلڈ قواعد کے مطابق دکھتے ہیں۔"
+      }
+    },
+    {
+      "key": "hrm.mobile.directory_fields",
+      "module": "hrm",
+      "type": "list",
+      "default": [
+        "employee_no",
+        "title",
+        "unit",
+        "location",
+        "work_phone",
+        "work_email"
+      ],
+      "validation": {
+        "choices": [
+          "employee_no",
+          "title",
+          "unit",
+          "location",
+          "work_phone",
+          "work_email"
+        ],
+        "max_items": 6
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.employment",
+      "unit": null,
+      "name": {
+        "en": "Details the phone directory shows",
+        "ur": "فون ڈائریکٹری جو تفصیلات دکھاتی ہے"
+      },
+      "description": {
+        "en": "Besides the name, the phone directory shows only the details listed here: employee number, job title, unit, location, work telephone and work e-mail",
+        "ur": "نام کے علاوہ فون ڈائریکٹری صرف یہاں درج تفصیلات دکھاتی ہے: ملازم نمبر، عہدہ، یونٹ، مقام، دفتری فون اور دفتری ای میل"
+      },
+      "help": {
+        "en": "An empty list shows names only.",
+        "ur": "خالی فہرست صرف نام دکھاتی ہے۔"
+      }
+    },
+    {
       "key": "hrm.mobile.attendance_cache_months",
       "module": "hrm",
       "type": "int",
@@ -2087,6 +2195,128 @@
       "help": {
         "en": "Every reveal is written to the access log.",
         "ur": "ہر بار ظاہر کرنا رسائی کے لاگ میں لکھا جاتا ہے۔"
+      }
+    },
+    {
+      "key": "hrm.ssp.workspace.manager.mobile",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.employment",
+      "unit": null,
+      "name": {
+        "en": "Phone: Manager workspace (My team)",
+        "ur": "فون: مینیجر ورک اسپیس (میری ٹیم)"
+      },
+      "description": {
+        "en": "Shows the manager workspace (My team) in the phone app's My view / workspace switch",
+        "ur": "فون ایپ کے «میرا منظر / ورک اسپیس» سوئچ میں مینیجر ورک اسپیس (میری ٹیم) دکھاتا ہے"
+      },
+      "help": {
+        "en": "On by default for people whose role has the workspace and whose company is licensed for it. Switch it off to hide it on the phone; a person without the role never sees it, whatever this says.",
+        "ur": "جن کے کردار میں یہ ورک اسپیس ہو اور جن کی کمپنی کو اس کا لائسنس ہو ان کے لیے پہلے سے آن ہے۔ فون پر چھپانے کے لیے بند کریں؛ جس کے پاس کردار نہ ہو وہ اسے اس ترتیب سے قطع نظر کبھی نہیں دیکھتا۔"
+      }
+    },
+    {
+      "key": "hrm.ssp.workspace.hr.mobile",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.employment",
+      "unit": null,
+      "name": {
+        "en": "Phone: HR workspace",
+        "ur": "فون: ایچ آر ورک اسپیس"
+      },
+      "description": {
+        "en": "Shows the HR workspace in the phone app's My view / workspace switch",
+        "ur": "فون ایپ کے «میرا منظر / ورک اسپیس» سوئچ میں ایچ آر ورک اسپیس دکھاتا ہے"
+      },
+      "help": {
+        "en": "On by default for people whose role has the workspace and whose company is licensed for it. Switch it off to hide it on the phone; a person without the role never sees it, whatever this says.",
+        "ur": "جن کے کردار میں یہ ورک اسپیس ہو اور جن کی کمپنی کو اس کا لائسنس ہو ان کے لیے پہلے سے آن ہے۔ فون پر چھپانے کے لیے بند کریں؛ جس کے پاس کردار نہ ہو وہ اسے اس ترتیب سے قطع نظر کبھی نہیں دیکھتا۔"
+      }
+    },
+    {
+      "key": "hrm.ssp.workspace.executive.mobile",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.employment",
+      "unit": null,
+      "name": {
+        "en": "Phone: Executive workspace",
+        "ur": "فون: ایگزیکٹو ورک اسپیس"
+      },
+      "description": {
+        "en": "Shows the executive workspace in the phone app's My view / workspace switch",
+        "ur": "فون ایپ کے «میرا منظر / ورک اسپیس» سوئچ میں ایگزیکٹو ورک اسپیس دکھاتا ہے"
+      },
+      "help": {
+        "en": "On by default for people whose role has the workspace and whose company is licensed for it. Switch it off to hide it on the phone; a person without the role never sees it, whatever this says.",
+        "ur": "جن کے کردار میں یہ ورک اسپیس ہو اور جن کی کمپنی کو اس کا لائسنس ہو ان کے لیے پہلے سے آن ہے۔ فون پر چھپانے کے لیے بند کریں؛ جس کے پاس کردار نہ ہو وہ اسے اس ترتیب سے قطع نظر کبھی نہیں دیکھتا۔"
+      }
+    },
+    {
+      "key": "hrm.mobile.workspace_cache_hours",
+      "module": "hrm",
+      "type": "int",
+      "default": 72,
+      "validation": {
+        "min": 0,
+        "max": 168
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.employment",
+      "unit": "hours",
+      "name": {
+        "en": "Hours the phone may keep the last dashboard",
+        "ur": "فون آخری ڈیش بورڈ کتنے گھنٹے رکھ سکتا ہے"
+      },
+      "description": {
+        "en": "The phone app keeps the last executive dashboard it received (only the aggregated tiles the server marks as keepable, never pay figures or drill-downs) in its encrypted store for this many hours, and shows it offline with the time it was made. 0 means nothing is kept",
+        "ur": "فون ایپ آخری موصولہ ایگزیکٹو ڈیش بورڈ (صرف مجموعی ٹائلیں جنہیں سرور رکھنے کے قابل بتائے، کبھی تنخواہ کے اعداد یا تفصیلی کھدائی نہیں) اتنے گھنٹے اپنے خفیہ ذخیرے میں رکھتی ہے اور آف لائن بنانے کے وقت کے ساتھ دکھاتی ہے۔ 0 کا مطلب کچھ نہیں رکھا جاتا"
+      },
+      "help": {
+        "en": "The kept copy is removed when the hours pass, at sign-out, when the phone is wiped and when the app's offline limit locks the data. A figure that needs a connection (a drill-down, pay, the map) is never kept.",
+        "ur": "رکھی ہوئی کاپی گھنٹے گزرنے پر، سائن آؤٹ پر، فون صاف ہونے پر اور جب ایپ کی آف لائن حد ڈیٹا بند کر دے تب ہٹا دی جاتی ہے۔ جس عدد کو کنکشن چاہیے (کھدائی، تنخواہ، نقشہ) وہ کبھی نہیں رکھا جاتا۔"
       }
     },
     {

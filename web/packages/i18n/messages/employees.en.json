@@ -114,6 +114,7 @@
   "emp.choice.unspecified": "Not stated",
   "emp.choice.mobile": "Mobile",
   "emp.choice.phone": "Phone",
+  "emp.choice.phone_work": "Work phone",
   "emp.choice.email_personal": "Personal e-mail",
   "emp.choice.email_work": "Work e-mail",
   "emp.choice.permanent": "Permanent",

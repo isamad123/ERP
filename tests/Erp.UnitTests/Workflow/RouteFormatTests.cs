@@ -142,6 +142,22 @@ public sealed partial class RouteFormatTests
         Assert.Equal(expected, Eval(condition, values));
 
     [Fact]
+    public void FR_KRN_WFL_04_FR_KRN_WFL_11_modes_and_actions_are_written_back_and_a_confidential_type_takes_no_action()
+    {
+        var (route, problems) = Parse("""
+            {"steps": [{"key": "a", "name": {"en": "x", "ur": "ی"}, "approver": {"kind": "role", "role": "r"}, "mode": "quorum", "quorum": 3}],
+             "actions": [{"key": "n", "when": "step_approved", "step": "a", "kind": "notify", "role": "r", "condition": {"field": "amount", "op": "gt", "value": "1"}}]}
+            """);
+        Assert.Empty(problems);
+        var stored = RouteFormat.Serialize(route!);
+        var (again, none) = RouteFormat.Parse(J(stored), Fields, true);
+        Assert.Empty(none);
+        Assert.Equal(stored, RouteFormat.Serialize(again!));
+        Assert.Equal((StepModes.Quorum, 3, "n"), (again!.Steps[0].Mode, again.Steps[0].Quorum, again.Actions![0].Key));
+        Assert.Contains(RouteFormat.ConfidentialProblems(again), p => p.ErrorKey == "errors.workflow.action_confidential");
+    }
+
+    [Fact]
     public void FR_KRN_WFL_03_values_sent_by_a_module_must_be_declared_fields_of_the_right_type()
     {
         var values = J("""{"amount": "12.5", "start": "2026-13-01", "salary": 1, "partner": "not-a-guid", "note": null}""")
