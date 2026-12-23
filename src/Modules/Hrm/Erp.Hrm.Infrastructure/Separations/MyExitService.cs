@@ -88,8 +88,7 @@ internal sealed class MyExitService(
         var items = await Items(separation.Id).Where(i => i.OwnerKind == ChecklistOwnerKinds.Employee && i.ActionKind != null && InterviewKinds.Contains(i.ActionKind))
             .OrderBy(i => i.DueDate).ThenBy(i => i.Seq).ThenBy(i => i.Id).ToListAsync(ct).ConfigureAwait(false);
         var itemIds = items.Select(i => i.Id).ToList();
-        var answers = await db.Set<FormResponse>().AsNoTracking()
-            .Where(r => itemIds.Contains(r.ContextId) && ChecklistActions.ItemContexts.Contains(r.ContextType) && r.SubjectEmploymentId == separation.EmploymentId)
+        var answers = await ChecklistActions.OwnResponses(db, separation.EmploymentId, ChecklistStatuses.Offboarding).Where(r => itemIds.Contains(r.ContextId)).OrderBy(r => r.CreatedAt)
             .Select(r => new { r.ContextId, r.Status }).ToListAsync(ct).ConfigureAwait(false);
         return [.. items.Select(i => (object)new
         {

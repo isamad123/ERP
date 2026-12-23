@@ -8,6 +8,7 @@
   "ex.needs_connection": "This needs a connection.",
   "ex.no_answer": "No answer came. It may have arrived: open this page again before you repeat it.",
   "ex.none": "There is nothing here for you.",
+  "ex.not_here": "This notice has nothing to show here. Open it in the web application.",
   "ex.mine": "Your resignation",
   "ex.leaving": "Your leaving",
   "ex.status.submitted": "Waiting for a decision",

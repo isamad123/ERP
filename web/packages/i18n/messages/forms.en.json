@@ -104,6 +104,7 @@
   "form.response.notFound": "This review is not available to you.",
   "form.response.status.draft": "Draft",
   "form.response.status.submitted": "Waiting for sign-off",
+  "form.response.status.sent": "Sent to HR",
   "form.response.status.locked": "Signed off",
   "form.response.score": "Score: {score}",
   "form.response.exitSend": "Send to HR",

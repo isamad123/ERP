@@ -333,9 +333,8 @@ internal sealed class OnboardingService(
             return PeopleResult.Conflict(OnboardingErrors.NotAForm);
         }
 
-        var existing = await (from r in db.Set<FormResponse>().AsNoTracking()
-                              where r.SubjectEmploymentId == employment.Id && ChecklistActions.ItemContexts.Contains(r.ContextType) && r.ContextId == item.Id
-                              select r.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        var existing = await ChecklistActions.OwnResponses(db, employment.Id, checklist.Kind).Where(r => r.ContextId == item.Id)
+            .OrderBy(r => r.CreatedAt).Select(r => r.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (existing != Guid.Empty)
         {
             return new PeopleResult(PeopleOutcome.Done, Body: new { responseId = existing, started = false });

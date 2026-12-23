@@ -114,7 +114,7 @@ const LINK_MAP: readonly (readonly [RegExp, string])[] = [
   [/^\/helpdesk(\/|$)/, 'requests'],
   // S1.71c: the notice of an issued asset, and the person's own exit and grievances. The case team's links (`/cases/…`) open no case on the phone: they go to Home like any unknown path.
   [/^\/me\/assets(\/|$)/, 'assets'],
-  [/^\/me\/(separation|settlement)(\/|$)/, 'exit'],
+  [/^\/(me\/(separation|settlement)|people\/separations)(\/|$)/, 'exit'],
   [/^\/me\/cases(\/|$)/, 'cases'],
   // S1.68c: the vault's and the letters' own links (`/me/documents?paper=<id>`, `/me/letters?letter=<id>`) open the documents function; a letter opens on its letters tab.
   [/^\/me\/letters(\/|$)/, 'documents.letters'],

@@ -38,7 +38,7 @@ function useAct(onDone: () => void) {
   return { message, setMessage, busy, run };
 }
 
-export function ExitScreen({ controller, proof, onLetters }: { controller: ExitController; proof: ProofController | null; onLetters: () => void }) {
+export function ExitScreen({ controller, proof, asked = null, onLetters }: { controller: ExitController; proof: ProofController | null; asked?: string | null; onLetters: () => void }) {
   const { t } = useLook();
   useEffect(() => holdSecureWindow(), []);
   const { value, reload } = useLoaded(() => controller.summary(), [controller]);
@@ -47,6 +47,8 @@ export function ExitScreen({ controller, proof, onLetters }: { controller: ExitC
   if (value === null) return <Body muted>{t('ex.loading')}</Body>;
   if (value.kind !== 'server') return <Card title={t('nav.exit')}><Body>{t(value.kind === 'offline' ? 'ex.needs_connection' : 'ex.reason.generic')}</Body><Button label={t('ex.retry')} secondary onPress={reload} /></Card>;
   const x = value.value;
+  // A notice may name another separation (HR staff are told of other people's exits): this page is only ever the person's own.
+  if (asked !== null && x.separation?.id !== asked) return <Card title={t('nav.exit')}><Body>{t('ex.not_here')}</Body></Card>;
   return (
     <View style={styles.gap}>
       {x.separation ? <Status controller={controller} exit={x} onChanged={reload} /> : null}

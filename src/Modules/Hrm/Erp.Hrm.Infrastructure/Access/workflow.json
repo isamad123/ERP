@@ -622,6 +622,7 @@
     },
     {
       "code": "hrm.separation",
+      "tell_subjects": false,
       "entitlement_key": "hrm.core",
       "name": {
         "en": "Separation",
@@ -751,6 +752,7 @@
     },
     {
       "code": "hrm.probation_review",
+      "tell_subjects": false,
       "entitlement_key": "hrm.core",
       "name": {
         "en": "Probation review",

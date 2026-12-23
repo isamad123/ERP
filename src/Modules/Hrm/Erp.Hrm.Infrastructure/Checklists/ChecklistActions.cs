@@ -22,6 +22,25 @@ internal static class ChecklistActions
     /// <summary>The context of a form started from an item of a checklist of this kind.</summary>
     public static string ContextOf(string checklistKind) => checklistKind == ChecklistStatuses.Offboarding ? FormValues.ContextExit : FormValues.ContextOnboarding;
 
+    /// <summary>
+    /// The owner's own responses to form items of a checklist of this kind (review S1.71c M1, R-1753): the person the checklist is about answers for themself. A response in another context counts
+    /// only when it was already sent (an exit form of the time before the confidential context); a draft of that time is left behind.
+    /// </summary>
+    public static IQueryable<FormResponse> OwnResponses(HrmDbContext db, Guid employmentId, string checklistKind)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var context = ContextOf(checklistKind);
+        return db.Set<FormResponse>().AsNoTracking()
+            .Where(r => r.SubjectEmploymentId == employmentId && r.RespondentEmploymentId == employmentId && ItemContexts.Contains(r.ContextType) && (r.ContextType == context || Answered.Contains(r.Status)));
+    }
+
+    /// <summary>Whether the id is an item of an offboarding checklist: its form is the exit form and no other.</summary>
+    public static Task<bool> IsOffboardingItemAsync(HrmDbContext db, Guid itemId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return db.Set<ChecklistItem>().AsNoTracking().AnyAsync(i => i.Id == itemId && db.Set<Checklist>().Any(c => c.Id == i.ChecklistId && c.Kind == ChecklistStatuses.Offboarding), ct);
+    }
+
     public static async Task<bool> IsDoneAsync(HrmDbContext db, Guid employmentId, Guid itemId, string? kind, string? reference, DateOnly today, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
@@ -42,10 +61,13 @@ internal static class ChecklistActions
             case ChecklistActionKinds.BankDetails:
                 return await db.Set<EmployeeBankAccount>().AsNoTracking().AnyAsync(b => b.EmploymentId == employmentId && (b.ValidTo == null || b.ValidTo >= today), ct).ConfigureAwait(false);
             default: // form, survey
-                return await (from r in db.Set<FormResponse>().AsNoTracking()
+                var responses = await IsOffboardingItemAsync(db, itemId, ct).ConfigureAwait(false)
+                    ? OwnResponses(db, employmentId, ChecklistStatuses.Offboarding)
+                    : db.Set<FormResponse>().AsNoTracking().Where(r => r.SubjectEmploymentId == employmentId && r.ContextType == FormValues.ContextOnboarding);
+                return await (from r in responses
                               join v in db.Set<FormVersion>().AsNoTracking() on r.FormVersionId equals v.Id
                               join f in db.Set<FormDefinition>().AsNoTracking() on v.FormId equals f.Id
-                              where r.SubjectEmploymentId == employmentId && ItemContexts.Contains(r.ContextType) && r.ContextId == itemId && f.Code == reference && Answered.Contains(r.Status)
+                              where r.ContextId == itemId && f.Code == reference && Answered.Contains(r.Status)
                               select r.Id).AnyAsync(ct).ConfigureAwait(false);
         }
     }

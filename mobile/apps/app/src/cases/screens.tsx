@@ -110,7 +110,8 @@ function Person({ controller, chosen, onChoose }: { controller: CasesController;
     <View style={styles.gap}>
       <Field label={t('cs.person')} value={term} onChange={setTerm} onSubmit={() => setAsked(term.trim())} confidential />
       <Button label={t('cs.person.find')} secondary onPress={() => setAsked(term.trim())} />
-      {value !== null && people.length === 0 ? <Body>{t('cs.person.none')}</Body> : null}
+      {value !== null && value.kind !== 'server' ? <Body>{t(value.kind === 'offline' ? 'cs.needs_connection' : 'cs.reason.generic')}</Body> : null}
+      {value?.kind === 'server' && people.length === 0 ? <Body>{t('cs.person.none')}</Body> : null}
       {people.map((p) => ({ id: p.id, name: p.name ?? p.employeeNo ?? '', detail: p.title })).filter((p) => p.name !== '')
         .map((p) => <Button key={p.id} label={p.detail ? `${p.name} · ${p.detail}` : p.name} secondary onPress={() => onChoose(p)} />)}
     </View>

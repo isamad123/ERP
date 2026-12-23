@@ -73,6 +73,8 @@ describe('navigation (FR-HRM-MUX-01 to -04, MOB-11 to -14, GHR-16)', () => {
     expect(parseDeepLink('/me/requests')).toEqual({ destination: 'profile', id: null });
     expect(parseDeepLink('/me/assets')).toEqual({ destination: 'assets', id: null });
     expect(parseDeepLink('/me/separation')).toEqual({ destination: 'exit', id: null });
+    // S1.71c review L6: the leaver's own acceptance notice carries the record's web address
+    expect(parseDeepLink('/people/separations/0197a0a0-0000-7000-8000-000000000001')).toEqual({ destination: 'exit', id: '0197a0a0-0000-7000-8000-000000000001' });
     // S1.71c (ERL-08): the case team's link opens no case on the phone
     expect(openLink(policy(['platform.base', 'hrm.core', 'hrm.relations']), new ScreenRegistry(), parseDeepLink('/cases/0197a0a0-0000-7000-8000-000000000001') as DeepLink).destination).toBe('home');
     expect(parseDeepLink('/me/documents?paper=0a1b2c3d-0000-4000-8000-000000000001')).toEqual({ destination: 'documents', id: null });

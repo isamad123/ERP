@@ -105,9 +105,10 @@ export const exitScenarios: Record<string, (w: World) => Promise<void>> = {
     const other = w.newApi();
     assert.deepEqual(await c.fetchRaisedCases(other), []);
     await assert.rejects(() => other.json('GET', `/api/hrm/cases/${raised.id}`), (e: any) => e.status === 404);
-    for (const path of ['/api/ntf/centre', '/api/hrm/me/exit', '/api/hrm/helpdesk/my-tickets']) {
-      const answer = await other.json('GET', path).catch(() => ({ body: null }));
-      assert.ok(!JSON.stringify(answer.body ?? '').includes(number), path);
+    for (const path of ['/api/ntf/centre/items', '/api/hrm/me/exit', '/api/hrm/helpdesk/my-tickets']) {
+      const answer = await other.json('GET', path).catch((e: any) => ({ body: { refused: e.status } }));
+      assert.notEqual((answer.body as any).refused, 404, path); // a wrong address would prove nothing; the notification centre may be closed to a role (403)
+      assert.ok(!JSON.stringify(answer.body).includes(number), path);
     }
   },
 

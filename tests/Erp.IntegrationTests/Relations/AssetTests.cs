@@ -3,6 +3,7 @@ using System.Net;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Attendance;
 using Erp.IntegrationTests.Tenancy;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.IntegrationTests.Relations;
 
@@ -58,6 +59,27 @@ public sealed class AssetTests(TenancyFixture fx) : IAsyncLifetime
         // An employee has no part of the register at all.
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(user, $"{Base}/{id}", Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, Base, new { companyId = org.Company, assetTypeId = type, tag = "X" }, Ct)).Status);
+    }
+
+    [Trait("Requirement", "FR-HRM-AST-06")]
+    [Fact]
+    public async Task S171c_review_L5_a_return_request_is_heard_by_HR_when_the_person_who_issued_the_item_is_gone_and_never_by_the_asker()
+    {
+        var (org, hr, _, _, type) = await RigAsync();
+        var (employment, user) = await org.HireAsync("hr_admin"); // HR staff hold items too
+        var asset = await MadeAsync(hr, "", new { companyId = org.Company, assetTypeId = type, tag = "LT-009", condition = "good" });
+        var issue = await MadeAsync(hr, $"/{asset}/issue", new { employmentId = employment });
+        await _h.ExecAsync("update hrm.asset_issues set issued_by = $1 where id = $2", Ct, Guid.NewGuid(), issue); // somebody who can no longer be told
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(user, $"{Base}/my/{issue}/return-request", new { }, Ct)).Status);
+        await using var rig = await Jobs.JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        var dispatcher = rig.Provider().GetRequiredService<Kernel.Infrastructure.Jobs.EventDispatcher>();
+        for (var pass = 0; pass < 50 && (await dispatcher.DispatchOnceAsync(_h.Code, Ct)).Count > 0; pass++)
+        {
+        }
+
+        const string Told = "select count(*) from ntf.in_app_items where user_id = $1 and event_code = 'hrm.asset.return_requested' and link = '/people/employees/' || $2::text";
+        Assert.Equal(1L, await _h.ScalarAsync<long>(Told, Ct, org.Approver, employment));
+        Assert.Equal(0L, await _h.ScalarAsync<long>(Told, Ct, user, employment));
     }
 
     [Trait("Requirement", "FR-HRM-AST-02")]

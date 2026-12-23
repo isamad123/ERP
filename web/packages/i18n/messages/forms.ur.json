@@ -104,6 +104,7 @@
   "form.response.notFound": "یہ جائزہ آپ کے لیے دستیاب نہیں۔",
   "form.response.status.draft": "مسودہ",
   "form.response.status.submitted": "منظوری کا منتظر",
+  "form.response.status.sent": "ایچ آر کو بھیج دیا گیا",
   "form.response.status.locked": "منظور شدہ",
   "form.response.score": "اسکور: {score}",
   "form.response.exitSend": "ایچ آر کو بھیجیں",

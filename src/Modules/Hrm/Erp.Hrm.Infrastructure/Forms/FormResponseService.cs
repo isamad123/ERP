@@ -10,6 +10,7 @@ using Erp.Hrm.Contracts.Checklists;
 using Erp.Hrm.Contracts.Forms;
 using Erp.Hrm.Contracts.Separations;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Checklists;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Leave;
@@ -147,6 +148,12 @@ internal sealed class FormResponseService(
         if (request.ContextType == FormValues.ContextExit && !await IsOwnExitItemAsync(request.ContextId, subject, ct).ConfigureAwait(false))
         {
             return (PeopleResult.Fields(new Dictionary<string, string[]> { ["contextId"] = [ContextInvalid] }), null);
+        }
+
+        // And that item takes no other form: the ordinary one would go to the line manager for sign-off (review M1, R-1753).
+        if (request.ContextType != FormValues.ContextExit && await ChecklistActions.IsOffboardingItemAsync(db, request.ContextId, ct).ConfigureAwait(false))
+        {
+            return (PeopleResult.Fields(new Dictionary<string, string[]> { ["contextType"] = [ContextInvalid] }), null);
         }
 
         if (request.FormVersionId is null && request.FormId is null)
@@ -422,7 +429,8 @@ internal sealed class FormResponseService(
         if (exits.Count > 0)
         {
             var readable = await ExitReadableAsync(exits.Select(r => (r.CompanyId, r.SubjectEmploymentId)), cancellationToken).ConfigureAwait(false);
-            visible = visible.Where(r => r.ContextType != FormValues.ContextExit || mine.Contains(r.SubjectEmploymentId) || readable.Contains(r.SubjectEmploymentId)).ToList();
+            visible = visible.Where(r => r.ContextType != FormValues.ContextExit || mine.Contains(r.SubjectEmploymentId)
+                || (r.Status != "draft" && readable.Contains(r.SubjectEmploymentId))).ToList(); // review L3: HR does not see that a form was begun
         }
 
         var scoresShown = await ScoresShownAsync(visible.Where(r => r.ContextType != FormValues.ContextExit).ToList(), cancellationToken).ConfigureAwait(false);
@@ -470,6 +478,13 @@ internal sealed class FormResponseService(
         {
             db.ChangeTracker.Clear();
             return (null, PeopleResult.Conflict(NotDraft), null);
+        }
+
+        // A draft begun for an offboarding item before the confidential exit form existed is never sent: the leaver starts the exit form instead (R-1753).
+        if (row.ContextType == FormValues.ContextOnboarding && await ChecklistActions.IsOffboardingItemAsync(db, row.ContextId, ct).ConfigureAwait(false))
+        {
+            db.ChangeTracker.Clear();
+            return (null, PeopleResult.Conflict(ContextInvalid), null);
         }
 
         var (schema, _) = await SchemaOfAsync(row.FormVersionId, ct).ConfigureAwait(false);

@@ -10,10 +10,10 @@ export const exitOfflineFeatures: readonly OfflineFeature[] = [{ code: 'exit', l
 
 export function registerExit(runtime: ShellRuntime, proof: ProofController): ExitController {
   const controller = new ExitController(() => runtime.client);
-  runtime.screens.register('exit', () => {
+  runtime.screens.register('exit', (id) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded when first opened
     const { ExitScreen } = require('./screens') as { ExitScreen: typeof ExitScreenType };
-    return createElement(ExitScreen, { controller, proof, onLetters: () => runtime.open('/me/letters') });
+    return createElement(ExitScreen, { controller, proof, asked: id ?? null, onLetters: () => runtime.open('/me/letters') });
   });
   return controller;
 }

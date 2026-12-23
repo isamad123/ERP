@@ -20,6 +20,31 @@ public sealed class SeparationUnitTests
         return dir?.FullName ?? throw new DirectoryNotFoundException("Erp.sln");
     }
 
+    [Fact]
+    public void S171c_R_1743_the_leavers_counts_are_by_kind_without_the_requests_others_raised_about_them()
+    {
+        static SeparationOpenItem Item(string source, string titleKey) => new(source, Guid.NewGuid().ToString(), titleKey, null, null, null, true);
+        var counts = MyExitRules.Counts([Item("loans", "loan"), Item("loans", "loan"), Item("approval", "task"), Item("approval", "request"), Item("asset_custody", "asset")], "approval", "request");
+        Assert.Equal(new Dictionary<string, int> { ["approvals"] = 1, ["assets"] = 1, ["loans"] = 2 }, counts.ToDictionary(c => c.Key, c => c.Value));
+        Assert.Empty(MyExitRules.Counts([Item("approval", "request")], "approval", "request"));
+    }
+
+    [Theory]
+    [InlineData("resignation", true, "submitted", true)]
+    [InlineData("resignation", true, "rejected", true)]
+    [InlineData("resignation", false, "submitted", false)]
+    [InlineData("termination", true, "submitted", false)]
+    [InlineData("termination", false, "rejected", false)]
+    [InlineData("termination", false, "withdrawn", false)]
+    [InlineData("termination", false, "accepted", true)]
+    [InlineData("death", false, "completed", true)]
+    public void S171c_R_1748_a_person_is_shown_what_they_sent_and_what_was_accepted(string kind, bool byPerson, string status, bool shown)
+    {
+        var person = Guid.NewGuid();
+        Assert.Equal(shown, MyExitRules.Shown(MyExitRules.SentByPerson(kind, byPerson ? person : Guid.NewGuid(), person), status));
+        Assert.False(MyExitRules.SentByPerson(kind, null, null));
+    }
+
     /// <summary>A notice policy with the given bands (service months from, days); the numbers are the test's own, never a rule of the product.</summary>
     private static PolicyMatch Notice(params (int From, int Days)[] bands)
     {

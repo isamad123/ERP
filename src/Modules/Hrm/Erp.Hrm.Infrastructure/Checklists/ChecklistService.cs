@@ -5,6 +5,7 @@ using Erp.Hrm.Application.Checklists;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Checklists;
+using Erp.Hrm.Contracts.Separations;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Documents;
 using Erp.Hrm.Infrastructure.Employments;
@@ -572,6 +573,7 @@ internal sealed class ChecklistService(
         var managers = new Dictionary<Guid, Guid?>();
         var me = actor.UserId;
         var views = new List<TaskView>(rows.Count);
+        var exitNotes = await ExitNotesReadableAsync(rows.Where(i => i.Notes is not null && IsInterview(i, checklists[i.ChecklistId])).Select(i => employments[checklists[i.ChecklistId].EmploymentId]).Distinct(), cancellationToken).ConfigureAwait(false);
         foreach (var i in rows)
         {
             var c = checklists[i.ChecklistId];
@@ -606,10 +608,32 @@ internal sealed class ChecklistService(
 
             var unclaimed = i.OwnerUserId is null && i.OwnerRoleId is not null;
             views.Add(new TaskView(i.Id, i.ChecklistId, e.Id, e.EmployeeNo, c.Kind, i.Seq ?? 0, ChecklistTemplateService.TextFrom(i.TitleI18n), i.OwnerKind ?? string.Empty, i.OwnerUserId, unclaimed, mine, i.DueDate,
-                i.IsClearance, i.Status, i.Status == ChecklistStatuses.Pending && i.DueDate < today, i.Notes, i.CompletedAt, i.RowVersion, i.ActionKind, i.ActionRef));
+                i.IsClearance, i.Status, i.Status == ChecklistStatuses.Pending && i.DueDate < today, IsInterview(i, c) && !exitNotes.Contains(e.Id) ? null : i.Notes, i.CompletedAt, i.RowVersion, i.ActionKind, i.ActionRef));
         }
 
         return views;
+    }
+
+    /// <summary>The leaver's own exit form, survey or interview of an offboarding checklist: its note is theirs to HR (review S1.71c M4, R-1755).</summary>
+    private static bool IsInterview(ChecklistItem item, Checklist checklist) => checklist.Kind == ChecklistStatuses.Offboarding && item.OwnerKind == ChecklistOwnerKinds.Employee
+        && item.ActionKind is ChecklistActionKinds.Form or ChecklistActionKinds.Survey or ChecklistActionKinds.CheckIn;
+
+    /// <summary>The leavers whose interview notes the caller reads: themself, and the people whose exit data they may read (<c>hrm.separations.exit_data</c> in scope). Never the line manager as such.</summary>
+    private async Task<HashSet<Guid>> ExitNotesReadableAsync(IEnumerable<Employment> leavers, CancellationToken cancellationToken)
+    {
+        var readable = new HashSet<Guid>();
+        bool? hr = null;
+        foreach (var leaver in leavers)
+        {
+            if (leaver.UserRef == actor.UserId
+                || ((hr ??= await permissions.HasPermissionAsync(SeparationPermissions.ExitData, cancellationToken).ConfigureAwait(false)) == true
+                    && await scope.AllowsAsync(new Separation { CompanyId = leaver.CompanyId, EmploymentId = leaver.Id }, SeparationAccess.Scope, "exit_data", Source, cancellationToken).ConfigureAwait(false)))
+            {
+                readable.Add(leaver.Id);
+            }
+        }
+
+        return readable;
     }
 
     private readonly record struct Loaded(ChecklistItem Item, Checklist Checklist, Employment Employment, bool Mine)

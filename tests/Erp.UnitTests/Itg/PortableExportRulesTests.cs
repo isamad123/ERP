@@ -58,4 +58,11 @@ public sealed class PortableExportRulesTests
     [InlineData("hrm.scorecards")]
     [InlineData("hrm.form_responses")]
     public void FR_ADM_DAT_09_confidential_and_anonymous_rows_are_filtered(string table) => Assert.NotNull(PortableExportRules.RowFilter(table));
+
+    [Fact]
+    public void S171c_R_1742_exit_answers_and_the_leavers_notes_for_HR_stay_out_of_the_portable_export()
+    {
+        Assert.Equal("context_type not in ('review', 'exit')", PortableExportRules.RowFilter("hrm.form_responses")!.Value.Keep);
+        Assert.Equal(["hrm.separations.exit_data"], PortableExportRules.FurtherPermissions("hrm.checklist_items.notes")!);
+    }
 }

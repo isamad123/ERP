@@ -160,6 +160,8 @@ describe('FR-HRM-ONB-12 the response', () => {
     serve((_m, url) => (url.endsWith('/detail') ? json(RESPONSE({ status: 'submitted', canEdit: false, contextType: 'exit', form: VIEW([], ['employee']) })) : json({})));
     show(<FormsScreen />, shell(['hrm.form_responses.respond']), '/responses/r1');
     expect(await screen.findByText(/Only authorised HR people read the answers/)).toBeTruthy();
+    expect(screen.getByText('Sent to HR')).toBeTruthy();
+    expect(screen.queryByText('Waiting for sign-off')).toBeNull();
     expect(screen.queryByText(/line manager/)).toBeNull();
     expect(screen.queryByText('There is no section of this form for you to see.')).toBeNull();
     cleanup();

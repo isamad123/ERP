@@ -113,6 +113,10 @@ public sealed class ExitInterviewTests(TenancyFixture fx) : IAsyncLifetime
             Assert.DoesNotContain("TEST-EXIT-ANSWER", (await _h.GetAsync(who, path, Ct)).Body, StringComparison.Ordinal);
         }
 
+        // The change log itself holds the rows of the form without the answers (review L2: read directly, an address that answers nobody proves nothing).
+        Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'hrm.form_responses' and entity_id = $1", Ct, response) >= 2);
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_id = $1 and (changes::text like '%TEST-EXIT-ANSWER%' or changes::text like '%\"answers\"%')", Ct, response));
+
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(l.Manager, detail, Ct)).Status);
         Assert.DoesNotContain(response.ToString(), (await _h.GetAsync(l.Manager, "/api/hrm/form-responses/mine?contextType=exit", Ct)).Body, StringComparison.Ordinal);
 

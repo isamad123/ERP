@@ -127,7 +127,7 @@ internal sealed class SeparationService(
         }
 
         var view = (await ViewsAsync([row], cancellationToken).ConfigureAwait(false))[0];
-        if (!sees || (own && !await permissions.HasPermissionAsync(SeparationPermissions.ExitData, cancellationToken).ConfigureAwait(false)))
+        if (own || !sees)
         {
             return new PeopleResult(PeopleOutcome.Done, Body: new SeparationDetail(view, null, []));
         }
@@ -321,7 +321,7 @@ internal sealed class SeparationService(
         }
 
         var row = await db.Set<Separation>().AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, SeparationAccess.Scope, "reverse", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || await IsOwnAsync(row, cancellationToken).ConfigureAwait(false) || !await scope.AllowsAsync(row, SeparationAccess.Scope, "reverse", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -368,7 +368,7 @@ internal sealed class SeparationService(
         }
 
         var row = await db.Set<Separation>().FirstOrDefaultAsync(s => s.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, SeparationAccess.Scope, "exit_data", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || await IsOwnAsync(row, cancellationToken).ConfigureAwait(false) || !await scope.AllowsAsync(row, SeparationAccess.Scope, "exit_data", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -456,7 +456,7 @@ internal sealed class SeparationService(
         }
 
         var row = await db.Set<Separation>().AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, SeparationAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || await IsOwnAsync(row, cancellationToken).ConfigureAwait(false) || !await scope.AllowsAsync(row, SeparationAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -475,6 +475,13 @@ internal sealed class SeparationService(
     // ------------------------------------------------------------------ helpers
 
     private static PeopleResult Field(string name, string key) => PeopleResult.Fields(new Dictionary<string, string[]> { [name] = [key] });
+
+    /// <summary>Whether the separation is the caller's own: nobody writes the exit data, letters or withdrawal of their own exit, whatever their role (review S1.71c L4, R-1757).</summary>
+    private Task<bool> IsOwnAsync(Separation row, CancellationToken ct)
+    {
+        var user = actor.UserId;
+        return db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == row.EmploymentId && e.UserRef == user, ct);
+    }
 
     /// <summary>Whether the signed-in person may be shown this separation of their own employment.</summary>
     private bool Shown(Separation s) => MyExitRules.Shown(MyExitRules.SentByPerson(s.Kind, s.CreatedBy, actor.UserId), s.Status);

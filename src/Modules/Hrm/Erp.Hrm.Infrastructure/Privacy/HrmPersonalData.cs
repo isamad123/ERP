@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Erp.BuildingBlocks.Application.Audit;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.Hrm.Application.Separations;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
@@ -214,6 +215,11 @@ internal sealed partial class HrmPersonalData(
                 }
 
                 var rows = await RowsAsync(located.Value, subject, ct).ConfigureAwait(false);
+                if (table == "hrm.separations")
+                {
+                    rows = [.. rows.Where(r => MyExitRules.Shown(SentBy(r, subject), Text(r, "status") ?? string.Empty))]; // R-1754: a recorded exit is not in the copy before it is accepted
+                }
+
                 if (rows.Count == 0)
                 {
                     continue;
@@ -223,6 +229,11 @@ internal sealed partial class HrmPersonalData(
                 var bytea = ByteaColumns(table);
                 foreach (var row in rows.Take(RowLimit))
                 {
+                    if (table == "hrm.separations")
+                    {
+                        WithholdHrWords(row, SentBy(row, subject), subject, withheld);
+                    }
+
                     Shape(table, located.Value.Audit, row, bytea, encryptor, withheld);
                     if (table == "hrm.form_responses" && row["context_type"]?.GetValue<string>() == Erp.Hrm.Contracts.Forms.FormValues.ContextExit)
                     {
@@ -246,6 +257,25 @@ internal sealed partial class HrmPersonalData(
         tables.AddRange(await ExportCasesAsync(subject, encryptor, ct).ConfigureAwait(false));
         return new PersonalDataSection(ModuleCode, tables);
     }
+
+    /// <summary>Whether the person sent this separation themself (<see cref="MyExitRules.SentByPerson"/>, any of their users).</summary>
+    private static bool SentBy(JsonObject row, PersonalDataSubject subject) =>
+        Guid.TryParse(Text(row, "created_by"), out var by) && subject.UserIds.Contains(by) && MyExitRules.SentByPerson(Text(row, "kind") ?? string.Empty, by, by);
+
+    /// <summary>What HR wrote about an exit is named as withheld, never copied (R-1754): the note unless the person wrote it, the reason unless only the person touched the row, the waiver always.</summary>
+    private static void WithholdHrWords(JsonObject row, bool sent, PersonalDataSubject subject, Dictionary<string, string> withheld)
+    {
+        var untouched = sent && Guid.TryParse(Text(row, "updated_by"), out var last) && subject.UserIds.Contains(last);
+        foreach (var column in new[] { sent ? null : "reason_note", untouched ? null : "exit_reason_code", "shortfall_waived_reason" })
+        {
+            if (column is not null && row.Remove(column))
+            {
+                withheld[column] = PersonalDataWithheld.Restricted;
+            }
+        }
+    }
+
+    private static string? Text(JsonObject row, string column) => row[column] is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
 
     /// <summary>
     /// The tasks the person is or was an assignee of (their number, title, status, dates and rework count; the instructions are the assigner's words, not the person's) and

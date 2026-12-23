@@ -1,8 +1,10 @@
+using Erp.BuildingBlocks.Application.Audit;
 using Erp.Hrm.Application.Separations;
 using Erp.Hrm.Contracts.Separations;
 using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Contracts.Workflow;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Hrm.Infrastructure.Separations;
@@ -34,6 +36,7 @@ public static class SeparationServices
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<IWorkflowOutcomeHandler, SeparationWorkflowHandler>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IRecordValueGate, SeparationHistoryGate>()); // both hosts: the change log's export runs in the worker (R-1750)
         services.AddScoped<IWorkflowOutcomeHandler, ProbationReviewHandler>();
         return services;
     }

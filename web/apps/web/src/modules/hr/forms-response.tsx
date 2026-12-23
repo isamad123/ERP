@@ -6,12 +6,12 @@ import { useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, EmptyState, ErrorPanel, PageHeader, Skeleton, StatusChip, useToast, type Status } from '@erp/ui';
-import { formatDecimal, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { formatDecimal, useLocaleSettings, useText } from '@erp/i18n';
 import { formsApi, type Answers, type AnswerValue } from '../../api/forms';
 import { ApiProblem } from '../../api/client';
 import { useShell } from '../../shell/context';
 import { FormFill } from './forms-fill';
-import { compact, labelIn } from './forms-model';
+import { compact, labelIn, responseStatusKey } from './forms-model';
 import './forms-messages';
 import './forms.css';
 
@@ -57,7 +57,7 @@ export default function FormResponse() {
     <div className="erp-page">
       <PageHeader title={labelIn(r.form.nameI18n, lang) || r.form.code} description={t('form.response.intro')}
         actions={<Button variant="secondary" onPress={() => { void navigate('/people/forms'); }}>{t('form.back')}</Button>} />
-      <p className="erp-row"><StatusChip status={CHIP[r.status] ?? 'inactive'} label={t(`form.response.status.${r.status}` as MessageKey)} />
+      <p className="erp-row"><StatusChip status={CHIP[r.status] ?? 'inactive'} label={t(responseStatusKey(r.contextType, r.status))} />
         {r.score !== undefined && r.score !== null && <span>{t('form.response.score', { score: formatDecimal(String(r.score), numbers, 2) })}</span>}</p>
       {message && <Banner tone="danger">{message}</Banner>}
       {r.status === 'submitted' && <Banner tone="info">{t(exit ? 'form.response.exitSent' : 'form.response.waiting')}</Banner>}

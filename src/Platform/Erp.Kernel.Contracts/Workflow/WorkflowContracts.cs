@@ -161,6 +161,8 @@ public sealed record WorkflowField(string Name, string Type, IReadOnlyDictionary
 /// comments or the people of its tasks; an administrator can neither cancel nor reassign it; nobody reassigns it; delegations
 /// do not reach it; a late task never moves to another person (it stays open and overdue with its named
 /// approver); and its route may use only <c>document_user</c> approvers with no fallback or escalation.
+/// <see cref="TellSubjects"/> (review S1.71c H2, R-1751; additive, on unless the manifest says <c>"tell_subjects": false</c>): whether the people a request is about, when they did not make it
+/// themselves, are told its outcome. The requester always is.
 /// </summary>
 public sealed record WorkflowDocumentType(
     string Code,
@@ -177,7 +179,8 @@ public sealed record WorkflowDocumentType(
     string? DecidePermission,
     JsonElement DefaultRoute,
     string? SubjectEmploymentField = null,
-    bool Confidential = false);
+    bool Confidential = false,
+    bool TellSubjects = true);
 
 /// <summary>A module's document types, registered by the host (like numbering's <c>IDocumentTypeSource</c>).</summary>
 public interface IWorkflowDocumentTypeSource

@@ -236,6 +236,38 @@ describe('leaving the company (S1.71c items 13 to 15; FR-HRM-MOB-150, ONB-14 to 
   }
 });
 
+describe('review of S1.71c (L6, N2)', () => {
+  it('a notice opens the person\'s own exit, and says there is nothing here for anybody else\'s', async () => {
+    const t = say('en');
+    const r = rig({ 'GET /api/hrm/me/exit': () => json(200, leaving), 'GET /api/hrm/checklist-tasks': () => json(200, { items: [] }) });
+    registerExit(r.runtime, proof);
+    await wrap('en', r.screens.render('exit', 's1'));
+    expect(await screen.findByText(t('ex.status.accepted'))).toBeTruthy();
+    await screen.unmount();
+    await wrap('en', r.screens.render('exit', 'somebody-else'));
+    expect(await screen.findByText(t('ex.not_here'))).toBeTruthy();
+    expect(screen.queryByText(t('ex.status.accepted'))).toBeNull();
+  });
+
+  it('a colleague search that was refused or had no connection never says that nobody was found', async () => {
+    const t = say('en');
+    const r = rig(grievances); // the directory answers 404 here
+    registerCases(r.runtime);
+    await wrap('en', r.screens.render('cases'));
+    await fireEvent.press(await screen.findByLabelText(t('cs.raise.open')));
+    await fireEvent.press(await screen.findByLabelText('Harassment'));
+    await fireEvent.press(await screen.findByLabelText(t('cs.about.other')));
+    await fireEvent.changeText(screen.getByLabelText(t('cs.person')), 'Bilal');
+    await fireEvent.press(screen.getByLabelText(t('cs.person.find')));
+    expect(await screen.findByText(t('cs.reason.generic'))).toBeTruthy();
+    r.state.offline = true;
+    await fireEvent.changeText(screen.getByLabelText(t('cs.person')), 'Bilal Khan');
+    await fireEvent.press(screen.getByLabelText(t('cs.person.find')));
+    expect(await screen.findByText(t('cs.needs_connection'))).toBeTruthy();
+    expect(screen.queryByText(t('cs.person.none'))).toBeNull();
+  });
+});
+
 describe('own assets (S1.71c finding 9; FR-HRM-AST-06)', () => {
   for (const language of ['en', 'ur'] as const) {
     const t = say(language);
