@@ -268,7 +268,7 @@ internal sealed class FormResponseService(
         }
 
         row.Answers = JsonSerializer.SerializeToDocument(Merge(schema!, writeRoles, row.Answers.RootElement, request.Answers));
-        row.Score = FormRules.Score(schema!, writeRoles, row.Answers.RootElement);
+        row.Score = row.ContextType == FormValues.ContextExit ? null : FormRules.Score(schema!, writeRoles, row.Answers.RootElement); // an exit form is not a rating (S1.71c)
         EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);
         return await SaveAsync(row, cancellationToken).ConfigureAwait(false);
     }
@@ -292,7 +292,7 @@ internal sealed class FormResponseService(
         var now = clock.UtcNow;
         row.Status = "submitted";
         row.SubmittedAt = now;
-        row.Score = FormRules.Score(schema!, writeRoles, row.Answers.RootElement);
+        row.Score = row.ContextType == FormValues.ContextExit ? null : FormRules.Score(schema!, writeRoles, row.Answers.RootElement); // an exit form is not a rating (S1.71c)
         EmploymentApplier.Bump(row, now, actor.UserId);
         if (!startSignOff || row.ContextType == FormValues.ContextExit)
         {

@@ -48,6 +48,7 @@ public sealed class ExitContractTests(TenancyFixture fx) : IAsyncLifetime
         {
             services.RemoveAll<IClock>();
             services.AddSingleton<IClock>(_h.Clock);
+            Documents.DocumentTestServices.Register(services, _h.FilesRoot); // several services of the person's own pages need the file store
         }, realAccess: true, realServer: web => web.UseKestrel(o => o.Listen(IPAddress.Loopback, 0)));
     }
 

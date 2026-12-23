@@ -2,10 +2,16 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Attendance;
+using Erp.IntegrationTests.Mobile;
 using Erp.IntegrationTests.Policies;
 using Erp.IntegrationTests.Tenancy;
+using Erp.Kernel.Application.ControlPlane.Tenancy;
+using Erp.Kernel.Contracts.Privacy;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace Erp.IntegrationTests.Separations;
 
@@ -39,6 +45,22 @@ public sealed class ExitInterviewTests(TenancyFixture fx) : IAsyncLifetime
         var got = await _h.GetAsync(user, "/api/hrm/me/exit" + query, Ct);
         Assert.True(got.Status == HttpStatusCode.OK, got.Body);
         return got.Json;
+    }
+
+    private async Task<T> InCustomerScopeAsync<T>(Func<IServiceProvider, Task<T>> action)
+    {
+        ResolvedTenant tenant;
+        await using (var cp = new NpgsqlConnection(fx.Options.ConnectionString))
+        {
+            await cp.OpenAsync(Ct);
+            tenant = (await Kernel.Infrastructure.ControlPlane.Tenancy.TenantDirectory.FindByCodeAsync(cp, _h.Code, Ct))!;
+        }
+
+        var dataSource = await _h.App.Services.GetRequiredService<ITenantDataSourceFactory>().GetAsync(tenant, Ct);
+        var licence = await _h.App.Services.GetRequiredService<ILicenceResolver>().ResolveAsync(tenant, dataSource, Ct);
+        await using var scope = _h.App.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContext>().Bind(tenant, TenantAccessMode.Full, dataSource, licence);
+        return await action(scope.ServiceProvider);
     }
 
     private static JsonElement Entry(JsonElement exit, string kind) => exit.GetProperty("interview").EnumerateArray().Single(i => i.GetProperty("kind").GetString() == kind);
@@ -100,6 +122,16 @@ public sealed class ExitInterviewTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(designer, detail, Ct)).Status);
         Assert.Contains(Secret, (await _h.GetAsync(l.Org.Approver, detail, Ct)).Body, StringComparison.Ordinal);
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where entity_id = $1 and actor_user_id = $2", Ct, response, l.Org.Approver));
+
+        // The person's own privacy copy says that a form was sent and withholds what was in it (coordinator's ruling, R-1742); a test copy of the database empties every form's answers.
+        var person = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, l.Employment);
+        var section = await InCustomerScopeAsync(sp => sp.GetRequiredService<IEnumerable<IPersonalDataSource>>().Single(x => x.ModuleCode == "hrm")
+            .ExportAsync(new PersonalDataSubject(person, [l.Employment], [l.User], l.Org.Hr), Ct));
+        var copied = section.Tables.Single(x => x.Table == "hrm.form_responses");
+        Assert.Equal((1, true), (copied.Rows.Count, copied.Withheld.ContainsKey("exit_answers")));
+        Assert.DoesNotContain("TEST-EXIT-ANSWER", string.Concat(section.Tables.SelectMany(x => x.Rows).Select(r => r.ToJsonString())), StringComparison.Ordinal);
+        using var masking = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(ContractNode.RepositoryRoot(), "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/masking-profile.json"), Ct));
+        Assert.Equal("json", masking.RootElement.GetProperty("tables").GetProperty("hrm.form_responses").GetProperty("columns").GetProperty("answers").GetProperty("strategy").GetString());
 
         // The item closes because the form was sent.
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(l.User, $"/api/hrm/checklist-tasks/{id}/done", new { }, Ct)).Status);

@@ -156,6 +156,18 @@ describe('FR-HRM-ONB-12 the response', () => {
     expect(await screen.findByText(/waits for the line manager's sign-off/)).toBeTruthy();
   });
 
+  it('S1.71c FR-HRM-ONB-05: a sent exit form speaks of HR, never of a line manager, and shows no empty form', async () => {
+    serve((_m, url) => (url.endsWith('/detail') ? json(RESPONSE({ status: 'submitted', canEdit: false, contextType: 'exit', form: VIEW([], ['employee']) })) : json({})));
+    show(<FormsScreen />, shell(['hrm.form_responses.respond']), '/responses/r1');
+    expect(await screen.findByText(/Only authorised HR people read the answers/)).toBeTruthy();
+    expect(screen.queryByText(/line manager/)).toBeNull();
+    expect(screen.queryByText('There is no section of this form for you to see.')).toBeNull();
+    cleanup();
+    serve((_m, url) => (url.endsWith('/detail') ? json(RESPONSE({ contextType: 'exit' })) : json({})));
+    show(<FormsScreen />, shell(['hrm.form_responses.respond']), '/responses/r1');
+    expect(await screen.findByRole('button', { name: 'Send to HR' })).toBeTruthy();
+  });
+
   it('shows no score when the server left it out, and says so when no section is for this role', async () => {
     serve((_m, url) => (url.endsWith('/detail') ? json(RESPONSE({ status: 'locked', canEdit: false, form: VIEW([], ['employee']) })) : json({})));
     show(<FormsScreen />, shell(['hrm.form_responses.respond']), '/responses/r1');

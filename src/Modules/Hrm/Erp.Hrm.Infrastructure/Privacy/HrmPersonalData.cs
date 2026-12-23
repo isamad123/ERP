@@ -224,6 +224,13 @@ internal sealed partial class HrmPersonalData(
                 foreach (var row in rows.Take(RowLimit))
                 {
                     Shape(table, located.Value.Audit, row, bytea, encryptor, withheld);
+                    if (table == "hrm.form_responses" && row["context_type"]?.GetValue<string>() == Erp.Hrm.Contracts.Forms.FormValues.ContextExit)
+                    {
+                        // S1.71c (FR-HRM-ONB-05, R-1742): what a leaver answered in the exit form is HR's alone; the copy says that a form was sent, never what was in it.
+                        row.Remove("answers");
+                        row.Remove("score");
+                        withheld["exit_answers"] = PersonalDataWithheld.Restricted;
+                    }
                 }
 
                 if (OwnAnswersOnly.ContainsKey(table))

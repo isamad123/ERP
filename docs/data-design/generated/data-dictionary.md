@@ -1447,6 +1447,8 @@ An asset given to an employment: when, the expected return, the employee's ackno
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| return_requested_at | timestamp with time zone | yes |  | when the employee asked to give it back; set once, HR takes it back (S1.71c, AST-06) |
+| return_request_note | text | yes |  | what the employee wrote with it, up to 500 characters (S1.71c) |
 
 Constraints:
 
