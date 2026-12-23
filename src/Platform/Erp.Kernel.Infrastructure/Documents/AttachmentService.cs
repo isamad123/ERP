@@ -94,6 +94,12 @@ public sealed class AttachmentService(
             {
                 throw new DocumentException(DocumentErrors.Invalid); // only the newest version can be replaced
             }
+
+            // A signed copy is never replaced: a correction is a new document (re-check of review S1.74 part c2, R2).
+            if (await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from doc.generated_documents g where g.file_id = $1 and g.signed_from_id is not null)", cancellationToken, previous.Id).ConfigureAwait(false))
+            {
+                throw new DocumentException(DocumentErrors.Invalid, 409);
+            }
         }
 
         await EnsureRoomAsync(c, upload.Content.Length, cancellationToken).ConfigureAwait(false);

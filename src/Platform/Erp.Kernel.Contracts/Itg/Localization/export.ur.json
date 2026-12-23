@@ -24,5 +24,7 @@
   "export.held.detail.format": "فائل کی قسم",
   "export.held.detail.columns": "کالم",
   "export.held.detail.classes": "حساس فیلڈ کی اقسام",
-  "export.held.detail.company": "کمپنی"
+  "export.held.detail.company": "کمپنی",
+  "document.mark.draft": "مسودہ",
+  "document.mark.approved": "منظور شدہ"
 }

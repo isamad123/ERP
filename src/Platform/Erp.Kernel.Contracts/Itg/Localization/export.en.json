@@ -24,5 +24,7 @@
   "export.held.detail.format": "File format",
   "export.held.detail.columns": "Columns",
   "export.held.detail.classes": "Sensitive field classes",
-  "export.held.detail.company": "Company"
+  "export.held.detail.company": "Company",
+  "document.mark.draft": "DRAFT",
+  "document.mark.approved": "APPROVED"
 }

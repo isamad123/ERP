@@ -60,6 +60,19 @@ public sealed class LetterTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_KRN_DOC_07_S174c_review_M1_a_document_of_a_letter_not_yet_issued_says_draft()
+    {
+        var r = await SetUpAsync();
+        var draft = await DraftAsync(r, "confirmation");
+        var id = draft.GetProperty("id").GetGuid();
+        var both = await _h.UserAsync(Ct, null, "hr_admin", "tenant_admin");
+        var template = await _h.ScalarAsync<Guid>("select id from doc.templates where code = 'letter_confirmation' and language = 'en' and company_id is null", Ct);
+        var made = await _h.PostAsync(both, "/api/doc/templates/generate", new { templateId = template, ownerId = id }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        Assert.Equal("draft", await _h.ScalarAsync<string>("select mark from doc.generated_documents where id = $1", Ct, made.Json.GetProperty("id").GetGuid()));
+    }
+
+    [Fact]
     public async Task S124b_FR_HRM_DOC_05_an_Urdu_confirmation_letter_is_approved_by_another_HR_user_issued_with_a_gap_free_number_stored_as_PDF_told_to_the_employee_and_acknowledged()
     {
         var r = await SetUpAsync();
@@ -88,6 +101,9 @@ public sealed class LetterTests(TenancyFixture fx) : IAsyncLifetime
         var issued = await IssueAsync(r.Hr, letter);
         Assert.Equal("issued", issued.GetProperty("status").GetString());
         var number = issued.GetProperty("letterNo").GetString()!;
+        // HR finds the stored document's id on the letter, which printing needs (re-check of review S1.74 part c2, R3).
+        var detail = await _h.GetAsync(r.Hr, $"{Letters}/{id}", Ct);
+        Assert.Equal(await _h.ScalarAsync<Guid>("select id from doc.generated_documents where owner_id = $1 order by created_at desc, id desc limit 1", Ct, id), detail.Json.GetProperty("generatedDocumentId").GetGuid());
         Assert.Matches(@"^LTR-\d{4}-\d{5}$", number);
         Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from doc.generated_documents where owner_type = 'hrm.employee_letters' and owner_id = $1", Ct, id));
         Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.letter.issued' and aggregate_id = $1", Ct, id));
