@@ -133,7 +133,7 @@ public static class IdentityEndpoints
             await s.SendSignInCodeAsync(body.ChallengeToken, ct).ConfigureAwait(false) ? Results.Accepted() : FailedResult()));
         // Version 3 (slice S1.12a, ruling Q3): a browser's refresh token is read from its cookie only, never from the body.
         Anonymous(auth.MapPost("/refresh", (RefreshRequest body, IAuthenticationService s, HttpContext http, CancellationToken ct) =>
-            Answer(s.RefreshAsync(BrowserCookies.IsBrowser(http) ? BrowserCookies.RefreshToken(http) : body.RefreshToken, Client(http, body.Device), ct), http)));
+            Answer(s.RefreshAsync(BrowserCookies.IsBrowser(http) ? BrowserCookies.RefreshToken(http) : body.RefreshToken, Client(http, body.Device), ct), http)).WithMetadata(new UncountedSignInMetadata()));
         Anonymous(auth.MapPost("/activate", (ActivateRequest body, IAuthenticationService s, HttpContext http, CancellationToken ct) =>
             Answer(s.ActivateAsync(body.Token, body.NewPassword, Client(http), ct), http)));
 

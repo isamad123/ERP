@@ -48,6 +48,7 @@ export function useProblemText() {
     if (error instanceof ApiProblem) {
       if (error.status === 0) return { message: t('error.network'), reference: null };
       if (error.key === 'errors.tenant.maintenance') return { message: t('error.maintenance'), reference: error.reference }; // S1.63a (R-673)
+      if (error.status === 429) return { message: t('error.tooMany'), reference: null }; // S1.76b (R-1801): too many failed sign-ins from this address
       return { message: server(error.key) ?? (error.status === 503 ? t('error.busy') : t('error.generic')), reference: error.reference };
     }
     return { message: t('error.generic'), reference: null };

@@ -163,7 +163,7 @@ public enum EndpointKind
 }
 
 /// <summary>One API endpoint as the API host maps it: method, route and the table it serves.</summary>
-public sealed record ApiEndpoint(string Method, string Pattern, string? Resource, bool Anonymous, string? IdentityKind = null, string? AccessKind = null, string? AuditKind = null, string? NumberingKind = null, string? SettingsKind = null, string? LicenceKind = null, string? WorkflowKind = null, string? JobKind = null, string? NotificationKind = null, string? HrmKind = null, string? SetupKind = null, string? PackKind = null, string? PlatformKind = null, string? PlatformPermission = null, string? SyncKind = null)
+public sealed record ApiEndpoint(string Method, string Pattern, string? Resource, bool Anonymous, string? IdentityKind = null, string? AccessKind = null, string? AuditKind = null, string? NumberingKind = null, string? SettingsKind = null, string? LicenceKind = null, string? WorkflowKind = null, string? JobKind = null, string? NotificationKind = null, string? HrmKind = null, string? SetupKind = null, string? PackKind = null, string? PlatformKind = null, string? PlatformPermission = null, string? SyncKind = null, string? Permission = null, string? MobileCommand = null)
 {
     private const string IdSegment = "/{id:guid}";
 
@@ -485,10 +485,14 @@ public static class EndpointInventory
             var resource = endpoint.Metadata.GetMetadata<GeneratedEndpointMetadata>()?.Resource ?? access?.Resource ?? audit?.Resource ?? numbering?.Resource ?? settings?.Resource ?? workflow?.Resource ?? job?.Resource ?? notification?.Resource ?? hrm?.Resource ?? setup?.Resource ?? pack?.Resource
                 ?? (licence is null ? null : "cp.entitlements") ?? (platform is null ? null : "cp.platform_users") ?? (sync is null ? null : "itg.client_actions");
             var identity = endpoint.Metadata.GetMetadata<IdentityEndpointMetadata>()?.Kind;
+            var permission = endpoint.Metadata.GetMetadata<GeneratedEndpointMetadata>()?.Permission ?? access?.Permission ?? audit?.Permission ?? numbering?.Permission ?? settings?.Permission ?? licence?.Permission
+                ?? workflow?.Permission ?? job?.Permission ?? notification?.Permission ?? hrm?.Permission ?? setup?.Permission ?? pack?.Permission ?? platform?.Permission ?? sync?.Permission
+                ?? endpoint.Metadata.GetMetadata<IdentityEndpointMetadata>()?.Permission; // S1.76b: read by the mobile endpoint review only
             var anonymous = endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null || endpoint.Metadata.GetMetadata<IAuthorizeData>() is null;
             foreach (var method in methods is { Count: > 0 } ? methods : ["*"])
             {
-                list.Add(new ApiEndpoint(method, "/" + endpoint.RoutePattern.RawText!.TrimStart('/'), resource, anonymous, identity, access?.Kind, audit?.Kind, numbering?.Kind, settings?.Kind, licence?.Kind, workflow?.Kind, job?.Kind, notification?.Kind, hrm?.Kind, setup?.Kind, pack?.Kind, platform?.Kind, platform?.Permission, sync?.Kind));
+                list.Add(new ApiEndpoint(method, "/" + endpoint.RoutePattern.RawText!.TrimStart('/'), resource, anonymous, identity, access?.Kind, audit?.Kind, numbering?.Kind, settings?.Kind, licence?.Kind, workflow?.Kind, job?.Kind, notification?.Kind, hrm?.Kind, setup?.Kind, pack?.Kind, platform?.Kind, platform?.Permission, sync?.Kind, permission,
+                    endpoint.Metadata.GetMetadata<Erp.Kernel.Contracts.Sync.MobileCommandMetadata>()?.Command));
             }
         }
 

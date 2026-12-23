@@ -362,6 +362,8 @@ public static partial class ApiHost
             PerAddressPerMinute = config.GetValue("Platform:EndpointLookup:PerAddressPerMinute", 10),
             PerMinute = config.GetValue("Platform:EndpointLookup:PerMinute", 600),
         });
+        services.AddSingleton<Erp.Kernel.Domain.Identity.FailedSignInCounters>(); // S1.76b (R-574, R-1801)
+        services.AddSingleton(new Erp.Kernel.Api.Identity.SignInThrottleOptions { FailuresPerAddressPerMinute = config.GetValue("SignIn:FailuresPerAddressPerMinute", 60) });
 
         // Slice S1.63b (Build item 10): support grants. The vendor asks and opens on the console; the customer decides on its own host; the gate checks the control
         // plane on every request under a grant (the sign-in login of the control plane reads and writes cp.support_grants only).
@@ -437,6 +439,7 @@ public static partial class ApiHost
         app.UseRouting();
         app.UseErpWithheldClientAddresses(); // S1.72b: an anonymous report's request records no client address anywhere
         app.UseErpLimitResponses();
+        Erp.Kernel.Api.Identity.SignInThrottle.UseErpSignInThrottle(app); // S1.76b (R-574): failed sign-ins per caller address, before any work
         app.UseErpTenantResolution(new TenantResolutionOptions { IsWebApplicationRequest = webRoot is null ? null : WebHosting.IsWebRequest, PlatformHosts = platformHosts });
         if (webRoot is not null)
         {

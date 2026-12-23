@@ -139,3 +139,9 @@ public sealed record PlatformEndpointMetadata(string Kind, string? Permission);
 /// request context then carries no address for the request, so no change-log row, access-log row or security event written while it runs names one. Additive.
 /// </summary>
 public sealed record WithheldClientAddressMetadata;
+
+/// <summary>
+/// Marks an anonymous sign-in step whose failures do not count towards the per-address limit of failed sign-ins (slice S1.76b, R-1801): its proof is a random token nobody can guess,
+/// and it fails in normal use (a refresh of a session that ended, a phone's wipe confirmation), so counting it could keep an office's people from signing in.
+/// </summary>
+public sealed record UncountedSignInMetadata;

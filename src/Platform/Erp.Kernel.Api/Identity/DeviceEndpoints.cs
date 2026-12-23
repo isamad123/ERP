@@ -72,7 +72,7 @@ public static class DeviceEndpoints
         app.MapPost("/api/iam/auth/device-wipe", async (WipeConfirmRequest body, IAuthenticationService s, CancellationToken ct) =>
                 await s.ConfirmWipeAsync(body.RefreshToken, ct).ConfigureAwait(false) ? Results.NoContent() : Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: IdentityEndpoints.SignInFailed))
             .AllowAnonymous().WithTags("iam.auth")
-            .WithMetadata(new IdentityEndpointMetadata("anonymous", null, AllowedWhenReadOnly: true), new AllowedWhenLockedMetadata());
+            .WithMetadata(new IdentityEndpointMetadata("anonymous", null, AllowedWhenReadOnly: true), new AllowedWhenLockedMetadata(), new UncountedSignInMetadata());
         return app;
     }
 
