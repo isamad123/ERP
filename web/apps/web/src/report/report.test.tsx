@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import en from '@erp/i18n/messages/anonymousReport.en.json';
 import ur from '@erp/i18n/messages/anonymousReport.ur.json';
@@ -132,6 +132,95 @@ describe('FR-HRM-ERL-03 S172e the page of its own', () => {
     answer(json({ code: CODE }, 202));
     expect(await screen.findByText(CODE)).toBeTruthy(); // the code finds the reporter wherever they are on the page
     expect(bodies()).toHaveLength(1);
+  });
+
+  /** The calls whose address holds `part` wait until the test answers them. */
+  function hold(part: string) {
+    const held: { answer: (r: Response) => void; fail: () => void }[] = [];
+    const plain = globalThis.fetch;
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => { const made = plain(url, init); return url.endsWith(`${part}?lang=en`) ? new Promise<Response>((done, no) => { held.push({ answer: done, fail: () => no(new TypeError('cut')) }); }) : made; });
+    return held;
+  }
+  const asked = () => { const leaving = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(leaving); return leaving.defaultPrevented; };
+  const openReport = async () => {
+    await userEvent.click(await screen.findByRole('tab', { name: 'Follow up with my code' }));
+    await userEvent.type(screen.getByRole('textbox', { name: /Your code/ }), CODE);
+    await userEvent.click(screen.getByRole('button', { name: 'Show my report' }));
+    await screen.findByText('Which day was it?');
+  };
+
+  it('RL1 asks before the page is left, and is never cleared, while a report is being sent', async () => {
+    serve((url) => (url.includes('/status') ? json(status()) : json(site())));
+    const held = hold('/reports');
+    render(<ReportApp />);
+    await openReport();
+    await userEvent.click(screen.getByRole('tab', { name: 'Make a report' }));
+    expect(asked()).toBe(false);
+    await report();
+    await waitFor(() => expect(held).toHaveLength(1));
+    expect(asked()).toBe(true);
+    await userEvent.click(screen.getByRole('tab', { name: 'Follow up with my code' }));
+    const leave = screen.getByRole('button', { name: 'Clear and leave' }) as HTMLButtonElement;
+    expect(leave.disabled).toBe(true);
+    await userEvent.click(leave);
+    held[0]!.answer(json({ code: CODE }, 202));
+    expect(await screen.findByRole('checkbox', { name: 'I have written the code down' })).toBeTruthy();
+    expect(screen.getByText(CODE)).toBeTruthy();
+    expect(asked()).toBe(true);
+  });
+
+  it.each([
+    ['the line is cut', (h: { fail: () => void }) => h.fail()],
+    ['a gateway answers', (h: { answer: (r: Response) => void }) => h.answer(new Response('<html>', { status: 504 }))],
+    ['the code is missing from the answer', (h: { answer: (r: Response) => void }) => h.answer(new Response('', { status: 202 }))],
+  ] as [string, (h: { answer: (r: Response) => void; fail: () => void }) => void][])('RL2 never says nothing was sent when %s after the report was sent', async (_, end) => {
+    serve(() => json(site()));
+    const held = hold('/reports');
+    render(<ReportApp />);
+    await report();
+    await waitFor(() => expect(held).toHaveLength(1));
+    await userEvent.click(screen.getByRole('tab', { name: 'Follow up with my code' })); // RN2: the failure is not lost with the tab
+    end(held[0]!);
+    await waitFor(() => expect(asked()).toBe(false));
+    await userEvent.click(screen.getByRole('tab', { name: 'Make a report' }));
+    expect(await screen.findByText(/cannot tell whether your report arrived/)).toBeTruthy();
+    expect((screen.getByRole('textbox', { name: /What happened/ }) as HTMLTextAreaElement).value).toBe('Money is missing.');
+    expect(document.body.textContent).not.toMatch(/nothing was sent/i);
+  });
+
+  it('RN1 sends one report however often the form is submitted', async () => {
+    serve(() => json(site()));
+    const held = hold('/reports');
+    render(<ReportApp />);
+    await userEvent.click(await screen.findByRole('radio', { name: 'Ethics committee' }));
+    await userEvent.type(screen.getByRole('textbox', { name: /What happened/ }), 'Money is missing.');
+    const form = document.querySelector('form')!;
+    act(() => { form.requestSubmit(); form.requestSubmit(); });
+    await waitFor(() => expect(held).toHaveLength(1));
+    act(() => form.requestSubmit());
+    held[0]!.answer(json({ code: CODE }, 202));
+    expect(await screen.findByText(CODE)).toBeTruthy();
+    expect(bodies()).toHaveLength(1);
+  });
+
+  it('RN2 sends a follow-up once whatever tab is looked at, and says there when it may not have arrived', async () => {
+    serve((url) => (url.includes('/status') ? json(status()) : json(site())));
+    const held = hold('/reports/messages');
+    render(<ReportApp />);
+    await openReport();
+    await userEvent.type(screen.getByRole('textbox', { name: /Your message/ }), 'On Monday.');
+    await userEvent.click(screen.getByRole('button', { name: 'Send the message' }));
+    await waitFor(() => expect(held).toHaveLength(1));
+    await userEvent.click(screen.getByRole('tab', { name: 'Make a report' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Follow up with my code' }));
+    await userEvent.click(screen.getByRole('button', { name: /Send the message/ }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Make a report' }));
+    held[0]!.fail();
+    await waitFor(() => expect(asked()).toBe(false));
+    await userEvent.click(screen.getByRole('tab', { name: 'Follow up with my code' }));
+    expect(await screen.findByText(/cannot tell whether your message arrived/)).toBeTruthy();
+    expect((screen.getByRole('textbox', { name: /Your message/ }) as HTMLTextAreaElement).value).toBe('On Monday.');
+    expect(held).toHaveLength(1);
   });
 
   it('L1 waits until the server will take the form instead of being refused for being quick', async () => {
