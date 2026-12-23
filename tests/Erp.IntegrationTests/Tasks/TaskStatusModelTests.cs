@@ -107,4 +107,22 @@ public sealed class TaskStatusModelTests(TenancyFixture fx) : IAsyncLifetime
         Assert.NotEqual("closed", await r.StatusAsync(group));
         Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(admin, Path, new { rules = Array.Empty<object>(), version = await VersionAsync(admin) }, Ct)).Status);
     }
+
+    [Fact]
+    public async Task FR_KRN_MET_30_S174c_review_M6_with_no_rule_a_group_with_a_submitted_task_is_still_cancelled()
+    {
+        var r = await TaskRig.CreateAsync(_h);
+        var group = (await r.DraftAsync(await r.TypeAsync())).Json.GetProperty("id").GetGuid();
+        var assigned = await r.AssignAsync(group, [r.Employee, r.Colleague]);
+        Assert.True(assigned.Status == HttpStatusCode.OK, assigned.Body);
+        var mine = await _h.ScalarAsync<Guid>("select t.id from hrm.tasks t join hrm.task_assignees a on a.task_id = t.id where t.parent_task_id = $1 and a.employment_id = $2", Ct, group, r.Employee);
+        await r.StartedAsync(r.EmployeeUser, mine);
+        var submitted = await r.ActAsync(r.EmployeeUser, mine, "submit", new { summary = "Done" });
+        Assert.True(submitted.Status == HttpStatusCode.OK, submitted.Body);
+
+        var cancel = await r.ActAsync(r.ManagerUser, group, "cancel", new { reason = "no longer needed" });
+        Assert.True(cancel.Status == HttpStatusCode.OK, cancel.Body);
+        Assert.Equal("closed", await r.StatusAsync(group));
+        Assert.Equal("submitted", await r.StatusAsync(mine)); // the product's own model has no cancel for a submitted task
+    }
 }
