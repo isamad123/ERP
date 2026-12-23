@@ -26,6 +26,12 @@ public static class FormValues
 
     /// <summary>The response of an onboarding item that asks for a form or a survey (slice S1.73b, ONB-02, ONB-10): the context id is the checklist item.</summary>
     public const string ContextOnboarding = "onboarding";
+
+    /// <summary>
+    /// The exit form of a leaver (slice S1.71c, FR-HRM-ONB-05, ONB-16): the context id is an item of the offboarding checklist. It has no sign-off route; once sent, the leaver sees only that
+    /// it was sent and the answers are read only by holders of <c>hrm.separations.exit_data</c> in whose scope the leaver is.
+    /// </summary>
+    public const string ContextExit = "exit";
 }
 
 /// <summary>Starts a response. Either <see cref="FormVersionId"/> or <see cref="FormId"/> (its published version) names the form; <see cref="RespondentEmploymentId"/> defaults to the caller's own employment.</summary>

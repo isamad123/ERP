@@ -334,7 +334,7 @@ internal sealed class OnboardingService(
         }
 
         var existing = await (from r in db.Set<FormResponse>().AsNoTracking()
-                              where r.SubjectEmploymentId == employment.Id && r.ContextType == ChecklistActions.ContextOnboarding && r.ContextId == item.Id
+                              where r.SubjectEmploymentId == employment.Id && ChecklistActions.ItemContexts.Contains(r.ContextType) && r.ContextId == item.Id
                               select r.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (existing != Guid.Empty)
         {
@@ -347,7 +347,7 @@ internal sealed class OnboardingService(
             return PeopleResult.Conflict(OnboardingErrors.FormMissing);
         }
 
-        var started = await forms.StartAsync(new FormResponseStartRequest(null, formId, employment.Id, employment.Id, ChecklistActions.ContextOnboarding, item.Id), cancellationToken).ConfigureAwait(false);
+        var started = await forms.StartAsync(new FormResponseStartRequest(null, formId, employment.Id, employment.Id, ChecklistActions.ContextOf(checklist.Kind), item.Id), cancellationToken).ConfigureAwait(false);
         return started.Succeeded
             ? new PeopleResult(PeopleOutcome.Done, Body: new { responseId = started.ResponseId, started = true })
             : PeopleResult.Conflict(started.Error ?? "errors.data.rejected");

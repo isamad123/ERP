@@ -3,11 +3,12 @@ import { StyleSheet, TextInput, View } from 'react-native';
 import { theme } from '@erp/mobile-theme';
 import { Button, colours, useLook } from '../shell/ui';
 
-export function Field({ label, value, onChange, multiline, maxLength, onSubmit }: { label: string; value: string; onChange: (v: string) => void; multiline?: boolean; maxLength?: number; onSubmit?: () => void }) {
+export function Field({ label, value, onChange, multiline, maxLength, onSubmit, confidential }: { label: string; value: string; onChange: (v: string) => void; multiline?: boolean; maxLength?: number; onSubmit?: () => void; /** The keyboard and the phone's form filler are asked not to learn or keep what is typed (S1.71c). */ confidential?: boolean }) {
   const { themeName } = useLook();
   const c = colours(themeName);
   return (
     <TextInput accessibilityLabel={label} placeholder={label} placeholderTextColor={c.colorTextMuted} value={value} onChangeText={onChange} multiline={multiline} maxLength={maxLength} onSubmitEditing={onSubmit}
+      {...(confidential ? { autoCorrect: false, spellCheck: false, autoComplete: 'off' as const, importantForAutofill: 'no' as const } : null)}
       style={[styles.input, multiline && styles.tall, { borderColor: c.colorBorder, color: c.colorText }]} />
   );
 }

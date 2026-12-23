@@ -17,6 +17,7 @@ public static class SeparationServices
         services.AddScoped<SeparationLifecycle>();
         services.AddScoped<SeparationStarter>();
         services.AddScoped<ISeparationService, SeparationService>();
+        services.AddScoped<IMyExitService, MyExitService>(); // S1.71c: the leaver's own exit on the phone
         services.AddScoped<IProbationReviewService, ProbationReviewService>();
         services.AddScoped<ISeparationClearance, SeparationClearance>();
         services.AddScoped<ISeparationOpenItemSource, LoanOpenItemSource>();

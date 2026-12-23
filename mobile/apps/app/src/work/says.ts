@@ -5,7 +5,8 @@ import { reasonOf } from '@erp/mobile-api-client';
 import type { Translate } from '../shell/ui';
 import type { Acted } from './base';
 
-const KNOWN = ['not_found', 'forbidden', 'not_pending', 'closed', 'not_open', 'already_answered', 'online_only', 'note_too_long', 'too_long', 'subject_invalid', 'body_invalid', 'category_invalid', 'answers_invalid', 'choice_invalid', 'employment_required', 'query_invalid', 'wrong_status', 'rating_invalid'];
+const KNOWN = ['not_found', 'forbidden', 'not_pending', 'closed', 'not_open', 'already_answered', 'online_only', 'note_too_long', 'too_long', 'subject_invalid', 'body_invalid', 'category_invalid', 'answers_invalid', 'choice_invalid', 'employment_required', 'query_invalid', 'wrong_status', 'rating_invalid',
+  'already_open', 'no_notice_policy', 'last_day_before_today', 'employment_closed', 'concurrency', 'no_intake', 'type_invalid', 'party_invalid', 'summary_invalid', 'not_issued', 'already_acknowledged', 'return_already_asked'];
 
 export function refusalText(t: Translate, prefix: string, code: string): string {
   const key = `${prefix}.reason.${reasonOf(code, KNOWN)}`;

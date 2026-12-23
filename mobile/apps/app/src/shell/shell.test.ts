@@ -2,6 +2,7 @@ import { readPolicy } from '@erp/mobile-api-client';
 import type { KeyValueStore } from '@erp/mobile-api-client';
 import { contrastRatio, theme } from '@erp/mobile-theme';
 import { defaultBranding, primaryAllowed, readBranding } from './branding';
+import type { DeepLink } from './navigation';
 import { PendingLink, ScreenRegistry, TABS, availability, openLink, parseDeepLink, servicesMenu, tabs, workspaces } from './navigation';
 import { offlineMatrix, shellOfflineFeatures } from './offlineMatrix';
 import { WidgetRegistry, builtInWidgets, freshnessMinutes, readCached, refreshWidgets, visibleWidgets, widgetOrderOf } from './widgets';
@@ -31,7 +32,7 @@ describe('navigation (FR-HRM-MUX-01 to -04, MOB-11 to -14, GHR-16)', () => {
     const registry = new ScreenRegistry();
     registry.register('payslips');
     const trusted = servicesMenu(policy(['platform.base', 'hrm.core', 'hrm.payroll'], { trustRequired: true, trustedFunctions: ['payslip'], deviceTrust: 'trusted' }), registry);
-    expect(trusted.map((e) => e.destination.code)).toEqual(['payslips', 'documents', 'requests', 'announcements', 'search', 'benefits', 'tax']); // S1.71b adds benefits and tax behind the same trusted-phone gate as pay; S1.71a announcements and search
+    expect(trusted.map((e) => e.destination.code)).toEqual(['payslips', 'documents', 'requests', 'announcements', 'search', 'benefits', 'tax', 'exit']); // S1.71c adds exit; assets and grievances need employee relations. S1.71b adds benefits and tax behind the same trusted-phone gate as pay; S1.71a announcements and search
     expect(trusted[0]?.availability).toBe('ready');
     const untrusted = servicesMenu(policy(['platform.base', 'hrm.core', 'hrm.payroll'], { trustRequired: true, trustedFunctions: ['payslip'], deviceTrust: 'pending' }), registry);
     expect(untrusted[0]?.availability).toBe('needs_trust');
@@ -39,6 +40,8 @@ describe('navigation (FR-HRM-MUX-01 to -04, MOB-11 to -14, GHR-16)', () => {
     // S1.71b: internal jobs show only where recruitment is licensed (GHR-16)
     expect(servicesMenu(policy(['platform.base', 'hrm.core']), registry).map((e) => e.destination.code)).not.toContain('jobs');
     expect(servicesMenu(policy(['platform.base', 'hrm.core', 'hrm.recruitment']), registry).map((e) => e.destination.code)).toContain('jobs');
+    // S1.71c: assets and the person's own grievances show only where employee relations is licensed
+    expect(servicesMenu(policy(['platform.base', 'hrm.core', 'hrm.relations']), registry).map((e) => e.destination.code)).toEqual(expect.arrayContaining(['assets', 'cases']));
   });
 
   it('MOB-34, E2E-F1: the workspace switch shows only with a role AND a built AND licensed workspace', () => {
@@ -68,6 +71,10 @@ describe('navigation (FR-HRM-MUX-01 to -04, MOB-11 to -14, GHR-16)', () => {
     expect(parseDeepLink('/something/unmapped')).toEqual({ destination: 'home', id: null });
     // S1.68c item 17: the links of the change-request, document and letter notices (no id of a person or a file travels beyond the record's own id)
     expect(parseDeepLink('/me/requests')).toEqual({ destination: 'profile', id: null });
+    expect(parseDeepLink('/me/assets')).toEqual({ destination: 'assets', id: null });
+    expect(parseDeepLink('/me/separation')).toEqual({ destination: 'exit', id: null });
+    // S1.71c (ERL-08): the case team's link opens no case on the phone
+    expect(openLink(policy(['platform.base', 'hrm.core', 'hrm.relations']), new ScreenRegistry(), parseDeepLink('/cases/0197a0a0-0000-7000-8000-000000000001') as DeepLink).destination).toBe('home');
     expect(parseDeepLink('/me/documents?paper=0a1b2c3d-0000-4000-8000-000000000001')).toEqual({ destination: 'documents', id: null });
     expect(parseDeepLink('/me/letters?letter=0a1b2c3d-0000-4000-8000-000000000001')).toEqual({ destination: 'documents.letters', id: null });
     for (const bad of ['https://evil.example/x', '//evil.example', 'javascript:alert(1)', '/me/../admin', 'erpmobile://x/../y', '', null, undefined, '/a\nb', 'file:///etc/passwd']) {

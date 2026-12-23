@@ -40,6 +40,10 @@ export const SERVICES: readonly Destination[] = [
   { code: 'jobs', label: 'nav.jobs', feature: 'hrm.recruitment' },
   { code: 'benefits', label: 'nav.benefits', feature: 'hrm.payroll', trustedFunction: 'payslip' },
   { code: 'tax', label: 'nav.tax', feature: 'hrm.payroll', trustedFunction: 'payslip' },
+  // S1.71c: the person's own assets, leaving the company, and their own grievances (never anybody else's case: S1.71 finding 3)
+  { code: 'assets', label: 'nav.assets', feature: 'hrm.relations' },
+  { code: 'exit', label: 'nav.exit', feature: 'hrm.core' },
+  { code: 'cases', label: 'nav.cases', feature: 'hrm.relations' },
 ];
 
 export type Availability = 'ready' | 'not_licensed' | 'not_built' | 'needs_trust';
@@ -108,6 +112,10 @@ const LINK_MAP: readonly (readonly [RegExp, string])[] = [
   [/^\/polls(\/|$)/, 'announcements.polls'],
   [/^\/surveys(\/|$)/, 'announcements.surveys'],
   [/^\/helpdesk(\/|$)/, 'requests'],
+  // S1.71c: the notice of an issued asset, and the person's own exit and grievances. The case team's links (`/cases/…`) open no case on the phone: they go to Home like any unknown path.
+  [/^\/me\/assets(\/|$)/, 'assets'],
+  [/^\/me\/(separation|settlement)(\/|$)/, 'exit'],
+  [/^\/me\/cases(\/|$)/, 'cases'],
   // S1.68c: the vault's and the letters' own links (`/me/documents?paper=<id>`, `/me/letters?letter=<id>`) open the documents function; a letter opens on its letters tab.
   [/^\/me\/letters(\/|$)/, 'documents.letters'],
   [/^\/me\/documents(\/|$)/, 'documents'],
