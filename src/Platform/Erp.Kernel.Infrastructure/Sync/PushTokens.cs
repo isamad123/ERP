@@ -164,85 +164,129 @@ internal static class PushOutbox
 /// The job <see cref="SyncCodes.PushSendJob"/> (slice S1.61b Build item 11; FR-KRN-NTF-08): hands queued push messages to the adapter of their token's provider. The
 /// provider's answer decides: delivered (sent), invalid or unregistered (the token ends: FR-HRM-NTF-15 "invalid and revoked tokens are marked on provider feedback"),
 /// or a temporary failure (tried again, at most five times). A message whose token ended or whose provider this host does not have is marked failed. The token
-/// is opened only here, in memory, for the call.
+/// is opened only here, in memory, for the call. One run empties the queue (S1.76c, R-1813; before, it sent 500 messages a minute one after another, so an announcement to 50,000 people took an hour
+/// and a half): it reads a page after another until nothing is due or <see cref="RunFor"/> has passed, hands <see cref="AtOnce"/> messages over at the same time and records their answers together
+/// before the next ones go out, so a worker that stops leaves at most that many answers unrecorded (sent again, each with the same notification id).
 /// </summary>
 public sealed class PushSendJob : IJobHandler
 {
     private const int MaxAttempts = 5;
+    private const int Page = 500;
+
+    /// <summary>Messages handed to the provider at the same time.</summary>
+    internal const int AtOnce = 16;
+
+    /// <summary>A run stops reading after this time, well inside its limit of five minutes; the next minute's run goes on.</summary>
+    internal static readonly TimeSpan RunFor = TimeSpan.FromMinutes(3);
 
     public string Code => SyncCodes.PushSendJob;
+
+    private sealed record Due(Guid Id, DateTimeOffset At, int Attempts, string Payload, Guid? Token, Guid Device, string? Provider, byte[]? Sealed, string? Status);
 
     public async Task RunAsync(IJobExecution job, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(job);
         var sp = job.Services;
-        var now = sp.GetRequiredService<IClock>().UtcNow;
+        var clock = sp.GetRequiredService<IClock>();
+        var started = clock.UtcNow;
         var providers = sp.GetServices<IPushProvider>().ToDictionary(p => p.Code, StringComparer.Ordinal);
         var encryptor = await sp.GetRequiredService<IFieldEncryptorProvider>().GetAsync(cancellationToken).ConfigureAwait(false);
         await using var c = await IdentityDb.OpenAsync(sp.GetRequiredService<ITenantConnectionProvider>().DataSource, cancellationToken).ConfigureAwait(false);
-        var due = await NotificationConsumer.ReadAsync(c, null, """
-            select m.id, m.created_at, m.attempts, m.payload::text, t.id, t.device_id, t.provider, t.token, t.status
-            from ntf.outbound_messages m left join ntf.push_tokens t on t.id::text = m.recipient
-            where m.channel = 'push' and m.status = 'queued' and (m.next_attempt_at is null or m.next_attempt_at <= $1)
-            order by m.created_at, m.id limit 500
-            """, r => (Id: r.GetGuid(0), At: r.GetFieldValue<DateTimeOffset>(1), Attempts: r.GetInt32(2), Payload: r.GetString(3), Token: r.IsDBNull(4) ? (Guid?)null : r.GetGuid(4),
-                Device: r.IsDBNull(5) ? Guid.Empty : r.GetGuid(5), Provider: r.IsDBNull(6) ? null : r.GetString(6), Sealed: r.IsDBNull(7) ? null : r.GetFieldValue<byte[]>(7),
-                Status: r.IsDBNull(8) ? null : r.GetString(8)), cancellationToken, now).ConfigureAwait(false);
-        int sent = 0, failed = 0, retried = 0;
-        foreach (var m in due)
+        int sent = 0, failed = 0, retried = 0, read;
+        do
         {
-            if (m.Token is not { } tokenId || m.Status != "active" || m.Provider is null || m.Sealed is null || !providers.TryGetValue(m.Provider, out var provider))
+            // Every message read here leaves the queue or waits for a later time than the start, so no run reads one twice.
+            var due = await NotificationConsumer.ReadAsync(c, null, $"""
+                select m.id, m.created_at, m.attempts, m.payload::text, t.id, t.device_id, t.provider, t.token, t.status
+                from ntf.outbound_messages m left join ntf.push_tokens t on t.id::text = m.recipient
+                where m.channel = 'push' and m.status = 'queued' and (m.next_attempt_at is null or m.next_attempt_at <= $1)
+                order by m.created_at, m.id limit {Page}
+                """, r => new Due(r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(1), r.GetInt32(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetGuid(4),
+                    r.IsDBNull(5) ? Guid.Empty : r.GetGuid(5), r.IsDBNull(6) ? null : r.GetString(6), r.IsDBNull(7) ? null : r.GetFieldValue<byte[]>(7),
+                    r.IsDBNull(8) ? null : r.GetString(8)), cancellationToken, started).ConfigureAwait(false);
+            read = due.Count;
+            foreach (var some in due.Chunk(AtOnce))
             {
-                await MarkAsync(c, m.Id, m.At, "failed", m.Attempts, m.Token is null || m.Status != "active" ? "token_ended" : "provider_not_configured", null, now, cancellationToken).ConfigureAwait(false);
-                failed++;
-                continue;
-            }
+                var answers = await Task.WhenAll(some.Select(m => SendAsync(m, providers, encryptor, cancellationToken))).ConfigureAwait(false);
+                var now = clock.UtcNow;
+                await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                foreach (var (m, answer) in some.Zip(answers))
+                {
+                    switch (await RecordAsync(c, tx, m, answer, now, cancellationToken).ConfigureAwait(false))
+                    {
+                        case "sent":
+                            sent++;
+                            break;
+                        case "failed":
+                            failed++;
+                            break;
+                        default:
+                            retried++;
+                            break;
+                    }
+                }
 
-            PushDelivery result;
-            try
-            {
-                using var payload = JsonDocument.Parse(m.Payload);
-                var root = payload.RootElement;
-                string? Text(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-                var token = Encoding.UTF8.GetString(encryptor.Decrypt(m.Sealed, PushTokenRows.Purpose(m.Device, m.Provider)));
-                result = await provider.SendAsync(new PushMessage(token, Text("titleKey") ?? "notifications.push.generic", Text("link"), Text("language") ?? "en", m.Id), cancellationToken).ConfigureAwait(false);
+                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception e) when (!cancellationToken.IsCancellationRequested && e is not OutOfMemoryException)
-            {
-                // Review S1.61b L3: one bad message (a token that no longer opens, an adapter's own failure, a timeout) is tried again and given up after five tries;
-                // it never stops the queue. The exception text is not kept: it may carry the token.
-                result = PushDelivery.Retry;
-            }
-
-            var attempts = m.Attempts + 1;
-            await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            switch (result)
-            {
-                case PushDelivery.Delivered:
-                    await MarkAsync(c, m.Id, m.At, "sent", attempts, null, null, now, cancellationToken, tx).ConfigureAwait(false);
-                    await IdentityDb.ExecuteAsync(c, tx, "update ntf.push_tokens set last_used_at = $2, failure_count = 0, updated_at = $2, row_version = row_version + 1 where id = $1",
-                        cancellationToken, tokenId, now).ConfigureAwait(false);
-                    sent++;
-                    break;
-                case PushDelivery.InvalidToken or PushDelivery.Unregistered:
-                    var reason = result == PushDelivery.InvalidToken ? "provider_invalid" : "provider_unregistered";
-                    await MarkAsync(c, m.Id, m.At, "failed", attempts, reason, null, now, cancellationToken, tx).ConfigureAwait(false);
-                    await PushTokenRows.EndAsync(c, tx, "id = $1 and status = 'active'", "invalid", reason, BaselineSeed.SystemUserId, now, cancellationToken, tokenId).ConfigureAwait(false);
-                    failed++;
-                    break;
-                default:
-                    var dead = attempts >= MaxAttempts;
-                    await MarkAsync(c, m.Id, m.At, dead ? "dead" : "queued", attempts, "provider_unavailable", dead ? null : now.AddSeconds(30 * Math.Pow(2, attempts)), now, cancellationToken, tx).ConfigureAwait(false);
-                    await IdentityDb.ExecuteAsync(c, tx, "update ntf.push_tokens set failure_count = failure_count + 1, updated_at = $2, row_version = row_version + 1 where id = $1",
-                        cancellationToken, tokenId, now).ConfigureAwait(false);
-                    retried++;
-                    break;
-            }
-
-            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
+        while (read == Page && clock.UtcNow - started < RunFor);
 
         await job.LogAsync("info", $"{sent} push message(s) sent, {failed} failed, {retried} to try again.", cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The provider's answer for one message; null when it cannot be sent at all (its token ended, or this host does not have its provider).</summary>
+    private static async Task<PushDelivery?> SendAsync(Due m, Dictionary<string, IPushProvider> providers, IFieldEncryptor encryptor, CancellationToken cancellationToken)
+    {
+        if (m.Token is null || m.Status != "active" || m.Provider is null || m.Sealed is null || !providers.TryGetValue(m.Provider, out var provider))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var payload = JsonDocument.Parse(m.Payload);
+            var root = payload.RootElement;
+            string? Text(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            var token = Encoding.UTF8.GetString(encryptor.Decrypt(m.Sealed, PushTokenRows.Purpose(m.Device, m.Provider)));
+            return await provider.SendAsync(new PushMessage(token, Text("titleKey") ?? "notifications.push.generic", Text("link"), Text("language") ?? "en", m.Id), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested && e is not OutOfMemoryException)
+        {
+            // Review S1.61b L3: one bad message (a token that no longer opens, an adapter's own failure, a timeout) is tried again and given up after five tries;
+            // it never stops the queue. The exception text is not kept: it may carry the token.
+            return PushDelivery.Retry;
+        }
+    }
+
+    /// <summary>Records what became of one message (and its token): <c>sent</c>, <c>failed</c> or <c>retry</c>.</summary>
+    private static async Task<string> RecordAsync(NpgsqlConnection c, NpgsqlTransaction tx, Due m, PushDelivery? answer, DateTimeOffset now, CancellationToken ct)
+    {
+        if (answer is not { } result || m.Token is not { } tokenId)
+        {
+            await MarkAsync(c, m.Id, m.At, "failed", m.Attempts, m.Token is null || m.Status != "active" ? "token_ended" : "provider_not_configured", null, now, ct, tx).ConfigureAwait(false);
+            return "failed";
+        }
+
+        var attempts = m.Attempts + 1;
+        switch (result)
+        {
+            case PushDelivery.Delivered:
+                await MarkAsync(c, m.Id, m.At, "sent", attempts, null, null, now, ct, tx).ConfigureAwait(false);
+                await IdentityDb.ExecuteAsync(c, tx, "update ntf.push_tokens set last_used_at = $2, failure_count = 0, updated_at = $2, row_version = row_version + 1 where id = $1",
+                    ct, tokenId, now).ConfigureAwait(false);
+                return "sent";
+            case PushDelivery.InvalidToken or PushDelivery.Unregistered:
+                var reason = result == PushDelivery.InvalidToken ? "provider_invalid" : "provider_unregistered";
+                await MarkAsync(c, m.Id, m.At, "failed", attempts, reason, null, now, ct, tx).ConfigureAwait(false);
+                await PushTokenRows.EndAsync(c, tx, "id = $1 and status = 'active'", "invalid", reason, BaselineSeed.SystemUserId, now, ct, tokenId).ConfigureAwait(false);
+                return "failed";
+            default:
+                var dead = attempts >= MaxAttempts;
+                await MarkAsync(c, m.Id, m.At, dead ? "dead" : "queued", attempts, "provider_unavailable", dead ? null : now.AddSeconds(30 * Math.Pow(2, attempts)), now, ct, tx).ConfigureAwait(false);
+                await IdentityDb.ExecuteAsync(c, tx, "update ntf.push_tokens set failure_count = failure_count + 1, updated_at = $2, row_version = row_version + 1 where id = $1",
+                    ct, tokenId, now).ConfigureAwait(false);
+                return "retry";
+        }
     }
 
     private static Task<int> MarkAsync(NpgsqlConnection c, Guid id, DateTimeOffset createdAt, string status, int attempts, string? error, DateTimeOffset? next, DateTimeOffset now, CancellationToken ct,

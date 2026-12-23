@@ -642,6 +642,64 @@ public sealed class SyncTests(TenancyFixture fx) : IAsyncLifetime
         return bytes;
     }
 
+    // ------------------------------------------------------------------ many phones at once (S1.76c, R-1812, R-1813)
+
+    /// <summary>
+    /// Putting a file together holds one connection for the upload and needs others for the attachment service: more phones finishing at once than the customer's pool holds connections took them all and
+    /// waited for each other until they timed out. They now take turns (the lanes of phone writes) and every file is stored once.
+    /// </summary>
+    [Fact]
+    [Trait("Requirement", "FR-HRM-OFF-13")]
+    [Trait("Requirement", "FR-HRM-API-07")]
+    public async Task FR_HRM_OFF_13_S176c_more_uploads_finishing_at_once_than_the_pool_has_connections_are_all_stored()
+    {
+        const int uploads = 40; // twice the pool of 20
+        var company = await ScalarAsync<Guid>("select id from org.companies order by created_at limit 1");
+        var open = new List<(Phone Phone, Guid Id)>();
+        for (var p = 0; p < uploads / 10; p++) // a phone keeps at most ten open
+        {
+            var phone = await PhoneAsync();
+            var record = _book.Add(company, [phone.User], [phone.User]);
+            for (var i = 0; i < 10; i++)
+            {
+                var file = Png(1_000 + (p * 10) + i);
+                var opened = await OpenUploadAsync(phone, record, file, out _);
+                Assert.True(opened.Status == HttpStatusCode.Created, opened.Body);
+                var id = Guid.Parse(opened.Text("resultRef")!);
+                Assert.Equal(HttpStatusCode.OK, (await ChunkAsync(phone, id, 0, file)).Status);
+                open.Add((phone, id));
+            }
+        }
+
+        var done = await Task.WhenAll(open.Select(u => SendAsync(HttpMethod.Post, $"/api/sync/uploads/{u.Id}/complete", u.Phone.Token)));
+        Assert.All(done, r => Assert.True(r.Status == HttpStatusCode.OK, $"{(int)r.Status} {r.Body}"));
+        Assert.Equal(uploads, done.Select(r => r.Text("fileId")).Distinct().Count());
+    }
+
+    /// <summary>One run of the push job empties the queue, however long it is (it stopped after 500 messages, one run a minute), and hands every message over once.</summary>
+    [Fact]
+    [Trait("Requirement", "FR-KRN-NTF-08")]
+    public async Task FR_KRN_NTF_08_S176c_one_run_of_the_push_job_empties_a_queue_of_more_than_one_page()
+    {
+        const int messages = 1_203;
+        var phone = await PhoneAsync();
+        var secret = "tok-" + Guid.NewGuid().ToString("N");
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, "/api/ntf/push-tokens", phone.Token, new { provider = RecordingPushProvider.ProviderCode, token = secret })).Status);
+        await ExecAsync("""
+            insert into ntf.outbound_messages (id, created_at, channel, recipient, payload, dedup_key, attempts, status, user_id, event_code, created_by, updated_at, updated_by, row_version)
+            select gen_random_uuid(), now(), 'push', t.id::text, '{"titleKey":"notifications.push.test"}'::jsonb, 'page-' || t.id || '-' || g, 0, 'queued', t.user_id, 'test', $1, now(), $1, 1
+            from ntf.push_tokens t cross join generate_series(1, $3) g where t.device_id = $2
+            """, BaselineSeed.SystemUserId, phone.Device, messages);
+        await using var rig = await JobRig.ForExistingAsync(fx, C, h.Clock, Ct);
+        await rig.QueueAsync("kernel.push_send", ct: Ct);
+        await rig.RunUntilIdleAsync(rig.Provider(extra: RecordingPushProvider.Register).GetRequiredService<JobWorker>(), Ct);
+
+        var sent = RecordingPushProvider.Sent.Where(m => m.Token == secret).ToList();
+        Assert.Equal(messages, sent.Count);
+        Assert.Equal(messages, sent.Select(m => m.NotificationId).Distinct().Count()); // each once
+        Assert.Equal((long)messages, await h.CountAsync(C, "select count(*) from ntf.outbound_messages where dedup_key like 'page-%' and status = 'sent' and attempts = 1", Ct));
+    }
+
     // ------------------------------------------------------------------ push tokens (Build item 11)
 
     [Fact]
