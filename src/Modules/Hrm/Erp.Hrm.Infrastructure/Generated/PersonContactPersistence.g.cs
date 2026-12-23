@@ -21,6 +21,7 @@ internal sealed class PersonContactConfiguration : IEntityTypeConfiguration<glob
         builder.Property(e => e.Kind).HasColumnName("kind").HasColumnType("text").IsRequired();
         builder.Property(e => e.Value).HasColumnName("value").HasColumnType("text").IsRequired();
         builder.Property(e => e.IsPrimary).HasColumnName("is_primary").HasColumnType("boolean");
+        builder.Property(e => e.SelfEntered).HasColumnName("self_entered").HasColumnType("boolean");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");

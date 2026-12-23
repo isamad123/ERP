@@ -14,6 +14,8 @@ registerMessages({ en, ur });
 
 const MAX_TEXT = 5_000;
 const FORM_INVALID = 'errors.hrm.relations.form_invalid';
+/** The server gives these before it looks at the request at all, so nothing was taken in. */
+const NOT_OPEN = ['errors.tenant.maintenance', 'errors.tenant.unavailable'];
 
 /** The browser's own language, read once and kept in memory only (the application's remembered choice is in the browser's storage, which this page does not touch). */
 const firstLanguage = (): Lang => (window.navigator.language.toLowerCase().startsWith('ur') ? 'ur' : 'en');
@@ -43,6 +45,7 @@ function useProblem(): (failure: Failure) => string {
     const known = error instanceof ReportProblem ? error : new ReportProblem(-1, '');
     if (of === 'read' && known.status === 404) return t('anr.follow.missing');
     if (known.key === FORM_INVALID) return t('anr.err.expired');
+    if (NOT_OPEN.includes(known.key)) return t('anr.err.maintenance');
     const said = known.status > 0 ? server(known.key) : undefined;
     if (said) return said;
     const lost = known.status === 0 || known.status >= 500;
@@ -174,6 +177,8 @@ function NewReport({ site, lang, turn, draft, onDraft, onRenew, onCode }: { site
       <TextAreaField label={t('anr.text')} isRequired help={t('anr.text.help')} spellCheck="false" value={text} onChange={(v) => onDraft({ text: v })} maxLength={MAX_TEXT} />
       <Trap id="report-website" value={website} onChange={(v) => onDraft({ website: v })} />
       {failure && <Banner tone="danger">{problem(failure)}</Banner>}
+      {/* Not every phone's browser asks before a page is left, and none asks when the browser itself is closed, so the page says it beforehand (R-1695). */}
+      <p className="erp-muted">{t('anr.stay')}</p>
       <div><Button type="submit" variant="primary" isPending={turn.busy === 'report'} isDisabled={typeId === '' || text.trim() === '' || (turn.busy !== null && turn.busy !== 'report')}>{t('anr.send')}</Button></div>
     </PrivateForm>
   );

@@ -52696,6 +52696,7 @@
           "enum_values": [
             "mobile",
             "phone",
+            "phone_work",
             "email_personal",
             "email_work",
             "other"
@@ -52767,6 +52768,16 @@
           "type": "bigint",
           "not_null": true,
           "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "self_entered",
+          "kind": "Bool",
+          "type": "boolean",
+          "not_null": false,
+          "has_default": false,
           "generated": false,
           "sensitive": false,
           "enum_values": []

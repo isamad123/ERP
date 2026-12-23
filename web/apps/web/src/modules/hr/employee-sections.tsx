@@ -208,7 +208,7 @@ export function personSections(personId: string): Record<'contacts' | 'addresses
   const text = (r: Row, f: string) => String(r[f] ?? '');
   return {
     contacts: { id: 'contacts', title: 'emp.tab.contacts', permission: 'hrm.person_contacts', columns: ['kind', 'value', 'isPrimary'], rowName: (r) => text(r, 'value'), load: () => employeesApi.contacts(personId), ...person('contacts'),
-      fields: [{ name: 'kind', type: 'choice', required: true, choices: ['mobile', 'phone', 'email_personal', 'email_work', 'other'] }, { name: 'value', type: 'text', required: true }, { name: 'isPrimary', type: 'bool' }] },
+      fields: [{ name: 'kind', type: 'choice', required: true, choices: ['mobile', 'phone', 'phone_work', 'email_personal', 'email_work', 'other'] }, { name: 'value', type: 'text', required: true }, { name: 'isPrimary', type: 'bool' }] },
     addresses: { id: 'addresses', title: 'emp.tab.addresses', permission: 'hrm.person_addresses', columns: ['kind', 'address.line1', 'address.city', 'validFrom'], rowName: (r) => text(r, 'kind'), load: () => employeesApi.addresses(personId), ...person('addresses'),
       fields: [{ name: 'kind', type: 'choice', required: true, choices: ['permanent', 'current', 'mailing'] }, { name: 'address.line1', type: 'text', required: true }, { name: 'address.city', type: 'text' }, { name: 'validFrom', type: 'date' }] },
     relations: { id: 'relations', title: 'emp.tab.family', permission: 'hrm.person_relations', columns: ['relation', 'fullName', 'phone', 'isDependent', 'isEmergencyContact'], rowName: (r) => text(r, 'fullName'), load: () => employeesApi.relations(personId), ...person('relations'),

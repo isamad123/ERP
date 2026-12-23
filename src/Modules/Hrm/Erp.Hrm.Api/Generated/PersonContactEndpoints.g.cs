@@ -18,6 +18,7 @@ public sealed class PersonContactResponse
     public string Kind { get; init; } = null!;
     public string Value { get; init; } = null!;
     public bool IsPrimary { get; init; }
+    public bool? SelfEntered { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
@@ -70,6 +71,7 @@ internal static class PersonContactEndpoints
         Kind = row.Kind,
         Value = row.Value,
         IsPrimary = row.IsPrimary,
+        SelfEntered = row.SelfEntered,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
         UpdatedAt = row.UpdatedAt,

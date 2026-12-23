@@ -114,6 +114,7 @@
   "emp.choice.unspecified": "نامعلوم",
   "emp.choice.mobile": "موبائل",
   "emp.choice.phone": "فون",
+  "emp.choice.phone_work": "دفتری فون",
   "emp.choice.email_personal": "ذاتی ای میل",
   "emp.choice.email_work": "دفتری ای میل",
   "emp.choice.permanent": "مستقل",

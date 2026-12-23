@@ -2045,6 +2045,12 @@
       "sensitive": false
     },
     {
+      "code": "hrm.directory.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.directory.manage",
+      "sensitive": false
+    },
+    {
       "code": "hrm.directory.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.directory.read",
