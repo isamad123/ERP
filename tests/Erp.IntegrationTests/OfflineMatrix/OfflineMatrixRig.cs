@@ -131,7 +131,7 @@ internal sealed class OfflineMatrixRig
         var org = _geo.Org;
         var code = "PG" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
         var group = await MadeAsync("/api/hrm/pay-groups", new { companyId = org.Company, code, nameI18n = new { en = "Group " + code, ur = "گروپ " + code }, frequency = "monthly", taxYearStartMonth = 1, cutOffDay = 25, paymentDay = 28 });
-        foreach (var taxYear in new[] { org.Today.AddDays(-1).Year, org.Today.AddDays(1).Year }.Distinct())
+        foreach (var taxYear in new[] { org.Today.AddDays(-1).Year, org.Today.AddDays(10).Year }.Distinct()) // the rig moves four days on after the first row
         {
             var generated = await _h.PostAsync(org.Hr, $"/api/hrm/pay-groups/{group}/periods/generate", new { taxYear }, Ct);
             Assert.True(generated.Status == HttpStatusCode.Created, generated.Body);
