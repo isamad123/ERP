@@ -1,0 +1,64 @@
+using Erp.BuildingBlocks.Contracts.Api;
+using Erp.Kernel.Api.Access;
+using Erp.Kernel.Application.Access;
+using Erp.Kernel.Application.Itg;
+using Erp.Kernel.Contracts.Itg;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace Erp.Kernel.Api.Itg;
+
+/// <summary>The body of a portable export request.</summary>
+public sealed record PortableExportRequestBody(string? Reason);
+
+/// <summary>
+/// The portable tenant export (slice S1.74b2, FR-ADM-DAT-09, R-1518), under <c>/api/itg/portable-exports</c>: ask (a second person approves), list, one and download a part.
+/// All of it needs <see cref="PortableExportPermissions.Manage"/> and works in a read-only or locked licence, as an exit must. Error titles are localization keys.
+/// </summary>
+public static class PortableExportEndpoints
+{
+    private const string Resource = "itg.portable_exports";
+
+    public static IEndpointRouteBuilder MapPortableExportEndpoints(this IEndpointRouteBuilder app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        var g = app.MapGroup("/api/itg/portable-exports").WithTags(Resource);
+        Tag(g.MapPost("/", (PortableExportRequestBody body, IPortableExportService s, CancellationToken ct) => RunAsync(async () => Results.Accepted(null, await s.RequestAsync(body.Reason, ct).ConfigureAwait(false)))), "create");
+        // The exit path must be open when the licence is read-only or locked, so this one held kind has its own approval (review M2); the generic approval stays closed then.
+        Tag(g.MapPost("/approvals/{requestId:guid}/approve", (Guid requestId, PortableExportRequestBody body, IPortableExportService s, IMakerCheckerService held, CancellationToken ct) => RunAsync(async () =>
+        {
+            await s.RequireRequestAsync(requestId, ct).ConfigureAwait(false);
+            return await AccessEndpoints.Answer(held.ApproveAsync(requestId, body.Reason, ct)).ConfigureAwait(false);
+        })), "record_action");
+        Tag(g.MapGet("/", (IPortableExportService s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.ListAsync(ct).ConfigureAwait(false)))), "catalog");
+        Tag(g.MapPost("/{id:guid}/start", (Guid id, IPortableExportService s, CancellationToken ct) => RunAsync(async () => Results.Accepted(null, await s.StartAsync(id, ct).ConfigureAwait(false)))), "record_action");
+        Tag(g.MapGet("/{id:guid}", (Guid id, IPortableExportService s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.GetAsync(id, ct).ConfigureAwait(false)))), "record_action");
+        Tag(g.MapGet("/{id:guid}/parts/{part:int}", (Guid id, int part, IPortableExportService s, CancellationToken ct) => RunAsync(async () =>
+        {
+            var file = await s.DownloadAsync(id, part, ct).ConfigureAwait(false);
+            return Results.File(file.Content, "application/zip", file.FileName);
+        })), "record_action");
+        return app;
+    }
+
+    private static async Task<IResult> RunAsync(Func<Task<IResult>> action)
+    {
+        try
+        {
+            return await action().ConfigureAwait(false);
+        }
+        catch (PortableExportException e)
+        {
+            return Results.Problem(statusCode: e.Status, title: e.ErrorKey);
+        }
+        catch (ExportException)
+        {
+            // A part that is missing or was destroyed.
+            return Results.Problem(statusCode: StatusCodes.Status410Gone, title: "errors.portable_export.expired");
+        }
+    }
+
+    private static void Tag(RouteHandlerBuilder endpoint, string kind) =>
+        endpoint.WithMetadata(new AccessEndpointMetadata(kind, Resource, PortableExportPermissions.Manage), new AllowedWhenReadOnlyMetadata(), new AllowedWhenLockedMetadata());
+}

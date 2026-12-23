@@ -244,6 +244,13 @@ public interface IFieldAccess
     /// </summary>
     ValueTask<FieldAccessMap> ForEveryRowAsync(FieldCatalog catalog, bool isScoped, string action, Guid? companyId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Field access to <paramref name="catalog"/> through the roles that hold <paramref name="permission"/> for every record (all companies, a data scope of
+    /// <paramref name="scopeResource"/> without conditions); null when no role does. For a copy of whole tables (S1.74b2), where the right to read
+    /// a table may be another resource's permission while the field rules stay the table's own.
+    /// </summary>
+    ValueTask<FieldAccessMap?> ForEveryRowGrantedAsync(FieldCatalog catalog, bool isScoped, string permission, string scopeResource, CancellationToken cancellationToken);
+
     /// <summary>Field access per stored row: only roles whose data scope covers the row count (review S1.06 finding 3).</summary>
     ValueTask<FieldAccessPlan<T>> PlanAsync<T>(FieldCatalog catalog, ScopeTarget<T> target, string action, IScopeQuerySource? source, CancellationToken cancellationToken)
         where T : class;

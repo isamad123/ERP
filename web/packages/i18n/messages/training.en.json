@@ -197,5 +197,22 @@
   "trn.bond.preview.help": "Choose a last working day. The final settlement works the real amount out again.",
   "trn.bond.preview.day": "Last working day",
   "trn.bond.preview.amount": "Recovered: {amount}",
-  "trn.bond.preview.months": "{served} of {total} whole months served on {day}."
+  "trn.bond.preview.months": "{served} of {total} whole months served on {day}.",
+  "trn.tab.budget": "Budget against actual",
+  "trn.budget.year": "Year",
+  "trn.budget.yearInvalid": "Enter a year between 2000 and 2200.",
+  "trn.budget.unit": "Unit",
+  "trn.budget.noUnit": "No unit",
+  "trn.budget.budget": "Budget",
+  "trn.budget.actual": "Actual cost",
+  "trn.budget.remaining": "Remaining",
+  "trn.budget.detail": "Details",
+  "trn.budget.detailFor": "Details of {unit}",
+  "trn.budget.byMonth": "By month",
+  "trn.budget.byCourse": "By course",
+  "trn.budget.month": "Month",
+  "trn.budget.course": "Course",
+  "trn.budget.empty": "No training cost in this year",
+  "trn.budget.empty.body": "Seats held in sessions of the year appear here.",
+  "trn.budget.mixed": "Some units have costs in several currencies, so nothing is subtracted for them."
 }

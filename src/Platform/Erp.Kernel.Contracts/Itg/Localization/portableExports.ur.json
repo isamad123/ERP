@@ -1,0 +1,13 @@
+{
+  "permissions.itg.portable_exports.manage": "کمپنی کے تمام ڈیٹا کی نقل بنانا اور ڈاؤن لوڈ کرنا",
+  "errors.portable_export.reason_required": "500 حروف تک کی وجہ لکھیں۔",
+  "errors.portable_export.already_running": "ایک برآمد پہلے ہی بن رہی ہے۔",
+  "errors.portable_export.waiting": "ایک برآمد کی درخواست پہلے ہی منظوری کی منتظر ہے۔",
+  "errors.portable_export.not_found": "برآمد نہیں ملی۔",
+  "errors.portable_export.not_yours": "صرف درخواست کرنے والا یہ برآمد ڈاؤن لوڈ کر سکتا ہے۔",
+  "errors.portable_export.expired": "اس برآمد کی مدت ختم ہو چکی ہے۔",
+  "errors.portable_export.not_ready": "یہ برآمد تیار نہیں ہے۔",
+  "errors.portable_export.failed": "برآمد نہیں بن سکی۔",
+  "portable.held.contents": "مواد",
+  "portable.held.all_data": "کمپنی کا تمام ڈیٹا (ترتیبات اور کاروباری ریکارڈ، پاس ورڈ، کلیدوں اور خفیہ مقدمات کے بغیر)"
+}

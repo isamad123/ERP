@@ -85,6 +85,42 @@
    }
   },
   {
+   "code": "doc.document_sent",
+   "source": "kernel.doc.document_sent",
+   "group": "documents",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {
+     "name": "document_type",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "company_id",
+     "type": "company",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "recipients"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "A document has been sent to you",
+     "body": "Sign in and open the page to read it."
+    },
+    "ur": {
+     "title": "آپ کو ایک دستاویز بھیجی گئی ہے",
+     "body": "پڑھنے کے لیے سائن اِن کر کے صفحہ کھولیں۔"
+    }
+   }
+  },
+  {
    "code": "workflow.task_assigned",
    "webhook": true,
    "source": "kernel.workflow.task_assigned",

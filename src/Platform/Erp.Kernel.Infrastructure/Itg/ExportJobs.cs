@@ -236,7 +236,10 @@ public sealed class ExportExpireJob : IJobHandler
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        await job.LogAsync("info", $"{expired} export files past their keeping date were deleted.", cancellationToken).ConfigureAwait(false);
+        var portable = await Portable.PortableExportExpiry.RunAsync(c, files, now,
+            (await sp.GetRequiredService<ISettings>().GetAsync(KernelSettingKeys.ItgExportKeepDays, (Guid?)null, cancellationToken).ConfigureAwait(false)).Value is { ValueKind: JsonValueKind.Number } k && k.TryGetInt32(out var keepDays) ? keepDays : 7,
+            system, cancellationToken).ConfigureAwait(false); // S1.74b2 (R-1518)
+        await job.LogAsync("info", $"{expired} export files and {portable} portable exports past their keeping date were deleted.", cancellationToken).ConfigureAwait(false);
     }
 }
 

@@ -33,6 +33,7 @@ using Erp.Kernel.Api.Generated;
 using Erp.Kernel.Api.Itg;
 using Erp.Kernel.Infrastructure.Itg;
 using Erp.Kernel.Infrastructure.Itg.Journal;
+using Erp.Kernel.Infrastructure.Itg.Portable;
 using Erp.Kernel.Infrastructure.Itg.ReportSchedules;
 using Erp.Kernel.Infrastructure.Itg.Webhooks;
 using Erp.Kernel.Api.Access;
@@ -131,6 +132,7 @@ public static partial class ApiHost
         services.AddKernelExportEngine().AddKernelExportReaders().AddHrmExportReaders().AddKernelJournals(); // S1.16b, S1.45
         services.AddKernelWebhooks(); // S1.74b: the webhook manager
         services.AddKernelReportSchedules(); // S1.74b2: scheduled report delivery
+        services.AddKernelPortableExport(); // S1.74b2 (FR-ADM-DAT-09)
         services.AddKernelApiClients(); // S1.27c: API clients, key authentication, rate limits and usage
         services.AddScoped<Erp.Kernel.Contracts.Access.ApiClientContext>();
         services.AddHostedService<ApiUsageFlushService>();
@@ -187,6 +189,8 @@ public static partial class ApiHost
         services.AddScoped<IFiscalCalendarService, FiscalCalendarService>(); // S1.74c: FR-KRN-ORG-05
         services.AddScoped<ICurrencyService, CurrencyService>(); // S1.74c: FR-KRN-LOC-04
         services.AddScoped<ITranslationService, TranslationService>(); // S1.74c: FR-KRN-LOC-05
+        services.AddScoped<Erp.Kernel.Contracts.Documents.IPrintService, Erp.Kernel.Infrastructure.Documents.PrintService>(); // S1.74c: FR-KRN-DOC-09 to -11
+        services.AddScoped<Erp.Kernel.Contracts.Documents.IDocumentDeliveries, Erp.Kernel.Infrastructure.Documents.DocumentDeliveryService>(); // S1.74c: FR-KRN-DOC-07
         services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomObjectService, Erp.Kernel.Infrastructure.Metadata.CustomObjectService>(); // S1.74c: FR-KRN-MET-10
         services.AddScoped<Erp.Kernel.Infrastructure.Audit.IRecordValueGate, Erp.Kernel.Infrastructure.Metadata.CustomRecordValueGate>();
         services.AddScoped<Erp.Kernel.Contracts.Metadata.IStatusModelAdministration, Erp.Kernel.Infrastructure.Metadata.StatusModelService>(); // S1.74c: FR-KRN-MET-30
@@ -465,6 +469,7 @@ public static partial class ApiHost
         api.MapApiClientEndpoints(); // S1.27c
         api.MapWebhookEndpoints(); // S1.74b
         api.MapReportScheduleEndpoints(); // S1.74b2
+        api.MapPortableExportEndpoints(); // S1.74b2 (FR-ADM-DAT-09)
         api.MapDeviceEndpoints(); // S1.61a
         Erp.Kernel.Api.Sync.SyncEndpoints.MapSyncEndpoints(api); // S1.61b
         api.MapUserConsoleEndpoints();
@@ -483,6 +488,7 @@ public static partial class ApiHost
         api.MapMetadataEndpoints();
         api.MapTextEndpoints(); // S1.19c
         api.MapTranslationEndpoints(); // S1.74c
+        api.MapPrintEndpoints(); // S1.74c
         api.MapSetupEndpoints();
         Erp.Kernel.Api.Packs.PackEndpoints.MapPackEndpoints(api);
         api.MapWorkflowEndpoints();

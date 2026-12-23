@@ -90,7 +90,41 @@ public static class TemplateKinds
 public sealed record TemplateFieldDefinition(string Path, string Type, string FieldClass);
 
 /// <summary>The data of one record for a template: its company and the values of the declared fields (nested by path).</summary>
-public sealed record TemplateData(Guid CompanyId, IReadOnlyDictionary<string, object?> Values);
+public sealed record TemplateData(Guid CompanyId, IReadOnlyDictionary<string, object?> Values, string? Status = null);
+
+/// <summary>The status a record may report for the mark printed on its documents (FR-KRN-DOC-07).</summary>
+public static class DocumentMarks
+{
+    public const string Draft = "draft";
+    public const string Approved = "approved";
+}
+
+/// <summary>The people a document of a record may be sent to, and the page that shows it to them.</summary>
+public sealed record DocumentRecipients(IReadOnlyList<Guid> UserIds, string Link);
+
+/// <summary>
+/// A template data provider whose documents may be sent to the record's own people (FR-KRN-DOC-07, R-1712): nobody else can ever be named. Null when the
+/// caller may not read the record or it is not ready to be sent.
+/// </summary>
+public interface IDocumentRecipients
+{
+    Task<DocumentRecipients?> RecipientsAsync(Guid ownerId, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Declares that a record type's documents may go to a printer through the print queue (FR-KRN-DOC-09, R-1719). Printing is closed for every record type
+/// whose template data provider does not say so.
+/// </summary>
+public interface IPrintableDocuments;
+
+/// <summary>A signing adapter (a certificate or an e-signature service). None ships with the product (FR-KRN-DOC-07, R-1712).</summary>
+public interface IDocumentSigner
+{
+    Task<SignedDocument> SignAsync(byte[] pdf, Guid companyId, CancellationToken cancellationToken);
+}
+
+/// <summary>The signed file and the adapter's evidence of it, kept with the document. It is evidence only, not a claim of a legally qualified signature.</summary>
+public sealed record SignedDocument(byte[] Content, string Provider, string Signer, DateTimeOffset SignedAt, string Reference);
 
 /// <summary>
 /// What a module supplies so its records can be printed (ruling Q26): the fields with their class, and the values of one
@@ -134,7 +168,7 @@ public sealed record TemplatePreview(string Html, byte[]? Pdf, IReadOnlyList<str
 /// Produces one document of a template for a record. The language and company come from the template and the record. <paramref name="StoreText"/> (additive, slice S1.46b): a text kind (csv,
 /// text, fixed width, html) is also stored as a file with its generated-document row, as a PDF always is; without it the text is only returned.
 /// </summary>
-public sealed record GenerateRequest(Guid TemplateId, Guid OwnerId, bool StoreText = false);
+public sealed record GenerateRequest(Guid TemplateId, Guid OwnerId, bool StoreText = false, bool Draft = false, bool Label = false);
 
 /// <summary>A generated document: its row and, for PDF, the stored file.</summary>
 public sealed record GeneratedDocumentInfo(Guid Id, Guid TemplateVersionId, string OwnerType, Guid OwnerId, Guid? FileId, string OutputFormat, string? Content, DateTimeOffset CreatedAt);
@@ -160,6 +194,12 @@ public interface ITemplateDocuments
     /// account fields the bank needs); nothing is rendered. Null when the template has no active version.
     /// </summary>
     Task<IReadOnlyList<string>?> UsedFieldsAsync(Guid templateId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The newest stored, unsigned document of a record (additive, slice S1.74c: a person needs its id to print it). The calling module has already decided
+    /// that the caller sees the record; nothing of the document itself is returned. Null when none is stored.
+    /// </summary>
+    Task<Guid?> FindStoredAsync(string ownerType, Guid ownerId, CancellationToken cancellationToken);
 }
 
 /// <summary>A refusal of <see cref="ITemplateDocuments"/>: a localization key and the HTTP status the template endpoints answer it with.</summary>

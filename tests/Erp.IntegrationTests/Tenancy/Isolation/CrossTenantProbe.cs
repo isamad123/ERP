@@ -94,6 +94,12 @@ public sealed class CrossTenantProbe(IsolationFixture fx, WebApplication app)
             return await new ExportProbe(fx, app).RunAsync(endpoint, ct);
         }
 
+        // S1.74c: sending, signing and printing documents, and the print agent's calls with its API key.
+        if (endpoint.Pattern.StartsWith("/api/doc/print", StringComparison.Ordinal) || endpoint.Pattern.StartsWith("/api/doc/generated/{", StringComparison.Ordinal))
+        {
+            return await new DocumentPrintProbe(fx, app).RunAsync(endpoint, ct);
+        }
+
         if (endpoint.Pattern.StartsWith("/api/iam/api-clients", StringComparison.Ordinal))
         {
             return await new ApiClientProbe(fx, app).RunAsync(endpoint, ct);
@@ -102,6 +108,11 @@ public sealed class CrossTenantProbe(IsolationFixture fx, WebApplication app)
         if (WebhookProbe.Covers(endpoint.Pattern))
         {
             return await new WebhookProbe(fx, app).RunAsync(endpoint, ct); // S1.74b: webhooks (FR-KRN-INT-02)
+        }
+
+        if (PortableExportProbe.Covers(endpoint.Pattern))
+        {
+            return await new PortableExportProbe(fx, app).RunAsync(endpoint, ct); // S1.74b2: portable tenant export (FR-ADM-DAT-09)
         }
 
         if (ReportScheduleProbe.Covers(endpoint.Pattern))

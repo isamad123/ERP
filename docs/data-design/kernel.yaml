@@ -1490,6 +1490,10 @@
     - [owner_id, uuid, req]
     - [file_id, uuid, req, fk doc.files]
     - [is_password_protected, bool, req]
+    - [mark, code, opt, "draft or approved, printed across the pages (S1.74c, FR-KRN-DOC-07)"]
+    - [signed_from_id, uuid, opt, "the document this signed copy was made from (S1.74c); no foreign key or index, as for every column added to a frozen table"]
+    - [signature, json, opt, "what the signing adapter says it did: provider, signer, time and reference (S1.74c review part c2 M3)"]
+  added_in: {S1.74c-r4: [mark, signed_from_id, signature]}
   indexes: [[owner_type, owner_id]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
@@ -1499,6 +1503,44 @@
   # S1.11c2: a generated document is made only by the template service, which also stores the file.
   api_actions: [read]
   reqs: [KRN-DOC-05, HRM-PAY-28]
+
+# S1.74c (FR-KRN-DOC-09 to -11, R-1713, R-1719): printers and the print queue an on-premise agent pulls. Written only by the print service.
+- table: doc.printers
+  purpose: "A printer an on-premise agent prints to: its kind, place, the document types routed to it and the API client the agent signs in with"
+  traits: [std]
+  added_in: S1.74c-r4
+  columns:
+    - [code, code, req]
+    - [name, text, req]
+    - [kind, "enum(document,label,cheque)", req]
+    - [location_id, uuid, opt, fk org.locations]
+    - [routes, json, req, "template codes or entity types printed here when no printer is named"]
+    - [api_client_id, uuid, req, fk iam.api_clients]
+    - [is_active, bool, req]
+  unique: [[lower(code)]]
+  api_actions: [read]
+  reqs: [KRN-DOC-09]
+
+- table: doc.print_jobs
+  purpose: "One document sent to a printer, with its state, attempts and error"
+  traits: [std, co]
+  added_in: S1.74c-r4
+  status: [queued, taken, done, failed]
+  columns:
+    - [printer_id, uuid, req, fk doc.printers]
+    - [generated_document_id, uuid, req, fk doc.generated_documents]
+    - [spool_file_id, uuid, opt, fk doc.files]
+    - [copies, int, req]
+    - [attempts, int, req]
+    - [taken_at, ts, opt]
+    - [finished_at, ts, opt]
+    - [error_code, code, opt, "a short code the agent reports; never free text"]
+    - [reprint_of_id, uuid, opt, fk doc.print_jobs]
+    - [reprint_reason, text, opt]
+  indexes: [[printer_id, status]]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [KRN-DOC-09, KRN-DOC-10, KRN-DOC-11]
 
 - table: ntf.templates
   traits: [std]
@@ -1877,6 +1919,28 @@
   audit: false
   audit_reason: "machinery: the delivery log; changes to the schedule itself are audited on itg.report_schedules (S1.74b2)"
   reqs: [ADM-OPS-10]
+
+# S1.74b2 (CR-182, R-1518 as amended; FR-ADM-DAT-09): a portable copy of the customer's data for exit or migration. A row is made only when a second person approves the request;
+# the job writes zip parts into the file store (encrypted), and only the requester downloads them until they expire.
+- table: itg.portable_exports
+  purpose: "Portable tenant export: requests approved, their parts, manifest and expiry (S1.74b2, FR-ADM-DAT-09)"
+  traits: [std]
+  added_in: S1.74b-r2
+  status: [approved,queued, running, done, failed, expired]
+  columns:
+    - [requested_by, uuid, req, fk iam.users]
+    - [approved_by, uuid, req, fk iam.users]
+    - [request_id, uuid, req, "the held change that was approved"]
+    - [reason, text, req]
+    - [manifest, json, opt, "tables, row counts, SHA-256 per file, left-out items with their reason"]
+    - [manifest_sha256, text, opt]
+    - [parts, json, opt, "file id, name, SHA-256 and size of each zip part"]
+    - [expires_at, ts, opt]
+    - [finished_at, ts, opt]
+    - [error_key, text, opt]
+  indexes: [[status, expires_at]]
+  api_actions: [read]
+  reqs: [ADM-DAT-09]
 
 # S1.61b (CR-137; slice S1.61 Build items 7 and 8; FR-KRN-SYN-03, FR-KRN-SYN-06, FR-HRM-API-03, API-04, OFF-03, OFF-04, OFF-06, OFF-08, OFF-14): the receipt of every
 # action a phone sends with an Idempotency-Key, written in the same transaction as the action itself, so a repeat answers the first result and never acts twice.

@@ -79,11 +79,13 @@ public static class KernelJobs
         services.AddSingleton<IJobHandler, Documents.DocumentScanJob>();
         services.AddSingleton<IJobHandler, Documents.DocumentRetentionJob>();
         services.AddSingleton<IJobHandler, Documents.DocumentExpiryJob>();
+        services.AddSingleton<IJobHandler, Documents.PrintJobExpiryJob>(); // S1.74c (FR-KRN-DOC-09)
         services.AddSingleton<IJobHandler, Documents.Templates.GenerateBatchJob>();
         services.AddSingleton<IJobHandler, Itg.ImportValidateJob>();
         services.AddSingleton<IJobHandler, Itg.ImportCommitJob>();
         services.AddSingleton<IJobHandler, Itg.ExportRunJob>(); // S1.16b
         services.AddSingleton<IJobHandler, Itg.ExportExpireJob>();
+        services.AddSingleton<IJobHandler, Itg.Portable.PortableExportJob>(); // S1.74b2 (FR-ADM-DAT-09)
         services.AddSingleton<IJobHandler, Access.ApiClientExpiryJob>(); // S1.27c
         services.AddSingleton<IJobHandler, Identity.DeviceWipeReminderJob>(); // S1.61a
         services.AddSingleton<IJobHandler, Sync.ClientActionPurgeJob>(); // S1.61b
