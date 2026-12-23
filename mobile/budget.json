@@ -1,5 +1,236 @@
 {
   "_comment": "Size budgets of the Android app (S1.65a item 5; ADR-mobile-stack). Document 13 section 22 sets no package-size figure for the app (only cold start under 3 seconds, transitions under 300 ms, 60 fps: FR-UX-MOB-09). After S1.65c (R-919): the Hermes bundle measured 2,340,212 bytes with the shell, offline store, outbox and push client, and its budget is the measured value plus about 10 percent. The release package could not be built where part c was written (no Android SDK); the per-ABI budget stays at the proposed figure until the first CI build of part c prints the real one (docs/performance/S1.65-mobile.md). The package budget is checked by scripts/budget.mjs --package <apk>. S1.68c (R-1119, coordinator ruling under R-775/CR-083): the part's screens load when first opened (deferred evaluation), but Metro still writes every module into the one Hermes file, so the file grew from 2,554,075 to 2,784,176 bytes (profile, documents, file picker and camera, viewer, the new texts in English and Urdu); the budget is raised to 2,900,000 bytes, the most the ruling allows, leaving about 116 KB for S1.68d. S1.68d (R-1223, coordinator instruction under R-775): part d's pay screens load when first opened, but after merging S1.70a (app field tasks) the one Hermes file measured 2,955,608 bytes (part d alone on its base: 2,845,456), and 2,956,899 bytes with the review fixes of part d; the budget is raised by the smallest amount needed, to 2,957,000 bytes. S1.70b (R-1443, product owner ruling of 2026-12-16 under R-1411: each part raises the limit by the smallest amount it needs, with its measured size, under the 3.3 MB ceiling of Release 1.1): part b's task screens load when first opened, but the one Hermes file grew from 2,956,898 to 3,042,273 bytes (camera evidence, the evidence shelf and upload preparer, the signature pad and its PNG writer, location events, the task map, about 90 new texts in English and Urdu); the budget was raised to 3,042,300 bytes; with the fixes of the fresh review (ordering groups, the shelf's write queue, the upload's record callback, the record-refusal path) the file measured 3,049,068 bytes and the budget is 3,049,100 bytes, 250,900 bytes under the ceiling. S1.71b (R-1501, product owner ruling of 2026-12-16 under R-1411: each part raises the limit by the smallest amount it needs, with its measured size, under the 3.3 MB ceiling of Release 1.1): part b's learning, performance, internal-jobs and benefits-and-tax screens load when first opened, but the one Hermes file grew from 3,049,070 to 3,225,944 bytes (five client modules, four controllers and screens, the native review form, about 330 new texts in English and Urdu); the budget is raised to 3,226,000 bytes, which leaves 74,000 bytes under the ceiling for parts a and c. S1.78c (R-1417, product owner ruling of 2026-12-18 R-1413: the diet runs before S1.71a and c under the unchanged 3.3 MB ceiling): the texts became asset files read at start (R-1414) and jsqr lost its Shift_JIS table (R-1415); the one Hermes file went from 3,225,944 to 3,027,029 bytes (with the per-customer feature list of R-1416), and the budget is lowered to 3,027,100 bytes, which leaves 272,900 bytes under the ceiling for S1.71a and c; each later part still raises it by the smallest amount it needs (R-1411). Breakdown and commands: docs/performance/S1.78-size.md (node scripts/size-report.mjs). S1.71a (R-1663 under R-1411): requests and helpdesk, announcements/polls/surveys/policies, directory and search (four client modules, four controllers and screens loaded when first opened) took the one Hermes file from 3,027,029 to 3,129,436 bytes; the budget is raised to 3,129,500, which leaves 170,500 bytes under the ceiling for S1.71c. S1.69d merged over S1.71a (R-1586): the one Hermes file with both parts measured 3,211,975 bytes locally (3,109,617 before the merge); the budget is 3,212,200 bytes, 87,800 under the 3.3 MB ceiling.",
   "hermesBundleBytes": 3212200,
-  "releaseApkBytesPerAbi": 35000000
+  "releaseApkBytesPerAbi": 35000000,
+  "ceilingBytes": 3300000,
+  "features": {
+    "libraries": {
+      "match": [
+        "node_modules",
+        "^\\x00?(polyfill|shim|__prelude__)"
+      ],
+      "measuredJs": 1201225,
+      "allowanceJs": 1261300,
+      "measuredTexts": 0,
+      "allowanceTexts": 1000
+    },
+    "attendance": {
+      "match": [
+        "^apps/app/src/(attendance)/",
+        "^apps/app/src/features/(attendance)\\.ts$",
+        "^packages/api-client/src/(attendance)\\.ts$",
+        "^packages/i18n/messages/(attendance)\\."
+      ],
+      "measuredJs": 35664,
+      "allowanceJs": 37500,
+      "measuredTexts": 25962,
+      "allowanceTexts": 27300
+    },
+    "leave": {
+      "match": [
+        "^apps/app/src/(leave)/",
+        "^apps/app/src/features/(leave)\\.ts$",
+        "^packages/api-client/src/(leave)\\.ts$",
+        "^packages/i18n/messages/(leave)\\."
+      ],
+      "measuredJs": 33383,
+      "allowanceJs": 35100,
+      "measuredTexts": 23907,
+      "allowanceTexts": 25200
+    },
+    "tasks": {
+      "match": [
+        "^apps/app/src/(tasks)/",
+        "^apps/app/src/features/(tasks)\\.ts$",
+        "^packages/api-client/src/(tasks|taskEvidence)\\.ts$",
+        "^packages/i18n/messages/(tasks)\\."
+      ],
+      "measuredJs": 67628,
+      "allowanceJs": 71100,
+      "measuredTexts": 34873,
+      "allowanceTexts": 36700
+    },
+    "profile": {
+      "match": [
+        "^apps/app/src/(profile)/",
+        "^apps/app/src/features/(profile)\\.ts$",
+        "^packages/api-client/src/(profile)\\.ts$",
+        "^packages/i18n/messages/(profile)\\."
+      ],
+      "measuredJs": 32310,
+      "allowanceJs": 34000,
+      "measuredTexts": 19003,
+      "allowanceTexts": 20100
+    },
+    "documents": {
+      "match": [
+        "^apps/app/src/(documents)/",
+        "^apps/app/src/features/(documents)\\.ts$",
+        "^packages/api-client/src/(documents)\\.ts$",
+        "^packages/i18n/messages/(documents)\\."
+      ],
+      "measuredJs": 25940,
+      "allowanceJs": 27300,
+      "measuredTexts": 13846,
+      "allowanceTexts": 14900
+    },
+    "pay": {
+      "match": [
+        "^apps/app/src/(pay)/",
+        "^apps/app/src/features/(pay)\\.ts$",
+        "^packages/api-client/src/(pay)\\.ts$",
+        "^packages/i18n/messages/(pay)\\."
+      ],
+      "measuredJs": 23298,
+      "allowanceJs": 24500,
+      "measuredTexts": 12754,
+      "allowanceTexts": 13800
+    },
+    "learning": {
+      "match": [
+        "^apps/app/src/(learning)/",
+        "^apps/app/src/features/(learning)\\.ts$",
+        "^packages/api-client/src/(learning)\\.ts$",
+        "^packages/i18n/messages/(learning)\\."
+      ],
+      "measuredJs": 15865,
+      "allowanceJs": 16900,
+      "measuredTexts": 7534,
+      "allowanceTexts": 8600
+    },
+    "performance": {
+      "match": [
+        "^apps/app/src/(performance)/",
+        "^apps/app/src/features/(performance)\\.ts$",
+        "^packages/api-client/src/(performance)\\.ts$",
+        "^packages/i18n/messages/(performance)\\."
+      ],
+      "measuredJs": 22620,
+      "allowanceJs": 23800,
+      "measuredTexts": 8383,
+      "allowanceTexts": 9400
+    },
+    "jobs": {
+      "match": [
+        "^apps/app/src/(jobs)/",
+        "^apps/app/src/features/(jobs)\\.ts$",
+        "^packages/api-client/src/(jobs)\\.ts$",
+        "^packages/i18n/messages/(jobs)\\."
+      ],
+      "measuredJs": 12998,
+      "allowanceJs": 14000,
+      "measuredTexts": 4767,
+      "allowanceTexts": 5800
+    },
+    "benefits": {
+      "match": [
+        "^apps/app/src/(benefits)/",
+        "^apps/app/src/features/(benefits)\\.ts$",
+        "^packages/api-client/src/(benefits)\\.ts$",
+        "^packages/i18n/messages/(benefits)\\."
+      ],
+      "measuredJs": 12544,
+      "allowanceJs": 13600,
+      "measuredTexts": 5754,
+      "allowanceTexts": 6800
+    },
+    "requests": {
+      "match": [
+        "^apps/app/src/(requests)/",
+        "^apps/app/src/features/(requests)\\.ts$",
+        "^packages/api-client/src/(requests)\\.ts$",
+        "^packages/i18n/messages/(requests)\\."
+      ],
+      "measuredJs": 14003,
+      "allowanceJs": 15100,
+      "measuredTexts": 5739,
+      "allowanceTexts": 6800
+    },
+    "announcements": {
+      "match": [
+        "^apps/app/src/(news|announcements)/",
+        "^apps/app/src/features/(news|announcements)\\.ts$",
+        "^packages/api-client/src/(news)\\.ts$",
+        "^packages/i18n/messages/(news)\\."
+      ],
+      "measuredJs": 12574,
+      "allowanceJs": 13600,
+      "measuredTexts": 4513,
+      "allowanceTexts": 5600
+    },
+    "directory": {
+      "match": [
+        "^apps/app/src/(directory)/",
+        "^apps/app/src/features/(directory)\\.ts$",
+        "^packages/api-client/src/(directory)\\.ts$",
+        "^packages/i18n/messages/(directory)\\."
+      ],
+      "measuredJs": 5814,
+      "allowanceJs": 6900,
+      "measuredTexts": 1870,
+      "allowanceTexts": 2900
+    },
+    "search": {
+      "match": [
+        "^apps/app/src/(search)/",
+        "^apps/app/src/features/(search)\\.ts$",
+        "^packages/i18n/messages/(search)\\."
+      ],
+      "measuredJs": 3251,
+      "allowanceJs": 4300,
+      "measuredTexts": 1456,
+      "allowanceTexts": 2500
+    },
+    "workspace": {
+      "match": [
+        "^apps/app/src/(workspace)/",
+        "^apps/app/src/features/(workspace)\\.ts$",
+        "^packages/api-client/src/(workspace)\\.ts$",
+        "^packages/i18n/messages/(workspace|execDefinitions|execTexts)\\."
+      ],
+      "measuredJs": 32372,
+      "allowanceJs": 34000,
+      "measuredTexts": 21803,
+      "allowanceTexts": 22900
+    },
+    "exit-cases-assets": {
+      "match": [
+        "^apps/app/src/work/(handover|form)\\.tsx$",
+        "^packages/api-client/src/(exit|cases|assets)\\.ts$",
+        "^packages/i18n/messages/(exit|cases|assets)\\."
+      ],
+      "measuredJs": 0,
+      "allowanceJs": 0,
+      "measuredTexts": 0,
+      "allowanceTexts": 0
+    },
+    "sign-in-and-setup": {
+      "match": [
+        "^apps/app/src/(auth)/",
+        "^apps/app/src/features/(auth)\\.ts$",
+        "^packages/api-client/src/(setup|session|policy|lock|wipe)\\.ts$",
+        "^packages/i18n/messages/(auth)\\."
+      ],
+      "measuredJs": 37952,
+      "allowanceJs": 39900,
+      "measuredTexts": 16861,
+      "allowanceTexts": 17900
+    },
+    "shell-offline-and-files": {
+      "match": [
+        "^apps/app/src/(shell|offline|push|files|work|features)/",
+        "^apps/app/src/[^/]+\\.(tsx?|js)$",
+        "^apps/app/(index|App)\\.",
+        "^apps/app/index\\.ts$",
+        "^apps/app/modules/",
+        "^packages/api-client/src/(index|client|store|outbox|coordinator|syncStatus|sync|push|uploads|evidence|read|fetchTransport|base64|errors|types)\\.ts$",
+        "^packages/(theme|i18n)/",
+        "^packages/i18n/messages/(shell|files|en|ur)\\."
+      ],
+      "measuredJs": 134795,
+      "allowanceJs": 141600,
+      "measuredTexts": 24911,
+      "allowanceTexts": 26200
+    }
+  }
 }
