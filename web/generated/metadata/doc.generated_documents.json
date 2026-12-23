@@ -136,6 +136,16 @@
       "labelKey": "fields.doc.generated_documents.signed_from_id"
     },
     {
+      "column": "signature",
+      "field": "signature",
+      "kind": "Json",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.doc.generated_documents.signature"
+    },
+    {
       "column": "created_at",
       "field": "createdAt",
       "kind": "Timestamp",

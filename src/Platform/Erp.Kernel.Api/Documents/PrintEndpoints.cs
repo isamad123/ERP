@@ -21,7 +21,7 @@ public static class PrintEndpoints
         Tag(documents.MapPost("/{id:guid}/send", (Guid id, IDocumentDeliveries s, CancellationToken ct) =>
             RunAsync(async () => Results.Ok(new { sent = await s.SendAsync(id, ct).ConfigureAwait(false) }))), "record_action", "doc.generated_documents", PrintPermissions.Send);
         Tag(documents.MapPost("/{id:guid}/sign", (Guid id, IDocumentDeliveries s, CancellationToken ct) =>
-            RunAsync(async () => Results.Ok(await s.SignAsync(id, ct).ConfigureAwait(false)))), "record_action", "doc.generated_documents", TemplatePermissions.GeneratedCreate);
+            RunAsync(async () => Results.Ok(await s.SignAsync(id, ct).ConfigureAwait(false)))), "record_action", "doc.generated_documents", PrintPermissions.Sign);
 
         var printers = app.MapGroup("/api/doc/printers").WithTags("doc.printers");
         Tag(printers.MapGet("/", (IPrintService s, CancellationToken ct) => RunAsync(async () => Results.Ok(new { items = await s.PrintersAsync(ct).ConfigureAwait(false) }))),
@@ -39,6 +39,8 @@ public static class PrintEndpoints
             RunAsync(async () => Results.Ok(new { items = await s.JobsAsync(status, offset ?? 0, limit ?? 50, ct).ConfigureAwait(false) }))), "catalog", "doc.print_jobs", PrintPermissions.JobsRead);
         Tag(jobs.MapPost("/", (PrintRequest body, IPrintService s, CancellationToken ct) => RunAsync(async () => Results.Ok(new { items = await s.PrintAsync(body, ct).ConfigureAwait(false) }))),
             "create", "doc.print_jobs", PrintPermissions.JobsCreate);
+        Tag(jobs.MapPost("/{id:guid}/cancel", (Guid id, IPrintService s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.CancelAsync(id, ct).ConfigureAwait(false)))),
+            "record_action", "doc.print_jobs", PrintPermissions.JobsCreate);
         Tag(jobs.MapPost("/{id:guid}/reprint", (Guid id, ReprintRequest body, IPrintService s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.ReprintAsync(id, body, ct).ConfigureAwait(false)))),
             "record_action", "doc.print_jobs", PrintPermissions.JobsCreate);
 

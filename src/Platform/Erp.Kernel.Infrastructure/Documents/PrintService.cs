@@ -1,11 +1,14 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Erp.BuildingBlocks.Application.Audit;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Documents;
+using Erp.Kernel.Application.Itg;
 using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Documents;
+using Erp.Kernel.Infrastructure.Audit;
 using Erp.Kernel.Infrastructure.Identity;
 using Erp.Kernel.Infrastructure.Itg;
 using Erp.Kernel.Infrastructure.Org;
@@ -19,7 +22,7 @@ namespace Erp.Kernel.Infrastructure.Documents;
 /// sees only the jobs of its own printers. A failed job is tried three times; a job taken and not reported for ten minutes is offered again.
 /// </summary>
 public sealed partial class PrintService(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, ICallerAccess caller, ApiClientContext client,
-    ITemplateService templates, IAttachmentService attachments, ExportFiles spool) : IPrintService
+    ITemplateService templates, IAttachmentService attachments, ExportFiles spool, IEnumerable<ITemplateDataProvider> providers, IAuditContext audit) : IPrintService
 {
     public const string PrintersTable = "doc.printers";
     public const string JobsTable = "doc.print_jobs";
@@ -32,7 +35,10 @@ public sealed partial class PrintService(ITenantConnectionProvider tenant, ICloc
     public const string Stale = "errors.data.concurrency";
     public const int MaxAttempts = 3;
     public const int MaxBatch = 100;
-    private static readonly TimeSpan Lease = TimeSpan.FromMinutes(10);
+    public const string Expired = "expired";
+    public const string Cancelled = "cancelled";
+    internal static readonly TimeSpan Lease = TimeSpan.FromMinutes(10);
+    internal static readonly TimeSpan Keep = TimeSpan.FromDays(7);
     private static readonly string[] Kinds = ["document", "label", "cheque"];
 
     [GeneratedRegex("^[a-z][a-z0-9_-]{0,39}$")]
@@ -105,7 +111,8 @@ public sealed partial class PrintService(ITenantConnectionProvider tenant, ICloc
         if (!CodePattern().IsMatch(code) || string.IsNullOrWhiteSpace(write.Name) || write.Name.Length > 100 || !Kinds.Contains(write.Kind, StringComparer.Ordinal)
             || (write.Routes?.Any(r => string.IsNullOrWhiteSpace(r) || r.Length > 100) ?? false)
             || (write.LocationId is { } place && !await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from org.locations where id = $1 and not is_deleted)", ct, place).ConfigureAwait(false))
-            || !await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from iam.api_clients where id = $1 and revoked_at is null)", ct, write.ApiClientId).ConfigureAwait(false))
+            || !await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from iam.api_clients where id = $1 and revoked_at is null and not is_deleted and status = 'active' and $2 = any(scopes))",
+                ct, write.ApiClientId, PrintPermissions.Agent).ConfigureAwait(false))
         {
             throw new DocumentException(Invalid);
         }
@@ -145,23 +152,130 @@ public sealed partial class PrintService(ITenantConnectionProvider tenant, ICloc
         ArgumentNullException.ThrowIfNull(request);
         await RequireAsync(PrintPermissions.JobsCreate, cancellationToken).ConfigureAwait(false);
         var owners = request.OwnerIds?.Distinct().ToList() ?? [];
-        if (owners.Count is 0 or > MaxBatch || request.Copies is < 1 or > 99)
+        var stored = request.GeneratedDocumentIds?.Distinct().ToList() ?? [];
+        var count = stored.Count > 0 ? stored.Count : owners.Count;
+        if (count is 0 or > MaxBatch || request.Copies is < 1 or > 99 || (stored.Count > 0 ? owners.Count > 0 || request.TemplateId is not null : request.TemplateId is null))
         {
             throw new DocumentException(Invalid);
         }
 
+        // Everything that can be refused is checked before anything is made or queued (review S1.74 part c2 M4): a refusal leaves no job behind.
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
-        var ids = new List<Guid>();
-        foreach (var owner in owners)
+        var rows = new List<(GeneratedRow Row, PrinterView Printer)>();
+        if (stored.Count > 0)
         {
-            // The template service checks the record, the salary right and the access log exactly as for any document.
-            var document = await templates.GenerateAsync(new GenerateRequest(request.TemplateId, owner, StoreText: true, request.Draft), cancellationToken).ConfigureAwait(false);
-            var row = await GeneratedRow.FindAsync(c, null, document.Id, cancellationToken).ConfigureAwait(false) ?? throw new DocumentException(Invalid); // a kind that is not stored cannot be printed
-            var printer = await RouteAsync(c, request.PrinterId, request.LocationId, row, cancellationToken).ConfigureAwait(false);
-            ids.Add(await QueueAsync(c, row, printer, request.Copies, null, null, cancellationToken).ConfigureAwait(false));
+            foreach (var id in stored)
+            {
+                var row = await GeneratedRow.FindAsync(c, null, id, cancellationToken).ConfigureAwait(false);
+                if (row is null || !await caller.CoversCompanyAsync(PrintPermissions.JobsCreate, row.CompanyId, cancellationToken).ConfigureAwait(false)
+                    || await attachments.GetAsync(row.FileId, cancellationToken).ConfigureAwait(false) is null)
+                {
+                    throw new DocumentException(NotFound, 404);
+                }
+
+                var printer = await RouteAsync(c, request.PrinterId, request.LocationId, row, cancellationToken).ConfigureAwait(false);
+                if (printer.Kind == "label")
+                {
+                    throw new DocumentException(NoPrinter, 409); // a label is made for the label printer, with its values made safe (M5)
+                }
+
+                rows.Add((row, printer));
+            }
+        }
+        else
+        {
+            var template = await TemplateOfAsync(c, request.TemplateId!.Value, cancellationToken).ConfigureAwait(false);
+            var provider = providers.FirstOrDefault(p => p.EntityType == template.EntityType) ?? throw new DocumentException(Invalid);
+            var printers = new List<(Guid Owner, PrinterView Printer)>();
+            foreach (var owner in owners)
+            {
+                var data = await provider.LoadAsync(owner, cancellationToken).ConfigureAwait(false) ?? throw new DocumentException(NotFound, 404);
+                if (!await caller.CoversCompanyAsync(PrintPermissions.JobsCreate, data.CompanyId, cancellationToken).ConfigureAwait(false))
+                {
+                    throw new DocumentException(DocumentErrors.Forbidden, 403);
+                }
+
+                var probe = new GeneratedRow(Guid.Empty, data.CompanyId, template.VersionId, template.EntityType, owner, Guid.Empty);
+                printers.Add((owner, await RouteAsync(c, request.PrinterId, request.LocationId, probe, cancellationToken).ConfigureAwait(false)));
+            }
+
+            foreach (var (owner, printer) in printers)
+            {
+                // The template service checks the record, the salary right and the access log exactly as for any document.
+                var document = await templates.GenerateAsync(new GenerateRequest(request.TemplateId!.Value, owner, StoreText: true, request.Draft, Label: printer.Kind == "label"), cancellationToken).ConfigureAwait(false);
+                var row = await GeneratedRow.FindAsync(c, null, document.Id, cancellationToken).ConfigureAwait(false) ?? throw new DocumentException(Invalid); // a kind that is not stored cannot be printed
+                rows.Add((row, printer));
+            }
         }
 
-        return await ReadJobsAsync(c, null, "j.id = any($1) order by j.created_at, j.id", cancellationToken, ids.ToArray()).ConfigureAwait(false);
+        // The copies first, then every job in one transaction.
+        var copies = new List<(GeneratedRow Row, PrinterView Printer, Guid Job, Guid File)>();
+        foreach (var (row, printer) in rows)
+        {
+            var job = Guid.CreateVersion7(clock.UtcNow);
+            copies.Add((row, printer, job, await SpoolAsync(row, job, cancellationToken).ConfigureAwait(false)));
+        }
+
+        await using (var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            foreach (var (row, printer, job, file) in copies)
+            {
+                await InsertJobAsync(c, tx, job, row, printer, file, request.Copies, null, null, cancellationToken).ConfigureAwait(false);
+            }
+
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return await ReadJobsAsync(c, null, "j.id = any($1) order by j.created_at, j.id", cancellationToken, copies.Select(x => x.Job).ToArray()).ConfigureAwait(false);
+    }
+
+    public async Task<PrintJobView> CancelAsync(Guid jobId, CancellationToken cancellationToken)
+    {
+        await RequireAsync(PrintPermissions.JobsCreate, cancellationToken).ConfigureAwait(false);
+        await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
+        var job = (await ReadJobsAsync(c, null, "j.id = $1", cancellationToken, jobId).ConfigureAwait(false)).FirstOrDefault();
+        if (job is null || !await caller.CoversCompanyAsync(PrintPermissions.JobsCreate, job.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            throw new DocumentException(NotFound, 404);
+        }
+
+        if (!await EndAsync(c, jobId, job.CompanyId, Cancelled, actor.UserId, clock.UtcNow, spool, cancellationToken).ConfigureAwait(false))
+        {
+            throw new DocumentException(Stale, 409);
+        }
+
+        return (await ReadJobsAsync(c, null, "j.id = $1", cancellationToken, jobId).ConfigureAwait(false))[0];
+    }
+
+    /// <summary>Fails an unfinished job with a reason and destroys its copy (review S1.74 part c2 H1). False when it had already ended.</summary>
+    internal static async Task<bool> EndAsync(NpgsqlConnection c, Guid jobId, Guid company, string errorCode, Guid by, DateTimeOffset now, ExportFiles spool, CancellationToken ct)
+    {
+        Guid? file = null;
+        await using (var tx = await c.BeginTransactionAsync(ct).ConfigureAwait(false))
+        {
+            await using (var command = IdentityDb.Command(c, tx, "select spool_file_id from doc.print_jobs where id = $1 and status in ('queued', 'taken') for update", jobId))
+            await using (var r = await command.ExecuteReaderAsync(ct).ConfigureAwait(false))
+            {
+                if (!await r.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    return false;
+                }
+
+                file = r.IsDBNull(0) ? null : r.GetGuid(0);
+            }
+
+            await IdentityDb.ExecuteAsync(c, tx, "update doc.print_jobs set status = 'failed', error_code = $2, finished_at = $3, spool_file_id = null, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1",
+                ct, jobId, errorCode, now, by).ConfigureAwait(false);
+            await OrganizationAdministrationService.WriteChangesAsync(c, tx, [OrganizationAdministrationService.Entry(JobsTable, jobId, company, "update", now, by, [("status", null, "failed", false), ("error_code", null, errorCode, false)])], ct).ConfigureAwait(false);
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+        }
+
+        if (file is { } copy)
+        {
+            await spool.PurgeAsync(copy, by, ct).ConfigureAwait(false);
+        }
+
+        return true;
     }
 
     public async Task<PrintJobView> ReprintAsync(Guid jobId, ReprintRequest request, CancellationToken cancellationToken)
@@ -182,13 +296,28 @@ public sealed partial class PrintService(ITenantConnectionProvider tenant, ICloc
 
         var row = await GeneratedRow.FindAsync(c, null, job.GeneratedDocumentId, cancellationToken).ConfigureAwait(false) ?? throw new DocumentException(Gone, 410);
         var printer = await RouteAsync(c, request.PrinterId ?? job.PrinterId, null, row, cancellationToken).ConfigureAwait(false);
-        var id = await QueueAsync(c, row, printer, request.Copies, jobId, request.Reason.Trim(), cancellationToken).ConfigureAwait(false);
+        if (printer.Kind == "label" && (await PrintersAsync(c, null, job.PrinterId, cancellationToken).ConfigureAwait(false))[0].Kind != "label")
+        {
+            throw new DocumentException(NoPrinter, 409); // its values were not made safe for a label printer (M5)
+        }
+
+        var id = Guid.CreateVersion7(clock.UtcNow);
+        var file = await SpoolAsync(row, id, cancellationToken).ConfigureAwait(false);
+        await using (var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            await InsertJobAsync(c, tx, id, row, printer, file, request.Copies, jobId, request.Reason.Trim(), cancellationToken).ConfigureAwait(false);
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         return (await ReadJobsAsync(c, null, "j.id = $1", cancellationToken, id).ConfigureAwait(false))[0];
     }
 
     private static async Task<PrinterView> RouteAsync(NpgsqlConnection c, Guid? printerId, Guid? locationId, GeneratedRow row, CancellationToken ct)
     {
         var printers = (await PrintersAsync(c, null, printerId, ct).ConfigureAwait(false)).Where(p => p.IsActive).ToList();
+        // A printer standing at a location takes only its company's documents (L4).
+        var places = await LocationsOfAsync(c, row.CompanyId, ct).ConfigureAwait(false);
+        printers = printers.Where(p => p.LocationId is not { } at || places.Contains(at)).ToList();
         if (printerId is not null)
         {
             return printers.Count == 1 ? printers[0] : throw new DocumentException(NoPrinter, 409);
@@ -201,8 +330,21 @@ public sealed partial class PrintService(ITenantConnectionProvider tenant, ICloc
             .FirstOrDefault() ?? throw new DocumentException(NoPrinter, 409);
     }
 
-    /// <summary>Copies the document's file (read with the caller's own rights) to the spool and queues the job.</summary>
-    private async Task<Guid> QueueAsync(NpgsqlConnection c, GeneratedRow row, PrinterView printer, int copies, Guid? reprintOf, string? reason, CancellationToken ct)
+    private static async Task<HashSet<Guid>> LocationsOfAsync(NpgsqlConnection c, Guid company, CancellationToken ct)
+    {
+        await using var command = IdentityDb.Command(c, null, "select id from org.locations where company_id = $1 and not is_deleted", company);
+        await using var r = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        var ids = new HashSet<Guid>();
+        while (await r.ReadAsync(ct).ConfigureAwait(false))
+        {
+            ids.Add(r.GetGuid(0));
+        }
+
+        return ids;
+    }
+
+    /// <summary>Copies the document's file (read with the caller's own rights) to the spool.</summary>
+    private async Task<Guid> SpoolAsync(GeneratedRow row, Guid job, CancellationToken ct)
     {
         AttachmentContent content;
         try
@@ -214,18 +356,26 @@ public sealed partial class PrintService(ITenantConnectionProvider tenant, ICloc
             throw new DocumentException(Gone, 410); // removed by retention: it cannot be printed again
         }
 
+        return await spool.StoreAsync(content.Content, content.FileName, content.ContentType, row.CompanyId, job, clock.UtcNow + Keep, ct, OwnerType, "print").ConfigureAwait(false);
+    }
+
+    private async Task InsertJobAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid id, GeneratedRow row, PrinterView printer, Guid file, int copies, Guid? reprintOf, string? reason, CancellationToken ct)
+    {
         var now = clock.UtcNow;
-        var id = Guid.CreateVersion7(now);
-        var file = await spool.StoreAsync(content.Content, content.FileName, content.ContentType, row.CompanyId, id, now.AddDays(7), ct, OwnerType, "print").ConfigureAwait(false);
-        await using var tx = await c.BeginTransactionAsync(ct).ConfigureAwait(false);
         await IdentityDb.ExecuteAsync(c, tx, """
             insert into doc.print_jobs (id, company_id, printer_id, generated_document_id, spool_file_id, copies, attempts, reprint_of_id, reprint_reason, status, created_at, created_by, updated_at, updated_by)
             values ($1, $2, $3, $4, $5, $6, 0, $7, $8, 'queued', $9, $10, $9, $10)
             """, ct, id, row.CompanyId, printer.Id, row.Id, file, copies, reprintOf, reason, now, actor.UserId).ConfigureAwait(false);
+        // The reason is free text and may name a person, so the change log says only that one was given (L9); the job keeps the text.
         await LogAsync(c, tx, JobsTable, id, row.CompanyId, "create", now, [("printer_id", null, printer.Id, false), ("generated_document_id", null, row.Id, false), ("copies", null, copies, false),
-            ("reprint_of_id", null, reprintOf, false), ("reprint_reason", null, reason, false)], ct).ConfigureAwait(false);
-        await tx.CommitAsync(ct).ConfigureAwait(false);
-        return id;
+            ("reprint_of_id", null, reprintOf, false), ("reprint_reason", null, reason is null ? null : "given", false)], ct).ConfigureAwait(false);
+    }
+
+    private static async Task<(Guid VersionId, string Code, string EntityType)> TemplateOfAsync(NpgsqlConnection c, Guid templateId, CancellationToken ct)
+    {
+        await using var command = IdentityDb.Command(c, null, "select active_version_id, code, entity_type from doc.templates where id = $1 and is_active and active_version_id is not null", templateId);
+        await using var r = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        return await r.ReadAsync(ct).ConfigureAwait(false) ? (r.GetGuid(0), r.GetString(1), r.GetString(2)) : throw new DocumentException(NotFound, 404);
     }
 
     // ------------------------------------------------------------------ the agent
@@ -239,10 +389,10 @@ public sealed partial class PrintService(ITenantConnectionProvider tenant, ICloc
         await using var command = IdentityDb.Command(c, tx, """
             update doc.print_jobs set status = 'taken', taken_at = $2, attempts = attempts + 1, updated_at = $2, row_version = row_version + 1
             where id = (select j.id from doc.print_jobs j join doc.printers p on p.id = j.printer_id
-                        where p.api_client_id = $1 and p.is_active and j.attempts < $3 and (j.status = 'queued' or (j.status = 'taken' and j.taken_at < $4))
+                        where p.api_client_id = $1 and p.is_active and j.attempts < $3 and j.created_at > $5 and (j.status = 'queued' or (j.status = 'taken' and j.taken_at < $4 and p.kind <> 'cheque'))
                         order by j.created_at, j.id for update of j skip locked limit 1)
             returning id, printer_id, copies
-            """, agent, now, MaxAttempts, now - Lease);
+            """, agent, now, MaxAttempts, now - Lease, now - Keep);
         Guid id, printerId;
         int copies;
         await using (var r = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
@@ -265,16 +415,42 @@ public sealed partial class PrintService(ITenantConnectionProvider tenant, ICloc
     {
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         var (file, status) = await OwnJobAsync(c, null, jobId, cancellationToken).ConfigureAwait(false);
-        if (status != "taken" || file is not { } spoolFile)
+        var now = clock.UtcNow;
+        if (status != "taken" || file is not { } spoolFile
+            || !await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from doc.print_jobs where id = $1 and taken_at >= $2 and created_at > $3)", cancellationToken, jobId, now - Lease, now - Keep).ConfigureAwait(false))
         {
-            throw new DocumentException(Gone, 410);
+            throw new DocumentException(Gone, 410); // the agent's time is over, or the copy is past its date
         }
 
-        await using var command = IdentityDb.Command(c, null, "select file_name, content_type from doc.files where id = $1", spoolFile);
-        await using var r = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        await r.ReadAsync(cancellationToken).ConfigureAwait(false);
-        var (name, type) = (r.GetString(0), r.GetString(1));
-        return new AgentContent(name, type, await spool.ReadAsync(spoolFile, jobId, cancellationToken, OwnerType).ConfigureAwait(false));
+        string name, type;
+        await using (var command = IdentityDb.Command(c, null, "select file_name, content_type from doc.files where id = $1", spoolFile))
+        await using (var r = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (!await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                throw new DocumentException(Gone, 410);
+            }
+
+            (name, type) = (r.GetString(0), r.GetString(1));
+        }
+
+        byte[] content;
+        try
+        {
+            content = await spool.ReadAsync(spoolFile, jobId, cancellationToken, OwnerType).ConfigureAwait(false);
+        }
+        catch (ExportException)
+        {
+            throw new DocumentException(Gone, 410); // the copy has been destroyed (L3)
+        }
+
+        // The read of a sensitive document by an agent is in the access log (L2), before the content leaves.
+        if (await IdentityDb.ScalarAsync<bool>(c, null, "select f.is_sensitive from doc.print_jobs j join doc.generated_documents g on g.id = j.generated_document_id join doc.files f on f.id = g.file_id where j.id = $1", cancellationToken, jobId).ConfigureAwait(false))
+        {
+            await AuditDb.AppendAccessAsync(c, actor.UserId, JobsTable, jobId, ["content"], "print", 1, audit.CorrelationId, now, cancellationToken).ConfigureAwait(false);
+        }
+
+        return new AgentContent(name, type, content);
     }
 
     public async Task ReportAsync(Guid jobId, AgentResult result, CancellationToken cancellationToken)
@@ -295,10 +471,13 @@ public sealed partial class PrintService(ITenantConnectionProvider tenant, ICloc
         }
 
         var attempts = await IdentityDb.ScalarAsync<int>(c, tx, "select attempts from doc.print_jobs where id = $1", cancellationToken, jobId).ConfigureAwait(false);
-        var next = result.Ok ? "done" : attempts < MaxAttempts ? "queued" : "failed";
+        var cheque = await IdentityDb.ScalarAsync<bool>(c, tx, "select p.kind = 'cheque' from doc.print_jobs j join doc.printers p on p.id = j.printer_id where j.id = $1", cancellationToken, jobId).ConfigureAwait(false);
+        var next = result.Ok ? "done" : attempts < MaxAttempts && !cheque ? "queued" : "failed"; // a person reprints a cheque, with a reason (L1)
         var finished = next is "done" or "failed";
         await IdentityDb.ExecuteAsync(c, tx, "update doc.print_jobs set status = $2, error_code = $3, finished_at = $4, spool_file_id = case when $5 then null else spool_file_id end, updated_at = $6, row_version = row_version + 1 where id = $1",
             cancellationToken, jobId, next, result.Ok ? null : result.ErrorCode ?? "unknown", finished ? now : (object)DBNull.Value, finished, now).ConfigureAwait(false);
+        var company = await IdentityDb.ScalarAsync<Guid>(c, tx, "select company_id from doc.print_jobs where id = $1", cancellationToken, jobId).ConfigureAwait(false);
+        await LogAsync(c, tx, JobsTable, jobId, company, "update", now, [("status", "taken", next, false), ("error_code", null, result.Ok ? null : result.ErrorCode ?? "unknown", false)], cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         if (finished && file is { } done)
         {

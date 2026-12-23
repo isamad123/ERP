@@ -6,6 +6,7 @@ using Erp.Hrm.Contracts.Relations;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Kernel.Contracts.Numbering;
+using Erp.Kernel.Contracts.Sync;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -142,6 +143,7 @@ internal sealed partial class HelpdeskService
         var suggested = await SuggestedAsync(requester, subject, cancellationToken).ConfigureAwait(false);
         var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
         HelpdeskTicket? ticket = null;
+        ClientActionReceipt? receipt = null;
         var strategy = db.Database.CreateExecutionStrategy();
         await strategy.ExecuteAsync(async () =>
         {
@@ -161,9 +163,21 @@ internal sealed partial class HelpdeskService
             db.Add(Message(ticket, onBehalf ? "agent" : "requester", body, null, now, enc));
             HelpdeskEvents.Notify(db, HelpdeskNames.NewEvent, ticket, await HelpdeskEvents.AgentsAsync(db, queueId, cancellationToken).ConfigureAwait(false), now, actor.UserId);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            // S1.71a (R-1661): a phone's command records its receipt with the ticket.
+            receipt = currentAction.IsPresent
+                ? await actions.RecordAsync(tx.GetDbTransaction(), new ClientActionResult(ClientActionOutcome.Accepted, 201, ticket.Id.ToString("D")), cancellationToken).ConfigureAwait(false)
+                : null;
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         }).ConfigureAwait(false);
-        return Created(new { ticket!.Id, ticket.TicketNo, ticket.ResponseDueAt, ticket.ResolutionDueAt, suggested });
+        var made = new { ticket!.Id, ticket.TicketNo, ticket.ResponseDueAt, ticket.ResolutionDueAt, suggested };
+        if (receipt is null)
+        {
+            return Created(made);
+        }
+
+        var answer = JsonSerializer.SerializeToNode(receipt, JsonSerializerOptions.Web)!.AsObject();
+        answer["request"] = JsonSerializer.SerializeToNode(made, JsonSerializerOptions.Web);
+        return Created(answer);
     }
 
     /// <summary>The queue of a new ticket: the first routing rule of the category the requester meets, else the category's queue (finding: S1.23 attribute rules to queues).</summary>

@@ -107,6 +107,7 @@ public sealed class DocumentPrintProbe(IsolationFixture fx, WebApplication app)
             "GET /api/doc/print-jobs" => Person(HttpMethod.Get, "/api/doc/print-jobs", () => null, HttpStatusCode.OK, HttpStatusCode.OK),
             "POST /api/doc/print-jobs" => Person(HttpMethod.Post, "/api/doc/print-jobs", () => new { templateId = m.Template, ownerIds = new[] { Guid.NewGuid() } }, HttpStatusCode.NotFound, HttpStatusCode.BadRequest),
             "POST /api/doc/print-jobs/{id:guid}/reprint" => Person(HttpMethod.Post, $"/api/doc/print-jobs/{m.Taken}/reprint", () => new { reason = "probe" }, HttpStatusCode.NotFound, HttpStatusCode.Gone),
+            "POST /api/doc/print-jobs/{id:guid}/cancel" => Person(HttpMethod.Post, $"/api/doc/print-jobs/{m.Taken}/cancel", () => new { }, HttpStatusCode.NotFound, HttpStatusCode.OK),
             "POST /api/doc/print-agent/jobs/claim" => Agent(HttpMethod.Post, "/api/doc/print-agent/jobs/claim", () => null, HttpStatusCode.OK, HttpStatusCode.OK),
             "GET /api/doc/print-agent/jobs/{id:guid}/content" => Agent(HttpMethod.Get, $"/api/doc/print-agent/jobs/{m.Taken}/content", () => null, HttpStatusCode.NotFound, HttpStatusCode.Gone),
             "POST /api/doc/print-agent/jobs/{id:guid}/result" => Agent(HttpMethod.Post, $"/api/doc/print-agent/jobs/{m.Taken}/result", () => new { ok = true }, HttpStatusCode.NotFound, HttpStatusCode.NoContent),

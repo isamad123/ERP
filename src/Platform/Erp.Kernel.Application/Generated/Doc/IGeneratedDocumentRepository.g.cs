@@ -49,6 +49,7 @@ public static class GeneratedDocumentAccess
         new("is_password_protected", "IsPasswordProtected", null),
         new("mark", "Mark", null),
         new("signed_from_id", "SignedFromId", null),
+        new("signature", "Signature", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
     ]);

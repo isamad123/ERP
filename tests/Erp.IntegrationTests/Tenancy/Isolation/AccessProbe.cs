@@ -302,6 +302,8 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
         return new Material(role, role2, "probe_role_" + n, 1, user, user2, group, 1, assignment, groupRole, request, scope, org);
     }
 
+    private static int _currencyCodes;
+
     /// <summary>
     /// S1.14a material: a bank for the bank accounts, a tenant calendar, and (through the API, with maker-checker off for the
     /// moment, so the values are encrypted by the real service and the account is written at once) one registration and one
@@ -361,8 +363,9 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             await ExecAsync(c, "insert into org.company_relationships (id, parent_company_id, subsidiary_company_id, ownership_percent, valid_from, created_at, created_by, updated_at, updated_by) values ($1, $2, $3, 100, '2026-01-01', now(), $4, now(), $4)", ct, relationship, company, linked, system);
 
             await ExecAsync(c, "insert into ref.currencies (code, name_i18n, symbol, decimals, is_active) values ('XPA', '{\"en\":\"Probe\"}', 'P', 2, true), ('XPB', '{\"en\":\"Probe\"}', 'P', 2, true) on conflict do nothing", ct);
-            // A currency only this customer has, for the change probe.
-            var currency = "Y" + (char)('A' + Random.Shared.Next(26)) + (char)('A' + Random.Shared.Next(26));
+            // A currency only this customer has, for the change probe: counted, never random, so two customers cannot pick the same code.
+            var next = Interlocked.Increment(ref _currencyCodes);
+            var currency = (next < 676 ? "Y" : "Q") + (char)('A' + (next / 26 % 26)) + (char)('A' + (next % 26));
             await ExecAsync(c, "insert into ref.currencies (code, name_i18n, symbol, decimals, is_active) values ($1, '{\"en\":\"Probe\"}', 'P', 2, true) on conflict do nothing", ct, currency);
             var rateType = Guid.CreateVersion7();
             await ExecAsync(c, "insert into ref.exchange_rate_types (id, code, name_i18n, is_active, created_at, created_by, updated_at, updated_by) values ($1, $2, '{\"en\":\"Probe\"}', true, now(), $3, now(), $3)", ct, rateType, "probe_r_" + n, system);

@@ -41,5 +41,7 @@
   "permissions.doc.printers.manage": "Set up printers",
   "permissions.doc.print_jobs.read": "See the print jobs",
   "permissions.doc.print_jobs.create": "Print and reprint documents",
-  "permissions.doc.print_jobs.agent": "Print jobs as an on-site print agent"
+  "permissions.doc.print_jobs.agent": "Print jobs as an on-site print agent",
+  "errors.doc.not_signable": "This document cannot be signed: it is a draft, already signed, or the signing service changed nothing.",
+  "permissions.doc.generated_documents.sign": "Sign documents"
 }

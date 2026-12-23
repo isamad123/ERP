@@ -27,8 +27,10 @@ public sealed class DocumentPrintTests(TenancyFixture fx) : IAsyncLifetime
 
     private sealed class Signer : IDocumentSigner
     {
-        public Task<byte[]> SignAsync(byte[] pdf, Guid companyId, CancellationToken cancellationToken) =>
-            Task.FromResult(pdf.Concat(Encoding.ASCII.GetBytes("\n% signed")).ToArray());
+        public bool Idle { get; set; }
+
+        public Task<SignedDocument> SignAsync(byte[] pdf, Guid companyId, CancellationToken cancellationToken) =>
+            Task.FromResult(new SignedDocument(Idle ? pdf : [.. pdf, .. Encoding.ASCII.GetBytes("\n% signed")], "test", "CN=Test", DateTimeOffset.UnixEpoch, "ref-1"));
     }
 
     public async ValueTask InitializeAsync() => _rig = await DocumentRig.StartAsync(fx, Ct, services =>
@@ -111,9 +113,26 @@ public sealed class DocumentPrintTests(TenancyFixture fx) : IAsyncLifetime
         Assert.DoesNotContain("Ayesha", payload, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(person, $"/api/doc/generated/{id}/send", new { })).Status);
 
-        var signed = await PostAsync(admin, $"/api/doc/generated/{id}/sign", new { });
+        // A draft is never signed (review S1.74 part c2 M3), nor is a document when the adapter changes nothing.
+        Assert.Contains("errors.doc.not_signable", (await PostAsync(admin, $"/api/doc/generated/{id}/sign", new { })).Text, StringComparison.Ordinal);
+        var final = await PostAsync(admin, "/api/doc/templates/generate", new { templateId = template, ownerId = record });
+        var finalId = final.Json.GetProperty("id").GetGuid();
+        _signer.Idle = true;
+        Assert.Contains("errors.doc.not_signable", (await PostAsync(admin, $"/api/doc/generated/{finalId}/sign", new { })).Text, StringComparison.Ordinal);
+        _signer.Idle = false;
+        var signed = await PostAsync(admin, $"/api/doc/generated/{finalId}/sign", new { });
         Assert.True(signed.Status == HttpStatusCode.OK, signed.Text);
-        Assert.Equal(id, await _rig.ScalarAsync<Guid>("select signed_from_id from doc.generated_documents where id = $1", Ct, signed.Json.GetProperty("id").GetGuid()));
+        var copy = signed.Json.GetProperty("id").GetGuid();
+        Assert.Equal(finalId, await _rig.ScalarAsync<Guid>("select signed_from_id from doc.generated_documents where id = $1", Ct, copy));
+        Assert.Equal("CN=Test", await _rig.ScalarAsync<string>("select signature ->> 'signer' from doc.generated_documents where id = $1", Ct, copy));
+        Assert.Contains("errors.doc.not_signable", (await PostAsync(admin, $"/api/doc/generated/{finalId}/sign", new { })).Text, StringComparison.Ordinal);
+        Assert.Contains("errors.doc.not_signable", (await PostAsync(admin, $"/api/doc/generated/{copy}/sign", new { })).Text, StringComparison.Ordinal);
+
+        // The signed file is held and keeps its kind, so it is neither removed nor replaced (M2).
+        var file = signed.Json.GetProperty("fileId").GetGuid();
+        Assert.True(await _rig.ScalarAsync<bool>("select legal_hold and document_type = 'mark-en' from doc.files where id = $1", Ct, file));
+        var removed = await _rig.SendAsync(HttpMethod.Delete, admin, $"/api/doc/attachments/{file}", null, Ct);
+        Assert.True(removed.Status != HttpStatusCode.NoContent, removed.Text);
     }
 
     [Fact]
@@ -173,5 +192,84 @@ public sealed class DocumentPrintTests(TenancyFixture fx) : IAsyncLifetime
         var list = await _rig.GetAsync(admin, "/api/doc/print-jobs", Ct);
         Assert.Equal(2, list.Json.GetProperty("items").GetArrayLength());
         Assert.True(await _rig.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'doc.print_jobs' and entity_id = $1", Ct, copy) >= 1);
+    }
+
+    private async Task<(Guid Template, Guid Agent, string Key)> LabelSetupAsync(Guid admin, string code, string kind = "label")
+    {
+        var template = await TemplateAsync(admin, code, "text");
+        await _rig.ExecAsync("""
+            insert into cfg.setting_values (id, setting_key, layer, scope_id, value, updated_at, updated_by, created_at, created_by)
+            values ($1, 'iam.maker_checker.sensitive_roles', 'tenant', null, 'false'::jsonb, now(), $2, now(), $2) on conflict (setting_key, layer, scope_id) do nothing
+            """, Ct, Guid.CreateVersion7(), Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId);
+        var (agent, key) = await AgentAsync(admin);
+        var printer = await PostAsync(admin, "/api/doc/printers", new { code = "p_" + code.Replace('-', '_'), name = code, kind, routes = new[] { code }, apiClientId = agent });
+        Assert.True(printer.Status == HttpStatusCode.Created, printer.Text);
+        return (template, agent, key);
+    }
+
+    private async Task<Guid> QueuedAsync(Guid admin, Guid template, Guid record)
+    {
+        var queued = await PostAsync(admin, "/api/doc/print-jobs", new { templateId = template, ownerIds = new[] { record } });
+        Assert.True(queued.Status == HttpStatusCode.OK, queued.Text);
+        return queued.Json.GetProperty("items")[0].GetProperty("id").GetGuid();
+    }
+
+    [Fact]
+    public async Task FR_KRN_DOC_09_S174c_review_H1_a_job_nobody_finishes_ends_and_loses_its_copy_and_can_be_cancelled()
+    {
+        var admin = await _rig.UserAsync(Ct, "tenant_admin");
+        var (template, _, key) = await LabelSetupAsync(admin, "label-h1");
+        var id = await QueuedAsync(admin, template, Record(admin));
+        var file = await _rig.ScalarAsync<Guid>("select spool_file_id from doc.print_jobs where id = $1", Ct, id);
+        Assert.Equal(HttpStatusCode.OK, (await AgentCallAsync(key, HttpMethod.Post, "/api/doc/print-agent/jobs/claim")).Status);
+
+        // The agent's time is over: the content is no longer given.
+        await _rig.ExecAsync("update doc.print_jobs set taken_at = taken_at - interval '11 minutes' where id = $1", Ct, id);
+        Assert.Equal(HttpStatusCode.Gone, (await AgentCallAsync(key, HttpMethod.Get, $"/api/doc/print-agent/jobs/{id}/content")).Status);
+
+        await _rig.ExecAsync("update doc.print_jobs set created_at = created_at - interval '8 days' where id = $1", Ct, id);
+        await using var jobs = await Jobs.JobRig.ForExistingAsync(fx, _rig.Code, _rig.Clock, Ct);
+        await jobs.QueueAsync("kernel.print_job_expiry", ct: Ct);
+        await jobs.RunUntilIdleAsync(jobs.Worker(extra: s => DocumentTestServices.Register(s, _rig.Root)), Ct);
+        Assert.Equal("failed", await _rig.ScalarAsync<string>("select status from doc.print_jobs where id = $1", Ct, id));
+        Assert.Equal("expired", await _rig.ScalarAsync<string>("select error_code from doc.print_jobs where id = $1", Ct, id));
+        Assert.True(await _rig.ScalarAsync<bool>("select spool_file_id is null from doc.print_jobs where id = $1", Ct, id));
+        Assert.NotEqual("clean", await _rig.ScalarAsync<string>("select status from doc.files where id = $1", Ct, file));
+
+        var other = await QueuedAsync(admin, template, Record(admin));
+        var cancelled = await PostAsync(admin, $"/api/doc/print-jobs/{other}/cancel", new { });
+        Assert.True(cancelled.Status == HttpStatusCode.OK, cancelled.Text);
+        Assert.Equal("cancelled", cancelled.Json.GetProperty("errorCode").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await PostAsync(admin, $"/api/doc/print-jobs/{other}/cancel", new { })).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await AgentCallAsync(key, HttpMethod.Post, "/api/doc/print-agent/jobs/claim")).Status);
+    }
+
+    [Fact]
+    public async Task FR_KRN_DOC_11_S174c_review_M1_M4_M5_a_stored_document_prints_a_failing_batch_leaves_nothing_and_a_name_adds_no_label_command()
+    {
+        var admin = await _rig.UserAsync(Ct, "tenant_admin");
+        var (template, _, key) = await LabelSetupAsync(admin, "label-m5");
+        var record = Record(admin);
+        _book.Records[record] = (_rig.Company, new Dictionary<string, object?> { ["employee"] = new Dictionary<string, object?> { ["name"] = "Ali^FS^XZ~JR^XA^FDforged\nx" } });
+
+        const string Made = "select (select count(*) from doc.print_jobs) * 1000 + (select count(*) from doc.generated_documents)";
+        var before = await _rig.ScalarAsync<long>(Made, Ct);
+        var failing = await PostAsync(admin, "/api/doc/print-jobs", new { templateId = template, ownerIds = new[] { record, Record(admin), Guid.CreateVersion7() } });
+        Assert.Equal(HttpStatusCode.NotFound, failing.Status);
+        Assert.Equal(before, await _rig.ScalarAsync<long>(Made, Ct));
+
+        await QueuedAsync(admin, template, record);
+        var claimed = await AgentCallAsync(key, HttpMethod.Post, "/api/doc/print-agent/jobs/claim");
+        using var job = JsonDocument.Parse(claimed.Text);
+        var content = await AgentCallAsync(key, HttpMethod.Get, $"/api/doc/print-agent/jobs/{job.RootElement.GetProperty("id").GetGuid()}/content");
+        Assert.Equal("^FDAliFSXZJRXAFDforgedx^FS", content.Text);
+
+        // A document already made is printed as it is (M1).
+        var (document, _, _) = await LabelSetupAsync(admin, "stored-en", "document");
+        var made = await PostAsync(admin, "/api/doc/templates/generate", new { templateId = document, ownerId = Record(admin), storeText = true });
+        Assert.True(made.Status == HttpStatusCode.Created, made.Text);
+        var printed = await PostAsync(admin, "/api/doc/print-jobs", new { generatedDocumentIds = new[] { made.Json.GetProperty("id").GetGuid() }, printerId = await _rig.ScalarAsync<Guid>("select id from doc.printers where code = 'p_stored_en'", Ct) });
+        Assert.True(printed.Status == HttpStatusCode.OK, printed.Text);
+        Assert.Equal(made.Json.GetProperty("id").GetGuid(), printed.Json.GetProperty("items")[0].GetProperty("generatedDocumentId").GetGuid());
     }
 }

@@ -47,7 +47,8 @@ internal sealed class LetterDataProvider(HrmDbContext db, LetterAccess access, L
             ["date"] = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
         };
         values["letter"] = letter;
-        return new TemplateData(row.CompanyId, values);
+        // Until it is issued a letter's documents say draft; the issue render itself does not (review S1.74 part c2 M1).
+        return new TemplateData(row.CompanyId, values, row.IssuedAt is null && !issuing.Allows(row.Id) ? DocumentMarks.Draft : null);
     }
 
     /// <summary>An issued letter may be sent to the employee it is about, and only to them.</summary>

@@ -60,6 +60,19 @@ public sealed class LetterTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_KRN_DOC_07_S174c_review_M1_a_document_of_a_letter_not_yet_issued_says_draft()
+    {
+        var r = await SetUpAsync();
+        var draft = await DraftAsync(r, "confirmation");
+        var id = draft.GetProperty("id").GetGuid();
+        var both = await _h.UserAsync(Ct, null, "hr_admin", "tenant_admin");
+        var template = await _h.ScalarAsync<Guid>("select id from doc.templates where code = 'letter_confirmation' and language = 'en' and company_id is null", Ct);
+        var made = await _h.PostAsync(both, "/api/doc/templates/generate", new { templateId = template, ownerId = id }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        Assert.Equal("draft", await _h.ScalarAsync<string>("select mark from doc.generated_documents where id = $1", Ct, made.Json.GetProperty("id").GetGuid()));
+    }
+
+    [Fact]
     public async Task S124b_FR_HRM_DOC_05_an_Urdu_confirmation_letter_is_approved_by_another_HR_user_issued_with_a_gap_free_number_stored_as_PDF_told_to_the_employee_and_acknowledged()
     {
         var r = await SetUpAsync();

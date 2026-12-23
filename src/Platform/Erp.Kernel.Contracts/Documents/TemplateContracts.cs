@@ -114,8 +114,11 @@ public interface IDocumentRecipients
 /// <summary>A signing adapter (a certificate or an e-signature service). None ships with the product (FR-KRN-DOC-07, R-1712).</summary>
 public interface IDocumentSigner
 {
-    Task<byte[]> SignAsync(byte[] pdf, Guid companyId, CancellationToken cancellationToken);
+    Task<SignedDocument> SignAsync(byte[] pdf, Guid companyId, CancellationToken cancellationToken);
 }
+
+/// <summary>The signed file and the adapter's evidence of it, kept with the document. It is evidence only, not a claim of a legally qualified signature.</summary>
+public sealed record SignedDocument(byte[] Content, string Provider, string Signer, DateTimeOffset SignedAt, string Reference);
 
 /// <summary>
 /// What a module supplies so its records can be printed (ruling Q26): the fields with their class, and the values of one
@@ -159,7 +162,7 @@ public sealed record TemplatePreview(string Html, byte[]? Pdf, IReadOnlyList<str
 /// Produces one document of a template for a record. The language and company come from the template and the record. <paramref name="StoreText"/> (additive, slice S1.46b): a text kind (csv,
 /// text, fixed width, html) is also stored as a file with its generated-document row, as a PDF always is; without it the text is only returned.
 /// </summary>
-public sealed record GenerateRequest(Guid TemplateId, Guid OwnerId, bool StoreText = false, bool Draft = false);
+public sealed record GenerateRequest(Guid TemplateId, Guid OwnerId, bool StoreText = false, bool Draft = false, bool Label = false);
 
 /// <summary>A generated document: its row and, for PDF, the stored file.</summary>
 public sealed record GeneratedDocumentInfo(Guid Id, Guid TemplateVersionId, string OwnerType, Guid OwnerId, Guid? FileId, string OutputFormat, string? Content, DateTimeOffset CreatedAt);

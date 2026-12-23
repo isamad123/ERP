@@ -44,6 +44,10 @@
       "type": "string",
       "format": "uuid",
       "nullable": true
+    },
+    "signature": {
+      "readOnly": true,
+      "nullable": true
     }
   }
 }

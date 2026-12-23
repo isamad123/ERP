@@ -59,6 +59,7 @@ create index if not exists ix_printers_api_client_id on doc.printers (api_client
 
 alter table doc.generated_documents add column if not exists mark text;
 alter table doc.generated_documents add column if not exists signed_from_id uuid;
+alter table doc.generated_documents add column if not exists signature jsonb;
 do $do$ begin
     if not exists (select 1 from pg_constraint where conname = 'ck_generated_documents_mark_code' and conrelid = 'doc.generated_documents'::regclass) then
         alter table doc.generated_documents add constraint ck_generated_documents_mark_code check (length(mark) between 1 and 40 and mark = btrim(mark));
@@ -107,7 +108,8 @@ comment on table doc.generated_documents is 'Requirements: KRN-DOC-05, HRM-PAY-2
 comment on column doc.generated_documents.template_version_id is 'fk doc.template_versions';
 comment on column doc.generated_documents.file_id is 'fk doc.files';
 comment on column doc.generated_documents.mark is 'draft or approved, printed across the pages (S1.74c, FR-KRN-DOC-07)';
-comment on column doc.generated_documents.signed_from_id is 'the document this signed copy was made from (S1.74c)';
+comment on column doc.generated_documents.signed_from_id is 'the document this signed copy was made from (S1.74c); no foreign key or index, as for every column added to a frozen table';
+comment on column doc.generated_documents.signature is 'what the signing adapter says it did: provider, signer, time and reference (S1.74c review part c2 M3)';
 comment on table doc.print_jobs is 'One document sent to a printer, with its state, attempts and error. Requirements: KRN-DOC-09, KRN-DOC-10, KRN-DOC-11. Source: kernel.yaml.';
 comment on column doc.print_jobs.printer_id is 'fk doc.printers';
 comment on column doc.print_jobs.generated_document_id is 'fk doc.generated_documents';

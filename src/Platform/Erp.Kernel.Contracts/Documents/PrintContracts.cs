@@ -10,6 +10,7 @@ public static class PrintPermissions
     public const string PrintersManage = "doc.printers.manage";
     public const string JobsRead = "doc.print_jobs.read";
     public const string JobsCreate = "doc.print_jobs.create";
+    public const string Sign = "doc.generated_documents.sign";
 
     /// <summary>The scope of the API client an on-premise print agent signs in with. No person holds it.</summary>
     public const string Agent = "doc.print_jobs.agent";
@@ -17,6 +18,7 @@ public static class PrintPermissions
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
         new(Send, "doc", "permissions.doc.generated_documents.send", false),
+        new(Sign, "doc", "permissions.doc.generated_documents.sign", true),
         new(PrintersRead, "doc", "permissions.doc.printers.read", false),
         new(PrintersManage, "doc", "permissions.doc.printers.manage", false),
         new(JobsRead, "doc", "permissions.doc.print_jobs.read", false),
@@ -29,8 +31,12 @@ public sealed record PrinterWrite(string? Code, string Name, string Kind, Guid? 
 
 public sealed record PrinterView(Guid Id, string Code, string Name, string Kind, Guid? LocationId, IReadOnlyList<string> Routes, Guid ApiClientId, bool IsActive, long RowVersion);
 
-/// <summary>One document per record. Without a printer, the routes of the active printers decide (template code or record type, then the place).</summary>
-public sealed record PrintRequest(Guid TemplateId, IReadOnlyList<Guid> OwnerIds, Guid? PrinterId = null, Guid? LocationId = null, int Copies = 1, bool Draft = false);
+/// <summary>
+/// Either a template and the records (one new document each), or documents already made and stored (an issued letter, for example). Without a printer, the
+/// routes of the active printers decide (template code or record type, then the place).
+/// </summary>
+public sealed record PrintRequest(Guid? TemplateId = null, IReadOnlyList<Guid>? OwnerIds = null, Guid? PrinterId = null, Guid? LocationId = null, int Copies = 1, bool Draft = false,
+    IReadOnlyList<Guid>? GeneratedDocumentIds = null);
 
 public sealed record ReprintRequest(string Reason, Guid? PrinterId = null, int Copies = 1);
 
@@ -55,6 +61,9 @@ public interface IPrintService
     Task<IReadOnlyList<PrintJobView>> JobsAsync(string? status, int offset, int limit, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<PrintJobView>> PrintAsync(PrintRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Ends a job that has not finished and destroys its copy.</summary>
+    Task<PrintJobView> CancelAsync(Guid jobId, CancellationToken cancellationToken);
 
     Task<PrintJobView> ReprintAsync(Guid jobId, ReprintRequest request, CancellationToken cancellationToken);
 

@@ -11,13 +11,13 @@ using Npgsql;
 namespace Erp.Kernel.Infrastructure.Documents;
 
 /// <summary>A generated document as the delivery and print services read it.</summary>
-internal sealed record GeneratedRow(Guid Id, Guid CompanyId, Guid TemplateVersionId, string OwnerType, Guid OwnerId, Guid FileId)
+internal sealed record GeneratedRow(Guid Id, Guid CompanyId, Guid TemplateVersionId, string OwnerType, Guid OwnerId, Guid FileId, string? Mark = null, Guid? SignedFromId = null)
 {
     public static async Task<GeneratedRow?> FindAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid id, CancellationToken ct)
     {
-        await using var command = IdentityDb.Command(c, tx, "select id, company_id, template_version_id, owner_type, owner_id, file_id from doc.generated_documents where id = $1", id);
+        await using var command = IdentityDb.Command(c, tx, "select id, company_id, template_version_id, owner_type, owner_id, file_id, mark, signed_from_id from doc.generated_documents where id = $1", id);
         await using var r = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        return await r.ReadAsync(ct).ConfigureAwait(false) ? new GeneratedRow(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetString(3), r.GetGuid(4), r.GetGuid(5)) : null;
+        return await r.ReadAsync(ct).ConfigureAwait(false) ? new GeneratedRow(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetString(3), r.GetGuid(4), r.GetGuid(5), r.IsDBNull(6) ? null : r.GetString(6), r.IsDBNull(7) ? null : r.GetGuid(7)) : null;
     }
 }
 
@@ -26,13 +26,15 @@ internal sealed record GeneratedRow(Guid Id, Guid CompanyId, Guid TemplateVersio
 /// sent only to the people its record type names (the message is a notice with a link: no content and no attachment leaves by e-mail).
 /// </summary>
 public sealed class DocumentDeliveryService(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, ICallerAccess caller, IAttachmentService attachments,
-    IEnumerable<ITemplateDataProvider> providers, IEnumerable<IDocumentSigner> signers) : IDocumentDeliveries
+    IEnumerable<ITemplateDataProvider> providers, IEnumerable<IDocumentSigner> signers, IRecordFiles files) : IDocumentDeliveries
 {
     public const string EventType = "kernel.doc.document_sent";
     public const string NotFound = "errors.data.not_found";
     public const string NoRecipients = "errors.doc.no_recipients";
     public const string SigningUnavailable = "errors.doc.signing_unavailable";
     public const string NotPdf = "errors.doc.not_pdf";
+    public const string NotSignable = "errors.doc.not_signable";
+    public const string HoldReason = "Signed document";
 
     public async Task<int> SendAsync(Guid generatedDocumentId, CancellationToken cancellationToken)
     {
@@ -59,7 +61,7 @@ public sealed class DocumentDeliveryService(ITenantConnectionProvider tenant, IC
     public async Task<GeneratedDocumentInfo> SignAsync(Guid generatedDocumentId, CancellationToken cancellationToken)
     {
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
-        var row = await ReadableAsync(c, generatedDocumentId, TemplatePermissions.GeneratedCreate, cancellationToken).ConfigureAwait(false);
+        var row = await ReadableAsync(c, generatedDocumentId, PrintPermissions.Sign, cancellationToken).ConfigureAwait(false);
         var signer = signers.FirstOrDefault() ?? throw new DocumentException(SigningUnavailable, 409);
         var original = await attachments.DownloadAsync(row.FileId, cancellationToken).ConfigureAwait(false);
         if (original.ContentType != "application/pdf")
@@ -67,16 +69,41 @@ public sealed class DocumentDeliveryService(ITenantConnectionProvider tenant, IC
             throw new DocumentException(NotPdf, 409);
         }
 
+        // A draft is not signed, nor a signed copy, nor a document that has one (review S1.74 part c2 M3).
+        if (row.Mark == DocumentMarks.Draft || row.SignedFromId is not null
+            || await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from doc.generated_documents where signed_from_id = $1)", cancellationToken, row.Id).ConfigureAwait(false))
+        {
+            throw new DocumentException(NotSignable, 409);
+        }
+
         var signed = await signer.SignAsync(original.Content, row.CompanyId, cancellationToken).ConfigureAwait(false);
-        var sensitive = await IdentityDb.ScalarAsync<bool>(c, null, "select is_sensitive from doc.files where id = $1", cancellationToken, row.FileId).ConfigureAwait(false);
+        if (signed.Content.AsSpan().SequenceEqual(original.Content))
+        {
+            throw new DocumentException(NotSignable, 409); // an adapter that changes nothing has signed nothing
+        }
+
+        bool sensitive;
+        string? kind;
+        await using (var command = IdentityDb.Command(c, null, "select is_sensitive, document_type from doc.files where id = $1", row.FileId))
+        await using (var r = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            await r.ReadAsync(cancellationToken).ConfigureAwait(false);
+            (sensitive, kind) = (r.GetBoolean(0), r.IsDBNull(1) ? null : r.GetString(1));
+        }
+
         var now = clock.UtcNow;
         var name = string.Create(CultureInfo.InvariantCulture, $"signed-{row.Id.ToString("N")[..8]}-{now:yyyyMMdd}.pdf");
-        var file = await attachments.UploadAsync(new AttachmentUpload(row.OwnerType, row.OwnerId, name, signed, null, null, sensitive, null), cancellationToken).ConfigureAwait(false);
+        // The signed copy keeps the kind of its original, so its retention rule applies, and is held so it cannot be replaced or removed (M2).
+        var file = await attachments.UploadAsync(new AttachmentUpload(row.OwnerType, row.OwnerId, name, signed.Content, kind, null, sensitive, null), cancellationToken).ConfigureAwait(false);
         var id = Guid.CreateVersion7(now);
-        await IdentityDb.ExecuteAsync(c, null, """
-            insert into doc.generated_documents (id, company_id, template_version_id, owner_type, owner_id, file_id, is_password_protected, created_at, created_by, signed_from_id)
-            values ($1, $2, $3, $4, $5, $6, false, $7, $8, $9)
-            """, cancellationToken, id, row.CompanyId, row.TemplateVersionId, row.OwnerType, row.OwnerId, file.Id, now, actor.UserId, row.Id).ConfigureAwait(false);
+        var evidence = JsonSerializer.Serialize(new { provider = signed.Provider, signer = signed.Signer, signedAt = signed.SignedAt, reference = signed.Reference });
+        await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await IdentityDb.ExecuteAsync(c, tx, """
+            insert into doc.generated_documents (id, company_id, template_version_id, owner_type, owner_id, file_id, is_password_protected, created_at, created_by, mark, signed_from_id, signature)
+            values ($1, $2, $3, $4, $5, $6, false, $7, $8, $9, $10, $11::jsonb)
+            """, cancellationToken, id, row.CompanyId, row.TemplateVersionId, row.OwnerType, row.OwnerId, file.Id, now, actor.UserId, (object?)row.Mark ?? DBNull.Value, row.Id, evidence).ConfigureAwait(false);
+        await files.HoldAsync([file.Id], HoldReason, tx, cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new GeneratedDocumentInfo(id, row.TemplateVersionId, row.OwnerType, row.OwnerId, file.Id, "pdf", null, now);
     }
 

@@ -41,5 +41,7 @@
   "permissions.doc.printers.manage": "پرنٹرز ترتیب دینا",
   "permissions.doc.print_jobs.read": "پرنٹ کے کام دیکھنا",
   "permissions.doc.print_jobs.create": "دستاویزات پرنٹ اور دوبارہ پرنٹ کرنا",
-  "permissions.doc.print_jobs.agent": "مقامی پرنٹ ایجنٹ کے طور پر کام پرنٹ کرنا"
+  "permissions.doc.print_jobs.agent": "مقامی پرنٹ ایجنٹ کے طور پر کام پرنٹ کرنا",
+  "errors.doc.not_signable": "یہ دستاویز دستخط نہیں کی جا سکتی: یہ مسودہ ہے، پہلے سے دستخط شدہ ہے، یا دستخطی سروس نے کچھ نہیں بدلا۔",
+  "permissions.doc.generated_documents.sign": "دستاویزات پر دستخط کرنا"
 }

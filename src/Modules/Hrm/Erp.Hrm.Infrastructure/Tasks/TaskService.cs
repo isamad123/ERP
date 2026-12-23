@@ -184,7 +184,8 @@ internal sealed partial class TaskService(
                 var open = await db.Set<WorkTask>().AsNoTracking()
                     .Where(c => c.ParentTaskId == task.Id && c.Status != TaskStatuses.Closed && c.Status != TaskStatuses.Completed && c.Status != TaskStatuses.Rejected)
                     .Select(c => c.Status).ToListAsync(ct).ConfigureAwait(false);
-                var blocked = open.Count(s => machine.Find(TaskActions.Cancel, s) is null);
+                // Only a move the customer switched off blocks: a status with no cancel in the product's own model (submitted, returned) stays open, as before (M6).
+                var blocked = open.Count(s => machine.Find(TaskActions.Cancel, s) is null && Machine.Find(TaskActions.Cancel, s) is not null);
                 if (blocked > 0)
                 {
                     answer = PeopleResult.Invalid(GroupCancelBlocked);

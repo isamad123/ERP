@@ -289,8 +289,11 @@ public sealed partial class TemplateService(
         var now = clock.UtcNow;
         var limits = await LimitsAsync(c, data.CompanyId, now, cancellationToken).ConfigureAwait(false);
         // The caller may only add "draft"; "approved" is printed only when the record itself says so.
-        var mark = request.Draft || data.Status == DocumentMarks.Draft ? DocumentMarks.Draft : data.Status == DocumentMarks.Approved ? DocumentMarks.Approved : null;
-        var rendered = await ComposeAsync(c, version.Body, version.OutputFormat, template.Language, data.CompanyId, data.Values, now, cancellationToken, mark: mark).ConfigureAwait(false);
+        // A mark is recorded only where one can be printed: a page (L5).
+        var mark = version.OutputFormat is not (TemplateFormats.Pdf or TemplateFormats.Html) ? null
+            : request.Draft || data.Status == DocumentMarks.Draft ? DocumentMarks.Draft : data.Status == DocumentMarks.Approved ? DocumentMarks.Approved : null;
+        var values = request.Label ? LabelValues.Safe(data.Values) : data.Values;
+        var rendered = await ComposeAsync(c, version.Body, version.OutputFormat, template.Language, data.CompanyId, values, now, cancellationToken, mark: mark).ConfigureAwait(false);
         var id = Guid.CreateVersion7(now);
         var sensitive = used.Where(f => f.FieldClass != TemplateFieldClasses.General).ToList();
         // S1.72b (review S1.72 part b M2; additive): a document of an owner type a module restricts (IRestrictedAuditEntities, e.g. a case note) is logged under

@@ -15,6 +15,7 @@ export interface GeneratedDocument
     isPasswordProtected: boolean;
     mark: string | null;
     signedFromId: string | null;
+    signature: unknown | null;
     createdAt: string;
     createdBy: string;
 }

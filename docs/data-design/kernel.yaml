@@ -1491,8 +1491,9 @@
     - [file_id, uuid, req, fk doc.files]
     - [is_password_protected, bool, req]
     - [mark, code, opt, "draft or approved, printed across the pages (S1.74c, FR-KRN-DOC-07)"]
-    - [signed_from_id, uuid, opt, "the document this signed copy was made from (S1.74c)"]
-  added_in: {S1.74c-r4: [mark, signed_from_id]}
+    - [signed_from_id, uuid, opt, "the document this signed copy was made from (S1.74c); no foreign key or index, as for every column added to a frozen table"]
+    - [signature, json, opt, "what the signing adapter says it did: provider, signer, time and reference (S1.74c review part c2 M3)"]
+  added_in: {S1.74c-r4: [mark, signed_from_id, signature]}
   indexes: [[owner_type, owner_id]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
