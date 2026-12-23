@@ -1916,6 +1916,7 @@
   "fields.hrm.person_contacts.kind": "Kind",
   "fields.hrm.person_contacts.person_id": "Person",
   "fields.hrm.person_contacts.row_version": "Row version",
+  "fields.hrm.person_contacts.self_entered": "Self entered",
   "fields.hrm.person_contacts.updated_at": "Updated at",
   "fields.hrm.person_contacts.updated_by": "Updated by",
   "fields.hrm.person_contacts.value": "Value",

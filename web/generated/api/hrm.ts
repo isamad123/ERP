@@ -3835,6 +3835,7 @@ export interface PersonContact
     kind: 'mobile' | 'phone' | 'phone_work' | 'email_personal' | 'email_work' | 'other';
     value: string;
     isPrimary: boolean;
+    selfEntered: boolean | null;
     createdAt: string;
     createdBy: string;
     updatedAt: string;

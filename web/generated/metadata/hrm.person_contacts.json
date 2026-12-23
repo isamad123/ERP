@@ -24,7 +24,8 @@
     "personId",
     "kind",
     "value",
-    "isPrimary"
+    "isPrimary",
+    "selfEntered"
   ],
   "search": [],
   "constraints": {
@@ -109,6 +110,16 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.person_contacts.is_primary"
+    },
+    {
+      "column": "self_entered",
+      "field": "selfEntered",
+      "kind": "Bool",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.person_contacts.self_entered"
     },
     {
       "column": "created_at",

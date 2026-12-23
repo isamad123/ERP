@@ -150,6 +150,12 @@ internal sealed class ChangeApplier(HrmDbContext db)
                         return SelfServiceErrors.RowGone;
                     }
 
+                    // R-1662: a request waiting since before the upgrade may name a work contact; approving it must not write one.
+                    if (!PersonService.SelfContactKinds.Contains(Text(proposed, "kind") ?? row?.Kind, StringComparer.Ordinal) || row?.Kind is "phone_work" or "email_work")
+                    {
+                        return UnknownCode;
+                    }
+
                     var adding = row is null;
                     row ??= new PersonContact { Id = Guid.CreateVersion7(now), PersonId = personId, Kind = string.Empty, Value = string.Empty, CreatedAt = now, CreatedBy = actor, UpdatedAt = now, UpdatedBy = actor, RowVersion = 1 };
                     row.Kind = Text(proposed, "kind") ?? row.Kind;

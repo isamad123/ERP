@@ -65,7 +65,9 @@ public sealed class SettingsAdministrationService(
 
     public async Task<SettingDetail?> DetailAsync(string key, Guid? companyId, Guid? roleId, Guid? userId, CancellationToken cancellationToken)
     {
-        await RequireReadAsync(SettingsPermissions.Read, companyId, false, cancellationToken).ConfigureAwait(false);
+        // Whoever may change one setting through its own permission (S1.71a) may also see that one, or they could not tell its state.
+        var permission = await DelegatedOrAsync(key, SettingsPermissions.Read, cancellationToken).ConfigureAwait(false);
+        await RequireReadAsync(permission, companyId, false, cancellationToken).ConfigureAwait(false);
         if ((roleId is not null || userId is not null) && !await caller.CoversCompanyAsync(SettingsPermissions.Read, null, cancellationToken).ConfigureAwait(false))
         {
             // A role's or a user's values may belong to other companies: reading them needs all companies (S1.09a review finding 6).
@@ -253,13 +255,7 @@ public sealed class SettingsAdministrationService(
                 : await access.ResetAsync(key, layer, scopeId, reason, revertedFrom, ct).ConfigureAwait(false);
         }
 
-        var permission = selfService ? SettingsPermissions.SelfService : SettingsPermissions.Update;
-        if (!selfService && delegations.FirstOrDefault(d => string.Equals(d.Key, key, StringComparison.Ordinal)) is { } delegated
-            && !await permissions.HasPermissionAsync(SettingsPermissions.Update, ct).ConfigureAwait(false)
-            && await permissions.HasPermissionAsync(delegated.Permission, ct).ConfigureAwait(false))
-        {
-            permission = delegated.Permission;
-        }
+        var permission = selfService ? SettingsPermissions.SelfService : await DelegatedOrAsync(key, SettingsPermissions.Update, ct).ConfigureAwait(false);
         var result = await RunAsync(permission, async (c, tx, now, by) =>
         {
             if (!selfService && string.IsNullOrWhiteSpace(reason))
@@ -391,6 +387,14 @@ public sealed class SettingsAdministrationService(
 
         return result;
     }
+
+    /// <summary>The module's own permission for this one setting, where the caller lacks <paramref name="permission"/> and holds it; else <paramref name="permission"/>.</summary>
+    private async Task<string> DelegatedOrAsync(string key, string permission, CancellationToken ct) =>
+        delegations.FirstOrDefault(d => string.Equals(d.Key, key, StringComparison.Ordinal)) is { } delegated
+        && !await permissions.HasPermissionAsync(permission, ct).ConfigureAwait(false)
+        && await permissions.HasPermissionAsync(delegated.Permission, ct).ConfigureAwait(false)
+            ? delegated.Permission
+            : permission;
 
     private async Task RequireAsync(string permission, CancellationToken ct)
     {

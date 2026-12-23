@@ -136,9 +136,12 @@ internal sealed partial class EngagementService(
         // R-1651: the caller's data scope still says whose record is theirs to read in full (their own, a team, everybody for HR). Every other colleague of their own company is in
         // the staff directory with the minimal columns only, while the company keeps it on.
         var readable = await InScopeAsync(db.Set<Employment>().AsNoTracking(), EmploymentAccess.Scope, "read", cancellationToken).ConfigureAwait(false);
-        var staff = own is not null && await StaffDirectoryOnAsync(c, cancellationToken).ConfigureAwait(false);
+        var on = await StaffDirectoryOnAsync(c, cancellationToken).ConfigureAwait(false);
+        var staff = own is not null && on;
         var ownId = own?.Id ?? Guid.Empty;
-        if (!staff && !await readable.AnyAsync(e => e.CompanyId == c && e.Id != ownId, cancellationToken).ConfigureAwait(false))
+        // Switched off, the directory is closed to every role but HR's (the holder of hrm.directory.manage); the records stay readable where they were.
+        if ((!on && !await MayAsync(EngagementPermissions.DirectoryManage, cancellationToken).ConfigureAwait(false))
+            || (!staff && !await readable.AnyAsync(e => e.CompanyId == c && e.Id != ownId, cancellationToken).ConfigureAwait(false)))
         {
             return Done(new { companyId = c, enabled = false, more = false, people = Array.Empty<object>() });
         }
@@ -312,10 +315,8 @@ internal sealed partial class EngagementService(
             rows = [.. rows.Where((_, i) => maps[i].Of("value") >= FieldAccessLevel.ReadOnly)];
         }
 
-        // R-1662: the work e-mail colleagues see is HR's entry. One the person last wrote themself (before HR took it over) is not shown.
-        var own = (await db.Set<Employment>().AsNoTracking().Where(e => personIds.Contains(e.PersonId) && e.UserRef != null)
-            .Select(e => new { e.PersonId, e.UserRef }).ToListAsync(ct).ConfigureAwait(false)).Select(e => (e.PersonId, e.UserRef!.Value)).ToHashSet();
-        rows = [.. rows.Where(x => x.Kind != "email_work" || !own.Contains((x.PersonId, x.UpdatedBy)))];
+        // R-1662: the work e-mail colleagues see is HR's entry. One the employee typed (marked on the row, whoever touched it since) is not shown.
+        rows = [.. rows.Where(x => x.Kind != "email_work" || x.SelfEntered != true)];
 
         foreach (var group in rows.GroupBy(x => x.PersonId))
         {

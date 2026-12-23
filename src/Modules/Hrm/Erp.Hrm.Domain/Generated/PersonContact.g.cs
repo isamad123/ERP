@@ -27,6 +27,9 @@ public sealed partial class PersonContact : global::Erp.BuildingBlocks.Domain.En
     /// <summary>is_primary</summary>
     public bool IsPrimary { get; set; }
 
+    /// <summary>self_entered: the employee's own self-service entry: a work e-mail marked so is never shown in the staff directory; cleared when HR writes the value (R-1662)</summary>
+    public bool? SelfEntered { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

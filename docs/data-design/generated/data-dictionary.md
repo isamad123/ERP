@@ -7950,6 +7950,7 @@ Requirements: EMP-01. Source: hrm-people.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| self_entered | boolean | yes |  | the employee's own self-service entry: a work e-mail marked so is never shown in the staff directory; cleared when HR writes the value (R-1662) |
 
 Constraints:
 

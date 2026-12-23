@@ -494,7 +494,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(await _h.UserAsync(Ct, null), "/api/hrm/directory", Ct)).Status);
     }
 
-    /// <summary>Review S1.71 M1 and M2: with the staff directory off, the four masked roles gain nothing from the employee role's directory permission; HR keeps the contacts.</summary>
+    /// <summary>Review S1.71 M1 and M2: with the staff directory off it is closed to every role but HR's (R2): no list, no contacts.</summary>
     [Trait("Requirement", "FR-HRM-MOB-141")]
     [Theory]
     [InlineData("payroll_approver")]
@@ -502,7 +502,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
     [InlineData("auditor")]
     [InlineData("payroll_officer")]
     [InlineData("line_manager")]
-    public async Task FR_HRM_MOB_141_with_the_staff_directory_off_a_role_sees_no_contacts_its_own_reads_do_not_show(string role)
+    public async Task FR_HRM_MOB_141_with_the_staff_directory_off_a_role_gets_no_directory(string role)
     {
         var (org, hr, people) = await OrgAsync(2);
         await AddContactsAsync(people[1].Employment, ("phone_work", "+92 42 7770001"), ("email_work", "target.work@example.test"));
@@ -515,6 +515,8 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         await StaffDirectoryAsync(org.Company, false);
         var off = await _h.GetAsync(people[0].User, "/api/hrm/directory", Ct);
         Assert.True(off.Status == HttpStatusCode.OK, off.Body);
+        Assert.False(off.Json.GetProperty("enabled").GetBoolean(), off.Body);
+        Assert.Empty(off.Json.GetProperty("people").EnumerateArray());
         Assert.DoesNotContain("7770001", off.Body, StringComparison.Ordinal);
         Assert.DoesNotContain("target.work", off.Body, StringComparison.Ordinal);
         Assert.Contains("7770001", (await _h.GetAsync(hr, $"/api/hrm/directory?companyId={org.Company}", Ct)).Body, StringComparison.Ordinal);
@@ -574,16 +576,59 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         }
     }
 
-    /// <summary>Review S1.71 L2, L3 and L8: HR switches the directory; a self-typed work e-mail is not shown; an existing customer gets the directory switched off at upgrade.</summary>
+    /// <summary>Re-check R1: a work e-mail the employee typed stays hidden whatever else is done to the row, until HR writes the value.</summary>
     [Trait("Requirement", "FR-HRM-MOB-141")]
     [Fact]
-    public async Task FR_HRM_MOB_141_HR_switches_it_a_self_typed_work_email_stays_hidden_and_an_upgrade_seeds_it_off()
+    public async Task FR_HRM_MOB_141_a_self_typed_work_email_stays_hidden_until_HR_writes_the_value()
+    {
+        var (_, hr, people) = await OrgAsync(2);
+        var person = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, people[1].Employment);
+        await AddContactsAsync(people[1].Employment, ("email_work", "old.self@example.test"), ("email_work", "by.change@example.test"));
+        var row = await _h.ScalarAsync<Guid>("select id from hrm.person_contacts where value = 'old.self@example.test'", Ct);
+        var contacts = $"/api/hrm/persons/{person}/contacts";
+
+        // What old self-service left: one row the person wrote last, one written by their applied change request and touched by others since. The upgrade's fill marks both.
+        await _h.ExecAsync("update hrm.person_contacts set updated_by = $1 where value = 'old.self@example.test'", Ct, people[1].User);
+        await _h.ExecAsync("""
+            insert into hrm.change_requests (id, company_id, employment_id, entity_type, entity_id, proposed, current_snapshot, status, created_at, created_by, updated_at, updated_by, row_version)
+            select gen_random_uuid(), company_id, id, 'contact', null, '{"kind":"email_work","value":"by.change@example.test"}'::jsonb, '{}'::jsonb, 'applied', now(), $2, now(), $2, 1
+            from hrm.employments where id = $1
+            """, Ct, people[1].Employment, people[1].User);
+        var fill = _h.Fixture.Migrations.TenantScripts(["hrm"]).Single(s => s.Name.Contains("functions_s1_71a_r1", StringComparison.Ordinal));
+        await _h.ExecAsync(await File.ReadAllTextAsync(fill.Path, Ct), Ct);
+        Assert.Equal(2L, await CountAsync("select count(*) from hrm.person_contacts where self_entered and value in ('old.self@example.test', 'by.change@example.test')"));
+
+        async Task<string> SeenAsync() => (await _h.GetAsync(people[0].User, "/api/hrm/directory", Ct)).Body;
+        async Task<long> VersionAsync() => await _h.ScalarAsync<long>("select row_version from hrm.person_contacts where id = $1", Ct, row);
+        Assert.DoesNotContain(".self@", await SeenAsync(), StringComparison.Ordinal);
+        Assert.DoesNotContain("by.change", await SeenAsync(), StringComparison.Ordinal);
+
+        var primary = await _h.PutAsync(hr, $"{contacts}/{row}", new { isPrimary = true, rowVersion = await VersionAsync() }, Ct);
+        Assert.True(primary.Status == HttpStatusCode.OK, primary.Body);
+        Assert.DoesNotContain("old.self", await SeenAsync(), StringComparison.Ordinal);
+
+        var added = await _h.PostAsync(hr, contacts, new { kind = "email_work", value = "hr.entry@example.test", isPrimary = true }, Ct);
+        Assert.True(added.Status is HttpStatusCode.OK or HttpStatusCode.Created, added.Body);
+        var other = await _h.ScalarAsync<Guid>("select id from hrm.person_contacts where value = 'hr.entry@example.test'", Ct);
+        var version = await _h.ScalarAsync<long>("select row_version from hrm.person_contacts where id = $1", Ct, other);
+        var deleted = await _h.DeleteAsync(hr, $"{contacts}/{other}?rowVersion={version}", Ct);
+        Assert.True(deleted.Status is HttpStatusCode.OK or HttpStatusCode.NoContent, deleted.Body);
+        Assert.DoesNotContain("old.self", await SeenAsync(), StringComparison.Ordinal);
+
+        await _h.ExecAsync("update hrm.employments set user_ref = null where id = $1", Ct, people[1].Employment);
+        Assert.DoesNotContain("old.self", await SeenAsync(), StringComparison.Ordinal);
+
+        var written = await _h.PutAsync(hr, $"{contacts}/{row}", new { value = "hr.wrote@example.test", rowVersion = await VersionAsync() }, Ct);
+        Assert.True(written.Status == HttpStatusCode.OK, written.Body);
+        Assert.Contains("hr.wrote", await SeenAsync(), StringComparison.Ordinal);
+    }
+
+    /// <summary>Review S1.71 L2, L3 and L8: HR switches the directory and can read the switch (R4); an existing customer gets the directory switched off at upgrade.</summary>
+    [Trait("Requirement", "FR-HRM-MOB-141")]
+    [Fact]
+    public async Task FR_HRM_MOB_141_HR_switches_it_sees_it_and_an_upgrade_seeds_it_off()
     {
         var (org, hr, people) = await OrgAsync(2);
-        await AddContactsAsync(people[1].Employment, ("email_work", "typed.by.self@example.test"));
-        await _h.ExecAsync("update hrm.person_contacts set updated_by = $1 where value = 'typed.by.self@example.test'", Ct, people[1].User);
-        Assert.DoesNotContain("typed.by.self", (await _h.GetAsync(people[0].User, "/api/hrm/directory", Ct)).Body, StringComparison.Ordinal);
-
         const string Key = "hrm.directory.staff_enabled";
         const string Stored = "select count(*) from cfg.setting_values where setting_key = 'hrm.directory.staff_enabled' and layer = 'tenant' and value = 'false'::jsonb";
         Assert.Equal(0L, await CountAsync(Stored)); // a new customer: on, by the default
@@ -591,6 +636,10 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PutAsync(people[0].User, "/api/cfg/settings/" + Key, body, Ct)).Status);
         var off = await _h.PutAsync(hr, "/api/cfg/settings/" + Key, body, Ct);
         Assert.True(off.Status == HttpStatusCode.OK, off.Body);
+        var seen = await _h.GetAsync(hr, $"/api/cfg/settings/{Key}?companyId={org.Company}", Ct);
+        Assert.True(seen.Status == HttpStatusCode.OK, seen.Body);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(people[0].User, "/api/cfg/settings/" + Key, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(hr, "/api/cfg/settings/hrm.mobile.directory_enabled", Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PutAsync(hr, "/api/cfg/settings/hrm.mobile.directory_enabled", body, Ct)).Status); // this one setting only
 
         // As an upgrade finds it: HR's settings are registered already and this one is new.

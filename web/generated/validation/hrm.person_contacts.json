@@ -29,6 +29,10 @@
     },
     "isPrimary": {
       "type": "boolean"
+    },
+    "selfEntered": {
+      "type": "boolean",
+      "nullable": true
     }
   }
 }

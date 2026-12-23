@@ -238,7 +238,13 @@ internal sealed partial class PersonService
 
         if (creating || input.Value is not null)
         {
-            row.Value = TextOf(input.Value, prefix + "value", NameLength, errors, required: true) ?? row.Value;
+            var value = TextOf(input.Value, prefix + "value", NameLength, errors, required: true) ?? row.Value;
+            if (value != row.Value)
+            {
+                row.SelfEntered = false; // HR's value now (R-1662)
+            }
+
+            row.Value = value;
         }
 
         if (input.IsPrimary is { } primary)
