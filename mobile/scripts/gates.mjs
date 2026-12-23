@@ -108,6 +108,10 @@ if (process.argv[2] === '--self-test') {
     `${goodManifest}<receiver android:name="androidx.profileinstaller.ProfileInstallReceiver" android:exported="true">`]) {
     if (mergedSecurityProblems(bad).length !== 1) failures.push(`a weaker merged manifest was not caught once: ${mergedSecurityProblems(bad).join('; ') || bad}`);
   }
+  // a line inside an XML comment is not there: it is neither refused nor taken for the permission it names
+  if (mergedSecurityProblems(`${goodManifest}<!-- <uses-permission android:name="android.permission.READ_CONTACTS" />\n<service android:name="x.Y" android:exported="true"> -->`).length !== 0) failures.push('a commented-out line of a merged manifest was refused');
+  if (mergedSecurityProblems(`<!-- a --><uses-permission android:name="android.permission.READ_CONTACTS" /><!-- b -->${goodManifest}`).length !== 1) failures.push('a permission between two comments was not caught');
+  if (mergedManifestProblems('<!-- <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /> -->').length !== 1) failures.push('a commented-out location permission was taken for a real one');
   if (failures.length) { console.error('gates self-test FAILED:\n  ' + failures.join('\n  ')); process.exit(1); }
   console.log('gates self-test passed');
 } else {

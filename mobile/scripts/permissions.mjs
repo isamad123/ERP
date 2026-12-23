@@ -3,6 +3,9 @@
 // build (scripts/build-android.mjs). Used by scripts/gates.mjs (sources) and the build (merged manifest); `--self-test` of gates.mjs plants a problem of each kind.
 export const BACKGROUND = 'android.permission.ACCESS_BACKGROUND_LOCATION';
 
+/** A manifest without its XML comments: a library's commented-out line (the badge library has four) asks for nothing, and one must never count as a permission that is there. */
+const live = (text) => text.replace(/<!--[\s\S]*?-->/g, '');
+
 /** Problems of the app configuration (app.json's `expo`) and the source manifests (their text). */
 export function permissionSourceProblems(expo, manifests) {
   const problems = [];
@@ -38,7 +41,8 @@ export const GUARDED_EXPORTS = {
  * What the release package lets other apps, a computer or a network do (S1.76b; MSEC-01, -03, -18): only the listed permissions; nothing exported but the first screen and the
  * guarded components above; that screen cannot be joined by another app's task; no debugging, no plain-text traffic, no backup and no transfer to a new phone.
  */
-export function mergedSecurityProblems(text, applicationId = 'com.miworx.erpplatform.mobile') {
+export function mergedSecurityProblems(manifest, applicationId = 'com.miworx.erpplatform.mobile') {
+  const text = live(manifest);
   const problems = [];
   const removed = (tag) => /tools:node="remove"/.test(tag);
   const attribute = (tag, name) => new RegExp(`android:${name}="([^"]*)"`).exec(tag)?.[1];
@@ -65,7 +69,8 @@ export function mergedSecurityProblems(text, applicationId = 'com.miworx.erpplat
  * Problems of the merged manifest of the release package: background location must be absent or marked removed (`tools:node="remove"`), and a foreground location
  * permission must be there (the attendance punch needs it).
  */
-export function mergedManifestProblems(text) {
+export function mergedManifestProblems(manifest) {
+  const text = live(manifest);
   const problems = [];
   const uses = [...text.matchAll(/<uses-permission\b[^>]*>/g)].map((m) => m[0]);
   if (uses.some((u) => u.includes('ACCESS_BACKGROUND_LOCATION') && !/tools:node="remove"/.test(u))) problems.push('the release package declares background location');
