@@ -1,4 +1,4 @@
-# Mobile app threat model, first version (slice S1.65b item 11; input to S1.76)
+# Mobile app threat model (first version slice S1.65b item 11; reviewed and amended by S1.76b, `release-1.1-mobile-review.md`)
 
 Scope: the Android app's setup, sign-in, device registration, session storage, lock, policy and wipe (S1.65b), and the one server endpoint it added (the
 company-code lookup). The server side of devices, sessions and sync is S1.61 (`docs/handoff/2026-12-13-S1.61a.md`, `-S1.61b.md`); the offline store and
@@ -27,12 +27,15 @@ prompt, file system); company's device management ↔ app (managed configuration
 | T5 | Tokens, passwords or codes leak into logs, crash reports, screenshots or the clipboard | No console output (lint rule); no third-party crash reporting; tokens never returned to screens (`SignInStep`); password and code fields are cleared after sending and hide the copy menu; FLAG_SECURE on every screen with company data (`screens.tsx`, `controller.ts`; R-861); unit test over every error surface (`session.test.ts`) | Android's own keyboard may learn typed text unless it honours the password field type |
 | T6 | Someone picks up an unlocked phone | Inactivity lock from the policy on every screen that holds a session (review M1); a cold start is always locked; a clock set back locks; unlock by biometric prompt or the password checked by the server (R-857) | A password unlock is a step-up and opens the gated functions for `iam.step_up.minutes` (R-868) |
 | T7 | A revoked or lost phone keeps the company's data | The server refuses a revoked phone on every request with `wipe_required`; the app erases database, files and every key, then confirms; a failed erase step is retried at every start until it succeeds (review M3); an offline confirmation is retried with only that token kept (`wipe.ts`; R-862) | A phone that never connects again keeps its encrypted data; OFF-11's offline limit locks it (`offlineLocked`, a clock set back included, review M2) and S1.65c binds the database key to that rule |
+| T13 | A second person signs in on a phone that holds the first person's data (a shared or handed-on phone) | The phone remembers whose data it holds and erases database, key and files before another person's session opens anything; every sign-out erases; a failed erase keeps the other person out (`controller.ts` `takeOver`, `signOut`; R-1802) | The first person's unsent actions are lost with it; the sign-out question says so |
+| T14 | The app's files are copied to another phone (Android's own transfer or backup) | Excluded in the package (`erp_no_transfer.xml`, `allowBackup` false), checked after every build; the keys never leave the Keystore (R-1803) | — |
+| T15 | Another app shows a look-alike screen inside this app's task, or calls its parts | Empty task affinity; only the first screen and four system-guarded parts are exported (R-1803) | — |
 | T8 | A rooted phone or an emulator is used to attack the API | Risk signals sent with every sign-in step and refresh; the server decides by setting (S1.61a; R-860) | Signals are the app's word: a repackaged app can lie. Attestation (MSEC-07) is later |
 | T9 | Probing the lookup to list customers or to tell suspended ones apart | One fixed answer for unknown, inactive and malformed codes, one query for every well-formed code, per-address (IPv6 /64) and per-host limits, no logging of the code (R-850) | Limits are per API host in memory (R-715 pattern): N hosts allow N times the global figure; behind unlisted proxies all phones share one address, and a front proxy may log the code (R-868) |
-| T10 | Brute force of passwords from the app | The server's lockout and suspicious sign-in rules (S1.05, MOB-29), the phone rate limits (S1.61b) | — |
+| T10 | Brute force of passwords from the app, or a few passwords on many accounts from one address | The server's lockout (S1.05), the phone rate limits (S1.61b), and since S1.76b the limit of failed sign-ins per address (R-1801) | Many addresses at once; proxies must be listed in `Network:TrustedProxies` |
 | T11 | Managed configuration pushed by a hostile device owner | Values pass the same host and code checks; the device owner already controls the phone | — |
 | T12 | QR code decoding is abused (huge image, crafted data) | At most 4 megapixels decoded, memory limit 64 MB (`qr.ts`); only the documented text form is accepted | — |
 
-## Open for the S1.76 review
-R-855 (pinning), R-858 (SMS), the real-device proof of MD-01 (`mobile-device-test` workflow), whether `flag` is the right default for rooted phones, and
-whether the access-token lifetime suits a phone.
+## Answers of the S1.76 review
+Pinning is not built and awaits a ruling (R-1805); no SMS codes (R-858); `flag` is the right default for rooted phones; the 5-minute access token suits a phone, because every
+request of a phone is checked against the registry. Device proofs: section 5 of `release-1.1-mobile-review.md`.

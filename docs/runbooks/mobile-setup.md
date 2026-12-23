@@ -47,6 +47,8 @@ without a dot, a user name or password, a path.
 ## Behaviour worth knowing (S1.65b review, R-868)
 - **Proxies in front of the setup host:** list them in `Network:TrustedProxies`, otherwise every phone counts as the proxy's one address for the lookup's
   per-address limit; turn off query-string logging for `/api/public/tenant-endpoint` at the proxy (the code is in the query; the application never logs it).
+- **Signing out anywhere erases the company's data on the phone**, also what was not sent yet (S1.76b, R-1802; the app asks first). When a session ends by itself the data waits for the
+  same person; if somebody else signs in on that phone it is erased first.
 - **Sign-out from the lock screen** (and a host change pushed by device management) forgets the phone's tokens at once, but the server session ends by its own idle or
   absolute time; to end it now, revoke or sign the phone out on the user's Phones tab.
 - **A password unlock is a step-up:** it also opens the functions that ask for one (payslip view, reveals) for `iam.step_up.minutes`; wrong passwords count towards

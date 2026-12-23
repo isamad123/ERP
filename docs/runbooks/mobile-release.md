@@ -24,7 +24,21 @@ Push needs the company's Firebase project file (`google-services.json`). It is *
 The exception to D-09 covers push messaging only (Firebase Cloud Messaging and the Google Play services it needs). Analytics, Crashlytics, ML Kit and every other Google service stay refused by `native-check.mjs`.
 
 ## 4. Store steps (the owner's, not built here)
-Create the store developer account and the app listing; fill in the privacy questions (the app reads no fingerprint or face, no contacts, no location; it uses the camera only to take photos you choose and to read a setup code; it stores your work in an encrypted file on the phone); upload the signed bundle to the internal test track first; promote after the checks in section 6. Listing text and screenshots are the owner's.
+Create the store developer account and the app listing; fill in the privacy questions with the table below; upload the signed bundle to the internal test track first; promote after the checks in section 6. Listing text and screenshots are the owner's.
+
+**What to declare (S1.76b, R-1808; check it again whenever a function is added).** A wrong answer here is a false statement to the store and to employees.
+
+| Question | Answer |
+| --- | --- |
+| Precise and approximate location | **Collected**, only while the app is open and only at a punch or a task step the company set up for it, after the person has seen the company's notice; optional for the company; never in the background |
+| Name, e-mail, telephone, employee number, identity number (masked) | Collected: the employer's own staff record |
+| Pay, bank account (masked until revealed), claims and loans | Collected: shown to the person, not kept on the phone unless the company allows it |
+| Photographs and files | Collected when the person takes or picks one (task evidence, documents, profile picture) |
+| Device or other identifiers | A random installation number and the push address (Google Firebase Cloud Messaging) |
+| Fingerprint, face, contacts, calendar, messages, browsing, advertising number | Not read |
+| Crash reports, analytics, advertising | None |
+| Sent to whom | The employer's own server only; Google receives the push address and, with each push, a title key, a link and a language |
+| Encrypted in transit; can the person ask for deletion | Yes; through the employer (privacy tools, S1.53a). Signing out erases the phone's copy |
 
 ## 5. Private package
 The signed APK or AAB is hosted by the customer's IT or by the vendor on a link the customer controls. Steps for IT: download, check the SHA-256 shown next to the file, install through their device manager, and set the managed configuration (`docs/runbooks/mobile-setup.md`, keys `tenant_host` and `tenant_code`). A new version is installed over the old one with the same signing key; the data on the phone stays. The app tells the person to install the new package when the server's policy asks for it (prompt or forced).

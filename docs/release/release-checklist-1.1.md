@@ -27,3 +27,10 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
 ## Staff directory (S1.71a, R-1651)
 - [ ] Release note to existing customers: the staff directory for all employees **arrives switched off**. HR switches it on (`hrm.directory.staff_enabled`); every employee then sees the colleagues of their own company with name, job title, unit, work telephone and work e-mail. A new customer starts with it on.
 - [ ] Before switching it on, HR checks the work telephones and work e-mail addresses on file. HR records both; an address the employee last typed themself is not shown.
+
+## Security (S1.76b)
+- [ ] `docs/security/release-1.1-mobile-review.md` signed; certificate pinning (R-1805) and per-company phone policies (R-1806) ruled on by the product owner.
+- [ ] Outside penetration test done from `docs/security/release-1.1-pentest-brief.md`; every high and medium finding closed or ruled on in its fix list (R-1809, ROA-04).
+- [ ] `Network__TrustedProxies` lists every proxy in front of the API hosts, checked by a wrong sign-in whose address in the sign-in log is the caller's and not the proxy's. Otherwise one attacker can stop everybody's sign-in for the rest of a minute (R-1801).
+- [ ] The store's privacy answers entered from the table in `docs/runbooks/mobile-release.md` section 4 (R-1808).
+- [ ] Device workflow `mobile-device-test.yml` green on the release commit, its report kept (it reads the app's files as root).

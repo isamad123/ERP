@@ -13,7 +13,8 @@ This page is the contract between the server and the mobile app (S1.65 and later
 - **Errors**: problem details (`application/problem+json`) whose `title` is a stable localization key (section 7); validation errors list field keys in `errors`.
 - **Rate limits** (FR-HRM-API-07, MSEC-08): per phone `itg.mobile.rate_per_minute.device` (300), per person `itg.mobile.rate_per_minute.user` (600), per customer
   `itg.mobile.tenant_rate_per_minute` (30000), fixed one-minute windows counted on each API host (R-715). Over a limit: 429 `errors.api.rate_limited` with
-  `Retry-After` (seconds) and `limit` (`device`, `user` or `tenant`). The app waits and retries.
+  `Retry-After` (seconds) and `limit` (`device`, `user` or `tenant`). The app waits and retries. **Failed sign-ins** (S1.76b, R-1801): after 60 refused answers of one
+  sign-in step from one address in a minute (host setting), that address gets the same 429 with `limit` `address` until the next minute.
 - **Conditional reads** (FR-HRM-API-08): every 200 JSON answer to a phone's GET carries a weak `ETag`; send it back in `If-None-Match` and an unchanged answer is
   304 with no body. Files and downloads stream through without a tag (range requests work), as does a JSON answer over 4 MB (R-719). Lists keep their keyset paging (`after` and `limit`, the `next` of the answer).
 - **Nothing sensitive in logs** (FR-HRM-API-13): the server never logs tokens, installation identifiers, idempotency keys, push tokens or file content; refusals
