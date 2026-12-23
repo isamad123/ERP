@@ -388,6 +388,10 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
     {
         await GiveAsync("hr_admin");
         await TakeAwayAsync(permissions.Split(','));
+        // The requester may read the column itself (some are salary class, hidden from HR Admin), so only the further permission keeps it out.
+        var dot = column.LastIndexOf('.');
+        await _rig.ExecAsync("delete from iam.field_policies where resource_type = $1 and field_key = $2", Ct, column[..dot], column[(dot + 1)..]);
+        await _rig.ExecAsync("insert into iam.field_policies (id, role_id, resource_type, field_key, access, created_at, created_by, updated_at, updated_by) select gen_random_uuid(), id, $1, $2, 'read_only', now(), $3, now(), $3 from iam.roles where code = 'hr_admin'", Ct, column[..dot], column[(dot + 1)..], BaselineSeed.SystemUserId);
         var (columns, tables, _) = await ExportAsync();
         Assert.DoesNotContain(column[..column.LastIndexOf('.')], tables); // the table is there; only the column stays out
         Assert.Contains(column, columns);
