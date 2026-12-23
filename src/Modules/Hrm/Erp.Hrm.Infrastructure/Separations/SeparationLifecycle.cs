@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Globalization;
+using Erp.Hrm.Application.Separations;
 using Erp.Hrm.Contracts.Checklists;
 using Erp.Hrm.Contracts.Separations;
 using Erp.Hrm.Domain.Generated;
@@ -65,10 +66,13 @@ internal sealed class SeparationLifecycle(HrmDbContext db, EmploymentApplier app
         var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == separation.EmploymentId, ct).ConfigureAwait(false);
         separation.Status = status;
         EmploymentApplier.Bump(separation, now, actor);
-        applier.RaiseFor(SeparationEvents.Closed, SeparationEvents.AggregateType, separation.Id, now, actor, Payload(separation, employment, extra: new Dictionary<string, object?>(StringComparer.Ordinal)
+        var payload = Payload(separation, employment, extra: new Dictionary<string, object?>(StringComparer.Ordinal) { ["outcome"] = status });
+        if (!MyExitRules.SentByPerson(separation.Kind, separation.CreatedBy, employment.UserRef))
         {
-            ["outcome"] = status,
-        }));
+            payload["employee_user_id"] = null; // an exit HR recorded that was never accepted is not announced to the person (R-1748)
+        }
+
+        applier.RaiseFor(SeparationEvents.Closed, SeparationEvents.AggregateType, separation.Id, now, actor, payload);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 

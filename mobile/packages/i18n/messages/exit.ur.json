@@ -72,6 +72,7 @@
   "ex.reason.forbidden": "آپ کا کردار اس کی اجازت نہیں دیتا۔",
   "ex.reason.not_found": "یہ اب موجود نہیں ہے۔",
   "ex.reason.already_open": "آپ کی رخصتی پر پہلے ہی کام ہو رہا ہے۔ ایچ آر سے پوچھیں۔",
+  "ex.reason.contact_hr": "یہ ابھی یہاں سے نہیں بھیجا جا سکتا۔ براہِ کرم ایچ آر سے بات کریں۔",
   "ex.reason.no_notice_policy": "آپ پر کوئی نوٹس پالیسی لاگو نہیں۔ وہ آخری دن لکھیں جو آپ چاہتے ہیں۔",
   "ex.reason.last_day_before_today": "آخری دن آج سے پہلے کا نہیں ہو سکتا۔",
   "ex.reason.employment_closed": "آپ کی ملازمت موجودہ نہیں ہے۔",

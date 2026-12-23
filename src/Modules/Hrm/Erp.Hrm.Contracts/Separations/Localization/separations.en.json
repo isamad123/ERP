@@ -1,5 +1,6 @@
 {
   "errors.hrm.separations.already_open": "This employment already has a separation waiting or accepted.",
+  "errors.hrm.separations.contact_hr": "This cannot be sent from here at the moment. Please speak to HR.",
   "errors.hrm.separations.comments_required": "Write your comments for a decision not to confirm.",
   "errors.hrm.separations.employment_closed": "This employment is not current.",
   "errors.hrm.separations.employment_required": "There is no current employment to submit a resignation for.",

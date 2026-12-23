@@ -94,6 +94,9 @@ public static class SeparationErrors
     public const string NotYourEmployment = "errors.hrm.separations.not_your_employment";
     public const string EmploymentClosed = "errors.hrm.separations.employment_closed";
     public const string AlreadyOpen = "errors.hrm.separations.already_open";
+
+    /// <summary>The person's own resignation cannot be taken now for a reason only HR may tell them (an exit HR recorded still waits for a decision; R-1748).</summary>
+    public const string ContactHr = "errors.hrm.separations.contact_hr";
     public const string NoNoticePolicy = "errors.hrm.separations.no_notice_policy";
     public const string RequestedDayInvalid = "errors.hrm.separations.requested_day_invalid";
     public const string LastDayRequired = "errors.hrm.separations.last_day_required";

@@ -72,6 +72,7 @@
   "ex.reason.forbidden": "Your role does not allow this.",
   "ex.reason.not_found": "This is no longer there.",
   "ex.reason.already_open": "Your leaving is already being handled. Ask HR.",
+  "ex.reason.contact_hr": "This cannot be sent from here at the moment. Please speak to HR.",
   "ex.reason.no_notice_policy": "No notice policy applies to you. Write the last day you ask for.",
   "ex.reason.last_day_before_today": "The last day cannot be before today.",
   "ex.reason.employment_closed": "Your employment is not current.",
