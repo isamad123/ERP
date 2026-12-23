@@ -18,6 +18,8 @@ public sealed class WebHostingTests(TenancyFixture fx) : IAsyncLifetime
 
     private const string ConsolePage = "<!doctype html><html><head><title>console</title><script type=\"module\" src=\"/assets/app-abc123.js\"></script></head><body><div id=\"root\"></div></body></html>";
 
+    private const string ReportPage = "<!doctype html><html><head><title>report</title><script type=\"module\" src=\"/assets/report-abc123.js\"></script></head><body><div id=\"root\"></div></body></html>";
+
     private WebApplication app = null!;
     private string root = null!;
 
@@ -47,6 +49,7 @@ public sealed class WebHostingTests(TenancyFixture fx) : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(root, "assets"));
         await File.WriteAllTextAsync(Path.Combine(root, "index.html"), Page, Ct);
         await File.WriteAllTextAsync(Path.Combine(root, "platform.html"), ConsolePage, Ct); // the vendor console's page (S1.17a)
+        await File.WriteAllTextAsync(Path.Combine(root, "report.html"), ReportPage, Ct); // the anonymous-report page (S1.72e)
         await File.WriteAllTextAsync(Path.Combine(root, "assets", "app-abc123.js"), "console.log(1);", Ct);
         await File.WriteAllTextAsync(Path.Combine(root, "boot.js"), "document.documentElement.lang='en';", Ct);
         app = await fx.StartAppAsync(null, Ct, settings: new Dictionary<string, string?> { ["Web:Root"] = root });
@@ -99,6 +102,42 @@ public sealed class WebHostingTests(TenancyFixture fx) : IAsyncLifetime
 
         using var missing = await GetAsync(host, "/assets/missing-file.js");
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode); // a missing file is not answered with the page
+    }
+
+    [Fact]
+    public async Task FR_HRM_ERL_03_S172e_the_anonymous_report_page_is_a_page_of_its_own_never_indexed_never_cached_and_only_on_a_customer_host()
+    {
+        // The application's page restores a signed-in session when it loads, so the report address must never answer it, under any spelling, nor when the page is missing.
+        var host = TenancyFixture.HostOf(A);
+        foreach (var path in new[] { "/report", "/report/", "/report.html", "/REPORT", "/report?lang=ur", "/report/x", "/report.", "/report//", "/report%20", "/report%2Fx", "/report%DB%94" })
+        {
+            using var page = await GetAsync(host, path);
+            Assert.True(page.StatusCode == HttpStatusCode.OK, path);
+            Assert.Equal(ReportPage, await page.Content.ReadAsStringAsync(Ct));
+            Assert.Equal("text/html", page.Content.Headers.ContentType!.MediaType);
+            Assert.True(page.Headers.CacheControl!.NoStore, path);
+            Assert.Contains("noindex", page.Headers.GetValues("X-Robots-Tag").Single(), StringComparison.Ordinal);
+            Assert.False(page.Headers.Contains("Set-Cookie"), path);
+            HasSecurityHeaders(page);
+        }
+
+        foreach (var other in new[] { "/reports", "/report-x" })
+        {
+            using var application = await GetAsync(host, other);
+            Assert.Equal(Page, await application.Content.ReadAsStringAsync(Ct)); // only the page's own address
+            Assert.False(application.Headers.Contains("X-Robots-Tag"));
+        }
+
+        foreach (var path in new[] { "/report", "/report.html" })
+        {
+            using var console = await GetAsync(TenancyFixture.ConsoleHost, path);
+            Assert.Equal(HttpStatusCode.NotFound, console.StatusCode); // the vendor's console has no reporters
+        }
+
+        File.Delete(Path.Combine(root, "report.html"));
+        using var missing = await GetAsync(host, "/report");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.DoesNotContain("app-abc123", await missing.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
     }
 
     [Fact]

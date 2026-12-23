@@ -6,6 +6,7 @@
   "nav.licence": "Licence",
   "nav.version": "Version",
   "nav.languages": "Languages",
+  "nav.translations": "Translations",
   "nav.jobs": "Background jobs",
   "nav.audit": "Audit log",
   "nav.exports": "Exports",
@@ -37,6 +38,7 @@
   "nav.attendanceReports": "Attendance reports",
   "nav.hrDashboard": "HR dashboard",
   "nav.hrReports": "HR reports",
+  "nav.mobileReports": "Mobile reports",
   "nav.teamAttendance": "My team's attendance",
   "nav.kiosk": "Attendance kiosk",
   "nav.qr": "Gate QR code",
@@ -140,6 +142,7 @@
   "nav.positionChart": "Org chart by position",
   "nav.notificationTexts": "Notification texts",
   "nav.documentTemplates": "Document templates",
+  "nav.pageDesign": "Page design",
   "nav.policies": "Policies",
   "nav.policyResolution": "Which policy applies?",
   "nav.onboarding": "Onboarding",
@@ -155,5 +158,8 @@
   "nav.resign": "Resign",
   "nav.separations": "Separations",
   "nav.alumni": "Alumni",
-  "nav.probations": "Probation reviews"
+  "nav.probations": "Probation reviews",
+  "nav.myCases": "Grievances and cases",
+  "nav.cases": "Cases I work on",
+  "nav.caseTypes": "Kinds of case"
 }

@@ -10,6 +10,7 @@ import { interviewCalendar, flowApi, STAGE_ACTIONS, type BoardCard, type BoardCo
 import { recruitmentApi } from '../../api/recruitment';
 import { useShell } from '../../shell/context';
 import { EmployeePicker } from '../hr/employee-pickers';
+import { zonedToIso } from '../zoned-time';
 import './recruitment-flow-messages';
 
 const KEY = ['hrm', 'recruitment', 'flow'];
@@ -40,17 +41,6 @@ function Failed({ error, retry }: { error: unknown; retry: () => void }) {
   const { t } = useText();
   const denied = error instanceof ApiProblem && error.status === 403;
   return <ErrorPanel message={denied ? t('flow.denied') : t('flow.error')} reference={error instanceof ApiProblem ? error.reference : null} action={denied ? undefined : <Button onPress={retry}>{t('flow.retry')}</Button>} />;
-}
-
-/** The instant of a company wall-clock time (date and HH:MM) in the company's time zone, as an ISO string the server reads. */
-export function zonedToIso(date: string, time: string, timeZone: string): string | null {
-  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  const h = /^(\d{1,2}):(\d{2})$/.exec(time);
-  if (!d || !h) return null;
-  const guess = Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(h[1]), Number(h[2]));
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(guess)).map((p) => [p.type, p.value]));
-  const asUtc = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute));
-  return new Date(guess - (asUtc - guess)).toISOString();
 }
 
 // ------------------------------------------------------------------ the board

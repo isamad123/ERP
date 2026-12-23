@@ -32,6 +32,10 @@ export const SERVICES: readonly Destination[] = [
   { code: 'requests', label: 'nav.requests', feature: 'hrm.core' },
   { code: 'learning', label: 'nav.learning', feature: 'hrm.learning' },
   { code: 'performance', label: 'nav.performance', feature: 'hrm.performance' },
+  // S1.71a: announcements (with polls, surveys and policies), the staff directory and search
+  { code: 'announcements', label: 'nav.announcements', feature: 'hrm.core' },
+  { code: 'directory', label: 'nav.directory', feature: 'hrm.relations' },
+  { code: 'search', label: 'nav.search', feature: 'hrm.core' },
   // S1.71b: internal jobs (hidden where recruitment is not licensed), and the benefits and tax declaration, behind the phone gate of pay (R-1490, R-1500)
   { code: 'jobs', label: 'nav.jobs', feature: 'hrm.recruitment' },
   { code: 'benefits', label: 'nav.benefits', feature: 'hrm.payroll', trustedFunction: 'payslip' },
@@ -74,7 +78,7 @@ export function servicesMenu(policy: PolicyView, registry: ScreenRegistry): { de
   return SERVICES.filter((d) => offers(policy, d.feature)).map((destination) => ({ destination, availability: availability(policy, destination, registry) }));
 }
 
-export type WorkspaceCode = 'manager' | 'hr' | 'payroll';
+export type WorkspaceCode = 'manager' | 'hr' | 'payroll' | 'executive';
 
 /**
  * The "My view / workspace" switch (MOB-34): shown only when the person has such a role (from the permissions the server gave) AND the workspace is built AND licensed.
@@ -99,6 +103,11 @@ const LINK_MAP: readonly (readonly [RegExp, string])[] = [
   [/^\/(leave|me\/leave)(\/|$)/, 'leave'],
   [/^\/me\/(profile|requests|delegation)(\/|$)/, 'profile'],
   [/^\/me\/payslips(\/|$)/, 'payslips'],
+  // S1.71a: the links of announcements, polls, surveys and helpdesk tickets; a policy notice is `/me/letters?policy=<id>`.
+  [/^\/announcements(\/|$)/, 'announcements'],
+  [/^\/polls(\/|$)/, 'announcements.polls'],
+  [/^\/surveys(\/|$)/, 'announcements.surveys'],
+  [/^\/helpdesk(\/|$)/, 'requests'],
   // S1.68c: the vault's and the letters' own links (`/me/documents?paper=<id>`, `/me/letters?letter=<id>`) open the documents function; a letter opens on its letters tab.
   [/^\/me\/letters(\/|$)/, 'documents.letters'],
   [/^\/me\/documents(\/|$)/, 'documents'],
@@ -118,7 +127,8 @@ export function parseDeepLink(raw: string | null | undefined): DeepLink | null {
   const path = (raw.split(/[?#]/)[0] as string);
   const hit = LINK_MAP.find(([pattern]) => pattern.test(path));
   const id = /\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i.exec(path)?.[1] ?? null;
-  const destination = hit ? hit[1] : 'home';
+  let destination = hit ? hit[1] : 'home';
+  if (destination === 'documents.letters' && /[?&]policy=[0-9a-f-]{36}(?:&|#|$)/i.test(raw)) destination = 'announcements.policies';
   // S1.68d: the payslip notice's link names the payslip in its query (`/me/payslips?slip=<id>`); only that one parameter is read, and only as an id.
   const slip = destination === 'payslips' && id === null ? /[?&]slip=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:&|#|$)/i.exec(raw)?.[1] ?? null : null;
   return { destination, id: id ?? slip };

@@ -6,6 +6,7 @@
   "nav.licence": "لائسنس",
   "nav.version": "ورژن",
   "nav.languages": "زبانیں",
+  "nav.translations": "تراجم",
   "nav.jobs": "پس منظر کے کام",
   "nav.audit": "آڈٹ لاگ",
   "nav.exports": "برآمدات",
@@ -37,6 +38,7 @@
   "nav.attendanceReports": "حاضری کی رپورٹیں",
   "nav.hrDashboard": "ایچ آر ڈیش بورڈ",
   "nav.hrReports": "ایچ آر رپورٹیں",
+  "nav.mobileReports": "موبائل رپورٹیں",
   "nav.teamAttendance": "میری ٹیم کی حاضری",
   "nav.kiosk": "حاضری کیوسک",
   "nav.qr": "گیٹ کا کیو آر کوڈ",
@@ -140,6 +142,7 @@
   "nav.positionChart": "عہدوں کا چارٹ",
   "nav.notificationTexts": "اطلاعات کے متن",
   "nav.documentTemplates": "دستاویزی سانچے",
+  "nav.pageDesign": "صفحے کا ڈیزائن",
   "nav.policies": "پالیسیاں",
   "nav.policyResolution": "کون سی پالیسی لاگو ہے؟",
   "nav.onboarding": "آن بورڈنگ",
@@ -155,5 +158,8 @@
   "nav.resign": "استعفیٰ دیں",
   "nav.separations": "علیحدگیاں",
   "nav.alumni": "سابق ملازمین",
-  "nav.probations": "آزمائشی مدت کے جائزے"
+  "nav.probations": "آزمائشی مدت کے جائزے",
+  "nav.myCases": "شکایات اور کیس",
+  "nav.cases": "میرے زیرِ کار کیس",
+  "nav.caseTypes": "کیسوں کی اقسام"
 }

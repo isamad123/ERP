@@ -18,6 +18,9 @@ internal sealed partial class CaseService
 {
     public const string KindInvalid = "errors.hrm.case.note_kind_invalid";
     public const string TextInvalid = "errors.hrm.case.note_text_invalid";
+
+    /// <summary>A typed note in the shape of an entry the system writes itself (review S1.72 part e M2).</summary>
+    public const string TextReserved = "errors.hrm.case.note_reserved";
     public const string CorrectsInvalid = "errors.hrm.case.corrects_invalid";
     public const string FilesInvalid = "errors.hrm.case.files_invalid";
     public const string MemberInvalid = "errors.hrm.case.member_invalid";
@@ -56,6 +59,10 @@ internal sealed partial class CaseService
         if (string.IsNullOrEmpty(text) || text.Length > MaxText)
         {
             errors["text"] = [TextInvalid];
+        }
+        else if (CaseNoteKinds.ImitatesSystemEntry(text))
+        {
+            errors["text"] = [TextReserved];
         }
 
         if ((kind == CaseNoteKinds.Addendum) != (write.CorrectsNoteId is not null))

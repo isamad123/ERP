@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <title>Report</title>
+    <!-- The public anonymous-report page (slice S1.72e): a page of its own. It must never load the application or its boot file: the application restores
+         the browser's signed-in session, and the boot file reads the browser's storage. -->
+    <link id="react-aria-pressable-style" rel="stylesheet" href="/pressable.css" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/report/main.tsx"></script>
+  </body>
+</html>

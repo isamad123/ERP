@@ -31,7 +31,7 @@ describe('navigation (FR-HRM-MUX-01 to -04, MOB-11 to -14, GHR-16)', () => {
     const registry = new ScreenRegistry();
     registry.register('payslips');
     const trusted = servicesMenu(policy(['platform.base', 'hrm.core', 'hrm.payroll'], { trustRequired: true, trustedFunctions: ['payslip'], deviceTrust: 'trusted' }), registry);
-    expect(trusted.map((e) => e.destination.code)).toEqual(['payslips', 'documents', 'requests', 'benefits', 'tax']); // S1.71b adds benefits and tax behind the same trusted-phone gate as pay
+    expect(trusted.map((e) => e.destination.code)).toEqual(['payslips', 'documents', 'requests', 'announcements', 'search', 'benefits', 'tax']); // S1.71b adds benefits and tax behind the same trusted-phone gate as pay; S1.71a announcements and search
     expect(trusted[0]?.availability).toBe('ready');
     const untrusted = servicesMenu(policy(['platform.base', 'hrm.core', 'hrm.payroll'], { trustRequired: true, trustedFunctions: ['payslip'], deviceTrust: 'pending' }), registry);
     expect(untrusted[0]?.availability).toBe('needs_trust');
@@ -50,6 +50,8 @@ describe('navigation (FR-HRM-MUX-01 to -04, MOB-11 to -14, GHR-16)', () => {
     expect(workspaces(p, registry, [])).toEqual([]);
     registry.register('workspace.payroll');
     expect(workspaces(p, registry, ['payroll'])).toEqual([]); // payroll workspace needs hrm.payroll
+    registry.register('workspace.executive'); // S1.69d (MUX-02)
+    expect(workspaces(p, registry, ['executive', 'manager'])).toEqual(['executive', 'manager']);
   });
 
   it('MUX-10: deep links from a push or notification are read strictly', () => {
