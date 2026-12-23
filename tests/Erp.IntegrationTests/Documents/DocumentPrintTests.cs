@@ -308,6 +308,7 @@ public sealed class DocumentPrintTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(await _rig.ScalarAsync<bool>("select mark is null from doc.generated_documents where id = $1", Ct, draft.Json.GetProperty("id").GetGuid()));
 
         var id = await QueuedAsync(admin, template, Record(admin));
+        await _rig.ExecAsync("update doc.files set is_sensitive = true where id = (select g.file_id from doc.print_jobs j join doc.generated_documents g on g.id = j.generated_document_id where j.id = $1)", Ct, id);
         var claimed = await AgentCallAsync(key, HttpMethod.Post, "/api/doc/print-agent/jobs/claim");
         Assert.Equal(HttpStatusCode.OK, claimed.Status);
         Assert.Equal(HttpStatusCode.OK, (await AgentCallAsync(key, HttpMethod.Get, $"/api/doc/print-agent/jobs/{id}/content")).Status);
