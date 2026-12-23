@@ -62,6 +62,40 @@ public static class WebHosting
         });
 
     /// <summary>
+    /// The public anonymous-report page of a customer's host (slice S1.72e; FR-HRM-ERL-03, finding 5; threat model <c>docs/security/employee-relations-threat-model.md</c>).
+    /// It is a page of its own (<c>report.html</c>), never the application's: the application restores the browser's signed-in session when it loads, which would write
+    /// the reporter's own session, time and address next to their report. It is never cached and never indexed.
+    /// </summary>
+    public const string ReportPagePath = "/report";
+
+    /// <summary>
+    /// True for the anonymous-report page's address and everything typed after it that does not make another word (review S1.72 part e L2): a slash, a full stop or a space copied
+    /// from a notice, or the file name. The application must not answer those, because it would use the reporter's own sign-in moments before the report.
+    /// </summary>
+    public static bool IsReportPage(PathString path) =>
+        path.Value is { } value && value.StartsWith(ReportPagePath, StringComparison.OrdinalIgnoreCase)
+        && (value.Length == ReportPagePath.Length || !(char.IsLetterOrDigit(value[ReportPagePath.Length]) || value[ReportPagePath.Length] is '-' or '_'));
+
+    private static async Task SendReportPageAsync(HttpContext context, IFileInfo page)
+    {
+        var headers = context.Response.Headers;
+        headers[HeaderNames.CacheControl] = "no-store";
+        headers["X-Robots-Tag"] = "noindex, nofollow, noarchive";
+        if (!page.Exists)
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound; // never the application's page instead: it would restore a session
+            return;
+        }
+
+        context.Response.ContentType = "text/html; charset=utf-8";
+        context.Response.ContentLength = page.Length;
+        if (!HttpMethods.IsHead(context.Request.Method))
+        {
+            await context.Response.SendFileAsync(page, context.RequestAborted).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Serves the build's files and answers <c>index.html</c> for other web paths. Call after tenant resolution (an unknown
     /// host has already been answered 404) and before authentication; it only acts on requests no endpoint matched.
     /// </summary>
@@ -76,9 +110,17 @@ public static class WebHosting
         {
             var console = Erp.Kernel.Api.ControlPlane.Tenancy.TenantResolution.IsConsoleRequest(context);
             var path = context.Request.Path;
-            if ((!console && path.Equals("/platform.html", StringComparison.OrdinalIgnoreCase)) || (console && path.Equals("/index.html", StringComparison.OrdinalIgnoreCase)))
+            if ((!console && path.Equals("/platform.html", StringComparison.OrdinalIgnoreCase))
+                || (console && (path.Equals("/index.html", StringComparison.OrdinalIgnoreCase) || IsReportPage(path))))
             {
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+
+            // Slice S1.72e: the anonymous-report page is a page of its own (see ReportPagePath).
+            if (IsReportPage(path) && IsWebRequest(context))
+            {
+                await SendReportPageAsync(context, files.GetFileInfo("report.html")).ConfigureAwait(false);
                 return;
             }
 

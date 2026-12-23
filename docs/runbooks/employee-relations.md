@@ -1,8 +1,18 @@
 # Employee relations: running cases, discipline and anonymous reports
 
 For customer administrators and operators. Slices S1.72a (case engine) and S1.72b (discipline, sensitive cases, anonymous reports, retention, exports). Licence key
-`hrm.relations`. Rulings R-1190 to R-1209 and R-1290 to R-1309; threat model `docs/security/employee-relations-threat-model.md`. The screens are part S1.72e: until then
-everything below is done through the API (`/api/hrm/cases`, `/api/hrm/case-types`) or the settings page.
+`hrm.relations`. Rulings R-1190 to R-1209 and R-1290 to R-1309; threat model `docs/security/employee-relations-threat-model.md`. The screens (S1.72e, R-1680 to R-1690):
+
+| Screen | Address | Who |
+|---|---|---|
+| Grievances and cases: raise a grievance, follow it, go on to the case work list | `/me/cases` (menu, People) | whoever holds `hrm.cases.raise`, `hrm.cases.create` or `hrm.cases.audit` |
+| Cases I work on: invitations to declare, my cases, my direct reports' standard cases, audited companies, "Open a case" | `/cases` | everybody; the server lists only what the person may read |
+| One case: notes, team and history, decision and actions, files, safekeeping and export | `/cases/<id>` | its members; anybody else, the parties included, sees "Page not found" |
+| Kinds of case: the editor | `/people/case-types` (menu, People) | `hrm.case_types.manage` |
+| The decision itself | `/approvals` | the named decider |
+| Report a concern: the public anonymous page | `/report` on the customer's own address | anybody, without a sign-in |
+
+The API calls named below do the same as the screens.
 
 ## 1. Who can see a case
 Only the case's live members who declared no conflict, a designated auditor (`hrm.cases.audit`, read only, a purpose on every read) and, for a standard type with
@@ -50,7 +60,9 @@ Then mark the types that take reports with `anonymousAllowed` (kinds complaint, 
   which the page shows: a report about an intake or committee member otherwise reaches that person (R-1309). A member concerned by a report declares a conflict
   on the case and leaves its team; the owner hands the case on.
 - The team writes to the reporter with `POST /cases/{id}/reporter-messages` `{text}`; the reporter's answers arrive as replies in the case.
-- **Operators:** do not log client addresses of `/api/public/relations` at a reverse proxy or load balancer; the product records none, but a proxy log would.
+- **The page is `https://<the customer's address>/report`.** Put it on notice boards and in the policy as a plain address or a printed QR code of exactly that address, never a link with
+  anything added to it (a tracking link would tell who opened it). Do not link it from an e-mail to one person. It opens in the browser's language (English or Urdu).
+- **Operators:** do not log client addresses of `/report` and `/api/public/relations` at a reverse proxy or load balancer; the product records none, but a proxy log would.
 - Abuse: answers 429 when a limit is reached. Switch the page off at once with `hrm.erl.anonymous_reporting_enabled` = off (the page answers 404).
 
 ## 6. Exports, legal hold and retention
@@ -76,3 +88,5 @@ Through the product nobody can tell who gave which answer: answers hold no perso
 **What a database owner (or anyone with a read login, a backup or, on premises, the customer's own administrator) can still see.** While a survey or an anonymous poll is **open**: the holding rows can be paired with invitations by transaction number and by order of arrival, but each held answer is sealed, so only someone who holds the database **and** the customer's field key can tell who gave which answer. The write-ahead log and backups taken while it was open keep that pairing until they are recycled or deleted. After the close the tables no longer show it, and the deleted holding rows hold only sealed text, which needs the customer's field key to read; run `vacuum hrm.survey_holds, hrm.poll_holds` after a close if the dead rows must go from the files sooner. Physical backups and standbys made while the survey was open still hold the pairing by transaction number, but only as sealed answers. Customers who cannot accept this must not use anonymous surveys on a database whose owner they do not trust; the screens say that results come only after the close.
 
 **Remaining residual, stated plainly (R-1570, second re-check S2).** While a survey or poll is open its held answers are sealed at one length, so a length says nothing, and their own dates are constants. What is left is a person who holds the database **and** the customer's field key (the database owner together with the secret store, WAL and backups included): they can open a held row and pair it with an invitation by transaction number. Nobody holding only the database, a backup or the write-ahead log can read an answer. After the close no pairing remains in the live tables, but someone with the key can still pair from the dead rows (until vacuumed), the write-ahead log and any WAL archive, and backups or standbys made while the survey was open. **Who holds both the database and the key:** on SaaS, the vendor's operators; on premises, the customer's administrator. **Operator step:** after every close of an anonymous survey or poll, run `vacuum hrm.survey_holds, hrm.poll_holds`; backups and WAL taken while it was open stay under the retention rules and are not cleaned by it.
+
+**Sizing while a survey is open (R-1688, slice S1.72e).** Every held sheet of a survey has the same, largest possible size, because a shorter one would tell how much that person wrote. Count about **12 KB for each free-text question and person** (rating and choice questions are tiny). Three free-text questions and 10,000 people: about 360 MB until the close. The largest survey the product allows, 50 free-text questions, holds about 600 KB for each answer: do not send such a survey to thousands of people. The close empties the holds; the vacuum described above gives the space back.

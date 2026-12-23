@@ -696,6 +696,74 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
             }
         });
 
+        // S1.72e: every named person becomes an employee of the customer's first company (a current employment, so they can sit on a case team or be a party), and the opener, who
+        // holds the case-type permission, makes two kinds of case through the API: a disciplinary one with an investigation and a decision stage, and a complaint the public
+        // report page offers, taken in by the opener. Deadlines are test values. Answers each person's employee number.
+        app.MapPost("/cases/seed", async (CasesSeedBody body) =>
+        {
+            try
+            {
+                var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime);
+                var joined = today.AddDays(-400);
+                await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+                var catalog = Erp.IntegrationTests.Infrastructure.MigratedDatabases.Catalog;
+                var company = (Guid)(await new NpgsqlCommand("select id from org.companies where lower(code) = lower($1)", c) { Parameters = { new NpgsqlParameter { Value = code } } }.ExecuteScalarAsync(Ct))!;
+                var branch = (Guid)(await new NpgsqlCommand("select id from org.branches where company_id = $1 order by created_at, id limit 1", c) { Parameters = { new NpgsqlParameter { Value = company } } }.ExecuteScalarAsync(Ct))!;
+                var suffix = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+                var numbers = new Dictionary<string, string>(StringComparer.Ordinal);
+                await using (var tx = await c.BeginTransactionAsync(Ct))
+                {
+                    var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, NextSeedBase(), company);
+                    async Task<IReadOnlyDictionary<string, object?>> Row(string table, params (string Column, object? Value)[] values) =>
+                        await factory.InsertAsync(catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == table), values.ToDictionary(v => v.Column, v => v.Value, StringComparer.Ordinal), Ct);
+                    var unit = (Guid)(await Row("org.org_units"))["id"]!;
+                    foreach (var username in body.Usernames)
+                    {
+                        var number = $"CASE-{suffix}-{numbers.Count + 1}";
+                        var user = await UserIdAsync(code, username);
+                        var shown = (string)(await new NpgsqlCommand("select display_name from iam.users where id = $1", c, tx) { Parameters = { new NpgsqlParameter { Value = user } } }.ExecuteScalarAsync(Ct))!;
+                        var person = (Guid)(await Row("hrm.persons", ("first_name", shown.Split(' ')[0]), ("middle_name", null), ("last_name", shown.Split(' ')[^1]), ("merged_into_person_id", null), ("anonymised_at", null)))["id"]!;
+                        var employment = (Guid)(await Row("hrm.employments", ("company_id", company), ("person_id", person), ("employee_no", number), ("user_ref", user), ("status", "active"),
+                            ("employee_type", "permanent"), ("is_primary", true), ("joining_date", joined), ("service_start_date", joined), ("separation_date", null), ("previous_employment_id", null)))["id"]!;
+                        var change = (Guid)(await Row("hrm.employment_events", ("company_id", company), ("employment_id", employment)))["id"]!;
+                        await Row("hrm.employment_assignments", ("company_id", company), ("employment_id", employment), ("event_id", change), ("org_unit_id", unit), ("branch_id", branch),
+                            ("valid_from", joined), ("valid_to", null), ("location_id", null), ("manager_employment_id", null), ("pay_group_id", null));
+                        numbers[username] = number;
+                    }
+
+                    await tx.CommitAsync(Ct);
+                }
+
+                var opener = await UserIdAsync(code, body.Opener);
+                using var client = ApiClient(apiUrl, host, fx.Token(code, user: opener));
+                async Task<string> TypeAsync(string typeCode, string kind, string en, string ur, bool anonymous)
+                {
+                    var name = $"{en} {suffix}";
+                    using var made = await client.PostAsJsonAsync("/api/hrm/case-types", new
+                    {
+                        companyId = company, code = typeCode + suffix.ToLowerInvariant(), name = new { en = name, ur = $"{ur} {suffix}" }, kind, confidentiality = "restricted",
+                        stages = new object[]
+                        {
+                            new { code = "intake", name = new { en = "Intake", ur = "وصولی" } },
+                            new { code = "investigation", name = new { en = "Investigation", ur = "تفتیش" }, deadlineDays = 7, deadlineBasis = "calendar" },
+                            new { code = "decision", name = new { en = "Decision", ur = "فیصلہ" }, decision = true },
+                        },
+                        outcomes = new object[] { new { code = "warning", name = new { en = "Written warning", ur = "تحریری تنبیہ" }, action = "warning" }, new { code = "cleared", name = new { en = "Cleared", ur = "بری" } } },
+                        routing = new { intake = new[] { opener } }, anonymousAllowed = anonymous,
+                    }, Ct);
+                    return made.IsSuccessStatusCode ? name : throw new InvalidOperationException($"case type {(int)made.StatusCode} {await made.Content.ReadAsStringAsync(Ct)}");
+                }
+
+                var discipline = await TypeAsync("disc", "disciplinary", "Discipline", "تادیب", false);
+                var complaint = await TypeAsync("comp", "complaint", "Complaint", "شکایت", true);
+                return Results.Ok(new { numbers, discipline, complaint });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
+
         // S1.38c: a pay group, an open pay period and a regular run of it already calculated (no employees: the stages, not the arithmetic, are on show; the arithmetic is
         // proved by the integration tests of S1.35 and S1.38). Answers the ids the browser tests open.
         app.MapPost("/payroll/seed", async () =>
@@ -1029,6 +1097,8 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
     private sealed record AttendanceSeedBody(string Username);
 
     private sealed record LeaveSeedBody(string Username);
+
+    private sealed record CasesSeedBody(string Opener, string[] Usernames);
 
     private sealed record RouteBody(string DocumentType, string Approver, bool Bulk);
 

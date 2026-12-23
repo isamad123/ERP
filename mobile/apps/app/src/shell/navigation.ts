@@ -78,7 +78,7 @@ export function servicesMenu(policy: PolicyView, registry: ScreenRegistry): { de
   return SERVICES.filter((d) => offers(policy, d.feature)).map((destination) => ({ destination, availability: availability(policy, destination, registry) }));
 }
 
-export type WorkspaceCode = 'manager' | 'hr' | 'payroll';
+export type WorkspaceCode = 'manager' | 'hr' | 'payroll' | 'executive';
 
 /**
  * The "My view / workspace" switch (MOB-34): shown only when the person has such a role (from the permissions the server gave) AND the workspace is built AND licensed.

@@ -38,6 +38,7 @@
   "nav.attendanceReports": "Attendance reports",
   "nav.hrDashboard": "HR dashboard",
   "nav.hrReports": "HR reports",
+  "nav.mobileReports": "Mobile reports",
   "nav.teamAttendance": "My team's attendance",
   "nav.kiosk": "Attendance kiosk",
   "nav.qr": "Gate QR code",
@@ -157,5 +158,8 @@
   "nav.resign": "Resign",
   "nav.separations": "Separations",
   "nav.alumni": "Alumni",
-  "nav.probations": "Probation reviews"
+  "nav.probations": "Probation reviews",
+  "nav.myCases": "Grievances and cases",
+  "nav.cases": "Cases I work on",
+  "nav.caseTypes": "Kinds of case"
 }

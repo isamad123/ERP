@@ -67,6 +67,34 @@ public static class CaseNoteKinds
 
     /// <summary>The kinds a document can be made of from a template (S1.72b): a notice, a hearing record, a decision and an appeal.</summary>
     public static IReadOnlyList<string> Documentable { get; } = [Notice, Hearing, Decision, Appeal];
+
+    /// <summary>
+    /// True when a typed note or addendum could be taken for an entry the system writes under those kinds (review S1.72 part e M2): a step of the legal hold
+    /// (<c>legalHold</c>) or the answer to a proposed action (<c>actionId</c>). A person's words are never stored in that shape, so what a reader is shown as the system's entry is one.
+    /// The whole text is read whatever its depth, because a reader's own parser has no such limit.
+    /// </summary>
+    public static bool ImitatesSystemEntry(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (!text.StartsWith('{'))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = text.Length + 1 });
+            return document.RootElement.EnumerateObject().Any(p => p.NameEquals("legalHold") || p.NameEquals("actionId"));
+        }
+        catch (JsonException)
+        {
+            return false; // not JSON: shown as typed
+        }
+        catch (InvalidOperationException)
+        {
+            return true; // a property name that is no valid text: nobody types that by accident
+        }
+    }
 }
 
 /// <summary>The confidentiality levels of a case type (finding 3).</summary>

@@ -1878,7 +1878,7 @@
 - table: itg.report_schedules
   purpose: "Scheduled delivery of an export to named people (S1.74b2, FR-ADM-OPS-10)"
   traits: [std, co]
-  added_in: S1.74b
+  added_in: S1.74b-r1
   status: [active, paused]
   columns:
     - [name, text, req]
@@ -1904,7 +1904,7 @@
 - table: itg.report_schedule_runs
   purpose: "One scheduled export for one recipient: the export made, the notice sent, or why it failed (S1.74b2)"
   traits: [std]
-  added_in: S1.74b
+  added_in: S1.74b-r1
   status: [queued, delivered, failed]
   columns:
     - [schedule_id, uuid, req, fk itg.report_schedules]

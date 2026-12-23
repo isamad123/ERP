@@ -523,6 +523,7 @@ public static partial class ApiHost
         Erp.Hrm.Api.Attendance.AttendanceReportEndpoints.MapHrmAttendanceReportEndpoints(api); // S1.30b live dashboard and standard attendance reports
         Erp.Hrm.Api.Reports.HrReportEndpoints.MapHrmHrReportEndpoints(api); // S1.51a report catalogue and the standard HR reports
         Erp.Hrm.Api.Reports.ExecutiveEndpoints.MapHrmExecutiveEndpoints(api); // S1.69c executive workspace
+        Erp.Hrm.Api.Reports.MobileReportEndpoints.MapHrmMobileReportEndpoints(api); // S1.69d mobile administrator reports
         Erp.Hrm.Api.Attendance.AttendanceRequestEndpoints.MapHrmAttendanceRequestEndpoints(api); // S1.30a regularization and duty requests
         Erp.Hrm.Api.Documents.DocumentEndpoints.MapHrmDocumentEndpoints(api); // S1.24a employee document vault
         Erp.Hrm.Api.Letters.LetterEndpoints.MapHrmLetterEndpoints(api); // S1.24b letters
