@@ -29,7 +29,13 @@ export interface ShellProps {
   appName: string | null;
 }
 
-const ROLE_PERMISSIONS: Record<WorkspaceCode, string> = { manager: 'hrm.team.read', hr: 'hrm.workspace.hr', payroll: 'hrm.workspace.payroll' };
+const ROLE_PERMISSIONS: Record<WorkspaceCode, string> = { manager: 'hrm.team.read', hr: 'hrm.workspace.hr', payroll: 'hrm.workspace.payroll', executive: 'hrm.executive_dashboard.read' };
+
+/** The switch cycles My view, then each workspace the person has, then My view again (MUX-02). */
+function next(view: 'my' | WorkspaceCode, available: readonly WorkspaceCode[]): 'my' | WorkspaceCode {
+  if (view === 'my') return available[0] ?? 'my';
+  return available[available.indexOf(view) + 1] ?? 'my';
+}
 
 export function Shell(props: ShellProps) {
   const { t, themeName } = useLook();
@@ -63,7 +69,9 @@ export function Shell(props: ShellProps) {
   const dest = route.kind === 'dest' ? all.find((d) => d.code === route.code) : undefined;
   const subScreen = route.kind === 'dest' && !dest && route.code.includes('.') && runtime.screens.has(route.code) ? route : null;
   let content;
-  if (route.kind === 'sync') content = <SyncScreen runtime={runtime} state={state} status={state.sync} now={props.now()} />;
+  // S1.69d (MUX-02): the role workspace the person switched to; the five tabs stay as they are and a tap on one goes back to My view.
+  if (view !== 'my' && available.includes(view) && route.kind === 'dest') content = <Page title={t(`nav.workspace.${view}` as MessageKey)}>{runtime.screens.render(`workspace.${view}`)}</Page>;
+  else if (route.kind === 'sync') content = <SyncScreen runtime={runtime} state={state} status={state.sync} now={props.now()} />;
   else if (route.kind === 'matrix') content = <MatrixScreen policy={policy} features={props.features} />;
   else if (route.kind === 'settings') content = <SettingsScreen {...props.settings} runtime={runtime} state={state} policy={policy} openSync={() => setRoute({ kind: 'sync' })} openMatrix={() => setRoute({ kind: 'matrix' })} />;
   else if (route.kind === 'services') {
@@ -91,7 +99,7 @@ export function Shell(props: ShellProps) {
       <View style={[styles.topBar, { backgroundColor: c.colorSurface, borderColor: c.colorBorder }]}>
         <Text accessibilityRole="header" style={[styles.brand, { color: c.colorText }]}>{props.appName ?? t('nav.home')}</Text>
         {available.length > 0 ? (
-          <Button label={view === 'my' ? t('nav.workspace.switch') : t(`nav.workspace.${view}` as MessageKey)} secondary onPress={() => setView(view === 'my' ? (available[0] as WorkspaceCode) : 'my')} />
+          <Button label={view === 'my' ? t('nav.workspace.switch') : t(`nav.workspace.${view}` as MessageKey)} secondary onPress={() => setView(next(view, available))} />
         ) : null}
         <Button label={t('nav.services')} secondary onPress={() => setRoute({ kind: 'services' })} />
         <Button label={t('settings.title')} secondary onPress={() => setRoute({ kind: 'settings' })} />
@@ -103,7 +111,7 @@ export function Shell(props: ShellProps) {
         {TABS.map((tab) => {
           const selected = activeTab === tab.code;
           return (
-            <Pressable key={tab.code} accessibilityRole="tab" accessibilityLabel={t(tab.label)} accessibilityState={{ selected }} onPress={() => setRoute({ kind: 'dest', code: tab.code })} style={styles.tab}>
+            <Pressable key={tab.code} accessibilityRole="tab" accessibilityLabel={t(tab.label)} accessibilityState={{ selected }} onPress={() => { setView('my'); setRoute({ kind: 'dest', code: tab.code }); }} style={styles.tab}>
               <Text style={[styles.tabText, { color: selected ? c.colorPrimary : c.colorTextMuted }, selected && styles.tabSelected]}>{t(tab.label)}</Text>
             </Pressable>
           );

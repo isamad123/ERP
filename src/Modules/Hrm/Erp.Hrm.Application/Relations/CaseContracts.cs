@@ -102,6 +102,12 @@ public interface ICaseTypeService
 
     /// <summary>The types an employee may raise in their company: code, names and kind only (never routing or intake).</summary>
     Task<PeopleResult> RaisableAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The active types of a company for a person who may open cases there (<c>hrm.cases.create</c>; S1.72e, R-1682): code, names, kind and confidentiality only, never
+    /// the routing. Setting types up stays <c>hrm.case_types.manage</c>.
+    /// </summary>
+    Task<PeopleResult> OpenableAsync(Guid? companyId, CancellationToken cancellationToken);
 }
 
 /// <summary>

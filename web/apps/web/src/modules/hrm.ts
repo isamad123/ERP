@@ -38,6 +38,7 @@ const TeamScreen = lazy(() => import('./hrm/team'));
 // S1.51b: the HR dashboard (six tiles) and the standard HR reports (list and runner), loaded with their routes.
 const HrDashboardScreen = lazy(() => import('./hrm/hr-dashboard'));
 const HrReportsScreen = lazy(() => import('./hrm/hr-reports'));
+const MobileReportsScreen = lazy(() => import('./hrm/mobile-reports'));
 // S1.69c: the executive workspace and its definitions page, loaded with its route.
 const ExecutiveScreen = lazy(() => import('./hrm/executive'));
 // S1.33a: leave (my leave, apply, request page) and the team leave calendar, loaded with their routes.
@@ -78,6 +79,12 @@ registerHomeWidget({ id: 'compliance', permission: 'hrm.compliance_tasks.read', 
 const HelpdeskScreen = lazy(() => import('./hrm/helpdesk'));
 const HelpdeskQueueScreen = lazy(() => import('./hrm/helpdesk-queue'));
 const HelpdeskTicketScreen = lazy(() => import('./hrm/helpdesk-ticket'));
+// S1.72e (FR-HRM-ERL-01 to -03, BR-14): a person's own grievances with the door to the case work list, the list, one case, and the kinds of case with their editor, loaded with their routes.
+const MyCasesScreen = lazy(() => import('./hrm/my-cases'));
+const CasesScreen = lazy(() => import('./hrm/cases'));
+const CasePageScreen = lazy(() => import('./hrm/case-page'));
+const CaseTypesScreen = lazy(() => import('./hrm/case-types'));
+const CaseTypeScreen = lazy(() => import('./hrm/case-types').then((m) => ({ default: m.CaseTypeScreen })));
 const MyFieldTasksScreen = lazy(() => import('./hrm/tasks-mine'));
 const TasksScreen = lazy(() => import('./hrm/tasks-manage'));
 const TaskFormScreen = lazy(() => import('./hrm/task-form'));
@@ -208,6 +215,7 @@ export const hrmComponents: ScreenComponents = {
   // S1.69c (FR-HRM-WSP-27 to -33): the executive dashboard; /people/executive/definitions explains every figure.
   executive: ExecutiveScreen,
   'hr-reports': HrReportsScreen,
+  'mobile-reports': MobileReportsScreen,
   'unfinished-hires': UnfinishedHiresScreen,
   // S1.21b (FR-HRM-EMP-07, -18; slice S1.21 Build items 9 and 10, ruling Q1): importing employees and the possible duplicates to review.
   'import-employees': ImportEmployeesScreen,
@@ -349,6 +357,12 @@ export const hrmComponents: ScreenComponents = {
   'payment-batch': PaymentBatchScreen,
   'payments-failed': FailedPaymentsScreen,
   // S1.67c (FR-HRM-TFA-01 to -70): field tasks. The task page and the forms are reached by links (the server answers who may see a task); the licence key is hrm.tasks (R-990).
+  // S1.72e: the case list and page have no permission of their own: the server answers who reads a case, and the menu shows everybody the same entry (R-1684).
+  'my-cases': MyCasesScreen,
+  cases: CasesScreen,
+  'case-page': CasePageScreen,
+  'case-types': CaseTypesScreen,
+  'case-type': CaseTypeScreen,
   helpdesk: HelpdeskScreen,
   'helpdesk-queue': HelpdeskQueueScreen,
   'helpdesk-ticket': HelpdeskTicketScreen,

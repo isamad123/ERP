@@ -16,7 +16,7 @@ export const STEP_UP = 'errors.iam.step_up.required';
 export class Guarded {
   private busy = false;
 
-  constructor(private readonly apiOf: () => ApiClient | null) {}
+  constructor(protected readonly apiOf: () => ApiClient | null) {}
 
   protected async read<T>(call: (api: ApiClient) => Promise<T>): Promise<Loaded<T>> {
     const api = this.apiOf();
