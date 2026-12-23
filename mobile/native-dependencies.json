@@ -443,48 +443,49 @@
       "name": "OpenSSL libcrypto (inside io.github.ronickg:openssl, used by SQLCipher only)",
       "repository": "https://github.com/openssl/openssl",
       "tag": "openssl-3.3.2",
-      "artifact": "io.github.ronickg:openssl:3.3.2"
+      "artifact": "io.github.ronickg:openssl:3.3.2-1",
+      "declaredIn": "node_modules/expo-sqlite/android/build.gradle"
     }
   ],
   "acceptedAdvisories": [
     {
       "id": "CVE-2024-12797",
-      "artifact": "io.github.ronickg:openssl:3.3.2",
+      "artifact": "io.github.ronickg:openssl:3.3.2-1",
       "reason": "SQLCipher uses only the library's AES, HMAC, PBKDF2 and random functions with fixed-size keys the app made; raw public keys in TLS handshakes: the app makes no TLS connection with this library (the platform's own does).",
       "register": "R-1804",
       "until": "2027-03-31"
     },
     {
       "id": "CVE-2025-15468",
-      "artifact": "io.github.ronickg:openssl:3.3.2",
+      "artifact": "io.github.ronickg:openssl:3.3.2-1",
       "reason": "SQLCipher uses only the library's AES, HMAC, PBKDF2 and random functions with fixed-size keys the app made; a TLS cipher lookup: no TLS with this library.",
       "register": "R-1804",
       "until": "2027-03-31"
     },
     {
       "id": "CVE-2025-66199",
-      "artifact": "io.github.ronickg:openssl:3.3.2",
+      "artifact": "io.github.ronickg:openssl:3.3.2-1",
       "reason": "SQLCipher uses only the library's AES, HMAC, PBKDF2 and random functions with fixed-size keys the app made; TLS 1.3 certificate compression: no TLS with this library.",
       "register": "R-1804",
       "until": "2027-03-31"
     },
     {
       "id": "CVE-2025-9230",
-      "artifact": "io.github.ronickg:openssl:3.3.2",
+      "artifact": "io.github.ronickg:openssl:3.3.2-1",
       "reason": "SQLCipher uses only the library's AES, HMAC, PBKDF2 and random functions with fixed-size keys the app made; password-encrypted CMS messages: the app reads none.",
       "register": "R-1804",
       "until": "2027-03-31"
     },
     {
       "id": "CVE-2026-31789",
-      "artifact": "io.github.ronickg:openssl:3.3.2",
+      "artifact": "io.github.ronickg:openssl:3.3.2-1",
       "reason": "SQLCipher uses only the library's AES, HMAC, PBKDF2 and random functions with fixed-size keys the app made; printing certificate extensions as hexadecimal on 32-bit systems: the app prints none.",
       "register": "R-1804",
       "until": "2027-03-31"
     },
     {
       "id": "CVE-2026-31790",
-      "artifact": "io.github.ronickg:openssl:3.3.2",
+      "artifact": "io.github.ronickg:openssl:3.3.2-1",
       "reason": "SQLCipher uses only the library's AES, HMAC, PBKDF2 and random functions with fixed-size keys the app made; RSA key encapsulation: the app uses no RSA with this library.",
       "register": "R-1804",
       "until": "2027-03-31"

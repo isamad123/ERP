@@ -30,6 +30,7 @@ app's (encrypted) files to a new phone (R-1803). What stays open is small, and t
 | F10 | Low | Phone and session policies have no company layer and mostly no role layer | Open, R-1806 (**product owner**) |
 | F11 | Low | The release runbook told the owner to declare "no location" to the app store, and the app's privacy text left out that a punch takes one | Fixed, R-1808 |
 | F12 | Low | Accepted limits: a copied access token works for up to 5 minutes; device rules hold for phone sessions only; risk signals are the app's word; some refusals before the password leave no event; limits per host | Accepted, R-1807 |
+| F13 | Low | The first look at the real library list found four advisories in three old libraries that others bring in: `commons-io` 2.6, `gson` 2.8.6, `guava` 33.3.1 (denial of service and a limited path traversal, in functions the app does not call) | Fixed: raised to 2.14.0, 2.8.9 and 33.7.2 by `apps/app/plugins/fixed-libraries.js`, R-1804 |
 
 No high or medium finding is open.
 
@@ -53,7 +54,7 @@ No high or medium finding is open.
 | **MSEC-14** policies per tenant, entity and role | **Gap, R-1806** | Tenant settings `iam.device.*`, `iam.mobile.*`, `iam.step_up.*`, `itg.mobile.*`; role layer for the phone limit and the trust rule only; no company layer. The access-token lifetime (5 minutes) suits a phone: revoke does not wait for it, each request is checked |
 | **MSEC-15** device management | Pass, note (Later, partly built) | Managed configuration of the host: APP/auth/controller.test.ts :: "FR-HRM-MSEC-15…"; runbook `mobile-setup.md` section 3 |
 | **MSEC-16** penetration test and review | Review: this document. **Test: open, product owner** | `release-1.1-pentest-brief.md`; ROA-04 keeps the release from being declared ready before the report is in and its high and medium findings are closed or ruled on |
-| **MSEC-17** licences and vulnerabilities of the app's dependencies | Pass after fix F7 (F8 accepted) | CI: npm licence gate and `pnpm audit --prod` over `mobile/`, Gradle licence gate `native-check.mjs`, and new: `native-audit.mjs` asks the public OSV database about every Android library of the package and the C library inside one, and fails on an advisory nobody accepted with a reason and a last day; `docs/registers/dependencies.md` |
+| **MSEC-17** licences and vulnerabilities of the app's dependencies | Pass after fixes F7 and F13 (F8 accepted) | CI: npm licence gate and `pnpm audit --prod` over `mobile/`, Gradle licence gate `native-check.mjs`, and new: `native-audit.mjs` asks the public OSV database about every Android library of the package and the C library inside one, and fails on an advisory nobody accepted with a reason and a last day; `docs/registers/dependencies.md` |
 | **MSEC-18** location only for documented purposes | Pass | No background location: GATE `permissions.mjs` on sources and on the built package; APP/attendance/manifest.test.ts; one fix per action: APP/tasks/evidence.controller.test.ts. Notice before the first position, own view, evidence permission, purge with legal hold: IT/Location (`FR_HRM_ATT_43_PRV_06_…`, `FR_HRM_ATT_38_79_…`, `FR_HRM_ATT_77_DOC_12_S164c_the_purge_clears_positions_after_their_retention_day_…`: the retention job of ROA-04 runs in a test); no position in a log: `FR_HRM_ATT_46_PRV_02_no_position_or_boundary_reaches_a_log_line_at_any_level`. The purposes are the customer's register (S1.64c). What the store and the person are told is corrected (F11) |
 | **MSEC-19** continuous tracking | N/A | Not planned; proved absent under MSEC-18 |
 
@@ -71,7 +72,21 @@ framework's own push service for an address. Google learns that the app is insta
 | Proof on a real device (MD-01, R-814, R-867) | Section 5 |
 
 ## 5. What ran on a device, and what did not
-DEVICE_RESULTS
+Workflow `mobile-device-test.yml` on commit 2ff088c9, 2026-12-23: the release package (x86_64, technology check switched on) on two emulators. Both runs passed; each keeps its report as the
+artifact `mobile-spike-report`. Later changes of the libraries (F13) are not in these runs.
+
+| What was measured | Android 8.0 (API 26), [run 51429338246](https://github.com/isamad123/ERP/actions/runs/51429338246) | Android 14 (API 34), [run 51429342328](https://github.com/isamad123/ERP/actions/runs/51429342328) |
+| --- | --- | --- |
+| Encrypted database: written, read back, refused with another key | Pass | Pass |
+| The database file read as root | No readable header, table name or text | The same |
+| The app's files read as root | None can be read or written by other apps | The same |
+| Secure store, camera, background task | Pass | Pass |
+| Package flags | No backup, no debugging | The same |
+| Three cold starts (no target is set) | 533, 575, 484 ms | 2,581, 1,778, 874 ms |
+| Crashes | None | None |
+
+What this does not show: nobody signs in during the run, so "no session value in the preferences" was true of an app that held no session. Where a signed-in phone keeps its session is proven by the
+unit tests of the vault and by the source gate, and is on the tester's list to confirm on a phone. An emulator also has no hardware-backed key store.
 
 Not proven on a device by this slice: sign-in against a server that answers a redirect, the wording of an invalidated biometric key (R-867), and the wipe from start to end on
 a phone. The redirect refusal and the wipe are proven in unit tests of the same code, the biometric wording is an assumption until a device shows it; all three are on the tester's list.

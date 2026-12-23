@@ -4,7 +4,7 @@
 // Maven name does not reveal (`nativeSources` of native-dependencies.json). Any advisory fails the build unless it is in `acceptedAdvisories` with its reason, its register
 // number and a last day; after that day it fails again. Fails closed: no list, no answer or an answer of another length is a failure. Only public library names and versions
 // are sent. Usage: node scripts/native-audit.mjs <list> | --self-test
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,14 +21,18 @@ export function resolvedVersions(text) {
   return [...found.values()];
 }
 
-/** The questions for OSV: the Gradle libraries, then the C libraries inside them. A C library whose carrier is not in the list with its version is a problem of the configuration. */
-export function questions(libraries, sources) {
+/**
+ * The questions for OSV: the Gradle libraries, then the C libraries inside them. Gradle's list does not show the carrier of a C library that another library links at build
+ * time (`compileOnly`, yet its .so ships), so `declared` gives the text of the build file that names it: another version there is a problem of the configuration.
+ */
+export function questions(libraries, sources, declared) {
   const problems = [];
-  for (const s of sources) if (!libraries.some((l) => `${l.name}:${l.version}` === s.artifact)) problems.push(`${s.name}: ${s.artifact} is not in the package any more; update nativeSources in native-dependencies.json`);
+  for (const s of sources) if (!new RegExp(`['"]${s.artifact.replace(/[.]/g, '\\.')}['"]`).test(declared(s.declaredIn) ?? '')) problems.push(`${s.name}: ${s.declaredIn} does not name ${s.artifact} any more; update nativeSources in native-dependencies.json`);
   return {
     problems,
     list: [
       ...libraries.map((l) => ({ label: `${l.name}:${l.version}`, query: { package: { ecosystem: 'Maven', name: l.name }, version: l.version } })),
+      ...sources.map((s) => ({ label: s.artifact, query: { package: { ecosystem: 'Maven', name: s.artifact.split(':').slice(0, 2).join(':') }, version: s.artifact.split(':')[2] } })),
       ...sources.map((s) => ({ label: s.artifact, query: { package: { ecosystem: 'GIT', name: s.repository }, version: s.tag } })),
     ],
   };
@@ -69,11 +73,13 @@ if (process.argv[2] === '--self-test') {
   const failures = [];
   const libs = resolvedVersions('+--- a.b:c:1.0\n|    \\--- d.e:f:2.0 -> 2.1 (*)\n+--- g.h:i -> 3.0\n+--- j.k:l:{strictly 4.0} -> 4.0 (c)\n+--- project :expo');
   if (libs.map((l) => `${l.name}:${l.version}`).join(' ') !== 'a.b:c:1.0 d.e:f:2.1 g.h:i:3.0 j.k:l:4.0') failures.push(`the list was read as ${JSON.stringify(libs)}`);
-  const sources = [{ name: 'C', repository: 'https://example.org/c', tag: 'c-1', artifact: 'a.b:c:1.0' }];
-  const q = questions(libs, sources);
-  if (q.problems.length !== 0 || q.list.length !== 5) failures.push('the questions are wrong');
-  if (questions(libs, [{ ...sources[0], artifact: 'a.b:c:0.9' }]).problems.length !== 1) failures.push('an outdated C library entry was not caught');
-  const hit = [{}, { vulns: [{ id: 'X-1' }] }, {}, {}, {}];
+  const sources = [{ name: 'C', repository: 'https://example.org/c', tag: 'c-1', artifact: 'm.n:o:1.0-1', declaredIn: 'x/build.gradle' }];
+  const file = (name) => (name === 'x/build.gradle' ? "compileOnly 'm.n:o:1.0-1'" : null);
+  const q = questions(libs, sources, file);
+  if (q.problems.length !== 0 || q.list.length !== 6) failures.push('the questions are wrong');
+  if (questions(libs, [{ ...sources[0], artifact: 'm.n:o:1.0' }], file).problems.length !== 1) failures.push('an outdated C library entry was not caught');
+  if (questions(libs, [{ ...sources[0], declaredIn: 'gone' }], file).problems.length !== 1) failures.push('a C library whose build file is gone was not caught');
+  const hit = [{}, { vulns: [{ id: 'X-1' }] }, {}, {}, {}, {}];
   const accepted = [{ id: 'X-1', artifact: 'd.e:f:2.1', reason: 'r', register: 'R-1', until: '2027-01-31' }];
   if (auditProblems(q.list, hit, [], '2027-01-01').length !== 1) failures.push('an advisory was not caught');
   if (auditProblems(q.list, hit, accepted, '2027-01-31').length !== 0) failures.push('an accepted advisory was refused');
@@ -87,7 +93,7 @@ if (process.argv[2] === '--self-test') {
   const config = JSON.parse(readFileSync(join(root, 'native-dependencies.json'), 'utf8'));
   const libraries = resolvedVersions(readFileSync(process.argv[2], 'utf8'));
   if (libraries.length < 50) { console.error(`only ${libraries.length} native libraries in the list: it could not be read`); process.exit(1); }
-  const { problems, list } = questions(libraries, config.nativeSources);
+  const { problems, list } = questions(libraries, config.nativeSources, (name) => (existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8') : null));
   problems.push(...auditProblems(list, await ask(list.map((l) => l.query)), config.acceptedAdvisories, new Date().toISOString().slice(0, 10)));
   if (problems.length) { console.error('known vulnerabilities in the native libraries of the release package:\n  ' + problems.join('\n  ')); process.exit(1); }
   console.log(`native vulnerability check passed (${list.length} libraries asked, ${config.acceptedAdvisories.length} accepted advisories)`);
