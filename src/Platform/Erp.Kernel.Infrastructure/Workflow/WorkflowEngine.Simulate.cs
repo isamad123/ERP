@@ -73,7 +73,7 @@ public sealed partial class WorkflowEngine
             }
 
             var outcome = plan.Skip is not null ? "skipped" : plan.Cannot is not null ? "cannot_assign" : "assigned";
-            steps.Add(new SimulatedStep(step.Key, step.Name, outcome, plan.Skip ?? plan.Cannot, outcome == "assigned" ? plan.Via : null, role, step.TimeLimitWorkingDays, people));
+            steps.Add(new SimulatedStep(step.Key, step.Name, outcome, plan.Skip ?? plan.Cannot, outcome == "assigned" ? plan.Via : null, role, step.TimeLimitWorkingDays, people, step.Mode, step.Quorum));
         }
 
         return new SimulationResult(steps.Exists(s => s.Outcome == "assigned") && !steps.Exists(s => s.Outcome == "cannot_assign"), steps);

@@ -19,6 +19,7 @@ public static class WorkflowRegistration
         services.TryAddScoped<IApproverDirectory, NoApproverDirectory>();
         services.AddScoped<Access.SodRuntime>(); // S1.63c: the segregation-of-duties check of approvals (both hosts)
         services.AddScoped<WorkflowEngine>();
+        services.TryAddScoped<Erp.Kernel.Contracts.Metadata.IStatusModelRules, Metadata.StatusModelService>(); // S1.74c: FR-KRN-MET-30, both hosts
         services.AddScoped<IWorkflowService>(sp => sp.GetRequiredService<WorkflowEngine>());
         services.AddScoped<IWorkflowRestart>(sp => sp.GetRequiredService<WorkflowEngine>()); // S1.67a review M1: a returned request closed and opened again
         services.AddScoped<IWorkflowInbox>(sp => sp.GetRequiredService<WorkflowEngine>());

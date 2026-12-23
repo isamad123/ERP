@@ -308,6 +308,27 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_ADM_DAT_09_custom_records_restricted_to_roles_or_deleted_are_not_in_the_export()
+    {
+        const string Std = "id, created_at, created_by, updated_at, updated_by";
+        foreach (var (code, roles) in new[] { ("open_obj", "[]"), ("closed_obj", "[\"hr_admin\"]") })
+        {
+            await SeedAsync($$"""insert into cfg.custom_objects ({{Std}}, code, name_i18n, fields, read_roles, write_roles, status) values (gen_random_uuid(), now(), $1, now(), $1, '{{code}}', '{"en":"x"}', '[]', '{{roles}}', '[]', 'active')""", BaselineSeed.SystemUserId);
+        }
+
+        foreach (var (code, deleted, marker) in new[] { ("open_obj", false, "MARK-OPEN-RECORD"), ("open_obj", true, "MARK-DELETED-RECORD"), ("closed_obj", false, "MARK-RESTRICTED-RECORD") })
+        {
+            await SeedAsync($$"""insert into cfg.custom_records ({{Std}}, company_id, object_id, number, data, is_deleted) select gen_random_uuid(), now(), $1, now(), $1, $2, id, '{{marker}}', '{"v":"{{marker}}"}', {{(deleted ? "true" : "false")}} from cfg.custom_objects where code = '{{code}}'""", BaselineSeed.SystemUserId, _rig.Docs.Company);
+        }
+
+        var (request, checker) = await AskAsync();
+        var all = All(await RunAndReadAsync(request, checker));
+        Assert.Contains("MARK-OPEN-RECORD", all, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARK-DELETED-RECORD", all, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARK-RESTRICTED-RECORD", all, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task FR_ADM_DAT_09_a_field_hidden_by_the_requesters_own_rule_stays_out_of_a_table_opened_by_another_permission()
     {
         await GiveAsync("hr_admin");

@@ -33,6 +33,13 @@ public static class HrReportServices
 
         services.TryAddSingleton(new Executive.ExecutiveIndicatorRegistry(ExecutiveManifest)); // S1.69c: the executive indicators as data
         services.AddScoped<IExecutiveDashboard, Executive.ExecutiveIndicatorService>();
+        services.AddScoped<IReportCloneService, ReportCloneService>(); // S1.69d item 20: a standard report cloned into the person's own saved view (RPT-03)
+        services.AddScoped<IMobileReportService, MobileReportService>(); // S1.69d: the administrators' mobile reports of 13A.3
+        foreach (var code in Erp.Kernel.Contracts.Sync.MobileAdminReportCodes.All)
+        {
+            services.AddScoped<IExportRowReader>(sp => new MobileReportExportReader(sp, code));
+        }
+
         services.AddScoped<IAllowanceReportService, Compensation.AllowanceReportService>(); // S1.44a item 4: allowances and perquisites report and its export (both hosts)
         services.AddScoped<IExportRowReader, Compensation.AllowanceExportReader>();
         services.AddScoped<IExportRowReader, Relations.Helpdesk.HelpdeskExportReader>(); // S1.72c R-1560: the helpdesk report's export (both hosts)

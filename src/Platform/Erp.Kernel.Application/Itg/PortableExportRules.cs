@@ -56,6 +56,7 @@ public static partial class PortableExportRules
         ["hrm.task_templates"] = "hrm.task_templates.manage", ["hrm.task_types"] = "hrm.task_types.manage",
         ["hrm.headcount_plan_lines"] = "hrm.headcount_plans.read", ["iam.sod_rules"] = "iam.sod.read", ["iam.sod_findings"] = "iam.sod.read", ["iam.support_grant_mirrors"] = "iam.support_grants.read",
         ["iam.user_group_members"] = "iam.user_groups.read", ["iam.role_permissions"] = "iam.roles.read", ["iam.role_data_scopes"] = "iam.roles.read",
+        ["cfg.status_model_rules"] = "cfg.status_models.read",
     };
 
     /// <summary>Set-up tables with no resource of their own and nothing about a person's life in them: the export permission is enough.</summary>
@@ -126,6 +127,8 @@ public static partial class PortableExportRules
         // Rows a service hides from readers of the table (review R1): the same rule for everybody, the stricter reading of it.
         ["hrm.feedback_entries"] = ("visibility = 'shared' or kind = 'recognition'", Confidential),
         ["hrm.task_activity"] = ("visibility = 'all'", Confidential),
+        // A custom object may restrict its records to named roles (R-1718): only unrestricted, live records leave, the stricter reading (R-1251).
+        ["cfg.custom_records"] = ("not is_deleted and object_id in (select id from cfg.custom_objects where read_roles = '[]'::jsonb)", Confidential),
         ["hrm.scorecards"] = ("status = 'submitted'", Confidential),
         ["hrm.scorecard_scores"] = ("scorecard_id in (select id from hrm.scorecards where status = 'submitted')", Confidential),
     };

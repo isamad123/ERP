@@ -47,6 +47,7 @@ internal sealed partial class TaskService(
     IWorkflowQueries approvals,
     IApproverDirectory directory,
     ICurrentClientAction current,
+    Erp.Kernel.Contracts.Metadata.IStatusModelRules statusRules,
     IClientActions actions,
     IRecordFiles files,
     IOptionListReader optionLists,
@@ -59,6 +60,7 @@ internal sealed partial class TaskService(
 {
     public const string Stale = "errors.data.concurrency";
     public const string GroupTask = "errors.hrm.task.group";
+    public const string GroupCancelBlocked = "errors.hrm.task.group_cancel_blocked";
     public const string Changed = "errors.hrm.task.changed";
 
     private static readonly string[] CurrentEmployment = ["active", "on_notice"];
@@ -77,6 +79,9 @@ internal sealed partial class TaskService(
         public required TaskActorRoles Roles { get; init; }
 
         public required TaskTransition Transition { get; init; }
+
+        /// <summary>The model with the customer's tightening, which decided this move (FR-KRN-MET-30).</summary>
+        public required TaskStateMachine Model { get; init; }
 
         public required DateTimeOffset Now { get; init; }
 
@@ -109,6 +114,7 @@ internal sealed partial class TaskService(
     private async Task<PeopleResult> TransitionAsync(Guid id, string action, string? reason, string? comment, long? rowVersion, Func<Step, CancellationToken, Task<PeopleResult?>>? hook,
         CancellationToken ct, string? keepAsComment = null, TaskActorRoles? extraRoles = null)
     {
+        var machine = TaskModel.Adjusted(await statusRules.ReadAsync("hrm.task", ct).ConfigureAwait(false)); // FR-KRN-MET-30
         PeopleResult? answer = null;
         var strategy = db.Database.CreateExecutionStrategy();
         await strategy.ExecuteAsync(async () =>
@@ -125,7 +131,7 @@ internal sealed partial class TaskService(
             if (!await CanReadAsync(task, ct).ConfigureAwait(false))
             {
                 // A person taken off the task no longer reads it (review S1.67a M2); their phone's queued action is still answered as a conflict with its text kept (R-1007).
-                answer = current.IsPresent && Machine.Transitions.Any(t => t.Action == action) && await WasAssigneeAsync(task.Id, ct).ConfigureAwait(false)
+                answer = current.IsPresent && machine.Transitions.Any(t => t.Action == action) && await WasAssigneeAsync(task.Id, ct).ConfigureAwait(false)
                     ? await ConflictAsync(tx, task, keepAsComment, ct).ConfigureAwait(false)
                     : PeopleResult.NotFound;
                 return;
@@ -138,12 +144,12 @@ internal sealed partial class TaskService(
             }
 
             var assignees = await ActiveAssigneesAsync(task.Id, ct).ConfigureAwait(false);
-            var transition = Machine.Find(action, task.Status);
+            var transition = machine.Find(action, task.Status);
             if (transition is null)
             {
-                answer = current.IsPresent && Machine.Transitions.Any(t => t.Action == action) && await IsOrWasAssigneeAsync(task.Id, ct).ConfigureAwait(false) // review S1.67a L8
+                answer = current.IsPresent && machine.Transitions.Any(t => t.Action == action) && await IsOrWasAssigneeAsync(task.Id, ct).ConfigureAwait(false) // review S1.67a L8
                     ? await ConflictAsync(tx, task, keepAsComment, ct).ConfigureAwait(false)
-                    : PeopleResult.Invalid(Machine.Decide(action, task.Status, TaskActorRoles.Of(), reason, comment).Error!);
+                    : PeopleResult.Invalid(machine.Decide(action, task.Status, TaskActorRoles.Of(), reason, comment).Error!);
                 return;
             }
 
@@ -159,7 +165,7 @@ internal sealed partial class TaskService(
                 return;
             }
 
-            var decision = Machine.Decide(action, task.Status, roles, reason, comment);
+            var decision = machine.Decide(action, task.Status, roles, reason, comment);
             if (!decision.Allowed)
             {
                 answer = decision.Error == TaskStateMachine.ActorNotAllowed ? PeopleResult.Forbidden(decision.Error) : PeopleResult.Invalid(decision.Error!);
@@ -172,6 +178,21 @@ internal sealed partial class TaskService(
                 return;
             }
 
+            if (task.IsGroup && action == TaskActions.Cancel)
+            {
+                // With cancel switched off for a status (FR-KRN-MET-30) a group is not cancelled around the rule: nothing is left open unsaid (review S1.74 part c1 M4).
+                var open = await db.Set<WorkTask>().AsNoTracking()
+                    .Where(c => c.ParentTaskId == task.Id && c.Status != TaskStatuses.Closed && c.Status != TaskStatuses.Completed && c.Status != TaskStatuses.Rejected)
+                    .Select(c => c.Status).ToListAsync(ct).ConfigureAwait(false);
+                // Only a move the customer switched off blocks: a status with no cancel in the product's own model (submitted, returned) stays open, as before (M6).
+                var blocked = open.Count(s => machine.Find(TaskActions.Cancel, s) is null && Machine.Find(TaskActions.Cancel, s) is not null);
+                if (blocked > 0)
+                {
+                    answer = PeopleResult.Invalid(GroupCancelBlocked);
+                    return;
+                }
+            }
+
             var now = clock.UtcNow;
             var step = new Step
             {
@@ -179,6 +200,7 @@ internal sealed partial class TaskService(
                 Assignees = assignees,
                 Roles = roles,
                 Transition = decision.Transition!,
+                Model = machine,
                 Now = now,
                 CapturedAt = current.IsPresent ? current.EffectiveCaptureAt : now,
                 Reason = reason,
@@ -281,7 +303,7 @@ internal sealed partial class TaskService(
                 .ToListAsync(ct).ConfigureAwait(false);
             foreach (var child in children)
             {
-                if (Machine.Find(TaskActions.Cancel, child.Status) is { } cancel)
+                if (step.Model.Find(TaskActions.Cancel, child.Status) is { } cancel)
                 {
                     var was = child.Status;
                     child.Status = cancel.To;

@@ -103,6 +103,13 @@ public sealed class AuditQueryService(
             return null; // review S1.72 M8: a restricted record's history is for its designated readers only
         }
 
+        if ((await RefusedRecordsAsync(entityType, [entityId], cancellationToken).ConfigureAwait(false)).Contains(entityId))
+        {
+            // The record's own role list decides (ruling R-1718): no values, and the access log keeps that the record was asked for.
+            await LogShownAsync(entityType, entityId, [], "view", 0, cancellationToken, always: true).ConfigureAwait(false);
+            return null;
+        }
+
         var rows = await db.Set<ChangeLog>().AsNoTracking()
             .Where(e => e.EntityType == entityType && e.EntityId == entityId)
             .OrderByDescending(e => e.OccurredAt).Take(AuditLimits.ExportRows)
@@ -289,6 +296,12 @@ public sealed class AuditQueryService(
         var reader = new AuditValueReader(connection, key);
         var maps = new Dictionary<(string, Guid?), FieldAccessMap?>();
         var actorNames = await ActorNamesAsync(connection, rows, cancellationToken).ConfigureAwait(false);
+        var withheld = new Dictionary<string, IReadOnlySet<Guid>>(StringComparer.Ordinal);
+        foreach (var type in rows.Select(r => r.EntityType).Distinct(StringComparer.Ordinal))
+        {
+            withheld[type] = await RefusedRecordsAsync(type, [.. rows.Where(r => r.EntityType == type).Select(r => r.EntityId).Distinct()], cancellationToken).ConfigureAwait(false);
+        }
+
         foreach (var row in rows)
         {
             var resource = resources.Find(row.EntityType);
@@ -315,6 +328,12 @@ public sealed class AuditQueryService(
                 var known = resource?.Fields.Find(field);
                 // A classed value whose field security cannot be decided here (a table without its own API, or a field the
                 // catalogue does not know) stays hidden (review S1.07 finding 4); unclassed values of such entries are shown.
+                if (withheld[row.EntityType].Contains(row.EntityId))
+                {
+                    changes.Add(new JsonObject { ["field"] = field, ["hidden"] = true });
+                    continue;
+                }
+
                 var level = known is null || map is null
                     ? stored["class"] is null ? FieldAccessLevel.ReadOnly : FieldAccessLevel.Hidden
                     : map.Of(field);
@@ -360,7 +379,24 @@ public sealed class AuditQueryService(
                 row.ActorUserId is { } actorId && actorNames.TryGetValue(actorId, out var actorName) ? actorName : null));
         }
 
+        // A search that touched a restricted record says so in the access log, without any value (ruling R-1718).
+        foreach (var (type, ids) in withheld.Where(w => w.Value.Count > 0))
+        {
+            await LogShownAsync(type, null, [], "view", rows.Count(r => r.EntityType == type && ids.Contains(r.EntityId)), cancellationToken, always: true).ConfigureAwait(false);
+        }
+
         return (items, [.. shown]);
+    }
+
+    private async Task<IReadOnlySet<Guid>> RefusedRecordsAsync(string entityType, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        var refused = new HashSet<Guid>();
+        foreach (var gate in services.GetServices<IRecordValueGate>().Where(g => g.EntityType == entityType))
+        {
+            refused.UnionWith(await gate.RefusedAsync(ids, cancellationToken).ConfigureAwait(false));
+        }
+
+        return refused;
     }
 
     /// <summary>Display names of the people who made the changes (S1.12c: "who" in the record-history panel).</summary>

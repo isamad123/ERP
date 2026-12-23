@@ -93,6 +93,12 @@ export function StepCard({ step, index, count, type, roles, readOnly, problems, 
         <TextField label={t('routes.approver.position.label')} isCode isRequired isReadOnly={readOnly} value={step.approver.position ?? ''} onChange={(position) => setApprover({ kind: 'position', position })} />
       )}
       {['manager', 'department_head', 'position'].includes(step.approver.kind) && <p className="erp-small erp-muted">{t('routes.approver.directory.note')}</p>}
+      <SelectField label={t('routes.step.mode')} options={(['any', 'all', 'quorum'] as const).map((m) => ({ id: m, label: t(`routes.step.mode.${m}`) }))} value={step.mode ?? 'any'} isDisabled={readOnly}
+        onChange={(mode) => onChange({ ...step, mode: mode as 'any' | 'all' | 'quorum', quorum: mode === 'quorum' ? (step.quorum ?? 2) : undefined })} />
+      {step.mode === 'quorum' && (
+        <NumberField label={t('routes.step.quorum')} help={t('routes.step.quorum.help')} minValue={2} maxValue={20} isReadOnly={readOnly} value={step.quorum ?? Number.NaN}
+          onChange={(quorum) => onChange({ ...step, quorum: Number.isFinite(quorum) && quorum > 0 ? quorum : undefined })} />
+      )}
       <div className="erp-stack">
         <span className="erp-label">{t('routes.when.title')}</span>
         {step.condition

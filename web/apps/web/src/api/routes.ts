@@ -19,9 +19,12 @@ export interface ApproverJson { kind: string; user_id?: string; role?: string; f
 export interface ConditionJson { field?: string; op?: string; value?: unknown; all?: ConditionJson[]; any?: ConditionJson[] }
 export interface StepJson {
   key: string; name: Names; condition?: ConditionJson | null; approver: ApproverJson; fallback?: ApproverJson | null;
-  time_limit_working_days?: number | null; escalation?: ApproverJson | null; bulk_approval?: boolean;
+  time_limit_working_days?: number | null; escalation?: ApproverJson | null; bulk_approval?: boolean; mode?: 'any' | 'all' | 'quorum'; quorum?: number;
 }
-export interface RouteJson { steps: StepJson[] }
+export interface ActionJson {
+  key: string; when: 'submitted' | 'step_approved' | 'approved' | 'rejected'; step?: string; condition?: ConditionJson | null; kind: 'notify' | 'webhook' | 'handler'; user_id?: string; role?: string; code?: string;
+}
+export interface RouteJson { steps: StepJson[]; actions?: ActionJson[] }
 
 export interface RouteVersion { id: string; definitionId: string; version: number; status: 'draft' | 'active' | 'retired'; route: RouteJson; activatedAt: string | null; activatedBy: string | null; rowVersion: number; runningInstances: number }
 export interface RouteDetail { definition: RouteDefinition; versions: RouteVersion[] }

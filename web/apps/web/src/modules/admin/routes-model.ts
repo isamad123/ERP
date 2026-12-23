@@ -143,12 +143,15 @@ export function stepOfProblem(path: string): number | null {
 
 /** Drops the keys an empty editor leaves behind, so the route is written as the server's canonical form (empty condition, no fallback, no escalation). */
 export function tidy(route: RouteJson): RouteJson {
-  return { steps: route.steps.map((s): StepJson => {
+  const actions = route.actions?.length ? { actions: route.actions } : {};
+  return { ...actions, steps: route.steps.map((s): StepJson => {
     const step: StepJson = { key: s.key, name: s.name, approver: s.approver, bulk_approval: s.bulk_approval ?? false };
     if (s.condition) step.condition = s.condition;
     if (s.fallback) step.fallback = s.fallback;
     if (s.time_limit_working_days) step.time_limit_working_days = s.time_limit_working_days;
     if (s.escalation) step.escalation = s.escalation;
+    if (s.mode && s.mode !== 'any') step.mode = s.mode;
+    if (s.mode === 'quorum' && s.quorum) step.quorum = s.quorum;
     return step;
   }) };
 }

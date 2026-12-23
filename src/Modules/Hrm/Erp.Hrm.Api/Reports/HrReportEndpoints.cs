@@ -26,6 +26,8 @@ public static class HrReportEndpoints
             PersonEndpoints.Answer(await s.CatalogueAsync(ct).ConfigureAwait(false))));
         Tag(app.MapGet("/api/hrm/hr-reports/{code}", async (string code, [AsParameters] HrReportParameters p, IHrReportService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RunAsync(code, p.ToQuery(), p.Limit, p.Offset, ct).ConfigureAwait(false))));
+        Tag(app.MapPost("/api/hrm/report-catalogue/{code}/clone", async (string code, ReportCloneRequest body, IReportCloneService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CloneAsync(code, body, ct).ConfigureAwait(false)))); // S1.69d item 20 (FR-HRM-RPT-03): into the caller's own saved views
         Tag(app.MapGet("/api/hrm/hr-dashboard", async ([AsParameters] HrReportParameters p, IHrDashboardService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.DashboardAsync(p.ToQuery(), ct).ConfigureAwait(false))));
         return app;

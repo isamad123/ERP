@@ -2,6 +2,89 @@
  "module": "kernel",
  "events": [
   {
+   "code": "workflow.automation_notice",
+   "source": "kernel.workflow.automation_notice",
+   "group": "approvals",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {
+     "name": "document_type",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "company_id",
+     "type": "company",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "recipients"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "A request passed a step",
+     "body": "An approval request reached a point you are told about. Open it to see it."
+    },
+    "ur": {
+     "title": "ایک درخواست ایک مرحلے سے گزری",
+     "body": "ایک منظوری کی درخواست اس مقام پر پہنچی جس کی آپ کو اطلاع دی جاتی ہے۔ دیکھنے کے لیے اسے کھولیں۔"
+    }
+   }
+  },
+  {
+   "code": "workflow.automation_webhook",
+   "webhook": true,
+   "source": "kernel.workflow.automation_webhook",
+   "group": "approvals",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {
+     "name": "document_type",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "company_id",
+     "type": "company",
+     "class": "general"
+    },
+    {
+     "name": "document_id",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "action",
+     "type": "text",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "recipients"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "A request reached an automated action",
+     "body": "An approval request reached an automated action."
+    },
+    "ur": {
+     "title": "ایک درخواست خودکار کارروائی تک پہنچی",
+     "body": "ایک منظوری کی درخواست ایک خودکار کارروائی تک پہنچی۔"
+    }
+   }
+  },
+  {
    "code": "workflow.task_assigned",
    "webhook": true,
    "source": "kernel.workflow.task_assigned",

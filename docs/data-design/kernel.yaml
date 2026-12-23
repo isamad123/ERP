@@ -923,6 +923,53 @@
   unique: [[list_id, lower(code)]]
   reqs: [KRN-MET-01]
 
+# S1.74c (FR-KRN-MET-30, R-1703): a tenant's tightening of a module's status model. A rule only ever removes a transition or asks for a text.
+- table: cfg.status_model_rules
+  purpose: "Tenant tightening of a module's status model: a transition switched off, or a reason or comment made compulsory"
+  traits: [std]
+  added_in: S1.74c-r3
+  columns:
+    - [model_code, text, req, "the module's model, for example hrm.task"]
+    - [action, text, req]
+    - [from_status, text, req]
+    - [removed, bool, req]
+    - [reason_required, bool, req]
+    - [comment_required, bool, req]
+  unique: [[model_code, action, from_status]]
+  # Rules change only through the status model service (generated writes closed).
+  api_actions: [read]
+  reqs: [KRN-MET-30]
+
+# S1.74c (FR-KRN-MET-10, R-1704, R-1718): basic custom objects (wave A). Definitions and records change only through the custom object service.
+- table: cfg.custom_objects
+  purpose: "A custom object a customer defines: its fields and the roles that may read or write its records"
+  traits: [std]
+  added_in: S1.74c-r3
+  status: [active, retired]
+  columns:
+    - [code, code, req]
+    - [name_i18n, i18n, req]
+    - [fields, json, req, "field definitions: key, type, label, required, settings, options, reference"]
+    - [read_roles, json, req, "role codes; empty means every holder of the read permission"]
+    - [write_roles, json, req, "role codes; empty means every holder of the write permission"]
+  unique: [[lower(code)]]
+  api_actions: [read]
+  reqs: [KRN-MET-10]
+
+- table: cfg.custom_records
+  purpose: "One record of a custom object"
+  traits: [std, co]
+  added_in: S1.74c-r3
+  columns:
+    - [object_id, uuid, req, fk cfg.custom_objects]
+    - [number, text, req]
+    - [data, json, req, "the field values"]
+    - [is_deleted, bool, req]
+  unique: [[object_id, company_id, number]]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [KRN-MET-10]
+
 - table: cfg.labels
   purpose: Label and terminology overrides per language and layer
   traits: [std]

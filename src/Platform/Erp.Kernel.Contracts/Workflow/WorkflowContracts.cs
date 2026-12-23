@@ -204,6 +204,23 @@ public sealed class WorkflowException : Exception
     public IReadOnlyList<string> Details { get; } = [];
 }
 
+/// <summary>
+/// An action a module carries out when a route asks for it (FR-KRN-WFL-11, R-1716): set a field, make a document, run a job. It runs in the worker,
+/// inside the transaction of the event, and is tried again when it fails; it is given no way to decide the request. No module offers one yet. Before the first
+/// does (review S1.74 part c1 L6): it must be safe to run again, say whose rights it acts with, not start the route of the same document again, and write its
+/// result to the request's history.
+/// </summary>
+public interface IWorkflowActionHandler
+{
+    string Code { get; }
+
+    string DocumentType { get; }
+
+    Task RunAsync(WorkflowActionRequest request, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken);
+}
+
+public sealed record WorkflowActionRequest(Guid InstanceId, string DocumentType, Guid DocumentId, Guid CompanyId, string ActionKey);
+
 /// <summary>Events of the engine in <c>wf.outbox_messages</c> (ruling Q15); S1.11 turns them into notices.</summary>
 public static class WorkflowEvents
 {
@@ -212,6 +229,11 @@ public static class WorkflowEvents
     public const string InstanceReturned = "kernel.workflow.instance_returned";
     public const string InstanceCompleted = "kernel.workflow.instance_completed";
     public const string VersionActivated = "kernel.workflow.version_activated";
+
+    /// <summary>Automated actions of a route (FR-KRN-WFL-11): a notice to people, an event for the customer's webhooks, a module's own action.</summary>
+    public const string AutomationNotice = "kernel.workflow.automation_notice";
+    public const string AutomationWebhook = "kernel.workflow.automation_webhook";
+    public const string AutomationHandler = "kernel.workflow.automation_handler";
 
     /// <summary>A task passed its time limit and moved to the next level (FR-XM-32, HRM-NTF-11; slice S1.10b, ruling Q9).</summary>
     public const string TaskEscalated = "kernel.workflow.task_escalated";

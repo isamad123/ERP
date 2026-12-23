@@ -153,6 +153,22 @@ public sealed class TaskStateMachine
         return new TaskStateMachine(statuses, open, closures, transitions);
     }
 
+    /// <summary>
+    /// The same model tightened (FR-KRN-MET-30): the given (action, from) pairs are removed, and a reason or comment is required on the others named.
+    /// A transition from several statuses is split so only the named status changes.
+    /// </summary>
+    public TaskStateMachine Adjusted(IReadOnlyCollection<(string Action, string From)> removed, IReadOnlyCollection<(string Action, string From)> reason,
+        IReadOnlyCollection<(string Action, string From)> comment)
+    {
+        var transitions = Transitions.SelectMany(t => t.From.Where(f => !removed.Contains((t.Action, f))).Select(f => t with
+        {
+            From = [f],
+            Reason = reason.Contains((t.Action, f)) ? TaskTextRule.Required : t.Reason,
+            Comment = comment.Contains((t.Action, f)) ? TaskTextRule.Required : t.Comment,
+        })).ToList();
+        return new TaskStateMachine(Statuses, Open, ClosureReasons, transitions);
+    }
+
     /// <summary>The transition the action makes from the status, or null when the table has none.</summary>
     public TaskTransition? Find(string action, string from) =>
         Transitions.FirstOrDefault(t => t.Action == action && t.From.Contains(from, StringComparer.Ordinal));
