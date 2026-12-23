@@ -1957,6 +1957,114 @@
       }
     },
     {
+      "key": "hrm.directory.staff_enabled",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.employment",
+      "unit": null,
+      "name": {
+        "en": "Staff directory for all employees",
+        "ur": "تمام ملازمین کے لیے عملے کی ڈائریکٹری"
+      },
+      "description": {
+        "en": "On: every employee sees the colleagues of their own company with name, job title, unit, work telephone and work e-mail. Off: employees see no directory; HR keeps theirs",
+        "ur": "آن: ہر ملازم اپنی کمپنی کے ساتھیوں کا نام، عہدہ، یونٹ، دفتری فون اور دفتری ای میل دیکھتا ہے۔ آف: ملازمین کو کوئی ڈائریکٹری نہیں دکھتی؛ ایچ آر کی ڈائریکٹری برقرار رہتی ہے"
+      },
+      "help": {
+        "en": "No private telephone, address, date of birth or salary is ever shown. A work telephone is the contact kind HR records as work phone; work telephone and work e-mail are recorded by HR. HR or a company or tenant administrator may change it. A customer already in use when this arrives starts with it off.",
+        "ur": "کوئی ذاتی فون، پتہ، تاریخ پیدائش یا تنخواہ کبھی نہیں دکھائی جاتی۔ دفتری فون وہ رابطہ ہے جو ایچ آر دفتری فون کے طور پر درج کرتا ہے؛ دفتری فون اور دفتری ای میل ایچ آر درج کرتا ہے۔ ایچ آر یا کمپنی یا ٹیننٹ ایڈمنسٹریٹر اسے بدل سکتا ہے۔ جو ادارہ پہلے سے استعمال میں ہو اس میں یہ شروع میں آف رہتی ہے۔"
+      },
+      "upgradeDefault": false
+    },
+    {
+      "key": "hrm.mobile.directory_enabled",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.employment",
+      "unit": null,
+      "name": {
+        "en": "Staff directory on the phone",
+        "ur": "فون پر عملے کی ڈائریکٹری"
+      },
+      "description": {
+        "en": "On: people who may use the staff directory can open it in the phone app. Off: the phone app shows no directory",
+        "ur": "آن: جو لوگ عملے کی ڈائریکٹری استعمال کر سکتے ہیں وہ اسے فون ایپ میں کھول سکتے ہیں۔ آف: فون ایپ میں کوئی ڈائریکٹری نہیں"
+      },
+      "help": {
+        "en": "Who may use the directory at all is set by roles; names still follow each person's field rules.",
+        "ur": "ڈائریکٹری کون استعمال کر سکتا ہے یہ کرداروں سے طے ہوتا ہے؛ نام پھر بھی ہر شخص کے فیلڈ قواعد کے مطابق دکھتے ہیں۔"
+      }
+    },
+    {
+      "key": "hrm.mobile.directory_fields",
+      "module": "hrm",
+      "type": "list",
+      "default": [
+        "employee_no",
+        "title",
+        "unit",
+        "location",
+        "work_phone",
+        "work_email"
+      ],
+      "validation": {
+        "choices": [
+          "employee_no",
+          "title",
+          "unit",
+          "location",
+          "work_phone",
+          "work_email"
+        ],
+        "max_items": 6
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.employment",
+      "unit": null,
+      "name": {
+        "en": "Details the phone directory shows",
+        "ur": "فون ڈائریکٹری جو تفصیلات دکھاتی ہے"
+      },
+      "description": {
+        "en": "Besides the name, the phone directory shows only the details listed here: employee number, job title, unit, location, work telephone and work e-mail",
+        "ur": "نام کے علاوہ فون ڈائریکٹری صرف یہاں درج تفصیلات دکھاتی ہے: ملازم نمبر، عہدہ، یونٹ، مقام، دفتری فون اور دفتری ای میل"
+      },
+      "help": {
+        "en": "An empty list shows names only.",
+        "ur": "خالی فہرست صرف نام دکھاتی ہے۔"
+      }
+    },
+    {
       "key": "hrm.mobile.attendance_cache_months",
       "module": "hrm",
       "type": "int",

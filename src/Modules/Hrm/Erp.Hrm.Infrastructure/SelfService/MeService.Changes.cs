@@ -30,7 +30,7 @@ internal sealed partial class MeService
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             kinds = ChangeKinds.All.Select(k => new { kind = k, mode = modes[k] }),
-            contactKinds = PersonService.ContactKinds,
+            contactKinds = PersonService.SelfContactKinds,
             addressKinds = PersonService.AddressKinds,
             relations = catalogue.Relations,
             maritalStatuses = catalogue.MaritalStatuses,

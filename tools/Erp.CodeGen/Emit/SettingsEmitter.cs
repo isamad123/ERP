@@ -36,7 +36,7 @@ public static class SettingsEmitter
         var settings = new JsonArray();
         foreach (var s in m.Settings)
         {
-            settings.Add(new JsonObject
+            var entry = new JsonObject
             {
                 ["key"] = s.Key,
                 ["module"] = s.Module,
@@ -54,7 +54,13 @@ public static class SettingsEmitter
                 ["name"] = Texts(s.Name),
                 ["description"] = Texts(s.Description),
                 ["help"] = Texts(s.Help),
-            });
+            };
+            if (s.UpgradeDefault is { } upgraded)
+            {
+                entry["upgradeDefault"] = upgraded;
+            }
+
+            settings.Add(entry);
         }
 
         var flags = new JsonArray();

@@ -140,7 +140,7 @@ function ProfileCards({ controller, data, language, onChange, onPhoto, t }: { co
         {profile.contacts.length === 0 ? <Body muted>{t('pf.none')}</Body> : profile.contacts.map((c) => (
           <View key={c.id} style={styles.listRow}>
             <Body>{`${textFor(t, `pf.contact.${c.kind}`, 'pf.contact.other')}: ${c.value}${c.isPrimary ? ` (${t('pf.primary')})` : ''}`}</Body>
-            {changeable('contact') ? <Button label={t('pf.change.edit')} secondary onPress={() => onChange('contact', c.id, { kind: c.kind, value: c.value, isPrimary: c.isPrimary })} /> : null}
+            {changeable('contact') && rules?.contactKinds.includes(c.kind) ? <Button label={t('pf.change.edit')} secondary onPress={() => onChange('contact', c.id, { kind: c.kind, value: c.value, isPrimary: c.isPrimary })} /> : null}
           </View>
         ))}
         {changeable('contact') ? <Button label={t('pf.change.add_contact')} secondary onPress={() => onChange('contact', null, { kind: rules?.contactKinds[0] ?? 'mobile', value: '' })} /> : null}

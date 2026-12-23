@@ -32,7 +32,7 @@ function MyProfileScreenInner() {
         {picker}
         {(profile.isPending || !ready) && <Skeleton />}
         {profile.isError && <ErrorPanel title={t('me.loadError')} message={refusal(profile.error)} />}
-        {p && rules.data && <Sections profile={p} can={open} onChange={setTarget} />}
+        {p && rules.data && <Sections profile={p} contactKinds={rules.data.contactKinds} can={open} onChange={setTarget} />}
         {p && <MyChanges employmentId={employmentId} />}
       </div>
       {target && p && rules.data && <ChangeDialog target={target} profile={p} rules={rules.data} employmentId={employmentId} onOpenChange={(o) => { if (!o) setTarget(null); }} />}
@@ -40,7 +40,7 @@ function MyProfileScreenInner() {
   );
 }
 
-function Sections({ profile: p, can, onChange }: { profile: Profile; can: (t: ChangeTarget) => boolean; onChange: (t: ChangeTarget) => void }) {
+function Sections({ profile: p, contactKinds, can, onChange }: { profile: Profile; contactKinds: string[]; can: (t: ChangeTarget) => boolean; onChange: (t: ChangeTarget) => void }) {
   const { t } = useText();
   const { writable } = useShell();
   const { locale, timeZone, numbers } = useLocaleSettings();
@@ -70,7 +70,7 @@ function Sections({ profile: p, can, onChange }: { profile: Profile; can: (t: Ch
         <ul className="erp-list">{p.contacts.map((c) => (
           <li key={c.id} className="erp-row erp-wrap">
             <span>{t(`me.contact.${c.kind}` as MessageKey)}: <bdi>{c.value}</bdi>{c.isPrimary ? <> · {t('me.primary')}</> : null}</span>
-            {ask('contact', t('me.change.edit'), { contact: c })}
+            {contactKinds.includes(c.kind) && ask('contact', t('me.change.edit'), { contact: c })}
           </li>))}</ul>
         {ask('contact', t('me.change.addContact'))}
       </section>

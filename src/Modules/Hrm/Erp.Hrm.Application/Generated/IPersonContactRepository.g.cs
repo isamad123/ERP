@@ -36,6 +36,7 @@ public static class PersonContactAccess
         new("kind", "Kind", null),
         new("value", "Value", "personal"),
         new("is_primary", "IsPrimary", null),
+        new("self_entered", "SelfEntered", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),

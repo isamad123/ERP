@@ -56,6 +56,12 @@ public interface ISettingChangeGuard
 }
 
 /// <summary>
+/// A module's permission that may also change one of its settings (S1.71a, R-1651: HR switches the staff directory off), besides the
+/// settings permission. It changes that key only, within the companies the permission covers.
+/// </summary>
+public sealed record SettingDelegation(string Key, string Permission);
+
+/// <summary>
 /// Feature flags (FR-KRN-SET-05, ruling Q14): whether a capability is switched on for the company and the signed-in caller.
 /// A flag whose entitlement key is not licensed is always off.
 /// </summary>

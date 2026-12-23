@@ -185,6 +185,15 @@ public static class HrmSettingKeys
     /// <summary>How long the exact position of a phone punch is kept as evidence; 0 means not set, and then no position is kept at all, only the result (inside, outside and so on).</summary>
     public const string HrmAttEvidenceRetentionMonths = "hrm.att.evidence_retention_months";
 
+    /// <summary>On: every employee sees the colleagues of their own company with name, job title, unit, work telephone and work e-mail. Off: employees see no directory; HR keeps theirs.</summary>
+    public const string HrmDirectoryStaffEnabled = "hrm.directory.staff_enabled";
+
+    /// <summary>On: people who may use the staff directory can open it in the phone app. Off: the phone app shows no directory.</summary>
+    public const string HrmMobileDirectoryEnabled = "hrm.mobile.directory_enabled";
+
+    /// <summary>Besides the name, the phone directory shows only the details listed here: employee number, job title, unit, location, work telephone and work e-mail.</summary>
+    public const string HrmMobileDirectoryFields = "hrm.mobile.directory_fields";
+
     /// <summary>How many recent months of a person's own attendance the phone app keeps in its encrypted store for viewing without a connection; 0 keeps none.</summary>
     public const string HrmMobileAttendanceCacheMonths = "hrm.mobile.attendance_cache_months";
 

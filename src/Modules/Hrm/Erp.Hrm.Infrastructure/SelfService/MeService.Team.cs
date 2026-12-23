@@ -177,7 +177,7 @@ internal sealed partial class MeService
             employeeNo = employment.EmployeeNo,
             // On behalf every open kind waits for a decision: the screen shows "approval" for all of them.
             kinds = ChangeKinds.All.Select(k => new { kind = k, mode = modes[k] == ChangeModes.NotAllowed ? ChangeModes.NotAllowed : ChangeModes.Approval }),
-            contactKinds = PersonService.ContactKinds,
+            contactKinds = PersonService.SelfContactKinds,
             addressKinds = PersonService.AddressKinds,
             relations = catalogue.Relations,
             maritalStatuses = catalogue.MaritalStatuses,

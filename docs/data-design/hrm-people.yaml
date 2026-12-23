@@ -67,9 +67,13 @@
   traits: [std]
   columns:
     - [person_id, uuid, req, fk hrm.persons]
-    - [kind, "enum(mobile,phone,email_personal,email_work,other)", req]
+    - [kind, "enum(mobile,phone,phone_work,email_personal,email_work,other)", req]
     - [value, text, req]
     - [is_primary, bool, req]
+    - [self_entered, bool, opt, "the employee's own self-service entry: a work e-mail marked so is never shown in the staff directory; cleared when HR writes the value (R-1662)"]
+  added_in: {S1.71a-r1: [self_entered]}
+  # S1.71a (R-1651, CR-185): the work telephone the staff directory shows; kept by HR, never by a self-service request. mobile and phone may be private numbers.
+  enum_added_in: {S1.71a-r1: {kind: [phone_work]}}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {person: person_id}
   # S1.20a (CR-076 S1.20a detail a; slice S1.20 ruling Q1): generated writes closed; the HR person and employment services write.
