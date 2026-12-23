@@ -44,13 +44,13 @@ public static partial class PortableExportRules
         ["hrm.checklist_template_items"] = "hrm.checklist_templates.read", ["hrm.expiry_reminders"] = "hrm.employee_documents.read", ["hrm.feedback_entries"] = "hrm.feedback_entries.read_team",
         ["hrm.helpdesk_canned"] = "hrm.helpdesk.manage", ["hrm.helpdesk_categories"] = "hrm.helpdesk.manage", ["hrm.helpdesk_queue_members"] = "hrm.helpdesk.manage",
         ["hrm.helpdesk_queues"] = "hrm.helpdesk.manage", ["hrm.improvement_plan_items"] = "hrm.improvement_plans.manage", ["hrm.improvement_plans"] = "hrm.improvement_plans.manage",
-        ["hrm.interview_panel"] = "hrm.interviews.read", ["hrm.kb_article_versions"] = "hrm.kb.manage", ["hrm.kb_articles"] = "hrm.kb.manage", ["hrm.kb_votes"] = "hrm.kb.manage",
+        ["hrm.interview_panel"] = "hrm.interviews.read", ["hrm.kb_article_versions"] = "hrm.kb.manage", ["hrm.kb_articles"] = "hrm.kb.manage", 
         ["hrm.location_acknowledgements"] = "hrm.location_notices.manage", ["hrm.location_use_acknowledgements"] = "hrm.location_purposes.manage",
         ["hrm.offer_lines"] = "hrm.offers.read_amounts", ["hrm.payslip_deliveries"] = "hrm.pay.payslip.read_all", ["hrm.payslips"] = "hrm.pay.payslip.read_all",
-        ["hrm.policy_acknowledgements"] = "hrm.policy_publications.read", ["hrm.policy_audience"] = "hrm.policy_publications.read", ["hrm.poll_receipts"] = "hrm.polls.manage",
+        ["hrm.policy_acknowledgements"] = "hrm.policy_publications.read", ["hrm.policy_audience"] = "hrm.policy_publications.read", 
         ["hrm.poll_votes"] = "hrm.polls.manage", ["hrm.polls"] = "hrm.polls.manage", ["hrm.reference_checks"] = "hrm.reference_checks.read_result",
         ["hrm.requisition_costs"] = "hrm.requisition_costs.manage", ["hrm.requisition_hires"] = "hrm.requisitions.read", ["hrm.scorecard_scores"] = "hrm.scorecards.read_all",
-        ["hrm.scorecards"] = "hrm.scorecards.read_all", ["hrm.survey_invites"] = "hrm.surveys.manage", ["hrm.survey_responses"] = "hrm.surveys.results", ["hrm.surveys"] = "hrm.surveys.manage",
+        ["hrm.scorecards"] = "hrm.scorecards.read_all", ["hrm.survey_responses"] = "hrm.surveys.results", ["hrm.surveys"] = "hrm.surveys.manage",
         ["hrm.talent_placements"] = "hrm.talent_placements.manage", ["hrm.talent_pool_members"] = "hrm.talent_pools.read", ["hrm.task_activity"] = "hrm.tasks.read",
         ["hrm.task_assignees"] = "hrm.tasks.read", ["hrm.task_checkpoints"] = "hrm.tasks.read", ["hrm.task_reminders"] = "hrm.tasks.read", ["hrm.task_submissions"] = "hrm.tasks.read",
         ["hrm.task_templates"] = "hrm.task_templates.manage", ["hrm.task_types"] = "hrm.task_types.manage",
@@ -80,7 +80,7 @@ public static partial class PortableExportRules
         ["hrm.candidates.national_id"] = "hrm.candidates.reveal_id", ["hrm.employee_bank_accounts.account_number"] = "hrm.employee_bank_accounts.reveal",
         ["hrm.employee_bank_accounts.iban"] = "hrm.employee_bank_accounts.reveal", ["hrm.payment_lines.account_number"] = "hrm.payment_lines.reveal",
         ["hrm.payment_lines.iban"] = "hrm.payment_lines.reveal", ["hrm.employment_statutory_registrations.registration_no"] = "hrm.employment_statutory_registrations.reveal",
-        ["hrm.assets.serial"] = "hrm.assets.manage",
+        ["hrm.assets.serial"] = "hrm.assets.read_value",
     };
 
     public static string? RevealPermission(string column) => Reveal.GetValueOrDefault(column);
@@ -90,6 +90,8 @@ public static partial class PortableExportRules
 
     private static readonly Dictionary<string, string> Tables = new(StringComparer.Ordinal)
     {
+        // Who took part in an anonymous survey, poll or article vote: the product shows counts only (second re-review N2).
+        ["hrm.survey_invites"] = Anonymous, ["hrm.poll_receipts"] = Anonymous, ["hrm.kb_votes"] = Anonymous,
         ["iam.user_credentials"] = Security, ["iam.password_history"] = Security, ["iam.mfa_devices"] = Security, ["iam.mfa_recovery_codes"] = Security, ["iam.sessions"] = Security,
         ["iam.login_attempts"] = Security, ["iam.one_time_tokens"] = Security, ["iam.trusted_devices"] = Security, ["iam.field_key_hosts"] = Security,
         ["ntf.push_tokens"] = Security, ["ntf.outbound_messages"] = Security, ["hrm.payslip_passwords"] = Security, ["hrm.candidate_verifications"] = Security, ["hrm.public_rate_windows"] = Machinery,
@@ -107,8 +109,24 @@ public static partial class PortableExportRules
         ["hrm.attendance_events.distance_band"] = Location, ["hrm.attendance_exceptions.distance_m"] = Location, ["hrm.tasks.assigned_point"] = Location, ["hrm.task_activity.details"] = Location,
         ["hrm.field_duty_assignments.area_point"] = Location,
         ["hrm.id_cards.verify_code"] = Security, ["iam.support_grant_mirrors.instruction"] = Security,
-        ["wf.workflow_instances.context"] = CopiedValues, ["wf.workflow_history.details"] = CopiedValues, ["wf.workflow_tasks.comment"] = CopiedValues,
+        ["itg.webhook_deliveries.payload"] = CopiedValues, ["wf.workflow_instances.context"] = CopiedValues, ["wf.workflow_history.details"] = CopiedValues, ["wf.workflow_tasks.comment"] = CopiedValues,
     };
+
+    /// <summary>
+    /// Columns a service shows only with a further permission beside the table's own (second re-review N1). The requester must hold one of them for every row, whatever their field rules say.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> Further = new(StringComparer.Ordinal)
+    {
+        ["hrm.separations.is_rehire_eligible"] = ["hrm.separations.exit_data"], ["hrm.separations.rehire_note"] = ["hrm.separations.exit_data"],
+        ["hrm.offers.terms_text"] = ["hrm.offers.read_amounts"], ["hrm.assets.recovery_value"] = ["hrm.assets.read_value"],
+        ["hrm.applications.score_summary"] = ["hrm.scorecards.read_all"],
+        ["hrm.headcount_plans.budget_amount"] = ["hrm.headcount_plans.manage", "hrm.headcount_plans.approve"],
+        ["hrm.headcount_plans.currency_code"] = ["hrm.headcount_plans.manage", "hrm.headcount_plans.approve"],
+        ["hrm.headcount_plan_lines.line_budget"] = ["hrm.headcount_plans.manage", "hrm.headcount_plans.approve"],
+    };
+
+    /// <summary>The permissions of which one is needed for this column, or null.</summary>
+    public static IReadOnlyList<string>? FurtherPermissions(string column) => Further.GetValueOrDefault(column);
 
     /// <summary>Ordinary data whose name merely looks secret.</summary>
     private static readonly HashSet<string> NotSecret = new(StringComparer.Ordinal)

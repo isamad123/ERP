@@ -354,6 +354,95 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("hrm.person_identifiers.value", columns);
     }
 
+    private Task TakeAwayAsync(params string[] permissions) =>
+        _rig.ExecAsync("delete from iam.role_permissions where permission_id in (select id from iam.permissions where code = any($1))", Ct, (object)permissions);
+
+    /// <summary>The permission moves to a role of the requester whose data scope is their own records only.</summary>
+    private async Task OwnRecordsOnlyAsync(string permission)
+    {
+        await TakeAwayAsync(permission);
+        var narrow = await PersonAsync(permission);
+        await _rig.ExecAsync("update iam.role_data_scopes set data_scope_id = (select id from iam.data_scopes where code = 'own') where role_id in (select role_id from iam.user_roles where user_id = $1)", Ct, narrow);
+        await _rig.ExecAsync("update iam.user_roles set user_id = $2 where user_id = $1", Ct, narrow, _rig.Admin);
+    }
+
+    private async Task<(List<string?> Columns, List<string?> Tables, string All)> ExportAsync()
+    {
+        var (request, checker) = await AskAsync();
+        var files = await RunAndReadAsync(request, checker);
+        var manifest = JsonDocument.Parse(files["manifest.json"]).RootElement;
+        return (manifest.GetProperty("omittedColumns").EnumerateArray().Select(c => c.GetProperty("column").GetString()).ToList(),
+            manifest.GetProperty("omittedTables").EnumerateArray().Select(t => t.GetProperty("table").GetString()).ToList(), All(files));
+    }
+
+    [Theory]
+    [InlineData("hrm.separations.exit_data", "hrm.separations.rehire_note")]
+    [InlineData("hrm.separations.exit_data", "hrm.separations.is_rehire_eligible")]
+    [InlineData("hrm.offers.read_amounts", "hrm.offers.terms_text")]
+    [InlineData("hrm.assets.read_value", "hrm.assets.serial")]
+    [InlineData("hrm.assets.read_value", "hrm.assets.recovery_value")]
+    [InlineData("hrm.scorecards.read_all", "hrm.applications.score_summary")]
+    [InlineData("hrm.headcount_plans.manage,hrm.headcount_plans.approve", "hrm.headcount_plans.budget_amount")]
+    [InlineData("hrm.headcount_plans.manage,hrm.headcount_plans.approve", "hrm.headcount_plan_lines.line_budget")]
+    public async Task FR_ADM_DAT_09_a_column_the_screens_show_only_with_a_further_permission_needs_it_here_too(string permissions, string column)
+    {
+        await GiveAsync("hr_admin");
+        await TakeAwayAsync(permissions.Split(','));
+        var (columns, tables, _) = await ExportAsync();
+        Assert.DoesNotContain(column[..column.LastIndexOf('.')], tables); // the table is there; only the column stays out
+        Assert.Contains(column, columns);
+    }
+
+    [Fact]
+    public async Task FR_ADM_DAT_09_who_answered_a_survey_or_voted_and_webhook_event_content_never_leave()
+    {
+        await GiveAsync("hr_admin");
+        var (columns, tables, _) = await ExportAsync();
+        foreach (var table in new[] { "hrm.survey_invites", "hrm.poll_receipts", "hrm.kb_votes" })
+        {
+            Assert.Contains(table, tables);
+        }
+
+        Assert.DoesNotContain("itg.webhook_deliveries", tables);
+        Assert.Contains("itg.webhook_deliveries.payload", columns);
+    }
+
+    [Fact]
+    public async Task FR_ADM_DAT_09_papers_of_a_restricted_type_stay_out_when_the_requester_may_not_read_them()
+    {
+        await GiveAsync("hr_admin");
+        await _rig.ExecAsync("insert into iam.field_policies (id, role_id, resource_type, field_key, access, created_at, created_by, updated_at, updated_by) select gen_random_uuid(), id, 'hrm.employee_documents', 'restricted_paper', 'hidden', now(), $1, now(), $1 from iam.roles where code = 'hr_admin'", Ct, BaselineSeed.SystemUserId);
+        foreach (var (type, marker) in new[] { ("police_certificate", "MARK-RESTRICTED-PAPER"), ("degree", "MARK-PLAIN-PAPER") })
+        {
+            await SeedAsync($"insert into hrm.employee_documents (id, company_id, created_at, created_by, updated_at, updated_by, status, employment_id, document_type, title) values (gen_random_uuid(), $1, now(), $2, now(), $2, 'verified', gen_random_uuid(), '{type}', '{marker}')", _rig.Docs.Company, BaselineSeed.SystemUserId);
+        }
+
+        var (_, _, all) = await ExportAsync();
+        Assert.Contains("MARK-PLAIN-PAPER", all, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARK-RESTRICTED-PAPER", all, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FR_ADM_DAT_09_a_hidden_custom_field_keeps_the_custom_column_out()
+    {
+        await GiveAsync("hr_admin");
+        await _rig.ExecAsync("insert into iam.field_policies (id, role_id, resource_type, field_key, access, created_at, created_by, updated_at, updated_by) select gen_random_uuid(), id, 'hrm.leave_requests', 'custom.badge', 'hidden', now(), $1, now(), $1 from iam.roles where code = 'hr_admin'", Ct, BaselineSeed.SystemUserId);
+        var (columns, tables, _) = await ExportAsync();
+        Assert.DoesNotContain("hrm.leave_requests", tables);
+        Assert.Contains("hrm.leave_requests.custom", columns);
+    }
+
+    [Theory]
+    [InlineData("payroll_manager", "hrm.pay.trace.read", "hrm.pay_traces")]
+    [InlineData("hr_admin", "hrm.candidates.read", "hrm.candidate_consents")]
+    public async Task FR_ADM_DAT_09_a_right_over_ones_own_records_does_not_open_a_child_table(string role, string permission, string table)
+    {
+        await GiveAsync(role);
+        await OwnRecordsOnlyAsync(permission);
+        var (_, tables, _) = await ExportAsync();
+        Assert.Contains(table, tables);
+    }
+
     [Fact]
     public async Task FR_ADM_DAT_09_every_table_of_the_business_schemas_has_a_recorded_decision()
     {

@@ -123,6 +123,30 @@ public sealed class PortableExportJob : IJobHandler
             && await fields.ForEveryRowGrantedAsync(r.Fields, r.IsScoped, table + ".read", table, ct).ConfigureAwait(false) is { } map
             && r.Fields.Fields.Where(f => f.FieldClass == "salary").All(f => map.Of(f.Key) >= FieldAccessLevel.ReadOnly);
 
+        // A column a service shows only with a further permission (second re-review N1). Offer terms also name the candidate, so the whole name must be readable.
+        async Task<bool> FurtherMissingAsync(string column)
+        {
+            if (PortableExportRules.FurtherPermissions(column) is not { } needed)
+            {
+                return false;
+            }
+
+            var held = false;
+            foreach (var permission in needed)
+            {
+                held = held || await HoldsAsync(permission, ResourceOf(permission)).ConfigureAwait(false);
+            }
+
+            if (held && column == "hrm.offers.terms_text")
+            {
+                var candidates = catalog.Find("hrm.candidates");
+                var levels = candidates is null ? null : await fields.ForEveryRowGrantedAsync(candidates.Fields, candidates.IsScoped, "hrm.candidates.read", "hrm.candidates", ct).ConfigureAwait(false);
+                held = levels is not null && candidates!.Fields.Fields.Where(f => f.IsName).All(f => levels.Of(f.Key) >= FieldAccessLevel.ReadOnly);
+            }
+
+            return !held;
+        }
+
         // Rows the services show only to holders of a further right (review R1): salary letters, and papers of a restricted type.
         async Task<(string Keep, string Reason)?> HiddenRowsAsync(string table)
         {
@@ -204,6 +228,11 @@ public sealed class PortableExportJob : IJobHandler
                 var info = resource?.Fields.Find(name);
                 var reveal = PortableExportRules.RevealPermission(column);
                 var sensitive = info?.FieldClass is not null || info?.IsName == true || type == "bytea" || masked.Contains(column);
+                if (omitted is null && await FurtherMissingAsync(column).ConfigureAwait(false))
+                {
+                    omitted = PortableExportRules.NotReadable;
+                }
+
                 if (omitted is null)
                 {
                     if (payTable is not null)
