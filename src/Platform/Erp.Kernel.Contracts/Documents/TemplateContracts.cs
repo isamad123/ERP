@@ -194,6 +194,12 @@ public interface ITemplateDocuments
     /// account fields the bank needs); nothing is rendered. Null when the template has no active version.
     /// </summary>
     Task<IReadOnlyList<string>?> UsedFieldsAsync(Guid templateId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The newest stored, unsigned document of a record (additive, slice S1.74c: a person needs its id to print it). The calling module has already decided
+    /// that the caller sees the record; nothing of the document itself is returned. Null when none is stored.
+    /// </summary>
+    Task<Guid?> FindStoredAsync(string ownerType, Guid ownerId, CancellationToken cancellationToken);
 }
 
 /// <summary>A refusal of <see cref="ITemplateDocuments"/>: a localization key and the HTTP status the template endpoints answer it with.</summary>

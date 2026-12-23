@@ -291,6 +291,38 @@ public sealed class DocumentPrintTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_KRN_DOC_09_S174c_recheck_L1_to_L5_a_cheque_goes_once_a_read_is_logged_a_destroyed_copy_is_gone_and_wrong_clients_and_text_drafts_are_refused()
+    {
+        var admin = await _rig.UserAsync(Ct, "tenant_admin");
+        var (template, _, key) = await LabelSetupAsync(admin, "cheque-en", "cheque");
+
+        // Only a client that holds the agent scope can own a printer.
+        var other = await PostAsync(admin, "/api/iam/api-clients", new { name = "No agent " + Guid.NewGuid().ToString("N")[..8], scopes = new[] { "hrm.attendance_devices.push" }, ipAllow = new[] { "10.1.2.0/24" }, rateLimitPerMinute = 60 });
+        Assert.True(other.Status == HttpStatusCode.Created, other.Text);
+        var wrong = await PostAsync(admin, "/api/doc/printers", new { code = "wrong_agent", name = "Wrong", kind = "cheque", routes = Array.Empty<string>(), apiClientId = other.Json.GetProperty("id").GetGuid() });
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.Status);
+
+        // A draft made as text records no mark: a mark is only ever on a page.
+        var draft = await PostAsync(admin, "/api/doc/templates/generate", new { templateId = template, ownerId = Record(admin), draft = true, storeText = true });
+        Assert.True(draft.Status == HttpStatusCode.Created, draft.Text);
+        Assert.True(await _rig.ScalarAsync<bool>("select mark is null from doc.generated_documents where id = $1", Ct, draft.Json.GetProperty("id").GetGuid()));
+
+        var id = await QueuedAsync(admin, template, Record(admin));
+        var claimed = await AgentCallAsync(key, HttpMethod.Post, "/api/doc/print-agent/jobs/claim");
+        Assert.Equal(HttpStatusCode.OK, claimed.Status);
+        Assert.Equal(HttpStatusCode.OK, (await AgentCallAsync(key, HttpMethod.Get, $"/api/doc/print-agent/jobs/{id}/content")).Status);
+        Assert.Equal(1L, await _rig.ScalarAsync<long>("select count(*) from aud.access_log where entity_type = 'doc.print_jobs' and entity_id = $1", Ct, id));
+
+        var file = await _rig.ScalarAsync<Guid>("select spool_file_id from doc.print_jobs where id = $1", Ct, id);
+        await _rig.ExecAsync("update doc.files set status = 'deleted', storage_key = 'purged' where id = $1", Ct, file);
+        Assert.Equal(HttpStatusCode.Gone, (await AgentCallAsync(key, HttpMethod.Get, $"/api/doc/print-agent/jobs/{id}/content")).Status);
+
+        // A cheque job whose agent went quiet is not offered again.
+        await _rig.ExecAsync("update doc.print_jobs set taken_at = taken_at - interval '11 minutes' where id = $1", Ct, id);
+        Assert.Equal(HttpStatusCode.NoContent, (await AgentCallAsync(key, HttpMethod.Post, "/api/doc/print-agent/jobs/claim")).Status);
+    }
+
+    [Fact]
     public async Task FR_KRN_DOC_11_S174c_review_M1_M4_M5_a_stored_document_prints_a_failing_batch_leaves_nothing_and_a_name_adds_no_label_command()
     {
         var admin = await _rig.UserAsync(Ct, "tenant_admin");

@@ -401,6 +401,13 @@ public sealed partial class TemplateService(
     Task<GeneratedDocumentInfo> ITemplateDocuments.GenerateAsync(GenerateRequest request, CancellationToken cancellationToken) =>
         Wrapped(() => GenerateAsync(request, cancellationToken));
 
+    async Task<Guid?> ITemplateDocuments.FindStoredAsync(string ownerType, Guid ownerId, CancellationToken cancellationToken)
+    {
+        await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = IdentityDb.Command(c, null, "select id from doc.generated_documents where owner_type = $1 and owner_id = $2 and signed_from_id is null order by created_at desc, id desc limit 1", ownerType, ownerId);
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is Guid id ? id : null;
+    }
+
     async Task<IReadOnlyList<string>?> ITemplateDocuments.UsedFieldsAsync(Guid templateId, CancellationToken cancellationToken)
     {
         return await Wrapped(async () =>

@@ -108,7 +108,8 @@ internal sealed class LetterService(
         }
 
         var entry = (await EntriesAsync([row], cancellationToken).ConfigureAwait(false))[0];
-        return new PeopleResult(PeopleOutcome.Done, Body: new LetterDetail(entry, row.Data.RootElement.Clone()));
+        var stored = await templates.FindStoredAsync(LetterEvents.OwnerType, row.Id, cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new LetterDetail(entry, row.Data.RootElement.Clone(), stored));
     }
 
     public async Task<PeopleResult> PreviewAsync(Guid id, CancellationToken cancellationToken)

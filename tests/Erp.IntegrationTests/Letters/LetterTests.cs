@@ -101,6 +101,9 @@ public sealed class LetterTests(TenancyFixture fx) : IAsyncLifetime
         var issued = await IssueAsync(r.Hr, letter);
         Assert.Equal("issued", issued.GetProperty("status").GetString());
         var number = issued.GetProperty("letterNo").GetString()!;
+        // HR finds the stored document's id on the letter, which printing needs (re-check of review S1.74 part c2, R3).
+        var detail = await _h.GetAsync(r.Hr, $"{Letters}/{id}", Ct);
+        Assert.Equal(await _h.ScalarAsync<Guid>("select id from doc.generated_documents where owner_id = $1 order by created_at desc, id desc limit 1", Ct, id), detail.Json.GetProperty("generatedDocumentId").GetGuid());
         Assert.Matches(@"^LTR-\d{4}-\d{5}$", number);
         Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from doc.generated_documents where owner_type = 'hrm.employee_letters' and owner_id = $1", Ct, id));
         Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.letter.issued' and aggregate_id = $1", Ct, id));
