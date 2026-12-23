@@ -140,6 +140,8 @@ public static partial class PortableExportRules
     {
         // Who rated a review stays anonymous; what a leaver answered in the exit form is for authorised HR people only (R-1742, R-1756).
         ["hrm.form_responses"] = ("context_type not in ('review', 'exit')", Confidential),
+        // The same rule for everybody, the requester included: an exit that waits or was refused is nobody's record yet (R-1748, R-1756).
+        ["hrm.separations"] = ("status in ('accepted', 'completed')", Confidential),
         ["doc.files"] = ("owner_type not like 'hrm.case%' and owner_type not in ('itg.portable_exports', 'doc.print_jobs')", Confidential),
         ["wf.workflow_instances"] = ("document_type <> 'hrm.case_decision'", Confidential),
         ["wf.workflow_tasks"] = ("instance_id not in (select id from wf.workflow_instances where document_type = 'hrm.case_decision')", Confidential),

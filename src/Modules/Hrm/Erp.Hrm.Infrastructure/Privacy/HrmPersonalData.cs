@@ -227,11 +227,24 @@ internal sealed partial class HrmPersonalData(
 
                 var withheld = new Dictionary<string, string>(StringComparer.Ordinal);
                 var bytea = ByteaColumns(table);
+                var toldOutcomes = table == "hrm.probation_records" ? await ToldProbationsAsync(rows, ct).ConfigureAwait(false) : [];
                 foreach (var row in rows.Take(RowLimit))
                 {
                     if (table == "hrm.separations")
                     {
                         WithholdHrWords(row, SentBy(row, subject), subject, withheld);
+                    }
+                    else if (table == "hrm.employment_events" && Text(row, "kind") is "separation" or "confirmation")
+                    {
+                        Withhold(row, withheld, "notes"); // the exit's note and the probation's comments are copied to these events (review C1)
+                    }
+                    else if (table == "hrm.probation_records")
+                    {
+                        Withhold(row, withheld, ProposalColumns);
+                        if (!toldOutcomes.Contains(Text(row, "id")!))
+                        {
+                            Withhold(row, withheld, "status", "decision_date");
+                        }
                     }
 
                     Shape(table, located.Value.Audit, row, bytea, encryptor, withheld);
@@ -266,9 +279,31 @@ internal sealed partial class HrmPersonalData(
     private static void WithholdHrWords(JsonObject row, bool sent, PersonalDataSubject subject, Dictionary<string, string> withheld)
     {
         var untouched = sent && Guid.TryParse(Text(row, "updated_by"), out var last) && subject.UserIds.Contains(last);
-        foreach (var column in new[] { sent ? null : "reason_note", untouched ? null : "exit_reason_code", "shortfall_waived_reason" })
+        Withhold(row, withheld, "shortfall_waived_reason");
+        Withhold(row, withheld, [.. new[] { sent ? null : "reason_note", untouched ? null : "exit_reason_code" }.OfType<string>()]);
+    }
+
+    /// <summary>What a manager proposed about a probation, and the request it went with: always the manager's and HR's, decided or not.</summary>
+    private static readonly string[] ProposalColumns = ["proposed_outcome", "proposed_extension_to", "proposal_comments", "proposed_by", "proposed_at", "workflow_instance_id"];
+
+    /// <summary>
+    /// The probations whose outcome the person knows: confirmed, or not confirmed once the exit it started is shown to them (<see cref="MyExitRules.Shown"/>). Of every other one, still running
+    /// ones included, the copy withholds the state, so that a withheld state never means "not confirmed" (review C1, R-1754).
+    /// </summary>
+    private async Task<HashSet<string>> ToldProbationsAsync(List<JsonObject> rows, CancellationToken ct)
+    {
+        var ended = rows.Where(r => Text(r, "status") == "not_confirmed").Select(r => Guid.Parse(Text(r, "id")!)).ToList();
+        var exits = ended.Count == 0 ? [] : await db.Set<Separation>().AsNoTracking().Where(s => s.SourceProbationId != null && ended.Contains(s.SourceProbationId.Value))
+            .Select(s => new { s.SourceProbationId, s.Status }).ToListAsync(ct).ConfigureAwait(false);
+        return [.. rows.Where(r => Text(r, "status") == "confirmed").Select(r => Text(r, "id")!),
+            .. exits.Where(s => MyExitRules.Shown(sentByPerson: false, s.Status)).Select(s => s.SourceProbationId!.Value.ToString())];
+    }
+
+    private static void Withhold(JsonObject row, Dictionary<string, string> withheld, params string[] columns)
+    {
+        foreach (var column in columns)
         {
-            if (column is not null && row.Remove(column))
+            if (row.Remove(column))
             {
                 withheld[column] = PersonalDataWithheld.Restricted;
             }

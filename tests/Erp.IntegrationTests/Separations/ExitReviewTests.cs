@@ -73,7 +73,10 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
             """, Ct, user)).Split(' ', StringSplitOptions.RemoveEmptyEntries);
     }
 
-    private async Task<PersonalDataTable?> CopyAsync(ReportOrg o, Guid employment, Guid user)
+    private async Task<PersonalDataTable?> CopyAsync(ReportOrg o, Guid employment, Guid user) => (await SectionAsync(o, employment, user)).Tables.SingleOrDefault(t => t.Table == "hrm.separations");
+
+    /// <summary>The HR part of the person's own data copy; no copy ever holds a word HR or a manager wrote about the exit or the probation.</summary>
+    private async Task<PersonalDataSection> SectionAsync(ReportOrg o, Guid employment, Guid user)
     {
         ResolvedTenant tenant;
         await using (var cp = new NpgsqlConnection(fx.Options.ConnectionString))
@@ -90,7 +93,7 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
         var section = await scope.ServiceProvider.GetRequiredService<IEnumerable<IPersonalDataSource>>().Single(x => x.ModuleCode == "hrm")
             .ExportAsync(new PersonalDataSubject(person, [employment], [user], o.Hr), Ct);
         Assert.DoesNotContain("TEST-HR-NOTE", string.Concat(section.Tables.SelectMany(t => t.Rows).Select(r => r.ToJsonString())), StringComparison.Ordinal);
-        return section.Tables.SingleOrDefault(t => t.Table == "hrm.separations");
+        return section;
     }
 
     [Fact]
@@ -265,6 +268,70 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
                 Assert.DoesNotContain("TEST-PROBATION-COMMENT", text, StringComparison.Ordinal);
             }
         }
+    }
+
+    [Fact]
+    public async Task S171c_review_C1_the_data_copy_holds_no_word_of_an_exit_or_a_probation_in_the_events_or_the_probation_record_either()
+    {
+        var o = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        await _h.ProbationAsync(o.Hr, o.Company, Ct, months: 3, extra: new { months = 3, extensionMonthsMax = 3 });
+        var (managerEmployment, manager) = await o.HireAsync("line_manager");
+
+        // A recorded exit that the daily job completed: its note went to the employment event.
+        var (left, leaver) = await o.HireAsync("employee", managerEmployment);
+        var made = await _h.PostAsync(o.Hr, Separations, new { employmentId = left, kind = "termination", lastWorkingDay = Iso(o.Today.AddDays(-1)), note = HrNote }, Ct);
+        await DecideAsync(o, made.Json.GetProperty("id").GetGuid(), "approve");
+        await using (var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+        {
+            await rig.QueueAsync("hrm.separation_complete", ct: Ct);
+            await rig.RunUntilIdleAsync(rig.Worker(), Ct);
+        }
+
+        Assert.Equal(HrNote, await _h.ScalarAsync<string>("select notes from hrm.employment_events where employment_id = $1 and kind = 'separation'", Ct, left));
+        var events = (await SectionAsync(o, left, leaver)).Tables.Single(t => t.Table == "hrm.employment_events");
+        Assert.Contains(events.Rows, r => r["kind"]!.GetValue<string>() == "separation" && !r.ContainsKey("notes"));
+        Assert.True(events.Withheld.ContainsKey("notes"));
+
+        // A probation: proposed, signed off with the termination waiting, and then accepted. The copy looks the same until the exit is accepted.
+        var (employment, user) = await o.HireAsync("employee", managerEmployment);
+        var record = await _h.ScalarAsync<Guid>("select id from hrm.probation_records where employment_id = $1", Ct, employment);
+        async Task<string> ProbationAsync()
+        {
+            var table = (await SectionAsync(o, employment, user)).Tables.Single(t => t.Table == "hrm.probation_records");
+            var row = Assert.Single(table.Rows);
+            Assert.DoesNotContain(row, p => p.Key.StartsWith("propos", StringComparison.Ordinal) || p.Key == "workflow_instance_id");
+            return (row["status"]?.GetValue<string>() ?? "withheld") + " " + string.Join(',', table.Withheld.Keys.Order(StringComparer.Ordinal));
+        }
+
+        var running = await ProbationAsync();
+        Assert.StartsWith("withheld ", running, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(manager, $"/api/hrm/probations/{record}/proposal", new { outcome = "not_confirm", comments = HrNote }, Ct)).Status);
+        Assert.Equal(running, await ProbationAsync());
+        var task = await _h.ScalarAsync<Guid>("select t.id from wf.workflow_tasks t join hrm.probation_records p on p.workflow_instance_id = t.instance_id where p.id = $1 and t.status = 'pending'", Ct, record);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(o.Approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct)).Status);
+        var termination = await _h.ScalarAsync<Guid>("select id from hrm.separations where source_probation_id = $1", Ct, record);
+        Assert.Equal(running, await ProbationAsync());
+        var second = await _h.UserAsync(Ct, null, "hr_admin"); // the one who signed the probation off asked for the termination, so another HR administrator accepts it
+        var waiting = await _h.ScalarAsync<Guid>("select t.id from wf.workflow_tasks t join hrm.separations s on s.workflow_instance_id = t.instance_id where s.id = $1 and t.status = 'pending'", Ct, termination);
+        var accepted = await _h.PostAsync(second, $"/api/wf/tasks/{waiting}/approve", new { comment = "agreed" }, Ct);
+        Assert.True(accepted.Status == HttpStatusCode.OK, accepted.Body);
+        Assert.StartsWith("not_confirmed ", await ProbationAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task S171c_review_C2_an_administrator_does_not_find_their_own_recorded_exit_in_the_request_monitor()
+    {
+        var o = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        var (employment, admin) = await o.HireAsync("tenant_admin");
+        var instance = await _h.ScalarAsync<Guid>("select workflow_instance_id from hrm.separations where id = $1", Ct, await RecordAsync(o, employment));
+        var colleague = await _h.UserAsync(Ct, null, "tenant_admin");
+        const string Monitor = "/api/wf/instances?documentType=hrm.separation";
+        Assert.Contains(instance.ToString(), (await _h.GetAsync(colleague, Monitor, Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(colleague, $"/api/wf/instances/{instance}", Ct)).Status);
+        var own = await _h.GetAsync(admin, Monitor, Ct);
+        Assert.Equal(HttpStatusCode.OK, own.Status);
+        Assert.DoesNotContain(instance.ToString(), own.Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(admin, $"/api/wf/instances/{instance}", Ct)).Status);
     }
 
     [Fact]

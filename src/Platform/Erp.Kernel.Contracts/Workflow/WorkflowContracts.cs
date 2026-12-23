@@ -162,7 +162,7 @@ public sealed record WorkflowField(string Name, string Type, IReadOnlyDictionary
 /// do not reach it; a late task never moves to another person (it stays open and overdue with its named
 /// approver); and its route may use only <c>document_user</c> approvers with no fallback or escalation.
 /// <see cref="TellSubjects"/> (review S1.71c H2, R-1751; additive, on unless the manifest says <c>"tell_subjects": false</c>): whether the people a request is about, when they did not make it
-/// themselves, are told its outcome. The requester always is.
+/// themselves, are told its outcome and may find it in the administrators' monitor. The requester always is.
 /// </summary>
 public sealed record WorkflowDocumentType(
     string Code,
