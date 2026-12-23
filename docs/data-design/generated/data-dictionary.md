@@ -2,12 +2,12 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 374 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 377 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
-| customer | cfg | 22 |
+| customer | cfg | 25 |
 | customer | doc | 7 |
 | customer | hrm | 239 |
 | customer | iam | 32 |
@@ -293,6 +293,65 @@ Constraints:
 Indexes:
 
 - `ix_custom_field_defs_option_list_id` CREATE INDEX ix_custom_field_defs_option_list_id ON cfg.custom_field_defs USING btree (option_list_id)
+
+### cfg.custom_objects
+
+A custom object a customer defines: its fields and the roles that may read or write its records. Requirements: KRN-MET-10. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| code | text | no |  |  |
+| name_i18n | jsonb | no |  |  |
+| fields | jsonb | no |  | field definitions: key, type, label, required, settings, options, reference |
+| read_roles | jsonb | no |  | role codes; empty means every holder of the read permission |
+| write_roles | jsonb | no |  | role codes; empty means every holder of the write permission |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_custom_objects_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_custom_objects_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_custom_objects_status` CHECK ((status = ANY (ARRAY['active'::text, 'retired'::text])))
+- `pk_custom_objects` PRIMARY KEY (id)
+
+Indexes:
+
+- `uq_custom_objects_code` CREATE UNIQUE INDEX uq_custom_objects_code ON cfg.custom_objects USING btree (lower(code))
+
+### cfg.custom_records
+
+One record of a custom object. Requirements: KRN-MET-10. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| object_id | uuid | no |  | fk cfg.custom_objects |
+| number | text | no |  |  |
+| data | jsonb | no |  | the field values |
+| is_deleted | boolean | no | false |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `fk_custom_records_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_custom_records_object_id` FOREIGN KEY (object_id) REFERENCES cfg.custom_objects(id)
+- `pk_custom_records` PRIMARY KEY (id)
+- `uq_custom_records_object_id_company_id_number` UNIQUE (object_id, company_id, number)
+
+Indexes:
+
+- `ix_custom_records_company_id` CREATE INDEX ix_custom_records_company_id ON cfg.custom_records USING btree (company_id)
 
 ### cfg.feature_flag_overrides
 
@@ -834,6 +893,30 @@ Constraints:
 Indexes:
 
 - `ix_setup_tasks_company_id` CREATE INDEX ix_setup_tasks_company_id ON cfg.setup_tasks USING btree (company_id)
+
+### cfg.status_model_rules
+
+Tenant tightening of a module's status model: a transition switched off, or a reason or comment made compulsory. Requirements: KRN-MET-30. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| model_code | text | no |  | the module's model, for example hrm.task |
+| action | text | no |  |  |
+| from_status | text | no |  |  |
+| removed | boolean | no | false |  |
+| reason_required | boolean | no | false |  |
+| comment_required | boolean | no | false |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `pk_status_model_rules` PRIMARY KEY (id)
+- `uq_status_model_rules_model_code_action_from_status` UNIQUE (model_code, action, from_status)
 
 ### cfg.text_overrides
 

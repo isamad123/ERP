@@ -390,6 +390,33 @@ public sealed class ExportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1, await _rig.ScalarAsync<long>("select count(*) from itg.export_jobs where id = $1 and 'restricted' = any(sensitive_classes)", Ct, id));
     }
 
+    private static readonly string[] AdminOnly = ["tenant_admin"];
+    private static readonly string[] AuditReader = [Erp.Kernel.Contracts.Audit.AuditPermissions.ViewChanges, Erp.Kernel.Contracts.Audit.AuditPermissions.Export, "itg.exports.run", "cfg.custom_records.read"];
+
+    [Fact]
+    public async Task FR_KRN_MET_10_S174c_review_R2_the_audit_export_job_holds_no_value_of_a_record_the_objects_roles_refuse()
+    {
+        const string Secret = "EXPORT-SECRET-174";
+        var made = await _rig.PostJsonAsync("/api/cfg/custom-objects", new
+        {
+            code = "export_note", name = new { en = "Note" }, fields = new[] { new { key = "note", type = "text", label = new { en = "Note" } } }, readRoles = AdminOnly, writeRoles = AdminOnly,
+        }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Text);
+        var record = await _rig.PostJsonAsync("/api/custom/export_note", new { companyId = Company, values = new { note = Secret } }, Ct);
+        Assert.True(record.Status == HttpStatusCode.Created, record.Text);
+        var reader = await PersonAsync(AuditReader);
+
+        var (id, view) = await ExportAsync(new
+        {
+            source = "aud.change_log", query = new { entityType = "cfg.custom_records" }, format = "csv", reason = "Audit sample", companyId = Company, language = "en",
+            columns = new[] { new { field = "entityType", label = "Table" }, new { field = "action", label = "Action" }, new { field = "changes", label = "Changes" } },
+        }, reader);
+        Assert.True("done" == view.GetProperty("status").GetString(), view + await _rig.Jobs.DumpAsync(Ct, _rig.Code));
+        var file = await DownloadTextAsync(id, reader);
+        Assert.Contains("cfg.custom_records,create", file, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, file, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task S116b_FR_ADM_USR_09_the_user_list_is_exported_with_its_own_search_and_status_filter()
     {

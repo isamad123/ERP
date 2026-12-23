@@ -275,6 +275,13 @@
         }
       }
     },
+    "cfg.custom_records": {
+      "columns": {
+        "data": {
+          "strategy": "json_text"
+        }
+      }
+    },
     "wf.workflow_history": {
       "columns": {
         "details": {

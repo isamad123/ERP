@@ -29,7 +29,7 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
         Guid AssignmentId, Guid GroupRoleId, Guid RequestId, Guid ScopeId, OrgMaterial Org);
 
     /// <summary>S1.14a: a company's registration and bank account (written through the API, so their values are really encrypted) and a tenant calendar.</summary>
-    private sealed record OrgMaterial(Guid CompanyId, Guid RegistrationId, Guid BankAccountId, Guid CalendarId, Guid HierarchyId, Guid UnitId, Guid ParentUnitId, MetaMaterial Meta, Guid FreeCompanyId, Guid RelationshipId, Guid FiscalCalendarId, Guid FiscalPeriodId, Guid RateTypeId, string RateTypeCode, string CurrencyCode);
+    private sealed record OrgMaterial(Guid CompanyId, Guid RegistrationId, Guid BankAccountId, Guid CalendarId, Guid HierarchyId, Guid UnitId, Guid ParentUnitId, MetaMaterial Meta, Guid FreeCompanyId, Guid RelationshipId, Guid FiscalCalendarId, Guid FiscalPeriodId, Guid RateTypeId, string RateTypeCode, string CurrencyCode, string ObjectCode, Guid RecordId);
 
     /// <summary>S1.15b: an option list with one item, a custom field definition of org units and a label override of the customer.</summary>
     private sealed record MetaMaterial(Guid ListId, string ListCode, Guid ItemId, Guid DefId, string DefKey, string LabelKey, string TextWording);
@@ -135,6 +135,21 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
                 failures.Add($"{endpoint}: positive control failed: A's catalogue does not list {expected}.");
             }
         }
+        else if (endpoint.Kind == EndpointKind.AccessCatalog && endpoint.Resource == "cfg.status_models")
+        {
+            // S1.74c: the models are the product's, the same for every customer; the rules beside them are the customer's own database.
+            if (!own.Body.Contains("hrm.task", StringComparison.Ordinal))
+            {
+                failures.Add($"{endpoint}: positive control failed: A's catalogue does not list the task model.");
+            }
+        }
+        else if (endpoint.Kind == EndpointKind.AccessCatalog && endpoint.Resource == "cfg.custom_objects")
+        {
+            if (!own.Body.Contains(a.Org.ObjectCode, StringComparison.Ordinal))
+            {
+                failures.Add($"{endpoint}: positive control failed: A's catalogue does not list {a.Org.ObjectCode}.");
+            }
+        }
         else if (endpoint.Kind == EndpointKind.AccessCatalog && !own.Body.Contains(a.RoleCode, StringComparison.Ordinal))
         {
             failures.Add($"{endpoint}: positive control failed: A's catalogue does not list A's role {a.RoleCode}.");
@@ -142,6 +157,9 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
 
         return failures;
     }
+
+    /// <summary>The version of a status model with no customer rule (the hash of an empty list), which a replacement must name.</summary>
+    private const string NoStatusRules = "4f53cda18c2baa0c";
 
     /// <summary>Path (A's ids in route and query) and body (naming A's ids) of one endpoint.</summary>
     private static (string Path, string? Body) Target(ApiEndpoint endpoint, Material m)
@@ -159,6 +177,7 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             "org.company_bank_accounts" => endpoint.Pattern.StartsWith("/api/org/companies/", StringComparison.Ordinal) ? m.Org.CompanyId : m.Org.BankAccountId,
             "ref.calendars" => m.Org.CalendarId,
             "org.company_relationships" => m.Org.RelationshipId, // S1.74c
+            "cfg.custom_records" => m.Org.RecordId,
             "org.fiscal_calendars" => m.Org.FiscalCalendarId,
             "cfg.translations" => m.Org.RateTypeId, // S1.74c: a record of a translatable table
             "org.fiscal_periods" => m.Org.FiscalPeriodId,
@@ -183,6 +202,16 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             "GET /api/cfg/texts/export" => ($"{path}?format=csv", null), // S1.19c
             "GET /api/cfg/translations/rows" => ($"{path}?table=ref.exchange_rate_types", null),
             "GET /api/cfg/translations/export" => ($"{path}?table=ref.exchange_rate_types&format=csv", null),
+            "GET /api/cfg/status-models/{code}" => (path.Replace("{code}", "hrm.task", StringComparison.Ordinal), null), // S1.74c: a module's model, not a tenant's record
+            "PUT /api/cfg/status-models/{code}" => (path.Replace("{code}", "hrm.task", StringComparison.Ordinal), Json(new { rules = Array.Empty<object>(), version = NoStatusRules })),
+            "GET /api/custom/{code}" => (path.Replace("{code}", m.Org.ObjectCode, StringComparison.Ordinal) + "?companyId=" + m.Org.CompanyId, null), // S1.74c
+            "GET /api/custom/{code}/{id:guid}" => (path.Replace("{code}", m.Org.ObjectCode, StringComparison.Ordinal), null),
+            "POST /api/custom/{code}" => (path.Replace("{code}", m.Org.ObjectCode, StringComparison.Ordinal), Json(new { companyId = m.Org.CompanyId, values = new { title = "Probe" } })),
+            "PUT /api/custom/{code}/{id:guid}" => (path.Replace("{code}", m.Org.ObjectCode, StringComparison.Ordinal), Json(new { values = new { title = "Probe" }, rowVersion = 1 })),
+            "DELETE /api/custom/{code}/{id:guid}" => (path.Replace("{code}", m.Org.ObjectCode, StringComparison.Ordinal) + "?rowVersion=1", null),
+            "GET /api/cfg/custom-objects/{code}" => (path.Replace("{code}", m.Org.ObjectCode, StringComparison.Ordinal), null),
+            "POST /api/cfg/custom-objects" => (path, Json(new { code = "probe_n_" + unique, name = new { en = "Probe" }, fields = new[] { new { key = "title", type = "text", label = new { en = "Title" } } } })),
+            "PUT /api/cfg/custom-objects/{code}" => (path.Replace("{code}", m.Org.ObjectCode, StringComparison.Ordinal), Json(new { name = new { en = "Probe renamed" }, fields = new[] { new { key = "title", type = "text", label = new { en = "Title" } } }, rowVersion = 1 })),
             _ when endpoint.Method == "GET" => (path, null),
             // S1.15b: labels, option lists and custom fields (the material of the customer the ids belong to).
             // S1.19c: the customer's own wording of a shipped text, its reset and a one-row sheet (multipart; see SendAsync).
@@ -273,6 +302,8 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
         return new Material(role, role2, "probe_role_" + n, 1, user, user2, group, 1, assignment, groupRole, request, scope, org);
     }
 
+    private static int _currencyCodes;
+
     /// <summary>
     /// S1.14a material: a bank for the bank accounts, a tenant calendar, and (through the API, with maker-checker off for the
     /// moment, so the values are encrypted by the real service and the account is written at once) one registration and one
@@ -332,8 +363,9 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             await ExecAsync(c, "insert into org.company_relationships (id, parent_company_id, subsidiary_company_id, ownership_percent, valid_from, created_at, created_by, updated_at, updated_by) values ($1, $2, $3, 100, '2026-01-01', now(), $4, now(), $4)", ct, relationship, company, linked, system);
 
             await ExecAsync(c, "insert into ref.currencies (code, name_i18n, symbol, decimals, is_active) values ('XPA', '{\"en\":\"Probe\"}', 'P', 2, true), ('XPB', '{\"en\":\"Probe\"}', 'P', 2, true) on conflict do nothing", ct);
-            // A currency only this customer has, for the change probe.
-            var currency = "Y" + (char)('A' + Random.Shared.Next(26)) + (char)('A' + Random.Shared.Next(26));
+            // A currency only this customer has, for the change probe: counted, never random, so two customers cannot pick the same code.
+            var next = Interlocked.Increment(ref _currencyCodes);
+            var currency = (next < 676 ? "Y" : "Q") + (char)('A' + (next / 26 % 26)) + (char)('A' + (next % 26));
             await ExecAsync(c, "insert into ref.currencies (code, name_i18n, symbol, decimals, is_active) values ($1, '{\"en\":\"Probe\"}', 'P', 2, true) on conflict do nothing", ct, currency);
             var rateType = Guid.CreateVersion7();
             await ExecAsync(c, "insert into ref.exchange_rate_types (id, code, name_i18n, is_active, created_at, created_by, updated_at, updated_by) values ($1, $2, '{\"en\":\"Probe\"}', true, now(), $3, now(), $3)", ct, rateType, "probe_r_" + n, system);
@@ -341,7 +373,12 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             await ExecAsync(c, "insert into org.fiscal_calendars (id, company_id, code, name_i18n, pattern, start_month, adjustment_periods, is_active, created_at, created_by, updated_at, updated_by) values ($1, $2, $3, '{\"en\":\"Probe\"}', 'monthly', 1, 0, true, now(), $4, now(), $4)", ct, fiscal, company, "probe_y_" + n, system);
             await ExecAsync(c, "insert into org.fiscal_periods (id, company_id, calendar_id, fiscal_year, number, is_adjustment, starts_on, ends_on, status, created_at, created_by, updated_at, updated_by) values ($1, $2, $3, 2026, 1, false, '2026-01-01', '2026-01-31', 'future', now(), $4, now(), $4)", ct, period, company, fiscal, system);
 
-            return new OrgMaterial(company, IdOf(registration), IdOf(bank), calendar, hierarchy, unit, parent, new MetaMaterial(list, listCode, item, def, defKey, labelKey, textWording), free, relationship, fiscal, period, rateType, "probe_r_" + n, currency);
+            // S1.74c: a custom object of this customer with one record.
+            var (objectId, recordId, objectCode) = (Guid.CreateVersion7(), Guid.CreateVersion7(), "probe_o_" + n);
+            await ExecAsync(c, "insert into cfg.custom_objects (id, code, name_i18n, fields, read_roles, write_roles, status, created_at, created_by, updated_at, updated_by) values ($1, $2, '{\"en\":\"Probe\"}', '[{\"key\":\"title\",\"type\":\"text\",\"label\":{\"en\":\"Title\"}}]', '[]', '[]', 'active', now(), $3, now(), $3)", ct, objectId, objectCode, system);
+            await ExecAsync(c, "insert into cfg.custom_records (id, company_id, object_id, number, data, is_deleted, created_at, created_by, updated_at, updated_by) values ($1, $2, $3, 'P-1', '{\"title\":\"Probe\"}', false, now(), $4, now(), $4)", ct, recordId, company, objectId, system);
+
+            return new OrgMaterial(company, IdOf(registration), IdOf(bank), calendar, hierarchy, unit, parent, new MetaMaterial(list, listCode, item, def, defKey, labelKey, textWording), free, relationship, fiscal, period, rateType, "probe_r_" + n, currency, objectCode, recordId);
         }
         finally
         {

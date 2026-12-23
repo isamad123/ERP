@@ -22,7 +22,15 @@ public sealed class DocumentTypeRegistry
 
     public IReadOnlyCollection<DocumentType> All => [.. _types.Values.OrderBy(t => t.Code, StringComparer.Ordinal)];
 
-    public DocumentType? Find(string? code) => code is null ? null : _types.GetValueOrDefault(code);
+    /// <summary>
+    /// The type of a record of a customer's custom object (FR-KRN-MET-10, R-1718): it is not in any manifest, so it is made here and takes the same
+    /// numbering service as every other record. Per company, gap-allowed, never reset.
+    /// </summary>
+    public const string CustomPrefix = "custom.";
+
+    public DocumentType? Find(string? code) => code is null ? null
+        : _types.GetValueOrDefault(code)
+          ?? (code.StartsWith(CustomPrefix, StringComparison.Ordinal) ? new DocumentType(code, "cfg", "cfg.custom_records", "number", "create", false, false, false, "{seq:5}", "never", false) : null);
 
     public DocumentType Get(string? code) => Find(code) ?? throw new NumberingException("errors.numbering.type_unknown");
 

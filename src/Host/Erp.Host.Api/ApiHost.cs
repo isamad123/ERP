@@ -187,6 +187,9 @@ public static partial class ApiHost
         services.AddScoped<IFiscalCalendarService, FiscalCalendarService>(); // S1.74c: FR-KRN-ORG-05
         services.AddScoped<ICurrencyService, CurrencyService>(); // S1.74c: FR-KRN-LOC-04
         services.AddScoped<ITranslationService, TranslationService>(); // S1.74c: FR-KRN-LOC-05
+        services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomObjectService, Erp.Kernel.Infrastructure.Metadata.CustomObjectService>(); // S1.74c: FR-KRN-MET-10
+        services.AddScoped<Erp.Kernel.Infrastructure.Audit.IRecordValueGate, Erp.Kernel.Infrastructure.Metadata.CustomRecordValueGate>();
+        services.AddScoped<Erp.Kernel.Contracts.Metadata.IStatusModelAdministration, Erp.Kernel.Infrastructure.Metadata.StatusModelService>(); // S1.74c: FR-KRN-MET-30
         foreach (var table in KernelTranslatableTables.All.Concat(Erp.Hrm.Infrastructure.Persistence.HrmTranslatableTables.All))
         {
             services.AddSingleton(table);

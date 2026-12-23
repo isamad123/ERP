@@ -19,6 +19,7 @@ public static class TaskServices
     {
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddScoped<ITaskSetupService, TaskSetupService>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<Erp.Kernel.Contracts.Metadata.IStatusModelSource, TaskStatusModelSource>());
         services.TryAddScoped<TaskLocationCapture>();
         services.TryAddScoped<ITaskService, TaskService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Itg.IModuleImportWriter, TaskImportWriter>()); // S1.67b, TFA-12

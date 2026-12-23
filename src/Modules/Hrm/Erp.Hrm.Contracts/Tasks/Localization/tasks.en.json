@@ -108,5 +108,6 @@
   "hrm.task.visibility.aggregated_map": "Task events counted by area on the map, without naming you",
   "hrm.task.visibility.task_analytics": "Your task history and analytics, for you, your reporting line and authorised HR",
   "hrm.task.visibility.never_continuous": "Nobody follows your location between task events.",
-  "hrm.task.visibility.never_in_lists": "A position never appears in a list, a report or an export."
+  "hrm.task.visibility.never_in_lists": "A position never appears in a list, a report or an export.",
+  "errors.hrm.task.group_cancel_blocked": "The group cannot be cancelled: cancelling is switched off for the status of at least one of its tasks."
 }
