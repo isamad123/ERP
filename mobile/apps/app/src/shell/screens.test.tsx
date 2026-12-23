@@ -89,6 +89,21 @@ describe('shell screens (FR-HRM-MUX-01 to -08)', () => {
     expect(screen.getByText(translate('en', 'sync.clock_skew', { minutes: 10 }))).toBeTruthy();
   });
 
+  it('OFF-09, MUX-08 (S1.76a R-1793, R-1795): a refusal says why in plain words, never a raw code, and shows the words of a refused ticket again', async () => {
+    const rt = runtime([
+      item({ key: 'a', state: 'rejected', reason: 'errors.sync.capture_in_future', command: 'hrm.attendance.mobile_punch' }),
+      item({ key: 'b', state: 'rejected', reason: 'errors.sync.outside_backdating_window', command: 'hrm.helpdesk.ticket', body: { categoryId: 'c', subject: 'My payslip', body: 'It lacks the allowance.' }, redactAccepted: ['subject', 'body'] }),
+      item({ key: 'c', state: 'rejected', reason: 'errors.something.unheard', command: 'hrm.service.request' }),
+    ]);
+    await wrap('en', 'light', <SyncScreen runtime={rt} state={baseState} status={baseState.sync} now={new Date('2026-12-14T08:00:00.000Z')} />);
+    expect(await screen.findByText(translate('en', 'att.reason.clock_ahead'))).toBeTruthy();
+    expect(screen.getByText(translate('en', 'errors.sync.outside_backdating_window'))).toBeTruthy();
+    expect(screen.getByText('My payslip')).toBeTruthy();
+    expect(screen.getByText('It lacks the allowance.')).toBeTruthy();
+    expect(screen.getByText(translate('en', 'sync.item.refused'))).toBeTruthy();
+    expect(screen.queryByText(/errors\./)).toBeNull();
+  });
+
   it('OFF-01: the offline matrix says everything needs a connection until the company sets an offline limit', async () => {
     await wrap('en', 'light', <MatrixScreen policy={policy} features={[]} />);
     expect(screen.getByText(translate('en', 'matrix.off_notice'))).toBeTruthy();

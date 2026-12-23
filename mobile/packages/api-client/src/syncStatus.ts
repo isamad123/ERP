@@ -1,5 +1,7 @@
+import { reasonCode } from './attendance.ts';
 import type { OutboxItem, OutboxOptions } from './outbox.ts';
 import { defaultOutboxOptions } from './outbox.ts';
+import { taskReasonCode } from './tasks.ts';
 
 /** The reasons a sync may not be moving, in plain-language keys the screens map to text (FR-HRM-OFF-10). */
 export type SyncReason = 'offline' | 'session' | 'locked' | 'update_required' | 'failing' | 'clock' | 'conflicts' | 'in_review' | 'idle';
@@ -72,10 +74,25 @@ export function describeSync(facts: SyncFacts, options: Pick<OutboxOptions, 'fai
   };
 }
 
-/** The text key of a refused or conflicting item's reason: a code the app knows is shown, anything else as a general refusal (never a raw code). */
-export function plainReason(reason: string | null, known: (key: string) => boolean): string {
-  if (reason && known(reason)) return reason;
-  return 'errors.client.unexpected';
+/**
+ * The text key of a refused, conflicting or failing item's reason (OFF-09): the function's own words for it (the same its screen shows), else the server's code when the app has a text for
+ * it, else a general sentence, never a raw code. S1.76a, R-1795: the Sync status screen knew only its own few codes and said "Something went wrong. Try again." to a refusal.
+ */
+export function plainReason(item: Pick<OutboxItem, 'command' | 'reason' | 'state'>, known: (key: string) => boolean): string {
+  const { reason } = item;
+  if (reason) {
+    const own = item.command.startsWith('hrm.task.') ? `tf.reason.${taskReasonCode(reason)}` : item.command.startsWith('hrm.attendance.') ? `att.reason.${reasonCode(reason)}` : null;
+    if (own && !own.endsWith('.generic') && known(own)) return own;
+    if (known(reason)) return reason;
+  }
+  return item.state === 'rejected' ? 'sync.item.refused' : 'errors.client.unexpected';
+}
+
+/** The words the person typed into a refused action that no other screen holds any more, so they can use them again (S1.76a, R-1793). */
+export function refusedWords(item: Pick<OutboxItem, 'state' | 'body' | 'redactAccepted'>): string[] {
+  if (item.state !== 'rejected' || !item.redactAccepted || typeof item.body !== 'object' || item.body === null) return [];
+  const body = item.body as Record<string, unknown>;
+  return item.redactAccepted.map((field) => body[field]).filter((v): v is string => typeof v === 'string' && v.length > 0);
 }
 
 /** How long ago, in whole minutes, with the injected time (a negative gap, a phone clock behind the last sync, shows as 0). */

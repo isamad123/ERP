@@ -74,6 +74,22 @@ describe('sync coordinator (FR-HRM-OFF-10, OFF-11, OFF-15)', () => {
     }
   });
 
+  it('S1.76a R-1794: a person whose rights were taken away still gets what they did before it judged: the queue goes, then the refusal is reported', async () => {
+    const r = rig((req) => (req.path === '/api/sync/entities' ? json(403, { title: 'errors.access.forbidden' }) : online(req)));
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'c', path: '/api/x', body: {} });
+    expect(await r.coordinator.sync()).toMatchObject({ result: 'session', sent: 1 });
+    expect((await r.outbox.list())[0]?.state).toBe('accepted');
+  });
+
+  it('S1.76a R-1794: a blocked phone sends nothing', async () => {
+    const r = rig(() => json(403, { title: 'errors.iam.device.blocked' }));
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'c', path: '/api/x', body: {} });
+    expect(await r.coordinator.sync()).toMatchObject({ result: 'session', sent: 0 });
+    expect((await r.outbox.list())[0]?.state).toBe('captured');
+  });
+
   it('OFF-15: a policy limit trims an entity after the pull', async () => {
     const r = rig(online);
     r.coordinator = new SyncCoordinator(r.api, r.store, r.outbox, { now: () => new Date('2026-12-14T08:00:00Z') }, () => 0);

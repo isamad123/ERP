@@ -153,5 +153,14 @@
   "nav.workspace.executive": "ایگزیکٹو",
   "nav.announcements": "خبریں",
   "nav.directory": "ڈائریکٹری",
-  "nav.search": "تلاش"
+  "nav.search": "تلاش",
+  "sync.item.refused": "کمپنی نے یہ قبول نہیں کیا۔",
+  "sync.item.words": "آپ نے جو لکھا تھا",
+  "errors.sync.capture_in_future": "اس عمل کا درج وقت ابھی کے وقت سے بعد کا ہے۔ فون کی تاریخ اور وقت چیک کریں۔",
+  "errors.sync.outside_backdating_window": "یہ عمل بہت پہلے درج کیا گیا تھا اس لیے قبول نہیں کیا جا سکتا۔ HR سے کہیں کہ آپ کے لیے درج کرے۔",
+  "errors.sync.online_only": "اس عمل کے وقت کنکشن ضروری ہے؛ اسے آف لائن محفوظ کرکے بعد میں نہیں بھیجا جا سکتا۔",
+  "errors.sync.not_employed_at_capture": "جس تاریخ کو یہ عمل درج ہوا اس دن آپ ملازم نہیں تھے۔",
+  "errors.sync.not_recorded": "عمل کی تصدیق نہیں ہو سکی۔ ایپ دوبارہ کوشش کرے گی۔",
+  "errors.sync.conflict": "آپ کے فون کے آخری اپ ڈیٹ کے بعد کسی اور نے یہ ریکارڈ بدل دیا۔ ان کا ورژن رکھیں، یا اپنا دوبارہ بھیجیں۔",
+  "errors.access.forbidden": "آپ کو یہ کام کرنے کی اجازت نہیں ہے۔"
 }

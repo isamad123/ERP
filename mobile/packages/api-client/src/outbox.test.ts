@@ -1,4 +1,4 @@
-import { ApiClient, Outbox, OfflineStore, backoffMs, describeSync, outboxStoreOf, skewSeconds, tableOf } from './index.ts';
+import { ApiClient, Outbox, OfflineStore, backoffMs, describeSync, outboxStoreOf, plainReason, refusedWords, skewSeconds, tableOf, ticketCommand } from './index.ts';
 import type { ClientEnvironment, HttpRequest, HttpResponse, OutboxItem } from './index.ts';
 import { sqlitePort } from '../../../tests/support/sqlPort.ts';
 
@@ -151,6 +151,51 @@ describe('outbox (FR-HRM-OFF-03, OFF-05, OFF-07, OFF-09, OFF-14)', () => {
     const status = describeSync({ items: [item as OutboxItem], lastSyncedAt: null, online: true, locked: false, sessionEnded: false, updateRequired: false });
     expect(status.reasons).toContain('failing');
     expect(status.upToDate).toBe(false);
+  });
+
+  it('S1.76a R-1792: a next try set by a wrong clock does not hold the action back once the clock is right again', async () => {
+    const day = 24 * 3_600_000;
+    const r = rig([new Error('down'), json(201, receipt('key-0001', 'accepted'))]);
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'test.note', path: '/api/test/sync/notes', body: {} });
+    r.advance(day);
+    expect((await r.outbox.flush()).offline).toBe(true);
+    r.advance(-day);
+    expect((await r.outbox.flush()).accepted).toBe(1);
+  });
+
+  it('S1.76a R-1792: actions of one group keep the order they were made in when the clock goes back between them', async () => {
+    const r = rig([json(201, receipt('key-0001', 'accepted')), json(201, receipt('key-0002', 'accepted'))]);
+    await r.store.open();
+    const first = await r.outbox.enqueue({ command: 'test.note', path: '/first', body: {}, orderGroup: 'g' });
+    r.advance(-40_000);
+    const second = await r.outbox.enqueue({ command: 'test.note', path: '/second', body: {}, orderGroup: 'g' });
+    const other = await r.outbox.enqueue({ command: 'test.note', path: '/other', body: {} });
+    expect(Date.parse(second.capturedAt)).toBe(Date.parse(first.capturedAt) + 1);
+    expect(other.capturedAt).toBe('2026-12-14T07:59:20.000Z');
+    expect((await r.outbox.list()).filter((i) => i.group).map((i) => i.path)).toEqual(['/first', '/second']);
+  });
+
+  it('S1.76a R-1793: a ticket\'s words leave the phone once the server has taken them, and stay while it was refused', async () => {
+    const r = rig([json(201, receipt('key-0001', 'accepted')), json(422, { title: 'errors.sync.outside_backdating_window', receipt: receipt('key-0002', 'rejected', { errorCode: 'errors.sync.outside_backdating_window' }) })]);
+    await r.store.open();
+    for (const subject of ['taken', 'refused']) await r.outbox.enqueue(ticketCommand('c1', subject, `${subject} text`));
+    await r.outbox.flush();
+    const [taken, refused] = (await r.outbox.list()) as [OutboxItem, OutboxItem];
+    expect(taken.body).toEqual({ categoryId: 'c1', channel: 'mobile' });
+    expect(refusedWords(taken)).toEqual([]);
+    expect(refused.state).toBe('rejected');
+    expect(refusedWords(refused)).toEqual(['refused', 'refused text']);
+  });
+
+  it('S1.76a R-1795: a refusal is told in the function\'s own words, else the app\'s, else plainly as a refusal; never as a raw code', () => {
+    const known = (k: string) => ['att.reason.clock_ahead', 'tf.reason.forbidden', 'errors.sync.capture_in_future', 'tf.reason.generic'].includes(k);
+    const at = (command: string, reason: string | null, state: OutboxItem['state'] = 'rejected') => plainReason({ command, reason, state }, known);
+    expect(at('hrm.attendance.mobile_punch', 'errors.sync.capture_in_future')).toBe('att.reason.clock_ahead');
+    expect(at('hrm.task.start', 'errors.hrm.task.actor_not_allowed')).toBe('tf.reason.forbidden');
+    expect(at('hrm.helpdesk.ticket', 'errors.sync.capture_in_future')).toBe('errors.sync.capture_in_future');
+    expect(at('hrm.task.start', 'errors.never.heard_of')).toBe('sync.item.refused');
+    expect(at('hrm.helpdesk.ticket', 'errors.http.503', 'captured')).toBe('errors.client.unexpected');
   });
 
   it('a 429 waits as long as the server said', async () => {

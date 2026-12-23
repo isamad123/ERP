@@ -463,7 +463,7 @@ public sealed class TenancyFixture : IAsyncLifetime
     /// A customer token of a session (slice S1.61a): <c>sub</c>, <c>tenant</c> and <c>sid</c>, plus <c>did</c> for a device-bound session, signed with the
     /// fixture's trusted key, as the API's own issuer would make it.
     /// </summary>
-    public string SessionToken(string tenantCode, Guid user, Guid session, Guid? device = null)
+    public string SessionToken(string tenantCode, Guid user, Guid session, Guid? device = null, TimeSpan? expiresIn = null)
     {
         var now = DateTime.UtcNow;
         List<Claim> claims = [new Claim("sub", user.ToString()), new Claim("tenant", tenantCode), new Claim("sid", session.ToString())];
@@ -477,8 +477,8 @@ public sealed class TenancyFixture : IAsyncLifetime
             Issuer = Issuer,
             Audience = Audience,
             Subject = new ClaimsIdentity(claims),
-            NotBefore = now.AddMinutes(-1),
-            Expires = now.AddMinutes(10),
+            NotBefore = now.AddMinutes(-1) + (expiresIn is { Ticks: < 0 } past ? past : TimeSpan.Zero), // S1.76a: a token that already ran out
+            Expires = now + (expiresIn ?? TimeSpan.FromMinutes(10)),
             SigningCredentials = new SigningCredentials(new ECDsaSecurityKey(_tokenKey), SecurityAlgorithms.EcdsaSha256),
         });
     }

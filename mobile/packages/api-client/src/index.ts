@@ -20,7 +20,7 @@ export { backoffMs, defaultOutboxOptions, detailOf, Outbox, skewSeconds } from '
 export type { EnqueueRequest, FlushResult, OutboxItem, OutboxOptions, OutboxPreparer, OutboxState, OutboxStore } from './outbox.ts';
 export { OfflineStore, outboxStoreOf, tableOf } from './store.ts';
 export type { SqlPort, SyncEntityInfo } from './store.ts';
-export { describeSync, minutesSince, plainReason } from './syncStatus.ts';
+export { describeSync, minutesSince, plainReason, refusedWords } from './syncStatus.ts';
 export type { SyncFacts, SyncReason, SyncStatus } from './syncStatus.ts';
 export { captureWithinLimit, PHOTO_TARGET_BYTES, UploadTracker } from './evidence.ts';
 export type { Capture, CaptureResult, UploadProgress } from './evidence.ts';

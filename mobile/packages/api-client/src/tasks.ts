@@ -544,6 +544,7 @@ export function taskReasonCode(code: string | null): string {
   const known: Record<string, string> = {
     'errors.hrm.task.not_an_assignee': 'not_an_assignee',
     'errors.hrm.task.transition_not_allowed': 'transition_not_allowed',
+    'errors.hrm.task.actor_not_allowed': 'forbidden',
     'errors.hrm.task.reason_required': 'reason_required',
     'errors.hrm.task.comment_required': 'comment_required',
     'errors.hrm.task.dependency_open': 'dependency_open',
