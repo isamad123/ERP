@@ -188,6 +188,60 @@ describe('FR-HRM-ERL-03 S172e the page of its own', () => {
     expect(document.body.textContent).not.toMatch(/nothing was sent/i);
   });
 
+  it('FL2 says beside the button, before and while sending, to stay until the code appears', async () => {
+    serve(() => json(site()));
+    const held = hold('/reports');
+    render(<ReportApp />);
+    expect(await screen.findByText(/stay on this page until your code appears/)).toBeTruthy();
+    await report();
+    await waitFor(() => expect(held).toHaveLength(1));
+    expect(screen.getByText(/stay on this page until your code appears/)).toBeTruthy();
+    held[0]!.answer(json({ code: CODE }, 202));
+    expect(await screen.findByText(CODE)).toBeTruthy();
+    expect(screen.queryByText(/stay on this page until your code appears/)).toBeNull();
+  });
+
+  it.each(['errors.tenant.maintenance', 'errors.tenant.unavailable'])('FN1 says that nothing was taken in when the server answers %s', async (key) => {
+    serve((url) => (url.includes('/reports') ? problem(key, 503) : json(site())));
+    render(<ReportApp />);
+    await report();
+    expect(await screen.findByText(/nothing was taken in/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/cannot tell/);
+    expect((screen.getByRole('textbox', { name: /What happened/ }) as HTMLTextAreaElement).value).toBe('Money is missing.');
+  });
+
+  it('FN2 ends a look at the status that never answers, and never cuts off a report or a message by itself', async () => {
+    const limits: AbortController[] = [];
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => { const c = new AbortController(); limits.push(c); return c.signal; });
+    serve(() => json(site()));
+    const plain = globalThis.fetch;
+    let first = true;
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      const made = plain(url, init);
+      if (!url.includes('/status')) return url.includes('/reports') ? Promise.resolve(json({ code: CODE }, 202)) : made;
+      if (!first) return Promise.resolve(json(status()));
+      first = false;
+      return new Promise<Response>((_, no) => { init.signal!.addEventListener('abort', () => no(new DOMException('late', 'TimeoutError'))); });
+    });
+    render(<ReportApp />);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Follow up with my code' }));
+    await userEvent.type(screen.getByRole('textbox', { name: /Your code/ }), CODE);
+    await userEvent.click(screen.getByRole('button', { name: 'Show my report' }));
+    await waitFor(() => expect(limits).toHaveLength(2)); // the page itself, and this look
+    act(() => limits[1]!.abort());
+    expect(await screen.findByText(/could not be reached/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Show my report' }));
+    await userEvent.type(await screen.findByRole('textbox', { name: /Your message/ }), 'On Monday.');
+    await userEvent.click(screen.getByRole('button', { name: 'Send the message' }));
+    expect(await screen.findByText('Your message was sent.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('tab', { name: 'Make a report' }));
+    await report();
+    expect(await screen.findByText(CODE)).toBeTruthy();
+    const sends = calls.filter((c) => /\/reports(\/messages)?\?/.test(c.url));
+    expect(sends).toHaveLength(2);
+    for (const c of sends) expect(c.init.signal ?? null, c.url).toBeNull();
+  });
+
   it('RN1 sends one report however often the form is submitted', async () => {
     serve(() => json(site()));
     const held = hold('/reports');
