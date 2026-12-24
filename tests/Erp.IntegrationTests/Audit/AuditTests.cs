@@ -209,6 +209,10 @@ public sealed class AuditTests(TenancyFixture fx) : IAsyncLifetime
         ChangeEntry Entry(DateTimeOffset at) => new(Guid.CreateVersion7(at), at, null, "system", "org.companies", Guid.CreateVersion7(at), null, "update",
             [new System.Text.Json.Nodes.JsonObject { ["field"] = "code", ["after"] = "x" }], null, null, null, "system", BaselineSeed.SystemUserId);
         const string Written = "select coalesce(sum(n_tup_ins + n_tup_upd), 0)::bigint from pg_stat_xact_all_tables where relid = 'aud.chain_anchors'::regclass";
+        // Setting the customer up writes entries of its own, dated by the harness clock; they may fall in the days verified below.
+        const string InRange = "select count(*) from aud.change_log where (occurred_at at time zone 'UTC')::date between $1 and $2";
+        var today = AccessHarness.Day(now);
+        var before = await AccessHarness.ScalarAsync<long>(rw, InRange, Ct, today.AddDays(-3), today.AddDays(1));
         await using (var tx = await rw.BeginTransactionAsync(Ct))
         {
             // Three days in one call, a hundred entries each, then a second call of the last day in the same transaction.
@@ -220,7 +224,6 @@ public sealed class AuditTests(TenancyFixture fx) : IAsyncLifetime
             await tx.CommitAsync(Ct);
         }
 
-        var today = AccessHarness.Day(now);
         Assert.Equal(3L, await AccessHarness.ScalarAsync<long>(rw, """
             select count(*) from aud.chain_anchors a
             where a.day >= $1 and a.verified_at is null and a.last_hash = (select c.row_hash from aud.change_log c where (c.occurred_at at time zone 'UTC')::date = a.day order by c.occurred_at desc limit 1)
@@ -228,7 +231,7 @@ public sealed class AuditTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(3L, await AccessHarness.ScalarAsync<long>(rw, "select count(*) from aud.chain_anchors where day >= $1", Ct, today.AddDays(-2)));
         var result = await ChainVerifier.VerifyAsync(rw, null, today.AddDays(-3), today.AddDays(1), markVerified: false, _h.Clock, Ct);
         Assert.True(result.Intact, string.Join(Environment.NewLine, result.Findings));
-        Assert.Equal(400, result.RowsChecked);
+        Assert.Equal(before + 400, result.RowsChecked);
     }
 
     [Fact]
