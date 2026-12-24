@@ -31,5 +31,6 @@ export function registerAttendance(runtime: ShellRuntime, deps: { location: Loca
     changed: () => runtime.actionsChanged(),
   });
   runtime.screens.register('attendance', () => createElement(AttendanceScreen, { controller, timeZone: () => runtime.state.timeZone, proof: deps.proof }));
+  runtime.onForget(() => controller.forget());
   return controller;
 }

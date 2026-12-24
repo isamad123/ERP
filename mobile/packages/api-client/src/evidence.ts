@@ -49,6 +49,11 @@ export class UploadTracker {
     this.items.delete(name);
   }
 
+  /** The person's data was erased from the phone: their file names go too (R-1802). */
+  clear(): void {
+    this.items.clear();
+  }
+
   list(): UploadProgress[] {
     return [...this.items.values()];
   }
