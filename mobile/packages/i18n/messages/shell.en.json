@@ -128,7 +128,7 @@
   "settings.session.server": "Company server: {host}",
   "settings.session.lock": "The app locks after {minutes, plural, =0 {you leave it} one {# minute} other {# minutes}} without use.",
   "settings.privacy": "Privacy",
-  "settings.privacy.text": "This app keeps your work on this phone in an encrypted store and removes it when you sign out or the company asks. It never reads your fingerprint or face, and it does not track your location.",
+  "settings.privacy.text": "This app keeps your work on this phone in an encrypted store and removes it when you sign out or the company asks. It never reads your fingerprint or face. It does not follow where you go: it takes one position each time you record attendance or a task step, only if your company uses this and after you have seen its notice.",
   "settings.help": "Help",
   "settings.version": "App version {version}",
   "settings.update.none": "The app is up to date.",
