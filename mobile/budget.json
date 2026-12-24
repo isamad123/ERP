@@ -9,7 +9,7 @@
         "node_modules",
         "^\\x00?(polyfill|shim|__prelude__)"
       ],
-      "measuredJs": 1201225,
+      "measuredJs": 1177813,
       "allowanceJs": 1261300,
       "measuredTexts": 0,
       "allowanceTexts": 1000
@@ -45,9 +45,9 @@
         "^packages/api-client/src/(tasks|taskEvidence)\\.ts$",
         "^packages/i18n/messages/(tasks)\\."
       ],
-      "measuredJs": 67628,
+      "measuredJs": 66300,
       "allowanceJs": 71100,
-      "measuredTexts": 34873,
+      "measuredTexts": 35044,
       "allowanceTexts": 36700
     },
     "profile": {
@@ -57,7 +57,7 @@
         "^packages/api-client/src/(profile)\\.ts$",
         "^packages/i18n/messages/(profile)\\."
       ],
-      "measuredJs": 32310,
+      "measuredJs": 32360,
       "allowanceJs": 34000,
       "measuredTexts": 19003,
       "allowanceTexts": 20100
@@ -105,7 +105,7 @@
         "^packages/api-client/src/(performance)\\.ts$",
         "^packages/i18n/messages/(performance)\\."
       ],
-      "measuredJs": 22620,
+      "measuredJs": 20380,
       "allowanceJs": 23800,
       "measuredTexts": 8383,
       "allowanceTexts": 9400
@@ -201,9 +201,9 @@
         "^packages/api-client/src/(exit|cases|assets)\\.ts$",
         "^packages/i18n/messages/(exit|cases|assets)\\."
       ],
-      "measuredJs": 0,
+      "measuredJs": 30263,
       "allowanceJs": 31800,
-      "measuredTexts": 0,
+      "measuredTexts": 18255,
       "allowanceTexts": 19300
     },
     "sign-in-and-setup": {
@@ -213,7 +213,7 @@
         "^packages/api-client/src/(setup|session|policy|lock|wipe)\\.ts$",
         "^packages/i18n/messages/(auth)\\."
       ],
-      "measuredJs": 37952,
+      "measuredJs": 37972,
       "allowanceJs": 39900,
       "measuredTexts": 16861,
       "allowanceTexts": 17900
@@ -229,7 +229,7 @@
         "^packages/(theme|i18n)/",
         "^packages/i18n/messages/(shell|files|en|ur)\\."
       ],
-      "measuredJs": 134795,
+      "measuredJs": 114632,
       "allowanceJs": 141600,
       "measuredTexts": 24911,
       "allowanceTexts": 26200
