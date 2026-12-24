@@ -325,6 +325,8 @@ public sealed class SyncTests(TenancyFixture fx) : IAsyncLifetime
             Assert.True(atCapture.Status == HttpStatusCode.Created, atCapture.Body);
             var nowRefused = await NoteAsync(lostPhone, Key(), "not now", app: real);
             Assert.Equal(HttpStatusCode.Forbidden, nowRefused.Status);
+            Assert.Equal("1", nowRefused.Header("Api-Version")); // S1.76a (R-1796): a refusal the filter records keeps the headers of every answer (FR-HRM-API-01)
+            Assert.NotNull(nowRefused.Header("Api-Supported-Versions"));
             Assert.Equal(1L, await h.CountAsync(C, "select count(*) from itg.client_actions where device_id = $1 and outcome = 'rejected' and error_code = 'errors.access.forbidden'", Ct, lostPhone.Device));
 
             // A permission given today does not cover an action captured before it.

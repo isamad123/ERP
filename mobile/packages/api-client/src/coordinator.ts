@@ -68,12 +68,22 @@ export class SyncCoordinator {
     try {
       await this.outbox.recover();
       const engine = new SyncEngine(this.api, this.store, this.store);
-      const entities = await engine.entities();
-      await this.store.ensureEntities(entities);
+      let entities: Awaited<ReturnType<SyncEngine['entities']>> = [];
+      let refused: ApiError | null = null;
+      try {
+        entities = await engine.entities();
+        await this.store.ensureEntities(entities);
+      } catch (error) {
+        // The person may no longer read here (a role taken away while the phone was offline). What they did before that is still judged by their rights of that day (OFF-04), so the queue
+        // goes first and the refusal is reported after (S1.76a, R-1794). A refusal of the phone itself stops everything.
+        if (!(error instanceof ApiError && error.status === 403 && !error.code.startsWith('errors.iam.device.'))) throw error;
+        refused = error;
+      }
       // Send first: what the person made here is then in the server's answer to the pull, not one round late.
       const flushed = await this.outbox.flush(force);
       out.sent = flushed.sent;
       if (flushed.offline) throw new OfflineError(new Error('send failed'));
+      if (refused) throw refused;
       for (const e of entities.filter((x) => x.allowed)) {
         try {
           const pulled = await engine.pull(e.entity, e.pageSize);

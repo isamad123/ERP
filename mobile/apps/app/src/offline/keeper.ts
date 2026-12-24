@@ -20,6 +20,9 @@ export interface KeeperPorts {
   deleteFiles(): Promise<void>;
 }
 
+/** What SQLCipher says when the key does not fit the file (SQLITE_NOTADB); seen on emulators of Android 8.0 and 14, S1.76a. */
+const wrongKey = (error: unknown): boolean => /not a database/i.test(error instanceof Error ? error.message : String(error));
+
 const toHex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
 export class DatabaseKeeper {
@@ -40,7 +43,8 @@ export class DatabaseKeeper {
 
   /**
    * Opens the database. `locked` (the policy's offline limit ran out) leaves it closed and the key untouched. A key that does not open the file (a restored backup, a changed
-   * key) makes the keeper erase the unreadable file and start an empty one: the data was never readable, and the server has the truth.
+   * key) makes the keeper erase the unreadable file and start an empty one: the data was never readable, and the server has the truth. Any other failure (a full or busy phone) erases
+   * nothing: the file may hold actions not yet sent (S1.76a, R-1797), so it is tried once more and then left closed for this session.
    */
   async open(locked: boolean): Promise<OfflineStore | null> {
     if (locked) {
@@ -55,9 +59,14 @@ export class DatabaseKeeper {
     }
     try {
       this.db = await this.ports.open(this.name, hex);
-    } catch {
-      await this.ports.deleteFiles();
-      this.db = await this.ports.open(this.name, hex);
+    } catch (error) {
+      if (wrongKey(error)) await this.ports.deleteFiles();
+      try {
+        this.db = await this.ports.open(this.name, hex);
+      } catch (again) {
+        if (wrongKey(error) || wrongKey(again)) throw again;
+        return null;
+      }
     }
     const store = new OfflineStore(this.db);
     await store.open();
