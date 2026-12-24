@@ -206,7 +206,7 @@ public sealed class RelayClientTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal(BreakerState.Open, site.Breakers.View(site.Options.BreakerKey).State);
 
             // Paused: no call goes out, the message stays queued (the S1.61b rules), and the health item says so.
-            Assert.Equal(PushDelivery.Retry, await site.Provider.SendAsync(Message(), Ct));
+            Assert.Equal(PushDelivery.Busy, await site.Provider.SendAsync(Message(), Ct)); // S1.76c H1: and it loses no try
             Assert.Equal(before + 3, site.Handler.Calls);
             var status = await site.Registrar.StatusAsync(Ct);
             Assert.Equal(PushRelayClientHealth.Unreachable, status.Health);
@@ -360,7 +360,7 @@ public sealed class RelayClientTests(TenancyFixture fx) : IAsyncLifetime
                 Assert.Equal(PushDelivery.Delivered, await site.Provider.SendAsync(Message(), Ct));
             }
 
-            Assert.Equal(PushDelivery.Retry, await site.Provider.SendAsync(Message(), Ct)); // 429: the licence's minute is spent
+            Assert.Equal(PushDelivery.Busy, await site.Provider.SendAsync(Message(), Ct)); // 429: the licence's minute is spent; the message loses no try (S1.76c H1)
             Assert.Equal(PushRelayClientHealth.RateLimited, (await site.Registrar.StatusAsync(Ct)).Health);
             Assert.Equal(BreakerState.Closed, site.Breakers.View(site.Options.BreakerKey).State);
 

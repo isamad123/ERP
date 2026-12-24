@@ -39,5 +39,7 @@
   "nw.reason.generic": "The company could not do this. Try again, or ask HR.",
   "nw.reason.not_found": "This is no longer there.",
   "nw.reason.forbidden": "Your role does not allow this.",
-  "nw.reason.employment_required": "Your account is not linked to an employment."
+  "nw.reason.employment_required": "Your account is not linked to an employment.",
+  "notifications.push.hrm.announcement.published": "A new announcement from HR",
+  "notifications.push.hrm.announcement.reminder": "Please acknowledge an announcement"
 }

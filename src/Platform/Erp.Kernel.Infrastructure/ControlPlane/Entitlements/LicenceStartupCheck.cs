@@ -16,7 +16,7 @@ namespace Erp.Kernel.Infrastructure.ControlPlane.Entitlements;
 /// security event <c>kernel.licence.unverified</c> with an alert. It never stops the host: requests keep their own per-request licence gate and the worker
 /// refuses that customer's licensed jobs.
 /// </summary>
-public sealed partial class LicenceStartupCheck(ControlPlaneOptions options, ISecretStore secrets, IClock clock, ILogger<LicenceStartupCheck> logger)
+public sealed class LicenceStartupCheck(ControlPlaneOptions options, ISecretStore secrets, IClock clock, ILogger<LicenceStartupCheck> logger)
 {
     public const string Event = "kernel.licence.unverified";
 
@@ -76,9 +76,13 @@ public sealed partial class LicenceStartupCheck(ControlPlaneOptions options, ISe
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    [LoggerMessage(EventId = 7401, Level = LogLevel.Warning, Message = "Licence of customer {Code} does not verify at start: {Reason}. Background work for it is refused until a valid licence is applied.")]
-    private static partial void Unverified(ILogger logger, string code, string reason);
+    private static readonly Action<ILogger, string, string, Exception?> UnverifiedMessage =
+        Microsoft.Extensions.Logging.LoggerMessage.Define<string, string>(LogLevel.Warning, new Microsoft.Extensions.Logging.EventId(7401, nameof(Unverified)), "Licence of customer {Code} does not verify at start: {Reason}. Background work for it is refused until a valid licence is applied.");
 
-    [LoggerMessage(EventId = 7402, Level = LogLevel.Error, Message = "The start-up licence check failed with {Error}; it runs again at the next start.")]
-    private static partial void Failed(ILogger logger, string error);
+    private static void Unverified(ILogger logger, string code, string reason) => UnverifiedMessage(logger, code, reason, null);
+
+    private static readonly Action<ILogger, string, Exception?> FailedMessage =
+        Microsoft.Extensions.Logging.LoggerMessage.Define<string>(LogLevel.Error, new Microsoft.Extensions.Logging.EventId(7402, nameof(Failed)), "The start-up licence check failed with {Error}; it runs again at the next start.");
+
+    private static void Failed(ILogger logger, string error) => FailedMessage(logger, error, null);
 }

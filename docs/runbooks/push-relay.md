@@ -86,9 +86,10 @@ On an on-premises installation the health item is on the job centre's **System h
 
 ## 7. What an outage means (and what to tell an on-premises customer)
 - **Nothing is lost and nothing blocks.** A business action never waits for push. Push messages are queued rows; the worker hands them to the relay. While the relay is not reachable the breaker pauses
-  calls; each message follows the ordinary retry rules (tried again after 1, 2, 4 and 8 minutes, then given up as `dead`: about 15 minutes in all). **A push not delivered in that time is not sent later**; the person still
+  calls. A run of the sender ends as soon as the relay takes no more, so only the few messages it tried follow the retry rules (tried again after 1, 2, 4 and 8 minutes, then given up as `dead`: about 15 minutes in
+  all). **The others wait without losing a try and go out when the relay is back, for at most one day** (then `dead`, `expired`); a rate limit works the same way (S1.76c, R-1813). The person
   sees everything in the app when they open it (the app refreshes on opening, and in-app notifications and e-mail are separate channels and keep working).
-- **Say to the customer:** "Phone alerts come through a service we run. If it is down for a while, alerts that could not be delivered in about 15 minutes are skipped; nothing is lost in the system — the phone shows
+- **Say to the customer:** "Phone alerts come through a service we run. If it is down for a while, alerts arrive late, and a few, or all older than a day, are skipped; nothing is lost in the system — the phone shows
   it when the app is opened. The server's System health page shows 'Push relay unreachable' until it is back."
 - A revoked key, a licence the relay refuses or a missing registration stop push **until a person acts** (the table in part 6); everything else about the server keeps working.
 

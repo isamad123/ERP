@@ -151,6 +151,11 @@ public enum PushDelivery
 
     /// <summary>A temporary failure: tried again later.</summary>
     Retry,
+
+    /// <summary>
+    /// The provider takes no messages now (a rate limit, or its breaker is open) and did not look at this one: the message stays queued as it was and no try is counted (S1.76c, R-1813, additive).
+    /// </summary>
+    Busy,
 }
 
 /// <summary>

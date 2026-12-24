@@ -1,5 +1,9 @@
 import { randomBytes } from 'node:crypto';
+import { subjectOf } from '@erp/mobile-api-client';
 import type { HttpRequest, HttpResponse, Transport } from '@erp/mobile-api-client';
+import { sqlitePort } from '../../../../tests/support/sqlPort';
+import { DatabaseKeeper } from '../offline/keeper';
+import { ShellRuntime } from '../shell/runtime';
 import { SessionController, StoreKeys } from './controller';
 import { gcmCipher } from './crypto';
 import { SessionVault } from './vault';
@@ -7,6 +11,8 @@ import type { PhonePlatform, SecureKeyStore } from './ports';
 
 const encoder = new TextEncoder();
 const reply = (status: number, body?: unknown): HttpResponse => ({ status, headers: {}, body: body === undefined ? new Uint8Array() : encoder.encode(JSON.stringify(body)) });
+/** An access token of the server's shape (three base64url parts); only its `sub` matters to the phone. */
+const accessToken = (user: string, n: number) => ['{"alg":"ES256"}', JSON.stringify({ sub: user, sid: 'sid', n }), 'signature'].map((part) => Buffer.from(part).toString('base64url')).join('.');
 const random = (n: number) => new Uint8Array(randomBytes(n));
 
 /** A scripted server of the customer's host and the vendor's lookup host, with the answers of docs/runbooks/mobile-api.md and S1.61a. */
@@ -14,11 +20,13 @@ function server() {
   const s = {
     mfa: false, trust: 'trusted', trustRequired: false, update: 'none', biometric: 'optional', lockMinutes: 5, maxOffline: 48 as number | null,
     wipe: false, refreshValid: true, down: false, confirmDown: false, signInStatus: 200, signInProblem: '', minVersion: '',
-    n: 0, requests: [] as { path: string; body: Record<string, unknown>; auth?: string }[], confirms: [] as string[],
+    user: 'user-1', n: 0, requests: [] as { path: string; body: Record<string, unknown>; auth?: string }[], confirms: [] as string[],
+    /** The next request of a path waits for this promise; what it answers (if anything) is the server's answer. */
+    hold: new Map<string, Promise<HttpResponse | undefined>>(),
   };
   const tokens = () => {
     s.n += 1;
-    return reply(200, { outcome: 'tokens', accessToken: `access-${s.n}`, refreshToken: `refresh-${s.n}`, sessionId: 'sid' });
+    return reply(200, { outcome: 'tokens', accessToken: accessToken(s.user, s.n), refreshToken: `refresh-${s.n}`, sessionId: 'sid' });
   };
   const host: Transport = async (r: HttpRequest) => {
     if (s.down || (s.confirmDown && r.path === '/api/iam/auth/device-wipe')) throw new Error('offline');
@@ -27,6 +35,12 @@ function server() {
     if (r.path === '/api/iam/auth/device-wipe') {
       s.confirms.push(String(body.refreshToken));
       return reply(204);
+    }
+    const held = s.hold.get(r.path);
+    if (held) {
+      s.hold.delete(r.path);
+      const answer = await held;
+      if (answer) return answer;
     }
     if (s.wipe) return reply(401, { title: 'errors.iam.device.wipe_required' });
     switch (r.path) {
@@ -55,7 +69,7 @@ function server() {
     if (s.down) throw new Error('offline');
     return r.path === '/api/public/tenant-endpoint?code=acme' ? reply(200, { host: 'acme.erp.example' }) : reply(404, { status: 404, title: 'errors.tenant_endpoint.not_found' });
   };
-  return { s, host, lookup };
+  return { s, host, lookup, tokens };
 }
 
 function phone(managed: Record<string, string> = {}) {
@@ -74,14 +88,16 @@ function phone(managed: Record<string, string> = {}) {
     openUrl: async (url) => { log.push(`open:${url}`); },
     eraseDatabase: async () => { log.push('erase:database'); },
     eraseFiles: async () => { log.push('erase:files'); },
+    endAlerts: () => { log.push('alerts:end'); },
     unsynced: async () => 2,
   };
   return { store, guarded, keys, platform, log };
 }
 
-function rig(options: { managed?: Record<string, string>; lookup?: boolean } = {}) {
-  const srv = server();
-  const p = phone(options.managed);
+/** `over`: the app started again on the same phone, against the same server (new memory, old storage). */
+function rig(options: { managed?: Record<string, string>; lookup?: boolean; over?: { srv: ReturnType<typeof server>; p: ReturnType<typeof phone> } } = {}) {
+  const srv = options.over?.srv ?? server();
+  const p = options.over?.p ?? phone(options.managed);
   let t = new Date('2026-12-14T08:00:00Z').getTime();
   const clock = { now: () => new Date(t) };
   const timers: { ms: number; run: () => void }[] = [];
@@ -349,5 +365,334 @@ describe('Session controller (S1.65b items 6 to 10)', () => {
     r.controller.foreground();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(r.controller.state).toMatchObject({ name: 'update', mode: 'force' });
+  });
+
+  // ------------------------------------------------------------------ R-1802: the data on the phone belongs to one person
+  const erased = (r: { p: { log: string[] } }) => r.p.log.filter((l) => l.startsWith('erase:'));
+
+  it('FR-HRM-MSEC-03, FR-HRM-OFF-12 (R-1802): another person signing in on the phone never meets the first person\'s data or unsent actions; the same person keeps theirs', async () => {
+    const r = await signedIn();
+    expect(r.p.store.get(StoreKeys.owner)).toBe('user-1');
+    r.p.log.length = 0;
+    // the session ends by itself (time, an administrator): the data waits for its owner
+    r.controller.lockNow();
+    r.srv.s.refreshValid = false;
+    expect((await r.controller.unlockWithPassword('pw')).name).toBe('signed_out');
+    r.srv.s.refreshValid = true;
+    await r.controller.start();
+    expect((await r.controller.signIn('E-1001', 'pw')).name).toBe('ready');
+    expect(erased(r)).toEqual([]);
+    // the same again, but somebody else signs in: everything goes before their session shows anything
+    r.controller.lockNow();
+    r.srv.s.refreshValid = false;
+    await r.controller.unlockWithPassword('pw');
+    r.srv.s.refreshValid = true;
+    r.srv.s.user = 'user-2';
+    await r.controller.start();
+    const states: string[] = [];
+    r.controller.subscribe((x) => states.push(`${x.name}:${erased(r).length}`));
+    await r.controller.signIn('E-2002', 'pw');
+    expect(erased(r)).toEqual(['erase:database', 'erase:files']);
+    expect(states.filter((x) => /^(ready|biometric|approval|update)/.test(x)).every((x) => x.endsWith(':2'))).toBe(true);
+    expect(r.p.store.get(StoreKeys.owner)).toBe('user-2');
+  });
+
+  it('FR-HRM-OFF-12 (R-1802): when the first person\'s data cannot be erased the other person is not let in, and the app tries again until it is gone', async () => {
+    const r = await signedIn();
+    r.controller.lockNow();
+    r.srv.s.refreshValid = false;
+    await r.controller.unlockWithPassword('pw');
+    r.srv.s.refreshValid = true;
+    r.srv.s.user = 'user-2';
+    let fail = true;
+    r.p.platform.eraseDatabase = async () => { if (fail) throw new Error('file in use'); r.p.log.push('erase:database'); };
+    await r.controller.start();
+    expect(await r.controller.signIn('E-2002', 'pw')).toMatchObject({ name: 'wiped', failed: ['database'] });
+    expect(r.p.store.has('erp.session.refresh')).toBe(false);
+    expect(await r.vault.read()).toBeNull();
+    expect(await r.controller.start()).toMatchObject({ name: 'wiped', failed: ['database'] });
+    fail = false;
+    expect(await r.controller.acknowledgeWipe()).toMatchObject({ name: 'sign_in', host: 'acme.erp.example' });
+    expect((await r.controller.signIn('E-2002', 'pw')).name).toBe('biometric');
+  });
+
+  it('FR-HRM-OFF-12, FR-HRM-MSEC-12 (R-1802): signing out from the lock screen erases the data like signing out from the settings; going back from the web enrolment erases nothing', async () => {
+    const r = await signedIn();
+    r.p.log.length = 0;
+    r.controller.lockNow();
+    expect((await r.controller.signOut()).name).toBe('sign_in');
+    expect(erased(r)).toEqual(['erase:database', 'erase:files']);
+    expect([...r.p.store.keys()].sort()).toEqual([StoreKeys.host, StoreKeys.installId].sort());
+    r.p.log.length = 0;
+    expect(r.controller.backToSignIn()).toMatchObject({ name: 'sign_in', host: 'acme.erp.example' });
+    expect(erased(r)).toEqual([]);
+  });
+
+  it('FR-HRM-MSEC-03 (R-1802): a token whose person cannot be read counts as somebody else', () => {
+    expect(subjectOf(accessToken('user-9', 1))).toBe('user-9');
+    for (const bad of [undefined, '', 'x', 'a.b.c', `a.${Buffer.from('{"sub":7}').toString('base64url')}.c`, `a.${Buffer.from('[]').toString('base64url')}.c`]) expect(subjectOf(bad)).toBeNull();
+  });
+
+  // ------------------------------------------------------------------ review R-1802: closed half-way, late answers, sign-out behind the lock
+  const turns = async (n = 20) => { for (let i = 0; i < n; i++) await new Promise((done) => setImmediate(done)); };
+  const never = () => new Promise<never>(() => undefined);
+  const userOf = (auth?: string) => subjectOf(auth?.slice('Bearer '.length));
+  /** The first person's session has ended by itself; their data is still on the phone; the server now answers for the second person. */
+  async function handedOn() {
+    const r = await signedIn();
+    r.controller.lockNow();
+    r.srv.s.refreshValid = false;
+    await r.controller.unlockWithPassword('pw');
+    Object.assign(r.srv.s, { refreshValid: true, user: 'user-2' });
+    await r.controller.start();
+    r.p.log.length = 0;
+    r.srv.s.requests.length = 0;
+    return r;
+  }
+
+  it.each(['eraseDatabase', 'eraseFiles'] as const)('FR-HRM-OFF-12 (review H1): closed in the middle of %s, the app finishes the erase before anybody unlocks', async (step) => {
+    const r = await handedOn();
+    const whole = r.p.platform[step];
+    r.p.platform[step] = never;
+    void r.controller.signIn('E-2002', 'pw');
+    await turns();
+    r.p.platform[step] = whole;
+    r.p.log.length = 0;
+    const again = rig({ over: r });
+    expect((await again.controller.start()).name).toBe('locked');
+    expect(erased(again)).toEqual(['erase:database', 'erase:files']); // before the lock screen shows
+    expect((await again.controller.unlockWithPassword('pw')).name).toBe('biometric');
+    expect(r.p.store.get(StoreKeys.owner)).toBe('user-2');
+    expect(r.p.store.has(StoreKeys.erasePending)).toBe(false);
+  });
+
+  it('FR-HRM-OFF-12 (review H1): the secure store failing once while the owner is read, or a close before the erase was written down, is made good at the unlock', async () => {
+    const r = await handedOn();
+    const { get } = r.p.keys;
+    let owners = 0;
+    r.p.keys.get = async (k, o) => {
+      if (k === StoreKeys.owner && ++owners === 2) throw new Error('keystore busy'); // the first read is the sign-in's, the second decides whose data it is
+      return get(k, o);
+    };
+    expect(await r.controller.signIn('E-2002', 'pw')).toMatchObject({ name: 'sign_in', error: 'errors.client.unexpected' });
+    r.p.keys.get = get;
+    expect(erased(r)).toEqual([]);
+    const again = rig({ over: r });
+    expect((await again.controller.start()).name).toBe('locked');
+    const seen: string[] = [];
+    again.controller.subscribe((x) => seen.push(`${x.name}:${erased(again).length}`));
+    expect((await again.controller.unlockWithPassword('pw')).name).toBe('biometric');
+    expect(erased(again)).toEqual(['erase:database', 'erase:files']);
+    expect(seen.filter((x) => /^(ready|biometric)/.test(x))).toEqual(['biometric:2']);
+    expect(r.p.store.get(StoreKeys.owner)).toBe('user-2');
+  });
+
+  it('FR-HRM-OFF-12 (review H1): when the owner cannot be written down the note of the erase stays, and nobody is let in', async () => {
+    const r = await handedOn();
+    const { set } = r.p.keys;
+    r.p.keys.set = async (k, v, o) => { if (k === StoreKeys.owner && v === 'user-2') throw new Error('keystore busy'); return set(k, v, o); };
+    expect(await r.controller.signIn('E-2002', 'pw')).toMatchObject({ name: 'wiped', failed: ['choices'] });
+    expect(r.p.store.has('erp.session.refresh')).toBe(false);
+    r.p.keys.set = set;
+    expect((await r.controller.acknowledgeWipe()).name).toBe('sign_in');
+    expect((await r.controller.signIn('E-2002', 'pw')).name).toBe('biometric');
+  });
+
+  it('FR-HRM-OFF-12, FR-HRM-MSEC-12 (review H1): the real store and outbox: after a close half-way the first person\'s punch is never sent, least of all with the second person\'s token', async () => {
+    const files: { port: ReturnType<typeof sqlitePort> | null; stuck: boolean } = { port: null, stuck: false };
+    /** One start of the app over the same storage: controller, vault, keeper and shell as App.tsx binds them. */
+    const app = (over?: { srv: ReturnType<typeof server>; p: ReturnType<typeof phone> }) => {
+      const r = rig({ over });
+      const keeper = new DatabaseKeeper({ keys: r.p.keys, randomBytes: random, open: async () => ({ ...(files.port ??= sqlitePort()), close: async () => undefined }), deleteFiles: async () => { if (files.stuck) await never(); files.port = null; } }, 'erp.db');
+      r.p.platform.eraseDatabase = () => keeper.erase();
+      let n = 0;
+      const runtime = new ShellRuntime({ controller: r.controller, keeper, clock: { now: () => new Date('2026-12-14T08:00:00Z') }, newKey: () => `key-${String(++n).padStart(8, '0')}`, requestPushToken: async () => ({ kind: 'unavailable' }), syncEveryMs: 1, schedule: () => () => undefined });
+      return { ...r, runtime };
+    };
+    const first = app();
+    await first.controller.start();
+    await first.controller.submitSetup('acme');
+    await first.controller.signIn('E-1001', 'pw');
+    await first.controller.chooseBiometric(false);
+    await first.runtime.start(first.runtime.policyView);
+    await first.runtime.keyValues!.set('month', 'ayesha');
+    await first.runtime.outboxOrNull!.enqueue({ command: 'hrm.attendance.mobile_punch', path: '/api/hrm/attendance/mobile-punches', body: { of: 'ayesha' } });
+    await turns();
+    first.srv.s.requests.length = 0;
+    await first.runtime.stop();
+    first.controller.lockNow();
+    first.srv.s.refreshValid = false;
+    await first.controller.unlockWithPassword('pw');
+    Object.assign(first.srv.s, { refreshValid: true, user: 'user-2' });
+    await first.controller.start();
+    files.stuck = true;
+    void first.controller.signIn('E-2002', 'pw');
+    await turns();
+    files.stuck = false;
+    const second = app(first);
+    await second.controller.start();
+    await second.controller.unlockWithPassword('pw');
+    await second.controller.chooseBiometric(false);
+    expect(second.controller.state.name).toBe('ready');
+    await second.runtime.start(second.runtime.policyView);
+    await second.runtime.syncNow(true);
+    await turns();
+    expect(await second.runtime.keyValues!.get('month')).toBeNull();
+    expect(await second.runtime.items()).toEqual([]);
+    expect(second.srv.s.requests.filter((q) => q.path === '/api/hrm/attendance/mobile-punches')).toEqual([]);
+  });
+
+  it('FR-HRM-MSEC-12 (review M1): the first person\'s unlock answers after the second person has signed in: nothing of it is kept or shown', async () => {
+    const r = await signedIn();
+    r.controller.lockNow();
+    let answer: (response: HttpResponse) => void = () => undefined;
+    r.srv.s.hold.set('/api/iam/auth/refresh', new Promise((done) => { answer = done; }));
+    const late = r.controller.unlockWithPassword('pw');
+    await turns();
+    await r.controller.signOut();
+    r.srv.s.user = 'user-2';
+    await r.controller.signIn('E-2002', 'pw');
+    await r.controller.chooseBiometric(false);
+    const kept = r.p.store.get('erp.session.refresh');
+    r.srv.s.requests.length = 0;
+    r.srv.s.user = 'user-1';
+    answer(r.srv.tokens());
+    await late;
+    await turns();
+    expect(r.p.store.get('erp.session.refresh')).toBe(kept);
+    expect(subjectOf((await r.vault.read())?.accessToken)).toBe('user-2');
+    expect(r.srv.s.requests).toEqual([]); // no step-up, no policy
+    expect(r.controller.state.name).toBe('ready');
+    expect(r.p.store.get(StoreKeys.owner)).toBe('user-2');
+  });
+
+  it('FR-HRM-MSEC-12 (review M1): a late unlock answer after a sign-out opens nothing again; a late approval answer leaves the sign-in screen alone', async () => {
+    const r = await signedIn();
+    r.controller.lockNow();
+    let answer: (response: HttpResponse) => void = () => undefined;
+    r.srv.s.hold.set('/api/iam/auth/refresh', new Promise((done) => { answer = done; }));
+    const late = r.controller.unlockWithPassword('pw');
+    await turns();
+    await r.controller.signOut();
+    answer(r.srv.tokens());
+    await late;
+    expect(r.controller.state.name).toBe('sign_in');
+    expect(r.p.store.has('erp.session.refresh')).toBe(false);
+    expect(await r.vault.read()).toBeNull();
+
+    const a = rig();
+    Object.assign(a.srv.s, { trust: 'pending', trustRequired: true });
+    await a.controller.start();
+    await a.controller.submitSetup('acme');
+    expect((await a.controller.signIn('E-1001', 'pw')).name).toBe('approval');
+    let go = (): void => undefined;
+    a.srv.s.hold.set('/api/kernel/mobile/policy', new Promise((done) => { go = () => done(undefined); }));
+    const checking = a.controller.checkApproval();
+    await turns();
+    await a.controller.signOut();
+    go();
+    await checking;
+    expect(a.controller.state.name).toBe('sign_in');
+    expect(a.timers.filter((x) => x.ms !== 30_000)).toEqual([]); // it does not go on asking either
+  });
+
+  it('FR-HRM-MSEC-12 (review M1): an action of the first person whose answer is a late bare 401 is not sent again with the second person\'s token', async () => {
+    const r = await signedIn();
+    const mine = r.controller.shellApi!;
+    let answer: (response: HttpResponse) => void = () => undefined;
+    r.srv.s.hold.set('/api/hrm/attendance/mobile-punches', new Promise((done) => { answer = done; }));
+    const punch = mine.command('POST', '/api/hrm/attendance/mobile-punches', { of: 'ayesha' }, { idempotencyKey: 'key-00000001' });
+    const refused = expect(punch).rejects.toMatchObject({ status: 401 });
+    await turns();
+    r.controller.lockNow();
+    await r.controller.signOut();
+    r.srv.s.user = 'user-2';
+    await r.controller.signIn('E-2002', 'pw');
+    answer(reply(401));
+    await refused;
+    const punches = r.srv.s.requests.filter((q) => q.path === '/api/hrm/attendance/mobile-punches');
+    expect(punches.map((q) => userOf(q.auth))).toEqual(['user-1']);
+    // and nothing it starts later finds a token at all
+    await expect(mine.json('GET', '/api/kernel/me')).rejects.toBeDefined();
+    expect(r.srv.s.requests.at(-1)?.auth).toBeUndefined();
+    expect(subjectOf((await r.vault.read())?.accessToken)).toBe('user-2');
+  });
+
+  it('FR-HRM-MSEC-12 (review M2, L2): signing out behind the lock ends the session on the server and the alerts on the phone, and waits for neither', async () => {
+    const r = await signedIn();
+    r.controller.lockNow();
+    r.p.log.length = 0;
+    r.srv.s.requests.length = 0;
+    await r.controller.signOut();
+    await turns();
+    const told = r.srv.s.requests.filter((q) => q.path === '/api/iam/auth/sign-out');
+    expect(told.map((q) => userOf(q.auth))).toEqual(['user-1']);
+    expect(r.srv.s.requests[0]?.body.device).toMatchObject({ installId: expect.stringMatching(/^[0-9a-f]{32}$/) }); // the refresh names its phone (R-645)
+    expect(r.p.log).toContain('alerts:end');
+    expect(r.p.store.has('erp.session.refresh')).toBe(false); // the server's new tokens are not kept
+    // a connection that hangs, and none at all: the data is gone all the same
+    for (const how of ['hangs', 'down'] as const) {
+      const h = await signedIn();
+      h.controller.lockNow();
+      h.p.log.length = 0;
+      if (how === 'down') h.srv.s.down = true;
+      else h.srv.s.hold.set('/api/iam/auth/refresh', never());
+      expect((await h.controller.signOut()).name).toBe('sign_in');
+      expect(erased(h)).toEqual(['erase:database', 'erase:files']);
+      expect(h.p.log).toContain('alerts:end');
+    }
+  });
+
+  it('FR-HRM-OFF-12 (review L3): a phone set up by an earlier app has no owner yet: the unlock records them, so their own unsent work survives their next sign-in', async () => {
+    const r = await signedIn();
+    r.p.store.delete(StoreKeys.owner);
+    r.p.log.length = 0;
+    r.controller.lockNow();
+    expect((await r.controller.unlockWithPassword('pw')).name).toBe('ready');
+    expect(r.p.store.get(StoreKeys.owner)).toBe('user-1');
+    r.controller.lockNow();
+    r.srv.s.refreshValid = false;
+    await r.controller.unlockWithPassword('pw');
+    r.srv.s.refreshValid = true;
+    await r.controller.start();
+    expect((await r.controller.signIn('E-1001', 'pw')).name).toBe('ready');
+    expect(erased(r)).toEqual([]);
+  });
+
+  it('FR-HRM-MOB-23 (review L5): closed while a biometric session was being cleared, the phone still takes the next sign-in', async () => {
+    const r = await signedIn();
+    expect(await r.vault.enableBiometric()).toBe(true);
+    r.p.store.delete('erp.session.refresh.sealed');
+    r.p.guarded.clear(); // the mode is left without its key
+    const again = rig({ over: r });
+    await again.controller.start();
+    expect((await again.controller.signIn('E-1001', 'pw')).name).toBe('ready');
+    expect(r.p.store.has('erp.session.refresh')).toBe(true);
+  });
+
+  it('FR-HRM-OFF-12 (review H1, L3): a phone without an owner on which somebody else began to sign in is not taken over at the unlock', async () => {
+    const r = await handedOn();
+    r.p.store.delete(StoreKeys.owner); // the first person's data comes from an earlier app
+    const { get } = r.p.keys;
+    let owners = 0;
+    r.p.keys.get = async (k, o) => { if (k === StoreKeys.owner && ++owners === 2) throw new Error('keystore busy'); return get(k, o); };
+    await r.controller.signIn('E-2002', 'pw');
+    r.p.keys.get = get;
+    expect(erased(r)).toEqual([]);
+    const again = rig({ over: r });
+    await again.controller.start();
+    await again.controller.unlockWithPassword('pw');
+    expect(erased(again)).toEqual(['erase:database', 'erase:files']);
+  });
+
+  it('FR-HRM-OFF-12 (review H1): a biometric unlock asks whose data it is as well', async () => {
+    const r = await signedIn();
+    await r.vault.enableBiometric();
+    r.p.store.set(StoreKeys.owner, 'somebody-else');
+    r.controller.lockNow();
+    r.p.log.length = 0;
+    expect((await r.controller.unlockWithBiometric()).name).toBe('ready');
+    expect(erased(r)).toEqual(['erase:database', 'erase:files']);
+    expect(r.p.store.get(StoreKeys.owner)).toBe('user-1');
   });
 });

@@ -39,6 +39,13 @@ export class SessionVault implements TokenStore {
   /** After a lock, the wrapping key that seals a refresh still in flight (dropped at the next unlock or clear). */
   private pendingKey: Uint8Array | null = null;
   private lockedOnce = false;
+  /**
+   * Which session this is: it goes up when a session is cleared, never at a lock. Work that began under an earlier number belongs to somebody whose session is over: its late
+   * answer is not kept (review R-1802 M1).
+   */
+  epoch = 0;
+  /** Writes and clears run one after the other, so a rotated token still being written can never outlive the clear that follows it. */
+  private tail: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly store: SecureKeyStore,
@@ -48,11 +55,22 @@ export class SessionVault implements TokenStore {
   ) {}
 
   // ------------------------------------------------------------------ TokenStore (what the client layer sees)
-  async read(): Promise<StoredSession | null> {
-    return this.session;
+  read(): Promise<StoredSession | null> {
+    return Promise.resolve(this.session);
   }
 
-  async write(session: StoredSession): Promise<void> {
+  private next(work: () => Promise<void>): Promise<void> {
+    const done = this.tail.then(work);
+    this.tail = done.catch(() => undefined);
+    return done;
+  }
+
+  write(session: StoredSession): Promise<void> {
+    const { epoch } = this;
+    return this.next(() => this.keep(session, epoch));
+  }
+
+  private async keep(session: StoredSession, epoch: number): Promise<void> {
     // A refresh that ends after the app locked (review L1): with biometric unlock the wrapping key is gone, so the rotated token is sealed with the key
     // kept for in-flight refreshes; the session is never put back in memory behind the lock screen.
     if (this.mode === 'biometric' && this.wrappingKey === null && this.pendingKey !== null) {
@@ -63,22 +81,25 @@ export class SessionVault implements TokenStore {
     }
     const locked = this.session === null && this.mode === 'plain' && this.lockedOnce;
     await this.persist(session);
-    if (!locked) {
+    if (!locked && epoch === this.epoch) {
       this.session = session;
     }
   }
 
-  async clear(): Promise<void> {
+  clear(): Promise<void> {
+    this.epoch += 1;
     this.session = null;
     this.wrappingKey = null;
     this.pendingKey = null;
     this.lockedOnce = false;
-    for (const key of [VaultKeys.refresh, VaultKeys.sealedRefresh, VaultKeys.sessionId]) {
-      await this.store.remove(key);
-    }
-    await this.store.remove(VaultKeys.wrappingKey, { auth: true });
-    await this.store.remove(VaultKeys.mode);
     this.mode = 'plain';
+    return this.next(async () => {
+      // The mode goes first (review R-1802 L5): an app closed half-way must not come back in biometric mode without its key.
+      for (const key of [VaultKeys.mode, VaultKeys.refresh, VaultKeys.sealedRefresh, VaultKeys.sessionId]) {
+        await this.store.remove(key);
+      }
+      await this.store.remove(VaultKeys.wrappingKey, { auth: true });
+    });
   }
 
   // ------------------------------------------------------------------ the app's use
