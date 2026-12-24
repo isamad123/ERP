@@ -14,13 +14,19 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
 - [ ] Signing done outside the repository; no keystore or Firebase file committed (gitleaks and `pnpm gates` green).
 - [ ] Firebase project file supplied for the real build only; push provider configured on the server (R-716) and relay for on-premises customers (R-728).
 - [ ] Supported Android versions reviewed (`docs/runbooks/mobile-support.md`); device survey received or the placeholder floor (API 26) accepted in the release notes.
-- [ ] Store listing entered by the owner, the privacy answers from the table in section 4 of the runbook (location **is** collected, R-1808); private package hosted with its SHA-256 published to customers' IT.
+- [ ] Store listing entered by the owner, the privacy answers from the tables in section 4 of the runbook (location **is** collected, R-1808); private package hosted with its SHA-256 published to customers' IT.
 - [ ] Minimum-version rollout plan agreed (section 6 of the runbook).
 - [ ] The server's mobile policy carries branding, widget order and the help link if the owner wants them (R-912).
 
 ## Known items, not in 1.1 (product owner, 2026-12-24: the rest of the S1.76b security review waits for Release 1.2)
-- [ ] **R-1801, failed sign-ins are not limited per caller address by the product.** An account locks after wrong passwords and phones have call limits, but a few common passwords tried on many accounts from one address are not slowed (R-574). For 1.1 the operator sets a limit on the sign-in addresses at the proxy (go-live checklist 1.0, item 12). Fix ready on branch `claude/s176b-security-review`.
+- [ ] **R-1801, failed sign-ins are not limited per caller address by the product.** An account locks after wrong passwords and phones have call limits, but a few common passwords tried on many accounts from one address are not slowed (R-574). **What the operator does for 1.1, before go-live:** the reverse proxy limits the calls per caller address and answers 429 above the limit.
+  - Limit the addresses that check a password, a code or a link: `/api/iam/auth/sign-in`, `/mfa`, `/mfa/email-code`, `/mfa-enrolment`, `/mfa-enrolment/confirm`, `/password-change`, `/password/forgot`, `/password/reset`, `/activate` (all under `/api/iam/auth`), and on the console host `/api/platform/auth/sign-in`, `/mfa`, `/activation`, `/activation/complete`.
+  - Leave `/refresh`, `/sign-out` and `/device-wipe` out of this limit, or give them a much higher one: every phone and browser in use renews its sign-in every few minutes, and a whole office often shares one address.
+  - The customer chooses the number from the most people who sign in from one address at the start of a shift. The proxy must see the real caller address, not another proxy's.
+  - Evidence for the go-live record: the proxy's setting; from one address, wrong sign-ins above the limit answered 429; at the same time a right sign-in from another address works.
+  - Fix in the product ready on branch `claude/s176b-security-review` (Release 1.2).
 - [ ] **R-1804, four Android libraries with published advisories:** `commons-io` 2.6, `gson` 2.8.6 and `guava` 33.3.1, brought in by other libraries (raising them is ready on the same branch), and OpenSSL 3.3.2 inside the encrypted database, out of support (its six advisories concern functions the database does not use). The owner accepts them by name for 1.1 here.
+- [ ] **R-1805, the phone can take a position before any notice exists.** If a company switches location on without having published its location notice, the app asks for the position at a punch or a task step and sends it; the server refuses the punch, and the phone then removes the position from its copy. **For 1.1:** publish the notice before `hrm.att.location_enabled` is switched on (go-live checklist 1.0, item 23), with a screenshot of the notice. The app waits for a notice from Release 1.2.
 
 ## Executive workspace (S1.69c)
 - [ ] Each customer told that the executive dashboard hides groups of fewer than 5 people while `hrm.exec.min_group_size` is not set (the suggested floor, R-1393), and either keeps it or sets its own (2 at the least).

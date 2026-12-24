@@ -24,22 +24,57 @@ Push needs the company's Firebase project file (`google-services.json`). It is *
 The exception to D-09 covers push messaging only (Firebase Cloud Messaging and the Google Play services it needs). Analytics, Crashlytics, ML Kit and every other Google service stay refused by `native-check.mjs`.
 
 ## 4. Store steps (the owner's, not built here)
-Create the store developer account and the app listing; fill in the privacy questions with the table below; upload the signed bundle to the internal test track first; promote after the checks in section 6. Listing text and screenshots are the owner's.
+Create the store developer account and the app listing; fill in the privacy questions with the tables below; upload the signed bundle to the internal test track first; promote after the checks in section 6. Listing text and screenshots are the owner's.
 
 **What to declare (R-1808; check it again whenever a function is added).** A wrong answer here is a false statement to the store and to employees.
 
+How to read the table (Google's help page "Provide information for Google Play's Data safety section", read on 2026-12-24; read it again when you fill in the form):
+- Google calls data **collected** when the app **sends it off the phone**. The first table is what the app sends: declare every row. The second table is what the app only receives and shows: the form does not count it as collected, but the privacy notice for employees must name it.
+- **Required** means that the person cannot use the app, or cannot do what their company asks, without giving it. **Choice** means that everybody can use the app without giving it.
+- Nothing is "processed ephemerally": the employer's server keeps it.
+- An app that is only offered privately to one organisation does not need the form. Use the tables for that customer's privacy notice.
+
+**1. What the app sends (declare as collected)**
+
+| Data | Type in the form | Required or choice | What it is for |
+| --- | --- | --- | --- |
+| Position, precise and approximate, with its accuracy and whether the phone says it is simulated. Only while the app is open, one position at each punch or task step the company set up for it, after the person has seen the company's notice; never in the background. Companies can leave it off | Location: precise location, approximate location | Required (a company may refuse a punch without it) | App functionality; fraud prevention, security and compliance |
+| User name or e-mail at sign-in | Personal info: user IDs, e-mail address | Required | App functionality; account management |
+| Telephone and e-mail the person changes in their profile | Personal info: phone number, e-mail address | Choice | App functionality |
+| **Home address** the person changes in their profile | Personal info: address | Choice | App functionality |
+| **Marital status** the person changes in their profile | Personal info: other info | Choice | App functionality |
+| **Other people's data:** the name, relation and telephone of dependants and emergency contacts, and the date of birth of dependants, typed by the person | Personal info: name, phone number, other info | Choice | App functionality |
+| **Proof files of a leave request, which can be medical papers** | Health info; files and docs; photos | Choice (a company may ask for proof for some kinds of leave) | App functionality |
+| Photographs and files the person takes or picks: profile picture, documents for the employee file, proof for a correction, task evidence, handover evidence | Photos; files and docs | Choice | App functionality |
+| Name and signature of the person who receives a delivery or a finished task, where the task asks for it | Personal info: name; photos | Choice | App functionality |
+| **Attendance:** punches with their time, and corrections with the reason | Personal info: other info; app activity: other user-generated content | Required | App functionality |
+| **Leave** requests with dates and reason; an approver's decisions and comments | the same | Choice | App functionality |
+| **Performance:** progress on goals, review answers about oneself and about colleagues, comments. **Learning:** enrolments. **Job applications** inside the company with the answers given. Votes and survey answers. Assets confirmed or returned | the same | Choice | App functionality |
+| Requests, helpdesk tickets and their messages, task comments, a grievance, a resignation and the exit interview | Messages: other in-app messages; app activity: other user-generated content | Choice | App functionality |
+| Words typed into the search and the staff directory | App activity: in-app search history | Choice | App functionality |
+| A random installation number and the push address (Google Firebase Cloud Messaging) | Device or other IDs | Required | App functionality; fraud prevention, security and compliance |
+| **Phone model, Android version, app version, and whether the phone looks rooted or is an emulator**, at every sign-in and renewal of the sign-in. The server also records the internet address | Device or other IDs (the form has no closer type) | Required | Fraud prevention, security and compliance |
+
+**2. What the app only receives and shows (name it in the privacy notice)**
+
+| Data | Kept on the phone |
+| --- | --- |
+| Employee number, job, manager, qualifications, **date of birth, gender, marital status, nationality**, identity numbers (last four digits), home address, dependants and emergency contacts | No; a change the person could not send yet waits as a draft |
+| Pay, payslips, salary history, loans, claims, tax certificates and benefits; bank account (masked until the person asks to see it) | No, unless the company allows a pay summary to be kept for some minutes. A payslip file is never written to the phone |
+| Attendance months, tasks, announcements, learning, colleagues in the staff directory (name, job title, unit, work contacts) | Yes, in the encrypted store |
+| The person's own documents and letters from the employer | Only a file the person marks to keep on the phone, where the company allows it; in the encrypted store |
+| For managers and HR: the names, attendance, leave and requests of their team; for executives: totals | The executive totals only, for a limited time |
+
+**3. The other questions**
+
 | Question | Answer |
 | --- | --- |
-| Precise and approximate location | **Collected**, only while the app is open and only at a punch or a task step the company set up for it, after the person has seen the company's notice; optional for the company; never in the background |
-| Name, e-mail, telephone, employee number, identity number (masked) | Collected: the employer's own staff record |
-| Pay, bank account (masked until revealed), claims and loans | Collected: shown to the person, not kept on the phone unless the company allows it |
-| Photographs and files | Collected when the person takes or picks one (task evidence, documents, profile picture) |
-| Messages and texts the person writes | Collected: requests, helpdesk tickets, task comments, survey answers, a grievance, a resignation and the exit interview. A grievance, an exit form and a survey answer are never kept on the phone |
-| Device or other identifiers | A random installation number and the push address (Google Firebase Cloud Messaging) |
-| Fingerprint, face, contacts, calendar, messages, browsing, advertising number | Not read |
+| Fingerprint, face, the phone's own contacts, calendar and messages, browsing, advertising number | Not read |
 | Crash reports, analytics, advertising | None |
 | Sent to whom | The employer's own ERP server (hosted by the vendor for a cloud customer). Google receives the push address and, with each push, a title key, a link and a language; for an on-premises customer these pass through the vendor's push relay, which keeps none of them. Setting up by company code asks the vendor's lookup for the server's address |
-| Encrypted in transit; can the person ask for deletion | Yes; through the employer (privacy tools, S1.53a). Signing out erases the phone's copy |
+| Is data "shared" | Google does not count a service provider that works on the developer's instructions as sharing. **The owner confirms with counsel** how to answer for a customer that runs its own server: there the employer, not the vendor, receives the data |
+| Kept on the phone | A grievance, an exit form and a survey answer never. What the person entered and the app could not send yet (punches, requests, drafts, task photographs) waits in the encrypted store, as does everything in table 2 marked as kept |
+| Encrypted in transit; can the person ask for deletion | Yes; through the employer (privacy tools, S1.53a), who must keep some records by law. Signing out erases the phone's copy |
 
 ## 5. Private package
 The signed APK or AAB is hosted by the customer's IT or by the vendor on a link the customer controls. Steps for IT: download, check the SHA-256 shown next to the file, install through their device manager, and set the managed configuration (`docs/runbooks/mobile-setup.md`, keys `tenant_host` and `tenant_code`). A new version is installed over the old one with the same signing key; the data on the phone stays. The app tells the person to install the new package when the server's policy asks for it (prompt or forced).
@@ -56,6 +91,6 @@ The signed APK or AAB is hosted by the customer's IT or by the vendor on a link 
 - **No open severity-1 or severity-2 defect** and **no open privacy or security review finding** (ROA-04) on the release's list; the owner signs the list.
 - Emulator run (manual workflow `mobile-device-test.yml`, never required) on the lowest supported Android version and the newest: sign-in, lock, wipe, offline capture and sync (R-814).
 - The supported Android versions are reviewed (`docs/runbooks/mobile-support.md`); until the owner supplies a device survey the floor is the placeholder Android 8 (API 26).
-- Nothing of the app is copied to a cloud backup or to a new phone: `pnpm build:android` reads the backup and transfer rules of the package itself and fails when they are weaker (R-1803).
+- Nothing of the app is copied to a cloud backup or to a new phone: after building, `pnpm build:android` reads the package's merged manifest and the rules file it was built from (`res/xml/erp_no_transfer.xml`), not the finished package, and fails when they are weaker (R-1803). It builds the APK only: for a store bundle (AAB) look at the rules inside the bundle by hand.
 - Firebase file present for the real build, absent for CI builds.
 - The release checklist `docs/release/release-checklist-1.1.md` is complete.
