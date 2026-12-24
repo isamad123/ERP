@@ -3379,6 +3379,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             // S1.25b: separations (catalogue, own status, list, alumni, one, clearance of an employment, record an exit, withdraw an accepted one, exit data, a proposed letter) and the probation outcome.
             "GET /api/hrm/separation-catalogue" => ("/api/hrm/separation-catalogue", null),
             "GET /api/hrm/my/separation" => ("/api/hrm/my/separation", null),
+            "GET /api/hrm/me/exit" => ("/api/hrm/me/exit", null), // S1.71c
             "GET /api/hrm/separations" => ("/api/hrm/separations", null),
             "GET /api/hrm/alumni" => ("/api/hrm/alumni", null),
             "GET /api/hrm/separations/{id:guid}" => ($"/api/hrm/separations/{m.SepRead}", null),

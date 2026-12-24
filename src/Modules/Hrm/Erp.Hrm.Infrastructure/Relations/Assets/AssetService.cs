@@ -41,6 +41,8 @@ internal sealed partial class AssetService(
     public const string InUse = "errors.hrm.asset.in_use";
     public const string Retired = "errors.hrm.asset.retired";
     public const string AlreadyAcknowledged = "errors.hrm.asset.already_acknowledged";
+    public const string ReturnAlreadyAsked = "errors.hrm.asset.return_already_asked"; // S1.71c
+    public const string NoteTooLong = "errors.hrm.asset.note_too_long"; // S1.71c
     public const string NoAckNeeded = "errors.hrm.asset.no_ack_needed";
     public const string PeriodInvalid = "errors.hrm.asset.period_invalid";
     public const string BookingConflict = "errors.hrm.asset.booking_conflict";

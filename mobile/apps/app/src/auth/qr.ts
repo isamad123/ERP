@@ -1,7 +1,7 @@
 // Reads a setup QR code from a photo (slice S1.65b item 6; ADR-mobile-stack finding 4: the camera's barcode scanner is off because it brings Google ML
 // Kit, R-813). The photo is a small JPEG taken by expo-camera; `jpeg-js` (BSD-3-Clause) turns it into pixels and `jsqr` (Apache-2.0) finds the code, both
 // pure JavaScript. The text then goes through `parseSetupQr`: only the documented `erp-setup:1;…` form is accepted.
-import { decode } from 'jpeg-js';
+import decode from 'jpeg-js/lib/decoder';
 import jsQR from 'jsqr';
 
 /** The largest picture decoded (pixels): a bigger one is refused rather than freezing the app. */

@@ -6,8 +6,11 @@ using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Forms;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
+using Erp.Hrm.Contracts.Checklists;
 using Erp.Hrm.Contracts.Forms;
+using Erp.Hrm.Contracts.Separations;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Checklists;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Leave;
@@ -24,6 +27,8 @@ namespace Erp.Hrm.Infrastructure.Forms;
 /// context. A caller sees and answers only the sections their role holds (<see cref="FormRoles"/>): the employee being reviewed, the manager, HR (everyone who may design forms). A response is a
 /// draft until submitted (mandatory, type and range checks), then waits for sign-off by the subject's line manager (the field <c>line_manager</c>, so a subject without a sign-in still reaches their
 /// own manager, R-305) and is locked on approval; a database trigger refuses any change after that. The same service is the public contract <see cref="IFormResponseService"/>.
+/// A leaver's exit form (context <c>exit</c>, slice S1.71c, FR-HRM-ONB-05, R-1742) is confidential: only the leaver writes it, it has no sign-off, once sent the leaver sees only that it was
+/// sent, the answers are read (and the read is logged) only with <c>hrm.separations.exit_data</c> in scope and never by the leaver, and to everybody else the response does not exist.
 /// </summary>
 internal sealed class FormResponseService(
     HrmDbContext db,
@@ -33,6 +38,7 @@ internal sealed class FormResponseService(
     IDataScopeFilter scope,
     IFieldAccess fields,
     IWorkflowService workflow,
+    ISensitiveAccessLog accessLog,
     EmploymentApplier applier) : IFormResponses, IFormResponseService
 {
     public const string FormRequired = "errors.hrm.form.response.form_required";
@@ -48,7 +54,7 @@ internal sealed class FormResponseService(
     public const string SchemaBroken = "errors.hrm.form.response.schema_broken";
     public const string ReviewAnswerElsewhere = "errors.hrm.performance.review_answer_elsewhere";
 
-    private static readonly string[] Contexts = [FormValues.ContextReview, FormValues.ContextProbation, FormValues.ContextOnboarding];
+    private static readonly string[] Contexts = [FormValues.ContextReview, FormValues.ContextProbation, FormValues.ContextOnboarding, FormValues.ContextExit];
 
     private DbContextScopeSource Source => new(db);
 
@@ -71,7 +77,7 @@ internal sealed class FormResponseService(
         }
 
         var row = await db.Set<FormResponse>().FirstOrDefaultAsync(r => r.Id == responseId, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, FormResponseAccess.Scope, "respond", Source, cancellationToken).ConfigureAwait(false) || await IsReviewAnswerAsync(row, cancellationToken).ConfigureAwait(false))
+        if (row is null || row.ContextType == FormValues.ContextExit || !await scope.AllowsAsync(row, FormResponseAccess.Scope, "respond", Source, cancellationToken).ConfigureAwait(false) || await IsReviewAnswerAsync(row, cancellationToken).ConfigureAwait(false))
         {
             db.ChangeTracker.Clear();
             return FormResponseResult.Refused("errors.data.not_found");
@@ -99,7 +105,7 @@ internal sealed class FormResponseService(
 
         var (schema, _) = await SchemaOfAsync(row.FormVersionId, cancellationToken).ConfigureAwait(false);
         var answers = schema is null ? JsonSerializer.SerializeToElement(new Dictionary<string, object?>()) : FormRules.ReduceAnswers(schema, roles, row.Answers.RootElement);
-        var canSeeScore = (await ScoresShownAsync([row], cancellationToken).ConfigureAwait(false)).Contains(row.Id);
+        var canSeeScore = row.ContextType != FormValues.ContextExit && (await ScoresShownAsync([row], cancellationToken).ConfigureAwait(false)).Contains(row.Id);
         return new FormResponseSummary(row.Id, row.FormVersionId, row.SubjectEmploymentId, row.RespondentEmploymentId, row.ContextType, row.ContextId, row.Status,
             canSeeScore ? row.Score : null, row.SubmittedAt, answers);
     }
@@ -136,6 +142,18 @@ internal sealed class FormResponseService(
         if (subject is null || !await scope.AllowsAsync(new FormResponse { CompanyId = subject.CompanyId, SubjectEmploymentId = subject.Id }, FormResponseAccess.Scope, "respond", Source, ct).ConfigureAwait(false))
         {
             return (PeopleResult.NotFound, null);
+        }
+
+        // An exit form belongs to an item of the leaver's own offboarding checklist and is the leaver's alone to start (S1.71c, R-1742).
+        if (request.ContextType == FormValues.ContextExit && !await IsOwnExitItemAsync(request.ContextId, subject, ct).ConfigureAwait(false))
+        {
+            return (PeopleResult.Fields(new Dictionary<string, string[]> { ["contextId"] = [ContextInvalid] }), null);
+        }
+
+        // And that item takes no other form: the ordinary one would go to the line manager for sign-off (review M1, R-1753).
+        if (request.ContextType != FormValues.ContextExit && await ChecklistActions.IsOffboardingItemAsync(db, request.ContextId, ct).ConfigureAwait(false))
+        {
+            return (PeopleResult.Fields(new Dictionary<string, string[]> { ["contextType"] = [ContextInvalid] }), null);
         }
 
         if (request.FormVersionId is null && request.FormId is null)
@@ -185,6 +203,11 @@ internal sealed class FormResponseService(
             }
 
             respondent = own[0];
+        }
+
+        if (request.ContextType == FormValues.ContextExit && respondent != subject.Id)
+        {
+            return (PeopleResult.Fields(new Dictionary<string, string[]> { ["respondentEmploymentId"] = [ContextInvalid] }), null);
         }
 
         // Only the respondent starts their own response; HR (who designs forms) may start one for someone else.
@@ -252,7 +275,7 @@ internal sealed class FormResponseService(
         }
 
         row.Answers = JsonSerializer.SerializeToDocument(Merge(schema!, writeRoles, row.Answers.RootElement, request.Answers));
-        row.Score = FormRules.Score(schema!, writeRoles, row.Answers.RootElement);
+        row.Score = row.ContextType == FormValues.ContextExit ? null : FormRules.Score(schema!, writeRoles, row.Answers.RootElement); // an exit form is not a rating (S1.71c)
         EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);
         return await SaveAsync(row, cancellationToken).ConfigureAwait(false);
     }
@@ -276,9 +299,9 @@ internal sealed class FormResponseService(
         var now = clock.UtcNow;
         row.Status = "submitted";
         row.SubmittedAt = now;
-        row.Score = FormRules.Score(schema!, writeRoles, row.Answers.RootElement);
+        row.Score = row.ContextType == FormValues.ContextExit ? null : FormRules.Score(schema!, writeRoles, row.Answers.RootElement); // an exit form is not a rating (S1.71c)
         EmploymentApplier.Bump(row, now, actor.UserId);
-        if (!startSignOff)
+        if (!startSignOff || row.ContextType == FormValues.ContextExit)
         {
             return await SaveAsync(row, cancellationToken).ConfigureAwait(false);
         }
@@ -355,8 +378,13 @@ internal sealed class FormResponseService(
             return PeopleResult.Conflict(SchemaBroken);
         }
 
-        var canSeeScore = (await ScoresShownAsync([row], cancellationToken).ConfigureAwait(false)).Contains(row.Id);
+        var canSeeScore = row.ContextType != FormValues.ContextExit && (await ScoresShownAsync([row], cancellationToken).ConfigureAwait(false)).Contains(row.Id);
         var writeRoles = await WriteRolesAsync(row, cancellationToken).ConfigureAwait(false);
+        if (row.ContextType == FormValues.ContextExit && roles.Contains(FormRoles.Hr))
+        {
+            await accessLog.RecordAsync("hrm.form_responses", row.Id, ["answers"], "view", 1, cancellationToken).ConfigureAwait(false);
+        }
+
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             id = row.Id, status = row.Status, formVersionId = row.FormVersionId, subjectEmploymentId = row.SubjectEmploymentId, respondentEmploymentId = row.RespondentEmploymentId,
@@ -397,7 +425,15 @@ internal sealed class FormResponseService(
         var respondentUsers = await UsersAsync(rows.Select(r => r.RespondentEmploymentId).OfType<Guid>().Distinct().ToList(), cancellationToken).ConfigureAwait(false);
         // A person reviewed by someone else sees that response only once it is signed off (locked); the respondent and HR always see theirs.
         var visible = rows.Where(r => hr || (r.RespondentEmploymentId is { } rid && respondentUsers.GetValueOrDefault(rid) == actor.UserId) || !mine.Contains(r.SubjectEmploymentId) || r.Status == "locked").ToList();
-        var scoresShown = await ScoresShownAsync(visible, cancellationToken).ConfigureAwait(false);
+        var exits = visible.Where(r => r.ContextType == FormValues.ContextExit).ToList();
+        if (exits.Count > 0)
+        {
+            var readable = await ExitReadableAsync(exits.Select(r => (r.CompanyId, r.SubjectEmploymentId)), cancellationToken).ConfigureAwait(false);
+            visible = visible.Where(r => r.ContextType != FormValues.ContextExit || mine.Contains(r.SubjectEmploymentId)
+                || (r.Status != "draft" && readable.Contains(r.SubjectEmploymentId))).ToList(); // review L3: HR does not see that a form was begun
+        }
+
+        var scoresShown = await ScoresShownAsync(visible.Where(r => r.ContextType != FormValues.ContextExit).ToList(), cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             items = visible.Select(r => new
@@ -435,13 +471,20 @@ internal sealed class FormResponseService(
         if (!await CanWriteAsync(row, ct).ConfigureAwait(false))
         {
             db.ChangeTracker.Clear();
-            return (null, PeopleResult.Forbidden(NotYours), null);
+            return (null, row.ContextType == FormValues.ContextExit ? PeopleResult.NotFound : PeopleResult.Forbidden(NotYours), null);
         }
 
         if (row.Status != "draft")
         {
             db.ChangeTracker.Clear();
             return (null, PeopleResult.Conflict(NotDraft), null);
+        }
+
+        // A draft begun for an offboarding item before the confidential exit form existed is never sent: the leaver starts the exit form instead (R-1753).
+        if (row.ContextType == FormValues.ContextOnboarding && await ChecklistActions.IsOffboardingItemAsync(db, row.ContextId, ct).ConfigureAwait(false))
+        {
+            db.ChangeTracker.Clear();
+            return (null, PeopleResult.Conflict(ContextInvalid), null);
         }
 
         var (schema, _) = await SchemaOfAsync(row.FormVersionId, ct).ConfigureAwait(false);
@@ -472,6 +515,19 @@ internal sealed class FormResponseService(
             return (null, PeopleResult.NotFound, [], false);
         }
 
+        if (row.ContextType == FormValues.ContextExit)
+        {
+            // The leaver: their own draft; once sent, only that it was sent (no section, no answer). Somebody else: exit data in scope, and only what was sent.
+            if (await IsMineAsync(row.SubjectEmploymentId, ct).ConfigureAwait(false))
+            {
+                return (row, null, row.Status == "draft" ? [FormRoles.Employee] : [], false);
+            }
+
+            return row.Status != "draft" && (await ExitReadableAsync([(row.CompanyId, row.SubjectEmploymentId)], ct).ConfigureAwait(false)).Count > 0
+                ? (row, null, [.. FormRoles.All], true)
+                : (null, PeopleResult.NotFound, [], false);
+        }
+
         var hr = await permissions.HasPermissionAsync(FormPermissions.Design, ct).ConfigureAwait(false);
         var subjectIsMe = await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == row.SubjectEmploymentId && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
         var respondentIsMe = row.RespondentEmploymentId is { } rid && await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == rid && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
@@ -489,6 +545,38 @@ internal sealed class FormResponseService(
     private async Task<bool> IsReviewAnswerAsync(FormResponse row, CancellationToken ct) =>
         row.ContextType == FormValues.ContextReview && await db.Set<ReviewAssignment>().AsNoTracking().AnyAsync(a => a.Id == row.ContextId, ct).ConfigureAwait(false);
 
+    private Task<bool> IsMineAsync(Guid employmentId, CancellationToken ct) =>
+        db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId && e.UserRef == actor.UserId, ct);
+
+    /// <summary>Whether the item is a form item for the leaver on this employment's own offboarding checklist, and the caller is that leaver.</summary>
+    private async Task<bool> IsOwnExitItemAsync(Guid itemId, Employment subject, CancellationToken ct) =>
+        subject.UserRef == actor.UserId && await (from i in db.Set<ChecklistItem>().AsNoTracking()
+                                                  join c in db.Set<Checklist>().AsNoTracking() on i.ChecklistId equals c.Id
+                                                  where i.Id == itemId && i.OwnerKind == ChecklistOwnerKinds.Employee && (i.ActionKind == ChecklistActionKinds.Form || i.ActionKind == ChecklistActionKinds.Survey)
+                                                      && c.EmploymentId == subject.Id && c.Kind == ChecklistStatuses.Offboarding && c.Status != ChecklistStatuses.Cancelled
+                                                  select i.Id).AnyAsync(ct).ConfigureAwait(false);
+
+    /// <summary>The leavers, never the caller, whose exit data the caller may read (<c>hrm.separations.exit_data</c> and its data scope): the authorised HR roles of FR-HRM-ONB-05.</summary>
+    private async Task<HashSet<Guid>> ExitReadableAsync(IEnumerable<(Guid Company, Guid Employment)> leavers, CancellationToken ct)
+    {
+        var allowed = new HashSet<Guid>();
+        if (!await permissions.HasPermissionAsync(SeparationPermissions.ExitData, ct).ConfigureAwait(false))
+        {
+            return allowed;
+        }
+
+        foreach (var (company, employment) in leavers.Distinct())
+        {
+            if (!await IsMineAsync(employment, ct).ConfigureAwait(false)
+                && await scope.AllowsAsync(new Separation { CompanyId = company, EmploymentId = employment }, SeparationAccess.Scope, "exit_data", Source, ct).ConfigureAwait(false))
+            {
+                allowed.Add(employment);
+            }
+        }
+
+        return allowed;
+    }
+
     private async Task<List<string>> WriteRolesAsync(FormResponse row, CancellationToken ct)
     {
         if (row.RespondentEmploymentId == row.SubjectEmploymentId)
@@ -499,8 +587,9 @@ internal sealed class FormResponseService(
         return await permissions.HasPermissionAsync(FormPermissions.Design, ct).ConfigureAwait(false) ? [FormRoles.Manager, FormRoles.Hr] : [FormRoles.Manager];
     }
 
-    private async Task<bool> CanWriteAsync(FormResponse row, CancellationToken ct) =>
-        await permissions.HasPermissionAsync(FormPermissions.Design, ct).ConfigureAwait(false)
+    private async Task<bool> CanWriteAsync(FormResponse row, CancellationToken ct) => row.ContextType == FormValues.ContextExit
+        ? await IsMineAsync(row.SubjectEmploymentId, ct).ConfigureAwait(false)
+        : await permissions.HasPermissionAsync(FormPermissions.Design, ct).ConfigureAwait(false)
         || (row.RespondentEmploymentId is { } rid && await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == rid && e.UserRef == actor.UserId, ct).ConfigureAwait(false));
 
     private async Task<bool> IsRespondentOrHrAsync(Guid respondent, CancellationToken ct) =>

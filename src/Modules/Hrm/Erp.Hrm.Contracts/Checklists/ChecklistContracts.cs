@@ -123,6 +123,9 @@ public static class ChecklistErrors
 
     public const string ActionRefRequired = "errors.hrm.checklists.action_ref_required";
 
+    /// <summary>S1.71c review M1 (R-1753): the form of an offboarding item is the leaver's own exit form.</summary>
+    public const string FormOwnerOffboarding = "errors.hrm.checklists.form_owner_offboarding";
+
     /// <summary>S1.73b: the person cannot close an item whose action is not done yet (HR can waive it with a reason).</summary>
     public const string ActionNotDone = "errors.hrm.checklists.action_not_done";
     public const string ItemsRequired = "errors.hrm.checklists.items_required";

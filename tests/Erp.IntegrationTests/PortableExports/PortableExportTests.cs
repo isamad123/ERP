@@ -372,7 +372,8 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         var files = await RunAndReadAsync(request, checker);
         var manifest = JsonDocument.Parse(files["manifest.json"]).RootElement;
         return (manifest.GetProperty("omittedColumns").EnumerateArray().Select(c => c.GetProperty("column").GetString()).ToList(),
-            manifest.GetProperty("omittedTables").EnumerateArray().Select(t => t.GetProperty("table").GetString()).ToList(), All(files));
+            // Left out whole; a table that only misses some rows ("rows": "some") is exported.
+            manifest.GetProperty("omittedTables").EnumerateArray().Where(t => !t.TryGetProperty("rows", out _)).Select(t => t.GetProperty("table").GetString()).ToList(), All(files));
     }
 
     [Theory]

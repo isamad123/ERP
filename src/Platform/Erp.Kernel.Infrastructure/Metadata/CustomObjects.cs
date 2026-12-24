@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Erp.BuildingBlocks.Application.Audit;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
@@ -10,7 +11,6 @@ using Erp.Kernel.Contracts.Metadata;
 using Erp.Kernel.Contracts.Numbering;
 using Erp.Kernel.Application.Generated.Cfg;
 using Erp.Kernel.Domain.Generated.Cfg;
-using Erp.Kernel.Infrastructure.Audit;
 using Erp.Kernel.Infrastructure.Generated;
 using Erp.Kernel.Infrastructure.Identity;
 using Erp.Kernel.Infrastructure.Numbering;
