@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, RadioGroupField, ScrollRegion, SelectField, Skeleton, Tabs, TextField } from '@erp/ui';
+import { Banner, Button, DateField, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, Tabs, TextField } from '@erp/ui';
 import { MapView, type MapMarker, type MapTexts } from '@erp/ui/map';
 import { useText, type MessageKey } from '@erp/i18n';
 import { locationApi, type MapAnswer, type MapPointRow, type MapSite, type Precision } from '../../api/location';
@@ -15,23 +15,9 @@ import { policiesApi } from '../../api/policies';
 import { sitesApi } from '../../api/sites';
 import { useShell } from '../../shell/context';
 import { useCompanyChoice, useOrgNames } from './live-parts';
-import { EvidenceDrawer, ExceptionChip, LOCATION_KEY, PurposeForm, ResultChip, UseGate, gateOf, isForbidden, useLocationFormat, useLocationRefusal } from './location-parts';
+import { EvidenceDrawer, ExceptionChip, LOCATION_KEY, PointPlace, PositionGate, PrecisionField, ResultChip, gateOf, isForbidden, siteLabel, useLocationFormat, useLocationRefusal, useMapTexts } from './location-parts';
 
 const ALL = 'all';
-
-function useMapTexts(): MapTexts {
-  const { t } = useText();
-  return {
-    table: t('loc.map.table'), name: t('loc.map.name'), kind: t('loc.map.kind'), where: t('loc.map.where'), size: t('loc.map.size'), circle: t('loc.map.circle'),
-    polygon: t('loc.map.polygon'), marker: t('loc.map.marker'), cluster: (count) => t('loc.map.cluster', { count }), radius: (metres) => t('loc.map.radius', { metres }),
-    corners: (count) => t('loc.map.corners', { count }), grid: t('loc.map.grid'), empty: t('loc.map.empty'),
-  };
-}
-
-function siteLabel(site: MapSite | undefined, lang: 'en' | 'ur', unknown: string): string {
-  if (!site) return unknown;
-  return site.name?.[lang] ?? site.name?.en ?? site.code ?? unknown;
-}
 
 export default function LocationMapScreen() {
   const { t } = useText();
@@ -110,25 +96,13 @@ function MapPanel() {
             error={employment === null && !people.isPending ? t('loc.map.person.unknown') : null} help={t('loc.map.person.help')} />
         )}
         {showsPrecision && (
-          <RadioGroupField label={t('loc.map.precision')} value={precision || data?.precision || 'grid'} onChange={(v) => { setPrecision(v as Precision); setPurpose(undefined); }}
-            options={(['site', 'grid', 'exact'] as const).map((p) => ({ id: p, label: t(`loc.precision.${p}` as MessageKey) }))} />
+          <PrecisionField value={precision || data?.precision || 'grid'} onChange={(v) => { setPrecision(v); setPurpose(undefined); }} />
         )}
       </form>
       {!evidenceRight && <p className="erp-small erp-muted">{t('loc.map.siteOnly')}</p>}
       {map.isLoading && <Skeleton lines={6} />}
       {map.isError && gate === null && <ErrorPanel title={t('loc.map.loadError')} message={refusal(map.error)} action={isForbidden(map.error) ? null : <Button variant="primary" onPress={() => { void map.refetch(); }}>{t('loc.retry')}</Button>} />}
-      {gate === 'use' && (
-        <Dialog title={t('loc.use.dialog')} isOpen onOpenChange={(open) => { if (!open) toSite(); }}
-          actions={(close) => <Button variant="quiet" onPress={close}>{t('loc.use.withoutPositions')}</Button>}>
-          <UseGate onAcknowledged={() => { void map.refetch(); }} />
-        </Dialog>
-      )}
-      {gate === 'purpose' && (
-        <Dialog title={t('loc.purpose.title')} isOpen onOpenChange={(open) => { if (!open) toSite(); }}
-          actions={(close) => <Button variant="quiet" onPress={close}>{t('loc.use.withoutPositions')}</Button>}>
-          <PurposeForm onSubmit={setPurpose} error={purpose ? refusal(map.error) : null} />
-        </Dialog>
-      )}
+      {gate && <PositionGate gate={gate} error={purpose ? refusal(map.error) : null} onAcknowledged={() => { void map.refetch(); }} onPurpose={setPurpose} onWithout={toSite} />}
       {data && <MapResult data={data} texts={texts} onOpen={data.evidence ? setOpened : null} />}
       {opened && <EvidenceDrawer eventId={opened} onClose={() => setOpened(null)} />}
     </div>
@@ -196,7 +170,7 @@ function PointsTable({ points, sites, evidence, onOpen }: { points: MapPointRow[
             <td><bdi>{p.siteId ? siteLabel(sites.get(p.siteId), f.lang, t('loc.site.unknown')) : t('loc.site.none')}</bdi></td>
             <td><ResultChip result={p.result} /></td>
             {evidence && <td className="erp-num">{f.metres(p.distanceM)}</td>}
-            {evidence && <td>{p.latitude !== null && p.longitude !== null ? <span dir="ltr">{p.cell ?? `${f.coordinate(p.latitude)}, ${f.coordinate(p.longitude)}`}</span> : ''}</td>}
+            {evidence && <td><PointPlace point={p} /></td>}
             <td>{p.syncedLater ? t('loc.yes') : t('loc.no')}</td>
             <td>{p.exception ? <ExceptionChip kind={p.exception.kind} status={p.exception.status} /> : ''}</td>
             {onOpen && <td><Button variant="quiet" onPress={() => onOpen(p.eventId)}>{t('loc.points.evidence', { employee: p.employeeNo })}</Button></td>}

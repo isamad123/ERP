@@ -3,10 +3,11 @@
 // A position is shown only as the server answered it, only while the screen shows it; nothing is written to browser storage or a log.
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banner, Button, Dialog, ErrorPanel, Skeleton, StatusChip, TextAreaField, type Status } from '@erp/ui';
+import { Banner, Button, Dialog, ErrorPanel, RadioGroupField, Skeleton, StatusChip, TextAreaField, type Status } from '@erp/ui';
+import type { MapTexts } from '@erp/ui/map';
 import { formatDate, formatDateTime, formatDecimal, formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { locationApi, type Evidence } from '../../api/location';
+import { locationApi, type Evidence, type MapSite, type Precision } from '../../api/location';
 import './location-messages';
 import './requests-messages';
 import './location.css';
@@ -212,4 +213,43 @@ function EvidenceFacts({ evidence: v }: { evidence: Evidence }) {
       <p className="erp-small erp-muted">{t('loc.evidence.logged')}</p>
     </div>
   );
+}
+
+/** The words of the shared map component on the location screens. */
+export function useMapTexts(): MapTexts {
+  const { t } = useText();
+  return {
+    table: t('loc.map.table'), name: t('loc.map.name'), kind: t('loc.map.kind'), where: t('loc.map.where'), size: t('loc.map.size'), circle: t('loc.map.circle'),
+    polygon: t('loc.map.polygon'), marker: t('loc.map.marker'), cluster: (count) => t('loc.map.cluster', { count }), radius: (metres) => t('loc.map.radius', { metres }),
+    corners: (count) => t('loc.map.corners', { count }), grid: t('loc.map.grid'), empty: t('loc.map.empty'),
+  };
+}
+
+/** A site's name in the person's language, its code, or the word for an unknown site. */
+export function siteLabel(site: MapSite | undefined, lang: 'en' | 'ur', unknown: string): string {
+  if (!site) return unknown;
+  return site.name?.[lang] ?? site.name?.en ?? site.code ?? unknown;
+}
+
+/** The gate in front of positions (R-975, R-976): the acceptable use, or the purpose of the look; closing it goes on without positions. */
+export function PositionGate({ gate, error, onAcknowledged, onPurpose, onWithout }: { gate: 'use' | 'purpose'; error: string | null; onAcknowledged: () => void; onPurpose: (purpose: string) => void; onWithout: () => void }) {
+  const { t } = useText();
+  return (
+    <Dialog title={t(gate === 'use' ? 'loc.use.dialog' : 'loc.purpose.title')} isOpen onOpenChange={(open) => { if (!open) onWithout(); }}
+      actions={(close) => <Button variant="quiet" onPress={close}>{t('loc.use.withoutPositions')}</Button>}>
+      {gate === 'use' ? <UseGate onAcknowledged={onAcknowledged} /> : <PurposeForm onSubmit={onPurpose} error={error} />}
+    </Dialog>
+  );
+}
+
+/** How precisely positions are shown, for a viewer who may see them. */
+export function PrecisionField({ value, onChange }: { value: Precision; onChange: (value: Precision) => void }) {
+  const { t } = useText();
+  return <RadioGroupField label={t('loc.map.precision')} value={value} onChange={(v) => onChange(v as Precision)} options={(['site', 'grid', 'exact'] as const).map((p) => ({ id: p, label: t(`loc.precision.${p}` as MessageKey) }))} />;
+}
+
+/** The map cell or the coordinates of a point, when the answer holds them. */
+export function PointPlace({ point: p }: { point: { latitude: number | null; longitude: number | null; cell: string | null } }) {
+  const f = useLocationFormat();
+  return p.latitude !== null && p.longitude !== null ? <span dir="ltr">{p.cell ?? `${f.coordinate(p.latitude)}, ${f.coordinate(p.longitude)}`}</span> : null;
 }

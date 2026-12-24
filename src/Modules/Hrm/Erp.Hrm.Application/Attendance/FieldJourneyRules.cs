@@ -107,5 +107,10 @@ public static class FieldJourneyRules
     public static PolicyRule UnitRule(Guid unitId, bool subUnits) =>
         new([new PolicyCondition(PolicyRules.Unit, null, PolicyRules.EqualsOp, [JsonSerializer.SerializeToElement(unitId)], subUnits)]);
 
-    private static bool MadeBy(FieldJourneyVersion version, Guid? user) => user is { } u && (u == version.Maker || u == version.Approver);
+    /// <summary>Whether the user made or approved the version. An employee without a user made nothing, also when the version had no approver.</summary>
+    public static bool MadeBy(FieldJourneyVersion version, Guid? user)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+        return user is { } u && (u == version.Maker || u == version.Approver);
+    }
 }

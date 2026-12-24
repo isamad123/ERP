@@ -38,7 +38,7 @@ internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org)
                 continue;
             }
 
-            if (inForce.Any(v => v.Rule is null && v.Members.Contains(person.Id) && v.Maker != person.UserRef && v.Approver != person.UserRef))
+            if (inForce.Any(v => v.Rule is null && v.Members.Contains(person.Id) && !FieldJourneyRules.MadeBy(v, person.UserRef)))
             {
                 days.Add(day);
                 continue;

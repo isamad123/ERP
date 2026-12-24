@@ -306,6 +306,10 @@ public sealed class FieldJourneyTests(TenancyFixture fx) : IAsyncLifetime
         var purged = Stops(await JourneyAsync(hr, r.Employment, day, "&precision=exact&purpose=Complaint%20214"));
         Assert.Equal(["inside", "inside", "outside"], purged.Select(s => s.GetProperty("result").GetString()));
         Assert.All(purged, s => Assert.Equal(JsonValueKind.Null, s.GetProperty("latitude").ValueKind));
+
+        // An employee without a user account is covered like anybody else (nobody approved this assignment, and "no user" is not "no approver").
+        await _h.ExecAsync("update hrm.employments set user_ref = null where id = $1", Ct, r.Employment);
+        Assert.Equal(3, Stops(await JourneyAsync(r.ManagerUser, r.Employment, day)).Count);
     }
 
     [Fact]

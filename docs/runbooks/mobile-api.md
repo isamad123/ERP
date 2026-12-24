@@ -293,3 +293,9 @@ No new endpoint, table, setting or permission: the app is a client of the web's 
 - **Own assets** (licence `hrm.relations`): `GET /api/hrm/assets/my`, `POST .../{id}/acknowledge`, `POST .../{id}/return-request` {note} (R-1745).
 - **Links** (MUX-10): `/me/assets`, `/me/separation`, `/me/settlement`, `/me/cases`; `/cases/{id}` opens Home.
 - Contract tests: `mobile/tests/contract/exit.ts` with `tests/Erp.IntegrationTests/Mobile/ExitContractTests.cs`.
+
+## 21. The person's own field journey (S1.81a, CR-199 Part A, R-1923; Release 1.2; the app screen is a later part)
+- `GET /api/hrm/attendance/my-journey?date=YYYY-MM-DD` (today when left out; `companyId` only for somebody with two employments; permission `hrm.attendance.punch`) answers `{employmentId, date, assigned, assignedUntil, truncated, sites: [{siteId, code, name}], stops: [{eventId, kind: punch|task, event, workDate, capturedAt, result, siteId, syncedLater, taskNo, taskTitle, distanceM, latitude, longitude, accuracyM, cell}]}`.
+- `assigned` false: no assignment covers the person that day and `stops` is empty, whatever they recorded (their punches are in `my-locations`). `assignedUntil` is the last day, empty while none is set.
+- `event` is `in`, `out`, `break_out`, `break_in` or `unknown` for a punch and `start`, `progress`, `checkpoint`, `submission` or `other` for a task. A position is empty when none was kept or it was cleared.
+- Nothing new is recorded, asked or sent by the phone. The app must not draw a line between stops, must not work out a distance, and must keep no position outside the encrypted store.
