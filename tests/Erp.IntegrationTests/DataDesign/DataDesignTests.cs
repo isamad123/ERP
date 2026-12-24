@@ -71,7 +71,10 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.74c (CR-187): ownership links, fiscal calendars and periods (org.company_relationships, org.fiscal_calendars, org.fiscal_periods).
         // S1.74c-r2: exchange rate types and rates.
         // S1.74c (387, and 389 with doc.printers and doc.print_jobs) and S1.74b2 (CR-182): itg.portable_exports.
-        Assert.Equal(390, design.Count);
+        // S1.81a (CR-199 Part A): field journey assignments and the employees they name.
+        Assert.Equal(392, design.Count);
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "field_journeys");
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "field_journey_members");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "field_key_hosts");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "case_notes");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_licences");

@@ -853,3 +853,47 @@
   scope: {company: company_id}
   reqs: [LVE-09]
 
+
+# S1.81a (CR-199 Part A; slice S1.81a, R-1915 to R-1918; Release 1.2; data design D-35): field journey assignments. Only people an assignment covers on a day have a journey of stops on that
+# day; a journey itself is not stored: it is read from the evidence rows of punches and task events (hrm.location_evidence), whose retention and purge stay as they are. An assignment is a
+# series of versions that never change and are never deleted (rule hrm.tg_field_journeys_rules); named employees are rows of their own. No position is in these tables. No generated API:
+# read and written only through /api/hrm/attendance/journey-assignments (codegen-settings.yaml api_excluded).
+- table: hrm.field_journeys
+  purpose: "A version of a field journey assignment: the named employees, the S1.23 rule or the unit whose day may be shown as a list of stops, from a date (CR-199 Part A)"
+  traits: [std, co, eff]
+  eff_key: [series_id]
+  added_in: S1.81a
+  never_deleted: true
+  columns:
+    - [series_id, uuid, req, "the assignment: the same for all its versions (the id of its first version)"]
+    - [version_no, int, req, "1 for the first version, then one more per change"]
+    - [target_kind, "enum(employees,rule,unit)", req, "what the version names; employees are rows of hrm.field_journey_members"]
+    - [rule, json, opt, "an S1.23 assignment rule {conditions: [...]} with at least one condition"]
+    - [org_unit_id, uuid, opt, "the org.org_units row (plain uuid: D-10)"]
+    - [include_sub_units, bool, req, "a unit's sub-units are covered too"]
+    - [people_count, int, req, "how many people it covered on its first day when it was made; decides with hrm.att.journey_approval_above whether a second person approved it"]
+    - [note, text, opt, "why these people, in the maker's words"]
+    - [approved_by, uuid, opt, "the second person, when one was needed (never the maker, FR-XM-32)"]
+    - [approved_at, ts, opt]
+    - [withdrawn_at, ts, opt, "a version withdrawn before its first day; it never covered anybody"]
+    - [withdrawn_by, uuid, opt]
+  unique: [[series_id, version_no]]
+  notes: "Exclusion on the series applies where withdrawn_at is null: a withdrawn version never covered anybody."
+  checks: ["version_no >= 1", "people_count >= 0", "(target_kind = 'employees' and rule is null and org_unit_id is null) or (target_kind = 'rule' and rule is not null and org_unit_id is null) or (target_kind = 'unit' and rule is null and org_unit_id is not null)", "include_sub_units = false or target_kind = 'unit'", "(approved_by is null) = (approved_at is null) and approved_by is distinct from created_by"]
+  indexes: [[company_id, valid_from]]
+  scope: {company: company_id}
+  reqs: [ATT-67, ATT-72, ROL-03]
+
+- table: hrm.field_journey_members
+  purpose: "An employee named by a version of a field journey assignment (CR-199 Part A)"
+  traits: [app, co]
+  added_in: S1.81a
+  columns:
+    - [journey_id, uuid, req, fk hrm.field_journeys]
+    - [employment_id, uuid, req, fk hrm.employments]
+  unique: [[journey_id, employment_id]]
+  indexes: [[employment_id]]
+  scope: {company: company_id, employment: employment_id}
+  audit: false
+  audit_reason: "append-only: the row itself is the record of who a version names and is never changed; the version row is in the change log (S1.81a)"
+  reqs: [ATT-67, ATT-72]

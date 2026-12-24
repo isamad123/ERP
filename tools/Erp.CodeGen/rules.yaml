@@ -377,6 +377,23 @@ tables:
       - text: "valid_to is null or valid_to > valid_from"
         check: { name: ck_site_applicability_dates, sql: "valid_to is null or valid_to > valid_from" }
 
+  # S1.81a (CR-199 Part A): the literal checks of the field journey assignments.
+  hrm.field_journeys:
+    checks:
+      - text: "version_no >= 1"
+        check: { name: ck_field_journeys_version_no, sql: "version_no >= 1" }
+      - text: "people_count >= 0"
+        check: { name: ck_field_journeys_people_count, sql: "people_count >= 0" }
+      - text: "(target_kind = 'employees' and rule is null and org_unit_id is null) or (target_kind = 'rule' and rule is not null and org_unit_id is null) or (target_kind = 'unit' and rule is null and org_unit_id is not null)"
+        check: { name: ck_field_journeys_target, sql: "(target_kind = 'employees' and rule is null and org_unit_id is null) or (target_kind = 'rule' and rule is not null and org_unit_id is null) or (target_kind = 'unit' and rule is null and org_unit_id is not null)" }
+      - text: "include_sub_units = false or target_kind = 'unit'"
+        check: { name: ck_field_journeys_sub_units, sql: "include_sub_units = false or target_kind = 'unit'" }
+      - text: "(approved_by is null) = (approved_at is null) and approved_by is distinct from created_by"
+        check: { name: ck_field_journeys_approval, sql: "(approved_by is null) = (approved_at is null) and approved_by is distinct from created_by" }
+    notes:
+      - text: "Exclusion on the series applies where withdrawn_at is null: a withdrawn version never covered anybody."
+        eff_where: "withdrawn_at is null"
+
   # S1.62a (CR-134; R-650 to R-655): a mapping row names exactly one target of its kind: a component or net pay (never both) for a component code, an employment for an employee key.
   hrm.parallel_run_mappings:
     checks:
@@ -8666,3 +8683,54 @@ functions:
       $fn$;
       drop trigger if exists tg_exchange_rates_append on ref.exchange_rates;
       create trigger tg_exchange_rates_append before update or delete on ref.exchange_rates for each row execute function ref.tg_exchange_rates_append();
+
+  # S1.81a (CR-199 Part A; R-1915, R-1916): what a version of a field journey assignment says (series, number, company, target, first day, count, note, maker, approver) is never changed
+  # and a version is never deleted: a change is the next version, so who was covered on a past day stays as it was. Its end is only set or moved earlier, never later and never away; a
+  # withdrawal is once, with the person. Refused with constraint ck_field_journeys_rules.
+  - slice: S1.81a
+    name: hrm.tg_field_journeys_rules
+    purpose: "A version of a field journey assignment never changes what it says and is never deleted; its end only comes earlier; a withdrawal is once; refused with constraint ck_field_journeys_rules."
+    triggers:
+      - [hrm.field_journeys, tg_field_journeys_rules]
+    sql: |
+      create or replace function hrm.tg_field_journeys_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'field journey assignment %: a version is never deleted (CR-199)', old.id
+                  using errcode = '23514', constraint = 'ck_field_journeys_rules';
+          end if;
+          if tg_op = 'INSERT' then
+              if new.withdrawn_at is not null or new.withdrawn_by is not null then
+                  raise exception 'field journey assignment: a new version is not withdrawn'
+                      using errcode = '23514', constraint = 'ck_field_journeys_rules';
+              end if;
+              return new;
+          end if;
+          if new.series_id <> old.series_id or new.version_no <> old.version_no or new.company_id <> old.company_id or new.target_kind <> old.target_kind
+             or new.rule is distinct from old.rule or new.org_unit_id is distinct from old.org_unit_id or new.include_sub_units <> old.include_sub_units
+             or new.people_count <> old.people_count or new.note is distinct from old.note or new.valid_from <> old.valid_from
+             or new.approved_by is distinct from old.approved_by or new.approved_at is distinct from old.approved_at
+             or new.created_by <> old.created_by or new.created_at <> old.created_at then
+              raise exception 'field journey assignment %: a version never changes what it says; add a new version (CR-199)', old.id
+                  using errcode = '23514', constraint = 'ck_field_journeys_rules';
+          end if;
+          if old.valid_to is not null and (new.valid_to is null or new.valid_to > old.valid_to) then
+              raise exception 'field journey assignment %: an end is never moved later; add a new version (CR-199)', old.id
+                  using errcode = '23514', constraint = 'ck_field_journeys_rules';
+          end if;
+          if old.withdrawn_at is not null and (new.withdrawn_at is distinct from old.withdrawn_at or new.withdrawn_by is distinct from old.withdrawn_by
+             or new.valid_to is distinct from old.valid_to) then
+              raise exception 'field journey assignment %: a withdrawn version never changes', old.id
+                  using errcode = '23514', constraint = 'ck_field_journeys_rules';
+          end if;
+          if (new.withdrawn_at is null) <> (new.withdrawn_by is null) then
+              raise exception 'field journey assignment %: a withdrawal names when and by whom', old.id
+                  using errcode = '23514', constraint = 'ck_field_journeys_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_field_journeys_rules on hrm.field_journeys;
+      create trigger tg_field_journeys_rules before insert or update or delete on hrm.field_journeys
+          for each row execute function hrm.tg_field_journeys_rules();

@@ -33,8 +33,17 @@ public static class LocationPermissions
     public const string PurposesRead = "hrm.location_purposes.read";
     public const string PurposesManage = "hrm.location_purposes.manage";
 
+    /// <summary>
+    /// The journeys of stops of assigned people (slice S1.81a, CR-199 Part A, R-1920): time, verdict, site and task, never a position; positions need <see cref="EvidenceRead"/> too.
+    /// </summary>
+    public const string JourneysRead = "hrm.field_journeys.read";
+
+    /// <summary>Who has a field journey (slice S1.81a, R-1917, R-1918): making, changing and ending assignments, and approving another person's; only HR Admin in the baseline.</summary>
+    public const string JourneysManage = "hrm.field_journeys.manage";
+
     /// <summary>The hand-written codes of the HR permission manifest.</summary>
-    public static IReadOnlyList<string> HandWritten { get; } = [NoticesManage, IndicatorsRead, ExceptionsDecide, MapRead, EvidenceRead, MapExecutive, PurposesManage];
+    public static IReadOnlyList<string> HandWritten { get; } =
+        [NoticesManage, IndicatorsRead, ExceptionsDecide, MapRead, EvidenceRead, MapExecutive, PurposesManage, JourneysRead, JourneysManage];
 }
 
 /// <summary>Codes location capture shares with the kernel, the workflow, the notifications and the web (slice S1.64b).</summary>
@@ -52,6 +61,9 @@ public static class LocationNames
     public const string ExceptionOwnerType = "hrm.attendance_exceptions";
 
     public const string PositionPurpose = "hrm.location_evidence.position";
+
+    /// <summary>The held change of a field journey assignment that needs a second person (slice S1.81a, R-1918).</summary>
+    public const string JourneyAssignKind = "hrm.field_journey.assign";
 
     public const string ExceptionRaised = "hrm.location.exception_raised";
     public const string ExceptionDecided = "hrm.location.exception_decided";
