@@ -196,6 +196,41 @@ public sealed class AuditTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True((await ChainVerifier.VerifyAsync(rw, null, today.AddDays(-1), today.AddDays(1), markVerified: false, _h.Clock, Ct)).Intact);
     }
 
+    /// <summary>
+    /// S1.76c (R-1816): a call writes a day's anchor once, however many entries it has. Written once per entry, the same row was updated again and again in one transaction and the cost
+    /// grew with the square of the entries (a payroll comparison of 10,000 employees held the customer's audit chain for two minutes). The anchors a commit leaves are the same.
+    /// </summary>
+    [Fact]
+    public async Task FR_KRN_AUD_03_S176c_one_call_writes_each_day_s_anchor_once_with_the_hash_of_that_day_s_last_entry()
+    {
+        var code = await _h.ProvisionAsync("ap", Ct);
+        await using var rw = await fx.OpenTenantAsync(code, TenantLogins.ReadWrite, Ct);
+        var now = DateTimeOffset.UtcNow;
+        ChangeEntry Entry(DateTimeOffset at) => new(Guid.CreateVersion7(at), at, null, "system", "org.companies", Guid.CreateVersion7(at), null, "update",
+            [new System.Text.Json.Nodes.JsonObject { ["field"] = "code", ["after"] = "x" }], null, null, null, "system", BaselineSeed.SystemUserId);
+        const string Written = "select coalesce(sum(n_tup_ins + n_tup_upd), 0)::bigint from pg_stat_xact_all_tables where relid = 'aud.chain_anchors'::regclass";
+        await using (var tx = await rw.BeginTransactionAsync(Ct))
+        {
+            // Three days in one call, a hundred entries each, then a second call of the last day in the same transaction.
+            var entries = Enumerable.Range(0, 300).Select(i => Entry(now.AddDays((i / 100) - 2))).ToList();
+            Assert.Equal(300, await AuditDb.AppendChangesAsync(rw, tx, entries, Ct));
+            Assert.Equal(3L, await AccessHarness.ScalarAsync<long>(rw, Written, Ct));
+            Assert.Equal(100, await AuditDb.AppendChangesAsync(rw, tx, [.. Enumerable.Range(0, 100).Select(_ => Entry(now))], Ct));
+            Assert.Equal(4L, await AccessHarness.ScalarAsync<long>(rw, Written, Ct));
+            await tx.CommitAsync(Ct);
+        }
+
+        var today = AccessHarness.Day(now);
+        Assert.Equal(3L, await AccessHarness.ScalarAsync<long>(rw, """
+            select count(*) from aud.chain_anchors a
+            where a.day >= $1 and a.verified_at is null and a.last_hash = (select c.row_hash from aud.change_log c where (c.occurred_at at time zone 'UTC')::date = a.day order by c.occurred_at desc limit 1)
+            """, Ct, today.AddDays(-2)));
+        Assert.Equal(3L, await AccessHarness.ScalarAsync<long>(rw, "select count(*) from aud.chain_anchors where day >= $1", Ct, today.AddDays(-2)));
+        var result = await ChainVerifier.VerifyAsync(rw, null, today.AddDays(-3), today.AddDays(1), markVerified: false, _h.Clock, Ct);
+        Assert.True(result.Intact, string.Join(Environment.NewLine, result.Findings));
+        Assert.Equal(400, result.RowsChecked);
+    }
+
     [Fact]
     public async Task FR_KRN_AUD_03_R012_a_refused_audit_write_in_hand_written_sql_is_a_critical_security_event()
     {
