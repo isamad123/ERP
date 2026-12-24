@@ -164,9 +164,13 @@ internal static class PushOutbox
 /// The job <see cref="SyncCodes.PushSendJob"/> (slice S1.61b Build item 11; FR-KRN-NTF-08): hands queued push messages to the adapter of their token's provider. The
 /// provider's answer decides: delivered (sent), invalid or unregistered (the token ends: FR-HRM-NTF-15 "invalid and revoked tokens are marked on provider feedback"),
 /// or a temporary failure (tried again, at most five times). A message whose token ended or whose provider this host does not have is marked failed. The token
-/// is opened only here, in memory, for the call. One run empties the queue (S1.76c, R-1813; before, it sent 500 messages a minute one after another, so an announcement to 50,000 people took an hour
-/// and a half): it reads a page after another until nothing is due or <see cref="RunFor"/> has passed, hands <see cref="AtOnce"/> messages over at the same time and records their answers together
-/// before the next ones go out, so a worker that stops leaves at most that many answers unrecorded (sent again, each with the same notification id).
+/// is opened only here, in memory, for the call.
+/// <para>One run empties the queue (S1.76c, R-1813; before, it sent 500 messages a minute one after another, so an announcement to 50,000 people took an hour and a half): it reads page after page
+/// until nothing is due or <see cref="RunFor"/> has passed, hands <see cref="AtOnce"/> messages over at the same time and records their answers before the next ones go out.</para>
+/// <para>The run ends when the provider takes no more (review S1.76c H1): one answer <see cref="PushDelivery.Busy"/>, or a group that brought nothing but temporary failures. What was not handed over
+/// and what was answered <c>Busy</c> stays queued without losing a try, so a limit or an outage never costs the whole queue its five tries. A message that waited <see cref="WaitAtMost"/> without
+/// a try is given up: an outage of days does not end in a flood of old alerts (the person sees the notice in the app).</para>
+/// <para>A worker that is stopped records the answers that arrived (L1); one that dies leaves at most a group unrecorded (sent again, each with the same notification id).</para>
 /// </summary>
 public sealed class PushSendJob : IJobHandler
 {
@@ -176,8 +180,11 @@ public sealed class PushSendJob : IJobHandler
     /// <summary>Messages handed to the provider at the same time.</summary>
     internal const int AtOnce = 16;
 
-    /// <summary>A run stops reading after this time, well inside its limit of five minutes; the next minute's run goes on.</summary>
+    /// <summary>A run hands no further group over after this time, well inside its limit of five minutes; the next minute's run goes on.</summary>
     internal static readonly TimeSpan RunFor = TimeSpan.FromMinutes(3);
+
+    /// <summary>How long a message may wait untouched before it is given up.</summary>
+    internal static readonly TimeSpan WaitAtMost = TimeSpan.FromDays(1);
 
     public string Code => SyncCodes.PushSendJob;
 
@@ -192,10 +199,16 @@ public sealed class PushSendJob : IJobHandler
         var providers = sp.GetServices<IPushProvider>().ToDictionary(p => p.Code, StringComparer.Ordinal);
         var encryptor = await sp.GetRequiredService<IFieldEncryptorProvider>().GetAsync(cancellationToken).ConfigureAwait(false);
         await using var c = await IdentityDb.OpenAsync(sp.GetRequiredService<ITenantConnectionProvider>().DataSource, cancellationToken).ConfigureAwait(false);
+        // updated_at moves with every try, so only a message nobody could take for this long is given up here; the others end by their tries.
+        var expired = await IdentityDb.ExecuteAsync(c, null, """
+            update ntf.outbound_messages set status = 'dead', error = 'expired', next_attempt_at = null, updated_at = $1, updated_by = $3, row_version = row_version + 1
+            where channel = 'push' and status = 'queued' and updated_at < $2
+            """, cancellationToken, started, started - WaitAtMost, BaselineSeed.SystemUserId).ConfigureAwait(false);
         int sent = 0, failed = 0, retried = 0, read;
+        bool taking = true, inTime = true;
         do
         {
-            // Every message read here leaves the queue or waits for a later time than the start, so no run reads one twice.
+            // Every message read here leaves the queue or waits for a later time than the start, or the run ends (Busy), so no run reads one twice.
             var due = await NotificationConsumer.ReadAsync(c, null, $"""
                 select m.id, m.created_at, m.attempts, m.payload::text, t.id, t.device_id, t.provider, t.token, t.status
                 from ntf.outbound_messages m left join ntf.push_tokens t on t.id::text = m.recipient
@@ -207,12 +220,10 @@ public sealed class PushSendJob : IJobHandler
             read = due.Count;
             foreach (var some in due.Chunk(AtOnce))
             {
-                var answers = await Task.WhenAll(some.Select(m => SendAsync(m, providers, encryptor, cancellationToken))).ConfigureAwait(false);
-                var now = clock.UtcNow;
-                await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-                foreach (var (m, answer) in some.Zip(answers))
+                var answers = await HandOverAsync(some, providers, encryptor, cancellationToken).ConfigureAwait(false);
+                foreach (var (m, answer) in some.Zip(answers).Where(a => a.Second != PushDelivery.Busy))
                 {
-                    switch (await RecordAsync(c, tx, m, answer, now, cancellationToken).ConfigureAwait(false))
+                    switch (await RecordAsync(c, m, answer, clock.UtcNow, CancellationToken.None).ConfigureAwait(false))
                     {
                         case "sent":
                             sent++;
@@ -226,12 +237,41 @@ public sealed class PushSendJob : IJobHandler
                     }
                 }
 
-                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested(); // only here: the answers of a group are kept first (review S1.76c L1)
+                taking = Taking(answers);
+                inTime = clock.UtcNow - started < RunFor;
+                if (!taking || !inTime)
+                {
+                    break;
+                }
             }
         }
-        while (read == Page && clock.UtcNow - started < RunFor);
+        while (read == Page && taking && inTime);
 
-        await job.LogAsync("info", $"{sent} push message(s) sent, {failed} failed, {retried} to try again.", cancellationToken).ConfigureAwait(false);
+        await job.LogAsync("info", $"{sent} push message(s) sent, {failed} failed, {retried} to try again, {expired} waited too long.{(taking ? string.Empty : " The provider takes no messages now: the rest waits.")}",
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Whether the provider still takes messages, by the answers of one group: not after a <see cref="PushDelivery.Busy"/>, and not when the group brought temporary failures and no answer about a
+    /// message. A message of its own trouble among good ones never ends the run.
+    /// </summary>
+    internal static bool Taking(IReadOnlyCollection<PushDelivery?> answers) =>
+        !answers.Contains(PushDelivery.Busy)
+        && (!answers.Contains(PushDelivery.Retry) || answers.Any(a => a is PushDelivery.Delivered or PushDelivery.InvalidToken or PushDelivery.Unregistered));
+
+    /// <summary>
+    /// Hands one group over at the same time. When the worker is stopped meanwhile, the answers about a message that did arrive are kept and every other message counts as not looked at
+    /// (<see cref="PushDelivery.Busy"/>), so no alert goes out twice and none loses a try (review S1.76c L1).
+    /// </summary>
+    private static async Task<IReadOnlyList<PushDelivery?>> HandOverAsync(Due[] some, Dictionary<string, IPushProvider> providers, IFieldEncryptor encryptor, CancellationToken cancellationToken)
+    {
+        var calls = some.Select(m => SendAsync(m, providers, encryptor, cancellationToken)).ToArray();
+        var all = Task.WhenAll(calls);
+        await ((Task)all).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        return cancellationToken.IsCancellationRequested
+            ? [.. calls.Select(call => call.IsCompletedSuccessfully && call.Result != PushDelivery.Retry ? call.Result : PushDelivery.Busy)]
+            : await all.ConfigureAwait(false);
     }
 
     /// <summary>The provider's answer for one message; null when it cannot be sent at all (its token ended, or this host does not have its provider).</summary>
@@ -258,7 +298,17 @@ public sealed class PushSendJob : IJobHandler
         }
     }
 
-    /// <summary>Records what became of one message (and its token): <c>sent</c>, <c>failed</c> or <c>retry</c>.</summary>
+    /// <summary>
+    /// Records what became of one message (and its token) in a transaction of its own, so the job never holds the rows of two phones at once (review S1.76c L3): <c>sent</c>, <c>failed</c> or <c>retry</c>.
+    /// </summary>
+    private static async Task<string> RecordAsync(NpgsqlConnection c, Due m, PushDelivery? answer, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var tx = await c.BeginTransactionAsync(ct).ConfigureAwait(false);
+        var outcome = await RecordAsync(c, tx, m, answer, now, ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return outcome;
+    }
+
     private static async Task<string> RecordAsync(NpgsqlConnection c, NpgsqlTransaction tx, Due m, PushDelivery? answer, DateTimeOffset now, CancellationToken ct)
     {
         if (answer is not { } result || m.Token is not { } tokenId)

@@ -16,6 +16,7 @@ This page is the contract between the server and the mobile app (S1.65 and later
   `Retry-After` (seconds) and `limit` (`device`, `user`, `tenant` or `busy`). The app waits and retries.
 - **Phone writes take turns** (S1.76c, R-1812): on each API host a customer's phones run a quarter of its connection pool (`Tenancy:MaxPoolSizePerTenant`, 20: five) commands and upload
   completions at a time; the others wait up to 30 seconds without holding a connection, then get the same 429 with `limit` = `busy`. The action was not looked at: the same key is sent again.
+  The end of an upload takes at most three of the five. The wait does not count as a difference of the phone's clock: `receivedAt` is the arrival.
 - **Conditional reads** (FR-HRM-API-08): every 200 JSON answer to a phone's GET carries a weak `ETag`; send it back in `If-None-Match` and an unchanged answer is
   304 with no body. Files and downloads stream through without a tag (range requests work), as does a JSON answer over 4 MB (R-719). Lists keep their keyset paging (`after` and `limit`, the `next` of the answer).
 - **Nothing sensitive in logs** (FR-HRM-API-13): the server never logs tokens, installation identifiers, idempotency keys, push tokens or file content; refusals

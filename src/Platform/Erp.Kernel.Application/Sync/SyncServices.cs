@@ -170,8 +170,10 @@ public sealed class MobileCommandCatalog
 /// <summary>
 /// What the receipt filter asks about a request (all text exactly as the phone sent it). <paramref name="RequestHash"/> is the keyed hash the receipt keeps (slice S1.64c,
 /// review S1.64b L1, R-970); <paramref name="LegacyRequestHash"/> is the unkeyed hash receipts written before it kept, used only to recognise a retry of such a receipt.
+/// <paramref name="ReceivedAt"/> is when the request reached the server, before it waited for a lane: the phone's clock is compared with it (review S1.76c M1); null means now.
 /// </summary>
-public sealed record ClientActionRequest(string Command, string Key, string RequestHash, string? CapturedAt, string? DeviceTime, string? IfMatch, string? LegacyRequestHash = null);
+public sealed record ClientActionRequest(string Command, string Key, string RequestHash, string? CapturedAt, string? DeviceTime, string? IfMatch, string? LegacyRequestHash = null,
+    DateTimeOffset? ReceivedAt = null);
 
 /// <summary>The receipt filter's answer before the command runs, and after it (<see cref="ClientActionAdmissionKind.Proceed"/>: send the command's answer as it is).</summary>
 public sealed record ClientActionAdmission(ClientActionAdmissionKind Kind, int Status, string? ErrorKey, ClientActionReceipt? Receipt)
@@ -354,7 +356,17 @@ public interface IMobileRateLimiter
 public interface IPhoneWriteLanes
 {
     /// <summary>Waits for a free lane; null when none came free in time (the phone is told to try again later). Dispose the lane when the answer is ready.</summary>
-    Task<IDisposable?> EnterAsync(string tenantCode, CancellationToken cancellationToken);
+    Task<IDisposable?> EnterAsync(string tenantCode, PhoneWriteKind kind, CancellationToken cancellationToken);
+}
+
+/// <summary>What a phone's write does in its lane.</summary>
+public enum PhoneWriteKind
+{
+    /// <summary>A command: a punch, a task's step, a request.</summary>
+    Command,
+
+    /// <summary>A write that may take long (the end of an upload waits for the virus scan): only some of the lanes, so commands always have one left (review S1.76c L4).</summary>
+    Lengthy,
 }
 
 /// <summary>

@@ -130,6 +130,8 @@ public sealed class FcmPushProvider(FcmOptions options, ISecretStore secrets, IC
     {
         "UNREGISTERED" => PushDelivery.Unregistered,
         "INVALID_ARGUMENT" or "SENDER_ID_MISMATCH" => PushDelivery.InvalidToken,
+        "QUOTA_EXCEEDED" => PushDelivery.Busy, // S1.76c (R-1813): the sending limit is reached; it says nothing about this message
+        _ when status == HttpStatusCode.TooManyRequests => PushDelivery.Busy,
         _ => PushDelivery.Retry,
     };
 

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
+using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Identity;
 using Erp.Kernel.Application.Sync;
 using Erp.Kernel.Contracts.Sync;
@@ -14,7 +15,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Kernel.Api.Sync;
 
-/// <summary>Marks a phone's write that is not a command (no <c>Idempotency-Key</c>) and needs more than one database connection: it takes one of the customer's lanes (S1.76c, R-1812).</summary>
+/// <summary>Marks a phone's write that is not a command (no <c>Idempotency-Key</c>) and needs more than one database connection: it takes one of the customer's lanes for writes that may take long (S1.76c, R-1812).</summary>
 public sealed record PhoneWriteLaneMetadata;
 
 /// <summary>
@@ -75,13 +76,13 @@ public static class SyncPipeline
 
             if (key.Length > 0 && command is not null)
             {
-                await CommandAsync(context, next, command.Command, key).ConfigureAwait(false);
+                await CommandAsync(context, next, command.Command, key, phone).ConfigureAwait(false);
                 return;
             }
 
             if (phone && context.GetEndpoint()?.Metadata.GetMetadata<PhoneWriteLaneMetadata>() is not null)
             {
-                await InLaneAsync(context, () => next(context)).ConfigureAwait(false);
+                await InLaneAsync(context, PhoneWriteKind.Lengthy, _ => next(context)).ConfigureAwait(false);
                 return;
             }
 
@@ -93,10 +94,10 @@ public static class SyncPipeline
     /// Runs a phone's write in one of the customer's lanes (<see cref="IPhoneWriteLanes"/>), or answers 429 when none came free: the app keeps the action and tries again. The request's body is read
     /// before (a slow connection never holds a lane).
     /// </summary>
-    private static async Task InLaneAsync(HttpContext context, Func<Task> write)
+    private static async Task InLaneAsync(HttpContext context, PhoneWriteKind kind, Func<IDisposable, Task> write)
     {
         var tenant = context.RequestServices.GetRequiredService<ITenantContext>().TenantCode;
-        using var lane = await context.RequestServices.GetRequiredService<IPhoneWriteLanes>().EnterAsync(tenant, context.RequestAborted).ConfigureAwait(false);
+        using var lane = await context.RequestServices.GetRequiredService<IPhoneWriteLanes>().EnterAsync(tenant, kind, context.RequestAborted).ConfigureAwait(false);
         if (lane is null)
         {
             context.Response.Headers.RetryAfter = BusyRetrySeconds.ToString(CultureInfo.InvariantCulture);
@@ -105,11 +106,13 @@ public static class SyncPipeline
             return;
         }
 
-        await write().ConfigureAwait(false);
+        await write(lane).ConfigureAwait(false);
     }
 
-    private static async Task CommandAsync(HttpContext context, RequestDelegate next, string command, string key)
+    private static async Task CommandAsync(HttpContext context, RequestDelegate next, string command, string key, bool phone)
     {
+        // Review S1.76c M1: the arrival is read here, before the body and the lane; the phone's clock is judged against it.
+        var arrived = context.RequestServices.GetRequiredService<IClock>().UtcNow;
         var body = await ReadBodyAsync(context.Request).ConfigureAwait(false);
         if (body is null)
         {
@@ -117,11 +120,17 @@ public static class SyncPipeline
             return;
         }
 
-        await InLaneAsync(context, () => ReceivedAsync(context, next, command, key, body)).ConfigureAwait(false);
+        if (!phone)
+        {
+            await ReceivedAsync(context, next, command, key, body, arrived, null).ConfigureAwait(false); // a key is for phones only: the filter refuses it without a lane
+            return;
+        }
+
+        await InLaneAsync(context, PhoneWriteKind.Command, lane => ReceivedAsync(context, next, command, key, body, arrived, lane)).ConfigureAwait(false);
     }
 
-    /// <summary>The receipt filter around a command whose body was read, inside a lane.</summary>
-    private static async Task ReceivedAsync(HttpContext context, RequestDelegate next, string command, string key, byte[] body)
+    /// <summary>The receipt filter around a command whose body was read, inside a lane; the lane is given back before the answer goes out over the phone's network.</summary>
+    private static async Task ReceivedAsync(HttpContext context, RequestDelegate next, string command, string key, byte[] body, DateTimeOffset arrived, IDisposable? lane)
     {
         // Review S1.64b L1 (R-970): the receipt keeps a hash keyed with the customer's data key, so a body (a phone punch's position, for example) cannot be found again by
         // trying values against a receipt row in a backup or a copy. The unkeyed hash is only compared with receipts written before this rule.
@@ -132,7 +141,7 @@ public static class SyncPipeline
         var headers = context.Request.Headers;
         var gate = context.RequestServices.GetRequiredService<IClientActionGate>();
         var admission = await gate.AdmitAsync(new ClientActionRequest(command, key, hash, Header(headers, SyncCodes.CapturedAtHeader), Header(headers, SyncCodes.DeviceTimeHeader),
-            Header(headers, "If-Match"), legacy), context.RequestAborted).ConfigureAwait(false);
+            Header(headers, "If-Match"), legacy, arrived), context.RequestAborted).ConfigureAwait(false);
         if (admission.Kind != ClientActionAdmissionKind.Proceed)
         {
             await SendAsync(context, admission).ConfigureAwait(false);
@@ -171,6 +180,7 @@ public static class SyncPipeline
             context.Response.Headers[SyncCodes.ReceivedAtHeader] = current.ReceivedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
         }
 
+        lane?.Dispose();
         buffer.Position = 0;
         await buffer.CopyToAsync(original, context.RequestAborted).ConfigureAwait(false);
     }

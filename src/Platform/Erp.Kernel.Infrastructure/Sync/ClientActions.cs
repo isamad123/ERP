@@ -168,7 +168,7 @@ public sealed partial class ClientActionGate(
             return Refuse(400, SyncErrors.HeaderInvalid);
         }
 
-        var now = clock.UtcNow;
+        var now = request.ReceivedAt ?? clock.UtcNow; // review S1.76c M1: the arrival, never the time after the wait for a lane (that wait is not a wrong phone clock)
         var skew = CaptureTiming.SkewSeconds(deviceTime, now);
         await using (var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false))
         {

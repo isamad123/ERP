@@ -50,10 +50,15 @@ public sealed class EnvironmentTests(TenancyFixture fx)
         }
 
         var admin = new ClusterAdministrator(fx.Secrets);
-        await using var masking = await admin.OpenAdminAsync(cluster, "postgres", Ct, EnvironmentService.MaskingStatementSeconds);
+        await using var masking = await admin.OpenAdminAsync(cluster, "postgres", Ct, MaskingEngine.StatementSeconds);
         await using var other = await admin.OpenAdminAsync(cluster, "postgres", Ct);
         Assert.Equal(3_600, masking.CommandTimeout);
         Assert.Equal(new NpgsqlConnection().CommandTimeout, other.CommandTimeout);
+
+        // The engine itself refuses a connection without the limit, so every test that makes a real copy fails when the service stops asking for it (review S1.76c M2).
+        var inputs = new MaskingInputs([], [], [], null!, null!, [], null!, "none");
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => new MaskingEngine(new byte[32]).RunAsync(other, inputs, Ct));
+        Assert.Contains("3600 seconds", refused.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A person with every kind of personal value, made through the HR API, and the values it was given.</summary>
