@@ -76,14 +76,18 @@ export function describeSync(facts: SyncFacts, options: Pick<OutboxOptions, 'fai
 
 /**
  * The text key of a refused, conflicting or failing item's reason (OFF-09): the function's own words for it (the same its screen shows), else the server's code when the app has a text for
- * it, else a general sentence, never a raw code. S1.76a, R-1795: the Sync status screen knew only its own few codes and said "Something went wrong. Try again." to a refusal.
+ * it, else a general sentence, never a raw code. S1.76a, R-1795: the Sync status screen knew only its own few codes and said "Something went wrong. Try again." to a refusal. The refusals
+ * every action can get (too old, the clock, not employed that day, not allowed) use the words the attendance and task functions already have, so the catalogue holds each sentence once.
  */
 export function plainReason(item: Pick<OutboxItem, 'command' | 'reason' | 'state'>, known: (key: string) => boolean): string {
-  const { reason } = item;
+  const { reason, command } = item;
   if (reason) {
-    const own = item.command.startsWith('hrm.task.') ? `tf.reason.${taskReasonCode(reason)}` : item.command.startsWith('hrm.attendance.') ? `att.reason.${reasonCode(reason)}` : null;
-    if (own && !own.endsWith('.generic') && known(own)) return own;
-    if (known(reason)) return reason;
+    const task = `tf.reason.${taskReasonCode(reason === 'errors.access.forbidden' ? 'errors.http.403' : reason)}`;
+    const time = `att.reason.${reasonCode(reason)}`;
+    const shared = reason === 'errors.access.forbidden' ? task : reason.startsWith('errors.sync.') ? time : reason;
+    for (const key of [command.startsWith('hrm.task.') ? task : command.startsWith('hrm.attendance.') ? time : shared, shared]) {
+      if (!key.endsWith('.generic') && known(key)) return key;
+    }
   }
   return item.state === 'rejected' ? 'sync.item.refused' : 'errors.client.unexpected';
 }

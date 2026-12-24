@@ -189,13 +189,19 @@ describe('outbox (FR-HRM-OFF-03, OFF-05, OFF-07, OFF-09, OFF-14)', () => {
   });
 
   it('S1.76a R-1795: a refusal is told in the function\'s own words, else the app\'s, else plainly as a refusal; never as a raw code', () => {
-    const known = (k: string) => ['att.reason.clock_ahead', 'tf.reason.forbidden', 'errors.sync.capture_in_future', 'tf.reason.generic'].includes(k);
+    const known = (k: string) => ['att.reason.clock_ahead', 'att.reason.too_old', 'tf.reason.forbidden', 'errors.own.text', 'tf.reason.generic', 'att.reason.generic'].includes(k);
     const at = (command: string, reason: string | null, state: OutboxItem['state'] = 'rejected') => plainReason({ command, reason, state }, known);
     expect(at('hrm.attendance.mobile_punch', 'errors.sync.capture_in_future')).toBe('att.reason.clock_ahead');
     expect(at('hrm.task.start', 'errors.hrm.task.actor_not_allowed')).toBe('tf.reason.forbidden');
-    expect(at('hrm.helpdesk.ticket', 'errors.sync.capture_in_future')).toBe('errors.sync.capture_in_future');
+    // what every action can be refused for has words whatever the action is
+    for (const command of ['hrm.attendance.mobile_punch', 'hrm.task.start', 'hrm.helpdesk.ticket']) {
+      expect(at(command, 'errors.sync.outside_backdating_window')).toBe('att.reason.too_old');
+      expect(at(command, 'errors.access.forbidden')).toBe('tf.reason.forbidden');
+    }
+    expect(at('hrm.helpdesk.ticket', 'errors.own.text')).toBe('errors.own.text');
     expect(at('hrm.task.start', 'errors.never.heard_of')).toBe('sync.item.refused');
-    expect(at('hrm.helpdesk.ticket', 'errors.http.503', 'captured')).toBe('errors.client.unexpected');
+    expect(at('hrm.attendance.mobile_punch', 'errors.never.heard_of')).toBe('sync.item.refused');
+    expect(at('hrm.helpdesk.ticket', 'errors.sync.not_recorded', 'captured')).toBe('errors.client.unexpected');
   });
 
   it('a 429 waits as long as the server said', async () => {

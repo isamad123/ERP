@@ -97,7 +97,7 @@ describe('shell screens (FR-HRM-MUX-01 to -08)', () => {
     ]);
     await wrap('en', 'light', <SyncScreen runtime={rt} state={baseState} status={baseState.sync} now={new Date('2026-12-14T08:00:00.000Z')} />);
     expect(await screen.findByText(translate('en', 'att.reason.clock_ahead'))).toBeTruthy();
-    expect(screen.getByText(translate('en', 'errors.sync.outside_backdating_window'))).toBeTruthy();
+    expect(screen.getByText(translate('en', 'att.reason.too_old'))).toBeTruthy();
     expect(screen.getByText('My payslip')).toBeTruthy();
     expect(screen.getByText('It lacks the allowance.')).toBeTruthy();
     expect(screen.getByText(translate('en', 'sync.item.refused'))).toBeTruthy();

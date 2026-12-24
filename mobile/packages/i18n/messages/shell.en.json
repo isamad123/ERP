@@ -155,12 +155,5 @@
   "nav.directory": "Directory",
   "nav.search": "Search",
   "sync.item.refused": "The company did not accept this.",
-  "sync.item.words": "What you wrote",
-  "errors.sync.capture_in_future": "The time recorded for this action is later than now. Check the phone's date and time.",
-  "errors.sync.outside_backdating_window": "This action was recorded too long ago to be accepted. Ask HR to record it for you.",
-  "errors.sync.online_only": "This action needs a connection when you do it; it cannot be saved offline and sent later.",
-  "errors.sync.not_employed_at_capture": "You were not employed on the date this action was recorded.",
-  "errors.sync.not_recorded": "The action could not be confirmed. The app will try again.",
-  "errors.sync.conflict": "This record was changed by someone else since your phone last updated it. Keep their version, or send yours again.",
-  "errors.access.forbidden": "You do not have permission to do this."
+  "sync.item.words": "What you wrote"
 }
