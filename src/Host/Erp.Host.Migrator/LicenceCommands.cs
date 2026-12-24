@@ -80,13 +80,6 @@ internal static class LicenceCommands
                 return 0;
             }
 
-            case "licence trust":
-            {
-                var trust = EntitlementTrust.Embedded;
-                await output.WriteLineAsync($"vendor licence keys built into this release: {trust.Count}").ConfigureAwait(false);
-                return trust.Count > 0 ? 0 : 3;
-            }
-
             case "signing-key revoke":
             {
                 var actor = await hostActor(ct).ConfigureAwait(false);
@@ -98,5 +91,13 @@ internal static class LicenceCommands
             default:
                 throw new ArgumentException($"Unknown command '{command}'.");
         }
+    }
+
+    /// <summary>The vendor licence keys built into this release (R-1255): reads no setting and no database, so the installer can ask before either exists.</summary>
+    public static async Task<int> TrustAsync(TextWriter output)
+    {
+        var trust = EntitlementTrust.Embedded;
+        await output.WriteLineAsync($"vendor licence keys built into this release: {trust.Count}").ConfigureAwait(false);
+        return trust.Count > 0 ? 0 : 3;
     }
 }

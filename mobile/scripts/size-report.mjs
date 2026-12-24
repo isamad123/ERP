@@ -77,4 +77,4 @@ for (const kind of ['library', 'app', 'client', 'catalogue', 'package', 'other']
   for (const [k, b] of rows.slice(0, top)) console.log(`  ${k.split('\t')[1].padEnd(44)} ${fmt(b).padStart(10)}  ${pct(b)}`);
 }
 const out = arg('--json');
-if (out) writeFileSync(out, JSON.stringify({ total, mapped, groups: Object.fromEntries([...groups].sort((a, b) => b[1] - a[1])) }, null, 2));
+if (out) writeFileSync(out, JSON.stringify({ total, mapped, sources: Object.fromEntries([...bySource].sort()), groups: Object.fromEntries([...groups].sort((a, b) => b[1] - a[1])) }, null, 2));

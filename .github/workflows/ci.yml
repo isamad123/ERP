@@ -69,7 +69,7 @@ jobs:
             # S1.65a: the mobile parts run only for files they read (the workspace, its tests and pinned previous client, and the shared tokens,
             # catalogues, gates and this workflow); every other pull request skips them, and the `web` collector accepts that.
             case "$f" in
-              mobile/*|tests/Mobile/*|web/packages/ui/tokens/*|web/packages/i18n/messages/*|build/i18n*|build/licence*|.github/workflows/ci.yml) mobile=true ;;
+              mobile/*|tests/Mobile/*|web/packages/ui/tokens/*|web/packages/i18n/messages/*|build/i18n*|build/licence*|build/feature-budget*|.github/workflows/ci.yml) mobile=true ;;
             esac
             case "$f" in
               docs/specs/*|docs/decisions/*|docs/slices/*|docs/handoff/*|docs/adr/*|docs/runbooks/*|docs/setup/*) ;; # DOC_ONLY
@@ -559,6 +559,9 @@ jobs:
       - name: Every browser spec file is in a shard (a new file that no shard runs would never be tested)
         run: python3 build/e2e-shards-check.py
 
+      - name: Per-feature size budget logic (S1.78d)
+        run: node build/feature-budget.mjs --self-test
+
       - name: Lint (ESLint and Stylelint rules of spec 13 section 24)
         working-directory: web
         run: pnpm lint
@@ -575,9 +578,29 @@ jobs:
         working-directory: web
         run: pnpm contrast
 
-      - name: Production build with size budgets (shell under 300 KB, route chunks under 200 KB, compressed)
+      # S1.78d item 10: the sizes of the latest run of main, so that a pull request prints what it added (none yet: the committed figures are compared).
+      - name: Sizes of main, for comparison
+        uses: actions/cache/restore@v4
+        with:
+          path: web/apps/web/size-base.json
+          key: size-web-${{ github.sha }}
+          restore-keys: size-web-
+
+      - name: Production build with size budgets (shell under 300 KB, route chunks under 200 KB, compressed) and the size report by feature
         working-directory: web
+        env:
+          SIZE_BASE: ${{ github.workspace }}/web/apps/web/size-base.json
         run: pnpm build
+
+      - name: Keep the sizes of main for later pull requests
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: cp web/apps/web/size-report.json web/apps/web/size-base.json
+
+      - uses: actions/cache/save@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: web/apps/web/size-base.json
+          key: size-web-${{ github.sha }}
 
   web-e2e:
     needs: changes
@@ -727,11 +750,38 @@ jobs:
           node packages/theme/scripts/theme.mjs --self-test
           pnpm contrast
 
+      # S1.78d item 10: the sizes of the latest run of main, so that a pull request prints what it added (none yet: the committed figures are compared).
+      - name: Sizes of main, for comparison
+        uses: actions/cache/restore@v4
+        with:
+          path: mobile/size-base.json
+          key: size-app-${{ github.sha }}
+          restore-keys: size-app-
+
       - name: Production bundle and its size budget
         working-directory: mobile
         run: |
           pnpm bundle
           pnpm budget
+
+      - name: Size report by feature, against each feature's allowance
+        working-directory: mobile
+        env:
+          SIZE_BASE: ${{ github.workspace }}/mobile/size-base.json
+        run: |
+          node ../build/feature-budget.mjs --self-test
+          node scripts/size-report.mjs --json apps/app/dist/size-report.json --top 8
+          node scripts/budget.mjs --features
+
+      - name: Keep the sizes of main for later pull requests
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: cp mobile/apps/app/dist/size-features.json mobile/size-base.json
+
+      - uses: actions/cache/save@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: mobile/size-base.json
+          key: size-app-${{ github.sha }}
 
   # `mobile-build` builds the release package with debug signing (never a store key) and checks its size and its native libraries.
   mobile-build:

@@ -224,7 +224,9 @@ public static class OperatorCommands
                 "tenant domain add" or "tenant domain verify" or "tenant domain remove" or "tenant domain list"
                     => await DomainCommands.RunAsync(command, context.Output, context.Option, Context.ControlPlane, context.Clock,
                         (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
-                "licence revoke" or "licence revocation-list" or "licence revocation-list apply" or "signing-key revoke" or "licence trust" or "licence record"
+                // S1.78d: before any arm that reads ERP_CONTROL_PLANE, because install.sh asks this before there is a control plane.
+                "licence trust" => await LicenceCommands.TrustAsync(context.Output).ConfigureAwait(false),
+                "licence revoke" or "licence revocation-list" or "licence revocation-list apply" or "signing-key revoke" or "licence record"
                     or "licence clock-reset-request" or "licence clock-reset"
                     => await LicenceCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock,
                         (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), context.ActorAsync, cancellationToken).ConfigureAwait(false),

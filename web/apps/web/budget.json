@@ -1,0 +1,169 @@
+{
+  "_comment": "Web size budgets (S1.78d, CR-192). shellKb and routeKb are spec 13 section 22 (FR-UX-PRF-01); the working limit of the shell is 285 KB (CLAUDE.md front-end rules). features: compressed script bytes attributed to each feature (a chunk's compressed size shared among its source files by their rendered length); allowanceKb = the measure at S1.78d plus 5 per cent (at least 1 KB). A source file that no feature claims fails the build. Raising an allowance or adding a new feature's line is the product owner's decision (R-1820); measuredKb is only the comparison used when no base build is at hand.",
+  "shellKb": 300,
+  "routeKb": 200,
+  "features": {
+    "libraries": {
+      "match": [
+        "node_modules"
+      ],
+      "measuredKb": 289.1,
+      "allowanceKb": 304
+    },
+    "shell-and-design-system": {
+      "match": [
+        "^apps/web/src/(app|navigation|pages|session|shell|catalogue)/",
+        "^apps/web/src/main\\.tsx$",
+        "^apps/web/src/api/(client|kernel)\\.ts$",
+        "^apps/web/index\\.html$",
+        "^packages/(ui|engine)/",
+        "^packages/i18n/src/(format|index|pseudo)",
+        "^packages/i18n/messages/(en|ur)\\.json$",
+        "^\\x00",
+        "runtime\\.js$",
+        "polyfill"
+      ],
+      "measuredKb": 74.5,
+      "allowanceKb": 79
+    },
+    "attendance": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(attendance|dashboard|devices|exceptions|periods|requests|rosters|shifts|optional-holidays|sites|location|my-locations|team|live|zoned-time)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 91.6,
+      "allowanceKb": 97
+    },
+    "leave": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(leave)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 65.1,
+      "allowanceKb": 69
+    },
+    "field-tasks": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(task|tasks)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 44.2,
+      "allowanceKb": 47
+    },
+    "payroll": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(pay|payruns|runs|run|calendar|whatif|offcycle|parallel|journals|payments|payment|payslips|payslip|payroll|my-payslips|contributions|gratuity)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 106.3,
+      "allowanceKb": 112
+    },
+    "tax-compliance": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(tax|my-tax|compliance|returns|my-certificates)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 50.9,
+      "allowanceKb": 54
+    },
+    "loans-funds": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(loan|loans|my-settlement|settlements|fund|funds|my-fund|liabilities|rewards|my-rewards)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 47.2,
+      "allowanceKb": 50
+    },
+    "compensation-benefits": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(benefits|my-benefits|allowances|increments)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 18.2,
+      "allowanceKb": 20
+    },
+    "expenses": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(expense|expenses)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 19.7,
+      "allowanceKb": 21
+    },
+    "recruitment": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(recruitment|recruitment-flow|recruitmentFlow|recruitmentOffers|recruitmentReports|careers|rich-text|my-interviews)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 51.7,
+      "allowanceKb": 55
+    },
+    "performance": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(performance|reviews|calibration|feedback|check-ins|improvement-plans|headcount-plans|succession|talent|forms)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 77.5,
+      "allowanceKb": 82
+    },
+    "learning": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(learning|training|bonds)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 44,
+      "allowanceKb": 47
+    },
+    "people-organisation": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(duplicates|employee|employees|employeeChanges|import-employees|unfinished-hires|position|positions|postools|profile-tabs|strength|org|org-chart|organization|calendars|companies|location-editors|locations|logo-editor|units|branches|alumni|checklist|checklists|onboarding|preboarding|probations|resign|separation|separations|vault|documents|letters|my-letters|my-documents|my-tasks|my-policies|policy|policies|publications|proof-files|directory)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 165.3,
+      "allowanceKb": 174
+    },
+    "cases-relations": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(case|cases|my-cases|helpdesk|announcements|polls|surveys|engagement)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 64.6,
+      "allowanceKb": 68
+    },
+    "self-service-reports": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(me|manager|workspace|executive|hr|hrReports|hr-reports|mobile-reports|mobileReports|reports|portal|inbox)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 64.5,
+      "allowanceKb": 68
+    },
+    "administration": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(access|admin|api-clients|apiClients|audit|branding|config|configure|custom-fields|delegations|doctemplates|exports|fields|flags|groups|health|imports|jobs|labels|language|languages|licence|notification-log|notify|numbering|ops|option-lists|packs|pagedesign|page-design|phones|roles|routes|scopes|settings|setup|sod|support-access|sync-health|tpl|translations|users|version|devices-admin|approval-cards|approvals|templates|texts|identity|kernel|menu|supportAccess|workflow)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 209.5,
+      "allowanceKb": 220
+    },
+    "module-registry": {
+      "match": [
+        "^apps/web/src/modules/(all|declare|home-widgets|hrm|kernel|menu-icons|zoned-time)\\.ts$",
+        "Access/menu\\.json$"
+      ],
+      "measuredKb": 12.7,
+      "allowanceKb": 14
+    },
+    "platform-console": {
+      "match": [
+        "^apps/web/src/platform/",
+        "^packages/i18n/messages/platform",
+        "^apps/web/platform\\.html$"
+      ],
+      "measuredKb": 67.4,
+      "allowanceKb": 71
+    },
+    "anonymous-report": {
+      "match": [
+        "^apps/web/src/report/",
+        "^packages/i18n/messages/anonymousReport",
+        "^apps/web/report\\.html$"
+      ],
+      "measuredKb": 6.4,
+      "allowanceKb": 8
+    },
+    "shared-texts-and-metadata": {
+      "match": [
+        "^packages/i18n/(src/generated|labels)/",
+        "^generated/"
+      ],
+      "measuredKb": 280.5,
+      "allowanceKb": 295
+    }
+  }
+}

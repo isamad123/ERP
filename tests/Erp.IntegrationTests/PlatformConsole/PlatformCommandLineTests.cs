@@ -21,6 +21,27 @@ public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
     public async ValueTask DisposeAsync() => await h.DisposeAsync();
 
     [Fact]
+    public async Task FR_KRN_ENT_02_R1255_licence_trust_needs_no_control_plane_setting()
+    {
+        var saved = Environment.GetEnvironmentVariable("ERP_CONTROL_PLANE");
+        Environment.SetEnvironmentVariable("ERP_CONTROL_PLANE", null);
+        try
+        {
+            using var output = new StringWriter();
+            using var errors = new StringWriter();
+            var exit = await OperatorCommands.RunAsync(["licence", "trust"], output, errors, TestContext.Current.CancellationToken);
+
+            // 3 = no vendor key in a test build (install.sh then refuses); before the fix it was 2, "ERP_CONTROL_PLANE must be set".
+            Assert.Equal(3, exit);
+            Assert.Contains("vendor licence keys built into this release: 0", output.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ERP_CONTROL_PLANE", saved);
+        }
+    }
+
+    [Fact]
     public async Task FR_ADM_PLT_10_R037_entitlement_apply_without_as_and_a_valid_code_is_refused_and_with_them_it_is_audited()
     {
         var ct = TestContext.Current.CancellationToken;

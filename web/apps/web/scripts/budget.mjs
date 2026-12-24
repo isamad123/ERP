@@ -1,14 +1,20 @@
 #!/usr/bin/env node
 // Performance budgets of spec 13 section 22 (FR-UX-PRF-01; slice S1.12a): the shell script (every script index.html
-// loads at start) under 300 KB compressed, every other script chunk (a route loaded on demand) under 200 KB compressed.
-// Run after `vite build`; fails the build when a budget is exceeded.
-import { readFileSync, readdirSync } from 'node:fs';
+// loads at start) under 300 KB compressed, every other script chunk (a route loaded on demand) under 200 KB compressed,
+// and (S1.78d) an allowance per feature module inside that, from ../budget.json. Run after `vite build`; fails the build
+// when a budget is exceeded. Usage: node budget.mjs [dist] [--base <size-report.json of the base build>]
+import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { attribute, check, round } from '../../../../build/feature-budget.mjs';
 
-const dist = process.argv[2] ?? join(import.meta.dirname, '..', 'dist');
-const SHELL_KB = 300;
-const ROUTE_KB = 200;
+const app = join(import.meta.dirname, '..');
+const baseAt = process.argv.indexOf('--base');
+const basePath = baseAt > 0 ? process.argv[baseAt + 1] : process.env.SIZE_BASE;
+const dist = process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : join(app, 'dist');
+const budget = JSON.parse(readFileSync(join(app, 'budget.json'), 'utf8'));
+const SHELL_KB = budget.shellKb;
+const ROUTE_KB = budget.routeKb;
 const kb = (file) => gzipSync(readFileSync(join(dist, file)), { level: 9 }).length / 1024;
 
 const scriptsOf = (page) => [...readFileSync(join(dist, page), 'utf8').matchAll(/(?:src|href)="\/(assets\/[^"]+\.js)"/g)].map((m) => m[1]);
@@ -32,6 +38,18 @@ for (const chunk of chunks.filter((c) => !shell.includes(c) && !consoleShell.inc
   const size = kb(chunk);
   if (size > ROUTE_KB) failures.push(`${chunk} ${size.toFixed(1)} KB compressed, budget ${ROUTE_KB} KB`);
 }
+// S1.78d item 9: what each feature module adds, against its allowance (vite.config writes size-stats.json beside the build).
+const stats = JSON.parse(readFileSync(join(app, 'size-stats.json'), 'utf8'));
+const result = attribute(budget.features, Object.entries(stats).map(([path, bytes]) => [path, { gz: bytes / 1024 }]));
+const base = basePath && existsSync(basePath) ? JSON.parse(readFileSync(basePath, 'utf8')) : null;
+const features = check(budget.features, [{ key: 'gz', allowance: 'allowanceKb', measured: 'measuredKb', unit: 'KB', round: 1 }], result, base?.features);
+failures.push(...features.failures);
+writeFileSync(join(app, 'size-report.json'), JSON.stringify({ shellKb: round(shellKb, 1), features: result.sizes }, null, 2) + '\n');
+const shellChange = base ? ` (${shellKb - base.shellKb >= 0 ? '+' : ''}${round(shellKb - base.shellKb, 1)} KB against the base build)` : '';
+const report = [...features.lines, `shell: ${shellKb.toFixed(1)} KB${shellChange}`].join('\n');
+console.log(report);
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Web size\n\n\`\`\`\n${report}\n\`\`\`\n`);
+
 console.log(`Shell: ${shell.length} script(s), ${shellKb.toFixed(1)} KB compressed (budget ${SHELL_KB} KB); console: ${consoleShell.length} script(s), ${consoleKb.toFixed(1)} KB; report page: ${reportShell.length} script(s), ${reportKb.toFixed(1)} KB; ${chunks.length - shell.length} other chunk(s) (budget ${ROUTE_KB} KB each).`);
 if (failures.length > 0) {
   console.error('Performance budget FAILED (spec 13 FR-UX-PRF-01):');
