@@ -244,7 +244,7 @@ FR-HRM-MOB-02,06a,MOB,M,R,1,Phase 1 area (D-42),The mobile application is a clie
 FR-HRM-MOB-03,06a,MOB,M,R,1,Phase 1 area (D-42),"Functionality shall be consistent across Android and iOS, subject to platform-specific capabilities",,,approved,1.1
 FR-HRM-MOB-04,06a,MOB,S,L,later,Should/Could priority,The mobile architecture shall allow reuse of mobile UI components and logic across platforms where technically appropriate.,,,approved,1.1
 FR-HRM-MOB-05,06a,MOB,M,R,1,Phase 1 area (D-42),The application shall run on lower-end Android devices within the performance budgets of document 13,,,approved,1.1
-FR-HRM-MOB-06,06a,MOB,M,R,1,Phase 1 area (D-42),The application shall be distributable through the channels chosen by decision MD-02,,,approved,1.1
+FR-HRM-MOB-06,06a,MOB,M,R,1,Phase 1 area (D-42),The application shall be distributable through the channels chosen by decision MD-02,,,approved,1.2
 FR-HRM-MOB-07,06a,MOB,M,R,1,Phase 1 area (D-42),The application shall expose only functions of licensed modules and enabled tenant features,,,approved,1.1
 FR-HRM-MOB-08,06a,MOB,M,R,1,Phase 1 area (D-42),"Minimum supported application versions shall be enforceable by the server, with update prompts and backward-compatible APIs for the previous version",,,approved,1.1
 FR-HRM-MOB-09,06a,MOB,S,L,later,Should/Could priority,"The assistant of AIA-01 to AIA-05 shall be available inside the application when enabled, within the same permissions and safety rules.",,,approved,1.1
@@ -366,7 +366,7 @@ FR-HRM-OFF-12,06a,OFF,M,R,1,Phase 1 area (D-42),"On sign-out, device revocation,
 FR-HRM-OFF-13,06a,OFF,M,R,1,Reviewed: needed in Phase 1,"Offline photographs and attachments shall be size limited, compressed and retried as chunks, with progress and retry controls.",,,approved,1.1
 FR-HRM-OFF-14,06a,OFF,M,R,1,Phase 1 area (D-42),Device clock changes made while offline shall be detected on reconnection and flagged,,,approved,1.1
 FR-HRM-OFF-15,06a,OFF,S,L,later,Should/Could priority,Selective synchronization limits,,,approved,1.1
-FR-HRM-OFF-16,06a,OFF,M,R,1,Phase 1 area (D-42),"Offline behavior shall be covered by tests that simulate loss and return of connectivity, interrupted uploads and device restarts.",,,approved,1.1
+FR-HRM-OFF-16,06a,OFF,M,R,1,Phase 1 area (D-42),"Offline behavior shall be covered by tests that simulate loss and return of connectivity, interrupted uploads and device restarts.",,,approved,1.2
 FR-HRM-MSEC-01,06a,MSEC,M,R,1,Phase 1 area (D-42),All API traffic shall use TLS with certificate validation; certificate pinning shall be available as a tenant option.,,,approved,1.1
 FR-HRM-MSEC-02,06a,MSEC,M,R,1,Phase 1 area (D-42),Tokens and secrets shall be kept in the operating system's secure storage; no credentials shall be stored in plain files or logs.,,,approved,1.1
 FR-HRM-MSEC-03,06a,MSEC,M,R,1,Phase 1 area (D-42),The local database and cached files shall be encrypted; keys shall be protected by device secure hardware where available.,,,approved,1.1
@@ -382,8 +382,8 @@ FR-HRM-MSEC-12,06a,MSEC,M,R,1,Phase 1 area (D-42),Secure document access shall f
 FR-HRM-MSEC-13,06a,MSEC,M,R,1,Phase 1 area (D-42),"Mobile events shall be written to the audit log: sign-in and failures, device registration and revocation, attendance and task captures, location evidence views, exports, and administrative actions.",,,approved,1.1
 FR-HRM-MSEC-14,06a,MSEC,M,R,1,Phase 1 area (D-42),Device and session policies,,,approved,1.1
 FR-HRM-MSEC-15,06a,MSEC,S,L,later,Should/Could priority,The application shall be compatible with enterprise mobile device and application management solutions where the customer requires them,,,approved,1.1
-FR-HRM-MSEC-16,06a,MSEC,M,R,1,Phase 1 area (D-42),A penetration test and a mobile application security review shall be completed before each major release,,,approved,1.1
-FR-HRM-MSEC-17,06a,MSEC,M,R,1,Phase 1 area (D-42),Dependencies of the mobile application shall pass the license and vulnerability gates of document 12.,,,approved,1.1
+FR-HRM-MSEC-16,06a,MSEC,M,R,1,Phase 1 area (D-42),A penetration test and a mobile application security review shall be completed before each major release,,,approved,1.2
+FR-HRM-MSEC-17,06a,MSEC,M,R,1,Phase 1 area (D-42),Dependencies of the mobile application shall pass the license and vulnerability gates of document 12.,,,approved,1.2
 FR-HRM-MSEC-18,06a,MSEC,M,R,1,Phase 1 area (D-42),"Location and employee activity data shall be collected only for the documented business purposes of section 34; the purposes, the events that trigger capture, the roles that can see it, the retention periods, the employee notice and the audit of access shall be configurable and documented per tenant and country.",,,approved,1.1
 FR-HRM-MSEC-19,06a,MSEC,W,X,-,Won't have in v0.3,Continuous background location tracking is not designed as a default and is Won't have in this release,,,approved,Not planned
 FR-HRM-MUX-01,06a,MUX,M,R,1,Phase 1 area (D-42),"The primary navigation shall have five destinations: Home, Attendance, Tasks, Leave and Profile. Other features shall be reached from the home dashboard, contextual navigation or a Services menu.",,,approved,1.1
@@ -399,7 +399,7 @@ FR-HRM-MUX-10,06a,MUX,M,R,1,Phase 1 area (D-42),Notification taps and deep links
 FR-HRM-MUX-11,06a,MUX,S,L,later,Should/Could priority,"Global search within the user's scope shall find people, tasks, requests and documents the user may see",,,approved,1.1
 FR-HRM-MUX-12,06a,MUX,M,R,1,Phase 1 area (D-42),"Settings shall include language, notifications, security",,,approved,1.1
 FR-HRM-MUX-13,06a,MUX,S,L,later,Should/Could priority,"Clickable prototypes of attendance, task, approval and executive dashboards shall be tested with representative users, including Urdu and Arabic speakers and field staff, before build",,,approved,1.1
-FR-HRM-API-01,06a,API,M,R,1,Phase 1 area (D-42),All mobile APIs shall be versioned; the server shall support the current and previous major version of the application API for at least one release,,,approved,1.1
+FR-HRM-API-01,06a,API,M,R,1,Phase 1 area (D-42),All mobile APIs shall be versioned; the server shall support the current and previous major version of the application API for at least one release,,,approved,1.2
 FR-HRM-API-02,06a,API,M,R,1,Phase 1 area (D-42),Errors shall use the kernel problem-details model with stable error codes the application can translate; validation errors shall identify fields.,,,approved,1.1
 FR-HRM-API-03,06a,API,M,R,1,Phase 1 area (D-42),Every write that can be retried shall accept an idempotency key and produce one result for repeated requests,,,approved,1.1
 FR-HRM-API-04,06a,API,M,R,1,Phase 1 area (D-42),Requests shall carry both the capture time and the device time where relevant; responses shall return the server receipt time and the validation result,,,approved,1.1
@@ -410,7 +410,7 @@ FR-HRM-API-08,06a,API,M,R,1,Phase 1 area (D-42),List endpoints shall use cursor 
 FR-HRM-API-09,06a,API,M,R,1,Phase 1 area (D-42),"Synchronization endpoints shall support delta retrieval by scope, resumable upload of queued events and attachments, and per-item results",,,approved,1.1
 FR-HRM-API-10,06a,API,M,R,1,Phase 1 area (D-42),"Audit records shall be written for the operations listed in the table, with correlation identifiers that tie mobile requests to server actions.",,,approved,1.1
 FR-HRM-API-11,06a,API,S,L,later,Should/Could priority,Public documentation,,,approved,1.1
-FR-HRM-API-12,06a,API,M,R,1,Phase 1 area (D-42),"Contract tests shall verify the application against the API on every release, including the previous application version.",,,approved,1.1
+FR-HRM-API-12,06a,API,M,R,1,Phase 1 area (D-42),"Contract tests shall verify the application against the API on every release, including the previous application version.",,,approved,1.2
 FR-HRM-API-13,06a,API,M,R,1,Phase 1 area (D-42),Logs and traces shall exclude sensitive values,,,approved,1.1
 FR-HRM-API-14,06a,API,M,R,1,Phase 1 area (D-42),"The mobile APIs shall be the same APIs available to other approved clients and integrations, subject to client permissions; no hidden mobile-only business endpoints shall bypass rules.",,,approved,1.1
 FR-HRM-RPT-01,06a,RPT,M,R,1,Phase 1 area (D-42),"Dashboards shall include headcount, joiners and leavers, demographics, attrition, attendance, leave liability, and contract and probation expiries.",,,approved,1.0
@@ -632,10 +632,10 @@ FR-HRM-PRV-11,06a,PRV,M,R,1,Reviewed: needed in Phase 1; moved from 1.0 to 1.1 b
 FR-HRM-PRV-12,06a,PRV,M,R,1,Phase 1 area (D-42),Data residency shall follow the entity's hosting region; location evidence and media shall stay in that region,,,approved,1.0
 FR-HRM-PRV-13,06a,PRV,S,L,later,Should/Could priority,Supervisors and reviewers shall receive guidance and acknowledge acceptable use before receiving the GPS evidence permission; misuse is auditable.,,,approved,1.1
 FR-HRM-PRV-14,06a,PRV,C,L,later,Should/Could priority,"Documentation for employee representatives or works councils, where customers need it, shall be generated from the purpose register.",,,approved,1.1
-FR-HRM-ROA-01,06a,ROA,M,R,1,Phase 1 area (D-42),"No mobile feature shall be released before the backend services, Kernel extensions and policies it depends on are available and tested.",,,approved,1.1
-FR-HRM-ROA-02,06a,ROA,M,R,1,Phase 1 area (D-42),Each release shall include tests of the previous application version against the current API,,,approved,1.1
+FR-HRM-ROA-01,06a,ROA,M,R,1,Phase 1 area (D-42),"No mobile feature shall be released before the backend services, Kernel extensions and policies it depends on are available and tested.",,,approved,1.2
+FR-HRM-ROA-02,06a,ROA,M,R,1,Phase 1 area (D-42),Each release shall include tests of the previous application version against the current API,,,approved,1.2
 FR-HRM-ROA-03,06a,ROA,M,L,later,Depends on a later-phase feature,"Release M4 shall not add business functions that Android lacks, and any platform difference shall be documented",,,approved,1.1
-FR-HRM-ROA-04,06a,ROA,M,R,1,Phase 1 area (D-42),"A release shall not ship with open severity-1 or severity-2 defects, open privacy findings on location features, or an unfinished retention job.",,,approved,1.1
+FR-HRM-ROA-04,06a,ROA,M,R,1,Phase 1 area (D-42),"A release shall not ship with open severity-1 or severity-2 defects, open privacy findings on location features, or an unfinished retention job.",,,approved,1.2
 GHR-01,06a,GHR,M,R,1,Non-functional; applies to Phase 1 features,"The module shall support at least 50,000 employees per tenant, with payroll for 10,000 employees completing in under 15 minutes and attendance processing for 500 employees on three shifts for a month in under 5 minutes",,,approved,1.0
 GHR-02,06a,GHR,M,R,1,Non-functional; applies to Phase 1 features,"Data shall be classified as general personal, sensitive personal and restricted (cases, investigations); sensitive and restricted fields shall use field-level encryption, masking by default, restricted roles, and access logging",,,approved,1.0
 GHR-03,06a,GHR,M,R,1,Non-functional; applies to Phase 1 features,Every employee-related record that changes over time shall be effective-dated; as-of queries and timelines shall be available throughout,,,approved,1.0
@@ -661,7 +661,7 @@ NFR-06,06a,NFR,M,R,1,Non-functional; applies to Phase 1 features,Privacy,,,appro
 NFR-07,06a,NFR,M,R,1,Non-functional; applies to Phase 1 features,Auditability,,,approved,1.0
 NFR-08,06a,NFR,M,R,1,Non-functional; applies to Phase 1 features,Data integrity,,,approved,1.0
 NFR-09,06a,NFR,M,R,1,Non-functional; applies to Phase 1 features,Multi-tenancy isolation,,,approved,1.0
-NFR-10,06a,NFR,M,R,1,"Non-functional; applies to Phase 1 features; mobile-dependent, moved to 1.1 by product owner",Offline synchronization,,,approved,1.1
+NFR-10,06a,NFR,M,R,1,"Non-functional; applies to Phase 1 features; mobile-dependent, moved to 1.1 by product owner",Offline synchronization,,,approved,1.2
 NFR-11,06a,NFR,M,R,1,Non-functional; applies to Phase 1 features,Mobile responsiveness,,,approved,1.0
 NFR-12,06a,NFR,M,R,1,Non-functional; applies to Phase 1 features,Accessibility,,,approved,1.0
 NFR-13,06a,NFR,M,R,1,Non-functional; applies to Phase 1 features,Localization,,,approved,1.0
