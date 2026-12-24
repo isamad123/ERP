@@ -76,7 +76,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
     public const string EntitlementKey = "platform.environments";
 
     /// <summary>The longest one statement of the masking may take (S1.76c, R-1815): whole tables are read, so it grows with the customer.</summary>
-    private const int MaskingStatementSeconds = 3_600;
+    internal const int MaskingStatementSeconds = 3_600;
 
     public async Task<EnvironmentResult> CreateAsync(PlatformActor actor, EnvironmentRequest request, IProvisioningProgress? progress, CancellationToken cancellationToken)
     {

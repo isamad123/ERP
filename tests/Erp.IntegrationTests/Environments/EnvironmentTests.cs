@@ -8,6 +8,7 @@ using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane.Environments;
 using Erp.Kernel.Infrastructure.ControlPlane.Masking;
+using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.Documents;
 using Erp.Kernel.Infrastructure.Generated;
 using Erp.Kernel.Infrastructure.Identity;
@@ -34,6 +35,26 @@ public sealed class EnvironmentTests(TenancyFixture fx)
 
     internal static async Task LicenseAsync(TenancyFixture fx, string code) =>
         await fx.SetClaimAsync(code, "addons", new JsonArray("platform.environments"), Ct);
+
+    /// <summary>
+    /// S1.76c (R-1815): the masking reads whole tables, and the driver gives up on a statement after 30 seconds unless told otherwise; at 10,000 employees the scan took longer and no copy could be
+    /// made. The statement limit asked for reaches the connection, and every other administrator connection keeps the driver's.
+    /// </summary>
+    [Fact]
+    public async Task FR_KRN_TEN_05_S176c_the_masking_connection_takes_its_own_statement_limit_and_the_others_keep_the_drivers()
+    {
+        ClusterInfo cluster;
+        await using (var cp = await fx.OpenControlPlaneAsync(Ct))
+        {
+            cluster = await TenantProvisioner.ReadClusterAsync(cp, null, await AccessHarness.ScalarAsync<string>(cp, "select name from cp.db_clusters order by created_at limit 1", Ct), Ct);
+        }
+
+        var admin = new ClusterAdministrator(fx.Secrets);
+        await using var masking = await admin.OpenAdminAsync(cluster, "postgres", Ct, EnvironmentService.MaskingStatementSeconds);
+        await using var other = await admin.OpenAdminAsync(cluster, "postgres", Ct);
+        Assert.Equal(3_600, masking.CommandTimeout);
+        Assert.Equal(new NpgsqlConnection().CommandTimeout, other.CommandTimeout);
+    }
 
     /// <summary>A person with every kind of personal value, made through the HR API, and the values it was given.</summary>
     internal static async Task<(Guid Person, IReadOnlyList<string> Secrets)> SeedPersonAsync(AccessHarness h, Guid hr)
