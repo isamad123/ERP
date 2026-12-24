@@ -52,6 +52,8 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Doc.GeneratedDocumentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Doc.InboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Doc.OutboxMessageConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Doc.PrintJobConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Doc.PrinterConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Doc.RetentionRuleConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Doc.TemplateVersionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Doc.TemplateConfiguration());
@@ -187,6 +189,8 @@ public static class KernelGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.ITextOverrideRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.TextOverrideRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Doc.IFileRepository, global::Erp.Kernel.Infrastructure.Generated.Doc.FileRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Doc.IGeneratedDocumentRepository, global::Erp.Kernel.Infrastructure.Generated.Doc.GeneratedDocumentRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Doc.IPrintJobRepository, global::Erp.Kernel.Infrastructure.Generated.Doc.PrintJobRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Doc.IPrinterRepository, global::Erp.Kernel.Infrastructure.Generated.Doc.PrinterRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Doc.IRetentionRuleRepository, global::Erp.Kernel.Infrastructure.Generated.Doc.RetentionRuleRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Doc.ITemplateVersionRepository, global::Erp.Kernel.Infrastructure.Generated.Doc.TemplateVersionRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Doc.ITemplateRepository, global::Erp.Kernel.Infrastructure.Generated.Doc.TemplateRepository>();

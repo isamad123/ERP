@@ -14,6 +14,9 @@ public sealed record AssetIssueWrite(Guid? EmploymentId, DateOnly? ExpectedRetur
 /// <summary>The return of an issued asset.</summary>
 public sealed record AssetReturnWrite(string? Condition, string? Note);
 
+/// <summary>The employee's wish to give an asset back, with an optional note (slice S1.71c, FR-HRM-AST-06).</summary>
+public sealed record AssetReturnAsk(string? Note);
+
 /// <summary>A resource to register.</summary>
 public sealed record ResourceWrite(Guid? CompanyId, Guid? AssetTypeId, string? Code, IReadOnlyDictionary<string, string>? Name, Guid? LocationId);
 
@@ -56,6 +59,9 @@ public interface IAssetService
     Task<PeopleResult> MarkLostAsync(Guid issueId, CancellationToken cancellationToken);
 
     Task<PeopleResult> AcknowledgeAsync(Guid issueId, CancellationToken cancellationToken);
+
+    /// <summary>The employee asks to give their own issued asset back (S1.71c); HR takes it back with <see cref="ReturnAsync"/>.</summary>
+    Task<PeopleResult> RequestReturnAsync(Guid issueId, AssetReturnAsk ask, CancellationToken cancellationToken);
 
     Task<PeopleResult> MyAssetsAsync(CancellationToken cancellationToken);
 

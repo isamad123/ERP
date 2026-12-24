@@ -83,6 +83,12 @@ public static class ChecklistRules
                 {
                     errors[key + ".actionRef"] = [ChecklistErrors.ActionRefRequired];
                 }
+
+                // The form of an offboarding item is the leaver's confidential exit form (R-1742): nobody else can fill one in, so an item of another owner could never be done.
+                if (write.Kind == ChecklistStatuses.Offboarding && item.ActionKind is ChecklistActionKinds.Form or ChecklistActionKinds.Survey && item.OwnerKind != ChecklistOwnerKinds.Employee)
+                {
+                    errors[key + ".ownerKind"] = [ChecklistErrors.FormOwnerOffboarding];
+                }
             }
 
             if (Math.Abs(item.DueOffsetDays) > MostOffsetDays)

@@ -88,7 +88,14 @@ internal sealed class SeparationReverseHandler(IServiceProvider services, IDataS
         ArgumentNullException.ThrowIfNull(change);
         await using var db = await LeaveOnTransaction.OpenAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var row = await ReadRowAsync(db, change, cancellationToken).ConfigureAwait(false);
-        return row is not null && await scope.AllowsAsync(row, SeparationAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        return row is not null && !await IsOwnAsync(db, row, cancellationToken).ConfigureAwait(false)
+            && await scope.AllowsAsync(row, SeparationAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+    }
+
+    private Task<bool> IsOwnAsync(HrmDbContext db, Separation row, CancellationToken cancellationToken)
+    {
+        var user = actor.UserId;
+        return db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == row.EmploymentId && e.UserRef == user, cancellationToken);
     }
 
     public async Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
@@ -96,9 +103,9 @@ internal sealed class SeparationReverseHandler(IServiceProvider services, IDataS
         ArgumentNullException.ThrowIfNull(change);
         await using var db = await LeaveOnTransaction.OpenAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var row = await ReadRowAsync(db, change, cancellationToken).ConfigureAwait(false);
-        if (row is null)
+        if (row is null || await IsOwnAsync(db, row, cancellationToken).ConfigureAwait(false))
         {
-            return new HeldChangeProblem("errors.data.not_found");
+            return new HeldChangeProblem("errors.data.not_found"); // nobody asks for or approves the withdrawal of their own exit (R-1757)
         }
 
         if (row.Status != SeparationStatuses.Accepted)

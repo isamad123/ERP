@@ -37,6 +37,7 @@
   "permissions.hrm.checklists.update": "Cancel a checklist",
   "errors.hrm.checklists.action_kind_invalid": "The action of this item is not one of the known kinds.",
   "errors.hrm.checklists.action_ref_required": "This kind of action must name the form, document type or policy it asks for.",
+  "errors.hrm.checklists.form_owner_offboarding": "A form on an offboarding checklist is the leaver's own exit form: choose the employee as its owner.",
   "errors.hrm.checklists.action_not_done": "This task asks for something that is not done yet. Do it first, or ask HR to waive the task.",
   "permissions.hrm.onboarding_buddies.manage": "Name or end the buddy of a new hire",
   "permissions.hrm.onboarding_buddies.read_own": "See the new hires I am buddy to",

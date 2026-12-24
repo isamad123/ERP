@@ -34,6 +34,7 @@ public sealed class SeparationTests(TenancyFixture fx) : IAsyncLifetime
 
     private static readonly string[] Permanent = ["permanent"];
     private static readonly object[] NoObjects = [];
+    private const string ClosedNotices = "select count(*) from hrm.outbox_messages where event_type = 'hrm.separation.closed' and aggregate_id = $1";
 
     private static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -241,6 +242,89 @@ public sealed class SeparationTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("on_notice", await EmploymentStatusAsync(other));
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.checklists where employment_id = $1 and kind = 'offboarding'", Ct, other));
         Assert.Empty((await DetailAsync(o.Hr, direct.Json.GetProperty("id").GetGuid())).GetProperty("letters").EnumerateArray()); // death proposes none
+    }
+
+    [Fact]
+    public async Task S171c_R_1748_an_exit_HR_recorded_is_hidden_from_the_person_until_it_is_accepted_and_what_HR_wrote_never_reaches_them()
+    {
+        var o = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        await NoticeAsync(o, 14);
+        var (employment, user) = await o.HireAsync("employee"); // no line manager: HR is the only step of every kind
+        async Task<JsonElement> MineAsync() => (await _h.GetAsync(user, "/api/hrm/my/separation", Ct)).Json.GetProperty("separation");
+        async Task HiddenAsync(Guid id)
+        {
+            Assert.Equal(JsonValueKind.Null, (await MineAsync()).ValueKind);
+            Assert.Equal(JsonValueKind.Null, (await _h.GetAsync(user, "/api/hrm/me/exit", Ct)).Json.GetProperty("separation").ValueKind);
+            Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(user, $"{Separations}/{id}", Ct)).Status);
+        }
+
+        // A termination and a resignation HR entered are both HR's records: while they wait the person sees nothing, and a resignation of their own is refused without saying why.
+        foreach (var kind in new[] { "termination", "resignation" })
+        {
+            var waiting = await RecordAsync(o, employment, kind, 10, "relocation");
+            await HiddenAsync(waiting);
+            Assert.Equal("submitted", (await DetailAsync(o.Hr, waiting)).GetProperty("separation").GetProperty("status").GetString());
+            var refused = await _h.PostAsync(user, Separations, new { }, Ct);
+            Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+            Assert.Contains("errors.hrm.separations.contact_hr", refused.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("already_open", refused.Body, StringComparison.Ordinal);
+
+            // Refused by the approver: the person is neither shown nor told that it ever was.
+            var rejected = await _h.PostAsync(o.Approver, $"/api/wf/tasks/{await PendingTaskAsync(waiting)}/reject", new { comment = "no" }, Ct);
+            Assert.True(rejected.Status == HttpStatusCode.OK, rejected.Body);
+            await HiddenAsync(waiting);
+            Assert.Equal(1L, await _h.ScalarAsync<long>(ClosedNotices + " and payload ->> 'employee_user_id' is null", Ct, waiting));
+        }
+
+        // Accepted: shown with its dates, without HR's reason and note; HR keeps both.
+        var id = await RecordAsync(o, employment, "termination", 10, "relocation");
+        await ApproveAsync(o.Approver, id);
+        foreach (var shown in new[] { await MineAsync(), (await DetailAsync(user, id)).GetProperty("separation") })
+        {
+            Assert.Equal((id, "accepted"), (shown.GetProperty("id").GetGuid(), shown.GetProperty("status").GetString()));
+            Assert.Equal(Iso(o.Today.AddDays(10)), shown.GetProperty("lastWorkingDay").GetString());
+            Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (shown.GetProperty("exitReasonCode").ValueKind, shown.GetProperty("reasonNote").ValueKind));
+        }
+
+        var hr = (await DetailAsync(o.Hr, id)).GetProperty("separation");
+        Assert.Equal(("relocation", "Recorded by HR"), (hr.GetProperty("exitReasonCode").GetString(), hr.GetProperty("reasonNote").GetString()));
+    }
+
+    [Fact]
+    public async Task S171c_R_1748_a_persons_own_resignation_keeps_their_words_but_not_the_reason_or_waiver_HR_wrote_and_HR_staff_do_not_see_their_own_recorded_exit()
+    {
+        var o = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        await NoticeAsync(o, 30);
+        var (_, user) = await o.HireAsync("employee");
+        async Task<JsonElement> MineAsync() => (await _h.GetAsync(user, "/api/hrm/my/separation", Ct)).Json.GetProperty("separation");
+        var sent = await _h.PostAsync(user, Separations, new { requestedLastDay = Iso(o.Today.AddDays(20)), exitReasonCode = "relocation", note = "Moving to another city" }, Ct);
+        var id = sent.Json.GetProperty("id").GetGuid();
+        var mine = await MineAsync();
+        Assert.Equal(("relocation", "Moving to another city"), (mine.GetProperty("exitReasonCode").GetString(), mine.GetProperty("reasonNote").GetString()));
+
+        var corrected = await _h.PutAsync(o.Hr, $"{Separations}/{id}/exit-data", new { exitReasonCode = "death", rehireNote = "HR only", waiveShortfallReason = "HR waiver" }, Ct);
+        Assert.True(corrected.Status == HttpStatusCode.OK, corrected.Body);
+        mine = await MineAsync();
+        Assert.Equal("Moving to another city", mine.GetProperty("reasonNote").GetString());
+        Assert.Equal(JsonValueKind.Null, mine.GetProperty("exitReasonCode").ValueKind);
+        Assert.Equal(JsonValueKind.Null, mine.GetProperty("shortfallWaivedReason").ValueKind);
+
+        // The person is still told when their own resignation is refused.
+        var rejected = await _h.PostAsync(o.Approver, $"/api/wf/tasks/{await PendingTaskAsync(id)}/reject", new { comment = "please stay" }, Ct);
+        Assert.True(rejected.Status == HttpStatusCode.OK, rejected.Body);
+        Assert.Equal("rejected", (await MineAsync()).GetProperty("status").GetString());
+        Assert.Equal(1L, await _h.ScalarAsync<long>(ClosedNotices + " and payload ->> 'employee_user_id' = $2", Ct, id, user.ToString()));
+
+        // An HR administrator whose own exit a colleague recorded finds it neither in the list, nor by its address, nor in the clearance.
+        var (employment, staff) = await o.HireAsync("hr_admin");
+        var own = await RecordAsync(o, employment, "termination", 10);
+        Assert.Equal(0, (await _h.GetAsync(staff, $"{Separations}?employmentId={employment}", Ct)).Json.GetProperty("total").GetInt32());
+        Assert.Equal(1, (await _h.GetAsync(o.Hr, $"{Separations}?employmentId={employment}", Ct)).Json.GetProperty("total").GetInt32());
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(staff, $"{Separations}/{own}", Ct)).Status);
+        var clearance = await _h.GetAsync(staff, $"/api/hrm/employments/{employment}/clearance", Ct);
+        Assert.True(clearance.Status == HttpStatusCode.OK, clearance.Body);
+        Assert.Equal(JsonValueKind.Null, clearance.Json.GetProperty("separationId").ValueKind);
+        Assert.Equal(JsonValueKind.Null, clearance.Json.GetProperty("lastWorkingDay").ValueKind);
     }
 
     [Fact]

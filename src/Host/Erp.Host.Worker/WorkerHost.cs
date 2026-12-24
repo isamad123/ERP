@@ -87,7 +87,7 @@ public static class WorkerHost
         services.AddKernelReportSchedules(); // S1.74b2: scheduled report delivery
         services.AddKernelPortableExport(); // S1.74b2 (FR-ADM-DAT-09)
         services.AddScoped<Erp.Kernel.Application.Audit.IAuditQueryService, Erp.Kernel.Infrastructure.Audit.AuditQueryService>(); // the audit export reader
-        services.AddScoped<Erp.Kernel.Infrastructure.Audit.IRecordValueGate, Erp.Kernel.Infrastructure.Metadata.CustomRecordValueGate>(); // the export applies a custom object's roles too
+        services.AddScoped<Erp.BuildingBlocks.Application.Audit.IRecordValueGate, Erp.Kernel.Infrastructure.Metadata.CustomRecordValueGate>(); // the export applies a custom object's roles too
         services.AddScoped<Erp.Kernel.Application.Access.IUserConsoleService, Erp.Kernel.Infrastructure.Access.UserConsoleService>(); // the user list export reader
         services.AddLogging(); // the generated import writers run the endpoints' results, which log (S1.16a)
 

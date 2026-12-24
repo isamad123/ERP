@@ -42,8 +42,10 @@ public sealed partial class WorkflowEngine
             from wf.workflow_instances i
             where i.status = any($1) and i.document_type = any($2)
               and ($3 or i.company_id = any($4) or ($6 and i.requester_user_id = $7))
+              and not (i.document_type = any($8) and $7 = any(i.subject_user_ids) and i.requester_user_id <> $7)
             """);
-        var values = new List<object?> { statuses, types, coverage.AllCompanies, coverage.Companies.ToArray(), work.Now, coverage.Own, work.Actor };
+        var values = new List<object?> { statuses, types, coverage.AllCompanies, coverage.Companies.ToArray(), work.Now, coverage.Own, work.Actor,
+            catalog.All.Where(t => !t.TellSubjects).Select(t => t.Code).ToArray() }; // $8: a request its subject is not told about is not shown to that subject either (R-1751)
         void Filter(string clause, object? value)
         {
             values.Add(value);
@@ -111,7 +113,8 @@ public sealed partial class WorkflowEngine
         var work = new WorkflowWork(c, tx, clock.UtcNow, actor.UserId);
         if (await work.InstanceAsync(instanceId, lockRow: false, cancellationToken).ConfigureAwait(false) is not { } instance
             || !(await WorkflowCoverage.ForAsync(work, work.Actor, WorkflowPermissions.RequestsRead, cancellationToken).ConfigureAwait(false)).Sees(instance.CompanyId, instance.RequesterUserId, work.Actor)
-            || await LoadAsync(work, instance, cancellationToken).ConfigureAwait(false) is not { } request)
+            || await LoadAsync(work, instance, cancellationToken).ConfigureAwait(false) is not { } request
+            || (!request.Type.TellSubjects && instance.RequesterUserId != work.Actor && instance.SubjectUserIds.Contains(work.Actor)))
         {
             return null;
         }

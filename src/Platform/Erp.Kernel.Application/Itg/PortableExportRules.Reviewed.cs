@@ -16,7 +16,7 @@ public static partial class PortableExportRules
         """,
         ["doc"] =
         """
-        files generated_documents retention_rules template_versions templates
+        files generated_documents printers retention_rules template_versions templates
         """,
         ["hrm"] =
         """

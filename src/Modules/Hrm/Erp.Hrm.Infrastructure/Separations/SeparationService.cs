@@ -72,6 +72,11 @@ internal sealed class SeparationService(
             q = await scope.ApplyAsync(db.Set<Separation>().AsNoTracking(), SeparationAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         }
 
+        // Nobody learns of their own recorded exit from a list before it is accepted, whatever their role (R-1748).
+        var reader = actor.UserId;
+        q = q.Where(s => s.Status == SeparationStatuses.Accepted || s.Status == SeparationStatuses.Completed || (s.Kind == SeparationStatuses.Resignation && s.CreatedBy == reader)
+            || !db.Set<Employment>().Any(e => e.Id == s.EmploymentId && e.UserRef == reader));
+
         if (query.Alumni)
         {
             q = q.Where(s => s.Status == SeparationStatuses.Completed);
@@ -116,13 +121,13 @@ internal sealed class SeparationService(
         var own = await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == row.EmploymentId && e.UserRef == user, cancellationToken).ConfigureAwait(false);
         var sees = await permissions.HasPermissionAsync(SeparationPermissions.Read, cancellationToken).ConfigureAwait(false)
             && await scope.AllowsAsync(row, SeparationAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
-        if (!own && !sees)
+        if (own ? !Shown(row) : !sees)
         {
-            return PeopleResult.NotFound;
+            return PeopleResult.NotFound; // one's own exit that HR recorded does not exist for the person until it is accepted (R-1748)
         }
 
         var view = (await ViewsAsync([row], cancellationToken).ConfigureAwait(false))[0];
-        if (!sees || (own && !await permissions.HasPermissionAsync(SeparationPermissions.ExitData, cancellationToken).ConfigureAwait(false)))
+        if (own || !sees)
         {
             return new PeopleResult(PeopleOutcome.Done, Body: new SeparationDetail(view, null, []));
         }
@@ -139,9 +144,9 @@ internal sealed class SeparationService(
         }
 
         var user = actor.UserId;
-        var row = await db.Set<Separation>().AsNoTracking().Where(s => db.Set<Employment>().Any(e => e.Id == s.EmploymentId && e.UserRef == user))
-            .OrderBy(s => s.Status == SeparationStatuses.Submitted || s.Status == SeparationStatuses.Accepted ? 0 : 1).ThenByDescending(s => s.CreatedAt).ThenBy(s => s.Id)
-            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        var row = (await db.Set<Separation>().AsNoTracking().Where(s => db.Set<Employment>().Any(e => e.Id == s.EmploymentId && e.UserRef == user)).ToListAsync(cancellationToken).ConfigureAwait(false))
+            .Where(Shown)
+            .OrderBy(s => SeparationRules.IsOpen(s.Status) ? 0 : 1).ThenByDescending(s => s.CreatedAt).ThenBy(s => s.Id).FirstOrDefault();
         return new PeopleResult(PeopleOutcome.Done, Body: new { separation = row is null ? null : (await ViewsAsync([row], cancellationToken).ConfigureAwait(false))[0] });
     }
 
@@ -159,7 +164,14 @@ internal sealed class SeparationService(
             return PeopleResult.NotFound;
         }
 
-        return new PeopleResult(PeopleOutcome.Done, Body: await clearance.OpenItemsAsync(employmentId, cancellationToken).ConfigureAwait(false));
+        var open = await clearance.OpenItemsAsync(employmentId, cancellationToken).ConfigureAwait(false);
+        if (employment!.UserRef == actor.UserId && open.SeparationId is { } known
+            && !Shown(await db.Set<Separation>().AsNoTracking().FirstAsync(s => s.Id == known, cancellationToken).ConfigureAwait(false)))
+        {
+            open = open with { SeparationId = null, LastWorkingDay = null }; // the reader's own recorded exit, not accepted yet (R-1748)
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: open);
     }
 
     public async Task<PeopleResult> CatalogueAsync(CancellationToken cancellationToken)
@@ -238,9 +250,9 @@ internal sealed class SeparationService(
             return PeopleResult.Conflict(employment.Status == "on_notice" ? SeparationErrors.AlreadyOpen : SeparationErrors.EmploymentClosed);
         }
 
-        if (await db.Set<Separation>().AnyAsync(s => s.EmploymentId == employment.Id && (s.Status == SeparationStatuses.Submitted || s.Status == SeparationStatuses.Accepted), cancellationToken).ConfigureAwait(false))
+        if (await OpenRefusalAsync(employment, cancellationToken).ConfigureAwait(false) is { } refusal)
         {
-            return PeopleResult.Conflict(SeparationErrors.AlreadyOpen);
+            return PeopleResult.Conflict(refusal);
         }
 
         var now = clock.UtcNow;
@@ -293,7 +305,7 @@ internal sealed class SeparationService(
         }
         catch (DbUpdateException)
         {
-            return PeopleResult.Conflict(SeparationErrors.AlreadyOpen); // the database's one-open-separation key
+            return PeopleResult.Conflict(await OpenRefusalAsync(employment, cancellationToken).ConfigureAwait(false) ?? SeparationErrors.AlreadyOpen); // the database's one-open-separation key
         }
 
         var view = (await ViewsAsync([row], cancellationToken).ConfigureAwait(false))[0];
@@ -309,7 +321,7 @@ internal sealed class SeparationService(
         }
 
         var row = await db.Set<Separation>().AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, SeparationAccess.Scope, "reverse", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || await IsOwnAsync(row, cancellationToken).ConfigureAwait(false) || !await scope.AllowsAsync(row, SeparationAccess.Scope, "reverse", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -356,7 +368,7 @@ internal sealed class SeparationService(
         }
 
         var row = await db.Set<Separation>().FirstOrDefaultAsync(s => s.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, SeparationAccess.Scope, "exit_data", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || await IsOwnAsync(row, cancellationToken).ConfigureAwait(false) || !await scope.AllowsAsync(row, SeparationAccess.Scope, "exit_data", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -444,7 +456,7 @@ internal sealed class SeparationService(
         }
 
         var row = await db.Set<Separation>().AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, SeparationAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || await IsOwnAsync(row, cancellationToken).ConfigureAwait(false) || !await scope.AllowsAsync(row, SeparationAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -463,6 +475,23 @@ internal sealed class SeparationService(
     // ------------------------------------------------------------------ helpers
 
     private static PeopleResult Field(string name, string key) => PeopleResult.Fields(new Dictionary<string, string[]> { [name] = [key] });
+
+    /// <summary>Whether the separation is the caller's own: nobody writes the exit data, letters or withdrawal of their own exit, whatever their role (review S1.71c L4, R-1757).</summary>
+    private Task<bool> IsOwnAsync(Separation row, CancellationToken ct)
+    {
+        var user = actor.UserId;
+        return db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == row.EmploymentId && e.UserRef == user, ct);
+    }
+
+    /// <summary>Whether the signed-in person may be shown this separation of their own employment.</summary>
+    private bool Shown(Separation s) => MyExitRules.Shown(MyExitRules.SentByPerson(s.Kind, s.CreatedBy, actor.UserId), s.Status);
+
+    /// <summary>Why no other separation can start while one is open; the person themselves is not told of one they may not see (R-1748).</summary>
+    private async Task<string?> OpenRefusalAsync(Employment employment, CancellationToken ct)
+    {
+        var open = await db.Set<Separation>().AsNoTracking().FirstOrDefaultAsync(s => s.EmploymentId == employment.Id && (s.Status == SeparationStatuses.Submitted || s.Status == SeparationStatuses.Accepted), ct).ConfigureAwait(false);
+        return open is null ? null : employment.UserRef == actor.UserId && !Shown(open) ? SeparationErrors.ContactHr : SeparationErrors.AlreadyOpen;
+    }
 
     private async Task<bool> IsExitReasonAsync(string code, CancellationToken ct) =>
         (await optionLists.ItemsAsync(SeparationEvents.ExitReasonList, true, ct).ConfigureAwait(false)).Any(i => string.Equals(i.Code, code, StringComparison.Ordinal));
@@ -504,8 +533,13 @@ internal sealed class SeparationService(
         {
             var e = employments[r.EmploymentId];
             var name = names.TryGetValue(e.PersonId, out var n) ? string.Join(' ', new[] { n.FirstName, n.MiddleName, n.LastName }.Where(x => !string.IsNullOrWhiteSpace(x))) : null;
+            // What HR wrote about the reader's own exit never reaches them (R-1748): the note is the person's only on the resignation they sent, and the reason only while nobody else has
+            // changed that row (HR may correct the reason).
+            var own = e.UserRef == user;
+            var sent = own && MyExitRules.SentByPerson(r.Kind, r.CreatedBy, user);
+            var reason = !own || (sent && r.UpdatedBy == user) ? r.ExitReasonCode : null;
             return new SeparationView(r.Id, r.CompanyId, r.EmploymentId, e.EmployeeNo, name, r.Kind, r.Status, r.SubmittedOn, r.NoticePeriodDays, r.RequestedLastDay, r.LastWorkingDay, r.NoticeShortfallDays,
-                r.ShortfallWaivedReason, r.ExitReasonCode, hr ? r.IsRehireEligible : null, hr ? r.RehireNote : null, r.ReasonNote, r.WorkflowInstanceId, r.AcceptedAt, r.CompletedAt, e.UserRef == user, pending.Contains(r.Id), r.RowVersion);
+                own ? null : r.ShortfallWaivedReason, reason, hr && !own ? r.IsRehireEligible : null, hr && !own ? r.RehireNote : null, !own || sent ? r.ReasonNote : null, r.WorkflowInstanceId, r.AcceptedAt, r.CompletedAt, own, pending.Contains(r.Id), r.RowVersion);
         })];
     }
 }

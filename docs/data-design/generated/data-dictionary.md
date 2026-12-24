@@ -2,13 +2,13 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 378 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 380 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 25 |
-| customer | doc | 7 |
+| customer | doc | 9 |
 | customer | hrm | 239 |
 | customer | iam | 32 |
 | customer | itg | 20 |
@@ -1011,9 +1011,13 @@ Requirements: KRN-DOC-05, HRM-PAY-28. Source: kernel.yaml.
 | is_password_protected | boolean | no | false |  |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
+| mark | text | yes |  | draft or approved, printed across the pages (S1.74c, FR-KRN-DOC-07) |
+| signed_from_id | uuid | yes |  | the document this signed copy was made from (S1.74c); no foreign key or index, as for every column added to a frozen table |
+| signature | jsonb | yes |  | what the signing adapter says it did: provider, signer, time and reference (S1.74c review part c2 M3) |
 
 Constraints:
 
+- `ck_generated_documents_mark_code` CHECK ((((length(mark) >= 1) AND (length(mark) <= 40)) AND (mark = btrim(mark))))
 - `fk_generated_documents_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_generated_documents_file_id` FOREIGN KEY (company_id, file_id) REFERENCES doc.files(company_id, id)
 - `fk_generated_documents_template_version_id` FOREIGN KEY (template_version_id) REFERENCES doc.template_versions(id)
@@ -1070,6 +1074,84 @@ Constraints:
 Indexes:
 
 - `ix_outbox_messages_occurred_at_unpublished` CREATE INDEX ix_outbox_messages_occurred_at_unpublished ON doc.outbox_messages USING btree (occurred_at) WHERE (published_at IS NULL)
+
+### doc.print_jobs
+
+One document sent to a printer, with its state, attempts and error. Requirements: KRN-DOC-09, KRN-DOC-10, KRN-DOC-11. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| printer_id | uuid | no |  | fk doc.printers |
+| generated_document_id | uuid | no |  | fk doc.generated_documents |
+| spool_file_id | uuid | yes |  | fk doc.files |
+| copies | integer | no |  |  |
+| attempts | integer | no |  |  |
+| taken_at | timestamp with time zone | yes |  |  |
+| finished_at | timestamp with time zone | yes |  |  |
+| error_code | text | yes |  | a short code the agent reports; never free text |
+| reprint_of_id | uuid | yes |  | fk doc.print_jobs |
+| reprint_reason | text | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_print_jobs_error_code_code` CHECK ((((length(error_code) >= 1) AND (length(error_code) <= 40)) AND (error_code = btrim(error_code))))
+- `ck_print_jobs_status` CHECK ((status = ANY (ARRAY['queued'::text, 'taken'::text, 'done'::text, 'failed'::text])))
+- `fk_print_jobs_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_print_jobs_generated_document_id` FOREIGN KEY (company_id, generated_document_id) REFERENCES doc.generated_documents(company_id, id)
+- `fk_print_jobs_printer_id` FOREIGN KEY (printer_id) REFERENCES doc.printers(id)
+- `fk_print_jobs_reprint_of_id` FOREIGN KEY (company_id, reprint_of_id) REFERENCES doc.print_jobs(company_id, id)
+- `fk_print_jobs_spool_file_id` FOREIGN KEY (company_id, spool_file_id) REFERENCES doc.files(company_id, id)
+- `pk_print_jobs` PRIMARY KEY (id)
+- `uq_print_jobs_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_print_jobs_company_id_generated_document_id` CREATE INDEX ix_print_jobs_company_id_generated_document_id ON doc.print_jobs USING btree (company_id, generated_document_id)
+- `ix_print_jobs_company_id_reprint_of_id` CREATE INDEX ix_print_jobs_company_id_reprint_of_id ON doc.print_jobs USING btree (company_id, reprint_of_id)
+- `ix_print_jobs_company_id_spool_file_id` CREATE INDEX ix_print_jobs_company_id_spool_file_id ON doc.print_jobs USING btree (company_id, spool_file_id)
+- `ix_print_jobs_printer_id_status` CREATE INDEX ix_print_jobs_printer_id_status ON doc.print_jobs USING btree (printer_id, status)
+
+### doc.printers
+
+A printer an on-premise agent prints to: its kind, place, the document types routed to it and the API client the agent signs in with. Requirements: KRN-DOC-09. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| code | text | no |  |  |
+| name | text | no |  |  |
+| kind | text | no |  |  |
+| location_id | uuid | yes |  | fk org.locations |
+| routes | jsonb | no |  | template codes or entity types printed here when no printer is named |
+| api_client_id | uuid | no |  | fk iam.api_clients |
+| is_active | boolean | no | false |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_printers_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_printers_kind` CHECK ((kind = ANY (ARRAY['document'::text, 'label'::text, 'cheque'::text])))
+- `fk_printers_api_client_id` FOREIGN KEY (api_client_id) REFERENCES iam.api_clients(id)
+- `fk_printers_location_id` FOREIGN KEY (location_id) REFERENCES org.locations(id)
+- `pk_printers` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_printers_api_client_id` CREATE INDEX ix_printers_api_client_id ON doc.printers USING btree (api_client_id)
+- `ix_printers_location_id` CREATE INDEX ix_printers_location_id ON doc.printers USING btree (location_id)
+- `uq_printers_code` CREATE UNIQUE INDEX uq_printers_code ON doc.printers USING btree (lower(code))
 
 ### doc.retention_rules
 
@@ -1447,6 +1529,8 @@ An asset given to an employment: when, the expected return, the employee's ackno
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| return_requested_at | timestamp with time zone | yes |  | when the employee asked to give it back; set once, HR takes it back (S1.71c, AST-06) |
+| return_request_note | text | yes |  | what the employee wrote with it, up to 500 characters (S1.71c) |
 
 Constraints:
 

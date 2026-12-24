@@ -96,7 +96,7 @@ public static partial class PortableExportRules
         ["iam.login_attempts"] = Security, ["iam.one_time_tokens"] = Security, ["iam.trusted_devices"] = Security, ["iam.field_key_hosts"] = Security,
         ["ntf.push_tokens"] = Security, ["ntf.outbound_messages"] = Security, ["hrm.payslip_passwords"] = Security, ["hrm.candidate_verifications"] = Security, ["hrm.public_rate_windows"] = Machinery,
         ["iam.maker_checker_requests"] = Machinery, ["cfg.form_drafts"] = Machinery, ["ntf.in_app_items"] = Machinery, ["itg.client_actions"] = Machinery, ["itg.upload_sessions"] = Machinery,
-        ["itg.portable_exports"] = Machinery, ["iam.devices"] = Security,
+        ["itg.portable_exports"] = Machinery, ["doc.print_jobs"] = Machinery, ["iam.devices"] = Security,
         ["hrm.case_members"] = Confidential, ["hrm.case_notes"] = Confidential, ["hrm.case_stage_log"] = Confidential, ["hrm.case_actions"] = Confidential, ["hrm.case_exports"] = Confidential,
         ["hrm.cases"] = Confidential, ["hrm.case_anonymous_reporters"] = Anonymous, ["hrm.survey_responses"] = Anonymous, ["hrm.poll_votes"] = Anonymous, ["hrm.review_assignments"] = Anonymous, ["hrm.survey_holds"] = Anonymous, ["hrm.poll_holds"] = Anonymous,
     };
@@ -118,6 +118,7 @@ public static partial class PortableExportRules
     private static readonly Dictionary<string, string[]> Further = new(StringComparer.Ordinal)
     {
         ["hrm.separations.is_rehire_eligible"] = ["hrm.separations.exit_data"], ["hrm.separations.rehire_note"] = ["hrm.separations.exit_data"],
+        ["hrm.checklist_items.notes"] = ["hrm.separations.exit_data"], // a leaver's note for HR about the exit interview (R-1755)
         ["hrm.offers.terms_text"] = ["hrm.offers.read_amounts"], ["hrm.assets.recovery_value"] = ["hrm.assets.read_value"],
         ["hrm.applications.score_summary"] = ["hrm.scorecards.read_all"],
         ["hrm.headcount_plans.budget_amount"] = ["hrm.headcount_plans.manage", "hrm.headcount_plans.approve"],
@@ -137,8 +138,11 @@ public static partial class PortableExportRules
     /// <summary>Rows left out of an included table: a condition of rows to keep (server text only, never request input).</summary>
     private static readonly Dictionary<string, (string Keep, string Reason)> Rows = new(StringComparer.Ordinal)
     {
-        ["hrm.form_responses"] = ("context_type <> 'review'", Anonymous),
-        ["doc.files"] = ("owner_type not like 'hrm.case%' and owner_type <> 'itg.portable_exports'", Confidential),
+        // Who rated a review stays anonymous; what a leaver answered in the exit form is for authorised HR people only (R-1742, R-1756).
+        ["hrm.form_responses"] = ("context_type not in ('review', 'exit')", Confidential),
+        // The same rule for everybody, the requester included: an exit that waits or was refused is nobody's record yet (R-1748, R-1756).
+        ["hrm.separations"] = ("status in ('accepted', 'completed')", Confidential),
+        ["doc.files"] = ("owner_type not like 'hrm.case%' and owner_type not in ('itg.portable_exports', 'doc.print_jobs')", Confidential),
         ["wf.workflow_instances"] = ("document_type <> 'hrm.case_decision'", Confidential),
         ["wf.workflow_tasks"] = ("instance_id not in (select id from wf.workflow_instances where document_type = 'hrm.case_decision')", Confidential),
         ["wf.workflow_history"] = ("instance_id not in (select id from wf.workflow_instances where document_type = 'hrm.case_decision')", Confidential),

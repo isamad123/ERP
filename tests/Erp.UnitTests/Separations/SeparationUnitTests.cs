@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Erp.Hrm.Application.Separations;
 using Erp.Hrm.Contracts.Policies;
 using Erp.Hrm.Contracts.Separations;
+using Erp.Kernel.Infrastructure.Workflow;
 
 namespace Erp.UnitTests.Separations;
 
@@ -18,6 +19,40 @@ public sealed class SeparationUnitTests
         }
 
         return dir?.FullName ?? throw new DirectoryNotFoundException("Erp.sln");
+    }
+
+    [Fact]
+    public void S171c_R_1743_the_leavers_counts_are_by_kind_without_the_requests_others_raised_about_them()
+    {
+        static SeparationOpenItem Item(string source, string titleKey) => new(source, Guid.NewGuid().ToString(), titleKey, null, null, null, true);
+        var counts = MyExitRules.Counts([Item("loans", "loan"), Item("loans", "loan"), Item("approval", "task"), Item("approval", "request"), Item("asset_custody", "asset")], "approval", "request");
+        Assert.Equal(new Dictionary<string, int> { ["approvals"] = 1, ["assets"] = 1, ["loans"] = 2 }, counts.ToDictionary(c => c.Key, c => c.Value));
+        Assert.Empty(MyExitRules.Counts([Item("approval", "request")], "approval", "request"));
+    }
+
+    /// <summary>The coordinator's ruling on review finding H2 (R-1751): every other document type tells the people a request is about, as before; leaving the key out means exactly that.</summary>
+    [Fact]
+    public void S171c_R_1751_only_separations_and_probation_reviews_keep_the_outcome_from_the_person_they_are_about()
+    {
+        var types = WorkflowManifest.Parse(File.ReadAllText(Path.Combine(Root(), "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/workflow.json")));
+        Assert.True(types.Count > 30);
+        Assert.Equal(["hrm.probation_review", "hrm.separation"], types.Where(t => !t.TellSubjects).Select(t => t.Code).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("resignation", true, "submitted", true)]
+    [InlineData("resignation", true, "rejected", true)]
+    [InlineData("resignation", false, "submitted", false)]
+    [InlineData("termination", true, "submitted", false)]
+    [InlineData("termination", false, "rejected", false)]
+    [InlineData("termination", false, "withdrawn", false)]
+    [InlineData("termination", false, "accepted", true)]
+    [InlineData("death", false, "completed", true)]
+    public void S171c_R_1748_a_person_is_shown_what_they_sent_and_what_was_accepted(string kind, bool byPerson, string status, bool shown)
+    {
+        var person = Guid.NewGuid();
+        Assert.Equal(shown, MyExitRules.Shown(MyExitRules.SentByPerson(kind, byPerson ? person : Guid.NewGuid(), person), status));
+        Assert.False(MyExitRules.SentByPerson(kind, null, null));
     }
 
     /// <summary>A notice policy with the given bands (service months from, days); the numbers are the test's own, never a rule of the product.</summary>

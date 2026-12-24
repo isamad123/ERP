@@ -33,6 +33,15 @@ public sealed partial class GeneratedDocument : global::Erp.BuildingBlocks.Domai
     /// <summary>is_password_protected</summary>
     public bool IsPasswordProtected { get; set; }
 
+    /// <summary>mark: draft or approved, printed across the pages (S1.74c, FR-KRN-DOC-07)</summary>
+    public string? Mark { get; set; }
+
+    /// <summary>signed_from_id: the document this signed copy was made from (S1.74c); no foreign key or index, as for every column added to a frozen table</summary>
+    public global::System.Guid? SignedFromId { get; set; }
+
+    /// <summary>signature: what the signing adapter says it did: provider, signer, time and reference (S1.74c review part c2 M3)</summary>
+    public global::System.Text.Json.JsonDocument? Signature { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

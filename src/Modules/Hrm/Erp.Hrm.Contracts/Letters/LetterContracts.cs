@@ -161,7 +161,7 @@ public sealed record LetterEntry(
     long RowVersion);
 
 /// <summary>One letter with its frozen merge values (nested by path; a salary letter's values are shown only to those who may open it).</summary>
-public sealed record LetterDetail(LetterEntry Letter, JsonElement Data);
+public sealed record LetterDetail(LetterEntry Letter, JsonElement Data, Guid? GeneratedDocumentId = null);
 
 /// <summary>A page of letters.</summary>
 public sealed record LetterPage(IReadOnlyList<LetterEntry> Items, int Total);
