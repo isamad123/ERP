@@ -1,18 +1,31 @@
-import { requestToken, titleOf, linkOfResponse } from './platform';
+import * as TaskManager from 'expo-task-manager';
+import { StoreKeys } from '../auth/controller';
+import { endPushToken, requestToken, titleOf, linkOfResponse } from './platform';
+import { definePushTask } from './task';
 
 const mockNotifications = {
   getPermissionsAsync: jest.fn(),
   requestPermissionsAsync: jest.fn(),
   getDevicePushTokenAsync: jest.fn(),
+  scheduleNotificationAsync: jest.fn(),
+  dismissAllNotificationsAsync: jest.fn(),
+  unregisterForNotificationsAsync: jest.fn(),
 };
+const mockSecrets = new Map<string, string>();
+jest.mock('../auth/platform', () => ({ secureKeyStore: { get: async (k: string) => mockSecrets.get(k) ?? null } }));
+jest.mock('../texts-phone', () => ({ phoneCatalogues: {} }));
+jest.mock('../texts', () => ({ loadTexts: async () => undefined }));
+jest.mock('expo-task-manager', () => ({ isTaskDefined: () => false, defineTask: jest.fn() }));
 jest.mock('expo-notifications', () => ({
   getPermissionsAsync: (...a: unknown[]) => mockNotifications.getPermissionsAsync(...a),
   requestPermissionsAsync: (...a: unknown[]) => mockNotifications.requestPermissionsAsync(...a),
   getDevicePushTokenAsync: (...a: unknown[]) => mockNotifications.getDevicePushTokenAsync(...a),
   setNotificationChannelAsync: jest.fn(),
   setNotificationHandler: jest.fn(),
-  scheduleNotificationAsync: jest.fn(),
-  unregisterForNotificationsAsync: jest.fn(),
+  scheduleNotificationAsync: (...a: unknown[]) => mockNotifications.scheduleNotificationAsync(...a),
+  dismissAllNotificationsAsync: (...a: unknown[]) => mockNotifications.dismissAllNotificationsAsync(...a),
+  unregisterForNotificationsAsync: (...a: unknown[]) => mockNotifications.unregisterForNotificationsAsync(...a),
+  registerTaskAsync: async () => undefined,
   AndroidImportance: { DEFAULT: 3 },
 }));
 
@@ -43,5 +56,34 @@ describe('push on the phone (FR-HRM-NTF-01, NTF-06, NTF-15)', () => {
   it('a tapped alert yields only its link', () => {
     expect(linkOfResponse({ notification: { request: { content: { data: { link: '/me/payslips', body: 'x' } } } } } as never)).toBe('/me/payslips');
     expect(linkOfResponse(null)).toBeNull();
+  });
+
+  it('FR-HRM-NTF-06, FR-HRM-MSEC-12 (R-1802, review M2, L4): a person who leaves takes their alerts along, and the next push address is asked for only when the old one has ended', async () => {
+    let ended = (): void => undefined;
+    mockNotifications.dismissAllNotificationsAsync.mockRejectedValue(new Error('none shown'));
+    mockNotifications.unregisterForNotificationsAsync.mockReturnValue(new Promise<void>((done) => { ended = done; }));
+    mockNotifications.getPermissionsAsync.mockResolvedValue({ status: 'granted' });
+    mockNotifications.getDevicePushTokenAsync.mockResolvedValue({ type: 'android', data: 'fcm-token-2' });
+    endPushToken();
+    expect(mockNotifications.dismissAllNotificationsAsync).toHaveBeenCalledTimes(1);
+    const next = requestToken(false);
+    await new Promise((done) => setImmediate(done));
+    expect(mockNotifications.getDevicePushTokenAsync).not.toHaveBeenCalled();
+    ended();
+    expect(await next).toEqual({ kind: 'token', token: 'fcm-token-2' });
+  });
+
+  it('FR-HRM-NTF-06, FR-HRM-MSEC-12 (R-1802, review M2): a push that still comes after a sign-out the server did not hear of shows nothing on the phone', async () => {
+    definePushTask();
+    const run = (TaskManager.defineTask as jest.Mock).mock.calls[0][1] as (event: { data: unknown }) => Promise<void>;
+    const push = { data: { data: { titleKey: 'nav.leave', link: '/time/leave', language: 'en' } } };
+    for (const owner of [null, '-']) {
+      if (owner) mockSecrets.set(StoreKeys.owner, owner);
+      await run(push);
+      expect(mockNotifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+    }
+    mockSecrets.set(StoreKeys.owner, 'user-1');
+    await run(push);
+    expect(mockNotifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
   });
 });

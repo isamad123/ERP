@@ -127,7 +127,9 @@ export class ApiClient {
    */
   async signOut(): Promise<void> {
     try {
-      if (await this.env.tokens.read()) {
+      const session = await this.env.tokens.read();
+      if (session) {
+        if (!session.accessToken) await this.refresh(); // signed out behind the lock: only the refresh token was kept
         await this.json('POST', '/api/iam/auth/sign-out', {});
       }
     } catch {

@@ -29,6 +29,8 @@ export class DatabaseKeeper {
   private lastUnsynced = 0;
 
   private erased: (() => void) | null = null;
+  /** The close under way: a file is deleted only after it (the library refuses to delete an open database). */
+  private closing: Promise<void> = Promise.resolve();
 
   constructor(private readonly ports: KeeperPorts, private readonly name: string) {}
 
@@ -78,7 +80,8 @@ export class DatabaseKeeper {
     this.opened = null;
     const db = this.db;
     this.db = null;
-    await db?.close().catch(() => undefined);
+    if (db) this.closing = db.close().catch(() => undefined);
+    await this.closing;
   }
 
   private async countUnsynced(store: OfflineStore): Promise<number> {

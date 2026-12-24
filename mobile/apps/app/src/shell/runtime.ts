@@ -131,8 +131,8 @@ export class ShellRuntime {
   }
 
   /** A function screen queued or sent an action: the status bar and the Sync status screen show it at once. */
-  async actionsChanged(): Promise<void> {
-    await this.refreshStatus();
+  actionsChanged(): Promise<void> {
+    return this.refreshStatus();
   }
 
   /** A function whose actions carry files registers how they are uploaded before the action is sent (S1.70b: the field tasks' evidence); one per command prefix. */
@@ -308,9 +308,8 @@ export class ShellRuntime {
     return this.d.keeper.unsynced();
   }
 
-  /** The person confirmed sign-out: push ends, the store closes, then the controller ends the session and erases the database, key and files (and retries what failed). */
+  /** The person confirmed sign-out: the store closes, then the controller erases the database, key and files, ends the push address and tells the server, which ends the session's push address too. */
   async signOut(): Promise<void> {
-    await this.turnPushOff().catch(() => undefined);
     await this.stop();
     await this.d.controller.signOut();
   }

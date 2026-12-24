@@ -47,11 +47,11 @@ without a dot, a user name or password, a path.
 ## Behaviour worth knowing (S1.65b review, R-868)
 - **Proxies in front of the setup host:** list them in `Network:TrustedProxies`, otherwise every phone counts as the proxy's one address for the lookup's
   per-address limit; turn off query-string logging for `/api/public/tenant-endpoint` at the proxy (the code is in the query; the application never logs it).
-- **Sign-out from the lock screen** (and a host change pushed by device management) forgets the phone's tokens at once, but the server session ends by its own idle or
-  absolute time; to end it now, revoke or sign the phone out on the user's Phones tab.
+- **Sign-out from the lock screen** forgets the phone's tokens and erases the data at once and tells the server in the background (R-1802). Without a connection, or when the phone unlocks by fingerprint or
+  face, the server is not told and the session ends by its own idle or absolute time; the same holds for a host change pushed by device management. To end it now, revoke or sign the phone out on the user's Phones tab.
 - **A password unlock is a step-up:** it also opens the functions that ask for one (payslip view, reveals) for `iam.step_up.minutes`; wrong passwords count towards
   the account lockout.
 
 ## Two people on one phone (R-1802)
 Signing out anywhere erases the company's data on the phone, also what was not sent yet; the app asks first. When a session ends by itself the data waits for the same person; if somebody else signs in
-on that phone it is erased first, and their session opens only when that succeeded.
+on that phone it is erased first, and their session opens only when that succeeded. If the app is closed in the middle, it finishes the erase at the next start. Alerts of the person who left are taken away.

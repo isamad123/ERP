@@ -5,9 +5,10 @@ import * as Crypto from 'expo-crypto';
 import { Paths } from 'expo-file-system';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
-import * as SQLite from 'expo-sqlite';
 import { fetchTransport } from '@erp/mobile-api-client';
 import { managedConfig, riskSignals, setSecureWindow } from '../../modules/erp-security/src';
+import { dropDatabase } from '../offline/sqlite';
+import { endPushToken } from '../push/platform';
 import type { NetworkPorts, PhonePlatform, SecureKeyStore } from './ports';
 
 /** The encrypted local database of the app (S1.65c: tables made from the sync manifest, the outbox and the key-value store); erased by a wipe and at sign-out. */
@@ -21,7 +22,7 @@ export const secureKeyStore: SecureKeyStore = {
 
 const constants = Platform.constants as unknown as { Release?: string; Model?: string };
 
-async function emptyDirectory(dir: { list(): unknown[] }): Promise<void> {
+function emptyDirectory(dir: { list(): unknown[] }): void {
   for (const entry of dir.list()) {
     (entry as { delete(): void }).delete();
   }
@@ -46,20 +47,12 @@ export function phonePlatform(appVersion: string, offline: OfflineHooks): PhoneP
     openUrl: async (url) => {
       await Linking.openURL(url);
     },
-    eraseDatabase: async () => {
-      let failure: unknown = null;
-      await offline.erase().catch((e: unknown) => {
-        failure = e;
-      });
-      for (const name of [DATABASE_NAME, 'spike.db']) {
-        await SQLite.deleteDatabaseAsync(name).catch(() => undefined); // absent is fine
-      }
-      if (failure) throw failure;
-    },
+    eraseDatabase: () => offline.erase().then(() => dropDatabase('spike.db')),
     eraseFiles: async () => {
-      await emptyDirectory(Paths.document);
-      await emptyDirectory(Paths.cache);
+      emptyDirectory(Paths.document);
+      emptyDirectory(Paths.cache);
     },
+    endAlerts: endPushToken,
     unsynced: () => offline.unsynced(),
   };
 }

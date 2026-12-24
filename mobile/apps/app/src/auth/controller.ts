@@ -3,9 +3,9 @@
 // conventions of docs/runbooks/mobile-api.md. All phone parts are injected (ports.ts), so the whole flow is unit tested without a phone.
 import {
   ApiClient, ApiError, InactivityLock, OfflineError, biometricOffer, checkHost, confirmPendingWipe, lookupTenantEndpoint, mayChangeHost, needsApproval,
-  offlineLocked, parseSetupQr, readManagedConfig, readPolicy, approvalPollDelayMs, wipeDevice,
+  offlineLocked, parseSetupQr, readManagedConfig, readPolicy, approvalPollDelayMs, subjectOf, wipeDevice,
 } from '@erp/mobile-api-client';
-import type { Clock, DeviceInfo, PolicyView, SetupTarget, SignInStep } from '@erp/mobile-api-client';
+import type { Clock, DeviceInfo, PolicyView, SetupTarget, SignInStep, StoredSession } from '@erp/mobile-api-client';
 import type { NetworkPorts, PhonePlatform, SecureKeyStore } from './ports';
 import type { SessionVault } from './vault';
 
@@ -18,7 +18,7 @@ export const StoreKeys = {
   pendingWipe: 'erp.wipe.pending',
   /** The user whose data this phone holds (R-1802, MSEC-03, OFF-12): another person's sign-in erases it before their session opens anything. */
   owner: 'erp.data.owner',
-  /** Erase steps that failed (review M3): retried at every start and on "OK" until they succeed; the app does nothing else meanwhile. */
+  /** Erase steps not finished (review M3): written before the first step, so an app closed half-way goes on with them; retried at every start and on "OK", the app does nothing else meanwhile. */
   erasePending: 'erp.wipe.erase_pending',
 } as const;
 
@@ -48,6 +48,12 @@ export interface ControllerDeps {
   schedule(ms: number, run: () => void): () => void;
 }
 
+/** What an erase of the person's data takes away, in this order; `keys` (the whole setup) belongs to a wipe only. */
+const PERSON = ['session', 'database', 'files', 'choices'];
+/** The answer came for a session that is over (somebody signed out meanwhile): whoever waited for it does nothing more (review R-1802 M1). */
+const OVER = new Error('session over');
+/** The session's client hashes nothing (uploads bring their own). */
+const sha256 = () => Promise.resolve('');
 const isOffline = (e: unknown) => e instanceof OfflineError;
 const code = (e: unknown) => (e instanceof ApiError ? e.code : isOffline(e) ? 'errors.client.offline' : 'errors.client.unexpected');
 
@@ -107,13 +113,13 @@ export class SessionController {
     return this.managed.locked;
   }
 
-  async lastContactAt(): Promise<Date | null> {
+  lastContactAt(): Promise<Date | null> {
     return this.lastContact();
   }
 
   /** A synchronisation reached the server: that counts as contact for the offline limit (OFF-11), like the policy call does. */
-  async recordContact(): Promise<void> {
-    await this.contact();
+  recordContact(): Promise<void> {
+    return this.contact();
   }
 
   subscribe(listener: (s: Screen) => void): () => void {
@@ -156,9 +162,18 @@ export class SessionController {
     this.bindApi(this.host);
     const stored = await this.d.vault.stored();
     if (!stored.present) {
-      return this.show({ name: 'sign_in', host: this.host, managedLocked: this.managed.locked });
+      return this.showSignIn();
     }
     return this.lockNow();
+  }
+
+  private showSignIn(more: { error?: string; retryAfter?: number; busy?: boolean } = {}): Screen {
+    return this.show({ name: 'sign_in', host: this.hostName, managedLocked: this.managed.locked, ...more });
+  }
+
+  /** The server refuses this app version (426). */
+  private showRefused(minVersion: string | null = null): Screen {
+    return this.show({ name: 'update', mode: 'refused', minVersion });
   }
 
   private showSetup(error?: string, retryAfter?: number): Screen {
@@ -193,7 +208,7 @@ export class SessionController {
         return this.showSetup('setup.host_change_needs_wipe');
       }
       await this.fixHost(host);
-      return this.show({ name: 'sign_in', host, managedLocked: this.managed.locked });
+      return this.showSignIn();
     } catch (e) {
       const retry = e instanceof ApiError ? e.retryAfterSeconds : undefined;
       return this.showSetup(e instanceof ApiError && e.code.startsWith('setup.') ? e.code : code(e), retry);
@@ -220,17 +235,43 @@ export class SessionController {
     this.bindApi(host);
   }
 
+  /**
+   * The client of one session: once that session is cleared the client finds no token and keeps none, so work still under way for one person can neither go out with the next person's
+   * token nor put its own session back (review R-1802 M1). Every sign-in gets a new one.
+   */
   private bindApi(host: string): void {
+    const { vault } = this.d;
+    const { epoch } = vault;
+    const mine = () => vault.epoch === epoch;
     this.api = new ApiClient({
       transport: this.d.network.transportFor(host),
       clock: this.d.clock,
-      tokens: this.d.vault,
-      device: this.deviceInfo,
-      sha256: async () => '',
-      onWipe: () => this.wipe('revoked').then(() => undefined),
-      onUpdateRequired: (min) => {
-        this.show({ name: 'update', mode: 'refused', minVersion: min ?? null });
+      tokens: {
+        read: () => (mine() ? vault.read() : Promise.resolve(null)),
+        write: (s) => (mine() ? vault.write(s) : Promise.resolve()),
+        clear: () => (mine() ? vault.clear() : Promise.resolve()),
       },
+      device: this.deviceInfo,
+      sha256,
+      onWipe: () => (mine() ? this.wipe('revoked').then(() => undefined) : undefined),
+      onUpdateRequired: (min) => {
+        this.showRefused(min);
+      },
+    });
+  }
+
+  /** A client with tokens of its own (none, or those of a session the phone has already forgotten): the vault never sees it. */
+  private detached(host: string, session: StoredSession | null): ApiClient {
+    let kept = session;
+    return new ApiClient({ transport: this.d.network.transportFor(host), clock: this.d.clock, device: { ...this.deviceInfo }, sha256,
+      tokens: { read: () => Promise.resolve(kept), write: (s) => Promise.resolve(void (kept = s)), clear: () => Promise.resolve(void (kept = null)) } });
+  }
+
+  /** Waits for an answer; when the session it was asked for is over by then, the caller stops (`OVER`). */
+  private own<T>(work: Promise<T>): Promise<T> {
+    const { epoch } = this.d.vault;
+    return work.finally(() => {
+      if (this.d.vault.epoch !== epoch) throw OVER;
     });
   }
 
@@ -253,12 +294,17 @@ export class SessionController {
   // ================================================================== sign-in and MFA (item 7)
   async signIn(login: string, password: string): Promise<Screen> {
     if (!this.api || !this.host) return this.screen;
-    this.show({ name: 'sign_in', host: this.host, managedLocked: this.managed.locked, busy: true });
+    this.showSignIn({ busy: true });
     try {
+      // Nobody's session is open here: what is left of one goes, and the new session gets a client of its own.
+      await this.d.vault.clear();
+      this.bindApi(this.host);
+      // From now on a phone without an owner holds data of nobody we know; an unlock may only take over a phone that never came this way (`takeOver`).
+      if ((await this.d.store.get(StoreKeys.owner)) === null) await this.d.store.set(StoreKeys.owner, '-');
       await this.device();
-      return await this.afterStep(await this.api.signIn(login.trim(), password));
+      return await this.afterStep(await this.own(this.client.signIn(login.trim(), password)));
     } catch (e) {
-      return this.stepFailed(e, () => this.show({ name: 'sign_in', host: this.hostName, managedLocked: this.managed.locked, error: code(e), retryAfter: e instanceof ApiError ? e.retryAfterSeconds : undefined }));
+      return this.stepFailed(e, () => this.showSignIn({ error: code(e), retryAfter: e instanceof ApiError ? e.retryAfterSeconds : undefined }));
     }
   }
 
@@ -268,7 +314,7 @@ export class SessionController {
     this.show({ name: 'mfa', methods, busy: true });
     try {
       await this.device();
-      return await this.afterStep(await this.api.verifyMfa(this.challenge, value.trim(), { recoveryCode: recovery }));
+      return await this.afterStep(await this.own(this.api.verifyMfa(this.challenge, value.trim(), { recoveryCode: recovery })));
     } catch (e) {
       return this.stepFailed(e, () => this.show({ name: 'mfa', methods, error: code(e) }));
     }
@@ -278,7 +324,7 @@ export class SessionController {
     if (!this.api || this.challenge === null || this.screen.name !== 'mfa') return this.screen;
     const methods = this.screen.methods;
     try {
-      await this.api.sendEmailCode(this.challenge);
+      await this.own(this.api.sendEmailCode(this.challenge));
       return this.show({ name: 'mfa', methods, emailSent: true });
     } catch (e) {
       return this.stepFailed(e, () => this.show({ name: 'mfa', methods, error: code(e) }));
@@ -290,7 +336,7 @@ export class SessionController {
     this.show({ name: 'password_change', busy: true });
     try {
       await this.device();
-      return await this.afterStep(await this.api.changeRequiredPassword(this.challenge, newPassword));
+      return await this.afterStep(await this.own(this.api.changeRequiredPassword(this.challenge, newPassword)));
     } catch (e) {
       const errors = e instanceof ApiError && Array.isArray(e.extensions.errors) ? (e.extensions.errors as string[]) : undefined;
       return this.stepFailed(e, () => this.show({ name: 'password_change', error: code(e), errors }));
@@ -298,13 +344,13 @@ export class SessionController {
   }
 
   /** Account recovery opens the company's web page (MOB-27): the server answers the same whether or not the account exists. */
-  async forgotPassword(): Promise<void> {
-    if (this.host) await this.d.platform.openUrl(`https://${this.host}/forgot-password`);
+  forgotPassword(): Promise<void> {
+    return this.openWeb('forgot-password');
   }
 
   /** The company's web page (MFA enrolment is done there, item 7). */
-  async openWeb(): Promise<void> {
-    if (this.host) await this.d.platform.openUrl(`https://${this.host}/`);
+  openWeb(page = ''): Promise<void> {
+    return this.host ? this.d.platform.openUrl(`https://${this.host}/${page}`) : Promise.resolve();
   }
 
   private async afterStep(step: SignInStep): Promise<Screen> {
@@ -319,7 +365,7 @@ export class SessionController {
       default:
         this.challenge = null;
         if (!step.signedIn) {
-          return this.show({ name: 'sign_in', host: this.hostName, managedLocked: this.managed.locked, error: 'errors.auth.sign_in_failed' });
+          return this.showSignIn({ error: 'errors.auth.sign_in_failed' });
         }
         if (!(await this.takeOver(step.userId ?? null))) {
           return this.screen;
@@ -330,50 +376,82 @@ export class SessionController {
 
   /**
    * The data on the phone belongs to one person (R-1802): the encrypted store holds their records and the actions they have not sent yet. A session that ended by itself
-   * (time, an administrator, a block) leaves that data for the same person's next sign-in; when somebody else signs in, or it cannot be told who, it is erased before the new
-   * session opens it, so nobody sees another person's data and no action is sent in another person's name. False when the erase failed: the app stays on the "wiped" screen
-   * and tries again, and the new session is ended.
+   * (time, an administrator, a block) leaves that data for the same person's next sign-in; when somebody else opens a session, or it cannot be told who, it is erased before that
+   * session opens it, so nobody sees another person's data and no action is sent in another person's name. Asked at EVERY opening, also at an unlock: the app may have been closed
+   * between the sign-in and the erase (review H1). False when the erase failed: the app stays on the "wiped" screen and tries again, and the new session is ended.
    */
-  private async takeOver(user: string | null): Promise<boolean> {
-    if (user !== null && (await this.d.store.get(StoreKeys.owner)) === user) {
+  private async takeOver(user: string | null, unlock = false): Promise<boolean> {
+    const owner = await this.d.store.get(StoreKeys.owner);
+    if (user !== null && owner === user) {
       return true;
     }
-    const failed = await this.eraseData();
+    if (user !== null && unlock && owner === null) {
+      await this.d.store.set(StoreKeys.owner, user); // set up by an app from before the owner was kept, and nobody signed in since: the data is this person's (review L3)
+      return true;
+    }
+    const failed = await this.erase(PERSON.slice(1), user);
     if (failed.length > 0) {
-      await this.api?.signOut();
-      await this.d.vault.clear();
+      await this.endSession();
       this.show({ name: 'wiped', discarded: 0, failed });
       return false;
-    }
-    if (user !== null) {
-      await this.d.store.set(StoreKeys.owner, user);
     }
     return true;
   }
 
-  /** Erases the person's data (database with its key, files, the choices kept for them), each step even when an earlier one failed; the steps that failed are kept for a retry at the next start. */
-  private async eraseData(): Promise<string[]> {
+  /**
+   * Runs the named erase steps, each even when an earlier one failed, and answers those that failed. What is to be done is written down first and crossed out last, after the new
+   * owner is known: closed at any point in between, the app goes on with it at the next start (review H1).
+   */
+  private async erase(names: string[], owner: string | null = null): Promise<string[]> {
+    const { store, vault, platform } = this.d;
+    const forget = (keys: string[]) => Promise.all(keys.map((key) => store.remove(key)));
+    const steps: Record<string, () => Promise<unknown>> = {
+      session: () => vault.clear(),
+      database: () => platform.eraseDatabase(),
+      files: () => platform.eraseFiles(),
+      choices: () => forget([StoreKeys.owner, StoreKeys.policy, StoreKeys.lastContact, StoreKeys.biometricAsked]),
+      keys: () => vault.clear().then(() => forget(Object.values(StoreKeys).filter((key) => key !== StoreKeys.erasePending && key !== StoreKeys.pendingWipe))),
+    };
+    const note = (left: string[]) => store.set(StoreKeys.erasePending, JSON.stringify(left));
+    await note(names).catch(() => undefined); // a phone that cannot write it down still erases
+    platform.endAlerts();
     const failed: string[] = [];
-    for (const [name, step] of [['database', () => this.d.platform.eraseDatabase()], ['files', () => this.d.platform.eraseFiles()]] as const) {
-      try {
-        await step();
-      } catch {
-        failed.push(name);
-      }
+    for (const name of names) {
+      await steps[name]?.().catch(() => failed.push(name));
     }
     if (failed.length > 0) {
-      await this.d.store.set(StoreKeys.erasePending, JSON.stringify(failed));
+      await note(failed).catch(() => undefined);
+      return failed;
     }
-    for (const key of [StoreKeys.owner, StoreKeys.policy, StoreKeys.lastContact, StoreKeys.biometricAsked]) {
-      await this.d.store.remove(key);
+    try {
+      if (owner !== null) await store.set(StoreKeys.owner, owner);
+      await store.remove(StoreKeys.erasePending);
+    } catch {
+      return ['choices']; // the note stays: the next start erases again rather than guess whose data it is
     }
     return failed;
   }
 
+  /**
+   * The phone forgets the session at once, also one that is locked; the server is told in the background with the session's own tokens, so a slow or missing connection holds
+   * nothing up (review M2, L2). It ends the session and its push address. A session under biometric unlock cannot be read without the prompt: it ends by its own time.
+   */
+  private async endSession(): Promise<void> {
+    const { vault } = this.d;
+    await this.device().catch(() => undefined);
+    if (!vault.isOpen) await vault.loadPlain().catch(() => false);
+    const session = await vault.read();
+    if (session !== null && this.host !== null) {
+      void this.detached(this.host, session).signOut();
+    }
+    await vault.clear().catch(() => undefined);
+  }
+
   /** Refusals that are not about the typed values: an old app (426) or a phone the server ended. */
   private stepFailed(e: unknown, otherwise: () => Screen): Screen {
+    if (e === OVER) return this.screen;
     if (e instanceof ApiError && e.status === 426) {
-      return this.show({ name: 'update', mode: 'refused', minVersion: (e.extensions.minVersion as string | undefined) ?? null });
+      return this.showRefused(e.extensions.minVersion as string | undefined);
     }
     if (e instanceof ApiError && e.code === 'errors.iam.device.wipe_required') {
       return this.screen; // the wipe is already running (onWipe)
@@ -381,7 +459,7 @@ export class SessionController {
     if (e instanceof ApiError && e.code === 'errors.auth.sign_in_failed' && this.screen.name !== 'sign_in' && this.challenge !== null) {
       // A challenge that ran out or was used up: start again from the password (never says which).
       this.challenge = null;
-      return this.show({ name: 'sign_in', host: this.hostName, managedLocked: this.managed.locked, error: 'errors.auth.sign_in_failed' });
+      return this.showSignIn({ error: 'errors.auth.sign_in_failed' });
     }
     return otherwise();
   }
@@ -395,9 +473,10 @@ export class SessionController {
     if (!opened && this.lock.shouldLock()) {
       return this.lockNow();
     }
+    const { epoch } = this.d.vault;
     let policy: PolicyView;
     try {
-      const body = (await this.client.policy()).body;
+      const body = (await this.own(this.client.policy())).body;
       policy = readPolicy(body);
       await this.d.store.set(StoreKeys.policy, JSON.stringify(body ?? null));
       await this.contact();
@@ -413,6 +492,7 @@ export class SessionController {
         return this.sessionFailed(e);
       }
     }
+    if (this.d.vault.epoch !== epoch) return this.screen;
     this.lock.setMinutes(policy.inactivityLockMinutes);
     if (opened) {
       this.lock.unlocked();
@@ -436,8 +516,9 @@ export class SessionController {
   }
 
   private async sessionFailed(e: unknown): Promise<Screen> {
+    if (e === OVER) return this.screen;
     if (e instanceof ApiError && e.status === 426) {
-      return this.show({ name: 'update', mode: 'refused', minVersion: (e.extensions.minVersion as string | undefined) ?? null });
+      return this.showRefused(e.extensions.minVersion as string | undefined);
     }
     if (e instanceof ApiError && e.code === 'errors.iam.device.wipe_required') {
       return this.screen;
@@ -450,8 +531,8 @@ export class SessionController {
     return this.show({ name: 'signed_out', reason: code(e) });
   }
 
-  private async contact(): Promise<void> {
-    await this.d.store.set(StoreKeys.lastContact, this.d.clock.now().toISOString());
+  private contact(): Promise<void> {
+    return this.d.store.set(StoreKeys.lastContact, this.d.clock.now().toISOString());
   }
 
   private async lastContact(): Promise<Date | null> {
@@ -495,7 +576,7 @@ export class SessionController {
     this.cancelPoll?.();
     this.cancelPoll = null;
     try {
-      const policy = readPolicy((await this.api.policy()).body);
+      const policy = readPolicy((await this.own(this.api.policy())).body);
       await this.contact();
       return needsApproval(policy) ? this.waitForApproval(attempt) : this.afterSession(false);
     } catch (e) {
@@ -546,7 +627,7 @@ export class SessionController {
   /** On resume: a forced update, a new approval requirement or a changed lock time reaches an open app without waiting for a refused request. */
   private async resumePolicy(): Promise<void> {
     try {
-      const body = (await this.client.policy()).body;
+      const body = (await this.own(this.client.policy())).body;
       const policy = readPolicy(body);
       await this.d.store.set(StoreKeys.policy, JSON.stringify(body ?? null));
       await this.contact();
@@ -584,16 +665,18 @@ export class SessionController {
     const method = this.screen.method;
     this.show({ name: 'locked', method, busy: true });
     if (!this.d.vault.biometric && !(await this.d.vault.loadPlain())) {
-      return this.show({ name: 'sign_in', host: this.hostName, managedLocked: this.managed.locked });
+      return this.showSignIn();
     }
     if (this.d.vault.biometric) {
       return this.show({ name: 'locked', method: 'biometric' });
     }
     try {
       await this.device();
-      await this.api.refresh();
-      await this.api.stepUp({ password });
+      const user = subjectOf((await this.own(this.api.refresh())).accessToken);
+      await this.own(this.api.stepUp({ password }));
+      if (!(await this.takeOver(user, true))) return this.screen;
     } catch (e) {
+      if (e === OVER) return this.screen;
       this.d.vault.lock();
       if (e instanceof ApiError && e.status === 400) {
         return this.show({ name: 'locked', method, error: 'errors.auth.reauthentication_failed' });
@@ -610,7 +693,7 @@ export class SessionController {
   private async reopen(): Promise<Screen> {
     try {
       await this.device();
-      await this.client.refresh();
+      if (!(await this.takeOver(subjectOf((await this.own(this.client.refresh())).accessToken), true))) return this.screen;
     } catch (e) {
       if (!isOffline(e)) {
         return this.sessionFailed(e);
@@ -623,10 +706,11 @@ export class SessionController {
   async stepUp(proof: { password?: string; code?: string }): Promise<boolean> {
     if (!this.api || this.screen.name !== 'ready') return false;
     try {
-      await this.api.stepUp(proof);
+      await this.own(this.api.stepUp(proof));
       this.show({ ...this.screen, stepUpError: undefined });
       return true;
     } catch (e) {
+      if (e === OVER) return false;
       this.show({ ...this.screen, stepUpError: e instanceof ApiError && e.status === 400 ? 'errors.auth.reauthentication_failed' : code(e) });
       return false;
     }
@@ -636,24 +720,24 @@ export class SessionController {
   /** The person signs out, from the shell, the lock screen or the approval screen alike: the session ends and their data leaves the phone (OFF-12; R-1802). */
   async signOut(): Promise<Screen> {
     this.cancelPoll?.();
-    await this.api?.signOut();
-    await this.d.vault.clear();
-    const failed = await this.eraseData();
+    this.showSignIn({ busy: true });
+    await this.endSession();
+    const failed = await this.erase(PERSON);
     return failed.length > 0
       ? this.show({ name: 'wiped', discarded: 0, failed })
-      : this.show({ name: 'sign_in', host: this.hostName, managedLocked: this.managed.locked });
+      : this.showSignIn();
   }
 
   /** Back from a sign-in step that opened no session (the second factor must be set up on the web first): nothing is erased, nobody was signed in. */
   backToSignIn(): Screen {
     this.challenge = null;
-    return this.show({ name: 'sign_in', host: this.hostName, managedLocked: this.managed.locked });
+    return this.showSignIn();
   }
 
   /** The person asked to point the phone at another company: everything is wiped first; a managed phone cannot. */
   async changeHost(): Promise<Screen> {
     if (this.managed.locked) return this.screen;
-    await this.api?.signOut();
+    await this.endSession();
     const after = await this.wipe('host_change');
     return after.name === 'wiped' ? after : this.showSetup();
   }
@@ -664,6 +748,7 @@ export class SessionController {
     this.cancelPoll?.();
     const api = this.api;
     const host = this.host;
+    this.d.platform.endAlerts();
     try {
       const outcome = await wipeDevice(cause, {
         unsynced: () => this.d.platform.unsynced(),
@@ -704,8 +789,7 @@ export class SessionController {
         await this.d.store.remove(StoreKeys.pendingWipe);
         return;
       }
-      const api = new ApiClient({ transport: this.d.network.transportFor(checked.host), clock: this.d.clock, tokens: { read: async () => null, write: async () => undefined, clear: async () => undefined },
-        device: { installId: '', platform: 'android', appVersion: this.d.platform.appVersion, osVersion: '', model: '' }, sha256: async () => '' });
+      const api = this.detached(checked.host, null);
       await confirmPendingWipe(token, {
         confirm: (t) => api.confirmWipeAnswer(t),
         keepPendingConfirmation: async (t) => { if (t === null) await this.d.store.remove(StoreKeys.pendingWipe); },
@@ -715,40 +799,19 @@ export class SessionController {
     }
   }
 
-  /** Runs the erase steps that failed before again; answers the steps still failing (an empty list clears the marker). */
+  /** Runs the erase steps that were not finished; answers the steps still failing. */
   private async retryErase(): Promise<string[]> {
-    const steps: Record<string, () => Promise<void>> = {
-      database: () => this.d.platform.eraseDatabase(),
-      files: () => this.d.platform.eraseFiles(),
-      keys: async () => {
-        await this.d.vault.clear();
-        for (const key of Object.values(StoreKeys)) {
-          if (key !== StoreKeys.erasePending && key !== StoreKeys.pendingWipe) await this.d.store.remove(key);
-        }
-      },
-    };
     let names: string[];
     try {
-      names = JSON.parse((await this.d.store.get(StoreKeys.erasePending)) ?? '[]') as string[];
+      names = JSON.parse((await this.d.store.get(StoreKeys.erasePending)) ?? '') as string[];
     } catch {
-      names = Object.keys(steps);
+      names = [...PERSON, 'keys'];
     }
-    const left: string[] = [];
-    for (const name of Object.keys(steps)) {
-      if (!names.includes(name)) continue;
-      try {
-        await steps[name]?.();
-      } catch {
-        left.push(name);
-      }
-    }
-    if (left.length === 0) await this.d.store.remove(StoreKeys.erasePending);
-    else await this.d.store.set(StoreKeys.erasePending, JSON.stringify(left));
-    return left;
+    return this.erase(names);
   }
 
   /** "OK" on the wiped screen: any erase step that failed runs again first (review M3); only a complete erase goes on to setup. */
-  async acknowledgeWipe(): Promise<Screen> {
+  acknowledgeWipe(): Promise<Screen> {
     return this.start();
   }
 }
