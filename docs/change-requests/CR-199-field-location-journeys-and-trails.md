@@ -1,6 +1,6 @@
 # CR-199: Field journeys (stops) and opt-in work-time trails
 
-Status: **DRAFT, awaiting product owner consent. Nothing is built until consent is recorded as R-1910.**
+Status: **APPROVED by the product owner on 2026-12-24 (R-1910 to R-1914). Build may start; nothing merges before Release 1.1 ships.**
 Release: 1.2 (add-on licence key `hrm.field_trails` for Part B; Part A is inside `hrm.core`/`hrm.tasks`).
 Class: B (location data, privacy, a changed published rule). Fresh Opus review before merge.
 Raised: 2026-12-24 by the coordinator at the product owner's request. Reserved numbers: CR-199, R-1910 to R-1939.
@@ -76,3 +76,10 @@ Raised: 2026-12-24 by the coordinator at the product owner's request. Reserved n
 3. Is "Pause for personal reasons" allowed by default, or only if a company turns it on?
 4. May a company allow trails for people outside field duty, or strictly field-duty assignments?
 5. Counsel's view is needed before the first customer enables Part B: who is responsible?
+
+## 8. Product owner's answers (2026-12-24, given directly) and how they are built (R-1910 to R-1914)
+- **R-1910, scope:** Part A and Part B agreed as written.
+- **R-1911, retention configurable:** the company sets the trail retention in days (no built-in default; a value must be set before Part B can be switched on). There is no fixed product maximum; a value above 365 days is a held change for a second administrator, and the access log records every change. This replaces the 90-day maximum in section 4.
+- **R-1912, pause configurable:** "Pause for personal reasons" is a policy parameter (off unless set), changed only by holders of `hrm.trails.configure` (an authorised user in the organisation), with the allowed pauses per day and maximum minutes also set there. Each pause is logged as a gap; its reason is never shown to a manager.
+- **R-1913, any employee:** trail assignments are not limited to field-duty assignments; any employee, group or unit a company picks may be assigned. The three-keys, second-person, consent and notice rules are unchanged.
+- **R-1914, counsel by HR:** HR obtains the legal view manually, outside the product. Safeguard (coordinator's recommendation, pre-approved by CR-083): switching Part B on needs HR to record, in the setting, who confirmed the legal review and the date (text and date only, never a document; the product does not check it).
