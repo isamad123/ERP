@@ -8,6 +8,13 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
 - [ ] Previous-version contract test green (`MobileContractTests`, ROA-02); the pinned client in `tests/Mobile/previous` replaced by this release's client layer afterwards.
 - [ ] `docs/performance/S1.65-mobile.md` has the release package size, start time, memory and idle battery on the reference low-end phone, within the budgets of `mobile/budget.json`.
 - [ ] Emulator workflow (`mobile-device-test.yml`) green on the lowest supported and the newest Android version: sign-in, lock, wipe, offline capture and sync, wrong-key database refusal.
+- [ ] **Owner: run on a real phone (R-1802; open since the re-check of 2026-12-24).** The change of person was tested without a phone, and every first sign-in now runs the whole erase with the phone's own file and database functions: if a step fails, nobody gets in. On at least one phone, better also the oldest supported Android version, with the release package:
+  - first sign-in on a new installation: the app opens;
+  - sign-out from the lock screen: the sign-in page appears and no alert of that person arrives afterwards;
+  - person A records a punch without a connection, an administrator then ends A's sessions (or they run out), person B signs in: B sees nothing of A, and A's punch is not sent in B's name;
+  - close the app while B is signing in, open it again: the erase finishes first, then B gets in;
+  - the same, but person A signs in again instead of B: the punch is still there and is sent in A's name. (Signing out on the phone is different: it erases unsent work on purpose.)
+  Record the phone, the Android version, the app version, the date and who tested.
 - [ ] No open severity-1 or severity-2 defect and no open privacy or security review finding (ROA-04); the penetration test and mobile security review of S1.76 are done or ruled on.
 - [ ] Prototype test MUX-13 run with real users, or the owner's written decision to proceed without it (`docs/runbooks/mobile-prototype-test.md`).
 - [ ] Urdu review of the app's texts (`docs/glossary/ur.md` terms marked "to review" agreed by the native reviewer).
