@@ -52,7 +52,7 @@ public static class SyncEndpoints
                     : Results.Ok(await s.PutChunkAsync(id, index, http.Request.Headers["X-Chunk-Sha256"].ToString(), content, ct).ConfigureAwait(false));
             }, ct)), mobile);
         Phone(g.MapPost("/uploads/{id:guid}/complete", (Guid id, IUploadService s, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, async () => Results.Ok(await s.CompleteAsync(id, ct).ConfigureAwait(false)), ct)), mobile);
+            RunAsync(p, async () => Results.Ok(await s.CompleteAsync(id, ct).ConfigureAwait(false)), ct)).WithMetadata(new PhoneWriteLaneMetadata()), mobile);
         Phone(g.MapPost("/uploads/{id:guid}/abort", (Guid id, IUploadService s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, async () => Results.Ok(await s.AbortAsync(id, ct).ConfigureAwait(false)), ct)), mobile);
 

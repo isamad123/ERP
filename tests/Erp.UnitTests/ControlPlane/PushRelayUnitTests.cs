@@ -259,7 +259,8 @@ public sealed class PushRelayUnitTests
         Assert.Equal(PushDelivery.Retry, FcmPushProvider.Map(HttpStatusCode.NotFound, null)); // review L4: no FCM code, no token ended
         Assert.Equal(PushDelivery.InvalidToken, FcmPushProvider.Map(HttpStatusCode.BadRequest, "INVALID_ARGUMENT"));
         Assert.Equal(PushDelivery.InvalidToken, FcmPushProvider.Map(HttpStatusCode.Forbidden, "SENDER_ID_MISMATCH"));
-        Assert.Equal(PushDelivery.Retry, FcmPushProvider.Map(HttpStatusCode.TooManyRequests, "QUOTA_EXCEEDED"));
+        Assert.Equal(PushDelivery.Busy, FcmPushProvider.Map(HttpStatusCode.TooManyRequests, "QUOTA_EXCEEDED")); // S1.76c H1: a limit, no try is counted
+        Assert.Equal(PushDelivery.Busy, FcmPushProvider.Map(HttpStatusCode.TooManyRequests, null));
         Assert.Equal(PushDelivery.Retry, FcmPushProvider.Map(HttpStatusCode.ServiceUnavailable, "UNAVAILABLE"));
         Assert.Equal(PushDelivery.Retry, FcmPushProvider.Map(HttpStatusCode.Unauthorized, "THIRD_PARTY_AUTH_ERROR"));
         Assert.Equal(PushDelivery.Retry, FcmPushProvider.Map(HttpStatusCode.InternalServerError, null));
