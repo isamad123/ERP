@@ -62,7 +62,7 @@ public sealed class RelayPushProvider(PushRelayClientOptions options, Installati
 
         if (!breakers.MayTry(options.BreakerKey, BreakerPolicy.Default, out var trial))
         {
-            return PushDelivery.Retry;
+            return PushDelivery.Busy; // paused: no call goes out and the message loses no try (S1.76c, R-1813)
         }
 
         PushRelayReply? reply;

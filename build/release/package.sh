@@ -48,7 +48,8 @@ rm -rf "$STAGE" "$OUT/$NAME-onprem.tar.gz" "$OUT/SHA256SUMS" "$OUT/SHA256SUMS.si
 mkdir -p "$STAGE"
 echo "release $VERSION from $COMMIT ($BUILT_AT) into $STAGE"
 
-# 1. The hosts: Release, deterministic, paths mapped so the build folder does not end up in the binaries.
+# 1. The hosts: Release, deterministic, paths mapped so the build folder does not end up in the binaries. No Source Link and no git queries (R-1882):
+#    they write the clone's remote address into every library, so the bytes would depend on how the repository was cloned; the commit is passed above.
 TRUST_ARG=()
 if [ -n "$TRUST" ]; then
   [ -f "$TRUST" ] || { echo "--entitlement-trust: no file $TRUST" >&2; exit 1; }
@@ -60,7 +61,8 @@ for host in Api Worker Migrator; do
   lower="$(echo "$host" | tr '[:upper:]' '[:lower:]')"
   dotnet publish "src/Host/Erp.Host.$host/Erp.Host.$host.csproj" -c Release -o "$STAGE/$lower" --nologo -v q \
     -p:Version="$VERSION" -p:SourceRevisionId="$COMMIT" -p:ContinuousIntegrationBuild=true -p:Deterministic=true \
-    -p:PathMap="$ROOT=/src" -p:IncludeSourceRevisionInInformationalVersion=true "${TRUST_ARG[@]}"
+    -p:PathMap="$ROOT=/src" -p:IncludeSourceRevisionInInformationalVersion=true \
+    -p:EnableSourceLink=false -p:EnableSourceControlManagerQueries=false "${TRUST_ARG[@]}"
 done
 
 # 2. The web application (production build; the size budgets are checked by the build) and the shipped texts it carries.

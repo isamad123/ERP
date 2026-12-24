@@ -51,3 +51,10 @@ export async function openEncrypted(name: string, keyHex: string): Promise<Encry
     close: () => queued(() => db.closeAsync()),
   };
 }
+
+/** Deletes a database file. Only "there is none" is fine: a file that stays (still open, not removable) is reported, so nobody is let in next to it (review R-1802 L1). */
+export function dropDatabase(name: string): Promise<void> {
+  return SQLite.deleteDatabaseAsync(name).catch((error: unknown) => {
+    if (!/not found/.test(String(error))) throw error;
+  });
+}

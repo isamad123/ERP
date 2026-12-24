@@ -9,6 +9,8 @@ import { gunzipSync } from 'node:zlib';
 import { createInterface } from 'node:readline';
 
 export interface Client {
+  /** The user id a token names (since R-1802; the pinned previous client may not have it). */
+  subjectOf?: (accessToken: string | undefined) => string | null;
   ApiClient: new (env: unknown) => any;
   ApiError: new (...args: any[]) => Error & { status: number; code: string; extensions: Record<string, unknown>; receipt?: any };
   OfflineError: new (...args: any[]) => Error;

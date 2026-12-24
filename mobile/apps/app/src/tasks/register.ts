@@ -86,5 +86,6 @@ export function registerTasks(runtime: ShellRuntime, deps: TasksPhone): TasksCon
     const { TasksScreen } = require('./screens') as { TasksScreen: typeof TasksScreenType };
     return createElement(TasksScreen, { controller, proof: deps.proof ?? null, taskId: id, timeZone: () => runtime.state.timeZone, key: id ?? 'none' });
   });
+  runtime.onForget(() => controller.forget());
   return controller;
 }

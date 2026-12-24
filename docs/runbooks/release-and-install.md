@@ -16,8 +16,9 @@ the same kind of key as the S1.03 entitlement key; `SHA256SUMS.key-id` names the
 | `VERSION` | The version |
 
 The build is **reproducible**: the same commit gives the same archive bytes (file times are the commit's time, names sorted, owner 0, gzip without a name, the
-.NET build deterministic with mapped paths). The release workflow builds it twice and compares, and signs only afterwards: an ECDSA signature differs on every
-run, so it is never inside the archive (review S1.53b finding 2).
+.NET build deterministic with mapped paths). The release workflow builds it twice (the second time from a fresh clone at another path, so nothing is reused) and compares, and signs only afterwards: an ECDSA signature differs on every
+run, so it is never inside the archive (review S1.53b finding 2). One thing breaks this: the .NET logging generator writes the classes that use
+`[LoggerMessage]` in a random order, so a project keeps the attribute in one class at most and other classes use `LoggerMessage.Define` (R-1880, an architecture test).
 
 ## Build a release (vendor)
 ```
