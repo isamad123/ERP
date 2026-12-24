@@ -176,13 +176,8 @@ internal sealed partial class ParallelRunService
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             for (var i = 0; i < rows.Count; i += InsertEvery)
             {
-                var batch = rows.GetRange(i, Math.Min(InsertEvery, rows.Count - i));
-                db.Set<ParallelRunDifference>().AddRange(batch);
+                db.Set<ParallelRunDifference>().AddRange(rows.Skip(i).Take(InsertEvery));
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-                foreach (var saved in batch)
-                {
-                    db.Entry(saved).State = EntityState.Detached; // S1.76c: a saved row is never looked at again; left tracked, every later batch checks all the earlier ones
-                }
             }
 
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
