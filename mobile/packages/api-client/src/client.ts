@@ -289,7 +289,7 @@ export class ApiClient {
 
 /**
  * The user id (`sub`) an access token names, or null when it cannot be read. The phone cannot and does not check the signature: the value only tells whose data the
- * phone may keep (S1.76b, MSEC-03); every right is the server's decision.
+ * phone may keep (R-1802, MSEC-03); every right is the server's decision.
  */
 export function subjectOf(accessToken: string | undefined): string | null {
   const bytes = fromBase64((accessToken?.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/'));
@@ -311,7 +311,7 @@ export interface SignInAnswer {
 /** What a sign-in step tells a screen: never a token (the client layer keeps them in the token store). */
 export interface SignInStep {
   signedIn: boolean;
-  /** Who signed in (only with `signedIn`): decides whether the data already on the phone is this person's (S1.76b). */
+  /** Who signed in (only with `signedIn`): decides whether the data already on the phone is this person's (R-1802). */
   userId?: string | null;
   outcome?: 'tokens' | 'mfa_required' | 'password_change_required' | 'mfa_enrolment_required';
   challengeToken?: string;

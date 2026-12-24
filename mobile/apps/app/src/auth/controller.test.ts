@@ -354,10 +354,10 @@ describe('Session controller (S1.65b items 6 to 10)', () => {
     expect(r.controller.state).toMatchObject({ name: 'update', mode: 'force' });
   });
 
-  // ------------------------------------------------------------------ S1.76b: the data on the phone belongs to one person
+  // ------------------------------------------------------------------ R-1802: the data on the phone belongs to one person
   const erased = (r: { p: { log: string[] } }) => r.p.log.filter((l) => l.startsWith('erase:'));
 
-  it('FR-HRM-MSEC-03, FR-HRM-OFF-12 (S1.76b): another person signing in on the phone never meets the first person\'s data or unsent actions; the same person keeps theirs', async () => {
+  it('FR-HRM-MSEC-03, FR-HRM-OFF-12 (R-1802): another person signing in on the phone never meets the first person\'s data or unsent actions; the same person keeps theirs', async () => {
     const r = await signedIn();
     expect(r.p.store.get(StoreKeys.owner)).toBe('user-1');
     r.p.log.length = 0;
@@ -384,7 +384,7 @@ describe('Session controller (S1.65b items 6 to 10)', () => {
     expect(r.p.store.get(StoreKeys.owner)).toBe('user-2');
   });
 
-  it('FR-HRM-OFF-12 (S1.76b): when the first person\'s data cannot be erased the other person is not let in, and the app tries again until it is gone', async () => {
+  it('FR-HRM-OFF-12 (R-1802): when the first person\'s data cannot be erased the other person is not let in, and the app tries again until it is gone', async () => {
     const r = await signedIn();
     r.controller.lockNow();
     r.srv.s.refreshValid = false;
@@ -403,7 +403,7 @@ describe('Session controller (S1.65b items 6 to 10)', () => {
     expect((await r.controller.signIn('E-2002', 'pw')).name).toBe('biometric');
   });
 
-  it('FR-HRM-OFF-12, FR-HRM-MSEC-12 (S1.76b): signing out from the lock screen erases the data like signing out from the settings; going back from the web enrolment erases nothing', async () => {
+  it('FR-HRM-OFF-12, FR-HRM-MSEC-12 (R-1802): signing out from the lock screen erases the data like signing out from the settings; going back from the web enrolment erases nothing', async () => {
     const r = await signedIn();
     r.p.log.length = 0;
     r.controller.lockNow();
@@ -415,7 +415,7 @@ describe('Session controller (S1.65b items 6 to 10)', () => {
     expect(erased(r)).toEqual([]);
   });
 
-  it('FR-HRM-MSEC-03 (S1.76b): a token whose person cannot be read counts as somebody else', () => {
+  it('FR-HRM-MSEC-03 (R-1802): a token whose person cannot be read counts as somebody else', () => {
     expect(subjectOf(accessToken('user-9', 1))).toBe('user-9');
     for (const bad of [undefined, '', 'x', 'a.b.c', `a.${Buffer.from('{"sub":7}').toString('base64url')}.c`, `a.${Buffer.from('[]').toString('base64url')}.c`]) expect(subjectOf(bad)).toBeNull();
   });

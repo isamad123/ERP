@@ -32,6 +32,7 @@ prompt, file system); company's device management ↔ app (managed configuration
 | T10 | Brute force of passwords from the app | The server's lockout and suspicious sign-in rules (S1.05, MOB-29), the phone rate limits (S1.61b) | — |
 | T11 | Managed configuration pushed by a hostile device owner | Values pass the same host and code checks; the device owner already controls the phone | — |
 | T12 | QR code decoding is abused (huge image, crafted data) | At most 4 megapixels decoded, memory limit 64 MB (`qr.ts`); only the documented text form is accepted | — |
+| T13 | A second person signs in on a phone that holds the first person's data (a shared or handed-on phone) | The phone remembers whose data it holds and erases database, key and files before another person's session opens anything; every sign-out erases; a failed erase keeps the other person out; what the running app remembers goes with it (`controller.ts` `takeOver`, `signOut`; `runtime.ts` `forget`; R-1802) | The first person's unsent actions are lost with it; the sign-out question says so |
 
 ## Open for the S1.76 review
 R-855 (pinning), R-858 (SMS), the real-device proof of MD-01 (`mobile-device-test` workflow), whether `flag` is the right default for rooted phones, and

@@ -52,3 +52,6 @@ without a dot, a user name or password, a path.
 - **A password unlock is a step-up:** it also opens the functions that ask for one (payslip view, reveals) for `iam.step_up.minutes`; wrong passwords count towards
   the account lockout.
 
+## Two people on one phone (R-1802)
+Signing out anywhere erases the company's data on the phone, also what was not sent yet; the app asks first. When a session ends by itself the data waits for the same person; if somebody else signs in
+on that phone it is erased first, and their session opens only when that succeeded.

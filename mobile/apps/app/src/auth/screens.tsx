@@ -10,7 +10,6 @@ import { hasMessage, translate } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
 import type { Screen, SessionController } from './controller';
-import { dropCacheFile } from '../files/cache';
 import { readQrFromJpeg } from './qr';
 
 const colours = theme.colours.light;
@@ -121,7 +120,7 @@ export function SessionScreens({ controller, language, onTechnologyCheck }: Prop
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 type Err = (code: string | undefined, values?: Record<string, string | number>) => string | null;
 
-/** Signing out erases what is on the phone, also what was never sent; behind the lock nobody can count it, so the person is always asked first (OFF-12; S1.76b). */
+/** Signing out erases what is on the phone, also what was never sent; behind the lock nobody can count it, so the person is always asked first (OFF-12; R-1802). */
 function confirmSignOut(controller: SessionController, t: T): void {
   Alert.alert(t('lock.sign_out'), t('lock.sign_out.warning'), [
     { text: t('lock.sign_out.confirm'), style: 'destructive', onPress: () => void controller.signOut() },
@@ -161,7 +160,6 @@ function QrScanner({ t, onText, onCancel }: { t: T; onText: (text: string) => vo
   }, [permission, request]);
   const take = async () => {
     const photo = await camera.current?.takePictureAsync({ base64: true, quality: 0.5, skipProcessing: true, shutterSound: false });
-    if (photo?.uri) dropCacheFile(photo.uri); // the picture the camera wrote to the cache goes as soon as it is read (S1.76b)
     const text = photo?.base64 ? readQrFromJpeg(photo.base64) : null;
     if (text === null) setNone(true);
     else onText(text);

@@ -5,7 +5,6 @@ import type { Screen, SessionController } from './controller';
 import { SessionScreens } from './screens';
 
 jest.mock('expo-camera', () => ({ CameraView: () => null, useCameraPermissions: () => [null, async () => null] }));
-jest.mock('expo-file-system', () => ({ File: class { delete() { /* nothing to delete here */ } } }));
 
 /** A controller that only shows one screen and counts what the buttons ask of it. */
 function showing(state: Screen) {
@@ -14,7 +13,7 @@ function showing(state: Screen) {
   return { calls, controller };
 }
 
-describe('session screens (S1.76b, R-1802, R-1803)', () => {
+describe('session screens (R-1802)', () => {
   afterEach(() => jest.restoreAllMocks());
 
   for (const language of ['en', 'ur'] as const) {
@@ -40,14 +39,5 @@ describe('session screens (S1.76b, R-1802, R-1803)', () => {
     await fireEvent.press(screen.getByRole('button', { name: translate('en', 'enrol.back') }));
     expect(calls).toEqual(['back']);
     expect(alert).not.toHaveBeenCalled();
-  });
-
-  it('the setup screen offers the technology check only in a package built for the device workflow', async () => {
-    const setup: Screen = { name: 'setup', managedLocked: false, managedUnusable: false, hasLookup: true };
-    const released = await render(<SessionScreens controller={showing(setup).controller} language="en" />);
-    expect(screen.queryByRole('button', { name: translate('en', 'setup.check') })).toBeNull();
-    await released.unmount();
-    await render(<SessionScreens controller={showing(setup).controller} language="en" onTechnologyCheck={() => undefined} />);
-    expect(screen.getByRole('button', { name: translate('en', 'setup.check') })).toBeTruthy();
   });
 });

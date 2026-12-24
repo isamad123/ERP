@@ -28,7 +28,14 @@ export class DatabaseKeeper {
   /** The last known count of actions not yet sent, kept in memory so a wipe can warn even when the database is locked (OFF-12). */
   private lastUnsynced = 0;
 
+  private erased: (() => void) | null = null;
+
   constructor(private readonly ports: KeeperPorts, private readonly name: string) {}
+
+  /** Told at every erase (sign-out, another person's sign-in, wipe): what the running app still remembers of the person goes with their data (R-1802). */
+  onErased(listener: () => void): void {
+    this.erased = listener;
+  }
 
   get store(): OfflineStore | null {
     return this.opened;
@@ -87,6 +94,7 @@ export class DatabaseKeeper {
   /** Erases the database for good: closed, key deleted, file deleted. Each step runs even if an earlier one fails; the first failure is thrown after all ran. */
   async erase(): Promise<void> {
     let failure: unknown = null;
+    this.erased?.();
     for (const step of [() => this.close(), () => this.ports.keys.remove(DATABASE_KEY), () => this.ports.deleteFiles()]) {
       try {
         await step();

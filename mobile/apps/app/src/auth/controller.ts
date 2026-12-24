@@ -16,7 +16,7 @@ export const StoreKeys = {
   lastContact: 'erp.last_contact',
   biometricAsked: 'erp.biometric.asked',
   pendingWipe: 'erp.wipe.pending',
-  /** The user whose data this phone holds (S1.76b, MSEC-03, OFF-12): another person's sign-in erases it before their session opens anything. */
+  /** The user whose data this phone holds (R-1802, MSEC-03, OFF-12): another person's sign-in erases it before their session opens anything. */
   owner: 'erp.data.owner',
   /** Erase steps that failed (review M3): retried at every start and on "OK" until they succeed; the app does nothing else meanwhile. */
   erasePending: 'erp.wipe.erase_pending',
@@ -329,7 +329,7 @@ export class SessionController {
   }
 
   /**
-   * The data on the phone belongs to one person (S1.76b): the encrypted store holds their records and the actions they have not sent yet. A session that ended by itself
+   * The data on the phone belongs to one person (R-1802): the encrypted store holds their records and the actions they have not sent yet. A session that ended by itself
    * (time, an administrator, a block) leaves that data for the same person's next sign-in; when somebody else signs in, or it cannot be told who, it is erased before the new
    * session opens it, so nobody sees another person's data and no action is sent in another person's name. False when the erase failed: the app stays on the "wiped" screen
    * and tries again, and the new session is ended.
@@ -633,7 +633,7 @@ export class SessionController {
   }
 
   // ================================================================== sign-out, host change, wipe (items 6, 10, 11)
-  /** The person signs out, from the shell, the lock screen or the approval screen alike: the session ends and their data leaves the phone (OFF-12; S1.76b). */
+  /** The person signs out, from the shell, the lock screen or the approval screen alike: the session ends and their data leaves the phone (OFF-12; R-1802). */
   async signOut(): Promise<Screen> {
     this.cancelPoll?.();
     await this.api?.signOut();
