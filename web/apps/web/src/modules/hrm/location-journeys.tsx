@@ -92,7 +92,7 @@ function JourneyDay({ data }: { data: Journey }) {
         <table className="erp-loc-table">
           <caption>{caption}</caption>
           <thead><tr>
-            <th scope="col">{t('loc.jny.no')}</th><th scope="col">{t('loc.col.time')}</th><th scope="col">{t('loc.jny.what')}</th><th scope="col">{t('loc.col.site')}</th><th scope="col">{t('loc.jny.task')}</th>
+            <th scope="col">{t('loc.jny.no')}</th><th scope="col">{t('loc.jny.time')}</th><th scope="col">{t('loc.jny.what')}</th><th scope="col">{t('loc.col.site')}</th><th scope="col">{t('loc.jny.task')}</th>
             <th scope="col">{t('loc.col.result')}</th>{data.evidence && <th scope="col">{t('loc.col.distance')}</th>}{data.evidence && <th scope="col">{t('loc.col.where')}</th>}<th scope="col">{t('loc.col.sentLater')}</th>
           </tr></thead>
           <tbody>{data.stops.map((s, i) => (

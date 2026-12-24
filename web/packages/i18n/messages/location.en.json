@@ -323,5 +323,6 @@
   "loc.jny.send": "Send for approval",
   "loc.jny.sent": "Sent. It starts once a second person has approved it.",
   "loc.jny.pick": "Choose",
-  "loc.result.not_validated": "Not checked against a site"
+  "loc.result.not_validated": "Not checked against a site",
+  "loc.jny.time": "Time"
 }

@@ -323,5 +323,6 @@
   "loc.jny.send": "منظوری کے لیے بھیجیں",
   "loc.jny.sent": "بھیج دیا گیا۔ دوسرے فرد کی منظوری کے بعد شروع ہوگی۔",
   "loc.jny.pick": "چنیں",
-  "loc.result.not_validated": "کسی مقام سے نہیں ملایا گیا"
+  "loc.result.not_validated": "کسی مقام سے نہیں ملایا گیا",
+  "loc.jny.time": "وقت"
 }
