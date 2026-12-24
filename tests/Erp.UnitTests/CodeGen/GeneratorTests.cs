@@ -248,6 +248,22 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void S180a_CR197_release_1_2_migrations_are_dated_after_every_release_1_1_file()
+    {
+        var files = Generator.Generate(Root).Files.Where(f => f.Key.EndsWith(".sql", StringComparison.Ordinal)).ToDictionary(f => Path.GetFileName(f.Key), f => f.Value, StringComparer.Ordinal);
+        const string Audit = "V202612240447__kernel__functions_s1_80a.sql";
+        Assert.All(files.Keys.Where(f => !f.StartsWith("V20261224", StringComparison.Ordinal)), f => Assert.True(string.CompareOrdinal(f, Audit) < 0, $"{f} sorts after {Audit}"));
+
+        // The audit function of S1.80a is the last word on aud.append_changes: a new database and an updated one end with it.
+        Assert.Equal(Audit, files.Where(f => f.Value.Contains("create or replace function aud.append_changes(", StringComparison.Ordinal)).Select(f => f.Key).Order(StringComparer.Ordinal).Last());
+
+        var settings = Erp.CodeGen.Design.Settings.Load(Path.Combine(Root, "tools", "Erp.CodeGen", "codegen-settings.yaml"));
+        Assert.Equal("20261212", SqlEmitter.DateOf(settings, "S1.78d"));
+        Assert.Equal("20261224", SqlEmitter.DateOf(settings, "S1.79a"));
+        Assert.Equal("20261224", SqlEmitter.DateOf(settings, "S1.80a-r1"));
+    }
+
+    [Fact]
     public void S103_spec03_roles_app_rw_cannot_update_or_delete_append_only_tables()
     {
         var files = Generator.Generate(Root).Files;
