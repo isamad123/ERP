@@ -747,8 +747,10 @@ public static partial class ApiHost
         }
     }
 
-    [Microsoft.Extensions.Logging.LoggerMessage(EventId = 6301, Level = Microsoft.Extensions.Logging.LogLevel.Error, Message = "Fleet work stopped with {ErrorType}; resume the run from the fleet dashboard.")]
-    private static partial void FleetWorkFailed(Microsoft.Extensions.Logging.ILogger logger, string errorType);
+    private static readonly Action<Microsoft.Extensions.Logging.ILogger, string, Exception?> FleetWorkFailedMessage =
+        Microsoft.Extensions.Logging.LoggerMessage.Define<string>(Microsoft.Extensions.Logging.LogLevel.Error, new Microsoft.Extensions.Logging.EventId(6301, nameof(FleetWorkFailed)), "Fleet work stopped with {ErrorType}; resume the run from the fleet dashboard.");
+
+    private static void FleetWorkFailed(Microsoft.Extensions.Logging.ILogger logger, string errorType) => FleetWorkFailedMessage(logger, errorType, null);
 
     /// <summary>
     /// <c>Platform:HostNames</c> (a list, or one text with commas), normalized like customer host names. A name that is not a

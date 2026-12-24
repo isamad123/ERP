@@ -22,6 +22,7 @@ export async function preparePush(language: Language): Promise<void> {
 /** Asks the person's permission (Android 13+) and the platform for this phone's push address. A build without a Firebase project, or a refusal, is not an error. */
 export async function requestToken(askPermission: boolean): Promise<TokenResult> {
   try {
+    await ending;
     let status = (await Notifications.getPermissionsAsync()).status;
     if (status !== 'granted' && askPermission) status = (await Notifications.requestPermissionsAsync()).status;
     if (status !== 'granted') return { kind: 'denied' };
@@ -50,6 +51,9 @@ export function linkOfResponse(response: Notifications.NotificationResponse | nu
   return typeof link === 'string' ? link : null;
 }
 
-export async function endPushToken(): Promise<void> {
-  await Notifications.unregisterForNotificationsAsync().catch(() => undefined);
+let ending: Promise<unknown> = Promise.resolve();
+
+/** The person leaves the phone: their alerts go from the screen and this phone's push address ends. The next address is asked for only after that (`requestToken`). */
+export function endPushToken(): void {
+  ending = Promise.allSettled([Notifications.dismissAllNotificationsAsync(), Notifications.unregisterForNotificationsAsync()]);
 }

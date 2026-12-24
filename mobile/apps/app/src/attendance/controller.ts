@@ -56,6 +56,11 @@ export class AttendanceController {
 
   constructor(private readonly d: AttendanceDeps) {}
 
+  /** Another person uses the phone now: the notice the last one accepted counts for nobody else (R-1802). */
+  forget(): void {
+    this.notice = null;
+  }
+
   /** The notice as last known: from the server when it answers, else the copy kept on the phone (its text only; no personal data). */
   async loadNotice(): Promise<NoticeView | null> {
     const api = this.d.api();

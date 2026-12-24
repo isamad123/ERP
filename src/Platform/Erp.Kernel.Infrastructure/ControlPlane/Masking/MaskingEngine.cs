@@ -73,6 +73,9 @@ public sealed class MaskingEngine
     /// <summary>Rows of one table the scan reads at most (a larger table is reported as partly scanned).</summary>
     public const long ScanRowLimit = 2_000_000;
 
+    /// <summary>The longest one statement of the pass may take (S1.76c, R-1815): whole tables are read, so it grows with the customer. The connection handed over must allow it.</summary>
+    public const int StatementSeconds = 3_600;
+
     // Every schema of the copy is read except the server's own (pg_*, information_schema; review M1, R-759): a module added later, or a helper schema, is
     // checked and scanned without a change here.
 
@@ -265,6 +268,11 @@ public sealed class MaskingEngine
     {
         ArgumentNullException.ThrowIfNull(copy);
         ArgumentNullException.ThrowIfNull(inputs);
+        if (copy.CommandTimeout is > 0 and < StatementSeconds)
+        {
+            throw new InvalidOperationException($"The masking needs a connection that allows {StatementSeconds} seconds for a statement; this one allows {copy.CommandTimeout}.");
+        }
+
         var columns = await ColumnsAsync(copy, cancellationToken).ConfigureAwait(false);
         var keys = await ForeignKeysAsync(copy, cancellationToken).ConfigureAwait(false);
         var (problems, rules) = Coverage(inputs, columns, keys);

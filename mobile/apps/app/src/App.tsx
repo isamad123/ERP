@@ -6,7 +6,6 @@ import Constants from 'expo-constants';
 import * as Crypto from 'expo-crypto';
 import { getLocales } from 'expo-localization';
 import * as Notifications from 'expo-notifications';
-import * as SQLite from 'expo-sqlite';
 import * as LocalAuthentication from 'expo-local-authentication';
 import type { Language } from '@erp/mobile-i18n';
 import { translate } from '@erp/mobile-i18n';
@@ -17,7 +16,7 @@ import { DATABASE_NAME, networkPorts, phonePlatform, secureKeyStore } from './au
 import { SessionScreens, useScreen } from './auth/screens';
 import { SessionVault } from './auth/vault';
 import { DatabaseKeeper } from './offline/keeper';
-import { openEncrypted } from './offline/sqlite';
+import { dropDatabase, openEncrypted } from './offline/sqlite';
 import { linkOfResponse, preparePush, requestToken } from './push/platform';
 import { SpikeScreen } from './SpikeScreen';
 import { systemClock } from './clock';
@@ -80,9 +79,7 @@ function AppBody() {
         keys: secureKeyStore,
         randomBytes: (n) => Crypto.getRandomBytes(n),
         open: openEncrypted,
-        deleteFiles: async () => {
-          await SQLite.deleteDatabaseAsync(DATABASE_NAME).catch(() => undefined);
-        },
+        deleteFiles: () => dropDatabase(DATABASE_NAME),
       },
       DATABASE_NAME,
     );
@@ -143,6 +140,9 @@ function AppBody() {
   }, [controller]);
 
   // A tapped alert carries only a link; it waits here until the shell is ready, then opens once after the checks (MUX-10).
+  useEffect(() => {
+    runtime.onForget(() => setLink(null)); // an alert of the person before never opens for the next one (R-1802)
+  }, [runtime]);
   useEffect(() => {
     void Notifications.getLastNotificationResponseAsync().then((r) => setLink(linkOfResponse(r))).catch(() => undefined); // the alert that started the app, once
     const sub = Notifications.addNotificationResponseReceivedListener((r) => setLink(linkOfResponse(r)));
