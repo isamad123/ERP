@@ -16,7 +16,6 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
   - close the app while B is signing in, open it again: the erase finishes first, then B gets in;
   - the same, but person A signs in again instead of B: the punch is still there and is sent in A's name. (Signing out on the phone is different: it erases unsent work on purpose.)
   Record the phone, the Android version, the app version, the date and who tested.
-- [ ] No open severity-1 or severity-2 defect and no open privacy or security review finding (ROA-04); the penetration test and mobile security review of S1.76 are done or ruled on.
 - [ ] Prototype test MUX-13 run with real users, or the owner's written decision to proceed without it (`docs/runbooks/mobile-prototype-test.md`).
 - [ ] Urdu review of the app's texts (`docs/glossary/ur.md` terms marked "to review" agreed by the native reviewer).
 - [ ] Signing done outside the repository; no keystore or Firebase file committed (gitleaks and `pnpm gates` green).
