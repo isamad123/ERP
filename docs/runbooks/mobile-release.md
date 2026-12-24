@@ -34,6 +34,7 @@ Create the store developer account and the app listing; fill in the privacy ques
 | Name, e-mail, telephone, employee number, identity number (masked) | Collected: the employer's own staff record |
 | Pay, bank account (masked until revealed), claims and loans | Collected: shown to the person, not kept on the phone unless the company allows it |
 | Photographs and files | Collected when the person takes or picks one (task evidence, documents, profile picture) |
+| Messages and texts the person writes | Collected: requests, helpdesk tickets, task comments, survey answers, a grievance, a resignation and the exit interview. A grievance, an exit form and a survey answer are never kept on the phone |
 | Device or other identifiers | A random installation number and the push address (Google Firebase Cloud Messaging) |
 | Fingerprint, face, contacts, calendar, messages, browsing, advertising number | Not read |
 | Crash reports, analytics, advertising | None |

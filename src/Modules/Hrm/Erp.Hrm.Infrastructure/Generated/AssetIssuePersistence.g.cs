@@ -25,6 +25,8 @@ internal sealed class AssetIssueConfiguration : IEntityTypeConfiguration<global:
         builder.Property(e => e.ConditionOut).HasColumnName("condition_out").HasColumnType("text").IsRequired();
         builder.Property(e => e.AcknowledgedAt).HasColumnName("acknowledged_at").HasColumnType("timestamptz");
         builder.Property(e => e.IssuedBy).HasColumnName("issued_by").HasColumnType("uuid");
+        builder.Property(e => e.ReturnRequestedAt).HasColumnName("return_requested_at").HasColumnType("timestamptz");
+        builder.Property(e => e.ReturnRequestNote).HasColumnName("return_request_note").HasColumnType("text");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

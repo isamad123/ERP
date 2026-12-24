@@ -166,6 +166,8 @@
   "errors.hrm.asset.not_issued": "یہ اثاثہ اس فرد کے پاس نہیں۔",
   "errors.hrm.asset.in_use": "یہ ابھی استعمال میں ہے: پہلے اثاثے واپس کریں یا بکنگ منسوخ کریں۔",
   "errors.hrm.asset.retired": "یہ آئٹم ریٹائر ہو چکا ہے۔",
+  "errors.hrm.asset.return_already_asked": "آپ اسے واپس کرنے کا پہلے ہی کہہ چکے ہیں۔",
+  "errors.hrm.asset.note_too_long": "نوٹ بہت لمبا ہے (زیادہ سے زیادہ 500 حروف)۔",
   "errors.hrm.asset.already_acknowledged": "آپ پہلے ہی وصولی کی تصدیق کر چکے ہیں۔",
   "errors.hrm.asset.no_ack_needed": "اس قسم کے لیے تصدیق ضروری نہیں۔",
   "errors.hrm.asset.period_invalid": "مدت درست نہیں: اختتام آغاز کے بعد ہو، ماضی میں شروع نہ ہو اور 14 دن سے زیادہ نہ ہو۔",

@@ -543,6 +543,7 @@ export function taskReasonCode(code: string | null): string {
   if (!code) return 'generic';
   const known: Record<string, string> = {
     'errors.hrm.task.not_an_assignee': 'not_an_assignee',
+    'errors.hrm.checklists.action_not_done': 'form_first',
     'errors.hrm.task.transition_not_allowed': 'transition_not_allowed',
     'errors.hrm.task.reason_required': 'reason_required',
     'errors.hrm.task.comment_required': 'comment_required',
@@ -713,4 +714,10 @@ export async function markClearanceDone(api: ApiClient, task: Pick<ClearanceTask
 /** Takes an unclaimed role-owned task (the server's rule: the first to claim takes it). */
 export async function claimClearance(api: ApiClient, id: string): Promise<void> {
   await api.json('POST', `${CHECKLIST}/${encodeURIComponent(id)}/claim`, {});
+}
+
+/** Closes a handover task; a role's task nobody took yet is taken first (the server's rule: the first to claim has it). */
+export async function closeClearance(api: ApiClient, task: ClearanceTask, note: string): Promise<void> {
+  if (task.unclaimed) await claimClearance(api, task.id);
+  await markClearanceDone(api, task.unclaimed ? { id: task.id, rowVersion: null } : task, note);
 }

@@ -50,13 +50,16 @@ function StatusPage({ separation, canWithdraw, onWithdraw }: { separation: Separ
   const exit = useCatalogue();
   const reason = separation.exitReasonCode ? textIn(exit.data?.exitReasons.find((r) => r.code === separation.exitReasonCode)?.label, lang) || separation.exitReasonCode : null;
   const shortfall = separation.noticeShortfallDays ?? 0;
+  // An exit the company recorded is shown only from its acceptance on (R-1748) and is never called the person's resignation.
+  const recorded = separation.kind !== 'resignation';
+  const heading = t(recorded ? 'sep.my.heading.recorded' : 'sep.my.heading');
   return (
-    <section className="erp-card erp-stack" aria-label={t('sep.my.heading')}>
+    <section className="erp-card erp-stack" aria-label={heading}>
       <div className="erp-row erp-wrap">
-        <h2>{t('sep.my.heading')}</h2>
+        <h2>{heading}</h2>
         <StatusChip status={STATUS_TONE[separation.status]} label={t(`sep.status.${separation.status}` as MessageKey)} />
       </div>
-      <p>{t(`sep.my.state.${separation.status}` as MessageKey)}</p>
+      <p>{t((recorded && separation.status === 'accepted' ? 'sep.my.state.recorded_accepted' : `sep.my.state.${separation.status}`) as MessageKey)}</p>
       <dl className="erp-facts">
         <dt>{t('sep.fact.submittedOn')}</dt><dd>{day(separation.submittedOn)}</dd>
         <dt>{t('sep.fact.notice')}</dt><dd>{t('sep.fact.noticeDays', { days: separation.noticePeriodDays })}</dd>

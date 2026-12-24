@@ -192,7 +192,7 @@ public static partial class ApiHost
         services.AddScoped<Erp.Kernel.Contracts.Documents.IPrintService, Erp.Kernel.Infrastructure.Documents.PrintService>(); // S1.74c: FR-KRN-DOC-09 to -11
         services.AddScoped<Erp.Kernel.Contracts.Documents.IDocumentDeliveries, Erp.Kernel.Infrastructure.Documents.DocumentDeliveryService>(); // S1.74c: FR-KRN-DOC-07
         services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomObjectService, Erp.Kernel.Infrastructure.Metadata.CustomObjectService>(); // S1.74c: FR-KRN-MET-10
-        services.AddScoped<Erp.Kernel.Infrastructure.Audit.IRecordValueGate, Erp.Kernel.Infrastructure.Metadata.CustomRecordValueGate>();
+        services.AddScoped<Erp.BuildingBlocks.Application.Audit.IRecordValueGate, Erp.Kernel.Infrastructure.Metadata.CustomRecordValueGate>();
         services.AddScoped<Erp.Kernel.Contracts.Metadata.IStatusModelAdministration, Erp.Kernel.Infrastructure.Metadata.StatusModelService>(); // S1.74c: FR-KRN-MET-30
         foreach (var table in KernelTranslatableTables.All.Concat(Erp.Hrm.Infrastructure.Persistence.HrmTranslatableTables.All))
         {

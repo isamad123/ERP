@@ -66,6 +66,8 @@ public static class AssetEndpoints
             PersonEndpoints.Answer(await s.MyAssetsAsync(ct).ConfigureAwait(false))), "catalog", Issues, AssetPermissions.ReadOwn);
         Tag(app.MapPost(Base + "/my/{id:guid}/acknowledge", async (Guid id, IAssetService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AcknowledgeAsync(id, ct).ConfigureAwait(false))), "record_action", Issues, AssetPermissions.ReadOwn);
+        Tag(app.MapPost(Base + "/my/{id:guid}/return-request", async (Guid id, AssetReturnAsk body, IAssetService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.RequestReturnAsync(id, body, ct).ConfigureAwait(false))), "record_action", Issues, AssetPermissions.ReadOwn); // S1.71c
 
         // Resources and bookings (item 24)
         Tag(app.MapGet(Base + "/resources", async ([FromQuery] Guid? companyId, IAssetService s, CancellationToken ct) =>

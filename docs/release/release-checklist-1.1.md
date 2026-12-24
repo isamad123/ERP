@@ -34,3 +34,7 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
 - [ ] `Network__TrustedProxies` lists every proxy in front of the API hosts, checked by a wrong sign-in whose address in the sign-in log is the caller's and not the proxy's. Otherwise one attacker can stop everybody's sign-in for the rest of a minute (R-1801).
 - [ ] The store's privacy answers entered from the table in `docs/runbooks/mobile-release.md` section 4 (R-1808).
 - [ ] Device workflow `mobile-device-test.yml` green on the release commit, its report kept (it reads the app's files as root).
+
+## Exit records and access requests (S1.71c, R-1754)
+- [ ] The customer's counsel confirms whether an access request must include what HR wrote about a person's exit (note, reason, waiver) or an exit that waits for a decision. The person's data copy names these as withheld; if the law asks for them, HR hands them over outside the product until a change is ruled.
+- [ ] HR knows that the workflow no longer tells an employee the outcome of a probation review (R-1751). Confirmed: HR drafts and issues the `confirmation` letter. Extended: the employee gets a notice with the new last day; the product ships no extension letter. Not confirmed: HR tells the person.

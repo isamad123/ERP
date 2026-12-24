@@ -12,9 +12,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'apps', 'app', 'src', 'features', 'chosen.g.ts');
 
 /** Every function, in the order the shell registers them (as App.tsx did before S1.78c). */
-export const ALL = ['attendance', 'leave', 'tasks', 'profile', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'requests', 'announcements', 'directory', 'search', 'workspace'];
+export const ALL = ['attendance', 'leave', 'tasks', 'profile', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'requests', 'announcements', 'directory', 'search', 'workspace', 'assets', 'exit', 'cases'];
 /** The order of the offline matrix in the settings (unchanged from S1.71b). */
-const OFFLINE_ORDER = ['attendance', 'tasks', 'leave', 'profile', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'requests', 'announcements', 'directory', 'search', 'workspace'];
+const OFFLINE_ORDER = ['attendance', 'tasks', 'leave', 'profile', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'requests', 'announcements', 'directory', 'search', 'workspace', 'assets', 'exit', 'cases'];
 
 export function choose(env) {
   const distribution = env.ERP_DISTRIBUTION === 'private' ? 'private' : 'store';

@@ -282,3 +282,12 @@ No new endpoint, table, setting or permission: the app is a client of the web's 
 - **Offline**: announcements and the last directory list readable; a request or ticket is queued; acknowledging, voting, answering and search need a connection.
 - Contract tests: `mobile/tests/contract/engage.ts` with `tests/Erp.IntegrationTests/Mobile/EngageContractTests.cs`.
 
+## 20. Leaving the company, own grievances and own assets on the phone (S1.71c, CR-189; FR-HRM-MOB-150, ONB-05, ONB-14 to -17, ERL-08, BR-14, AST-06)
+- **Everything here needs a connection.** None of it is a mobile command, none of it is offered by `/api/sync`, and the app keeps nothing of it (R-1744).
+- **Exit**: `GET /api/hrm/me/exit` is the page (R-1743); `?lastDay=YYYY-MM-DD` asks what the notice would be for that day and saves nothing. Resign with `POST /api/hrm/separations` {kind "resignation", requestedLastDay, exitReasonCode, note} and no employment id; take it back while it waits with `POST /api/wf/instances/{withdrawInstanceId}/withdraw`. Reasons: `GET /api/hrm/separation-catalogue`. An exit HR recorded is absent until it is accepted (R-1748); a resignation while one waits is refused with 409 `errors.hrm.separations.contact_hr`, and the app then only says to speak to HR. The exit notice links to `/people/separations/<id>`: the app opens the person's own exit, and for any other id says there is nothing to show (R-1758).
+- **Exit interview**: a `meeting` item is confirmed with `POST /api/hrm/checklist-tasks/{itemId}/done`; a `form` item is opened with `POST .../{itemId}/start-form`, then `GET /api/hrm/form-responses/{id}/detail`, `PUT .../answers` {answers, rowVersion} and `POST .../submit`. After the submit the detail has no answers and no questions (R-1742).
+- **Handover**: section 15's checklist endpoints, shared with the field tasks.
+- **Own grievances** (licence `hrm.relations`): `GET /api/hrm/case-types/raisable`, `GET /api/hrm/my/cases` (number, kind, status, stage only), `POST /api/hrm/my/cases` {typeId, employmentId, summary, respondentEmploymentId?}. The app never calls `/api/hrm/cases` (R-1740). Raising is not repeatable by key: after a lost answer look at the list first.
+- **Own assets** (licence `hrm.relations`): `GET /api/hrm/assets/my`, `POST .../{id}/acknowledge`, `POST .../{id}/return-request` {note} (R-1745).
+- **Links** (MUX-10): `/me/assets`, `/me/separation`, `/me/settlement`, `/me/cases`; `/cases/{id}` opens Home.
+- Contract tests: `mobile/tests/contract/exit.ts` with `tests/Erp.IntegrationTests/Mobile/ExitContractTests.cs`.

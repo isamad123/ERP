@@ -53,6 +53,8 @@ public static class AssetIssueAccess
         new("condition_out", "ConditionOut", null),
         new("acknowledged_at", "AcknowledgedAt", null),
         new("issued_by", "IssuedBy", null),
+        new("return_requested_at", "ReturnRequestedAt", null),
+        new("return_request_note", "ReturnRequestNote", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

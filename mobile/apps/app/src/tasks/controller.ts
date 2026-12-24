@@ -8,7 +8,7 @@
 import {
   acknowledgeNotice, countEvidence, DOCUMENT_MAX_BYTES, DOCUMENT_TYPES, EvidenceShelf, fetchMyTaskPoints, fetchNotice, isSignature, listFiles, needsNotice, PHOTO_TARGET_BYTES, readNotice, signaturePng,
   TASK_OWNER_TYPE, taskLocationBody,
-  OfflineError, TaskCache, acknowledgeRequest, cannotPerformRequest, checkpointRequest, claimClearance, fetchBlockers, fetchClearance, fetchMyTasks, fetchTaskDetail, fetchTaskHistory, markClearanceDone,
+  OfflineError, TaskCache, acknowledgeRequest, cannotPerformRequest, checkpointRequest, closeClearance, fetchBlockers, fetchClearance, fetchMyTasks, fetchTaskDetail, fetchTaskHistory,
   progressGaps, progressRequest, queuedTaskItems, reworkRequest, startRequest, submitGaps, submitRequest,
 } from '@erp/mobile-api-client';
 import type {
@@ -439,7 +439,7 @@ export class TasksController {
   }
 
   async markClearance(task: ClearanceTask, note: string): Promise<{ kind: 'done' } | { kind: 'offline' } | { kind: 'refused'; code: string }> {
-    return this.clearanceCall((api) => (task.unclaimed ? claimClearance(api, task.id).then(() => markClearanceDone(api, { id: task.id, rowVersion: null }, note)) : markClearanceDone(api, task, note)));
+    return this.clearanceCall((api) => closeClearance(api, task, note));
   }
 
   private async clearanceCall(call: (api: ApiClient) => Promise<void>): Promise<{ kind: 'done' } | { kind: 'offline' } | { kind: 'refused'; code: string }> {

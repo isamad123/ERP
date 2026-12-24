@@ -152,6 +152,7 @@
   "tf.hand.note": "A note (optional)",
   "tf.hand.done": "Mark as done",
   "tf.reason.generic": "Something went wrong. Try again, or ask your supervisor.",
+  "tf.reason.form_first": "First fill in the form under Leaving the company.",
   "tf.reason.not_an_assignee": "You are not working on this task any more.",
   "tf.reason.transition_not_allowed": "The task cannot move that way from where it is now.",
   "tf.reason.reason_required": "A reason is needed.",
