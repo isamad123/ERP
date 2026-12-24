@@ -135,7 +135,7 @@ public sealed class ClientActions(CurrentClientAction current, MobileCommandCata
 /// make one result. The timing and the employment are judged at the capture time corrected by the phone's clock difference; the request's access date becomes
 /// the capture date.
 /// </summary>
-public sealed partial class ClientActionGate(
+public sealed class ClientActionGate(
     ITenantConnectionProvider database,
     CurrentDeviceSession device,
     CurrentClientAction current,
@@ -168,7 +168,7 @@ public sealed partial class ClientActionGate(
             return Refuse(400, SyncErrors.HeaderInvalid);
         }
 
-        var now = clock.UtcNow;
+        var now = request.ReceivedAt ?? clock.UtcNow; // review S1.76c M1: the arrival, never the time after the wait for a lane (that wait is not a wrong phone clock)
         var skew = CaptureTiming.SkewSeconds(deviceTime, now);
         await using (var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false))
         {
@@ -347,6 +347,8 @@ public sealed partial class ClientActionGate(
         return true;
     }
 
-    [LoggerMessage(EventId = 6101, Level = LogLevel.Error, Message = "Mobile command {Command} answered success without recording its receipt; answered 500. The action may have been committed and may run again on the phone's retry: the command must record its receipt.")]
-    private static partial void LogUnrecorded(ILogger logger, string command);
+    private static readonly Action<ILogger, string, Exception?> LogUnrecordedMessage =
+        Microsoft.Extensions.Logging.LoggerMessage.Define<string>(LogLevel.Error, new Microsoft.Extensions.Logging.EventId(6101, nameof(LogUnrecorded)), "Mobile command {Command} answered success without recording its receipt; answered 500. The action may have been committed and may run again on the phone's retry: the command must record its receipt.");
+
+    private static void LogUnrecorded(ILogger logger, string command) => LogUnrecordedMessage(logger, command, null);
 }

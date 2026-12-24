@@ -247,6 +247,58 @@ public sealed class RecordingPushProvider : IPushProvider
     }
 }
 
+/// <summary>A provider with a limit per minute, an outage, or one call that stays open until the worker stops (review S1.76c H1 and L1). It counts on the test clock.</summary>
+public sealed class TroubledPushProvider(IClock clock) : IPushProvider
+{
+    private readonly Lock _gate = new();
+    private long _minute;
+    private int _inMinute;
+
+    public int? PerMinute { get; init; }
+
+    public bool Down { get; set; }
+
+    public bool HangsOnce { get; set; }
+
+    public int Calls { get; private set; }
+
+    public ConcurrentQueue<Guid?> Delivered { get; } = new();
+
+    public string Code => RecordingPushProvider.ProviderCode;
+
+    public async Task<PushDelivery> SendAsync(PushMessage message, CancellationToken cancellationToken)
+    {
+        bool hang;
+        lock (_gate)
+        {
+            Calls++;
+            if (Down)
+            {
+                return PushDelivery.Retry;
+            }
+
+            var minute = clock.UtcNow.ToUnixTimeSeconds() / 60;
+            _inMinute = minute == _minute ? _inMinute + 1 : 1;
+            _minute = minute;
+            if (_inMinute > PerMinute)
+            {
+                return PushDelivery.Busy;
+            }
+
+            hang = HangsOnce;
+            HangsOnce = false;
+        }
+
+        if (hang)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        }
+
+        Delivered.Enqueue(message.NotificationId);
+        return PushDelivery.Delivered;
+    }
+}
+
 /// <summary>
 /// An attachment owner for the isolation probe of the uploads (slice S1.61b): the owning record is a user of the bound customer, and only that user may attach to it.
 /// The record is read from the customer's own database, so another customer's id is not found.

@@ -53,7 +53,7 @@ public sealed partial class JobWorkerService(JobWorker worker, WorkerHost.LoopOp
 }
 
 /// <summary>The event dispatcher loop of the worker host (slice S1.11 Build item 4, ruling Q7), every <c>Events:PollMilliseconds</c>.</summary>
-public sealed partial class EventDispatcherService(EventDispatcher dispatcher, WorkerHost.LoopOptions options, TimeProvider time, ILogger<EventDispatcherService> logger) : BackgroundService
+public sealed class EventDispatcherService(EventDispatcher dispatcher, WorkerHost.LoopOptions options, TimeProvider time, ILogger<EventDispatcherService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -82,14 +82,20 @@ public sealed partial class EventDispatcherService(EventDispatcher dispatcher, W
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Event dispatch of {Code} failed: {Error}")]
-    private static partial void Failed(ILogger logger, string code, string error);
+    private static readonly Action<ILogger, string, string, Exception?> FailedMessage =
+        Microsoft.Extensions.Logging.LoggerMessage.Define<string, string>(LogLevel.Warning, new Microsoft.Extensions.Logging.EventId(1434043348, nameof(Failed)), "Event dispatch of {Code} failed: {Error}");
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Event dispatch of {Code}: {Count} event(s) will be retried")]
-    private static partial void Retrying(ILogger logger, string code, int count);
+    private static void Failed(ILogger logger, string code, string error) => FailedMessage(logger, code, error, null);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Event dispatch pass failed")]
-    private static partial void LoopFailed(ILogger logger, Exception ex);
+    private static readonly Action<ILogger, string, int, Exception?> RetryingMessage =
+        Microsoft.Extensions.Logging.LoggerMessage.Define<string, int>(LogLevel.Warning, new Microsoft.Extensions.Logging.EventId(162811527, nameof(Retrying)), "Event dispatch of {Code}: {Count} event(s) will be retried");
+
+    private static void Retrying(ILogger logger, string code, int count) => RetryingMessage(logger, code, count, null);
+
+    private static readonly Action<ILogger, Exception?> LoopFailedMessage =
+        Microsoft.Extensions.Logging.LoggerMessage.Define(LogLevel.Error, new Microsoft.Extensions.Logging.EventId(2129211910, nameof(LoopFailed)), "Event dispatch pass failed");
+
+    private static void LoopFailed(ILogger logger, Exception ex) => LoopFailedMessage(logger, ex);
 }
 
 /// <summary>
@@ -98,7 +104,7 @@ public sealed partial class EventDispatcherService(EventDispatcher dispatcher, W
 /// <c>worker.env</c> yet (R-593). It never stops the worker (ruling Q3 of slice R-578): the operator moves the login as
 /// docs/runbooks/tenant-operations.md says.
 /// </summary>
-public sealed partial class ControlPlaneLoginCheckService(ControlPlaneOptions options, ILogger<ControlPlaneLoginCheckService> logger) : IHostedService
+public sealed class ControlPlaneLoginCheckService(ControlPlaneOptions options, ILogger<ControlPlaneLoginCheckService> logger) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -122,12 +128,18 @@ public sealed partial class ControlPlaneLoginCheckService(ControlPlaneOptions op
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The worker's control-plane login {Login} is broader than the role cp_worker (superuser {Superuser}, may create roles {CreateRole}, owns the control plane {OwnsSchema}). Give the worker its own login in role cp_worker: docs/runbooks/tenant-operations.md (R-578, R-593)")]
-    private static partial void TooBroad(ILogger logger, string login, bool superuser, bool createRole, bool ownsSchema);
+    private static readonly Action<ILogger, string, bool, bool, bool, Exception?> TooBroadMessage =
+        Microsoft.Extensions.Logging.LoggerMessage.Define<string, bool, bool, bool>(LogLevel.Warning, new Microsoft.Extensions.Logging.EventId(820048689, nameof(TooBroad)), "The worker's control-plane login {Login} is broader than the role cp_worker (superuser {Superuser}, may create roles {CreateRole}, owns the control plane {OwnsSchema}). Give the worker its own login in role cp_worker: docs/runbooks/tenant-operations.md (R-578, R-593)");
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "The worker's control-plane login {Login} is narrow (no superuser, no role creation, not the owner of the control plane)")]
-    private static partial void Narrow(ILogger logger, string login);
+    private static void TooBroad(ILogger logger, string login, bool superuser, bool createRole, bool ownsSchema) => TooBroadMessage(logger, login, superuser, createRole, ownsSchema, null);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The check of the worker's control-plane login could not run")]
-    private static partial void CheckFailed(ILogger logger, Exception ex);
+    private static readonly Action<ILogger, string, Exception?> NarrowMessage =
+        Microsoft.Extensions.Logging.LoggerMessage.Define<string>(LogLevel.Information, new Microsoft.Extensions.Logging.EventId(1492845850, nameof(Narrow)), "The worker's control-plane login {Login} is narrow (no superuser, no role creation, not the owner of the control plane)");
+
+    private static void Narrow(ILogger logger, string login) => NarrowMessage(logger, login, null);
+
+    private static readonly Action<ILogger, Exception?> CheckFailedMessage =
+        Microsoft.Extensions.Logging.LoggerMessage.Define(LogLevel.Warning, new Microsoft.Extensions.Logging.EventId(1104412306, nameof(CheckFailed)), "The check of the worker's control-plane login could not run");
+
+    private static void CheckFailed(ILogger logger, Exception ex) => CheckFailedMessage(logger, ex);
 }

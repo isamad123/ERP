@@ -48,3 +48,7 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
 ## Exit records and access requests (S1.71c, R-1754)
 - [ ] The customer's counsel confirms whether an access request must include what HR wrote about a person's exit (note, reason, waiver) or an exit that waits for a decision. The person's data copy names these as withheld; if the law asks for them, HR hands them over outside the product until a change is ruled.
 - [ ] HR knows that the workflow no longer tells an employee the outcome of a probation review (R-1751). Confirmed: HR drafts and issues the `confirmation` letter. Extended: the employee gets a notice with the new last day; the product ships no extension letter. Not confirmed: HR tells the person.
+
+## Known limits from the load test (S1.76c, CR-191)
+- [ ] Customers with many employees are told: a job that changes very many records in one step (seen: comparing a pay run with the old system's figures, about 2.5 minutes for 10,000 employees) holds up the customer's other saves until it ends. Run it outside working hours. Nothing is lost; the fix is planned for Release 1.2 (R-1816).
+- [ ] A masked test copy can be refused when a word of a person's name or of an account title is also an ordinary word elsewhere in the data (R-1815). The copy is then not made; no unmasked data leaves.

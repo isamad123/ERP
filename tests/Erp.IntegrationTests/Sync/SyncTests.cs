@@ -8,8 +8,12 @@ using System.Text.Json.Nodes;
 using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Tenancy;
+using Erp.Kernel.Application.Sync;
+using Erp.Kernel.Contracts.Sync;
+using Erp.Kernel.Infrastructure.ControlPlane;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.Jobs;
+using Erp.Kernel.Infrastructure.Sync;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -640,6 +644,266 @@ public sealed class SyncTests(TenancyFixture fx) : IAsyncLifetime
         byte[] signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
         signature.CopyTo(bytes, 0);
         return bytes;
+    }
+
+    // ------------------------------------------------------------------ many phones at once (S1.76c, R-1812, R-1813)
+
+    /// <summary>
+    /// Putting a file together holds one connection for the upload and needs others for the attachment service: more phones finishing at once than the customer's pool holds connections took them all and
+    /// waited for each other until they timed out. They now take turns (the lanes of phone writes) and every file is stored once.
+    /// </summary>
+    [Fact]
+    [Trait("Requirement", "FR-HRM-OFF-13")]
+    [Trait("Requirement", "FR-HRM-API-07")]
+    public async Task FR_HRM_OFF_13_S176c_more_uploads_finishing_at_once_than_the_pool_has_connections_are_all_stored()
+    {
+        const int uploads = 40; // twice the pool of 20
+        var company = await ScalarAsync<Guid>("select id from org.companies order by created_at limit 1");
+        var open = new List<(Phone Phone, Guid Id)>();
+        for (var p = 0; p < uploads / 10; p++) // a phone keeps at most ten open
+        {
+            var phone = await PhoneAsync();
+            var record = _book.Add(company, [phone.User], [phone.User]);
+            for (var i = 0; i < 10; i++)
+            {
+                var file = Png(1_000 + (p * 10) + i);
+                var opened = await OpenUploadAsync(phone, record, file, out _);
+                Assert.True(opened.Status == HttpStatusCode.Created, opened.Body);
+                var id = Guid.Parse(opened.Text("resultRef")!);
+                Assert.Equal(HttpStatusCode.OK, (await ChunkAsync(phone, id, 0, file)).Status);
+                open.Add((phone, id));
+            }
+        }
+
+        var done = await Task.WhenAll(open.Select(u => SendAsync(HttpMethod.Post, $"/api/sync/uploads/{u.Id}/complete", u.Phone.Token)));
+        Assert.All(done, r => Assert.True(r.Status == HttpStatusCode.OK, $"{(int)r.Status} {r.Body}"));
+        Assert.Equal(uploads, done.Select(r => r.Text("fileId")).Distinct().Count());
+    }
+
+    /// <summary>
+    /// The pipeline itself takes the lanes (review S1.76c M2) and the wait for one is no difference of the phone's clock (M1): with every lane held, a phone's command and the end of its upload wait
+    /// while reads go on and a browser is answered at once; 25 seconds later both are done, and the command's receipt keeps the moment it arrived and the moment it was made.
+    /// </summary>
+    [Fact]
+    [Trait("Requirement", "FR-HRM-API-07")]
+    [Trait("Requirement", "FR-HRM-OFF-08")]
+    public async Task FR_HRM_API_07_S176c_a_command_and_an_uploads_end_wait_for_a_lane_and_the_wait_never_moves_the_capture_time()
+    {
+        var lanes = Assert.IsType<PhoneWriteLanes>(h.App.Services.GetRequiredService<IPhoneWriteLanes>());
+        var phone = await PhoneAsync();
+        var file = Png(2_000);
+        var record = _book.Add(await ScalarAsync<Guid>("select id from org.companies order by created_at limit 1"), [phone.User], [phone.User]);
+        var upload = Guid.Parse((await OpenUploadAsync(phone, record, file, out _)).Text("resultRef")!);
+        Assert.Equal(HttpStatusCode.OK, (await ChunkAsync(phone, upload, 0, file)).Status);
+
+        var made = h.Clock.UtcNow;
+        var key = Key();
+        var held = await HoldLanesAsync(lanes, h.App);
+        Task<Reply> note, completed;
+        try
+        {
+            note = NoteAsync(phone, key, "in the queue", made, deviceTime: made); // the phone's clock is exactly right
+            completed = SendAsync(HttpMethod.Post, $"/api/sync/uploads/{upload}/complete", phone.Token);
+            while (lanes.Waiting(C) < 2)
+            {
+                Assert.False(note.IsCompleted || completed.IsCompleted, "answered without a lane");
+                await Task.Delay(10, Ct);
+            }
+
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, "/api/sync/entities", phone.Token)).Status); // reads take no lane
+            var browser = await SendAsync(HttpMethod.Post, "/api/test/sync/notes", fx.Token(C, user: phone.User), new { title = "browser" }, Key());
+            Assert.Equal((HttpStatusCode.BadRequest, "errors.sync.device_required"), (browser.Status, browser.Text("title"))); // refused without waiting
+            Assert.False(note.IsCompleted || completed.IsCompleted);
+            h.Clock.Advance(TimeSpan.FromSeconds(25));
+        }
+        finally
+        {
+            held.ForEach(l => l.Dispose());
+        }
+
+        Assert.Equal(HttpStatusCode.Created, (await note).Status);
+        Assert.Equal(HttpStatusCode.OK, (await completed).Status);
+        Assert.Equal(1L, await h.CountAsync(C, "select count(*) from itg.client_actions where device_id = $1 and idempotency_key = $2 and received_at = $3 and clock_skew_seconds = 0", Ct, phone.Device, key, made));
+        Assert.Equal(0, await ScalarAsync<int>("select clock_skew_seconds from iam.devices where id = $1", phone.Device));
+    }
+
+    /// <summary>With no lane free in time the phone is told to come back; nothing is kept of the action, and the same key works afterwards (review S1.76c M2).</summary>
+    [Fact]
+    [Trait("Requirement", "FR-HRM-API-07")]
+    public async Task FR_HRM_API_07_S176c_a_busy_answer_leaves_no_receipt_and_the_same_key_is_taken_later()
+    {
+        await using var app = await fx.StartAppAsync(SyncTestSupport.Map, Ct, services =>
+        {
+            Services(services, h.Clock);
+            services.RemoveAll<IPhoneWriteLanes>();
+            services.AddSingleton<IPhoneWriteLanes>(sp => new PhoneWriteLanes(sp.GetRequiredService<ControlPlaneOptions>(), TimeSpan.Zero)); // no waiting
+        });
+        var phone = await PhoneAsync();
+        var key = Key();
+        var held = await HoldLanesAsync((PhoneWriteLanes)app.Services.GetRequiredService<IPhoneWriteLanes>(), app);
+        var busy = await NoteAsync(phone, key, "too many at once", app: app);
+        Assert.Equal((HttpStatusCode.TooManyRequests, "errors.api.rate_limited", "busy", "5"), (busy.Status, busy.Text("title"), busy.Text("limit"), busy.Header("Retry-After")));
+        Assert.Equal(0L, await h.CountAsync(C, "select count(*) from itg.client_actions where device_id = $1", Ct, phone.Device));
+
+        held.ForEach(l => l.Dispose());
+        var done = await NoteAsync(phone, key, "too many at once", app: app);
+        Assert.Equal(HttpStatusCode.Created, done.Status);
+        Assert.Null(done.Header("Idempotent-Replayed"));
+    }
+
+    /// <summary>Takes every lane of the customer on this host.</summary>
+    private async Task<List<IDisposable>> HoldLanesAsync(PhoneWriteLanes lanes, Microsoft.AspNetCore.Builder.WebApplication app)
+    {
+        var held = new List<IDisposable>();
+        for (var i = PhoneWriteLanes.LanesFor(app.Services.GetRequiredService<ControlPlaneOptions>().MaxPoolSizePerTenant); i > 0; i--)
+        {
+            held.Add((await lanes.EnterAsync(C, PhoneWriteKind.Command, Ct))!);
+        }
+
+        return held;
+    }
+
+    /// <summary>Queues <paramref name="messages"/> pushes for a new phone; whatever other tests left waiting is taken out of the queue first.</summary>
+    private async Task<string> QueuePushesAsync(int messages)
+    {
+        var phone = await PhoneAsync();
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, "/api/ntf/push-tokens", phone.Token, new { provider = RecordingPushProvider.ProviderCode, token = "tok-" + Guid.NewGuid().ToString("N") })).Status);
+        await ExecAsync("update ntf.outbound_messages set status = 'failed' where channel = 'push' and status = 'queued'");
+        var batch = "b" + Guid.NewGuid().ToString("N");
+        await ExecAsync("""
+            insert into ntf.outbound_messages (id, created_at, channel, recipient, payload, dedup_key, attempts, status, user_id, event_code, created_by, updated_at, updated_by, row_version)
+            select gen_random_uuid(), $5, 'push', t.id::text, '{"titleKey":"notifications.push.test"}'::jsonb, $4 || '-' || g, 0, 'queued', t.user_id, 'test', $1, $5, $1, 1
+            from ntf.push_tokens t cross join generate_series(1, $3) g where t.device_id = $2
+            """, BaselineSeed.SystemUserId, phone.Device, messages, batch, h.Clock.UtcNow);
+        return batch;
+    }
+
+    private Task<long> PushesAsync(string batch, string where) => h.CountAsync(C, $"select count(*) from ntf.outbound_messages where dedup_key like $1 || '-%' and {where}", Ct, batch);
+
+    /// <summary>
+    /// The provider's limit costs no alert (review S1.76c H1): with 100 a minute and more than one page waiting, every run sends what the limit allows and ends, and nothing loses a try. Before the
+    /// fix 200 of the 700 were given up.
+    /// </summary>
+    [Fact]
+    [Trait("Requirement", "FR-KRN-NTF-08")]
+    public async Task FR_KRN_NTF_08_S176c_a_rate_limit_costs_no_message_a_try()
+    {
+        var batch = await QueuePushesAsync(700);
+        var provider = new TroubledPushProvider(h.Clock) { PerMinute = 100 };
+        await using var rig = await JobRig.ForExistingAsync(fx, C, h.Clock, Ct);
+        var worker = rig.Provider(extra: s => s.AddSingleton<IPushProvider>(provider)).GetRequiredService<JobWorker>();
+        for (var minute = 1; minute <= 7; minute++)
+        {
+            await rig.QueueAsync("kernel.push_send", ct: Ct);
+            await rig.RunUntilIdleAsync(worker, Ct);
+            Assert.Equal(minute * 100L, await PushesAsync(batch, "status = 'sent'"));
+            h.Clock.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        Assert.Equal(700L, await PushesAsync(batch, "status = 'sent' and attempts = 1"));
+    }
+
+    /// <summary>
+    /// A provider that is down for 20 minutes (review S1.76c H1): each run asks it with one group and ends, so the queue keeps its tries and goes out when the provider is back. Before the fix all
+    /// 1,000 were given up. A group a minute can lose at most the few messages that used up their five tries.
+    /// </summary>
+    [Fact]
+    [Trait("Requirement", "FR-KRN-NTF-08")]
+    public async Task FR_KRN_NTF_08_S176c_an_outage_of_the_provider_does_not_spend_the_queues_tries()
+    {
+        var batch = await QueuePushesAsync(1_000);
+        var provider = new TroubledPushProvider(h.Clock) { Down = true };
+        await using var rig = await JobRig.ForExistingAsync(fx, C, h.Clock, Ct);
+        var worker = rig.Provider(extra: s => s.AddSingleton<IPushProvider>(provider)).GetRequiredService<JobWorker>();
+        async Task RunAsync()
+        {
+            await rig.QueueAsync("kernel.push_send", ct: Ct);
+            await rig.RunUntilIdleAsync(worker, Ct);
+            h.Clock.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        for (var minute = 1; minute <= 20; minute++)
+        {
+            await RunAsync();
+            Assert.Equal(minute * PushSendJob.AtOnce, provider.Calls); // one group a run
+        }
+
+        provider.Down = false;
+        for (var minute = 0; minute < 10 && await PushesAsync(batch, "status = 'queued'") > 0; minute++)
+        {
+            await RunAsync();
+        }
+
+        var dead = await PushesAsync(batch, "status = 'dead'");
+        Assert.InRange(dead, 0, 20 * PushSendJob.AtOnce / 5);
+        Assert.Equal(1_000 - dead, await PushesAsync(batch, "status = 'sent'"));
+    }
+
+    /// <summary>A message nobody could take for a day is given up, so an outage of days does not end in old alerts (review S1.76c H1).</summary>
+    [Fact]
+    [Trait("Requirement", "FR-KRN-NTF-08")]
+    public async Task FR_KRN_NTF_08_S176c_a_message_that_waited_a_day_without_a_try_is_given_up_and_a_younger_one_goes_out()
+    {
+        var batch = await QueuePushesAsync(2);
+        await ExecAsync("update ntf.outbound_messages set updated_at = $2 where dedup_key = $1 || '-1'", batch, h.Clock.UtcNow.AddHours(-25));
+        await ExecAsync("update ntf.outbound_messages set updated_at = $2 where dedup_key = $1 || '-2'", batch, h.Clock.UtcNow.AddHours(-23));
+        await using var rig = await JobRig.ForExistingAsync(fx, C, h.Clock, Ct);
+        await rig.QueueAsync("kernel.push_send", ct: Ct);
+        await rig.RunUntilIdleAsync(rig.Provider(extra: RecordingPushProvider.Register).GetRequiredService<JobWorker>(), Ct);
+        Assert.Equal(1L, await PushesAsync(batch, "dedup_key like '%-1' and status = 'dead' and error = 'expired' and attempts = 0"));
+        Assert.Equal(1L, await PushesAsync(batch, "dedup_key like '%-2' and status = 'sent'"));
+    }
+
+    /// <summary>A worker that is stopped while one of a group's calls is open records the answers it has: the next worker sends only that one and the rest (review S1.76c L1).</summary>
+    [Fact]
+    [Trait("Requirement", "FR-KRN-NTF-08")]
+    public async Task FR_KRN_NTF_08_S176c_a_stopped_worker_sends_no_alert_twice()
+    {
+        var batch = await QueuePushesAsync(40);
+        var provider = new TroubledPushProvider(h.Clock) { HangsOnce = true };
+        await using var rig = await JobRig.ForExistingAsync(fx, C, h.Clock, Ct);
+        void Register(IServiceCollection s) => s.AddSingleton<IPushProvider>(provider);
+        var stopped = rig.Provider(extra: Register).GetRequiredService<JobWorker>();
+        await rig.QueueAsync("kernel.push_send", ct: Ct);
+        await rig.PollAsync(stopped, Ct);
+        while (provider.Delivered.Count < PushSendJob.AtOnce - 1)
+        {
+            await Task.Delay(10, Ct);
+        }
+
+        await stopped.KillAsync();
+        Assert.Equal(PushSendJob.AtOnce - 1L, await PushesAsync(batch, "status = 'sent'"));
+        Assert.Equal(40L - PushSendJob.AtOnce + 1, await PushesAsync(batch, "status = 'queued' and attempts = 0")); // the open call's message lost no try
+
+        h.Clock.Advance(TimeSpan.FromMinutes(5)); // its lease ends
+        await rig.RunUntilIdleAsync(rig.Provider(extra: Register).GetRequiredService<JobWorker>(), Ct);
+        Assert.Equal(40L, await PushesAsync(batch, "status = 'sent'"));
+        Assert.Equal(40, provider.Delivered.Count);
+        Assert.Equal(40, provider.Delivered.Distinct().Count());
+    }
+
+    /// <summary>One run of the push job empties the queue, however long it is (it stopped after 500 messages, one run a minute), and hands every message over once.</summary>
+    [Fact]
+    [Trait("Requirement", "FR-KRN-NTF-08")]
+    public async Task FR_KRN_NTF_08_S176c_one_run_of_the_push_job_empties_a_queue_of_more_than_one_page()
+    {
+        const int messages = 1_203;
+        var phone = await PhoneAsync();
+        var secret = "tok-" + Guid.NewGuid().ToString("N");
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, "/api/ntf/push-tokens", phone.Token, new { provider = RecordingPushProvider.ProviderCode, token = secret })).Status);
+        await ExecAsync("""
+            insert into ntf.outbound_messages (id, created_at, channel, recipient, payload, dedup_key, attempts, status, user_id, event_code, created_by, updated_at, updated_by, row_version)
+            select gen_random_uuid(), now(), 'push', t.id::text, '{"titleKey":"notifications.push.test"}'::jsonb, 'page-' || t.id || '-' || g, 0, 'queued', t.user_id, 'test', $1, now(), $1, 1
+            from ntf.push_tokens t cross join generate_series(1, $3) g where t.device_id = $2
+            """, BaselineSeed.SystemUserId, phone.Device, messages);
+        await using var rig = await JobRig.ForExistingAsync(fx, C, h.Clock, Ct);
+        await rig.QueueAsync("kernel.push_send", ct: Ct);
+        await rig.RunUntilIdleAsync(rig.Provider(extra: RecordingPushProvider.Register).GetRequiredService<JobWorker>(), Ct);
+
+        var sent = RecordingPushProvider.Sent.Where(m => m.Token == secret).ToList();
+        Assert.Equal(messages, sent.Count);
+        Assert.Equal(messages, sent.Select(m => m.NotificationId).Distinct().Count()); // each once
+        Assert.Equal((long)messages, await h.CountAsync(C, "select count(*) from ntf.outbound_messages where dedup_key like 'page-%' and status = 'sent' and attempts = 1", Ct));
     }
 
     // ------------------------------------------------------------------ push tokens (Build item 11)

@@ -83,4 +83,23 @@ describe('database keeper (FR-HRM-OFF-02, OFF-11, OFF-12)', () => {
     expect(await r.keeper.unsynced()).toBe(0);
     expect(r.keeper.isOpen).toBe(false);
   });
+
+  it('FR-HRM-OFF-12 (review R-1802 L1): the file is deleted only after a close already under way has ended, and a file that stays is reported', async () => {
+    const r = rig();
+    await r.keeper.open(false);
+    let closed = (): void => undefined;
+    const order: string[] = [];
+    (r.keeper as unknown as { db: EncryptedDatabase }).db.close = () => new Promise<void>((done) => { closed = () => { order.push('closed'); done(); }; });
+    void r.keeper.close(); // the shell leaves the screen
+    const { ports } = r.keeper as unknown as { ports: KeeperPorts };
+    ports.deleteFiles = async () => { order.push('deleted'); throw new Error('Unable to delete database'); };
+    const erasing = r.keeper.erase();
+    const reported = expect(erasing).rejects.toThrow('Unable to delete');
+    await new Promise((done) => setImmediate(done));
+    expect(order).toEqual([]);
+    closed();
+    await reported;
+    expect(order).toEqual(['closed', 'deleted']);
+    expect(r.secrets.has(DATABASE_KEY)).toBe(false); // the key went all the same
+  });
 });

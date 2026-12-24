@@ -29,6 +29,8 @@ export interface PhonePlatform {
   openUrl(url: string): Promise<void>;
   eraseDatabase(): Promise<void>;
   eraseFiles(): Promise<void>;
+  /** The alerts of the person who leaves: the ones shown are taken away, and this phone's push address ends (the server may not have heard of the sign-out). Nobody waits for it. */
+  endAlerts(): void;
   /** Actions captured and not yet accepted (the outbox of S1.65c); 0 until it exists. */
   unsynced(): Promise<number>;
 }

@@ -29,6 +29,7 @@ public static class SyncRegistration
         services.TryAddScoped<Erp.Kernel.Contracts.Sync.IMobileAdminReports, MobileAdminReportService>(); // S1.69d: the administrators' reports of 13A.3
         services.TryAddSingleton<MobileRateCounters>();
         services.TryAddScoped<IMobileRateLimiter, MobileRateLimiter>();
+        services.TryAddSingleton<IPhoneWriteLanes, PhoneWriteLanes>(); // S1.76c (R-1812): a burst of phones never takes the customer's whole pool
         return services;
     }
 
