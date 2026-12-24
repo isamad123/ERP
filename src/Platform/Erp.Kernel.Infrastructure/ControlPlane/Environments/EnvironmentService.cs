@@ -75,6 +75,9 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
     /// <summary>The addon key that allows copies (D-24 catalogue, slice S1.63b).</summary>
     public const string EntitlementKey = "platform.environments";
 
+    /// <summary>The longest one statement of the masking may take (S1.76c, R-1815): whole tables are read, so it grows with the customer.</summary>
+    private const int MaskingStatementSeconds = 3_600;
+
     public async Task<EnvironmentResult> CreateAsync(PlatformActor actor, EnvironmentRequest request, IProvisioningProgress? progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(actor);
@@ -344,7 +347,8 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
         // S1.74a2 (R-1380): production values may use any readable version of production's field key.
         var inputs = new MaskingInputs(profiles, [.. plan.Modules, MigrationSet.Kernel], classification,
             await TenantFieldKeys.LoadAsync(secrets, plan.CustomerCode, ct).ConfigureAwait(false), new AesGcmFieldEncryptor(copyKey, TenantFieldKeys.KeyVersion), copyFileKey, files, plan.Code);
-        await using var copy = await admin.OpenAdminAsync(plan.Cluster, plan.DatabaseName, ct).ConfigureAwait(false);
+        // S1.76c (R-1815): one statement of the masking or of the scan after it reads a whole table; at 10,000 employees that took longer than the driver's 30 seconds and the copy was refused.
+        await using var copy = await admin.OpenAdminAsync(plan.Cluster, plan.DatabaseName, ct, MaskingStatementSeconds).ConfigureAwait(false);
         var secret = MaskingValues.NewSecret();
         try
         {
