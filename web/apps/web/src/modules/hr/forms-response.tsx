@@ -6,12 +6,12 @@ import { useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, EmptyState, ErrorPanel, PageHeader, Skeleton, StatusChip, useToast, type Status } from '@erp/ui';
-import { formatDecimal, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { formatDecimal, useLocaleSettings, useText } from '@erp/i18n';
 import { formsApi, type Answers, type AnswerValue } from '../../api/forms';
 import { ApiProblem } from '../../api/client';
 import { useShell } from '../../shell/context';
 import { FormFill } from './forms-fill';
-import { compact, labelIn } from './forms-model';
+import { compact, labelIn, responseStatusKey } from './forms-model';
 import './forms-messages';
 import './forms.css';
 
@@ -37,7 +37,7 @@ export default function FormResponse() {
   });
   const submit = useMutation({
     mutationFn: async () => { if (!detail.data) throw new Error('no response'); await formsApi.saveAnswers(id, compact(answers), detail.data.rowVersion); return formsApi.submit(id); },
-    onSuccess: () => { toast.success(t('form.response.submitted')); void refresh(); },
+    onSuccess: () => { toast.success(t(detail.data?.contextType === 'exit' ? 'form.response.exitSent' : 'form.response.submitted')); void refresh(); },
   });
   useDocumentTitle(detail.data ? labelIn(detail.data.form.nameI18n, lang) || detail.data.form.code : t('form.response.title'));
   if (!allowed) return <div className="erp-page"><PageHeader title={t('form.response.title')} /><EmptyState title={t('form.denied')} /></div>;
@@ -51,23 +51,24 @@ export default function FormResponse() {
   const fields = problem instanceof ApiProblem ? problem.fieldErrors : {};
   const message = problem instanceof ApiProblem ? (problem.status === 400 ? t('form.response.fix') : server(problem.key) ?? t('form.error.generic')) : problem ? t('form.error.generic') : null;
   const editable = r.canEdit && writable;
+  const exit = r.contextType === 'exit'; // S1.71c: a leaver's exit form has no sign-off and is never shown back to them
   const onChange = (block: string, value: AnswerValue) => setAnswers((a) => ({ ...a, [block]: value }));
   return (
     <div className="erp-page">
       <PageHeader title={labelIn(r.form.nameI18n, lang) || r.form.code} description={t('form.response.intro')}
         actions={<Button variant="secondary" onPress={() => { void navigate('/people/forms'); }}>{t('form.back')}</Button>} />
-      <p className="erp-row"><StatusChip status={CHIP[r.status] ?? 'inactive'} label={t(`form.response.status.${r.status}` as MessageKey)} />
+      <p className="erp-row"><StatusChip status={CHIP[r.status] ?? 'inactive'} label={t(responseStatusKey(r.contextType, r.status))} />
         {r.score !== undefined && r.score !== null && <span>{t('form.response.score', { score: formatDecimal(String(r.score), numbers, 2) })}</span>}</p>
       {message && <Banner tone="danger">{message}</Banner>}
-      {r.status === 'submitted' && <Banner tone="info">{t('form.response.waiting')}</Banner>}
+      {r.status === 'submitted' && <Banner tone="info">{t(exit ? 'form.response.exitSent' : 'form.response.waiting')}</Banner>}
       {r.status === 'locked' && <Banner tone="success">{t('form.response.locked')}</Banner>}
       {r.form.blocks.length === 0
-        ? <EmptyState title={t('form.response.noSections')} />
+        ? (exit ? null : <EmptyState title={t('form.response.noSections')} />)
         : <FormFill view={r.form} answers={answers} onChange={onChange} readOnly={!editable} errors={fields} />}
       {editable && (
         <div className="erp-row">
           <Button variant="secondary" isPending={save.isPending} onPress={() => save.mutate()}>{t('form.response.save')}</Button>
-          <Button variant="primary" isPending={submit.isPending} onPress={() => submit.mutate()}>{t('form.response.submit')}</Button>
+          <Button variant="primary" isPending={submit.isPending} onPress={() => submit.mutate()}>{t(exit ? 'form.response.exitSend' : 'form.response.submit')}</Button>
         </div>
       )}
     </div>

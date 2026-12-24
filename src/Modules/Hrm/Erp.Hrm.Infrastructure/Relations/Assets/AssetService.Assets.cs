@@ -97,7 +97,7 @@ internal sealed partial class AssetService
             asset = View(a, value, value ? await OpenSerialAsync(a, cancellationToken).ConfigureAwait(false) : null, typeCode),
             history = issues.Select(i => new
             {
-                i.Id, i.EmploymentId, employeeNo = numbers.GetValueOrDefault(i.EmploymentId), i.IssuedOn, i.ExpectedReturnOn, i.ConditionOut, i.AcknowledgedAt, i.Status,
+                i.Id, i.EmploymentId, employeeNo = numbers.GetValueOrDefault(i.EmploymentId), i.IssuedOn, i.ExpectedReturnOn, i.ConditionOut, i.AcknowledgedAt, i.Status, i.ReturnRequestedAt, i.ReturnRequestNote,
                 returnedOn = returns.GetValueOrDefault(i.Id)?.ReturnedOn, conditionIn = returns.GetValueOrDefault(i.Id)?.ConditionIn,
             }),
         });

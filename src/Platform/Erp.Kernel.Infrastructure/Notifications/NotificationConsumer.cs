@@ -209,6 +209,12 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
                 rule.Channels.Contains(Contracts.Notifications.NotificationChannels.Push, StringComparer.Ordinal));
         }
 
+        // 3: never the people the entry keeps out (R-1752), whoever named them.
+        foreach (var id in (spec.Audience.Except ?? []).SelectMany(p => Guids(payload, p, spec.FieldsFrom)))
+        {
+            wanted.Remove(id);
+        }
+
         if (wanted.Count == 0)
         {
             return [];

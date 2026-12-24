@@ -10,7 +10,7 @@ import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i1
 import { formsApi, type ResponseRow } from '../../api/forms';
 import { ApiProblem } from '../../api/client';
 import { useShell } from '../../shell/context';
-import { labelIn } from './forms-model';
+import { labelIn, responseStatusKey } from './forms-model';
 import './forms-messages';
 import './forms.css';
 
@@ -66,7 +66,7 @@ function MyResponses() {
               {mine.data.map((r: ResponseRow) => (
                 <tr key={r.id}>
                   <td>{t(`form.context.${r.contextType}` as MessageKey)}</td>
-                  <td><StatusChip status={CHIP[r.status]} label={t(`form.response.status.${r.status}` as MessageKey)} /></td>
+                  <td><StatusChip status={CHIP[r.status]} label={t(responseStatusKey(r.contextType, r.status))} /></td>
                   <td>{r.submittedAt ? formatDate(r.submittedAt, locale === 'ur' ? 'ur' : 'en', timeZone, numbers) : ''}</td>
                   <td><Button variant="secondary" onPress={() => { void navigate(`${FORMS_PATH}/responses/${r.id}`); }}>{t('form.open')}</Button></td>
                 </tr>

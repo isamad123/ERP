@@ -6,15 +6,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { actionsFor, dueCalendar, expectedStatus, filterRows, shiftMonth, taskBadges, taskChip, taskReasonCode } from '@erp/mobile-api-client';
-import { CHECKLIST_OWNER_TYPE } from '@erp/mobile-api-client';
-import type { Blocker, ClearanceList, ClearanceTask, NoticeView, QueuedView, TaskDetail, TaskHistoryEntry, TaskRow } from '@erp/mobile-api-client';
+import type { Blocker, NoticeView, QueuedView, TaskDetail, TaskHistoryEntry, TaskRow } from '@erp/mobile-api-client';
 import { formatDateTime, formatDay, formatMonth, formatNumber, hasMessage } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
 import { Body, Button, Card, Chip, Row, colours, touchTarget, useLook } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import type { Loaded, SendOutcome, TasksController } from './controller';
-import { ProofSection } from '../files/ProofSection';
+import { Handover } from '../work/handover';
 import type { ProofController } from '../files/proof';
 import { EvidenceCard, NoticeCard, RecipientName, TaskMap, locationWords, noFixWords } from './evidence';
 
@@ -72,7 +71,7 @@ function Tabs({ controller, proof, timeZone, onOpen }: { controller: TasksContro
       <View accessibilityRole="tablist" style={styles.row}>
         {tabs.map(([code, label]) => <Button key={code} label={t(label)} role="tab" secondary={tab !== code} selected={tab === code} onPress={() => setTab(code)} />)}
       </View>
-      {tab === 'handover' && clearance ? <HandoverTab controller={controller} proof={proof} list={clearance} onChanged={reloadClearance} />
+      {tab === 'handover' && clearance ? <Handover controller={controller} proof={proof} list={clearance} onChanged={reloadClearance} />
         : <ListTab controller={controller} timeZone={timeZone} calendar={tab === 'calendar'} onOpen={onOpen} />}
     </View>
   );
@@ -542,47 +541,6 @@ function HistoryRow({ entry, language, timeZone }: { entry: TaskHistoryEntry; la
       {entry.comment ? <Body muted>{entry.comment}</Body> : null}
       {entry.workMinutes !== null ? <Body muted>{t('tf.history.minutes', { minutes: formatNumber(language, entry.workMinutes) })}</Body> : null}
     </View>
-  );
-}
-
-// ------------------------------------------------------------------ handover and clearance (ONB-15)
-function HandoverTab({ controller, proof, list, onChanged }: { controller: TasksController; proof: ProofController | null; list: ClearanceList; onChanged: () => void }) {
-  const { t } = useLook();
-  return (
-    <View style={styles.gap}>
-      <Body muted>{t('tf.hand.intro')}</Body>
-      {list.items.map((task) => <HandoverRow key={task.id} controller={controller} proof={proof} task={task} onChanged={onChanged} />)}
-    </View>
-  );
-}
-
-function HandoverRow({ controller, proof, task, onChanged }: { controller: TasksController; proof: ProofController | null; task: ClearanceTask; onChanged: () => void }) {
-  const { t, language } = useLook();
-  const inputStyle = useInput();
-  const [note, setNote] = useState('');
-  const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const title = nameOf(task.title, language, '');
-  return (
-    <Card title={title}>
-      <Body muted>{task.dueDate ? t('tf.due', { date: formatDay(language, task.dueDate) }) : t('tf.due.none')}</Body>
-      <View style={styles.row}>
-        {task.overdue ? <Chip label={t('tf.badge.overdue')} tone="bad" /> : null}
-        {task.isClearance ? <Chip label={t('tf.hand.clearance')} tone="info" /> : null}
-        {task.unclaimed ? <Chip label={t('tf.hand.unclaimed')} tone="info" /> : null}
-      </View>
-      <TextInput accessibilityLabel={t('tf.hand.note')} placeholder={t('tf.hand.note')} value={note} onChangeText={setNote} maxLength={1000} multiline style={inputStyle} />
-      {proof && !task.unclaimed ? <ProofSection proof={proof} ownerType={CHECKLIST_OWNER_TYPE} ownerId={task.id} canAdd={task.status === 'pending'} sensitive /> : null}
-      {message ? <Body>{message}</Body> : null}
-      <Button label={t('tf.hand.done')} busy={busy} onPress={() => {
-        setBusy(true);
-        void controller.markClearance(task, note).then((r) => {
-          setBusy(false);
-          if (r.kind === 'done') onChanged();
-          else setMessage(r.kind === 'offline' ? t('tf.needs_connection') : reasonText(t, r.code));
-        });
-      }} />
-    </Card>
   );
 }
 

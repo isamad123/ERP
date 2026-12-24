@@ -14,7 +14,7 @@ the real API host and a real PostgreSQL with the client layer of this working tr
 | `--report <folder>` | keep the result tables |
 
 One row: `dotnet test --project tests/Erp.IntegrationTests --no-build --filter-method "*every_fault_leaves*"` with `OFFLINE_FAULT` set for one column. In CI both suites are ordinary integration tests:
-the matrix in shard 2 (namespace `OfflineMatrix`), the replay in shard 6 (namespace `Mobile`). Neither is a check of its own.
+the matrix in shard 4 (namespace `OfflineMatrix`), the replay in shard 6 (namespace `Mobile`). Neither is a check of its own.
 
 ## The offline matrix
 `mobile/tests/offline/matrix.json` is the register: 12 kinds of action by 23 faults, and what the person must see at the end. The app's real client layer (outbox, offline store on a file, uploader,

@@ -5,6 +5,7 @@ using Erp.Hrm.Contracts;
 using Erp.Hrm.Contracts.Separations;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 namespace Erp.Hrm.Api.Separations;
@@ -28,6 +29,8 @@ public static class SeparationEndpoints
             PersonEndpoints.Answer(await s.CatalogueAsync(ct).ConfigureAwait(false))), "catalog", Separations, SeparationPermissions.Submit);
         Tag(app.MapGet("/api/hrm/my/separation", async (ISeparationService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.MineAsync(ct).ConfigureAwait(false))), "catalog", Separations, SeparationPermissions.Submit);
+        Tag(app.MapGet("/api/hrm/me/exit", async ([FromQuery] DateOnly? lastDay, IMyExitService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.SummaryAsync(lastDay, ct).ConfigureAwait(false))), "catalog", Separations, SeparationPermissions.Submit); // S1.71c (MOB-150)
         Tag(app.MapGet("/api/hrm/separations", async ([AsParameters] SeparationParameters q, ISeparationService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ListAsync(new SeparationQuery(q.Status, q.Kind, q.EmploymentId, false, false, q.Search, q.Page ?? 1, q.PageSize ?? 50), ct).ConfigureAwait(false))), "catalog", Separations, SeparationPermissions.Read);
         Tag(app.MapGet("/api/hrm/alumni", async ([AsParameters] SeparationParameters q, ISeparationService s, CancellationToken ct) =>

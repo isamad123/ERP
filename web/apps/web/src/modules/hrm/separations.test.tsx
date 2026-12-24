@@ -82,6 +82,16 @@ describe('FR-HRM-ONB-14 Resign: the employee\'s own page', () => {
     }
   });
 
+  it('R-1748 never calls an accepted exit the company recorded a resignation, and shows no reason or note the server left out', async () => {
+    rig({ mine: separation({ kind: 'termination', status: 'accepted', noticeShortfallDays: null }) });
+    show(<ResignScreen />, shell(SUBMIT));
+    expect(await screen.findByText('The company has recorded your leaving. You are on notice.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Your leaving' })).toBeTruthy();
+    expect(screen.queryByText(/Your resignation/)).toBeNull();
+    expect(screen.queryByText('Exit reason')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Submit my resignation' })).toBeNull();
+  });
+
   it('FR-HRM-ONB-14 withdraws a waiting resignation through the kernel endpoint, only with a reason, and then offers the form again', async () => {
     rig({ mine: separation() });
     show(<ResignScreen />, shell(SUBMIT));

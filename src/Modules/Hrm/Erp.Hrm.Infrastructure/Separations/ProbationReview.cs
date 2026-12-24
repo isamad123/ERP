@@ -230,6 +230,17 @@ internal sealed class ProbationReviewHandler(IServiceProvider services, IClock c
                 row.ExtendedTo = row.ProposedExtensionTo;
                 row.Status = "extended";
                 EmploymentApplier.Bump(row, now, actor.UserId);
+                if (employment.UserRef is { } person && row.ExtendedTo is { } until)
+                {
+                    applier.RaiseFor(SeparationEvents.ProbationExtended, "hrm.probation_record", row.Id, now, actor.UserId, new Dictionary<string, object?>(StringComparer.Ordinal)
+                    {
+                        ["company_id"] = row.CompanyId,
+                        ["employee_user_id"] = person,
+                        ["end_date"] = until.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                        ["link"] = "/me/profile",
+                    });
+                }
+
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
                 break;
             default:

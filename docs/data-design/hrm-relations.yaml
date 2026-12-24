@@ -611,7 +611,7 @@
 - table: hrm.asset_issues
   purpose: "An asset given to an employment: when, the expected return, the employee's acknowledgement and how it ended; the history of an asset is its issues (AST-01, -02, -06)"
   traits: [std, co]
-  added_in: S1.72d
+  added_in: {table: S1.72d, S1.72d-r1: [return_requested_at, return_request_note]}
   status: [issued, returned, lost]
   columns:
     - [asset_id, uuid, req, fk hrm.assets]
@@ -621,6 +621,8 @@
     - [condition_out, "enum(new,good,fair,poor)", req]
     - [acknowledged_at, ts, opt, "when the employee confirmed receiving it; set once"]
     - [issued_by, uuid, req, "the user who issued it (plain uuid)"]
+    - [return_requested_at, ts, opt, "when the employee asked to give it back; set once, HR takes it back (S1.71c, AST-06)"]
+    - [return_request_note, text, opt, "what the employee wrote with it, up to 500 characters (S1.71c)"]
   checks: ["expected_return_on is null or expected_return_on >= issued_on"]
   indexes: [[asset_id, status], [employment_id, status]]
   scope: {company: company_id}

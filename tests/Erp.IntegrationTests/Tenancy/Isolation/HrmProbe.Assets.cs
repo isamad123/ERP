@@ -119,6 +119,8 @@ public sealed partial class HrmProbe
                 return (Base + "/my", null, markers);
             case "POST /api/hrm/assets/my/{id:guid}/acknowledge":
                 return ($"{Base}/my/{await IssueAsync(a.Punching)}/acknowledge", Json(new { }), markers);
+            case "POST /api/hrm/assets/my/{id:guid}/return-request": // S1.71c
+                return ($"{Base}/my/{await IssueAsync(a.Punching)}/return-request", Json(new { note = "Probe" }), markers);
             case "GET /api/hrm/assets/resources":
                 await ResourceAsync();
                 return ($"{Base}/resources?companyId={company}", null, markers);

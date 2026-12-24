@@ -152,6 +152,7 @@
   "tf.hand.note": "نوٹ (اختیاری)",
   "tf.hand.done": "مکمل کا نشان لگائیں",
   "tf.reason.generic": "کچھ غلط ہو گیا۔ دوبارہ کوشش کریں یا اپنے سپروائزر سے پوچھیں۔",
+  "tf.reason.form_first": "پہلے \"کمپنی چھوڑنا\" میں فارم پُر کریں۔",
   "tf.reason.not_an_assignee": "آپ اب اس کام پر کام نہیں کر رہے۔",
   "tf.reason.transition_not_allowed": "کام اپنی موجودہ حالت سے اس طرح آگے نہیں جا سکتا۔",
   "tf.reason.reason_required": "وجہ درکار ہے۔",

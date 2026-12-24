@@ -1104,7 +1104,8 @@ public sealed partial class WorkflowEngine(
             await RunActionsAsync(work, request, outcome == WorkflowOutcomes.Approved ? ActionTriggers.Approved : ActionTriggers.Rejected, null, ct).ConfigureAwait(false);
         }
 
-        var people = request.Instance.SubjectUserIds.Prepend(request.Instance.RequesterUserId).Distinct().ToList();
+        // The people a request is about hear its outcome only when its document type says so (R-1751); the requester always does.
+        List<Guid> people = request.Type.TellSubjects ? [.. request.Instance.SubjectUserIds.Prepend(request.Instance.RequesterUserId).Distinct()] : [request.Instance.RequesterUserId];
         await work.RaiseAsync(outcome == WorkflowOutcomes.Returned ? WorkflowEvents.InstanceReturned : WorkflowEvents.InstanceCompleted, "wf.workflow_instance", request.Instance.Id,
             Payload(request, null, people, outcome), ct).ConfigureAwait(false);
     }

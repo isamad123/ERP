@@ -1,4 +1,5 @@
 // Pure helpers of the form screens (slice S1.48b): names in the reader's language, a new block of each kind, moving blocks, and the answer of a block as the screen holds it.
+import type { MessageKey } from '@erp/i18n';
 import type { Answers, AnswerValue, BlockKind, FormBlock, FormSchema, Labels } from '../../api/forms';
 
 export const KINDS: readonly BlockKind[] = ['section', 'text', 'long_text', 'choice', 'multi_choice', 'yes_no', 'number', 'rating', 'competency'];
@@ -71,3 +72,7 @@ export function compact(answers: Answers): Answers {
     return true;
   }));
 }
+
+/** The text key of a response's status: a leaver's exit form has no sign-off, so a sent one was "sent to HR" and waits for nobody (S1.71c). */
+export const responseStatusKey = (contextType: string, status: string): MessageKey =>
+  (contextType === 'exit' && status === 'submitted' ? 'form.response.status.sent' : `form.response.status.${status}`) as MessageKey;

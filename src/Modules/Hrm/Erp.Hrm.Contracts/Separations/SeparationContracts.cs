@@ -64,6 +64,9 @@ public static class SeparationEvents
     /// <summary>The probation outcome was proposed, for HR's sign-off.</summary>
     public const string ProbationProposed = "hrm.probation.proposed";
 
+    /// <summary>HR signed off an extension: the employee, and nobody else, is told the new last day (R-1751). A confirmation reaches them by letter; "not confirmed" raises nothing.</summary>
+    public const string ProbationExtended = "hrm.probation.extended";
+
     public const string CompletionJob = "hrm.separation_complete";
 }
 
@@ -94,6 +97,9 @@ public static class SeparationErrors
     public const string NotYourEmployment = "errors.hrm.separations.not_your_employment";
     public const string EmploymentClosed = "errors.hrm.separations.employment_closed";
     public const string AlreadyOpen = "errors.hrm.separations.already_open";
+
+    /// <summary>The person's own resignation cannot be taken now for a reason only HR may tell them (an exit HR recorded still waits for a decision; R-1748).</summary>
+    public const string ContactHr = "errors.hrm.separations.contact_hr";
     public const string NoNoticePolicy = "errors.hrm.separations.no_notice_policy";
     public const string RequestedDayInvalid = "errors.hrm.separations.requested_day_invalid";
     public const string LastDayRequired = "errors.hrm.separations.last_day_required";

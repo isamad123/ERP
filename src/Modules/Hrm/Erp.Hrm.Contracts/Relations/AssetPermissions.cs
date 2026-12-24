@@ -30,6 +30,9 @@ public static class AssetNames
     /// <summary>An asset was issued to the person and waits for their acknowledgement (type and link only).</summary>
     public const string IssuedEvent = "hrm.asset.issued";
 
+    /// <summary>The employee asked to give an issued asset back; told to the person who issued it (slice S1.71c).</summary>
+    public const string ReturnRequestedEvent = "hrm.asset.return_requested";
+
     /// <summary>The clearance source of unreturned assets (distinct from the settlement's manual <c>assets</c> source).</summary>
     public const string ClearanceSource = "asset_custody";
 }
