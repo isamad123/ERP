@@ -7,7 +7,7 @@ namespace Erp.Host.Api;
 /// (<see cref="EnvironmentService.ExpireAsync"/>; its retirement is attributed to the platform person who made it). Machine time paces the loop; the date
 /// itself is compared with the injected clock. Failures are logged by kind only and tried again at the next round.
 /// </summary>
-public sealed partial class SandboxExpiryService(IServiceScopeFactory scopes, TimeSpan interval, ILogger<SandboxExpiryService> log) : BackgroundService
+public sealed class SandboxExpiryService(IServiceScopeFactory scopes, TimeSpan interval, ILogger<SandboxExpiryService> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -31,9 +31,13 @@ public sealed partial class SandboxExpiryService(IServiceScopeFactory scopes, Ti
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
     }
 
-    [LoggerMessage(EventId = 6331, Level = LogLevel.Information, Message = "cp.sandbox_expiry retired {Count} sandbox(es).")]
-    private static partial void Retired(ILogger logger, int count);
+    private static readonly Action<ILogger, int, Exception?> RetiredMessage =
+        Microsoft.Extensions.Logging.LoggerMessage.Define<int>(LogLevel.Information, new Microsoft.Extensions.Logging.EventId(6331, nameof(Retired)), "cp.sandbox_expiry retired {Count} sandbox(es).");
 
-    [LoggerMessage(EventId = 6332, Level = LogLevel.Error, Message = "cp.sandbox_expiry failed with {ErrorType}; it runs again at the next round.")]
-    private static partial void Failed(ILogger logger, string errorType);
+    private static void Retired(ILogger logger, int count) => RetiredMessage(logger, count, null);
+
+    private static readonly Action<ILogger, string, Exception?> FailedMessage =
+        Microsoft.Extensions.Logging.LoggerMessage.Define<string>(LogLevel.Error, new Microsoft.Extensions.Logging.EventId(6332, nameof(Failed)), "cp.sandbox_expiry failed with {ErrorType}; it runs again at the next round.");
+
+    private static void Failed(ILogger logger, string errorType) => FailedMessage(logger, errorType, null);
 }
