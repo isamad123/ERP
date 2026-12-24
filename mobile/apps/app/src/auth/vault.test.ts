@@ -128,4 +128,28 @@ describe('Session vault (S1.65b item 9, MSEC-02, MSEC-03, MOB-23)', () => {
     expect(await plain.read()).toBeNull();
     expect(p.plain.get(VaultKeys.refresh)).toBe('refresh-SECRET-2');
   });
+
+  it('FR-HRM-MSEC-12 (review R-1802 M1): a rotated token still being written when the session is cleared does not outlive it; one that comes later is not kept', async () => {
+    const s = store();
+    const vault = new SessionVault(s, gcmCipher(random), random, () => 'Unlock');
+    await vault.write(session(1));
+    const { set } = s;
+    let go = (): void => undefined;
+    const slow = new Promise<void>((done) => { go = done; });
+    s.set = async (key, value, o) => { await slow; return set(key, value, o); };
+    const writing = vault.write(session(2));
+    const clearing = vault.clear();
+    const late = vault.write(session(3)); // the next person's own session, begun after the clear
+    go();
+    await Promise.all([writing, clearing, late]);
+    expect(s.plain.get(VaultKeys.refresh)).toBe('refresh-SECRET-3');
+    await vault.clear();
+    expect(s.plain.size).toBe(0);
+    expect(await vault.read()).toBeNull();
+    s.set = async (key, value, o) => { await new Promise((done) => setImmediate(done)); return set(key, value, o); };
+    const last = vault.write(session(4));
+    await Promise.all([last, vault.clear()]);
+    expect(everything(s)).toBe('');
+    expect(await vault.read()).toBeNull();
+  });
 });

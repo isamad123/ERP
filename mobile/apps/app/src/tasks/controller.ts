@@ -247,6 +247,11 @@ export class TasksController {
   }
 
   // ---------------------------------------------------------------- location events (S1.70b item 9; TFA-35, -37 to -43, MOB-91)
+  /** Another person uses the phone now: the notices the last one accepted count for nobody else (R-1802). */
+  forget(): void {
+    this.notices.clear();
+  }
+
   /** The company's location notice: the server's when it answers (kept for the next time), else the copy. One per company. */
   async notice(companyId: string | null): Promise<NoticeView | null> {
     const key = `hrm.tasks.notice.${companyId ?? 'own'}`;
