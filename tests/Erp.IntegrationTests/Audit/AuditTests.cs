@@ -203,16 +203,13 @@ public sealed class AuditTests(TenancyFixture fx) : IAsyncLifetime
     [Fact]
     public async Task FR_KRN_AUD_03_S176c_one_call_writes_each_day_s_anchor_once_with_the_hash_of_that_day_s_last_entry()
     {
-        var code = await _h.ProvisionAsync("ap", Ct);
+        var code = await _h.ProvisionAsync("an", Ct); // a customer of its own: the anchors and entries are counted exactly
         await using var rw = await fx.OpenTenantAsync(code, TenantLogins.ReadWrite, Ct);
         var now = DateTimeOffset.UtcNow;
         ChangeEntry Entry(DateTimeOffset at) => new(Guid.CreateVersion7(at), at, null, "system", "org.companies", Guid.CreateVersion7(at), null, "update",
             [new System.Text.Json.Nodes.JsonObject { ["field"] = "code", ["after"] = "x" }], null, null, null, "system", BaselineSeed.SystemUserId);
         const string Written = "select coalesce(sum(n_tup_ins + n_tup_upd), 0)::bigint from pg_stat_xact_all_tables where relid = 'aud.chain_anchors'::regclass";
-        // Setting the customer up writes entries of its own, dated by the harness clock; they may fall in the days verified below.
-        const string InRange = "select count(*) from aud.change_log where (occurred_at at time zone 'UTC')::date between $1 and $2";
         var today = AccessHarness.Day(now);
-        var before = await AccessHarness.ScalarAsync<long>(rw, InRange, Ct, today.AddDays(-3), today.AddDays(1));
         await using (var tx = await rw.BeginTransactionAsync(Ct))
         {
             // Three days in one call, a hundred entries each, then a second call of the last day in the same transaction.
@@ -226,12 +223,12 @@ public sealed class AuditTests(TenancyFixture fx) : IAsyncLifetime
 
         Assert.Equal(3L, await AccessHarness.ScalarAsync<long>(rw, """
             select count(*) from aud.chain_anchors a
-            where a.day >= $1 and a.verified_at is null and a.last_hash = (select c.row_hash from aud.change_log c where (c.occurred_at at time zone 'UTC')::date = a.day order by c.occurred_at desc limit 1)
-            """, Ct, today.AddDays(-2)));
-        Assert.Equal(3L, await AccessHarness.ScalarAsync<long>(rw, "select count(*) from aud.chain_anchors where day >= $1", Ct, today.AddDays(-2)));
+            where a.verified_at is null and a.last_hash = (select c.row_hash from aud.change_log c where (c.occurred_at at time zone 'UTC')::date = a.day order by c.occurred_at desc limit 1)
+            """, Ct));
+        Assert.Equal(3L, await AccessHarness.ScalarAsync<long>(rw, "select count(*) from aud.chain_anchors", Ct));
         var result = await ChainVerifier.VerifyAsync(rw, null, today.AddDays(-3), today.AddDays(1), markVerified: false, _h.Clock, Ct);
         Assert.True(result.Intact, string.Join(Environment.NewLine, result.Findings));
-        Assert.Equal(before + 400, result.RowsChecked);
+        Assert.Equal(400, result.RowsChecked);
     }
 
     [Fact]
