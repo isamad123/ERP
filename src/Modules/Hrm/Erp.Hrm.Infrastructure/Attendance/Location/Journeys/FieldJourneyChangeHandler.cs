@@ -16,6 +16,7 @@ using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Org;
 using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Erp.Hrm.Infrastructure.Attendance.Location.Journeys;
@@ -24,8 +25,11 @@ namespace Erp.Hrm.Infrastructure.Attendance.Location.Journeys;
 /// The second person's approval of a field journey assignment (slice S1.81a; CR-199 Part A, R-1917, R-1918, FR-XM-32). The kernel refuses the requester; this handler refuses an approver the
 /// assignment covers, checks everything again on the approval's transaction, counts the people again, and starts the assignment the day after approval when its first day has come.
 /// </summary>
-internal sealed class FieldJourneyChangeHandler(IServiceProvider services, IDataScopeFilter scope, IClock clock, ICurrentActor actor, IOrgStructure org, ISettings settings) : IHeldChangeHandler
+internal sealed class FieldJourneyChangeHandler(IServiceProvider services, IDataScopeFilter scope, IClock clock, ICurrentActor actor) : IHeldChangeHandler
 {
+    /// <summary>Asked for when a change is handled, never when the handler is made: the kernel lists every handler before a customer is bound.</summary>
+    private IOrgStructure Org => services.GetRequiredService<IOrgStructure>();
+
     public string Kind => LocationNames.JourneyAssignKind;
 
     public string ApprovePermission => LocationPermissions.JourneysManage;
@@ -56,7 +60,7 @@ internal sealed class FieldJourneyChangeHandler(IServiceProvider services, IData
         }
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
-        var (people, _) = await new FieldJourneyWriter(db, org).CountAsync(plan, change.RequestedBy, cancellationToken).ConfigureAwait(false);
+        var (people, _) = await new FieldJourneyWriter(db, Org).CountAsync(plan, change.RequestedBy, cancellationToken).ConfigureAwait(false);
         var details = new List<HeldChangeDetail> { new("hrm.field_journey.detail.people", "text", Text: people.Count.ToString(CultureInfo.InvariantCulture)) };
         if (plan.TargetKind == FieldJourneyTargets.Employees)
         {
@@ -65,7 +69,7 @@ internal sealed class FieldJourneyChangeHandler(IServiceProvider services, IData
         }
         else if (plan.OrgUnitId is { } unit)
         {
-            foreach (var record in await org.FindAsync(OrgRecordKind.OrgUnit, [unit], cancellationToken).ConfigureAwait(false))
+            foreach (var record in await Org.FindAsync(OrgRecordKind.OrgUnit, [unit], cancellationToken).ConfigureAwait(false))
             {
                 details.Add(new(plan.IncludeSubUnits ? "hrm.field_journey.detail.unit_and_below" : "hrm.field_journey.detail.unit", "names", Names: record.Name));
             }
@@ -90,9 +94,9 @@ internal sealed class FieldJourneyChangeHandler(IServiceProvider services, IData
         }
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, ct).ConfigureAwait(false);
-        var writer = new FieldJourneyWriter(db, org);
+        var writer = new FieldJourneyWriter(db, Org);
         var now = clock.UtcNow;
-        var today = await new EmploymentApplier(db, settings, PolicyResolver.For(db, services)).TodayAsync(plan.CompanyId, now, ct).ConfigureAwait(false);
+        var today = await new EmploymentApplier(db, services.GetRequiredService<ISettings>(), PolicyResolver.For(db, services)).TodayAsync(plan.CompanyId, now, ct).ConfigureAwait(false);
         plan = plan with { ValidFrom = FieldJourneyRules.StartAfterApproval(plan.ValidFrom, today) };
         if (plan.ValidTo is { } to && to <= plan.ValidFrom)
         {

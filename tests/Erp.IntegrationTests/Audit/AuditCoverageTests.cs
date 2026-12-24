@@ -38,6 +38,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         ["hrm.parallel_runs"] = "update hrm.parallel_runs set status = 'superseded', superseded_at = now() where id = $1", // S1.62a: a copy is the next version of the pay run's comparison
         // S1.64a: one version in force per site and boundary where not withdrawn, so the original is withdrawn first (the one change its rules allow).
         ["hrm.geo_fences"] = "update hrm.geo_fences set withdrawn_at = now(), withdrawn_by = gen_random_uuid() where id = $1",
+        // S1.81a: a version of a field journey assignment is withdrawn, so the copy (its next version) does not overlap it.
+        ["hrm.field_journeys"] = "update hrm.field_journeys set withdrawn_at = now(), withdrawn_by = gen_random_uuid() where id = $1",
         // S1.67a: one active assignee row per task and employment, so the original is ended first (as removing an assignee does).
         ["hrm.task_assignees"] = "update hrm.task_assignees set active = false, ended_at = now() where id = $1",
         // S1.72a: one live membership per case, user and role, so the original is removed first (the one change of a membership its rules allow besides the declaration);
@@ -336,7 +338,7 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
             {
                 property.CurrentValue = Guid.CreateVersion7(); // S1.64a: one site per location (plain uuid, no foreign key: D-10)
             }
-            else if (table.Table == "hrm.geo_fences" && property.Metadata.Name == "VersionNo" && property.CurrentValue is int fenceVersion)
+            else if (table.Table is "hrm.geo_fences" or "hrm.field_journeys" && property.Metadata.Name == "VersionNo" && property.CurrentValue is int fenceVersion)
             {
                 property.CurrentValue = fenceVersion + 1; // S1.64a: unique per site, boundary and version
             }
