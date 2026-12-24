@@ -3,6 +3,8 @@
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
 import { readPush } from '@erp/mobile-api-client';
+import { StoreKeys } from '../auth/controller';
+import { secureKeyStore } from '../auth/platform';
 import { loadTexts } from '../texts';
 import { phoneCatalogues } from '../texts-phone';
 import { PUSH_TASK, showPush } from './platform';
@@ -10,6 +12,7 @@ import { PUSH_TASK, showPush } from './platform';
 export function definePushTask(): void {
   if (!TaskManager.isTaskDefined(PUSH_TASK)) {
     TaskManager.defineTask(PUSH_TASK, async ({ data }: { data: unknown }) => {
+      if (((await secureKeyStore.get(StoreKeys.owner).catch(() => null)) ?? '-') === '-') return; // nobody's phone: signed out, perhaps without the server hearing of it (R-1802)
       const payload = (data as { data?: unknown; dataString?: string } | null) ?? {};
       let body: unknown = payload.data;
       if (body === undefined && typeof payload.dataString === 'string') {

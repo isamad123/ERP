@@ -31,6 +31,8 @@ export const scenarios: Record<string, (w: World) => Promise<void>> = {
     // The 1.1.0 client returned the tokens; since S1.65b the client keeps them in the token store only and reports `signedIn`.
     assert.ok(answer.signedIn === true || (answer.accessToken && answer.refreshToken), 'the sign-in completed');
     assert.ok(w.tokens.current.accessToken && w.tokens.current.refreshToken, 'tokens are handed to the token store');
+    // R-1802: whose data the phone may keep is decided by the user id the token names; if the server ever put something else there, every opening would erase the phone.
+    if (w.client.subjectOf) assert.equal(answer.userId, (await api.json('GET', '/api/kernel/me')).body.userId, 'the token names the signed-in user');
     const policy = await api.policy();
     assert.equal(policy.status, 200);
     assert.equal(typeof policy.body, 'object');
@@ -185,6 +187,15 @@ export const scenarios: Record<string, (w: World) => Promise<void>> = {
     await api.signOut();
     assert.equal(w.tokens.current, null, 'the phone forgot the tokens');
     w.tokens.current = kept; // a copy taken before the sign-out is worth nothing now
+    await assert.rejects(() => w.newApi().policy(), (e: any) => e instanceof w.client.ApiError && e.status === 401);
+    // R-1802 (review M2): behind the lock only the refresh token is kept; signing out with that alone ends the session just the same.
+    w.tokens.current = null;
+    const locked = await signedIn(w);
+    const open = { ...w.tokens.current };
+    assert.equal((await locked.policy()).status, 200);
+    w.tokens.current = { ...open, accessToken: '' };
+    await locked.signOut();
+    w.tokens.current = open;
     await assert.rejects(() => w.newApi().policy(), (e: any) => e instanceof w.client.ApiError && e.status === 401);
   },
 

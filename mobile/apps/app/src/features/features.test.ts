@@ -31,7 +31,7 @@ const script = join(__dirname, '..', '..', '..', '..', 'scripts', 'features.mjs'
 
 function registered(): string[] {
   const screens = new ScreenRegistry();
-  const shell = { screens, registerPreparer: () => undefined } as unknown as ShellRuntime;
+  const shell = { screens, registerPreparer: () => undefined, onForget: () => undefined } as unknown as ShellRuntime;
   const ports = { clock: { now: () => new Date(0) }, location: {}, files: {}, language: () => 'en', newId: () => 'id', proof: {} } as unknown as FeaturePorts;
   for (const feature of FEATURES) feature.register(shell, ports);
   return [...TABS, ...SERVICES].map((d) => d.code).concat(['leave.decision', 'documents.letters']).filter((code) => screens.has(code));
@@ -52,6 +52,16 @@ describe('S1.78c functions of a build (CR-171)', () => {
     expect(FEATURES.map((f) => f.code)).toEqual(['attendance', 'leave', 'tasks', 'profile', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'requests', 'announcements', 'directory', 'search', 'workspace', 'assets', 'exit', 'cases']);
     expect(LEFT_OUT).toEqual([]);
     expect(registered()).toEqual(['attendance', 'tasks', 'leave', 'profile', 'payslips', 'documents', 'requests', 'learning', 'performance', 'announcements', 'directory', 'search', 'jobs', 'benefits', 'tax', 'assets', 'exit', 'cases', 'leave.decision', 'documents.letters']);
+  });
+
+  it('R-1802: the functions that remember an accepted location notice (attendance, field tasks) register how they forget it when another person takes the phone', () => {
+    const forgets = (code: string): number => {
+      let n = 0;
+      const shell = { screens: new ScreenRegistry(), registerPreparer: () => undefined, onForget: () => { n += 1; } } as unknown as ShellRuntime;
+      FEATURES.find((f) => f.code === code)?.register(shell, { clock: { now: () => new Date(0) }, location: {}, files: {}, language: () => 'en', newId: () => 'id', proof: {} } as unknown as FeaturePorts);
+      return n;
+    };
+    expect([forgets('attendance'), forgets('tasks')]).toEqual([1, 1]);
   });
 
   it('the offline matrix is the same list in the same order as before', () => {

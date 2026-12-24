@@ -1,3 +1,4 @@
+import { fromBase64 } from './base64.ts';
 import { ApiError, OfflineError } from './errors.ts';
 import type { Receipt } from './errors.ts';
 import type { ClientEnvironment, HttpRequest, HttpResponse, StoredSession } from './types.ts';
@@ -80,8 +81,9 @@ export class ApiClient {
     if (rest.outcome === 'tokens' || (rest.outcome === undefined && accessToken)) {
       await this.keep({ accessToken, refreshToken, sessionId });
     }
-    // The tokens never leave the client layer: a screen sees the outcome and the challenge only.
-    return { ...(rest as Omit<SignInStep, 'signedIn'>), signedIn: rest.outcome === 'tokens' || (rest.outcome === undefined && accessToken !== undefined) };
+    // The tokens never leave the client layer: the app sees the outcome, the challenge and the signed-in person's user id only.
+    const signedIn = rest.outcome === 'tokens' || (rest.outcome === undefined && accessToken !== undefined);
+    return { ...(rest as Omit<SignInStep, 'signedIn' | 'userId'>), signedIn, ...(signedIn ? { userId: subjectOf(accessToken) } : {}) };
   }
 
   /** The phone's refresh always names its installation (R-645). Several callers at once share one refresh (the server rotates the token: a second use would end the session). */
@@ -125,7 +127,9 @@ export class ApiClient {
    */
   async signOut(): Promise<void> {
     try {
-      if (await this.env.tokens.read()) {
+      const session = await this.env.tokens.read();
+      if (session) {
+        if (!session.accessToken) await this.refresh(); // signed out behind the lock: only the refresh token was kept
         await this.json('POST', '/api/iam/auth/sign-out', {});
       }
     } catch {
@@ -285,6 +289,20 @@ export class ApiClient {
   }
 }
 
+/**
+ * The user id (`sub`) an access token names, or null when it cannot be read. The phone cannot and does not check the signature: the value only tells whose data the
+ * phone may keep (R-1802, MSEC-03); every right is the server's decision.
+ */
+export function subjectOf(accessToken: string | undefined): string | null {
+  const bytes = fromBase64((accessToken?.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/'));
+  try {
+    const sub = bytes ? (JSON.parse(decoder.decode(bytes)) as { sub?: unknown }).sub : null;
+    return typeof sub === 'string' && sub.length > 0 ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface SignInAnswer {
   accessToken?: string;
   refreshToken?: string;
@@ -295,6 +313,8 @@ export interface SignInAnswer {
 /** What a sign-in step tells a screen: never a token (the client layer keeps them in the token store). */
 export interface SignInStep {
   signedIn: boolean;
+  /** Who signed in (only with `signedIn`): decides whether the data already on the phone is this person's (R-1802). */
+  userId?: string | null;
   outcome?: 'tokens' | 'mfa_required' | 'password_change_required' | 'mfa_enrolment_required';
   challengeToken?: string;
   /** `totp`, `email`, `recovery` as the server offers them for this person (S1.05, CR-009). */
