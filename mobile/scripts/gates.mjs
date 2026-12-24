@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BACKGROUND, mergedManifestProblems, permissionSourceProblems } from './permissions.mjs';
+import { BACKGROUND, mergedManifestProblems, permissionSourceProblems, transferProblems } from './permissions.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = join(root, '..');
@@ -68,6 +68,15 @@ if (process.argv[2] === '--self-test') {
   if (permissionSourceProblems({ android: { blockedPermissions: [BACKGROUND] } }, { 'x/AndroidManifest.xml': `<uses-permission android:name="${BACKGROUND}" />` }).length !== 1) failures.push('a manifest asking for background location was not caught');
   if (mergedManifestProblems(`<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /><uses-permission android:name="${BACKGROUND}" />`).length !== 1) failures.push('a merged manifest with background location was not caught');
   if (mergedManifestProblems(`<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /><uses-permission android:name="${BACKGROUND}" tools:node="remove" />`).length !== 0) failures.push('a removed background permission was refused');
+  // R-1803: the backup and transfer rules of the release package (checked after the build by scripts/build-android.mjs)
+  const places = ['root', 'file', 'database', 'sharedpref', 'external', 'device_root', 'device_file', 'device_database', 'device_sharedpref'].map((d) => `<exclude domain="${d}" path="." />`).join('');
+  const rules = `<data-extraction-rules><cloud-backup>${places}</cloud-backup><device-transfer>${places}</device-transfer></data-extraction-rules>`;
+  const closed = '<application android:allowBackup="false" android:dataExtractionRules="@xml/erp_no_transfer">';
+  if (transferProblems(closed, rules).length !== 0) failures.push('good backup rules were refused');
+  for (const [m, r] of [[closed.replace('"false"', '"true"'), rules], [closed.replace('erp_no_transfer', 'secure_store_data_extraction_rules'), rules], [`<!-- ${closed} --><application android:allowBackup="false">`, rules],
+    [closed, rules.replace(/<device-transfer>.*<\/device-transfer>/, '')], [closed, rules.replace('<exclude domain="database" path="." />', '')], [closed, rules.replace('</device-transfer>', '<include domain="file" path="." /></device-transfer>')]]) {
+    if (transferProblems(m, r).length !== 1) failures.push(`weaker backup rules were not caught once: ${m} ${r}`);
+  }
   if (failures.length) { console.error('gates self-test FAILED:\n  ' + failures.join('\n  ')); process.exit(1); }
   console.log('gates self-test passed');
 } else {
