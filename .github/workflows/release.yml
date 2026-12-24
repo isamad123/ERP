@@ -43,10 +43,17 @@ jobs:
           printf '{"keys":[{"key_id":"ent-test-1","public_key":"%s","purpose":"entitlement"}]}\n' "$spki" > out/test-keys/entitlement-trust.json
           build/release/package.sh --version "${{ inputs.version }}" --out out/test --entitlement-trust out/test-keys/entitlement-trust.json
           cp out/test-keys/ent-private.pem out/test/
-      - name: Package again into another folder and compare the archive's bytes (reproducible build)
+      - name: Package again from a fresh clone at another path and compare the archive's bytes (reproducible build)
+        # A second build in the same folder would reuse the first one's compiled output and compare little (R-1881).
         run: |
-          build/release/package.sh --version "${{ inputs.version }}" --out out/again
-          cmp out/release/erp-${{ inputs.version }}-onprem.tar.gz out/again/erp-${{ inputs.version }}-onprem.tar.gz && echo "reproducible: the two archives are identical"
+          git clone -q . "$RUNNER_TEMP/second-checkout"
+          "$RUNNER_TEMP/second-checkout/build/release/package.sh" --version "${{ inputs.version }}" --out "$GITHUB_WORKSPACE/out/again"
+          if ! cmp out/release/erp-${{ inputs.version }}-onprem.tar.gz out/again/erp-${{ inputs.version }}-onprem.tar.gz; then
+            echo "not reproducible; the files that differ:"
+            diff -rq out/release/erp-${{ inputs.version }} out/again/erp-${{ inputs.version }} || true
+            exit 1
+          fi
+          echo "reproducible: the two archives are identical"
       - name: Container images (api, worker, migrator) from the release folder
         run: |
           cd out/release/erp-${{ inputs.version }}
