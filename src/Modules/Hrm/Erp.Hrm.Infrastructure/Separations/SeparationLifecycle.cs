@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Globalization;
+using Erp.Hrm.Application.Separations;
 using Erp.Hrm.Contracts.Checklists;
 using Erp.Hrm.Contracts.Separations;
 using Erp.Hrm.Domain.Generated;
@@ -65,10 +66,9 @@ internal sealed class SeparationLifecycle(HrmDbContext db, EmploymentApplier app
         var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == separation.EmploymentId, ct).ConfigureAwait(false);
         separation.Status = status;
         EmploymentApplier.Bump(separation, now, actor);
-        applier.RaiseFor(SeparationEvents.Closed, SeparationEvents.AggregateType, separation.Id, now, actor, Payload(separation, employment, extra: new Dictionary<string, object?>(StringComparer.Ordinal)
-        {
-            ["outcome"] = status,
-        }));
+        var payload = Payload(separation, employment, extra: new Dictionary<string, object?>(StringComparer.Ordinal) { ["outcome"] = status });
+        KeepFromPerson(payload, separation, employment);
+        applier.RaiseFor(SeparationEvents.Closed, SeparationEvents.AggregateType, separation.Id, now, actor, payload);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
@@ -96,6 +96,21 @@ internal sealed class SeparationLifecycle(HrmDbContext db, EmploymentApplier app
             ["outcome"] = SeparationStatuses.Withdrawn,
         }));
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// An exit HR recorded that was not accepted is never announced to the person (R-1748): they are not named, and they are kept out when their role or a customer's rule names them (R-1752).
+    /// </summary>
+    public static void KeepFromPerson(Dictionary<string, object?> payload, Separation separation, Employment employment)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        ArgumentNullException.ThrowIfNull(separation);
+        ArgumentNullException.ThrowIfNull(employment);
+        if (!MyExitRules.SentByPerson(separation.Kind, separation.CreatedBy, employment.UserRef))
+        {
+            payload["employee_user_id"] = null;
+            payload["withheld_from"] = employment.UserRef;
+        }
     }
 
     private async Task<Employment> LockedEmploymentAsync(Guid employmentId, CancellationToken ct)

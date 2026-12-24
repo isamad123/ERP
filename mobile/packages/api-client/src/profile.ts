@@ -114,8 +114,8 @@ export async function fetchProfile(api: ApiClient): Promise<{ profile: ProfileVi
 }
 
 /** Only the summary (the documents screens need its phone settings, not the whole profile). */
-export async function fetchProfileSummary(api: ApiClient): Promise<ProfileSummary> {
-  return readProfileSummary((await api.json('GET', `${ROOT}/profile/summary`)).body);
+export async function fetchProfileSummary(api: ApiClient, employmentId?: string): Promise<ProfileSummary> {
+  return readProfileSummary((await api.json('GET', `${ROOT}/profile/summary${employmentId ? `?employmentId=${encodeURIComponent(employmentId)}` : ''}`)).body);
 }
 
 /** The photo's bytes (a picture of the person: the server checks who may read it). */

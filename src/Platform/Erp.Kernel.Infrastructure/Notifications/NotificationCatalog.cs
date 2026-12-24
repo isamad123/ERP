@@ -16,8 +16,11 @@ public sealed record NotificationTextSpec(string Title, string Body, string? Ema
     public string MailBody => EmailBody ?? Body;
 }
 
-/// <summary>Who an event names by itself: users held in payload properties, fixed role codes and role codes held in a payload property.</summary>
-public sealed record NotificationAudienceSpec(IReadOnlyList<string> UserProperties, IReadOnlyList<string> Roles, string? RoleProperty);
+/// <summary>
+/// Who an event names by itself: users held in payload properties, fixed role codes and role codes held in a payload property. <see cref="Except"/> (R-1752; additive) names payload properties
+/// holding people who are never told this event, whether the entry, a role or a customer's rule names them: somebody the event is about who may not know of it yet.
+/// </summary>
+public sealed record NotificationAudienceSpec(IReadOnlyList<string> UserProperties, IReadOnlyList<string> Roles, string? RoleProperty, IReadOnlyList<string>? Except = null);
 
 /// <summary>
 /// One notifiable event of a module's catalogue (slice S1.11 Build item 8, HRM-NTF-02). <see cref="Code"/> is the code
@@ -178,7 +181,8 @@ public sealed partial class NotificationCatalog
                 new NotificationAudienceSpec(
                     audience.TryGetProperty("users", out var users) ? [.. users.EnumerateArray().Select(x => x.GetString()!)] : [],
                     audience.TryGetProperty("roles", out var roles) ? [.. roles.EnumerateArray().Select(x => x.GetString()!)] : [],
-                    audience.TryGetProperty("role_property", out var rp) ? rp.GetString() : null),
+                    audience.TryGetProperty("role_property", out var rp) ? rp.GetString() : null,
+                    audience.TryGetProperty("except", out var except) ? [.. except.EnumerateArray().Select(x => x.GetString()!)] : []),
                 texts,
                 e.TryGetProperty("direct", out var direct) && direct.GetBoolean(),
                 e.TryGetProperty("push", out var push) && push.GetBoolean(), // S1.61b: the people the event names are also told by push

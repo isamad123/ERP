@@ -39,6 +39,12 @@ public sealed partial class AssetIssue : global::Erp.BuildingBlocks.Domain.Entit
     /// <summary>issued_by: the user who issued it (plain uuid)</summary>
     public global::System.Guid IssuedBy { get; set; }
 
+    /// <summary>return_requested_at: when the employee asked to give it back; set once, HR takes it back (S1.71c, AST-06)</summary>
+    public global::System.DateTimeOffset? ReturnRequestedAt { get; set; }
+
+    /// <summary>return_request_note: what the employee wrote with it, up to 500 characters (S1.71c)</summary>
+    public string? ReturnRequestNote { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

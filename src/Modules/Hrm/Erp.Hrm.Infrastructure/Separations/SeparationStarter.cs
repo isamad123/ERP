@@ -88,7 +88,9 @@ internal sealed class SeparationStarter(HrmDbContext db, EmploymentApplier appli
 
         var started = await workflow.StartAsync(new WorkflowStartRequest(SeparationEvents.DocumentType, row.Id, row.CompanyId, employment.UserRef is { } u ? [u] : [], values), transaction, ct).ConfigureAwait(false);
         row.WorkflowInstanceId = started.InstanceId;
-        applier.RaiseFor(SeparationEvents.Submitted, SeparationEvents.AggregateType, row.Id, now, actor, SeparationLifecycle.Payload(row, employment));
+        var payload = SeparationLifecycle.Payload(row, employment);
+        SeparationLifecycle.KeepFromPerson(payload, row, employment);
+        applier.RaiseFor(SeparationEvents.Submitted, SeparationEvents.AggregateType, row.Id, now, actor, payload);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         return (row, true);
     }
