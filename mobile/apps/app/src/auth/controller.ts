@@ -16,6 +16,8 @@ export const StoreKeys = {
   lastContact: 'erp.last_contact',
   biometricAsked: 'erp.biometric.asked',
   pendingWipe: 'erp.wipe.pending',
+  /** The user whose data this phone holds (S1.76b, MSEC-03, OFF-12): another person's sign-in erases it before their session opens anything. */
+  owner: 'erp.data.owner',
   /** Erase steps that failed (review M3): retried at every start and on "OK" until they succeed; the app does nothing else meanwhile. */
   erasePending: 'erp.wipe.erase_pending',
 } as const;
@@ -316,8 +318,56 @@ export class SessionController {
         return this.show({ name: 'enrol_on_web', host: this.hostName });
       default:
         this.challenge = null;
-        return step.signedIn ? this.afterSession(true) : this.show({ name: 'sign_in', host: this.hostName, managedLocked: this.managed.locked, error: 'errors.auth.sign_in_failed' });
+        if (!step.signedIn) {
+          return this.show({ name: 'sign_in', host: this.hostName, managedLocked: this.managed.locked, error: 'errors.auth.sign_in_failed' });
+        }
+        if (!(await this.takeOver(step.userId ?? null))) {
+          return this.screen;
+        }
+        return this.afterSession(true);
     }
+  }
+
+  /**
+   * The data on the phone belongs to one person (S1.76b): the encrypted store holds their records and the actions they have not sent yet. A session that ended by itself
+   * (time, an administrator, a block) leaves that data for the same person's next sign-in; when somebody else signs in, or it cannot be told who, it is erased before the new
+   * session opens it, so nobody sees another person's data and no action is sent in another person's name. False when the erase failed: the app stays on the "wiped" screen
+   * and tries again, and the new session is ended.
+   */
+  private async takeOver(user: string | null): Promise<boolean> {
+    if (user !== null && (await this.d.store.get(StoreKeys.owner)) === user) {
+      return true;
+    }
+    const failed = await this.eraseData();
+    if (failed.length > 0) {
+      await this.api?.signOut();
+      await this.d.vault.clear();
+      this.show({ name: 'wiped', discarded: 0, failed });
+      return false;
+    }
+    if (user !== null) {
+      await this.d.store.set(StoreKeys.owner, user);
+    }
+    return true;
+  }
+
+  /** Erases the person's data (database with its key, files, the choices kept for them), each step even when an earlier one failed; the steps that failed are kept for a retry at the next start. */
+  private async eraseData(): Promise<string[]> {
+    const failed: string[] = [];
+    for (const [name, step] of [['database', () => this.d.platform.eraseDatabase()], ['files', () => this.d.platform.eraseFiles()]] as const) {
+      try {
+        await step();
+      } catch {
+        failed.push(name);
+      }
+    }
+    if (failed.length > 0) {
+      await this.d.store.set(StoreKeys.erasePending, JSON.stringify(failed));
+    }
+    for (const key of [StoreKeys.owner, StoreKeys.policy, StoreKeys.lastContact, StoreKeys.biometricAsked]) {
+      await this.d.store.remove(key);
+    }
+    return failed;
   }
 
   /** Refusals that are not about the typed values: an old app (426) or a phone the server ended. */
@@ -583,10 +633,20 @@ export class SessionController {
   }
 
   // ================================================================== sign-out, host change, wipe (items 6, 10, 11)
+  /** The person signs out, from the shell, the lock screen or the approval screen alike: the session ends and their data leaves the phone (OFF-12; S1.76b). */
   async signOut(): Promise<Screen> {
     this.cancelPoll?.();
     await this.api?.signOut();
     await this.d.vault.clear();
+    const failed = await this.eraseData();
+    return failed.length > 0
+      ? this.show({ name: 'wiped', discarded: 0, failed })
+      : this.show({ name: 'sign_in', host: this.hostName, managedLocked: this.managed.locked });
+  }
+
+  /** Back from a sign-in step that opened no session (the second factor must be set up on the web first): nothing is erased, nobody was signed in. */
+  backToSignIn(): Screen {
+    this.challenge = null;
     return this.show({ name: 'sign_in', host: this.hostName, managedLocked: this.managed.locked });
   }
 
