@@ -1,4 +1,4 @@
-import { Text } from 'react-native';
+import { Alert, Text } from 'react-native';
 import { act, render, screen, fireEvent } from '@testing-library/react-native';
 import { readPolicy } from '@erp/mobile-api-client';
 import type { OutboxItem } from '@erp/mobile-api-client';
@@ -129,6 +129,26 @@ describe('shell screens (FR-HRM-MUX-01 to -08)', () => {
     await act(async () => { await fireEvent.press(screen.getByRole('button', { name: translate('en', 'settings.sign_out') })); });
     expect(signedOut).toBe(1);
   });
+
+  for (const language of ['en', 'ur'] as const) {
+    it(`FR-HRM-OFF-12 (S1.76a R-1797, review M1): ${language}: with a store that is not open, signing out says first that unsent work goes too and waits for the person`, async () => {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+      const rt = runtime();
+      const signOut = jest.fn(async () => undefined);
+      Object.assign(rt, { unsent: async () => null, signOut });
+      await wrap(language, 'light', <Shell {...shellProps(rt)} />);
+      await fireEvent.press(screen.getByRole('button', { name: translate(language, 'settings.title') }));
+      await act(async () => { await fireEvent.press(await screen.findByRole('button', { name: translate(language, 'settings.sign_out') })); });
+      expect(signOut).not.toHaveBeenCalled();
+      const [, body, buttons] = alert.mock.calls[0]!;
+      expect(body).toBe(translate(language, 'lock.sign_out.warning'));
+      buttons?.find((b) => b.style === 'cancel')?.onPress?.();
+      expect(signOut).not.toHaveBeenCalled();
+      buttons?.find((b) => b.style === 'destructive')?.onPress?.();
+      expect(signOut).toHaveBeenCalledTimes(1);
+      alert.mockRestore();
+    });
+  }
 });
 
 describe('S1.69d: the My view / workspace switch (FR-HRM-MUX-02, MOB-34, WSP-27)', () => {

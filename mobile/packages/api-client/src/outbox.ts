@@ -19,6 +19,8 @@ export interface OutboxItem {
   body: unknown;
   /** When the person did it (ISO 8601). */
   capturedAt: string;
+  /** Its place in the queue, where that is not its capture time: made after an earlier action of its group while the clock had gone back (R-1792). Never sent or shown. */
+  order?: string;
   ifMatch?: number;
   /** References to evidence (a photo's local name) that must be uploaded before or with the action; shown, never read here. */
   evidence: string[];
@@ -91,6 +93,9 @@ export function detailOf(source: unknown): Record<string, unknown> | null {
   for (const [k, v] of Object.entries(source as Record<string, unknown>)) if (!NOT_DETAIL.has(k) && !(k === 'status' && typeof v === 'number')) out[k] = v;
   return Object.keys(out).length > 0 ? out : null;
 }
+
+/** The order the queue is sent and shown in: as captured, except that actions of one group keep the order they were made in. */
+export const inOrder = (a: OutboxItem, b: OutboxItem): number => (a.order ?? a.capturedAt).localeCompare(b.order ?? b.capturedAt) || a.key.localeCompare(b.key);
 
 /** Where the queue is kept: the encrypted database in the app, a list in the tests. */
 export interface OutboxStore {
@@ -166,14 +171,16 @@ export class Outbox {
     this.preparer = preparer;
   }
 
-  async enqueue(request: EnqueueRequest, replacesKey: string | null = null): Promise<OutboxItem> {
-    let capturedAt = request.capturedAt ?? this.clock.now();
-    if (request.orderGroup && replacesKey === null) {
+  async enqueue(request: EnqueueRequest, replaces: OutboxItem | null = null): Promise<OutboxItem> {
+    const capturedAt = (request.capturedAt ?? this.clock.now()).toISOString();
+    let order = replaces?.order ?? capturedAt;
+    if (request.orderGroup && !replaces) {
       // Actions of one group go in the order they were made, whatever the clock did in between (S1.76a, R-1792: a clock set back a little, then a restart, sent a start before its acceptance).
+      // Only the place in the queue moves: the capture time is what the server judges and records (review L1).
       for (const other of await this.store.all()) {
         if (other.group !== request.orderGroup || (other.state !== 'captured' && other.state !== 'uploading')) continue;
-        const at = Date.parse(other.capturedAt);
-        if (at >= capturedAt.getTime()) capturedAt = new Date(at + 1);
+        const before = other.order ?? other.capturedAt;
+        if (before >= order) order = new Date(Date.parse(before) + 1).toISOString();
       }
     }
     const item: OutboxItem = {
@@ -182,7 +189,8 @@ export class Outbox {
       method: request.method ?? 'POST',
       path: request.path,
       body: request.body,
-      capturedAt: capturedAt.toISOString(),
+      capturedAt,
+      ...(order === capturedAt ? {} : { order }),
       ifMatch: request.ifMatch,
       evidence: request.evidence ?? [],
       state: 'captured',
@@ -195,7 +203,7 @@ export class Outbox {
       clockFlagged: false,
       skewSeconds: null,
       resultRef: null,
-      replacesKey,
+      replacesKey: replaces?.key ?? null,
       ...(request.redactOnSettle?.length ? { redact: [...request.redactOnSettle] } : {}),
       ...(request.redactOnAccept?.length ? { redactAccepted: [...request.redactOnAccept] } : {}),
       ...(request.keepFromAnswer?.length ? { keep: [...request.keepFromAnswer] } : {}),
@@ -207,7 +215,7 @@ export class Outbox {
 
   /** Everything, oldest capture first. */
   async list(): Promise<OutboxItem[]> {
-    return (await this.store.all()).sort((a, b) => a.capturedAt.localeCompare(b.capturedAt) || a.key.localeCompare(b.key));
+    return (await this.store.all()).sort(inOrder);
   }
 
   /** Actions captured on this phone and not yet accepted or refused by the server: what a wipe or sign-out warns about (OFF-12). */
@@ -369,7 +377,7 @@ export class Outbox {
     const fresh = await this.enqueue({
       command: old.command, method: old.method, path: old.path, body: changes.body ?? old.body, capturedAt: new Date(old.capturedAt), ifMatch: changes.ifMatch ?? old.ifMatch, evidence: old.evidence,
       orderGroup: old.group, keepFromAnswer: old.keep, redactOnSettle: old.redact, redactOnAccept: old.redactAccepted,
-    }, old.key);
+    }, old);
     await this.store.remove(old.key);
     return fresh;
   }

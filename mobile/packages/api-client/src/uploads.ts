@@ -29,6 +29,8 @@ interface UploadState {
 
 /** The server ended this upload (it ran out while the phone was away, or was cancelled): its pieces are gone, only a new upload can bring the file. */
 const CLOSED = 'errors.sync.upload.closed';
+/** The saved key was used for another request (a photo picked again under another file name): refused without a receipt at every try, so only a new key helps (review L2). */
+const REUSED = 'errors.sync.idempotency_key_reused';
 
 /**
  * Chunked, resumable upload (S1.65a; FR-KRN-SYN-07, FR-HRM-OFF-13, OFF-16, runbook section 6). The idempotency key is saved before the upload is opened and the upload id before the
@@ -51,7 +53,7 @@ export class Uploader {
       const resumed = await this.once(name, request, onProgress, onComplete);
       if (resumed) return resumed;
     } catch (error) {
-      if (!(error instanceof ApiError && error.code === CLOSED)) throw error;
+      if (!(error instanceof ApiError && (error.code === CLOSED || error.code === REUSED))) throw error;
     }
     await this.store.remove(`upload.${name}`);
     const again = await this.once(name, request, onProgress, onComplete);

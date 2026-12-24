@@ -10,12 +10,15 @@ const sha256 = async (b: Uint8Array) => createHash('sha256').update(b).digest('h
 function server() {
   const uploads = new Map<string, { status: string; pieces: Set<number>; count: number }>();
   const byKey = new Map<string, string>();
+  const bodies = new Map<string, unknown>();
   const requests: HttpRequest[] = [];
   let lose: ((r: HttpRequest) => boolean) | null = null;
   const act = (r: HttpRequest): HttpResponse => {
     if (r.path === '/api/sync/uploads') {
       const key = r.headers['idempotency-key'] as string;
       let id = byKey.get(key);
+      if (id && bodies.get(key) !== r.body) return json(422, { title: 'errors.sync.idempotency_key_reused' }); // no receipt, as the real server
+      bodies.set(key, r.body);
       if (!id) {
         id = `u${uploads.size + 1}`;
         byKey.set(key, id);
@@ -97,6 +100,15 @@ describe('chunked upload over a bad network (FR-HRM-OFF-13, OFF-16, FR-KRN-SYN-0
     s.loseAnswerOf((r) => r.path.endsWith('/chunks/0'));
     await expect(s.uploader().run('p', request())).rejects.toBeInstanceOf(OfflineError);
     expect(await s.uploader().run('p', request('other bytes!'))).toMatchObject({ fileId: 'file-u2', sent: 3 });
+  });
+
+  it('S1.76a (review L2): a key the server refuses as reused (the same bytes under another file name) is replaced in the same run, not asked with for ever', async () => {
+    const s = server();
+    s.loseAnswerOf((r) => r.path === '/api/sync/uploads');
+    await expect(s.uploader().run('p', request())).rejects.toBeInstanceOf(OfflineError);
+    expect(await s.uploader().run('p', { ...request(), fileName: 'again.jpg' })).toMatchObject({ fileId: 'file-u2', sent: 3 });
+    expect(s.requests.filter((r) => r.path === '/api/sync/uploads').map((r) => r.headers['idempotency-key'])).toEqual(['upload-key-1', 'upload-key-1', 'upload-key-2']);
+    expect(s.kept.size).toBe(0);
   });
 
   it('a refused open is the end of its key: the next run asks with a new one', async () => {

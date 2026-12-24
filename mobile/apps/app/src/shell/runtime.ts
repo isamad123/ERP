@@ -303,9 +303,9 @@ export class ShellRuntime {
     return this.api;
   }
 
-  /** Sign-out with unsent actions: the count to warn with (OFF-12). */
-  unsent(): Promise<number> {
-    return this.d.keeper.unsynced();
+  /** Sign-out with unsent actions: the count to warn with (OFF-12); null when the store is not open (locked, or a file that could not be opened), so nobody can count them (review M1). */
+  async unsent(): Promise<number | null> {
+    return this.d.keeper.isOpen ? this.d.keeper.unsynced() : null;
   }
 
   /** The person confirmed sign-out: the store closes, then the controller erases the database, key and files, ends the push address and tells the server, which ends the session's push address too. */

@@ -7,6 +7,7 @@ import type { OutboxItem, PolicyView, SyncStatus } from '@erp/mobile-api-client'
 import { formatDateTime, hasMessage } from '@erp/mobile-i18n';
 import type { MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
+import { confirmSignOut } from '../auth/screens';
 import type { Availability, Destination } from './navigation';
 import { offlineMatrix, shellOfflineFeatures } from './offlineMatrix';
 import type { OfflineFeature } from './offlineMatrix';
@@ -228,6 +229,7 @@ export function SettingsScreen(p: SettingsProps) {
   };
   const signOut = async () => {
     const unsent = await p.runtime.unsent();
+    if (unsent === null) return confirmSignOut(p.runtime, t);
     if (unsent === 0) return void p.runtime.signOut();
     Alert.alert(t('settings.sign_out'), t('settings.sign_out.warning', { count: unsent }), [
       { text: t('settings.sign_out.sync_first'), onPress: () => p.openSync() },
