@@ -52,3 +52,7 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
 ## Known limits from the load test (S1.76c, CR-191)
 - [ ] Customers with many employees are told: a job that changes very many records in one step (seen: comparing a pay run with the old system's figures, about 2.5 minutes for 10,000 employees) holds up the customer's other saves until it ends. Run it outside working hours. Nothing is lost; the fix is planned for Release 1.2 (R-1816).
 - [ ] A masked test copy can be refused when a word of a person's name or of an account title is also an ordinary word elsewhere in the data (R-1815). The copy is then not made; no unmasked data leaves.
+
+## Push alerts: SaaS and on-premises (product owner, 2026-12-24, R-1871)
+- [ ] **SaaS:** the vendor's own Firebase projects (test and real) exist under the company's Google account with at least two named owners; the real project file is supplied to the release build and the server's Firebase service-account key is configured (`Push:Fcm:*`). The relay is not used.
+- [ ] **On-premises (open until the first on-premises customer):** the vendor push relay is deployed, its per-minute and per-day limits are set (R-786), the on-call names are recorded (R-771), and the customer's installation is registered (`docs/runbooks/push-relay.md`). The customer never holds the vendor's Firebase key.
