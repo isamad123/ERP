@@ -413,7 +413,7 @@ public static class SqlEmitter
 
     /// <summary>
     /// The file date of a slice's migrations (S1.61a, CR-133): release 1.0's date, or the 1.1 date for slices from <c>migration_date_1_1_from_slice</c> on, so a
-    /// 1.1 file always sorts after every 1.0 file (a 1.1 design file may change what any 1.0 file made).
+    /// 1.1 file always sorts after every 1.0 file (a 1.1 design file may change what any 1.0 file made); the same again for release 1.2 (S1.80a, CR-197).
     /// </summary>
     public static string DateOf(Settings s, string? slice)
     {
@@ -431,7 +431,13 @@ public static class SqlEmitter
         }
 
         var digits = number[(dot + 1)..].TrimEnd(PartLetters);
-        return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= s.LaterReleaseFromSlice ? s.LaterReleaseMigrationDate : s.MigrationDate;
+        var known = int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var n);
+        if (known && s.ReleaseTwelveMigrationDate is not null && n >= s.ReleaseTwelveFromSlice)
+        {
+            return s.ReleaseTwelveMigrationDate;
+        }
+
+        return known && n >= s.LaterReleaseFromSlice ? s.LaterReleaseMigrationDate : s.MigrationDate;
     }
 
     private static string Header(string title) =>

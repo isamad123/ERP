@@ -7,6 +7,9 @@ migration_date: "20261115"
 # the last four digits keep the same per-slice order as in 1.0.
 migration_date_1_1: "20261212"
 migration_date_1_1_from_slice: "60"
+# Release 1.2 (S1.80a, CR-197): slices from S1.79 on use 2026-12-24 (start of Release 1.2), so their files sort after every 1.1 file.
+migration_date_1_2: "20261224"
+migration_date_1_2_from_slice: "79"
 # Slices of 1.1 whose files were merged with the 1.0 date before this rule existed keep it: a merged migration is never renamed (S1.62a, merged as
 # V202611150359 and V202611150429 while S1.61a was in review).
 migration_date_1_0_kept: ["S1.62a"]
