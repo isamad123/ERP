@@ -51,7 +51,7 @@ export default function SupportPage() {
       {list.isPending ? <Skeleton lines={4} /> : list.isError ? (
         <ErrorPanel message={failure?.status === 403 ? t('pcs.denied') : t('pcs.loadError')} action={<Button variant="primary" onPress={() => { void list.refetch(); }}>{t('pcc.retry')}</Button>} />
       ) : rows.length === 0 ? <EmptyState title={t('pcs.empty')} /> : (
-        <table className="erp-table">
+        <table className="erp-table erp-table-stack">
           <caption className="erp-visually-hidden">{t('pcs.title')}</caption>
           <thead><tr>
             <th scope="col">{t('pcs.col.customer')}</th><th scope="col">{t('pcs.col.person')}</th><th scope="col">{t('pcs.col.areas')}</th><th scope="col">{t('pcs.col.reason')}</th>

@@ -94,7 +94,7 @@ export interface TableRow { key: string; cells: ReactNode[] }
 export function TableView({ caption, headers, rows, numeric = [] }: { caption: string; headers: string[]; rows: TableRow[]; numeric?: number[] }) {
   return (
     <ScrollRegion className="erp-hrd-scroll" label={caption}>
-      <table className="erp-hrd-table">
+      <table className="erp-table erp-hrd-table">
         <caption>{caption}</caption>
         <thead><tr>{headers.map((h) => <th key={h} scope="col" className={numeric.includes(headers.indexOf(h)) ? 'erp-hrd-num' : undefined}>{h}</th>)}</tr></thead>
         <tbody>

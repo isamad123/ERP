@@ -117,7 +117,7 @@ function CareersListPageBody() {
       {list.data && (list.data.items.length === 0 ? <EmptyState title={t('car.empty')} /> : (
         <ul className="erp-careers-list" aria-label={t('car.listLabel')}>
           {list.data.items.map((p) => (
-            <li key={p.publicId} className="erp-careers-card">
+            <li key={p.publicId} className="erp-card erp-careers-card">
               <h2><Link href={`/careers/${p.publicId}`}>{p.title}</Link></h2>
               <p className="erp-muted">{[p.department, p.location, p.employmentType].filter(Boolean).join(' · ')}</p>
               <p>{p.summary}</p>
@@ -363,7 +363,7 @@ function CareersAccountPageBody() {
           {page.applications.length === 0 ? <EmptyState title={t('car.account.none')} /> : (
             <ul className="erp-careers-list" aria-label={t('car.account.listLabel')}>
               {page.applications.map((a) => (
-                <li key={a.id} className="erp-careers-card">
+                <li key={a.id} className="erp-card erp-careers-card">
                   <h2>{a.postingTitle}</h2>
                   <p>{t('car.account.sent', { date: formatDate(a.submittedAt, lang, timeZone, numbers) })} · <strong>{t(`car.status.${a.status}` as 'car.status.received')}</strong></p>
                   {a.canWithdraw && <Button variant="secondary" isPending={act.isPending} onPress={() => act.mutate((s) => careersApi.withdraw(s, a.id, lang))}>{t('car.account.withdraw')}</Button>}
@@ -402,7 +402,7 @@ function CareersAccountPageBody() {
             {confirmErase && (
               <Banner tone="warning" title={t('cof.erase.title')}>
                 <p>{t('cof.erase.text')}</p>
-                <div className="erp-careers-actions">
+                <div className="erp-careers-actions erp-final-step">
                   <Button variant="danger" isPending={act.isPending} onPress={() => act.mutate(async (s) => { await careersApi.erase(s, lang); setConfirmErase(false); setErased(true); })}>{t('cof.erase.confirm')}</Button>
                   <Button variant="quiet" onPress={() => setConfirmErase(false)}>{t('cof.erase.cancel')}</Button>
                 </div>

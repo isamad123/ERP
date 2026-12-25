@@ -39,9 +39,6 @@
   align-items: center;
   inline-size: 100%;
   padding: var(--space-3);
-  border: var(--border-width) solid var(--color-border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--color-surface-raised);
   text-align: start;
 }
 

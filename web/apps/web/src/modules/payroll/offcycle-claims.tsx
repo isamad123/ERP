@@ -67,7 +67,7 @@ export function ClaimsTab({ groupId }: { groupId: string }) {
       {(list.data?.hidden ?? 0) > 0 && <p className="erp-muted">{t('ofc.claims.hidden', { count: formatInteger(list.data?.hidden ?? 0, numbers) })}</p>}
       {items.length === 0 ? <EmptyState title={t('ofc.claims.empty')} /> : (
         <ScrollRegion label={t('ofc.claims.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('ofc.claims.table')}</caption>
             <thead>
               <tr>

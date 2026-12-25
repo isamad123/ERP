@@ -46,7 +46,7 @@ export default function UsersPage() {
           action={<Button variant="primary" onPress={() => { void list.refetch(); }}>{t('pc.audit.search')}</Button>} />
       ) : rows.length === 0 ? <EmptyState title={t('pc.users.empty')} /> : (
         <ScrollRegion label={t('pc.users.title')}>
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption className="erp-visually-hidden">{t('pc.users.title')}</caption>
             <thead><tr>
               <th scope="col">{t('pc.users.col.name')}</th><th scope="col">{t('pc.users.col.email')}</th><th scope="col">{t('pc.users.col.role')}</th>

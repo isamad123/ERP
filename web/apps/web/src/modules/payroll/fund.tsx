@@ -49,7 +49,7 @@ export default function FundScreen() {
         : accounts.data.accounts.length === 0 ? <EmptyState title={t('fnd.empty')} />
         : (
           <ScrollRegion label={t('fnd.table')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('fnd.table')}</caption>
               <thead><tr><th scope="col">{t('fnd.col.employee')}</th><th scope="col">{t('fnd.col.scheme')}</th><th scope="col">{t('fnd.col.opened')}</th><th scope="col">{t('fnd.col.status')}</th><th scope="col">{t('fnd.col.balance')}</th><th scope="col">{t('fnd.col.actions')}</th></tr></thead>
               <tbody>

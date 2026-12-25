@@ -10,20 +10,6 @@
   max-inline-size: 100%;
 }
 
-.erp-loc-table {
-  inline-size: 100%;
-  border-collapse: collapse;
-}
-
-.erp-loc-table th,
-.erp-loc-table td {
-  padding-block: var(--space-2);
-  padding-inline: var(--space-2);
-  text-align: start;
-  vertical-align: top;
-  border-block-end: var(--border-width) solid var(--color-border-subtle);
-}
-
 .erp-loc-table .erp-num {
   text-align: end;
   font-variant-numeric: tabular-nums;
@@ -42,9 +28,6 @@
   gap: var(--space-1);
   padding-block: var(--space-3);
   padding-inline: var(--space-4);
-  border: var(--border-width) solid var(--color-border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--color-surface-raised);
 }
 
 .erp-loc-count dt {

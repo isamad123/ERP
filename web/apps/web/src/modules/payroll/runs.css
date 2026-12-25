@@ -22,23 +22,9 @@
   overflow-wrap: anywhere;
 }
 
-.erp-run-table {
-  inline-size: 100%;
-  border-collapse: collapse;
-}
-
 .erp-run-table caption {
   text-align: start;
   padding-block: var(--space-2);
-}
-
-.erp-run-table th,
-.erp-run-table td {
-  text-align: start;
-  padding-block: var(--space-2);
-  padding-inline: var(--space-3);
-  border-block-end: var(--border-width) solid var(--color-border-subtle);
-  vertical-align: top;
 }
 
 .erp-run-table .erp-run-num {

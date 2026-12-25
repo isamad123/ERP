@@ -208,7 +208,7 @@ function RolesTab({ user, access, canAssign }: { user: UserRecord; access: Acces
         <div className="erp-stack">
           {canAssign && <div><Button variant="primary" onPress={() => setGive(true)}>{t('users.roles.give')}</Button></div>}
           {data.roles.length === 0 ? <EmptyState title={t('users.roles.empty')}>{t('users.roles.empty.body')}</EmptyState> : (
-            <table className="erp-table">
+            <table className="erp-table erp-table-stack">
               <caption className="erp-visually-hidden">{t('users.tab.roles')}</caption>
               <thead><tr>
                 <th scope="col">{t('users.role')}</th><th scope="col">{t('users.company')}</th><th scope="col">{t('users.roles.from')}</th>
@@ -324,7 +324,7 @@ function ScopesTab({ access }: { access: AccessQuery }) {
   return (
     <AccessState access={access}>
       {(data) => data.scopes.length === 0 ? <EmptyState title={t('users.scopes.empty')}>{t('users.scopes.empty.body')}</EmptyState> : (
-        <table className="erp-table">
+        <table className="erp-table erp-table-stack">
           <caption className="erp-visually-hidden">{t('users.tab.scopes')}</caption>
           <thead><tr><th scope="col">{t('users.scopes.resource')}</th><th scope="col">{t('users.scopes.scope')}</th><th scope="col">{t('users.scopes.from')}</th></tr></thead>
           <tbody>
@@ -426,7 +426,7 @@ function FactorsTab({ access }: { access: AccessQuery }) {
   return (
     <AccessState access={access}>
       {(data) => data.mfaDevices.length === 0 ? <EmptyState title={t('users.factors.empty')}>{t('users.factors.empty.body')}</EmptyState> : (
-        <table className="erp-table">
+        <table className="erp-table erp-table-stack">
           <caption className="erp-visually-hidden">{t('users.tab.factors')}</caption>
           <thead><tr><th scope="col">{t('users.factors.method')}</th><th scope="col">{t('users.factors.added')}</th><th scope="col">{t('users.factors.lastUsed')}</th><th scope="col">{t('users.roles.state')}</th></tr></thead>
           <tbody>

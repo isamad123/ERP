@@ -113,7 +113,7 @@ function ImportStatement() {
               </Banner>)}
             {read.lines.length > 0 && (
               <ScrollRegion label={t('card.preview')}>
-                <table className="erp-exp-table"><caption className="erp-visually-hidden">{t('card.preview')}</caption>
+                <table className="erp-table erp-exp-table"><caption className="erp-visually-hidden">{t('card.preview')}</caption>
                   <thead><tr><th scope="col">{t('card.column.date')}</th><th scope="col">{t('card.column.amount')}</th><th scope="col">{t('card.column.merchant')}</th><th scope="col">{t('card.column.reference')}</th><th scope="col">{t('card.column.employeeNo')}</th></tr></thead>
                   <tbody>{read.lines.slice(0, 20).map((l) => <tr key={l.rowNo}><td>{f(l.date)}</td><td><Money value={l.amount} currency={l.currencyCode ?? (currency.trim().length === 3 ? currency.trim().toUpperCase() : 'XXX')} /></td><td><bdi>{l.merchant}</bdi></td><td><bdi>{l.reference}</bdi></td><td><bdi>{l.employeeNo}</bdi></td></tr>)}</tbody>
                 </table>
@@ -176,7 +176,7 @@ function Statement() {
         </div>
         {rows.length === 0 ? <EmptyState title={t('card.empty')} /> : (
           <ScrollRegion label={t('card.lines')}>
-            <table className="erp-exp-table"><caption className="erp-visually-hidden">{t('card.lines')}</caption>
+            <table className="erp-table erp-exp-table"><caption className="erp-visually-hidden">{t('card.lines')}</caption>
               <thead><tr><th scope="col">{t('card.column.date')}</th><th scope="col">{t('card.column.employeeNo')}</th><th scope="col">{t('card.column.merchant')}</th><th scope="col">{t('card.column.reference')}</th><th scope="col">{t('card.column.amount')}</th><th scope="col">{t('trip.status')}</th><th scope="col">{t('card.actions')}</th></tr></thead>
               <tbody>{rows.map((l) => (
                 <tr key={l.id}>
@@ -214,7 +214,7 @@ function ChooseDialog({ line, onClose, onDone }: { line: CardLine; onClose: () =
         {options.data && (options.data.length === 0 ? <p>{t('card.choose.none')}</p> : (
           <ul className="erp-exp-lines" aria-label={t('card.choose.list')}>
             {options.data.map((c) => (
-              <li key={c.claimLineId} className="erp-exp-line"><span><bdi>{c.claimNo}</bdi> · <bdi>{c.employeeNo}</bdi> · {f(c.date)} · <Money value={c.amount} currency={c.currencyCode} /></span>
+              <li key={c.claimLineId} className="erp-card erp-exp-line"><span><bdi>{c.claimNo}</bdi> · <bdi>{c.employeeNo}</bdi> · {f(c.date)} · <Money value={c.amount} currency={c.currencyCode} /></span>
                 <Button variant="secondary" isPending={act.isPending && act.variables === c.claimLineId} onPress={() => act.mutate(c.claimLineId)}>{t('card.choose.this', { no: c.claimNo })}</Button></li>))}
           </ul>))}
         <TextField label={t('card.ignore.reason')} help={t('card.ignore.help')} maxLength={500} value={reason} onChange={setReason} />

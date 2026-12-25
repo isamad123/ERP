@@ -114,7 +114,7 @@ export function SectionPanel({ def, ownerKey, canWrite }: { def: SectionDef; own
       {rows.isError && (rows.error instanceof ApiProblem && rows.error.status === 403 ? <EmptyState title={t('emp.section.denied')} /> : <ErrorPanel title={t('emp.error.load')} message={refusal(rows.error)} />)}
       {rows.isSuccess && (rows.data.length === 0 ? <EmptyState title={t('emp.section.empty')} /> : (
         <ScrollRegion label={t(def.title)}>
-          <table className="erp-emp-table" aria-label={t(def.title)}>
+          <table className="erp-table erp-emp-table" aria-label={t(def.title)}>
             <thead><tr>{def.columns.map((c) => <th key={c} scope="col">{columnLabel(c)}</th>)}{canWrite && <th scope="col"><span className="erp-visually-hidden">{t('emp.col.actions')}</span></th>}</tr></thead>
             <tbody>
               {rows.data.map((row) => (

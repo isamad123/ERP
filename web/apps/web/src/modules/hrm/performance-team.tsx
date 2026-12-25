@@ -51,7 +51,7 @@ export default function TeamGoalsScreen() {
           : <ErrorPanel title={t('perf.team.error')} message={message(goals.error)} action={<Button onPress={() => { void goals.refetch(); }}>{t('perf.retry')}</Button>} />)}
         {goals.data && groups.length === 0 && <EmptyState title={t('perf.team.empty')}>{t('perf.team.empty.body')}</EmptyState>}
         {groups.map((g) => (
-          <section key={g.key} className="erp-perf-panel" aria-label={g.label || t('perf.team.unit')}>
+          <section key={g.key} className="erp-card erp-perf-panel" aria-label={g.label || t('perf.team.unit')}>
             <h2><bdi>{g.label || t('perf.team.unit')}</bdi> <span className="erp-small erp-muted">{t('perf.team.goalCount', { count: figure(g.goals.length) })}</span></h2>
             <GoalsTable goals={g.goals} label={t('perf.team.goalsOf', { person: g.label || t('perf.team.unit') })} cycleClosed={!!closed} />
           </section>))}

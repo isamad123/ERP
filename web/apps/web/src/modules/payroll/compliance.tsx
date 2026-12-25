@@ -123,7 +123,7 @@ function TasksTab() {
       {list.data && items.length === 0 && <EmptyState title={t('cpl.tasks.empty')}>{t('cpl.tasks.empty.body')}</EmptyState>}
       {items.length > 0 && (
         <ScrollRegion label={t('cpl.tasks.region')}>
-          <table className="erp-cpl-table">
+          <table className="erp-table erp-cpl-table">
             <caption className="erp-visually-hidden">{t('cpl.tasks.region')}</caption>
             <thead><tr>
               <th scope="col">{t('cpl.col.obligation')}</th><th scope="col">{t('cpl.col.authority')}</th><th scope="col">{t('cpl.col.period')}</th>

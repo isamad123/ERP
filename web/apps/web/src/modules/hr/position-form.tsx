@@ -159,7 +159,7 @@ function Editor({ row, history }: { row: PositionRow | null; history: PositionRo
         <section className="erp-section" aria-labelledby="pos-history">
           <h2 id="pos-history" className="erp-h2">{t('pos.history.title')}</h2>
           <ScrollRegion className="erp-pos-scroll" label={t('pos.history.title')}>
-            <table className="erp-pos-table" aria-label={t('pos.history.title')}>
+            <table className="erp-table erp-pos-table" aria-label={t('pos.history.title')}>
               <thead><tr><th scope="col">{t('pos.positions.col.from')}</th><th scope="col">{t('pos.positions.col.title')}</th><th scope="col" className="erp-num">{t('pos.positions.col.fte')}</th><th scope="col">{t('pos.positions.col.status')}</th></tr></thead>
               <tbody>
                 {history.map((h) => (

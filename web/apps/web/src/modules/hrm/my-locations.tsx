@@ -51,7 +51,7 @@ function MyPunches() {
       {punches.isError && <ErrorPanel title={t('loc.my.loadError')} message={refusal(punches.error)} />}
       {data && (data.items.length === 0 ? <EmptyState title={t('loc.my.empty')}>{t('loc.my.empty.body')}</EmptyState> : (
         <ScrollRegion className="erp-loc-scroll" label={caption}>
-          <table className="erp-loc-table">
+          <table className="erp-table erp-loc-table">
             <caption className="erp-visually-hidden">{caption}</caption>
             <thead><tr>
               <th scope="col">{t('loc.col.day')}</th><th scope="col">{t('loc.col.time')}</th><th scope="col">{t('loc.col.direction')}</th><th scope="col">{t('loc.col.result')}</th>
@@ -94,7 +94,7 @@ function MyExceptions() {
       {list.isError && <ErrorPanel title={t('loc.my.exceptions.loadError')} message={refusal(list.error)} />}
       {list.data && (list.data.items.length === 0 ? <EmptyState title={t('loc.my.exceptions.empty')} /> : (
         <ScrollRegion className="erp-loc-scroll" label={caption}>
-          <table className="erp-loc-table">
+          <table className="erp-table erp-loc-table">
             <caption className="erp-visually-hidden">{caption}</caption>
             <thead><tr>
               <th scope="col">{t('loc.col.day')}</th><th scope="col">{t('loc.col.exception')}</th><th scope="col">{t('loc.col.severity')}</th><th scope="col">{t('loc.col.distance')}</th>

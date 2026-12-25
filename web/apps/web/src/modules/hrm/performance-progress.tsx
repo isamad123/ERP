@@ -65,7 +65,7 @@ export function ProgressHistory({ goalId }: { goalId: string }) {
       {history.data && history.data.length === 0 && <EmptyState title={t('perf.progress.history.empty')}>{t('perf.progress.history.empty.body')}</EmptyState>}
       {history.data && history.data.length > 0 && (
         <ScrollRegion label={t('perf.progress.history')}>
-          <table className="erp-perf-table">
+          <table className="erp-table erp-perf-table">
             <caption className="erp-visually-hidden">{t('perf.progress.history')}</caption>
             <thead><tr>
               <th scope="col">{t('perf.field.when')}</th><th scope="col">{t('perf.field.progress')}</th><th scope="col">{t('perf.progress.actual')}</th><th scope="col">{t('perf.progress.comment')}</th><th scope="col">{t('perf.progress.evidence')}</th>

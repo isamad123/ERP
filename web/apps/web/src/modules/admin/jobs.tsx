@@ -92,7 +92,7 @@ function Definitions() {
     <Loaded query={query}>
       {(jobs) => jobs.length === 0 ? <EmptyState title={t('jobs.empty')}>{t('jobs.empty.body')}</EmptyState> : (
         <>
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption className="erp-visually-hidden">{t('jobs.tab.jobs')}</caption>
             <thead><tr>
               <th scope="col">{t('jobs.col.job')}</th><th scope="col">{t('jobs.col.schedule')}</th><th scope="col">{t('jobs.col.next')}</th>
@@ -158,7 +158,7 @@ function Runs() {
       <Loaded query={runs}>
         {(rows) => rows.length === 0 ? <EmptyState title={t('jobs.runs.empty')}>{t('jobs.runs.empty.body')}</EmptyState> : (
           <>
-            <table className="erp-table">
+            <table className="erp-table erp-table-stack">
               <caption className="erp-visually-hidden">{t('jobs.tab.runs')}</caption>
               <thead><tr>
                 <th scope="col">{t('jobs.col.job')}</th><th scope="col">{t('jobs.col.status')}</th><th scope="col">{t('jobs.col.progress')}</th>
@@ -244,7 +244,7 @@ function RunPage() {
               <section className="erp-stack" aria-labelledby="run-log">
                 <h2 id="run-log" className="erp-h3">{t('jobs.run.logs')}</h2>
                 {logs.length === 0 ? <p className="erp-muted">{t('jobs.run.logs.empty')}</p> : (
-                  <table className="erp-table">
+                  <table className="erp-table erp-table-stack">
                     <caption className="erp-visually-hidden">{t('jobs.run.logs')}</caption>
                     <tbody>
                       {logs.map((l, i) => (

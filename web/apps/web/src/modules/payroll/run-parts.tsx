@@ -49,7 +49,7 @@ export function FlagsPart({ run, onChanged }: { run: RunSummary; onChanged: () =
       <SelectField label={t('run.flags.filter')} options={options} value={flag} onChange={setFlag} />
       {data.items.length === 0 ? <EmptyState title={t('run.flags.empty')} /> : (
         <ScrollRegion label={t('run.flags.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('run.flags.table')}</caption>
             <thead><tr><th scope="col">{t('run.flags.col.employee')}</th><th scope="col">{t('run.flags.col.flags')}</th><th scope="col">{t('run.flags.col.actions')}</th></tr></thead>
             <tbody>
@@ -141,7 +141,7 @@ export function VariancePart({ run }: { run: RunSummary }) {
       {v.totals && <p role="status">{t('run.variance.totals', { net: money(v.totals.net), previous: money(v.totals.previousNet), difference: money(v.totals.difference), percent: pct(v.totals.percent) })}</p>}
       {v.compareTo && changed.length === 0 ? <EmptyState title={t('run.variance.empty')} /> : changed.length > 0 && (
         <ScrollRegion label={t('run.variance.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('run.variance.table')}</caption>
             <thead>
               <tr>
@@ -237,7 +237,7 @@ export function LogPart({ run }: { run: RunSummary }) {
     <div className="erp-stack">
       <h2 className="erp-h3">{t('run.log.title')}</h2>
       <ScrollRegion label={t('run.log.table')}>
-        <table className="erp-run-table">
+        <table className="erp-table erp-run-table">
           <caption className="erp-visually-hidden">{t('run.log.table')}</caption>
           <thead><tr><th scope="col">{t('run.log.col.stage')}</th><th scope="col">{t('run.log.col.time')}</th><th scope="col">{t('run.log.col.reason')}</th></tr></thead>
           <tbody>

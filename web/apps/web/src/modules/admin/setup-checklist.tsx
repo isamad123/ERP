@@ -52,7 +52,7 @@ function ModuleCard({ module, companyId }: { module: ModuleReadiness; companyId:
       {module.isLive && module.liveNote && <Banner tone="warning">{t('setup.checklist.liveOverride', { reason: module.liveNote })}</Banner>}
       {module.goLiveActions.length > 0 && <p className="erp-small erp-muted">{t('setup.checklist.actions', { actions: module.goLiveActions.map(actionText).join(', ') })}</p>}
       <ScrollRegion className="erp-table-scroll" label={name}>
-        <table className="erp-table" aria-label={name}>
+        <table className="erp-table erp-table-stack" aria-label={name}>
           <thead><tr>
             <th scope="col">{t('setup.checklist.col.item')}</th><th scope="col">{t('setup.checklist.col.status')}</th><th scope="col">{t('setup.checklist.col.fix')}</th>
           </tr></thead>

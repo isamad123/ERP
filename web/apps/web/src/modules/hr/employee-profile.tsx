@@ -174,7 +174,7 @@ function ContractsTab({ employmentId }: { employmentId: string }) {
       <h2 className="erp-emp-h3">{t('emp.tab.contracts')}</h2>
       {list.data.items.length === 0 ? <EmptyState title={t('emp.contracts.empty')} /> : (
         <ScrollRegion label={t('emp.tab.contracts')}>
-          <table className="erp-emp-table" aria-label={t('emp.tab.contracts')}>
+          <table className="erp-table erp-emp-table" aria-label={t('emp.tab.contracts')}>
             <thead><tr><th scope="col">{t('emp.field.contractNo')}</th><th scope="col">{t('emp.field.startDate')}</th><th scope="col">{t('emp.field.endDate')}</th><th scope="col">{t('emp.col.status')}</th></tr></thead>
             <tbody>{list.data.items.map((c) => (<tr key={c.id}><th scope="row"><bdi>{c.contractNo}</bdi></th><td>{date(c.startDate)}</td><td>{date(c.endDate)}</td><td>{t(`emp.contract.${c.status}` as MessageKey)}</td></tr>))}</tbody>
           </table>
@@ -198,7 +198,7 @@ function ProbationTab({ employmentId }: { employmentId: string }) {
       <h2 className="erp-emp-h3">{t('emp.tab.probation')}</h2>
       {list.data.items.length === 0 ? <EmptyState title={t('emp.probation.empty')} /> : (
         <ScrollRegion label={t('emp.tab.probation')}>
-          <table className="erp-emp-table" aria-label={t('emp.tab.probation')}>
+          <table className="erp-table erp-emp-table" aria-label={t('emp.tab.probation')}>
             <thead><tr><th scope="col">{t('emp.field.startDate')}</th><th scope="col">{t('emp.field.endDate')}</th><th scope="col">{t('emp.field.extendedTo')}</th><th scope="col">{t('emp.field.decisionDate')}</th><th scope="col">{t('emp.col.status')}</th></tr></thead>
             <tbody>{list.data.items.map((p) => (<tr key={p.id}><td>{date(p.startDate)}</td><td>{date(p.endDate)}</td><td>{date(p.extendedTo)}</td><td>{date(p.decisionDate)}</td><td>{t(`emp.probation.${p.status}` as MessageKey)}</td></tr>))}</tbody>
           </table>
