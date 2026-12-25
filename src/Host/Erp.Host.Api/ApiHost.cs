@@ -169,6 +169,7 @@ public static partial class ApiHost
         Erp.Hrm.Infrastructure.Recruitment.RecruitmentServices.AddHrmRecruitment(services); // S1.66a requisitions, postings, candidates, the public careers page
         Erp.Hrm.Infrastructure.Attendance.Sites.SiteServices.AddHrmSites(services); // S1.64a attendance sites, geo-fences, applicability, the temporary-site approval
         Erp.Hrm.Infrastructure.Tasks.TaskServices.AddHrmTasks(services); // S1.67a field tasks, their review, files and field-duty assignments (mode D)
+        Erp.Hrm.Infrastructure.Trails.TrailServices.AddHrmTrails(services); // S1.81b work-time trails: assignments, notice, points, views, export, the switch's guards
         Erp.Hrm.Infrastructure.Relations.CaseServices.AddHrmCases(services); // S1.72a employee-relations cases, their decision's end and files
         Erp.Hrm.Infrastructure.Relations.Helpdesk.HelpdeskServices.AddHrmHelpdesk(services); // S1.72c the HR helpdesk and the knowledge base
         Erp.Hrm.Infrastructure.Relations.Assets.AssetServices.AddHrmAssets(services); // S1.72d assets, resources and consumables
@@ -545,6 +546,7 @@ public static partial class ApiHost
         Erp.Hrm.Api.Attendance.SiteEndpoints.MapHrmSiteEndpoints(api); // S1.64a attendance sites, geo-fences and applicability
         Erp.Hrm.Api.Attendance.LocationEndpoints.MapHrmLocationEndpoints(api); // S1.64b phone punches with location, notices, exceptions, simulator
         Erp.Hrm.Api.Tasks.TaskEndpoints.MapHrmTaskEndpoints(api); // S1.67a field tasks, task types and templates, field-duty assignments
+        Erp.Hrm.Api.Trails.TrailEndpoints.MapHrmTrailEndpoints(api); // S1.81b work-time trails
         Erp.Hrm.Api.Relations.CaseEndpoints.MapHrmCaseEndpoints(api); // S1.72a case types and cases
         Erp.Hrm.Api.Relations.HelpdeskEndpoints.MapHrmHelpdeskEndpoints(api); // S1.72c the HR helpdesk and the knowledge base
         Erp.Hrm.Api.Relations.EngagementEndpoints.MapHrmEngagementEndpoints(api); // S1.72c instalment 2: announcements, polls, surveys, directory

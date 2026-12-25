@@ -343,7 +343,7 @@ public sealed class AuthenticationService(
             }
 
             // The token replaced by the last rotation came back: it may have been stolen, so the session ends (ruling P6, CR-016).
-            await IdentityDb.RaiseAsync(connection, tx, IdentityEvents.SessionsRevoked, session.UserId, ControlPlane.Provisioning.BaselineSeed.SystemUserId, now, new { reason = "refresh_reuse", session = session.Id }, cancellationToken).ConfigureAwait(false);
+            await IdentityDb.RaiseAsync(connection, tx, IdentityEvents.SessionsRevoked, session.UserId, ControlPlane.Provisioning.BaselineSeed.SystemUserId, now, new { reason = "refresh_reuse", session = session.Id, device = session.DeviceId }, cancellationToken).ConfigureAwait(false);
             return await EndAsync("refresh_reuse").ConfigureAwait(false);
         }
 
@@ -465,7 +465,7 @@ public sealed class AuthenticationService(
         await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         if (await IdentityDb.RevokeSessionAsync(connection, tx, sessionId, userId, "sign_out", now, cancellationToken).ConfigureAwait(false) == 1)
         {
-            await IdentityDb.RaiseAsync(connection, tx, IdentityEvents.SessionsRevoked, userId, userId, now, new { reason = "sign_out", session = sessionId }, cancellationToken).ConfigureAwait(false);
+            await IdentityDb.RaiseAsync(connection, tx, IdentityEvents.SessionsRevoked, userId, userId, now, new { reason = "sign_out", session = sessionId, device = await IdentityDb.DeviceOfSessionAsync(connection, tx, sessionId, cancellationToken).ConfigureAwait(false) }, cancellationToken).ConfigureAwait(false);
             await Sync.PushTokenRows.EndForSessionAsync(connection, tx, sessionId, Sync.PushTokenRows.SignedOut, userId, now, cancellationToken).ConfigureAwait(false); // S1.61b: a phone's sign-out ends its push tokens
         }
 
