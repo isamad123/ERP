@@ -3,7 +3,7 @@
   display: flex;
   flex-direction: column;
   min-block-size: 100vh;
-  background: var(--color-surface);
+  background: var(--color-bg);
 }
 
 .erp-report-top {

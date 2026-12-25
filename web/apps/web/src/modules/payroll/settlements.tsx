@@ -23,7 +23,7 @@ const CHIP: Record<string, Status> = { draft: 'draft', calculated: 'info', block
 const STATUSES = ['draft', 'calculated', 'blocked', 'submitted', 'approved', 'paid', 'cancelled'];
 const KINDS = ['pending_salary', 'leave_encashment', 'gratuity', 'notice_pay', 'notice_recovery', 'loan_recovery', 'advance_recovery', 'bond_recovery', 'bonus', 'tax_adjustment', 'pf_payout', 'other', 'asset_recovery'];
 const MANUAL = ['asset_recovery', 'bonus', 'tax_adjustment', 'pf_payout', 'other'];
-const SOURCES = ['clearance', 'approval', 'loans', 'expenses', 'assets', 'tasks', 'compliance'];
+const SOURCES = ['clearance', 'approval', 'loans', 'expenses', 'assets', 'tasks', 'compliance', 'travel_advances'];
 
 export default function SettlementsScreen() {
   return (
@@ -83,7 +83,7 @@ function SettlementList() {
       <SelectField label={t('stl.filter.status')} options={options} value={status} onChange={setStatus} />
       {items.length === 0 ? <EmptyState title={t('stl.empty')}>{t('stl.empty.help')}</EmptyState> : (
         <ScrollRegion label={t('stl.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('stl.table')}</caption>
             <thead>
               <tr>
@@ -201,7 +201,7 @@ function SettlementPage() {
         <h2 id="stl-lines">{t('stl.lines')}</h2>
         {s.lines.length === 0 ? <EmptyState title={t('stl.lines.empty')} /> : (
           <ScrollRegion label={t('stl.lines')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('stl.lines')}</caption>
               <thead><tr><th scope="col">{t('stl.col.kind')}</th><th scope="col">{t('stl.col.component')}</th><th scope="col">{t('stl.col.amount')}</th><th scope="col">{t('stl.col.how')}</th><th scope="col"><span className="erp-visually-hidden">{t('stl.col.actions')}</span></th></tr></thead>
               <tbody>
@@ -230,7 +230,7 @@ function SettlementPage() {
         <p className="erp-muted">{t('stl.items.help')}</p>
         {s.items.length === 0 ? <EmptyState title={t('stl.items.empty')} /> : (
           <ScrollRegion label={t('stl.items')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('stl.items')}</caption>
               <thead><tr><th scope="col">{t('stl.col.source')}</th><th scope="col">{t('stl.col.item')}</th><th scope="col">{t('stl.col.status')}</th><th scope="col">{t('stl.col.resolution')}</th><th scope="col"><span className="erp-visually-hidden">{t('stl.col.actions')}</span></th></tr></thead>
               <tbody>

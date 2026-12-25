@@ -134,7 +134,7 @@ function MapResult({ data, texts, onOpen }: { data: MapAnswer; texts: MapTexts; 
       {data.truncated && <Banner tone="warning" title={t('loc.map.truncated')}>{null}</Banner>}
       <dl className="erp-loc-counts" aria-label={t('loc.map.counts')}>
         {([['points', c.points], ['people', c.people], ['inside', c.inside], ['outside', c.outside], ['exceptions', c.exceptions], ['openExceptions', c.openExceptions], ['syncedLater', c.syncedLater]] as const).map(([k, n]) => (
-          <div key={k} className="erp-loc-count"><dt>{t(`loc.count.${k}` as MessageKey)}</dt><dd>{f.count(n)}</dd></div>
+          <div key={k} className="erp-card erp-loc-count"><dt>{t(`loc.count.${k}` as MessageKey)}</dt><dd>{f.count(n)}</dd></div>
         ))}
       </dl>
       {data.points.length === 0
@@ -153,7 +153,7 @@ function PointsTable({ points, sites, evidence, onOpen }: { points: MapPointRow[
   const caption = t('loc.points.caption');
   return (
     <ScrollRegion className="erp-loc-scroll" label={caption}>
-      <table className="erp-loc-table">
+      <table className="erp-table erp-loc-table">
         <caption>{caption}</caption>
         <thead><tr>
           <th scope="col">{t('loc.col.employee')}</th><th scope="col">{t('loc.col.day')}</th><th scope="col">{t('loc.col.time')}</th><th scope="col">{t('loc.col.direction')}</th>
@@ -201,7 +201,7 @@ function SummaryPanel() {
       {summary.isError && <ErrorPanel title={t('loc.summary.loadError')} message={refusal(summary.error)} />}
       {data && (data.bySite.length === 0 ? <EmptyState title={t('loc.summary.empty')} /> : (
         <ScrollRegion className="erp-loc-scroll" label={caption}>
-          <table className="erp-loc-table">
+          <table className="erp-table erp-loc-table">
             <caption>{caption}</caption>
             <thead><tr>
               <th scope="col">{t('loc.col.site')}</th><th scope="col">{t('loc.count.points')}</th><th scope="col">{t('loc.count.people')}</th><th scope="col">{t('loc.count.inside')}</th>

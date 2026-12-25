@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 390 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 400 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 25 |
 | customer | doc | 9 |
-| customer | hrm | 249 |
+| customer | hrm | 259 |
 | customer | iam | 32 |
 | customer | itg | 20 |
 | customer | job | 5 |
@@ -11621,6 +11621,436 @@ Triggers:
 - `tg_taxpayer_class_records_append_only` CREATE TRIGGER tg_taxpayer_class_records_append_only BEFORE DELETE OR UPDATE ON hrm.taxpayer_class_records FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
 - `tg_taxpayer_class_records_no_truncate` CREATE TRIGGER tg_taxpayer_class_records_no_truncate BEFORE TRUNCATE ON hrm.taxpayer_class_records FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
+### hrm.trail_acknowledgements
+
+A person's answer to a trail notice version: accepted, declined or, later, withdrawn; the last one counts (CR-199 Part B, R-1936). Requirements: ATT-43, PRV-06. Source: hrm-trails.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| notice_id | uuid | no |  | fk hrm.trail_notices; the language row shown |
+| version_no | integer | no |  |  |
+| language | text | no |  |  |
+| decision | text | no |  |  |
+| decided_at | timestamp with time zone | no |  |  |
+| device_id | uuid | yes |  | the registered phone when answered on one (the kernel's device id, plain uuid, D-10) |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_trail_acknowledgements_decision` CHECK ((decision = ANY (ARRAY['accepted'::text, 'declined'::text, 'withdrawn'::text])))
+- `fk_trail_acknowledgements_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_trail_acknowledgements_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_trail_acknowledgements_notice_id` FOREIGN KEY (company_id, notice_id) REFERENCES hrm.trail_notices(company_id, id)
+- `pk_trail_acknowledgements` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_trail_acknowledgements_company_id_employment_id` CREATE INDEX ix_trail_acknowledgements_company_id_employment_id ON hrm.trail_acknowledgements USING btree (company_id, employment_id)
+- `ix_trail_acknowledgements_company_id_notice_id` CREATE INDEX ix_trail_acknowledgements_company_id_notice_id ON hrm.trail_acknowledgements USING btree (company_id, notice_id)
+- `ix_trail_acknowledgements_company_id_version_no` CREATE INDEX ix_trail_acknowledgements_company_id_version_no ON hrm.trail_acknowledgements USING btree (company_id, version_no)
+- `ix_trail_acknowledgements_employment_id_decided_at` CREATE INDEX ix_trail_acknowledgements_employment_id_decided_at ON hrm.trail_acknowledgements USING btree (employment_id, decided_at)
+- `ix_trail_acknowledgements_notice_id` CREATE INDEX ix_trail_acknowledgements_notice_id ON hrm.trail_acknowledgements USING btree (notice_id)
+
+Triggers:
+
+- `tg_trail_acknowledgements_append_only` CREATE TRIGGER tg_trail_acknowledgements_append_only BEFORE DELETE OR UPDATE ON hrm.trail_acknowledgements FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_trail_acknowledgements_no_truncate` CREATE TRIGGER tg_trail_acknowledgements_no_truncate BEFORE TRUNCATE ON hrm.trail_acknowledgements FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.trail_assignment_members
+
+An employee named by a version of a trail assignment (CR-199 Part B). Requirements: ATT-72. Source: hrm-trails.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| assignment_id | uuid | no |  | fk hrm.trail_assignments |
+| employment_id | uuid | no |  | fk hrm.employments |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `fk_trail_assignment_members_assignment_id` FOREIGN KEY (company_id, assignment_id) REFERENCES hrm.trail_assignments(company_id, id)
+- `fk_trail_assignment_members_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_trail_assignment_members_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_trail_assignment_members` PRIMARY KEY (id)
+- `uq_trail_assignment_members_assignment_id_employment_id` UNIQUE (assignment_id, employment_id)
+
+Indexes:
+
+- `ix_trail_assignment_members_company_id` CREATE INDEX ix_trail_assignment_members_company_id ON hrm.trail_assignment_members USING btree (company_id)
+- `ix_trail_assignment_members_company_id_assignment_id` CREATE INDEX ix_trail_assignment_members_company_id_assignment_id ON hrm.trail_assignment_members USING btree (company_id, assignment_id)
+- `ix_trail_assignment_members_company_id_employment_id` CREATE INDEX ix_trail_assignment_members_company_id_employment_id ON hrm.trail_assignment_members USING btree (company_id, employment_id)
+- `ix_trail_assignment_members_employment_id` CREATE INDEX ix_trail_assignment_members_employment_id ON hrm.trail_assignment_members USING btree (employment_id)
+
+Triggers:
+
+- `tg_trail_assignment_members_append_only` CREATE TRIGGER tg_trail_assignment_members_append_only BEFORE DELETE OR UPDATE ON hrm.trail_assignment_members FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_trail_assignment_members_no_truncate` CREATE TRIGGER tg_trail_assignment_members_no_truncate BEFORE TRUNCATE ON hrm.trail_assignment_members FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.trail_assignments
+
+A version of a trail assignment: the named employees, the S1.23 rule or the unit whose way at work may be recorded, for a time and a reason (CR-199 Part B, R-1930). Requirements: ATT-72, ROL-03, PRV-08. Source: hrm-trails.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| series_id | uuid | no |  | the assignment: the same for all its versions (the id of its first version) |
+| version_no | integer | no |  | 1 for the first version, then one more per change |
+| target_kind | text | no |  | what the version names; employees are rows of hrm.trail_assignment_members |
+| rule | jsonb | yes |  | an S1.23 assignment rule {conditions: [...]} with at least one condition |
+| org_unit_id | uuid | yes |  | the org.org_units row (plain uuid: D-10) |
+| include_sub_units | boolean | no | false | a unit's sub-units are covered too |
+| people_count | integer | no |  | how many people it covered on its first day when it was made |
+| reason | text | no |  | why these people, in the maker's words |
+| approved_by | uuid | yes |  | the second person, when one was needed (never the maker, FR-XM-32) |
+| approved_at | timestamp with time zone | yes |  |  |
+| ended_at | timestamp with time zone | yes |  | ended before its last day: nobody is recorded under it from this instant (R-1931) |
+| ended_by | uuid | yes |  |  |
+| withdrawn_at | timestamp with time zone | yes |  | a version withdrawn before its first day; it never covered anybody |
+| withdrawn_by | uuid | yes |  |  |
+| valid_from | date | no |  |  |
+| valid_to | date | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_trail_assignments_approval` CHECK ((((approved_by IS NULL) = (approved_at IS NULL)) AND (approved_by IS DISTINCT FROM created_by)))
+- `ck_trail_assignments_end` CHECK ((((ended_at IS NULL) = (ended_by IS NULL)) AND ((withdrawn_at IS NULL) = (withdrawn_by IS NULL))))
+- `ck_trail_assignments_last_day` CHECK ((valid_to IS NOT NULL))
+- `ck_trail_assignments_people_count` CHECK ((people_count >= 0))
+- `ck_trail_assignments_reason` CHECK (((length(btrim(reason)) >= 1) AND (length(btrim(reason)) <= 2000)))
+- `ck_trail_assignments_sub_units` CHECK (((include_sub_units = false) OR (target_kind = 'unit'::text)))
+- `ck_trail_assignments_target` CHECK ((((target_kind = 'employees'::text) AND (rule IS NULL) AND (org_unit_id IS NULL)) OR ((target_kind = 'rule'::text) AND (rule IS NOT NULL) AND (org_unit_id IS NULL)) OR ((target_kind = 'unit'::text) AND (rule IS NULL) AND (org_unit_id IS NOT NULL))))
+- `ck_trail_assignments_target_kind` CHECK ((target_kind = ANY (ARRAY['employees'::text, 'rule'::text, 'unit'::text])))
+- `ck_trail_assignments_valid_to` CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
+- `ck_trail_assignments_version_no` CHECK ((version_no >= 1))
+- `ex_trail_assignments_series_id` EXCLUDE USING gist (series_id WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&) WHERE ((withdrawn_at IS NULL))
+- `fk_trail_assignments_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_trail_assignments` PRIMARY KEY (id)
+- `uq_trail_assignments_company_id_id` UNIQUE (company_id, id)
+- `uq_trail_assignments_series_id_version_no` UNIQUE (series_id, version_no)
+
+Indexes:
+
+- `ix_trail_assignments_company_id_valid_from` CREATE INDEX ix_trail_assignments_company_id_valid_from ON hrm.trail_assignments USING btree (company_id, valid_from)
+
+Triggers:
+
+- `tg_trail_assignments_rules` CREATE TRIGGER tg_trail_assignments_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.trail_assignments FOR EACH ROW EXECUTE FUNCTION hrm.tg_trail_assignments_rules()
+
+### hrm.trail_gaps
+
+A time in a session with no recording, as the phone reported it: a pause, no signal, permission or location off, low battery, phone or app off (CR-199 Part B, R-1939). Requirements: ATT-79. Source: hrm-trails.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| session_id | uuid | no |  | fk hrm.trail_sessions |
+| employment_id | uuid | no |  | fk hrm.employments |
+| kind | text | no |  | never shown to a line manager |
+| from_at | timestamp with time zone | no |  |  |
+| to_at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_trail_gaps_kind` CHECK ((kind = ANY (ARRAY['pause'::text, 'no_signal'::text, 'permission_off'::text, 'location_off'::text, 'battery'::text, 'device_off'::text, 'app_stopped'::text])))
+- `ck_trail_gaps_times` CHECK ((to_at >= from_at))
+- `fk_trail_gaps_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_trail_gaps_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_trail_gaps_session_id` FOREIGN KEY (company_id, session_id) REFERENCES hrm.trail_sessions(company_id, id)
+- `pk_trail_gaps` PRIMARY KEY (id)
+- `uq_trail_gaps_session_id_kind_from_at` UNIQUE (session_id, kind, from_at)
+
+Indexes:
+
+- `ix_trail_gaps_company_id` CREATE INDEX ix_trail_gaps_company_id ON hrm.trail_gaps USING btree (company_id)
+- `ix_trail_gaps_company_id_employment_id` CREATE INDEX ix_trail_gaps_company_id_employment_id ON hrm.trail_gaps USING btree (company_id, employment_id)
+- `ix_trail_gaps_company_id_session_id` CREATE INDEX ix_trail_gaps_company_id_session_id ON hrm.trail_gaps USING btree (company_id, session_id)
+- `ix_trail_gaps_employment_id` CREATE INDEX ix_trail_gaps_employment_id ON hrm.trail_gaps USING btree (employment_id)
+
+Triggers:
+
+- `tg_trail_gaps_append_only` CREATE TRIGGER tg_trail_gaps_append_only BEFORE DELETE OR UPDATE ON hrm.trail_gaps FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_trail_gaps_no_truncate` CREATE TRIGGER tg_trail_gaps_no_truncate BEFORE TRUNCATE ON hrm.trail_gaps FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.trail_notices
+
+The trail notice a person answers before anything is recorded, per company, version and language: what is recorded, when, who sees it and how long it is kept (CR-199 Part B, R-1936). Requirements: ATT-43, PRV-06. Source: hrm-trails.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| version_no | integer | no |  | 1, then one more per new version; the language rows of a version share it |
+| language | text | no |  | language code (en, ur, ...) |
+| title | text | no |  |  |
+| body | text | no |  |  |
+| who_sees | jsonb | yes |  | who can see a trail, in the product's own sentences {en, ur}, written from the rules in force when the version is published and never changed (R-1949) |
+| published_at | timestamp with time zone | yes |  |  |
+| published_by | uuid | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_trail_notices_body` CHECK (((length(body) >= 1) AND (length(body) <= 20000)))
+- `ck_trail_notices_language` CHECK ((language ~ '^[a-z]{2,3}$'::text))
+- `ck_trail_notices_status` CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text, 'superseded'::text])))
+- `ck_trail_notices_title` CHECK (((length(title) >= 1) AND (length(title) <= 200)))
+- `ck_trail_notices_version_no` CHECK ((version_no >= 1))
+- `ck_trail_notices_who_sees` CHECK (((status = 'draft'::text) OR (who_sees IS NOT NULL)))
+- `fk_trail_notices_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_trail_notices` PRIMARY KEY (id)
+- `uq_trail_notices_company_id_id` UNIQUE (company_id, id)
+- `uq_trail_notices_company_id_version_no_language` UNIQUE (company_id, version_no, language)
+
+Indexes:
+
+- `ix_trail_notices_company_id_status` CREATE INDEX ix_trail_notices_company_id_status ON hrm.trail_notices USING btree (company_id, status)
+
+Triggers:
+
+- `tg_trail_notices_rules` CREATE TRIGGER tg_trail_notices_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.trail_notices FOR EACH ROW EXECUTE FUNCTION hrm.tg_trail_notices_rules()
+
+### hrm.trail_points
+
+One recorded position of a session, sealed; only the clearing of the position ever changes it (CR-199 Part B, R-1938, R-1940). Requirements: ATT-79, PRV-02, PRV-04. The application may only clear position and set purged_at and purge_reason, once (rule hrm.tg_trail_points_rules). Source: hrm-trails.yaml.
+
+Partitioned by range; 37 partitions.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| session_id | uuid | no |  | fk hrm.trail_sessions |
+| employment_id | uuid | no |  | fk hrm.employments |
+| session_date | date | no |  | the session's local date |
+| captured_at | timestamp with time zone | no |  | capture time in the server's time (the phone's clock difference taken out) |
+| received_at | timestamp with time zone | no |  |  |
+| position | bytea | yes |  | sealed JSON {lat, lon} at six decimals (purpose hrm.trail_points.position); empty once cleared |
+| accuracy_m | numeric(9,2) | no |  | reported accuracy of the position in metres |
+| mock_reported | boolean | no | false | the phone said the position came from a mock provider: a flag, never a refusal |
+| device_risk | boolean | no | false | the phone's registration carried a risk signal (rooted, mock seen): a flag, never a refusal |
+| retention_until | date | no |  | the last day the position is kept, fixed when it was stored |
+| purged_at | timestamp with time zone | yes |  |  |
+| purge_reason | text | yes |  | after_end: the server learned later that the session had already ended, or that a break ran |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_trail_points_accuracy` CHECK ((accuracy_m >= (0)::numeric))
+- `ck_trail_points_cleared` CHECK (((("position" IS NULL) = (purged_at IS NOT NULL)) AND ((purged_at IS NULL) = (purge_reason IS NULL))))
+- `ck_trail_points_purge_reason` CHECK ((purge_reason = ANY (ARRAY['retention'::text, 'retention_shortened'::text, 'erasure'::text, 'after_end'::text])))
+- `ck_trail_points_retention` CHECK ((retention_until >= session_date))
+- `fk_trail_points_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_trail_points_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_trail_points_session_id` FOREIGN KEY (company_id, session_id) REFERENCES hrm.trail_sessions(company_id, id)
+- `pk_trail_points` PRIMARY KEY (id, session_date)
+- `uq_trail_points_session_id_captured_at_session_date` UNIQUE (session_id, captured_at, session_date)
+
+Indexes:
+
+- `ix_trail_points_company_id_employment_id` CREATE INDEX ix_trail_points_company_id_employment_id ON ONLY hrm.trail_points USING btree (company_id, employment_id)
+- `ix_trail_points_company_id_session_date` CREATE INDEX ix_trail_points_company_id_session_date ON ONLY hrm.trail_points USING btree (company_id, session_date)
+- `ix_trail_points_company_id_session_id` CREATE INDEX ix_trail_points_company_id_session_id ON ONLY hrm.trail_points USING btree (company_id, session_id)
+- `ix_trail_points_employment_id_session_date` CREATE INDEX ix_trail_points_employment_id_session_date ON ONLY hrm.trail_points USING btree (employment_id, session_date)
+
+Triggers:
+
+- `tg_trail_points_append_only` CREATE TRIGGER tg_trail_points_append_only BEFORE DELETE OR UPDATE ON hrm.trail_points FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change('position', 'purged_at', 'purge_reason')
+- `tg_trail_points_no_truncate` CREATE TRIGGER tg_trail_points_no_truncate BEFORE TRUNCATE ON hrm.trail_points FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_trail_points_rules` CREATE TRIGGER tg_trail_points_rules BEFORE INSERT OR UPDATE ON hrm.trail_points FOR EACH ROW EXECUTE FUNCTION hrm.tg_trail_points_rules()
+
+### hrm.trail_policies
+
+A version of a company's trail rules: what a phone records, how long positions are kept, what a pause is and when an assignment needs a second person (CR-199 Part B, R-1934). Requirements: ATT-43, PRV-02, PRV-08. Source: hrm-trails.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| version_no | integer | no |  | 1, then one more per change; the highest is in force |
+| sample_interval_minutes | integer | no |  | the shortest time between two points |
+| min_movement_m | integer | no |  | the shortest way between two points; 0 means a point also when standing still |
+| accuracy_ceiling_m | integer | no |  | a position less exact than this is not kept |
+| max_points_per_day | integer | no |  |  |
+| max_minutes_per_day | integer | no |  | the longest a person is recorded on one day |
+| grace_minutes | integer | no |  | how long after the shift's end a trail may still run |
+| retention_days | integer | no |  | how many days after the day of the trail its positions are kept (R-1911: above 365 needs a second person) |
+| display_delay_minutes | integer | no |  | how long after its end a trail stays closed to everybody but the person (at least 15) |
+| battery_floor_percent | integer | yes |  | below this charge the phone stops recording and reports a gap; empty: no floor |
+| pause_allowed | boolean | no | false | whether a person may pause for personal reasons (R-1912) |
+| pauses_per_day | integer | yes |  |  |
+| pause_max_minutes | integer | yes |  | the longest single pause |
+| approval_above | integer | yes |  | more people than this in one assignment need a second person; empty: every assignment does (R-1933) |
+| viewers | jsonb | no |  | which supervisory role sees what of whose trails (R-1949): [{role, reach direct\|below, periods, route, times}], each role once; a role without a line sees nothing |
+| notice_after | timestamp with time zone | no |  | consent counts only to a notice published at or after this time: the last change that recorded, kept or showed more (R-1936, R-1949) |
+| reason | text | yes |  | why the rules changed, in the maker's words |
+| approved_by | uuid | yes |  | the second person, when one was needed (never the maker, FR-XM-32) |
+| approved_at | timestamp with time zone | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_trail_policies_approval` CHECK ((((approved_by IS NULL) = (approved_at IS NULL)) AND (approved_by IS DISTINCT FROM created_by)))
+- `ck_trail_policies_approval_above` CHECK (((approval_above IS NULL) OR (approval_above >= 1)))
+- `ck_trail_policies_battery` CHECK (((battery_floor_percent IS NULL) OR ((battery_floor_percent >= 1) AND (battery_floor_percent <= 99))))
+- `ck_trail_policies_keeping` CHECK (((retention_days >= 1) AND ((display_delay_minutes >= 15) AND (display_delay_minutes <= 10080))))
+- `ck_trail_policies_pause` CHECK (((pause_allowed = (pauses_per_day IS NOT NULL)) AND (pause_allowed = (pause_max_minutes IS NOT NULL)) AND ((COALESCE(pauses_per_day, 1) >= 1) AND (COALESCE(pauses_per_day, 1) <= 50)) AND ((COALESCE(pause_max_minutes, 1) >= 1) AND (COALESCE(pause_max_minutes, 1) <= 1440))))
+- `ck_trail_policies_recording` CHECK ((((sample_interval_minutes >= 1) AND (sample_interval_minutes <= 240)) AND ((min_movement_m >= 0) AND (min_movement_m <= 10000)) AND ((accuracy_ceiling_m >= 1) AND (accuracy_ceiling_m <= 10000)) AND ((max_points_per_day >= 1) AND (max_points_per_day <= 1440)) AND ((max_minutes_per_day >= 1) AND (max_minutes_per_day <= 1440)) AND ((grace_minutes >= 0) AND (grace_minutes <= 480))))
+- `ck_trail_policies_version_no` CHECK ((version_no >= 1))
+- `ck_trail_policies_viewers` CHECK ((jsonb_typeof(viewers) = 'array'::text))
+- `fk_trail_policies_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_trail_policies` PRIMARY KEY (id)
+- `uq_trail_policies_company_id_id` UNIQUE (company_id, id)
+- `uq_trail_policies_company_id_version_no` UNIQUE (company_id, version_no)
+
+Triggers:
+
+- `tg_trail_policies_frozen` CREATE TRIGGER tg_trail_policies_frozen BEFORE DELETE OR UPDATE ON hrm.trail_policies FOR EACH ROW EXECUTE FUNCTION hrm.tg_trail_policies_frozen()
+
+### hrm.trail_protected_members
+
+An employee a version of the trail rules protects: assigning them always needs a second person (CR-199 Part B, R-1933). Requirements: PRV-08. Source: hrm-trails.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| policy_id | uuid | no |  | fk hrm.trail_policies |
+| employment_id | uuid | no |  | fk hrm.employments |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `fk_trail_protected_members_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_trail_protected_members_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_trail_protected_members_policy_id` FOREIGN KEY (company_id, policy_id) REFERENCES hrm.trail_policies(company_id, id)
+- `pk_trail_protected_members` PRIMARY KEY (id)
+- `uq_trail_protected_members_policy_id_employment_id` UNIQUE (policy_id, employment_id)
+
+Indexes:
+
+- `ix_trail_protected_members_company_id` CREATE INDEX ix_trail_protected_members_company_id ON hrm.trail_protected_members USING btree (company_id)
+- `ix_trail_protected_members_company_id_employment_id` CREATE INDEX ix_trail_protected_members_company_id_employment_id ON hrm.trail_protected_members USING btree (company_id, employment_id)
+- `ix_trail_protected_members_company_id_policy_id` CREATE INDEX ix_trail_protected_members_company_id_policy_id ON hrm.trail_protected_members USING btree (company_id, policy_id)
+- `ix_trail_protected_members_employment_id` CREATE INDEX ix_trail_protected_members_employment_id ON hrm.trail_protected_members USING btree (employment_id)
+
+Triggers:
+
+- `tg_trail_protected_members_append_only` CREATE TRIGGER tg_trail_protected_members_append_only BEFORE DELETE OR UPDATE ON hrm.trail_protected_members FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_trail_protected_members_no_truncate` CREATE TRIGGER tg_trail_protected_members_no_truncate BEFORE TRUNCATE ON hrm.trail_protected_members FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.trail_sessions
+
+One stretch of recording: from a check-in on the person's phone to its end, with what allowed it and what came of it; kept when the positions are gone (CR-199 Part B, R-1937). Requirements: ATT-79, PRV-02. Source: hrm-trails.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| device_id | uuid | no |  | the registered phone that checked in; only it sends points (the kernel's device id, plain uuid, D-10) |
+| assignment_id | uuid | no |  | fk hrm.trail_assignments; the version that covered the person at the check-in |
+| policy_id | uuid | no |  | fk hrm.trail_policies; the rules the session runs under to its end |
+| notice_version | integer | no |  | the notice version the person had accepted |
+| session_date | date | no |  | the check-in's local date |
+| check_in_event_id | uuid | no |  | the hrm.attendance_events row (plain uuid: the event table is partitioned; written in the same transaction) |
+| opened_at | timestamp with time zone | no |  |  |
+| must_close_at | timestamp with time zone | no |  | the latest end, fixed at the check-in: shift end plus grace, the day's most minutes, the assignment's last day |
+| must_close_reason | text | no |  |  |
+| closed_at | timestamp with time zone | yes |  |  |
+| close_reason | text | yes |  |  |
+| forgotten | boolean | no | false | no check-out came: the daily job or the next check-in closed it |
+| points_count | integer | no |  | points stored with a position, less those cleared because the session had ended earlier |
+| refused_count | integer | no |  | points the server refused |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_trail_sessions_close_reason` CHECK ((close_reason = ANY (ARRAY['check_out'::text, 'shift_end'::text, 'daily_limit'::text, 'assignment_ended'::text, 'consent_withdrawn'::text, 'sign_out'::text, 'device_ended'::text, 'permission_removed'::text, 'leave'::text])))
+- `ck_trail_sessions_counts` CHECK (((points_count >= 0) AND (refused_count >= 0)))
+- `ck_trail_sessions_end` CHECK ((((closed_at IS NULL) = (close_reason IS NULL)) AND ((closed_at IS NULL) OR ((closed_at >= opened_at) AND (closed_at <= must_close_at)))))
+- `ck_trail_sessions_latest_end` CHECK ((must_close_at > opened_at))
+- `ck_trail_sessions_must_close_reason` CHECK ((must_close_reason = ANY (ARRAY['shift_end'::text, 'daily_limit'::text, 'assignment_ended'::text])))
+- `fk_trail_sessions_assignment_id` FOREIGN KEY (company_id, assignment_id) REFERENCES hrm.trail_assignments(company_id, id)
+- `fk_trail_sessions_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_trail_sessions_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_trail_sessions_policy_id` FOREIGN KEY (company_id, policy_id) REFERENCES hrm.trail_policies(company_id, id)
+- `pk_trail_sessions` PRIMARY KEY (id)
+- `uq_trail_sessions_check_in_event_id` UNIQUE (check_in_event_id)
+- `uq_trail_sessions_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_trail_sessions_assignment_id` CREATE INDEX ix_trail_sessions_assignment_id ON hrm.trail_sessions USING btree (assignment_id)
+- `ix_trail_sessions_company_id_assignment_id` CREATE INDEX ix_trail_sessions_company_id_assignment_id ON hrm.trail_sessions USING btree (company_id, assignment_id)
+- `ix_trail_sessions_company_id_employment_id` CREATE INDEX ix_trail_sessions_company_id_employment_id ON hrm.trail_sessions USING btree (company_id, employment_id)
+- `ix_trail_sessions_company_id_policy_id` CREATE INDEX ix_trail_sessions_company_id_policy_id ON hrm.trail_sessions USING btree (company_id, policy_id)
+- `ix_trail_sessions_company_id_session_date` CREATE INDEX ix_trail_sessions_company_id_session_date ON hrm.trail_sessions USING btree (company_id, session_date)
+- `ix_trail_sessions_device_id` CREATE INDEX ix_trail_sessions_device_id ON hrm.trail_sessions USING btree (device_id)
+- `ix_trail_sessions_employment_id_session_date` CREATE INDEX ix_trail_sessions_employment_id_session_date ON hrm.trail_sessions USING btree (employment_id, session_date)
+- `ix_trail_sessions_policy_id` CREATE INDEX ix_trail_sessions_policy_id ON hrm.trail_sessions USING btree (policy_id)
+- `uq_trail_sessions_employment_id` CREATE UNIQUE INDEX uq_trail_sessions_employment_id ON hrm.trail_sessions USING btree (employment_id) WHERE (closed_at IS NULL)
+
+Triggers:
+
+- `tg_trail_sessions_rules` CREATE TRIGGER tg_trail_sessions_rules BEFORE DELETE OR UPDATE ON hrm.trail_sessions FOR EACH ROW EXECUTE FUNCTION hrm.tg_trail_sessions_rules()
+
+### hrm.trail_use_acknowledgements
+
+A viewer's acknowledgement of the acceptable use of trails before the first look at one (CR-199 Part B, R-1942). Requirements: ATT-72, PRV-11. Source: hrm-trails.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| user_id | uuid | no |  | the viewer (iam.users id, plain uuid: D-10) |
+| text_version | integer | no |  | the version of the acceptable-use text acknowledged |
+| language | text | no |  | language the text was shown in |
+| acknowledged_at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_trail_use_acknowledgements_language` CHECK ((language ~ '^[a-z]{2,3}$'::text))
+- `ck_trail_use_acknowledgements_version` CHECK ((text_version >= 1))
+- `pk_trail_use_acknowledgements` PRIMARY KEY (id)
+- `uq_trail_use_acknowledgements_user_id_text_version` UNIQUE (user_id, text_version)
+
+Triggers:
+
+- `tg_trail_use_acknowledgements_append_only` CREATE TRIGGER tg_trail_use_acknowledgements_append_only BEFORE DELETE OR UPDATE ON hrm.trail_use_acknowledgements FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_trail_use_acknowledgements_no_truncate` CREATE TRIGGER tg_trail_use_acknowledgements_no_truncate BEFORE TRUNCATE ON hrm.trail_use_acknowledgements FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
 ### hrm.training_bonds
 
 Requirements: LND-06. Rule (implemented in S1.43): Active bonds appear in final settlement as bond_recovery (LND-06). Source: hrm-talent.yaml.
@@ -11710,7 +12140,7 @@ Indexes:
 
 ### hrm.travel_advance_entries
 
-Ledger of a travel advance (paid out, applied to the trip's claim, returned); the open balance is paid less applied less returned. Requirements: EXP-04. Rule hrm.tg_travel_advance_entries_balance: paid never exceeds the approved advance and the open balance is never below zero. Source: hrm-pay.yaml.
+Ledger of a travel advance (paid out, applied to the trip's claim, returned, written off in a final settlement); the open balance is paid less all the others. Requirements: EXP-04. Rule hrm.tg_travel_advance_entries_balance: paid never exceeds the approved advance and the open balance is never below zero. Source: hrm-pay.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -11720,7 +12150,7 @@ Ledger of a travel advance (paid out, applied to the trip's claim, returned); th
 | kind | text | no |  |  |
 | amount | numeric(19,4) | no |  | always above zero; the kind gives the direction |
 | entry_date | date | no |  |  |
-| reference | text | yes |  | payment or receipt reference of a payout or a return |
+| reference | text | yes |  | payment or receipt reference of a payout or a return, or the settlement item of a write-off |
 | claim_id | uuid | yes |  | fk hrm.expense_claims; the claim an applied amount was set against |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
@@ -11729,7 +12159,7 @@ Constraints:
 
 - `ck_travel_advance_entries_amount` CHECK ((amount > (0)::numeric))
 - `ck_travel_advance_entries_claim` CHECK (((kind = 'applied'::text) = (claim_id IS NOT NULL)))
-- `ck_travel_advance_entries_kind` CHECK ((kind = ANY (ARRAY['paid'::text, 'applied'::text, 'returned'::text])))
+- `ck_travel_advance_entries_kind` CHECK ((kind = ANY (ARRAY['paid'::text, 'applied'::text, 'returned'::text, 'written_off'::text])))
 - `ck_travel_advance_entries_reference` CHECK (((kind = 'applied'::text) = (reference IS NULL)))
 - `fk_travel_advance_entries_claim_id` FOREIGN KEY (company_id, claim_id) REFERENCES hrm.expense_claims(company_id, id)
 - `fk_travel_advance_entries_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
@@ -11803,6 +12233,7 @@ An employee's request to travel: purpose, dates, estimate and the advance asked 
 | advance_requested | numeric(19,4) | yes |  | null or above zero: an advance is asked for and the route adds finance |
 | advance_approved | numeric(19,4) | yes |  | what the approvers allow, at most what was asked for; set when the request is approved |
 | submitted_at | timestamp with time zone | yes |  |  |
+| approved_at | timestamp with time zone | yes |  | when the route approved it: no payout or return is dated before that day |
 | workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
 | closed_at | timestamp with time zone | yes |  |  |
 | status | text | no |  |  |
@@ -15006,6 +15437,7 @@ Constraints:
 - `hrm.case_note_part` 
 - `hrm.drop_expired_attendance_partitions` 
 - `hrm.drop_expired_location_evidence_partitions` 
+- `hrm.drop_expired_trail_point_partitions` 
 - `hrm.locked_attendance_period` 
 - `hrm.pay_allocation_key` 
 - `hrm.rebuild_attendance_month_totals` 
@@ -15127,6 +15559,11 @@ Constraints:
 - `hrm.tg_tax_declaration_lines_decided` 
 - `hrm.tg_tax_election_years_frozen` 
 - `hrm.tg_tax_elections_rules` 
+- `hrm.tg_trail_assignments_rules` 
+- `hrm.tg_trail_notices_rules` 
+- `hrm.tg_trail_points_rules` 
+- `hrm.tg_trail_policies_frozen` 
+- `hrm.tg_trail_sessions_rules` 
 - `hrm.tg_travel_advance_entries_balance` 
 - `hrm.tg_travel_requests_rules` 
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1

@@ -87,7 +87,7 @@ function PublicationList() {
       {list.isError && <ErrorPanel title={t('pub.loadError')} message={refusal(list.error)} />}
       {list.data && (items.length === 0 ? <EmptyState title={t('pub.empty')}>{t('pub.empty.body')}</EmptyState> : (
         <ScrollRegion label={t('pub.title')}>
-          <table className="erp-pos-table">
+          <table className="erp-table erp-pos-table">
             <thead><tr>
               <th scope="col">{t('pub.col.title')}</th><th scope="col">{t('pub.col.version')}</th><th scope="col">{t('pub.col.status')}</th><th scope="col">{t('pub.col.audience')}</th>
               <th scope="col">{t('pub.col.accepted')}</th><th scope="col">{t('pub.col.published')}</th><th scope="col">{t('pub.col.actions')}</th>
@@ -220,7 +220,7 @@ function ReportDialog({ entry, onOpenChange }: { entry: PublicationEntry; onOpen
   const data: PublicationReport | undefined = report.data;
   const rows = (people: PublicationPerson[], label: MessageKey) => (
     <ScrollRegion label={t(label)}>
-      <table className="erp-pos-table">
+      <table className="erp-table erp-pos-table">
         <thead><tr><th scope="col">{t('pub.report.col.number')}</th><th scope="col">{t('pub.report.col.name')}</th><th scope="col">{t('pub.report.col.unit')}</th><th scope="col">{t('pub.report.col.when')}</th></tr></thead>
         <tbody>{people.map((p) => (
           <tr key={p.employmentId}>

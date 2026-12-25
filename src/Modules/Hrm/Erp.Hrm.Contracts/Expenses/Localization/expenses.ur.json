@@ -48,6 +48,7 @@
   "permissions.hrm.travel_requests.settle": "سفر کی پیشگی رقم کی ادائیگی اور واپسی درج کرنا اور سفر بند کرنا",
   "errors.hrm.card.paid_by_required": "بتائیں کہ کارڈ جاری کرنے والے کو کون ادا کرتا ہے: کمپنی یا ملازم۔",
   "errors.hrm.card.claim_finished": "دعویٰ اس خرچ کے بغیر مکمل ہو چکا ہے یا ادا ہو رہا ہے، اس لیے ملاپ ختم نہیں کیا جا سکتا۔ ملازم یہ خرچ دوبارہ دعوے میں ڈال سکتا ہے۔",
+  "errors.hrm.card.cardholder_unknown": "اس کمپنی میں اس نمبر کا کوئی ملازم نہیں۔",
   "errors.hrm.card.column_missing": "فائل میں اس نام کا کوئی کالم نہیں۔",
   "errors.hrm.card.date_format": "منتخب کریں کہ فائل میں تاریخیں کیسے لکھی ہیں۔",
   "errors.hrm.card.date_unreadable": "تاریخ منتخب کردہ انداز میں نہیں پڑھی جا سکتی۔",
@@ -72,5 +73,6 @@
   "errors.hrm.travel.advance_balance": "یہ منظور شدہ پیشگی رقم سے یا باقی رقم سے زیادہ ہے۔",
   "errors.hrm.travel.kind_invalid": "ادائیگی یا واپسی منتخب کریں۔",
   "errors.hrm.travel.date_in_future": "تاریخ مستقبل کی نہیں ہو سکتی۔",
+  "errors.hrm.travel.date_before_approval": "تاریخ سفر کی منظوری کے دن سے پہلے کی نہیں ہو سکتی۔",
   "errors.hrm.travel.not_usable": "یہ سفر استعمال نہیں ہو سکتا: یہ اسی شخص کا منظور شدہ، کھلا سفر اور دعوے کی کرنسی میں ہونا چاہیے۔"
 }

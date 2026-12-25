@@ -88,7 +88,9 @@ internal sealed class ExpenseOpenItemSource(IExpenseOpenClaims claims) : ISepara
 /// <summary>Open travel advances as an open-item source (slice S1.75d, FR-XM-29, R-2052): one item per trip with money still open; no amount is shown.</summary>
 internal sealed class TravelAdvanceOpenItemSource(IOpenTravelAdvances advances) : ISeparationOpenItemSource
 {
-    public string Code => "travel_advances";
+    public const string SourceCode = "travel_advances";
+
+    public string Code => SourceCode;
 
     public async Task<IReadOnlyList<SeparationOpenItem>> OpenItemsAsync(Guid employmentId, CancellationToken cancellationToken) =>
         [.. (await advances.OpenForAsync(employmentId, cancellationToken).ConfigureAwait(false))

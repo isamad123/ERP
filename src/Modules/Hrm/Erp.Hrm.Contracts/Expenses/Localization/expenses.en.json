@@ -48,6 +48,7 @@
   "permissions.hrm.travel_requests.settle": "Record the payout and return of travel advances and close trips",
   "errors.hrm.card.paid_by_required": "State who pays the card issuer: the company or the employee.",
   "errors.hrm.card.claim_finished": "The claim was finished or is being paid without this expense, so the match cannot be undone. The employee can claim the expense again.",
+  "errors.hrm.card.cardholder_unknown": "No employee of this company has this number.",
   "errors.hrm.card.column_missing": "The file has no column with this name.",
   "errors.hrm.card.date_format": "Choose how dates are written in the file.",
   "errors.hrm.card.date_unreadable": "The date cannot be read in the chosen format.",
@@ -72,5 +73,6 @@
   "errors.hrm.travel.advance_balance": "This is more than the approved advance, or more than what is still open.",
   "errors.hrm.travel.kind_invalid": "Choose a payout or a return.",
   "errors.hrm.travel.date_in_future": "The date cannot be in the future.",
+  "errors.hrm.travel.date_before_approval": "The date cannot be before the day the trip was approved.",
   "errors.hrm.travel.not_usable": "This trip cannot be used: it must be an approved, open trip of the same person in the claim's currency."
 }

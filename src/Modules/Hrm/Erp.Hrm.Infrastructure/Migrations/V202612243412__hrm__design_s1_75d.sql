@@ -78,7 +78,7 @@ create table if not exists hrm.card_statements (
 );
 create unique index if not exists uq_card_statements_company_id_statement_ref on hrm.card_statements (company_id, lower(statement_ref));
 
--- hrm.travel_advance_entries: Ledger of a travel advance (paid out, applied to the trip's claim, returned); the open balance is paid less applied less returned [EXP-04]
+-- hrm.travel_advance_entries: Ledger of a travel advance (paid out, applied to the trip's claim, returned, written off in a final settlement); the open balance is paid less all the others [EXP-04]
 create table if not exists hrm.travel_advance_entries (
     id uuid not null,
     company_id uuid not null,
@@ -91,7 +91,7 @@ create table if not exists hrm.travel_advance_entries (
     created_at timestamptz not null,
     created_by uuid not null,
     constraint pk_travel_advance_entries primary key (id),
-    constraint ck_travel_advance_entries_kind check (kind in ('paid', 'applied', 'returned')),
+    constraint ck_travel_advance_entries_kind check (kind in ('paid', 'applied', 'returned', 'written_off')),
     constraint ck_travel_advance_entries_amount check (amount > 0),
     constraint ck_travel_advance_entries_claim check ((kind = 'applied') = (claim_id is not null)),
     constraint ck_travel_advance_entries_reference check ((kind = 'applied') = (reference is null))
@@ -142,6 +142,7 @@ create table if not exists hrm.travel_requests (
     advance_requested numeric(19,4),
     advance_approved numeric(19,4),
     submitted_at timestamptz,
+    approved_at timestamptz,
     workflow_instance_id uuid,
     closed_at timestamptz,
     status text not null,
@@ -281,10 +282,10 @@ comment on column hrm.expense_claims.payment_run_id is 'fk hrm.pay_runs; S1.62b:
 comment on column hrm.expense_claims.travel_request_id is 'fk hrm.travel_requests; the approved trip this claim settles (S1.75d, FR-HRM-EXP-04)';
 comment on column hrm.expense_claims.company_paid_total is 'default 0; approved amounts of lines the company paid to the card issuer, not reimbursed (S1.75d, R-2051)';
 comment on column hrm.expense_claims.advance_applied_total is 'default 0; the travel advance set against this claim (S1.75d, R-2052)';
-comment on table hrm.travel_advance_entries is 'Ledger of a travel advance (paid out, applied to the trip''s claim, returned); the open balance is paid less applied less returned. Requirements: EXP-04. Rule hrm.tg_travel_advance_entries_balance: paid never exceeds the approved advance and the open balance is never below zero. Source: hrm-pay.yaml.';
+comment on table hrm.travel_advance_entries is 'Ledger of a travel advance (paid out, applied to the trip''s claim, returned, written off in a final settlement); the open balance is paid less all the others. Requirements: EXP-04. Rule hrm.tg_travel_advance_entries_balance: paid never exceeds the approved advance and the open balance is never below zero. Source: hrm-pay.yaml.';
 comment on column hrm.travel_advance_entries.request_id is 'fk hrm.travel_requests';
 comment on column hrm.travel_advance_entries.amount is 'always above zero; the kind gives the direction';
-comment on column hrm.travel_advance_entries.reference is 'payment or receipt reference of a payout or a return';
+comment on column hrm.travel_advance_entries.reference is 'payment or receipt reference of a payout or a return, or the settlement item of a write-off';
 comment on column hrm.travel_advance_entries.claim_id is 'fk hrm.expense_claims; the claim an applied amount was set against';
 comment on table hrm.travel_request_legs is 'The itinerary of a travel request, one row per leg. Requirements: EXP-04. Source: hrm-pay.yaml.';
 comment on column hrm.travel_request_legs.request_id is 'fk hrm.travel_requests';
@@ -293,4 +294,5 @@ comment on column hrm.travel_requests.employment_id is 'fk hrm.employments';
 comment on column hrm.travel_requests.currency_code is 'the claim currency of the employee when the request is made (the pay group''s)';
 comment on column hrm.travel_requests.advance_requested is 'null or above zero: an advance is asked for and the route adds finance';
 comment on column hrm.travel_requests.advance_approved is 'what the approvers allow, at most what was asked for; set when the request is approved';
+comment on column hrm.travel_requests.approved_at is 'when the route approved it: no payout or return is dated before that day';
 comment on column hrm.travel_requests.workflow_instance_id is 'fk wf.workflow_instances';

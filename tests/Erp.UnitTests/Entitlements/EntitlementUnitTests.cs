@@ -138,7 +138,7 @@ public sealed class EntitlementUnitTests
     public void KRN_ENT_03_the_module_catalogue_keys_follow_D24()
     {
         Assert.Equal(["platform.base"], EntitlementCatalogs.Keys.KeysOf("kernel"));
-        Assert.Equal(["hrm.core", "hrm.learning", "hrm.payroll", "hrm.performance", "hrm.recruitment", "hrm.relations", "hrm.tasks", "hrm.us"], EntitlementCatalogs.Keys.KeysOf("hrm"));
+        Assert.Equal(["hrm.core", "hrm.field_trails", "hrm.learning", "hrm.payroll", "hrm.performance", "hrm.recruitment", "hrm.relations", "hrm.tasks", "hrm.us"], EntitlementCatalogs.Keys.KeysOf("hrm"));
     }
 
     [Fact]

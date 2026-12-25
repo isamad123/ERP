@@ -74,7 +74,7 @@ function Summary({ data, page, onPage }: { data: ContributionSummary; page: numb
       {hidden && <Banner tone="info">{t('pay.contrib.hidden')}</Banner>}
       {partial && <Banner tone="warning">{t('pay.contrib.partial')}</Banner>}
       <ScrollRegion label={t('pay.contrib.schemes')}>
-        <table className="erp-contrib-table">
+        <table className="erp-table erp-contrib-table">
           <caption className="erp-visually-hidden">{t('pay.contrib.schemes')}</caption>
           <thead>
             <tr>
@@ -98,7 +98,7 @@ function Summary({ data, page, onPage }: { data: ContributionSummary; page: numb
         </table>
       </ScrollRegion>
       <ScrollRegion label={t('pay.contrib.people')}>
-        <table className="erp-contrib-table">
+        <table className="erp-table erp-contrib-table">
           <caption className="erp-visually-hidden">{t('pay.contrib.people')}</caption>
           <thead>
             <tr>
@@ -147,7 +147,7 @@ function MissingTab() {
       <p>{t('pay.contrib.missing.intro', { company: activeCompany ? activeCompany.name[lang] ?? activeCompany.code : '', date: formatDate(list.data.asOf, lang, 'UTC', numbers) })}</p>
       {list.data.items.length === 0 ? <EmptyState title={t('pay.contrib.missing.empty')} /> : (
         <ScrollRegion label={t('pay.contrib.tab.missing')}>
-          <table className="erp-contrib-table">
+          <table className="erp-table erp-contrib-table">
             <caption className="erp-visually-hidden">{t('pay.contrib.tab.missing')}</caption>
             <thead><tr><th scope="col">{t('pay.contrib.employeeNo')}</th><th scope="col">{t('pay.contrib.scheme')}</th><th scope="col">{t('pay.contrib.missing.reasons')}</th></tr></thead>
             <tbody>

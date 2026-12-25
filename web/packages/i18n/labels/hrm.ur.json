@@ -257,6 +257,7 @@
   "fields.hrm.travel_requests.estimated_cost": "تخمینی لاگت",
   "fields.hrm.travel_requests.advance_requested": "مانگی گئی پیشگی رقم",
   "fields.hrm.travel_requests.advance_approved": "منظور شدہ پیشگی رقم",
+  "fields.hrm.travel_requests.approved_at": "منظوری کا وقت",
   "fields.hrm.travel_requests.submitted_at": "جمع کرنے کا وقت",
   "fields.hrm.travel_requests.closed_at": "بند ہونے کا وقت",
   "fields.hrm.travel_requests.workflow_instance_id": "منظوری کی کارروائی",

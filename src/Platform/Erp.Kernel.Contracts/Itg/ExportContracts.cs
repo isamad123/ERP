@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Contracts.Security;
+using Erp.Kernel.Contracts.Access;
 
 namespace Erp.Kernel.Contracts.Itg;
 
@@ -48,6 +49,22 @@ public sealed record ExportPage(IReadOnlyList<JsonObject> Rows, string? Next, IR
 public sealed class ExportReaderRefusalException(string errorKey) : Exception(errorKey)
 {
     public string ErrorKey { get; } = errorKey;
+}
+
+/// <summary>
+/// Marks a reader whose exports always wait for a second person, whatever the customer's export settings say (slice S1.81b, R-1943, additive): the export engine holds each one, and a
+/// scheduled report refuses the type, as it refuses every definition that needs approval.
+/// </summary>
+public interface IAlwaysHeldExport
+{
+    /// <summary>The localization key of what is missing from the request, or null: asked before the export is held, so nobody is asked to approve one that can only fail.</summary>
+    string? Refusal(JsonElement query);
+
+    /// <summary>
+    /// What the second person has to know to judge the export: whose data, which time, what for (review S1.81b M3, additive). Shown on the approval page beside the list, the format and the
+    /// columns; labels are localization keys.
+    /// </summary>
+    Task<IReadOnlyList<HeldChangeDetail>> DescribeAsync(JsonElement query, CancellationToken cancellationToken);
 }
 
 /// <summary>

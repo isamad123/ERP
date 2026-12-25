@@ -33,6 +33,8 @@ export interface ClaimView {
   instanceId: string | null; returned: boolean; totalAmount: string | null; approvedTotal: string | null; amountsHidden: boolean; canEdit: boolean; canDecide: boolean; rowVersion: number; lines: ClaimLine[];
   /** S1.75d: what the company paid to the card issuer, the travel advance used, and the trip the claim settles. */
   companyPaidTotal?: string | null; advanceAppliedTotal?: string | null; travelRequestId?: string | null;
+  /** The person's other trips with an advance still open; only for whoever decides the claim. */
+  openAdvances?: { requestId: string; requestNo: string; currencyCode: string; open: string | null }[];
 }
 
 export interface Submitted { id: string; claimNo: string; status: ClaimStatus; instanceId: string; needsFinance: boolean; flagged: number; rowVersion: number }
@@ -45,7 +47,7 @@ export interface LineDecision { lineId: string; approvedAmount: string; reason?:
 
 // Every number of these members is a decimal that must stay exact.
 const DECIMAL_MEMBERS = ['amount', 'originalAmount', 'totalAmount', 'approvedTotal', 'approvedAmount', 'exchangeRate', 'quantity',
-  'companyPaidTotal', 'advanceAppliedTotal', 'estimatedCost', 'advanceRequested', 'advanceApproved', 'advanceOpen', 'advanceApplied'];
+  'companyPaidTotal', 'advanceAppliedTotal', 'estimatedCost', 'advanceRequested', 'advanceApproved', 'advanceOpen', 'advanceApplied', 'open'];
 const READ = new RegExp(`"(${DECIMAL_MEMBERS.join('|')})"\\s*:\\s*(-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)`, 'g');
 const WRITE_MARK = /\{"__dec":"(-?\d+(?:\.\d+)?)"\}/g;
 

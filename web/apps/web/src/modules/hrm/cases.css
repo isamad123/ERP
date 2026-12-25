@@ -1,18 +1,4 @@
 /* The employee-relations case screens (slice S1.72e): logical properties and tokens only. */
-.erp-case-table {
-  inline-size: 100%;
-  border-collapse: collapse;
-}
-
-.erp-case-table th,
-.erp-case-table td {
-  padding-block: var(--space-2);
-  padding-inline: var(--space-2);
-  text-align: start;
-  vertical-align: top;
-  border-block-end: var(--border-width) solid var(--color-border-subtle);
-}
-
 .erp-case-row {
   display: flex;
   flex-wrap: wrap;
@@ -31,9 +17,6 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
-  border: var(--border-width) solid var(--color-border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--color-surface-raised);
 }
 
 .erp-case-card h3,

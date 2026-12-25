@@ -56,7 +56,7 @@ function Mine() {
       {list.isError && <ErrorPanel title={t('eng.loadError')} message={refusal(list.error)} />}
       {list.data && list.data.length === 0 && <EmptyState title={t('eng.sur.empty')} />}
       {list.data?.map((s) => (
-        <article key={s.survey.id} className="erp-eng-card erp-stack" aria-label={s.survey.title}>
+        <article key={s.survey.id} className="erp-card erp-eng-card erp-stack" aria-label={s.survey.title}>
           <h2 dir="auto">{s.survey.title}</h2>
           <p className="erp-small erp-muted">{t('eng.sur.closes', { date: f.date(s.survey.closesOn) })}</p>
           {s.completed ? <p>{t('eng.sur.completed')}</p> : <div><Button variant="primary" onPress={() => navigate(`/surveys/${s.survey.id}`)}>{t('eng.sur.answer')}</Button></div>}
@@ -132,7 +132,7 @@ function Manage() {
       {list.isError && <ErrorPanel title={t('eng.loadError')} message={refusal(list.error)} />}
       {list.data && (list.data.length === 0 ? <EmptyState title={t('eng.sur.manage.empty')} /> : (
         <ScrollRegion label={t('eng.sur.title')}>
-          <table className="erp-eng-table">
+          <table className="erp-table erp-eng-table">
             <caption className="erp-visually-hidden">{t('eng.sur.title')}</caption>
             <thead><tr>
               <th scope="col">{t('eng.col.title')}</th><th scope="col">{t('eng.sur.col.kind')}</th><th scope="col">{t('eng.col.status')}</th><th scope="col">{t('eng.col.closes')}</th>
@@ -263,7 +263,7 @@ function Cells({ cells, by, company }: { cells: SurveyCell[]; by: string; compan
   return (
     <>
       {cells.map((cell) => (
-        <section key={cell.key} className="erp-eng-card erp-stack" aria-label={label(cell)}>
+        <section key={cell.key} className="erp-card erp-eng-card erp-stack" aria-label={label(cell)}>
           <h3>{label(cell)}</h3>
           <p className="erp-small erp-muted">{t('eng.sur.answers', { count: f.count(cell.responses) })}</p>
           {cell.results.map((q) => <QuestionBlock key={q.code} q={q} level={4} />)}
@@ -284,11 +284,13 @@ function QuestionBlock({ q, level }: { q: QuestionResult; level: 3 | 4 }) {
       <Heading dir="auto">{q.text}</Heading>
       <p className="erp-small erp-muted">{t('eng.sur.answers', { count: f.count(q.answered) })}{q.average ? ` · ${t('eng.sur.average', { average: f.exact(q.average) })}` : ''}</p>
       {rows.length > 0 && (
-        <table className="erp-eng-table">
-          <caption className="erp-visually-hidden">{q.text}</caption>
-          <thead><tr><th scope="col">{t('eng.sur.col.answer')}</th><th scope="col">{t('eng.col.count')}</th></tr></thead>
-          <tbody>{rows.map((row) => <tr key={row.key}><th scope="row"><bdi>{row.label}</bdi></th><td>{f.count(row.count)}{row.percent !== null ? ` (${t('eng.percent', { percent: f.exact(row.percent) })})` : ''}</td></tr>)}</tbody>
-        </table>)}
+        <ScrollRegion label={q.text}>
+          <table className="erp-table erp-eng-table">
+            <caption className="erp-visually-hidden">{q.text}</caption>
+            <thead><tr><th scope="col">{t('eng.sur.col.answer')}</th><th scope="col">{t('eng.col.count')}</th></tr></thead>
+            <tbody>{rows.map((row) => <tr key={row.key}><th scope="row"><bdi>{row.label}</bdi></th><td>{f.count(row.count)}{row.percent !== null ? ` (${t('eng.percent', { percent: f.exact(row.percent) })})` : ''}</td></tr>)}</tbody>
+          </table>
+        </ScrollRegion>)}
       {q.comments && q.comments.length > 0 && <ul>{q.comments.map((c, i) => <li key={i} dir="auto">{c}</li>)}</ul>}
     </div>
   );

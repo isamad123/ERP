@@ -80,7 +80,7 @@ export default function PunchScreen() {
               <ScanBox code={code} setCode={setCode} />
               <h2>{t('att.today', { date: data.today ? formatDate(data.today, lang, 'UTC', numbers) : '' })}</h2>
               {data.events.length === 0 ? <p className="erp-muted">{t('att.noPunches')}</p> : (
-                <table className="erp-table">
+                <table className="erp-table erp-table-stack">
                   <thead><tr><th scope="col">{t('att.col.time')}</th><th scope="col">{t('att.col.direction')}</th><th scope="col">{t('att.col.source')}</th><th scope="col">{t('att.col.counted')}</th></tr></thead>
                   <tbody>
                     {data.events.map((e) => (

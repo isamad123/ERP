@@ -45,7 +45,7 @@ export function Mappings({ companyId }: { companyId: string }) {
         : list.data.mappings.length === 0 ? <EmptyState title={t('par.map.empty')} />
         : (
           <ScrollRegion label={t('par.map.table')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('par.map.table')}</caption>
               <thead><tr><th scope="col">{t('par.map.col.kind')}</th><th scope="col">{t('par.map.col.legacy')}</th><th scope="col">{t('par.map.col.target')}</th><th scope="col">{t('par.map.col.from')}</th><th scope="col">{t('par.map.col.to')}</th>
                 <th scope="col"><span className="erp-visually-hidden">{t('par.col.actions')}</span></th></tr></thead>

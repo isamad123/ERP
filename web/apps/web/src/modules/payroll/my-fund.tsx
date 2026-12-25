@@ -26,7 +26,7 @@ export default function MyFundScreen() {
       <PageHeader title={t('fnd.my.title')} description={t('fnd.my.description')} />
       {mine.data.accounts.length === 0 ? <EmptyState title={t('fnd.my.empty')} /> : (
         <ScrollRegion label={t('fnd.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('fnd.table')}</caption>
             <thead><tr><th scope="col">{t('fnd.col.scheme')}</th><th scope="col">{t('fnd.col.opened')}</th><th scope="col">{t('fnd.col.status')}</th><th scope="col">{t('fnd.col.balance')}</th><th scope="col">{t('fnd.col.actions')}</th></tr></thead>
             <tbody>

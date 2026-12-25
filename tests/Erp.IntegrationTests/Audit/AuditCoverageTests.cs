@@ -39,6 +39,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         ["hrm.parallel_runs"] = "update hrm.parallel_runs set status = 'superseded', superseded_at = now() where id = $1", // S1.62a: a copy is the next version of the pay run's comparison
         // S1.64a: one version in force per site and boundary where not withdrawn, so the original is withdrawn first (the one change its rules allow).
         ["hrm.geo_fences"] = "update hrm.geo_fences set withdrawn_at = now(), withdrawn_by = gen_random_uuid() where id = $1",
+        // S1.81b: a version of a trail assignment is withdrawn, so the copy (its next version) does not overlap it.
+        ["hrm.trail_assignments"] = "update hrm.trail_assignments set withdrawn_at = now(), withdrawn_by = gen_random_uuid() where id = $1",
         // S1.81a: a version of a field journey assignment that has begun is ended, never withdrawn (R-1996); the copy is its next version and starts after that end.
         ["hrm.field_journeys"] = "update hrm.field_journeys set valid_to = current_date + 2 where id = $1",
         // S1.67a: one active assignee row per task and employment, so the original is ended first (as removing an assignee does).
@@ -91,6 +93,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
     // released, with who and when, by somebody other than its holder).
     private static readonly Dictionary<string, (string Column, Func<object?, object?> Value)[]> AllowedUpdate = new(StringComparer.Ordinal)
     {
+        // S1.81b: a trail assignment changes only by an earlier last day, its ending or its withdrawal (tg_trail_assignments_rules).
+        ["hrm.trail_assignments"] = [("valid_to", _ => new DateOnly(2089, 1, 1))],
         // S1.81a: what a version says never changes; its end may be set (R-1916, R-1996). The row under test starts on 2100-01-01.
         ["hrm.field_journeys"] = [("valid_to", _ => new DateOnly(2100, 6, 1))],
         ["hrm.salary_holds"] = [("status", _ => "released"), ("released_at", _ => new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero)), ("released_by", _ => Guid.CreateVersion7())],
@@ -103,6 +107,9 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         // S1.74a (FR-ADM-SEC-05): an administrator's field class only ever changes by being ended, both columns together (rules.yaml cfg.tg_field_classifications_rules).
         ["cfg.field_classifications"] = [("ended_at", _ => new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero)), ("ended_by", _ => Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId)],
     };
+
+    /// <summary>Tables whose rows accept no change at all, ever: a change is a new row, whose create entry is the record (S1.81b: a version of the trail rules, tg_trail_policies_frozen).</summary>
+    private static readonly HashSet<string> FrozenTables = new(StringComparer.Ordinal) { "hrm.trail_policies" };
 
     public static TheoryData<string> AuditedTables()
     {
@@ -175,8 +182,16 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
 
         // Update: the first column change the table's rules accept (savepoint per attempt).
         var updated = await TryUpdateAsync(context, connection, tx, audited, id, ct);
-        Assert.True(updated is not null, $"{table}: no column could be changed to exercise an update");
-        Assert.Equal(1, await Count(connection, tx, table, id, null, ct, actions: ["update", "status"]));
+        if (FrozenTables.Contains(table))
+        {
+            Assert.True(updated is null, $"{table}: a row was changed ({updated})"); // every column was tried and refused by the database
+            Assert.Equal(0, await Count(connection, tx, table, id, null, ct, actions: ["update", "status"]));
+        }
+        else
+        {
+            Assert.True(updated is not null, $"{table}: no column could be changed to exercise an update");
+            Assert.Equal(1, await Count(connection, tx, table, id, null, ct, actions: ["update", "status"]));
+        }
 
         if (audited.NeverDeleted)
         {
@@ -354,6 +369,10 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
             else if (table.Table is "hrm.geo_fences" or "hrm.field_journeys" && property.Metadata.Name == "VersionNo" && property.CurrentValue is int fenceVersion)
             {
                 property.CurrentValue = fenceVersion + 1; // S1.64a: unique per site, boundary and version
+            }
+            else if (table.Table is "hrm.trail_assignments" or "hrm.trail_policies" && property.Metadata.Name == "VersionNo" && property.CurrentValue is int trailVersion)
+            {
+                property.CurrentValue = trailVersion + 1; // S1.81b: unique per assignment and per company
             }
             else if (table.Table == "hrm.task_submissions" && property.Metadata.Name == "RevisionNo" && property.CurrentValue is int revision)
             {

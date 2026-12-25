@@ -14,7 +14,7 @@ public sealed class CardMatchUnitTests
     private static CardTransaction Txn(decimal amount, DateOnly date, string? reference = null, Guid? person = null, string currency = "PKR") =>
         new(Guid.CreateVersion7(), person, date, amount, currency, reference);
 
-    private static CardMatch? One(CardTransaction transaction, IReadOnlyList<CardClaimLine> lines, int days = 0) => CardMatchRules.MatchAll([transaction], lines, days).SingleOrDefault();
+    private static CardMatch? One(CardTransaction transaction, IReadOnlyList<CardClaimLine> lines, int days = 0, bool companyPays = false) => CardMatchRules.MatchAll([transaction], lines, days, companyPays).SingleOrDefault();
 
     [Fact]
     public void FR_HRM_EXP_08_one_line_with_the_same_amount_and_day_is_matched_by_amount_and_date()
@@ -66,16 +66,29 @@ public sealed class CardMatchUnitTests
     public void FR_HRM_EXP_08_two_transactions_that_fit_one_line_are_left_for_a_person_because_a_match_can_stop_a_reimbursement()
     {
         var line = Line("EXP-1", 100m, Day);
-        Assert.Empty(CardMatchRules.MatchAll([Txn(100m, Day), Txn(100m, Day)], [line], 0));
+        Assert.Empty(CardMatchRules.MatchAll([Txn(100m, Day), Txn(100m, Day)], [line], 0, false));
         // One of them names the claim: that one is matched and the other waits.
         var named = Txn(100m, Day, "EXP-1");
-        Assert.Equal(new CardMatch(named.Id, line.LineId, CardMatchRules.ByReference), Assert.Single(CardMatchRules.MatchAll([Txn(100m, Day), named], [line], 0)));
+        Assert.Equal(new CardMatch(named.Id, line.LineId, CardMatchRules.ByReference), Assert.Single(CardMatchRules.MatchAll([Txn(100m, Day), named], [line], 0, false)));
     }
 
     [Fact]
     public void FR_HRM_EXP_08_a_transaction_that_names_a_claim_it_fits_twice_never_falls_through_to_another_claim()
     {
         CardClaimLine[] lines = [Line("EXP-1", 100m, Day.AddDays(3)), Line("EXP-1", 100m, Day.AddDays(4)), Line("EXP-2", 100m, Day)];
-        Assert.Empty(CardMatchRules.MatchAll([Txn(100m, Day, "EXP-1")], lines, 0));
+        Assert.Empty(CardMatchRules.MatchAll([Txn(100m, Day, "EXP-1")], lines, 0, false));
+    }
+
+    [Fact]
+    public void FR_HRM_EXP_08_R_2130_on_a_statement_the_company_pays_amount_and_day_match_only_a_named_cardholder_on_one_statement()
+    {
+        var cash = Line("EXP-1", 500m, Day); // somebody paid 500 in cash that day
+        Assert.Null(One(Txn(500m, Day), [cash], 0, companyPays: true)); // nobody is named: it may be another person's card
+        Assert.NotNull(One(Txn(500m, Day), [cash], 0)); // the employee pays the card: a match changes no money
+        Assert.Null(One(Txn(500m, Day, person: Guid.CreateVersion7()), [cash], 0, companyPays: true));
+        Assert.Equal(cash.LineId, One(Txn(500m, Day, person: Person), [cash], 0, companyPays: true)?.ClaimLineId);
+        Assert.Null(One(Txn(500m, Day, person: Person) with { OnAnotherStatement = true }, [cash], 0, companyPays: true)); // perhaps one purchase listed twice
+        Assert.Equal(CardMatchRules.ByReference, One(Txn(500m, Day, "EXP-1"), [cash], 0, companyPays: true)?.Method); // the claim number says which claim
+        Assert.Empty(CardMatchRules.MatchAll([Txn(500m, Day), Txn(500m, Day, person: Person)], [cash], 0, true)); // the unnamed one still makes it uncertain
     }
 }

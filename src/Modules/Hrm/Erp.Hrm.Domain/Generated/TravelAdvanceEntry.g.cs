@@ -7,7 +7,7 @@
 namespace Erp.Hrm.Domain.Generated;
 
 /// <summary>
-/// hrm.travel_advance_entries: Ledger of a travel advance (paid out, applied to the trip's claim, returned); the open balance is paid less applied less returned.
+/// hrm.travel_advance_entries: Ledger of a travel advance (paid out, applied to the trip's claim, returned, written off in a final settlement); the open balance is paid less all the others.
 /// Requirements: EXP-04.
 /// </summary>
 public sealed partial class TravelAdvanceEntry : global::Erp.BuildingBlocks.Domain.Entities.IEntity, global::Erp.BuildingBlocks.Domain.Entities.ICreationAudited, global::Erp.BuildingBlocks.Domain.Entities.ICompanyScoped, global::Erp.BuildingBlocks.Domain.Entities.IAppendOnly
@@ -30,7 +30,7 @@ public sealed partial class TravelAdvanceEntry : global::Erp.BuildingBlocks.Doma
     /// <summary>entry_date</summary>
     public global::System.DateOnly EntryDate { get; set; }
 
-    /// <summary>reference: payment or receipt reference of a payout or a return</summary>
+    /// <summary>reference: payment or receipt reference of a payout or a return, or the settlement item of a write-off</summary>
     public string? Reference { get; set; }
 
     /// <summary>claim_id: fk hrm.expense_claims; the claim an applied amount was set against</summary>

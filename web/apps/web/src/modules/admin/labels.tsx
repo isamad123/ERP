@@ -83,7 +83,7 @@ export default function LabelsScreen() {
         <>
           <p className="erp-small erp-muted" role="status">{t('labels.count', { count: rows.length })}</p>
           <ScrollRegion className="erp-table-scroll" label={t('labels.title')}>
-          <table className="erp-table erp-labels-table" aria-label={t('labels.title')}>
+          <table className="erp-table erp-table-stack erp-labels-table" aria-label={t('labels.title')}>
             <thead>
               <tr>
                 <th scope="col">{t('labels.col.text')}</th>

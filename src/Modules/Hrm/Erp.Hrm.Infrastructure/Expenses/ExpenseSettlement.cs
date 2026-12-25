@@ -11,20 +11,29 @@ namespace Erp.Hrm.Infrastructure.Expenses;
 /// <summary>
 /// What changes the amount a claim still pays (slice S1.75d, R-2051, R-2052, R-2058; FR-HRM-EXP-04, EXP-05, EXP-08): a line the company paid to the card issuer and a travel advance.
 /// The amounts are worked out by <see cref="ClaimPayableRules"/> only. Everything runs on the caller's transaction with the claim row held, so a payment run and a change never pass each
-/// other: a payroll input is never edited, it is cancelled and written again, which makes a calculation that already read it start over.
+/// other: a payroll input is never edited, it is cancelled and written again, which makes a calculation that already read it start over. A payment run holds its claims too and works the
+/// amounts out again from the held rows (<c>OffCycleRunCreator</c>; review S1.75d H1). Whoever calls has written an audited row first: every path takes the audit log, then the claim.
 /// </summary>
 internal static class ExpenseSettlement
 {
+    /// <summary>What became of a line the company pays: left out of the claim, too late (the claim or a run has the money), or the claim is no longer open and the line may change.</summary>
+    public enum Exclusion
+    {
+        Done,
+        Late,
+        Gone,
+    }
+
     /// <summary>The claim with its row held until the transaction ends.</summary>
     private static async Task<ExpenseClaim> HoldAsync(HrmDbContext db, Guid claimId, CancellationToken ct) =>
         (await db.Set<ExpenseClaim>().FromSqlInterpolated($"select * from hrm.expense_claims where id = {claimId} for update").ToListAsync(ct).ConfigureAwait(false)).Single();
 
     /// <summary>
     /// The company pays the card issuer for this claim line. A claim that waits for its decision only gets the mark (the approval leaves the line out); an approved claim nobody has begun to
-    /// pay pays that much less. False when it is too late: the line was reimbursed, a run or a payment has it, or the advance already covered it. Nothing changes then (R-2051: the
+    /// pay pays that much less. <see cref="Exclusion.Late"/> when the line was reimbursed, a run or a payment has it, or the advance already covered it: nothing changes then (R-2051: the
     /// transaction is listed for finance, the money is never recovered automatically).
     /// </summary>
-    public static async Task<bool> ExcludeAsync(HrmDbContext db, Guid claimLineId, string statementRef, DateTimeOffset now, Guid user, CancellationToken ct)
+    public static async Task<Exclusion> ExcludeAsync(HrmDbContext db, Guid claimLineId, string statementRef, DateOnly today, DateTimeOffset now, Guid user, CancellationToken ct)
     {
         var claimId = await db.Set<ExpenseClaimLine>().Where(l => l.Id == claimLineId).Select(l => l.ClaimId).FirstAsync(ct).ConfigureAwait(false);
         var claim = await HoldAsync(db, claimId, ct).ConfigureAwait(false);
@@ -33,56 +42,121 @@ internal static class ExpenseSettlement
         {
             Mark(line, true, now, user);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
-            return true;
+            return Exclusion.Done;
+        }
+
+        if (claim.Status is not ("approved" or "reimbursed"))
+        {
+            return Exclusion.Gone; // returned, rejected or cancelled while this waited (review S1.75d L3)
         }
 
         var approved = line.ApprovedAmount ?? 0m;
         var companyPaid = claim.CompanyPaidTotal + approved;
         if (companyPaid + claim.AdvanceAppliedTotal > (claim.ApprovedTotal ?? 0m) || !await RepayAsync(db, claim, companyPaid, now, user, ct).ConfigureAwait(false))
         {
-            return false;
+            return Exclusion.Late;
         }
 
         Mark(line, true, now, user);
-        db.Add(CompanyPaidEvent(claim, approved, statementRef, now, user));
+        db.Add(CompanyPaidEvent(claim, approved, statementRef, today, now, user));
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        return true;
+        return Exclusion.Done;
     }
 
-    /// <summary>Takes an exclusion back when a match is undone. False when the claim was finished or is being paid without the line: the employee then claims it again.</summary>
-    public static async Task<bool> RestoreAsync(HrmDbContext db, Guid claimLineId, string statementRef, DateTimeOffset now, Guid user, CancellationToken ct)
+    /// <summary>
+    /// Tries again to leave out the lines that were too late once: a run that had the claims let them go (cancelled, the employee taken out, a result reversed), so the claim must not pay in a
+    /// later run what the company already paid (review S1.75d M1). What is still too late stays listed.
+    /// </summary>
+    public static async Task RetryLateAsync(HrmDbContext db, IReadOnlyCollection<Guid> employmentIds, DateOnly today, DateTimeOffset now, Guid user, CancellationToken ct)
+    {
+        var late = await (from c in db.Set<CardStatementLine>()
+                          join s in db.Set<CardStatement>() on c.StatementId equals s.Id
+                          join l in db.Set<ExpenseClaimLine>() on c.ClaimLineId equals l.Id
+                          join k in db.Set<ExpenseClaim>() on l.ClaimId equals k.Id
+                          where c.AlreadyReimbursed && c.MatchStatus == "matched" && s.PaidBy == CardMatchRules.PaidByCompany && k.Status == "approved" && employmentIds.Contains(k.EmploymentId)
+                          orderby k.Id, l.Id
+                          select new { Card = c, s.StatementRef }).ToListAsync(ct).ConfigureAwait(false);
+        foreach (var x in late)
+        {
+            if (await ExcludeAsync(db, x.Card.ClaimLineId!.Value, x.StatementRef, today, now, user, ct).ConfigureAwait(false) == Exclusion.Done)
+            {
+                x.Card.AlreadyReimbursed = false;
+                EmploymentApplier.Bump(x.Card, now, user);
+            }
+        }
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Takes an exclusion back when a match is undone; the answer is the refusal, or null. A claim that ended only because the company paid everything left on it (nothing was ever paid to the
+    /// employee) is open again and pays the line (review S1.75d H2). A claim that was paid, or that a run has without the line, stays: the employee then claims it again.
+    /// </summary>
+    public static async Task<string?> RestoreAsync(HrmDbContext db, Guid claimLineId, string statementRef, DateOnly today, DateTimeOffset now, Guid user, CancellationToken ct)
     {
         var claimId = await db.Set<ExpenseClaimLine>().Where(l => l.Id == claimLineId).Select(l => (Guid?)l.ClaimId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         if (claimId is null)
         {
-            return true;
+            return null;
         }
 
         var claim = await HoldAsync(db, claimId.Value, ct).ConfigureAwait(false);
         var line = await db.Set<ExpenseClaimLine>().FirstAsync(l => l.Id == claimLineId, ct).ConfigureAwait(false);
         if (!line.CompanyPaid)
         {
-            return true;
+            return null;
         }
 
+        var approved = line.ApprovedAmount ?? 0m;
         if (claim.Status == "approved")
         {
-            var approved = line.ApprovedAmount ?? 0m;
             if (!await RepayAsync(db, claim, claim.CompanyPaidTotal - approved, now, user, ct).ConfigureAwait(false))
             {
-                return false;
+                return CardMatchRules.ClaimFinished;
             }
 
-            db.Add(CompanyPaidEvent(claim, -approved, statementRef, now, user));
+            db.Add(CompanyPaidEvent(claim, -approved, statementRef, today, now, user));
         }
         else if (claim.Status == "reimbursed")
         {
-            return false;
+            if (await ReopenAsync(db, claim, claim.CompanyPaidTotal - approved, today, now, user, ct).ConfigureAwait(false) is { } refusal)
+            {
+                return refusal;
+            }
+
+            db.Add(CompanyPaidEvent(claim, -approved, statementRef, today, now, user));
         }
 
         Mark(line, false, now, user);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        return true;
+        return null;
+    }
+
+    /// <summary>Opens a claim that ended with no payment at all (<see cref="Finish"/>), so it pays what is left now; the refusal when money went to the employee or payroll cannot take it.</summary>
+    private static async Task<string?> ReopenAsync(HrmDbContext db, ExpenseClaim claim, decimal companyPaid, DateOnly today, DateTimeOffset now, Guid user, CancellationToken ct)
+    {
+        var total = claim.ApprovedTotal ?? 0m;
+        if (claim.PaymentStatus != "none" || claim.PaymentRunId is not null || claim.PaymentLineId is not null || ClaimPayableRules.Payable(total, claim.CompanyPaidTotal, claim.AdvanceAppliedTotal) != 0m)
+        {
+            return CardMatchRules.ClaimFinished;
+        }
+
+        claim.CompanyPaidTotal = companyPaid;
+        var payable = ClaimPayableRules.Payable(total, companyPaid, claim.AdvanceAppliedTotal);
+        if (payable > 0m)
+        {
+            claim.Status = "approved";
+            claim.PaymentStatus = "pending";
+            claim.ReimbursedAt = null;
+            if (claim.ReimburseVia == ExpenseReimbursement.Payroll && await ExpensePayrollInputs.WriteNextAsync(db, claim, payable, today, now, user, ct).ConfigureAwait(false) is { } problem)
+            {
+                return problem;
+            }
+        }
+
+        EmploymentApplier.Bump(claim, now, user);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return null;
     }
 
     /// <summary>
@@ -185,10 +259,10 @@ internal static class ExpenseSettlement
     }
 
     /// <summary>The journal event of what the company paid to the card issuer for a claim; negative when a match is undone.</summary>
-    public static OutboxMessage CompanyPaidEvent(ExpenseClaim claim, decimal amount, string? statementRef, DateTimeOffset now, Guid user) =>
+    public static OutboxMessage CompanyPaidEvent(ExpenseClaim claim, decimal amount, string? statementRef, DateOnly today, DateTimeOffset now, Guid user) =>
         Event(ExpenseEvents.ClaimCompanyPaid, ExpenseEvents.AggregateType, claim.Id, new
         {
-            claimId = claim.Id, claimNo = claim.ClaimNo, companyId = claim.CompanyId, currencyCode = claim.CurrencyCode.Trim(), amount, date = Iso(DateOnly.FromDateTime(now.UtcDateTime)), reference = statementRef,
+            claimId = claim.Id, claimNo = claim.ClaimNo, companyId = claim.CompanyId, currencyCode = claim.CurrencyCode.Trim(), amount, date = Iso(today), reference = statementRef,
         }, now, user);
 
     /// <summary>

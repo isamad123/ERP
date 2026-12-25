@@ -66,7 +66,7 @@ function SeparationList() {
         {list.data && (items.length === 0 ? <EmptyState title={t('sep.list.empty')}>{t('sep.list.empty.body')}</EmptyState> : (
           <>
             <ScrollRegion label={t('sep.list.region')}>
-              <table className="erp-pos-table">
+              <table className="erp-table erp-pos-table">
                 <thead><tr>
                   <th scope="col">{t('sep.list.col.employee')}</th><th scope="col">{t('sep.list.col.name')}</th><th scope="col">{t('sep.list.col.kind')}</th><th scope="col">{t('sep.list.col.status')}</th>
                   <th scope="col">{t('sep.list.col.submitted')}</th><th scope="col">{t('sep.list.col.lastDay')}</th><th scope="col">{t('sep.list.col.actions')}</th>

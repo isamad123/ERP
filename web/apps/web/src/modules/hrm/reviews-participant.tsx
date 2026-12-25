@@ -75,7 +75,7 @@ function ReviewerPanel({ data }: { data: ParticipantReviews }) {
   });
   const manage = writable && data.canManage;
   return (
-    <section className="erp-perf-panel" aria-labelledby="erp-rev-reviewers">
+    <section className="erp-card erp-perf-panel" aria-labelledby="erp-rev-reviewers">
       <h2 id="erp-rev-reviewers">{t('rev.reviewers.title')}</h2>
       <p className="erp-small erp-muted">{t('rev.reviewers.help')}</p>
       {problem && <Banner tone="danger">{problem}</Banner>}

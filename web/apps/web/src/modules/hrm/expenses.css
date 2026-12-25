@@ -12,10 +12,6 @@
   gap: var(--space-3);
   padding-block: var(--space-3);
   padding-inline: var(--space-4);
-  border: var(--border-width) solid var(--color-border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--color-surface-raised);
-  color: var(--color-text);
   min-inline-size: 0;
 }
 
@@ -55,20 +51,6 @@
   align-items: center;
   gap: var(--space-1);
   color: var(--color-text-muted);
-}
-
-.erp-exp-table {
-  inline-size: 100%;
-  border-collapse: collapse;
-}
-
-.erp-exp-table th,
-.erp-exp-table td {
-  padding-block: var(--space-2);
-  padding-inline: var(--space-3);
-  text-align: start;
-  vertical-align: top;
-  border-block-end: var(--border-width) solid var(--color-border-subtle);
 }
 
 .erp-exp-sum {

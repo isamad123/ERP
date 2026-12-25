@@ -98,7 +98,7 @@ function InstalledCard({ pack, mayUpgrade, onUpgrade, onTake }: { pack: Installe
   const [shown, setShown] = useState<'changed' | 'all' | null>(pack.conflicts > 0 ? 'changed' : null);
   const name = textOf(pack.title, locale) || pack.packId;
   return (
-    <article className="erp-config-card erp-stack" aria-labelledby={`pack-${pack.packId}`}>
+    <article className="erp-card erp-config-card erp-stack" aria-labelledby={`pack-${pack.packId}`}>
       <div className="erp-row erp-wrap">
         <h3 id={`pack-${pack.packId}`} className="erp-h3"><bdi>{name}</bdi></h3>
         <StatusChip status={pack.compatible ? 'active' : 'blocked'} label={t(pack.compatible ? 'packs.compatible' : 'packs.incompatible')} />
@@ -150,7 +150,7 @@ function ItemsTable({ pack, name, changedOnly, mayTake, onTake }: { pack: Instal
     <div className="erp-stack">
       {items.data.truncated && <Banner tone="info">{t('packs.items.truncated', { shown: items.data.items.length, total: items.data.total })}</Banner>}
       <ScrollRegion className="erp-table-scroll" label={t('packs.items.title', { name })}>
-        <table className="erp-table" aria-label={t('packs.items.title', { name })}>
+        <table className="erp-table erp-table-stack" aria-label={t('packs.items.title', { name })}>
           <thead><tr>
             <th scope="col">{t('packs.items.col.object')}</th><th scope="col">{t('packs.items.col.company')}</th><th scope="col">{t('packs.items.col.pack')}</th>
             <th scope="col">{t('packs.items.col.customer')}</th><th scope="col">{t('packs.items.col.newer')}</th><th scope="col">{t('packs.items.col.validation')}</th>
@@ -196,7 +196,7 @@ function AvailableTable({ packs, mayInstall, onInstall }: { packs: AvailablePack
   const { locale, formatDate } = useDates();
   return (
     <ScrollRegion className="erp-table-scroll" label={t('packs.available.title')}>
-      <table className="erp-table" aria-label={t('packs.available.title')}>
+      <table className="erp-table erp-table-stack" aria-label={t('packs.available.title')}>
         <thead><tr>
           <th scope="col">{t('packs.title')}</th><th scope="col">{t('packs.field.version')}</th><th scope="col">{t('packs.field.contents')}</th>
           <th scope="col">{t('packs.field.releaseNotes')}</th><th scope="col"><span className="erp-visually-hidden">{t('packs.items.col.actions')}</span></th>

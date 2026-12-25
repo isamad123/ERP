@@ -22,7 +22,8 @@ namespace Erp.Hrm.Infrastructure.Expenses;
 /// Travel requests (slice S1.75d, FR-HRM-EXP-04, FR-XM-29, FR-XM-32, GHR-06, R-2052). A request is made for the caller's own employment or, inside the data scope of the grant, for another
 /// person's. The route approves it (line manager, then finance when an advance is asked for); an approver may allow less of the advance. Finance records the payout and any return, never
 /// for themselves; the trip's claims use the open advance when they are approved (<see cref="ExpenseSettlement"/>). A trip ends only with no advance open and no claim of it waiting.
-/// Amounts are salary-class data: the traveller, the approvers of a waiting request and holders of salary-class access see them.
+/// Amounts are salary-class data: the traveller, the approvers of a waiting request and holders of salary-class access see them. The itinerary (where a named person is and when) is
+/// for the traveller, the maker, the approvers of a waiting request and holders of <c>hrm.travel_request_legs.read</c> only (R-2060, R-2131).
 /// </summary>
 internal sealed class TravelRequestService(
     HrmDbContext db,
@@ -34,7 +35,8 @@ internal sealed class TravelRequestService(
     EmploymentApplier applier,
     INumberAllocator numbers,
     IWorkflowService workflow,
-    IWorkflowQueries approvals) : ITravelRequestService
+    IWorkflowQueries approvals,
+    ISensitiveAccessLog accessLog) : ITravelRequestService
 {
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
 
@@ -234,6 +236,10 @@ internal sealed class TravelRequestService(
             {
                 errors["date"] = [input.Date is null ? TravelRules.Required : TravelRules.DateInFuture];
             }
+            else if (request.ApprovedAt is { } approved && input.Date < await applier.TodayAsync(request.CompanyId, approved, cancellationToken).ConfigureAwait(false))
+            {
+                errors["date"] = [TravelRules.DateBeforeApproval]; // the date goes to the journal (review S1.75d L5)
+            }
 
             var reference = input.Reference?.Trim();
             if (string.IsNullOrEmpty(reference) || reference.Length > TravelRules.PlaceLength)
@@ -363,7 +369,7 @@ internal sealed class TravelRequestService(
         return found.Count == 1 && await scope.AllowsAsync(new TravelRequest { CompanyId = found[0].CompanyId, EmploymentId = found[0].Id }, TravelRequestAccess.Scope, "create", Source, ct).ConfigureAwait(false) ? found[0] : null;
     }
 
-    private sealed record Seat(bool Party, bool Approver, bool Reader, bool AmountsOpen);
+    private sealed record Seat(bool Party, bool Approver, bool Reader, bool AmountsOpen, bool LegsOpen);
 
     private async Task<bool> IsPartyAsync(TravelRequest request, CancellationToken ct) =>
         request.CreatedBy == actor.UserId || await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == request.EmploymentId && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
@@ -383,13 +389,15 @@ internal sealed class TravelRequestService(
             open = (await plan.ResolveAsync([request], Source, ct).ConfigureAwait(false))[0].Of("estimated_cost") >= FieldAccessLevel.ReadOnly;
         }
 
-        return new Seat(party, approver, reader, open);
+        var legs = party || approver || (reader && await permissions.HasPermissionAsync("hrm.travel_request_legs.read", ct).ConfigureAwait(false)
+            && await scope.AllowsAsync(new TravelRequestLeg { CompanyId = request.CompanyId, RequestId = request.Id, FromPlace = string.Empty, ToPlace = string.Empty, Mode = string.Empty }, TravelRequestLegAccess.Scope, "read", Source, ct).ConfigureAwait(false));
+        return new Seat(party, approver, reader, open, legs);
     }
 
     private async Task<object> ViewAsync(TravelRequest request, CancellationToken ct, Seat? known = null)
     {
         var seat = known ?? await SeatAsync(request, ct).ConfigureAwait(false);
-        var legs = await db.Set<TravelRequestLeg>().AsNoTracking().Where(l => l.RequestId == request.Id).OrderBy(l => l.Seq).ToListAsync(ct).ConfigureAwait(false);
+        var legs = !seat.LegsOpen ? [] : await db.Set<TravelRequestLeg>().AsNoTracking().Where(l => l.RequestId == request.Id).OrderBy(l => l.Seq).ToListAsync(ct).ConfigureAwait(false);
         var entries = await db.Set<TravelAdvanceEntry>().AsNoTracking().Where(e => e.RequestId == request.Id).OrderBy(e => e.EntryDate).ThenBy(e => e.Id).ToListAsync(ct).ConfigureAwait(false);
         var claims = await db.Set<ExpenseClaim>().AsNoTracking().Where(c => c.TravelRequestId == request.Id && c.Status != "cancelled").OrderBy(c => c.ClaimNo)
             .Select(c => new { c.Id, c.ClaimNo, c.Status, c.ApprovedTotal, c.AdvanceAppliedTotal }).ToListAsync(ct).ConfigureAwait(false);
@@ -397,6 +405,11 @@ internal sealed class TravelRequestService(
         var show = seat.AmountsOpen;
         var settle = !seat.Party && request.Status == "approved" && await permissions.HasPermissionAsync(TravelPermissions.Settle, ct).ConfigureAwait(false)
             && await scope.AllowsAsync(request, TravelRequestAccess.Scope, "settle", Source, ct).ConfigureAwait(false);
+        if (show)
+        {
+            await accessLog.RecordAsync("hrm.travel_requests", request.Id, ["estimated_cost", "advance_requested", "advance_approved"], "view", 1, ct).ConfigureAwait(false);
+        }
+
         return new
         {
             id = request.Id, requestNo = request.RequestNo, status = request.Status, employmentId = request.EmploymentId, employeeNo, purpose = request.Purpose, startDate = request.StartDate,
@@ -407,7 +420,7 @@ internal sealed class TravelRequestService(
             advanceOpen = show ? entries.Sum(e => e.Kind == "paid" ? e.Amount : -e.Amount) : (decimal?)null,
             submittedAt = request.SubmittedAt, instanceId = request.WorkflowInstanceId, returned = request.Status == "draft" && request.WorkflowInstanceId is not null,
             canEdit = request.Status == "draft" && seat.Party, canDecide = seat.Approver && request.AdvanceRequested is not null, canSettle = settle, rowVersion = request.RowVersion,
-            legs = legs.Select(l => new { l.Seq, l.FromPlace, l.ToPlace, l.TravelOn, l.Mode, l.Notes }),
+            legsHidden = !seat.LegsOpen, legs = legs.Select(l => new { l.Seq, l.FromPlace, l.ToPlace, l.TravelOn, l.Mode, l.Notes }),
             entries = entries.Select(e => new { e.Kind, amount = show ? e.Amount : (decimal?)null, e.EntryDate, e.Reference, e.ClaimId }),
             claims = claims.Select(c => new { c.Id, c.ClaimNo, c.Status, approvedTotal = show ? c.ApprovedTotal : null, advanceApplied = show ? c.AdvanceAppliedTotal : (decimal?)null }),
         };
@@ -495,6 +508,7 @@ internal sealed class TravelRequestHandler(IServiceProvider services, IClock clo
             case WorkflowOutcomes.Approved:
                 request.Status = "approved";
                 request.AdvanceApproved ??= request.AdvanceRequested;
+                request.ApprovedAt = clock.UtcNow;
                 break;
             case WorkflowOutcomes.Returned:
                 request.Status = "draft";

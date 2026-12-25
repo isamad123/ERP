@@ -60,7 +60,7 @@ public static class ExpenseEndpoints
             using var content = new MemoryStream();
             await file.CopyToAsync(content, ct).ConfigureAwait(false);
             string? Of(string name) => form.TryGetValue(name, out var v) && !string.IsNullOrWhiteSpace(v.ToString()) ? v.ToString() : null;
-            var columns = Of("dateColumn") is null && Of("amountColumn") is null ? null : new CardFileColumns(Of("dateColumn"), Of("amountColumn"), Of("currencyColumn"), Of("merchantColumn"), Of("referenceColumn"));
+            var columns = Of("dateColumn") is null && Of("amountColumn") is null ? null : new CardFileColumns(Of("dateColumn"), Of("amountColumn"), Of("currencyColumn"), Of("merchantColumn"), Of("referenceColumn"), Of("employeeNoColumn"));
             return PersonEndpoints.Answer(await s.ReadFileAsync(new CardFileRequest(content.ToArray(), file.FileName, columns, Of("dateFormat")), ct).ConfigureAwait(false));
         }).DisableAntiforgery(), "create", Cards, CardStatementPermissions.Manage);
         Tag(app.MapGet("/api/hrm/card-statements/{id:guid}/lines", async (Guid id, string? status, ICardStatementService s, CancellationToken ct) =>

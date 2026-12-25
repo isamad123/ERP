@@ -89,7 +89,7 @@ export function addDecimal(a: number | string, b: number | string): string {
 function Region({ label, head, children }: { label: string; head: React.ReactNode; children: React.ReactNode }) {
   return (
     <ScrollRegion label={label}>
-      <table className="erp-loan-table">
+      <table className="erp-table erp-loan-table">
         <caption className="erp-visually-hidden">{label}</caption>
         <thead><tr>{head}</tr></thead>
         <tbody>{children}</tbody>

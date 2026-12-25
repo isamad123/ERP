@@ -16,7 +16,7 @@ namespace Erp.Hrm.Infrastructure.Payroll;
 /// against the principal of the installments not yet recovered; any difference is listed (there must be none). D-43: with no Finance module this is the report and the outbox
 /// events are the feed; the control account of Finance is compared with it once Finance exists. Amounts are salary-class data: they are left out for a caller without the field class.
 /// </summary>
-internal sealed class LoanReportService(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, Erp.Kernel.Contracts.Settings.ISettings settings) : ILoanReportService
+internal sealed class LoanReportService(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, Erp.Kernel.Contracts.Settings.ISettings settings, ISensitiveAccessLog accessLog) : ILoanReportService
 {
     private DbContextScopeSource Source => new(db);
 
@@ -199,6 +199,11 @@ internal sealed class LoanReportService(HrmDbContext db, IPermissionChecker perm
 
             return row;
         }).ToList();
+        if (items.Count(i => i.ContainsKey("closingBalance")) is > 0 and var shown)
+        {
+            await accessLog.RecordAsync("hrm.loans", null, ["principal"], "view", shown, cancellationToken).ConfigureAwait(false);
+        }
+
         return new PeopleResult(PeopleOutcome.Done, Body: new { companyId = company, from = first, to = last, benchmark = new { tableCode = code, versions }, items });
     }
 }

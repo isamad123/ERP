@@ -86,7 +86,7 @@ function PreviewResult({ answer, only, setOnly, busy, problemText, onAgain }: {
       {answer.truncated && <Banner tone="warning">{t('tax.preview.truncated')}</Banner>}
       {answer.employees.length === 0 ? <EmptyState title={t('tax.preview.empty')} /> : (
         <ScrollRegion label={label}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{label}</caption>
             <thead><tr>
               <th scope="col">{t('tax.col.employee')}</th><th scope="col" className="erp-run-num">{t('tax.preview.old')}</th><th scope="col" className="erp-run-num">{t('tax.preview.new')}</th>

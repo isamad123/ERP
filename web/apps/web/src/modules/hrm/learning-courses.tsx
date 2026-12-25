@@ -46,7 +46,7 @@ function CourseList() {
         {list.data && list.data.length === 0 && <EmptyState title={t('lrn.courses.empty')}>{t('lrn.courses.empty.body')}</EmptyState>}
         {list.data && list.data.length > 0 && (
           <ScrollRegion label={t('nav.courses')}>
-            <table className="erp-lrn-table">
+            <table className="erp-table erp-lrn-table">
               <caption className="erp-visually-hidden">{t('nav.courses')}</caption>
               <thead><tr>
                 <th scope="col">{t('lrn.field.code')}</th><th scope="col">{t('lrn.field.name')}</th><th scope="col">{t('lrn.field.delivery')}</th><th scope="col">{t('lrn.field.provider')}</th>

@@ -170,6 +170,16 @@
       "labelKey": "fields.hrm.travel_requests.submitted_at"
     },
     {
+      "column": "approved_at",
+      "field": "approvedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.travel_requests.approved_at"
+    },
+    {
       "column": "workflow_instance_id",
       "field": "workflowInstanceId",
       "kind": "Uuid",

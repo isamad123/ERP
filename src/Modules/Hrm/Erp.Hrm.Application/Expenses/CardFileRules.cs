@@ -3,9 +3,9 @@ using System.Globalization;
 namespace Erp.Hrm.Application.Expenses;
 
 /// <summary>Which header of a statement file holds what (slice S1.75d, FR-HRM-EXP-08). Date and amount are required; the rest may be missing.</summary>
-public sealed record CardFileColumns(string? Date, string? Amount, string? Currency, string? Merchant, string? Reference);
+public sealed record CardFileColumns(string? Date, string? Amount, string? Currency, string? Merchant, string? Reference, string? EmployeeNo = null);
 
-public sealed record CardFileLine(int RowNo, DateOnly Date, decimal Amount, string? CurrencyCode, string? Merchant, string? Reference);
+public sealed record CardFileLine(int RowNo, DateOnly Date, decimal Amount, string? CurrencyCode, string? Merchant, string? Reference, string? EmployeeNo = null);
 
 public sealed record CardFileProblem(int RowNo, string Column, string Key);
 
@@ -30,7 +30,7 @@ public static partial class CardFileRules
     public static CardFileColumns Suggest(IReadOnlyList<string> headers)
     {
         string? Find(params string[] names) => headers.FirstOrDefault(h => names.Contains(h.Trim(), StringComparer.OrdinalIgnoreCase));
-        return new CardFileColumns(Find("date", "transaction date"), Find("amount", "transaction amount"), Find("currency"), Find("merchant", "description"), Find("reference", "claim number"));
+        return new CardFileColumns(Find("date", "transaction date"), Find("amount", "transaction amount"), Find("currency"), Find("merchant", "description"), Find("reference", "claim number"), Find("employee number", "employee no", "cardholder employee number"));
     }
 
     public static CardFileResult Read(IReadOnlyList<string> headers, IEnumerable<(int RowNo, string?[] Cells)> rows, CardFileColumns columns, string? dateFormat)
@@ -50,8 +50,8 @@ public static partial class CardFileRules
             return at;
         }
 
-        var (date, amount, currency, merchant, reference) = (At(columns.Date, "date", true), At(columns.Amount, "amount", true), At(columns.Currency, "currency", false),
-            At(columns.Merchant, "merchant", false), At(columns.Reference, "reference", false));
+        var (date, amount, currency, merchant, reference, employee) = (At(columns.Date, "date", true), At(columns.Amount, "amount", true), At(columns.Currency, "currency", false),
+            At(columns.Merchant, "merchant", false), At(columns.Reference, "reference", false), At(columns.EmployeeNo, "employeeNo", false));
         if (dateFormat is null || !DateFormats.Contains(dateFormat, StringComparer.Ordinal))
         {
             errors["dateFormat"] = [DateFormatRequired];
@@ -85,7 +85,7 @@ public static partial class CardFileRules
 
             if (dated && valued)
             {
-                lines.Add(new CardFileLine(rowNo, day, value, Cell(currency)?.ToUpperInvariant(), Cell(merchant), Cell(reference)));
+                lines.Add(new CardFileLine(rowNo, day, value, Cell(currency)?.ToUpperInvariant(), Cell(merchant), Cell(reference), Cell(employee)));
             }
         }
 

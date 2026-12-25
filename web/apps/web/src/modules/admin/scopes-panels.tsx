@@ -46,7 +46,7 @@ export function AttachPanel() {
       {roleId && summary.data && (
         <>
           {rows.length === 0 ? <EmptyState title={t('scopes.attach.empty')}>{t('scopes.attach.empty.body')}</EmptyState> : (
-            <table className="erp-table">
+            <table className="erp-table erp-table-stack">
               <caption>{t('scopes.attach.current', { role: nameOf(summary.data.name, locale) || summary.data.code })}</caption>
               <thead><tr><th scope="col">{t('scopes.resource')}</th><th scope="col">{t('scopes.scope')}</th>{canChange && <th scope="col"><span className="erp-visually-hidden">{t('users.actions')}</span></th>}</tr></thead>
               <tbody>

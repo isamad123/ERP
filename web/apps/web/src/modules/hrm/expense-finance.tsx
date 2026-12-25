@@ -43,7 +43,7 @@ export default function ExpenseFinanceScreen() {
         {claims.data && rows.length === 0 && <EmptyState title={t('expc.finance.empty')}>{t('expc.finance.empty.body')}</EmptyState>}
         {rows.length > 0 && (
           <ScrollRegion label={t('expc.finance.title')}>
-            <table className="erp-exp-table">
+            <table className="erp-table erp-exp-table">
               <caption className="erp-visually-hidden">{t('expc.finance.title')}</caption>
               <thead>
                 <tr>

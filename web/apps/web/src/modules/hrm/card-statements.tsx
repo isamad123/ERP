@@ -21,7 +21,7 @@ import './trips-messages';
 const api: EngineApi = { send: sendText };
 const PATH = '/card-statements';
 const CHIP: Record<CardLine['status'], Status> = { unmatched: 'pending', matched: 'approved', ignored: 'inactive' };
-const COLUMNS = ['date', 'amount', 'currency', 'merchant', 'reference'] as const;
+const COLUMNS = ['date', 'amount', 'currency', 'merchant', 'reference', 'employeeNo'] as const;
 
 export default function CardStatementsScreen() {
   return (
@@ -55,7 +55,7 @@ function ImportStatement() {
   const companies = useCompanyOptions();
   const [file, setFile] = useState<File | null>(null);
   const [headers, setHeaders] = useState<string[]>([]);
-  const [columns, setColumns] = useState<CardColumns>({ date: null, amount: null, currency: null, merchant: null, reference: null });
+  const [columns, setColumns] = useState<CardColumns>({ date: null, amount: null, currency: null, merchant: null, reference: null, employeeNo: null });
   const [format, setFormat] = useState('');
   const [read, setRead] = useState<CardFileRead | null>(null);
   const [company, setCompany] = useState(activeCompany?.id ?? me.defaultCompanyId ?? companies[0]?.id ?? '');
@@ -69,7 +69,7 @@ function ImportStatement() {
   const save = useMutation({
     mutationFn: () => cardsApi.create({
       companyId: company, statementRef: ref.trim(), ...(issuer.trim() ? { cardIssuer: issuer.trim() } : {}), currencyCode: currency.trim().toUpperCase(), paidBy: paidBy as PaidBy,
-      lines: (read as CardFileRead).lines.map((l) => ({ date: l.date, amount: l.amount, ...(l.currencyCode ? { currencyCode: l.currencyCode } : {}), ...(l.merchant ? { merchant: l.merchant } : {}), ...(l.reference ? { reference: l.reference } : {}) })),
+      lines: (read as CardFileRead).lines.map((l) => ({ date: l.date, amount: l.amount, ...(l.currencyCode ? { currencyCode: l.currencyCode } : {}), ...(l.merchant ? { merchant: l.merchant } : {}), ...(l.reference ? { reference: l.reference } : {}), ...(l.employeeNo ? { employeeNo: l.employeeNo } : {}) })),
     }),
     onSuccess: async (done) => {
       toast.success(t('card.imported', { matched: formatInteger(done.matched, numbers), waiting: formatInteger(done.unmatched, numbers) }));
@@ -80,6 +80,8 @@ function ImportStatement() {
   const failure = open.error ?? check.error ?? save.error;
   const fields = failure instanceof ApiProblem ? failure.fieldErrors : {};
   const error = (name: string) => (fields[name]?.[0] ? server(fields[name][0]) ?? t('trip.error') : null);
+  // A line the server refused (an employee number nobody in the company has), by the row of the file.
+  const refused = Object.entries(fields).flatMap(([name, keys]) => { const at = /^lines\[(\d+)\]$/.exec(name); const row = at && read?.lines[Number(at[1])]?.rowNo; return row ? [{ row, key: keys[0] ?? '' }] : []; }).slice(0, 50);
   const pick = (next: File | null) => { setFile(next); setHeaders([]); setRead(null); open.reset(); check.reset(); save.reset(); if (next) open.mutate(next); };
   const heading = <PageHeader title={t('card.new.title')} description={t('card.new.description')} actions={<Link href={PATH}>{t('card.back')}</Link>} />;
   if (!can('hrm.card_statements.manage')) return <div className="erp-page">{heading}<EmptyState title={t('trip.denied')}>{t('trip.denied.body')}</EmptyState></div>;
@@ -87,7 +89,7 @@ function ImportStatement() {
   return (
     <div className="erp-page">{heading}
       <div className="erp-stack">
-        {failure && <Banner tone="danger">{refusal(failure)}</Banner>}
+        {failure && <Banner tone="danger">{refused.length > 0 ? <ul>{refused.map((p) => <li key={p.row}>{t('card.problem.row', { row: formatInteger(p.row, numbers) })} {server(p.key)}</li>)}</ul> : refusal(failure)}</Banner>}
         <FilePicker label={t('card.file')} help={t('card.file.help')} accept=".csv,.xlsx" onChange={pick} error={error('file')} />
         {open.isPending && <Skeleton lines={3} />}
         {headers.length > 0 && (
@@ -111,9 +113,9 @@ function ImportStatement() {
               </Banner>)}
             {read.lines.length > 0 && (
               <ScrollRegion label={t('card.preview')}>
-                <table className="erp-exp-table"><caption className="erp-visually-hidden">{t('card.preview')}</caption>
-                  <thead><tr><th scope="col">{t('card.column.date')}</th><th scope="col">{t('card.column.amount')}</th><th scope="col">{t('card.column.merchant')}</th><th scope="col">{t('card.column.reference')}</th></tr></thead>
-                  <tbody>{read.lines.slice(0, 20).map((l) => <tr key={l.rowNo}><td>{f(l.date)}</td><td><Money value={l.amount} currency={l.currencyCode ?? (currency.trim().length === 3 ? currency.trim().toUpperCase() : 'XXX')} /></td><td><bdi>{l.merchant}</bdi></td><td><bdi>{l.reference}</bdi></td></tr>)}</tbody>
+                <table className="erp-table erp-exp-table"><caption className="erp-visually-hidden">{t('card.preview')}</caption>
+                  <thead><tr><th scope="col">{t('card.column.date')}</th><th scope="col">{t('card.column.amount')}</th><th scope="col">{t('card.column.merchant')}</th><th scope="col">{t('card.column.reference')}</th><th scope="col">{t('card.column.employeeNo')}</th></tr></thead>
+                  <tbody>{read.lines.slice(0, 20).map((l) => <tr key={l.rowNo}><td>{f(l.date)}</td><td><Money value={l.amount} currency={l.currencyCode ?? (currency.trim().length === 3 ? currency.trim().toUpperCase() : 'XXX')} /></td><td><bdi>{l.merchant}</bdi></td><td><bdi>{l.reference}</bdi></td><td><bdi>{l.employeeNo}</bdi></td></tr>)}</tbody>
                 </table>
               </ScrollRegion>)}
             <div className="erp-exp-fields">
@@ -174,11 +176,11 @@ function Statement() {
         </div>
         {rows.length === 0 ? <EmptyState title={t('card.empty')} /> : (
           <ScrollRegion label={t('card.lines')}>
-            <table className="erp-exp-table"><caption className="erp-visually-hidden">{t('card.lines')}</caption>
-              <thead><tr><th scope="col">{t('card.column.date')}</th><th scope="col">{t('card.column.merchant')}</th><th scope="col">{t('card.column.reference')}</th><th scope="col">{t('card.column.amount')}</th><th scope="col">{t('trip.status')}</th><th scope="col">{t('card.actions')}</th></tr></thead>
+            <table className="erp-table erp-exp-table"><caption className="erp-visually-hidden">{t('card.lines')}</caption>
+              <thead><tr><th scope="col">{t('card.column.date')}</th><th scope="col">{t('card.column.employeeNo')}</th><th scope="col">{t('card.column.merchant')}</th><th scope="col">{t('card.column.reference')}</th><th scope="col">{t('card.column.amount')}</th><th scope="col">{t('trip.status')}</th><th scope="col">{t('card.actions')}</th></tr></thead>
               <tbody>{rows.map((l) => (
                 <tr key={l.id}>
-                  <td>{f(l.date)}</td><td><bdi>{l.merchant}</bdi></td><td><bdi>{l.reference}</bdi></td><td><Money value={l.amount} currency={l.currencyCode} /></td>
+                  <td>{f(l.date)}</td><td><bdi>{l.employeeNo}</bdi></td><td><bdi>{l.merchant}</bdi></td><td><bdi>{l.reference}</bdi></td><td><Money value={l.amount} currency={l.currencyCode} /></td>
                   <td><StatusChip status={CHIP[l.status]} label={t(`card.status.${l.status}` as MessageKey)} />
                     {l.method && <p className="erp-small erp-muted">{t(`card.method.${l.method}` as MessageKey)}</p>}{l.alreadyReimbursed && <p className="erp-small">{t('card.late.line')}</p>}{l.ignoreReason && <p className="erp-small"><bdi>{l.ignoreReason}</bdi></p>}</td>
                   <td>{manage && (l.status === 'unmatched'
@@ -212,7 +214,7 @@ function ChooseDialog({ line, onClose, onDone }: { line: CardLine; onClose: () =
         {options.data && (options.data.length === 0 ? <p>{t('card.choose.none')}</p> : (
           <ul className="erp-exp-lines" aria-label={t('card.choose.list')}>
             {options.data.map((c) => (
-              <li key={c.claimLineId} className="erp-exp-line"><span><bdi>{c.claimNo}</bdi> · {f(c.date)} · <Money value={c.amount} currency={c.currencyCode} /></span>
+              <li key={c.claimLineId} className="erp-card erp-exp-line"><span><bdi>{c.claimNo}</bdi> · <bdi>{c.employeeNo}</bdi> · {f(c.date)} · <Money value={c.amount} currency={c.currencyCode} /></span>
                 <Button variant="secondary" isPending={act.isPending && act.variables === c.claimLineId} onPress={() => act.mutate(c.claimLineId)}>{t('card.choose.this', { no: c.claimNo })}</Button></li>))}
           </ul>))}
         <TextField label={t('card.ignore.reason')} help={t('card.ignore.help')} maxLength={500} value={reason} onChange={setReason} />

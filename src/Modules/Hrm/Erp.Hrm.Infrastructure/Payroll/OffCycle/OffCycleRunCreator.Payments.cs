@@ -73,9 +73,18 @@ internal sealed partial class OffCycleRunCreator
             return await MakeAsync(payGroup, period, request.Kind, members, facts, async run =>
             {
                 var now = clock.UtcNow;
-                var ids = chosen.Select(c => c.ClaimId).ToList();
-                var claims = await db.Set<ExpenseClaim>().Where(c => ids.Contains(c.Id)).ToListAsync(ct).ConfigureAwait(false);
-                foreach (var c in chosen)
+                var ids = chosen.Select(c => c.ClaimId).ToArray();
+
+                // Review S1.75d H1: the claims are held first and the amounts worked out again from the held rows. A card statement being imported, or a decision, that had one of them
+                // is finished by now, and what it left is what is paid. A claim that no longer waits stops the run: somebody looks at the list again.
+                var claims = await db.Set<ExpenseClaim>().FromSqlInterpolated($"select * from hrm.expense_claims where id = any({ids}) order by id for update").ToListAsync(ct).ConfigureAwait(false);
+                var held = (await WaitingClaimsAsync(db, payGroup, period, ct).ConfigureAwait(false)).Where(c => ids.Contains(c.ClaimId) && c.Problem is null).ToList();
+                if (held.Count < ids.Length)
+                {
+                    return Refused(SourceChanged, new() { ["claimIds"] = ids.Except(held.Select(c => c.ClaimId)).Take(50).ToList() });
+                }
+
+                foreach (var c in held)
                 {
                     var claim = claims.First(x => x.Id == c.ClaimId);
                     foreach (var (componentId, amount) in c.ByComponent.OrderBy(kv => kv.Key))

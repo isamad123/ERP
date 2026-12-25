@@ -92,7 +92,7 @@ function EmployeeList() {
         <Banner tone="info" title={t('emp.drafts.banner', { count: waiting })} action={<Link href={UNFINISHED_PATH}>{t('emp.drafts.open')}</Link>}>{null}</Banner>
       )}
       <SavedViews listKey={LIST_KEY} current={view} definition={definition} canShare={can('cfg.saved_views.share')} onApply={apply} />
-      <div className="erp-emp-filters erp-emp-filter-card">
+      <div className="erp-emp-filters erp-card erp-emp-filter-card">
         <TextField label={t('emp.filter.search')} value={search} onChange={setSearch} help={t('emp.filter.search.help')} />
         <SelectField label={t('emp.filter.company')} options={[{ id: 'all', label: t('emp.filter.any') }, ...me.companies.map((c) => ({ id: c.id, label: companyName(c, lang), detail: c.code }))]} value={companyId} onChange={setCompanyId} />
         <SelectField label={t('emp.filter.status')} options={[{ id: 'all', label: t('emp.filter.any') }, ...EMPLOYMENT_STATUSES.map((s) => ({ id: s, label: t(`emp.status.${s}` as MessageKey) }))]} value={status} onChange={setStatus} />

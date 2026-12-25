@@ -126,7 +126,7 @@ function TripEditor({ view, currency }: { view: TripView | null; currency: strin
       {error('legs') && <p role="alert">{error('legs')}</p>}
       <ol className="erp-exp-lines">
         {legs.map((l, i) => (
-          <li key={l.key} className="erp-exp-line" aria-label={t('trip.leg.n', { n: i + 1 })}>
+          <li key={l.key} className="erp-card erp-exp-line" aria-label={t('trip.leg.n', { n: i + 1 })}>
             <div className="erp-exp-fields">
               <TextField label={t('trip.leg.from')} isRequired maxLength={120} value={l.fromPlace} onChange={(v) => patch(l.key, { fromPlace: v })} error={error(`legs[${i}].fromPlace`)} />
               <TextField label={t('trip.leg.to')} isRequired maxLength={120} value={l.toPlace} onChange={(v) => patch(l.key, { toPlace: v })} error={error(`legs[${i}].toPlace`)} />
@@ -187,13 +187,14 @@ export function TripFacts({ view }: { view: TripView }) {
         {view.hasAdvance && view.status !== 'submitted' && <><dt>{t('trip.facts.allowed')}</dt><dd>{view.amountsHidden || view.advanceApproved !== null ? money(view.advanceApproved) : t('trip.none')}</dd></>}
         {view.entries.length > 0 && <><dt>{t('trip.facts.open')}</dt><dd><strong>{money(view.advanceOpen)}</strong></dd></>}
       </dl>
-      <ScrollRegion label={t('trip.legs')}>
-        <table className="erp-exp-table">
-          <caption>{t('trip.legs')}</caption>
-          <thead><tr><th scope="col">{t('trip.leg.on')}</th><th scope="col">{t('trip.leg.from')}</th><th scope="col">{t('trip.leg.to')}</th><th scope="col">{t('trip.leg.mode')}</th><th scope="col">{t('trip.leg.notes')}</th></tr></thead>
-          <tbody>{view.legs.map((l, i) => <tr key={i}><td>{f(l.travelOn)}</td><td><bdi>{l.fromPlace}</bdi></td><td><bdi>{l.toPlace}</bdi></td><td>{t(`trip.mode.${l.mode}` as MessageKey)}</td><td><bdi>{l.notes ?? ''}</bdi></td></tr>)}</tbody>
-        </table>
-      </ScrollRegion>
+      {view.legsHidden ? <p className="erp-muted">{t('trip.legs.hidden')}</p> : (
+        <ScrollRegion label={t('trip.legs')}>
+          <table className="erp-table erp-exp-table">
+            <caption>{t('trip.legs')}</caption>
+            <thead><tr><th scope="col">{t('trip.leg.on')}</th><th scope="col">{t('trip.leg.from')}</th><th scope="col">{t('trip.leg.to')}</th><th scope="col">{t('trip.leg.mode')}</th><th scope="col">{t('trip.leg.notes')}</th></tr></thead>
+            <tbody>{view.legs.map((l, i) => <tr key={i}><td>{f(l.travelOn)}</td><td><bdi>{l.fromPlace}</bdi></td><td><bdi>{l.toPlace}</bdi></td><td>{t(`trip.mode.${l.mode}` as MessageKey)}</td><td><bdi>{l.notes ?? ''}</bdi></td></tr>)}</tbody>
+          </table>
+        </ScrollRegion>)}
     </div>
   );
 }
@@ -211,7 +212,7 @@ function TripRead({ view }: { view: TripView }) {
       <TripFacts view={view} />
       {view.entries.length > 0 && (
         <ScrollRegion label={t('trip.ledger')}>
-          <table className="erp-exp-table">
+          <table className="erp-table erp-exp-table">
             <caption>{t('trip.ledger')}</caption>
             <thead><tr><th scope="col">{t('trip.entry.date')}</th><th scope="col">{t('trip.entry.kind')}</th><th scope="col">{t('trip.entry.amount')}</th><th scope="col">{t('trip.entry.reference')}</th></tr></thead>
             <tbody>{view.entries.map((e, i) => (

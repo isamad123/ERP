@@ -68,7 +68,7 @@ export default function AuditPage() {
       ) : rows.length === 0 ? <EmptyState title={t('pc.audit.empty')} /> : (
         <>
           <ScrollRegion label={t('pc.audit.region')}>
-            <table className="erp-table">
+            <table className="erp-table erp-table-stack">
               <caption className="erp-visually-hidden">{t('pc.audit.title')}</caption>
               <thead><tr>
                 <th scope="col">{t('pc.audit.col.when')}</th><th scope="col">{t('pc.audit.col.person')}</th><th scope="col">{t('pc.audit.col.action')}</th>

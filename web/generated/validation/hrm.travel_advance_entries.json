@@ -24,7 +24,8 @@
       "enum": [
         "paid",
         "applied",
-        "returned"
+        "returned",
+        "written_off"
       ]
     },
     "amount": {

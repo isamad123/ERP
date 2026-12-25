@@ -873,6 +873,33 @@ public sealed partial class LoanTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task S175d_review_L7_FR_HRM_LON_06_a_run_with_a_loan_gives_the_same_hashes_with_and_without_the_benchmark_table()
+    {
+        var rig = await RigAsync();
+        var staff = await StaffAsync(rig, Today.AddYears(-2));
+        await DisburseAsync(rig, await ApplyAndApproveAsync(rig, staff, await TypeAsync(rig), 12_000m, 3));
+        var run = await RunAsync(rig, rig.Period);
+        await CalculateAsync(rig, run, rig.Period);
+        Task<string> HashesAsync() => _h.ScalarAsync<string>("""
+            select string_agg(encode(e.snapshot_hash, 'hex') || ':' || (t.trace ->> 'resultHash'), ',' order by e.employment_id)
+            from hrm.pay_run_employees e join hrm.pay_results r on r.pay_run_id = e.pay_run_id and r.employment_id = e.employment_id join hrm.pay_traces t on t.result_id = r.id where e.pay_run_id = $1
+            """, Ct, run);
+        var without = await HashesAsync();
+        Assert.Contains(":", without, StringComparison.Ordinal);
+
+        var set = await _h.PutAsync(await _h.UserAsync(Ct, null, "tenant_admin"), "/api/cfg/settings/hrm.loan.benchmark_table", new { layer = "company", scopeId = rig.Company, value = "test.benchmark", reason = "test" }, Ct);
+        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+        var again = await _h.PostAsync(rig.Payroll, $"{Runs}/{run}/recalculate", new { freshSnapshot = true, acceptOpenItems = true }, Ct);
+        Assert.True(again.Status == HttpStatusCode.Accepted, again.Body);
+        await using (var jobs = await Jobs.JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+        {
+            await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
+        }
+
+        Assert.Equal(without, await HashesAsync()); // R-2054: no pay run reads the setting
+    }
+
+    [Fact]
     public async Task FR_HRM_LON_06_the_facts_report_shows_balances_interest_and_the_benchmark_versions_and_works_out_no_benefit_and_no_tax()
     {
         var rig = await RigAsync();
