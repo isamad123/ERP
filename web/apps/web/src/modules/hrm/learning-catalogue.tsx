@@ -48,11 +48,11 @@ export default function CatalogueScreen() {
         {list.data && list.data.length > 0 && (
           <ul className="erp-lrn-courses" aria-label={t('lrn.catalogue.courses')}>
             {list.data.map((course) => (
-              <li key={course.id} className="erp-lrn-course">
+              <li key={course.id} className="erp-card erp-lrn-course">
                 <CourseCard course={course} locale={locale} />
                 {course.sessions.length === 0 ? <p className="erp-muted">{t('lrn.catalogue.noSessions')}</p> : (
                   <ScrollRegion label={t('lrn.catalogue.sessionsOf', { course: nameIn(course.name, locale) })}>
-                    <table className="erp-lrn-table">
+                    <table className="erp-table erp-lrn-table">
                       <caption className="erp-visually-hidden">{t('lrn.catalogue.sessionsOf', { course: nameIn(course.name, locale) })}</caption>
                       <thead><tr>
                         <th scope="col">{t('lrn.field.start')}</th><th scope="col">{t('lrn.field.end')}</th><th scope="col">{t('lrn.field.venue')}</th><th scope="col">{t('lrn.field.trainer')}</th>

@@ -92,7 +92,7 @@ function Holidays({ employmentId }: { employmentId: string }) {
           <p>{query.data.optionalLimit === 0 ? t('ros.optional.limitZero') : t('ros.optional.summary', { chosen: selected.size, limit: query.data.optionalLimit, days: query.data.cutoffDays })}</p>
           {refusal && <Banner tone="danger" title={refusal}>{null}</Banner>}
           {rows.length === 0 ? <EmptyState title={t('ros.optional.empty')}>{t('ros.optional.empty.body')}</EmptyState> : (
-            <table className="erp-pos-table">
+            <table className="erp-table erp-pos-table">
               <thead><tr><th scope="col">{t('ros.optional.col.date')}</th><th scope="col">{t('ros.optional.col.hijri')}</th><th scope="col">{t('ros.optional.col.name')}</th><th scope="col">{t('ros.optional.col.kind')}</th><th scope="col">{t('ros.optional.chosen')}</th></tr></thead>
               <tbody>{rows.map((r: ChoiceRow) => (
                 <tr key={r.holiday.id}>

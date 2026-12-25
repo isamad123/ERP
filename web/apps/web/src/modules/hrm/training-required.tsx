@@ -46,7 +46,7 @@ export function RequiredTab() {
         <>
           <p className="erp-small erp-muted">{t('trn.req.total', { count: formatInteger(list.data.total, numbers) })}</p>
           <ScrollRegion label={t('trn.req.title')}>
-            <table className="erp-lrn-table">
+            <table className="erp-table erp-lrn-table">
               <caption className="erp-visually-hidden">{t('trn.req.title')}</caption>
               <thead><tr>
                 <th scope="col">{t('trn.col.employee')}</th><th scope="col">{t('trn.col.unit')}</th><th scope="col">{t('trn.col.course')}</th><th scope="col">{t('trn.col.due')}</th>

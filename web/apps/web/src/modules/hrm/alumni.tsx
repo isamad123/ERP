@@ -50,7 +50,7 @@ export default function AlumniScreen() {
         {list.data && (items.length === 0 ? <EmptyState title={t('sep.alumni.empty')}>{t('sep.alumni.empty.body')}</EmptyState> : (
           <>
             <ScrollRegion label={t('sep.alumni.region')}>
-              <table className="erp-pos-table">
+              <table className="erp-table erp-pos-table">
                 <thead><tr>
                   <th scope="col">{t('sep.list.col.employee')}</th><th scope="col">{t('sep.list.col.name')}</th><th scope="col">{t('sep.list.col.kind')}</th><th scope="col">{t('sep.list.col.lastDay')}</th>
                   <th scope="col">{t('sep.fact.exitReason')}</th><th scope="col">{t('sep.alumni.col.rehire')}</th><th scope="col">{t('sep.alumni.col.note')}</th><th scope="col">{t('sep.list.col.actions')}</th>

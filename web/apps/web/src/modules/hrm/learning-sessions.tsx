@@ -57,7 +57,7 @@ function SessionList() {
         {list.data && list.data.items.length === 0 && <EmptyState title={t('lrn.sessions.empty')}>{t('lrn.sessions.empty.body')}</EmptyState>}
         {list.data && list.data.items.length > 0 && (
           <ScrollRegion label={t('nav.learningSessions')}>
-            <table className="erp-lrn-table">
+            <table className="erp-table erp-lrn-table">
               <caption className="erp-visually-hidden">{t('nav.learningSessions')}</caption>
               <thead><tr>
                 <th scope="col">{t('lrn.field.course')}</th><th scope="col">{t('lrn.field.start')}</th><th scope="col">{t('lrn.field.venue')}</th><th scope="col">{t('lrn.field.capacity')}</th>

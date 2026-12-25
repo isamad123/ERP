@@ -128,7 +128,7 @@ export default function LeaveReportsScreen() {
   };
   const region = (aria: string, head: React.ReactNode, body: React.ReactNode, hidden = false) => (
     <ScrollRegion className="erp-live-scroll" label={aria}>
-      <table className="erp-pos-table">
+      <table className="erp-table erp-pos-table">
         <caption className={hidden ? 'erp-visually-hidden' : undefined}>{aria}</caption>
         <thead>{head}</thead>
         <tbody>{body}</tbody>

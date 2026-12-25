@@ -47,7 +47,7 @@ export function GoalsTable({ goals, label, cycleClosed }: { goals: Goal[]; label
   const when = useWhen();
   return (
     <ScrollRegion label={label}>
-      <table className="erp-perf-table">
+      <table className="erp-table erp-perf-table">
         <caption className="erp-visually-hidden">{label}</caption>
         <thead><tr>
           <th scope="col">{t('perf.field.title')}</th><th scope="col">{t('perf.field.framework')}</th><th scope="col">{t('perf.field.weight')}</th><th scope="col">{t('perf.field.target')}</th>
@@ -151,7 +151,7 @@ function GoalDetailScreen() {
     <div className="erp-page">
       {heading(goal.title)}
       <div className="erp-stack">
-        <section className="erp-perf-panel" aria-label={t('perf.detail.facts')}>
+        <section className="erp-card erp-perf-panel" aria-label={t('perf.detail.facts')}>
           <div className="erp-row erp-wrap"><GoalChip status={goal.status} waiting={goal.waiting} />{goal.waiting && <span className="erp-muted">{t('perf.goal.waiting.help')}</span>}</div>
           <dl className="erp-facts">
             <dt>{t('perf.field.framework')}</dt><dd>{t(`perf.framework.${goal.framework}` as MessageKey)}</dd>
@@ -175,7 +175,7 @@ function GoalDetailScreen() {
         <section className="erp-stack" aria-labelledby="erp-perf-versions">
           <h2 id="erp-perf-versions">{t('perf.detail.versions')}</h2>
           <ScrollRegion label={t('perf.detail.versions')}>
-            <table className="erp-perf-table">
+            <table className="erp-table erp-perf-table">
               <caption className="erp-visually-hidden">{t('perf.detail.versions')}</caption>
               <thead><tr><th scope="col">{t('perf.detail.version')}</th><th scope="col">{t('perf.field.status')}</th><th scope="col">{t('perf.detail.approvedAt')}</th><th scope="col">{t('perf.detail.supersededAt')}</th></tr></thead>
               <tbody>

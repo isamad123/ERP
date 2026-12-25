@@ -193,7 +193,7 @@ function AppliesTo({ companyId, policyId, canManage }: { companyId: string; poli
       {set.isSuccess && set.data.assignments.length > 0 && (
         <ol className="erp-config-list" aria-label={t('pol.assign.list')}>
           {set.data.assignments.map((a) => (
-            <li key={a.id} className="erp-config-card">
+            <li key={a.id} className="erp-card erp-config-card">
               <span className="erp-pol-name">
                 {t('pol.assign.order', { n: a.precedence })} · <bdi>{nameOf(a.policyName, locale) || a.policyCode}</bdi> <span className="erp-code erp-small"><bdi>{a.policyCode}</bdi></span>
                 {a.policyId === policyId && <> <StatusChip status="active" label={t('lrl.applies.this')} /></>}

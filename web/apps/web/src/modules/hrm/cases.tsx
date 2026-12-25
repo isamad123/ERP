@@ -64,7 +64,7 @@ function CaseList({ view }: { view: CaseView }) {
       {list.isError && <ErrorPanel title={t('cas.loadError')} message={isDenied(list.error) ? t('cas.denied') : refusal(list.error)} action={<Button onPress={() => { void list.refetch(); }}>{t('common.retry')}</Button>} />}
       {list.data && (list.data.items.length === 0 ? <EmptyState title={t(`cas.empty.${view}` as MessageKey)} /> : (<>
         <ScrollRegion label={caption}>
-          <table className="erp-case-table">
+          <table className="erp-table erp-case-table">
             <caption className="erp-visually-hidden">{caption}</caption>
             <thead><tr>
               <th scope="col">{t('cas.col.no')}</th><th scope="col">{t('cas.col.type')}</th><th scope="col">{t('cas.col.level')}</th><th scope="col">{t('cas.col.status')}</th>
@@ -113,7 +113,7 @@ function Invitations() {
       <p>{t('cas.invite.body')}</p>
       <ul className="erp-case-list">
         {list.data.map((i) => (
-          <li key={i.caseId} className="erp-case-card">
+          <li key={i.caseId} className="erp-card erp-case-card">
             <div className="erp-case-row"><strong><bdi>{i.caseNo}</bdi></strong><span>{f.name(i.type.name)}</span><LevelChip level={i.confidentiality} /></div>
             <dl className="erp-case-facts">
               <div><dt>{t('cas.invite.role')}</dt><dd>{i.roles.map((r) => t(`cas.role.${r}` as MessageKey)).join(', ')}</dd></div>

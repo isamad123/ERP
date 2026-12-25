@@ -95,7 +95,7 @@ export default function LeaveYearEndScreen() {
           {runs.isError && <ErrorPanel title={t('lye.loadError')} message={isDenied(runs.error) ? t('lye.denied.body') : refusal(runs.error)} action={isDenied(runs.error) ? null : <Button variant="primary" onPress={() => { void runs.refetch(); }}>{t('lye.retry')}</Button>} />}
           {runs.data && (runs.data.length === 0 ? <EmptyState title={t('lye.runs.empty')}>{t('lye.runs.empty.body')}</EmptyState> : (
             <ScrollRegion className="erp-leave-scroll erp-table-scroll" label={t('lye.runs.caption')}>
-              <table className="erp-leave-table">
+              <table className="erp-table erp-leave-table">
                 <caption className="erp-visually-hidden">{t('lye.runs.caption')}</caption>
                 <thead><tr><th scope="col">{t('lye.col.year')}</th><th scope="col">{t('lye.col.status')}</th><th scope="col">{t('lye.col.prepared')}</th><th scope="col">{t('lye.total.lines')}</th><th scope="col">{t('lye.col.actions')}</th></tr></thead>
                 <tbody>

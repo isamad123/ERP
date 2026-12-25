@@ -63,7 +63,7 @@ export function CountCards({ counts, selected, onOpen }: { counts: Counts; selec
   const card = (status: (typeof CARDS)[number] | 'late', headline: boolean) => {
     const label = t(`alive.card.${status}` as MessageKey);
     return (
-      <button key={status} type="button" className="erp-live-card" data-selected={selected === status || undefined} data-headline={headline || undefined}
+      <button key={status} type="button" className="erp-card erp-live-card" data-selected={selected === status || undefined} data-headline={headline || undefined}
         aria-pressed={selected === status} onClick={() => onOpen(status)}>
         <span className="erp-live-card-count">{text.count(counts[COUNT_OF[status]])}</span>
         <span className="erp-live-card-label">{label}</span>
@@ -72,7 +72,7 @@ export function CountCards({ counts, selected, onOpen }: { counts: Counts; selec
   };
   return (
     <div className="erp-live-cards" role="group" aria-label={t('alive.cards')}>
-      <div className="erp-live-card" data-static="true">
+      <div className="erp-card erp-live-card" data-static="true">
         <span className="erp-live-card-count">{text.count(counts.headcount)}</span>
         <span className="erp-live-card-label">{t('alive.card.headcount')}</span>
       </div>
@@ -88,7 +88,7 @@ export function CountsTable({ caption, labelHeader, rows }: { caption: string; l
   const { t } = useText();
   const text = useNumberText();
   return (
-    <ScrollRegion className="erp-live-scroll" label={caption}><table className="erp-pos-table">
+    <ScrollRegion className="erp-live-scroll" label={caption}><table className="erp-table erp-pos-table">
       <caption>{caption}</caption>
       <thead><tr><th scope="col">{labelHeader}</th>{TABLE_COLUMNS.map((c) => <th key={c} scope="col">{t(`alive.col.${c}` as MessageKey)}</th>)}</tr></thead>
       <tbody>{rows.map((row) => (
@@ -127,7 +127,7 @@ export function PeopleList({ filter, status, onClose, refetchMs, names }: {
       {people.isError && <ErrorPanel title={t('alive.people.error')} message={isDenied(people.error) ? t('alive.denied') : t('alive.people.error')} action={<Button variant="primary" onPress={() => { void people.refetch(); }}>{t('common.retry')}</Button>} />}
       {people.data && rows.length === 0 && <EmptyState title={t('alive.people.empty')} />}
       {rows.length > 0 && (
-        <ScrollRegion className="erp-live-scroll" label={title}><table className="erp-pos-table">
+        <ScrollRegion className="erp-live-scroll" label={title}><table className="erp-table erp-pos-table">
           <caption className="erp-visually-hidden">{title}</caption>
           <thead><tr>
             <th scope="col">{t('alive.col.employeeNo')}</th><th scope="col">{t('alive.col.name')}</th><th scope="col">{t('alive.col.unit')}</th><th scope="col">{t('alive.col.location')}</th>

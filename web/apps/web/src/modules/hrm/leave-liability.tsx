@@ -33,7 +33,7 @@ export function LeaveLiabilityPanel({ filter, typeName }: { filter: LeaveReportF
             : <p className="erp-muted" role="note">{t('lrep.value.noAmounts')}</p>}
           {items.length > 0 && (
             <ScrollRegion className="erp-live-scroll" label={t('lrep.value.table')}>
-              <table className="erp-pos-table">
+              <table className="erp-table erp-pos-table">
                 <caption className="erp-visually-hidden">{t('lrep.value.table')}</caption>
                 <thead><tr>{(['person', 'status', 'units', 'value', 'reason'] as const).map((k) => <th key={k} scope="col">{t(`lrep.value.col.${k}` as MessageKey)}</th>)}</tr></thead>
                 <tbody>

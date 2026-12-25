@@ -61,13 +61,13 @@ export default function MobileReportsScreen() {
           : <ErrorPanel title={t('mobRep.loadError')} message={problem ?? refusal(report.error)} action={<Button variant="primary" onPress={() => { void report.refetch(); }}>{t('common.retry')}</Button>} />)}
         {data && Object.keys(data.summary).length > 0 && (
           <dl className="erp-hrd-summary" aria-label={t('mobRep.summary')}>
-            {Object.entries(data.summary).map(([k, v]) => <div key={k} className="erp-hrd-summary-item"><dt>{t(`mobRep.sum.${k}` as MessageKey)}</dt><dd>{typeof v === 'number' ? text.count(v) : v}</dd></div>)}
+            {Object.entries(data.summary).map(([k, v]) => <div key={k} className="erp-card erp-hrd-summary-item"><dt>{t(`mobRep.sum.${k}` as MessageKey)}</dt><dd>{typeof v === 'number' ? text.count(v) : v}</dd></div>)}
           </dl>
         )}
         {data && (data.items.length === 0 ? <EmptyState title={t('mobRep.empty')}>{t('mobRep.empty.body')}</EmptyState> : (
           <>
             <ScrollRegion className="erp-hrd-scroll" label={t('mobRep.table', { name })}>
-              <table className="erp-hrd-table">
+              <table className="erp-table erp-hrd-table">
                 <caption className="erp-visually-hidden">{name}</caption>
                 <thead><tr>{data.columns.map((c) => <th key={c} scope="col">{label(c)}</th>)}</tr></thead>
                 <tbody>{data.items.map((row, i) => <tr key={i}>{data.columns.map((c) => <td key={c}><bdi>{cell(c, row[c] ?? null)}</bdi></td>)}</tr>)}</tbody>

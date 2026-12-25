@@ -73,7 +73,7 @@ export default function ExceptionsScreen() {
           <Banner tone="info" title={t('exc.unmapped', { count: data.unmapped.count })}>{can('hrm.attendance_devices.read') ? <Link to="/time/devices">{t('exc.unmapped.open')}</Link> : null}</Banner>
         )}
         {data && (data.items.length === 0 ? <EmptyState title={t('exc.empty')}>{t('exc.empty.body')}</EmptyState> : (
-          <table className="erp-pos-table">
+          <table className="erp-table erp-pos-table">
             <thead><tr>
               <th scope="col">{t('exc.col.employee')}</th><th scope="col">{t('exc.col.day')}</th><th scope="col">{t('exc.col.kind')}</th><th scope="col">{t('exc.col.age')}</th>
               {hasLocation && <th scope="col">{t('loc.col.distance')}</th>}{hasLocation && <th scope="col">{t('loc.col.severity')}</th>}{hasLocation && <th scope="col">{t('loc.col.review')}</th>}

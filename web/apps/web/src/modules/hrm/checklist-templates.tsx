@@ -43,7 +43,7 @@ export default function ChecklistTemplatesScreen() {
         {list.isError && <ErrorPanel title={t('ck.loadError')} message={refusal(list.error)} />}
         {list.data && (items.length === 0 ? <EmptyState title={t('ck.tpl.empty')}>{t('ck.tpl.empty.body')}</EmptyState> : (
           <ScrollRegion label={t('ck.tpl.title')}>
-            <table className="erp-pos-table">
+            <table className="erp-table erp-pos-table">
               <thead><tr>
                 <th scope="col">{t('ck.tpl.col.code')}</th><th scope="col">{t('ck.tpl.col.name')}</th><th scope="col">{t('ck.tpl.col.kind')}</th><th scope="col">{t('ck.tpl.col.order')}</th>
                 <th scope="col">{t('ck.tpl.col.rule')}</th><th scope="col">{t('ck.tpl.col.items')}</th><th scope="col">{t('ck.tpl.col.actions')}</th>

@@ -33,7 +33,7 @@ export function BudgetTab() {
         <>
           {data.data.rows.some((r) => r.budget !== null && !r.comparable) && <Banner tone="info" title={t('trn.budget.mixed')}>{null}</Banner>}
           <ScrollRegion label={t('trn.tab.budget')}>
-            <table className="erp-lrn-table">
+            <table className="erp-table erp-lrn-table">
               <caption className="erp-visually-hidden">{t('trn.tab.budget')}</caption>
               <thead><tr><th scope="col">{t('trn.budget.unit')}</th><th scope="col">{t('trn.budget.budget')}</th><th scope="col">{t('trn.budget.actual')}</th><th scope="col">{t('trn.budget.remaining')}</th><th scope="col"><span className="erp-visually-hidden">{t('lrn.field.actions')}</span></th></tr></thead>
               <tbody>
@@ -52,13 +52,13 @@ export function BudgetTab() {
             <section className="erp-stack" aria-label={t('trn.budget.detailFor', { unit: name(shown) })}>
               <h2><bdi>{name(shown)}</bdi></h2>
               <ScrollRegion label={t('trn.budget.byMonth')}>
-                <table className="erp-lrn-table"><caption>{t('trn.budget.byMonth')}</caption>
+                <table className="erp-table erp-lrn-table"><caption>{t('trn.budget.byMonth')}</caption>
                   <thead><tr><th scope="col">{t('trn.budget.month')}</th><th scope="col">{t('trn.budget.actual')}</th></tr></thead>
                   <tbody>{shown.byMonth.map((m) => <tr key={m.month}><th scope="row">{new Intl.DateTimeFormat(lang, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, Number(m.month) - 1, 1)))}</th><td>{money(m.cost)}</td></tr>)}</tbody>
                 </table>
               </ScrollRegion>
               <ScrollRegion label={t('trn.budget.byCourse')}>
-                <table className="erp-lrn-table"><caption>{t('trn.budget.byCourse')}</caption>
+                <table className="erp-table erp-lrn-table"><caption>{t('trn.budget.byCourse')}</caption>
                   <thead><tr><th scope="col">{t('trn.budget.course')}</th><th scope="col">{t('trn.budget.actual')}</th></tr></thead>
                   <tbody>{shown.byCourse.map((c) => <tr key={c.courseId}><th scope="row"><bdi>{c.courseCode}</bdi></th><td>{money(c.cost)}</td></tr>)}</tbody>
                 </table>
