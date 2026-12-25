@@ -104,6 +104,9 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.location_evidence.task_event_kind"] = "start",
         // S1.72a: a case opened by HR names who opened it (ck_cases_source_opener: only an anonymous report has none).
         ["hrm.cases.opened_by"] = Guid.Parse("01930000-0000-7000-8000-000000000072"),
+        // S1.81b: a trail assignment always has a last day (ck_trail_assignments_last_day); a point is stored with its position (tg_trail_points_rules).
+        ["hrm.trail_assignments.valid_to"] = new DateOnly(2090, 1, 1),
+        ["hrm.trail_points.position"] = new byte[] { 1 },
     };
 
     private static readonly Dictionary<string, Func<int, object>> KnownFormats = new(StringComparer.Ordinal)
@@ -220,6 +223,26 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.location_notices.status"] = _ => "draft",
         // S1.64b: the policy mode of an evidence row is one of the capital letters A to D (ck_location_evidence_mode).
         ["hrm.location_evidence.mode"] = _ => "B",
+        // S1.81b: a version of the trail rules within the checked ranges and without pauses (ck_trail_policies_*); a notice and an acknowledgement name a language code; a session ends after
+        // it opened (ck_trail_sessions_latest_end).
+        ["hrm.trail_policies.version_no"] = n => n,
+        ["hrm.trail_policies.sample_interval_minutes"] = _ => 5,
+        ["hrm.trail_policies.min_movement_m"] = _ => 20,
+        ["hrm.trail_policies.accuracy_ceiling_m"] = _ => 100,
+        ["hrm.trail_policies.max_points_per_day"] = _ => 60,
+        ["hrm.trail_policies.max_minutes_per_day"] = _ => 600,
+        ["hrm.trail_policies.grace_minutes"] = _ => 30,
+        ["hrm.trail_policies.retention_days"] = _ => 30,
+        ["hrm.trail_policies.display_delay_minutes"] = _ => 15,
+        ["hrm.trail_policies.pause_allowed"] = _ => false,
+        ["hrm.trail_policies.viewers"] = _ => new Json("[]"),
+        ["hrm.trail_assignments.include_sub_units"] = _ => false,
+        ["hrm.trail_assignments.valid_from"] = _ => new DateOnly(2088, 1, 1), // not begun, so it may still be withdrawn (tg_trail_assignments_rules)
+        ["hrm.trail_notices.language"] = _ => "en",
+        ["hrm.trail_notices.status"] = _ => "draft",
+        ["hrm.trail_acknowledgements.language"] = _ => "en",
+        ["hrm.trail_use_acknowledgements.language"] = _ => "en",
+        ["hrm.trail_sessions.must_close_at"] = _ => new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero),
         // S1.66b: an interview has a round of at least one and ends after it starts (tg_interviews_rules); a rating is for a competency of its card's template and inside its scale
         // (tg_scorecard_scores_rules); a template lists at least one competency.
         ["hrm.interviews.round"] = _ => 1,
@@ -360,6 +383,19 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
 
     private async Task InsertRowAsync(ExpectedTable table, Dictionary<string, object?> values, CancellationToken ct)
     {
+        if (table.FullName == "hrm.trail_points")
+        {
+            // S1.81b: a point is its session's person's, on its session's day, inside the session (tg_trail_points_rules).
+            await using var session = new NpgsqlCommand("select employment_id, session_date, opened_at from hrm.trail_sessions where id = $1", connection, transaction);
+            session.Parameters.Add(new NpgsqlParameter { Value = values["session_id"]! });
+            await using var reader = await session.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                (values["employment_id"], values["session_date"], values["retention_until"]) = (reader.GetGuid(0), reader.GetFieldValue<DateOnly>(1), reader.GetFieldValue<DateOnly>(1));
+                values["captured_at"] = reader.GetFieldValue<DateTimeOffset>(2);
+            }
+        }
+
         if (table.FullName == "hrm.case_notes")
         {
             // S1.72a: a note continues its case's hash chain (tg_case_notes_chain): its hash covers the previous hash and the note's canonical text.

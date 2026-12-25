@@ -55,7 +55,8 @@ internal sealed class LocationCaptureService(
     AttendanceSettingReader settings,
     IWorkflowService workflow,
     IApproverDirectory approvers,
-    ISettingChanges settingChanges) : IAttendanceLocationCapture
+    ISettingChanges settingChanges,
+    Trails.TrailSessions trails) : IAttendanceLocationCapture
 {
     public const string PhoneOnly = "errors.hrm.location.phone_only";
     public const string KeyRequired = "errors.hrm.location.key_required";
@@ -319,6 +320,10 @@ internal sealed class LocationCaptureService(
                 exception = await ExceptionAsync(e, eventId, eventDate, decision!, punch.Reason, now, ct).ConfigureAwait(false);
             }
 
+            // S1.81b (CR-199 Part B, R-1937): the only place a work-time trail begins: a check-in on the person's own phone that is stored and no duplicate (one held for review too), in this transaction.
+            var trail = !duplicate && punch.Direction == AttendanceDirections.In
+                ? await trails.OpenAsync(e, eventId, eventDate, capturedAt, phone.DeviceId, now, actor.UserId, ct).ConfigureAwait(false) : null;
+
             var outcome = duplicate ? ClientActionOutcome.Duplicate : decision?.Outcome == CaptureOutcome.InReview ? ClientActionOutcome.InReview : ClientActionOutcome.Accepted;
             var status = outcome switch { ClientActionOutcome.InReview => 202, ClientActionOutcome.Duplicate => 200, _ => 201 };
             var receipt = await actions.RecordAsync(tx.GetDbTransaction(), new ClientActionResult(outcome, status, eventId.ToString("D")), ct).ConfigureAwait(false);
@@ -341,6 +346,11 @@ internal sealed class LocationCaptureService(
                 countsNow = exception is null || !LocationExceptionKinds.Holding.Contains(exception.Kind),
                 duplicate,
             }, JsonSerializerOptions.Web);
+            if (trail is not null)
+            {
+                body["trail"] = JsonSerializer.SerializeToNode(new { sessionId = trail.Id, openedAt = trail.OpenedAt, mustCloseAt = trail.MustCloseAt, closedAt = trail.ClosedAt }, JsonSerializerOptions.Web);
+            }
+
             answer = new PeopleResult(status switch { 201 => PeopleOutcome.Created, 202 => PeopleOutcome.Pending, _ => PeopleOutcome.Done }, Body: body);
         }).ConfigureAwait(false);
         return answer!;

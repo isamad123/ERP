@@ -63,11 +63,12 @@ public static class TravelRules
     public const string AdvanceBalance = K + "advance_balance";
     public const string KindInvalid = K + "kind_invalid";
     public const string DateInFuture = K + "date_in_future";
+    public const string DateBeforeApproval = K + "date_before_approval";
     public const string NotUsable = K + "not_usable";
 
     public static IReadOnlyList<string> Keys { get; } =
         [DatesOrder, LegOutside, ModeInvalid, AmountInvalid, AdvanceAboveEstimate, AdvanceAboveAsked, NoAdvance, TooManyLegs, TextTooLong, NotDraft, NotWaiting, NotApproved, NotApprover,
-         OwnRequest, UseWithdraw, AdvanceOpen, ClaimsWaiting, AdvanceBalance, KindInvalid, DateInFuture, NotUsable];
+         OwnRequest, UseWithdraw, AdvanceOpen, ClaimsWaiting, AdvanceBalance, KindInvalid, DateInFuture, DateBeforeApproval, NotUsable];
 
     public static IReadOnlyList<string> Modes { get; } = ["air", "rail", "road", "sea", "other"];
 

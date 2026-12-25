@@ -256,7 +256,7 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
 
         if (await IdentityDb.RevokeSessionAsync(c, tx, sessionId, userId, "admin_revoked", now, cancellationToken).ConfigureAwait(false) == 1)
         {
-            await IdentityDb.RaiseAsync(c, tx, IdentityEvents.SessionsRevoked, userId, actor.UserId, now, new { reason = "admin_revoked", session = sessionId, note = reason }, cancellationToken).ConfigureAwait(false);
+            await IdentityDb.RaiseAsync(c, tx, IdentityEvents.SessionsRevoked, userId, actor.UserId, now, new { reason = "admin_revoked", session = sessionId, device = await IdentityDb.DeviceOfSessionAsync(c, tx, sessionId, cancellationToken).ConfigureAwait(false), note = reason }, cancellationToken).ConfigureAwait(false);
         }
 
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);

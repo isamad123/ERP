@@ -346,6 +346,88 @@ tables:
       - text: "language ~ '^[a-z]{2,3}$'"
         check: { name: ck_location_use_acknowledgements_language, sql: "language ~ '^[a-z]{2,3}$'" }
 
+  # S1.81b (CR-199 Part B; data design docs/data-design/hrm-trails.yaml): the literal checks of the trail tables.
+  hrm.trail_policies:
+    checks:
+      - text: "version_no >= 1"
+        check: { name: ck_trail_policies_version_no, sql: "version_no >= 1" }
+      - text: "sample_interval_minutes between 1 and 240 and min_movement_m between 0 and 10000 and accuracy_ceiling_m between 1 and 10000 and max_points_per_day between 1 and 1440 and max_minutes_per_day between 1 and 1440 and grace_minutes between 0 and 480"
+        check: { name: ck_trail_policies_recording, sql: "sample_interval_minutes between 1 and 240 and min_movement_m between 0 and 10000 and accuracy_ceiling_m between 1 and 10000 and max_points_per_day between 1 and 1440 and max_minutes_per_day between 1 and 1440 and grace_minutes between 0 and 480" }
+      - text: "retention_days >= 1 and display_delay_minutes between 15 and 10080"
+        check: { name: ck_trail_policies_keeping, sql: "retention_days >= 1 and display_delay_minutes between 15 and 10080" }
+      - text: "battery_floor_percent is null or battery_floor_percent between 1 and 99"
+        check: { name: ck_trail_policies_battery, sql: "battery_floor_percent is null or battery_floor_percent between 1 and 99" }
+      - text: "pause_allowed = (pauses_per_day is not null) and pause_allowed = (pause_max_minutes is not null) and coalesce(pauses_per_day, 1) between 1 and 50 and coalesce(pause_max_minutes, 1) between 1 and 1440"
+        check: { name: ck_trail_policies_pause, sql: "pause_allowed = (pauses_per_day is not null) and pause_allowed = (pause_max_minutes is not null) and coalesce(pauses_per_day, 1) between 1 and 50 and coalesce(pause_max_minutes, 1) between 1 and 1440" }
+      - text: "approval_above is null or approval_above >= 1"
+        check: { name: ck_trail_policies_approval_above, sql: "approval_above is null or approval_above >= 1" }
+      - text: "jsonb_typeof(viewers) = 'array'"
+        check: { name: ck_trail_policies_viewers, sql: "jsonb_typeof(viewers) = 'array'" }
+      - text: "(approved_by is null) = (approved_at is null) and approved_by is distinct from created_by"
+        check: { name: ck_trail_policies_approval, sql: "(approved_by is null) = (approved_at is null) and approved_by is distinct from created_by" }
+  hrm.trail_assignments:
+    checks:
+      - text: "version_no >= 1"
+        check: { name: ck_trail_assignments_version_no, sql: "version_no >= 1" }
+      - text: "people_count >= 0"
+        check: { name: ck_trail_assignments_people_count, sql: "people_count >= 0" }
+      - text: "valid_to is not null"
+        check: { name: ck_trail_assignments_last_day, sql: "valid_to is not null" }
+      - text: "length(btrim(reason)) between 1 and 2000"
+        check: { name: ck_trail_assignments_reason, sql: "length(btrim(reason)) between 1 and 2000" }
+      - text: "(target_kind = 'employees' and rule is null and org_unit_id is null) or (target_kind = 'rule' and rule is not null and org_unit_id is null) or (target_kind = 'unit' and rule is null and org_unit_id is not null)"
+        check: { name: ck_trail_assignments_target, sql: "(target_kind = 'employees' and rule is null and org_unit_id is null) or (target_kind = 'rule' and rule is not null and org_unit_id is null) or (target_kind = 'unit' and rule is null and org_unit_id is not null)" }
+      - text: "include_sub_units = false or target_kind = 'unit'"
+        check: { name: ck_trail_assignments_sub_units, sql: "include_sub_units = false or target_kind = 'unit'" }
+      - text: "(approved_by is null) = (approved_at is null) and approved_by is distinct from created_by"
+        check: { name: ck_trail_assignments_approval, sql: "(approved_by is null) = (approved_at is null) and approved_by is distinct from created_by" }
+      - text: "(ended_at is null) = (ended_by is null) and (withdrawn_at is null) = (withdrawn_by is null)"
+        check: { name: ck_trail_assignments_end, sql: "(ended_at is null) = (ended_by is null) and (withdrawn_at is null) = (withdrawn_by is null)" }
+    notes:
+      - text: "Exclusion on the series applies where withdrawn_at is null: a withdrawn version never covered anybody."
+        eff_where: "withdrawn_at is null"
+  hrm.trail_notices:
+    checks:
+      - text: "version_no >= 1"
+        check: { name: ck_trail_notices_version_no, sql: "version_no >= 1" }
+      - text: "language ~ '^[a-z]{2,3}$'"
+        check: { name: ck_trail_notices_language, sql: "language ~ '^[a-z]{2,3}$'" }
+      - text: "length(title) between 1 and 200"
+        check: { name: ck_trail_notices_title, sql: "length(title) between 1 and 200" }
+      - text: "length(body) between 1 and 20000"
+        check: { name: ck_trail_notices_body, sql: "length(body) between 1 and 20000" }
+      - text: "status = 'draft' or who_sees is not null"
+        check: { name: ck_trail_notices_who_sees, sql: "status = 'draft' or who_sees is not null" }
+  hrm.trail_use_acknowledgements:
+    checks:
+      - text: "text_version >= 1"
+        check: { name: ck_trail_use_acknowledgements_version, sql: "text_version >= 1" }
+      - text: "language ~ '^[a-z]{2,3}$'"
+        check: { name: ck_trail_use_acknowledgements_language, sql: "language ~ '^[a-z]{2,3}$'" }
+  hrm.trail_sessions:
+    checks:
+      - text: "must_close_at > opened_at"
+        check: { name: ck_trail_sessions_latest_end, sql: "must_close_at > opened_at" }
+      - text: "(closed_at is null) = (close_reason is null) and (closed_at is null or (closed_at >= opened_at and closed_at <= must_close_at))"
+        check: { name: ck_trail_sessions_end, sql: "(closed_at is null) = (close_reason is null) and (closed_at is null or (closed_at >= opened_at and closed_at <= must_close_at))" }
+      - text: "points_count >= 0 and refused_count >= 0"
+        check: { name: ck_trail_sessions_counts, sql: "points_count >= 0 and refused_count >= 0" }
+  hrm.trail_gaps:
+    checks:
+      - text: "to_at >= from_at"
+        check: { name: ck_trail_gaps_times, sql: "to_at >= from_at" }
+  hrm.trail_points:
+    checks:
+      - text: "accuracy_m >= 0"
+        check: { name: ck_trail_points_accuracy, sql: "accuracy_m >= 0" }
+      - text: "(position is null) = (purged_at is not null) and (purged_at is null) = (purge_reason is null)"
+        check: { name: ck_trail_points_cleared, sql: "(position is null) = (purged_at is not null) and (purged_at is null) = (purge_reason is null)" }
+      - text: "retention_until >= session_date"
+        check: { name: ck_trail_points_retention, sql: "retention_until >= session_date" }
+    notes:
+      - text: "The application may only clear position and set purged_at and purge_reason, once (rule hrm.tg_trail_points_rules)."
+        append_only_updatable: [position, purged_at, purge_reason]
+
   # S1.64a (CR-141; slice S1.64 Build items 2 and 3, FR-HRM-ATT-24, -25, -27, -29, -30): a site's administrators are a list, its effective dates run forward and a temporary site
   # has an expiry; a fence is boundary 1 to 20 of its site, versions count from one, a circle has a radius and no vertices and a polygon 3 to 200 vertices and no radius;
   # an applicability row names a rule or one employment, never both, with a precedence of 1 to 1000 and dates that run forward.
@@ -6762,6 +6844,243 @@ functions:
       $fn$;
       revoke all on function hrm.drop_expired_location_evidence_partitions(date) from public;
       grant execute on function hrm.drop_expired_location_evidence_partitions(date) to app_rw;
+
+  # S1.81b (CR-199 Part B; R-1934): the trail rules of a company are never changed or deleted: a change is the next version, so what a phone was allowed to record on a past day stays
+  # as it was. Refused with constraint ck_trail_policies_frozen.
+  - slice: S1.81b
+    name: hrm.tg_trail_policies_frozen
+    purpose: "A version of a company's trail rules never changes and is never deleted; refused with constraint ck_trail_policies_frozen."
+    triggers:
+      - [hrm.trail_policies, tg_trail_policies_frozen]
+    sql: |
+      create or replace function hrm.tg_trail_policies_frozen() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'UPDATE' and new is not distinct from old then
+              return new;
+          end if;
+          raise exception 'trail rules %: a version never changes and is never deleted; add a new version (CR-199)', old.id
+              using errcode = '23514', constraint = 'ck_trail_policies_frozen';
+      end
+      $fn$;
+      drop trigger if exists tg_trail_policies_frozen on hrm.trail_policies;
+      create trigger tg_trail_policies_frozen before update or delete on hrm.trail_policies
+          for each row execute function hrm.tg_trail_policies_frozen();
+
+  # S1.81b (CR-199 Part B; R-1930, R-1931): what a version of a trail assignment says is never changed and a version is never deleted. Its last day only comes earlier; it is ended or
+  # withdrawn once, with the person. Refused with constraint ck_trail_assignments_rules.
+  - slice: S1.81b
+    name: hrm.tg_trail_assignments_rules
+    purpose: "A version of a trail assignment never changes what it says and is never deleted; its last day only comes earlier and never into the past; it is ended once, or withdrawn once before its first day; refused with constraint ck_trail_assignments_rules."
+    triggers:
+      - [hrm.trail_assignments, tg_trail_assignments_rules]
+    sql: |
+      create or replace function hrm.tg_trail_assignments_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          today date;
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'trail assignment %: a version is never deleted (CR-199)', old.id
+                  using errcode = '23514', constraint = 'ck_trail_assignments_rules';
+          end if;
+          if tg_op = 'INSERT' then
+              if new.withdrawn_at is not null or new.ended_at is not null then
+                  raise exception 'trail assignment: a new version is neither ended nor withdrawn'
+                      using errcode = '23514', constraint = 'ck_trail_assignments_rules';
+              end if;
+              return new;
+          end if;
+          if new.series_id <> old.series_id or new.version_no <> old.version_no or new.company_id <> old.company_id or new.target_kind <> old.target_kind
+             or new.rule is distinct from old.rule or new.org_unit_id is distinct from old.org_unit_id or new.include_sub_units <> old.include_sub_units
+             or new.people_count <> old.people_count or new.reason <> old.reason or new.valid_from <> old.valid_from
+             or new.approved_by is distinct from old.approved_by or new.approved_at is distinct from old.approved_at
+             or new.created_by <> old.created_by or new.created_at <> old.created_at then
+              raise exception 'trail assignment %: a version never changes what it says; add a new version (CR-199)', old.id
+                  using errcode = '23514', constraint = 'ck_trail_assignments_rules';
+          end if;
+          if new.valid_to is null or new.valid_to > old.valid_to then
+              raise exception 'trail assignment %: the last day is never moved later; add a new version (CR-199)', old.id
+                  using errcode = '23514', constraint = 'ck_trail_assignments_rules';
+          end if;
+          if (old.ended_at is not null and (new.ended_at is distinct from old.ended_at or new.ended_by is distinct from old.ended_by))
+             or (old.withdrawn_at is not null and (new.withdrawn_at is distinct from old.withdrawn_at or new.withdrawn_by is distinct from old.withdrawn_by)) then
+              raise exception 'trail assignment %: an ending is once', old.id
+                  using errcode = '23514', constraint = 'ck_trail_assignments_rules';
+          end if;
+          -- The database does not know the company's time zone: the UTC day of the change, which is at most one day away from it (review S1.81b L4, as R-1996).
+          today := (least(now(), case when new.updated_at is distinct from old.updated_at then new.updated_at end) at time zone 'UTC')::date;
+          if old.withdrawn_at is null and new.withdrawn_at is not null and new.valid_from < today then
+              raise exception 'trail assignment %: a version that has begun is ended, not withdrawn', old.id
+                  using errcode = '23514', constraint = 'ck_trail_assignments_rules';
+          end if;
+          if new.valid_to is distinct from old.valid_to and new.valid_to < today then
+              raise exception 'trail assignment %: a last day never lies in the past', old.id
+                  using errcode = '23514', constraint = 'ck_trail_assignments_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_trail_assignments_rules on hrm.trail_assignments;
+      create trigger tg_trail_assignments_rules before insert or update or delete on hrm.trail_assignments
+          for each row execute function hrm.tg_trail_assignments_rules();
+
+  # S1.81b (CR-199 Part B; R-1936, FR-XM-05): as for the location notice (S1.64b): a draft is the author's; a published or superseded text never changes and is never deleted. Refused with
+  # constraint ck_trail_notices_rules.
+  - slice: S1.81b
+    name: hrm.tg_trail_notices_rules
+    purpose: "A published or superseded trail notice never changes and is never deleted; status moves draft, published, superseded; refused with constraint ck_trail_notices_rules."
+    triggers:
+      - [hrm.trail_notices, tg_trail_notices_rules]
+    sql: |
+      create or replace function hrm.tg_trail_notices_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'INSERT' then
+              if new.status <> 'draft' or new.published_at is not null then
+                  raise exception 'trail notice: a notice starts as a draft'
+                      using errcode = '23514', constraint = 'ck_trail_notices_rules';
+              end if;
+              return new;
+          end if;
+          if old.status <> 'draft' then
+              if tg_op = 'DELETE' then
+                  raise exception 'trail notice %: a published notice is never deleted (CR-199)', old.id
+                      using errcode = '23514', constraint = 'ck_trail_notices_rules';
+              end if;
+              if new.company_id <> old.company_id or new.version_no <> old.version_no or new.language <> old.language or new.title <> old.title
+                 or new.body <> old.body or new.who_sees is distinct from old.who_sees or new.published_at is distinct from old.published_at or new.published_by is distinct from old.published_by
+                 or not (new.status = old.status or (old.status = 'published' and new.status = 'superseded')) then
+                  raise exception 'trail notice %: a published notice never changes; publish a new version (FR-XM-05)', old.id
+                      using errcode = '23514', constraint = 'ck_trail_notices_rules';
+              end if;
+              return new;
+          end if;
+          if tg_op = 'DELETE' then
+              return old;
+          end if;
+          if new.status not in ('draft', 'published') or (new.status = 'published' and new.published_at is null) then
+              raise exception 'trail notice %: a draft is published with its time', old.id
+                  using errcode = '23514', constraint = 'ck_trail_notices_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_trail_notices_rules on hrm.trail_notices;
+      create trigger tg_trail_notices_rules before insert or update or delete on hrm.trail_notices
+          for each row execute function hrm.tg_trail_notices_rules();
+
+  # S1.81b (CR-199 Part B; R-1937): a session is never deleted, never changes whose it is or what allowed it, and its end, once set, only moves earlier. Refused with constraint
+  # ck_trail_sessions_rules.
+  - slice: S1.81b
+    name: hrm.tg_trail_sessions_rules
+    purpose: "A trail session is never deleted and never changes whose it is, what allowed it or its latest end; its end, once set, only moves earlier; refused with constraint ck_trail_sessions_rules."
+    triggers:
+      - [hrm.trail_sessions, tg_trail_sessions_rules]
+    sql: |
+      create or replace function hrm.tg_trail_sessions_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'trail session %: a session is never deleted (CR-199)', old.id
+                  using errcode = '23514', constraint = 'ck_trail_sessions_rules';
+          end if;
+          if new.company_id <> old.company_id or new.employment_id <> old.employment_id or new.device_id <> old.device_id or new.assignment_id <> old.assignment_id
+             or new.policy_id <> old.policy_id or new.notice_version <> old.notice_version or new.session_date <> old.session_date or new.check_in_event_id <> old.check_in_event_id
+             or new.opened_at <> old.opened_at or new.must_close_at <> old.must_close_at or new.must_close_reason <> old.must_close_reason then
+              raise exception 'trail session %: a session never changes whose it is or what allowed it (CR-199)', old.id
+                  using errcode = '23514', constraint = 'ck_trail_sessions_rules';
+          end if;
+          if old.closed_at is not null and (new.closed_at is null or new.closed_at > old.closed_at) then
+              raise exception 'trail session %: an end only moves earlier (CR-199)', old.id
+                  using errcode = '23514', constraint = 'ck_trail_sessions_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_trail_sessions_rules on hrm.trail_sessions;
+      create trigger tg_trail_sessions_rules before update or delete on hrm.trail_sessions
+          for each row execute function hrm.tg_trail_sessions_rules();
+
+  # S1.81b (CR-199 Part B; R-1938, R-1940, FR-HRM-PRV-02): the database's own guard of a position: a point is stored only with a position, inside its session and for the session's person;
+  # afterwards only its position is cleared, once, with the time and the reason (retention: not before the day after its last day). Refused with constraint ck_trail_points_rules.
+  - slice: S1.81b
+    name: hrm.tg_trail_points_rules
+    purpose: "A trail point is stored only inside its session and for the session's person; afterwards only its position is cleared, once, with time and reason, for retention never before its last day has passed; refused with constraint ck_trail_points_rules."
+    triggers:
+      - [hrm.trail_points, tg_trail_points_rules]
+    sql: |
+      create or replace function hrm.tg_trail_points_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'INSERT' then
+              if new.position is null or not exists (
+                  select 1 from hrm.trail_sessions s
+                  where s.id = new.session_id and s.company_id = new.company_id and s.employment_id = new.employment_id and s.session_date = new.session_date
+                    and new.captured_at >= s.opened_at and new.captured_at < coalesce(s.closed_at, s.must_close_at)) then
+                  raise exception 'trail point: a point is stored only inside its session (CR-199)'
+                      using errcode = '23514', constraint = 'ck_trail_points_rules';
+              end if;
+              return new;
+          end if;
+          if new is not distinct from old then
+              return new;
+          end if;
+          if old.position is null or new.position is not null or new.purged_at is null or new.purge_reason is null
+             or (new.purge_reason = 'retention' and old.retention_until > (new.purged_at at time zone 'UTC')::date) then
+              raise exception 'trail point %: only the position is cleared, once, never for retention before its last day has passed (CR-199)', old.id
+                  using errcode = '23514', constraint = 'ck_trail_points_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_trail_points_rules on hrm.trail_points;
+      create trigger tg_trail_points_rules before insert or update on hrm.trail_points
+          for each row execute function hrm.tg_trail_points_rules();
+
+  # S1.81b (CR-199 Part B; R-1940): whole months of cleared points go; a month that still holds a position (a legal hold) stays.
+  - slice: S1.81b
+    name: hrm.drop_expired_trail_point_partitions
+    purpose: "Drops the monthly partitions of hrm.trail_points whose whole month lies before p_before and that hold no position (a held row keeps its month). Only partitions named trail_points_pYYYY_MM are touched, never the default partition; a row is never deleted on its own. Returns the names dropped and their row counts. Owned by the migration login and run with its rights."
+    sql: |
+      create or replace function hrm.drop_expired_trail_point_partitions(p_before date)
+      returns table (partition_name text, row_count bigint)
+      language plpgsql security definer
+      set search_path = pg_catalog, pg_temp
+      as $fn$
+      declare
+          part record;
+          month_start date;
+          rows_held bigint;
+          kept bigint;
+      begin
+          if p_before is null then
+              raise exception 'drop_expired_trail_point_partitions: a date is required' using errcode = '22004';
+          end if;
+          for part in
+              select c.relname as rel_name
+              from pg_inherits i
+              join pg_class c on c.oid = i.inhrelid
+              join pg_class p on p.oid = i.inhparent
+              join pg_namespace n on n.oid = p.relnamespace
+              where n.nspname = 'hrm' and p.relname = 'trail_points'
+                and c.relname ~ '^trail_points_p[0-9]{4}_[0-9]{2}$'
+              order by c.relname
+          loop
+              month_start := to_date(substr(part.rel_name, length('trail_points_p') + 1), 'YYYY_MM');
+              if (month_start + interval '1 month')::date <= p_before then
+                  execute format('select count(*), count(*) filter (where position is not null) from hrm.%I', part.rel_name) into rows_held, kept;
+                  if kept = 0 then
+                      execute format('drop table hrm.%I', part.rel_name);
+                      partition_name := part.rel_name; row_count := rows_held;
+                      return next;
+                  end if;
+              end if;
+          end loop;
+      end
+      $fn$;
+      revoke all on function hrm.drop_expired_trail_point_partitions(date) from public;
+      grant execute on function hrm.drop_expired_trail_point_partitions(date) to app_rw;
 
   # S1.64c (CR-150; slice S1.64 Build item 18, FR-HRM-RPT-09, -10, ATT-81; R-978): aggregated location reports read counts only, never a position or a grid cell. One
   # row per company, site and day of phone punches with a location verdict; and one per company, site and week (Monday) with the exception rate. Site is the one judged.

@@ -924,6 +924,7 @@
     - [advance_requested, money, opt, "null or above zero: an advance is asked for and the route adds finance"]
     - [advance_approved, money, opt, "what the approvers allow, at most what was asked for; set when the request is approved"]
     - [submitted_at, ts, opt]
+    - [approved_at, ts, opt, "when the route approved it: no payout or return is dated before that day"]
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
     - [closed_at, ts, opt]
   unique: [[company_id, request_no]]

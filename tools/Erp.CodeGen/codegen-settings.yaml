@@ -108,6 +108,18 @@ api_excluded:
   - hrm.case_anonymous_reporters
   - hrm.case_actions
   - hrm.case_exports
+  # S1.81b (CR-199 Part B): the trail tables are read and written only through /api/hrm/trails, which applies the consent, the direct-report rule, the acceptable use, the purpose and the
+  # access log; no position, session or answer is ever listed generically.
+  - hrm.trail_policies
+  - hrm.trail_protected_members
+  - hrm.trail_assignments
+  - hrm.trail_assignment_members
+  - hrm.trail_notices
+  - hrm.trail_acknowledgements
+  - hrm.trail_use_acknowledgements
+  - hrm.trail_sessions
+  - hrm.trail_gaps
+  - hrm.trail_points
   # S1.72c (CR-174): the helpdesk and the knowledge base are read and written only through the helpdesk services (/api/hrm/helpdesk/*): a ticket is seen by its
   # requester and the agents of its queue, which a generated list cannot apply, and message bodies are sealed.
   - hrm.helpdesk_queues

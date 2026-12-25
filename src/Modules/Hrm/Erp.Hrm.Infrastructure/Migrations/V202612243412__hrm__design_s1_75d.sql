@@ -142,6 +142,7 @@ create table if not exists hrm.travel_requests (
     advance_requested numeric(19,4),
     advance_approved numeric(19,4),
     submitted_at timestamptz,
+    approved_at timestamptz,
     workflow_instance_id uuid,
     closed_at timestamptz,
     status text not null,
@@ -293,4 +294,5 @@ comment on column hrm.travel_requests.employment_id is 'fk hrm.employments';
 comment on column hrm.travel_requests.currency_code is 'the claim currency of the employee when the request is made (the pay group''s)';
 comment on column hrm.travel_requests.advance_requested is 'null or above zero: an advance is asked for and the route adds finance';
 comment on column hrm.travel_requests.advance_approved is 'what the approvers allow, at most what was asked for; set when the request is approved';
+comment on column hrm.travel_requests.approved_at is 'when the route approved it: no payout or return is dated before that day';
 comment on column hrm.travel_requests.workflow_instance_id is 'fk wf.workflow_instances';

@@ -48,6 +48,9 @@ public sealed partial class TravelRequest : global::Erp.BuildingBlocks.Domain.En
     /// <summary>submitted_at</summary>
     public global::System.DateTimeOffset? SubmittedAt { get; set; }
 
+    /// <summary>approved_at: when the route approved it: no payout or return is dated before that day</summary>
+    public global::System.DateTimeOffset? ApprovedAt { get; set; }
+
     /// <summary>workflow_instance_id: fk wf.workflow_instances</summary>
     public global::System.Guid? WorkflowInstanceId { get; set; }
 

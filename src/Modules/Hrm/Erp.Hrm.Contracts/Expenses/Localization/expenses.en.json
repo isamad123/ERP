@@ -73,5 +73,6 @@
   "errors.hrm.travel.advance_balance": "This is more than the approved advance, or more than what is still open.",
   "errors.hrm.travel.kind_invalid": "Choose a payout or a return.",
   "errors.hrm.travel.date_in_future": "The date cannot be in the future.",
+  "errors.hrm.travel.date_before_approval": "The date cannot be before the day the trip was approved.",
   "errors.hrm.travel.not_usable": "This trip cannot be used: it must be an approved, open trip of the same person in the claim's currency."
 }

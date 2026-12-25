@@ -2835,6 +2835,7 @@
   "fields.hrm.travel_request_legs.updated_by": "Updated by",
   "fields.hrm.travel_requests.advance_approved": "Advance approved",
   "fields.hrm.travel_requests.advance_requested": "Advance requested",
+  "fields.hrm.travel_requests.approved_at": "Approved at",
   "fields.hrm.travel_requests.closed_at": "Closed at",
   "fields.hrm.travel_requests.company_id": "Company",
   "fields.hrm.travel_requests.created_at": "Created at",

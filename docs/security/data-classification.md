@@ -184,6 +184,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.taxpayer_class_records.other_income` | salary | plain | not audited | hidden | generated |
 | `hrm.taxpayer_class_records.salary_income` | salary | plain | not audited | hidden | generated |
 | `hrm.taxpayer_class_records.salary_share` | salary | plain | not audited | hidden | generated |
+| `hrm.trail_points.position` | restricted | encrypted | not audited | role rules | service |
 | `hrm.training_bonds.bond_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.training_bonds.recovered_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.travel_advance_entries.amount` | salary | plain | not audited | hidden | generated |

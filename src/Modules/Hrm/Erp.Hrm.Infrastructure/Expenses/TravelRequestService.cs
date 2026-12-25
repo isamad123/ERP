@@ -236,6 +236,10 @@ internal sealed class TravelRequestService(
             {
                 errors["date"] = [input.Date is null ? TravelRules.Required : TravelRules.DateInFuture];
             }
+            else if (request.ApprovedAt is { } approved && input.Date < await applier.TodayAsync(request.CompanyId, approved, cancellationToken).ConfigureAwait(false))
+            {
+                errors["date"] = [TravelRules.DateBeforeApproval]; // the date goes to the journal (review S1.75d L5)
+            }
 
             var reference = input.Reference?.Trim();
             if (string.IsNullOrEmpty(reference) || reference.Length > TravelRules.PlaceLength)
@@ -504,6 +508,7 @@ internal sealed class TravelRequestHandler(IServiceProvider services, IClock clo
             case WorkflowOutcomes.Approved:
                 request.Status = "approved";
                 request.AdvanceApproved ??= request.AdvanceRequested;
+                request.ApprovedAt = clock.UtcNow;
                 break;
             case WorkflowOutcomes.Returned:
                 request.Status = "draft";

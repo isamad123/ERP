@@ -346,8 +346,7 @@ public sealed partial class ExpenseClaimTests
             run = _h.PostAsync(payer, "/api/hrm/pay-runs", new { payGroupId = o.PayGroup, payPeriodId = period, kind = "expense_payment", claimIds = new[] { claim } }, Ct);
             while (await _h.ScalarAsync<long>("select count(*) from pg_locks l join pg_stat_activity a on a.pid = l.pid where not l.granted and a.datname = current_database()", Ct) == 0)
             {
-                Assert.False(run.IsCompleted, run.IsCompleted ? (await run).Body : null); // it has to wait for the claim
-                await Task.Delay(50, Ct);
+                Assert.False(run.IsCompleted, run.IsCompleted ? (await run).Body : null); // the rendezvous: the run stands at the claim before the import commits
             }
 
             await tx.CommitAsync(Ct);
@@ -426,6 +425,7 @@ public sealed partial class ExpenseClaimTests
             Assert.Equal((true, 0, false), (seen.Json.GetProperty("legsHidden").GetBoolean(), seen.Json.GetProperty("legs").GetArrayLength(), seen.Body.Contains("Karachi", StringComparison.Ordinal)));
         }
 
+        Assert.Equal(1, (await DetailsAsync(o.Approver)).Json.GetProperty("legs").GetArrayLength()); // HR (R-2131)
         var own = await DetailsAsync(user.Value);
         Assert.Equal((false, 1), (own.Json.GetProperty("legsHidden").GetBoolean(), own.Json.GetProperty("legs").GetArrayLength()));
 
@@ -441,5 +441,22 @@ public sealed partial class ExpenseClaimTests
         var line = (await _h.GetAsync(hr, $"/api/hrm/card-statements/{statement}/lines", Ct)).Json.GetProperty("items")[0].GetProperty("id").GetGuid();
         Assert.Equal(1, (await _h.GetAsync(hr, $"/api/hrm/card-statement-lines/{line}/candidates", Ct)).Json.GetProperty("items").GetArrayLength());
         Assert.Equal((lines + 1, choices + 1), (await LoggedAsync(hr, "hrm.card_statement_lines"), await LoggedAsync(hr, "hrm.expense_claim_lines")));
+    }
+
+    [Fact]
+    public async Task S175d_review_L1_L5_FR_HRM_EXP_04_the_approver_sees_other_open_advances_and_a_payout_is_never_dated_before_the_approval()
+    {
+        var o = await OrgAsync();
+        var (_, user) = await HireAsync(o);
+        var trip = await TripAsync(o, user!.Value, 1000m);
+        var early = await _h.PostAsync(o.Finance, $"/api/hrm/travel-requests/{trip}/advance-entries", new { kind = "paid", amount = 1000m, date = Iso(Today.AddDays(-1)), reference = "BANK-1" }, Ct);
+        Assert.Equal((HttpStatusCode.BadRequest, true), (early.Status, early.Body.Contains("errors.hrm.travel.date_before_approval", StringComparison.Ordinal)));
+        Assert.Equal(HttpStatusCode.OK, (await EntryAsync(o.Finance, trip, "paid", 1000m)).Status);
+
+        var claim = await ClaimAsync(user.Value, [Line(await CategoryAsync(o, Code("TV")), Today.AddDays(-5), 1000m, o.Currency)], submit: true); // names no trip
+        var url = $"{Claims}/{claim.Json.GetProperty("id").GetGuid()}/detail";
+        var seen = Assert.Single((await _h.GetAsync(o.Approver, url, Ct)).Json.GetProperty("openAdvances").EnumerateArray());
+        Assert.Equal((trip, 1000m), (seen.GetProperty("requestId").GetGuid(), seen.GetProperty("open").GetDecimal()));
+        Assert.Equal(0, (await _h.GetAsync(user.Value, url, Ct)).Json.GetProperty("openAdvances").GetArrayLength());
     }
 }

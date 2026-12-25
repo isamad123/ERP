@@ -150,7 +150,7 @@ public sealed class SodRulesTests
         Assert.Equal(kernel.Count + hrm.Count, all.All.Count);
         Assert.All(all.All, s => Assert.True(s.Name.ContainsKey("ur") && s.Description.ContainsKey("ur"), s.Code));
         // The slice's six HR pairs (Build item 14): pay run, salary hold, loan, parallel run, bank account change, compensation.
-        foreach (var code in new[] { "hrm.pay_run_create_approve", "hrm.salary_hold_create_release", "hrm.loan_create_approve", "hrm.parallel_import_signoff", "hrm.bank_account_change_approve", "hrm.compensation_maintain_approve" })
+        foreach (var code in new[] { "hrm.pay_run_create_approve", "hrm.salary_hold_create_release", "hrm.loan_create_approve", "hrm.parallel_import_signoff", "hrm.bank_account_change_approve", "hrm.travel_advance_approve_settle", "hrm.compensation_maintain_approve" })
         {
             Assert.NotNull(all.Find(code));
         }

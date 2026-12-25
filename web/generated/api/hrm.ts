@@ -5882,6 +5882,7 @@ export interface TravelRequest
     advanceRequested?: number | string | null;
     advanceApproved?: number | string | null;
     submittedAt: string | null;
+    approvedAt: string | null;
     workflowInstanceId: string | null;
     closedAt: string | null;
     status: 'draft' | 'submitted' | 'approved' | 'rejected' | 'cancelled' | 'closed';

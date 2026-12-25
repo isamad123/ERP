@@ -57,6 +57,7 @@ public static class TravelRequestAccess
         new("advance_requested", "AdvanceRequested", "salary"),
         new("advance_approved", "AdvanceApproved", "salary"),
         new("submitted_at", "SubmittedAt", null),
+        new("approved_at", "ApprovedAt", null),
         new("workflow_instance_id", "WorkflowInstanceId", null),
         new("closed_at", "ClosedAt", null),
         new("status", "Status", null),

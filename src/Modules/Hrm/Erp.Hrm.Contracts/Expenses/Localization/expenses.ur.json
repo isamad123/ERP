@@ -73,5 +73,6 @@
   "errors.hrm.travel.advance_balance": "یہ منظور شدہ پیشگی رقم سے یا باقی رقم سے زیادہ ہے۔",
   "errors.hrm.travel.kind_invalid": "ادائیگی یا واپسی منتخب کریں۔",
   "errors.hrm.travel.date_in_future": "تاریخ مستقبل کی نہیں ہو سکتی۔",
+  "errors.hrm.travel.date_before_approval": "تاریخ سفر کی منظوری کے دن سے پہلے کی نہیں ہو سکتی۔",
   "errors.hrm.travel.not_usable": "یہ سفر استعمال نہیں ہو سکتا: یہ اسی شخص کا منظور شدہ، کھلا سفر اور دعوے کی کرنسی میں ہونا چاہیے۔"
 }
