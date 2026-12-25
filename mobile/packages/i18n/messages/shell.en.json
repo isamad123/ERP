@@ -157,6 +157,5 @@
   "sync.item.refused": "The company did not accept this.",
   "sync.item.words": "What you wrote",
   "errors.tenant.locked": "Your company's account is closed at the moment.",
-  "errors.licence.locked": "Your company's account is closed at the moment.",
   "errors.tenant.read_only": "Your company's account takes no changes at the moment."
 }

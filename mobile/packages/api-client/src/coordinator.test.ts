@@ -121,6 +121,8 @@ describe('sync coordinator (FR-HRM-OFF-10, OFF-11, OFF-15)', () => {
     expect(await reasons()).toEqual(['session']);
     answer = json(403, { title: 'errors.licence.locked' });
     expect(await reasons()).toEqual(['shut']);
+    answer = json(426, { title: 'errors.iam.device.update_required', minVersion: '9.0.0' });
+    expect(await reasons()).toEqual(['update_required']); // open again, and the app too old meanwhile: the bar asks for the update (review N1)
     answer = null;
     expect(await reasons()).toEqual(['idle']);
   });

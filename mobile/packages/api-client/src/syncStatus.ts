@@ -1,4 +1,5 @@
 import { reasonCode } from './attendance.ts';
+import { textKeyOf } from './errors.ts';
 import type { OutboxItem, OutboxOptions } from './outbox.ts';
 import { defaultOutboxOptions } from './outbox.ts';
 import { taskReasonCode } from './tasks.ts';
@@ -87,7 +88,7 @@ export function plainReason(item: Pick<OutboxItem, 'command' | 'reason' | 'state
   if (reason) {
     const task = `tf.reason.${taskReasonCode(reason === 'errors.access.forbidden' ? 'errors.http.403' : reason)}`;
     const time = `att.reason.${reasonCode(reason)}`;
-    const shared = reason === 'errors.access.forbidden' ? task : reason.startsWith('errors.sync.') ? time : reason;
+    const shared = reason === 'errors.access.forbidden' ? task : reason.startsWith('errors.sync.') ? time : textKeyOf(reason);
     for (const key of [command.startsWith('hrm.task.') ? task : command.startsWith('hrm.attendance.') ? time : shared, shared]) {
       if (!key.endsWith('.generic') && known(key)) return key;
     }

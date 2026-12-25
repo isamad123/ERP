@@ -95,6 +95,7 @@
   "errors.client.redirect_refused": "سرور نے ایپ کو کہیں اور بھیجنے کی کوشش کی۔ کچھ نہیں بھیجا گیا۔ اپنی آئی ٹی ٹیم سے پوچھیں۔",
   "errors.tenant_endpoint.not_found": "اس کوڈ کی کوئی کمپنی نہیں ملی۔",
   "errors.tenant_endpoint.bad_answer": "اس کوڈ کا جواب استعمال نہیں ہو سکا۔ اپنی آئی ٹی ٹیم سے پوچھیں۔",
+  "errors.tenant.unavailable": "آپ کی کمپنی کا سرور اس وقت دستیاب نہیں۔",
   "errors.iam.device.blocked": "یہ فون آپ کی کمپنی نے روک دیا ہے۔",
   "errors.iam.device.limit_reached": "آپ پہلے ہی اتنے فون استعمال کر رہے ہیں جتنے آپ کی کمپنی اجازت دیتی ہے۔ پہلے ایک ہٹائیں۔",
   "errors.iam.device.limit_not_set": "آپ کی کمپنی نے ابھی فونز کی اجازت نہیں دی۔",

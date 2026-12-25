@@ -108,6 +108,20 @@ internal sealed class OfflineMatrixRig
                 return [];
             }
 
+            case "trust":
+            {
+                var decided = await _h.PostAsync(_geo.Admin, $"/api/iam/devices/{row!.Device}/{(string)ask["action"]!}", new { reason = "offline matrix" }, Ct);
+                Assert.True(decided.Status == HttpStatusCode.NoContent, decided.Body);
+                return [];
+            }
+
+            case "min_version":
+            {
+                var set = await _h.PutAsync(_geo.Admin, "/api/cfg/settings/itg.mobile.min_version.android", new { layer = "tenant", value = (string)ask["version"]!, reason = "offline matrix" }, Ct);
+                Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+                return [];
+            }
+
             case "customer":
                 await CustomerAsync((string)ask["state"]!);
                 return [];

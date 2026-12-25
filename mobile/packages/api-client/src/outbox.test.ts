@@ -235,8 +235,9 @@ describe('outbox (FR-HRM-OFF-03, OFF-05, OFF-07, OFF-09, OFF-14)', () => {
   });
 
   // The three ways a whole customer is shut (TenantResolution.cs); not found is a host name the server no longer knows.
-  for (const [status, code] of [[403, 'errors.tenant.locked'], [403, 'errors.licence.locked'], [403, 'errors.tenant.read_only'], [404, 'errors.tenant.not_found']] as const) {
-    it(`S1.76a R-1970: ${code} is about the customer, not the action: it waits with its key, its place and its position, and goes once the customer is open again`, async () => {
+  for (const [status, code] of [[403, 'errors.tenant.locked'], [403, 'errors.licence.locked'], [403, 'errors.tenant.read_only'], [404, 'errors.tenant.not_found'], [426, 'errors.iam.device.update_required'],
+    [403, 'errors.iam.device.blocked'], [403, 'errors.iam.device.not_licensed']] as const) {
+    it(`S1.76a R-1970, R-1977: ${code} is about the customer or the phone, not the action: it waits with its key, its place and its position, and goes once the server looks at it`, async () => {
       const shut = () => json(status, { title: code });
       const r = rig([shut(), shut(), shut(), json(201, receipt('key-0003', 'accepted'))]);
       await r.store.open();
@@ -284,6 +285,25 @@ describe('outbox (FR-HRM-OFF-03, OFF-05, OFF-07, OFF-09, OFF-14)', () => {
     expect(at('hrm.task.start', 'errors.never.heard_of')).toBe('sync.item.refused');
     expect(at('hrm.attendance.mobile_punch', 'errors.never.heard_of')).toBe('sync.item.refused');
     expect(at('hrm.helpdesk.ticket', 'errors.sync.not_recorded', 'captured')).toBe('errors.client.unexpected');
+  });
+
+  it('S1.76a R-1977: an app that is too old says so at the waiting action; a refusal about the phone that names the action\'s own function stays final', async () => {
+    const r = rig([json(426, { title: 'errors.iam.device.update_required', minVersion: '9.0.0' }), json(403, { title: 'errors.iam.device.not_trusted' })]);
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'hrm.helpdesk.ticket', path: '/api/a', body: {} });
+    await r.outbox.enqueue({ command: 'hrm.helpdesk.ticket', path: '/api/b', body: {} });
+    expect(await r.outbox.flush(true)).toMatchObject({ sent: 2, rejected: 1 });
+    const [waiting, refused] = await r.outbox.list();
+    expect([waiting?.state, refused?.state]).toEqual(['captured', 'rejected']);
+    expect(plainReason(waiting!, (k) => k === 'sync.reason.update_required')).toBe('sync.reason.update_required');
+  });
+
+  it('S1.76a R-1978: every way a customer can be shut has words', () => {
+    const known = (k: string) => ['errors.tenant.locked', 'errors.tenant.read_only', 'errors.tenant.unavailable'].includes(k);
+    const at = (reason: string) => plainReason({ command: 'hrm.attendance.mobile_punch', reason, state: 'captured' }, known);
+    expect(['locked', 'read_only', 'unavailable', 'maintenance', 'not_found'].map((s) => at(`errors.tenant.${s}`))).toEqual(
+      ['errors.tenant.locked', 'errors.tenant.read_only', 'errors.tenant.unavailable', 'errors.tenant.unavailable', 'errors.tenant.unavailable']);
+    expect(at('errors.licence.locked')).toBe('errors.tenant.locked');
   });
 
   it('a 429 waits as long as the server said', async () => {

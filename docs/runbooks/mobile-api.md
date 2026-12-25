@@ -47,8 +47,10 @@ Rules:
 - **Module authors:** keep every effect of a command in its transaction (events through the outbox) and let `ClientActionSupersededException` from
   `IClientActions.RecordAsync` pass (never catch it, never commit after it). A command that answers success without recording gets 500 and its committed
   action may run again on the retry: always record (R-710).
-- **A refusal without a receipt whose code is `errors.tenant.*` or `errors.licence.*`** (customer suspended, licence locked, read-only, not found) is about the customer: the server never looked at the action. Keep it, and
-  the files it carries, and send it later with the same key (S1.76a, R-1970). Any other 4xx without a receipt, except 401, 408, 409 and 429, is final.
+- **A request turned away before the server looked at the action** has no receipt and says nothing about the action: `errors.tenant.*` and `errors.licence.*` (customer suspended, licence locked, read-only, not found; R-1970),
+  426 `errors.iam.device.update_required`, 403 `errors.iam.device.blocked` and `errors.iam.device.not_licensed` (R-1977). Keep the action and the files it carries, and send it later with the same key. Any other 4xx without a
+  receipt, except 401, 408, 409 and 429, is final. A plain 403 or 404 to an upload (no problem body: a firewall) is no word about the record: do not send the action without its files (R-1978).
+- **`errors.tenant.*` and `errors.licence.*` never end a session** (R-1976): keep the tokens and go on as when offline, within the policy's offline limit. A password cannot be checked meanwhile, so that lock stays closed.
 - Lost answer: `GET /api/sync/receipts?key=…&key=…` (up to 100) gives the receipts of the phone's own keys.
 - Receipts are kept for the backdating window plus `itg.sync.receipt_margin_hours` (24), then purged (job `kernel.client_action_purge`, R-712). An action captured
   earlier than that is rejected even where late actions go to review (R-727).

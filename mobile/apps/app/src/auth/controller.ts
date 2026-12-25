@@ -3,7 +3,7 @@
 // conventions of docs/runbooks/mobile-api.md. All phone parts are injected (ports.ts), so the whole flow is unit tested without a phone.
 import {
   ApiClient, ApiError, InactivityLock, OfflineError, biometricOffer, checkHost, confirmPendingWipe, lookupTenantEndpoint, mayChangeHost, needsApproval,
-  offlineLocked, parseSetupQr, readManagedConfig, readPolicy, approvalPollDelayMs, subjectOf, wipeDevice,
+  offlineLocked, parseSetupQr, readManagedConfig, readPolicy, approvalPollDelayMs, subjectOf, unreachable, wipeDevice,
 } from '@erp/mobile-api-client';
 import type { Clock, DeviceInfo, PolicyView, SetupTarget, SignInStep, StoredSession } from '@erp/mobile-api-client';
 import type { NetworkPorts, PhonePlatform, SecureKeyStore } from './ports';
@@ -33,7 +33,7 @@ export type Screen =
   | { name: 'approval'; attempt: number; error?: string }
   | { name: 'update'; mode: 'force' | 'refused'; minVersion: string | null }
   | { name: 'locked'; method: 'biometric' | 'password'; error?: string; busy?: boolean }
-  | { name: 'offline_locked' }
+  | { name: 'offline_locked'; error?: string }
   | { name: 'wiped'; discarded: number; failed: string[] }
   | { name: 'signed_out'; reason: string }
   | { name: 'ready'; host: string; updatePrompt: boolean; policy: PolicyView; stepUpError?: string };
@@ -481,11 +481,11 @@ export class SessionController {
       await this.d.store.set(StoreKeys.policy, JSON.stringify(body ?? null));
       await this.contact();
     } catch (e) {
-      if (isOffline(e)) {
+      if (unreachable(e)) {
         const cached = await this.cachedPolicy();
         if (offlineLocked(cached, await this.lastContact(), this.d.clock.now())) {
           this.d.vault.lock();
-          return this.show({ name: 'offline_locked' });
+          return this.show({ name: 'offline_locked', error: isOffline(e) ? undefined : code(e) });
         }
         policy = cached;
       } else {
@@ -526,7 +526,6 @@ export class SessionController {
     if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
       // The session ended (absolute lifetime, idle, revoked by an administrator, sign-out elsewhere) or the phone is blocked or unlicensed: sign in again.
       await this.d.vault.clear();
-      return this.show({ name: 'signed_out', reason: e.code });
     }
     return this.show({ name: 'signed_out', reason: code(e) });
   }
@@ -580,9 +579,9 @@ export class SessionController {
       await this.contact();
       return needsApproval(policy) ? this.waitForApproval(attempt) : this.afterSession(false);
     } catch (e) {
-      if (isOffline(e)) {
+      if (unreachable(e)) {
         this.waitForApproval(attempt);
-        return this.show({ name: 'approval', attempt, error: 'errors.client.offline' });
+        return this.show({ name: 'approval', attempt, error: code(e) });
       }
       return this.sessionFailed(e);
     }
@@ -681,21 +680,22 @@ export class SessionController {
       if (e instanceof ApiError && e.status === 400) {
         return this.show({ name: 'locked', method, error: 'errors.auth.reauthentication_failed' });
       }
-      if (isOffline(e)) {
-        return this.show({ name: 'locked', method, error: 'auth.lock.offline' });
+      if (unreachable(e)) {
+        // Nobody can check the password now: the app stays closed and the session stays (a customer that is shut included, R-1976).
+        return this.show({ name: 'locked', method, error: isOffline(e) ? 'auth.lock.offline' : code(e) });
       }
       return this.sessionFailed(e);
     }
     return this.afterSession(true);
   }
 
-  /** After the biometric prompt: a fresh access token from the server when it can be reached; offline the app opens on its stored data within OFF-11. */
+  /** After the biometric prompt: a fresh access token from the server when it can be reached; offline, or while the customer is shut (R-1976), the app opens on its stored data within OFF-11. */
   private async reopen(): Promise<Screen> {
     try {
       await this.device();
       if (!(await this.takeOver(subjectOf((await this.own(this.client.refresh())).accessToken), true))) return this.screen;
     } catch (e) {
-      if (!isOffline(e)) {
+      if (!unreachable(e)) {
         return this.sessionFailed(e);
       }
     }

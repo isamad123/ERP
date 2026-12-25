@@ -31,7 +31,7 @@ export class Cell {
     const p = await this.ask('phone', { of: this.code, accessExpired: options.accessExpired === true });
     const body: PhoneBody = {
       file: join(tmpdir(), `offline-matrix-${process.pid}-${randomBytes(6).toString('hex')}.db`), installId: p.installId, chunkBytes: p.chunkBytes,
-      secure: { session: { accessToken: p.accessToken, refreshToken: p.refreshToken, sessionId: p.sessionId } }, clockOffsetMs: Date.parse(p.now) - Date.now(), wipes: 0,
+      secure: { session: { accessToken: p.accessToken, refreshToken: p.refreshToken, sessionId: p.sessionId } }, clockOffsetMs: Date.parse(p.now) - Date.now(), wipes: 0, appVersion: '1.4.0',
     };
     this.phone = await Phone.start(this.client, this.proxy, this.host, body);
   }
@@ -148,13 +148,13 @@ async function sentByTheScreen(c: Cell, key: string): Promise<void> {
 }
 
 /**
- * The whole customer is shut (R-1798 (4), R-1873, R-1970): the server turns everything, or every change, away without a receipt. That is no answer to the action, so it waits with its key and
- * everything it carries, whoever sends it (the timer's synchronisation or a function's own screen), and goes by itself once the customer is open again.
+ * The server turns everything, or every change, away without a receipt and without looking at it (the customer is shut, R-1970; the app is too old or the phone blocked, R-1977). That is no answer
+ * to the action, so it waits with its key and everything it carries, whoever sends it: the timer's synchronisation or a function's own screen.
  */
-async function shut(c: Cell, state: string, code: string, timer: { result: string; reason: string }): Promise<void> {
+async function turnedAway(c: Cell, code: string, timer: { result: string; reason: string }, close: () => Promise<unknown>, open: () => Promise<unknown>): Promise<string> {
   const { key, subject } = await c.act();
   const made = await c.phone.item(key);
-  await c.ask('customer', { of: c.code, state });
+  await close();
   try {
     assert.equal((await c.phone.coordinator.sync(false)).result, timer.result);
     await c.waits(key, timer.reason);
@@ -168,8 +168,16 @@ async function shut(c: Cell, state: string, code: string, timer: { result: strin
     assert.equal((await c.phone.shelf.of(subject.id)).length, c.kind.files, 'its files stay with it');
     assert.deepEqual(await c.effects(key), { count: 0, files: 0, uploads: 0, receipts: 0 });
   } finally {
-    await c.ask('customer', { of: c.code, state: 'open' });
+    await open();
   }
+  return key;
+}
+
+const customer = (c: Cell, state: string) => () => c.ask('customer', { of: c.code, state });
+
+/** The whole customer is shut (R-1798 (4), R-1873, R-1970): the action goes by itself once the customer is open again. */
+async function shut(c: Cell, state: string, code: string, timer: { result: string; reason: string }): Promise<void> {
+  const key = await turnedAway(c, code, timer, customer(c, state), customer(c, 'open'));
   // Nobody presses anything: the timer runs once within the longest waiting time.
   c.phone.body.clockOffsetMs += 15 * 60_000;
   await c.ask('advance', { seconds: 15 * 60 });
@@ -475,6 +483,49 @@ export const faults: Record<string, (c: Cell) => Promise<void>> = {
 
   async customer_read_only(c) {
     await shut(c, 'read_only', 'errors.tenant.read_only', { result: 'done', reason: 'idle' });
+  },
+
+  // The refusal of the upload is still under way when the customer opens (R-1972): the action must not go without its photograph.
+  async customer_reopened(c) {
+    for (const state of ['suspended', 'read_only']) {
+      const { key } = await c.act();
+      await customer(c, state)();
+      try {
+        c.proxy.plan((r) => r.path === '/api/sync/uploads', { kind: 'meanwhile', work: customer(c, 'open') });
+        assert.deepEqual([(await c.phone.outbox.flush(true)).sent, c.proxy.pending], [1, 0]);
+      } finally {
+        await customer(c, 'open')();
+      }
+      assert.equal((await c.phone.item(key)).state, 'captured', `${state}: it waits with its photograph`);
+      await c.settle();
+      await c.verify(key);
+    }
+  },
+
+  async app_too_old(c) {
+    const lowest = (version: string) => () => c.ask('min_version', { version });
+    try {
+      const key = await turnedAway(c, 'errors.iam.device.update_required', { result: 'update', reason: 'update_required' }, lowest('9.0.0'), async () => {
+        c.phone.body.appVersion = '9.0.0'; // the person updates the app; its next start tells the server
+        await c.restart();
+        await c.phone.api.refresh();
+      });
+      await c.settle();
+      await c.verify(key);
+    } finally {
+      await lowest('1.0.0')();
+    }
+  },
+
+  // Blocking ends the session (R-1977): the same person signs in again and what waited goes.
+  async device_blocked(c) {
+    const key = await turnedAway(c, 'errors.iam.device.blocked', { result: 'session', reason: 'session' }, () => c.ask('trust', { of: c.code, action: 'block' }), async () => {
+      await c.ask('trust', { of: c.code, action: 'trust' });
+      const p = await c.ask('sign_in_again', { of: c.code });
+      c.phone.body.secure.session = { accessToken: p.accessToken, refreshToken: p.refreshToken, sessionId: p.sessionId };
+    });
+    await c.settle();
+    await c.verify(key);
   },
 
   async upload_expired(c) {

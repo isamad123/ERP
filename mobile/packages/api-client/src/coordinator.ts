@@ -119,6 +119,7 @@ export class SyncCoordinator {
       if (error.code === 'errors.iam.device.wipe_required') return { ...out, result: 'wipe' };
       if (error.status === 426) {
         this.updateRequired = true;
+        this.shut = false;
         return { ...out, result: 'update' };
       }
       if (error.status === 401 || error.status === 403) {

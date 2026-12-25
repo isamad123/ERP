@@ -22,6 +22,8 @@ export interface PhoneBody {
   /** The phone's clock less this computer's, milliseconds. */
   clockOffsetMs: number;
   wipes: number;
+  /** The version of the app on the phone (an update changes it; the next start tells the server). */
+  appVersion: string;
 }
 
 type Client = any;
@@ -45,7 +47,7 @@ export class Phone {
         write: async (s: PhoneSession) => { this.alive(); body.secure.session = s; },
         clear: async () => { body.secure.session = null; },
       },
-      device: { installId: body.installId, platform: 'android', appVersion: '1.4.0', osVersion: '14', model: 'Matrix Phone' },
+      device: { installId: body.installId, platform: 'android', appVersion: body.appVersion, osVersion: '14', model: 'Matrix Phone' },
       sha256: Phone.sha256,
       pause: async () => undefined,
       onWipe: () => { body.wipes += 1; },

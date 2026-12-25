@@ -26,6 +26,23 @@ export class ApiError extends Error {
  */
 export const customerShut = (error: unknown): boolean => error instanceof ApiError && /^errors\.(tenant|licence)\./.test(error.code);
 
+/**
+ * The server turned the request away before it looked at it: the customer is shut, the app is too old (426), the phone is blocked, or the company has no licence for the app. Without a receipt that is
+ * no answer to the action or the file, which waits (S1.76a, R-1970, R-1977).
+ */
+export const notJudged = (error: unknown): boolean =>
+  customerShut(error) || (error instanceof ApiError && (error.status === 426 || error.code === 'errors.iam.device.blocked' || error.code === 'errors.iam.device.not_licensed'));
+
+/** Nothing can be asked of the server now: no connection, or the customer is shut. The session is not over; the app goes on as it does offline, within the offline limit (S1.76a, R-1976). */
+export const unreachable = (error: unknown): boolean => error instanceof OfflineError || customerShut(error);
+
+/** The text key of a code that shares its words with another one, so the catalogue holds each sentence once (S1.76a, R-1978). */
+export const textKeyOf = (code: string): string => {
+  if (code === 'errors.licence.locked') return 'errors.tenant.locked';
+  if (code === 'errors.iam.device.update_required') return 'sync.reason.update_required';
+  return /^errors\.tenant\.(maintenance|not_found)$/.test(code) ? 'errors.tenant.unavailable' : code;
+};
+
 /** The network did not answer: offline, reset, timed out. Never a server decision; the action stays queued. */
 export class OfflineError extends Error {
   constructor(override readonly cause: unknown) {

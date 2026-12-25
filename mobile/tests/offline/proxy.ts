@@ -27,6 +27,8 @@ export type Fault =
   | { kind: 'cut_request'; at: (total: number, head: number) => number }
   /** The server answers whole; the phone gets the first `at(total)` bytes of the reply. */
   | { kind: 'cut_reply'; at: (total: number, head: number) => number }
+  /** The server answers; this happens before the phone hears it. */
+  | { kind: 'meanwhile'; work: () => Promise<unknown> }
   /** Something between answers instead of the server (a gateway while the server is away). */
   | { kind: 'gateway'; status: number };
 
@@ -150,6 +152,9 @@ export class FaultProxy {
     const reply = replies[replies.length - 1] as Reply;
     if (fault?.kind === 'drop_reply') {
       res.socket?.destroy();
+    } else if (fault?.kind === 'meanwhile') {
+      await fault.work();
+      this.answer(res, reply);
     } else if (fault?.kind === 'freeze') {
       fault.reached();
     } else if (fault?.kind === 'cut_reply') {

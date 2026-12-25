@@ -23,6 +23,8 @@ function server() {
     user: 'user-1', n: 0, requests: [] as { path: string; body: Record<string, unknown>; auth?: string }[], confirms: [] as string[],
     /** The next request of a path waits for this promise; what it answers (if anything) is the server's answer. */
     hold: new Map<string, Promise<HttpResponse | undefined>>(),
+    /** The server turns these paths away before it looks at them (a customer that is shut, a blocked phone). */
+    turnedAway: null as { status: number; code: string; paths: string[] } | null,
   };
   const tokens = () => {
     s.n += 1;
@@ -42,6 +44,7 @@ function server() {
       const answer = await held;
       if (answer) return answer;
     }
+    if (s.turnedAway?.paths.includes(r.path)) return reply(s.turnedAway.status, { title: s.turnedAway.code });
     if (s.wipe) return reply(401, { title: 'errors.iam.device.wipe_required' });
     switch (r.path) {
       case '/api/iam/auth/sign-in':
@@ -248,6 +251,70 @@ describe('Session controller (S1.65b items 6 to 10)', () => {
     r.srv.s.refreshValid = false;
     expect(await r.controller.unlockWithPassword('pw')).toEqual({ name: 'signed_out', reason: 'errors.auth.sign_in_failed' });
     expect(r.p.store.has('erp.session.refresh')).toBe(false);
+  });
+
+  // What the real server refuses in each state (docs/reviews/S1.76a-assurance-review.md, M1): a read-only customer still answers reads.
+  const POLICY = '/api/kernel/mobile/policy';
+  const STEP_UP = '/api/iam/step-up';
+  const REFRESH = '/api/iam/auth/refresh';
+  const shutStates = [
+    { status: 403, code: 'errors.tenant.locked', paths: [POLICY, STEP_UP] },
+    { status: 403, code: 'errors.licence.locked', paths: [POLICY, STEP_UP] },
+    { status: 403, code: 'errors.tenant.read_only', paths: [STEP_UP] },
+    { status: 503, code: 'errors.tenant.maintenance', paths: [POLICY, STEP_UP, REFRESH] },
+    { status: 404, code: 'errors.tenant.not_found', paths: [POLICY, STEP_UP, REFRESH] },
+  ];
+
+  it.each(shutStates)('S1.76a R-1976: $code at a password unlock says so and stays closed; the session and the data stay, and the next unlock after the customer opens works', async (state) => {
+    const r = await signedIn();
+    r.controller.lockNow();
+    r.p.log.length = 0;
+    r.srv.s.turnedAway = state;
+    expect(await r.controller.unlockWithPassword('pw')).toEqual({ name: 'locked', method: 'password', error: state.code });
+    expect(r.vault.isOpen).toBe(false);
+    expect((await r.vault.stored()).present).toBe(true);
+    const again = rig({ over: { srv: r.srv, p: r.p } }); // the app is closed and started again meanwhile
+    expect(await again.controller.start()).toMatchObject({ name: 'locked' });
+    expect(await again.controller.unlockWithPassword('pw')).toMatchObject({ name: 'locked', error: state.code });
+    r.srv.s.turnedAway = null;
+    expect(await again.controller.unlockWithPassword('pw')).toMatchObject({ name: 'ready' });
+    expect(r.p.log.filter((l) => l.startsWith('erase'))).toEqual([]);
+  });
+
+  it.each(shutStates)('S1.76a R-1976: $code at a biometric unlock opens the app on its stored data like offline, only within the offline limit', async (state) => {
+    const r = rig();
+    r.srv.s.biometric = 'required';
+    await r.controller.start();
+    await r.controller.submitSetup('acme');
+    await r.controller.signIn('E-1001', 'pw');
+    await r.controller.chooseBiometric(true);
+    r.controller.lockNow();
+    r.srv.s.turnedAway = state;
+    expect(await r.controller.unlockWithBiometric()).toMatchObject({ name: 'ready', policy: { inactivityLockMinutes: 5 } });
+    if (state.paths.includes(POLICY)) {
+      r.controller.lockNow();
+      r.advance(49 * 3_600_000);
+      expect(await r.controller.unlockWithBiometric()).toEqual({ name: 'offline_locked', error: state.code });
+      expect(await r.vault.read()).toBeNull();
+    }
+    r.srv.s.turnedAway = null;
+    r.controller.lockNow();
+    expect((await r.controller.unlockWithBiometric()).name).toBe('ready');
+  });
+
+  it('S1.76a R-1976: a customer shut while the phone waits for approval keeps it waiting; a blocked phone is still signed out', async () => {
+    const r = rig();
+    r.srv.s.trust = 'pending';
+    r.srv.s.trustRequired = true;
+    await r.controller.start();
+    await r.controller.submitSetup('acme');
+    expect((await r.controller.signIn('E-1001', 'pw')).name).toBe('approval');
+    r.srv.s.turnedAway = shutStates[0]!;
+    expect(await r.controller.checkApproval(1)).toEqual({ name: 'approval', attempt: 1, error: 'errors.tenant.locked' });
+    expect(r.timers.length).toBeGreaterThan(0);
+    r.srv.s.turnedAway = { status: 403, code: 'errors.iam.device.blocked', paths: [POLICY] };
+    expect(await r.controller.checkApproval(1)).toEqual({ name: 'signed_out', reason: 'errors.iam.device.blocked' });
+    expect((await r.vault.stored()).present).toBe(false);
   });
 
   it('FR-HRM-OFF-11: past the maximum offline period the stored data stays locked until the server answers', async () => {

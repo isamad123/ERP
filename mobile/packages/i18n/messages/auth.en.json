@@ -95,6 +95,7 @@
   "errors.client.redirect_refused": "The server tried to send the app somewhere else. Nothing was sent. Ask your IT team.",
   "errors.tenant_endpoint.not_found": "No company was found for this code.",
   "errors.tenant_endpoint.bad_answer": "The answer for this code could not be used. Ask your IT team.",
+  "errors.tenant.unavailable": "Your company's server is not available at the moment.",
   "errors.iam.device.blocked": "This phone is blocked by your company.",
   "errors.iam.device.limit_reached": "You already use as many phones as your company allows. Remove one first.",
   "errors.iam.device.limit_not_set": "Your company has not allowed phones yet.",
