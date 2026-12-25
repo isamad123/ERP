@@ -1,0 +1,84 @@
+using Erp.IntegrationTests.Tenancy;
+
+namespace Erp.IntegrationTests.YearCycle;
+
+/// <summary>
+/// The year simulation suite (slice S1.83, CR-202 part 1; FR-KRN-QAS-01): fourteen months of a fictional company through the real API, worker and PostgreSQL, every invariant after every
+/// month, the same seed twice, and the proof that each invariant can fail. Runs nightly and by hand (<c>.github/workflows/year-cycle.yml</c>), never in the required checks; the report
+/// is written whatever the outcome. The normal suite keeps the simulator honest with two months (<see cref="YearCycleSmallTests"/>).
+/// </summary>
+[Collection(TenancyGroup.Name)]
+[Trait("Suite", "YearCycle")]
+public sealed class YearCycleTests(TenancyFixture fx, YearCycleFixture year) : IClassFixture<YearCycleFixture>
+{
+    public static TheoryData<string> Invariants => [.. YearInvariants.All.Select(a => a.Id)];
+
+    public static TheoryData<string> Defects => [.. YearOpenDefects.All.Select(d => d.Id)];
+
+    public static TheoryData<string, string> Proofs
+    {
+        get
+        {
+            var data = new TheoryData<string, string>();
+            foreach (var proof in YearProofs.OfTwoMonths.Concat(YearProofs.OfTheYear))
+            {
+                data.Add(proof.Invariant, proof.Name);
+            }
+
+            return data;
+        }
+    }
+
+    private void ReachedTheEnd() => Assert.True(year.Run.Outcome.Stopped is null, year.Run.Outcome.Stopped + Environment.NewLine + (year.Run.Failure ?? year.Second.Failure));
+
+    [Theory]
+    [MemberData(nameof(Invariants))]
+    public void FR_KRN_QAS_01_no_new_difference_in_fourteen_months(string invariant)
+    {
+        ReachedTheEnd();
+        var checks = year.Run.Outcome.Checks.Where(c => c.Id == invariant).ToList();
+        Assert.Equal(invariant == "9" ? 1 : 14, checks.Count);
+        Assert.True(checks.Sum(c => c.Compared) > 0, "nothing was compared");
+        var fresh = year.Run.Outcome.New.Where(f => f.Invariant == invariant).ToList();
+        Assert.True(fresh.Count == 0, $"{fresh.Count} new differences:{Environment.NewLine}{string.Join(Environment.NewLine, fresh.Take(60))}");
+    }
+
+    /// <summary>One failing case for each reported product defect, red until the product is corrected (R-2120).</summary>
+    [Theory]
+    [MemberData(nameof(Defects))]
+    public void FR_KRN_QAS_01_reported_defect_is_corrected(string defect)
+    {
+        ReachedTheEnd();
+        var open = year.Run.Outcome.Reported.Where(r => r.Defect.Id == defect).Select(r => r.Finding).ToList();
+        Assert.True(open.Count == 0, $"{YearOpenDefects.All.Single(d => d.Id == defect).Title}: still {open.Count} wrong figures:{Environment.NewLine}{string.Join(Environment.NewLine, open.Take(12))}");
+    }
+
+    [Theory]
+    [MemberData(nameof(Proofs))]
+    public async Task FR_KRN_QAS_01_a_figure_broken_on_purpose_is_named(string invariant, string broken)
+    {
+        ReachedTheEnd();
+        await YearProofs.HoldsAsync(fx, year.Run.Company, year.Run.Invariants, year.Run.Files, year.Run.Facts, YearProofs.Find(invariant, broken));
+    }
+
+    [Fact]
+    public async Task FR_KRN_QAS_01_a_result_that_differs_between_two_runs_is_named()
+    {
+        ReachedTheEnd();
+        var broken = await YearProofs.BrokenAsync(fx, year.Run.Company, YearProofs.Find("1a", "a total raised by one"));
+        var found = YearInvariants.SameTwice(YearScript.Day(2032, 8, 1), YearInvariants.Figures(year.Run.Facts), YearInvariants.Figures(broken)).Findings;
+        Assert.Contains(found, f => f is { Invariant: "9", Person: "STEADY" } && f.Figure.Contains("2031-08-01", StringComparison.Ordinal) && f.Figure.Contains("payslip", StringComparison.Ordinal));
+        Assert.NotEqual(year.Run.Outcome.Hash, YearInvariants.Hash(YearInvariants.Figures(broken)));
+    }
+
+    [Fact]
+    public async Task FR_KRN_QAS_01_the_report_is_written_for_every_month_and_check()
+    {
+        var html = await File.ReadAllTextAsync(Path.Combine(YearCycleFixture.ReportFolder, "year-cycle-report.html"), TestContext.Current.CancellationToken);
+        Assert.StartsWith("<!DOCTYPE html>", html, StringComparison.Ordinal);
+        Assert.Contains("Not covered", html, StringComparison.Ordinal);
+        ReachedTheEnd();
+        Assert.All(year.Run.Outcome.Script.Months, m => Assert.Contains($"<h3>{YearScript.Name(m)}</h3>", html, StringComparison.Ordinal));
+        Assert.All(year.Run.Outcome.Script.People, p => Assert.Contains(p.Key, html, StringComparison.Ordinal));
+    }
+}
