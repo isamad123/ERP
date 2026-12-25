@@ -152,7 +152,8 @@ public sealed record FieldKeyRotationOptions(TimeSpan AckTimeout, TimeSpan HostW
 /// <item><b>switch</b>: new values use version n+1 from now on; the job waits until every process encrypts with it;</item>
 /// <item><b>re-encrypt</b>: each registered column (<see cref="FieldKeyColumns"/>), 200 rows a chunk, every value of an older version opened with its column's
 /// purpose and sealed again with the new version, only if the row still holds the value read; a row whose table refuses the change (a locked or append-only
-/// record) and a value that does not open with its column's purpose stay as they are and are counted;</item>
+/// record) and a value that does not open with its column's purpose stay as they are and are counted; the columns whose table refuses every change
+/// (<see cref="FieldKeyColumns.NeverChanged"/>) come last and are only counted, in one step each (R-2158);</item>
 /// <item><b>finish</b>: a security event with the counts and the columns not covered.</item>
 /// </list>
 /// Older versions are never removed: a value left under one stays readable. Blind indexes keep version 1, so no lookup changes. No value is logged.
@@ -170,8 +171,10 @@ public sealed class FieldKeyRotationJob : IJobHandler
         var clock = sp.GetRequiredService<IClock>();
         var settings = sp.GetService<FieldKeyRotationOptions>() ?? FieldKeyRotationOptions.Default;
         var connections = sp.GetRequiredService<ITenantConnectionProvider>();
-        var columns = sp.GetServices<FieldKeyColumns>().SelectMany(m => m.Columns).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var lists = sp.GetServices<FieldKeyColumns>().ToList();
+        var neverChanged = lists.SelectMany(m => m.NeverChanged).ToHashSet(StringComparer.Ordinal);
         var state = job.Checkpoint is { } saved ? JsonSerializer.Deserialize<RotationState>(saved.GetRawText())! : null;
+        var columns = Order(lists, state);
 
         if (state is null)
         {
@@ -199,7 +202,7 @@ public sealed class FieldKeyRotationJob : IJobHandler
             }
 
             await TenantFieldKeys.PutIndexAsync(secrets, code, new FieldKeyIndex(index.Current, [.. index.Readable.Append(to).Distinct().Order()]), cancellationToken).ConfigureAwait(false);
-            state = new RotationState { Phase = "prepared", From = index.Current, To = to, At = clock.UtcNow };
+            state = new RotationState { Phase = "prepared", From = index.Current, To = to, At = clock.UtcNow, Columns = columns };
             await job.CommitChunkAsync(null, state, 1m, cancellationToken).ConfigureAwait(false);
         }
 
@@ -234,6 +237,16 @@ public sealed class FieldKeyRotationJob : IJobHandler
                     state.Column++;
                     state.After = null;
                     state.NotCovered.Add(column);
+                    await job.CommitChunkAsync(null, state, Progress(state, columns.Count), cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                if (neverChanged.Contains(column))
+                {
+                    // R-2158: every row would be refused, one by one; the count and the step to the next column commit together.
+                    state.KeptLocked += await CountAsync(connections, target.Value, state.To, cancellationToken).ConfigureAwait(false);
+                    state.Column++;
+                    state.After = null;
                     await job.CommitChunkAsync(null, state, Progress(state, columns.Count), cancellationToken).ConfigureAwait(false);
                     continue;
                 }
@@ -311,6 +324,9 @@ public sealed class FieldKeyRotationJob : IJobHandler
         /// <summary>When new values started to use the new version.</summary>
         public DateTimeOffset? SwitchedAt { get; set; }
 
+        /// <summary>The columns in the order this rotation takes them, fixed when it starts, so a resumed run counts on in the same order whatever a new release registers.</summary>
+        public List<string>? Columns { get; set; }
+
         public int Column { get; set; }
 
         public Guid? After { get; set; }
@@ -325,6 +341,18 @@ public sealed class FieldKeyRotationJob : IJobHandler
     }
 
     public const string NotApproved = "errors.keys.rotation_not_approved";
+
+    /// <summary>
+    /// The columns in the order they are taken: by name, those whose rows never change last (R-2158). A rotation that has begun keeps its order (one begun before R-2158 the plain order by name),
+    /// and a column registered since comes after it.
+    /// </summary>
+    internal static List<string> Order(IReadOnlyCollection<FieldKeyColumns> lists, RotationState? begun)
+    {
+        ArgumentNullException.ThrowIfNull(lists);
+        var last = lists.SelectMany(m => m.NeverChanged).ToHashSet(StringComparer.Ordinal);
+        var names = lists.SelectMany(m => m.Columns).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        return begun is null ? [.. names.OrderBy(last.Contains)] : begun.Columns is { } kept ? [.. kept, .. names.Except(kept)] : names;
+    }
 
     private static async Task<bool> ApprovedOnceAsync(IServiceProvider sp, IJobExecution job, CancellationToken ct)
     {
@@ -401,6 +429,19 @@ public sealed class FieldKeyRotationJob : IJobHandler
 
     private static string Quote(string name) => "\"" + name.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
+    private const int CountSeconds = 1800;
+
+    /// <summary>How many rows of the column hold a field ciphertext of a version other than <paramref name="to"/>.</summary>
+    private static async Task<long> CountAsync(ITenantConnectionProvider connections, (string Table, string Column) target, int to, CancellationToken ct)
+    {
+        await using var c = await IdentityDb.OpenAsync(connections.DataSource, ct).ConfigureAwait(false);
+        await using var command = IdentityDb.Command(c, null, $"select count(*) from {target.Table} where {OlderVersion(target.Column)}", to);
+        command.CommandTimeout = CountSeconds; // one reading of the whole table, which may hold many millions of rows
+        return (long)(await command.ExecuteScalarAsync(ct).ConfigureAwait(false))!;
+    }
+
+    private static string OlderVersion(string column) => $"{column} is not null and length({column}) >= 30 and get_byte({column}, 0) = 1 and get_byte({column}, 1) <> $1";
+
     /// <summary>The next rows of the column whose value is a field ciphertext of a version other than <paramref name="to"/>, by id.</summary>
     private static async Task<List<(Guid Id, byte[] Value)>> ReadChunkAsync(ITenantConnectionProvider connections, (string Table, string Column) target, int to, Guid? after,
         int chunkRows, CancellationToken ct)
@@ -408,7 +449,7 @@ public sealed class FieldKeyRotationJob : IJobHandler
         await using var c = await IdentityDb.OpenAsync(connections.DataSource, ct).ConfigureAwait(false);
         await using var command = IdentityDb.Command(c, null, $"""
             select id, {target.Column} from {target.Table}
-            where {target.Column} is not null and length({target.Column}) >= 30 and get_byte({target.Column}, 0) = 1 and get_byte({target.Column}, 1) <> $1
+            where {OlderVersion(target.Column)}
               and ($2::uuid is null or id > $2)
             order by id limit {chunkRows}
             """, to, after);

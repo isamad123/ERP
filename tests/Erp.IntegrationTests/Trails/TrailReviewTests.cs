@@ -150,6 +150,7 @@ public sealed class TrailReviewTests(TenancyFixture fx) : IAsyncLifetime
         await _h.ExecAsync("update iam.roles set baseline_code = 'auditor' where id = $1", Ct, copy);
         Says(await Save(Lines((area, "below", false, false, true)), 1), HttpStatusCode.BadRequest, "errors.hrm.trail.viewers.times_need_route");
         Says(await Save(Lines(("nobody_has_this", "direct", true, false, false)), 1), HttpStatusCode.BadRequest, "errors.hrm.trail.viewers.role_unknown");
+        Says(await Save(Lines(("zzz_not_there", "direct", true, false, false), ("line_manager", "direct", true, false, false)), 1), HttpStatusCode.BadRequest, "viewers[0]"); // the line as written, not as sorted
         foreach (var never in new[] { "executive", "payroll_manager", "finance_approver", "auditor", await CodeAsync(copy) })
         {
             Says(await Save(Lines((never, "direct", true, false, false)), 1), HttpStatusCode.BadRequest, "errors.hrm.trail.viewers.role_barred");
@@ -423,6 +424,54 @@ public sealed class TrailReviewTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("check_out 09:30 0/0", await r.StateAsync(trail.GetProperty("sessionId").GetGuid()));
     }
 
+    [Trait("Requirement", "FR-HRM-ROL-03")]
+    [Fact]
+    public async Task CR_199_R_2159_a_line_shows_only_what_the_role_s_own_scope_and_reach_cover_and_a_running_session_keeps_its_shorter_time()
+    {
+        var r = await TrailRig.CreateAsync(_h, retentionDays: 5);
+        var boss = r.Location.BossUser; // two levels above the person
+        var role = await _h.RoleAsync(Ct, ["hrm.trails.read_team"], [("*", "all")]);
+        var area = await CodeAsync(role);
+        Dictionary<string, object?> Rules(string reach, int basedOn)
+        {
+            var rules = TrailRig.Rules(r.Org.Company, retentionDays: 30, basedOn: basedOn);
+            rules["viewers"] = new object[] { new { role = "line_manager", reach = "direct", periods = true, route = true, times = true }, new { role = area, reach, periods = true, route = true, times = true } };
+            return rules;
+        }
+
+        // The company keeps longer from now on (and asks again): a session that runs keeps the shorter time it began with.
+        var session = await r.CheckInAsync();
+        r.ClockTo("09:00");
+        await r.RulesAsync(Rules("below", 1));
+        await r.NoticeAsync();
+        r.ClockTo("09:05");
+        await r.DecideAsync("accepted", version: 2);
+        r.ClockTo("10:00");
+        Assert.Equal(1, TrailRig.Verdict(await r.SendAsync(session, Points(r, "09:50"))).Stored);
+        Assert.Equal(1L, await CountAsync("select count(*) from hrm.trail_points where session_id = $1 and retention_until = $2", session, r.Day.AddDays(5)));
+        await OutAsync(r);
+
+        // A session under the new rules, which the area role may see.
+        r.ClockTo("10:10");
+        session = await r.CheckInAsync();
+        r.ClockTo("11:00");
+        Assert.Equal(1, TrailRig.Verdict(await r.SendAsync(session, Points(r, "10:30"))).Stored);
+        await OutAsync(r);
+        r.ClockTo("12:00");
+        async Task<int> PeopleAsync() => (await _h.GetAsync(boss, $"{Root}/people?companyId={r.Org.Company}&date={Iso(r.Day)}", Ct)).Json.GetProperty("total").GetInt32();
+
+        // The role given for another company: its line opens nothing here, whatever its reach (the viewer's other role, line manager, reaches direct reports only).
+        await _h.AssignAsync(boss, role, await _h.CompanyAsync(Ct), _h.Today.AddDays(-1), null, Ct);
+        Assert.Equal((HttpStatusCode.NotFound, 0), ((await TeamAsync(r, boss, r.Day)).Status, await PeopleAsync()));
+        await _h.AssignAsync(boss, role, r.Org.Company, _h.Today.AddDays(-1), null, Ct);
+        Assert.Equal(session, Sessions(await TeamAsync(r, boss, r.Day)).Single().GetProperty("sessionId").GetGuid());
+        Assert.Equal(1, await PeopleAsync());
+
+        // Direct reports only from now on: the role's data scope still holds everybody, the line does not.
+        await r.RulesAsync(Rules("direct", 2));
+        Assert.Equal((HttpStatusCode.NotFound, 0), ((await TeamAsync(r, boss, r.Day)).Status, await PeopleAsync()));
+    }
+
     [Fact]
     public async Task CR_199_R_2157_the_database_refuses_to_withdraw_a_version_that_has_begun_and_an_end_in_the_past()
     {
@@ -436,6 +485,7 @@ public sealed class TrailReviewTests(TenancyFixture fx) : IAsyncLifetime
             (await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync($"update hrm.trail_assignments set {change}, updated_at = now() where id = $1", Ct, id))).ConstraintName);
         await Refused("withdrawn_at = now(), withdrawn_by = created_by");
         await Refused("valid_to = current_date - 20");
+        await Refused("ended_at = now() - interval '40 days', ended_by = created_by"); // R-2159: before its first day
         await _h.ExecAsync("update hrm.trail_assignments set valid_to = current_date + 1, ended_at = now(), ended_by = created_by, updated_at = now() where id = $1", Ct, id);
     }
 }

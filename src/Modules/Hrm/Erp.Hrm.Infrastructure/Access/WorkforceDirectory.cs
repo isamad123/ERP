@@ -117,7 +117,10 @@ public static class HrmAccessServices
             "hrm.payslip_passwords.secret", "hrm.payment_lines.account_number", "hrm.payment_lines.iban", "hrm.cases.summary", "hrm.location_evidence.position",
             "hrm.geo_fences.geometry", "hrm.tasks.assigned_point", "hrm.field_duty_assignments.area_point",
             "hrm.survey_holds.answers", "hrm.survey_holds.segment", "hrm.poll_holds.choices", "hrm.assets.serial", "hrm.trail_points.position",
-        ]));
+        ])
+        {
+            NeverChanged = ["hrm.location_evidence.position", "hrm.trail_points.position"], // their rows only ever lose the position (hrm.tg_location_evidence_purge, hrm.tg_trail_points_rules)
+        });
         return services;
     }
 }

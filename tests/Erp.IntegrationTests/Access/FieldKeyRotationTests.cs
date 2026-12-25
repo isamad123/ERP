@@ -64,6 +64,8 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
             drop trigger if exists tg_test_locked_draft on cfg.form_drafts;
             create trigger tg_test_locked_draft before update on cfg.form_drafts for each row execute function cfg.tg_test_locked_draft();
             """, Ct);
+        // R-2158: evidence whose table refuses every new value: three trail positions and a punch position.
+        var evidence = await EvidenceAsync(h);
         Assert.All((await VersionsAsync(h)).Values, v => Assert.Equal(1, v));
 
         // Only a holder of iam.keys.rotate asks, with a reason; the request waits for a second person and the asker cannot approve it (FR-XM-32).
@@ -88,12 +90,19 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
             """, Ct, maker);
         var rig = await JobRig.ForExistingAsync(fx, h.Code, new TestClock(), Ct);
         var stops = 1; // review M6: the worker stops once after the first re-encrypted chunk; the retry resumes from the checkpoint
+        var tried = new System.Collections.Concurrent.ConcurrentBag<int>(); // the columns gone through row by row
+        bool Tried(int column)
+        {
+            tried.Add(column);
+            return true;
+        }
+
         void OnPremises(IServiceCollection s)
         {
             s.RemoveAll<ControlPlaneOptions>();
             s.AddSingleton(new ControlPlaneOptions { ConnectionString = fx.WorkerControlPlane, DeploymentMode = DeploymentModes.OnPrem, Trust = trust });
             s.AddSingleton(new FieldKeyRotationOptions(TimeSpan.Zero, TimeSpan.FromMinutes(3), ChunkRows: 1,
-                AfterChunk: (_, _) => stops-- > 0 ? throw new InvalidOperationException("worker stopped") : Task.CompletedTask));
+                AfterChunk: (column, _) => Tried(column) && stops-- > 0 ? throw new InvalidOperationException("worker stopped") : Task.CompletedTask));
         }
 
         var worker = rig.Worker(extra: OnPremises);
@@ -125,6 +134,16 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
         Assert.Equal(2, versions[drafts[1]]);
         Assert.Equal(1, versions[drafts[2]]); // its table refused the change: kept, readable with version 1
         Assert.Equal(1, versions[broken]);    // never a valid seal: kept as it was
+
+        // R-2158: the evidence was counted, never tried row by row, and only after every other column.
+        var lists = Lists();
+        var order = FieldKeyRotationJob.Order(lists, null);
+        var fixedColumns = lists.SelectMany(l => l.NeverChanged).ToList();
+        Assert.Equal(["hrm.location_evidence.position", "hrm.trail_points.position"], order.TakeLast(2));
+        Assert.DoesNotContain(tried, i => fixedColumns.Contains(order[i]));
+        Assert.Equal(evidence, await h.ScalarAsync<long>("""
+            select (select count(*) from hrm.trail_points where get_byte(position, 1) = 1) + (select count(*) from hrm.location_evidence where position is not null and get_byte(position, 1) = 1)
+            """, Ct));
         Assert.Equal(await VersionTwoValuesAsync(h), await ReencryptedSoFarAsync(h, run)); // counted once each: every version-2 value now is one the job re-encrypted
 
         page = await h.GetAsync(maker, "/api/iam/keys", Ct);
@@ -132,7 +151,7 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
         Assert.Equal(("approved", "succeeded", 100m), (rotation.GetProperty("requestStatus").GetString(), rotation.GetProperty("jobStatus").GetString(), rotation.GetProperty("progressPct").GetDecimal()));
         Assert.Equal((1, 2), (rotation.GetProperty("fromVersion").GetInt32(), rotation.GetProperty("toVersion").GetInt32()));
         Assert.True(rotation.GetProperty("reencrypted").GetInt64() >= 2);
-        Assert.True(rotation.GetProperty("keptLocked").GetInt64() >= 1);
+        Assert.True(rotation.GetProperty("keptLocked").GetInt64() >= 1 + evidence);
         Assert.True(rotation.GetProperty("keptUnreadable").GetInt64() >= 1);
         Assert.Equal("v2", page.Json.GetProperty("keys").EnumerateArray().Single(k => k.GetProperty("purpose").GetString() == "field_values").GetProperty("version").GetString());
         Assert.Equal(1L, await h.ScalarAsync<long>("select count(*) from aud.security_events where event_type = $1", Ct, FieldKeyRotationNames.Finished));
@@ -160,6 +179,47 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
 
         Assert.Equal(2, (await TenantFieldKeys.IndexAsync(fx.Secrets, h.Code, Ct)).Current);
         await h.ExecAsync("drop trigger if exists tg_test_locked_draft on cfg.form_drafts; drop function if exists cfg.tg_test_locked_draft();", Ct);
+    }
+
+    private static List<FieldKeyColumns> Lists() =>
+        [Erp.Kernel.Infrastructure.Jobs.KernelJobs.FieldKeyColumns, .. new ServiceCollection().AddHrmAccess().Select(d => d.ImplementationInstance).OfType<FieldKeyColumns>()];
+
+    /// <summary>Rows of every column that is said never to change, with a value under version 1; each table is asked to take a new one and refuses. How many there are.</summary>
+    private static async Task<long> EvidenceAsync(AccessHarness h)
+    {
+        var company = await h.CompanyAsync(Ct);
+        var value = new byte[60];
+        (value[0], value[1]) = (1, 1);
+        var opened = h.Clock.UtcNow.AddHours(-3);
+        var session = (await h.RowAsync("hrm.trail_sessions", company, new Dictionary<string, object?>
+        {
+            ["session_date"] = DateOnly.FromDateTime(opened.UtcDateTime), ["opened_at"] = opened, ["must_close_at"] = opened.AddHours(9), ["must_close_reason"] = "shift_end", ["closed_at"] = null, ["close_reason"] = null,
+            ["forgotten"] = false, ["points_count"] = 3, ["refused_count"] = 0,
+        }, Ct))["id"];
+        await h.ExecAsync("""
+            insert into hrm.trail_points (id, company_id, session_id, employment_id, session_date, captured_at, received_at, position, accuracy_m, mock_reported, device_risk, retention_until, created_at, created_by)
+            select gen_random_uuid(), company_id, id, employment_id, session_date, opened_at + g * interval '10 minutes', now(), $2, 5, false, false, session_date + 30, now(), created_by
+            from hrm.trail_sessions, generate_series(1, 3) g where id = $1
+            """, Ct, session, value);
+        await h.RowAsync("hrm.location_evidence", company, new Dictionary<string, object?> { ["position"] = value, ["retention_until"] = new DateOnly(2090, 1, 1), ["purged_at"] = null, ["purge_reason"] = null }, Ct);
+        var rows = 0L;
+        foreach (var column in Lists().SelectMany(l => l.NeverChanged))
+        {
+            var (table, name) = (column[..column.LastIndexOf('.')], column[(column.LastIndexOf('.') + 1)..]);
+            rows += await h.ScalarAsync<long>($"select count(*) from {table} where {name} is not null", Ct);
+            await Assert.ThrowsAsync<Npgsql.PostgresException>(() => h.ExecAsync($"update {table} set {name} = set_byte({name}, 1, 2) where {name} is not null", Ct));
+        }
+
+        return rows;
+    }
+
+    [Fact]
+    public void FR_ADM_SEC_04_R_2158_a_rotation_that_has_begun_keeps_its_order_and_a_new_column_comes_after_it()
+    {
+        FieldKeyColumns[] lists = [new("a", ["t.b.x", "t.a.x"]) { NeverChanged = ["t.a.x"] }, new("b", ["t.c.x"])];
+        Assert.Equal(["t.b.x", "t.c.x", "t.a.x"], FieldKeyRotationJob.Order(lists, null));
+        Assert.Equal(["t.a.x", "t.b.x", "t.c.x"], FieldKeyRotationJob.Order(lists, new FieldKeyRotationJob.RotationState { Column = 1 })); // begun before R-2158: by name
+        Assert.Equal(["t.c.x", "t.b.x", "t.a.x"], FieldKeyRotationJob.Order(lists, new FieldKeyRotationJob.RotationState { Column = 1, Columns = ["t.c.x", "t.b.x"] }));
     }
 
     [Fact]
