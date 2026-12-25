@@ -122,6 +122,9 @@ public sealed class FcmPushProvider(FcmOptions options, ISecretStore secrets, IC
         }
     }
 
+    /// <summary>S1.74d (FR-ADM-INT-03): whether the stored key still gets an access token from the provider; nothing is sent.</summary>
+    public async Task<bool> CanSignInAsync(CancellationToken cancellationToken) => await TokenAsync(cancellationToken).ConfigureAwait(false) is not null;
+
     /// <summary>
     /// The provider's answer for an error status and FCM error code (pure; tested on its own). Only FCM's own error codes end a token: a 404 without one (a wrong
     /// address, a proxy's page) is tried again, so a misconfiguration never ends every phone's token (review S1.77 L4).

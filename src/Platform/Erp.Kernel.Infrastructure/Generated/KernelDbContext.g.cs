@@ -93,8 +93,11 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.AccountingEventExportConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.AccountingEventConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.ClientActionConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.ConnectorEventConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.ConnectorConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.ExportJobConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.FileExchangeRunConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.FileExchangeConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.ImportBatchErrorConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.ImportBatchRowConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.ImportBatchConfiguration());
@@ -223,8 +226,11 @@ public static class KernelGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IAccountMappingRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.AccountMappingRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IAccountingEventRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.AccountingEventRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IClientActionRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ClientActionRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IConnectorEventRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ConnectorEventRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IConnectorRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ConnectorRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IExportJobRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ExportJobRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IFileExchangeRunRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.FileExchangeRunRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IFileExchangeRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.FileExchangeRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IImportBatchErrorRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ImportBatchErrorRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IImportBatchRowRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ImportBatchRowRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IImportBatchRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ImportBatchRepository>();

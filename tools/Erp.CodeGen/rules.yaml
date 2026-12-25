@@ -442,6 +442,16 @@ tables:
       - text: "length(name) between 1 and 100"
         check: { name: ck_report_schedules_name_length, sql: "length(name) between 1 and 100" }
 
+  # S1.74d (R-2070 to R-2074; FR-KRN-INT-06): an exchange over SFTP names its server; an inbound one names a template and a pattern, an outbound one a list and a file name.
+  itg.file_exchanges:
+    checks:
+      - text: "length(name) between 1 and 100"
+        check: { name: ck_file_exchanges_name_length, sql: "length(name) between 1 and 100" }
+      - text: "(transport = 'sftp') = (connector_id is not null)"
+        check: { name: ck_file_exchanges_connector, sql: "(transport = 'sftp') = (connector_id is not null)" }
+      - text: "case direction when 'inbound' then template_id is not null and file_pattern is not null and source is null else source is not null and format is not null and definition is not null and file_name is not null and template_id is null and not auto_commit end"
+        check: { name: ck_file_exchanges_direction_fields, sql: "case direction when 'inbound' then template_id is not null and file_pattern is not null and source is null else source is not null and format is not null and definition is not null and file_name is not null and template_id is null and not auto_commit end" }
+
   itg.webhook_endpoints:
     checks:
       - text: "length(name) between 1 and 100"

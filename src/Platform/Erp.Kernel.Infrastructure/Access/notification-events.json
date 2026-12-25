@@ -1822,6 +1822,36 @@
      "body": "رپورٹ {schedule_name} تیار ہے۔ اپنی فائل ڈاؤن لوڈ کرنے کے لیے برآمدی مرکز کھولیں۔"
     }
    }
+  },
+  {
+   "code": "itg.file_exchange_attention",
+   "source": "kernel.file_exchange.attention",
+   "group": "documents",
+   "mandatory": false,
+   "audited": false,
+   "link": "link",
+   "fields": [
+    {
+     "name": "exchange_name",
+     "type": "text",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "recipients"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "A file exchange needs you",
+     "body": "The file exchange {exchange_name} needs a person: a file waits in the import centre, or the exchange was paused after three failed runs."
+    },
+    "ur": {
+     "title": "فائلوں کے ایک تبادلے کو آپ کی ضرورت ہے",
+     "body": "فائلوں کے تبادلے {exchange_name} کو کسی شخص کی ضرورت ہے: ایک فائل درآمدی مرکز میں منتظر ہے، یا لگاتار تین ناکامیوں کے بعد تبادلہ روک دیا گیا ہے۔"
+    }
+   }
   }
  ]
 }

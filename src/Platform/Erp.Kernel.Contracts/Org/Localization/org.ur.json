@@ -38,6 +38,7 @@
   "errors.org.currency_duplicate": "اس کوڈ والی کرنسی پہلے سے موجود ہے۔",
   "errors.org.rate_type_invalid": "شرح کی قسم کا کوڈ اور انگریزی نام دیں۔",
   "errors.org.rate_type_duplicate": "اس کوڈ والی شرح کی قسم پہلے سے موجود ہے۔",
+  "errors.org.rate_type_retired": "یہ شرح کی قسم ختم کر دی گئی ہے اور نئی شرح نہیں لیتی۔",
   "errors.org.rate_type_unknown": "شرح کی قسم موجود نہیں۔",
   "errors.org.rate_invalid": "تاریخ، دو مختلف کرنسیاں اور 0 سے بڑی شرح (دس اعشاریوں تک) دیں، ہر قسم، جوڑے اور تاریخ کے لیے ایک بار۔",
   "errors.org.rate_file": "فائل CSV یا ایکسل ہو جس میں کالم rate_type، from، to، date اور rate ہوں، اور ہر قطار درست ہو۔",

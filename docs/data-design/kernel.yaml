@@ -1782,7 +1782,7 @@
   traits: [std, name]
   status: [active, disabled, error]
   columns:
-    - [kind, "enum(biometric,email,sms)", req]
+    - [kind, "enum(biometric,email,sms,sftp)", req]
     - [provider, code, req]
     - [config, json, req]
     - [credentials_ref, text, opt]
@@ -1791,6 +1791,9 @@
   # S1.11b2 review finding 1 (CR-062): a secret-store reference is set only by operator commands (`mail server`), never
   # through the API; the worker derives the reference from the customer code and ignores e-mail rows changed by the API.
   api_read_only: [credentials_ref]
+  # S1.74d (R-2070): an SFTP server for scheduled file exchange. Address, user, host-key fingerprint and credential are written together by the operator's command and
+  # honoured only as it last wrote them.
+  enum_added_in: {S1.74d: {kind: [sftp]}}
   reqs: [KRN-INT-05, HRM-ATT-03]
 
 - table: itg.account_mappings
@@ -1941,6 +1944,86 @@
   indexes: [[status, expires_at]]
   api_actions: [read]
   reqs: [ADM-DAT-09]
+
+# S1.74d (CR-200; FR-KRN-INT-06, R-1520, R-2070 to R-2076): scheduled file exchange with a shared folder or an SFTP server. A run acts as the exchange's owner (the person
+# who saved it last): inbound files feed the import engine, outbound files are exports of the export centre. Every file taken or delivered is archived, never deleted.
+- table: itg.file_exchanges
+  purpose: "Scheduled inbound and outbound file jobs over a shared folder or SFTP (S1.74d, FR-KRN-INT-06)"
+  traits: [std, co]
+  added_in: S1.74d
+  status: [active, paused]
+  columns:
+    - [name, text, req]
+    - [direction, "enum(inbound,outbound)", req]
+    - [transport, "enum(folder,sftp)", req]
+    - [connector_id, uuid, opt, "fk itg.connectors; the SFTP server; null for a shared folder"]
+    - [folder, text, req, "relative to the customer's own folder or the SFTP sign-in folder; empty means that folder itself"]
+    - [owner_user_id, uuid, req, "fk iam.users; the person the runs act as"]
+    - [file_pattern, text, opt, "inbound: which file names are taken, with * and ?"]
+    - [template_id, uuid, opt, "fk itg.import_templates; inbound"]
+    - [auto_commit, bool, req, "default false; inbound: commit without a person when no row has an error"]
+    - [file_name, text, opt, "outbound: the start of the file name; date and time follow"]
+    - [source, text, opt, "outbound: the export type (an IExportRowReader code)"]
+    - [format, "enum(csv,xlsx)", opt, "outbound"]
+    - [definition, json, opt, "outbound: the list's query, search, sort, columns and language as the export centre takes them"]
+    - [frequency, "enum(hourly,daily,weekly,monthly)", req]
+    - [run_time, text, req, "HH:mm in time_zone; hourly uses the minutes"]
+    - [time_zone, text, req]
+    - [weekday, int, opt, "1 (Monday) to 7 (Sunday) for weekly"]
+    - [month_day, int, opt, "1 to 28 for monthly"]
+    - [next_run_at, ts, req]
+    - [last_run_at, ts, opt]
+    - [consecutive_failures, int, req, default 0]
+    - [paused_reason, text, opt, "localization key of why the exchange was paused"]
+  checks:
+    - "length(name) between 1 and 100"
+    - "(transport = 'sftp') = (connector_id is not null)"
+    - "case direction when 'inbound' then template_id is not null and file_pattern is not null and source is null else source is not null and format is not null and definition is not null and file_name is not null and template_id is null and not auto_commit end"
+  unique: [[company_id, lower(name)]]
+  indexes: [[status, next_run_at]]
+  reqs: [KRN-INT-06]
+
+- table: itg.file_exchange_runs
+  purpose: "One file of a file exchange, or a run that failed before a file: its state, its archive copy and the import or export it became (S1.74d)"
+  traits: [std]
+  added_in: S1.74d
+  status: [checking, committing, attention, exporting, done, duplicate, failed]
+  columns:
+    - [exchange_id, uuid, req, fk itg.file_exchanges]
+    - [owner_user_id, uuid, req, "fk iam.users; the person this run acted as"]
+    - [due_at, ts, req, "the run time this row is for"]
+    - [file_name, text, opt, "the name in the folder"]
+    - [size_bytes, big, opt]
+    - [sha256, text, opt, "hex SHA-256 of the content"]
+    - [archive_file_id, uuid, opt, "fk doc.files; the encrypted copy"]
+    - [import_batch_id, uuid, opt, fk itg.import_batches]
+    - [export_id, uuid, opt, fk itg.export_jobs]
+    - [attempts, int, req, "default 0; deliveries tried when the server could not be reached"]
+    - [next_attempt_at, ts, opt]
+    - [error_key, text, opt]
+    - [finished_at, ts, opt]
+  indexes: [[exchange_id, due_at], [exchange_id, sha256], [status, next_attempt_at]]
+  audit: false
+  audit_reason: "machinery: the log of the runs; changes to the exchange are audited on itg.file_exchanges, imports and exports on their own tables (S1.74d)"
+  reqs: [KRN-INT-06]
+
+# S1.74d (FR-ADM-INT-03, R-1522, R-2077, R-2078): the health checks of the connectors the product ships, one row per check, never changed. Error keys only: never an address,
+# a password or the content of a file.
+- table: itg.connector_events
+  purpose: "Health checks of connectors: when, who asked and the result (S1.74d, FR-ADM-INT-03)"
+  traits: [app]
+  added_in: S1.74d
+  columns:
+    - [catalogue_code, code, req, "the connector's code in the shipped catalogue"]
+    - [connector_id, uuid, opt, "fk itg.connectors; null for a connector the operator configures for the installation"]
+    - [occurred_at, ts, req]
+    - [outcome, "enum(ok,failed,not_configured,paused,blocked)", req]
+    - [error_key, text, opt]
+    - [requested_by, uuid, req, fk iam.users]
+  indexes: [[catalogue_code, occurred_at]]
+  audit: false
+  audit_reason: "machinery: append-only log of health checks; they change nothing (S1.74d)"
+  reqs: [ADM-INT-03]
 
 # S1.61b (CR-137; slice S1.61 Build items 7 and 8; FR-KRN-SYN-03, FR-KRN-SYN-06, FR-HRM-API-03, API-04, OFF-03, OFF-04, OFF-06, OFF-08, OFF-14): the receipt of every
 # action a phone sends with an Idempotency-Key, written in the same transaction as the action itself, so a repeat answers the first result and never acts twice.

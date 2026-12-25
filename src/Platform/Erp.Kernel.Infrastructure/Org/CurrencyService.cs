@@ -29,6 +29,7 @@ public sealed class CurrencyService(ITenantConnectionProvider tenant, IClock clo
     public const string RateTypeInvalid = "errors.org.rate_type_invalid";
     public const string RateTypeDuplicate = "errors.org.rate_type_duplicate";
     public const string RateTypeUnknown = "errors.org.rate_type_unknown";
+    public const string RateTypeRetired = "errors.org.rate_type_retired";
     public const string RateInvalid = "errors.org.rate_invalid";
     public const string ImportFile = "errors.org.rate_file";
 
@@ -130,6 +131,45 @@ public sealed class CurrencyService(ITenantConnectionProvider tenant, IClock clo
         }
 
         await ChangesAsync(c, tx, RateTypesTable, id, "create", now, [("code", null, code, false)], cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return AccessResult.Done(id);
+    }
+
+    /// <summary>Renames a rate type, retires it or takes it into use again (S1.74d, FR-ADM-LOC-03, R-2079). It takes the lock of the rate writes, so no rate slips in beside a retirement.</summary>
+    public async Task<AccessResult> ChangeRateTypeAsync(Guid id, RateTypeChange request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (await DeniedAsync(CurrencyPermissions.RatesManage, cancellationToken).ConfigureAwait(false) is { } denied)
+        {
+            return denied;
+        }
+
+        if (request.Name is null || !request.Name.TryGetValue("en", out var english) || string.IsNullOrWhiteSpace(english))
+        {
+            return AccessResult.Invalid(RateTypeInvalid);
+        }
+
+        var now = clock.UtcNow;
+        await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
+        await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await LockAsync(c, tx, cancellationToken).ConfigureAwait(false);
+        string before;
+        bool active;
+        await using (var command = IdentityDb.Command(c, tx, "select name_i18n::text, is_active from ref.exchange_rate_types where id = $1 for update", id))
+        await using (var r = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (!await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return AccessResult.NotFound;
+            }
+
+            (before, active) = (r.GetString(0), r.GetBoolean(1));
+        }
+
+        var name = JsonSerializer.Serialize(request.Name);
+        await IdentityDb.ExecuteAsync(c, tx, "update ref.exchange_rate_types set name_i18n = $2::jsonb, is_active = $3, updated_at = $4, updated_by = $5, row_version = row_version + 1 where id = $1",
+            cancellationToken, id, name, request.IsActive, now, actor.UserId).ConfigureAwait(false);
+        await ChangesAsync(c, tx, RateTypesTable, id, "update", now, [("name_i18n", before, name, false), ("is_active", active, request.IsActive, false)], cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return AccessResult.Done(id);
     }
@@ -265,9 +305,10 @@ public sealed class CurrencyService(ITenantConnectionProvider tenant, IClock clo
 
     private static async Task<string?> CheckAsync(NpgsqlConnection c, NpgsqlTransaction tx, ExchangeRateRequest r, CancellationToken ct)
     {
-        if (!await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from ref.exchange_rate_types where id = $1)", ct, r.RateTypeId).ConfigureAwait(false))
+        var inUse = await IdentityDb.ScalarAsync<bool?>(c, tx, "select is_active from ref.exchange_rate_types where id = $1", ct, r.RateTypeId).ConfigureAwait(false);
+        if (inUse is not true)
         {
-            return RateTypeUnknown;
+            return inUse is null ? RateTypeUnknown : RateTypeRetired;
         }
 
         foreach (var currency in new[] { r.FromCurrency, r.ToCurrency })

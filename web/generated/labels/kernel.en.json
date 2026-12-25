@@ -1178,6 +1178,7 @@
   "options.itg.account_mappings.source_kind.payment": "Payment",
   "options.itg.connectors.kind.biometric": "Biometric",
   "options.itg.connectors.kind.email": "Email",
+  "options.itg.connectors.kind.sftp": "Sftp",
   "options.itg.connectors.kind.sms": "Sms",
   "options.itg.connectors.status.active": "Active",
   "options.itg.connectors.status.disabled": "Disabled",
