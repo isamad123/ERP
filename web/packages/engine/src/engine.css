@@ -27,7 +27,7 @@
   overflow: auto;
   border: var(--border-width) solid var(--color-border-subtle);
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--color-surface-raised);
 }
 
 .erp-grid-scroll[data-virtual] {
@@ -59,9 +59,10 @@
   position: sticky;
   inset-block-start: 0;
   z-index: var(--layer-base);
-  background: var(--color-surface-sunken);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
   font-weight: var(--font-weight-strong);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
 }
 
 .erp-grid [data-align='end'] {

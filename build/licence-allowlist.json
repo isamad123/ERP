@@ -36,7 +36,8 @@
     "_comment": "npm packages of web/ (slice S1.12a; rulings Q1, Q20; CR-064) and of mobile/ (slice S1.65a, CR-142: its 'shipped' group is every production dependency of the workspace, which includes the Expo build tooling; only what Metro bundles and the native libraries reach the app). 'shipped' = production dependencies served to browsers: the D-09 list, plus the named exceptions. 'development' = everything else (build, lint, tests; never shipped): the D-09 list, plus the named exceptions. A licence outside 'allowed' is accepted only for the packages named against it; any other package with it fails the gate. Each exception is also listed in docs/registers/dependencies.md.",
     "shipped": {
       "OFL-1.1": [
-        "@fontsource/noto-sans",
+        "@fontsource/inter",
+        "@fontsource/noto-nastaliq-urdu",
         "@fontsource/noto-naskh-arabic"
       ],
       "0BSD": [

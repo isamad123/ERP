@@ -9,7 +9,7 @@
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
   font: inherit;
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-strong);
   cursor: pointer;
   transition: background-color var(--motion-fast) var(--motion-ease);
 }
@@ -34,13 +34,28 @@
   background: var(--color-surface-sunken);
 }
 
+/* S1.79a: red is solid only on the final step of a reject or delete, which is the button in a dialog's actions; a button that
+   opens that step is outlined. */
 .erp-button[data-variant="danger"] {
-  background: var(--color-danger);
-  color: var(--color-on-danger);
+  background: var(--color-surface-raised);
+  color: var(--color-danger);
+  border-color: var(--color-danger);
 }
 
 .erp-button[data-variant="danger"][data-hovered] {
-  background: var(--color-danger-hover);
+  background: var(--color-danger-subtle);
+}
+
+:where(.erp-dialog-actions) .erp-button[data-variant="danger"] {
+  background: var(--color-danger-solid);
+  color: var(--color-on-danger-solid);
+  border-color: var(--color-danger-solid);
+}
+
+:where(.erp-dialog-actions) .erp-button[data-variant="danger"][data-hovered] {
+  background: var(--color-danger);
+  color: var(--color-on-danger);
+  border-color: var(--color-danger);
 }
 
 .erp-button[data-variant="quiet"] {
@@ -134,8 +149,8 @@
   min-inline-size: var(--space-5);
   padding-inline: var(--space-1);
   border-radius: var(--radius-pill);
-  background: var(--color-danger);
-  color: var(--color-on-danger);
+  background: var(--color-accent-gold);
+  color: var(--color-on-gold);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-strong);
 }
