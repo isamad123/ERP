@@ -16,6 +16,8 @@ public sealed class BaselineWildcardTests
         ("hrm.location_evidence.read", ["hr_admin"], "R-973: positions, never the four masked roles"),
         ("hrm.location_map.read", ["hr_admin", "line_manager"], "R-973"),
         ("hrm.location_map.executive", [], "R-983: no baseline role"),
+        ("hrm.field_journeys.read", ["hr_admin", "line_manager"], "R-1920: a person's stops, never the other masked roles"),
+        ("hrm.field_journeys.manage", ["hr_admin"], "R-1920"),
         ("hrm.location_indicators.read", ["hr_admin"], "R-885"),
         ("hrm.attendance_sites.*", ["hr_admin"], "R-797"),
         ("hrm.geo_fences.*", ["hr_admin"], "R-797"),
@@ -153,7 +155,7 @@ public sealed class BaselineWildcardTests
         Assert.Contains("hrm.location_evidence.read", reserved);
         Assert.All(reserved, p => Assert.Equal(["hr_admin"], Manifests.Value.SelectMany(m => m.Roles).Where(r => r.Permissions.Contains(p)).Select(r => r.Code).Distinct()));
         Assert.All(reserved, p => Assert.Contains(p, Codes.Value));
-        Assert.Equal(17, Entries("auditor").Sum(r => r.Except?.Count ?? 0)); // S1.75d (R-2060): the itinerary of a trip
+        Assert.Equal(18, Entries("auditor").Sum(r => r.Except?.Count ?? 0)); // S1.75d (R-2060): the itinerary of a trip
     }
 
     private static string Root()

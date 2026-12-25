@@ -839,6 +839,7 @@
     "hrm.consumable_issues": {"action": "clear", "reason": "who received which consumable (S1.72d, R-1565)"},
     "hrm.case_anonymous_reporters": {"action": "clear", "reason": "the keyed codes of anonymous reporters (S1.72b, finding 5)"},
     "hrm.location_evidence": {"action": "clear", "reason": "positions and device facts of people's phone punches (S1.64b); the punches in a copy keep only their verdicts"},
+    "hrm.field_journeys": {"columns": {"note": {"strategy": "text"}}},
     "hrm.attendance_exceptions": {"columns": {"reason": {"strategy": "text"}}},
     "hrm.geo_fences": {
       "columns": {

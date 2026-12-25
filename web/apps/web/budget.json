@@ -31,7 +31,7 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(attendance|dashboard|devices|exceptions|periods|requests|rosters|shifts|optional-holidays|sites|location|my-locations|team|live|zoned-time)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 91.6,
-      "allowanceKb": 97
+      "allowanceKb": 99
     },
     "leave": {
       "match": [

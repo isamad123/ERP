@@ -1762,6 +1762,18 @@
       "sensitive": true
     },
     {
+      "code": "hrm.field_journeys.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.field_journeys.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.field_journeys.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.field_journeys.manage",
+      "sensitive": true
+    },
+    {
       "code": "hrm.location_purposes.manage",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.location_purposes.manage",

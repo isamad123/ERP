@@ -21,6 +21,8 @@ const DevicesScreen = lazy(() => import('./hrm/devices'));
 const SitesScreen = lazy(() => import('./hrm/sites'));
 // S1.64c: the attendance map with the evidence of a punch, the employee's own locations, the purpose register and the location notices, loaded with their routes.
 const LocationMapScreen = lazy(() => import('./hrm/location-map'));
+// S1.81a (CR-199 Part A): the stops of an assigned person's day, and who is assigned.
+const FieldJourneysScreen = lazy(() => import('./hrm/location-journeys'));
 const MyLocationsScreen = lazy(() => import('./hrm/my-locations'));
 const LocationPurposesScreen = lazy(() => import('./hrm/location-purposes'));
 const LocationNoticesScreen = lazy(() => import('./hrm/location-notices'));
@@ -289,6 +291,7 @@ export const hrmComponents: ScreenComponents = {
   devices: DevicesScreen,
   sites: SitesScreen,
   'location-map': LocationMapScreen,
+  'field-journeys': FieldJourneysScreen,
   'location-purposes': LocationPurposesScreen,
   'location-notices': LocationNoticesScreen,
   shifts: ShiftsScreen,

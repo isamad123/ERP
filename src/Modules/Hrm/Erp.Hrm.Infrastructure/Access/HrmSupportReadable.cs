@@ -60,6 +60,7 @@ public static class HrmSupportReadable
         ["hrm.tasks.reports.read"] = "task reports name people and their work (S1.67b)",
         ["hrm.location_map.read"] = "where named people punched, by site and day (S1.64c, R-985): people-level location data, never for support",
         ["hrm.location_evidence.read"] = "exact punch positions and the evidence of a punch (S1.64c, R-985): restricted location data, never for support",
+        ["hrm.field_journeys.read"] = "where a named employee was through a day, stop by stop (S1.81a, R-1920): people-level location data, never for support",
         ["hrm.loan_change_requests.read"] = "a loan change request carries the employee's own reason in free text (S1.75c)",
         ["hrm.loan_adjustments.read"] = "HR's reason for holding or moving a loan installment is free text about a person (S1.75c)",
         ["hrm.card_statements.read"] = "a corporate card statement lists what named cardholders spent (S1.75d)",

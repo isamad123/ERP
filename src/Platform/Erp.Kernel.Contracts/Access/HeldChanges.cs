@@ -72,6 +72,12 @@ public interface IHeldChangeHandler
     /// <summary>Checks again and applies the change in the approval's transaction; a refusal leaves everything as it was.</summary>
     Task<HeldChangeProblem?> ApplyAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The refusal rejecting would give the signed-in caller, or null (the default: whoever may see the change and holds <see cref="ApprovePermission"/> may reject it). For a change
+    /// about the decider themselves, who then decides neither way (additive, review S1.81 L3, R-1997). Runs in the rejection's transaction.
+    /// </summary>
+    Task<HeldChangeProblem?> CheckRejectAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => Task.FromResult<HeldChangeProblem?>(null);
+
     /// <summary>The change in plain words for the approvals inbox.</summary>
     Task<HeldChangeDescription> DescribeAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken);
 }

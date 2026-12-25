@@ -2715,6 +2715,39 @@
       }
     },
     {
+      "key": "hrm.att.journey_approval_above",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 100000
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Field journeys: people assigned without a second person",
+        "ur": "فیلڈ سفر: دوسرے فرد کی منظوری کے بغیر تفویض کیے جانے والے لوگ"
+      },
+      "description": {
+        "en": "An assignment of field journeys that covers more people than this waits for a second person; 0 means not set, and then every assignment waits",
+        "ur": "فیلڈ سفر کی جو تفویض اس سے زیادہ لوگوں پر لاگو ہو وہ دوسرے فرد کی منظوری کا انتظار کرتی ہے؛ 0 کا مطلب مقرر نہیں، اور تب ہر تفویض انتظار کرتی ہے"
+      },
+      "help": {
+        "en": "Choose a small number: it is how many people one person alone may put on field journeys at a time. The people are counted on the first day of the assignment. Ending an assignment never waits.",
+        "ur": "چھوٹا عدد چنیں: یہ بتاتا ہے کہ ایک فرد اکیلا ایک وقت میں کتنے لوگوں کو فیلڈ سفر پر لگا سکتا ہے۔ لوگ تفویض کے پہلے دن گنے جاتے ہیں۔ تفویض ختم کرنا کبھی انتظار نہیں کرتا۔"
+      }
+    },
+    {
       "key": "hrm.att.sub_processors",
       "module": "hrm",
       "type": "list",
