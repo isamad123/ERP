@@ -312,8 +312,10 @@ public sealed partial class EarlySalaryTests
 
     // ------------------------------------------------------------------ L1, L7: two actions at once, and a reversed regular result
 
-    [Fact]
-    public async Task R_2176_FR_XM_27_a_reversal_that_meets_the_month_end_lock_is_answered_in_words_and_a_reversed_month_is_corrected_once()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task R_2176_FR_XM_27_a_reversal_that_meets_the_month_end_lock_is_answered_in_words_and_a_reversed_month_is_corrected_once(bool lockFirst)
     {
         var p = await PaymentRig.CreateAsync(_h, fx, thisMonth: true);
         var people = new List<Guid>();
@@ -334,37 +336,47 @@ public sealed partial class EarlySalaryTests
         var asked = await AskReversalAsync(early, people[0]);
         var approver = await _h.UserAsync(Ct, null, "payroll_manager");
 
-        // Both wait at the same gate (the pay period held by the test), then go at once: one wins, the other is refused with its reason; never a server error.
-        Task<Answer> reversing;
-        Task<Answer> locking;
+        // The test holds the person's release, where both write their ledger entry: the first one stands there past all its checks when the second one arrives. Then both go on. The first wins, the
+        // second is refused with its reason (before the fix: a database error, answered as a server error).
+        Task<Answer>? reversing = null;
+        Task<Answer>? locking = null;
         await using (var gate = await _h.OwnerAsync(null, Ct))
         {
             await using var hold = await gate.BeginTransactionAsync(Ct);
-            await AccessHarness.ExecAsync(gate, "select 1 from hrm.pay_periods where id = $1 for update", Ct, p.Rig.Period.Id);
-            reversing = _h.PostAsync(approver, $"/api/iam/maker-checker-requests/{asked.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "Agreed" }, Ct);
-            locking = _h.PostAsync(p.Rig.Manager, $"{Runs}/{regular}/lock", null, Ct);
-            for (var i = 0; i < 100 && await _h.ScalarAsync<long>("select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'", Ct) < 2; i++)
+            await AccessHarness.ExecAsync(gate, "select 1 from hrm.early_salary_releases where pay_run_id = $1 for update", Ct, early);
+            foreach (var step in new[] { 1, 2 })
             {
-                await Task.Delay(50, Ct);
+                if (lockFirst == (step == 1))
+                {
+                    locking = _h.PostAsync(p.Rig.Manager, $"{Runs}/{regular}/lock", null, Ct);
+                }
+                else
+                {
+                    reversing = _h.PostAsync(approver, $"/api/iam/maker-checker-requests/{asked.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "Agreed" }, Ct);
+                }
+
+                for (var i = 0; i < 200 && await _h.ScalarAsync<long>("select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'", Ct) < step; i++)
+                {
+                    await Task.Delay(50, Ct);
+                }
             }
 
             await hold.RollbackAsync(Ct);
         }
 
-        var (reversal, locked) = (await reversing, await locking);
-        Assert.True(reversal.Status is HttpStatusCode.OK or HttpStatusCode.BadRequest, reversal.Body);
-        Assert.True(locked.Status is HttpStatusCode.OK or HttpStatusCode.Conflict, locked.Body);
-        Assert.NotEqual(reversal.Status, locked.Status);
-        if (locked.Status == HttpStatusCode.Conflict)
+        var (reversal, locked) = (await reversing!, await locking!);
+        if (lockFirst)
         {
-            Assert.Contains("errors.hrm.pay.early.release_changed", locked.Body, StringComparison.Ordinal);
-            await p.Rig.AskAsync(regular, "recalculate", new { freshSnapshot = true, acceptOpenItems = true });
-            await p.Rig.RunJobsAsync();
-            await LockAsync(p.Rig, regular);
+            Assert.True(locked.Status == HttpStatusCode.OK, locked.Body);
+            Assert.Equal((HttpStatusCode.BadRequest, "errors.hrm.pay.early.recovered"), (reversal.Status, reversal.Json.GetProperty("title").GetString()));
         }
         else
         {
-            Assert.Contains("errors.hrm.pay.early.recovered", reversal.Body, StringComparison.Ordinal);
+            Assert.True(reversal.Status == HttpStatusCode.OK, reversal.Body);
+            Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.pay.early.release_changed"), (locked.Status, locked.Json.GetProperty("title").GetString()));
+            await p.Rig.AskAsync(regular, "recalculate", new { freshSnapshot = true, acceptOpenItems = true });
+            await p.Rig.RunJobsAsync();
+            await LockAsync(p.Rig, regular);
         }
 
         Assert.Equal(0m, await BalanceAsync(early));
@@ -644,7 +656,7 @@ public sealed partial class EarlySalaryTests
         Assert.True(view.Status == HttpStatusCode.OK, view.Body);
         var (exit, text) = await PayslipRig.ReadAsync(await r.BytesAsync(user, slip), null);
         Assert.Equal(0, exit);
-        return (view.Json, string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))); // a long line is broken in the PDF
+        return (view.Json, string.Join(' ', text.Normalize(System.Text.NormalizationForm.FormKC).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))); // a long line is broken in the PDF, "ff" may be one sign
     }
 
     /// <summary>An active loan with one installment due in the period (written as S1.41's services leave it).</summary>
