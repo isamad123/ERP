@@ -217,6 +217,49 @@ public sealed class RetroTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal((again, 3_000m), rows.Where(r => r.OriginalRun == again).Select(r => (r.OriginalRun, r.Amount)).Single());
     }
 
+    /// <summary>
+    /// Review S1.83b H1, in its order: reversed, then a day of the month corrected, then the correction run. The run pays the attendance as it was locked (FR-XM-26), so the corrected day is owed as a
+    /// difference, whether it was corrected up (one more day worked, +100) or down (a worked day was none, -100).
+    /// </summary>
+    [Theory]
+    [InlineData(false, "present", 480, 100)]
+    [InlineData(true, "absent", 0, -100)]
+    public async Task FR_XM_27_FR_XM_26_FR_HRM_PAY_16_S183b_a_day_corrected_between_the_reversal_and_the_correction_run_is_paid_or_recovered_once(bool worked, string corrected, int minutes, int owed)
+    {
+        var s = await StageAsync();
+        await GoLiveAsync(s);
+        var month = s.Periods[2];
+        var day = month.Start.AddDays(9);
+        var employment = await EmployeeAsync(s, 50_000m, s.Periods[0].Start.AddDays(-60));
+        if (worked)
+        {
+            var attendance = Guid.CreateVersion7();
+            await _h.ExecAsync("""
+                insert into hrm.attendance_periods (id, company_id, pay_group_id, pay_period_id, period_start, period_end, status, created_at, created_by, updated_at, updated_by)
+                select $1, company_id, pay_group_id, id, start_date, end_date, 'open', now(), created_by, now(), created_by from hrm.pay_periods where id = $2
+                """, Ct, attendance, month.Id);
+            await _h.ExecAsync("""
+                insert into hrm.attendance_days (id, company_id, employment_id, work_date, day_type, result, worked_minutes, late_minutes, early_minutes, overtime_minutes, explanation, processed_at,
+                                                 period_id, created_at, created_by, updated_at, updated_by)
+                select $1, company_id, id, $3, 'working', 'present', 480, 0, 0, 0, '{}'::jsonb, now(), $4, now(), created_by, now(), created_by from hrm.employments where id = $2
+                """, Ct, Guid.CreateVersion7(), employment, day, attendance);
+        }
+
+        var regular = await LockedBySqlAsync(s, month.Id);
+        await DrainAsync(employment);
+        await ReverseAsync(regular, employment);
+        await AdjustedDayAsync(employment, day, corrected, minutes);
+        Assert.Empty(await RetroRowsAsync(employment)); // no payslip stands: nothing to compare with yet
+
+        var correction = await CorrectionAsync(s, month.Id);
+        Assert.Equal(50_000m + (worked ? 100m : 0m), await BasicOfAsync(correction, employment)); // the locked days
+        await ApprovedAsync(s, correction);
+        await LockAsync(s, correction);
+        Assert.Equal((correction, s.DayPay.Id, (decimal)owed, "pending"), (await RetroRowsAsync(employment)).Select(r => (r.OriginalRun, r.Component, r.Amount, r.Status)).Single());
+        var next = await CalculatedAsync(s, s.Periods[3].Id);
+        Assert.Equal((s.DayPay.Id, (DateOnly?)month.Start, (decimal)owed), (await LinesAsync(next, employment)).Single(l => l.PeriodStart is not null));
+    }
+
     // ------------------------------------------------------------------ PAY-16, FR-XM-26: an attendance adjustment of a locked day
 
     [Fact]
@@ -575,6 +618,29 @@ public sealed class RetroTests(TenancyFixture fx) : IAsyncLifetime
             structureId = s.Structure, validFrom = PayRunRig.Iso(from), reasonCode = "increment", lines = new[] { new { componentId = s.Basic.Id, amount = basic } },
         }, Ct);
         Assert.True(done.Status == HttpStatusCode.Created, done.Body);
+    }
+
+    /// <summary>A locked day corrected by HR and approved by someone else (S1.31), its event handled by the retro consumer.</summary>
+    private async Task AdjustedDayAsync(Guid employment, DateOnly day, string result, int minutes)
+    {
+        _h.Clock.Advance(TimeSpan.FromMinutes(1));
+        var hr = await _h.UserAsync(Ct);
+        var everyHr = await _h.ScalarAsync<string[]>("select array_agg(code order by code) from iam.permissions where code like 'hrm.%'", Ct);
+        await _h.AssignAsync(hr, await _h.RoleAsync(Ct, everyHr, [("*", "all")], [("*", "class:salary", "editable")]), null, _h.Today.AddDays(-1), null, Ct);
+        var asked = await _h.PostAsync(hr, "/api/hrm/attendance/adjustments", new
+        {
+            employmentId = employment, kind = "attendance", reason = "TEST the day was recorded wrong", days = new[] { new { date = PayRunRig.Iso(day), result, workedMinutes = minutes } },
+        }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var approver = await _h.UserAsync(Ct, null, "hr_admin");
+        var task = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' order by created_at limit 1", Ct, asked.Json.GetProperty("instanceId").GetGuid());
+        var approved = await _h.PostAsync(approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+        var adjustment = asked.Json.GetProperty("id").GetGuid();
+        await DispatchAsync(async () => await CountAsync("""
+            select count(*) from hrm.outbox_messages o where o.event_type = 'hrm.attendance.adjustment_approved' and o.payload::text like '%' || $1 || '%'
+              and exists (select 1 from hrm.inbox_messages i where i.message_id = o.id and i.consumer = $2)
+            """, adjustment.ToString(), RetroCodes.Consumer) == 1);
     }
 
     /// <summary>A result reversed before payment: asked by a payroll officer, approved by a payroll manager (FR-XM-32).</summary>

@@ -189,7 +189,15 @@ internal static class SettlementLocking
                 var day = await Attendance.AttendancePeriodQueries.OpenDateAsync(db, settlement.EmploymentId, settlement.LastWorkingDay!.Value, ct).ConfigureAwait(false);
                 foreach (var p in payouts.EnumerateArray())
                 {
+                    // S1.83b (R-2147): in the year that holds the days; what a year end already took out is not taken out again (a line made before has neither value).
                     var type = p.GetProperty("leaveTypeId").GetGuid();
+                    var units = p.TryGetProperty("ledgerUnits", out var held) ? held.GetDecimal() : p.GetProperty("units").GetDecimal();
+                    var year = p.TryGetProperty("ledgerYear", out var holds) ? holds.GetInt32() : p.GetProperty("leaveYear").GetInt32();
+                    if (units <= 0m)
+                    {
+                        continue;
+                    }
+
                     var tx = db.Database.CurrentTransaction!;
                     await tx.CreateSavepointAsync("settlement_leave", ct).ConfigureAwait(false);
                     try
@@ -197,8 +205,8 @@ internal static class SettlementLocking
                         leave += await db.Database.ExecuteSqlInterpolatedAsync($"""
                             insert into hrm.leave_ledger (id, company_id, employment_id, leave_type_id, leave_year, entry_date, kind, quantity, expires_on, source_type, source_id,
                                                           policy_version_id, reverses_entry_id, reason, created_at, created_by)
-                            values ({Guid.CreateVersion7(now)}, {settlement.CompanyId}, {settlement.EmploymentId}, {type}, {p.GetProperty("leaveYear").GetInt32()}, {day}, 'encashment',
-                                    {-p.GetProperty("units").GetDecimal()}, null, {SettlementEvents.SourceType}, {settlement.Id}, null, null, {"final settlement " + run.RunNo}, {now}, {actor})
+                            values ({Guid.CreateVersion7(now)}, {settlement.CompanyId}, {settlement.EmploymentId}, {type}, {year}, {day}, 'encashment',
+                                    {-units}, null, {SettlementEvents.SourceType}, {settlement.Id}, null, null, {"final settlement " + run.RunNo}, {now}, {actor})
                             on conflict (source_type, source_id, kind, leave_type_id) where source_id is not null do nothing
                             """, ct).ConfigureAwait(false);
                         await tx.ReleaseSavepointAsync("settlement_leave", ct).ConfigureAwait(false);

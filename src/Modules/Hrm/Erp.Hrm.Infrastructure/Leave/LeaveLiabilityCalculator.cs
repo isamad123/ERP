@@ -7,7 +7,9 @@ using Erp.Hrm.Infrastructure.Compensation;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Payroll.Settlements;
 using Erp.Hrm.Infrastructure.Policies;
+using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Hrm.Infrastructure.Leave;
 
@@ -39,8 +41,18 @@ internal sealed class LeaveLiabilityCalculator(HrmDbContext db, IServiceProvider
                               select new { g.Key.LeaveTypeId, g.Key.Code, g.Key.Unit, g.Key.LeaveYear, Quantity = g.Sum(x => x.Quantity) })
             .ToListAsync(ct).ConfigureAwait(false);
         var resolver = PolicyResolver.For(db, services);
-        var leave = await new LeavePolicyReader(resolver).AtAsync(employmentId, asOf, ct).ConfigureAwait(false);
+        var policies = new LeavePolicyReader(resolver);
         var facts = new SettlementFacts(db, resolver);
+        var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, ct).ConfigureAwait(false);
+        if (employment?.SeparationDate is { } left && left <= asOf)
+        {
+            // A person who has left is owed what the final settlement pays: the same rule (LeaverLeave).
+            var types = await db.Set<LeaveType>().AsNoTracking().Where(t => t.CompanyId == employment.CompanyId && !t.IsDeleted).OrderBy(t => t.Code).ToListAsync(ct).ConfigureAwait(false);
+            var owed = await LeaverPayouts.ForAsync(db, policies, new LeaveYearSetting(services.GetRequiredService<ISettings>()), employment, types, left, ct).ConfigureAwait(false);
+            return await ValueAsync([.. owed.Where(p => p.Balance > 0m)], [.. owed.Where(p => p.Undecided).Select(p => p.LeaveTypeCode)], left).ConfigureAwait(false);
+        }
+
+        var leave = await policies.AtAsync(employmentId, asOf, ct).ConfigureAwait(false);
         var payouts = new List<Erp.Hrm.Application.Payroll.LeavePayout>();
         var noPolicy = new List<string>();
         foreach (var b in balances.Where(b => b.Quantity > 0m).OrderBy(b => b.Code, StringComparer.Ordinal).ThenBy(b => b.LeaveYear))
@@ -54,16 +66,21 @@ internal sealed class LeaveLiabilityCalculator(HrmDbContext db, IServiceProvider
             payouts.Add(new Erp.Hrm.Application.Payroll.LeavePayout(b.LeaveTypeId, b.Code, b.Unit, b.LeaveYear, b.Quantity, decision.Units, decision.Why));
         }
 
-        var detail = Detail(payouts);
-        var policy = await facts.PolicyAsync(employmentId, asOf, ct).ConfigureAwait(false);
-        var (currency, parts) = payouts.Any(p => p.Units > 0m) ? await facts.WageAsync(employmentId, asOf, ct).ConfigureAwait(false) : (null, []);
-        var value = LeaveValuation.Value(new Erp.Hrm.Application.Payroll.LeaveEncashmentFrozen(policy.Code, policy.VersionId, policy.Rule, policy.Problem, payouts, null, currency, parts), noPolicy);
-        return value.Status switch
+        return await ValueAsync(payouts, noPolicy, asOf).ConfigureAwait(false);
+
+        async Task<LiabilityFigure> ValueAsync(IReadOnlyList<Erp.Hrm.Application.Payroll.LeavePayout> payouts, IReadOnlyCollection<string> noPolicy, DateOnly on)
         {
-            LeaveEmployeeValue.Valued => new LiabilityFigure("calculated", value.Amount ?? 0m, value.CurrencyCode, null, detail),
-            LeaveEmployeeValue.NotPayable => new LiabilityFigure("not_entitled", 0m, value.CurrencyCode ?? currency, value.ReasonKey, detail),
-            _ => new LiabilityFigure("rule_missing", null, value.CurrencyCode, value.ReasonKey ?? LiabilityService.RuleNotConfigured, detail),
-        };
+            var detail = Detail(payouts);
+            var policy = await facts.PolicyAsync(employmentId, on, ct).ConfigureAwait(false);
+            var (currency, parts) = payouts.Any(p => p.Units > 0m) ? await facts.WageAsync(employmentId, on, ct).ConfigureAwait(false) : (null, []);
+            var value = LeaveValuation.Value(new Erp.Hrm.Application.Payroll.LeaveEncashmentFrozen(policy.Code, policy.VersionId, policy.Rule, policy.Problem, payouts, null, currency, parts), noPolicy);
+            return value.Status switch
+            {
+                LeaveEmployeeValue.Valued => new LiabilityFigure("calculated", value.Amount ?? 0m, value.CurrencyCode, null, detail),
+                LeaveEmployeeValue.NotPayable => new LiabilityFigure("not_entitled", 0m, value.CurrencyCode ?? currency, value.ReasonKey, detail),
+                _ => new LiabilityFigure("rule_missing", null, value.CurrencyCode, value.ReasonKey ?? LiabilityService.RuleNotConfigured, detail),
+            };
+        }
     }
 
     /// <summary>"annual 2026: balance 12.5 payable 10 days" per type and year, at most 20 entries (the days of the liability, LVE-13).</summary>

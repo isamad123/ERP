@@ -38,6 +38,7 @@
   "permissions.hrm.statutory_return_templates.update": "رجسٹر اور گوشوارے کے سانچے بدلنا",
   "errors.hrm.return.template_not_return": "یہ ریٹرن کا سانچہ نہیں ہے۔",
   "errors.hrm.return.template_not_certificate": "کمپنی کے پاس ٹیکس سرٹیفکیٹ کا کوئی فعال سانچہ نہیں ہے۔",
+  "errors.hrm.return.certificate_tax_differs": "ان ملازمین کا ٹیکس سرٹیفکیٹ نہیں بنایا جاتا: ان کی آخری پے سلپ پر سال کا اب تک کا ٹیکس سال کی پے سلپس سے کاٹے گئے انکم ٹیکس کے برابر نہیں۔ پہلے پے رول ان پے سلپس کو پے رول اور ٹیکس کے ماہر کے ساتھ جانچے۔",
   "errors.hrm.return.template_inactive": "یہ سانچہ بند ہے۔",
   "errors.hrm.return.no_document_template": "سانچہ ایسی دستاویزی ترتیب کا نام لیتا ہے جو اس کمپنی کے لیے ترتیب نہیں دی گئی۔ پیک یا دستاویزی سانچوں کے ذمہ دار سے رابطہ کریں۔",
   "errors.hrm.return.runs_required": "کم از کم ایک لاک شدہ پے رن منتخب کریں۔",

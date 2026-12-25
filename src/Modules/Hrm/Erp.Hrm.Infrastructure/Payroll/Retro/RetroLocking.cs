@@ -107,21 +107,21 @@ internal static class RetroLocking
     /// transaction after the run is locked: those whose compensation, employment events or decided attendance adjustments of the period were recorded after the run's
     /// first snapshot (a cause that came while the run was open: the consumer left the period to the run), and those whose period already carries adjustments of an
     /// earlier lock of this run (reopened and calculated again with a fresh snapshot, it may pay a difference itself). The true-up writes only what is still owed
-    /// (cause: the run), so an unchanged employee costs two calculations and writes nothing. A correction run works its period out the same way (S1.83b): its snapshot is
-    /// what stands from now on. Answers how many adjustments it wrote.
+    /// (cause: the run), so an unchanged employee costs two calculations and writes nothing. A correction run works its period out again for everybody it pays (S1.83b, R-2143): it pays the attendance days
+    /// as they were locked, so a day corrected between the reversal and the run lives only in its adjustment and is owed as a difference. Answers how many adjustments it wrote.
     /// </summary>
     public static async Task<int> TrueUpAtLockAsync(HrmDbContext db, PayRun run, IReadOnlyList<IStatutoryCalculator> calculators, DateTimeOffset now, Guid by, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(run);
         var paid = db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == run.Id).Select(r => r.EmploymentId);
-        // S1.83b (R-2143): a correction run pays a period whose adjustments name the reversed result's run.
         var correction = run.Kind == PayRunKinds.Correction;
-        var carried = await db.Set<RetroAdjustment>().AsNoTracking()
-            .Where(a => (a.OriginalRunId == run.Id || (correction && a.OriginalPayPeriodId == run.PayPeriodId && paid.Contains(a.EmploymentId))) && a.Status != "cancelled")
-            .Select(a => a.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        var carried = correction
+            ? await paid.Distinct().ToListAsync(ct).ConfigureAwait(false)
+            : await db.Set<RetroAdjustment>().AsNoTracking().Where(a => a.OriginalRunId == run.Id && a.Status != "cancelled")
+                .Select(a => a.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false);
         var changed = new List<Guid>();
-        if (run.SnapshotTakenAt is { } taken)
+        if (!correction && run.SnapshotTakenAt is { } taken)
         {
             changed.AddRange(await db.Set<CompensationAssignment>().AsNoTracking().Where(c => c.CreatedAt > taken && paid.Contains(c.EmploymentId))
                 .Select(c => c.EmploymentId).ToListAsync(ct).ConfigureAwait(false));

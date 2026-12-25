@@ -15,6 +15,9 @@ public static class ReturnErrors
     public const string RunNotFinal = "errors.hrm.return.run_not_final";
     public const string RunOtherCompany = "errors.hrm.return.run_other_company";
 
+    /// <summary>S1.83b (R-2144): the year to date of the last result is not the income tax the year's results deducted; no certificate is made for the person.</summary>
+    public const string CertificateTaxDiffers = "errors.hrm.return.certificate_tax_differs";
+
     /// <summary>S1.62b (review S1.62 finding 3, R-743): a held-salary release run passes on a salary its held run already reports; a return never takes it.</summary>
     public const string RunPassThrough = "errors.hrm.return.run_pass_through";
     public const string PeriodRequired = "errors.hrm.return.period_required";

@@ -22,6 +22,12 @@ internal static class LiabilityRows
     /// <summary>What rows written before S1.83b carry when nothing named a currency; never written any more and never taken over.</summary>
     private const string NoCurrency = "XXX";
 
+    /// <summary>The property of a settlement's leave line that paid nothing and names the leave types with days left and no policy that says what happens to them.</summary>
+    public const string UndecidedLeave = "undecidedLeave";
+
+    /// <summary>The <c>basis.status</c> of the rows a final settlement released a balance with.</summary>
+    public const string SettledStatus = "settled";
+
     /// <summary>
     /// Brings the chain to <paramref name="amount"/> in <paramref name="period"/>. The currency is the figure's, else the one the chain already holds, else the pay group's (R-2146): never a placeholder.
     /// <paramref name="preview"/> only says what would be done.
@@ -121,9 +127,11 @@ internal static class LiabilityRows
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(settlement);
         await LockAsync(db, [settlement.EmploymentId], ct).ConfigureAwait(false);
-        var covered = await db.Set<FinalSettlementLine>().AsNoTracking()
+        var complete = await db.Set<FinalSettlementLine>().AsNoTracking()
             .Where(l => l.SettlementId == settlement.Id && (l.LineStatus == SettlementLineOutcome.Calculated || l.LineStatus == SettlementLineOutcome.NotApplicable))
-            .Select(l => l.Kind).Distinct().ToListAsync(ct).ConfigureAwait(false);
+            .Select(l => new { l.Kind, l.Basis }).ToListAsync(ct).ConfigureAwait(false);
+        // A leave line that paid nothing because no policy decides on days still there was left unpaid for want of a rule, not because nothing is owed: the balance stays (R-2145).
+        var covered = complete.Where(l => !l.Basis.RootElement.TryGetProperty(UndecidedLeave, out _)).Select(l => l.Kind).Distinct().ToList();
         var released = 0;
         foreach (var kind in LiabilityService.Kinds.Where(covered.Contains))
         {
@@ -138,7 +146,7 @@ internal static class LiabilityRows
 
             var own = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == run.PayPeriodId, ct).ConfigureAwait(false);
             var period = periods.Append(own).OrderByDescending(p => p.EndDate).ThenByDescending(p => p.Id == own.Id).First();
-            var basis = new { status = "settled", amount = 0m, asOf = period.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), detail = "final settlement " + run.RunNo };
+            var basis = new { status = SettledStatus, amount = 0m, asOf = period.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), detail = "final settlement " + run.RunNo };
             var written = await SetAsync(db, period, settlement.EmploymentId, kind, 0m, null, await PayGroupCurrencyAsync(db, period.PayGroupId, ct).ConfigureAwait(false), basis, preview: false, now, actor, ct).ConfigureAwait(false);
             if (written.Step == LiabilityStep.Skip || written.Movement == 0m)
             {

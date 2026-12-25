@@ -81,11 +81,22 @@ internal sealed partial class SettlementService
                 {
                     ["ruleCode"] = outcome.RuleCode, ["ruleVersionId"] = outcome.RuleVersionId, ["currencyCode"] = outcome.CurrencyCode, ["lastWorkingDay"] = lastDay,
                 };
-                if (calculator is LeaveEncashmentCalculator leave && outcome.Status == SettlementLineOutcome.Calculated)
+                if (calculator is LeaveEncashmentCalculator leave && outcome.Status is SettlementLineOutcome.Calculated or SettlementLineOutcome.NotApplicable)
                 {
                     var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == row.EmploymentId, ct).ConfigureAwait(false);
-                    basis["payouts"] = (await leave.PayoutsAsync(employment, lastDay, ct).ConfigureAwait(false)).Where(p => p.Units > 0m)
-                        .Select(p => new { leaveTypeId = p.LeaveTypeId, code = p.LeaveTypeCode, unit = p.Unit, leaveYear = p.LeaveYear, units = p.Units }).ToList();
+                    var payouts = await leave.PayoutsAsync(employment, lastDay, ct).ConfigureAwait(false);
+                    if (outcome.Status == SettlementLineOutcome.Calculated)
+                    {
+                        basis["payouts"] = payouts.Where(p => p.Units > 0m).Select(p => new
+                        {
+                            leaveTypeId = p.LeaveTypeId, code = p.LeaveTypeCode, unit = p.Unit, leaveYear = p.LeaveYear, units = p.Units, ledgerYear = p.LedgerYear, ledgerUnits = p.LedgerUnits,
+                        }).ToList();
+                    }
+
+                    if (outcome.Status == SettlementLineOutcome.NotApplicable && payouts.Any(p => p.Undecided))
+                    {
+                        basis[Compensation.LiabilityRows.UndecidedLeave] = payouts.Where(p => p.Undecided).Select(p => p.LeaveTypeCode).ToList();
+                    }
                 }
 
                 await AddComputedLineAsync(row, outcome.Kind, LineCalculator, outcome.Status, outcome.ReasonKey, outcome.Amount, outcome.CurrencyCode, policy, periodEnd, basis, outcome.Steps,

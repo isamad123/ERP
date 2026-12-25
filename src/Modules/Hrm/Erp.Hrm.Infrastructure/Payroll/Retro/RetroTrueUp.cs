@@ -31,7 +31,7 @@ internal sealed record RetroOutcome(Guid EmploymentId, IReadOnlyList<RetroPeriod
 /// what earlier adjustments of the period carry, is written as one pending <c>hrm.retro_adjustments</c> row each, for the cause (nothing for no difference); nothing is
 /// written to the original run (its rows are locked by the database). Working it out again for any later cause gives only what is still owed, so a cause processed
 /// twice writes nothing the second time. A period whose result was reversed is compared with the payslip that stands (S1.83b, R-2143, FR-XM-27): the correction run's result, by its own snapshot; while
-/// none stands, nothing of the period is owed as a difference (the correction run pays it whole, as the facts are then), so what earlier adjustments carry is taken back. True-ups of one employment are taken one at a time (an advisory lock in the caller's transaction).
+/// none stands, nothing of the period is owed as a difference, so what earlier adjustments carry is taken back; the correction run pays it, and its lock works out what that run could not pay (a corrected day). True-ups of one employment are taken one at a time (an advisory lock in the caller's transaction).
 /// </summary>
 internal sealed class RetroTrueUp(HrmDbContext db, IReadOnlyList<IStatutoryCalculator> calculators)
 {

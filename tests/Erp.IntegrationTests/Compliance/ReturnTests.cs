@@ -344,7 +344,98 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(2_500m, report.Json.GetProperty("totals").GetProperty("taxThisPeriod").GetDecimal());
     }
 
+    /// <summary>
+    /// Review S1.83b M1: the tax a certificate shows must be the income tax the year's payslips deducted. Where it is not, no certificate is made for that person, with the reason, and the others get theirs.
+    /// Two ways to get there: two runs of the last month worked out side by side and locked before the lock compared them (R-2129; here by SQL), and an earlier month reversed and paid again after the last.
+    /// </summary>
+    [Fact]
+    public async Task S183b_FR_HRM_CPL_05_no_certificate_is_made_where_its_tax_is_not_the_tax_deducted_and_everybody_else_gets_one()
+    {
+        // TEST ONLY: 100,000 a month taxed 2,500 by the slabs; a bonus of 120,000 taxed apart, 12,000.
+        var t = await TaxTestSupport.RigAsync(_h, fx);
+        var (first, last) = (t.Periods[0], t.Periods[1]);
+        var (_, slab) = await TaxTestSupport.SlabAsync(_h, t.Rig.Company, first.Start);
+        var (_, rate) = await TaxTestSupport.SingleAsync(_h, t.Rig.Company, first.Start, "rate", 0.10m);
+        await TaxTestSupport.RuleAsync(_h, t.Rig, slab, irregular: new { kinds = new object[] { new { kind = "test_bonus", treatment = "separate_rate", rateTable = rate } }, arrearsOfEarlierYear = new { treatment = "in_month" } });
+        var bonus = await TaxTestSupport.IrregularComponentAsync(t, "test_bonus");
+        var hired = first.Start.AddDays(-30);
+        var people = new List<Guid>();
+        for (var i = 0; i < 4; i++)
+        {
+            people.Add(await t.Rig.HireAsync(hired));
+            await t.Rig.PayAsync(people[i], t.Structure, hired, (t.Basic, 100_000m));
+        }
+
+        var (sideBySide, corrected, steady, separateRate) = (people[0], people[1], people[2], people[3]);
+        await TaxTestSupport.InputAsync(_h, t, separateRate, first, bonus, 120_000m);
+        var firstRun = await TaxTestSupport.CalculateAsync(t, first);
+        await LockedBySqlAsync(firstRun);
+
+        // The last month's salary run, and a bonus run for one person worked out while the salary run is open: neither holds the other, both locked.
+        var lastRun = await TaxTestSupport.CalculateAsync(t, last);
+        var from = first.Start.AddDays(-400);
+        var (policy, _) = await _h.ActivePolicyAsync(t.Rig.Hr, t.Rig.Company, "bonus", new
+        {
+            bonusKind = "annual", basis = "percent_of_component", percent = 120, runKind = "off_cycle",
+            componentCode = await _h.ScalarAsync<string>("select code from hrm.pay_components where id = $1", Ct, bonus), basisComponentCode = await _h.ScalarAsync<string>("select code from hrm.pay_components where id = $1", Ct, t.Basic),
+        }, from, Ct);
+        Assert.Equal(HttpStatusCode.OK, (await _h.ActivateSetAsync(t.Rig.Hr, t.Rig.Company, "bonus", from, Ct, (policy, 1, [new { attribute = "employee_type", @operator = "in", values = new[] { "permanent" } }]))).Status);
+        _h.Clock.Advance(TimeSpan.FromMinutes(1));
+        await ApprovedHeldAsync(await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_manager"), "/api/hrm/bonus-batches",
+            new { policyId = policy, payPeriodId = last.Id, asOf = PayRunRig.Iso(last.End), excludedEmploymentIds = people.Skip(1).ToArray() }, Ct), t.Rig.Hr);
+        var bonusRun = await _h.ScalarAsync<Guid>("select id from hrm.pay_runs where pay_period_id = $1 and kind = 'bonus'", Ct, last.Id);
+        await t.Rig.AskAsync(bonusRun);
+        await t.Rig.RunJobsAsync();
+        await LockedBySqlAsync(lastRun);
+        await LockedBySqlAsync(bonusRun);
+
+        // After the last month: the first month of another person is reversed and paid again with a higher salary, so its tax is higher too.
+        await t.Rig.PayAsync(corrected, t.Structure, first.Start, (t.Basic, 160_000m));
+        var result = await _h.ScalarAsync<Guid>("select id from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, firstRun, corrected);
+        await ApprovedHeldAsync(await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_officer"), $"/api/hrm/pay-results/{result}/reverse", new { reason = "TEST keyed wrong" }, Ct), await _h.UserAsync(Ct, null, "payroll_manager"));
+        var created = await _h.PostAsync(t.Rig.Manager, PayRunRig.Runs, new { payGroupId = t.Rig.Group, payPeriodId = first.Id, kind = "correction" }, Ct);
+        Assert.True(created.Status == HttpStatusCode.Created, created.Body);
+        var correction = created.Json.GetProperty("id").GetGuid();
+        await t.Rig.AskAsync(correction);
+        await t.Rig.RunJobsAsync();
+        await LockedBySqlAsync(correction);
+
+        var officer = await OfficerAsync(t.Rig);
+        await DocumentTemplateAsync(t.Rig, "test_certificate_doc6", "certificate", "pdf", "<div><p>{{ figures.tax_deducted }}</p></div>");
+        await ReturnTemplateAsync(t.Rig, "test_certificate6", "certificate", "pdf", "test_certificate_doc6", """{"source":"tax_year_totals"}""");
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(officer, Certificates + "/generate", new { companyId = t.Rig.Company, taxYear = t.TaxYear }, Ct)).Status);
+        await RunJobAsync(t.Rig);
+
+        // The two others have theirs, with the tax their payslips deducted (the separate-rate tax included): 5,000 and 17,000.
+        var list = await _h.GetAsync(officer, $"{Certificates}?companyId={t.Rig.Company}&taxYear={t.TaxYear}", Ct);
+        Assert.True(list.Status == HttpStatusCode.OK, list.Body);
+        Assert.Equal(new[] { (steady, 5_000m), (separateRate, 17_000m) }.OrderBy(x => x.Item2),
+            list.Json.GetProperty("items").EnumerateArray().Select(i => (i.GetProperty("employmentId").GetGuid(), Money(i.GetProperty("figures"), "taxDeducted"))).OrderBy(x => x.Item2));
+
+        // The two are named with the reason, in both languages, without an amount; the job's log says so too.
+        var withheld = list.Json.GetProperty("withheld").EnumerateArray().ToList();
+        Assert.Equal(new[] { sideBySide, corrected }.Order(), withheld.Select(w => w.GetProperty("employmentId").GetGuid()).Order());
+        Assert.All(withheld, w => Assert.Equal("errors.hrm.return.certificate_tax_differs", w.GetProperty("reason").GetString()));
+        Assert.All(withheld, w => Assert.Equal(["employmentId", "employeeNo", "employeeName", "reason"], w.EnumerateObject().Select(p => p.Name)));
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from job.run_logs where message like 'errors.hrm.return.certificate_tax_differs: 2 employees%'", Ct));
+
+        // Asked for alone, or as a new version, it is still not made; a person without the results sees nobody named.
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(officer, Certificates + "/generate", new { companyId = t.Rig.Company, taxYear = t.TaxYear, employmentId = corrected, regenerate = true, reason = "TEST" }, Ct)).Status);
+        await RunJobAsync(t.Rig);
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.statutory_returns where employment_id = $1", Ct, corrected));
+        var reader = await _h.UserAsync(Ct);
+        await _h.AssignAsync(reader, await _h.RoleAsync(Ct, ["hrm.pay.tax_certificate.read_all", "hrm.statutory_returns.read"], [("*", "all")]), null, t.Rig.Today.AddDays(-1), null, Ct);
+        Assert.Empty((await _h.GetAsync(reader, $"{Certificates}?companyId={t.Rig.Company}&taxYear={t.TaxYear}", Ct)).Json.GetProperty("withheld").EnumerateArray());
+    }
+
     // ------------------------------------------------------------------ support
+
+    private async Task ApprovedHeldAsync(Identity.Answer asked, Guid by)
+    {
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var approved = await _h.PostAsync(by, $"/api/iam/maker-checker-requests/{asked.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "Agreed" }, Ct);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+    }
 
     /// <summary>A calculated run finalized by SQL as the lock leaves it.</summary>
     private async Task LockedBySqlAsync(Guid run)

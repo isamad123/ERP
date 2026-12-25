@@ -38,6 +38,7 @@
   "permissions.hrm.statutory_return_templates.update": "Changing register and return templates",
   "errors.hrm.return.template_not_return": "This is not a return template.",
   "errors.hrm.return.template_not_certificate": "The company has no active tax certificate template.",
+  "errors.hrm.return.certificate_tax_differs": "No tax certificate is made for these employees: the tax of the year so far on their last payslip is not the income tax deducted on the payslips of the year. Payroll checks these payslips with the payroll and tax professional first.",
   "errors.hrm.return.template_inactive": "This template is switched off.",
   "errors.hrm.return.no_document_template": "The template names a document layout that is not set up for this company. Ask the person who looks after the pack or the document templates.",
   "errors.hrm.return.runs_required": "Choose at least one locked pay run.",

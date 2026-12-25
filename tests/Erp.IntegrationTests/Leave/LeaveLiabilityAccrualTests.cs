@@ -155,8 +155,11 @@ public sealed class LeaveLiabilityAccrualTests(TenancyFixture fx) : IAsyncLifeti
     }
 
     /// <summary>S1.83b (R-2147, D3): the year end takes the carried days out on the last day and enters them on the next; they are owed on both.</summary>
-    [Fact]
-    public async Task FR_HRM_LVE_13_FR_HRM_LVE_11_S183b_on_the_last_day_of_a_leave_year_the_days_carried_over_are_still_owed_and_the_lapsed_and_paid_out_ones_are_not()
+    /// <remarks>With the month's payroll already locked, the payout is entered in the next month and is still owed on the last day too: 13 days, 26,000 (the figure put before the accountant in R-2147).</remarks>
+    [Theory]
+    [InlineData(false, 10_000)]
+    [InlineData(true, 26_000)]
+    public async Task FR_HRM_LVE_13_FR_HRM_LVE_11_S183b_on_the_last_day_of_a_leave_year_the_days_carried_over_are_still_owed_and_the_lapsed_and_paid_out_ones_are_not(bool monthLocked, int onTheLastDay)
     {
         var r = await SettlementRig.CreateAsync(_h, fx);
         await r.SettlementPolicyAsync();
@@ -171,6 +174,11 @@ public sealed class LeaveLiabilityAccrualTests(TenancyFixture fx) : IAsyncLifeti
             return new[] { (await calculator.CalculateAsync(e, last.AddDays(-1), Ct)).Amount, (await calculator.CalculateAsync(e, last, Ct)).Amount, (await calculator.CalculateAsync(e, last.AddDays(1), Ct)).Amount };
         });
         Assert.Equal([16_000m, 16_000m, 16_000m], await figures()); // 8 of the 15 days are payable x 60,000 / 30 (TEST ONLY)
+
+        if (monthLocked)
+        {
+            await r.RegularMonthAsync(new DateOnly(year, 12, 1));
+        }
 
         // The year end, confirmed by a second person: 5 days carried over, 8 paid out, 2 lapsed.
         await using (var jobs = await Jobs.JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
@@ -188,6 +196,8 @@ public sealed class LeaveLiabilityAccrualTests(TenancyFixture fx) : IAsyncLifeti
         Assert.Equal("-8:5", await _h.ScalarAsync<string>("select concat_ws(':', sum(quantity) filter (where kind = 'encashment')::int, sum(quantity) filter (where kind = 'carry_forward' and quantity > 0)::int) from hrm.leave_ledger where employment_id = $1", Ct, e));
 
         // The day before: 16,000 as it was. The last day: the 5 days carried over, 10,000 (before S1.83b: nothing). The next day: the same 5 days, counted once.
-        Assert.Equal([16_000m, 10_000m, 10_000m], await figures());
+        var after = await figures();
+        Assert.Equal([16_000m, (decimal)onTheLastDay], after.Take(2).Select(a => a!.Value).ToList());
+        Assert.Equal(10_000m, after[2]);
     }
 }

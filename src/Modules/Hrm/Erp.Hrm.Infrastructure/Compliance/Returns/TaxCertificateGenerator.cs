@@ -65,6 +65,10 @@ internal sealed class TaxCertificateGenerator(HrmDbContext db, IClock clock, ICu
             order by 1 limit {take}
             """).ToListAsync(ct).ConfigureAwait(false);
 
+    /// <summary>Those of the employments for whom no certificate is made (<see cref="CertificateTaxCheck"/>).</summary>
+    public Task<HashSet<Guid>> DifferingAsync(Guid companyId, int taxYear, IReadOnlyCollection<Guid> employmentIds, CancellationToken ct) =>
+        CertificateTaxCheck.DifferingAsync(db, companyId, taxYear, employmentIds, ct);
+
     /// <summary>Renders the certificate of one employee (outside any transaction: the file store commits on its own); null when the caller may not read this employee's results.</summary>
     public async Task<MadeCertificate?> RenderAsync(Guid employmentId, int taxYear, CertificateTemplate template, string? reason, CancellationToken ct)
     {

@@ -113,6 +113,17 @@ describe('FR-HRM-CPL-05 tax certificates', () => {
     expect(await screen.findByText(/being made/)).toBeTruthy();
   });
 
+  it('names the people no certificate is made for, with the server\'s reason', async () => {
+    serveAll((method, url) => (url.includes('/api/hrm/tax-certificates') && method === 'GET'
+      ? json({ items: [cert()], withheld: [{ employmentId: 'e9', employeeNo: 'E-9', employeeName: 'Chanda Test', reason: 'errors.hrm.return.certificate_tax_differs' }] }) : null));
+    show(<ComplianceScreen />, shell(CERTS));
+    await userEvent.click(await screen.findByRole('tab', { name: 'Tax certificates' }));
+    expect(await screen.findByText('1 employee has no certificate for this year')).toBeTruthy();
+    expect(screen.getByText('Chanda Test')).toBeTruthy();
+    expect(screen.getByText(/not the income tax deducted/)).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Tax certificates' })).getByText('Amna Test')).toBeTruthy(); // everybody else has one
+  });
+
   it('shows the employee only their own certificates, with the provisional mark, and nothing when there are none', async () => {
     serveAll((_method, url) => (url.endsWith('/api/hrm/my/tax-certificates') ? json({ items: [cert()] }) : null));
     show(<MyCertificates />, shell(['hrm.pay_results.read']));
