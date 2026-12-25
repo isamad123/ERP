@@ -35,6 +35,17 @@
   justify-content: space-between;
 }
 
+/* S1.79b: the reject step sits at the far end of the row, away from approve (it wraps to the end of its own line on a phone). */
+.erp-decisions > .erp-button[data-variant="danger"] {
+  margin-inline-start: auto;
+}
+
+/* The task beside the list is a card like the changes to approve. */
+.erp-detail,
+.erp-change-card {
+  box-shadow: var(--shadow-raised);
+}
+
 .erp-task-marks {
   gap: var(--space-1);
 }

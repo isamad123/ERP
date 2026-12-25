@@ -71,6 +71,7 @@ function Tile({ icon, count, labelKey, emptyKey, href, linkKey }: { icon: React.
   return (
     <li className="erp-tile">
       {icon}
+      {count > 0 && <p className="erp-tile-value" aria-hidden="true">{formatInteger(count, numbers)}</p>}
       <h2>{count > 0 ? t(labelKey, { count: formatInteger(count, numbers), n: count }) : t(emptyKey)}</h2>
       <Link href={href}>{t(linkKey)}</Link>
     </li>

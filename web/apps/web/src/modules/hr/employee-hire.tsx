@@ -6,7 +6,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, EmptyState, ErrorPanel, PageHeader, Skeleton, useToast } from '@erp/ui';
-import { useText, type MessageKey } from '@erp/i18n';
+import { formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { employeesApi, type PersonMatch } from '../../api/employees';
 import { useShell } from '../../shell/context';
@@ -70,6 +70,13 @@ function HireWizard({ initial, recordId, draftRow, writable }: { initial: HireFo
   }, [form, save]);
 
   const step = STEPS[form.step] ?? 'person';
+  const stepRef = useRef<HTMLElement>(null);
+  const { numbers } = useLocaleSettings();
+  // S1.79b: the summary at the top names each field as the form does (the server may answer a path such as "person.firstName").
+  const fieldLabel = (field: string) => {
+    const name = field.replace(/\[\d+\]/g, '').split('.').pop() ?? field;
+    return FIELD_LABELS.has(name) ? t(`emp.field.${FIELD_LABEL_KEYS[name] ?? name}` as MessageKey) : field;
+  };
   const problems = useProblemText(own, problem?.fieldErrors ?? {});
 
   const go = (to: number) => { dirty.current = true; setForm((f) => ({ ...f, step: to })); void save(); };
@@ -129,6 +136,17 @@ function HireWizard({ initial, recordId, draftRow, writable }: { initial: HireFo
     <div className="erp-page">
       <PageHeader title={t('emp.hire.title')} description={t('emp.hire.description')}
         breadcrumbs={[{ label: t('emp.title'), href: EMPLOYEES_PATH }, { label: t('emp.hire.title') }]} />
+      {Object.keys(own).length > 0 && (
+        <Banner tone="danger" title={t('emp.hire.problems', { count: Object.keys(own).length, shown: formatInteger(Object.keys(own).length, numbers) })}>
+          <ul className="erp-emp-problems">
+            {Object.entries(own).map(([field, key]) => (
+              <li key={field}>
+                <Button variant="quiet" onPress={() => focusField(stepRef.current, fieldLabel(field))}>{`${fieldLabel(field)}: ${t(key as MessageKey)}`}</Button>
+              </li>
+            ))}
+          </ul>
+        </Banner>
+      )}
       <ol className="erp-emp-steps" aria-label={t('emp.hire.steps')}>
         {STEPS.map((s, i) => (
           <li key={s} {...(i === form.step ? { 'aria-current': 'step' as const } : {})} data-done={i < form.step}>{t(`emp.step.${s}` as MessageKey)}</li>
@@ -138,7 +156,7 @@ function HireWizard({ initial, recordId, draftRow, writable }: { initial: HireFo
       {general && <Banner tone="danger" title={general}>{null}</Banner>}
       {problem && Object.keys(problem.fieldErrors).length > 0 && (
         <Banner tone="danger" title={server(problem.key) ?? t('emp.error.generic')}>
-          <ul>{Object.entries(problem.fieldErrors).map(([field, keys]) => (<li key={field}>{field}: {keys.map((k) => server(k) ?? k).join(' ')}</li>))}</ul>
+          <ul>{Object.entries(problem.fieldErrors).map(([field, keys]) => (<li key={field}>{fieldLabel(field)}: {keys.map((k) => server(k) ?? k).join(' ')}</li>))}</ul>
         </Banner>
       )}
       {problem?.key === IDENTIFIER && (
@@ -154,7 +172,7 @@ function HireWizard({ initial, recordId, draftRow, writable }: { initial: HireFo
           <Button variant="secondary" onPress={chooseDifferent}>{t('emp.dup.different')}</Button>
         </Banner>
       )}
-      <section aria-label={t(`emp.step.${step}` as MessageKey)} className="erp-emp-step">
+      <section ref={stepRef} aria-label={t(`emp.step.${step}` as MessageKey)} className="erp-emp-step">
         <StepBody step={step} props={{ form, set, error: problems }} />
       </section>
       <div className="erp-row erp-wrap">
@@ -165,6 +183,17 @@ function HireWizard({ initial, recordId, draftRow, writable }: { initial: HireFo
       </div>
     </div>
   );
+}
+
+/** The fields that have a text `emp.field.<name>`, and those whose text has another name. */
+const FIELD_LABEL_KEYS: Record<string, string> = { companyId: 'company', orgUnitId: 'orgUnit', branchId: 'branch', bankId: 'bank', managerEmploymentId: 'manager' };
+const FIELD_LABELS = new Set(['firstName', 'middleName', 'lastName', 'nameLocal', 'fatherOrSpouseName', 'gender', 'dateOfBirth', 'maritalStatus', 'idKind', 'idCountry', 'countryCode', 'idValue', 'idExpiry',
+  'mobile', 'emailPersonal', 'employeeType', 'joiningDate', 'employeeNo', 'title', 'paymentMode', 'accountTitle', 'iban', 'accountNumber', ...Object.keys(FIELD_LABEL_KEYS)]);
+
+/** Moves the keyboard to the field with this label in the step on show. */
+function focusField(step: HTMLElement | null, label: string) {
+  const found = Array.from(step?.querySelectorAll<HTMLElement>('.erp-label') ?? []).find((l) => l.textContent?.startsWith(label));
+  found?.parentElement?.querySelector<HTMLElement>('input, textarea, button, [role="spinbutton"]')?.focus();
 }
 
 /** Which form fields belong to which step: the server's field errors send the person back to the right one. */
