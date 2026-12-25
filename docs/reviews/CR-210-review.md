@@ -45,3 +45,12 @@ request; only a current Tenant Admin role of the right company; no way for a cre
 and old ones still read; other callers and writers of the role tables; event consumers.
 
 **Not verified by the reviewer:** the tests (run by the builder and by CI), the web screens' answers in bulk assignment, the accepted risk of one administrator making a second account.
+
+## After the third look: what CI found on `9111b5e3` (builder's note, not read by the reviewer)
+
+Integration shard 8 failed with two tests of S1.06, both caused by this change:
+
+- `Review_S106_6_..._an_approver_covers_the_company...`: the approver of the wrong company was still refused, but with `cannot_grant_unheld` instead of `company_not_covered`, because the new check answers first.
+  Fixed in `CheckGivenRolesAsync`: only the reason of a refusal changes, never the refusal. Test unchanged.
+- `Spec02_BR_FR_KRN_IAM_11_...`: it expected that somebody holding a permission for one company may add it to a role. That is what N2 closed and L9 confirmed as refused on purpose. The test now asserts the refusal,
+  and that somebody holding it for all companies may add it; every other assertion is unchanged.

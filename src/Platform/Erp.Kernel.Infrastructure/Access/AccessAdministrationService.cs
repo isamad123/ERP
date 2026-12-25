@@ -639,7 +639,11 @@ public sealed partial class AccessAdministrationService(
 
             if (!await AdministratorMayGiveAsync(c, tx, change, role, company, ct).ConfigureAwait(false))
             {
-                return (AccessResult.Forbidden(CannotGrantUnheld), false);
+                // Refused either way; somebody who holds the permissions but gives roles for another company only is told that (ruling A).
+                var otherCompany = change.Kind != AccessChange.AddMember
+                    && await FirstUnheldAsync(permissionsGiven, ct).ConfigureAwait(false) is null
+                    && !await caller.CoversCompanyAsync(AccessControlPermissions.AssignRoles, company, ct).ConfigureAwait(false);
+                return (AccessResult.Forbidden(otherCompany ? CompanyNotCovered : CannotGrantUnheld), false);
             }
 
             unheld = true;
