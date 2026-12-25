@@ -279,6 +279,13 @@ public sealed partial class FieldJourneyTests
         Assert.Equal(HttpStatusCode.Forbidden, (await JourneyAsync(masked, r.Employment, day, "&precision=grid")).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await JourneyAsync(masked, r.Employment, day, "&precision=exact")).Status);
 
+        // A second role that shows positions on the viewer's own record only opens nobody else's: judged person by person, not by the best role of the company.
+        await _h.AssignAsync(masked, await _h.RoleAsync(Ct, ["hrm.location_evidence.read"], [("*", "own")]), null, _h.Today.AddDays(-1), null, Ct);
+        journey = await JourneyAsync(masked, r.Employment, day);
+        Assert.True(journey.Status == HttpStatusCode.OK, journey.Body);
+        Assert.Equal("site", journey.Text("precision"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await JourneyAsync(masked, r.Employment, day, "&precision=grid")).Status);
+
         // The shipped auditor reads no journey at all: its pattern hrm.*.read would match this permission too, so the role excludes it (R-1920, R-1927).
         var auditor = await JourneyAsync(await _h.UserAsync(Ct, null, "auditor"), r.Employment, day);
         Assert.True(auditor.Status == HttpStatusCode.Forbidden, $"{auditor.Status} {auditor.Body}");
