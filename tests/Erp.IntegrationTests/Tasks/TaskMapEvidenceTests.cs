@@ -114,6 +114,13 @@ public sealed class TaskMapEvidenceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.InRange(shown.GetProperty("latitude").GetDecimal(), LocationRig.Centre.Lat - 0.0001m, LocationRig.Centre.Lat + 0.0001m);
         Assert.DoesNotContain("employment", points.Body, StringComparison.OrdinalIgnoreCase); // the person is not named on the map
         Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1", Ct, geo.Org.Hr) > logged); // TFA-62: a view of positions is logged
+        // S1.81c (R-1929): the permission alone opens no point for a role that hides restricted fields.
+        var hiding = await _h.UserAsync(Ct);
+        await _h.AssignAsync(hiding, await _h.RoleAsync(Ct, ["hrm.tasks.map", "hrm.tasks.view_location"], [("*", "all")], [("*", "class:restricted", "hidden")]), null, _h.Today.AddDays(-1), null, Ct);
+        var none = await _h.GetAsync(hiding, $"/api/hrm/task-map?companyId={geo.Org.Company}&detail=true", Ct);
+        Assert.True(none.Status == HttpStatusCode.OK, none.Body);
+        Assert.Equal(0, none.Json.GetProperty("total").GetInt32());
+
         // A task's own page and lists never carry the position (DAT-03).
         Assert.DoesNotContain(LocationRig.Centre.Lat.ToString(CultureInfo.InvariantCulture), (await _h.GetAsync(geo.ManagerUser, $"{TaskRig.Tasks}/{inside}", Ct)).Body, StringComparison.Ordinal);
 

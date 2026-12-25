@@ -14,6 +14,12 @@ public sealed record TenantMigrationOutcome(string Code, bool Succeeded, int App
     /// <summary>Problems found but not repaired, for example the protected Tenant Admin role missing a mandatory permission (CR-024).</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
 
+    /// <summary>Permissions taken from untouched baseline roles that no longer include them (S1.81c, R-1928).</summary>
+    public int GrantsRevoked { get; init; }
+
+    /// <summary>The customer's own roles that hold a permission the shipped role excludes or one reserved to other roles: for its administrator to review (R-1928).</summary>
+    public IReadOnlyList<string> RolesHoldingExcluded { get; init; } = [];
+
     /// <summary>Slice S1.63a (R-675): the kind of failure (<see cref="MigrationFailure"/>).</summary>
     public string? ErrorCode { get; init; }
 
@@ -90,8 +96,8 @@ public sealed class FleetMigrator(ControlPlaneOptions options, ISecretStore secr
 
             await provisioner.RecordVersionsAsync(actor, tenant, result, cancellationToken).ConfigureAwait(false);
             await SetStatusAsync(tenant, "ready", null, actor, cancellationToken).ConfigureAwait(false);
-            await AuditAsync(actor, "tenant.migrate", tenant, new { code = tenant.Code, applied = result.Applied, schema_version = result.SchemaVersion, warnings = access.ProtectedRoleProblems }, cancellationToken).ConfigureAwait(false);
-            return new TenantMigrationOutcome(tenant.Code, true, result.Applied, result.SchemaVersion, null) { Warnings = access.ProtectedRoleProblems };
+            await AuditAsync(actor, "tenant.migrate", tenant, new { code = tenant.Code, applied = result.Applied, schema_version = result.SchemaVersion, warnings = access.ProtectedRoleProblems, grants_revoked = access.GrantsRevoked, roles_holding_excluded = access.RolesHoldingExcluded }, cancellationToken).ConfigureAwait(false);
+            return new TenantMigrationOutcome(tenant.Code, true, result.Applied, result.SchemaVersion, null) { Warnings = access.ProtectedRoleProblems, GrantsRevoked = access.GrantsRevoked, RolesHoldingExcluded = access.RolesHoldingExcluded };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
