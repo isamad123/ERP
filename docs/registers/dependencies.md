@@ -60,6 +60,7 @@ the D-09 list, each with only the exceptions named below.
 | lucide-react | 1.70.0 | ISC | Icons | Yes |
 | uqr | 0.1.3 | MIT | QR code of authenticator enrolment (approved 2026-11-20) | Yes |
 | @fontsource/inter, @fontsource/noto-naskh-arabic, @fontsource/noto-nastaliq-urdu | 5.3.0 | OFL-1.1 (fonts only, CR-045; named in the gate) | Screen fonts, WOFF2 split by script: Inter for English and numbers, Naskh for Urdu, Nastaliq only for the Urdu sign-in heading (S1.79a, CR-195; replaces @fontsource/noto-sans) | Yes |
+| @expo-google-fonts/inter, @expo-google-fonts/noto-naskh-arabic, @expo-google-fonts/noto-nastaliq-urdu; expo-font | 0.4.3, 0.4.5, 0.4.2; 58.0.12 | MIT AND OFL-1.1 (the fonts OFL only, CR-045; named in the gate); MIT | Phone app's faces as TTF files put into the Android package by expo-font's build plugin (no code of theirs runs in the app): Inter for English and numbers, Naskh for Urdu, Nastaliq for the Urdu sign-in heading (S1.79d, CR-195) | Yes |
 | tslib | 2.9.1 (transitive, React Aria) | 0BSD (CR-064, named in the gate) | Helper of React Aria | Yes |
 | vite | 8.3.6 | MIT | Build (brings lightningcss, MPL-2.0, named in the gate) | No |
 | @vitejs/plugin-react | 6.2.1 | MIT | Build | No |

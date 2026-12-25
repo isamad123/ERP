@@ -9,8 +9,14 @@ namespace Erp.Kernel.Application.Settings;
 /// </summary>
 public static class BrandingColours
 {
-    /// <summary>The light theme's <c>color-bg</c> token.</summary>
-    public const string ShellBackground = "#ffffff";
+    /// <summary>The light theme's <c>color-bg</c> token: the page a colour being saved is judged against.</summary>
+    public const string ShellBackground = "#f3f5f9";
+
+    /// <summary>
+    /// The light theme's card surface, against which an already saved pair is still judged when it is served (S1.79d, R-2019): the page colour became
+    /// darker with the redesign, and a saved colour is only judged against it when somebody saves it again.
+    /// </summary>
+    public const string CardSurface = "#ffffff";
 
     public const decimal Minimum = 4.5m;
 
@@ -29,9 +35,9 @@ public static class BrandingColours
         value is { Length: 7 } && value[0] == '#' && value[1..].All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 
     /// <summary>The problem of a pair, or null: an accent alone is checked against the background, a pair also against each other.</summary>
-    public static string? Problem(string? accent, string? text)
+    public static string? Problem(string? accent, string? text, string background = ShellBackground)
     {
-        if (IsColour(accent) && Ratio(accent!, ShellBackground) < Minimum)
+        if (IsColour(accent) && Ratio(accent!, background) < Minimum)
         {
             return TooLight;
         }
