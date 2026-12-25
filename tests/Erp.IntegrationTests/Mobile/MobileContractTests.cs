@@ -27,11 +27,15 @@ public sealed class MobileContractTests(TenancyFixture fx) : IAsyncLifetime
     private static readonly SemaphoreSlim ProvisionGate = new(1, 1);
     private static string? provisionedFor;
 
-    private readonly string _files = Directory.CreateTempSubdirectory("erp-mobile-contract-").FullName;
-    private readonly Documents.TestRecordBook _book = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<TenancyFixture, Lazy<Task<Hosts>>> Shared = new();
+
     private readonly Dictionary<string, Func<Task>> _restore = [];
+    private Documents.TestRecordBook _book = null!;
     private IdentityHarness h = null!;
     private WebApplication _real = null!;
+
+    /// <summary>The two hosts and the records they serve, one set for the class (S1.76a, see <see cref="ContractHosts"/>); every test makes its own person and record.</summary>
+    private sealed record Hosts(IdentityHarness Harness, WebApplication Real, Documents.TestRecordBook Book);
 
     private string C => "mct" + fx.Suffix;
 
@@ -54,23 +58,38 @@ public sealed class MobileContractTests(TenancyFixture fx) : IAsyncLifetime
             ProvisionGate.Release();
         }
 
-        // An in-process host for what the test itself does (users, administrator calls), and the host the phone talks to: the same customer database
-        // on a real loopback port. The phone host runs on the real clock (the phone's own requests carry real times).
-        var clock = new TestClock();
-        h = new IdentityHarness(fx, await fx.StartAppAsync(SyncTestSupport.Map, Ct, services => Services(services, clock, realClock: false)), clock);
-        _real = await fx.StartAppAsync(SyncTestSupport.Map, Ct, services => Services(services, clock, realClock: true), realServer: web => web.UseKestrel(o => o.Listen(IPAddress.Loopback, 0)));
+        (h, _real, _book) = await Shared.GetOrAdd(fx, f => new Lazy<Task<Hosts>>(() => StartAsync(f))).Value;
+        h.Clock.Reset();
     }
 
-    private void Services(IServiceCollection services, TestClock clock, bool realClock)
+    /// <summary>
+    /// An in-process host for what the test itself does (users, administrator calls), and the host the phone talks to: the same customer database on a real loopback port. The phone's host runs on the
+    /// real clock (the phone's own requests carry real times).
+    /// </summary>
+    private static async Task<Hosts> StartAsync(TenancyFixture fx)
     {
-        if (!realClock)
+        var clock = new TestClock();
+        var book = new Documents.TestRecordBook();
+        var files = Directory.CreateTempSubdirectory("erp-mobile-contract-").FullName;
+        var harness = new IdentityHarness(fx, await fx.StartAppAsync(SyncTestSupport.Map, CancellationToken.None, services => Services(services, files, book, clock)), clock);
+        var real = await fx.StartAppAsync(SyncTestSupport.Map, CancellationToken.None, services =>
+        {
+            Services(services, files, book, null);
+            services.AddTransient<IStartupFilter, ContractBreak>();
+        }, realServer: web => web.UseKestrel(o => o.Listen(IPAddress.Loopback, 0)));
+        return new Hosts(harness, real, book);
+    }
+
+    private static void Services(IServiceCollection services, string files, Documents.TestRecordBook book, TestClock? clock)
+    {
+        if (clock is not null)
         {
             services.RemoveAll<Erp.BuildingBlocks.Domain.Time.IClock>();
             services.AddSingleton<Erp.BuildingBlocks.Domain.Time.IClock>(clock);
         }
 
-        Documents.DocumentTestServices.Register(services, _files);
-        services.AddSingleton(_book);
+        Documents.DocumentTestServices.Register(services, files);
+        services.AddSingleton(book);
         services.AddScoped<Erp.Kernel.Contracts.Documents.IAttachmentOwner, Documents.TestRecordOwner>();
         SyncTestSupport.Register(services);
         RecordingPushProvider.Register(services);
@@ -82,10 +101,6 @@ public sealed class MobileContractTests(TenancyFixture fx) : IAsyncLifetime
         {
             await undo();
         }
-
-        await _real.DisposeAsync();
-        await h.App.DisposeAsync();
-        Directory.Delete(_files, recursive: true);
     }
 
     public static TheoryData<string, string> Cases()
@@ -122,7 +137,61 @@ public sealed class MobileContractTests(TenancyFixture fx) : IAsyncLifetime
     [Trait("Requirement", "FR-HRM-OFF-16")]
     [Trait("Requirement", "FR-HRM-MOB-25")]
     [Trait("Requirement", "FR-HRM-MOB-28")]
-    public async Task FR_HRM_API_12_the_app_client_layer_keeps_its_contract_with_the_server(string scenario, string client)
+    public Task FR_HRM_API_12_the_app_client_layer_keeps_its_contract_with_the_server(string scenario, string client) => PreparedAsync((environment, user) =>
+    {
+        var root = ContractNode.RepositoryRoot();
+        var clientRoot = client == "current"
+            ? Path.Combine(root, "mobile", "packages", "api-client", "src")
+            : Path.Combine(root, "tests", "Mobile", "previous", "api-client", "src");
+        return ContractNode.RunAsync(root, scenario, clientRoot, new Uri(_real.Urls.Single()).Port, environment, ask => AnswerAsync(ask, user), Ct);
+    });
+
+    public static TheoryData<string> Scenarios() => [.. Cases().Select(c => c.Data.Item1).Distinct()];
+
+    [Theory]
+    [MemberData(nameof(Scenarios))]
+    [Trait("Suite", "MobileAssurance")]
+    [Trait("Requirement", "FR-HRM-ROA-02")]
+    [Trait("Requirement", "FR-HRM-API-01")]
+    public Task FR_HRM_ROA_02_the_frozen_calls_of_the_released_app_get_the_answers_they_got(string scenario) => PreparedAsync((environment, user) =>
+        ContractReplay.RunAsync(scenario, _real, environment, ask => AnswerAsync(ask, user), Ct));
+
+    /// <summary>The deliberate-break proof (S1.76a Build item 3): each careless change of the server fails the replay, which names the place; a new field in an answer does not.</summary>
+    [Theory]
+    [InlineData("field_renamed", "$.resultRef: gone")]
+    [InlineData("field_retyped", "$.receivedAt: instant before, now number")]
+    [InlineData("word_changed", "$.outcome: \"accepted\" before, now \"ok\"")]
+    [InlineData("error_code_changed", "$.title: \"errors.sync.idempotency_key_reused\" before, now \"errors.sync.key_used_before\"")]
+    [InlineData("status_changed", "201 before, now 200")]
+    [InlineData("header_gone", "header x-received-at was \"*\", now gone")]
+    [InlineData("new_required_field", "201 before, now 400")]
+    [InlineData("field_added", null)]
+    [Trait("Suite", "MobileAssurance")]
+    [Trait("Requirement", "FR-HRM-ROA-02")]
+    [Trait("Requirement", "FR-HRM-API-01")]
+    public async Task FR_HRM_ROA_02_a_server_that_breaks_the_frozen_contract_fails_the_replay(string change, string? named)
+    {
+        ContractBreak.Current = change;
+        try
+        {
+            Task Replay() => PreparedAsync((environment, user) => ContractReplay.RunAsync("idempotent_command_survives_a_lost_connection", _real, environment, ask => AnswerAsync(ask, user), Ct));
+            if (named is null)
+            {
+                await Replay();
+                return;
+            }
+
+            var failure = await Assert.ThrowsAnyAsync<Xunit.Sdk.XunitException>(Replay);
+            Assert.Contains(named, failure.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            ContractBreak.Current = null;
+        }
+    }
+
+    /// <summary>A person with a password, a record they may attach files to, and the settings a phone needs; put back after.</summary>
+    private async Task PreparedAsync(Func<Dictionary<string, string>, Guid, Task> run)
     {
         var (user, login, _) = await h.ActiveUserAsync(C, Ct);
         var company = (Guid)await ScalarAsync("select id from org.companies order by created_at limit 1");
@@ -131,31 +200,21 @@ public sealed class MobileContractTests(TenancyFixture fx) : IAsyncLifetime
         var restoreOffline = await h.SetSettingAsync(C, "itg.mobile.max_offline_hours", "48", null, Ct); // offline is off until the customer sets it (runbook section 3)
         try
         {
-            var root = RepositoryRoot();
-            var clientRoot = client == "current"
-                ? Path.Combine(root, "mobile", "packages", "api-client", "src")
-                : Path.Combine(root, "tests", "Mobile", "previous", "api-client", "src");
-            await RunAsync(root, scenario, clientRoot, login, record, user);
+            await run(new Dictionary<string, string>
+            {
+                ["CONTRACT_HOST"] = TenancyFixture.HostOf(C),
+                ["CONTRACT_CODE"] = C,
+                ["CONTRACT_CONSOLE"] = TenancyFixture.ConsoleHost, // the control-plane host of the company-code lookup (S1.65b)
+                ["CONTRACT_LOGIN"] = login,
+                ["CONTRACT_PASSWORD"] = IdentityHarness.Password,
+                ["CONTRACT_RECORD"] = record.ToString(),
+            }, user);
         }
         finally
         {
             await restoreOffline();
             await restoreChunk();
         }
-    }
-
-    private async Task RunAsync(string root, string scenario, string clientRoot, string login, Guid record, Guid user)
-    {
-        var environment = new Dictionary<string, string>
-        {
-            ["CONTRACT_HOST"] = TenancyFixture.HostOf(C),
-            ["CONTRACT_CODE"] = C,
-            ["CONTRACT_CONSOLE"] = TenancyFixture.ConsoleHost, // the control-plane host of the company-code lookup (S1.65b)
-            ["CONTRACT_LOGIN"] = login,
-            ["CONTRACT_PASSWORD"] = IdentityHarness.Password,
-            ["CONTRACT_RECORD"] = record.ToString(),
-        };
-        await ContractNode.RunAsync(root, scenario, clientRoot, new Uri(_real.Urls.Single()).Port, environment, ask => AnswerAsync(ask, user), Ct);
     }
 
     private async Task<JsonObject> AnswerAsync(JsonObject ask, Guid user)
@@ -207,7 +266,5 @@ public sealed class MobileContractTests(TenancyFixture fx) : IAsyncLifetime
 
         return (await command.ExecuteScalarAsync(Ct))!;
     }
-
-    private static string RepositoryRoot() => ContractNode.RepositoryRoot();
 
 }

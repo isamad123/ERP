@@ -43,7 +43,20 @@ internal sealed class TrailViews(
     private const string Resource = "hrm.trail_points";
     private const int MaxPurpose = 500;
 
+    /// <summary>
+    /// The position as a field: class restricted, as the data design gives it (R-1929, R-1948). The resource is the permission's own, so the field rules asked are those of the roles that grant
+    /// <c>hrm.trails.read_person</c>.
+    /// </summary>
+    private static readonly FieldCatalog PositionFields = new("hrm.trails", [new FieldInfo("position", "Position", "restricted")]);
+
     private DbContextScopeSource Source => new(db);
+
+    /// <summary>
+    /// Whether a role of the caller that grants HR's look also shows restricted fields (R-1948, the rule of R-1929): the permission alone never opens a position.
+    /// </summary>
+    internal async Task<bool> PositionsShownAsync(Guid? companyId, CancellationToken ct) =>
+        await permissions.HasPermissionAsync(TrailPermissions.Read, ct).ConfigureAwait(false) && await caller.CoversCompanyAsync(TrailPermissions.Read, companyId, ct).ConfigureAwait(false)
+        && (await fields.ForAsync(PositionFields, "read_person", companyId, ct).ConfigureAwait(false)).Of("position") >= FieldAccessLevel.ReadOnly;
 
     public async Task<PeopleResult> MineAsync(Guid? companyId, DateOnly? day, CancellationToken cancellationToken)
     {
@@ -159,6 +172,13 @@ internal sealed class TrailViews(
             || !await scope.AllowsAsync(person, TrailScopes.People, "read_person", Source, ct).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
+        }
+
+        // R-1948: judged for this person, by the roles whose data scope covers them, as every other classed field (review R-534 H1).
+        var shown = (await fields.PlanAsync(PositionFields, TrailScopes.People, "read_person", Source, ct).ConfigureAwait(false)).RowsWhere("position", FieldAccessLevel.ReadOnly);
+        if (!await db.Set<Employment>().AsNoTracking().Where(e => e.Id == person.Id).Where(shown).AnyAsync(ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
         }
 
         if (!await db.Set<TrailUseAcknowledgement>().AsNoTracking().AnyAsync(a => a.UserId == actor.UserId && a.TextVersion == TrailRules.UseTextVersion, ct).ConfigureAwait(false))

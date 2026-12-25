@@ -15,7 +15,7 @@ export interface MapPointRow {
 }
 export interface MapCounts { points: number; people: number; inside: number; outside: number; exceptions: number; openExceptions: number; syncedLater: number }
 export interface MapAnswer {
-  companyId: string; from: string; to: string; oneDay: boolean; precision: Precision; evidence: boolean; truncated: boolean;
+  companyId: string; from: string; to: string; oneDay: boolean; precision: Precision; evidence: boolean; exact?: boolean; truncated: boolean;
   map: { tileUrl: string | null; attribution: string | null }; sites: MapSite[]; counts: MapCounts; points: MapPointRow[];
 }
 export interface MapQuery {
@@ -31,7 +31,7 @@ export interface Evidence {
   eventId: string; employmentId: string; employeeNo: string; workDate: string; capturedAt: string; deviceTime: string | null; receivedAt: string; direction: string | null;
   duplicate: boolean | null; locationStatus: string; result: string; mode: string; policyVersionId: string; siteId: string | null; fenceId: string | null; distanceM: number | null;
   distanceBand: string | null; networkStatus: string; syncedLater: boolean; platform: string | null; appVersion: string | null; riskFlags: RiskFlags; reason: string | null;
-  position: { latitude: number; longitude: number; accuracyM: number | null } | null; cell: string | null; retentionUntil: string | null; purgedAt: string | null;
+  position: { latitude: number; longitude: number; accuracyM: number | null } | null; positionHidden?: boolean; cell: string | null; retentionUntil: string | null; purgedAt: string | null;
   purgeReason: string | null;
   exception: { id: string; kind: string; status: string; severity: string | null; review: string | null; distanceM: number | null; decidedAt: string | null } | null;
 }

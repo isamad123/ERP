@@ -111,7 +111,7 @@ function MapPanel() {
         )}
         {showsPrecision && (
           <RadioGroupField label={t('loc.map.precision')} value={precision || data?.precision || 'grid'} onChange={(v) => { setPrecision(v as Precision); setPurpose(undefined); }}
-            options={(['site', 'grid', 'exact'] as const).map((p) => ({ id: p, label: t(`loc.precision.${p}` as MessageKey) }))} />
+            options={(['site', 'grid', 'exact'] as const).filter((p) => p !== 'exact' || data?.exact !== false).map((p) => ({ id: p, label: t(`loc.precision.${p}` as MessageKey) }))} />
         )}
       </form>
       {!evidenceRight && <p className="erp-small erp-muted">{t('loc.map.siteOnly')}</p>}

@@ -142,6 +142,16 @@ public sealed class TrailViewTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("check_out", seen.GetProperty("closeReason").GetString());
         Assert.Equal(1L, await CountAsync("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.trail_points' and fields = '{position}' and row_count = 3 and purpose = 'Complaint 77'", r.Second));
 
+        // R-1948 (the rule of R-1929): the permission alone opens no position. A role that hides restricted fields is refused; one that shows them is served.
+        foreach (var (access, status) in new[] { ("hidden", HttpStatusCode.Forbidden), ("masked", HttpStatusCode.Forbidden), ("read_only", HttpStatusCode.OK) })
+        {
+            var viewer = await _h.UserAsync(Ct);
+            await _h.AssignAsync(viewer, await _h.RoleAsync(Ct, ["hrm.trails.read_person"], [("*", "all")], [("*", "class:restricted", access)]), null, _h.Today.AddDays(-1), null, Ct);
+            Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(viewer, Root + "/use/acknowledge", new { version = 1, language = "en" }, Ct)).Status);
+            var answer = await PersonAsync(r, viewer);
+            Assert.True(answer.Status == status, access + ": " + answer.Body);
+        }
+
         foreach (var role in new[] { "executive", "payroll_officer", "payroll_manager", "payroll_approver", "finance_approver", "auditor", "tenant_admin", "employee" }) // the auditor holds every hrm.*.read
         {
             var user = await _h.UserAsync(Ct, null, role);

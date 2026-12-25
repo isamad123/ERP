@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Trails;
 using Erp.Hrm.Contracts.Trails;
@@ -37,8 +36,7 @@ internal sealed class TrailDayExportReader(IServiceProvider services) : IExportR
 
     public async Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken)
     {
-        var may = await services.GetRequiredService<IPermissionChecker>().HasPermissionAsync(TrailPermissions.Read, cancellationToken).ConfigureAwait(false)
-            && await services.GetRequiredService<ICallerAccess>().CoversCompanyAsync(TrailPermissions.Read, companyId, cancellationToken).ConfigureAwait(false);
+        var may = await services.GetRequiredService<TrailViews>().PositionsShownAsync(companyId, cancellationToken).ConfigureAwait(false);
         return [.. Columns.Select(c => (new ExportColumn(c.Key, c.Json, c.Position ? "restricted" : null, false), !c.Position || may ? "visible" : "hidden"))];
     }
 

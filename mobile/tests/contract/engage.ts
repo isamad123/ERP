@@ -41,7 +41,7 @@ export const engageScenarios: Record<string, (w: World) => Promise<void>> = {
     assert.ok(plain, 'a plain kind');
     w.network.cut();
     await outbox.enqueue(c.serviceCommand(plain.code, 'Please help', 'en'));
-    await outbox.enqueue(c.ticketCommand(s.categoryId, 'Payslip question', 'Where is my payslip?'));
+    await outbox.enqueue({ ...c.ticketCommand(s.categoryId, 'Payslip question', 'Where is my payslip?'), capturedAt: new Date(w.clock.now().getTime() + 1) }); // after the request, also within one millisecond
     await outbox.flush(true);
     assert.equal((await outbox.list()).filter((i: any) => i.state === 'captured').length, 2);
     w.network.restore();
@@ -91,5 +91,24 @@ export const engageScenarios: Record<string, (w: World) => Promise<void>> = {
     assert.equal((await c.fetchMySurveys(api))[0].completed, true);
     await assert.rejects(() => c.respondSurvey(api, survey.id, { q1: 5 }), (e: any) => e.code === 'errors.hrm.engagement.already_answered');
     assert.deepEqual(await c.fetchMyPublications(api), []);
+  },
+
+  // MOB-79, -110, -111, -130, -141, -150 (S1.76a, for the frozen contract): what a person who has none of it yet reads. The lists are there and empty, pay asks for the password first, and what
+  // does not exist is refused in the server's words.
+  async reads_of_a_person_with_nothing_yet(w) {
+    const { api, c } = await engageWorld(w);
+    assert.equal((await c.fetchDirectory(api, '')).enabled, true);
+    assert.ok(Array.isArray(await c.fetchReturnedReviews(api)));
+    const today = w.clock.now().toISOString().slice(0, 10);
+    assert.ok(Array.isArray(await c.fetchOwnPositions(api, today)));
+    for (const path of ['/api/hrm/me/internal-jobs?page=1&pageSize=20', '/api/hrm/me/internal-applications', '/api/wf/inbox?limit=20', '/api/sync/entities']) assert.equal((await api.json('GET', path)).status, 200, path);
+    const refused = async (call: Promise<unknown>, status: number, code?: string) => assert.rejects(call, (e: any) => { assert.equal(e.status, status, e.code); if (code) assert.equal(e.code, code); return true; });
+    await refused(c.fetchMyBenefits(api), 403, 'errors.iam.step_up.required');
+    await refused(c.fetchMyDeclarations(api), 403, 'errors.iam.step_up.required');
+    const nobody = '019c0000-0000-7000-8000-000000000009';
+    for (const [method, path, body] of [
+      ['GET', `/api/hrm/me/internal-jobs/${nobody}`, undefined], ['POST', `/api/hrm/me/internal-applications/${nobody}/withdraw`, {}], ['POST', `/api/hrm/leave-requests/${nobody}/cancel`, { reason: 'x', rowVersion: 1 }],
+      ['POST', `/api/hrm/letters/${nobody}/acknowledge`, { rowVersion: 1 }], ['POST', `/api/hrm/policy-publications/${nobody}/acknowledge`, {}], ['POST', `/api/hrm/helpdesk/tickets/${nobody}/rating`, { score: 4, comment: null }],
+    ] as const) await refused(api.json(method, path, body), 404);
   },
 };
