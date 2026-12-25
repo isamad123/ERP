@@ -181,6 +181,36 @@ public sealed class FileExchangeTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_ADM_LOC_03_a_rates_file_is_a_rate_source_written_whole_or_not_at_all_with_its_owners_right()
+    {
+        var code = "src_" + Guid.NewGuid().ToString("N")[..6];
+        var type = (await _rig.PostJsonAsync("/api/ref/exchange-rate-types", new { code, name = new { en = "Source" } }, Ct)).Json.GetProperty("id").GetGuid();
+        foreach (var currency in new[] { "XRA", "XRB" })
+        {
+            await _rig.PostJsonAsync("/api/ref/currencies", new { code = currency, name = new { en = currency }, symbol = currency, decimals = 2, isActive = true }, Ct);
+        }
+
+        object Body(bool? autoCommit, Guid? template = null) => new { name = "Rates " + Guid.NewGuid().ToString("N")[..8], companyId = Company, direction = "inbound", content = "exchange_rates", transport = "folder", folder = "in", filePattern = "rates*.csv", templateId = template, autoCommit, frequency = "daily", runTime = "18:00", timeZone = "Asia/Karachi" };
+        await ExpectAsync(HttpStatusCode.BadRequest, "errors.file_exchange.rates_need_commit", _rig.PostJsonAsync(Base, Body(null), Ct));
+        await ExpectAsync(HttpStatusCode.BadRequest, "errors.file_exchange.template_invalid", _rig.PostJsonAsync(Base, Body(true, await _rig.TemplateAsync("users", Ct)), Ct));
+        await ExpectAsync(HttpStatusCode.Forbidden, "errors.file_exchange.rates_forbidden", _rig.PostJsonAsync(Base, Body(true), Ct, await PersonAsync(null, "itg.file_exchanges.manage", "itg.imports.manage")));
+
+        var exchange = await CreateAsync(Body(true));
+        Task<long> RatesAsync() => _rig.ScalarAsync<long>("select count(*) from ref.exchange_rates where rate_type_id = $1 and source = 'feed'", Ct, type);
+        await File.WriteAllTextAsync(Path.Combine(Own, "in", "rates-1.csv"), $"rate_type,from,to,date,rate\n{code},XRA,XRB,2026-02-01,1.5\n{code},XRA,XRB,2026-02-02,-1\n", Ct);
+        await RunAsync(exchange, ticks: 1);
+        Assert.Equal(("failed", "errors.org.rate_file"), (Text(Assert.Single(await RunsAsync(exchange)), "status"), Text(Assert.Single(await RunsAsync(exchange)), "errorKey")));
+        Assert.Equal(0, await RatesAsync());
+
+        await File.WriteAllTextAsync(Path.Combine(Own, "in", "rates-2.csv"), $"rate_type,from,to,date,rate\n{code},XRA,XRB,2026-02-01,1.5\n{code},XRA,XRB,2026-02-02,1.6\n", Ct);
+        await RunAsync(exchange, ticks: 1);
+        Assert.Equal("done", Text((await RunsAsync(exchange))[0], "status"));
+        Assert.Equal(2, await RatesAsync());
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(Own, "in", "archive"), "*rates*").Length);
+        Assert.Equal(0, (await _rig.GetAsync($"{Base}/{exchange}", Ct)).Json.GetProperty("consecutiveFailures").GetInt32());
+    }
+
+    [Fact]
     public async Task FR_KRN_INT_06_a_file_with_one_wrong_row_or_without_automatic_commit_waits_for_a_person_and_nothing_is_written()
     {
         await File.WriteAllBytesAsync(Path.Combine(Own, "in", "bad.csv"), ImportRig.UsersCsv("fxb", 4, 3), Ct);

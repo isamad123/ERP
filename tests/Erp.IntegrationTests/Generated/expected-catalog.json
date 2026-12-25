@@ -79777,6 +79777,20 @@
           ]
         },
         {
+          "name": "content",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "import",
+            "exchange_rates",
+            "export"
+          ]
+        },
+        {
           "name": "transport",
           "kind": "Enum",
           "type": "text",
@@ -80056,13 +80070,14 @@
       ],
       "checks": [
         "ck_file_exchanges_direction",
+        "ck_file_exchanges_content",
         "ck_file_exchanges_transport",
         "ck_file_exchanges_format",
         "ck_file_exchanges_frequency",
         "ck_file_exchanges_status",
         "ck_file_exchanges_name_length",
         "ck_file_exchanges_connector",
-        "ck_file_exchanges_direction_fields"
+        "ck_file_exchanges_content_fields"
       ],
       "exclusions": [],
       "foreign_keys": [
@@ -88687,6 +88702,40 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "expected_interval",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "day",
+            "working_day",
+            "month"
+          ]
+        },
+        {
+          "name": "expected_weekdays",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "calendar_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -88694,7 +88743,9 @@
       ],
       "checks": [
         "ck_exchange_rate_types_code_code",
-        "ck_exchange_rate_types_name_i18n_object"
+        "ck_exchange_rate_types_name_i18n_object",
+        "ck_exchange_rate_types_expected_interval",
+        "ck_exchange_rate_types_expected"
       ],
       "exclusions": [],
       "foreign_keys": [],

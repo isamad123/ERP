@@ -20,6 +20,7 @@ internal sealed class FileExchangeConfiguration : IEntityTypeConfiguration<globa
         builder.Property(e => e.CompanyId).HasColumnName("company_id").HasColumnType("uuid");
         builder.Property(e => e.Name).HasColumnName("name").HasColumnType("text").IsRequired();
         builder.Property(e => e.Direction).HasColumnName("direction").HasColumnType("text").IsRequired();
+        builder.Property(e => e.Content).HasColumnName("content").HasColumnType("text").IsRequired();
         builder.Property(e => e.Transport).HasColumnName("transport").HasColumnType("text").IsRequired();
         builder.Property(e => e.ConnectorId).HasColumnName("connector_id").HasColumnType("uuid");
         builder.Property(e => e.Folder).HasColumnName("folder").HasColumnType("text").IsRequired();

@@ -314,6 +314,12 @@ jobs:
           "$RUNNER_TEMP/pg16/pg_dump" --version
           "$RUNNER_TEMP/pg16/pg_restore" --version
 
+      - name: SFTP server for the file exchange tests (S1.74d; each test runs its own sshd as the runner's user, on a free port)
+        # OpenSSH (BSD) is a test machine tool, never shipped; the runner image has it, the install is for an image without it.
+        run: |
+          if [ ! -x /usr/sbin/sshd ]; then sudo apt-get update -qq && sudo apt-get install -y -qq openssh-server; fi
+          ssh -V
+
       - name: PDF tools (QPDF protects the payslip copies; pypdf is the test PDF reader that opens a protected copy with its password, S1.40b; pdftotext reads the Urdu documents, S1.19b)
         # QPDF (Apache-2.0) is a server tool like pg_dump and Chromium. pypdf (BSD-3-Clause) and cryptography (Apache-2.0 or BSD-3-Clause) are installed on the test machine only, never shipped.
         run: |

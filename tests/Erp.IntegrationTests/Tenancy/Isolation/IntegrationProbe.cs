@@ -142,8 +142,8 @@ public sealed class IntegrationProbe(IsolationFixture fx, WebApplication app)
             insert into itg.connector_events (id, catalogue_code, connector_id, occurred_at, outcome, requested_by, created_at, created_by) values ($1, 'sftp', $2, now(), 'ok', $3, now(), $3)
             """, ct, Guid.CreateVersion7(), connector, admin);
         await ExecAsync(c, """
-            insert into itg.file_exchanges (id, company_id, name, direction, transport, folder, owner_user_id, file_name, source, format, definition, frequency, run_time, time_zone, next_run_at, status, created_at, created_by, updated_at, updated_by)
-            values ($1, $2, $3, 'outbound', 'folder', '', $4, 'probe', 'org.branches', 'csv', '{}'::jsonb, 'daily', '08:00', 'Asia/Karachi', now() + interval '1 day', 'active', now(), $4, now(), $4)
+            insert into itg.file_exchanges (id, company_id, name, direction, content, transport, folder, owner_user_id, file_name, source, format, definition, frequency, run_time, time_zone, next_run_at, status, created_at, created_by, updated_at, updated_by)
+            values ($1, $2, $3, 'outbound', 'export', 'folder', '', $4, 'probe', 'org.branches', 'csv', '{}'::jsonb, 'daily', '08:00', 'Asia/Karachi', now() + interval '1 day', 'active', now(), $4, now(), $4)
             """, ct, exchange, company, exchangeName, admin);
         await ExecAsync(c, """
             insert into itg.file_exchange_runs (id, exchange_id, owner_user_id, due_at, status, file_name, created_at, created_by, updated_at, updated_by) values ($1, $2, $3, now(), 'done', 'probe.csv', now(), $3, now(), $3)

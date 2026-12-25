@@ -39,6 +39,8 @@
   "errors.org.rate_type_invalid": "Give the rate type a code and an English name.",
   "errors.org.rate_type_duplicate": "A rate type with this code already exists.",
   "errors.org.rate_type_retired": "This rate type is retired and takes no new rate.",
+  "errors.org.rate_expected_invalid": "Choose every day, every month, or working days with their weekdays and a holiday calendar; or leave the interval empty.",
+  "errors.org.rate_gap_period": "Choose a period of at most 366 days.",
   "errors.org.rate_type_unknown": "The rate type does not exist.",
   "errors.org.rate_invalid": "Give a date, two different currencies and a rate above 0 with up to ten decimals, once per type, pair and date.",
   "errors.org.rate_file": "The file must be CSV or Excel with the columns rate_type, from, to, date and rate, and every row must be valid.",

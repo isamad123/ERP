@@ -31,5 +31,7 @@
   "errors.file_exchange.server_paused": "The SFTP server failed several times and is left alone for a while.",
   "errors.file_exchange.host_key_changed": "The SFTP server showed another key than the one the operator stored. Nothing was sent. Ask the operator to find out why.",
   "errors.file_exchange.sign_in_refused": "The SFTP server refused the sign-in.",
-  "errors.file_exchange.blocked_in_copy": "This is a test copy; it exchanges no files."
+  "errors.file_exchange.blocked_in_copy": "This is a test copy; it exchanges no files.",
+  "errors.file_exchange.rates_need_commit": "A rates file is written whole or not at all, without waiting for a person: say yes to automatic commit.",
+  "errors.file_exchange.rates_forbidden": "Changing exchange rates needs the right for all companies."
 }

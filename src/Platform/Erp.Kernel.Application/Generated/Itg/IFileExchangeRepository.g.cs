@@ -48,6 +48,7 @@ public static class FileExchangeAccess
         new("company_id", "CompanyId", null),
         new("name", "Name", null),
         new("direction", "Direction", null),
+        new("content", "Content", null),
         new("transport", "Transport", null),
         new("connector_id", "ConnectorId", null),
         new("folder", "Folder", null),

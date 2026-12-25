@@ -17,6 +17,8 @@ Only permissive licences (MIT, Apache-2.0, BSD, ISC, PostgreSQL, Zlib). Anything
 | NSec.Cryptography | 26.4.0 | MIT | Erp.Kernel.Infrastructure (Argon2id password and recovery-code hashing, S1.05 build item 1); brings libsodium 1.0.22 (ISC, native library) | S1.05 |
 | Microsoft.IdentityModel.JsonWebTokens | 8.0.1 | MIT | Erp.Kernel.Infrastructure (issues ES256 access tokens, S1.05); same version JwtBearer already brought in S1.03 | S1.05 |
 | MailKit | 4.18.2 | MIT | Erp.Kernel.Infrastructure (SMTP adapter of e-mail notifications and IMAP reading of the bounce mailbox, S1.11b2, ruling Q10); brings MimeKit 4.18.2 (MIT), BouncyCastle.Cryptography 2.7.0 (MIT) and System.Security.Cryptography.Pkcs 10.0.13 (MIT) | S1.11b2 |
+| SSH.NET | 2026.0.0 | MIT | Erp.Kernel.Infrastructure (SFTP adapter of the scheduled file exchange, S1.74d, R-1520); uses BouncyCastle.Cryptography 2.7.0 (MIT, already brought by MailKit). Was test-only before (Testcontainers) | S1.74d |
+| OpenSSH server `sshd` (test machines only, run as a process) | any current | BSD | The real SFTP server of `tests/Erp.IntegrationTests/FileExchange`; never shipped | S1.74d |
 | AWSSDK.S3 | 4.1.0 | Apache-2.0 | Erp.Kernel.Infrastructure (S3-compatible file store, S1.11c1, ruling Q20); brings AWSSDK.Core (Apache-2.0) | S1.11c1 |
 | Sylvan.Data.Csv | 1.4.4 | MIT | Erp.Kernel.Infrastructure (streaming CSV read and write for imports and exports, S1.16a, ruling Q3) | S1.16a |
 | Sylvan.Data.Excel | 0.5.8 | MIT | Erp.Kernel.Infrastructure (streaming .xlsx read and write for imports and exports, S1.16a, ruling Q3) | S1.16a |
@@ -39,7 +41,7 @@ Testcontainers, Docker.DotNet.Enhanced.*, BouncyCastle.Cryptography, SSH.NET, Sh
 telemetry is switched off in CI with `TESTINGPLATFORM_TELEMETRY_OPTOUT=1`.
 
 Product projects use only Npgsql.EntityFrameworkCore.PostgreSQL and its dependencies (S1.02), Microsoft.AspNetCore.Authentication.JwtBearer
-and its dependencies (S1.03), NSec.Cryptography and Microsoft.IdentityModel.JsonWebTokens (S1.05), MailKit (S1.11b2), AWSSDK.S3 (S1.11c1), Scriban, PuppeteerSharp and QRCoder (S1.11c2), plus the shared .NET and ASP.NET Core frameworks (MIT). Encryption and signatures (AES-GCM, ECDSA P-256) use
+and its dependencies (S1.03), NSec.Cryptography and Microsoft.IdentityModel.JsonWebTokens (S1.05), MailKit (S1.11b2), SSH.NET (S1.74d), AWSSDK.S3 (S1.11c1), Scriban, PuppeteerSharp and QRCoder (S1.11c2), plus the shared .NET and ASP.NET Core frameworks (MIT). Encryption and signatures (AES-GCM, ECDSA P-256) use
 the .NET base library only. Backups call the PostgreSQL client tools pg_dump and pg_restore (PostgreSQL licence) installed on the server. The Api projects reference the ASP.NET Core shared framework for minimal APIs.
 
 ## Web packages (slice S1.12a; product owner 2026-11-20, rulings Q1 and Q20, CR-064)

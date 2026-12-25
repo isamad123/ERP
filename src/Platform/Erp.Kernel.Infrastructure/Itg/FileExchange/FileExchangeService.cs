@@ -22,7 +22,7 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
 {
     private const string Select = """
         select e.id, e.name, e.company_id, e.direction, e.transport, e.connector_id, e.folder, e.owner_user_id, u.display_name, e.file_pattern, e.template_id, e.auto_commit, e.file_name, e.source, e.format,
-               e.definition::text, e.frequency, e.run_time, e.time_zone, e.weekday, e.month_day, e.status, e.paused_reason, e.consecutive_failures, e.next_run_at, e.last_run_at, e.row_version
+               e.definition::text, e.frequency, e.run_time, e.time_zone, e.weekday, e.month_day, e.status, e.paused_reason, e.consecutive_failures, e.next_run_at, e.last_run_at, e.row_version, e.content
         from itg.file_exchanges e left join iam.users u on u.id = e.owner_user_id
         """;
 
@@ -66,9 +66,9 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await SaveAsync(() => IdentityDb.ExecuteAsync(c, tx, """
             insert into itg.file_exchanges (id, company_id, name, direction, transport, connector_id, folder, owner_user_id, file_pattern, template_id, auto_commit, file_name, source, format, definition,
-                frequency, run_time, time_zone, weekday, month_day, next_run_at, consecutive_failures, status, created_at, created_by, updated_at, updated_by, row_version)
-            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, 0, 'active', $22, $8, $22, $8, 1)
-            """, cancellationToken, [id, .. plan.Values(actor.UserId), plan.Next(now), now])).ConfigureAwait(false);
+                frequency, run_time, time_zone, weekday, month_day, next_run_at, content, consecutive_failures, status, created_at, created_by, updated_at, updated_by, row_version)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, 0, 'active', $23, $8, $23, $8, 1)
+            """, cancellationToken, [id, .. plan.Values(actor.UserId), plan.Next(now), plan.Content, now])).ConfigureAwait(false);
         await LogAsync(c, tx, id, plan.Company, "create", [.. plan.Fields().Select(f => (f.Name, (object?)null, f.Value))], now, cancellationToken).ConfigureAwait(false);
         var view = await FindAsync(c, tx, id, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -92,10 +92,10 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
 
         await SaveAsync(() => IdentityDb.ExecuteAsync(c, tx, """
             update itg.file_exchanges set company_id = $2, name = $3, direction = $4, transport = $5, connector_id = $6, folder = $7, owner_user_id = $8, file_pattern = $9, template_id = $10, auto_commit = $11,
-                file_name = $12, source = $13, format = $14, definition = $15, frequency = $16, run_time = $17, time_zone = $18, weekday = $19, month_day = $20, next_run_at = $21,
-                updated_at = $22, updated_by = $8, row_version = row_version + 1
+                file_name = $12, source = $13, format = $14, definition = $15, frequency = $16, run_time = $17, time_zone = $18, weekday = $19, month_day = $20, next_run_at = $21, content = $22,
+                updated_at = $23, updated_by = $8, row_version = row_version + 1
             where id = $1
-            """, cancellationToken, [id, .. plan.Values(actor.UserId), plan.Next(now), now])).ConfigureAwait(false);
+            """, cancellationToken, [id, .. plan.Values(actor.UserId), plan.Next(now), plan.Content, now])).ConfigureAwait(false);
         var old = Plan.Of(before).ToDictionary(f => f.Name, f => f.Value, StringComparer.Ordinal);
         var changes = plan.Fields().Where(f => !Equals(old.GetValueOrDefault(f.Name), f.Value)).Select(f => (f.Name, old.GetValueOrDefault(f.Name), f.Value)).ToList();
         changes.Add(("owner_user_id", before.OwnerId, actor.UserId));
@@ -175,8 +175,13 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
         }
 
         // The right the file was made with is asked again: a person who lost it no longer reads an old copy of it.
-        var right = exchange.Direction == "inbound" ? await ImportRightAsync(c, exchange.TemplateId ?? Guid.Empty, cancellationToken).ConfigureAwait(false) : null;
-        if (exchange.Direction == "inbound" ? right is null : !await MayExportAsync(exchange, cancellationToken).ConfigureAwait(false))
+        var may = exchange.Content switch
+        {
+            FileExchangeCodes.Rates => await MayWriteRatesAsync(caller, cancellationToken).ConfigureAwait(false),
+            FileExchangeCodes.Import => await ImportRightAsync(c, exchange.TemplateId ?? Guid.Empty, cancellationToken).ConfigureAwait(false) is not null,
+            _ => await MayExportAsync(exchange, cancellationToken).ConfigureAwait(false),
+        };
+        if (!may)
         {
             throw new FileExchangeException(403, "errors.access.forbidden");
         }
@@ -196,22 +201,22 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
     // ------------------------------------------------------------------ planning
 
     private sealed record Plan(Guid Company, string Name, string Direction, string Transport, Guid? Connector, string Folder, string? Pattern, Guid? Template, bool AutoCommit, string? FileName, string? Source, string? Format,
-        string? Definition, string Frequency, string RunTime, string Zone, int? Weekday, int? MonthDay)
+        string? Definition, string Frequency, string RunTime, string Zone, int? Weekday, int? MonthDay, string Content)
     {
         public DateTimeOffset Next(DateTimeOffset after) => FileExchangeRules.NextRun(Frequency, RunTime, Weekday, MonthDay, TimeZoneInfo.FindSystemTimeZoneById(Zone), after);
 
         public object?[] Values(Guid owner) => [Company, Name, Direction, Transport, Connector, Folder, owner, Pattern, Template, AutoCommit, FileName, Source, Format, Definition is null ? null : new JsonPayload(Definition),
             Frequency, RunTime, Zone, Weekday, MonthDay];
 
-        public IReadOnlyList<(string Name, object? Value)> Fields() => List(Company, Name, Direction, Transport, Connector, Folder, Pattern, Template, AutoCommit, FileName, Source, Format, Frequency, RunTime, Zone, Weekday, MonthDay);
+        public IReadOnlyList<(string Name, object? Value)> Fields() => List(Company, Name, Direction, Transport, Connector, Folder, Pattern, Template, AutoCommit, FileName, Source, Format, Frequency, RunTime, Zone, Weekday, MonthDay, Content);
 
         public static IReadOnlyList<(string Name, object? Value)> Of(FileExchangeView v) => List(v.CompanyId, v.Name, v.Direction, v.Transport, v.ConnectorId, v.Folder, v.FilePattern, v.TemplateId, v.AutoCommit, v.FileName, v.Source, v.Format,
-            v.Frequency, v.RunTime, v.TimeZone, v.Weekday, v.MonthDay);
+            v.Frequency, v.RunTime, v.TimeZone, v.Weekday, v.MonthDay, v.Content);
 
         private static IReadOnlyList<(string Name, object? Value)> List(params object?[] v) =>
         [
             ("company_id", v[0]), ("name", v[1]), ("direction", v[2]), ("transport", v[3]), ("connector_id", v[4]), ("folder", v[5]), ("file_pattern", v[6]), ("template_id", v[7]), ("auto_commit", v[8]), ("file_name", v[9]),
-            ("source", v[10]), ("format", v[11]), ("frequency", v[12]), ("run_time", v[13]), ("time_zone", v[14]), ("weekday", v[15]), ("month_day", v[16]),
+            ("source", v[10]), ("format", v[11]), ("frequency", v[12]), ("run_time", v[13]), ("time_zone", v[14]), ("weekday", v[15]), ("month_day", v[16]), ("content", v[17]),
         ];
     }
 
@@ -258,17 +263,39 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
                 throw Bad(FileExchangeException.PatternInvalid);
             }
 
+            var content = string.IsNullOrWhiteSpace(r.Content) ? FileExchangeCodes.Import : r.Content.Trim();
+            if (content == FileExchangeCodes.Rates)
+            {
+                if (r.TemplateId is not null)
+                {
+                    throw Bad(FileExchangeException.TemplateInvalid);
+                }
+
+                if (!await MayWriteRatesAsync(caller, ct).ConfigureAwait(false))
+                {
+                    throw new FileExchangeException(403, FileExchangeException.RatesForbidden);
+                }
+
+                return r.AutoCommit is not true ? throw Bad(FileExchangeException.RatesNeedCommit)
+                    : new Plan(company, name, "inbound", r.Transport, connector, folder, pattern, null, true, null, null, null, null, frequency, r.RunTime!, zone, weekday, monthDay, FileExchangeCodes.Rates);
+            }
+
+            if (content != FileExchangeCodes.Import)
+            {
+                throw Bad(FileExchangeException.Invalid);
+            }
+
             if (r.TemplateId is not { } template || await ImportRightAsync(c, template, ct).ConfigureAwait(false) is null)
             {
                 throw Bad(FileExchangeException.TemplateInvalid);
             }
 
-            return new Plan(company, name, "inbound", r.Transport, connector, folder, pattern, template, r.AutoCommit ?? false, null, null, null, null, frequency, r.RunTime!, zone, weekday, monthDay);
+            return new Plan(company, name, "inbound", r.Transport, connector, folder, pattern, template, r.AutoCommit ?? false, null, null, null, null, frequency, r.RunTime!, zone, weekday, monthDay, FileExchangeCodes.Import);
         }
 
         var fileName = (r.FileName ?? string.Empty).Trim();
         var format = (r.Format ?? string.Empty).Trim().ToLowerInvariant();
-        if (!FileExchangeRules.IsBaseName(fileName) || string.IsNullOrWhiteSpace(r.Source) || format is not ("csv" or "xlsx"))
+        if (r.Content is not (null or "" or FileExchangeCodes.Export) || !FileExchangeRules.IsBaseName(fileName) || string.IsNullOrWhiteSpace(r.Source) || format is not ("csv" or "xlsx"))
         {
             throw Bad(FileExchangeException.Invalid);
         }
@@ -286,7 +313,7 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
             throw new FileExchangeException(problem.Status, problem.Key);
         }
 
-        return new Plan(company, name, "outbound", r.Transport, connector, folder, null, null, false, fileName, r.Source.Trim(), format, definition, frequency, r.RunTime!, zone, weekday, monthDay);
+        return new Plan(company, name, "outbound", r.Transport, connector, folder, null, null, false, fileName, r.Source.Trim(), format, definition, frequency, r.RunTime!, zone, weekday, monthDay, FileExchangeCodes.Export);
     }
 
     /// <summary>The import type a template writes, when the caller may import it; null when the template is unknown or switched off, or the caller may not.</summary>
@@ -296,6 +323,9 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
         return entity is not null && imports.Find(entity) is { } type && await permissions.HasPermissionAsync(ImportPermissions.Manage, ct).ConfigureAwait(false)
             && await permissions.HasPermissionAsync(type.Permission, ct).ConfigureAwait(false) ? entity : null;
     }
+
+    /// <summary>Rates apply to every company, so a rate source needs the right for all of them, as typing a rate does.</summary>
+    private static ValueTask<bool> MayWriteRatesAsync(ICallerAccess caller, CancellationToken ct) => caller.CoversCompanyAsync(Contracts.Org.CurrencyPermissions.RatesManage, null, ct);
 
     private async Task<bool> MayExportAsync(FileExchangeView v, CancellationToken ct) =>
         v.Definition is { } d && v.Source is { } source && await ExportProblemAsync(exports, ExportOf(d.GetRawText(), source, v.Format ?? "csv", v.CompanyId), ct).ConfigureAwait(false) is null;
@@ -372,7 +402,7 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
         }
 
         return new FileExchangeView(r.GetGuid(0), r.GetString(1), r.GetGuid(2), r.GetString(3), r.GetString(4), Id(r, 5), r.GetString(6), r.GetGuid(7), Text(r, 8), Text(r, 9), Id(r, 10), r.GetBoolean(11), Text(r, 12), Text(r, 13), Text(r, 14),
-            definition, r.GetString(16), r.GetString(17), r.GetString(18), Int(r, 19), Int(r, 20), r.GetString(21), Text(r, 22), r.GetInt32(23), r.GetFieldValue<DateTimeOffset>(24), Time(r, 25), r.GetInt64(26));
+            definition, r.GetString(16), r.GetString(17), r.GetString(18), Int(r, 19), Int(r, 20), r.GetString(21), Text(r, 22), r.GetInt32(23), r.GetFieldValue<DateTimeOffset>(24), Time(r, 25), r.GetInt64(26), r.GetString(27));
     }
 
     private static string? Text(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);

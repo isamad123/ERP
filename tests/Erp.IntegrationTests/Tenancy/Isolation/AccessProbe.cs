@@ -200,6 +200,7 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             "GET /api/iam/data-scope-preview" => ($"{path}?userId={m.UserId}&resource={Resource}", null),
             "GET /api/cfg/custom-fields" => ($"{path}?entityType=org.org_units", null),
             "GET /api/cfg/texts/export" => ($"{path}?format=csv", null), // S1.19c
+            "GET /api/ref/exchange-rate-gaps" => ($"{path}?from=2026-01-01&to=2026-01-31", null), // S1.74d
             "GET /api/cfg/translations/rows" => ($"{path}?table=ref.exchange_rate_types", null),
             "GET /api/cfg/translations/export" => ($"{path}?table=ref.exchange_rate_types&format=csv", null),
             "GET /api/cfg/status-models/{code}" => (path.Replace("{code}", "hrm.task", StringComparison.Ordinal), null), // S1.74c: a module's model, not a tenant's record

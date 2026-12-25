@@ -98,6 +98,9 @@ export interface ExchangeRateType
     id: string;
     code: string;
     nameI18n: Record<string, string>;
+    expectedInterval: 'day' | 'working_day' | 'month' | null;
+    expectedWeekdays: string | null;
+    calendarId: string | null;
     isActive: boolean;
     createdAt: string;
     createdBy: string;

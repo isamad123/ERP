@@ -77,6 +77,7 @@ create table if not exists itg.file_exchanges (
     company_id uuid not null,
     name text not null,
     direction text not null,
+    content text not null,
     transport text not null,
     connector_id uuid,
     folder text not null,
@@ -105,13 +106,14 @@ create table if not exists itg.file_exchanges (
     row_version bigint not null default 1,
     constraint pk_file_exchanges primary key (id),
     constraint ck_file_exchanges_direction check (direction in ('inbound', 'outbound')),
+    constraint ck_file_exchanges_content check (content in ('import', 'exchange_rates', 'export')),
     constraint ck_file_exchanges_transport check (transport in ('folder', 'sftp')),
     constraint ck_file_exchanges_format check (format in ('csv', 'xlsx')),
     constraint ck_file_exchanges_frequency check (frequency in ('hourly', 'daily', 'weekly', 'monthly')),
     constraint ck_file_exchanges_status check (status in ('active', 'paused')),
     constraint ck_file_exchanges_name_length check (length(name) between 1 and 100),
     constraint ck_file_exchanges_connector check ((transport = 'sftp') = (connector_id is not null)),
-    constraint ck_file_exchanges_direction_fields check (case direction when 'inbound' then template_id is not null and file_pattern is not null and source is null else source is not null and format is not null and definition is not null and file_name is not null and template_id is null and not auto_commit end)
+    constraint ck_file_exchanges_content_fields check (case content when 'import' then direction = 'inbound' and template_id is not null and file_pattern is not null and source is null when 'exchange_rates' then direction = 'inbound' and template_id is null and file_pattern is not null and source is null and auto_commit else direction = 'outbound' and source is not null and format is not null and definition is not null and file_name is not null and template_id is null and not auto_commit end)
 );
 create unique index if not exists uq_file_exchanges_company_id_name on itg.file_exchanges (company_id, lower(name));
 create index if not exists ix_file_exchanges_status_next_run_at on itg.file_exchanges (status, next_run_at); -- listed in the data design
@@ -121,6 +123,19 @@ create index if not exists ix_file_exchanges_template_id on itg.file_exchanges (
 
 alter table itg.connectors drop constraint if exists ck_connectors_kind;
 alter table itg.connectors add constraint ck_connectors_kind check (kind in ('biometric', 'email', 'sms', 'sftp'));
+alter table ref.exchange_rate_types add column if not exists expected_interval text;
+alter table ref.exchange_rate_types add column if not exists expected_weekdays text;
+alter table ref.exchange_rate_types add column if not exists calendar_id uuid;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'ck_exchange_rate_types_expected_interval' and conrelid = 'ref.exchange_rate_types'::regclass) then
+        alter table ref.exchange_rate_types add constraint ck_exchange_rate_types_expected_interval check (expected_interval in ('day', 'working_day', 'month'));
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'ck_exchange_rate_types_expected' and conrelid = 'ref.exchange_rate_types'::regclass) then
+        alter table ref.exchange_rate_types add constraint ck_exchange_rate_types_expected check (case when expected_interval = 'working_day' then calendar_id is not null and expected_weekdays is not null and expected_weekdays ~ '^1?2?3?4?5?6?7?$' and expected_weekdays <> '' else calendar_id is null and expected_weekdays is null end);
+    end if;
+end $do$;
 do $do$ begin
     if not exists (select 1 from pg_constraint where conname = 'fk_connector_events_connector_id' and conrelid = 'itg.connector_events'::regclass) then
         alter table itg.connector_events add constraint fk_connector_events_connector_id foreign key (connector_id) references itg.connectors (id);
@@ -197,11 +212,12 @@ comment on column itg.file_exchange_runs.import_batch_id is 'fk itg.import_batch
 comment on column itg.file_exchange_runs.export_id is 'fk itg.export_jobs';
 comment on column itg.file_exchange_runs.attempts is 'default 0; deliveries tried when the server could not be reached';
 comment on table itg.file_exchanges is 'Scheduled inbound and outbound file jobs over a shared folder or SFTP (S1.74d, FR-KRN-INT-06). Requirements: KRN-INT-06. Source: kernel.yaml.';
+comment on column itg.file_exchanges.content is 'what the files hold: rows for an import template, exchange rates (FR-ADM-LOC-03), or an export';
 comment on column itg.file_exchanges.connector_id is 'fk itg.connectors; the SFTP server; null for a shared folder';
 comment on column itg.file_exchanges.folder is 'relative to the customer''s own folder or the SFTP sign-in folder; empty means that folder itself';
 comment on column itg.file_exchanges.owner_user_id is 'fk iam.users; the person the runs act as';
 comment on column itg.file_exchanges.file_pattern is 'inbound: which file names are taken, with * and ?';
-comment on column itg.file_exchanges.template_id is 'fk itg.import_templates; inbound';
+comment on column itg.file_exchanges.template_id is 'fk itg.import_templates; content import';
 comment on column itg.file_exchanges.auto_commit is 'default false; inbound: commit without a person when no row has an error';
 comment on column itg.file_exchanges.file_name is 'outbound: the start of the file name; date and time follow';
 comment on column itg.file_exchanges.source is 'outbound: the export type (an IExportRowReader code)';
@@ -212,3 +228,7 @@ comment on column itg.file_exchanges.weekday is '1 (Monday) to 7 (Sunday) for we
 comment on column itg.file_exchanges.month_day is '1 to 28 for monthly';
 comment on column itg.file_exchanges.consecutive_failures is 'default 0';
 comment on column itg.file_exchanges.paused_reason is 'localization key of why the exchange was paused';
+comment on table ref.exchange_rate_types is 'Kinds of exchange rate, for example daily, average, budget (FR-KRN-LOC-04; slice S1.74c-r2). Requirements: KRN-LOC-04. Source: kernel.yaml.';
+comment on column ref.exchange_rate_types.expected_interval is 'how often a rate is expected; empty means the gap report does not check the type';
+comment on column ref.exchange_rate_types.expected_weekdays is 'working_day: the weekdays a rate is expected on, as digits in order, 1 (Monday) to 7 (Sunday), for example 12345';
+comment on column ref.exchange_rate_types.calendar_id is 'plain uuid of ref.calendars, checked by the service (a foreign key cannot be added to a table of an earlier slice); working_day: public and religious holidays of this calendar expect no rate';

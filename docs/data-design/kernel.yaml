@@ -713,7 +713,13 @@
 - table: ref.exchange_rate_types
   purpose: "Kinds of exchange rate, for example daily, average, budget (FR-KRN-LOC-04; slice S1.74c-r2)"
   traits: [std, name]
-  added_in: S1.74c-r2
+  # S1.74d (FR-ADM-LOC-03, R-2080): how often a rate of this type is expected, for the rate gap report; none has a default, and a type without an interval is not checked.
+  columns:
+    - [expected_interval, "enum(day,working_day,month)", opt, "how often a rate is expected; empty means the gap report does not check the type"]
+    - [expected_weekdays, text, opt, "working_day: the weekdays a rate is expected on, as digits in order, 1 (Monday) to 7 (Sunday), for example 12345"]
+    - [calendar_id, uuid, opt, "plain uuid of ref.calendars, checked by the service (a foreign key cannot be added to a table of an earlier slice); working_day: public and religious holidays of this calendar expect no rate"]
+  added_in: {table: S1.74c-r2, S1.74d: [expected_interval, expected_weekdays, calendar_id]}
+  checks_added_in: {S1.74d: ["case when expected_interval = 'working_day' then calendar_id is not null and expected_weekdays is not null and expected_weekdays ~ '^1?2?3?4?5?6?7?$' and expected_weekdays <> '' else calendar_id is null and expected_weekdays is null end"]}
   unique: [[lower(code)]]
   api_actions: [read]
   reqs: [KRN-LOC-04]
@@ -1955,12 +1961,13 @@
   columns:
     - [name, text, req]
     - [direction, "enum(inbound,outbound)", req]
+    - [content, "enum(import,exchange_rates,export)", req, "what the files hold: rows for an import template, exchange rates (FR-ADM-LOC-03), or an export"]
     - [transport, "enum(folder,sftp)", req]
     - [connector_id, uuid, opt, "fk itg.connectors; the SFTP server; null for a shared folder"]
     - [folder, text, req, "relative to the customer's own folder or the SFTP sign-in folder; empty means that folder itself"]
     - [owner_user_id, uuid, req, "fk iam.users; the person the runs act as"]
     - [file_pattern, text, opt, "inbound: which file names are taken, with * and ?"]
-    - [template_id, uuid, opt, "fk itg.import_templates; inbound"]
+    - [template_id, uuid, opt, "fk itg.import_templates; content import"]
     - [auto_commit, bool, req, "default false; inbound: commit without a person when no row has an error"]
     - [file_name, text, opt, "outbound: the start of the file name; date and time follow"]
     - [source, text, opt, "outbound: the export type (an IExportRowReader code)"]
@@ -1978,7 +1985,7 @@
   checks:
     - "length(name) between 1 and 100"
     - "(transport = 'sftp') = (connector_id is not null)"
-    - "case direction when 'inbound' then template_id is not null and file_pattern is not null and source is null else source is not null and format is not null and definition is not null and file_name is not null and template_id is null and not auto_commit end"
+    - "case content when 'import' then direction = 'inbound' and template_id is not null and file_pattern is not null and source is null when 'exchange_rates' then direction = 'inbound' and template_id is null and file_pattern is not null and source is null and auto_commit else direction = 'outbound' and source is not null and format is not null and definition is not null and file_name is not null and template_id is null and not auto_commit end"
   unique: [[company_id, lower(name)]]
   indexes: [[status, next_run_at]]
   reqs: [KRN-INT-06]

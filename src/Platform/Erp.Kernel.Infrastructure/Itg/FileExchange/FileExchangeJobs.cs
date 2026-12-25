@@ -136,7 +136,7 @@ public sealed class FileExchangeRunJob : IJobHandler
 {
     public string Code => FileExchangeCodes.RunJob;
 
-    private sealed record Exchange(Guid Id, Guid Company, string Direction, string Transport, Guid? Connector, string Folder, Guid Owner, string? Pattern, Guid? Template, string? FileName, string? Source, string? Format, string? Definition, string Zone, string Status);
+    private sealed record Exchange(Guid Id, Guid Company, string Direction, string Transport, Guid? Connector, string Folder, Guid Owner, string? Pattern, Guid? Template, string? FileName, string? Source, string? Format, string? Definition, string Zone, string Status, string Content);
 
     private sealed record Step(IJobExecution Job, NpgsqlConnection C, Exchange E, IServiceProvider Sp, IClock Clock)
     {
@@ -153,8 +153,8 @@ public sealed class FileExchangeRunJob : IJobHandler
             r => new Run(id, r.GetGuid(0), r.GetString(1), r.GetFieldValue<DateTimeOffset>(2), r.IsDBNull(3) ? null : r.GetGuid(3), r.IsDBNull(4) ? null : r.GetGuid(4), r.GetInt32(5), r.GetGuid(6)), cancellationToken, id).ConfigureAwait(false)).SingleOrDefault() : null;
         var exchangeId = run?.Exchange ?? Parameter(job, "exchangeId") ?? throw new InvalidOperationException("The step needs the parameter exchangeId or runId.");
         var e = (await ApiClientService.ReadAsync(c, null, """
-            select id, company_id, direction, transport, connector_id, folder, owner_user_id, file_pattern, template_id, file_name, source, format, definition::text, time_zone, status from itg.file_exchanges where id = $1
-            """, r => new Exchange(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), Id(r, 4), r.GetString(5), r.GetGuid(6), Text(r, 7), Id(r, 8), Text(r, 9), Text(r, 10), Text(r, 11), Text(r, 12), r.GetString(13), r.GetString(14)),
+            select id, company_id, direction, transport, connector_id, folder, owner_user_id, file_pattern, template_id, file_name, source, format, definition::text, time_zone, status, content from itg.file_exchanges where id = $1
+            """, r => new Exchange(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), Id(r, 4), r.GetString(5), r.GetGuid(6), Text(r, 7), Id(r, 8), Text(r, 9), Text(r, 10), Text(r, 11), Text(r, 12), r.GetString(13), r.GetString(14), r.GetString(15)),
             cancellationToken, exchangeId).ConfigureAwait(false)).SingleOrDefault();
         var actor = job.Services.GetRequiredService<ICurrentActor>().UserId;
 
@@ -235,7 +235,7 @@ public sealed class FileExchangeRunJob : IJobHandler
                 ct.ThrowIfCancellationRequested();
                 switch (await TakeOneAsync(s, folder, file, maxBytes, dueAt, ct).ConfigureAwait(false))
                 {
-                    case "checking":
+                    case "checking" or "done":
                         taken++;
                         break;
                     case "duplicate":
@@ -292,6 +292,10 @@ public sealed class FileExchangeRunJob : IJobHandler
             {
                 status = "duplicate";
             }
+            else if (s.E.Content == FileExchangeCodes.Rates)
+            {
+                (status, error, copy) = await TakeRatesAsync(s, file, content, id, ct).ConfigureAwait(false);
+            }
             else
             {
                 var imports = s.Get<IImportService>();
@@ -331,6 +335,40 @@ public sealed class FileExchangeRunJob : IJobHandler
 
         await folder.ArchiveAsync(file.Name, FileExchangeRules.ArchiveName(file.Name, now, id), ct).ConfigureAwait(false);
         return status;
+    }
+
+    /// <summary>
+    /// A rates file (FR-ADM-LOC-03, R-2081): scanned like an upload, then written whole or not at all by the currency service with the owner's right. The job's log names the refused rows and why, never a value.
+    /// </summary>
+    private static async Task<(string Status, string? Error, Guid? Copy)> TakeRatesAsync(Step s, ExchangeEntry file, byte[] content, Guid id, CancellationToken ct)
+    {
+        try
+        {
+            await s.Get<ImportFiles>().GateAsync(content, file.Name, s.E.Company, ct).ConfigureAwait(false);
+        }
+        catch (ImportRefusedException e)
+        {
+            return ("failed", e.Message, null);
+        }
+
+        var result = await s.Get<Application.Org.ICurrencyService>().ImportFeedAsync(content, file.Name, ct).ConfigureAwait(false);
+        if (result.Result.Outcome == Application.Access.AccessOutcome.Forbidden)
+        {
+            throw new FileExchangeFaultException(FileExchangeException.RatesForbidden); // the owner's right is gone, not the file's fault
+        }
+
+        var copy = await s.Get<ExportFiles>().StoreAsync(content, file.Name, "application/octet-stream", s.E.Company, id, null, ct, FileExchangeCodes.RunsTable, "file_exchange").ConfigureAwait(false);
+        if (result.Result.Outcome == Application.Access.AccessOutcome.Done)
+        {
+            return ("done", null, copy);
+        }
+
+        foreach (var problem in result.Problems.Take(50))
+        {
+            await s.Job.LogAsync("warning", $"rates file, row {problem.Row}: {problem.Error}", ct).ConfigureAwait(false);
+        }
+
+        return ("failed", result.Result.Error, copy);
     }
 
     // ------------------------------------------------------------------ outbound

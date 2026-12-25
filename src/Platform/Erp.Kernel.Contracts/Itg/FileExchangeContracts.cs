@@ -15,6 +15,10 @@ public static class FileExchangePermissions
 
 public static class FileExchangeCodes
 {
+    public const string Import = "import";
+    public const string Rates = "exchange_rates";
+    public const string Export = "export";
+
     /// <summary>Starts the exchanges that are due and moves their files on; every five minutes.</summary>
     public const string Job = "kernel.file_exchange";
 
@@ -32,16 +36,17 @@ public static class FileExchangeCodes
 
 /// <summary>
 /// An exchange as a person sets it up. Inbound: <see cref="TemplateId"/>, <see cref="FilePattern"/> and <see cref="AutoCommit"/>. Outbound: <see cref="FileName"/>, <see cref="Source"/>, <see cref="Format"/>
-/// and the list's own query as the export centre takes it. <see cref="ConnectorId"/> names the SFTP server and is left out for a shared folder.
+/// and the list's own query as the export centre takes it. <see cref="Content"/> is <c>import</c> (the default of an inbound exchange), <c>exchange_rates</c> (a rate source, FR-ADM-LOC-03: no template, and
+/// <see cref="AutoCommit"/> must be said, because a rates file is written whole or not at all) or <c>export</c>. <see cref="ConnectorId"/> names the SFTP server and is left out for a shared folder.
 /// </summary>
 public sealed record FileExchangeRequest(string Name, Guid? CompanyId, string Direction, string Transport, Guid? ConnectorId, string? Folder,
     string? FilePattern, Guid? TemplateId, bool? AutoCommit,
     string? FileName, string? Source, string? Format, JsonElement? Query, string? Search, string? Sort, IReadOnlyList<string>? Columns, string? Language,
-    string Frequency, string RunTime, string? TimeZone, int? Weekday, int? MonthDay, long? RowVersion);
+    string Frequency, string RunTime, string? TimeZone, int? Weekday, int? MonthDay, long? RowVersion, string? Content = null);
 
 public sealed record FileExchangeView(Guid Id, string Name, Guid CompanyId, string Direction, string Transport, Guid? ConnectorId, string Folder, Guid OwnerId, string? OwnerName,
     string? FilePattern, Guid? TemplateId, bool AutoCommit, string? FileName, string? Source, string? Format, JsonElement? Definition,
-    string Frequency, string RunTime, string TimeZone, int? Weekday, int? MonthDay, string Status, string? PausedReason, int ConsecutiveFailures, DateTimeOffset NextRunAt, DateTimeOffset? LastRunAt, long RowVersion);
+    string Frequency, string RunTime, string TimeZone, int? Weekday, int? MonthDay, string Status, string? PausedReason, int ConsecutiveFailures, DateTimeOffset NextRunAt, DateTimeOffset? LastRunAt, long RowVersion, string Content);
 
 /// <summary>
 /// One file of an exchange, or a run that failed before a file. <see cref="Status"/>: <c>checking</c> and <c>committing</c> (the import centre works on it), <c>attention</c> (it waits there for a person),
@@ -87,6 +92,8 @@ public sealed class FileExchangeException(int status, string errorKey) : Excepti
     public const string TimeInvalid = "errors.file_exchange.time_invalid";
     public const string ConnectorInvalid = "errors.file_exchange.connector_invalid";
     public const string TemplateInvalid = "errors.file_exchange.template_invalid";
+    public const string RatesNeedCommit = "errors.file_exchange.rates_need_commit";
+    public const string RatesForbidden = "errors.file_exchange.rates_forbidden";
     public const string NeedsApproval = "errors.file_exchange.needs_approval";
     public const string NeedsReason = "errors.file_exchange.needs_reason";
     public const string NotPaused = "errors.file_exchange.not_paused";

@@ -24,6 +24,9 @@ public sealed partial class FileExchange : global::Erp.BuildingBlocks.Domain.Ent
     /// <summary>direction</summary>
     public string Direction { get; set; } = null!;
 
+    /// <summary>content: what the files hold: rows for an import template, exchange rates (FR-ADM-LOC-03), or an export</summary>
+    public string Content { get; set; } = null!;
+
     /// <summary>transport</summary>
     public string Transport { get; set; } = null!;
 
@@ -39,7 +42,7 @@ public sealed partial class FileExchange : global::Erp.BuildingBlocks.Domain.Ent
     /// <summary>file_pattern: inbound: which file names are taken, with * and ?</summary>
     public string? FilePattern { get; set; }
 
-    /// <summary>template_id: fk itg.import_templates; inbound</summary>
+    /// <summary>template_id: fk itg.import_templates; content import</summary>
     public global::System.Guid? TemplateId { get; set; }
 
     /// <summary>auto_commit: default false; inbound: commit without a person when no row has an error</summary>

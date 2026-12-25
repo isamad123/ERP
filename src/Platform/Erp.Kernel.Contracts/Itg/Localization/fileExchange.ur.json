@@ -31,5 +31,7 @@
   "errors.file_exchange.server_paused": "SFTP سرور کئی بار ناکام ہوا، اس لیے کچھ دیر کے لیے اسے چھوڑ دیا گیا ہے۔",
   "errors.file_exchange.host_key_changed": "SFTP سرور نے آپریٹر کی محفوظ کردہ کلید سے مختلف کلید دکھائی۔ کچھ نہیں بھیجا گیا۔ آپریٹر سے وجہ معلوم کرنے کو کہیں۔",
   "errors.file_exchange.sign_in_refused": "SFTP سرور نے سائن ان قبول نہیں کیا۔",
-  "errors.file_exchange.blocked_in_copy": "یہ آزمائشی نقل ہے؛ یہ فائلوں کا تبادلہ نہیں کرتی۔"
+  "errors.file_exchange.blocked_in_copy": "یہ آزمائشی نقل ہے؛ یہ فائلوں کا تبادلہ نہیں کرتی۔",
+  "errors.file_exchange.rates_need_commit": "شرحوں کی فائل کسی شخص کا انتظار کیے بغیر مکمل لکھی جاتی ہے یا بالکل نہیں: خودکار محفوظ کرنے کو ہاں کہیں۔",
+  "errors.file_exchange.rates_forbidden": "شرح مبادلہ بدلنے کے لیے تمام کمپنیوں کا اختیار چاہیے۔"
 }

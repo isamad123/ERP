@@ -23,6 +23,7 @@ public sealed class CurrencyService(ITenantConnectionProvider tenant, IClock clo
     public const string CurrenciesTable = "ref.currencies";
     public const string RateTypesTable = "ref.exchange_rate_types";
     public const string RatesTable = "ref.exchange_rates";
+    private const string RatesRead = "ref.exchange_rates.read"; // the generated read right of the rates
     public const string Code = "errors.org.currency_code";
     public const string Duplicate = "errors.org.currency_duplicate";
     public const string Unknown = "errors.org.currency_unknown";
@@ -30,6 +31,8 @@ public sealed class CurrencyService(ITenantConnectionProvider tenant, IClock clo
     public const string RateTypeDuplicate = "errors.org.rate_type_duplicate";
     public const string RateTypeUnknown = "errors.org.rate_type_unknown";
     public const string RateTypeRetired = "errors.org.rate_type_retired";
+    public const string ExpectedInvalid = "errors.org.rate_expected_invalid";
+    public const string GapPeriod = "errors.org.rate_gap_period";
     public const string RateInvalid = "errors.org.rate_invalid";
     public const string ImportFile = "errors.org.rate_file";
 
@@ -149,13 +152,30 @@ public sealed class CurrencyService(ITenantConnectionProvider tenant, IClock clo
             return AccessResult.Invalid(RateTypeInvalid);
         }
 
+        var weekdays = RateGapRules.Weekdays(request.ExpectedWeekdays);
+        if (request.ExpectedInterval switch
+            {
+                null or RateGapRules.Day or RateGapRules.Month => request.ExpectedWeekdays is { Count: > 0 } || request.CalendarId is not null,
+                RateGapRules.WorkingDay => weekdays is null || request.CalendarId is null,
+                _ => true,
+            })
+        {
+            return AccessResult.Invalid(ExpectedInvalid);
+        }
+
         var now = clock.UtcNow;
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await LockAsync(c, tx, cancellationToken).ConfigureAwait(false);
+        if (request.CalendarId is { } calendar && !await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from ref.calendars where id = $1 and is_active)", cancellationToken, calendar).ConfigureAwait(false))
+        {
+            return AccessResult.Invalid(ExpectedInvalid);
+        }
+
         string before;
         bool active;
-        await using (var command = IdentityDb.Command(c, tx, "select name_i18n::text, is_active from ref.exchange_rate_types where id = $1 for update", id))
+        (string? Interval, string? Weekdays, Guid? Calendar) expected;
+        await using (var command = IdentityDb.Command(c, tx, "select name_i18n::text, is_active, expected_interval, expected_weekdays, calendar_id from ref.exchange_rate_types where id = $1 for update", id))
         await using (var r = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
             if (!await r.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -164,12 +184,15 @@ public sealed class CurrencyService(ITenantConnectionProvider tenant, IClock clo
             }
 
             (before, active) = (r.GetString(0), r.GetBoolean(1));
+            expected = (r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetGuid(4));
         }
 
         var name = JsonSerializer.Serialize(request.Name);
-        await IdentityDb.ExecuteAsync(c, tx, "update ref.exchange_rate_types set name_i18n = $2::jsonb, is_active = $3, updated_at = $4, updated_by = $5, row_version = row_version + 1 where id = $1",
-            cancellationToken, id, name, request.IsActive, now, actor.UserId).ConfigureAwait(false);
-        await ChangesAsync(c, tx, RateTypesTable, id, "update", now, [("name_i18n", before, name, false), ("is_active", active, request.IsActive, false)], cancellationToken).ConfigureAwait(false);
+        await IdentityDb.ExecuteAsync(c, tx, """
+            update ref.exchange_rate_types set name_i18n = $2::jsonb, is_active = $3, expected_interval = $4, expected_weekdays = $5, calendar_id = $6, updated_at = $7, updated_by = $8, row_version = row_version + 1 where id = $1
+            """, cancellationToken, id, name, request.IsActive, request.ExpectedInterval, weekdays, request.CalendarId, now, actor.UserId).ConfigureAwait(false);
+        await ChangesAsync(c, tx, RateTypesTable, id, "update", now, [("name_i18n", before, name, false), ("is_active", active, request.IsActive, false), ("expected_interval", expected.Interval, request.ExpectedInterval, false),
+            ("expected_weekdays", expected.Weekdays, weekdays, false), ("calendar_id", expected.Calendar, request.CalendarId, false)], cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return AccessResult.Done(id);
     }
@@ -196,7 +219,11 @@ public sealed class CurrencyService(ITenantConnectionProvider tenant, IClock clo
         return AccessResult.Done(id);
     }
 
-    public async Task<RateImportResult> ImportRatesAsync(byte[] content, string fileName, CancellationToken cancellationToken)
+    public Task<RateImportResult> ImportRatesAsync(byte[] content, string fileName, CancellationToken cancellationToken) => ImportAsync(content, fileName, "import", cancellationToken);
+
+    public Task<RateImportResult> ImportFeedAsync(byte[] content, string fileName, CancellationToken cancellationToken) => ImportAsync(content, fileName, "feed", cancellationToken);
+
+    private async Task<RateImportResult> ImportAsync(byte[] content, string fileName, string source, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(fileName);
@@ -284,11 +311,62 @@ public sealed class CurrencyService(ITenantConnectionProvider tenant, IClock clo
 
         foreach (var rate in rates)
         {
-            await WriteRateAsync(c, tx, rate, "import", now, cancellationToken).ConfigureAwait(false);
+            await WriteRateAsync(c, tx, rate, source, now, cancellationToken).ConfigureAwait(false);
         }
 
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new RateImportResult(AccessResult.Done(null), rates.Count, []);
+    }
+
+    /// <summary>The rate gap report (R-2080). Only currencies in use are expected; a superseded rate counts no more than none, which cannot happen alone (its successor has the same date).</summary>
+    public async Task<(AccessResult Result, RateGapReport? Report)> GapsAsync(Guid? rateTypeId, DateOnly firstDay, DateOnly lastDay, CancellationToken cancellationToken)
+    {
+        if (!await caller.HoldsAsync(RatesRead, cancellationToken).ConfigureAwait(false))
+        {
+            return (AccessResult.Forbidden("errors.access.forbidden"), null);
+        }
+
+        if (firstDay > lastDay || lastDay.DayNumber - firstDay.DayNumber >= RateGapRules.MaxDays || firstDay.Year < 1900 || lastDay.Year > 2200)
+        {
+            return (AccessResult.Invalid(GapPeriod), null);
+        }
+
+        await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
+        var types = await Access.ApiClientService.ReadAsync(c, null, """
+            select id, code, name_i18n::text, expected_interval, expected_weekdays, calendar_id from ref.exchange_rate_types where is_active and ($1::uuid is null or id = $1) order by lower(code)
+            """, r => (Id: r.GetGuid(0), Code: r.GetString(1), Name: JsonSerializer.Deserialize<Dictionary<string, string>>(r.GetString(2)) ?? [], Interval: r.IsDBNull(3) ? null : r.GetString(3), Weekdays: r.IsDBNull(4) ? null : r.GetString(4),
+                Calendar: r.IsDBNull(5) ? (Guid?)null : r.GetGuid(5)), cancellationToken, rateTypeId).ConfigureAwait(false);
+        if (rateTypeId is not null && types.Count == 0)
+        {
+            return (AccessResult.NotFound, null);
+        }
+
+        var result = new List<RateGapType>();
+        foreach (var type in types)
+        {
+            if (type.Interval is null)
+            {
+                result.Add(new RateGapType(type.Id, type.Code, type.Name, null, false, []));
+                continue;
+            }
+
+            var closed = type.Calendar is null ? [] : (await Access.ApiClientService.ReadAsync(c, null, "select holiday_date, kind from ref.holidays where calendar_id = $1 and holiday_date between $2 and $3",
+                r => (Date: r.GetFieldValue<DateOnly>(0), Kind: r.GetString(1)), cancellationToken, type.Calendar, firstDay, lastDay).ConfigureAwait(false)).Where(h => RateGapRules.IsClosed(h.Kind)).Select(h => h.Date).ToHashSet();
+            var expected = RateGapRules.Expected(type.Interval, type.Weekdays, closed, firstDay, lastDay).ToList();
+            var (first, last) = expected.Count == 0 ? (firstDay, lastDay) : (expected[0].From, expected[^1].To); // whole months reach beyond the period
+            var pairs = await Access.ApiClientService.ReadAsync(c, null, """
+                select r.from_currency, r.to_currency, min(r.rate_date), coalesce(array_agg(r.rate_date) filter (where r.rate_date between $2 and $3), '{}')
+                from ref.exchange_rates r join ref.currencies f on f.code = r.from_currency and f.is_active join ref.currencies t on t.code = r.to_currency and t.is_active
+                where r.rate_type_id = $1 and r.superseded_at is null group by r.from_currency, r.to_currency order by r.from_currency, r.to_currency
+                """, r => (From: r.GetString(0).Trim(), To: r.GetString(1).Trim(), First: r.GetFieldValue<DateOnly>(2), Dates: r.GetFieldValue<DateOnly[]>(3)), cancellationToken, type.Id, first, last).ConfigureAwait(false);
+            result.Add(new RateGapType(type.Id, type.Code, type.Name, type.Interval, true, [.. pairs.Select(p =>
+            {
+                var (count, missing, gaps) = RateGapRules.Gaps(expected, p.Dates.ToHashSet(), p.First);
+                return new RateGapPair(p.From, p.To, count, missing, [.. gaps.Select(g => new RateGap(g.From, g.To))]);
+            })]));
+        }
+
+        return (AccessResult.Done(null), new RateGapReport(firstDay, lastDay, result));
     }
 
     /// <summary>Currencies and rates apply to every company, so changing them needs the permission for all companies.</summary>
