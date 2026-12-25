@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.Hrm.Application.Expenses;
 using Erp.Hrm.Contracts.Expenses;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
@@ -42,8 +43,6 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
     public const string CurrencyMismatch = "errors.hrm.expense.currency_mismatch";
     public const string ComponentGone = "errors.hrm.expense.component_gone";
 
-    private static readonly string[] FinalRunStates = ["locked", "paid", "posted", "closed"];
-
     public string DocumentType => ExpenseEvents.DocumentType;
 
     public async Task OnOutcomeAsync(WorkflowOutcome outcome, DbTransaction transaction, CancellationToken cancellationToken)
@@ -51,7 +50,10 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentNullException.ThrowIfNull(transaction);
         await using var db = await ExpenseOnTransaction.OpenAsync(services, transaction, cancellationToken).ConfigureAwait(false);
-        var claim = await db.Set<ExpenseClaim>().FirstOrDefaultAsync(x => x.Id == outcome.DocumentId && x.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
+        // The row is held: a card match of one of its lines is before or after the decision, never beside it (review S1.75d L2).
+        var id = outcome.DocumentId;
+        var claim = (await db.Set<ExpenseClaim>().FromSqlInterpolated($"select * from hrm.expense_claims where id = {id} for update").ToListAsync(cancellationToken).ConfigureAwait(false))
+                .SingleOrDefault(x => x.CompanyId == outcome.CompanyId)
             ?? throw new WorkflowException("errors.hrm.expense.not_found");
         if (claim.Status != "submitted")
         {
@@ -67,6 +69,7 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
                 break;
             case WorkflowOutcomes.Returned:
                 claim.Status = "draft";
+                await ExpenseSettlement.ReleaseMatchesAsync(db, lines, now, actor.UserId, cancellationToken).ConfigureAwait(false);
                 foreach (var l in lines)
                 {
                     l.ApprovedAmount = null;
@@ -80,9 +83,11 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
             case WorkflowOutcomes.Rejected:
                 claim.Status = "rejected";
                 claim.ApprovedTotal = 0m;
+                await ExpenseSettlement.ReleaseMatchesAsync(db, lines, now, actor.UserId, cancellationToken).ConfigureAwait(false);
                 break;
             default:
                 claim.Status = "cancelled";
+                await ExpenseSettlement.ReleaseMatchesAsync(db, lines, now, actor.UserId, cancellationToken).ConfigureAwait(false);
                 break;
         }
 
@@ -109,14 +114,31 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
         if (total <= 0m)
         {
             claim.Status = "rejected"; // every line was rejected: nothing to pay and nothing for Finance
+            await ExpenseSettlement.ReleaseMatchesAsync(db, lines, now, actor.UserId, ct).ConfigureAwait(false);
             return;
         }
 
+        // S1.75d (R-2058): what the company paid to the card issuer and the trip's advance come off what the claim pays.
+        var today = await new EmploymentApplier(db, services.GetRequiredService<Erp.Kernel.Contracts.Settings.ISettings>(), Policies.PolicyResolver.For(db, services)).TodayAsync(claim.CompanyId, now, ct).ConfigureAwait(false);
+        var companyPaid = lines.Where(l => l.CompanyPaid).Sum(l => l.ApprovedAmount ?? 0m);
+        var advance = await ExpenseSettlement.ApplyAdvanceAsync(db, claim, total, companyPaid, today, now, actor.UserId, ct).ConfigureAwait(false);
+        claim.CompanyPaidTotal = companyPaid;
+        claim.AdvanceAppliedTotal = advance;
+        var payable = ClaimPayableRules.Payable(total, companyPaid, advance);
         claim.Status = "approved";
         claim.PaymentStatus = "pending";
-        if (claim.ReimburseVia == ExpenseReimbursement.Payroll)
+        if (payable == 0m)
         {
-            await WritePayrollInputAsync(db, claim, lines, total, now, ct).ConfigureAwait(false);
+            ExpenseSettlement.Finish(claim, now);
+        }
+        else if (claim.ReimburseVia == ExpenseReimbursement.Payroll && await ExpensePayrollInputs.WriteNextAsync(db, claim, payable, today, now, actor.UserId, ct).ConfigureAwait(false) is { } problem)
+        {
+            throw new WorkflowException(problem);
+        }
+
+        if (companyPaid > 0m)
+        {
+            db.Add(ExpenseSettlement.CompanyPaidEvent(claim, companyPaid, null, today, now, actor.UserId));
         }
 
         var categories = await db.Set<ExpenseCategory>().AsNoTracking().Where(c => lines.Select(l => l.CategoryId).Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct).ConfigureAwait(false);
@@ -147,6 +169,8 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
                 ["currencyCode"] = claim.CurrencyCode,
                 ["claimedTotal"] = claim.TotalAmount,
                 ["approvedTotal"] = total,
+                ["companyPaidTotal"] = companyPaid,
+                ["advanceAppliedTotal"] = advance,
                 ["reimburseVia"] = claim.ReimburseVia,
                 ["byCategory"] = byCategory,
                 ["byCoding"] = byCoding,
@@ -159,36 +183,6 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
 
     private static string? CodingOf(ExpenseClaimLine l, string name) =>
         l.CostAllocation.RootElement.ValueKind == JsonValueKind.Object && l.CostAllocation.RootElement.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-
-    /// <summary>
-    /// One payroll input of the approved total, for the first pay period of the employee's pay group that is not closed and has no locked run, whose end is not
-    /// before today. The employee has to be in a pay group and the group's currency has to be the claim's; the claim's component must still be usable.
-    /// </summary>
-    private async Task WritePayrollInputAsync(HrmDbContext db, ExpenseClaim claim, List<ExpenseClaimLine> lines, decimal total, DateTimeOffset now, CancellationToken ct)
-    {
-        var applier = new EmploymentApplier(db, services.GetRequiredService<Erp.Kernel.Contracts.Settings.ISettings>(), Policies.PolicyResolver.For(db, services));
-        var today = await applier.TodayAsync(claim.CompanyId, now, ct).ConfigureAwait(false);
-        var groupId = await db.Set<EmploymentAssignment>().AsNoTracking()
-            .Where(a => a.EmploymentId == claim.EmploymentId && a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today) && a.PayGroupId != null)
-            .Select(a => a.PayGroupId).FirstOrDefaultAsync(ct).ConfigureAwait(false) ?? throw new WorkflowException(NoPayGroup);
-        var group = await db.Set<PayGroup>().AsNoTracking().FirstAsync(g => g.Id == groupId, ct).ConfigureAwait(false);
-        if (!string.Equals(group.CurrencyCode.Trim(), claim.CurrencyCode, StringComparison.Ordinal))
-        {
-            throw new WorkflowException(CurrencyMismatch);
-        }
-
-        var period = await db.Set<PayPeriod>().AsNoTracking()
-            .Where(p => p.PayGroupId == groupId && p.Status != "closed" && p.EndDate >= today
-                && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary && FinalRunStates.Contains(r.Status)))
-            .OrderBy(p => p.StartDate).FirstOrDefaultAsync(ct).ConfigureAwait(false) ?? throw new WorkflowException(NoOpenPeriod);
-        var componentId = await db.Set<ExpenseCategory>().AsNoTracking().Where(c => c.Id == lines[0].CategoryId).Select(c => c.ReimbursementComponentId).FirstAsync(ct).ConfigureAwait(false) ?? throw new WorkflowException(ComponentGone);
-        var component = await db.Set<PayComponent>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == componentId && !c.IsDeleted && c.IsActive, ct).ConfigureAwait(false) ?? throw new WorkflowException(ComponentGone);
-        var input = ExpensePayrollInputs.New(claim, component.Id, period.Id, total, null, now, actor.UserId);
-        db.Add(input);
-        await db.SaveChangesAsync(ct).ConfigureAwait(false); // the input first: the claim refers to it
-        claim.PayInputId = input.Id;
-        claim.PayPeriodId = period.Id;
-    }
 }
 
 /// <summary>

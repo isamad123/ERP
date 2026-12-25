@@ -80,7 +80,14 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(expense|expenses)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 19.7,
-      "allowanceKb": 21
+      "allowanceKb": 23
+    },
+    "travel-cards": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(travel|trip|trips|card-statements)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 11.9,
+      "allowanceKb": 13
     },
     "recruitment": {
       "match": [

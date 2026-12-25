@@ -403,7 +403,15 @@ internal sealed class ResultReversalHandler(IServiceProvider services, IDataScop
         var now = clock.UtcNow;
         var today = await ActivatorUtilities.CreateInstance<EmploymentApplier>(services, db).TodayAsync(plan.CompanyId, now, ct).ConfigureAwait(false);
         var stages = ActivatorUtilities.CreateInstance<Stages.PayRunStages>(services, db); // on the decision's own connection
-        return await ResultReversalService.ApplyAsync(db, plan, change, actor.UserId, now, today, stages, apply, audit, transaction, ct).ConfigureAwait(false);
+        var problem = await ResultReversalService.ApplyAsync(db, plan, change, actor.UserId, now, today, stages, apply, audit, transaction, ct).ConfigureAwait(false);
+        if (problem is null && apply)
+        {
+            // The claims the result paid wait again: what the company paid to the card issuer meanwhile comes off them first (review S1.75d M1).
+            var person = await db.Set<PayResult>().AsNoTracking().Where(r => r.Id == plan.ResultId).Select(r => r.EmploymentId).FirstAsync(ct).ConfigureAwait(false);
+            await Expenses.ExpenseSettlement.RetryLateAsync(db, [person], today, now, actor.UserId, ct).ConfigureAwait(false);
+        }
+
+        return problem;
     }
 
     public async Task<HeldChangeDescription> DescribeAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)

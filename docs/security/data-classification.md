@@ -40,6 +40,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.candidates.national_id_last4` | restricted | plain | per person | role rules | generated |
 | `hrm.candidates.phone` | personal | plain | per person | role rules | generated |
 | `hrm.candidates.profile` | personal | plain | per person | role rules | generated |
+| `hrm.card_statement_lines.amount` | salary | plain | customer key | hidden | generated |
 | `hrm.case_notes.body` | unclassed: as hrm.cases.summary: a case note's text, also covered by the note's hash chain (S1.72a, R-1194, R-1202) | encrypted | not audited | not in API | service |
 | `hrm.cases.summary` | unclassed: what an employee-relations case is about (S1.72a, R-1202): sealed at rest under the customer's key and answered only to the case's declared members and designated auditors, every read access-logged (BR-14); no role reads a case, so a field class (which field security applies to role reads) would decide nothing; kept with the case (category cases, R-1200) | encrypted | changed only | not in API | service |
 | `hrm.change_requests.current_snapshot` | personal | plain | per person | role rules | generated |
@@ -69,7 +70,9 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.expense_claim_lines.amount` | salary | plain | customer key | hidden | generated |
 | `hrm.expense_claim_lines.approved_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.expense_claim_lines.original_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.expense_claims.advance_applied_total` | salary | plain | customer key | hidden | generated |
 | `hrm.expense_claims.approved_total` | salary | plain | customer key | hidden | generated |
+| `hrm.expense_claims.company_paid_total` | salary | plain | customer key | hidden | generated |
 | `hrm.expense_claims.total_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.feedback_entries.body` | personal | plain | not audited | role rules | generated |
 | `hrm.field_duty_assignments.area_point` | unclassed: the centre of an area where field duty is allowed (S1.67a), a workplace, not a person's position; sealed at rest, never answered or logged | encrypted | changed only | not in API | service |
@@ -193,6 +196,10 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.trail_points.position` | restricted | encrypted | not audited | role rules | service |
 | `hrm.training_bonds.bond_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.training_bonds.recovered_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.travel_advance_entries.amount` | salary | plain | not audited | hidden | generated |
+| `hrm.travel_requests.advance_approved` | salary | plain | customer key | hidden | generated |
+| `hrm.travel_requests.advance_requested` | salary | plain | customer key | hidden | generated |
+| `hrm.travel_requests.estimated_cost` | salary | plain | customer key | hidden | generated |
 | `iam.devices.model` | personal | plain | not audited | role rules | generated |
 | `iam.devices.risk_signals` | personal | plain | not audited | role rules | generated |
 | `iam.mfa_devices.secret` | unclassed: an authenticator secret, never shown or exported | encrypted | changed only | not in API | service |

@@ -5,6 +5,7 @@ using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Contracts.Separations;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
+using Erp.Hrm.Infrastructure.Separations;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -197,6 +198,20 @@ internal sealed class SettlementWriteOffHandler(IServiceProvider services, ICloc
             }
 
             item.Amount = balance;
+        }
+
+        if (item.Source == TravelAdvanceOpenItemSource.SourceCode && Guid.TryParse(item.ItemKey, out var tripId))
+        {
+            // Review S1.75d M3 (R-2132): the ledger closes with the approved write-off and the journal gets the loss; never more than was approved, so money paid out since stays open.
+            var trip = (await db.Set<TravelRequest>().FromSqlInterpolated($"select * from hrm.travel_requests where id = {tripId} for update").AsNoTracking().ToListAsync(ct).ConfigureAwait(false)).SingleOrDefault();
+            var open = trip is null ? 0m : Math.Min(await Expenses.ExpenseSettlement.OpenAdvanceAsync(db, tripId, ct).ConfigureAwait(false), item.Amount ?? 0m);
+            if (open > 0m)
+            {
+                var today = await new EmploymentApplier(db, services.GetRequiredService<Erp.Kernel.Contracts.Settings.ISettings>(), Policies.PolicyResolver.For(db, services)).TodayAsync(item.CompanyId, now, ct).ConfigureAwait(false);
+                Expenses.ExpenseSettlement.AddEntry(db, trip!, "written_off", open, today, item.Id.ToString(), null, now, by);
+            }
+
+            item.Amount = open;
         }
 
         item.Status = "resolved";

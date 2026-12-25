@@ -416,6 +416,13 @@ internal sealed partial class SettlementService
                     break;
                 default:
                     var amount = item.Source == "loans" && outstanding.TryGetValue(item.ItemKey, out var owed) ? owed.PrincipalOutstanding : early ?? item.Amount;
+                    if (item.Source == TravelAdvanceOpenItemSource.SourceCode && Guid.TryParse(item.ItemKey, out var tripId))
+                    {
+                        // Review S1.75d M3: the approvers see what is really given up, in the trip's own currency.
+                        amount = await Expenses.ExpenseSettlement.OpenAdvanceAsync(db, tripId, ct2).ConfigureAwait(false);
+                        item.CurrencyCode = await db.Set<TravelRequest>().AsNoTracking().Where(r => r.Id == tripId).Select(r => r.CurrencyCode).FirstOrDefaultAsync(ct2).ConfigureAwait(false);
+                    }
+
                     item.Amount = amount;
                     item.CurrencyCode ??= row.CurrencyCode;
                     item.Status = "pending";
@@ -429,7 +436,7 @@ internal sealed partial class SettlementService
                         ["detail"] = Json(item.Detail ?? item.Title?.RootElement.GetPropertyOrNull("en") ?? item.ItemKey),
                         ["amount"] = Json(amount ?? 0m),
                         ["currency"] = Json(item.CurrencyCode),
-                        ["above_threshold"] = Json(threshold > 0m && (amount ?? 0m) >= threshold),
+                        ["above_threshold"] = Json(threshold > 0m && ((amount ?? 0m) >= threshold || !string.Equals(item.CurrencyCode?.Trim(), row.CurrencyCode?.Trim(), StringComparison.Ordinal))), // another currency is never compared: the second approver looks
                     };
                     if (employment.UserRef is { } leaver)
                     {

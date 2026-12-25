@@ -23,7 +23,7 @@ const CHIP: Record<string, Status> = { draft: 'draft', calculated: 'info', block
 const STATUSES = ['draft', 'calculated', 'blocked', 'submitted', 'approved', 'paid', 'cancelled'];
 const KINDS = ['pending_salary', 'leave_encashment', 'gratuity', 'notice_pay', 'notice_recovery', 'loan_recovery', 'advance_recovery', 'bond_recovery', 'bonus', 'tax_adjustment', 'pf_payout', 'other', 'asset_recovery', 'early_salary_recovery'];
 const MANUAL = ['asset_recovery', 'bonus', 'tax_adjustment', 'pf_payout', 'other'];
-const SOURCES = ['clearance', 'approval', 'loans', 'expenses', 'assets', 'tasks', 'compliance', 'early_salary'];
+const SOURCES = ['clearance', 'approval', 'loans', 'expenses', 'assets', 'tasks', 'compliance', 'travel_advances', 'early_salary'];
 
 export default function SettlementsScreen() {
   return (

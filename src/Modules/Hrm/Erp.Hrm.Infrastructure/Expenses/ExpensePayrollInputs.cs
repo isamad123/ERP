@@ -37,6 +37,54 @@ internal static class ExpensePayrollInputs
         return version is null || statutory || (!component.IsOneTimeAllowed && version.Method != "manual") ? ExpenseClaimService.ComponentNotAllowed : null;
     }
 
+    private static readonly string[] FinalRunStates = ["locked", "paid", "posted", "closed"];
+
+    /// <summary>
+    /// One payroll input of what the claim pays, for the first pay period of the employee's pay group that is not closed and has no locked run, whose end is not before today. The employee
+    /// has to be in a pay group and the group's currency has to be the claim's; the claim's component must still be usable. The answer is the reason it cannot be written, or null.
+    /// </summary>
+    public static async Task<string?> WriteNextAsync(HrmDbContext db, ExpenseClaim claim, decimal amount, DateOnly today, DateTimeOffset now, Guid user, CancellationToken ct)
+    {
+        var groupId = await db.Set<EmploymentAssignment>().AsNoTracking()
+            .Where(a => a.EmploymentId == claim.EmploymentId && a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today) && a.PayGroupId != null)
+            .Select(a => a.PayGroupId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        var group = groupId is null ? null : await db.Set<PayGroup>().AsNoTracking().FirstAsync(g => g.Id == groupId, ct).ConfigureAwait(false);
+        if (group is null)
+        {
+            return ExpenseClaimHandler.NoPayGroup;
+        }
+
+        if (!string.Equals(group.CurrencyCode.Trim(), claim.CurrencyCode.Trim(), StringComparison.Ordinal))
+        {
+            return ExpenseClaimHandler.CurrencyMismatch;
+        }
+
+        var period = await db.Set<PayPeriod>().AsNoTracking()
+            .Where(p => p.PayGroupId == groupId && p.Status != "closed" && p.EndDate >= today && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary && FinalRunStates.Contains(r.Status)))
+            .OrderBy(p => p.StartDate).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (period is null)
+        {
+            return ExpenseClaimHandler.NoOpenPeriod;
+        }
+
+        var componentId = await (from l in db.Set<ExpenseClaimLine>().AsNoTracking()
+                                 join c in db.Set<ExpenseCategory>().AsNoTracking() on l.CategoryId equals c.Id
+                                 where l.ClaimId == claim.Id
+                                 orderby l.ExpenseDate, l.Id
+                                 select c.ReimbursementComponentId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (componentId is null || !await db.Set<PayComponent>().AsNoTracking().AnyAsync(c => c.Id == componentId && !c.IsDeleted && c.IsActive, ct).ConfigureAwait(false))
+        {
+            return ExpenseClaimHandler.ComponentGone;
+        }
+
+        var input = New(claim, componentId.Value, period.Id, amount, null, now, user);
+        db.Add(input);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false); // the input first: the claim refers to it
+        claim.PayInputId = input.Id;
+        claim.PayPeriodId = period.Id;
+        return null;
+    }
+
     /// <summary>A pending input of a claim's approved amount for a component, for a period, optionally reserved for one run (<c>for_run_id</c>).</summary>
     public static PayInput New(ExpenseClaim claim, Guid componentId, Guid periodId, decimal amount, Guid? forRunId, DateTimeOffset now, Guid user) => new()
     {

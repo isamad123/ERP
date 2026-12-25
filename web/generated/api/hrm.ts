@@ -584,6 +584,80 @@ export const bulkUpdates =
     get: (id: string) => request<BulkUpdate>('GET', `/api/hrm/bulk-updates/${id}`),
 };
 
+/** hrm.card_statement_lines: One transaction of a corporate card statement and what it was matched to. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface CardStatementLine
+{
+    id: string;
+    companyId: string;
+    statementId: string;
+    employmentId: string | null;
+    txnDate: string;
+    amount?: number | string;
+    currencyCode: string;
+    merchant: string | null;
+    reference: string | null;
+    matchStatus: 'unmatched' | 'matched' | 'ignored';
+    matchMethod: 'reference' | 'amount_date' | 'manual' | null;
+    claimLineId: string | null;
+    matchedAt: string | null;
+    alreadyReimbursed: boolean;
+    ignoreReason: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface CardStatementLineListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    statementId?: string;
+    employmentId?: string;
+}
+
+export const cardStatementLines =
+{
+    list: (query: CardStatementLineListQuery = {}) => request<PagedResult<CardStatementLine>>('GET', '/api/hrm/card-statement-lines', { query }),
+    get: (id: string) => request<CardStatementLine>('GET', `/api/hrm/card-statement-lines/${id}`),
+};
+
+/** hrm.card_statements: One imported corporate card statement and who pays its issuer. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface CardStatement
+{
+    id: string;
+    companyId: string;
+    statementRef: string;
+    cardIssuer: string | null;
+    currencyCode: string;
+    paidBy: 'company' | 'employee';
+    periodStart: string | null;
+    periodEnd: string | null;
+    lineCount: number;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface CardStatementListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    /** statementRef; a leading minus sorts descending. */
+    sort?: 'statementRef' | '-statementRef';
+}
+
+export const cardStatements =
+{
+    list: (query: CardStatementListQuery = {}) => request<PagedResult<CardStatement>>('GET', '/api/hrm/card-statements', { query }),
+    get: (id: string) => request<CardStatement>('GET', `/api/hrm/card-statements/${id}`),
+};
+
 /** hrm.certification_reminders: Expiry reminders already sent for a certification or licence. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface CertificationReminder
 {
@@ -1617,6 +1691,7 @@ export interface ExpenseClaimLine
     decisionReason: string | null;
     decidedBy: string | null;
     decidedAt: string | null;
+    companyPaid: boolean;
     createdAt: string;
     createdBy: string;
     updatedAt: string;
@@ -1663,6 +1738,9 @@ export interface ExpenseClaim
     paymentReference: string | null;
     paymentLineId: string | null;
     paymentRunId: string | null;
+    travelRequestId: string | null;
+    companyPaidTotal?: number | string;
+    advanceAppliedTotal?: number | string;
     status: 'draft' | 'submitted' | 'approved' | 'rejected' | 'reimbursed' | 'cancelled';
     createdAt: string;
     createdBy: string;
@@ -1682,6 +1760,7 @@ export interface ExpenseClaimListQuery
     workflowInstanceId?: string;
     payPeriodId?: string;
     paymentRunId?: string;
+    travelRequestId?: string;
     status?: 'draft' | 'submitted' | 'approved' | 'rejected' | 'reimbursed' | 'cancelled';
     /** claimNo; a leading minus sorts descending. */
     sort?: 'claimNo' | '-claimNo';
@@ -5720,6 +5799,117 @@ export const trainingRequirements =
 {
     list: (query: TrainingRequirementListQuery = {}) => request<PagedResult<TrainingRequirement>>('GET', '/api/hrm/training-requirements', { query }),
     get: (id: string) => request<TrainingRequirement>('GET', `/api/hrm/training-requirements/${id}`),
+};
+
+/** hrm.travel_advance_entries: Ledger of a travel advance (paid out, applied to the trip's claim, returned, written off in a final settlement); the open balance is paid less all the others. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface TravelAdvanceEntry
+{
+    id: string;
+    companyId: string;
+    requestId: string;
+    kind: 'paid' | 'applied' | 'returned' | 'written_off';
+    amount?: number | string;
+    entryDate: string;
+    reference: string | null;
+    claimId: string | null;
+    createdAt: string;
+    createdBy: string;
+}
+
+export interface TravelAdvanceEntryListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    requestId?: string;
+    claimId?: string;
+    /** entryDate; a leading minus sorts descending. */
+    sort?: 'entryDate' | '-entryDate';
+}
+
+export const travelAdvanceEntries =
+{
+    list: (query: TravelAdvanceEntryListQuery = {}) => request<PagedResult<TravelAdvanceEntry>>('GET', '/api/hrm/travel-advance-entries', { query }),
+    get: (id: string) => request<TravelAdvanceEntry>('GET', `/api/hrm/travel-advance-entries/${id}`),
+};
+
+/** hrm.travel_request_legs: The itinerary of a travel request, one row per leg. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface TravelRequestLeg
+{
+    id: string;
+    companyId: string;
+    requestId: string;
+    seq: number;
+    fromPlace: string;
+    toPlace: string;
+    travelOn: string;
+    mode: 'air' | 'rail' | 'road' | 'sea' | 'other';
+    notes: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface TravelRequestLegListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    requestId?: string;
+    /** seq; a leading minus sorts descending. */
+    sort?: 'seq' | '-seq';
+}
+
+export const travelRequestLegs =
+{
+    list: (query: TravelRequestLegListQuery = {}) => request<PagedResult<TravelRequestLeg>>('GET', '/api/hrm/travel-request-legs', { query }),
+    get: (id: string) => request<TravelRequestLeg>('GET', `/api/hrm/travel-request-legs/${id}`),
+};
+
+/** hrm.travel_requests: An employee's request to travel: purpose, dates, estimate and the advance asked for and approved. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface TravelRequest
+{
+    id: string;
+    companyId: string;
+    requestNo: string;
+    employmentId: string;
+    purpose: string;
+    startDate: string;
+    endDate: string;
+    currencyCode: string;
+    estimatedCost?: number | string;
+    advanceRequested?: number | string | null;
+    advanceApproved?: number | string | null;
+    submittedAt: string | null;
+    approvedAt: string | null;
+    workflowInstanceId: string | null;
+    closedAt: string | null;
+    status: 'draft' | 'submitted' | 'approved' | 'rejected' | 'cancelled' | 'closed';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface TravelRequestListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    employmentId?: string;
+    workflowInstanceId?: string;
+    status?: 'draft' | 'submitted' | 'approved' | 'rejected' | 'cancelled' | 'closed';
+    /** requestNo, startDate; a leading minus sorts descending. */
+    sort?: 'requestNo' | '-requestNo' | 'startDate' | '-startDate';
+}
+
+export const travelRequests =
+{
+    list: (query: TravelRequestListQuery = {}) => request<PagedResult<TravelRequest>>('GET', '/api/hrm/travel-requests', { query }),
+    get: (id: string) => request<TravelRequest>('GET', `/api/hrm/travel-requests/${id}`),
 };
 
 /** hrm.unmapped_punches: Device punches whose user number maps to no employment yet, kept until mapped or discarded (ATT-03). Field rules (S1.06) may leave a field out or mask it as text. */

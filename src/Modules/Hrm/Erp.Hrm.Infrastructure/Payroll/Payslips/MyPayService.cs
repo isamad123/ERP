@@ -352,6 +352,8 @@ internal sealed class MyPayService(
             if (access[i].Of("approved_total") >= FieldAccessLevel.ReadOnly)
             {
                 row["approvedTotal"] = c.ApprovedTotal;
+                row["companyPaidTotal"] = c.CompanyPaidTotal; // S1.75d: what the company paid to the card issuer and the advance used are not paid again
+                row["advanceAppliedTotal"] = c.AdvanceAppliedTotal;
                 shown.Add("hrm.expense_claims", "approved_total");
             }
 

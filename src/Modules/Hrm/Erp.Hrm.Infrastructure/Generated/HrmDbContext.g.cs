@@ -45,6 +45,8 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CandidateConsentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CandidateVerificationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CandidateConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CardStatementLineConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CardStatementConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CaseActionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CaseAnonymousReporterConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CaseExportConfiguration());
@@ -269,6 +271,9 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TrailUseAcknowledgementConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TrainingBondConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TrainingRequirementConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TravelAdvanceEntryConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TravelRequestLegConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TravelRequestConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.UnmappedPunchConfiguration());
     }
 }
@@ -308,6 +313,8 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICandidateConsentRepository, global::Erp.Hrm.Infrastructure.Generated.CandidateConsentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICandidateVerificationRepository, global::Erp.Hrm.Infrastructure.Generated.CandidateVerificationRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICandidateRepository, global::Erp.Hrm.Infrastructure.Generated.CandidateRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ICardStatementLineRepository, global::Erp.Hrm.Infrastructure.Generated.CardStatementLineRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ICardStatementRepository, global::Erp.Hrm.Infrastructure.Generated.CardStatementRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICaseActionRepository, global::Erp.Hrm.Infrastructure.Generated.CaseActionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICaseAnonymousReporterRepository, global::Erp.Hrm.Infrastructure.Generated.CaseAnonymousReporterRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICaseExportRepository, global::Erp.Hrm.Infrastructure.Generated.CaseExportRepository>();
@@ -529,6 +536,9 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITrailUseAcknowledgementRepository, global::Erp.Hrm.Infrastructure.Generated.TrailUseAcknowledgementRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITrainingBondRepository, global::Erp.Hrm.Infrastructure.Generated.TrainingBondRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITrainingRequirementRepository, global::Erp.Hrm.Infrastructure.Generated.TrainingRequirementRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITravelAdvanceEntryRepository, global::Erp.Hrm.Infrastructure.Generated.TravelAdvanceEntryRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITravelRequestLegRepository, global::Erp.Hrm.Infrastructure.Generated.TravelRequestLegRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITravelRequestRepository, global::Erp.Hrm.Infrastructure.Generated.TravelRequestRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IUnmappedPunchRepository, global::Erp.Hrm.Infrastructure.Generated.UnmappedPunchRepository>();
         return services;
     }

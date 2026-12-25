@@ -103,6 +103,21 @@
       "format": "uuid",
       "nullable": true
     },
+    "travelRequestId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "companyPaidTotal": {
+      "type": "string",
+      "format": "decimal",
+      "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$"
+    },
+    "advanceAppliedTotal": {
+      "type": "string",
+      "format": "decimal",
+      "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$"
+    },
     "status": {
       "type": "string",
       "enum": [

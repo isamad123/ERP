@@ -40,6 +40,7 @@
   "hrm.separation.open.asset_custody": "اثاثہ {detail} ابھی واپس نہیں ہوا",
   "hrm.separation.open.expense_claim": "اخراجات کا دعویٰ {detail} ابھی ادا نہیں ہوا",
   "hrm.separation.open.loan": "قرض یا پیشگی {detail} کا تصفیہ باقی ہے",
+  "hrm.separation.open.travel_advance": "سفر {detail} کی پیشگی رقم کا تصفیہ باقی ہے",
   "permissions.hrm.probation_records.propose": "آزمائشی مدت کے اختتام پر تصدیق، توسیع یا عدم تصدیق تجویز کرنا",
   "permissions.hrm.separations.exit_data": "علیحدگی کی وجہ، دوبارہ بھرتی کی اہلیت اور نوٹ درج کرنا اور نوٹس کی کمی معاف کرنا",
   "permissions.hrm.separations.read": "ڈیٹا اسکوپ کے مطابق علیحدگیاں (استعفے، رخصتیاں، سابق ملازمین) اور جانے والے کے کھلے کام دیکھنا",

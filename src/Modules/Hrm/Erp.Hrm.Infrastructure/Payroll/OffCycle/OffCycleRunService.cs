@@ -28,7 +28,8 @@ internal sealed class OffCycleRunService(
     IPermissionChecker permissions,
     IDataScopeFilter scope,
     IJobRequests jobs,
-    IEnumerable<IPayInputProvider> providers) : IOffCycleRunService
+    IEnumerable<IPayInputProvider> providers,
+    EmploymentApplier applier) : IOffCycleRunService
 {
     public const string NotCancellable = "errors.hrm.pay.run.not_cancellable";
     public const string HoldsInRun = "errors.hrm.pay.run.holds_in_run";
@@ -90,6 +91,7 @@ internal sealed class OffCycleRunService(
         await Engine.PayCalculator.RemoveResultsAsync(db, providers, runId, [.. rows.Where(r => r.Status != "excluded")], PayFlags.Excluded, now, user, cancellationToken).ConfigureAwait(false);
         await PaymentRunSources.ReleaseAsync(db, run, null, now, user, cancellationToken).ConfigureAwait(false); // S1.62b: the claims and holds wait for another run
         await EarlySalary.EarlySalaryLedger.CancelAsync(db, run, null, now, user, cancellationToken).ConfigureAwait(false); // S1.82a: its people may get another early release of the period
+        await Expenses.ExpenseSettlement.RetryLateAsync(db, [.. rows.Select(r => r.EmploymentId)], await applier.TodayAsync(run.CompanyId, now, cancellationToken).ConfigureAwait(false), now, user, cancellationToken).ConfigureAwait(false);
         foreach (var input in await db.Set<PayInput>().Where(i => i.ForRunId == runId && i.Status == "pending").ToListAsync(cancellationToken).ConfigureAwait(false))
         {
             input.Status = "cancelled";
