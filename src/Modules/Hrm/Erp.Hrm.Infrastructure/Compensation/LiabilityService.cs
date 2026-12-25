@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
@@ -20,7 +19,7 @@ namespace Erp.Hrm.Infrastructure.Compensation;
 /// run is locked, every employee of the period's pay group gets, per liability kind, the liability on the period's last day from the registered <see cref="ILiabilityCalculator"/> (no formula is here, AS-4): the
 /// gratuity calculator of S1.37 answers for <c>gratuity</c>, and a kind without a calculator is reported as "rule not configured", never accrued as zero. A row's movement is the liability less the balance before it,
 /// so its balance is the liability. The rows only grow (database rule): a recalculation of the newest period writes a reversal of the live row and a new row; an older period is never touched. When rows were written
-/// the event <c>hrm.liability.accrued</c> tells Finance the period's movement by kind (S1.45 turns it into an accounting event when the customer uses journals). Amounts are salary-class data, access-logged.
+/// the event <c>hrm.liability.accrued</c> (one per currency, S1.83b) tells Finance the period's movement by kind (S1.45 turns it into an accounting event when the customer uses journals). Amounts are salary-class data, access-logged.
 /// </summary>
 internal sealed class LiabilityService(
     HrmDbContext db,
@@ -38,7 +37,7 @@ internal sealed class LiabilityService(
     public const string RuleNotConfigured = "errors.hrm.liability.rule_not_configured";
 
     private const int Batch = 100;
-    private static readonly string[] Kinds = [LiabilityRules.KindGratuity, LiabilityRules.KindLeaveEncashment];
+    internal static readonly string[] Kinds = [LiabilityRules.KindGratuity, LiabilityRules.KindLeaveEncashment];
     private static readonly string[] FinalRun = ["locked", "paid", "posted", "closed"];
     private static readonly string[] AmountFields = ["balance", "movement"];
 
@@ -123,7 +122,9 @@ internal sealed class LiabilityService(
             }
             else
             {
-                foreach (var batch in employmentIds.Chunk(Batch))
+                // S1.83b (R-2145): nothing is set aside again for a leaver whose final settlement has settled this kind (they may still be on notice until the last working day).
+                var settled = (await LiabilityRows.Settled(db, kind).Where(id => employmentIds.Contains(id)).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+                foreach (var batch in employmentIds.Where(id => !settled.Contains(id)).Chunk(Batch))
                 {
                     var counts = await AccrueBatchAsync(period, kind, calculator, batch, preview, items, ct).ConfigureAwait(false);
                     added += counts.Added;
@@ -142,6 +143,7 @@ internal sealed class LiabilityService(
     private async Task<(int Added, int Corrected, int Unchanged, int Missing)> AccrueBatchAsync(PayPeriod period, string kind, ILiabilityCalculator calculator, Guid[] batch, bool preview, List<object> items, CancellationToken ct)
     {
         int added = 0, corrected = 0, unchanged = 0, missing = 0;
+        var groupCurrency = await LiabilityRows.PayGroupCurrencyAsync(db, period.PayGroupId, ct).ConfigureAwait(false);
         // The calculators read through their own contexts; the figures are asked outside the write transaction, the rows are written in one transaction per batch.
         var figures = new Dictionary<Guid, LiabilityFigure>();
         foreach (var id in batch)
@@ -153,10 +155,13 @@ internal sealed class LiabilityService(
         {
             db.ChangeTracker.Clear();
             (added, corrected, unchanged, missing) = (0, 0, 0, 0);
-            var written = new List<(string Currency, decimal Movement)>();
+            var written = new List<(string Kind, LiabilityWritten Row)>();
             await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
             var now = clock.UtcNow;
-            foreach (var id in batch)
+            // Asked again under the lock: a settlement whose run was locked while the figures were worked out has released the balance (S1.83b, R-2145).
+            await LiabilityRows.LockAsync(db, batch, ct).ConfigureAwait(false);
+            var settled = (await LiabilityRows.Settled(db, kind).Where(id => batch.Contains(id)).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+            foreach (var id in batch.Where(id => !settled.Contains(id)))
             {
                 var figure = figures[id];
                 if (!figure.IsFigure || figure.Amount is null)
@@ -166,75 +171,32 @@ internal sealed class LiabilityService(
                     continue;
                 }
 
-                var company = period.CompanyId;
-                await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.employments where id = {id} for update", ct).ConfigureAwait(false);
-                var chain = await (from a in db.Set<LiabilityAccrual>().AsNoTracking()
-                                   join p in db.Set<PayPeriod>().AsNoTracking() on a.PayPeriodId equals p.Id
-                                   where a.EmploymentId == id && a.Kind == kind
-                                   select new { a.Id, a.PayPeriodId, a.Seq, a.Movement, a.ReversesAccrualId, p.EndDate }).ToListAsync(ct).ConfigureAwait(false);
-                var chainBalance = chain.Sum(c => c.Movement);
-                var reversed = chain.Where(c => c.ReversesAccrualId != null).Select(c => c.ReversesAccrualId!.Value).ToHashSet();
-                var live = chain.FirstOrDefault(c => c.PayPeriodId == period.Id && c.ReversesAccrualId == null && !reversed.Contains(c.Id));
-                var newest = !chain.Any(c => c.EndDate > period.EndDate);
                 var amount = decimal.Round(figure.Amount.Value, 4, MidpointRounding.AwayFromZero);
-                var (step, movement) = LiabilityRules.Plan(amount, chainBalance, live?.Movement, newest);
-                if (step == LiabilityStep.Skip)
+                var basis = new { status = figure.Status, amount, asOf = period.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), detail = figure.Basis };
+                var row = await LiabilityRows.SetAsync(db, period, id, kind, amount, figure.CurrencyCode?.Trim(), groupCurrency, basis, preview, now, actor.UserId, ct).ConfigureAwait(false);
+                switch (row.Step)
                 {
-                    unchanged++;
-                    continue;
+                    case LiabilityStep.Skip:
+                        unchanged++;
+                        continue;
+                    case LiabilityStep.Add:
+                        added++;
+                        break;
+                    default:
+                        corrected++;
+                        break;
                 }
 
-                if (preview)
+                if (!preview)
                 {
-                    if (step == LiabilityStep.Add) { added++; } else { corrected++; }
-                    continue;
+                    written.Add((kind, row));
                 }
-
-                var seq = chain.Where(c => c.PayPeriodId == period.Id).Select(c => c.Seq).DefaultIfEmpty(0).Max();
-                var basis = JsonSerializer.SerializeToDocument(new { status = figure.Status, amount, asOf = period.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), detail = figure.Basis }, JsonSerializerOptions.Web);
-                var currency = figure.CurrencyCode ?? "XXX";
-                var balance = chainBalance;
-                if (step == LiabilityStep.Correct)
-                {
-                    var reversal = new LiabilityAccrual
-                    {
-                        Id = Guid.CreateVersion7(now), CompanyId = company, EmploymentId = id, PayPeriodId = period.Id, Kind = kind, Seq = ++seq, Movement = -live!.Movement, Balance = balance - live.Movement,
-                        CurrencyCode = currency, Basis = basis, ReversesAccrualId = live.Id, CreatedAt = now, CreatedBy = actor.UserId,
-                    };
-                    db.Add(reversal);
-                    await db.SaveChangesAsync(ct).ConfigureAwait(false);
-                    written.Add((currency, reversal.Movement));
-                    balance = reversal.Balance;
-                    corrected++;
-                }
-                else
-                {
-                    added++;
-                }
-
-                db.Add(new LiabilityAccrual
-                {
-                    Id = Guid.CreateVersion7(now), CompanyId = company, EmploymentId = id, PayPeriodId = period.Id, Kind = kind, Seq = ++seq, Movement = amount - balance, Balance = amount,
-                    CurrencyCode = currency, Basis = basis, ReversesAccrualId = null, CreatedAt = now, CreatedBy = actor.UserId,
-                });
-                written.Add((currency, amount - balance));
-                await db.SaveChangesAsync(ct).ConfigureAwait(false);
             }
 
             if (written.Count > 0)
             {
-                // One event per batch, in the batch's own transaction (review M1, H2): it carries only the movement written here, so Finance's events add up whatever order or recalculation.
-                var batchId = Guid.CreateVersion7(now);
-                db.Add(new OutboxMessage
-                {
-                    Id = batchId, OccurredAt = now, EventType = FundEvents.LiabilityAccrued, AggregateType = FundEvents.LiabilityAggregate, AggregateId = period.Id,
-                    Payload = JsonSerializer.SerializeToDocument(new
-                    {
-                        companyId = period.CompanyId, payPeriodId = period.Id, batchId, periodEnd = period.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), taxYear = period.TaxYear, periodNo = period.PeriodNo,
-                        currencyCode = written[0].Currency, byKind = new[] { new { kind, movement = written.Sum(w => w.Movement) } },
-                    }, JsonSerializerOptions.Web),
-                    Headers = JsonSerializer.SerializeToDocument(new { actor = actor.UserId }, JsonSerializerOptions.Web),
-                });
+                // In the batch's own transaction (review M1, H2).
+                LiabilityRows.Publish(db, period, written, now, actor.UserId);
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
             }
 

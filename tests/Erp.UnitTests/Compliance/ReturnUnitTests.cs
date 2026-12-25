@@ -55,23 +55,24 @@ public sealed class ReturnUnitTests
     }
 
     [Fact]
-    public void FR_HRM_CPL_05_the_figures_are_the_sums_and_the_latest_year_to_date_values_the_engine_stored_plus_the_separate_rate_figures()
+    public void FR_HRM_CPL_05_the_figures_are_the_sums_and_the_latest_year_to_date_values_the_engine_stored_with_the_separate_rate_figures_inside_them_once()
     {
-        // Three fictional TEST periods: the year-to-date values are the stored ones of the latest period, nothing is worked out again; the separate-rate income and tax are sums and are added once.
+        // Three fictional TEST periods. The year-to-date values are the stored ones of the latest period, nothing is worked out again. As the engine stores them (TaxCalculation), they hold the
+        // separate-rate income and tax from the month these were paid; the slab figures are the rest (S1.83b, R-2144: this test expected them to be added a second time, 3,500 and 110).
         CertificateResult R(int month, decimal gross, decimal ded, decimal net, decimal taxableYtd, decimal taxYtd, decimal sepIncome = 0m, decimal sepTax = 0m) =>
             new(new DateOnly(2026, month, 1), gross, ded, net, 0m, taxableYtd, taxYtd, sepIncome, sepTax);
         var f = ReturnRules.Figures(
-            [R(9, 1000m, 100m, 900m, 1000m, 10m), R(7, 1000m, 100m, 900m, 1000m, 10m), R(8, 1000m, 120m, 880m, 2000m, 25m, 500m, 40m)],
+            [R(9, 1000m, 100m, 900m, 3000m, 70m), R(7, 1000m, 100m, 900m, 1000m, 10m), R(8, 1000m, 120m, 880m, 2000m, 60m, 500m, 40m)],
             [new PreviousEmployerLine(7000m, 70m), new PreviousEmployerLine(500m, 5m)]);
         Assert.Equal(3000m, f.Gross);
         Assert.Equal(320m, f.Deductions);
         Assert.Equal(2680m, f.Net);
-        Assert.Equal(1000m, f.SlabTaxableIncome); // the latest period (September) holds the stored year to date
-        Assert.Equal(10m, f.SlabTax);
+        Assert.Equal(2500m, f.SlabTaxableIncome); // the latest period (September) holds the stored year to date, 3,000 and 70
+        Assert.Equal(30m, f.SlabTax);
         Assert.Equal(500m, f.SeparateTaxedIncome);
         Assert.Equal(40m, f.SeparateTax);
-        Assert.Equal(1500m, f.TaxableIncome);
-        Assert.Equal(50m, f.TaxDeducted);
+        Assert.Equal(3000m, f.TaxableIncome);
+        Assert.Equal(70m, f.TaxDeducted);
         Assert.Equal(3, f.Periods);
         Assert.Equal(7500m, f.PreviousEmployerTaxableIncome); // shown apart, never added to this employer's figures
         Assert.Equal(75m, f.PreviousEmployerTaxDeducted);

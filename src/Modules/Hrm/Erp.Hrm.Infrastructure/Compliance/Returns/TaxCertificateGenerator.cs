@@ -97,8 +97,9 @@ internal sealed class TaxCertificateGenerator(HrmDbContext db, IClock clock, ICu
         var units = assignment is null ? [] : await org.FindAsync(OrgRecordKind.OrgUnit, [assignment.OrgUnitId], ct).ConfigureAwait(false);
 
         var previous = await db.Set<PreviousEmployerIncome>().AsNoTracking().Where(p => p.EmploymentId == employmentId && p.TaxYear == taxYear).ToListAsync(ct).ConfigureAwait(false);
+        // The year-to-date values are those of the result worked out last, also when the last month has more than one run (S1.83b, R-2144).
         var figures = ReturnRules.Figures(
-            [.. rows.Select(r => new CertificateResult(r.Period.StartDate, r.Result.Gross, r.Result.Deductions, r.Result.Net, r.Result.EmployerCost, r.Result.TaxableIncomeYtd, r.Result.TaxYtd, r.Result.SeparateTaxedIncome, r.Result.SeparateTax))],
+            [.. rows.OrderBy(r => r.Period.StartDate).ThenBy(r => r.Result.UpdatedAt).Select(r => new CertificateResult(r.Period.StartDate, r.Result.Gross, r.Result.Deductions, r.Result.Net, r.Result.EmployerCost, r.Result.TaxableIncomeYtd, r.Result.TaxYtd, r.Result.SeparateTaxedIncome, r.Result.SeparateTax))],
             [.. previous.Select(p => new PreviousEmployerLine(p.TaxableIncome, p.TaxDeducted))]);
 
         var resultIds = rows.Select(r => r.Result.Id).ToList();

@@ -116,9 +116,10 @@ public static class ReturnRules
     }
 
     /// <summary>
-    /// The figures of a certificate: gross, deductions and net are sums of the employee's final results of the tax year (reversed ones left out), the slab income and tax are the year-to-date values
-    /// the statutory calculator stored on the latest of them, the separate-rate figures are sums of the results' own (they are kept out of the slab figures), and the totals add the two. Nothing is worked out
-    /// again here, so a certificate equals the S1.36 result totals (FR-HRM-CPL-05).
+    /// The figures of a certificate: gross, deductions and net are sums of the employee's final results of the tax year (reversed ones left out). The taxable income and the tax deducted are the year-to-date
+    /// values the statutory calculator stored on the latest of them: they hold every payment and every tax, at a separate rate too (<c>TaxCalculation</c>). The separate-rate figures are sums of the results'
+    /// own, and the slab figures are the rest (S1.83b, R-2144: before, the separate-rate figures were added a second time). Nothing is worked out again here, so a certificate equals the S1.36 result totals
+    /// (FR-HRM-CPL-05).
     /// </summary>
     public static CertificateFigures Figures(IReadOnlyCollection<CertificateResult> results, IReadOnlyCollection<PreviousEmployerLine> previous)
     {
@@ -128,7 +129,7 @@ public static class ReturnRules
         var separateIncome = results.Sum(r => r.SeparateTaxedIncome);
         var separateTax = results.Sum(r => r.SeparateTax);
         return new CertificateFigures(
-            ytd.Gross, ytd.Deductions, ytd.Net, ytd.TaxableIncomeYtd, ytd.TaxYtd, separateIncome, separateTax, ytd.TaxableIncomeYtd + separateIncome, ytd.TaxYtd + separateTax, ytd.Periods,
+            ytd.Gross, ytd.Deductions, ytd.Net, ytd.TaxableIncomeYtd - separateIncome, ytd.TaxYtd - separateTax, separateIncome, separateTax, ytd.TaxableIncomeYtd, ytd.TaxYtd, ytd.Periods,
             previous.Sum(p => p.TaxableIncome), previous.Sum(p => p.TaxDeducted));
     }
 
@@ -156,7 +157,7 @@ public sealed record CertificateResult(DateOnly PeriodStart, decimal Gross, deci
 /// <summary>A previous employer's income of the tax year (S1.36b), shown apart from this employer's figures.</summary>
 public sealed record PreviousEmployerLine(decimal TaxableIncome, decimal TaxDeducted);
 
-/// <summary>The figures of a certificate; <see cref="TaxableIncome"/> and <see cref="TaxDeducted"/> add the separate-rate income and tax to the slab figures.</summary>
+/// <summary>The figures of a certificate; <see cref="TaxableIncome"/> and <see cref="TaxDeducted"/> are the slab figures and the separate-rate ones together.</summary>
 public sealed record CertificateFigures(
     decimal Gross, decimal Deductions, decimal Net, decimal SlabTaxableIncome, decimal SlabTax, decimal SeparateTaxedIncome, decimal SeparateTax, decimal TaxableIncome, decimal TaxDeducted, int Periods,
     decimal PreviousEmployerTaxableIncome, decimal PreviousEmployerTaxDeducted);

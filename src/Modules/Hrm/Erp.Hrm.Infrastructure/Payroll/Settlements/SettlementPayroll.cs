@@ -70,7 +70,7 @@ internal sealed class SettlementInputProvider(HrmDbContext db) : IPayInputProvid
 /// The settlement at its run's lock and payment (slice S1.43 Build item 5; FR-XM-29, FR-XM-05). Before the lock: every leaver of a final-settlement run has an approved settlement
 /// whose payable lines are exactly what the run worked out. At the lock, in its transaction: each recovered loan or advance is settled in the loan ledger by the amount the
 /// settlement recovered (entry <c>settlement_recovery</c>, its open installments settled early, the loan settled when nothing is left; S1.41's receipt rule, R-182), and the leave
-/// the settlement paid out is posted as <c>encashment</c> entries (dated in the next open period when the last day is locked, S1.31). When the run is paid, the settlement is
+/// the settlement paid out is posted as <c>encashment</c> entries (dated in the next open period when the last day is locked, S1.31); what was set aside for the leaver is released (S1.83b). When the run is paid, the settlement is
 /// paid and final.
 /// </summary>
 internal static class SettlementLocking
@@ -117,6 +117,7 @@ internal static class SettlementLocking
         var leave = 0;
         var leaveRefused = 0;
         var bonds = 0;
+        var released = 0;
         if (run.Kind != PayRunKinds.FinalSettlement)
         {
             return [];
@@ -210,6 +211,9 @@ internal static class SettlementLocking
                 }
             }
 
+            // What was set aside month by month for the gratuity and the leave this settlement pays is released (S1.83b, R-2145; FR-HRM-CMP-07): the payment is the run's own cost.
+            released += await Compensation.LiabilityRows.ReleaseSettledAsync(db, run, settlement, now, actor, ct).ConfigureAwait(false);
+
             // Training bonds (S1.50b item 7, LND-06): the bonds the settlement's bond_recovery line was worked out from are closed by the lock, as recovered (the amount they
             // recovered) or fulfilled (nothing to recover). A waiver or a new bond cannot happen once the settlement is sent, so the figures are the ones the approver saw.
             if (await db.Set<FinalSettlementLine>().AsNoTracking().AnyAsync(l => l.SettlementId == settlement.Id && l.Kind == "bond_recovery" && (l.LineStatus == "calculated" || l.LineStatus == "not_applicable"), ct).ConfigureAwait(false)
@@ -229,7 +233,7 @@ internal static class SettlementLocking
             }
         }
 
-        return new Dictionary<string, object?> { ["loansSettled"] = loans, ["leavePosted"] = leave, ["leaveRefused"] = leaveRefused, ["bondsClosed"] = bonds };
+        return new Dictionary<string, object?> { ["loansSettled"] = loans, ["leavePosted"] = leave, ["leaveRefused"] = leaveRefused, ["bondsClosed"] = bonds, ["liabilitiesReleased"] = released };
     }
 
     /// <summary>The run was paid: its approved settlements are paid and from now on never change (FR-XM-05); the event says so without an amount.</summary>

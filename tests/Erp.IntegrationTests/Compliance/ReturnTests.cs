@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.PayRuns;
 using Erp.IntegrationTests.Payslips;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
@@ -45,10 +46,10 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
     public async Task S146b_FR_HRM_CPL_02_a_return_is_made_from_locked_runs_records_the_run_ids_and_a_regeneration_is_a_new_version()
     {
         var r = await PayslipRig.CreateAsync(_h, fx, lockRun: false);
-        var officer = await OfficerAsync(r);
+        var officer = await OfficerAsync(r.Pay.Rig);
         var calculated = await r.CalculatedRunAsync();
-        await DocumentTemplateAsync(r, "test_return_doc", "report", "csv", "employee_no,gross,net,version\n{{ for l in lines }}{{ l.employee_no }},{{ l.gross }},{{ l.net }},{{ return.version }}\n{{ end }}");
-        var template = await ReturnTemplateAsync(r, "test_return", "return", "csv", "test_return_doc", """{"source":"run_results"}""");
+        await DocumentTemplateAsync(r.Pay.Rig, "test_return_doc", "report", "csv", "employee_no,gross,net,version\n{{ for l in lines }}{{ l.employee_no }},{{ l.gross }},{{ l.net }},{{ return.version }}\n{{ end }}");
+        var template = await ReturnTemplateAsync(r.Pay.Rig, "test_return", "return", "csv", "test_return_doc", """{"source":"run_results"}""");
 
         // Not locked yet: refused, nothing made.
         var early = await _h.PostAsync(officer, Returns + "/generate", new { templateId = template, payRunIds = new[] { calculated }, periodLabel = "TEST-1" }, Ct);
@@ -101,10 +102,10 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
     public async Task S146b_FR_HRM_CPL_02_GHR_06_a_return_needs_its_right_the_salary_class_and_a_usable_template_and_document_layout()
     {
         var r = await PayslipRig.CreateAsync(_h, fx);
-        var officer = await OfficerAsync(r);
-        await DocumentTemplateAsync(r, "test_return_doc2", "report", "csv", "employee_no,gross\n{{ for l in lines }}{{ l.employee_no }},{{ l.gross }}\n{{ end }}");
-        var template = await ReturnTemplateAsync(r, "test_return2", "return", "csv", "test_return_doc2", """{"source":"run_results"}""");
-        var noDocument = await ReturnTemplateAsync(r, "test_return_nodoc", "return", "csv", "missing_doc", """{"source":"run_results"}""");
+        var officer = await OfficerAsync(r.Pay.Rig);
+        await DocumentTemplateAsync(r.Pay.Rig, "test_return_doc2", "report", "csv", "employee_no,gross\n{{ for l in lines }}{{ l.employee_no }},{{ l.gross }}\n{{ end }}");
+        var template = await ReturnTemplateAsync(r.Pay.Rig, "test_return2", "return", "csv", "test_return_doc2", """{"source":"run_results"}""");
+        var noDocument = await ReturnTemplateAsync(r.Pay.Rig, "test_return_nodoc", "return", "csv", "missing_doc", """{"source":"run_results"}""");
         var body = new { templateId = template, payRunIds = new[] { r.Run }, periodLabel = "TEST-2" };
 
         // An employee cannot make or list returns; a missing document layout is a plain refusal.
@@ -137,10 +138,10 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
     public async Task S146b_FR_HRM_CPL_05_a_tax_certificate_equals_the_result_totals_is_provisional_until_the_year_closes_and_an_employee_sees_only_their_own()
     {
         var r = await PayslipRig.CreateAsync(_h, fx);
-        var officer = await OfficerAsync(r);
-        await DocumentTemplateAsync(r, "test_certificate_doc", "certificate", "pdf",
+        var officer = await OfficerAsync(r.Pay.Rig);
+        await DocumentTemplateAsync(r.Pay.Rig, "test_certificate_doc", "certificate", "pdf",
             "<div><p>{{ company.name }}</p><p>Test certificate / ٹیسٹ سرٹیفکیٹ {{ certificate.tax_year }}</p><p>{{ employee.full_name }}</p><p>Gross {{ figures.gross }}</p><p>Tax {{ figures.tax_deducted }}</p>{{ if certificate.provisional }}<p>PROVISIONAL</p>{{ end }}</div>");
-        await ReturnTemplateAsync(r, "test_certificate", "certificate", "pdf", "test_certificate_doc", """{"source":"tax_year_totals"}""");
+        await ReturnTemplateAsync(r.Pay.Rig, "test_certificate", "certificate", "pdf", "test_certificate_doc", """{"source":"tax_year_totals"}""");
         var year = await _h.ScalarAsync<int>("select tax_year from hrm.pay_results where employment_id = $1 limit 1", Ct, r.A);
 
         // An employee can neither ask for certificates nor list everybody's.
@@ -150,10 +151,10 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
 
         var queued = await _h.PostAsync(officer, Certificates + "/generate", new { companyId = r.Pay.Rig.Company, taxYear = year }, Ct);
         Assert.Equal(HttpStatusCode.Accepted, queued.Status);
-        await RunJobAsync(r);
+        await RunJobAsync(r.Pay.Rig);
         Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.statutory_returns where kind = 'certificate' and tax_year = $1 and version_no = 1 and company_id = $2", Ct, year, r.Pay.Rig.Company));
 
-        // The certificate's figures are the stored results' totals (gross, deductions, net, tax year to date plus separate-rate tax), exactly.
+        // The certificate's figures are the stored results' totals (gross, deductions, net and the tax year to date, which holds the separate-rate tax: S1.83b, R-2144), exactly.
         var list = await _h.GetAsync(officer, $"{Certificates}?companyId={r.Pay.Rig.Company}&taxYear={year}", Ct);
         Assert.Equal(HttpStatusCode.OK, list.Status);
         Assert.Equal(2, list.Json.GetProperty("items").GetArrayLength());
@@ -164,7 +165,7 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal(await _h.ScalarAsync<decimal>("select coalesce(sum(gross), 0) from hrm.pay_results where employment_id = $1 and tax_year = $2", Ct, employment, year), Money(f, "gross"));
             Assert.Equal(await _h.ScalarAsync<decimal>("select coalesce(sum(deductions), 0) from hrm.pay_results where employment_id = $1 and tax_year = $2", Ct, employment, year), Money(f, "deductions"));
             Assert.Equal(await _h.ScalarAsync<decimal>("select coalesce(sum(net), 0) from hrm.pay_results where employment_id = $1 and tax_year = $2", Ct, employment, year), Money(f, "net"));
-            Assert.Equal(await _h.ScalarAsync<decimal>("select coalesce(max(tax_ytd), 0) + coalesce(sum(separate_tax), 0) from hrm.pay_results where employment_id = $1 and tax_year = $2", Ct, employment, year), Money(f, "taxDeducted"));
+            Assert.Equal(await _h.ScalarAsync<decimal>("select coalesce(max(tax_ytd), 0) from hrm.pay_results where employment_id = $1 and tax_year = $2", Ct, employment, year), Money(f, "taxDeducted"));
             Assert.True(item.GetProperty("provisional").GetBoolean()); // the tax year's periods are not all closed
             Assert.Equal(r.Run, item.GetProperty("sourceRunIds")[0].GetGuid());
         }
@@ -194,10 +195,10 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
 
         // A second request without "regenerate" makes nothing more; a regeneration makes version 2 for both and keeps version 1.
         Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(officer, Certificates + "/generate", new { companyId = r.Pay.Rig.Company, taxYear = year }, Ct)).Status);
-        await RunJobAsync(r);
+        await RunJobAsync(r.Pay.Rig);
         Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.statutory_returns where kind = 'certificate' and company_id = $1", Ct, r.Pay.Rig.Company));
         Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(officer, Certificates + "/generate", new { companyId = r.Pay.Rig.Company, taxYear = year, regenerate = true, reason = "correction" }, Ct)).Status);
-        await RunJobAsync(r);
+        await RunJobAsync(r.Pay.Rig);
         Assert.Equal(4L, await _h.ScalarAsync<long>("select count(*) from hrm.statutory_returns where kind = 'certificate' and company_id = $1", Ct, r.Pay.Rig.Company));
         Assert.Equal(2, (await _h.GetAsync(officer, $"{Certificates}?companyId={r.Pay.Rig.Company}&taxYear={year}", Ct)).Json.GetProperty("items").GetArrayLength());
         Assert.Equal(4, (await _h.GetAsync(officer, $"{Certificates}?companyId={r.Pay.Rig.Company}&taxYear={year}&includeSuperseded=true", Ct)).Json.GetProperty("items").GetArrayLength());
@@ -209,19 +210,19 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
     public async Task S146b_FR_HRM_CPL_05_GHR_06_an_officer_without_the_salary_class_makes_no_certificate_and_one_employee_can_be_asked_for_alone()
     {
         var r = await PayslipRig.CreateAsync(_h, fx);
-        await DocumentTemplateAsync(r, "test_certificate_doc3", "certificate", "pdf", "<div><p>{{ employee.employee_no }} {{ figures.gross }}</p></div>");
-        await ReturnTemplateAsync(r, "test_certificate3", "certificate", "pdf", "test_certificate_doc3", """{"source":"tax_year_totals"}""");
+        await DocumentTemplateAsync(r.Pay.Rig, "test_certificate_doc3", "certificate", "pdf", "<div><p>{{ employee.employee_no }} {{ figures.gross }}</p></div>");
+        await ReturnTemplateAsync(r.Pay.Rig, "test_certificate3", "certificate", "pdf", "test_certificate_doc3", """{"source":"tax_year_totals"}""");
         var year = await _h.ScalarAsync<int>("select tax_year from hrm.pay_results where employment_id = $1 limit 1", Ct, r.A);
         var plain = await _h.UserAsync(Ct);
         await _h.AssignAsync(plain, await _h.RoleAsync(Ct, Rights, [("*", "all")]), null, r.Pay.Rig.Today.AddDays(-1), null, Ct); // no salary class
 
         Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(plain, Certificates + "/generate", new { companyId = r.Pay.Rig.Company, taxYear = year }, Ct)).Status);
-        await RunJobAsync(r);
+        await RunJobAsync(r.Pay.Rig);
         Assert.True(0L == await _h.ScalarAsync<long>("select count(*) from hrm.statutory_returns where kind = 'certificate' and company_id = $1", Ct, r.Pay.Rig.Company), await _h.ScalarAsync<string>("select coalesce(string_agg(employment_id::text || ' v' || version_no || ' ' || kind, ';'), '-') from hrm.statutory_returns where company_id = $1", Ct, r.Pay.Rig.Company)); // a certificate is never partial: nobody was readable
 
-        var officer = await OfficerAsync(r);
+        var officer = await OfficerAsync(r.Pay.Rig);
         Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(officer, Certificates + "/generate", new { companyId = r.Pay.Rig.Company, taxYear = year, employmentId = r.B }, Ct)).Status);
-        await RunJobAsync(r);
+        await RunJobAsync(r.Pay.Rig);
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.statutory_returns where kind = 'certificate' and employment_id = $1", Ct, r.B));
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.statutory_returns where kind = 'certificate' and employment_id = $1", Ct, r.A));
         var list = await _h.GetAsync(plain, $"{Certificates}?companyId={r.Pay.Rig.Company}&taxYear={year}", Ct);
@@ -230,26 +231,68 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(plain, $"{Certificates}/{list.Json.GetProperty("items")[0].GetProperty("id").GetGuid()}", Ct)).Status);
     }
 
+    [Fact]
+    public async Task S183b_FR_HRM_CPL_05_a_payment_taxed_at_a_separate_rate_is_in_the_certificates_totals_once_and_a_regeneration_replaces_a_certificate_made_before()
+    {
+        // TEST ONLY rule and tables: the bonus of 120,000 is taxed apart at 10% = 12,000; the salary of 100,000 a month at 2,500 a month by the slabs.
+        var t = await TaxTestSupport.RigAsync(_h, fx);
+        var (_, slab) = await TaxTestSupport.SlabAsync(_h, t.Rig.Company, t.Periods[0].Start);
+        var (_, rate) = await TaxTestSupport.SingleAsync(_h, t.Rig.Company, t.Periods[0].Start, "rate", 0.10m);
+        await TaxTestSupport.RuleAsync(_h, t.Rig, slab, irregular: new { kinds = new object[] { new { kind = "test_bonus", treatment = "separate_rate", rateTable = rate } }, arrearsOfEarlierYear = new { treatment = "in_month" } });
+        var bonus = await TaxTestSupport.IrregularComponentAsync(t, "test_bonus");
+        var hired = t.Periods[0].Start.AddDays(-30);
+        var employment = await t.Rig.HireAsync(hired);
+        await t.Rig.PayAsync(employment, t.Structure, hired, (t.Basic, 100_000m));
+        await TaxTestSupport.InputAsync(_h, t, employment, t.Periods[0], bonus, 120_000m);
+        foreach (var period in t.Periods.Take(2))
+        {
+            var run = await TaxTestSupport.CalculateAsync(t, period);
+            await _h.ExecAsync("update hrm.pay_runs set status = 'locked', stage_log = stage_log || jsonb_build_array(jsonb_build_object('stage', 'locked', 'at', now(), 'by', created_by)) where id = $1", Ct, run);
+            await _h.ExecAsync("update hrm.pay_run_employees set run_status = 'locked' where pay_run_id = $1 and status <> 'excluded'", Ct, run);
+        }
+
+        var officer = await OfficerAsync(t.Rig);
+        await DocumentTemplateAsync(t.Rig, "test_certificate_doc4", "certificate", "pdf", "<div><p>Income {{ figures.taxable_income }}</p><p>Tax {{ figures.tax_deducted }}</p></div>");
+        await ReturnTemplateAsync(t.Rig, "test_certificate4", "certificate", "pdf", "test_certificate_doc4", """{"source":"tax_year_totals"}""");
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(officer, Certificates + "/generate", new { companyId = t.Rig.Company, taxYear = t.TaxYear }, Ct)).Status);
+        await RunJobAsync(t.Rig);
+
+        // By hand: income 2 x 100,000 + 120,000 = 320,000, of which 120,000 apart; tax 2 x 2,500 + 12,000 = 17,000, of which 12,000 apart: what the two payslips deducted.
+        var list = await _h.GetAsync(officer, $"{Certificates}?companyId={t.Rig.Company}&taxYear={t.TaxYear}", Ct);
+        var figures = Assert.Single(list.Json.GetProperty("items").EnumerateArray()).GetProperty("figures");
+        Assert.Equal((320_000m, 17_000m), (Money(figures, "taxableIncome"), Money(figures, "taxDeducted")));
+        Assert.Equal((120_000m, 12_000m), (Money(figures, "separateTaxedIncome"), Money(figures, "separateTax")));
+        Assert.Equal((200_000m, 5_000m), (Money(figures, "slabTaxableIncome"), Money(figures, "slabTax")));
+        Assert.Equal(17_000m, await _h.ScalarAsync<decimal>("select sum(l.amount) from hrm.pay_result_lines l join hrm.pay_results r on r.id = l.result_id where r.employment_id = $1 and l.component_id = $2", Ct, employment, t.Tax));
+
+        // An issued certificate is never changed (FR-XM-05): a regeneration, with its reason, is version 2 and the first stays as it was issued.
+        var first = await _h.ScalarAsync<string>("select id::text || figures::text from hrm.statutory_returns where employment_id = $1 and kind = 'certificate'", Ct, employment);
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(officer, Certificates + "/generate", new { companyId = t.Rig.Company, taxYear = t.TaxYear, regenerate = true, reason = "TEST separate-rate figures" }, Ct)).Status);
+        await RunJobAsync(t.Rig);
+        Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.statutory_returns where employment_id = $1 and kind = 'certificate'", Ct, employment));
+        Assert.Equal(first, await _h.ScalarAsync<string>("select id::text || figures::text from hrm.statutory_returns where employment_id = $1 and kind = 'certificate' and version_no = 1", Ct, employment));
+    }
+
     // ------------------------------------------------------------------ support
 
     private static decimal Money(JsonElement figures, string name) => decimal.Parse(figures.GetProperty(name).GetString()!, CultureInfo.InvariantCulture);
 
-    private async Task<Guid> OfficerAsync(PayslipRig r)
+    private async Task<Guid> OfficerAsync(PayRunRig rig)
     {
         var user = await _h.UserAsync(Ct);
-        await _h.AssignAsync(user, await _h.RoleAsync(Ct, Rights, [("*", "all")], [("*", "class:salary", "editable")]), null, r.Pay.Rig.Today.AddDays(-1), null, Ct);
+        await _h.AssignAsync(user, await _h.RoleAsync(Ct, Rights, [("*", "all")], [("*", "class:salary", "editable")]), null, rig.Today.AddDays(-1), null, Ct);
         return user;
     }
 
     /// <summary>A document template of the company's own for entity <c>hrm.statutory_returns</c>, active at once (what the template service leaves after create and activate).</summary>
-    private async Task DocumentTemplateAsync(PayslipRig r, string code, string kind, string format, string body)
+    private async Task DocumentTemplateAsync(PayRunRig rig, string code, string kind, string format, string body)
     {
         var id = Guid.CreateVersion7();
         var version = Guid.CreateVersion7();
         await _h.ExecAsync("""
             insert into doc.templates (id, code, name_i18n, kind, entity_type, company_id, language, source, active_version_id, is_active, created_at, created_by, updated_at, updated_by, row_version)
             values ($1, $2, '{"en":"TEST ONLY layout"}', $5, 'hrm.statutory_returns', $3, 'en', 'tenant', null, true, now(), $4, now(), $4, 1)
-            """, Ct, id, code, r.Pay.Rig.Company, BaselineSeed.SystemUserId, kind);
+            """, Ct, id, code, rig.Company, BaselineSeed.SystemUserId, kind);
         await _h.ExecAsync("""
             insert into doc.template_versions (id, template_id, version, body, output_format, status, created_at, created_by, updated_at, updated_by, row_version)
             values ($1, $2, 1, $3, $4, 'active', now(), $5, now(), $5, 1)
@@ -258,13 +301,13 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     /// <summary>A pack-style return or certificate template (TEST ONLY: no real authority, layout or statutory value).</summary>
-    private async Task<Guid> ReturnTemplateAsync(PayslipRig r, string code, string kind, string fileType, string documentCode, string sources)
+    private async Task<Guid> ReturnTemplateAsync(PayRunRig rig, string code, string kind, string fileType, string documentCode, string sources)
     {
         var id = Guid.CreateVersion7();
         await _h.ExecAsync("""
             insert into hrm.statutory_return_templates (id, company_id, code, name_i18n, kind, authority, file_type, layout, field_sources, source, version_no, is_active, created_at, created_by, updated_at, updated_by, row_version)
             values ($1, $2, $3, '{"en":"TEST ONLY template","ur":"صرف ٹیسٹ سانچہ"}', $4, 'TEST AUTHORITY', $5, jsonb_build_object('documentTemplate', $6::text), $7::jsonb, 'pack', 1, true, now(), $8, now(), $8, 1)
-            """, Ct, id, r.Pay.Rig.Company, code, kind, fileType, documentCode, sources, BaselineSeed.SystemUserId);
+            """, Ct, id, rig.Company, code, kind, fileType, documentCode, sources, BaselineSeed.SystemUserId);
         return id;
     }
 
@@ -277,9 +320,9 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     /// <summary>Runs the certificate job in a worker that has a file store and a printing browser without a sandbox, and fails the test when a run of it failed.</summary>
-    private async Task RunJobAsync(PayslipRig r)
+    private async Task RunJobAsync(PayRunRig rig)
     {
-        await using var jobs = await r.Pay.Rig.JobsAsync();
+        await using var jobs = await rig.JobsAsync();
         await jobs.RunUntilIdleAsync(jobs.Worker(extra: s =>
         {
             Documents.DocumentTestServices.Register(s, _h.FilesRoot);

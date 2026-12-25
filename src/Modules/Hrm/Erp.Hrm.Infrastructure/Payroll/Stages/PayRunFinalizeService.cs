@@ -213,8 +213,8 @@ internal sealed class PayRunFinalizeService(
 
         // Review S1.39a findings 1 and 2: the period is worked out again for employees whose facts changed after the snapshot or whose period already carries
         // adjustments, so a cause that came while the run was open is never lost and a difference the run now pays itself is taken back. Only a regular run pays the
-        // period that the adjustments compare with (S1.39b).
-        if (run.Kind == PayRunKinds.Regular)
+        // period that the adjustments compare with (S1.39b), or the correction run that paid a reversed result again (S1.83b, R-2143).
+        if (run.Kind is PayRunKinds.Regular or PayRunKinds.Correction)
         {
             await Retro.RetroLocking.TrueUpAtLockAsync(db, run, [.. calculators.OrderBy(c => c.Code, StringComparer.Ordinal)], now, user, cancellationToken).ConfigureAwait(false);
         }

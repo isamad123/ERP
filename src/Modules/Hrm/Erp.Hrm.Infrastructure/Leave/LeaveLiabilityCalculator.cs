@@ -13,7 +13,8 @@ namespace Erp.Hrm.Infrastructure.Leave;
 
 /// <summary>
 /// The leave liability of one person on one date, the <c>leave_encashment</c> kind of the S1.44b accrual (slice S1.73b; FR-HRM-LVE-13, R-1270). The days are the leave ledger's balances
-/// up to the date (ledger entries are only added, so a past date gives the balance of that day), the payable part is what the leave policy lets be paid out
+/// up to the date (ledger entries are only added, so a past date gives the balance of that day; the days a year end carries
+/// into the next day still count on the last day, R-2147), the payable part is what the leave policy lets be paid out
 /// (<see cref="LeaveEncashmentRules"/>) and the value is the S1.43 leave formula over the <c>final_settlement</c> policy's wage (<see cref="LeaveValuation"/>): the same one rule as the settlement and
 /// the leave liability page, never a second formula. Days and value are kept on the accrual row (the <c>basis</c> detail names every type's balance and payable units); the accrual job
 /// publishes the period's movement through the S1.44b event <c>hrm.liability.accrued</c>, which the journal consumer turns into an accounting event when the customer exports journals (D-43: no ledger,
@@ -26,9 +27,14 @@ internal sealed class LeaveLiabilityCalculator(HrmDbContext db, IServiceProvider
     public async Task<LiabilityFigure> CalculateAsync(Guid employmentId, DateOnly asOf, CancellationToken cancellationToken)
     {
         var ct = cancellationToken;
+        var nextDay = asOf.AddDays(1);
         var balances = await (from l in db.Set<LeaveLedger>().AsNoTracking()
                               join t in db.Set<LeaveType>().AsNoTracking() on l.LeaveTypeId equals t.Id
-                              where l.EmploymentId == employmentId && l.EntryDate <= asOf
+                              where l.EmploymentId == employmentId
+                                    && (l.EntryDate <= asOf
+                                        // R-2147: on the leave year's last day the days carried over are still owed: the year end takes them out on this day and enters them on the next.
+                                        || (l.EntryDate == nextDay && l.Kind == "carry_forward" && l.Quantity > 0m && l.SourceType == LeaveYearEndPosting.Source
+                                            && !db.Set<LeaveLedger>().Any(x => x.ReversesEntryId == l.Id)))
                               group l by new { l.LeaveTypeId, t.Code, t.Unit, l.LeaveYear } into g
                               select new { g.Key.LeaveTypeId, g.Key.Code, g.Key.Unit, g.Key.LeaveYear, Quantity = g.Sum(x => x.Quantity) })
             .ToListAsync(ct).ConfigureAwait(false);
