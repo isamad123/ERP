@@ -102,7 +102,7 @@ function Currencies() {
         <Table label={t('cur.tab.currencies')} heads={[t('cur.code'), t('cur.name'), t('cur.symbol'), t('cur.decimals'), t('cur.rounding'), t('cur.state'), t('cur.actions')]}>
           {list.map((c) => (
             <tr key={c.code}>
-              <th scope="row"><bdi dir="ltr">{c.code}</bdi></th><td><bdi>{f.name(c.name)}</bdi></td><td><bdi>{c.symbol}</bdi></td><td>{f.int(c.decimals)}</td><td>{c.roundingIncrement ?? '–'}</td>
+              <th scope="row"><bdi dir="ltr" className="erp-code">{c.code}</bdi></th><td><bdi>{f.name(c.name)}</bdi></td><td><bdi>{c.symbol}</bdi></td><td>{f.int(c.decimals)}</td><td>{c.roundingIncrement ?? '–'}</td>
               <td><StatusChip status={c.isActive ? 'active' : 'inactive'} /></td>
               <td>{manage && <Button variant="secondary" aria-label={t('cur.edit.aria', { name: c.code })} onPress={() => setOpen(c)}>{t('cur.edit')}</Button>}</td>
             </tr>
@@ -147,7 +147,7 @@ function RateTypes() {
         <Table label={t('cur.tab.types')} heads={[t('cur.code'), t('cur.name'), t('cur.expected'), t('cur.state'), t('cur.actions')]}>
           {list.map((r) => (
             <tr key={r.id}>
-              <th scope="row"><bdi dir="ltr">{r.code}</bdi></th><td><bdi>{f.name(r.nameI18n)}</bdi></td><td>{t(INTERVALS[(r.expectedInterval ?? 'none') as keyof typeof INTERVALS])}</td>
+              <th scope="row"><bdi dir="ltr" className="erp-code">{r.code}</bdi></th><td><bdi>{f.name(r.nameI18n)}</bdi></td><td>{t(INTERVALS[(r.expectedInterval ?? 'none') as keyof typeof INTERVALS])}</td>
               <td><StatusChip status={r.isActive ? 'active' : 'inactive'} /></td>
               <td>{manage && <Button variant="secondary" aria-label={t('cur.edit.aria', { name: r.code })} onPress={() => setOpen(r)}>{t('cur.edit')}</Button>}</td>
             </tr>
@@ -296,7 +296,7 @@ function Gaps() {
         <Table label={t('cur.tab.gaps')} heads={[t('cur.gaps.pair'), t('cur.gaps.expected'), t('cur.gaps.missing'), t('cur.gaps.days')]}>
           {r.pairs.map((p) => (
             <tr key={p.fromCurrency + p.toCurrency}>
-              <th scope="row"><bdi dir="ltr">{p.fromCurrency} – {p.toCurrency}</bdi></th><td>{f.int(p.expected)}</td><td>{f.int(p.missing)}</td>
+              <th scope="row"><bdi dir="ltr" className="erp-code">{p.fromCurrency} – {p.toCurrency}</bdi></th><td>{f.int(p.expected)}</td><td>{f.int(p.missing)}</td>
               <td>{p.gaps.length === 0 ? t('cur.gaps.none') : p.gaps.map((g) => (g.from === g.to ? f.day(g.from) : t('cur.gaps.range', { from: f.day(g.from), to: f.day(g.to) }))).join(', ')}</td>
             </tr>
           ))}

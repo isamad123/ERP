@@ -33,6 +33,7 @@ async function onDevice(browser: Browser, username: string, width: number, heigh
 async function settled(page: Page): Promise<void> {
   await expect(page.locator('main h1').first()).toBeVisible();
   await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+  await page.waitForLoadState('networkidle'); // a page left in the middle of renewing its session would be signed out
 }
 
 /** Buttons, tabs and fields a finger could miss: lower than 44 pixels. Links inside a sentence are text (WCAG 2.5.8 leaves them out). */
@@ -41,11 +42,8 @@ const SMALL = `() => [...document.querySelectorAll('button, [role="tab"], select
   .filter((e) => e.getBoundingClientRect().height < 43.5)
   .map((e) => Math.round(e.getBoundingClientRect().height) + 'px ' + e.tagName.toLowerCase() + '.' + String(e.className).slice(0, 40) + ' ' + (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 30))`;
 
-let admin: Person | null = null;
-async function administrator(browser: Browser): Promise<Person> {
-  admin ??= await person(browser, { permissions: ADMIN, displayName: 'Ayesha Admin' });
-  return admin;
-}
+/** A person of its own for each test, so each passes alone and none meets a session of another. */
+const administrator = (browser: Browser): Promise<Person> => person(browser, { permissions: ADMIN, displayName: 'Ayesha Admin' });
 
 test('FR-ADM-UXA-06 FR-UX-A11Y-12 every administration screen works by touch on a tablet, upright and on its side', async ({ browser }) => {
   const { username, page: desk } = await administrator(browser);
