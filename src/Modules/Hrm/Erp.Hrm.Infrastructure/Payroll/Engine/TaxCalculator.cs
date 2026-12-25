@@ -74,7 +74,7 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
         // Review S1.54d finding 1: for an employment with a verified arrears election, each year-to-date line of an earlier tax year keeps the year it relates to, so a later
         // batch of the same year is taxed on top of the batches already paid (a line of a person without one is written as before).
         var arrearsElected = elections.Where(e => e.Kind == TaxElections.ArrearsEarlierYears).Select(e => e.EmploymentId).ToHashSet();
-        var yearToDate = await YearToDateAsync(request, ids, PayPeriodRules.TaxYearStart(request.TaxYear, group.TaxYearStartMonth), arrearsElected, ct).ConfigureAwait(false);
+        var yearToDate = await YearToDateAsync(db, request, ids, PayPeriodRules.TaxYearStart(request.TaxYear, group.TaxYearStartMonth), arrearsElected, ct).ConfigureAwait(false);
         var electionYears = electionIds.Count == 0 ? [] : await db.Set<TaxElectionYear>().AsNoTracking().Where(y => electionIds.Contains(y.ElectionId))
             .Select(y => new { y.ElectionId, y.TaxYear, y.TaxableIncome, y.Tax }).ToListAsync(ct).ConfigureAwait(false);
         var classRecords = (await db.Set<TaxpayerClassRecord>().AsNoTracking().Where(r => ids.Contains(r.EmploymentId) && r.TaxYear == request.TaxYear)
@@ -220,7 +220,7 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
     /// day (ruling Q2): results of runs not cancelled and not this one, of earlier periods, or of this period once locked (an off-cycle run of the same period);
     /// and the number of earlier periods with a result.
     /// </summary>
-    private async Task<Dictionary<Guid, (IReadOnlyList<TaxYearToDateLine> Lines, int Paid, decimal SeparateIncome, decimal SeparateTax)>> YearToDateAsync(StatutoryFreezeRequest r, List<Guid> asked, DateOnly yearStart, HashSet<Guid> arrearsElected, CancellationToken ct)
+    internal static async Task<Dictionary<Guid, (IReadOnlyList<TaxYearToDateLine> Lines, int Paid, decimal SeparateIncome, decimal SeparateTax)>> YearToDateAsync(HrmDbContext db, StatutoryFreezeRequest r, List<Guid> asked, DateOnly yearStart, HashSet<Guid> arrearsElected, CancellationToken ct)
     {
         // The same employer is the company: a person rehired in the same company and tax year keeps the earlier employment's year to date (review S1.36a
         // finding 2); another company is a previous employer (S1.36b records it).

@@ -342,17 +342,37 @@ public sealed partial class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
 
         AfterMonth((first.Id, first.Start, first.End));
 
-        // Month end: the same tax once, 97,500 already paid, net 0. The next month: 2,500 again (counted twice it would be less), 200,000 taxable to date.
+        // On the 3rd of the next month that month is paid early too (half), worked out before the first month's salary run exists. The first month then: the same tax once, 97,500 already paid, net 0.
+        var second = t.Periods[1];
+        var earlyTwo = await CreatedAsync(rig, second.Id, rig.Today, parts, employmentIds: [employee], share: 50m);
+        await CalculatedAsync(rig, earlyTwo);
         var regular = await rig.RunAsync(first.Id);
         await CalculatedAsync(rig, regular);
         Assert.Equal((100_000m, 100_000m, 0m), await FiguresAsync(regular, employee));
         Assert.Equal(2_500m, await TaxTestSupport.TaxOfAsync(_h, t, regular, employee));
         await LockAsync(rig, regular);
-        AfterMonth((t.Periods[1].Id, t.Periods[1].Start, t.Periods[1].End));
-        var next = await rig.RunAsync(t.Periods[1].Id);
+
+        // R-2129 compares the tax year to date at a salary run's lock. An early run is left out of it on both sides: its own tax is provisional, so the first month locked meanwhile does not send it back.
+        await LockAsync(rig, earlyTwo);
+        var paid = await _h.ScalarAsync<decimal>("select net from hrm.pay_results where pay_run_id = $1", Ct, earlyTwo);
+
+        // Nor does it stand in the way of a certificate: nobody is withheld because the latest result is an early payment with no tax to date (R-2144).
+        var officer = await _h.UserAsync(Ct);
+        await _h.AssignAsync(officer, await _h.RoleAsync(Ct, ["hrm.statutory_returns.read", "hrm.pay.tax_certificate.read_all", "hrm.pay.results.read", "hrm.pay_results.read", "hrm.employments.read"], [("*", "all")], [("*", "class:salary", "editable")]), null,
+            rig.Today.AddDays(-1), null, Ct);
+        var certificates = await _h.GetAsync(officer, $"/api/hrm/tax-certificates?companyId={rig.Company}&taxYear={t.TaxYear}", Ct);
+        Assert.True(certificates.Status == HttpStatusCode.OK, certificates.Body);
+        Assert.Empty(certificates.Json.GetProperty("withheld").EnumerateArray());
+
+        // The second salary run locks too, first time: 2,500 again (counted twice it would be less), 200,000 taxable and 5,000 of tax to date; the net is what was not paid early.
+        AfterMonth((second.Id, second.Start, second.End));
+        var next = await rig.RunAsync(second.Id);
         await CalculatedAsync(rig, next);
         Assert.Equal(2_500m, await TaxTestSupport.TaxOfAsync(_h, t, next, employee));
         Assert.Equal((200_000m, 5_000m), (await _h.ScalarAsync<decimal>("select taxable_income_ytd from hrm.pay_results where pay_run_id = $1", Ct, next), await _h.ScalarAsync<decimal>("select tax_ytd from hrm.pay_results where pay_run_id = $1", Ct, next)));
+        Assert.Equal(97_500m - paid, (await FiguresAsync(next, employee)).Net);
+        await LockAsync(rig, next);
+        Assert.Equal((0m, 0m), (await BalanceAsync(early), await BalanceAsync(earlyTwo)));
     }
 
     // ------------------------------------------------------------------ leaving

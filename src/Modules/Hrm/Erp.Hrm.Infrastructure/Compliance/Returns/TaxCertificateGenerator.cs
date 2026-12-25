@@ -65,6 +65,10 @@ internal sealed class TaxCertificateGenerator(HrmDbContext db, IClock clock, ICu
             order by 1 limit {take}
             """).ToListAsync(ct).ConfigureAwait(false);
 
+    /// <summary>Those of the employments for whom no certificate is made (<see cref="CertificateTaxCheck"/>).</summary>
+    public Task<HashSet<Guid>> DifferingAsync(Guid companyId, int taxYear, IReadOnlyCollection<Guid> employmentIds, CancellationToken ct) =>
+        CertificateTaxCheck.DifferingAsync(db, companyId, taxYear, employmentIds, ct);
+
     /// <summary>Renders the certificate of one employee (outside any transaction: the file store commits on its own); null when the caller may not read this employee's results.</summary>
     public async Task<MadeCertificate?> RenderAsync(Guid employmentId, int taxYear, CertificateTemplate template, string? reason, CancellationToken ct)
     {
@@ -99,8 +103,9 @@ internal sealed class TaxCertificateGenerator(HrmDbContext db, IClock clock, ICu
         var previous = await db.Set<PreviousEmployerIncome>().AsNoTracking().Where(p => p.EmploymentId == employmentId && p.TaxYear == taxYear).ToListAsync(ct).ConfigureAwait(false);
         // S1.82a (R-2105): "already paid" is pay received early, not a deduction of the year.
         var early = await Payroll.EarlySalary.EarlySalaryLedger.TakenByResultAsync(db, [.. rows.Select(r => r.Result.Id)], ct).ConfigureAwait(false);
+        var locked = await Payroll.Stages.RunLocks.AtAsync(db, [.. rows.Select(r => r.Run.Id)], ct).ConfigureAwait(false);
         var figures = ReturnRules.Figures(
-            [.. rows.Select(r => new CertificateResult(r.Period.StartDate, r.Result.Gross, r.Result.Deductions - early.GetValueOrDefault(r.Result.Id), r.Result.Net + early.GetValueOrDefault(r.Result.Id), r.Result.EmployerCost, r.Result.TaxableIncomeYtd, r.Result.TaxYtd, r.Result.SeparateTaxedIncome, r.Result.SeparateTax))],
+            [.. rows.Select(r => new CertificateResult(r.Period.StartDate, r.Result.Gross, r.Result.Deductions - early.GetValueOrDefault(r.Result.Id), r.Result.Net + early.GetValueOrDefault(r.Result.Id), r.Result.EmployerCost, r.Result.TaxableIncomeYtd, r.Result.TaxYtd, r.Result.SeparateTaxedIncome, r.Result.SeparateTax, locked.GetValueOrDefault(r.Run.Id), r.Result.UpdatedAt))],
             [.. previous.Select(p => new PreviousEmployerLine(p.TaxableIncome, p.TaxDeducted))]);
 
         var resultIds = rows.Select(r => r.Result.Id).ToList();

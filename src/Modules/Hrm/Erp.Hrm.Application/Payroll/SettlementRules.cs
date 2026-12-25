@@ -158,7 +158,17 @@ public sealed record LeaveEncashmentFrozen(
     string? PolicyCode, Guid? PolicyVersionId, SettlementRule? Rule, string? RuleProblem, IReadOnlyList<LeavePayout> Payouts, string? Waiting, string? Currency, IReadOnlyList<SettlementWagePart> WageParts);
 
 /// <summary>One leave type's payout at separation: the balance on the last working day, the units the leave policy lets be paid out (its encashment cap) and why.</summary>
-public sealed record LeavePayout(Guid LeaveTypeId, string LeaveTypeCode, string Unit, int LeaveYear, decimal Balance, decimal Units, string Explanation);
+public sealed record LeavePayout(Guid LeaveTypeId, string LeaveTypeCode, string Unit, int LeaveYear, decimal Balance, decimal Units, string Explanation)
+{
+    /// <summary>The leave year the payout is entered in: the one that holds the days (S1.83b, R-2147: the next one once a year end carried them over).</summary>
+    public int LedgerYear { get; init; } = LeaveYear;
+
+    /// <summary>The units the payout takes out of the ledger: less than <see cref="Units"/> when a year end entered its own payout and no pay run pays it to a leaver.</summary>
+    public decimal LedgerUnits { get; init; } = Units;
+
+    /// <summary>Days are left and no leave policy names the type: nothing is paid for want of a rule, and what was set aside for them stays (R-2145).</summary>
+    public bool Undecided { get; init; }
+}
 
 /// <summary>The answer of a pure settlement calculation: the line kind, status, amount, reason and steps (the <see cref="SettlementLineOutcome"/> of the contract).</summary>
 public static class SettlementCalculation

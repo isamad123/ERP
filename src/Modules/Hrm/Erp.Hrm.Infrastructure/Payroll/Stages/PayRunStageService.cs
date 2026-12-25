@@ -211,7 +211,8 @@ internal sealed class PayRunStageService(
             duplicates.UnionWith(shared.Select(x => x.EmploymentId));
         }
 
-        // The same employee and one-time component paid by another run of the period that is not cancelled (ruling Q4; one-time inputs only).
+        // The same employee and one-time component paid by another run of the period that is not cancelled (ruling Q4; one-time inputs only). A reversed result paid nothing: what it used was given back for the
+        // correction run to pay (S1.39b), which this flag would stop for good (S1.83b, R-2143).
         var oneTime = await db.Set<PayInput>().AsNoTracking().Where(i => i.ConsumedByRunId == run.Id && i.Status == "consumed")
             .Select(i => new { i.EmploymentId, i.ComponentId }).Distinct().ToListAsync(ct).ConfigureAwait(false);
         if (oneTime.Count > 0)
@@ -223,6 +224,7 @@ internal sealed class PayRunStageService(
                                    join other in db.Set<PayRun>().AsNoTracking() on r.PayRunId equals other.Id
                                    where other.Id != run.Id && other.PayPeriodId == run.PayPeriodId && other.Status != "cancelled"
                                          && employments.Contains(r.EmploymentId) && componentIds.Contains(l.ComponentId) && l.Amount != 0m
+                                         && !db.Set<PayResultReversal>().Any(v => v.ResultId == r.Id)
                                    select new { r.EmploymentId, l.ComponentId }).Distinct().ToListAsync(ct).ConfigureAwait(false);
             var pairs = oneTime.Select(o => (o.EmploymentId, o.ComponentId)).ToHashSet();
             duplicates.UnionWith(elsewhere.Where(e => pairs.Contains((e.EmploymentId, e.ComponentId))).Select(e => e.EmploymentId));

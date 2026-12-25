@@ -112,7 +112,7 @@ function MakeReturnDialog({ onOpenChange }: { onOpenChange: (open: boolean) => v
 }
 
 export function CertificatesTab() {
-  const { t } = useText();
+  const { t, server } = useText();
   const { can, writable, activeCompany: active, me } = useShell();
   const activeCompany = active ?? me.companies[0] ?? null; // the company in view; a person with one company has no switcher
   const refusal = useRefusal();
@@ -134,7 +134,8 @@ export function CertificatesTab() {
     mutationFn: async (x: TaxCertificate) => saveFile(await returnsApi.certificateFile(x.id), `tax-certificate-${x.taxYear}-v${x.versionNo}.pdf`),
     onError: (e) => toast.error(refusal(e)),
   });
-  const items = list.data ?? [];
+  const items = list.data?.items ?? [];
+  const withheld = list.data?.withheld ?? [];
   return (
     <div className="erp-stack">
       <p>{t('cpl.cert.intro')}</p>
@@ -148,6 +149,11 @@ export function CertificatesTab() {
       {problem && <Banner tone="danger" title={problem}>{null}</Banner>}
       {list.isPending && <Skeleton lines={4} />}
       {list.isError && <ErrorPanel title={t('cpl.loadError')} message={refusal(list.error)} action={<Button variant="primary" onPress={() => { void list.refetch(); }}>{t('cpl.retry')}</Button>} />}
+      {withheld.length > 0 && (
+        <Banner tone="warning" title={t('cpl.cert.withheld', { count: withheld.length })}>
+          {[...new Set(withheld.map((x) => x.reason))].map((reason) => <p key={reason}>{server(reason)}</p>)}
+          <ul>{withheld.map((x) => <li key={x.employmentId}><bdi>{x.employeeNo ?? ''}</bdi> <bdi>{x.employeeName}</bdi></li>)}</ul>
+        </Banner>)}
       {list.data && items.length === 0 && <EmptyState title={t('cpl.cert.empty')}>{t('cpl.cert.empty.body')}</EmptyState>}
       {items.length > 0 && (
         <ScrollRegion label={t('cpl.cert.region')}>

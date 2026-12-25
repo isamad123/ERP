@@ -116,9 +116,25 @@ internal sealed class TaxCertificateService(
         var rows = await q.OrderByDescending(r => r.TaxYear).ThenBy(r => r.EmploymentId).ThenByDescending(r => r.VersionNo).Skip(Math.Max(0, query.Offset)).Take(Math.Clamp(query.Limit, 1, Most)).ToListAsync(cancellationToken).ConfigureAwait(false);
         var plan = await fields.PlanAsync(StatutoryReturnAccess.Fields, StatutoryReturnAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var levels = await plan.ResolveAsync(rows, Source, cancellationToken).ConfigureAwait(false);
+        var withheld = query is { CompanyId: { } ofCompany, TaxYear: { } ofYear, Offset: 0 } ? await WithheldAsync(ofCompany, ofYear, query.EmploymentId, cancellationToken).ConfigureAwait(false) : [];
         var names = await NamesAsync(rows.Select(r => r.EmploymentId).OfType<Guid>().Distinct().ToList(), cancellationToken).ConfigureAwait(false);
         var items = rows.Select((r, i) => View(r, names.GetValueOrDefault(r.EmploymentId ?? Guid.Empty), levels.Count > i && levels[i].Of("figures") >= FieldAccessLevel.ReadOnly)).ToList();
-        return new PeopleResult(PeopleOutcome.Done, Body: new { items });
+        return new PeopleResult(PeopleOutcome.Done, Body: new { items, withheld });
+    }
+
+    /// <summary>The people of the company and year, whose results the caller may read, for whom no certificate is made, with the reason (S1.83b, R-2144); no amount.</summary>
+    private async Task<List<object>> WithheldAsync(Guid companyId, int taxYear, Guid? employmentId, CancellationToken cancellationToken)
+    {
+        var differing = await CertificateTaxCheck.DifferingAsync(db, companyId, taxYear, employmentId is { } one ? [one] : null, cancellationToken).ConfigureAwait(false);
+        if (differing.Count == 0)
+        {
+            return [];
+        }
+
+        var results = await scope.ApplyAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.TaxYear == taxYear && differing.Contains(r.EmploymentId)), PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var names = await NamesAsync(await results.Select(r => r.EmploymentId).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        return [.. names.OrderBy(n => n.Value.EmployeeNo, StringComparer.Ordinal).Take(Most)
+            .Select(n => (object)new { employmentId = n.Key, employeeNo = n.Value.EmployeeNo, employeeName = n.Value.Name, reason = ReturnErrors.CertificateTaxDiffers })];
     }
 
     public async Task<PeopleResult> MineAsync(CancellationToken cancellationToken)
