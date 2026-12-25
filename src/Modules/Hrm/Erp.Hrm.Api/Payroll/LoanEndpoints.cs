@@ -53,6 +53,8 @@ public static class LoanEndpoints
             PersonEndpoints.Answer(await s.OutstandingAsync(companyId, limit ?? 100, offset ?? 0, ct).ConfigureAwait(false))), "catalog", Loans, LoanPermissions.ReportsRead);
         Tag(app.MapGet("/api/hrm/loan-reports/reconciliation", async ([FromQuery] Guid? companyId, ILoanReportService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ReconciliationAsync(companyId, ct).ConfigureAwait(false))), "catalog", Loans, LoanPermissions.ReportsRead);
+        Tag(app.MapGet("/api/hrm/loan-reports/benefit-facts", async ([FromQuery] Guid? companyId, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, ILoanReportService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.BenefitFactsAsync(companyId, from, to, ct).ConfigureAwait(false))), "catalog", Loans, LoanPermissions.ReportsRead); // S1.75d, FR-HRM-LON-06
         return app;
     }
 

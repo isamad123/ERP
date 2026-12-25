@@ -60,6 +60,7 @@ internal sealed class PaymentRunQueries(
             if (access[i].Of("approved_total") >= FieldAccessLevel.ReadOnly)
             {
                 item["approvedTotal"] = claim.ApprovedTotal;
+                item["payable"] = Erp.Hrm.Application.Expenses.ClaimPayableRules.Payable(claim.ApprovedTotal ?? 0m, claim.CompanyPaidTotal, claim.AdvanceAppliedTotal); // S1.75d (R-2058): what a run pays
                 shown++;
             }
 

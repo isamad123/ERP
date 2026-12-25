@@ -1,10 +1,10 @@
 // One question of a company form rendered natively (S1.71b's review form, shared since S1.71c with the exit form): the server's block with its label, help and control. A missing mandatory
 // answer is said in words beside the question.
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 import type { ReviewAnswerValue, ReviewBlock } from '@erp/mobile-api-client';
 import { formatNumber } from '@erp/mobile-i18n';
 import type { Language } from '@erp/mobile-i18n';
-import { Body, Button, colours, useLook } from '../shell/ui';
+import { Body, Button, colours, useLook, TextInput } from '../shell/ui';
 import { styles } from './ui';
 
 const pick = (name: Record<string, string>, language: Language, fallback = '') => name[language] ?? name.en ?? Object.values(name)[0] ?? fallback;

@@ -35,6 +35,16 @@ public sealed partial class HrmProbe(IsolationFixture fx, WebApplication app)
     /// <summary>S1.75c: the id of an active loan of the probe token's own employment (a change request is made by the borrower), derived from that employment's id.</summary>
     private static Guid ProbeOwnLoan(Guid employment) => new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes("probe-own-loan:" + employment.ToString("N"))).AsSpan(0, 16));
 
+    /// <summary>S1.75d: a deterministic id of the probe's card and travel statement material, so the routes need no extra material field.</summary>
+    private static Guid ProbeCard(Guid seed, string tag) => new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes("probe-card:" + tag + ":" + seed.ToString("N"))).AsSpan(0, 16));
+
+    /// <summary>S1.75d: a travel request as the screen sends it.</summary>
+    private static object ProbeTrip(Guid? employment) => new
+    {
+        employmentId = employment, purpose = "Probe", startDate = "2025-01-02", endDate = "2025-01-03", estimatedCost = 10m, advanceRequested = 5m,
+        legs = new[] { new { fromPlace = "A", toPlace = "B", travelOn = "2025-01-02", mode = "road" } },
+    };
+
     private static Guid ProbeInstallment(Guid loan) => new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes("probe-installment:" + loan.ToString("N"))).AsSpan(0, 16));
 
     private static readonly string PushSecret = "probe-" + Guid.NewGuid().ToString("N");
@@ -3305,6 +3315,23 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/loans/{id:guid}/detail" => ($"/api/hrm/loans/{m.LoanApproved}/detail", null),
             "POST /api/hrm/loans/{id:guid}/cancel" => ($"/api/hrm/loans/{m.LoanApproved}/cancel", null),
             // S1.75c: a loan change request names A's loan; HR's adjustment names A's loan and an installment that does not exist (the other customer must see no difference).
+            "POST /api/hrm/card-statements" => ("/api/hrm/card-statements", Json(new { companyId = m.Org.Company, statementRef = "PS-" + Guid.NewGuid().ToString("N")[..10], currencyCode = m.ClaimCurrency, paidBy = "company", lines = new[] { new { date = "2025-01-02", amount = 1m } } })),
+            "POST /api/hrm/card-statements/read-file" => ("/api/hrm/card-statements/read-file", Json(new { csv = "Date,Amount\n2025-01-02,1\n" })),
+            "POST /api/hrm/travel-requests" => ("/api/hrm/travel-requests", Json(ProbeTrip(m.Unlinked))),
+            "PUT /api/hrm/travel-requests/{id:guid}/draft" => ($"/api/hrm/travel-requests/{ProbeCard(m.WaitingClaim, "trip-draft")}/draft", Json(ProbeTrip(null))),
+            "POST /api/hrm/travel-requests/{id:guid}/submit" => ($"/api/hrm/travel-requests/{ProbeCard(m.WaitingClaim, "trip-submit")}/submit", Json(new { })),
+            "POST /api/hrm/travel-requests/{id:guid}/cancel" => ($"/api/hrm/travel-requests/{ProbeCard(m.WaitingClaim, "trip-cancel")}/cancel", Json(new { })),
+            "GET /api/hrm/travel-requests/{id:guid}/details" => ($"/api/hrm/travel-requests/{ProbeCard(m.WaitingClaim, "trip-draft")}/details", null),
+            "POST /api/hrm/travel-requests/{id:guid}/advance-decision" => ($"/api/hrm/travel-requests/{ProbeCard(m.WaitingClaim, "trip-waiting")}/advance-decision", Json(new { amount = 1m })),
+            "POST /api/hrm/travel-requests/{id:guid}/advance-entries" => ($"/api/hrm/travel-requests/{ProbeCard(m.WaitingClaim, "trip-paid")}/advance-entries", Json(new { kind = "paid", amount = 1m, date = "2025-01-02", reference = "PROBE" })),
+            "POST /api/hrm/travel-requests/{id:guid}/close" => ($"/api/hrm/travel-requests/{ProbeCard(m.WaitingClaim, "trip-close")}/close", Json(new { })),
+            "GET /api/hrm/loan-reports/benefit-facts" => ($"/api/hrm/loan-reports/benefit-facts?companyId={m.Org.Company}&from=2025-01-01&to=2025-06-30", null),
+            "GET /api/hrm/card-statements/{id:guid}/lines" => ($"/api/hrm/card-statements/{ProbeCard(m.WaitingClaim, "stmt")}/lines", null),
+            "POST /api/hrm/card-statements/{id:guid}/rematch" => ($"/api/hrm/card-statements/{ProbeCard(m.WaitingClaim, "empty")}/rematch", Json(new { })),
+            "GET /api/hrm/card-statement-lines/{id:guid}/candidates" => ($"/api/hrm/card-statement-lines/{ProbeCard(m.WaitingClaim, "ignore")}/candidates", null),
+            "POST /api/hrm/card-statement-lines/{id:guid}/match" => ($"/api/hrm/card-statement-lines/{ProbeCard(m.WaitingClaim, "match")}/match", Json(new { claimLineId = m.WaitingLine })),
+            "POST /api/hrm/card-statement-lines/{id:guid}/unmatch" => ($"/api/hrm/card-statement-lines/{ProbeCard(m.WaitingClaim, "unmatch")}/unmatch", Json(new { })),
+            "POST /api/hrm/card-statement-lines/{id:guid}/ignore" => ($"/api/hrm/card-statement-lines/{ProbeCard(m.WaitingClaim, "ignore")}/ignore", Json(new { reason = "Probe" })),
             "POST /api/hrm/loan-change-requests" => ("/api/hrm/loan-change-requests", Json(new { loanId = ProbeOwnLoan(m.Punching), kind = "skip", skipCount = 1, reason = "Probe" })),
             "POST /api/hrm/loans/{id:guid}/installments/{installmentId:guid}/adjust" => ($"/api/hrm/loans/{m.LoanActive}/installments/{ProbeInstallment(m.LoanActive)}/adjust", Json(new { action = "hold", reason = "Probe" })),
             "POST /api/hrm/loans/{id:guid}/disburse" => ($"/api/hrm/loans/{m.LoanApproved}/disburse", Json(new { date = "2025-01-02", reference = "PROBE-REF" })),
@@ -4175,6 +4202,50 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             }
         }
 
+        // S1.75d: a card statement with an empty one, an unmatched line that fits the waiting claim line, one to ignore and one already matched (written directly: the import is an HR service with a body of its own).
+        await using (var c = await fx.OpenAdminAsync(code, ct))
+        {
+            async Task Exec(string sql, params object[] values)
+            {
+                await using var command = new NpgsqlCommand(sql, c);
+                foreach (var value in values)
+                {
+                    command.Parameters.Add(new NpgsqlParameter { Value = value });
+                }
+
+                await command.ExecuteNonQueryAsync(ct);
+            }
+
+            var by = BaselineSeed.SystemUserId;
+            foreach (var (tag, lines) in new[] { ("stmt", 3), ("empty", 0) })
+            {
+                await Exec("""
+                    insert into hrm.card_statements (id, company_id, statement_ref, currency_code, paid_by, line_count, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, $4, 'employee', $5, now(), $6, now(), $6, 1)
+                    """, ProbeCard(waitingId, tag), org.Company, "PS-" + tag + "-" + waitingId.ToString("N")[^8..], claimCurrency, lines, by);
+            }
+
+            foreach (var (tag, amount, matched) in new[] { ("match", 10m, false), ("ignore", 11m, false), ("unmatch", 12m, true) })
+            {
+                await Exec("""
+                    insert into hrm.card_statement_lines (id, company_id, statement_id, txn_date, amount, currency_code, match_status, match_method, claim_line_id, matched_at, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now(), $11, now(), $11, 1)
+                    """, ProbeCard(waitingId, tag), org.Company, ProbeCard(waitingId, "stmt"), DateOnly.Parse(claimDay, System.Globalization.CultureInfo.InvariantCulture), amount, claimCurrency,
+                    matched ? "matched" : "unmatched", matched ? "manual" : DBNull.Value, matched ? Guid.CreateVersion7() : DBNull.Value, matched ? DateTimeOffset.UtcNow : DBNull.Value, by);
+            }
+
+            // Travel requests of the waiting claim's person, one in each state an action needs; made by somebody else, so the probe user is no party to them (FR-XM-32).
+            foreach (var (tag, status) in new[] { ("trip-draft", "draft"), ("trip-submit", "draft"), ("trip-cancel", "draft"), ("trip-waiting", "submitted"), ("trip-paid", "approved"), ("trip-close", "approved") })
+            {
+                await Exec("""
+                    insert into hrm.travel_requests (id, company_id, request_no, employment_id, purpose, start_date, end_date, currency_code, estimated_cost, advance_requested, advance_approved, status,
+                                                     created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, c.company_id, $2, c.employment_id, 'Probe', '2025-01-02', '2025-01-03', c.currency_code, 10, 5, case when $3 = 'approved' then 5 end, $3, now(), $4, now(), $4, 1
+                    from hrm.expense_claims c where c.id = $5
+                    """, ProbeCard(waitingId, tag), tag + "-" + waitingId.ToString("N")[^8..], status, Guid.CreateVersion7(), waitingId);
+            }
+        }
+
         // S1.24a: five vault entries (read, submit, verify, reject, remove; the first has no file, the others a clean sensitive PDF where the action needs one) and a type of the customer's own.
         var docs = Enumerable.Range(0, 5).Select(_ => Guid.CreateVersion7()).ToArray();
         // S1.24b: letters written directly (making one needs the template service), one for each action that changes a letter.
@@ -4699,6 +4770,16 @@ ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").Get
             pdf.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
             form.Add(pdf, "file", "probe.pdf");
             request.Content = form;
+        }
+        else if (body is not null && method == HttpMethod.Post && pathAndQuery == "/api/hrm/card-statements/read-file")
+        {
+            // S1.75d: the statement file as the screen sends it, with the columns chosen.
+            var csv = new ByteArrayContent(Encoding.UTF8.GetBytes(JsonDocument.Parse(body).RootElement.GetProperty("csv").GetString()!));
+            csv.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
+            request.Content = new MultipartFormDataContent
+            {
+                { csv, "file", "probe.csv" }, { new StringContent("Date"), "dateColumn" }, { new StringContent("Amount"), "amountColumn" }, { new StringContent("yyyy-MM-dd"), "dateFormat" },
+            };
         }
         else if (body is not null && method == HttpMethod.Post && pathAndQuery.StartsWith("/api/hrm/parallel-", StringComparison.Ordinal) && (pathAndQuery.EndsWith("/import", StringComparison.Ordinal) || pathAndQuery.Contains("/import?", StringComparison.Ordinal)))
         {

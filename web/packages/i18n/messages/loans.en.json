@@ -173,5 +173,18 @@
   "loan.adjust.done.release": "The installment is released.",
   "loan.adjust.done.move": "The installment was moved.",
   "loan.inst.held": "Held by HR",
-  "loan.inst.superseded": "Replaced"
+  "loan.inst.superseded": "Replaced",
+  "loan.facts.title": "Loan facts for tax",
+  "loan.facts.note": "Balances, interest charged and the benchmark rate in force, for a tax professional. No benefit and no tax is worked out here, and payroll does not use this page.",
+  "loan.facts.from": "From",
+  "loan.facts.to": "To",
+  "loan.facts.empty": "No loan had a balance in this period.",
+  "loan.facts.opening": "Opening balance",
+  "loan.facts.closing": "Closing balance",
+  "loan.facts.interest": "Interest charged",
+  "loan.facts.rate": "Yearly rate of the loan",
+  "loan.facts.benchmark": "Benchmark rate table",
+  "loan.facts.benchmark.none": "No benchmark rate table is chosen in the settings.",
+  "loan.facts.benchmark.missing": "Table {code} has no version in force in this period.",
+  "loan.facts.benchmark.version": "Table {code} from {day}: {rates}"
 }
