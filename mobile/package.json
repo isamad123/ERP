@@ -17,7 +17,9 @@
     "budget": "node scripts/budget.mjs",
     "gates": "node scripts/gates.mjs",
     "prebuild:android": "pnpm --filter @erp/mobile-app exec expo prebuild --platform android --no-install --clean",
-    "build:android": "node scripts/build-android.mjs"
+    "build:android": "node scripts/build-android.mjs",
+    "assurance": "node scripts/assurance.mjs",
+    "contract:record": "node scripts/contract-record.mjs"
   },
   "devDependencies": {
     "@babel/core": "7.29.19",

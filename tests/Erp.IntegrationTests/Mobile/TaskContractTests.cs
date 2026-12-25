@@ -47,15 +47,15 @@ public sealed class TaskContractTests(TenancyFixture fx) : IAsyncLifetime
             Licensed.Release();
         }
 
-        _real = await fx.StartAppAsync(null, Ct, services =>
+        _real = await ContractHosts.SharedAsync(fx, nameof(TaskContractTests), () => fx.StartAppAsync(null, CancellationToken.None, services =>
         {
             services.RemoveAll<IClock>();
             services.AddSingleton<IClock>(_h.Clock);
             Documents.DocumentTestServices.Register(services, _h.FilesRoot); // S1.70b: the task's evidence files are real uploads
-        }, realAccess: true, realServer: web => web.UseKestrel(o => o.Listen(IPAddress.Loopback, 0)));
+        }, realAccess: true, realServer: web => web.UseKestrel(o => o.Listen(IPAddress.Loopback, 0))));
     }
 
-    public async ValueTask DisposeAsync() => await _real.DisposeAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     public static TheoryData<string> Cases() =>
     [
@@ -79,9 +79,17 @@ public sealed class TaskContractTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_HRM_MOB_90_the_app_task_client_keeps_its_contract_with_the_server(string scenario)
     {
         var root = ContractNode.RepositoryRoot();
-        var environment = new Dictionary<string, string> { ["CONTRACT_HOST"] = TenancyFixture.HostOf(_h.Code), ["CONTRACT_CODE"] = _h.Code };
-        await ContractNode.RunAsync(root, scenario, Path.Combine(root, "mobile", "packages", "api-client", "src"), new Uri(_real.Urls.Single()).Port, environment, AnswerAsync, Ct);
+        await ContractNode.RunAsync(root, scenario, Path.Combine(root, "mobile", "packages", "api-client", "src"), new Uri(_real.Urls.Single()).Port, Phone, AnswerAsync, Ct);
     }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    [Trait("Suite", "MobileAssurance")]
+    [Trait("Requirement", "FR-HRM-ROA-02")]
+    [Trait("Requirement", "FR-HRM-API-01")]
+    public Task FR_HRM_ROA_02_the_frozen_calls_of_the_released_app_get_the_answers_they_got(string scenario) => ContractReplay.RunAsync(scenario, _real, Phone, AnswerAsync, Ct);
+
+    private Dictionary<string, string> Phone => new() { ["CONTRACT_HOST"] = TenancyFixture.HostOf(_h.Code), ["CONTRACT_CODE"] = _h.Code };
 
     private async Task<JsonObject> AnswerAsync(JsonObject ask)
     {

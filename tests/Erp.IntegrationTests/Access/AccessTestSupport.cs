@@ -74,7 +74,9 @@ public sealed class AccessHarness
     private static async Task<AccessHarness> StartAsync(TenancyFixture fx, string prefix, IReadOnlyDictionary<string, string?>? hostSettings = null,
         Action<IServiceCollection>? extra = null)
     {
-        var clock = new TestClock();
+        var shift = TimeSpan.FromDays(int.TryParse(Environment.GetEnvironmentVariable("ERP_TEST_CLOCK_SHIFT_DAYS"), out var days) ? days : 0);
+        var clock = new TestClock { Shift = shift };
+        clock.Reset();
         var code = prefix + fx.Suffix;
         var filesRoot = Path.Combine(Path.GetTempPath(), "erp-access-" + Guid.NewGuid().ToString("N"));
         await fx.ProvisionAsync(code, CancellationToken.None);
