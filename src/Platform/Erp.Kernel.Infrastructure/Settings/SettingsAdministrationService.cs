@@ -4,6 +4,7 @@ using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Access;
 using Erp.Kernel.Application.Settings;
+using Erp.Kernel.Contracts.Generated;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Domain.Settings;
 using Erp.Kernel.Infrastructure.Access;
@@ -291,7 +292,9 @@ public sealed class SettingsAdministrationService(
 
             var valueJson = value?.GetRawText();
             // S1.74a2 (R-1378, FR-KRN-ENT-11): consent to online activation or usage reporting is given only with a second person; withdrawing it never waits.
-            if (definition!.RequiresApproval && !Erp.Kernel.Application.ControlPlane.PushRelay.LicenceConsent.IsWithdrawal(key, value))
+            // R-2086: keeping copies of exchanged files for longer waits too; a shorter time never does.
+            if (definition!.RequiresApproval && !Erp.Kernel.Application.ControlPlane.PushRelay.LicenceConsent.IsWithdrawal(key, value)
+                && !await OnlyLowersAsync(c, tx, definition, value, ct).ConfigureAwait(false))
             {
                 return value is null && !await ExistsAsync(c, tx, key, layer, scopeId, ct).ConfigureAwait(false)
                     ? AccessResult.Invalid(SettingsErrors.NothingToReset)
@@ -309,6 +312,13 @@ public sealed class SettingsAdministrationService(
 
         return result;
     }
+
+    /// <summary>Numbers that wait for a second person only when they are raised (the direction of the floor rule R-1251); a reset counts as setting the shipped default.</summary>
+    private static readonly string[] HeldWhenRaised = [KernelSettingKeys.ItgFileExchangeArchiveDays];
+
+    private static async Task<bool> OnlyLowersAsync(NpgsqlConnection c, NpgsqlTransaction tx, SettingRow definition, JsonElement? value, CancellationToken ct) =>
+        HeldWhenRaised.Contains(definition.Key) && (value ?? definition.Default) is { ValueKind: JsonValueKind.Number } after && after.TryGetInt32(out var days)
+        && days <= await AccessDb.SettingIntAsync(c, tx, definition.Key, int.MinValue, ct).ConfigureAwait(false);
 
     private Task<AccessResult> ChangeFlagAsync(string key, string layer, Guid? scopeId, bool? enabled, string? reason, CancellationToken ct) =>
         RunAsync(SettingsPermissions.FlagsUpdate, async (c, tx, now, by) =>

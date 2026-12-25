@@ -5,6 +5,7 @@ using System.Text.Json;
 using Erp.IntegrationTests.ImportCentre;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
+using Erp.Kernel.Infrastructure.Documents;
 using Erp.Kernel.Infrastructure.Itg.FileExchange;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -312,59 +313,140 @@ public sealed class FileExchangeTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(names.Count, await UsersAsync("fxr"));
     }
 
-    [Fact]
-    public async Task FR_KRN_INT_06_the_archive_copy_goes_after_90_days_or_the_customers_own_number_and_the_run_stays()
+    /// <summary>One file taken by an exchange of its own. The folder is the test's own too: after a jump of 90 days the other tests' exchanges are due as well, and theirs take every file of "in".</summary>
+    private async Task<JsonElement> TakeAsync(string prefix)
     {
-        async Task<JsonElement> TakeAsync(string prefix)
-        {
-            // A folder of its own: after a jump of 91 days the other tests' exchanges are due too, and theirs take every file of "in".
-            await File.WriteAllBytesAsync(Path.Combine(Directory.CreateDirectory(Path.Combine(Own, "kept")).FullName, prefix + ".csv"), ImportRig.UsersCsv(prefix, 1), Ct);
-            var exchange = await CreateAsync(await InboundAsync(autoCommit: true, folder: "kept", pattern: prefix + "*.csv"));
-            await RunAsync(exchange);
-            return Assert.Single(await RunsAsync(exchange));
-        }
+        await File.WriteAllBytesAsync(Path.Combine(Directory.CreateDirectory(Path.Combine(Own, "kept")).FullName, prefix + ".csv"), ImportRig.UsersCsv(prefix, 1), Ct);
+        var exchange = await CreateAsync(await InboundAsync(autoCommit: true, folder: "kept", pattern: prefix + "*.csv"));
+        await RunAsync(exchange);
+        return Assert.Single(await RunsAsync(exchange));
+    }
 
-        async Task PurgeAsync()
-        {
-            await _rig.Jobs.QueueAsync("kernel.export_expire", ct: Ct);
-            await _rig.RunJobsAsync(Ct);
-        }
+    private async Task PurgeAsync()
+    {
+        await _rig.Jobs.QueueAsync("kernel.export_expire", ct: Ct);
+        await _rig.RunJobsAsync(Ct);
+    }
 
-        async Task<JsonElement> AgainAsync(JsonElement run) => Assert.Single(await RunsAsync(Guid.Parse(Text(run, "exchangeId")!)));
-        string FileOf(JsonElement run) => $"{Base}/{Text(run, "exchangeId")}/runs/{Text(run, "id")}/file";
-        async Task<string> StoredAsync(JsonElement run) => await _rig.ScalarAsync<string>("select f.storage_key from doc.files f join itg.file_exchange_runs r on r.archive_file_id = f.id where r.id = $1", Ct, Guid.Parse(Text(run, "id")!));
+    private static Guid ExchangeOf(JsonElement run) => Guid.Parse(Text(run, "exchangeId")!);
 
-        var plain = await TakeAsync("fxk");
+    private static string FileOf(JsonElement run) => $"{Base}/{Text(run, "exchangeId")}/runs/{Text(run, "id")}/file";
+
+    private Task<string> StoredAsync(JsonElement run) =>
+        _rig.ScalarAsync<string>("select f.storage_key from doc.files f join itg.file_exchange_runs r on r.archive_file_id = f.id where r.id = $1", Ct, Guid.Parse(Text(run, "id")!));
+
+    [Fact]
+    public async Task FR_KRN_INT_06_the_archive_copy_goes_after_its_90th_day_and_the_run_and_its_fingerprint_stay()
+    {
         var held = await TakeAsync("fxl");
         await _rig.ExecAsync("update doc.files set legal_hold = true where id = (select archive_file_id from itg.file_exchange_runs where id = $1)", Ct, Guid.Parse(Text(held, "id")!));
+        var plain = await TakeAsync("fxk");
         var key = await StoredAsync(plain);
-        _rig.Docs.Clock.Advance(TimeSpan.FromDays(89));
+
+        _rig.Docs.Clock.Advance(TimeSpan.FromDays(89)); // one day before
         await PurgeAsync();
         Assert.Equal(HttpStatusCode.OK, (await _rig.GetAsync(FileOf(plain), Ct)).Status);
-
-        _rig.Docs.Clock.Advance(TimeSpan.FromDays(2));
+        _rig.Docs.Clock.Advance(TimeSpan.FromDays(1)); // the last moment of its 90 days
         await PurgeAsync();
+        Assert.Equal(HttpStatusCode.OK, (await _rig.GetAsync(FileOf(plain), Ct)).Status);
+        _rig.Docs.Clock.Advance(TimeSpan.FromSeconds(1));
+        await PurgeAsync();
+
         await ExpectAsync(HttpStatusCode.Gone, "errors.file_exchange.no_archive", _rig.GetAsync(FileOf(plain), Ct));
         Assert.Null(await _rig.Docs.Store.GetAsync(key, Ct)); // the content itself, not only its row
-        var after = await AgainAsync(plain);
+        Assert.Equal(HttpStatusCode.OK, (await _rig.GetAsync(FileOf(held), Ct)).Status);
+        var after = Assert.Single(await RunsAsync(ExchangeOf(plain)));
         Assert.Equal((false, "done", "fxk.csv", Text(plain, "sha256")), (after.GetProperty("archived").GetBoolean(), Text(after, "status"), Text(after, "fileName"), Text(after, "sha256")));
-        Assert.Equal(1, await UsersAsync("fxk"));
-        Assert.Equal(HttpStatusCode.OK, (await _rig.GetAsync(FileOf(held), Ct)).Status); // legal hold
 
-        // The customer's own number, on copies already kept too.
-        var recent = await TakeAsync("fxm");
-        _rig.Docs.Clock.Advance(TimeSpan.FromDays(6));
-        await _rig.ExecAsync("insert into cfg.setting_values (id, setting_key, layer, scope_id, value, created_at, created_by, updated_at, updated_by) values (gen_random_uuid(), 'itg.file_exchange.archive_days', 'tenant', null, '5'::jsonb, now(), $1, now(), $1)", Ct, BaselineSeed.SystemUserId);
+        // The same content comes again under another name: still known, so not imported again.
+        await File.WriteAllBytesAsync(Path.Combine(Own, "kept", "fxk-again.csv"), ImportRig.UsersCsv("fxk", 1), Ct);
+        await RunAsync(ExchangeOf(plain));
+        Assert.Equal(["duplicate", "done"], (await RunsAsync(ExchangeOf(plain))).Select(r => Text(r, "status")));
+        Assert.Equal(1, await UsersAsync("fxk"));
+    }
+
+    [Fact]
+    public async Task FR_KRN_INT_06_a_deletion_that_stopped_half_way_is_finished_by_the_next_run()
+    {
+        var runs = new[] { await TakeAsync("fxn"), await TakeAsync("fxo"), await TakeAsync("fxp") };
+        var keys = new[] { await StoredAsync(runs[0]), await StoredAsync(runs[1]), await StoredAsync(runs[2]) };
+        _rig.Docs.Clock.Advance(TimeSpan.FromDays(91));
+        var store = new RefusingStore(new LocalFolderFileStore(_rig.Docs.Root), keys[1]);
+        _rig.NewWorker(extra: s =>
+        {
+            s.RemoveAll<IFileStore>();
+            s.AddSingleton<IFileStore>(store);
+        });
+        await PurgeAsync();
+
+        // The second could not be deleted: the others are gone, and nothing says that this one is.
+        Assert.Equal([false, true, false], await ArchivedAsync());
+        Assert.Equal(keys[1], await StoredAsync(runs[1]));
+        Assert.NotNull(await _rig.Docs.Store.GetAsync(keys[1], Ct));
+
+        store.Refused = null;
+        _rig.Docs.Clock.Advance(TimeSpan.FromDays(1));
+        await PurgeAsync();
+        Assert.Equal([false, false, false], await ArchivedAsync());
+        Assert.All(keys, k => Assert.False(File.Exists(Path.Combine(_rig.Docs.Root, k))));
+
+        async Task<List<bool>> ArchivedAsync()
+        {
+            var archived = new List<bool>();
+            foreach (var run in runs)
+            {
+                archived.Add(Assert.Single(await RunsAsync(ExchangeOf(run))).GetProperty("archived").GetBoolean());
+            }
+
+            return archived;
+        }
+    }
+
+    private sealed class RefusingStore(IFileStore inner, string refused) : IFileStore
+    {
+        public string? Refused { get; set; } = refused;
+
+        public Task PutAsync(string key, byte[] content, CancellationToken cancellationToken) => inner.PutAsync(key, content, cancellationToken);
+
+        public Task<byte[]?> GetAsync(string key, CancellationToken cancellationToken) => inner.GetAsync(key, cancellationToken);
+
+        public Task DeleteAsync(string key, CancellationToken cancellationToken) => key == Refused ? throw new IOException("the store does not answer") : inner.DeleteAsync(key, cancellationToken);
+
+        public Task<bool> ExistsAsync(string key, CancellationToken cancellationToken) => inner.ExistsAsync(key, cancellationToken);
+    }
+
+    [Fact]
+    public async Task FR_KRN_INT_06_keeping_copies_longer_waits_for_a_second_administrator_a_shorter_time_applies_at_once()
+    {
+        const string Setting = "/api/cfg/settings/itg.file_exchange.archive_days";
+        async Task<string?> DaysAsync() => await _rig.ScalarAsync<string?>("select value::text from cfg.setting_values where setting_key = 'itg.file_exchange.archive_days'", Ct);
+        var second = await _rig.Docs.UserAsync(Ct, "tenant_admin");
+        var recent = await TakeAsync("fxq");
         try
         {
+            Assert.Equal(HttpStatusCode.Accepted, (await _rig.PutJsonAsync(Setting, new { layer = "tenant", value = 365, reason = "keep longer" }, Ct)).Status);
+            Assert.Null(await DaysAsync());
+
+            Assert.Equal(HttpStatusCode.OK, (await _rig.PutJsonAsync(Setting, new { layer = "tenant", value = 5, reason = "keep shorter" }, Ct)).Status);
+            Assert.Equal("5", await DaysAsync());
+            _rig.Docs.Clock.Advance(TimeSpan.FromDays(6));
             await PurgeAsync();
+            Assert.False(Assert.Single(await RunsAsync(ExchangeOf(recent))).GetProperty("archived").GetBoolean()); // copies already kept too
+
+            // From 5 back to the shipped 90 is longer as well, whether set or reset; it applies once the second administrator approves.
+            Assert.Equal(HttpStatusCode.Accepted, (await _rig.PostJsonAsync(Setting + "/reset", new { layer = "tenant", reason = "back" }, Ct)).Status);
+            var held = await _rig.PutJsonAsync(Setting, new { layer = "tenant", value = 90, reason = "as shipped" }, Ct);
+            Assert.Equal(HttpStatusCode.Accepted, held.Status);
+            Assert.Equal("5", await DaysAsync());
+            var approve = $"/api/iam/maker-checker-requests/{held.Json.GetProperty("requestId").GetGuid()}/approve";
+            Assert.NotEqual(HttpStatusCode.OK, (await _rig.PostJsonAsync(approve, new { reason = "mine" }, Ct)).Status);
+            Assert.Equal(HttpStatusCode.OK, (await _rig.PostJsonAsync(approve, new { reason = "agreed" }, Ct, second)).Status);
+            Assert.Equal("90", await DaysAsync());
         }
         finally
         {
             await _rig.ExecAsync("delete from cfg.setting_values where setting_key = 'itg.file_exchange.archive_days'", Ct); // the class's tests share one customer
         }
-
-        Assert.False((await AgainAsync(recent)).GetProperty("archived").GetBoolean());
     }
 
     // ------------------------------------------------------------------ outbound

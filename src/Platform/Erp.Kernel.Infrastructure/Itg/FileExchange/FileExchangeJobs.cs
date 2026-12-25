@@ -558,25 +558,40 @@ internal static class FileExchangeStore
 
 /// <summary>
 /// The end of the archive copies (R-2085: 90 days unless the customer set another number). Only the content goes, through the file store's own purge, which keeps a copy on legal hold and writes the change log; the
-/// run stays with its file name, date, result and fingerprint, so the same content is still recognized.
+/// run stays with its file name, date, result and fingerprint, so the same content is still recognized. A copy that could not be deleted does not stop the others and is due again at the next run.
 /// </summary>
 internal static class FileExchangeArchives
 {
     private const int Batch = 500;
     private const int MostPerRun = 20_000;
+    private const int MostFailures = 20; // the store itself is down: no use in asking it thousands of times
 
-    public static async Task<int> PurgeAsync(NpgsqlConnection c, ExportFiles files, DateTimeOffset madeBefore, Guid by, CancellationToken ct)
+    public static async Task<(int Deleted, IReadOnlyList<Exception> Failures)> PurgeAsync(NpgsqlConnection c, ExportFiles files, DateTimeOffset madeBefore, Guid by, CancellationToken ct)
     {
-        var purged = 0;
+        var deleted = 0;
+        var failed = new List<Guid>();
+        var failures = new List<Exception>();
         for (var seen = 0; seen < MostPerRun; seen += Batch)
         {
             var due = await ApiClientService.ReadAsync(c, null, """
                 select f.id from itg.file_exchange_runs r join doc.files f on f.id = r.archive_file_id
-                where f.owner_type = 'itg.file_exchange_runs' and f.storage_key <> $1 and not f.legal_hold and f.created_at < $2 order by f.created_at, f.id limit $3
-                """, r => r.GetGuid(0), ct, Erp.Kernel.Contracts.Documents.FileStatuses.PurgedKey, madeBefore, Batch).ConfigureAwait(false);
+                where f.owner_type = 'itg.file_exchange_runs' and f.storage_key <> $1 and not f.legal_hold and f.created_at < $2 and f.id <> all($4) order by f.created_at, f.id limit $3
+                """, r => r.GetGuid(0), ct, Contracts.Documents.FileStatuses.PurgedKey, madeBefore, Batch, failed.ToArray()).ConfigureAwait(false);
             foreach (var file in due)
             {
-                purged += await files.PurgeAsync(file, by, ct).ConfigureAwait(false) ? 1 : 0;
+                try
+                {
+                    deleted += await files.PurgeAsync(file, by, ct, contentFirst: true).ConfigureAwait(false) ? 1 : 0;
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    failed.Add(file);
+                    failures.Add(e);
+                    if (failures.Count >= MostFailures)
+                    {
+                        return (deleted, failures);
+                    }
+                }
             }
 
             if (due.Count < Batch)
@@ -585,7 +600,7 @@ internal static class FileExchangeArchives
             }
         }
 
-        return purged;
+        return (deleted, failures);
     }
 }
 
