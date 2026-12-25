@@ -226,6 +226,7 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal($"180000:180000:{currency}", await r.LiabilityAsync(employment, "gratuity")); // approved is not settled: the lock is
             var locked = await r.LockRunAsync(run);
             Assert.True(locked.Status == HttpStatusCode.OK, locked.Body);
+            Assert.Equal($"180000:180000:{currency},-180000:0:{currency}", await r.LiabilityAsync(employment, "gratuity"));
             Assert.Equal(gratuity == 0m ? 1 : 2, await _h.ScalarAsync<int>("select (e->>'liabilitiesReleased')::int from hrm.pay_runs r, jsonb_array_elements(r.stage_log) e where r.id = $1 and e ? 'liabilitiesReleased'", Ct, run));
         }
 
