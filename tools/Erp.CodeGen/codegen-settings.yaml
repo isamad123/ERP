@@ -93,6 +93,11 @@ api_excluded:
   - hrm.task_activity
   - hrm.task_submissions
   - hrm.field_duty_assignments
+  # S1.81a (CR-199 Part A): who has a field journey is read and changed only through /api/hrm/attendance/journey-assignments, which counts people and asks for a second person.
+  - hrm.field_journeys
+  - hrm.field_journey_members
+  - hrm.field_journey_days
+  - hrm.field_journey_day_people
   # S1.67b (CR-154): the reminders already raised are read by no screen.
   - hrm.task_reminders
   # S1.72a (CR-161, R-1192): case types, cases, members, notes and the stage log are read only through the case services (/api/hrm/case-types, /api/hrm/cases,

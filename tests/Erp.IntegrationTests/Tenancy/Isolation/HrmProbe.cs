@@ -1294,6 +1294,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         // S1.64c: the map, the executive summary, the evidence of one punch, the acceptable use and the purpose register.
         || pattern.StartsWith("/api/hrm/attendance/location-map", StringComparison.Ordinal) || pattern.StartsWith("/api/hrm/attendance/location-evidence/", StringComparison.Ordinal)
         || pattern.StartsWith("/api/hrm/attendance/location-use", StringComparison.Ordinal) || pattern.StartsWith("/api/hrm/attendance/location-purposes", StringComparison.Ordinal)
+        || pattern.StartsWith("/api/hrm/attendance/journey", StringComparison.Ordinal) || pattern == "/api/hrm/attendance/my-journey" // S1.81a: field journeys and who has one
         || pattern == "/api/hrm/executive/map"; // S1.69c: the executive map over the S1.64c summary
 
     /// <summary>A registered phone and a device-bound session of the customer's token user (S1.61a), so a mobile command can be sent as that user.</summary>
@@ -1330,6 +1331,25 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
             markers.Add((await Recruitment.CareersSupport.ScalarAsync<Guid>(c, "select id from hrm.location_notices where company_id = $1 and version_no = $2 limit 1", ct, company, version)).ToString());
             return version;
+        }
+
+        string Journey(long? rowVersion) => Json(new
+        {
+            companyId = company, targetKind = "employees", employmentIds = new[] { a.Employment }, validFrom = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(3), rowVersion,
+        });
+
+        async Task<Guid> JourneyAsync()
+        {
+            var id = Guid.CreateVersion7();
+            await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+            await Recruitment.CareersSupport.ExecAsync(c, """
+                insert into hrm.field_journeys (id, company_id, series_id, version_no, target_kind, people_count, note, valid_from, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, $1, 1, 'employees', 1, 'probe', current_date - 1, now(), $3, now(), $3)
+                """, ct, id, company, Guid.CreateVersion7());
+            await Recruitment.CareersSupport.ExecAsync(c, "insert into hrm.field_journey_members (id, company_id, journey_id, employment_id, created_at, created_by) values ($1, $2, $3, $4, now(), $5)",
+                ct, Guid.CreateVersion7(), company, id, a.Employment, BaselineSeed.SystemUserId);
+            markers.Add(id.ToString());
+            return id;
         }
 
         switch (endpoint.Method + " " + endpoint.Pattern)
@@ -1468,6 +1488,23 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 markers.Add(purpose.ToString());
                 return ($"{root}/location-purposes/{purpose}", Json(new { purpose = "To check attendance at authorised workplaces (probe)", status = "to_review" }), markers);
             }
+
+            // S1.81a: an assignment of an employee of A running since yesterday (written by SQL: the service starts one tomorrow at the earliest), A's lists, and the person's own day.
+            case "GET /api/hrm/attendance/journey-assignments":
+                await JourneyAsync();
+                return ($"{root}/journey-assignments?companyId={company}", null, markers);
+            case "POST /api/hrm/attendance/journey-assignments":
+            case "POST /api/hrm/attendance/journey-assignments/preview":
+                return (endpoint.Pattern, Journey(null), markers);
+            case "POST /api/hrm/attendance/journey-assignments/{id:guid}/change":
+                return ($"{root}/journey-assignments/{await JourneyAsync()}/change", Journey(1), markers);
+            case "POST /api/hrm/attendance/journey-assignments/{id:guid}/end":
+                return ($"{root}/journey-assignments/{await JourneyAsync()}/end", Json(new { validTo = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(3), rowVersion = 1 }), markers);
+            case "GET /api/hrm/attendance/journeys":
+                return ($"{root}/journeys?employmentId={a.Employment}&precision=site", null, markers);
+            case "GET /api/hrm/attendance/journeys/people":
+                await JourneyAsync();
+                return ($"{root}/journeys/people?companyId={company}", null, markers);
 
             case "GET /api/hrm/attendance/location-purposes/dpia":
                 return ($"{root}/location-purposes/dpia?companyId={company}&language=en", null, markers);

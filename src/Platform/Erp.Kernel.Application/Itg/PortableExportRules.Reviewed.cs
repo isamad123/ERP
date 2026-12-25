@@ -29,6 +29,7 @@ public static partial class PortableExportRules
         consumable_entitlements consumable_issues contracts course_sessions courses critical_roles device_user_maps duty_requests
         early_salary_releases early_salary_transactions employee_bank_accounts employee_documents employee_letters employment_assignments employment_events employment_statutory_registrations
         employments exchange_rates expense_categories expense_claim_lines expense_claims expiry_reminders feedback_entries field_duty_assignments
+        field_journey_day_people field_journey_days field_journey_members field_journeys
         final_settlement_items final_settlement_lines final_settlements form_definitions form_responses form_versions geo_fences goal_updates
         goals grades headcount_budgets headcount_plan_lines headcount_plans helpdesk_canned helpdesk_categories helpdesk_messages
         helpdesk_queue_members helpdesk_queues helpdesk_ratings helpdesk_ticket_links helpdesk_tickets id_cards improvement_plan_items

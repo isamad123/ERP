@@ -91,6 +91,10 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ExpiryReminderConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FeedbackEntryConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FieldDutyAssignmentConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FieldJourneyDayPeopleConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FieldJourneyDayConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FieldJourneyMemberConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FieldJourneyConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FinalSettlementItemConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FinalSettlementLineConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FinalSettlementConfiguration());
@@ -340,6 +344,10 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IExpiryReminderRepository, global::Erp.Hrm.Infrastructure.Generated.ExpiryReminderRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IFeedbackEntryRepository, global::Erp.Hrm.Infrastructure.Generated.FeedbackEntryRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IFieldDutyAssignmentRepository, global::Erp.Hrm.Infrastructure.Generated.FieldDutyAssignmentRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IFieldJourneyDayPeopleRepository, global::Erp.Hrm.Infrastructure.Generated.FieldJourneyDayPeopleRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IFieldJourneyDayRepository, global::Erp.Hrm.Infrastructure.Generated.FieldJourneyDayRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IFieldJourneyMemberRepository, global::Erp.Hrm.Infrastructure.Generated.FieldJourneyMemberRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IFieldJourneyRepository, global::Erp.Hrm.Infrastructure.Generated.FieldJourneyRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IFinalSettlementItemRepository, global::Erp.Hrm.Infrastructure.Generated.FinalSettlementItemRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IFinalSettlementLineRepository, global::Erp.Hrm.Infrastructure.Generated.FinalSettlementLineRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IFinalSettlementRepository, global::Erp.Hrm.Infrastructure.Generated.FinalSettlementRepository>();

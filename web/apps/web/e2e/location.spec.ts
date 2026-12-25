@@ -93,3 +93,62 @@ test('FR-HRM-PRV-08 the purpose register adds the suggested rows and leaves the 
   noProblems(page);
   await hr.context.close();
 });
+
+test('CR-199 R-1919 R-1918 a field journey after the acceptable use, and an assignment that waits for a second person, in English and Urdu', async ({ browser }) => {
+  const { employeeNo, site } = await server.locationSeed();
+  const hr = await person(browser, { permissions: [...PERMISSIONS, 'hrm.field_journeys.read', 'hrm.field_journeys.manage', 'hrm.persons.read'], displayName: 'Jamila Journey' });
+  const page = hr.page;
+  await page.goto('/time/journeys');
+  await expect(page.locator('main h1')).toHaveText('Field journeys');
+  await page.getByRole('button', { name: /Employee no\./ }).click();
+  await page.getByRole('option', { name: new RegExp(employeeNo) }).click();
+  const use = page.getByRole('dialog', { name: 'Before you see positions' });
+  await use.getByRole('button', { name: 'I have read this and will follow it' }).click();
+  await expect(use).toHaveCount(0);
+  const table = page.getByRole('table', { name: new RegExp(`Stops of ${employeeNo}`) });
+  await expect(table.getByText(site, { exact: true })).toBeVisible();
+  await expect(table.getByText('Outside the site', { exact: true })).toBeVisible();
+  await expect(table.getByText('24.93,67.08')).toBeVisible();
+  await expect(page.locator('svg.erp-map-canvas image')).toHaveCount(0); // a plain grid: nothing from another host
+  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+  await accessible(page, 'field journey en');
+  await shot(page, 'field-journey-en-1280');
+
+  // HR's second tab: the running assignment, and a new one that is checked first and then waits for a second person (no company number is set).
+  await page.getByRole('tab', { name: 'Who has journeys' }).click();
+  await expect(page.getByRole('table', { name: 'Who has journeys' }).getByRole('row').filter({ hasText: employeeNo })).toBeVisible();
+  await page.getByRole('button', { name: 'New assignment' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New assignment' });
+  await dialog.getByRole('textbox', { name: /Employee numbers/ }).fill(employeeNo);
+  await dialog.getByRole('button', { name: 'Check who this covers' }).click();
+  await expect(dialog.getByText('Covers 1 person on the first day')).toBeVisible();
+  await expect(dialog.getByText('It waits until a second person approves it.')).toBeVisible();
+  await accessible(page, 'field journey assignment en');
+  await shot(page, 'field-journey-assignment-en-1280');
+  await dialog.getByRole('button', { name: 'Send for approval' }).click();
+  await expect(dialog).toHaveCount(0);
+  noProblems(page);
+  await hr.context.close();
+
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await display(context, { language: 'ur' });
+  const p = await openPage(context);
+  await p.goto('/sign-in');
+  await p.locator('input[name="username"]').fill(hr.username);
+  await p.locator('input[name="password"]').fill(PASSWORD);
+  await p.locator('button[type="submit"]').click();
+  await expect(p.locator('.erp-shell main h1')).toBeVisible();
+  for (const width of [360, 1280] as const) {
+    await p.setViewportSize({ width, height: 900 });
+    await p.goto('/time/journeys');
+    await expect(p.locator('main h1')).toHaveText('فیلڈ سفر');
+    await p.getByRole('tab').nth(1).click();
+    await expect(p.locator('main table').filter({ hasText: employeeNo }).first()).toBeVisible();
+    expect(await p.evaluate(() => document.documentElement.dir)).toBe('rtl');
+    await fitsWidth(p).catch((e: Error) => { throw new Error(`journeys ur ${width}: ${e.message}`); });
+  }
+  await accessible(p, 'field journeys ur');
+  await shot(p, 'field-journeys-ur-1280');
+  noProblems(p);
+  await context.close();
+});
