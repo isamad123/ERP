@@ -182,9 +182,9 @@ public static class PayVarianceRules
     /// <param name="approvalThreshold">The pay group's threshold, or null.</param>
     /// <param name="previousTotalNet">The comparison run's total net, before "already paid".</param>
     /// <param name="dualVariancePercent">The setting's percent.</param>
-    /// <param name="alreadyPaid">S1.82a (R-2177): what the run takes off for early payments; the comparison is made before it, so an early payment alone asks for no second approver.</param>
+    /// <param name="alreadyPaid">S1.82a (R-2177): what the run takes off for early payments. Threshold and comparison are both made before it: an early payment alone asks for no second approver, and paying part of a month early never takes the month below the threshold.</param>
     public static bool DualRequired(decimal totalNet, decimal? approvalThreshold, decimal? previousTotalNet, decimal dualVariancePercent, decimal alreadyPaid = 0m) =>
-        (approvalThreshold is { } threshold && totalNet > threshold)
+        (approvalThreshold is { } threshold && totalNet + alreadyPaid > threshold)
         || (previousTotalNet is { } previous && Above(totalNet + alreadyPaid, previous, dualVariancePercent));
 
     /// <summary>

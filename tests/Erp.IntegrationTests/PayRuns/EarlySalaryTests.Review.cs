@@ -490,6 +490,32 @@ public sealed partial class EarlySalaryTests
         Assert.True(board.Body.Contains("\"net\":\"90000", StringComparison.Ordinal), board.Body);
     }
 
+    [Fact]
+    [Trait("Requirement", "FR-HRM-PAY-13")]
+    public async Task R_2177_paying_part_of_a_month_early_does_not_take_the_month_below_the_approval_threshold()
+    {
+        // Threshold 50,000; the month is 60,000; 48,000 (80%) is paid early, below the threshold on its own. The month-end run pays out 12,000 and still needs the second approver; there is no earlier run to compare with.
+        var p = await PaymentRig.CreateAsync(_h, fx, thisMonth: true);
+        var employee = await p.EmployeeAsync(60_000m, p.Offline("cash"));
+        var parts = await PartsAsync(p.Rig);
+        await SwitchAsync(p.Rig.Group, on: true);
+        await _h.ExecAsync("update hrm.pay_groups set approval_threshold = 50000 where id = $1", Ct, p.Rig.Group);
+        var early = await CreatedAsync(p.Rig, p.Rig.Period.Id, p.Rig.Today, parts, employmentIds: [employee], share: 80m);
+        await CalculatedAsync(p.Rig, early);
+        await LockAsync(p.Rig, early);
+        AfterMonth(p.Rig.Period);
+        var regular = await p.Rig.RunAsync();
+        await CalculatedAsync(p.Rig, regular);
+        Assert.Equal(12_000m, await p.NetAsync(regular, employee));
+        Assert.True((await _h.PostAsync(p.Rig.Manager, $"{Runs}/{regular}/validate", null, Ct)).Json.GetProperty("passed").GetBoolean());
+        var reviewed = await _h.PostAsync(p.Rig.Manager, $"{Runs}/{regular}/review", new { }, Ct);
+        Assert.True(reviewed.Status == HttpStatusCode.Accepted, reviewed.Body);
+        Assert.True(reviewed.Json.GetProperty("dualApproval").GetBoolean());
+        var document = (await _h.GetAsync(p.Rig.Manager, $"{Runs}/{regular}/review", Ct)).Json.GetProperty("document");
+        Assert.True(document.GetProperty("aboveApprovalThreshold").GetBoolean());
+        Assert.Equal((48_000m, JsonValueKind.Null), (document.GetProperty("alreadyPaid").GetDecimal(), document.GetProperty("comparison").ValueKind));
+    }
+
     // ------------------------------------------------------------------ questions 2 and 3: who prepared it, and who may approve it
 
     [Fact]

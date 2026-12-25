@@ -1023,13 +1023,13 @@ internal sealed class PayRunStageService(
         var totalNet = run.TotalNet ?? 0m;
         decimal? previousNet = null;
         decimal? percent = null;
-        var alreadyPaid = 0m;
+        // S1.82a (R-2177): the month's net before "already paid" is what the approval threshold and the comparison look at, with or without a comparison run.
+        var alreadyPaid = (await EarlySalary.EarlySalaryLedger.LinesByRunsAsync(db, [run.Id], ct).ConfigureAwait(false)).Values.Sum(own => own.Sum(l => l.Amount));
         var top = new List<Dictionary<string, object?>>();
         if (baseline is not null)
         {
             var all = await variance.CompareAsync(run.Id, baseline.Id, null, ct).ConfigureAwait(false);
             previousNet = all.Sum(e => e.PreviousNet);
-            alreadyPaid = all.Sum(e => e.AlreadyPaid); // S1.82a (R-2177): compared before "already paid"
             percent = PayVarianceRules.Percent(totalNet + alreadyPaid, previousNet.Value);
             var largest = all.Where(e => e.NetDifference != 0m).OrderByDescending(e => Math.Abs(e.NetDifference)).ThenBy(e => e.EmploymentId).Take(ReviewTop).ToList();
             var causes = await variance.CausesAsync(run.Id, baseline.Id, largest, ct).ConfigureAwait(false);
@@ -1044,7 +1044,7 @@ internal sealed class PayRunStageService(
         }
 
         var dualPercent = await DecimalSettingAsync(HrmSettingKeys.HrmPayDualApprovalVariancePercent, run.CompanyId, ct).ConfigureAwait(false);
-        var aboveThreshold = group.ApprovalThreshold is { } threshold && totalNet > threshold;
+        var aboveThreshold = group.ApprovalThreshold is { } threshold && totalNet + alreadyPaid > threshold;
         var dual = PayVarianceRules.DualRequired(totalNet, group.ApprovalThreshold, previousNet, dualPercent, alreadyPaid);
         var paidPreparers = run.Kind == PayRunKinds.EarlySalary ? await PaidPreparersAsync(db, run, user, ct).ConfigureAwait(false) : []; // S1.82a (R-2175)
         var warningsOpen = active.Count(r => PayFlags.Open(r.ValidationFlags).Any(PayFlags.IsWarning));
@@ -1087,6 +1087,7 @@ internal sealed class PayRunStageService(
             ["resultsFingerprint"] = fingerprint,
             ["preparedBy"] = preparers,
             ["preparersPaid"] = paidPreparers,
+            ["alreadyPaid"] = alreadyPaid,
             ["reviewedBy"] = user,
             ["reviewedAt"] = now.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
             ["comment"] = comment,

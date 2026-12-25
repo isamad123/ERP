@@ -253,10 +253,13 @@ public sealed class EarlySalaryUnitTests
     [Trait("Requirement", "FR-HRM-PAY-13")]
     public void R_2177_comparisons_are_made_before_already_paid_and_an_early_payment_is_no_cause_of_a_change()
     {
-        // 48,000 of 60,000 was paid early: the run pays 12,000 and compares 60,000 with 60,000. The approval threshold still looks at what is paid out.
+        // 48,000 of 60,000 was paid early: the run pays 12,000 and compares 60,000 with 60,000.
         Assert.False(PayVarianceRules.DualRequired(12_000m, null, 60_000m, 10m, 48_000m));
         Assert.True(PayVarianceRules.DualRequired(12_000m, null, 60_000m, 10m));
-        Assert.True(PayVarianceRules.DualRequired(12_000m, 10_000m, 60_000m, 10m, 48_000m));
+        // The approval threshold looks at the 60,000 too: 50,000 is passed although 12,000 is paid out; 60,000 is not above 60,000.
+        Assert.True(PayVarianceRules.DualRequired(12_000m, 50_000m, null, 0m, 48_000m));
+        Assert.False(PayVarianceRules.DualRequired(12_000m, 50_000m, null, 0m));
+        Assert.False(PayVarianceRules.DualRequired(12_000m, 60_000m, 60_000m, 10m, 48_000m));
         Assert.True(PayVarianceRules.DualRequired(30_000m, null, 60_000m, 10m, 48_000m)); // 78,000 against 60,000 is a real change
         var month = new Month();
         var (before, now) = (month.Build(), month.Due(48_000m).Build());
