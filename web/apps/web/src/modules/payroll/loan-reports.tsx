@@ -4,8 +4,9 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, Tabs } from '@erp/ui';
-import { formatDate, formatInteger, formatMoney, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { parseDate } from '@internationalized/date';
+import { Banner, Button, DateField, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, Tabs } from '@erp/ui';
+import { formatDate, formatDecimal, formatInteger, formatMoney, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { loansApi, type OutstandingRow, type ReconciliationCompany } from '../../api/loans';
 import { ApiProblem } from '../../api/client';
 import { useShell } from '../../shell/context';
@@ -30,6 +31,7 @@ export default function LoanReportsScreen() {
         <Tabs label={t('loan.rep.tabs')} selectedKey={tab} onSelectionChange={setTab} tabs={[
           { id: 'outstanding', title: t('loan.rep.outstanding'), content: <Outstanding company={company} /> },
           { id: 'reconciliation', title: t('loan.rep.reconciliation'), content: <Reconciliation company={company} /> },
+          { id: 'facts', title: t('loan.facts.title'), content: <Facts company={company} /> },
         ]} />
       </div>
     </div>
@@ -113,6 +115,51 @@ function Reconciliation({ company }: { company: string }) {
           {c.differences && c.differences.length > 0 && (
             <ul>{c.differences.map((d) => <li key={d.loanId}><Link href={`/payroll/loans/${d.loanId}`}><bdi>{d.loanNo}</bdi></Link>: {t('loan.rep.rec.diff')} {f.money(d.difference, c.currencyCode)}</li>)}</ul>)}
         </section>))}
+    </div>
+  );
+}
+
+/** S1.75d (FR-HRM-LON-06, R-2054): facts for a tax professional; the page says that nothing is worked out from them. */
+function Facts({ company }: { company: string }) {
+  const { t } = useText();
+  const f = useFormatters();
+  const { numbers } = useLocaleSettings();
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const report = useQuery({ queryKey: ['hrm', 'loan-reports', 'facts', company, from, to], queryFn: ({ signal }) => loansApi.benefitFacts(company, from, to, signal), enabled: !!company && !!from && !!to && from <= to, retry: false });
+  const data = report.data;
+  const percent = (v: number) => formatDecimal(String(v), numbers);
+  const code = data?.benchmark.tableCode;
+  const hidden = !!data && data.items.length > 0 && data.items.every((i) => i.closingBalance === undefined);
+  return (
+    <div className="erp-stack">
+      <Banner tone="info">{t('loan.facts.note')}</Banner>
+      <div className="erp-row erp-wrap">
+        <DateField label={t('loan.facts.from')} isRequired value={from ? parseDate(from) : null} onChange={(v) => setFrom(v ? v.toString() : '')} />
+        <DateField label={t('loan.facts.to')} isRequired value={to ? parseDate(to) : null} onChange={(v) => setTo(v ? v.toString() : '')} />
+      </div>
+      {report.isLoading && <Skeleton lines={5} />}
+      {report.isError && <ErrorPanel message={report.error instanceof ApiProblem && report.error.status === 403 ? t('loan.rep.denied') : t('loan.error.generic')} />}
+      {data && (
+        <>
+          <section aria-label={t('loan.facts.benchmark')}>
+            <h2>{t('loan.facts.benchmark')}</h2>
+            {!code ? <p>{t('loan.facts.benchmark.none')}</p> : data.benchmark.versions.length === 0 ? <p>{t('loan.facts.benchmark.missing', { code })}</p>
+              : <ul>{data.benchmark.versions.map((v) => <li key={v.versionId}>{t('loan.facts.benchmark.version', { code, day: f.day(v.validFrom), rates: v.rows.filter((r) => r.rate !== null).map((r) => percent(r.rate as number)).join(', ') })}</li>)}</ul>}
+          </section>
+          {hidden && <Banner tone="info">{t('loan.amounts.hidden')}</Banner>}
+          {data.items.length === 0 ? <EmptyState title={t('loan.facts.empty')} /> : (
+            <ScrollRegion label={t('loan.facts.title')}>
+              <table className="erp-loan-table"><caption className="erp-visually-hidden">{t('loan.facts.title')}</caption>
+                <thead><tr><th scope="col">{t('loan.rep.col.loan')}</th><th scope="col">{t('loan.rep.col.employee')}</th><th scope="col">{t('loan.rep.col.type')}</th><th scope="col" className="erp-loan-num">{t('loan.facts.rate')}</th>
+                  {!hidden && <><th scope="col" className="erp-loan-num">{t('loan.facts.opening')}</th><th scope="col" className="erp-loan-num">{t('loan.facts.closing')}</th><th scope="col" className="erp-loan-num">{t('loan.facts.interest')}</th></>}</tr></thead>
+                <tbody>{data.items.map((r) => (
+                  <tr key={r.loanId}><td><Link href={`/payroll/loans/${r.loanId}`}><bdi>{r.loanNo}</bdi></Link></td><td><bdi>{r.employeeNo}</bdi></td><td><bdi>{r.typeCode}</bdi></td><td className="erp-loan-num">{percent(r.annualInterestPercent)}</td>
+                    {!hidden && <><td className="erp-loan-num">{f.money(r.openingBalance, r.currencyCode)}</td><td className="erp-loan-num">{f.money(r.closingBalance, r.currencyCode)}</td><td className="erp-loan-num">{f.money(r.interestCharged, r.currencyCode)}</td></>}</tr>))}
+                </tbody>
+              </table>
+            </ScrollRegion>)}
+        </>)}
     </div>
   );
 }

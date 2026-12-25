@@ -179,12 +179,14 @@ internal sealed partial class ExpenseClaimService(
             var existing = await db.Set<ExpenseClaimLine>().Where(l => l.ClaimId == claim.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
             claim.ReimburseVia = input.ReimburseVia!;
             claim.Title = Trimmed(input.Title);
-            if (await CheckTripAsync(input.TravelRequestId, claim.EmploymentId, claim.CurrencyCode, cancellationToken).ConfigureAwait(false) is { } tripRefusal)
+            // A client that does not know trips (an older app) says nothing: the draft keeps its trip. The empty id takes the trip off.
+            var trip = input.TravelRequestId is null ? claim.TravelRequestId : input.TravelRequestId == Guid.Empty ? null : input.TravelRequestId;
+            if (await CheckTripAsync(trip, claim.EmploymentId, claim.CurrencyCode, cancellationToken).ConfigureAwait(false) is { } tripRefusal)
             {
                 return tripRefusal;
             }
 
-            claim.TravelRequestId = input.TravelRequestId;
+            claim.TravelRequestId = trip;
             var saved = await ReplaceLinesAsync(claim, employment, existing, input.Lines ?? [], today, cancellationToken).ConfigureAwait(false);
             if (saved is not null)
             {

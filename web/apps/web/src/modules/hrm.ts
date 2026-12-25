@@ -144,6 +144,10 @@ const ExchangeRatesScreen = lazy(() => import('./hrm/expense-admin').then((m) =>
 // S1.42: the approvals inbox shows this card (lines, flags, receipts and the approver's line decisions) under the fields of an expense claim (lazy, so the shell does not grow).
 const ExpenseApprovalCard = lazy(() => import('./hrm/expense-approval-card'));
 registerApprovalCard('hrm.expense_claim', ExpenseApprovalCard);
+// S1.75d: travel requests with their approval card, and corporate card statements.
+const TripsScreen = lazy(() => import('./hrm/trips'));
+const CardStatementsScreen = lazy(() => import('./hrm/card-statements'));
+registerApprovalCard('hrm.travel_request', lazy(() => import('./hrm/trip-approval-card')));
 // S1.73e: calibration with the 9-box grid, feedback, one-on-ones, improvement plans, headcount plans and succession, loaded with their routes.
 const CalibrationScreen = lazy(() => import('./hrm/calibration'));
 const FeedbackScreen = lazy(() => import('./hrm/feedback'));
@@ -309,6 +313,8 @@ export const hrmComponents: ScreenComponents = {
   // S1.42 (FR-HRM-EXP-01 to -03, -05): claims, payments and the master data behind them; the more specific routes win over the placeholder below.
   expenses: ExpensesScreen,
   'expense-payments': ExpenseFinanceScreen,
+  trips: TripsScreen,
+  'card-statements': CardStatementsScreen,
   'expense-categories': ExpenseCategoriesScreen,
   'exchange-rates': ExchangeRatesScreen,
   // S1.50a (FR-HRM-LND-01 to LND-03, GHR-09): learning; each entry needs the read permission of what it shows.

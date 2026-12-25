@@ -124,4 +124,20 @@ public sealed class ClaimPayableUnitTests
             Assert.All(keys, k => Assert.False(string.IsNullOrWhiteSpace(texts.RootElement.GetProperty(k).GetString()), k));
         }
     }
+
+    [Fact]
+    public void FR_HRM_LON_06_only_the_facts_report_reads_the_benchmark_setting_so_no_pay_run_can_use_it()
+    {
+        var root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "Erp.sln")))
+        {
+            root = Path.GetDirectoryName(root)!;
+        }
+
+        var readers = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.EndsWith(".g.cs", StringComparison.Ordinal) && !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            .Where(f => File.ReadAllText(f) is var text && (text.Contains("HrmLoanBenchmarkTable", StringComparison.Ordinal) || text.Contains("hrm.loan.benchmark_table", StringComparison.Ordinal)))
+            .Select(Path.GetFileName);
+        Assert.Equal(["LoanReportService.cs"], readers); // R-2054: inactive until a payroll and tax professional gives the method
+    }
 }

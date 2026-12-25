@@ -87,7 +87,7 @@ export function ClaimsTab({ groupId }: { groupId: string }) {
                   <td><bdi>{c.claimNo}</bdi></td>
                   <td><bdi>{c.employeeNo ?? ''}</bdi></td>
                   <td><bdi>{c.title ?? ''}</bdi></td>
-                  <td>{c.approvedTotal === undefined ? <span className="erp-muted">{t('ofc.hidden')}</span> : amount(c.approvedTotal, c.currencyCode)}</td>
+                  <td>{(c.payable ?? c.approvedTotal) === undefined ? <span className="erp-muted">{t('ofc.hidden')}</span> : amount((c.payable ?? c.approvedTotal) as number, c.currencyCode)}</td>
                 </tr>
               ))}
             </tbody>

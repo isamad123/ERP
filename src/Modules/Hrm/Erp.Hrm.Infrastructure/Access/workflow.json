@@ -339,7 +339,7 @@
       "subject_fields": ["employee"],
       "subject_employment_field": "employment",
       "title": {"en": "Travel request {request_no} of {employee_no}", "ur": "{employee_no} کی سفر کی درخواست {request_no}"},
-      "link": "/expenses/trips/{document_id}",
+      "link": "/travel-requests/{document_id}",
       "bulk_approval": false,
       "requires_approval": true,
       "default_route": {"steps": [{"key": "manager", "name": {"en": "Line manager", "ur": "لائن مینیجر"}, "approver": {"kind": "manager", "levels": 1}, "fallback": {"kind": "role", "role": "hr_admin"}}, {"key": "finance", "name": {"en": "Finance approval of the advance", "ur": "پیشگی رقم کی مالیاتی منظوری"}, "condition": {"field": "advance", "op": "eq", "value": true}, "approver": {"kind": "role", "role": "payroll_manager"}}]}

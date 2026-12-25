@@ -871,4 +871,54 @@ public sealed class LoanTests(TenancyFixture fx) : IAsyncLifetime
         await Assert.ThrowsAnyAsync<Exception>(() => _h.ExecAsync("update hrm.loan_installments set principal_amount = 1 where id = $1", Ct, old));
         await Assert.ThrowsAnyAsync<Exception>(() => _h.ExecAsync("delete from hrm.loan_installments where id = $1", Ct, old));
     }
+
+    [Fact]
+    public async Task FR_HRM_LON_06_the_facts_report_shows_balances_interest_and_the_benchmark_versions_and_works_out_no_benefit_and_no_tax()
+    {
+        var rig = await RigAsync();
+        var type = await TypeAsync(rig);
+        var staff = await StaffAsync(rig, Today.AddYears(-2));
+        var loan = await ApplyAndApproveAsync(rig, staff, type, 12_000m, 3);
+        await DisburseAsync(rig, loan);
+        // A table of the company's own with a fictional TEST rate, entered before the period is calculated (the database refuses a version inside a calculated period, FR-XM-05).
+        var table = Guid.CreateVersion7();
+        var code = "test.loan_rate_" + Guid.NewGuid().ToString("N")[..8];
+        await _h.ExecAsync($"""
+            do $do$ begin
+                insert into hrm.statutory_tables (id, code, company_id, source, kind, description_i18n, valid_from, created_at, created_by, updated_at, updated_by, row_version)
+                values ('{table}', '{code}', '{rig.Company}', 'tenant', 'rate', '{"{"}"en": "Test"{"}"}', '{Iso(rig.Period.Start.AddYears(-1))}', now(), '{table}', now(), '{table}', 1);
+                insert into hrm.statutory_table_rows (id, table_id, seq, rate, attributes, created_at, created_by, updated_at, updated_by, row_version)
+                values (gen_random_uuid(), '{table}', 1, 0.07, '{"{}"}', now(), '{table}', now(), '{table}', 1);
+            end $do$
+            """, Ct); // the version and its row together: a row is never added to a version in force
+        var run = await RunAsync(rig, rig.Period);
+        await CalculateAsync(rig, run, rig.Period);
+        await LockAndPostAsync(run);
+
+        var url = $"/api/hrm/loan-reports/benefit-facts?companyId={rig.Company}&from={Iso(rig.Period.Start)}&to={Iso(Today)}";
+        var plain = await _h.GetAsync(rig.Payroll, url, Ct);
+        Assert.True(plain.Status == HttpStatusCode.OK, plain.Body);
+        Assert.Equal(JsonValueKind.Null, plain.Json.GetProperty("benchmark").GetProperty("tableCode").ValueKind); // nothing is chosen for the company
+        var row = plain.Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("loanId").GetGuid() == loan);
+        var balance = await _h.ScalarAsync<decimal>("select sum(amount) from hrm.loan_transactions where loan_id = $1", Ct, loan);
+        Assert.Equal((0m, balance), (row.GetProperty("openingBalance").GetDecimal(), row.GetProperty("closingBalance").GetDecimal()));
+        Assert.Equal(await _h.ScalarAsync<decimal>("select sum(interest_amount) from hrm.loan_installments where loan_id = $1 and status = 'deducted'", Ct, loan), row.GetProperty("interestCharged").GetDecimal());
+        Assert.Equal(balance, row.GetProperty("movements").EnumerateArray().Sum(m => m.GetProperty("amount").GetDecimal()));
+        // Facts only (R-2054): the report has no member that could be read as a benefit or a tax.
+        Assert.Equal(["annualInterestPercent", "closingBalance", "currencyCode", "disbursedOn", "employeeNo", "interestCharged", "interestMethod", "kind", "loanId", "loanNo", "movements", "openingBalance", "typeCode"],
+            row.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+
+        // The company names its table: the versions in force are listed as they are.
+        var set = await _h.PutAsync(await _h.UserAsync(Ct, null, "tenant_admin"), "/api/cfg/settings/hrm.loan.benchmark_table", new { layer = "company", scopeId = rig.Company, value = code, reason = "test" }, Ct);
+        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+        var named = (await _h.GetAsync(rig.Payroll, url, Ct)).Json;
+        Assert.Equal(0.07m, Assert.Single(named.GetProperty("benchmark").GetProperty("versions").EnumerateArray()).GetProperty("rows")[0].GetProperty("rate").GetDecimal());
+        Assert.Equal(row.GetRawText(), named.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("loanId").GetGuid() == loan).GetRawText()); // the rate changes no figure
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(staff.User, url, Ct)).Status);
+        var blind = await _h.UserAsync(Ct);
+        await _h.AssignAsync(blind, await _h.RoleAsync(Ct, ["hrm.loan_reports.read", "hrm.loans.read"], [("*", "all")], [("*", "class:salary", "hidden")]), null, Today.AddDays(-1), null, Ct);
+        Assert.All((await _h.GetAsync(blind, url, Ct)).Json.GetProperty("items").EnumerateArray(), i => Assert.False(i.TryGetProperty("closingBalance", out _))); // GHR-06
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.GetAsync(rig.Payroll, $"/api/hrm/loan-reports/benefit-facts?companyId={rig.Company}", Ct)).Status);
+    }
 }

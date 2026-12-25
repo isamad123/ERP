@@ -92,7 +92,7 @@ internal sealed class TravelAdvanceOpenItemSource(IOpenTravelAdvances advances) 
 
     public async Task<IReadOnlyList<SeparationOpenItem>> OpenItemsAsync(Guid employmentId, CancellationToken cancellationToken) =>
         [.. (await advances.OpenForAsync(employmentId, cancellationToken).ConfigureAwait(false))
-            .Select(a => new SeparationOpenItem(Code, a.RequestId.ToString(), "hrm.separation.open.travel_advance", null, a.RequestNo, "/expenses/trips", true))];
+            .Select(a => new SeparationOpenItem(Code, a.RequestId.ToString(), "hrm.separation.open.travel_advance", null, a.RequestNo, "/travel-requests", true))];
 }
 
 /// <summary>

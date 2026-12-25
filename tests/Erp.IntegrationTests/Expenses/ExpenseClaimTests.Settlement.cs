@@ -248,6 +248,16 @@ public sealed partial class ExpenseClaimTests
         Assert.Equal((HttpStatusCode.Forbidden, true), (refused.Status, refused.Body.Contains("errors.hrm.travel.own_request", StringComparison.Ordinal)));
 
         var plain = await TripAsync(o, user.Value, null); // no advance: the manager alone decides
+
+        // A draft keeps its trip when a client that does not know trips saves it (an older app); the empty id takes it off.
+        var category = await CategoryAsync(o, Code("TV"));
+        var lines = new[] { Line(category, Today.AddDays(-5), 5m, o.Currency) };
+        var draft = (await _h.PostAsync(user.Value, Claims, new { title = "Draft", reimburseVia = "payroll", lines, travelRequestId = plain }, Ct)).Json.GetProperty("id").GetGuid();
+        Task<bool> LinkedAsync() => _h.ScalarAsync<bool>("select travel_request_id is not null from hrm.expense_claims where id = $1", Ct, draft);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(user.Value, $"{Claims}/{draft}", new { title = "Older app", reimburseVia = "payroll", lines }, Ct)).Status);
+        Assert.True(await LinkedAsync());
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(user.Value, $"{Claims}/{draft}", new { title = "No trip", reimburseVia = "payroll", lines, travelRequestId = Guid.Empty }, Ct)).Status);
+        Assert.False(await LinkedAsync());
         Assert.Equal(HttpStatusCode.Conflict, (await EntryAsync(o.Finance, plain, "paid", 1m)).Status);
         var stranger = await _h.UserAsync(Ct, null, "employee");
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(stranger, $"/api/hrm/travel-requests/{plain}/details", Ct)).Status);
