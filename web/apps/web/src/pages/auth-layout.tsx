@@ -13,6 +13,10 @@ export function AuthLayout({ titleKey: title, children }: { titleKey: MessageKey
   const heading = useRef<HTMLHeadingElement>(null);
   const { display, setDisplay } = useDisplay();
   const brand = useBranding();
+  // S1.79a: the Nastaliq face is fetched only when the sign-in screens are shown in Urdu (brief: nowhere else).
+  useEffect(() => {
+    if (display.language === 'ur') void import('@fontsource/noto-nastaliq-urdu/arabic-600.css');
+  }, [display.language]);
   useEffect(() => {
     document.title = `${t(title)} – ${brand.productName}`;
     heading.current?.focus();

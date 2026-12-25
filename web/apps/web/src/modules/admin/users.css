@@ -15,29 +15,6 @@
   block-size: var(--space-3);
 }
 
-.erp-table {
-  inline-size: 100%;
-  border-collapse: collapse;
-}
-
-.erp-table th,
-.erp-table td {
-  padding-block: var(--space-2);
-  padding-inline: var(--space-3);
-  text-align: start;
-  vertical-align: top;
-  border-block-end: var(--border-width) solid var(--color-border-subtle);
-}
-
-.erp-table thead th {
-  font-weight: 600;
-  color: var(--color-text-muted);
-}
-
-.erp-table tbody th {
-  font-weight: 500;
-}
-
 /* An assignment that has ended stays visible but quiet (Build item 3). */
 .erp-ended {
   color: var(--color-text-muted);
