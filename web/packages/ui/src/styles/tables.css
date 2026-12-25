@@ -3,6 +3,7 @@
 .erp-table {
   inline-size: 100%;
   border-collapse: collapse;
+  background: var(--color-surface-raised);
 }
 
 .erp-table th,
@@ -27,4 +28,17 @@
 
 .erp-table tbody tr:hover {
   background: var(--color-neutral-subtle);
+}
+
+/* A caption reads with the text above the table. */
+.erp-table caption {
+  text-align: start;
+}
+
+/* Narrow screens: tighter columns, so a table inside its scroll region shows more before scrolling. */
+@media (width <= 599px) {
+  .erp-table th,
+  .erp-table td {
+    padding-inline: var(--space-2);
+  }
 }
