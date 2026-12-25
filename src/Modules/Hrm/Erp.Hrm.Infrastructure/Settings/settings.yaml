@@ -802,6 +802,36 @@ settings:
     name: {en: "Ask why before showing punch positions", ur: "حاضری کی جگہیں دکھانے سے پہلے وجہ پوچھیں"}
     description: {en: "On: every view or export of exact punch positions needs a written purpose, kept in the access log with who looked and what they looked at", ur: "آن: حاضری کی درست جگہوں کو دیکھنے یا برآمد کرنے کے لیے تحریری مقصد درکار ہے، جو دیکھنے والے اور دیکھی گئی چیز کے ساتھ رسائی کے ریکارڈ میں رکھا جاتا ہے"}
     help: {en: "Every view is written to the access log whether this is on or off; on, the viewer must also say why.", ur: "ہر نظارہ رسائی کے ریکارڈ میں درج ہوتا ہے چاہے یہ آن ہو یا آف؛ آن ہونے پر دیکھنے والے کو وجہ بھی بتانی ہوتی ہے۔"}
+  # S1.81b (CR-199 Part B, R-1935, R-1914): the switch of work-time trails and the record of the legal review it needs. Company layer only: each company decides for itself. Switching on waits
+  # for a second administrator and is refused until everything it needs is there (TrailSwitchGuard); switching off never waits (SettingWithdrawal). The recording rules are not settings: they
+  # are versions written by holders of hrm.trails.configure (R-1934). Urdu to be reviewed by a native speaker (R-062).
+  - key: hrm.trail.enabled
+    type: bool
+    default: false
+    layers: [company]
+    area: hr.attendance
+    requires_approval: true
+    name: {en: "Work-time trails", ur: "کام کے دوران راستے"}
+    description: {en: "On: the way of the people assigned to trails who accepted the notice may be recorded between their check-in and check-out. Off: nothing is recorded", ur: "آن: جن لوگوں کو راستوں پر مقرر کیا گیا اور جنہوں نے نوٹس قبول کیا، ان کا راستہ حاضری لگانے اور ختم کرنے کے درمیان ریکارڈ ہو سکتا ہے۔ آف: کچھ ریکارڈ نہیں ہوتا"}
+    help: {en: "Before it can be switched on: the licence, the company's trail rules, a published trail notice and the record of the legal review. A second administrator approves. Switching off takes effect at once and needs nobody.", ur: "آن کرنے سے پہلے درکار: لائسنس، کمپنی کے راستوں کے اصول، شائع شدہ نوٹس اور قانونی جائزے کا اندراج۔ دوسرا منتظم منظوری دیتا ہے۔ آف کرنا فوراً نافذ ہوتا ہے اور کسی کی منظوری نہیں چاہتا۔"}
+  - key: hrm.trail.legal_review_by
+    type: text
+    default: ""
+    validation: {max_length: 200}
+    layers: [company]
+    area: hr.attendance
+    name: {en: "Trails: who confirmed the legal review", ur: "راستے: قانونی جائزے کی تصدیق کس نے کی"}
+    description: {en: "The name of the person or firm that confirmed the legal review of work-time trails for this company", ur: "اس شخص یا ادارے کا نام جس نے اس کمپنی کے لیے کام کے دوران راستوں کے قانونی جائزے کی تصدیق کی"}
+    help: {en: "HR obtains the review outside the product and records here who gave it. The product does not check it. It cannot be emptied while trails are on.", ur: "ایچ آر یہ جائزہ اس نظام سے باہر حاصل کرتا ہے اور یہاں درج کرتا ہے کہ کس نے دیا۔ نظام اس کی جانچ نہیں کرتا۔ راستے آن ہوں تو اسے خالی نہیں کیا جا سکتا۔"}
+  - key: hrm.trail.legal_review_on
+    type: text
+    default: ""
+    validation: {max_length: 10}
+    layers: [company]
+    area: hr.attendance
+    name: {en: "Trails: date of the legal review", ur: "راستے: قانونی جائزے کی تاریخ"}
+    description: {en: "The day the legal review was confirmed, as year-month-day, for example 2026-12-24", ur: "جس دن قانونی جائزے کی تصدیق ہوئی، سال-مہینہ-دن کی صورت میں، مثلاً 2026-12-24"}
+    help: {en: "Not a day to come. It cannot be emptied while trails are on.", ur: "آنے والا دن نہیں۔ راستے آن ہوں تو اسے خالی نہیں کیا جا سکتا۔"}
   # S1.81a (CR-199 Part A, R-1918): no built-in number; while it is not set every field journey assignment waits for a second person. Changing it needs a second person too. Urdu to be reviewed by a native speaker (R-062).
   - key: hrm.att.journey_approval_above
     type: int

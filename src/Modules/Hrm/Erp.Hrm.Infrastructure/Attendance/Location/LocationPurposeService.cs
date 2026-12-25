@@ -57,6 +57,7 @@ internal sealed class LocationPurposeService(
         ("notice_acknowledgements", "Who acknowledged which location notice and when", "To show that employees were told before their position was taken"),
         ("field_journey", "The stops of a day (punches and task events, with site, task and result) of employees HR assigned to field journeys", "To see where assigned field staff worked on a day; no line between stops and no following between them"),
         ("evidence_access_log", "Who looked at punch positions, what the view covered and why", "To hold viewers accountable and to answer audits and data-subject requests"),
+        ("work_trail", "The way of assigned employees between check-in and check-out, recorded only after they accepted the trail notice (positions, times, gaps)", "To see where assigned staff worked during a working day; for counsel to complete before trails are switched on"),
     ];
 
     public async Task<PeopleResult> RegisterAsync(CancellationToken cancellationToken)

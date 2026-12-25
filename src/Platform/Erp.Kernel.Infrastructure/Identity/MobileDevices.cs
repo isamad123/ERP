@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Erp.Kernel.Application.Identity;
 using Erp.Kernel.Contracts.Generated;
+using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Domain.Identity;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.Settings;
@@ -98,8 +99,8 @@ internal static class MobileDevices
 {
     public const string Registered = "iam.device.registered";
     public const string Trusted = "iam.device.trusted";
-    public const string BlockedEvent = "iam.device.blocked";
-    public const string RevokedEvent = "iam.device.revoked";
+    public const string BlockedEvent = PhoneSessionEvents.DeviceBlocked;
+    public const string RevokedEvent = PhoneSessionEvents.DeviceRevoked;
     public const string RiskFlagged = "iam.device.risk_flagged";
     public const string SignInRefused = "iam.device.sign_in_refused";
     public const string WipeConfirmed = "iam.device.wipe_confirmed";

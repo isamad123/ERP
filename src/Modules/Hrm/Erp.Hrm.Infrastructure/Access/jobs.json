@@ -648,6 +648,38 @@
       "schedule_editable": true
     },
     {
+      "code": "hrm.trail_sessions_close",
+      "name": {"en": "Work trails: close forgotten sessions", "ur": "کام کے راستے: بھولے ہوئے سیشن بند کرنا"},
+      "description": {"en": "Closes every work trail whose latest end has passed without a check-out, at that end, and marks it as forgotten. Nothing is recorded after the latest end whether this has run or not.", "ur": "کام کا ہر وہ راستہ بند کرتا ہے جس کا آخری وقت حاضری ختم کیے بغیر گزر چکا ہو، اسی وقت پر، اور اسے بھولا ہوا درج کرتا ہے۔ آخری وقت کے بعد کچھ ریکارڈ نہیں ہوتا، چاہے یہ کام چلا ہو یا نہیں۔"},
+      "schedule": {"daily": {"at": "03:05"}},
+      "permissions": [],
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
+      "timeout_seconds": 900,
+      "priority": 60,
+      "concurrency": 1,
+      "runs_in": ["full"],
+      "entitlement": "hrm.core",
+      "manual": true,
+      "request_permission": "job.runs.create",
+      "schedule_editable": true
+    },
+    {
+      "code": "hrm.trail_purge",
+      "name": {"en": "Work trails: purge after retention", "ur": "کام کے راستے: مدتِ حفاظت کے بعد صفائی"},
+      "description": {"en": "Clears the positions of work trails whose last day has passed, or whose company has since shortened the retention, unless the person's records are on legal hold; the times and counts of each trail stay. Then removes whole months that hold no position. Runs whether or not trails are still licensed or switched on. Counts are written to the job log.", "ur": "کام کے ان راستوں کی جگہیں مٹاتا ہے جن کا آخری دن گزر چکا ہو، یا جن کی کمپنی نے بعد میں مدتِ حفاظت کم کی ہو، جب تک فرد کا ریکارڈ قانونی روک پر نہ ہو؛ ہر راستے کے اوقات اور گنتی برقرار رہتی ہے۔ پھر وہ پورے مہینے ہٹاتا ہے جن میں کوئی جگہ نہ ہو۔ یہ چلتا ہے چاہے راستوں کا لائسنس ہو یا نہ ہو۔ گنتی کام کے ریکارڈ میں لکھی جاتی ہے۔"},
+      "schedule": {"daily": {"at": "03:15"}},
+      "permissions": [],
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
+      "timeout_seconds": 1800,
+      "priority": 70,
+      "concurrency": 1,
+      "runs_in": ["full"],
+      "entitlement": "hrm.core",
+      "manual": true,
+      "request_permission": "job.runs.create",
+      "schedule_editable": true
+    },
+    {
       "code": "hrm.interview_reminders",
       "name": {"en": "Interview reminders", "ur": "انٹرویو کی یاد دہانیاں"},
       "description": {"en": "Reminds each panel member of an interview that starts within the number of hours of the setting hrm.rec.interview_reminder_hours (0 = no reminders). Each interview time is reminded once.", "ur": "ہر اس انٹرویو کے پینل کے رکن کو یاد دلاتا ہے جو ترتیب hrm.rec.interview_reminder_hours کے گھنٹوں کے اندر شروع ہو۔ (0 = کوئی یاد دہانی نہیں)۔ ہر انٹرویو کے وقت کی ایک بار یاد دہانی ہوتی ہے۔"},

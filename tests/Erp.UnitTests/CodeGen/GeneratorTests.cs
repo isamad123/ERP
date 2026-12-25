@@ -45,7 +45,7 @@ public sealed class GeneratorTests
         Assert.Equal(204, design.Count(t => t.AddedIn is null));
         Assert.Equal(["iam.mfa_recovery_codes", "iam.one_time_tokens"], design.Where(t => t.AddedIn == "S1.05").Select(t => t.FullName).Order(StringComparer.Ordinal));
         Assert.Equal(6, design.Where(t => t.AddedIn is null).Select(t => t.SourceFile).Distinct().Count()); // the D-50 files
-        Assert.Equal(8, design.Select(t => t.SourceFile).Distinct().Count()); // S1.67a (CR-151): field tasks in a file of their own, hrm-tasks.yaml; S1.72a (CR-161): cases in hrm-relations.yaml
+        Assert.Equal(9, design.Select(t => t.SourceFile).Distinct().Count()); // S1.67a (CR-151): field tasks in a file of their own, hrm-tasks.yaml; S1.72a (CR-161): cases in hrm-relations.yaml; S1.81b (CR-199): hrm-trails.yaml
     }
 
     [Fact]
@@ -111,7 +111,8 @@ public sealed class GeneratorTests
         var m = Model.Value;
         Assert.Equal(["id", "work_date"], m.Table("hrm.attendance_days").PrimaryKey);
         Assert.Null(m.Table("hrm.pay_result_lines").Partition); // "once volume requires" (rules.yaml)
-        Assert.Equal(8, m.Tables.Count(t => t.Partition is not null)); // S1.64b: hrm.location_evidence, monthly like the punches it belongs to (FR-HRM-DAT-04)
+        Assert.Equal(9, m.Tables.Count(t => t.Partition is not null)); // S1.64b: hrm.location_evidence, monthly like the punches it belongs to (FR-HRM-DAT-04); S1.81b: hrm.trail_points, monthly (CR-199)
+        Assert.Equal(["id", "session_date"], m.Table("hrm.trail_points").PrimaryKey);
         Assert.Equal(["id", "event_date"], m.Table("hrm.location_evidence").PrimaryKey);
     }
 

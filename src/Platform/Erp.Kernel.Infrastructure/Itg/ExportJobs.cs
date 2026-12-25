@@ -300,6 +300,12 @@ public sealed class ExportChangeHandler(IServiceProvider services) : IHeldChange
                 r => (Source: r.GetString(0), Format: r.GetString(1), Filter: r.GetString(2), Classes: r.IsDBNull(3) ? [] : (string[])r.GetValue(3), Company: r.GetGuid(4)), cancellationToken, id).ConfigureAwait(false)).Single();
             var columns = (JsonNode.Parse(row.Filter)?["columns"] as JsonArray ?? []).OfType<JsonObject>().Select(o => o["label"]?.GetValue<string>() ?? string.Empty).ToList();
             details.Add(new HeldChangeDetail("export.held.detail.list", "text", Text: row.Source));
+            if (services.GetServices<IExportRowReader>().FirstOrDefault(r => r.Code == row.Source) is IAlwaysHeldExport strict)
+            {
+                using var query = JsonDocument.Parse((JsonNode.Parse(row.Filter)?["query"] ?? new JsonObject()).ToJsonString());
+                details.AddRange(await strict.DescribeAsync(query.RootElement, cancellationToken).ConfigureAwait(false)); // S1.81b (review M3): whose data and what for
+            }
+
             details.Add(new HeldChangeDetail("export.held.detail.format", "text", Text: row.Format));
             details.Add(new HeldChangeDetail("export.held.detail.columns", "items", Items: columns));
             if (row.Classes.Length > 0)
