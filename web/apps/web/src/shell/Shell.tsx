@@ -113,7 +113,7 @@ function ShellFrame({ screens, error, retry }: { screens: readonly ScreenDeclara
     <div className="erp-shell" data-collapsed={collapsed || undefined}>
       <a className="erp-skip-link" href="#main">{t('shell.skip')}</a>
       <EnvironmentBanner />
-      <TopBar onOpenMenu={() => setDrawer(true)} showMenuButton={!locked} />
+      <TopBar onOpenMenu={() => setDrawer(true)} showMenuButton={!locked} screens={!locked && sections.some((s) => s.id === 'administration') ? screens : null} />
       <div className="erp-shell-body">
         {!locked && (
           <aside className="erp-shell-side">
