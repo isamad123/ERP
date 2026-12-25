@@ -155,7 +155,7 @@ function LicenceTable({ rows }: { rows: PushRelayLicence[] }) {
   const f = useFormat();
   return (
     <ScrollRegion label={t('pcp.licences')}>
-      <table className="erp-table">
+      <table className="erp-table erp-table-stack">
         <caption className="erp-visually-hidden">{t('pcp.licences')}</caption>
         <thead><tr>
           <th scope="col">{t('pcp.col.licence')}</th><th scope="col">{t('pcp.col.status')}</th><th scope="col">{t('pcp.col.version')}</th><th scope="col">{t('pcp.col.addOn')}</th>
@@ -265,7 +265,7 @@ function Keys({ detail, manage, onRevoke }: { detail: PushRelayDetail; manage: b
       <h2 id="push-relay-keys">{t('pcp.keys.title')}</h2>
       {detail.installations.length === 0 ? <EmptyState title={t('pcp.keys.empty')} /> : (
         <ScrollRegion label={t('pcp.keys.title')}>
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption className="erp-visually-hidden">{t('pcp.keys.title')}</caption>
             <thead><tr>
               <th scope="col">{t('pcp.keys.col.key')}</th><th scope="col">{t('pcp.keys.col.state')}</th><th scope="col">{t('pcp.keys.col.fingerprint')}</th>
@@ -306,7 +306,7 @@ function Days({ detail }: { detail: PushRelayDetail }) {
       <h2 id="push-relay-days">{t('pcp.days.title')}</h2>
       {detail.days.length === 0 ? <EmptyState title={t('pcp.days.empty')} /> : (
         <ScrollRegion label={t('pcp.days.title')}>
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption>{t('pcp.days.caption')}</caption>
             <thead><tr><th scope="col">{t('pcp.days.col.day')}</th><th scope="col">{t('pcp.days.col.sent')}</th><th scope="col">{t('pcp.days.col.refused')}</th></tr></thead>
             <tbody>
@@ -332,7 +332,7 @@ function Outcomes({ detail }: { detail: PushRelayDetail }) {
     <section className="erp-stack" aria-labelledby="push-relay-outcomes">
       <h2 id="push-relay-outcomes">{t('pcp.outcomes.title')}</h2>
       {detail.outcomes.length === 0 ? <EmptyState title={t('pcp.outcomes.empty')} /> : (
-        <table className="erp-table">
+        <table className="erp-table erp-table-stack">
           <caption>{t('pcp.outcomes.caption')}</caption>
           <thead><tr><th scope="col">{t('pcp.outcomes.col.outcome')}</th><th scope="col">{t('pcp.outcomes.col.count')}</th></tr></thead>
           <tbody>
@@ -427,7 +427,7 @@ function WindowTable({ rows, caption, showLicence = false, manage, onClose }: {
   const f = useFormat();
   return (
     <ScrollRegion label={caption}>
-      <table className="erp-table">
+      <table className="erp-table erp-table-stack">
         <caption className="erp-visually-hidden">{caption}</caption>
         <thead><tr>
           {showLicence && <th scope="col">{t('pcp.col.licence')}</th>}

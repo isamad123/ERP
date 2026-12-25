@@ -32,7 +32,7 @@ export function MyTraining() {
         {requirements.data && (requirements.data.requirements ?? []).length === 0 && <EmptyState title={t('trn.my.required.empty')}>{null}</EmptyState>}
         {requirements.data && (requirements.data.requirements ?? []).length > 0 && (
           <ScrollRegion label={t('trn.my.required')}>
-            <table className="erp-lrn-table">
+            <table className="erp-table erp-lrn-table">
               <caption className="erp-visually-hidden">{t('trn.my.required')}</caption>
               <thead><tr><th scope="col">{t('trn.col.course')}</th><th scope="col">{t('trn.col.due')}</th><th scope="col">{t('trn.col.status')}</th><th scope="col">{t('trn.col.overdue')}</th></tr></thead>
               <tbody>

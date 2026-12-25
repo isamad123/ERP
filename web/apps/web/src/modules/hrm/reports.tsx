@@ -141,13 +141,13 @@ export default function ReportsScreen() {
         )}
         {data && Object.keys(data.summary).length > 0 && (
           <dl className="erp-row erp-wrap" aria-label={t('arep.summary')}>
-            {Object.entries(data.summary).map(([key, value]) => <div key={key} className="erp-live-card" data-static="true"><dt className="erp-live-card-label"><bdi>{key}</bdi></dt><dd className="erp-live-card-count">{text.count(value)}</dd></div>)}
+            {Object.entries(data.summary).map(([key, value]) => <div key={key} className="erp-card erp-live-card" data-static="true"><dt className="erp-live-card-label"><bdi>{key}</bdi></dt><dd className="erp-live-card-count">{text.count(value)}</dd></div>)}
           </dl>
         )}
         {data && (data.items.length === 0 ? <EmptyState title={t('arep.empty')}>{t('arep.empty.body')}</EmptyState> : (
           <>
             <ScrollRegion className="erp-live-scroll" label={t(`arep.report.${code}` as MessageKey)}>
-              <table className="erp-pos-table">
+              <table className="erp-table erp-pos-table">
                 <caption className="erp-visually-hidden">{t(`arep.report.${code}` as MessageKey)}</caption>
                 <thead><tr>{columns.map((c) => <th key={c} scope="col">{label(c)}</th>)}</tr></thead>
                 <tbody>{data.items.map((row, i) => <tr key={String(row.employmentId ?? row.deviceId ?? i) + String(row.workDate ?? row.eventAt ?? row.month ?? i) + i}>{columns.map((c) => <td key={c}><bdi>{cell(c, row)}</bdi></td>)}</tr>)}</tbody>

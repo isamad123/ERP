@@ -57,7 +57,7 @@ function Flags() {
         <ul className="erp-settings-list" aria-label={t('flags.title')}>
           {list.data.map((f) => (
             <li key={f.key}>
-              <div className="erp-settings-row">
+              <div className="erp-card erp-settings-row">
                 <span className="erp-stack">
                   <span className="erp-settings-name">{nameOf(f.name ?? f.description, locale)}</span>
                   <span className="erp-small erp-muted">{nameOf(f.help ?? f.description, locale)}</span>

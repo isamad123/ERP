@@ -74,7 +74,7 @@ function CycleList({ companyId, selected, onSelect }: { companyId: string; selec
       {writable && can('hrm.increment_cycles.create', companyId) && <div><NewCycle companyId={companyId} onCreated={onSelect} /></div>}
       {list.length === 0 ? <EmptyState title={t('inc.empty')} /> : (
         <ScrollRegion label={t('inc.table.cycles')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('inc.table.cycles')}</caption>
             <thead><tr><th scope="col">{t('inc.col.name')}</th><th scope="col">{t('inc.col.date')}</th><th scope="col">{t('inc.col.status')}</th><th scope="col">{t('inc.col.budget')}</th><th scope="col"><span className="erp-visually-hidden">{t('inc.col.actions')}</span></th></tr></thead>
             <tbody>
@@ -236,7 +236,7 @@ function Proposals({ cycle, companyId }: { cycle: Cycle; companyId: string }) {
       {present.length > 1 && <SelectField label={t('inc.proposals.filter')} options={[{ id: '', label: t('inc.proposals.all') }, ...present.map((s) => ({ id: s, label: t(`inc.pstatus.${s}` as MessageKey) }))]} value={status ?? ''} onChange={(id) => setStatus(id || null)} />}
       {rows.length === 0 ? <EmptyState title={t('inc.proposals.empty')} /> : (
         <ScrollRegion label={t('inc.proposals.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('inc.proposals.table')}</caption>
             <thead>
               <tr>

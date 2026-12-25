@@ -46,7 +46,7 @@ export default function SupportAccessScreen() {
       ) : rows.length === 0 ? (
         <EmptyState title={t('sa.empty')}>{t('sa.empty.body')}</EmptyState>
       ) : (
-        <table className="erp-table">
+        <table className="erp-table erp-table-stack">
           <caption className="erp-visually-hidden">{t('sa.title')}</caption>
           <thead><tr>
             <th scope="col">{t('sa.col.vendor')}</th><th scope="col">{t('sa.col.areas')}</th><th scope="col">{t('sa.col.reason')}</th><th scope="col">{t('sa.col.length')}</th>

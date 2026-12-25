@@ -65,7 +65,7 @@ export function HoldsReversalsPart({ run, onChanged }: { run: RunSummary; onChan
       </div>
       {items.length === 0 ? <EmptyState title={asked ? t('ofc.run.noMatch') : t('ofc.run.empty')} /> : (
         <ScrollRegion label={t('ofc.run.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('ofc.run.table')}</caption>
             <thead><tr><th scope="col">{t('ofc.col.employee')}</th><th scope="col">{t('ofc.hold.net')}</th><th scope="col">{t('ofc.col.status')}</th><th scope="col"><span className="erp-visually-hidden">{t('ofc.col.actions')}</span></th></tr></thead>
             <tbody>
@@ -123,7 +123,7 @@ export function HoldsReversalsPart({ run, onChanged }: { run: RunSummary; onChan
         <h3 className="erp-h4">{t('ofc.run.reversals')}</h3>
         {reversals.data.items.length === 0 ? <p className="erp-muted">{t('ofc.run.reversals.empty')}</p> : (
           <ScrollRegion label={t('ofc.run.reversals')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('ofc.run.reversals')}</caption>
               <thead><tr><th scope="col">{t('ofc.col.employee')}</th><th scope="col">{t('ofc.reason')}</th><th scope="col">{t('ofc.run.reversedAt')}</th><th scope="col">{t('ofc.run.correctedBy')}</th></tr></thead>
               <tbody>

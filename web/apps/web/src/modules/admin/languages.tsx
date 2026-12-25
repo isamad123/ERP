@@ -76,7 +76,7 @@ function Table({ title, first, lines }: { title: string; first: string; lines: A
     <div className="erp-stack">
       <h3 className="erp-h4">{title}</h3>
       <ScrollRegion className="erp-table-scroll" label={title}>
-      <table className="erp-table">
+      <table className="erp-table erp-table-stack">
         <caption className="erp-visually-hidden">{title}</caption>
         <thead><tr>
           <th scope="col">{first}</th><th scope="col">{t('lang.col.english')}</th><th scope="col">{t('lang.col.urdu')}</th>

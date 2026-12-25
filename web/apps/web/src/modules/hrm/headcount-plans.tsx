@@ -47,7 +47,7 @@ function List({ allowed }: { allowed: boolean }) {
       actions={writable && can('hrm.headcount_plans.manage') ? <Button variant="primary" onPress={() => setDrafting(true)}>{t('tal.hc.draft')}</Button> : null}>
       <Loaded query={data}>{(rows) => (rows.length === 0 ? <EmptyState title={t('tal.hc.empty')}>{t('tal.hc.empty.body')}</EmptyState> : (
         <ScrollRegion label={t('nav.headcountPlans')}>
-          <table className="erp-tal-table">
+          <table className="erp-table erp-tal-table">
             <caption className="erp-visually-hidden">{t('nav.headcountPlans')}</caption>
             <thead><tr><th scope="col">{t('tal.hc.name')}</th><th scope="col">{t('tal.hc.scenario')}</th><th scope="col">{t('tal.hc.period')}</th><th scope="col">{t('tal.status')}</th><th scope="col">{t('tal.hc.planned')}</th><th scope="col">{t('tal.hc.budget')}</th></tr></thead>
             <tbody>
@@ -176,7 +176,7 @@ function Lines({ lines, currency }: { lines: HeadcountLine[]; currency: string |
   const amounts = lines.some((l) => l.lineBudget !== null);
   return (
     <ScrollRegion label={t('tal.hc.lines')}>
-      <table className="erp-tal-table">
+      <table className="erp-table erp-tal-table">
         <caption className="erp-visually-hidden">{t('tal.hc.lines')}</caption>
         <thead><tr><th scope="col">{t('tal.hc.line.target')}</th><th scope="col">{t('tal.hc.line.current')}</th><th scope="col">{t('tal.hc.planned')}</th>{amounts && <th scope="col">{t('tal.hc.budget')}</th>}<th scope="col">{t('tal.note')}</th></tr></thead>
         <tbody>
@@ -231,7 +231,7 @@ function LinesDialog({ plan, onClose }: { plan: HeadcountPlan; onClose: () => vo
         <p className="erp-muted">{t('tal.hc.lines.help')}</p>
         {me.companies.length > 1 && <SelectField label={t('tal.company')} value={companyId} onChange={setCompany} options={me.companies.map((c) => ({ id: c.id, label: nameOf(c.name, lang, c.code) }))} />}
         {rows.map((r, i) => (
-          <div key={i} className="erp-tal-card" role="group" aria-label={t('tal.hc.line.n', { n: i + 1 })}>
+          <div key={i} className="erp-card erp-tal-card" role="group" aria-label={t('tal.hc.line.n', { n: i + 1 })}>
             <div className="erp-tal-fields">
               <SelectField label={t('tal.hc.line.position')} value={r.positionId || NONE} onChange={(v) => set(i, { positionId: v === NONE ? '' : v })} options={positionOptions} />
               <SelectField label={t('tal.hc.line.grade')} value={r.gradeId || NONE} onChange={(v) => set(i, { gradeId: v === NONE ? '' : v })} options={gradeOptions} />

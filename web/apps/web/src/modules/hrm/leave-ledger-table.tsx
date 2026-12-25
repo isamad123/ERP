@@ -37,7 +37,7 @@ export function LineSection({ line, name, token, filter, canReverse, onReverse }
       {line.noPolicy && <p className="erp-muted">{server(line.noPolicy.message) ?? t('lled.noPolicy')}</p>}
       {shown.length === 0 ? <p className="erp-muted">{t(rows.length === 0 ? 'lled.entries.none' : 'lled.entries.filtered')}</p> : (
         <ScrollRegion className="erp-leave-scroll erp-table-scroll" label={t('lled.entries.caption', { name })}>
-          <table className="erp-leave-table">
+          <table className="erp-table erp-leave-table">
             <caption className="erp-visually-hidden">{t('lled.entries.caption', { name })}</caption>
             <thead><tr>
               <th scope="col">{t('lled.col.date')}</th><th scope="col">{t('lled.col.what')}</th><th scope="col">{t('lled.col.quantity')}</th><th scope="col">{t('lled.col.running')}</th>

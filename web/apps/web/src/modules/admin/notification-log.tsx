@@ -63,7 +63,7 @@ function Summary() {
         <h2 id="ntl-daily" className="erp-h3">{t('ntl.daily')}</h2>
         <Loaded query={daily}>
           {(days) => days.length === 0 ? <p className="erp-muted">{t('ntl.daily.empty')}</p> : (
-            <table className="erp-table">
+            <table className="erp-table erp-table-stack">
               <caption className="erp-visually-hidden">{t('ntl.daily')}</caption>
               <thead><tr>
                 <th scope="col">{t('ntl.daily.col.day')}</th><th scope="col">{t('ntl.daily.col.sent')}</th><th scope="col">{t('ntl.daily.col.failed')}</th>
@@ -106,7 +106,7 @@ function Messages() {
       <Loaded query={list}>
         {(rows) => rows.length === 0 ? <EmptyState title={t('ntl.empty')}>{t('ntl.empty.body')}</EmptyState> : (
           <>
-            <table className="erp-table">
+            <table className="erp-table erp-table-stack">
               <caption className="erp-visually-hidden">{t('ntl.messages')}</caption>
               <thead><tr>
                 <th scope="col">{t('ntl.col.when')}</th><th scope="col">{t('ntl.col.recipient')}</th><th scope="col">{t('ntl.col.subject')}</th>

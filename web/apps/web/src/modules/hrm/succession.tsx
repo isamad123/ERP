@@ -62,7 +62,7 @@ function Role({ role, readiness }: { role: CriticalRoleView; readiness: { id: st
   const title = `${role.code} ${role.positionTitle ?? role.positionCode ?? ''}`.trim();
   const label = (code: string) => readiness?.find((x) => x.id === code)?.label ?? code;
   return (
-    <li className="erp-tal-card">
+    <li className="erp-card erp-tal-card">
       <h2><bdi>{title}</bdi></h2>
       {role.rationale && <p className="erp-tal-text" dir="auto">{role.rationale}</p>}
       <p>{role.holders.length === 0 ? t('tal.sc.vacant') : t('tal.sc.holders', { names: role.holders.map((h) => (h.onNotice ? t('tal.sc.onNotice', { person: who(h) }) : who(h))).join('، ') })}</p>
@@ -72,7 +72,7 @@ function Role({ role, readiness }: { role: CriticalRoleView; readiness: { id: st
       {withdraw.isError && <Banner tone="danger" title={refusal(withdraw.error)}>{null}</Banner>}
       {role.successors.length === 0 ? <p className="erp-muted">{t('tal.sc.noSuccessors')}</p> : (
         <ScrollRegion label={t('tal.sc.successorsOf', { role: title })}>
-          <table className="erp-tal-table">
+          <table className="erp-table erp-tal-table">
             <caption className="erp-visually-hidden">{t('tal.sc.successorsOf', { role: title })}</caption>
             <thead><tr><th scope="col">{t('tal.employee')}</th><th scope="col">{t('tal.sc.readiness')}</th><th scope="col">{t('tal.sc.reviewed')}</th><th scope="col">{t('tal.note')}</th><th scope="col"><span className="erp-visually-hidden">{t('tal.actions')}</span></th></tr></thead>
             <tbody>

@@ -88,7 +88,7 @@ function BatchList({ batches, currency }: { batches: BatchSummary[]; currency: s
       <h2 className="erp-h3">{t('payx.batches.title')}</h2>
       {batches.length === 0 ? <EmptyState title={t('payx.batches.empty')} /> : (
         <ScrollRegion label={t('payx.batches.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('payx.batches.table')}</caption>
             <thead><tr>
               <th scope="col">{t('payx.batches.col.no')}</th><th scope="col">{t('payx.batches.col.mode')}</th><th scope="col">{t('payx.batches.col.kind')}</th><th scope="col">{t('payx.batches.col.status')}</th>
@@ -162,7 +162,7 @@ function MakeDialog({ runId, onClose }: { runId: string; onClose: () => void }) 
             <p>{problem.text}</p>
             {problem.people.length > 0 && (
               <ScrollRegion label={t('payx.problems.table')}>
-                <table className="erp-run-table">
+                <table className="erp-table erp-run-table">
                   <caption>{t('payx.problems.title')}</caption>
                   <thead><tr><th scope="col">{t('payx.problems.col.employee')}</th><th scope="col">{t('payx.problems.col.problem')}</th></tr></thead>
                   <tbody>

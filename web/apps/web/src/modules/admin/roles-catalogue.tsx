@@ -58,7 +58,7 @@ export function Catalogue() {
           <section key={m.module} className="erp-perm-module" aria-label={m.module}>
             <h2 className="erp-h3">{m.module}</h2>
             {m.resources.map((r) => (
-              <table key={r.resource} className="erp-table">
+              <table key={r.resource} className="erp-table erp-table-stack erp-table-codes">
                 <caption className="erp-visually-hidden">{r.resource}</caption>
                 <thead><tr>
                   <th scope="col">{r.resource}</th><th scope="col">{t('perms.col.description')}</th><th scope="col">{t('perms.col.sensitivity')}</th><th scope="col">{t('perms.col.heldBy')}</th>

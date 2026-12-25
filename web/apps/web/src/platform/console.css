@@ -3,18 +3,32 @@
   min-block-size: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--color-surface-sunken);
+  background: var(--color-bg);
 }
 
 .erp-console-top {
+  --color-focus: var(--color-focus-on-nav);
+
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   padding-block: var(--space-2);
   padding-inline: var(--space-4);
-  border-block-end: var(--border-width) solid var(--color-border-subtle);
-  background: var(--color-surface);
+  background: var(--color-header);
+  color: var(--color-on-header);
+}
+
+/* The navy bar of the redesign (S1.79c), as the customer application's: its buttons are light on it. */
+.erp-console-top .erp-button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-on-header);
+}
+
+.erp-console-top .erp-button[data-hovered] {
+  background: var(--color-header-raised);
+  color: var(--color-on-header);
 }
 
 .erp-console-product {
@@ -23,7 +37,7 @@
 }
 
 .erp-console-who {
-  color: var(--color-text-muted);
+  color: var(--color-on-header-muted);
 }
 
 .erp-console-body {

@@ -43,7 +43,7 @@ export function HoldsTab({ groupId, currency, companyId }: { groupId: string; cu
       {crossing > 0 && <Banner tone="warning">{t('ofc.hold.crossesYear', { count: formatInteger(crossing, numbers) })}</Banner>}
       {items.length === 0 ? <EmptyState title={t('ofc.hold.empty')} /> : (
         <ScrollRegion label={t('ofc.hold.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('ofc.hold.table')}</caption>
             <thead>
               <tr>

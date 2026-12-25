@@ -101,7 +101,7 @@ export function DayList({ days, unit }: { days: DayRow[]; unit: string | undefin
   const qty = useQuantity();
   return (
     <ScrollRegion className="erp-leave-scroll" label={t('leave.days.caption')}>
-      <table className="erp-leave-table">
+      <table className="erp-table erp-leave-table">
         <caption className="erp-visually-hidden">{t('leave.days.caption')}</caption>
         <thead><tr><th scope="col">{t('leave.days.date')}</th><th scope="col">{t('leave.days.counted')}</th><th scope="col">{t('leave.days.why')}</th></tr></thead>
         <tbody>
@@ -130,7 +130,7 @@ export function EntryList({ entries, unit }: { entries: LedgerEntry[]; unit: str
   if (entries.length === 0) return <p className="erp-muted">{t('leave.entries.empty')}</p>;
   return (
     <ScrollRegion className="erp-leave-scroll" label={t('leave.entries.caption')}>
-      <table className="erp-leave-table">
+      <table className="erp-table erp-leave-table">
         <caption className="erp-visually-hidden">{t('leave.entries.caption')}</caption>
         <thead><tr><th scope="col">{t('leave.entries.date')}</th><th scope="col">{t('leave.entries.what')}</th><th scope="col">{t('leave.entries.quantity')}</th><th scope="col">{t('leave.entries.note')}</th></tr></thead>
         <tbody>

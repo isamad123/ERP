@@ -50,7 +50,7 @@ export default function LocationPurposesScreen() {
           ? <EmptyState title={t('loc.purposes.empty')}>{data.canManage ? t('loc.purposes.empty.manage') : t('loc.purposes.empty.body')}</EmptyState>
           : (
             <ScrollRegion className="erp-loc-scroll" label={caption}>
-              <table className="erp-loc-table">
+              <table className="erp-table erp-loc-table">
                 <caption>{caption}</caption>
                 <thead><tr>
                   <th scope="col">{t('loc.purposes.col.category')}</th><th scope="col">{t('loc.purposes.col.purpose')}</th><th scope="col">{t('loc.purposes.col.basis')}</th>

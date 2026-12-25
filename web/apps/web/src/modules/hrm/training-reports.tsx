@@ -66,7 +66,7 @@ function HoursCost() {
       {data.data && data.data.rows.length === 0 && <EmptyState title={t('trn.reports.empty')}>{null}</EmptyState>}
       {data.data && data.data.rows.length > 0 && (
         <ScrollRegion label={title}>
-          <table className="erp-lrn-table">
+          <table className="erp-table erp-lrn-table">
             <caption className="erp-visually-hidden">{title}</caption>
             <thead><tr><th scope="col">{t('trn.col.unit')}</th><th scope="col">{t('trn.rpt.people')}</th><th scope="col">{t('trn.rpt.records')}</th><th scope="col">{t('trn.rpt.hours')}</th><th scope="col">{t('trn.rpt.cost')}</th></tr></thead>
             <tbody>
@@ -99,7 +99,7 @@ function ComplianceByUnit() {
       {data.data && data.data.rows.length === 0 && <EmptyState title={t('trn.reports.empty')}>{null}</EmptyState>}
       {data.data && data.data.rows.length > 0 && (
         <ScrollRegion label={title}>
-          <table className="erp-lrn-table">
+          <table className="erp-table erp-lrn-table">
             <caption className="erp-visually-hidden">{title}</caption>
             <thead><tr>
               <th scope="col">{t('trn.col.unit')}</th><th scope="col">{t('trn.rpt.employees')}</th><th scope="col">{t('trn.rpt.completed')}</th><th scope="col">{t('trn.rpt.due')}</th>
@@ -135,7 +135,7 @@ function ExpiringByUnit() {
       {data.data && data.data.byUnit.length === 0 && <EmptyState title={t('trn.reports.empty')}>{null}</EmptyState>}
       {data.data && data.data.byUnit.length > 0 && (
         <ScrollRegion label={title}>
-          <table className="erp-lrn-table">
+          <table className="erp-table erp-lrn-table">
             <caption className="erp-visually-hidden">{title}</caption>
             <thead><tr><th scope="col">{t('trn.col.unit')}</th><th scope="col">{t('trn.rpt.expiring')}</th><th scope="col">{t('trn.rpt.expired')}</th><th scope="col">{t('trn.rpt.valid')}</th></tr></thead>
             <tbody>

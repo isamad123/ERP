@@ -92,7 +92,7 @@ function RunSlips({ runId, data, offset, onPage }: { runId: string; data: Awaite
       <section aria-label={t('psl.run.table')} className="erp-stack">
         {data.items.length === 0 ? <EmptyState title={t('psl.run.empty')} /> : (
           <ScrollRegion label={t('psl.run.table')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('psl.run.table')}</caption>
               <thead><tr>
                 <th scope="col">{t('psl.run.col.no')}</th><th scope="col">{t('psl.run.col.slip')}</th><th scope="col">{t('psl.run.col.notice')}</th><th scope="col">{t('psl.run.col.opened')}</th>

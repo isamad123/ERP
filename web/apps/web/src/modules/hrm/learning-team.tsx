@@ -47,7 +47,7 @@ export default function TeamScreen() {
               <h2 id="erp-lrn-team-enrolments">{t('lrn.team.enrolments')}</h2>
               {team.data.enrolments.length === 0 ? <EmptyState title={t('lrn.team.enrolments.empty')}>{t('lrn.team.enrolments.empty.body')}</EmptyState> : (
                 <ScrollRegion label={t('lrn.team.enrolments')}>
-                  <table className="erp-lrn-table">
+                  <table className="erp-table erp-lrn-table">
                     <caption className="erp-visually-hidden">{t('lrn.team.enrolments')}</caption>
                     <thead><tr>
                       <th scope="col">{t('lrn.field.employee')}</th><th scope="col">{t('lrn.field.course')}</th><th scope="col">{t('lrn.field.start')}</th><th scope="col">{t('lrn.field.status')}</th>
@@ -76,7 +76,7 @@ export default function TeamScreen() {
               <h2 id="erp-lrn-team-records">{t('lrn.team.records')}</h2>
               {team.data.recentRecords.length === 0 ? <EmptyState title={t('lrn.team.records.empty')}>{t('lrn.team.records.empty.body')}</EmptyState> : (
                 <ScrollRegion label={t('lrn.team.records')}>
-                  <table className="erp-lrn-table">
+                  <table className="erp-table erp-lrn-table">
                     <caption className="erp-visually-hidden">{t('lrn.team.records')}</caption>
                     <thead><tr>
                       <th scope="col">{t('lrn.field.employee')}</th><th scope="col">{t('lrn.record.title')}</th><th scope="col">{t('lrn.record.completedOn')}</th><th scope="col">{t('lrn.record.outcome')}</th>

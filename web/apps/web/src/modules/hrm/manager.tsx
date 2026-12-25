@@ -39,7 +39,7 @@ function Members() {
       {list.data && list.data.items.length === 0 && <EmptyState title={t('mgr.empty')} level={2}>{t('mgr.empty.body')}</EmptyState>}
       {list.data && list.data.items.length > 0 && (
         <ScrollRegion className="erp-live-scroll" label={t('mgr.tab.team')}>
-          <table className="erp-pos-table">
+          <table className="erp-table erp-pos-table">
             <caption className="erp-visually-hidden">{t('mgr.tab.team')}</caption>
             <thead><tr><th scope="col">{t('mgr.col.number')}</th><th scope="col">{t('mgr.col.name')}</th><th scope="col">{t('mgr.col.status')}</th><th scope="col">{t('mgr.col.ends')}</th><th scope="col">{t('mgr.col.actions')}</th></tr></thead>
             <tbody>{list.data.items.map((m) => (

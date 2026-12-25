@@ -26,7 +26,7 @@ export function ActionList({ actions, steps, roles, readOnly, onChange }: { acti
       <h3 className="erp-h3">{t('routes.actions.title')}</h3>
       <p className="erp-small erp-muted">{t('routes.actions.help')}</p>
       {actions.map((a, i) => (
-        <div key={a.key} className="erp-config-card">
+        <div key={a.key} className="erp-card erp-config-card">
           <div className="erp-row erp-wrap">
             <SelectField label={t('routes.actions.when')} options={TRIGGERS.map((w) => ({ id: w, label: t(`routes.actions.when.${w}` as MessageKey) }))} value={a.when} isDisabled={readOnly}
               onChange={(when) => patch(i, { ...a, when: when as ActionJson['when'], step: when === 'step_approved' ? (a.step ?? steps[0]?.key) : undefined })} />

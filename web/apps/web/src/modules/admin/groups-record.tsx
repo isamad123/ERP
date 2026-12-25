@@ -135,7 +135,7 @@ function MembersTab({ group, canManage }: { group: GroupDetail; canManage: boole
         </div>
       )}
       {group.members.length === 0 ? <EmptyState title={t('groups.members.empty')}>{t('groups.members.empty.body')}</EmptyState> : (
-        <table className="erp-table">
+        <table className="erp-table erp-table-stack">
           <caption className="erp-visually-hidden">{t('groups.tab.members')}</caption>
           <thead><tr>
             <th scope="col">{t('groups.members.name')}</th><th scope="col">{t('groups.members.username')}</th>
@@ -175,7 +175,7 @@ function RolesTab({ group, canManage }: { group: GroupDetail; canManage: boolean
     <div className="erp-stack">
       {editable && <div><Button variant="primary" onPress={() => setGive(true)}>{t('groups.roles.give')}</Button></div>}
       {group.roles.length === 0 ? <EmptyState title={t('groups.roles.empty')}>{t('groups.roles.empty.body')}</EmptyState> : (
-        <table className="erp-table">
+        <table className="erp-table erp-table-stack">
           <caption className="erp-visually-hidden">{t('groups.tab.roles')}</caption>
           <thead><tr>
             <th scope="col">{t('users.role')}</th><th scope="col">{t('users.company')}</th><th scope="col">{t('users.roles.from')}</th>

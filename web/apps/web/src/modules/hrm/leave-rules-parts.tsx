@@ -51,7 +51,7 @@ export function RuleBlocks({ schema, parameters, leaveTypes, errors, onChange }:
         const own = typeError(errors, i);
         return (
           // A block has no identity of its own: its position in the list is what the server's errors name.
-          <section key={i} className="erp-lrule-block erp-stack" aria-labelledby={headingId}>
+          <section key={i} className="erp-card erp-lrule-block erp-stack" aria-labelledby={headingId}>
             <div className="erp-lrule-head">
               <h3 id={headingId} className="erp-lrule-title">{name ? <>{name} <span className="erp-code erp-small"><bdi>{code}</bdi></span></> : <bdi>{code}</bdi>}</h3>
               {editable && <Button variant="quiet" icon={<Trash2 size={16} aria-hidden="true" />} onPress={() => setBlocks(blocks.filter((_, j) => j !== i))}

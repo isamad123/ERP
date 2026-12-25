@@ -46,7 +46,7 @@ export default function PreviousIncomePanel({ employmentId, companyId }: { emplo
       {may('create') && <div><Button variant="primary" icon={<Plus size={16} aria-hidden="true" />} onPress={() => setEditing({ action: 'add' })}>{t('tax.prev.add')}</Button></div>}
       {v.items.length === 0 ? <EmptyState title={t('tax.prev.empty')} /> : (
         <ScrollRegion label={t('tax.prev.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('tax.prev.table')}</caption>
             <thead><tr>
               <th scope="col">{t('tax.col.year')}</th><th scope="col">{t('tax.prev.employer')}</th><th scope="col" className="erp-run-num">{t('tax.prev.income')}</th>
