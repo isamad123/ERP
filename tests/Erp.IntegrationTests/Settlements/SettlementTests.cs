@@ -473,4 +473,39 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         var carried = (await r.DetailAsync(redo)).GetProperty("items").EnumerateArray().Where(i => i.GetProperty("source").GetString() == "assets").ToList();
         Assert.Equal(("open", 1_000m), (Assert.Single(carried).GetProperty("status").GetString(), carried[0].GetProperty("amount").GetDecimal()));
     }
+
+    [Fact]
+    public async Task S175d_review_M3_FR_XM_29_FR_HRM_EXP_04_an_open_travel_advance_is_written_off_at_its_amount_with_the_second_approval_and_closes_its_ledger()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        await r.SettingAsync("hrm.sep.recorded_exit_needs_approval", false);
+        await r.SettingAsync("hrm.settlement.writeoff_threshold", 1000);
+        var (leaver, _) = await r.HireAsync(r.Today.AddYears(-2), 150_000m);
+        var currency = await _h.ScalarAsync<string>("select g.currency_code::text from hrm.pay_groups g where g.id = $1", Ct, r.O.PayGroup);
+        var trip = (Guid)(await _h.RowAsync("hrm.travel_requests", r.Company, new Dictionary<string, object?>
+        {
+            ["employment_id"] = leaver, ["currency_code"] = currency, ["status"] = "approved", ["estimated_cost"] = 90_000m, ["advance_requested"] = 90_000m, ["advance_approved"] = 90_000m,
+        }, Ct))["id"]!;
+        await _h.RowAsync("hrm.travel_advance_entries", r.Company, new Dictionary<string, object?> { ["request_id"] = trip, ["kind"] = "paid", ["amount"] = 90_000m, ["claim_id"] = null }, Ct);
+        var exit = await _h.PostAsync(r.Hr, "/api/hrm/separations", new { employmentId = leaver, kind = "termination", lastWorkingDay = Iso(r.Today.AddDays(6)), note = "TEST leaver" }, Ct);
+        Assert.True(exit.Status is HttpStatusCode.Accepted or HttpStatusCode.Created, exit.Body);
+        var id = await r.OpenAsync(exit.Json.GetProperty("id").GetGuid());
+        var item = SettlementRig.Item(await r.CalculateAsync(id), "travel_advances");
+
+        var second = await _h.UserAsync(Ct, null, "finance_approver");
+        var asked = await r.ResolveAsync(id, item, "written_off", "TEST advance forgiven");
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        Assert.Equal("90000|true", await _h.ScalarAsync<string>("""
+            select trim_scale((context -> 'values' ->> 'amount')::numeric) || '|' || (context -> 'values' ->> 'above_threshold') from wf.workflow_instances where document_id = $1
+            """, Ct, item));
+        var open = "select coalesce(sum(case kind when 'paid' then amount else -amount end), 0) from hrm.travel_advance_entries where request_id = $1";
+        Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync(SettlementEvents.WriteOffDocumentType, item, r.Approver)).Status);
+        Assert.Equal(90_000m, await _h.ScalarAsync<decimal>(open, Ct, trip)); // one approval is not enough above the limit
+        var decided = await r.DecideAsync(SettlementEvents.WriteOffDocumentType, item, second);
+        Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
+        Assert.Equal((0m, 1L), (await _h.ScalarAsync<decimal>(open, Ct, trip), await _h.ScalarAsync<long>("select count(*) from hrm.travel_advance_entries where request_id = $1 and kind = 'written_off' and amount = 90000", Ct, trip)));
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.travel_advance.recorded' and aggregate_id = $1 and payload ->> 'kind' = 'written_off'", Ct, trip));
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Hr, $"/api/hrm/travel-requests/{trip}/close", null, Ct)).Status);
+    }
 }

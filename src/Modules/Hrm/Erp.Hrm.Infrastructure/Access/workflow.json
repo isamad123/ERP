@@ -322,6 +322,29 @@
       "default_route": {"steps": [{"key": "manager", "name": {"en": "Line manager", "ur": "لائن مینیجر"}, "approver": {"kind": "manager", "levels": 1}, "fallback": {"kind": "role", "role": "hr_admin"}}, {"key": "finance", "name": {"en": "Finance approval", "ur": "مالیات کی منظوری"}, "condition": {"field": "needs_finance", "op": "eq", "value": true}, "approver": {"kind": "role", "role": "payroll_manager"}}]}
     },
     {
+      "code": "hrm.travel_request",
+      "entitlement_key": "hrm.payroll",
+      "name": {"en": "Travel request", "ur": "سفر کی درخواست"},
+      "fields": [
+        {"name": "company", "type": "company", "label": {"en": "Company", "ur": "کمپنی"}},
+        {"name": "employee", "type": "user", "label": {"en": "Employee", "ur": "ملازم"}},
+        {"name": "employment", "type": "text", "label": {"en": "Employment of the employee", "ur": "ملازم کی ملازمت"}},
+        {"name": "employee_no", "type": "text", "label": {"en": "Employee number", "ur": "ملازم نمبر"}},
+        {"name": "request_no", "type": "text", "label": {"en": "Request number", "ur": "درخواست نمبر"}},
+        {"name": "start_date", "type": "date", "label": {"en": "Start of the trip", "ur": "سفر کا آغاز"}},
+        {"name": "end_date", "type": "date", "label": {"en": "End of the trip", "ur": "سفر کا اختتام"}},
+        {"name": "advance", "type": "bool", "label": {"en": "An advance is asked for", "ur": "پیشگی رقم مانگی گئی ہے"}}
+      ],
+      "company_field": "company",
+      "subject_fields": ["employee"],
+      "subject_employment_field": "employment",
+      "title": {"en": "Travel request {request_no} of {employee_no}", "ur": "{employee_no} کی سفر کی درخواست {request_no}"},
+      "link": "/travel-requests/{document_id}",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "default_route": {"steps": [{"key": "manager", "name": {"en": "Line manager", "ur": "لائن مینیجر"}, "approver": {"kind": "manager", "levels": 1}, "fallback": {"kind": "role", "role": "hr_admin"}}, {"key": "finance", "name": {"en": "Finance approval of the advance", "ur": "پیشگی رقم کی مالیاتی منظوری"}, "condition": {"field": "advance", "op": "eq", "value": true}, "approver": {"kind": "role", "role": "payroll_manager"}}]}
+    },
+    {
       "code": "hrm.enrolment",
       "entitlement_key": "hrm.learning",
       "name": {"en": "Training enrolment", "ur": "تربیت میں اندراج"},

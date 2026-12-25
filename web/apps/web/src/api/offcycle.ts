@@ -35,6 +35,8 @@ export interface HoldView {
 /** S1.62b: an approved claim routed to a payment batch that no run pays yet (its approved total only with the salary class; a problem code when a run cannot pay it). */
 export interface WaitingClaim {
   claimId: string; claimNo: string; employmentId: string; employeeNo: string | null; title: string | null; currencyCode: string; submittedAt: string | null; problem: string | null; approvedTotal?: number;
+  /** S1.75d: what a run pays: the approved total less what the company paid to the card issuer and the travel advance used. */
+  payable?: number;
 }
 
 /** S1.62b: a salary released for a separate run that no run pays yet (the held result's net only with the salary class). */

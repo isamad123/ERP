@@ -16,19 +16,25 @@ export interface NewClaimContext { employmentId: string | null; employeeNo: stri
 export interface ClaimLineBody {
   id?: string; categoryId: string; expenseDate: string; amount: string; currencyCode: string; quantity?: string; description?: string; receiptFileId?: string; project?: string; costCentre?: string;
 }
-export interface ClaimBody { employmentId?: string; title?: string; reimburseVia: ReimburseVia; lines: ClaimLineBody[]; submit?: boolean; rowVersion?: number }
+export interface ClaimBody { employmentId?: string; title?: string; reimburseVia: ReimburseVia; lines: ClaimLineBody[]; submit?: boolean; rowVersion?: number; travelRequestId?: string | null }
 
 export interface ClaimLine {
   id: string; categoryId: string; categoryCode: string; categoryName: Record<string, string>; taxTreatment: string | null; expenseDate: string;
   originalCurrencyCode: string; originalAmount: string | null; exchangeRate: string | null; rateDate: string | null; amount: string | null; quantity: string | null;
   description: string | null; receiptFileId: string | null; project: string | null; costCentre: string | null; flags: ExpenseFlag[]; blocksSubmit: boolean;
   approvedAmount: string | null; decisionReason: string | null; decidedAt: string | null;
+  /** S1.75d: matched on a card statement the company pays, so not reimbursed. */
+  companyPaid?: boolean;
 }
 
 export interface ClaimView {
   id: string; claimNo: string; status: ClaimStatus; title: string | null; employmentId: string; employeeNo: string | null; currencyCode: string; reimburseVia: ReimburseVia;
   paymentStatus: PaymentStatus; paymentReference: string | null; payrollInput: string | null; needsFinance: boolean; submittedAt: string | null; reimbursedAt: string | null;
   instanceId: string | null; returned: boolean; totalAmount: string | null; approvedTotal: string | null; amountsHidden: boolean; canEdit: boolean; canDecide: boolean; rowVersion: number; lines: ClaimLine[];
+  /** S1.75d: what the company paid to the card issuer, the travel advance used, and the trip the claim settles. */
+  companyPaidTotal?: string | null; advanceAppliedTotal?: string | null; travelRequestId?: string | null;
+  /** The person's other trips with an advance still open; only for whoever decides the claim. */
+  openAdvances?: { requestId: string; requestNo: string; currencyCode: string; open: string | null }[];
 }
 
 export interface Submitted { id: string; claimNo: string; status: ClaimStatus; instanceId: string; needsFinance: boolean; flagged: number; rowVersion: number }
@@ -40,7 +46,8 @@ export interface Category { id: string; code: string; nameI18n: Record<string, s
 export interface LineDecision { lineId: string; approvedAmount: string; reason?: string }
 
 // Every number of these members is a decimal that must stay exact.
-const DECIMAL_MEMBERS = ['amount', 'originalAmount', 'totalAmount', 'approvedTotal', 'approvedAmount', 'exchangeRate', 'quantity'];
+const DECIMAL_MEMBERS = ['amount', 'originalAmount', 'totalAmount', 'approvedTotal', 'approvedAmount', 'exchangeRate', 'quantity',
+  'companyPaidTotal', 'advanceAppliedTotal', 'estimatedCost', 'advanceRequested', 'advanceApproved', 'advanceOpen', 'advanceApplied', 'open'];
 const READ = new RegExp(`"(${DECIMAL_MEMBERS.join('|')})"\\s*:\\s*(-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)`, 'g');
 const WRITE_MARK = /\{"__dec":"(-?\d+(?:\.\d+)?)"\}/g;
 
