@@ -78,6 +78,9 @@
       "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$",
       "nullable": true
     },
+    "earlyReleaseEnabled": {
+      "type": "boolean"
+    },
     "isActive": {
       "type": "boolean"
     }

@@ -254,6 +254,15 @@ settings:
     name: {en: "Show employer cost on the payslip", ur: "پے سلپ پر آجر کی لاگت دکھائیں"}
     description: {en: "Whether the payslip shows the employer's cost and employer contributions", ur: "کیا پے سلپ آجر کی لاگت اور آجر کے حصے دکھاتی ہے"}
     help: {en: "Off by default: employees see what they earn and what is deducted. Switch it on for a company that wants its employees to see the employer's side.", ur: "بطورِ طے شدہ بند: ملازمین اپنی کمائی اور کٹوتیاں دیکھتے ہیں۔ جو کمپنی اپنے ملازمین کو آجر کی طرف بھی دکھانا چاہے اس کے لیے آن کریں۔"}
+  # S1.82a (CR-201, R-2095, R-2107): the provisional tax on the early salary slip. Urdu texts to be reviewed by a native speaker (R-062).
+  - key: hrm.pay.early_slip_show_provisional_tax
+    type: bool
+    default: true
+    layers: [tenant, company]
+    area: hr.payroll
+    name: {en: "Show the provisional tax on an early salary slip", ur: "پیشگی تنخواہ کی سلپ پر عارضی ٹیکس دکھائیں"}
+    description: {en: "Whether the slip of an early salary payment shows the income tax worked out for the projected month", ur: "کیا قبل از وقت تنخواہ کی سلپ متوقع مہینے کے لیے نکالا گیا انکم ٹیکس دکھاتی ہے"}
+    help: {en: "On by default. The figure is provisional: the month-end payroll works out the true tax. When it is off, the slip leaves out the income tax line and the total of the projected deductions, because the total would give the tax away.", ur: "بطورِ طے شدہ آن۔ یہ رقم عارضی ہے: اصل ٹیکس مہینے کے آخر کی تنخواہ میں نکلتا ہے۔ بند ہونے پر سلپ انکم ٹیکس کی سطر اور متوقع کٹوتیوں کا مجموعہ نہیں دکھاتی، کیونکہ مجموعے سے ٹیکس معلوم ہو جاتا ہے۔"}
   - key: hrm.pay.chunk_size
     type: int
     default: 200

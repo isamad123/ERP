@@ -1746,7 +1746,7 @@ export interface FinalSettlementLine
     id: string;
     companyId: string;
     settlementId: string;
-    kind: 'pending_salary' | 'leave_encashment' | 'gratuity' | 'notice_pay' | 'notice_recovery' | 'loan_recovery' | 'advance_recovery' | 'bond_recovery' | 'bonus' | 'tax_adjustment' | 'pf_payout' | 'other' | 'asset_recovery';
+    kind: 'pending_salary' | 'leave_encashment' | 'gratuity' | 'notice_pay' | 'notice_recovery' | 'loan_recovery' | 'advance_recovery' | 'bond_recovery' | 'bonus' | 'tax_adjustment' | 'pf_payout' | 'other' | 'asset_recovery' | 'early_salary_recovery';
     componentId: string | null;
     amount?: number | string;
     basis: unknown;
@@ -3372,6 +3372,7 @@ export interface PayGroup
     paymentDay: number | null;
     companyBankAccountId: string | null;
     approvalThreshold?: number | string | null;
+    earlyReleaseEnabled: boolean;
     isActive: boolean;
     isDeleted: boolean;
     deletedAt: string | null;
@@ -3654,7 +3655,7 @@ export interface PayRun
     runNo: string;
     payGroupId: string;
     payPeriodId: string;
-    kind: 'regular' | 'bonus' | 'correction' | 'final_settlement' | 'advance' | 'expense_payment' | 'held_release';
+    kind: 'regular' | 'bonus' | 'correction' | 'final_settlement' | 'advance' | 'expense_payment' | 'held_release' | 'early_salary';
     currencyCode: string;
     snapshotTakenAt: string | null;
     calcJobRunId: string | null;

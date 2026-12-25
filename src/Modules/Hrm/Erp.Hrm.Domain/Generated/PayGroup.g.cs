@@ -45,6 +45,9 @@ public sealed partial class PayGroup : global::Erp.BuildingBlocks.Domain.Entitie
     /// <summary>approval_threshold: dual approval above this total (PAY-13)</summary>
     public decimal? ApprovalThreshold { get; set; }
 
+    /// <summary>early_release_enabled: default false; S1.82a (CR-201, R-2093, R-2099): whether early salary runs may be made for the group; every change waits for a second person</summary>
+    public bool EarlyReleaseEnabled { get; set; }
+
     /// <summary>is_active</summary>
     public bool IsActive { get; set; } = true;
 

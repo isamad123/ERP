@@ -2188,6 +2188,17 @@ tables:
     checks:
       - text: "(action = 'move') = (to_period_id is not null)"
         check: { name: ck_loan_adjustments_move, sql: "(action = 'move') = (to_period_id is not null)" }
+  # S1.82a (CR-201): the literal checks of an early salary release.
+  hrm.early_salary_releases:
+    checks:
+      - text: "(share_percent is null) <> (cap_amount is null)"
+        check: { name: ck_early_salary_releases_terms, sql: "(share_percent is null) <> (cap_amount is null)" }
+      - text: "share_percent is null or (share_percent > 0 and share_percent <= 100)"
+        check: { name: ck_early_salary_releases_share, sql: "share_percent is null or (share_percent > 0 and share_percent <= 100)" }
+      - text: "cap_amount is null or cap_amount > 0"
+        check: { name: ck_early_salary_releases_cap, sql: "cap_amount is null or cap_amount > 0" }
+      - text: "paid_amount is null or paid_amount > 0"
+        check: { name: ck_early_salary_releases_paid, sql: "paid_amount is null or paid_amount > 0" }
   # S1.73c and S1.73d (CR-175, R-1470 to R-1489): the literal checks of calibration, talent grid, feedback, improvement plans and headcount plans.
   hrm.calibration_adjustments:
     checks:
@@ -8763,3 +8774,148 @@ functions:
       $fn$;
       revoke all on function aud.append_changes(jsonb) from public;
       grant execute on function aud.append_changes(jsonb) to app_rw, app_audit;
+
+  # S1.82a (CR-201, R-2102 to R-2104; FR-XM-05, FR-XM-27): an early salary release is made reserved, for an early_salary run of the same company and period that is not yet in review, and is
+  # never deleted. Who, which run and period, the date, the terms and the components never change; the projection changes only while it is reserved. It is released once its run is locked, with
+  # exactly the result's net, and only while no regular or final-settlement run of the period is final for the person (the pay period is held, as the regular run's lock holds it); cancelled
+  # only before the run's review or with the run; reversed only with a reversal of its result. Refused with constraint ck_early_salary_releases_rules.
+  - slice: S1.82a
+    name: hrm.tg_early_salary_releases_rules
+    purpose: "An early salary release is reserved for a new early_salary run, keeps its terms, is released with exactly its locked result's net before the month is final, cancelled before review or reversed with its result; never deleted; refused with constraint ck_early_salary_releases_rules."
+    triggers:
+      - [hrm.early_salary_releases, tg_early_salary_releases_rules]
+    sql: |
+      create or replace function hrm.tg_early_salary_releases_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_final constant text[] := array['locked', 'paid', 'posted', 'closed'];
+          v_open constant text[] := array['created', 'inputs_imported', 'calculated', 'validated'];
+          v_figures constant text[] := array['projected_gross', 'projected_deductions', 'projected_net', 'provisional_tax', 'provisional_contributions', 'paid_amount'];
+          v_free constant text[] := array['status', 'updated_at', 'updated_by', 'row_version'];
+          v_run hrm.pay_runs%rowtype;
+          v_result hrm.pay_results%rowtype;
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'early salary release %: never deleted (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_early_salary_releases_rules';
+          end if;
+          select * into v_run from hrm.pay_runs r where r.id = new.pay_run_id;
+          if tg_op = 'INSERT' then
+              if new.status <> 'reserved' or new.paid_amount is not null or v_run.id is null or v_run.kind <> 'early_salary' or v_run.company_id <> new.company_id
+                 or v_run.pay_period_id <> new.pay_period_id or v_run.currency_code <> new.currency_code or not (v_run.status = any (v_open)) then
+                  raise exception 'early salary release %: made reserved, for an early_salary run of its company and period that is not yet in review', new.id
+                      using errcode = '23514', constraint = 'ck_early_salary_releases_rules';
+              end if;
+              return new;
+          end if;
+          if (to_jsonb(new) - v_free - v_figures) is distinct from (to_jsonb(old) - v_free - v_figures) then
+              raise exception 'early salary release %: who, when and on which terms never change (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_early_salary_releases_rules';
+          end if;
+          if (to_jsonb(new) - v_free) is distinct from (to_jsonb(old) - v_free) and not (old.status = 'reserved' and new.status = 'reserved' and v_run.status = any (v_open)) then
+              raise exception 'early salary release %: the projection and the amount change only while the run is calculated (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_early_salary_releases_rules';
+          end if;
+          if new.status = old.status then
+              return new;
+          end if;
+          select * into v_result from hrm.pay_results x where x.pay_run_id = new.pay_run_id and x.employment_id = new.employment_id;
+          if old.status = 'reserved' and new.status = 'released' then
+              perform 1 from hrm.pay_periods p where p.id = new.pay_period_id for no key update;
+              if not (v_run.status = any (v_final)) or v_result.id is null or new.paid_amount is null or v_result.net <> new.paid_amount
+                 or exists (select 1 from hrm.pay_run_employees e join hrm.pay_runs r on r.id = e.pay_run_id
+                             where e.employment_id = new.employment_id and e.status <> 'excluded' and r.pay_period_id = new.pay_period_id
+                               and r.kind in ('regular', 'final_settlement') and r.status = any (v_final)) then
+                  raise exception 'early salary release %: released with its locked result''s net, before the month is final for the person (FR-XM-27)', old.id
+                      using errcode = '23514', constraint = 'ck_early_salary_releases_rules';
+              end if;
+          elsif old.status = 'reserved' and new.status = 'cancelled' then
+              if not (v_run.status = any (v_open) or v_run.status = 'cancelled') then
+                  raise exception 'early salary release %: its run is in review or final; the release stays with it', old.id
+                      using errcode = '23514', constraint = 'ck_early_salary_releases_rules';
+              end if;
+          elsif old.status = 'released' and new.status = 'reversed' then
+              if v_result.id is null or not exists (select 1 from hrm.pay_result_reversals v where v.result_id = v_result.id) then
+                  raise exception 'early salary release %: reversed only with the reversal of its result (FR-XM-27)', old.id
+                      using errcode = '23514', constraint = 'ck_early_salary_releases_rules';
+              end if;
+          else
+              raise exception 'early salary release %: % never becomes %', old.id, old.status, new.status
+                  using errcode = '23514', constraint = 'ck_early_salary_releases_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_early_salary_releases_rules on hrm.early_salary_releases;
+      create trigger tg_early_salary_releases_rules before insert or update or delete on hrm.early_salary_releases
+          for each row execute function hrm.tg_early_salary_releases_rules();
+
+  # S1.82a (CR-201, R-2096 to R-2106; FR-XM-05): the ledger of early payments. The release row is held first, so two entries of one release are decided one after the other. Paid comes once, with
+  # the release's amount; a recovery names a final run that pays a period; what a run took is given back at most once (its reopen or its result's reversal); a reversal takes the whole untouched
+  # payment back, a write-off the whole balance; the balance never goes below zero. Refused with constraint ck_early_salary_transactions_balance.
+  - slice: S1.82a
+    name: hrm.tg_early_salary_transactions_rules
+    purpose: "The early payment ledger: paid once with the release's amount, recovered by final runs only, given back at most as taken, reversed or written off whole, never below zero; refused with constraint ck_early_salary_transactions_balance."
+    triggers:
+      - [hrm.early_salary_transactions, tg_early_salary_transactions_rules]
+    sql: |
+      create or replace function hrm.tg_early_salary_transactions_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_final constant text[] := array['locked', 'paid', 'posted', 'closed'];
+          v_release hrm.early_salary_releases%rowtype;
+          v_run hrm.pay_runs%rowtype;
+          v_balance numeric(19,4);
+          v_entries bigint;
+          v_taken numeric(19,4);
+      begin
+          select * into v_release from hrm.early_salary_releases r where r.id = new.release_id for update;
+          if v_release.id is null or v_release.company_id <> new.company_id then
+              raise exception 'early payment ledger: the entry does not belong to a release of this company'
+                  using errcode = '23514', constraint = 'ck_early_salary_transactions_balance';
+          end if;
+          if new.pay_run_id is not null then
+              select * into v_run from hrm.pay_runs r where r.id = new.pay_run_id;
+          end if;
+          select coalesce(sum(t.amount), 0), count(*) into v_balance, v_entries from hrm.early_salary_transactions t where t.release_id = new.release_id;
+          select coalesce(-sum(t.amount), 0) into v_taken from hrm.early_salary_transactions t
+           where t.release_id = new.release_id and t.pay_run_id = new.pay_run_id and t.kind in ('recovered', 'returned');
+          if (new.kind = 'paid' and (v_entries > 0 or v_release.status <> 'released' or new.amount is distinct from v_release.paid_amount or new.pay_run_id is distinct from v_release.pay_run_id))
+             or (new.kind = 'recovered' and (new.amount >= 0 or new.result_id is null or v_run.id is null or v_run.kind not in ('regular', 'correction') or not (v_run.status = any (v_final))))
+             or (new.kind = 'settlement_recovery' and (new.amount >= 0 or new.result_id is null or v_run.id is null or v_run.kind <> 'final_settlement' or not (v_run.status = any (v_final))))
+             or (new.kind = 'returned' and (new.amount <= 0 or new.pay_run_id is null or new.amount > v_taken))
+             or (new.kind = 'reversed' and (new.amount >= 0 or v_balance + new.amount <> 0 or v_balance <> v_release.paid_amount))
+             or (new.kind = 'write_off' and (new.amount >= 0 or v_balance + new.amount <> 0))
+             or (new.kind <> 'paid' and v_release.status <> 'released')
+             or v_balance + new.amount < 0 then
+              raise exception 'early payment ledger: a % entry of % is not allowed on a balance of %', new.kind, new.amount, v_balance
+                  using errcode = '23514', constraint = 'ck_early_salary_transactions_balance';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_early_salary_transactions_rules on hrm.early_salary_transactions;
+      create trigger tg_early_salary_transactions_rules before insert on hrm.early_salary_transactions
+          for each row execute function hrm.tg_early_salary_transactions_rules();
+
+  # S1.82a (CR-201 control 8; FR-XM-05, FR-XM-27): an early_salary run is never reopened; a mistake before payment is a reversal, one after it is balanced at month end. FR-XM-27's rules of the
+  # run (hrm.tg_pay_runs_lock) are unchanged. Refused with constraint ck_pay_run_early_salary_final.
+  - slice: S1.82a
+    name: hrm.tg_pay_runs_early_salary_final
+    purpose: "An early_salary run never leaves locked, paid, posted or closed (no reopen); refused with constraint ck_pay_run_early_salary_final."
+    triggers:
+      - [hrm.pay_runs, tg_pay_runs_early_salary_final]
+    sql: |
+      create or replace function hrm.tg_pay_runs_early_salary_final() returns trigger
+      language plpgsql as $fn$
+      begin
+          if old.kind = 'early_salary' and old.status in ('locked', 'paid', 'posted', 'closed') and new.status not in ('locked', 'paid', 'posted', 'closed') then
+              raise exception 'pay run %: an early salary run is never reopened; reverse the result before payment (FR-XM-27)', old.id
+                  using errcode = '23514', constraint = 'ck_pay_run_early_salary_final';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_pay_runs_early_salary_final on hrm.pay_runs;
+      create trigger tg_pay_runs_early_salary_final before update on hrm.pay_runs
+          for each row execute function hrm.tg_pay_runs_early_salary_final();

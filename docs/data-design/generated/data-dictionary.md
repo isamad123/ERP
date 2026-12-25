@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 380 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 382 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 25 |
 | customer | doc | 9 |
-| customer | hrm | 239 |
+| customer | hrm | 241 |
 | customer | iam | 32 |
 | customer | itg | 20 |
 | customer | job | 5 |
@@ -3855,6 +3855,109 @@ Indexes:
 - `ix_duty_requests_company_id_workflow_instance_id` CREATE INDEX ix_duty_requests_company_id_workflow_instance_id ON hrm.duty_requests USING btree (company_id, workflow_instance_id)
 - `ix_duty_requests_status_start_at_end_at` CREATE INDEX ix_duty_requests_status_start_at_end_at ON hrm.duty_requests USING btree (status, start_at, end_at)
 
+### hrm.early_salary_releases
+
+A person's early salary release in a pay period: the terms, the provisional projection and the amount paid early. Requirements: PAY-15, FR-XM-05, FR-XM-27. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| pay_run_id | uuid | no |  | fk hrm.pay_runs; the early_salary run |
+| pay_period_id | uuid | no |  | fk hrm.pay_periods; the period paid early |
+| release_date | date | no |  | facts up to this day are read, every later day is assumed as the shift plan says |
+| share_percent | numeric(9,6) | yes |  | the share of the projected net paid early; exactly one of the share and the cap |
+| cap_amount | numeric(19,4) | yes |  | the most of the projected net paid early |
+| payment_component_id | uuid | no |  | fk hrm.pay_components; carries the early payment |
+| recovery_component_id | uuid | no |  | fk hrm.pay_components; the deduction that carries already paid |
+| currency_code | character(3) | no |  |  |
+| projected_gross | numeric(19,4) | yes |  | provisional: the projected month, from the last calculation of the run |
+| projected_deductions | numeric(19,4) | yes |  | provisional |
+| projected_net | numeric(19,4) | yes |  | provisional |
+| provisional_tax | numeric(19,4) | yes |  | provisional: month end is final |
+| provisional_contributions | numeric(19,4) | yes |  | provisional: the employee's contributions; month end is final |
+| paid_amount | numeric(19,4) | yes |  | the amount paid early; never changes once the run is locked |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_early_salary_releases_cap` CHECK (((cap_amount IS NULL) OR (cap_amount > (0)::numeric)))
+- `ck_early_salary_releases_paid` CHECK (((paid_amount IS NULL) OR (paid_amount > (0)::numeric)))
+- `ck_early_salary_releases_share` CHECK (((share_percent IS NULL) OR ((share_percent > (0)::numeric) AND (share_percent <= (100)::numeric))))
+- `ck_early_salary_releases_status` CHECK ((status = ANY (ARRAY['reserved'::text, 'released'::text, 'reversed'::text, 'cancelled'::text])))
+- `ck_early_salary_releases_terms` CHECK (((share_percent IS NULL) <> (cap_amount IS NULL)))
+- `fk_early_salary_releases_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_early_salary_releases_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_early_salary_releases_pay_period_id` FOREIGN KEY (company_id, pay_period_id) REFERENCES hrm.pay_periods(company_id, id)
+- `fk_early_salary_releases_pay_run_id` FOREIGN KEY (company_id, pay_run_id) REFERENCES hrm.pay_runs(company_id, id)
+- `fk_early_salary_releases_payment_component_id` FOREIGN KEY (company_id, payment_component_id) REFERENCES hrm.pay_components(company_id, id)
+- `fk_early_salary_releases_recovery_component_id` FOREIGN KEY (company_id, recovery_component_id) REFERENCES hrm.pay_components(company_id, id)
+- `pk_early_salary_releases` PRIMARY KEY (id)
+- `uq_early_salary_releases_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_early_salary_releases_company_id_employment_id` CREATE INDEX ix_early_salary_releases_company_id_employment_id ON hrm.early_salary_releases USING btree (company_id, employment_id)
+- `ix_early_salary_releases_company_id_pay_period_id` CREATE INDEX ix_early_salary_releases_company_id_pay_period_id ON hrm.early_salary_releases USING btree (company_id, pay_period_id)
+- `ix_early_salary_releases_company_id_pay_run_id` CREATE INDEX ix_early_salary_releases_company_id_pay_run_id ON hrm.early_salary_releases USING btree (company_id, pay_run_id)
+- `ix_early_salary_releases_company_id_payment_component_id` CREATE INDEX ix_early_salary_releases_company_id_payment_component_id ON hrm.early_salary_releases USING btree (company_id, payment_component_id)
+- `ix_early_salary_releases_company_id_recovery_component_id` CREATE INDEX ix_early_salary_releases_company_id_recovery_component_id ON hrm.early_salary_releases USING btree (company_id, recovery_component_id)
+- `ix_early_salary_releases_employment_id_status` CREATE INDEX ix_early_salary_releases_employment_id_status ON hrm.early_salary_releases USING btree (employment_id, status)
+- `uq_early_salary_releases_employment_id_pay_period_id` CREATE UNIQUE INDEX uq_early_salary_releases_employment_id_pay_period_id ON hrm.early_salary_releases USING btree (employment_id, pay_period_id) WHERE (status = ANY (ARRAY['reserved'::text, 'released'::text]))
+- `uq_early_salary_releases_pay_run_id_employment_id` CREATE UNIQUE INDEX uq_early_salary_releases_pay_run_id_employment_id ON hrm.early_salary_releases USING btree (pay_run_id, employment_id) WHERE (status = ANY (ARRAY['reserved'::text, 'released'::text]))
+
+Triggers:
+
+- `tg_early_salary_releases_rules` CREATE TRIGGER tg_early_salary_releases_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.early_salary_releases FOR EACH ROW EXECUTE FUNCTION hrm.tg_early_salary_releases_rules()
+
+### hrm.early_salary_transactions
+
+Early payment ledger (paid, recovered, returned, reversed, settlement recovery, write-off); the balance still to be taken off is the sum. Requirements: PAY-15, FR-XM-05. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| release_id | uuid | no |  | fk hrm.early_salary_releases |
+| kind | text | no |  |  |
+| amount | numeric(19,4) | no |  | positive increases the balance |
+| txn_date | date | no |  |  |
+| pay_run_id | uuid | yes |  | fk hrm.pay_runs; the run that paid or recovered it |
+| result_id | uuid | yes |  | fk hrm.pay_results; the result that paid or recovered it |
+| source_id | uuid | yes |  | the settlement or the written-off item (no foreign key: two kinds of source) |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_early_salary_transactions_kind` CHECK ((kind = ANY (ARRAY['paid'::text, 'recovered'::text, 'returned'::text, 'reversed'::text, 'settlement_recovery'::text, 'write_off'::text])))
+- `fk_early_salary_transactions_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_early_salary_transactions_pay_run_id` FOREIGN KEY (company_id, pay_run_id) REFERENCES hrm.pay_runs(company_id, id)
+- `fk_early_salary_transactions_release_id` FOREIGN KEY (company_id, release_id) REFERENCES hrm.early_salary_releases(company_id, id)
+- `fk_early_salary_transactions_result_id` FOREIGN KEY (company_id, result_id) REFERENCES hrm.pay_results(company_id, id)
+- `pk_early_salary_transactions` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_early_salary_transactions_company_id` CREATE INDEX ix_early_salary_transactions_company_id ON hrm.early_salary_transactions USING btree (company_id)
+- `ix_early_salary_transactions_company_id_pay_run_id` CREATE INDEX ix_early_salary_transactions_company_id_pay_run_id ON hrm.early_salary_transactions USING btree (company_id, pay_run_id)
+- `ix_early_salary_transactions_company_id_release_id` CREATE INDEX ix_early_salary_transactions_company_id_release_id ON hrm.early_salary_transactions USING btree (company_id, release_id)
+- `ix_early_salary_transactions_company_id_result_id` CREATE INDEX ix_early_salary_transactions_company_id_result_id ON hrm.early_salary_transactions USING btree (company_id, result_id)
+- `ix_early_salary_transactions_release_id` CREATE INDEX ix_early_salary_transactions_release_id ON hrm.early_salary_transactions USING btree (release_id)
+- `ix_early_salary_transactions_result_id` CREATE INDEX ix_early_salary_transactions_result_id ON hrm.early_salary_transactions USING btree (result_id)
+
+Triggers:
+
+- `tg_early_salary_transactions_append_only` CREATE TRIGGER tg_early_salary_transactions_append_only BEFORE DELETE OR UPDATE ON hrm.early_salary_transactions FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_early_salary_transactions_no_truncate` CREATE TRIGGER tg_early_salary_transactions_no_truncate BEFORE TRUNCATE ON hrm.early_salary_transactions FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_early_salary_transactions_rules` CREATE TRIGGER tg_early_salary_transactions_rules BEFORE INSERT ON hrm.early_salary_transactions FOR EACH ROW EXECUTE FUNCTION hrm.tg_early_salary_transactions_rules()
+
 ### hrm.employee_bank_accounts
 
 Requirements: EMP-06, PAY-24. Rule (implemented in S1.20d): bank fields required when payment_mode = bank_transfer or mobile_wallet Changes go through maker-checker (iam.maker_checker_requests). Source: hrm-people.yaml.
@@ -4605,7 +4708,7 @@ Requirements: PAY-26, LND-06, CMP-04. Source: hrm-pay.yaml.
 
 Constraints:
 
-- `ck_final_settlement_lines_kind` CHECK ((kind = ANY (ARRAY['pending_salary'::text, 'leave_encashment'::text, 'gratuity'::text, 'notice_pay'::text, 'notice_recovery'::text, 'loan_recovery'::text, 'advance_recovery'::text, 'bond_recovery'::text, 'bonus'::text, 'tax_adjustment'::text, 'pf_payout'::text, 'other'::text, 'asset_recovery'::text])))
+- `ck_final_settlement_lines_kind` CHECK ((kind = ANY (ARRAY['pending_salary'::text, 'leave_encashment'::text, 'gratuity'::text, 'notice_pay'::text, 'notice_recovery'::text, 'loan_recovery'::text, 'advance_recovery'::text, 'bond_recovery'::text, 'bonus'::text, 'tax_adjustment'::text, 'pf_payout'::text, 'other'::text, 'asset_recovery'::text, 'early_salary_recovery'::text])))
 - `ck_final_settlement_lines_line_status` CHECK ((line_status = ANY (ARRAY['calculated'::text, 'not_applicable'::text, 'rule_missing'::text, 'incomplete'::text])))
 - `ck_final_settlement_lines_source` CHECK ((source = ANY (ARRAY['calculator'::text, 'resolution'::text, 'manual'::text])))
 - `fk_final_settlement_lines_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
@@ -7447,6 +7550,7 @@ Requirements: PAY-01, PAY-13. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| early_release_enabled | boolean | no | false | default false; S1.82a (CR-201, R-2093, R-2099): whether early salary runs may be made for the group; every change waits for a second person |
 
 Constraints:
 
@@ -7777,7 +7881,7 @@ Requirements: PAY-10, PAY-14, PAY-15, PAY-34. Rule (implemented in S1.35a): Lock
 
 Constraints:
 
-- `ck_pay_runs_kind` CHECK ((kind = ANY (ARRAY['regular'::text, 'bonus'::text, 'correction'::text, 'final_settlement'::text, 'advance'::text, 'expense_payment'::text, 'held_release'::text])))
+- `ck_pay_runs_kind` CHECK ((kind = ANY (ARRAY['regular'::text, 'bonus'::text, 'correction'::text, 'final_settlement'::text, 'advance'::text, 'expense_payment'::text, 'held_release'::text, 'early_salary'::text])))
 - `ck_pay_runs_status` CHECK ((status = ANY (ARRAY['created'::text, 'inputs_imported'::text, 'calculated'::text, 'validated'::text, 'in_review'::text, 'approved'::text, 'locked'::text, 'paid'::text, 'posted'::text, 'closed'::text, 'cancelled'::text])))
 - `fk_pay_runs_calc_job_run_id` FOREIGN KEY (calc_job_run_id) REFERENCES job.runs(id)
 - `fk_pay_runs_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
@@ -7799,6 +7903,7 @@ Indexes:
 
 Triggers:
 
+- `tg_pay_runs_early_salary_final` CREATE TRIGGER tg_pay_runs_early_salary_final BEFORE UPDATE ON hrm.pay_runs FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_runs_early_salary_final()
 - `tg_pay_runs_lock` CREATE TRIGGER tg_pay_runs_lock BEFORE DELETE OR UPDATE ON hrm.pay_runs FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_runs_lock()
 - `tg_pay_runs_lock_truncate` CREATE TRIGGER tg_pay_runs_lock_truncate BEFORE TRUNCATE ON hrm.pay_runs FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_pay_run_no_truncate()
 - `tg_pay_runs_released_hold` CREATE TRIGGER tg_pay_runs_released_hold BEFORE UPDATE ON hrm.pay_runs FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_runs_released_hold()
@@ -12474,7 +12579,7 @@ Constraints:
 
 - `ck_account_mappings_allocation_key_code` CHECK ((((length(allocation_key) >= 1) AND (length(allocation_key) <= 40)) AND (allocation_key = btrim(allocation_key))))
 - `ck_account_mappings_source_key_code` CHECK ((((length(source_key) >= 1) AND (length(source_key) <= 40)) AND (source_key = btrim(source_key))))
-- `ck_account_mappings_source_kind` CHECK ((source_kind = ANY (ARRAY['pay_component'::text, 'liability'::text, 'payment'::text, 'loan'::text, 'expense'::text, 'expense_reimbursement'::text, 'held_salary_release'::text])))
+- `ck_account_mappings_source_kind` CHECK ((source_kind = ANY (ARRAY['pay_component'::text, 'liability'::text, 'payment'::text, 'loan'::text, 'expense'::text, 'expense_reimbursement'::text, 'held_salary_release'::text, 'early_salary_payment'::text])))
 - `fk_account_mappings_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `pk_account_mappings` PRIMARY KEY (id)
 - `uq_account_mappings_company_id_source_kind_source_key_278e9789` UNIQUE NULLS NOT DISTINCT (company_id, source_kind, source_key, allocation_key)
@@ -14624,6 +14729,8 @@ Constraints:
 - `hrm.tg_company_contributions_rules` 
 - `hrm.tg_compensation_fixed` 
 - `hrm.tg_compensation_lines_insert` 
+- `hrm.tg_early_salary_releases_rules` 
+- `hrm.tg_early_salary_transactions_rules` 
 - `hrm.tg_employee_bank_accounts_bank_fields_required` 
 - `hrm.tg_employee_bank_accounts_split` 
 - `hrm.tg_employee_letters_rules` 
@@ -14675,6 +14782,7 @@ Constraints:
 - `hrm.tg_pay_result_reversals_released` 
 - `hrm.tg_pay_run_no_truncate` 
 - `hrm.tg_pay_run_results_lock` 
+- `hrm.tg_pay_runs_early_salary_final` 
 - `hrm.tg_pay_runs_lock` 
 - `hrm.tg_pay_runs_released_hold` 
 - `hrm.tg_payment_batches_guard` 

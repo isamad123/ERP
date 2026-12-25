@@ -75,6 +75,8 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CriticalRoleConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.DeviceUserMapConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.DutyRequestConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.EarlySalaryReleaseConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.EarlySalaryTransactionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.EmployeeBankAccountConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.EmployeeDocumentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.EmployeeLetterConfiguration());
@@ -322,6 +324,8 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICriticalRoleRepository, global::Erp.Hrm.Infrastructure.Generated.CriticalRoleRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IDeviceUserMapRepository, global::Erp.Hrm.Infrastructure.Generated.DeviceUserMapRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IDutyRequestRepository, global::Erp.Hrm.Infrastructure.Generated.DutyRequestRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IEarlySalaryReleaseRepository, global::Erp.Hrm.Infrastructure.Generated.EarlySalaryReleaseRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IEarlySalaryTransactionRepository, global::Erp.Hrm.Infrastructure.Generated.EarlySalaryTransactionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IEmployeeBankAccountRepository, global::Erp.Hrm.Infrastructure.Generated.EmployeeBankAccountRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IEmployeeDocumentRepository, global::Erp.Hrm.Infrastructure.Generated.EmployeeDocumentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IEmployeeLetterRepository, global::Erp.Hrm.Infrastructure.Generated.EmployeeLetterRepository>();

@@ -28431,6 +28431,567 @@
     {
       "database": "tenant",
       "schema": "hrm",
+      "name": "early_salary_releases",
+      "module": "hrm",
+      "traits": [
+        "std",
+        "co"
+      ],
+      "requirements": [
+        "PAY-15",
+        "FR-XM-05",
+        "FR-XM-27"
+      ],
+      "partition_column": null,
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "company_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "employment_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "pay_run_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "pay_period_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "release_date",
+          "kind": "Date",
+          "type": "date",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "share_percent",
+          "kind": "Pct",
+          "type": "numeric(9,6)",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "cap_amount",
+          "kind": "Money",
+          "type": "numeric(19,4)",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "payment_component_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "recovery_component_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "currency_code",
+          "kind": "FixedText",
+          "type": "character(3)",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "projected_gross",
+          "kind": "Money",
+          "type": "numeric(19,4)",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "projected_deductions",
+          "kind": "Money",
+          "type": "numeric(19,4)",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "projected_net",
+          "kind": "Money",
+          "type": "numeric(19,4)",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "provisional_tax",
+          "kind": "Money",
+          "type": "numeric(19,4)",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "provisional_contributions",
+          "kind": "Money",
+          "type": "numeric(19,4)",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "paid_amount",
+          "kind": "Money",
+          "type": "numeric(19,4)",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "status",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "reserved",
+            "released",
+            "reversed",
+            "cancelled"
+          ]
+        },
+        {
+          "name": "created_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "created_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "updated_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "updated_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "row_version",
+          "kind": "BigInteger",
+          "type": "bigint",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        }
+      ],
+      "uniques": [
+        "uq_early_salary_releases_employment_id_pay_period_id",
+        "uq_early_salary_releases_pay_run_id_employment_id",
+        "uq_early_salary_releases_company_id_id"
+      ],
+      "checks": [
+        "ck_early_salary_releases_status",
+        "ck_early_salary_releases_terms",
+        "ck_early_salary_releases_share",
+        "ck_early_salary_releases_cap",
+        "ck_early_salary_releases_paid"
+      ],
+      "exclusions": [],
+      "foreign_keys": [
+        {
+          "name": "fk_early_salary_releases_company_id",
+          "columns": [
+            "company_id"
+          ],
+          "target": "org.companies",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_early_salary_releases_employment_id",
+          "columns": [
+            "company_id",
+            "employment_id"
+          ],
+          "target": "hrm.employments",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_early_salary_releases_pay_run_id",
+          "columns": [
+            "company_id",
+            "pay_run_id"
+          ],
+          "target": "hrm.pay_runs",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_early_salary_releases_pay_period_id",
+          "columns": [
+            "company_id",
+            "pay_period_id"
+          ],
+          "target": "hrm.pay_periods",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_early_salary_releases_payment_component_id",
+          "columns": [
+            "company_id",
+            "payment_component_id"
+          ],
+          "target": "hrm.pay_components",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_early_salary_releases_recovery_component_id",
+          "columns": [
+            "company_id",
+            "recovery_component_id"
+          ],
+          "target": "hrm.pay_components",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        }
+      ],
+      "indexes": [
+        "ix_early_salary_releases_employment_id_status",
+        "ix_early_salary_releases_company_id_employment_id",
+        "ix_early_salary_releases_company_id_pay_run_id",
+        "ix_early_salary_releases_company_id_pay_period_id",
+        "ix_early_salary_releases_company_id_payment_component_id",
+        "ix_early_salary_releases_company_id_recovery_component_id"
+      ],
+      "triggers": [
+        "tg_early_salary_releases_rules"
+      ],
+      "append_only_updatable": [],
+      "has_api": false,
+      "full_name": "hrm.early_salary_releases"
+    },
+    {
+      "database": "tenant",
+      "schema": "hrm",
+      "name": "early_salary_transactions",
+      "module": "hrm",
+      "traits": [
+        "app",
+        "co"
+      ],
+      "requirements": [
+        "PAY-15",
+        "FR-XM-05"
+      ],
+      "partition_column": null,
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "company_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "release_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "kind",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "paid",
+            "recovered",
+            "returned",
+            "reversed",
+            "settlement_recovery",
+            "write_off"
+          ]
+        },
+        {
+          "name": "amount",
+          "kind": "Money",
+          "type": "numeric(19,4)",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "txn_date",
+          "kind": "Date",
+          "type": "date",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "pay_run_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "result_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "source_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "created_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "created_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        }
+      ],
+      "uniques": [],
+      "checks": [
+        "ck_early_salary_transactions_kind"
+      ],
+      "exclusions": [],
+      "foreign_keys": [
+        {
+          "name": "fk_early_salary_transactions_company_id",
+          "columns": [
+            "company_id"
+          ],
+          "target": "org.companies",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_early_salary_transactions_release_id",
+          "columns": [
+            "company_id",
+            "release_id"
+          ],
+          "target": "hrm.early_salary_releases",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_early_salary_transactions_pay_run_id",
+          "columns": [
+            "company_id",
+            "pay_run_id"
+          ],
+          "target": "hrm.pay_runs",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_early_salary_transactions_result_id",
+          "columns": [
+            "company_id",
+            "result_id"
+          ],
+          "target": "hrm.pay_results",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        }
+      ],
+      "indexes": [
+        "ix_early_salary_transactions_release_id",
+        "ix_early_salary_transactions_result_id",
+        "ix_early_salary_transactions_company_id",
+        "ix_early_salary_transactions_company_id_release_id",
+        "ix_early_salary_transactions_company_id_pay_run_id",
+        "ix_early_salary_transactions_company_id_result_id"
+      ],
+      "triggers": [
+        "tg_early_salary_transactions_append_only",
+        "tg_early_salary_transactions_no_truncate",
+        "tg_early_salary_transactions_rules"
+      ],
+      "append_only_updatable": [],
+      "has_api": false,
+      "full_name": "hrm.early_salary_transactions"
+    },
+    {
+      "database": "tenant",
+      "schema": "hrm",
       "name": "employee_bank_accounts",
       "module": "hrm",
       "traits": [
@@ -32785,7 +33346,8 @@
             "tax_adjustment",
             "pf_payout",
             "other",
-            "asset_recovery"
+            "asset_recovery",
+            "early_salary_recovery"
           ]
         },
         {
@@ -49032,6 +49594,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "early_release_enabled",
+          "kind": "Bool",
+          "type": "boolean",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -50712,7 +51284,8 @@
             "final_settlement",
             "advance",
             "expense_payment",
-            "held_release"
+            "held_release",
+            "early_salary"
           ]
         },
         {
@@ -50966,7 +51539,8 @@
       "triggers": [
         "tg_pay_runs_lock",
         "tg_pay_runs_lock_truncate",
-        "tg_pay_runs_released_hold"
+        "tg_pay_runs_released_hold",
+        "tg_pay_runs_early_salary_final"
       ],
       "append_only_updatable": [],
       "has_api": true,
@@ -77420,7 +77994,8 @@
             "loan",
             "expense",
             "expense_reimbursement",
-            "held_salary_release"
+            "held_salary_release",
+            "early_salary_payment"
           ]
         },
         {

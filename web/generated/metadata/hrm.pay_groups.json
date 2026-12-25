@@ -182,6 +182,16 @@
       "fieldClass": "salary"
     },
     {
+      "column": "early_release_enabled",
+      "field": "earlyReleaseEnabled",
+      "kind": "Bool",
+      "required": true,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.pay_groups.early_release_enabled"
+    },
+    {
       "column": "is_active",
       "field": "isActive",
       "kind": "Bool",

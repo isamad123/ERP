@@ -27,6 +27,7 @@ internal sealed class PayGroupConfiguration : IEntityTypeConfiguration<global::E
         builder.Property(e => e.PaymentDay).HasColumnName("payment_day").HasColumnType("integer");
         builder.Property(e => e.CompanyBankAccountId).HasColumnName("company_bank_account_id").HasColumnType("uuid");
         builder.Property(e => e.ApprovalThreshold).HasColumnName("approval_threshold").HasColumnType("numeric(19,4)");
+        builder.Property(e => e.EarlyReleaseEnabled).HasColumnName("early_release_enabled").HasColumnType("boolean");
         builder.Property(e => e.IsActive).HasColumnName("is_active").HasColumnType("boolean");
         builder.Property(e => e.IsDeleted).HasColumnName("is_deleted").HasColumnType("boolean");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at").HasColumnType("timestamptz");

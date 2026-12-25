@@ -8,7 +8,7 @@ export interface AccountMapping
 {
     id: string;
     companyId: string;
-    sourceKind: 'pay_component' | 'liability' | 'payment' | 'loan' | 'expense' | 'expense_reimbursement' | 'held_salary_release';
+    sourceKind: 'pay_component' | 'liability' | 'payment' | 'loan' | 'expense' | 'expense_reimbursement' | 'held_salary_release' | 'early_salary_payment';
     sourceKey: string;
     allocationKey: string | null;
     debitAccount: string;
@@ -23,7 +23,7 @@ export interface AccountMapping
 export interface AccountMappingWrite
 {
     companyId: string;
-    sourceKind: 'pay_component' | 'liability' | 'payment' | 'loan' | 'expense' | 'expense_reimbursement' | 'held_salary_release';
+    sourceKind: 'pay_component' | 'liability' | 'payment' | 'loan' | 'expense' | 'expense_reimbursement' | 'held_salary_release' | 'early_salary_payment';
     sourceKey: string;
     allocationKey?: string | null;
     debitAccount: string;

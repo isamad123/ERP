@@ -837,6 +837,36 @@
       }
     },
     {
+      "key": "hrm.pay.early_slip_show_provisional_tax",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Show the provisional tax on an early salary slip",
+        "ur": "پیشگی تنخواہ کی سلپ پر عارضی ٹیکس دکھائیں"
+      },
+      "description": {
+        "en": "Whether the slip of an early salary payment shows the income tax worked out for the projected month",
+        "ur": "کیا قبل از وقت تنخواہ کی سلپ متوقع مہینے کے لیے نکالا گیا انکم ٹیکس دکھاتی ہے"
+      },
+      "help": {
+        "en": "On by default. The figure is provisional: the month-end payroll works out the true tax. When it is off, the slip leaves out the income tax line and the total of the projected deductions, because the total would give the tax away.",
+        "ur": "بطورِ طے شدہ آن۔ یہ رقم عارضی ہے: اصل ٹیکس مہینے کے آخر کی تنخواہ میں نکلتا ہے۔ بند ہونے پر سلپ انکم ٹیکس کی سطر اور متوقع کٹوتیوں کا مجموعہ نہیں دکھاتی، کیونکہ مجموعے سے ٹیکس معلوم ہو جاتا ہے۔"
+      }
+    },
+    {
       "key": "hrm.pay.chunk_size",
       "module": "hrm",
       "type": "int",

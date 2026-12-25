@@ -32,6 +32,9 @@ control_plane_schemas: [cp]
 # keys and internal machinery get purpose-built code in their own slices. Outbox and inbox tables, control-plane
 # tables (cp.*) and tables without a single `id` key are excluded automatically.
 api_excluded:
+  # S1.82a (CR-201): early salary releases and their ledger are read only through the early release service (GET /api/hrm/pay-runs/{id}/early-releases), with the run's scope and the salary class.
+  - hrm.early_salary_releases
+  - hrm.early_salary_transactions
   # S1.74c (FR-KRN-DOC-09, -11): printers and print jobs are read through the print service (an agent sees only its own printers).
   - doc.printers
   - doc.print_jobs
