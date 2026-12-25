@@ -5,14 +5,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast, type Status } from '@erp/ui';
 import { useText } from '@erp/i18n';
-import type { PolicyType } from '../../api/policies';
+import type { AssignmentRow, PolicyType } from '../../api/policies';
 import { policiesApi } from '../../api/policies';
 import { journeysApi, type JourneyAssignment, type JourneyPreview, type JourneyTarget, type JourneyWrite } from '../../api/location-journeys';
 import type { RuleCondition } from '../../api/sites';
 import { useShell } from '../../shell/context';
 import { RuleEditor } from '../hr/policy-assignments';
 import { useTypes } from '../hr/policies-common';
-import { toInputs, type DraftCondition } from '../hr/policies-model';
+import { draftOf, toInputs, type DraftCondition } from '../hr/policies-model';
 import { useCompanyChoice, useOrgNames } from './live-parts';
 import { LOCATION_KEY, useLocationFormat, useLocationRefusal } from './location-parts';
 
@@ -24,7 +24,7 @@ const toDay = (v: unknown): CalendarDate | null => (v ? parseDate(String(v)) : n
 const endOf = (last: CalendarDate | null) => last?.add({ days: 1 }).toString() ?? null;
 
 export function JourneyAssignmentsPanel() {
-  const { t } = useText();
+  const { t, server } = useText();
   const f = useLocationFormat();
   const { writable } = useShell();
   const refusal = useLocationRefusal();
@@ -40,9 +40,10 @@ export function JourneyAssignmentsPanel() {
     onSuccess: async () => { toast.success(t('loc.saved')); await client.invalidateQueries({ queryKey: LOCATION_KEY }); },
   });
   const numbers = new Map((data?.people ?? []).map((p) => [p.employmentId, p.name ? `${p.employeeNo} · ${p.name}` : p.employeeNo]));
-  /** The first people named (those the viewer may see), the unit, or the rule. */
+  /** The first people named (those the viewer may see), the unit, or the rule in the server's words. */
   const who = (a: JourneyAssignment) => {
-    if (a.targetKind !== 'employees') return a.unitName ? `${a.unitName[f.lang] ?? a.unitName.en ?? ''}${a.includeSubUnits ? ` · ${t('loc.jny.below')}` : ''}` : t('loc.jny.target.rule');
+    if (a.targetKind === 'rule') return a.ruleWords.map((w) => `${server(w.label) ?? t('loc.jny.target.rule')} ${w.names[f.lang] ?? ''}`).join(' · ');
+    if (a.targetKind === 'unit') return a.unitName ? `${a.unitName[f.lang] ?? a.unitName.en ?? ''}${a.includeSubUnits ? ` · ${t('loc.jny.below')}` : ''}` : t('loc.jny.target.unit');
     const named = a.employmentIds.flatMap((e) => numbers.get(e) ?? []).slice(0, 5);
     return named.join(' | ') + (named.length < a.employmentIds.length ? ' …' : '');
   };
@@ -96,7 +97,9 @@ function AssignmentDialog({ company, today, row, known, onClose }: { company: st
   const [numbers, setNumbers] = useState(() => (row?.employmentIds ?? []).map((id) => known.find((p) => p.employmentId === id)?.employeeNo).filter(Boolean).join(', '));
   const [unit, setUnit] = useState(row?.orgUnitId ?? '');
   const [below, setBelow] = useState(row?.includeSubUnits ?? false);
-  const [conditions, setConditions] = useState<DraftCondition[]>([]);
+  /** People the list did not name (beyond its limit): they stay in the assignment, never dropped without a word (review S1.81 L1). */
+  const kept = (row?.employmentIds ?? []).filter((id) => !known.some((p) => p.employmentId === id));
+  const [conditions, setConditions] = useState<DraftCondition[]>(() => (row?.rule ? draftOf([{ policyId: '', precedence: 1, rule: row.rule } as AssignmentRow])[0]?.conditions ?? [] : []));
   const [from, setFrom] = useState<CalendarDate | null>(parseDate(today).add({ days: 1 }));
   const [last, setLast] = useState<CalendarDate | null>(row?.validTo ? parseDate(row.validTo).subtract({ days: 1 }) : null);
   const [note, setNote] = useState(row?.note ?? '');
@@ -107,7 +110,7 @@ function AssignmentDialog({ company, today, row, known, onClose }: { company: st
   const unknown = employments.isPending ? [] : typed.filter((n) => !byNo.has(n.toLowerCase()));
   const body = (): JourneyWrite => ({
     companyId: company, targetKind: kind, validFrom: from?.toString() ?? null, validTo: endOf(last), note: note.trim() || null, ...(row ? { rowVersion: row.rowVersion } : {}),
-    ...(kind === 'employees' ? { employmentIds: typed.map((n) => byNo.get(n.toLowerCase())).filter((id): id is string => !!id) }
+    ...(kind === 'employees' ? { employmentIds: [...typed.map((n) => byNo.get(n.toLowerCase())).filter((id): id is string => !!id), ...kept] }
       : kind === 'unit' ? { ...(unit ? { orgUnitId: unit } : {}), includeSubUnits: below }
         : { rule: { conditions: (toInputs([{ key: 'rule', policyId: '', precedence: 1, conditions }])[0]?.rule.conditions ?? []) as RuleCondition[] } }),
   });
@@ -118,7 +121,7 @@ function AssignmentDialog({ company, today, row, known, onClose }: { company: st
   });
   const changed = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPreview(null); };
   const failed = save.error ?? look.error;
-  const incomplete = !from || (kind === 'employees' ? typed.length === 0 || unknown.length > 0 : kind === 'unit' ? unit === '' : conditions.length === 0);
+  const incomplete = !from || (kind === 'employees' ? typed.length + kept.length === 0 || unknown.length > 0 : kind === 'unit' ? unit === '' : conditions.length === 0);
   return (
     <Dialog title={t(row ? 'loc.jny.change' : 'loc.jny.new')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
       actions={(close) => (<>
@@ -130,8 +133,9 @@ function AssignmentDialog({ company, today, row, known, onClose }: { company: st
         {failed && <Banner tone="danger" title={refusal(failed)}>{null}</Banner>}
         <SelectField label={t('loc.jny.target')} value={kind} onChange={changed((v: string) => setKind(v as JourneyTarget))}
           options={(['employees', 'rule', 'unit'] as const).map((k) => ({ id: k, label: t(`loc.jny.target.${k}`) }))} />
-        {kind === 'employees' && <TextField label={t('loc.jny.numbers')} help={t('loc.jny.numbers.help')} value={numbers} onChange={changed(setNumbers)} isRequired
+        {kind === 'employees' && <TextField label={t('loc.jny.numbers')} help={t('loc.jny.numbers.help')} value={numbers} onChange={changed(setNumbers)} isRequired={kept.length === 0}
           error={unknown.length > 0 ? `${t('loc.map.person.unknown')} (${unknown.join(', ')})` : null} />}
+        {kind === 'employees' && kept.length > 0 && <p className="erp-small">{t('loc.jny.kept', { count: kept.length })}</p>}
         {kind === 'unit' && <SelectField label={t('loc.map.unit')} options={[{ id: '', label: t('loc.jny.pick') }, ...names.units]} value={unit} onChange={changed(setUnit)} />}
         {kind === 'unit' && <CheckboxField label={t('loc.jny.below')} isSelected={below} onChange={changed(setBelow)} />}
         {kind === 'rule' && <RuleEditor type={{ attributes: ATTRIBUTES } as PolicyType} companyId={company} names={{ records: {}, customFields: [], employeeTypes: types.data?.employeeTypes ?? [] }}

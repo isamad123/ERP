@@ -18,7 +18,7 @@ namespace Erp.IntegrationTests.Location;
 /// </summary>
 [Collection(TenancyGroup.Name)]
 [Trait("Requirement", "CR-199")]
-public sealed class FieldJourneyTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class FieldJourneyTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Root = LocationRig.Root;
     private const string Assignments = Root + "/journey-assignments";
@@ -189,7 +189,7 @@ public sealed class FieldJourneyTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(r.ManagerUser, Assignments, Named(r, tomorrow, employments: r.Employment), Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(r.ManagerUser, $"{Assignments}?companyId={r.Org.Company}", Ct)).Status);
 
-        // A unit covers its people on the day; the maker who joins it later is still not covered.
+        // A unit covers its people on the day; the approver who joins it later is still not covered.
         var unit = await _h.PostAsync(r.Org.Hr, Assignments, new { companyId = r.Org.Company, targetKind = "unit", orgUnitId = r.Org.Place.OrgUnit, includeSubUnits = true, validFrom = Iso(tomorrow) }, Ct);
         Assert.True(unit.Status == HttpStatusCode.Accepted, unit.Body); // everybody of the rig is in this unit: more than two
         var approver = await _h.UserAsync(Ct, null, "hr_admin");

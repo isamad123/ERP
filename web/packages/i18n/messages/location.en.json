@@ -314,6 +314,7 @@
   "loc.jny.target.unit": "A unit",
   "loc.jny.numbers": "Employee numbers",
   "loc.jny.numbers.help": "Separate them with commas or spaces.",
+  "loc.jny.kept": "{count, plural, one {# more person is} other {# more people are}} in this assignment but not listed here. They stay in it.",
   "loc.jny.below": "With its sub-units",
   "loc.jny.rule.need": "Add at least one condition.",
   "loc.jny.preview": "Check who this covers",

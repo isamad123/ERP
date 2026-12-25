@@ -107,6 +107,17 @@ public static class FieldJourneyRules
     public static PolicyRule UnitRule(Guid unitId, bool subUnits) =>
         new([new PolicyCondition(PolicyRules.Unit, null, PolicyRules.EqualsOp, [JsonSerializer.SerializeToElement(unitId)], subUnits)]);
 
+    /// <summary>
+    /// What a recorded day changes for a person against the day recorded before it, by the versions that cover them: true started, false ended, null another version; and whether there is
+    /// anything to tell (R-1998).
+    /// </summary>
+    public static (bool Tell, bool? Started) Turn(IReadOnlySet<Guid> before, IReadOnlySet<Guid> now)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(now);
+        return before.SetEquals(now) ? (false, null) : (true, before.Count == 0 ? true : now.Count == 0 ? false : null);
+    }
+
     /// <summary>Whether the user made or approved the version. An employee without a user made nothing, also when the version had no approver.</summary>
     public static bool MadeBy(FieldJourneyVersion version, Guid? user)
     {

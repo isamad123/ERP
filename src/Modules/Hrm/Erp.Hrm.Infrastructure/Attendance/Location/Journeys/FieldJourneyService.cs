@@ -3,6 +3,7 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Attendance;
+using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Contracts.Tasks;
@@ -77,9 +78,10 @@ internal sealed class FieldJourneyService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { [query.Date is not null ? "date" : "to"] = [rangeError] });
         }
 
-        // Positions only for a person the evidence grant covers too.
+        // Positions only for a person the evidence grant covers too, and only through a role whose own field rules show one (S1.81c, R-1929).
         var evidence = await map.EvidenceAllowedAsync(person.CompanyId, ct).ConfigureAwait(false)
-            && await scope.AllowsAsync(person, LocationMapService.EvidenceScope, "read", Source, ct).ConfigureAwait(false);
+            && await scope.AllowsAsync(person, LocationMapService.EvidenceScope, "read", Source, ct).ConfigureAwait(false)
+            && await PositionShownAsync(person, ct).ConfigureAwait(false);
         var (precision, precisionError) = LocationMapRules.PrecisionFor(query.Precision, evidence);
         if (precisionError is not null)
         {
@@ -99,7 +101,7 @@ internal sealed class FieldJourneyService(
             purpose = gate.Purpose;
         }
 
-        var days = await _coverage.DaysAsync(person, from, to, ct).ConfigureAwait(false);
+        var days = await _coverage.DaysAsync(person, from, to, today, ct).ConfigureAwait(false);
         var (stops, truncated) = await StopsAsync(person.Id, days, ct).ConfigureAwait(false);
         var titles = await permissions.HasPermissionAsync(TasksRead, ct).ConfigureAwait(false) && await scope.AllowsAsync(person, TaskScope, "read", Source, ct).ConfigureAwait(false);
         var positions = precision == LocationMapRules.PrecisionExact ? await PositionsAsync(stops, ct).ConfigureAwait(false) : [];
@@ -140,8 +142,9 @@ internal sealed class FieldJourneyService(
             return PeopleResult.Forbidden();
         }
 
-        var wanted = day ?? await applier.TodayAsync(company, clock.UtcNow, ct).ConfigureAwait(false);
-        var covered = await _coverage.PeopleAsync(company, wanted, ct).ConfigureAwait(false);
+        var today = await applier.TodayAsync(company, clock.UtcNow, ct).ConfigureAwait(false);
+        var wanted = day ?? today;
+        var covered = await _coverage.PeopleAsync(company, wanted, today, ct).ConfigureAwait(false);
         var visible = await scope.ApplyAsync(db.Set<Employment>().AsNoTracking().Where(e => covered.Contains(e.Id)), JourneyScope, "read", Source, ct).ConfigureAwait(false);
         var (people, total) = await new FieldJourneyPeople(db, scope, fields, accessLog, org).ListAsync(visible, ct).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new { companyId = company, date = wanted, total, people });
@@ -164,8 +167,9 @@ internal sealed class FieldJourneyService(
         }
 
         var person = own[0];
-        var wanted = day ?? await applier.TodayAsync(person.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
-        var (covered, until) = await _coverage.OnAsync(person, wanted, ct).ConfigureAwait(false);
+        var today = await applier.TodayAsync(person.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
+        var wanted = day ?? today;
+        var (covered, until) = await _coverage.OnAsync(person, wanted, today, ct).ConfigureAwait(false);
         var (stops, truncated) = await StopsAsync(person.Id, covered ? [wanted] : [], ct).ConfigureAwait(false);
         var positions = await PositionsAsync(stops, ct).ConfigureAwait(false);
         if (positions.Count > 0)
@@ -186,6 +190,13 @@ internal sealed class FieldJourneyService(
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /// <summary>Whether the roles that cover this person show a grid cell: the permission alone opens no position for a role that masks personal fields (R-1929).</summary>
+    private async Task<bool> PositionShownAsync(Employment person, CancellationToken ct)
+    {
+        var plan = await fields.PlanAsync(LocationEvidenceAccess.Fields, LocationMapService.EvidenceScope, "read", Source, ct).ConfigureAwait(false);
+        return (await plan.ResolveAsync([person], Source, ct).ConfigureAwait(false))[0].Of("grid_cell") >= FieldAccessLevel.ReadOnly;
+    }
 
     private static object Stop(StopRow s, string precision, Dictionary<Guid, GeoPoint> positions, bool titles)
     {

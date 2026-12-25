@@ -15,6 +15,10 @@ It uses what the phone already records (S1.64, S1.67); no new permission is aske
 - You cannot assign yourself, or change, end or approve an assignment that covers you. If a rule or unit later comes to include the person who made or approved it, that person is not covered.
 - A second person decides in `/approvals`. Approved after its first day has come, it starts the next day.
 - People who join the unit or come to match the rule later are covered from that day without a new approval. Look at the list now and then.
+- Who is covered is written down soon after each day begins (background job "Field journeys: record of the day", every 15 minutes). Correcting somebody's details later, or entering a transfer with an earlier date, never opens or
+  closes a day that is over. If the background worker is down for a whole day, a rule or a unit covers nobody on that day; named employees are not affected.
+- Each person is told in the app and on the web on the day their field journeys start, change or end. The notice names the day and nothing else. Tell people yourself beforehand: the notice does not replace your location notice.
+- The person who approves a rule reads its conditions in words. Somebody the assignment covers neither approves nor rejects it: keep the permission with at least two people who are not covered.
 
 ## Who sees what
 | Who | Sees |

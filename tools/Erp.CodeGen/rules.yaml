@@ -8781,16 +8781,20 @@ functions:
       revoke all on function aud.append_changes(jsonb) from public;
       grant execute on function aud.append_changes(jsonb) to app_rw, app_audit;
   # S1.81a (CR-199 Part A; R-1915, R-1916): what a version of a field journey assignment says (series, number, company, target, first day, count, note, maker, approver) is never changed
-  # and a version is never deleted: a change is the next version, so who was covered on a past day stays as it was. Its end is only set or moved earlier, never later and never away; a
-  # withdrawal is once, with the person. Refused with constraint ck_field_journeys_rules.
+  # and a version is never deleted: a change is the next version. Its end is only set or moved earlier, never later, never away and never into the past; a withdrawal is once, with the
+  # person, and only before the first day (review S1.81 L4, R-1996). Who was covered on a past day by a rule or a unit is in hrm.field_journey_day_people (R-1993). "Today" is the UTC date
+  # of the change's own stamp or of the server, whichever is earlier: the service lets nothing earlier than the company's tomorrow, which is never before that date in any time zone.
+  # Refused with constraint ck_field_journeys_rules.
   - slice: S1.81a
     name: hrm.tg_field_journeys_rules
-    purpose: "A version of a field journey assignment never changes what it says and is never deleted; its end only comes earlier; a withdrawal is once; refused with constraint ck_field_journeys_rules."
+    purpose: "A version of a field journey assignment never changes what it says and is never deleted; its end only comes earlier and never into the past; a withdrawal is once and before the first day; refused with constraint ck_field_journeys_rules."
     triggers:
       - [hrm.field_journeys, tg_field_journeys_rules]
     sql: |
       create or replace function hrm.tg_field_journeys_rules() returns trigger
       language plpgsql as $fn$
+      declare
+          today date;
       begin
           if tg_op = 'DELETE' then
               raise exception 'field journey assignment %: a version is never deleted (CR-199)', old.id
@@ -8822,6 +8826,15 @@ functions:
           end if;
           if (new.withdrawn_at is null) <> (new.withdrawn_by is null) then
               raise exception 'field journey assignment %: a withdrawal names when and by whom', old.id
+                  using errcode = '23514', constraint = 'ck_field_journeys_rules';
+          end if;
+          today := (least(now(), case when new.updated_at is distinct from old.updated_at then new.updated_at end) at time zone 'UTC')::date;
+          if old.withdrawn_at is null and new.withdrawn_at is not null and new.valid_from < today then
+              raise exception 'field journey assignment %: a version that has begun is ended, not withdrawn', old.id
+                  using errcode = '23514', constraint = 'ck_field_journeys_rules';
+          end if;
+          if new.valid_to is distinct from old.valid_to and new.valid_to < today then
+              raise exception 'field journey assignment %: an end never lies in the past', old.id
                   using errcode = '23514', constraint = 'ck_field_journeys_rules';
           end if;
           return new;

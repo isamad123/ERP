@@ -7,12 +7,15 @@ using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
+using Erp.Hrm.Application.Policies;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
+using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Payroll;
 using Erp.Hrm.Infrastructure.Policies;
 using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Contracts.Metadata;
 using Erp.Kernel.Contracts.Org;
 using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
@@ -29,6 +32,9 @@ internal sealed class FieldJourneyChangeHandler(IServiceProvider services, IData
 {
     /// <summary>Asked for when a change is handled, never when the handler is made: the kernel lists every handler before a customer is bound.</summary>
     private IOrgStructure Org => services.GetRequiredService<IOrgStructure>();
+
+    private Task<DateOnly> TodayAsync(HrmDbContext db, Guid company, CancellationToken ct) =>
+        new EmploymentApplier(db, services.GetRequiredService<ISettings>(), PolicyResolver.For(db, services)).TodayAsync(company, clock.UtcNow, ct);
 
     public string Kind => LocationNames.JourneyAssignKind;
 
@@ -51,6 +57,25 @@ internal sealed class FieldJourneyChangeHandler(IServiceProvider services, IData
 
     public Task<HeldChangeProblem?> ApplyAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => RunAsync(change, transaction, apply: true, cancellationToken);
 
+    /// <summary>Somebody the assignment covers, today or by the request, does not reject it either: they decide about it neither way (review S1.81 L3, R-1997).</summary>
+    public async Task<HeldChangeProblem?> CheckRejectAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        if (Read(change) is not { } plan)
+        {
+            return null; // a request nobody can read any more may always be rejected
+        }
+
+        var ct = cancellationToken;
+        await using var db = await PayHeldChanges.OnAsync(services, transaction, ct).ConfigureAwait(false);
+        var writer = new FieldJourneyWriter(db, Org);
+        var today = await TodayAsync(db, plan.CompanyId, ct).ConfigureAwait(false);
+        var series = await db.Set<FieldJourney>().AsNoTracking().Where(j => j.SeriesId == plan.SeriesId).ToListAsync(ct).ConfigureAwait(false);
+        var (people, _) = await writer.CountAsync(plan with { ValidFrom = FieldJourneyRules.StartAfterApproval(plan.ValidFrom, today) }, change.RequestedBy, ct).ConfigureAwait(false);
+        return people.Any(p => p.User == actor.UserId) || await writer.NamesUserAsync(series, actor.UserId, today, ct).ConfigureAwait(false)
+            ? new HeldChangeProblem(FieldJourneyRules.OwnApproval, Forbidden: true) : null;
+    }
+
     public async Task<HeldChangeDescription> DescribeAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(change);
@@ -61,11 +86,24 @@ internal sealed class FieldJourneyChangeHandler(IServiceProvider services, IData
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var (people, _) = await new FieldJourneyWriter(db, Org).CountAsync(plan, change.RequestedBy, cancellationToken).ConfigureAwait(false);
-        var details = new List<HeldChangeDetail> { new("hrm.field_journey.detail.people", "text", Text: people.Count.ToString(CultureInfo.InvariantCulture)) };
+        var details = new List<HeldChangeDetail>();
+        if (plan.BasedOn is { } before && await db.Set<FieldJourney>().AsNoTracking().FirstOrDefaultAsync(j => j.Id == before, cancellationToken).ConfigureAwait(false) is { } current)
+        {
+            // R-1995: a change of an assignment never reads like a new one.
+            details.Add(new("hrm.field_journey.detail.changes", "date", Date: current.ValidFrom));
+            details.Add(new("hrm.field_journey.detail.people_before", "text", Text: current.PeopleCount.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        details.Add(new("hrm.field_journey.detail.people", "text", Text: people.Count.ToString(CultureInfo.InvariantCulture)));
         if (plan.TargetKind == FieldJourneyTargets.Employees)
         {
             var numbers = await db.Set<Employment>().AsNoTracking().Where(e => plan.EmploymentIds.Contains(e.Id)).OrderBy(e => e.EmployeeNo).Select(e => e.EmployeeNo).ToListAsync(cancellationToken).ConfigureAwait(false);
             details.Add(new("hrm.field_journey.detail.employees", "items", Items: numbers));
+        }
+        else if (plan.Rule is { } json && PolicyRules.Parse(json, PolicyRules.Attributes).Rule is { } rule)
+        {
+            var words = new FieldJourneyRuleWords(db, Org, services.GetRequiredService<ICustomFieldCatalog>());
+            details.AddRange((await words.LinesAsync(rule, cancellationToken).ConfigureAwait(false)).Select(l => new HeldChangeDetail(l.Label, "names", Names: l.Names)));
         }
         else if (plan.OrgUnitId is { } unit)
         {
@@ -96,7 +134,7 @@ internal sealed class FieldJourneyChangeHandler(IServiceProvider services, IData
         await using var db = await PayHeldChanges.OnAsync(services, transaction, ct).ConfigureAwait(false);
         var writer = new FieldJourneyWriter(db, Org);
         var now = clock.UtcNow;
-        var today = await new EmploymentApplier(db, services.GetRequiredService<ISettings>(), PolicyResolver.For(db, services)).TodayAsync(plan.CompanyId, now, ct).ConfigureAwait(false);
+        var today = await TodayAsync(db, plan.CompanyId, ct).ConfigureAwait(false);
         plan = plan with { ValidFrom = FieldJourneyRules.StartAfterApproval(plan.ValidFrom, today) };
         if (plan.ValidTo is { } to && to <= plan.ValidFrom)
         {
@@ -112,7 +150,7 @@ internal sealed class FieldJourneyChangeHandler(IServiceProvider services, IData
                 return Problem(refusal);
             }
 
-            if (await writer.NamesUserAsync(series.First(j => j.Id == id), actor.UserId, today, ct).ConfigureAwait(false))
+            if (await writer.NamesUserAsync(series, actor.UserId, today, ct).ConfigureAwait(false))
             {
                 return new HeldChangeProblem(FieldJourneyRules.OwnApproval, Forbidden: true);
             }

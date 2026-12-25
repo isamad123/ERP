@@ -65,6 +65,14 @@ public static class LocationNames
     /// <summary>The held change of a field journey assignment that needs a second person (slice S1.81a, R-1918).</summary>
     public const string JourneyAssignKind = "hrm.field_journey.assign";
 
+    /// <summary>The job that writes down, when a day begins, who has a field journey on it, and tells people when theirs starts, changes or ends (R-1993, R-1998).</summary>
+    public const string JourneyDaysJob = "hrm.field_journey_days";
+
+    /// <summary>Notices to the covered person: their field journeys start, go on under another version, or end. Never a position (R-1998).</summary>
+    public const string JourneyStarted = "hrm.field_journey.started";
+    public const string JourneyChanged = "hrm.field_journey.changed";
+    public const string JourneyEnded = "hrm.field_journey.ended";
+
     public const string ExceptionRaised = "hrm.location.exception_raised";
     public const string ExceptionDecided = "hrm.location.exception_decided";
     public const string NoticePublished = "hrm.location.notice_published";

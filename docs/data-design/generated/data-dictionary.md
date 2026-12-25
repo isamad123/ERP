@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 382 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 384 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 25 |
 | customer | doc | 9 |
-| customer | hrm | 241 |
+| customer | hrm | 243 |
 | customer | iam | 32 |
 | customer | itg | 20 |
 | customer | job | 5 |
@@ -4523,6 +4523,65 @@ Indexes:
 Triggers:
 
 - `tg_field_duty_assignments_never_deleted` CREATE TRIGGER tg_field_duty_assignments_never_deleted BEFORE DELETE ON hrm.field_duty_assignments FOR EACH ROW EXECUTE FUNCTION hrm.tg_tasks_never_deleted()
+
+### hrm.field_journey_day_people
+
+A person covered on a recorded day, with the version that covered them (review S1.81 M1, R-1993). Requirements: ATT-67, ATT-72. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| day_id | uuid | no |  | fk hrm.field_journey_days |
+| employment_id | uuid | no |  | fk hrm.employments |
+| journey_id | uuid | no |  | fk hrm.field_journeys |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `fk_field_journey_day_people_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_field_journey_day_people_day_id` FOREIGN KEY (company_id, day_id) REFERENCES hrm.field_journey_days(company_id, id)
+- `fk_field_journey_day_people_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_field_journey_day_people_journey_id` FOREIGN KEY (company_id, journey_id) REFERENCES hrm.field_journeys(company_id, id)
+- `pk_field_journey_day_people` PRIMARY KEY (id)
+- `uq_field_journey_day_people_day_id_employment_id_journey_id` UNIQUE (day_id, employment_id, journey_id)
+
+Indexes:
+
+- `ix_field_journey_day_people_company_id` CREATE INDEX ix_field_journey_day_people_company_id ON hrm.field_journey_day_people USING btree (company_id)
+- `ix_field_journey_day_people_company_id_day_id` CREATE INDEX ix_field_journey_day_people_company_id_day_id ON hrm.field_journey_day_people USING btree (company_id, day_id)
+- `ix_field_journey_day_people_company_id_employment_id` CREATE INDEX ix_field_journey_day_people_company_id_employment_id ON hrm.field_journey_day_people USING btree (company_id, employment_id)
+- `ix_field_journey_day_people_company_id_journey_id` CREATE INDEX ix_field_journey_day_people_company_id_journey_id ON hrm.field_journey_day_people USING btree (company_id, journey_id)
+
+Triggers:
+
+- `tg_field_journey_day_people_append_only` CREATE TRIGGER tg_field_journey_day_people_append_only BEFORE DELETE OR UPDATE ON hrm.field_journey_day_people FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_field_journey_day_people_no_truncate` CREATE TRIGGER tg_field_journey_day_people_no_truncate BEFORE TRUNCATE ON hrm.field_journey_day_people FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.field_journey_days
+
+A day of a company for which who has a field journey was written down when the day began (review S1.81 M1, R-1993): a later change of a person's details never changes it. Requirements: ATT-67, ATT-72. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| work_date | date | no |  | the company's local date |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `fk_field_journey_days_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_field_journey_days` PRIMARY KEY (id)
+- `uq_field_journey_days_company_id_id` UNIQUE (company_id, id)
+- `uq_field_journey_days_company_id_work_date` UNIQUE (company_id, work_date)
+
+Triggers:
+
+- `tg_field_journey_days_append_only` CREATE TRIGGER tg_field_journey_days_append_only BEFORE DELETE OR UPDATE ON hrm.field_journey_days FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_field_journey_days_no_truncate` CREATE TRIGGER tg_field_journey_days_no_truncate BEFORE TRUNCATE ON hrm.field_journey_days FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.field_journey_members
 

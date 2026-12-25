@@ -70,7 +70,7 @@ public sealed partial class AccessAdministrationService
                 return conflict;
             }
 
-            if (approve && await handler.ApplyAsync(change, tx, cancellationToken).ConfigureAwait(false) is { } problem)
+            if (await (approve ? handler.ApplyAsync(change, tx, cancellationToken) : handler.CheckRejectAsync(change, tx, cancellationToken)).ConfigureAwait(false) is { } problem)
             {
                 return problem.Forbidden ? AccessResult.Forbidden(problem.ErrorKey) : AccessResult.Invalid(problem.ErrorKey);
             }

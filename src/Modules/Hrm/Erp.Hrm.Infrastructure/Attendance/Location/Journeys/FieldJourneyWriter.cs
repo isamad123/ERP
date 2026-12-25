@@ -82,10 +82,26 @@ internal sealed class FieldJourneyWriter(HrmDbContext db, IOrgStructure org)
         return (series, newest.Id != id || newest.RowVersion != rowVersion ? PeopleResult.Conflict(SiteErrors.Concurrency) : null);
     }
 
-    /// <summary>Whether a stored version names the user (on its first day when it has not started): such a person neither changes, ends nor approves it (R-1917).</summary>
-    public async Task<bool> NamesUserAsync(FieldJourney row, Guid user, DateOnly today, CancellationToken ct)
+    /// <summary>
+    /// Whether any running or planned version of a series names the user (on its first day when it has not started). A change or an end acts on all of them, so such a person neither
+    /// changes nor ends the assignment, nor decides about it, whichever version they name (R-1917; review S1.81 M2, R-1994).
+    /// </summary>
+    public async Task<bool> NamesUserAsync(IEnumerable<FieldJourney> series, Guid user, DateOnly today, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(series);
+        foreach (var row in series.Where(j => j.WithdrawnAt is null && (j.ValidTo is null || j.ValidTo > today)))
+        {
+            if (await NamesUserAsync(row, user, today, ct).ConfigureAwait(false))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private async Task<bool> NamesUserAsync(FieldJourney row, Guid user, DateOnly today, CancellationToken ct)
+    {
         var members = row.TargetKind == FieldJourneyTargets.Employees
             ? await db.Set<FieldJourneyMember>().AsNoTracking().Where(m => m.JourneyId == row.Id).Select(m => m.EmploymentId).ToListAsync(ct).ConfigureAwait(false) : [];
         var version = new FieldJourneyVersion(row.Id, FieldJourneyCoverage.RuleOf(row.TargetKind, row.Rule, row.OrgUnitId, row.IncludeSubUnits), members.ToHashSet(), row.ValidFrom, row.ValidTo, false,

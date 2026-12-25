@@ -13,6 +13,7 @@ using Erp.Hrm.Infrastructure.Attendance.Sites;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Contracts.Metadata;
 using Erp.Kernel.Contracts.Org;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -33,6 +34,7 @@ internal sealed class FieldJourneyAssignmentService(
     ISensitiveAccessLog accessLog,
     IOrgStructure org,
     IHeldChanges held,
+    ICustomFieldCatalog customFields,
     EmploymentApplier applier,
     AttendanceSettingReader settings) : IFieldJourneyAssignmentService
 {
@@ -41,6 +43,7 @@ internal sealed class FieldJourneyAssignmentService(
 
     private readonly FieldJourneyWriter _writer = new(db, org);
     private readonly FieldJourneyPeople _people = new(db, scope, fields, accessLog, org);
+    private readonly FieldJourneyRuleWords _words = new(db, org, customFields);
 
     private DbContextScopeSource Source => new(db);
 
@@ -74,7 +77,8 @@ internal sealed class FieldJourneyAssignmentService(
         {
             var current = r.WithdrawnAt is null && newest.GetValueOrDefault(r.SeriesId) == r.VersionNo && (r.ValidTo is null || r.ValidTo > today);
             var waiting = current ? await held.PendingAsync(LocationNames.JourneyAssignKind, r.SeriesId, ct).ConfigureAwait(false) : [];
-            items.Add(Body(r, today, current, members[r.Id], units.GetValueOrDefault(r.OrgUnitId ?? Guid.Empty), waiting.Count > 0));
+            var words = r.TargetKind == FieldJourneyTargets.Rule && FieldJourneyCoverage.RuleOf(r.TargetKind, r.Rule, null, false) is { } rule ? await _words.LinesAsync(rule, ct).ConfigureAwait(false) : [];
+            items.Add(Body(r, today, current, members[r.Id], units.GetValueOrDefault(r.OrgUnitId ?? Guid.Empty), waiting.Count > 0, words));
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: new
@@ -156,7 +160,7 @@ internal sealed class FieldJourneyAssignmentService(
             }
 
             var row = series.First(j => j.Id == id);
-            if (await _writer.NamesUserAsync(row, actor.UserId, today, ct).ConfigureAwait(false))
+            if (await _writer.NamesUserAsync(series, actor.UserId, today, ct).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden(FieldJourneyRules.Own);
             }
@@ -181,7 +185,7 @@ internal sealed class FieldJourneyAssignmentService(
                 return refusal;
             }
 
-            if (await _writer.NamesUserAsync(series.First(j => j.Id == id), actor.UserId, today, ct).ConfigureAwait(false))
+            if (await _writer.NamesUserAsync(series, actor.UserId, today, ct).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden(FieldJourneyRules.Own);
             }
@@ -315,7 +319,7 @@ internal sealed class FieldJourneyAssignmentService(
         _ => null,
     };
 
-    private static object Body(FieldJourney r, DateOnly today, bool current, IEnumerable<Guid> employees, OrgRecord? unit, bool changeWaiting) => new
+    private static object Body(FieldJourney r, DateOnly today, bool current, IEnumerable<Guid> employees, OrgRecord? unit, bool changeWaiting, IReadOnlyList<FieldJourneyRuleLine>? words = null) => new
     {
         id = r.Id,
         seriesId = r.SeriesId,
@@ -323,6 +327,7 @@ internal sealed class FieldJourneyAssignmentService(
         targetKind = r.TargetKind,
         employmentIds = employees,
         rule = r.Rule?.RootElement,
+        ruleWords = (words ?? []).Select(w => new { label = w.Label, names = w.Names }),
         orgUnitId = r.OrgUnitId,
         unitName = unit?.Name,
         includeSubUnits = r.IncludeSubUnits,

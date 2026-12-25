@@ -15,7 +15,8 @@ export interface Journey {
 }
 export type JourneyTarget = 'employees' | 'rule' | 'unit';
 export interface JourneyAssignment {
-  id: string; seriesId: string; versionNo: number; targetKind: JourneyTarget; employmentIds: string[]; rule: { conditions: RuleCondition[] } | null; orgUnitId: string | null;
+  id: string; seriesId: string; versionNo: number; targetKind: JourneyTarget; employmentIds: string[]; rule: { conditions: RuleCondition[] } | null;
+  ruleWords: { label: string; names: Record<string, string> }[]; orgUnitId: string | null;
   unitName: Record<string, string> | null; includeSubUnits: boolean; peopleCount: number; note: string | null; validFrom: string; validTo: string | null;
   state: 'planned' | 'active' | 'ended' | 'withdrawn'; current: boolean; changeWaiting: boolean; rowVersion: number;
 }

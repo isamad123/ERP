@@ -17,6 +17,39 @@ begin
 end
 $fn$;
 
+-- hrm.field_journey_day_people: A person covered on a recorded day, with the version that covered them (review S1.81 M1, R-1993) [ATT-67, ATT-72]
+create table if not exists hrm.field_journey_day_people (
+    id uuid not null,
+    company_id uuid not null,
+    day_id uuid not null,
+    employment_id uuid not null,
+    journey_id uuid not null,
+    created_at timestamptz not null,
+    created_by uuid not null,
+    constraint pk_field_journey_day_people primary key (id),
+    constraint uq_field_journey_day_people_day_id_employment_id_journey_id unique (day_id, employment_id, journey_id)
+);
+create index if not exists ix_field_journey_day_people_company_id on hrm.field_journey_day_people (company_id); -- foreign key fk_field_journey_day_people_company_id
+create index if not exists ix_field_journey_day_people_company_id_day_id on hrm.field_journey_day_people (company_id, day_id); -- foreign key fk_field_journey_day_people_day_id
+create index if not exists ix_field_journey_day_people_company_id_employment_id on hrm.field_journey_day_people (company_id, employment_id); -- foreign key fk_field_journey_day_people_employment_id
+create index if not exists ix_field_journey_day_people_company_id_journey_id on hrm.field_journey_day_people (company_id, journey_id); -- foreign key fk_field_journey_day_people_journey_id
+create or replace trigger tg_field_journey_day_people_append_only before update or delete on hrm.field_journey_day_people for each row execute function hrm.tg_refuse_change();
+create or replace trigger tg_field_journey_day_people_no_truncate before truncate on hrm.field_journey_day_people for each statement execute function hrm.tg_refuse_change();
+
+-- hrm.field_journey_days: A day of a company for which who has a field journey was written down when the day began (review S1.81 M1, R-1993): a later change of a person's details never changes it [ATT-67, ATT-72]
+create table if not exists hrm.field_journey_days (
+    id uuid not null,
+    company_id uuid not null,
+    work_date date not null,
+    created_at timestamptz not null,
+    created_by uuid not null,
+    constraint pk_field_journey_days primary key (id),
+    constraint uq_field_journey_days_company_id_work_date unique (company_id, work_date),
+    constraint uq_field_journey_days_company_id_id unique (company_id, id)
+);
+create or replace trigger tg_field_journey_days_append_only before update or delete on hrm.field_journey_days for each row execute function hrm.tg_refuse_change();
+create or replace trigger tg_field_journey_days_no_truncate before truncate on hrm.field_journey_days for each statement execute function hrm.tg_refuse_change();
+
 -- hrm.field_journey_members: An employee named by a version of a field journey assignment (CR-199 Part A) [ATT-67, ATT-72]
 create table if not exists hrm.field_journey_members (
     id uuid not null,
@@ -73,6 +106,31 @@ create table if not exists hrm.field_journeys (
 create index if not exists ix_field_journeys_company_id_valid_from on hrm.field_journeys (company_id, valid_from); -- listed in the data design
 
 do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_field_journey_day_people_company_id' and conrelid = 'hrm.field_journey_day_people'::regclass) then
+        alter table hrm.field_journey_day_people add constraint fk_field_journey_day_people_company_id foreign key (company_id) references org.companies (id);
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_field_journey_day_people_day_id' and conrelid = 'hrm.field_journey_day_people'::regclass) then
+        alter table hrm.field_journey_day_people add constraint fk_field_journey_day_people_day_id foreign key (company_id, day_id) references hrm.field_journey_days (company_id, id);
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_field_journey_day_people_employment_id' and conrelid = 'hrm.field_journey_day_people'::regclass) then
+        alter table hrm.field_journey_day_people add constraint fk_field_journey_day_people_employment_id foreign key (company_id, employment_id) references hrm.employments (company_id, id);
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_field_journey_day_people_journey_id' and conrelid = 'hrm.field_journey_day_people'::regclass) then
+        alter table hrm.field_journey_day_people add constraint fk_field_journey_day_people_journey_id foreign key (company_id, journey_id) references hrm.field_journeys (company_id, id);
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_field_journey_days_company_id' and conrelid = 'hrm.field_journey_days'::regclass) then
+        alter table hrm.field_journey_days add constraint fk_field_journey_days_company_id foreign key (company_id) references org.companies (id);
+    end if;
+end $do$;
+do $do$ begin
     if not exists (select 1 from pg_constraint where conname = 'fk_field_journey_members_company_id' and conrelid = 'hrm.field_journey_members'::regclass) then
         alter table hrm.field_journey_members add constraint fk_field_journey_members_company_id foreign key (company_id) references org.companies (id);
     end if;
@@ -92,10 +150,18 @@ do $do$ begin
         alter table hrm.field_journeys add constraint fk_field_journeys_company_id foreign key (company_id) references org.companies (id);
     end if;
 end $do$;
+grant select, insert on hrm.field_journey_day_people to app_rw;
+grant select, insert on hrm.field_journey_days to app_rw;
 grant select, insert on hrm.field_journey_members to app_rw;
 grant select, insert, update, delete on hrm.field_journeys to app_rw;
 grant select on all tables in schema hrm to app_ro, backup;
 
+comment on table hrm.field_journey_day_people is 'A person covered on a recorded day, with the version that covered them (review S1.81 M1, R-1993). Requirements: ATT-67, ATT-72. Source: hrm-time.yaml.';
+comment on column hrm.field_journey_day_people.day_id is 'fk hrm.field_journey_days';
+comment on column hrm.field_journey_day_people.employment_id is 'fk hrm.employments';
+comment on column hrm.field_journey_day_people.journey_id is 'fk hrm.field_journeys';
+comment on table hrm.field_journey_days is 'A day of a company for which who has a field journey was written down when the day began (review S1.81 M1, R-1993): a later change of a person''s details never changes it. Requirements: ATT-67, ATT-72. Source: hrm-time.yaml.';
+comment on column hrm.field_journey_days.work_date is 'the company''s local date';
 comment on table hrm.field_journey_members is 'An employee named by a version of a field journey assignment (CR-199 Part A). Requirements: ATT-67, ATT-72. Source: hrm-time.yaml.';
 comment on column hrm.field_journey_members.journey_id is 'fk hrm.field_journeys';
 comment on column hrm.field_journey_members.employment_id is 'fk hrm.employments';

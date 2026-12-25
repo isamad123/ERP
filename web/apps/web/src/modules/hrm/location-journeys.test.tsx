@@ -27,7 +27,7 @@ const journey = (extra: Partial<Journey> = {}): Journey => ({
   stops: [stop(), stop({ eventId: 'v2', kind: 'task', event: 'start', taskNo: 'TSK-7', taskTitle: 'Read the meter' }), stop({ eventId: 'v3', event: 'out', result: 'outside' })], ...extra,
 });
 const assignment = (extra: Partial<JourneyAssignment> = {}): JourneyAssignment => ({
-  id: 'j1', seriesId: 'j1', versionNo: 1, targetKind: 'employees', employmentIds: ['e1'], rule: null, orgUnitId: null, unitName: null, includeSubUnits: false, peopleCount: 1, note: 'Meter readers',
+  id: 'j1', seriesId: 'j1', versionNo: 1, targetKind: 'employees', employmentIds: ['e1'], rule: null, ruleWords: [], orgUnitId: null, unitName: null, includeSubUnits: false, peopleCount: 1, note: 'Meter readers',
   validFrom: '2027-03-01', validTo: null, state: 'active', current: true, changeWaiting: false, rowVersion: 3, ...extra,
 });
 
@@ -149,6 +149,34 @@ describe('Field journeys', () => {
     await user.click(within(table).getByRole('button', { name: 'End after today' }));
     await waitFor(() => expect(posts().at(-1)).toMatchObject({ url: '/api/hrm/attendance/journey-assignments/j1/end', body: { validTo: '2027-03-11', rowVersion: 3 } }));
     expect(await screen.findByRole('alert')).toBeTruthy();
+  });
+
+  it('CR_199_R_1995 M3 shows what a rule says in the list and opens the change with its conditions', async () => {
+    const rule = { conditions: [{ attribute: 'employee_type', operator: 'in', values: ['contract', 'permanent'] }] };
+    server({ assignments: [assignment({ targetKind: 'rule', employmentIds: [], rule, ruleWords: [{ label: 'hrm.field_journey.rule.employee_type.in', names: { en: 'Contract, Permanent' } }] })] });
+    show(<FieldJourneysScreen />, shell(HR), '/time/journeys');
+    const user = userEvent.setup();
+    await openAssignments(user);
+    const table = await screen.findByRole('table', { name: 'Who has journeys' });
+    expect(within(table).getByRole('rowheader').textContent).toContain('Contract, Permanent');
+    await user.click(within(table).getByRole('button', { name: 'Change' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change' });
+    await user.click(within(dialog).getByRole('button', { name: 'Check who this covers' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(posts().at(-1)).toMatchObject({ url: '/api/hrm/attendance/journey-assignments/j1/change', body: { targetKind: 'rule', rule, rowVersion: 3 } }));
+  });
+
+  it('CR_199_R_1995 L1 keeps the people of an assignment the list did not name and says how many there are', async () => {
+    server({ assignments: [assignment({ employmentIds: ['e1', 'e7', 'e8'], peopleCount: 3 })] });
+    show(<FieldJourneysScreen />, shell(HR), '/time/journeys');
+    const user = userEvent.setup();
+    await openAssignments(user);
+    await user.click(within(await screen.findByRole('table', { name: 'Who has journeys' })).getByRole('button', { name: 'Change' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change' });
+    expect(within(dialog).getByText(/2 more people are in this assignment/)).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Check who this covers' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(posts().at(-1)).toMatchObject({ url: '/api/hrm/attendance/journey-assignments/j1/change', body: { targetKind: 'employees', employmentIds: ['e1', 'e7', 'e8'] } }));
   });
 
   it('CR_199 reads in Urdu', async () => {

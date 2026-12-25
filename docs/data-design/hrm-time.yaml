@@ -855,7 +855,7 @@
 
 
 # S1.81a (CR-199 Part A; slice S1.81a, R-1915 to R-1918; Release 1.2; data design D-35): field journey assignments. Only people an assignment covers on a day have a journey of stops on that
-# day; a journey itself is not stored: it is read from the evidence rows of punches and task events (hrm.location_evidence), whose retention and purge stay as they are. An assignment is a
+# day (the days themselves are written down as they begin, R-1993); a journey itself is not stored: it is read from the evidence rows of punches and task events (hrm.location_evidence), whose retention and purge stay as they are. An assignment is a
 # series of versions that never change and are never deleted (rule hrm.tg_field_journeys_rules); named employees are rows of their own. No position is in these tables. No generated API:
 # read and written only through /api/hrm/attendance/journey-assignments (codegen-settings.yaml api_excluded).
 - table: hrm.field_journeys
@@ -896,4 +896,30 @@
   scope: {company: company_id, employment: employment_id}
   audit: false
   audit_reason: "append-only: the row itself is the record of who a version names and is never changed; the version row is in the change log (S1.81a)"
+  reqs: [ATT-67, ATT-72]
+
+- table: hrm.field_journey_days
+  purpose: "A day of a company for which who has a field journey was written down when the day began (review S1.81 M1, R-1993): a later change of a person's details never changes it"
+  traits: [app, co]
+  added_in: S1.81a
+  columns:
+    - [work_date, date, req, "the company's local date"]
+  unique: [[company_id, work_date]]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "append-only: the row itself is the record of the day and is never changed (S1.81a)"
+  reqs: [ATT-67, ATT-72]
+
+- table: hrm.field_journey_day_people
+  purpose: "A person covered on a recorded day, with the version that covered them (review S1.81 M1, R-1993)"
+  traits: [app, co]
+  added_in: S1.81a
+  columns:
+    - [day_id, uuid, req, fk hrm.field_journey_days]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [journey_id, uuid, req, fk hrm.field_journeys]
+  unique: [[day_id, employment_id, journey_id]]
+  scope: {company: company_id, employment: employment_id}
+  audit: false
+  audit_reason: "append-only: the row itself is the record of who was covered and is never changed (S1.81a)"
   reqs: [ATT-67, ATT-72]

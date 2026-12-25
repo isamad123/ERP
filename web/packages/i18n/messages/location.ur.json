@@ -314,6 +314,7 @@
   "loc.jny.target.unit": "ایک یونٹ",
   "loc.jny.numbers": "ملازم نمبر",
   "loc.jny.numbers.help": "انہیں کوما یا خالی جگہ سے الگ کریں۔",
+  "loc.jny.kept": "اس تفویض میں {count, plural, one {# اور فرد ہے} other {# اور لوگ ہیں}} جو یہاں درج نہیں۔ وہ اس میں شامل رہیں گے۔",
   "loc.jny.below": "ذیلی یونٹس کے ساتھ",
   "loc.jny.rule.need": "کم از کم ایک شرط شامل کریں۔",
   "loc.jny.preview": "دیکھیں یہ کن پر لاگو ہے",

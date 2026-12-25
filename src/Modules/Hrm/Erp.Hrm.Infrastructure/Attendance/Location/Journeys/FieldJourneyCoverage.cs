@@ -11,8 +11,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Hrm.Infrastructure.Attendance.Location.Journeys;
 
 /// <summary>
-/// Whom a field journey assignment covers on a day (slice S1.81a; CR-199 Part A, R-1915 to R-1917, R-1919): the versions in force that day, matched on the person's own details of that
-/// day, so a later change of the assignment or of the person never changes a past day. Reads under no permission of the caller; the services decide what may be shown.
+/// Whom a field journey assignment covers on a day (slice S1.81a; CR-199 Part A, R-1915 to R-1917, R-1919). The job <c>hrm.field_journey_days</c> writes down who is covered when a day
+/// begins, and a recorded day is answered from that record alone: people's details are kept as they are now, and a backdated event rewrites the dated ones, so working a past day out again
+/// would open or close it (review S1.81 M1, R-1993). A past day without a record is answered by the named employees only, whom no detail decides; a rule or a unit covers nobody on it.
+/// Reads under no permission of the caller; the services decide what may be shown.
 /// </summary>
 internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org)
 {
@@ -24,80 +26,102 @@ internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org)
 
     private static readonly IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> NoSubtrees = new Dictionary<Guid, IReadOnlySet<Guid>>();
 
-    /// <summary>The days of a range on which an assignment covers the person.</summary>
-    public async Task<HashSet<DateOnly>> DaysAsync(Employment person, DateOnly from, DateOnly to, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(person);
-        var versions = await VersionsAsync(person.CompanyId, from, to, ct).ConfigureAwait(false);
-        var days = new HashSet<DateOnly>();
-        for (var day = from; versions.Count > 0 && day <= to; day = day.AddDays(1))
-        {
-            var inForce = versions.Where(v => FieldJourneyRules.InForce(v, day)).ToList();
-            if (inForce.Count == 0)
-            {
-                continue;
-            }
-
-            if (inForce.Any(v => v.Rule is null && v.Members.Contains(person.Id) && !FieldJourneyRules.MadeBy(v, person.UserRef)))
-            {
-                days.Add(day);
-                continue;
-            }
-
-            inForce.RemoveAll(v => v.Rule is null);
-            if (inForce.Count > 0 && await PolicyAttributeReader.OneAsync(db, person.Id, day, ct).ConfigureAwait(false) is { } who)
-            {
-                var subtrees = await SubtreesAsync(inForce, day, ct).ConfigureAwait(false);
-                if (inForce.Any(v => FieldJourneyRules.Covers(v, who, person.UserRef, subtrees)))
-                {
-                    days.Add(day);
-                }
-            }
-        }
-
-        return days;
-    }
+    /// <summary>The days of a range on which an assignment covers the person; <paramref name="today"/> is the company's.</summary>
+    public async Task<HashSet<DateOnly>> DaysAsync(Employment person, DateOnly from, DateOnly to, DateOnly today, CancellationToken ct) =>
+        [.. (await CoveringAsync(person, from, to, today, ct).ConfigureAwait(false)).Keys];
 
     /// <summary>Whether an assignment covers the person on a day, and the day after the last day of the versions that do (empty: no end is set).</summary>
-    public async Task<(bool Covered, DateOnly? Until)> OnAsync(Employment person, DateOnly day, CancellationToken ct)
+    public async Task<(bool Covered, DateOnly? Until)> OnAsync(Employment person, DateOnly day, DateOnly today, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(person);
-        var versions = (await VersionsAsync(person.CompanyId, day, day, ct).ConfigureAwait(false)).ToList();
-        if (versions.Count == 0 || await PolicyAttributeReader.OneAsync(db, person.Id, day, ct).ConfigureAwait(false) is not { } who)
-        {
-            return (false, null);
-        }
-
-        var subtrees = await SubtreesAsync(versions, day, ct).ConfigureAwait(false);
-        var covering = versions.Where(v => FieldJourneyRules.Covers(v, who, person.UserRef, subtrees)).ToList();
-        return covering.Count == 0 ? (false, null) : (true, covering.Exists(v => v.To is null) ? null : covering.Max(v => v.To));
+        return (await CoveringAsync(person, day, day, today, ct).ConfigureAwait(false)).TryGetValue(day, out var covering)
+            ? (true, covering.Exists(v => v.To is null) ? null : covering.Max(v => v.To)) : (false, null);
     }
 
     /// <summary>The employments of a company an assignment covers on a day.</summary>
-    public async Task<IReadOnlyList<Guid>> PeopleAsync(Guid companyId, DateOnly day, CancellationToken ct)
+    public async Task<IReadOnlyList<Guid>> PeopleAsync(Guid companyId, DateOnly day, DateOnly today, CancellationToken ct)
     {
-        var versions = await VersionsAsync(companyId, day, day, ct).ConfigureAwait(false);
-        return versions.Count == 0 ? [] : [.. (await MatchAsync(companyId, versions, Shown, day, FieldJourneyRules.Covers, ct).ConfigureAwait(false)).Select(p => p.Id)];
+        var recorded = await db.Set<FieldJourneyDay>().AsNoTracking().Where(d => d.CompanyId == companyId && d.WorkDate == day).Select(d => (Guid?)d.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (recorded is { } record)
+        {
+            return await db.Set<FieldJourneyDayPeople>().AsNoTracking().Where(p => p.CompanyId == companyId && p.DayId == record).Select(p => p.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        }
+
+        return [.. (await PairsAsync(companyId, day, today, ct).ConfigureAwait(false)).Select(p => p.Employment).Distinct()];
     }
+
+    /// <summary>Who is covered on a day by which version, worked out now: what the job writes down for the day just begun.</summary>
+    public async Task<List<(Guid Employment, Guid Version)>> PairsAsync(Guid companyId, DateOnly day, DateOnly today, CancellationToken ct)
+    {
+        var versions = Answerable(await VersionsAsync(companyId, day, day, ct).ConfigureAwait(false), day, today);
+        var pairs = new List<(Guid, Guid)>();
+        foreach (var version in versions)
+        {
+            pairs.AddRange((await MatchAsync(companyId, version, Shown, day, FieldJourneyRules.Covers, ct).ConfigureAwait(false)).Select(p => (p.Id, version.Id)));
+        }
+
+        return pairs;
+    }
+
+    /// <summary>The covered days of a range with the versions that cover the person: from the record where the day has one, else worked out as far as nothing later can change it.</summary>
+    private async Task<Dictionary<DateOnly, List<FieldJourneyVersion>>> CoveringAsync(Employment person, DateOnly from, DateOnly to, DateOnly today, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(person);
+        var covering = new Dictionary<DateOnly, List<FieldJourneyVersion>>();
+        var versions = await VersionsAsync(person.CompanyId, from, to, ct).ConfigureAwait(false);
+        if (versions.Count == 0)
+        {
+            return covering;
+        }
+
+        var recorded = await db.Set<FieldJourneyDay>().AsNoTracking().Where(d => d.CompanyId == person.CompanyId && d.WorkDate >= from && d.WorkDate <= to)
+            .Select(d => new { d.WorkDate, Versions = db.Set<FieldJourneyDayPeople>().Where(p => p.DayId == d.Id && p.EmploymentId == person.Id).Select(p => p.JourneyId).ToList() })
+            .ToDictionaryAsync(d => d.WorkDate, d => d.Versions, ct).ConfigureAwait(false);
+        for (var day = from; day <= to; day = day.AddDays(1))
+        {
+            if (recorded.TryGetValue(day, out var ids))
+            {
+                if (ids.Count > 0)
+                {
+                    covering[day] = versions.FindAll(v => ids.Contains(v.Id));
+                }
+
+                continue;
+            }
+
+            var open = Answerable(versions.FindAll(v => FieldJourneyRules.InForce(v, day)), day, today);
+            var who = open.Exists(v => v.Rule is not null) ? await PolicyAttributeReader.OneAsync(db, person.Id, day, ct).ConfigureAwait(false) : null;
+            var subtrees = await SubtreesAsync(open, day, ct).ConfigureAwait(false);
+            var found = open.FindAll(v => FieldJourneyRules.Covers(v, who ?? NoDetails(person.Id, person.CompanyId), person.UserRef, subtrees));
+            if (found.Count > 0)
+            {
+                covering[day] = found;
+            }
+        }
+
+        return covering;
+    }
+
+    /// <summary>The versions a day without a record can be answered from: a rule or a unit only for today and later, named employees always (R-1993).</summary>
+    private static List<FieldJourneyVersion> Answerable(List<FieldJourneyVersion> versions, DateOnly day, DateOnly today) => versions.FindAll(v => v.Rule is null || day >= today);
 
     /// <summary>Everybody a version would name on a day, its maker included, with their users (the count, and the check that nobody assigns or approves themselves).</summary>
     public Task<List<(Guid Id, Guid? User)>> NamedAsync(Guid companyId, FieldJourneyVersion version, DateOnly day, CancellationToken ct) =>
-        MatchAsync(companyId, [version], Current, day, (v, who, _, subtrees) => FieldJourneyRules.Names(v, who, subtrees), ct);
+        MatchAsync(companyId, version, Current, day, (v, who, _, subtrees) => FieldJourneyRules.Names(v, who, subtrees), ct);
 
-    private async Task<List<(Guid Id, Guid? User)>> MatchAsync(Guid companyId, List<FieldJourneyVersion> versions, string[] statuses, DateOnly day,
+    private async Task<List<(Guid Id, Guid? User)>> MatchAsync(Guid companyId, FieldJourneyVersion version, string[] statuses, DateOnly day,
         Func<FieldJourneyVersion, PolicyAttributes, Guid?, IReadOnlyDictionary<Guid, IReadOnlySet<Guid>>, bool> matches, CancellationToken ct)
     {
         var people = db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == companyId && statuses.Contains(e.Status) && e.JoiningDate <= day);
-        if (versions.TrueForAll(v => v.Rule is null))
+        if (version.Rule is null)
         {
-            var named = versions.SelectMany(v => v.Members).Distinct().ToList();
+            var named = version.Members.ToList();
             people = people.Where(e => named.Contains(e.Id));
         }
 
         var rows = await people.Select(e => new { e.Id, e.UserRef }).ToListAsync(ct).ConfigureAwait(false);
-        var attributes = versions.Exists(v => v.Rule is not null) ? await PolicyAttributeReader.CompanyAttributesAsync(db, companyId, statuses, day, ct).ConfigureAwait(false) : [];
-        var subtrees = await SubtreesAsync(versions, day, ct).ConfigureAwait(false);
-        return [.. rows.Where(r => versions.Exists(v => matches(v, attributes.GetValueOrDefault(r.Id) ?? NoDetails(r.Id, companyId), r.UserRef, subtrees))).Select(r => (r.Id, r.UserRef))];
+        var attributes = version.Rule is not null ? await PolicyAttributeReader.CompanyAttributesAsync(db, companyId, statuses, day, ct).ConfigureAwait(false) : [];
+        var subtrees = await SubtreesAsync([version], day, ct).ConfigureAwait(false);
+        return [.. rows.Where(r => matches(version, attributes.GetValueOrDefault(r.Id) ?? NoDetails(r.Id, companyId), r.UserRef, subtrees)).Select(r => (r.Id, r.UserRef))];
     }
 
     private static PolicyAttributes NoDetails(Guid employment, Guid company) => new(employment, company, string.Empty, string.Empty, false, null, null, null, null, default, null);

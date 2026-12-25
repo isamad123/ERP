@@ -4,9 +4,11 @@
 -- </auto-generated>
 -- Database functions of slice S1.81a (tools/Erp.CodeGen/rules.yaml, functions)
 
--- hrm.tg_field_journeys_rules: A version of a field journey assignment never changes what it says and is never deleted; its end only comes earlier; a withdrawal is once; refused with constraint ck_field_journeys_rules.
+-- hrm.tg_field_journeys_rules: A version of a field journey assignment never changes what it says and is never deleted; its end only comes earlier and never into the past; a withdrawal is once and before the first day; refused with constraint ck_field_journeys_rules.
 create or replace function hrm.tg_field_journeys_rules() returns trigger
 language plpgsql as $fn$
+declare
+    today date;
 begin
     if tg_op = 'DELETE' then
         raise exception 'field journey assignment %: a version is never deleted (CR-199)', old.id
@@ -38,6 +40,15 @@ begin
     end if;
     if (new.withdrawn_at is null) <> (new.withdrawn_by is null) then
         raise exception 'field journey assignment %: a withdrawal names when and by whom', old.id
+            using errcode = '23514', constraint = 'ck_field_journeys_rules';
+    end if;
+    today := (least(now(), case when new.updated_at is distinct from old.updated_at then new.updated_at end) at time zone 'UTC')::date;
+    if old.withdrawn_at is null and new.withdrawn_at is not null and new.valid_from < today then
+        raise exception 'field journey assignment %: a version that has begun is ended, not withdrawn', old.id
+            using errcode = '23514', constraint = 'ck_field_journeys_rules';
+    end if;
+    if new.valid_to is distinct from old.valid_to and new.valid_to < today then
+        raise exception 'field journey assignment %: an end never lies in the past', old.id
             using errcode = '23514', constraint = 'ck_field_journeys_rules';
     end if;
     return new;

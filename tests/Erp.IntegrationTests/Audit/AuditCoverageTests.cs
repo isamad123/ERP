@@ -38,8 +38,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         ["hrm.parallel_runs"] = "update hrm.parallel_runs set status = 'superseded', superseded_at = now() where id = $1", // S1.62a: a copy is the next version of the pay run's comparison
         // S1.64a: one version in force per site and boundary where not withdrawn, so the original is withdrawn first (the one change its rules allow).
         ["hrm.geo_fences"] = "update hrm.geo_fences set withdrawn_at = now(), withdrawn_by = gen_random_uuid() where id = $1",
-        // S1.81a: a version of a field journey assignment is withdrawn, so the copy (its next version) does not overlap it.
-        ["hrm.field_journeys"] = "update hrm.field_journeys set withdrawn_at = now(), withdrawn_by = gen_random_uuid() where id = $1",
+        // S1.81a: a version of a field journey assignment that has begun is ended, never withdrawn (R-1996); the copy is its next version and starts after that end.
+        ["hrm.field_journeys"] = "update hrm.field_journeys set valid_to = current_date + 2 where id = $1",
         // S1.67a: one active assignee row per task and employment, so the original is ended first (as removing an assignee does).
         ["hrm.task_assignees"] = "update hrm.task_assignees set active = false, ended_at = now() where id = $1",
         // S1.72a: one live membership per case, user and role, so the original is removed first (the one change of a membership its rules allow besides the declaration);
@@ -331,6 +331,14 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
                 property.CurrentValue = jobFrom.AddDays(1); // S1.73a: the next version starts the day the earlier one ends
             }
             else if (table.Table == "hrm.job_versions" && property.Metadata.Name == "ValidTo")
+            {
+                property.CurrentValue = null;
+            }
+            else if (table.Table == "hrm.field_journeys" && property.Metadata.Name == "ValidFrom")
+            {
+                property.CurrentValue = new DateOnly(2100, 1, 1); // S1.81a: the next version starts after the earlier one ends
+            }
+            else if (table.Table == "hrm.field_journeys" && property.Metadata.Name == "ValidTo")
             {
                 property.CurrentValue = null;
             }
