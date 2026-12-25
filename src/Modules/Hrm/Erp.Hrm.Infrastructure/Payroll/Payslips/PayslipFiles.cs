@@ -95,6 +95,7 @@ internal sealed class PayslipTemplateData(HrmDbContext db, IOrgStructure org, IS
         new("employer[].name", "text", TemplateFieldClasses.General),
         new("employer[].name_ur", "text", TemplateFieldClasses.General),
         new("employer[].amount", "money", TemplateFieldClasses.Salary),
+        new("employer[].ytd", "money", TemplateFieldClasses.Salary), // the shipped template uses it; missing here, a copy of that template could not be checked or previewed (found in S1.82a)
         new("others[].code", "text", TemplateFieldClasses.General),
         new("others[].name", "text", TemplateFieldClasses.General),
         new("others[].name_ur", "text", TemplateFieldClasses.General),

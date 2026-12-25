@@ -294,7 +294,8 @@ public sealed partial class EarlySalaryTests
             var sample = new
             {
                 slip = new { currency = "PKR", gross = 1, deductions = 0, net = 1, paid_days = 30, show_employer_cost = false }, ytd = new { gross = 1, deductions = 0, net = 1, periods = 1, taxable_income = 0, tax = 0 },
-                period = new { start_date = "2026-11-01", end_date = "2026-11-30", payment_date = "2026-11-30", run_no = "R", tax_year = 2026, no = 5 }, employee = new { full_name = "Test", employee_no = "E1" }, company = new { name = "C" },
+                period = new { start_date = "2026-11-01", end_date = "2026-11-30", payment_date = "2026-11-30", run_no = "R", tax_year = 2026, no = 5 }, employee = new { full_name = "Test", employee_no = "E1", designation = "D", unit = "U" }, company = new { name = "C" },
+                earnings = Array.Empty<object>(), deductions = Array.Empty<object>(), employer = Array.Empty<object>(), others = Array.Empty<object>(),
                 early = new { already_paid = taken, carried_forward = carried }, early_carried = new[] { new { period_start = "2026-11-01", balance = taken + carried, taken, carried_forward = carried } },
             };
             var shown = await _h.PostAsync(admin, "/api/doc/templates/preview", new { body = urdu, outputFormat = "html", language = "ur", entityType = "hrm.pay_results", companyId = rig.Company, sampleData = sample }, Ct);
