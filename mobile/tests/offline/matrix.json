@@ -16,7 +16,8 @@
   },
   "notQueued": {
     "hrm.task.hold": "The manifest says offline false and the app offers no hold button: the server refuses a late one (errors.sync.online_only).",
-    "hrm.task.resume": "The manifest says offline false and the app offers no resume button: the server refuses a late one (errors.sync.online_only)."
+    "hrm.task.resume": "The manifest says offline false and the app offers no resume button: the server refuses a late one (errors.sync.online_only).",
+    "hrm.trail.points": "The app has no trail service yet (CR-199 Part B2) and the manifest says offline false until then: B2 sets it to true and adds the row with its own request builder."
   },
   "faults": {
     "lost_before_send": { "title": "Connection lost before the send", "expect": "accepted" },

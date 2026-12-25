@@ -116,7 +116,7 @@ public static class HrmAccessServices
             "hrm.employee_bank_accounts.account_number", "hrm.employee_bank_accounts.iban", "hrm.employment_statutory_registrations.registration_no",
             "hrm.payslip_passwords.secret", "hrm.payment_lines.account_number", "hrm.payment_lines.iban", "hrm.cases.summary", "hrm.location_evidence.position",
             "hrm.geo_fences.geometry", "hrm.tasks.assigned_point", "hrm.field_duty_assignments.area_point",
-            "hrm.survey_holds.answers", "hrm.survey_holds.segment", "hrm.poll_holds.choices", "hrm.assets.serial",
+            "hrm.survey_holds.answers", "hrm.survey_holds.segment", "hrm.poll_holds.choices", "hrm.assets.serial", "hrm.trail_points.position",
         ]));
         return services;
     }

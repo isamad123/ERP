@@ -102,6 +102,13 @@ internal sealed class PrivacyPlanner(HrmDbContext db, IEnumerable<IPersonalDataS
         periods[HrmPersonalData.Location] = new PrivacyRules.Period(
             evidence.Value.ValueKind == JsonValueKind.Number && evidence.Value.TryGetInt32(out var e) && e > 0 ? e : 0, evidence.Layer);
 
+        // S1.81b (R-1944): the company's trail retention, in whole months rounded up; none while the company has no trail rules (then it has no position either).
+        var days = await db.Set<TrailPolicy>().AsNoTracking().Where(p => p.CompanyId == companyId).OrderByDescending(p => p.VersionNo).Select(p => (int?)p.RetentionDays).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (days is { } kept)
+        {
+            periods[HrmPersonalData.Trails] = new PrivacyRules.Period((kept + 29) / 30, "company");
+        }
+
         return periods;
     }
 

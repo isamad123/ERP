@@ -22,6 +22,7 @@ public static class LocationServices
     {
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddScoped<AttendanceSettingReader>();
+        Trails.TrailServices.AddHrmTrailSessions(services); // S1.81b: a check-in on the person's own phone may start a trail
         services.TryAddScoped<IAttendanceLocationCapture, LocationCaptureService>();
         services.TryAddScoped<ILocationNoticeService, LocationNoticeService>();
         services.TryAddScoped<ILocationExceptionService, LocationExceptionService>();

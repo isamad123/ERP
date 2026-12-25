@@ -21,7 +21,16 @@ public static class AllowAllAccess
         services.AddSingleton<IFieldAccess, AllFields>();
         services.RemoveAll<ICallerAccess>();
         services.AddSingleton<ICallerAccess, AllowAll>();
+        services.RemoveAll<ICallerRoles>();
+        services.AddSingleton<ICallerRoles, LineManager>();
         return services;
+    }
+
+    /// <summary>The caller acts as the shipped line manager with every row in scope (S1.81b).</summary>
+    public sealed class LineManager : ICallerRoles
+    {
+        public ValueTask<IReadOnlyList<CallerRole<T>>> GrantingAsync<T>(ScopeTarget<T> target, string action, IScopeQuerySource? source, CancellationToken cancellationToken)
+            where T : class => ValueTask.FromResult<IReadOnlyList<CallerRole<T>>>([new CallerRole<T>("line_manager", null)]);
     }
 
     public sealed class AllowAll : IPermissionChecker, ICallerAccess

@@ -242,6 +242,20 @@ public interface ICallerAccess
     ValueTask<bool> CoversCompanyAsync(string permission, Guid? companyId, CancellationToken cancellationToken);
 }
 
+/// <summary>One role through which the caller holds a permission, and the rows its own data scope covers (null: every row).</summary>
+public sealed record CallerRole<T>(string Code, Expression<Func<T, bool>>? Covers)
+    where T : class;
+
+/// <summary>
+/// The caller's roles that grant an action, one by one (slice S1.81b, R-1949, additive), for a module whose own rules say what each role may see: a rule of one role is then never joined to
+/// the data scope of another. A job, an API key and a support grant act without a role and get an empty list. Implemented by the access engine.
+/// </summary>
+public interface ICallerRoles
+{
+    ValueTask<IReadOnlyList<CallerRole<T>>> GrantingAsync<T>(ScopeTarget<T> target, string action, IScopeQuerySource? source, CancellationToken cancellationToken)
+        where T : class;
+}
+
 /// <summary>
 /// The access log of sensitive fields (FR-KRN-AUD-02, GHR-02, HRM-PRV-05; slice S1.07 Q6): one row per answer that showed
 /// at least one salary, personal or restricted field unmasked. Written before the answer leaves the server; if it cannot
