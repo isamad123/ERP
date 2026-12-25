@@ -134,7 +134,8 @@ function ShellFrame({ screens, error, retry }: { screens: readonly ScreenDeclara
           {!locked && <LicenceBanners />}
           <Outlet context={screens} />
           <footer className="erp-shell-footer">
-            <span>{t('shell.footer', { year: String(new Date(systemClock.now()).getUTCFullYear()), company: companyName(activeCompany, display.language) || brand.productName })}</span>
+            <span>© {new Date(systemClock.now()).getUTCFullYear()}</span>
+            <bdi data-customer-data="">{companyName(activeCompany, display.language) || brand.productName}</bdi>
           </footer>
         </main>
       </div>

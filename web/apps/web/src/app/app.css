@@ -63,6 +63,7 @@
 
 /* The brief: Nastaliq only for the large sign-in heading, and it needs the taller line. */
 .erp-auth-tagline:lang(ur) {
+  max-inline-size: none;
   font-family: var(--font-nastaliq);
   font-weight: var(--font-weight-strong);
   line-height: var(--line-height-nastaliq);
@@ -178,6 +179,10 @@
 
   .erp-auth-drawing {
     display: none;
+  }
+
+  .erp-auth-split .erp-auth-main {
+    align-items: flex-start;
   }
 }
 
@@ -397,7 +402,7 @@
 .erp-shell-footer {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  gap: var(--space-1);
   margin-block-start: auto;
   padding-block-start: var(--space-4);
   border-block-start: var(--border-width) solid var(--color-border-subtle);
@@ -582,8 +587,12 @@
   }
 
   .erp-topbar-user-name,
-  .erp-topbar-product {
+  .erp-topbar-brand {
     display: none;
+  }
+
+  .erp-topbar .erp-button {
+    padding-inline: var(--space-2);
   }
 
   .erp-topbar {

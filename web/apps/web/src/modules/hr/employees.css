@@ -126,10 +126,10 @@
   list-style: none;
 }
 
-.erp-emp-problems .erp-button {
+.erp-emp-problems .erp-button[data-variant="quiet"] {
   justify-content: flex-start;
   padding-inline: 0;
-  color: inherit;
+  color: var(--color-danger);
   text-align: start;
   text-decoration: underline;
 }
