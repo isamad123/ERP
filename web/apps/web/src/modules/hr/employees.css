@@ -15,30 +15,12 @@
 /* S1.79b: the list's filters sit on a card, the names carry initials. */
 .erp-emp-filter-card {
   padding: var(--space-4);
-  border: var(--border-width) solid var(--color-border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--color-surface-raised);
 }
 
 .erp-emp-who {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-}
-
-.erp-emp-table {
-  background: var(--color-surface-raised);
-  inline-size: 100%;
-  border-collapse: collapse;
-}
-
-.erp-emp-table th,
-.erp-emp-table td {
-  padding-block: var(--space-2);
-  padding-inline: var(--space-2);
-  text-align: start;
-  vertical-align: top;
-  border-block-end: var(--border-width) solid var(--color-border-subtle);
 }
 
 .erp-emp-table tbody th {

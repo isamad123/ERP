@@ -277,7 +277,7 @@ function Versions({ policy, type, canManage }: { policy: PolicyView; type: Polic
         </ScrollRegion>
       )}
       {done[0] && type && (
-        <details className="erp-config-card">
+        <details className="erp-card erp-config-card">
           <summary>{t('pol.version.show', { n: done[0].version })}</summary>
           <ParameterForm schema={type.schema} value={done[0].parameters} readOnly />
         </details>
@@ -335,7 +335,7 @@ function DraftCard({ policy, version, type, canManage }: { policy: PolicyView; v
     toast.success(t('pol.draft.deleted'));
   });
   return (
-    <section className="erp-config-card" aria-labelledby="pol-draft">
+    <section className="erp-card erp-config-card" aria-labelledby="pol-draft">
       <h3 id="pol-draft" className="erp-h3">{t('pol.draft.title', { n: version.version })}</h3>
       {version.isOverridden && <Banner tone="info">{t('pol.draft.override')}</Banner>}
       {pending && <Banner tone="info">{t('pol.activate.pending')}</Banner>}

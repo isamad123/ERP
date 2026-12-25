@@ -167,7 +167,7 @@ function SchemeCard({ scheme, fiscalStartMonth, branchName, companyCode, onChang
     }
   };
   return (
-    <div className="erp-config-card">
+    <div className="erp-card erp-config-card">
       <span className="erp-stack">
         <span className="erp-settings-name">{scheme.branchId ? t('num.scheme.branch', { branch: branchName }) : t('num.scheme.company')}</span>
         <span className="erp-code"><bdi>{scheme.pattern}</bdi></span>

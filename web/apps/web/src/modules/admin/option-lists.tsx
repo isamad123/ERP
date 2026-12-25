@@ -65,7 +65,7 @@ function ListOfLists({ lists, open, onOpen }: { lists: OptionListSummary[]; open
     <ul className="erp-config-list" aria-label={t('lists.title')}>
       {lists.map((l) => (
         <li key={l.id}>
-          <div className="erp-config-card">
+          <div className="erp-card erp-config-card">
             <span className="erp-stack">
               <span className="erp-settings-name"><bdi>{nameOf(l.name, locale)}</bdi></span>
               <span className="erp-small erp-muted erp-code"><bdi>{l.code}</bdi></span>

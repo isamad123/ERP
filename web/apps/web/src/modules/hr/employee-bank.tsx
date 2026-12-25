@@ -53,7 +53,7 @@ export default function BankPanel({ employmentId, canWrite }: { employmentId: st
       {list.isError && !(list.error instanceof ApiProblem && list.error.status === 403) && <ErrorPanel title={t('emp.error.load')} message={refusal(list.error)} />}
       {list.isSuccess && (list.data.items.length === 0 ? <EmptyState title={t('emp.bank.empty')} /> : (
         <ScrollRegion label={t('emp.tab.bank')}>
-          <table className="erp-emp-table" aria-label={t('emp.tab.bank')}>
+          <table className="erp-table erp-emp-table" aria-label={t('emp.tab.bank')}>
             <thead><tr><th scope="col">{t('emp.field.paymentMode')}</th><th scope="col">{t('emp.field.bank')}</th><th scope="col">{t('emp.field.accountTitle')}</th><th scope="col">{t('emp.field.iban')}</th><th scope="col">{t('emp.field.accountNumber')}</th><th scope="col">{t('emp.field.validFrom')}</th><th scope="col"><span className="erp-visually-hidden">{t('emp.col.actions')}</span></th></tr></thead>
             <tbody>
               {list.data.items.map((a) => {

@@ -38,7 +38,7 @@ export function RulesPanel({ event }: { event: CatalogueEvent }) {
       <ul className="erp-config-list" aria-label={t('ntfx.rules.list')}>
         {mine.map((r) => (
           <li key={r.id}>
-            <div className="erp-config-card">
+            <div className="erp-card erp-config-card">
               <span className="erp-settings-name"><bdi>{r.name ?? t('ntfx.rule.unnamed')}</bdi></span>
               <span className="erp-small">{t('ntfx.rule.who', { roles: (r.audience.roles ?? []).map(roleName).join(', ') || '—', people: r.audience.users?.length ?? 0 })}</span>
               <span className="erp-row erp-wrap">
@@ -98,7 +98,7 @@ function RuleForm({ event, rule, roleOptions, onClose, onSaved }: { event: Catal
   };
   const nobody = roles.length === 0 && Object.keys(people).length === 0 && !(rule?.audience.groups?.length) && !(rule?.audience.relationships?.length);
   return (
-    <form className="erp-stack erp-config-card" aria-label={t(rule ? 'ntfx.rule.edit.title' : 'ntfx.rule.add')} onSubmit={(e) => { e.preventDefault(); void save(); }}>
+    <form className="erp-stack erp-card erp-config-card" aria-label={t(rule ? 'ntfx.rule.edit.title' : 'ntfx.rule.add')} onSubmit={(e) => { e.preventDefault(); void save(); }}>
       {error && <Banner tone="danger">{error}</Banner>}
       <TextField label={t('ntfx.rule.name')} value={name} onChange={setName} maxLength={100} />
       {me.companies.length > 1 && <SelectField label={t('ntfx.rule.company')} options={companies} value={company} onChange={setCompany} />}

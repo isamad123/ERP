@@ -73,7 +73,7 @@ function Answer({ resolution, type }: { resolution: Resolution; type: PolicyType
       <h2 id="pol-answer" className="erp-h3">{heading}</h2>
       {resolution.outcome === 'matched'
         ? resolution.matches.map((m) => (
-          <div key={m.policyId} className="erp-config-card">
+          <div key={m.policyId} className="erp-card erp-config-card">
             <Banner tone="success" title={t('pol.res.applies', { policy: isolate(nameOf(m.policyName, locale) || m.policyCode), version: m.version })}>
               {t('pol.res.because', { order: m.precedence })} · {t(`pol.res.layer.${m.layer}` as MessageKey)} · {m.validTo ? t('pol.res.period', { from: day(m.validFrom), to: day(m.validTo) }) : t('pol.res.since', { from: day(m.validFrom) })}
             </Banner>
@@ -100,7 +100,7 @@ function Evaluation({ evaluation: e, resolution }: { evaluation: AssignmentEvalu
   const sentence = useConditionText();
   const actual = useActualText();
   return (
-    <li className="erp-config-card">
+    <li className="erp-card erp-config-card">
       <span className="erp-row erp-wrap">
         <span className="erp-pol-name">{t('pol.assign.order', { n: e.precedence })} · <bdi>{nameOf(e.policyName, locale) || e.policyCode}</bdi></span>
         <StatusChip status={OUTCOME_STATUS[e.outcome]} label={t(`pol.res.outcome.${e.outcome}` as MessageKey)} />
@@ -140,7 +140,7 @@ function Attributes({ resolution }: { resolution: Resolution }) {
     ['unit', record(a.orgUnitId)], ['branch', record(a.branchId)], ['location', record(a.locationId)], ['grade', record(a.gradeId)],
   ] as const, [a, type, locale]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <details className="erp-config-card">
+    <details className="erp-card erp-config-card">
       <summary>{t('pol.res.attributes')}</summary>
       {!a.hasAssignment && <p className="erp-small">{t('pol.res.reason.no_assignment_row')}</p>}
       <dl className="erp-num-facts">

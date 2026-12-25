@@ -53,9 +53,6 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-3);
-  border: var(--border-width) solid var(--color-border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--color-surface-raised);
 }
 
 .erp-config-actions {

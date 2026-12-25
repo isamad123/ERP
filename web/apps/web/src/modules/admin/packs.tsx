@@ -98,7 +98,7 @@ function InstalledCard({ pack, mayUpgrade, onUpgrade, onTake }: { pack: Installe
   const [shown, setShown] = useState<'changed' | 'all' | null>(pack.conflicts > 0 ? 'changed' : null);
   const name = textOf(pack.title, locale) || pack.packId;
   return (
-    <article className="erp-config-card erp-stack" aria-labelledby={`pack-${pack.packId}`}>
+    <article className="erp-card erp-config-card erp-stack" aria-labelledby={`pack-${pack.packId}`}>
       <div className="erp-row erp-wrap">
         <h3 id={`pack-${pack.packId}`} className="erp-h3"><bdi>{name}</bdi></h3>
         <StatusChip status={pack.compatible ? 'active' : 'blocked'} label={t(pack.compatible ? 'packs.compatible' : 'packs.incompatible')} />
