@@ -114,9 +114,9 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(early.Status == HttpStatusCode.Conflict && early.Body.Contains("errors.hrm.settlement.run_not_calculated", StringComparison.Ordinal), early.Body);
         await r.CalculateRunAsync(run);
 
-        // The net (TEST ONLY): basic for 1 to 20 of the month by calendar days, plus the settlement lines.
+        // The net (TEST ONLY): basic for 1 to 20 of the month by calendar days, plus the settlement lines (the test currency keeps four decimals).
         var days = DateTime.DaysInMonth(r.LastMonth.Year, r.LastMonth.Month);
-        var basic = decimal.Round(60_000m * 20m / days, 2, MidpointRounding.AwayFromZero);
+        var basic = decimal.Round(60_000m * 20m / days, 4, MidpointRounding.AwayFromZero);
         var expected = basic + 180_000m + 20_000m + 10_000m - 22_000m - 30_000m - 5_000m;
         var ready = await r.DetailAsync(id);
         Assert.Equal(expected, ready.GetProperty("result").GetProperty("net").GetDecimal());
