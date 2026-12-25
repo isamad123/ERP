@@ -35,3 +35,9 @@ continues with the payslips still missing. The notices go out through `hrm.paysl
 
 ## 6. Payroll reports
 `/payroll/reports` (permission `hrm.pay_reports.read`) shows nine read views of a locked run's results; each is also an export type `hrm.rpt_pay_<code>` in the export centre. Official statutory return layouts are S1.46.
+
+## 7. Before the tax certificates of a year are made
+The year to date on payslips and certificates is the one stored with the last payslip of the year. The lock of a run checks it and sends the run back when another run of the year was locked, reopened, calculated again
+or reversed since (`errors.hrm.pay.run.year_to_date_changed`): recalculate with fresh data, validate, approve and lock again. A final settlement sent back is first undone by a checker.
+One case no lock can catch: a payslip of an earlier month reversed and paid again **after the last month of the tax year was locked**. For those people compare the certificate's tax with the tax on the year's payslips
+added up, and take a difference to the payroll and tax professional before the certificate is given out.
