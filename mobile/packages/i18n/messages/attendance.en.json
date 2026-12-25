@@ -7,7 +7,7 @@
   "att.loading": "Loading…",
   "att.error": "Something went wrong. Try again.",
   "att.offline_nothing_kept": "No connection, and this phone has no copy of this yet. It will show once you are online.",
-  "att.unavailable": "Attendance cannot be captured right now: the app's stored data is locked until the phone reaches the company again.",
+  "att.unavailable": "Attendance cannot be captured right now: the app's stored data is not open. Connect to the company once, or close the app and open it again.",
   "att.punch.title": "Mark your attendance",
   "att.punch.in": "Check in",
   "att.punch.out": "Check out",

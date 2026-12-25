@@ -73,7 +73,7 @@ export async function requestLetterKind(api: ApiClient, kind: string, note: stri
 }
 
 export function serviceCommand(kind: string, note: string | null, language: string): EnqueueRequest {
-  return { command: SERVICE_COMMAND, path: '/api/hrm/me/service-requests', body: { kind, note, language }, redactOnSettle: ['note'] };
+  return { command: SERVICE_COMMAND, path: '/api/hrm/me/service-requests', body: { kind, note, language }, redactOnAccept: ['note'] };
 }
 
 export async function fetchCategories(api: ApiClient): Promise<Category[]> {
@@ -104,7 +104,7 @@ export async function rateTicket(api: ApiClient, id: string, score: number, comm
 }
 
 export function ticketCommand(categoryId: string, subject: string, text: string): EnqueueRequest {
-  return { command: TICKET_COMMAND, path: '/api/hrm/helpdesk/tickets', body: { categoryId, subject, body: text, channel: 'mobile' }, redactOnSettle: ['subject', 'body'] };
+  return { command: TICKET_COMMAND, path: '/api/hrm/helpdesk/tickets', body: { categoryId, subject, body: text, channel: 'mobile' }, redactOnAccept: ['subject', 'body'] };
 }
 
 /** The request kinds and helpdesk categories kept on the phone so a request can be written without a connection (names of kinds and categories only). */
