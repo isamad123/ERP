@@ -148,7 +148,7 @@ function Entitlements({ d, code, can, lang }: { d: CustomerDetail; code: string;
       <h2>{t('pcc.ent.history')}</h2>
       {history.isPending ? <Skeleton lines={3} /> : history.isError ? <ErrorPanel message={t('pcc.ent.loadError')} action={<Button variant="primary" onPress={() => { void history.refetch(); }}>{t('pcc.retry')}</Button>} /> : (
         <ScrollRegion label={t('pcc.ent.history')}>
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption className="erp-visually-hidden">{t('pcc.ent.history')}</caption>
             <thead><tr>
               <th scope="col">{t('pcc.ent.version')}</th><th scope="col">{t('pcc.col.edition')}</th><th scope="col">{t('pcc.col.status')}</th><th scope="col">{t('pcc.ent.from')}</th>
@@ -232,7 +232,7 @@ function ChangeDialog({ code, d, onClose }: { code: string; d: CustomerDetail; o
             <h3>{t('pcc.ent.differences', { version: formatInteger(Number((preview.payload as { version?: number }).version ?? 0), numbers) })}</h3>
             {preview.differences.length === 0 ? <p>{t('pcc.ent.noDifferences')}</p> : (
               <ScrollRegion label={t('pcc.ent.differences', { version: '' })}>
-                <table className="erp-table">
+                <table className="erp-table erp-table-stack">
                   <thead><tr><th scope="col">{t('pcc.ent.diff.field')}</th><th scope="col">{t('pcc.ent.diff.current')}</th><th scope="col">{t('pcc.ent.diff.proposed')}</th></tr></thead>
                   <tbody>{preview.differences.map((x) => <tr key={x.field}><th scope="row"><bdi className="erp-code">{x.field}</bdi></th><td><bdi>{x.current ?? t('pcc.none')}</bdi></td><td><bdi>{x.proposed ?? t('pcc.none')}</bdi></td></tr>)}</tbody>
                 </table>
@@ -282,7 +282,7 @@ function Backups({ code, can, lang }: { code: string; can: (permission: string) 
       {history.isPending ? <Skeleton lines={3} /> : history.isError ? <ErrorPanel message={t('pcc.backup.loadError')} action={<Button variant="primary" onPress={() => { void history.refetch(); }}>{t('pcc.retry')}</Button>} />
         : (history.data ?? []).length === 0 ? <EmptyState title={t('pcc.backup.empty')} /> : (
           <ScrollRegion label={t('pcc.backup.history')}>
-            <table className="erp-table">
+            <table className="erp-table erp-table-stack">
               <caption className="erp-visually-hidden">{t('pcc.backup.history')}</caption>
               <thead><tr><th scope="col">{t('pcc.backup.when')}</th><th scope="col">{t('pcc.backup.what')}</th><th scope="col">{t('pcc.backup.by')}</th><th scope="col">{t('pcc.col.status')}</th></tr></thead>
               <tbody>{(history.data ?? []).map((b) => (

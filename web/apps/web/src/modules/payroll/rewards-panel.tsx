@@ -29,7 +29,7 @@ export function RewardsPanel({ employmentId, year }: { employmentId: string; yea
   const money = (v: number) => shown.money(v, r.currencyCode);
   const lines = (title: string, rows: Line[]) => rows.length === 0 ? null : (
     <ScrollRegion label={title}>
-      <table className="erp-run-table">
+      <table className="erp-table erp-run-table">
         <caption className="erp-visually-hidden">{title}</caption>
         <thead><tr><th scope="col">{title}</th><th scope="col">{t('fnd.col.amount')}</th></tr></thead>
         <tbody>{rows.map((l) => <tr key={l.code}><th scope="row">{(shown.lang === 'ur' ? l.name_ur : l.name) ?? l.code}</th><td>{money(l.amount)}</td></tr>)}</tbody>
@@ -51,7 +51,7 @@ export function RewardsPanel({ employmentId, year }: { employmentId: string; yea
       {lines(t('rew.employerLines'), pay.employer_lines)}
       {r.sections.benefits.length > 0 && (
         <ScrollRegion label={t('rew.benefits')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('rew.benefits')}</caption>
             <thead><tr><th scope="col">{t('rew.benefits')}</th><th scope="col">{t('rew.employerPremium')}</th><th scope="col">{t('rew.employeePremium')}</th></tr></thead>
             <tbody>{r.sections.benefits.map((b) => <tr key={b.code}><th scope="row">{shown.lang === 'ur' ? b.name_ur : b.name}</th><td>{money(b.employer_premium)}</td><td>{money(b.employee_premium)}</td></tr>)}</tbody>
@@ -60,7 +60,7 @@ export function RewardsPanel({ employmentId, year }: { employmentId: string; yea
       )}
       {r.sections.provident_fund.length > 0 && (
         <ScrollRegion label={t('rew.fund')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('rew.fund')}</caption>
             <thead><tr><th scope="col">{t('rew.fund')}</th><th scope="col">{t('rew.fund.employee')}</th><th scope="col">{t('rew.fund.employer')}</th><th scope="col">{t('rew.fund.profit')}</th><th scope="col">{t('rew.fund.closing')}</th></tr></thead>
             <tbody>{r.sections.provident_fund.map((f) => <tr key={f.scheme}><th scope="row">{f.scheme}</th><td>{money(f.employee)}</td><td>{money(f.employer)}</td><td>{money(f.profit)}</td><td>{money(f.closing)}</td></tr>)}</tbody>
@@ -69,7 +69,7 @@ export function RewardsPanel({ employmentId, year }: { employmentId: string; yea
       )}
       {r.sections.liabilities.length > 0 && (
         <ScrollRegion label={t('rew.liabilities')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('rew.liabilities')}</caption>
             <thead><tr><th scope="col">{t('rew.liabilities')}</th><th scope="col">{t('rew.balance')}</th></tr></thead>
             <tbody>{r.sections.liabilities.map((l) => <tr key={l.kind}><th scope="row">{t(`liab.kind.${l.kind}` as MessageKey)}</th><td>{money(l.balance)}</td></tr>)}</tbody>

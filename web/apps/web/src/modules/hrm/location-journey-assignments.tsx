@@ -61,7 +61,7 @@ export function JourneyAssignmentsPanel() {
       {data && <p className="erp-small erp-muted">{data.approvalAbove === null ? t('loc.jny.alwaysSecond') : t('loc.jny.secondAbove', { count: data.approvalAbove })}</p>}
       {data && (data.items.length === 0 ? <EmptyState title={t('loc.jny.none')}>{t('loc.jny.none.body')}</EmptyState> : (
         <ScrollRegion className="erp-loc-scroll" label={caption}>
-          <table className="erp-loc-table">
+          <table className="erp-table erp-loc-table">
             <caption className="erp-visually-hidden">{caption}</caption>
             <thead><tr>
               <th scope="col">{caption}</th><th scope="col">{t('loc.count.people')}</th><th scope="col">{t('loc.jny.from')}</th><th scope="col">{t('loc.jny.last')}</th><th scope="col">{t('loc.jny.state')}</th>

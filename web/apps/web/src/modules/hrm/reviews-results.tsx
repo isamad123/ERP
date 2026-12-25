@@ -18,14 +18,14 @@ export function ResultsPanel({ results }: { results: Results }) {
   const { t } = useText();
   if (!results.released) {
     return (
-      <section className="erp-perf-panel" aria-labelledby="erp-rev-results">
+      <section className="erp-card erp-perf-panel" aria-labelledby="erp-rev-results">
         <h2 id="erp-rev-results">{t('rev.results.title')}</h2>
         <EmptyState title={t(results.subjectIsMe ? 'rev.results.notReleased.me' : 'rev.results.notReleased')}>{t(results.subjectIsMe ? 'rev.results.notReleased.me.body' : 'rev.results.notReleased.body')}</EmptyState>
         <SignoffPart results={results} />
       </section>);
   }
   return (
-    <section className="erp-perf-panel" aria-labelledby="erp-rev-results">
+    <section className="erp-card erp-perf-panel" aria-labelledby="erp-rev-results">
       <h2 id="erp-rev-results">{t('rev.results.title')}</h2>
       <FinalBox results={results} />
       {results.groups.length === 0 && <p className="erp-muted">{t('rev.results.noGroups')}</p>}

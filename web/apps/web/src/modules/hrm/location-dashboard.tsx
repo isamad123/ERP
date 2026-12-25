@@ -19,7 +19,7 @@ export function LocationCards({ counts, selected, onOpen }: { counts: LocationTo
   return (
     <div className="erp-live-cards" role="group" aria-label={t('loc.dash.cards')}>
       {LOCATION_FLAGS.map((flag) => (
-        <button key={flag} type="button" className="erp-live-card" data-selected={selected === flag || undefined} aria-pressed={selected === flag} onClick={() => onOpen(flag)}>
+        <button key={flag} type="button" className="erp-card erp-live-card" data-selected={selected === flag || undefined} aria-pressed={selected === flag} onClick={() => onOpen(flag)}>
           <span className="erp-live-card-count">{text.count(counts[COUNT_OF[flag]] ?? 0)}</span>
           <span className="erp-live-card-label">{t(`loc.dash.${flag}` as MessageKey)}</span>
         </button>
@@ -55,7 +55,7 @@ export function LocationPeopleList({ filter, flag, onClose, refetchMs, names }: 
       {people.isError && <ErrorPanel title={t('alive.people.error')} message={isDenied(people.error) ? t('alive.denied') : t('alive.people.error')} action={<Button variant="primary" onPress={() => { void people.refetch(); }}>{t('common.retry')}</Button>} />}
       {people.data && rows.length === 0 && <EmptyState title={t('alive.people.empty')} />}
       {rows.length > 0 && (
-        <ScrollRegion className="erp-loc-scroll" label={title}><table className="erp-loc-table">
+        <ScrollRegion className="erp-loc-scroll" label={title}><table className="erp-table erp-loc-table">
           <caption className="erp-visually-hidden">{title}</caption>
           <thead><tr>
             <th scope="col">{t('alive.col.employeeNo')}</th><th scope="col">{t('alive.col.name')}</th><th scope="col">{t('alive.col.unit')}</th><th scope="col">{t('alive.col.location')}</th>

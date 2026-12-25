@@ -44,7 +44,7 @@ export default function OnboardingScreen() {
         {list.isError && <ErrorPanel title={t('ck.loadError')} message={refusal(list.error)} />}
         {list.data && (items.length === 0 ? <EmptyState title={t('ck.ob.empty')}>{t('ck.ob.empty.body')}</EmptyState> : (
           <ScrollRegion label={t('ck.ob.title')}>
-            <table className="erp-pos-table">
+            <table className="erp-table erp-pos-table">
               <thead><tr>
                 <th scope="col">{t('ck.ob.col.employee')}</th><th scope="col">{t('ck.ob.col.kind')}</th><th scope="col">{t('ck.ob.col.template')}</th>
                 <th scope="col">{t('ck.ob.col.status')}</th><th scope="col">{t('ck.ob.col.progress')}</th><th scope="col">{t('ck.ob.col.actions')}</th>

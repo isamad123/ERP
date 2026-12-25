@@ -67,7 +67,7 @@ function Result({ data }: { data: PreviewAnswer }) {
     <div className="erp-stack">
       {data.truncated && <Banner tone="warning">{t('pay.contrib.preview.truncated')}</Banner>}
       <ScrollRegion label={t('pay.contrib.preview.totals')}>
-        <table className="erp-contrib-table">
+        <table className="erp-table erp-contrib-table">
           <caption className="erp-visually-hidden">{t('pay.contrib.preview.totals')}</caption>
           <thead><tr><th scope="col">{t('pay.contrib.preview.component')}</th><th scope="col">{t('pay.contrib.preview.old')}</th><th scope="col">{t('pay.contrib.preview.new')}</th><th scope="col">{t('pay.contrib.preview.difference')}</th></tr></thead>
           <tbody>
@@ -79,7 +79,7 @@ function Result({ data }: { data: PreviewAnswer }) {
       </ScrollRegion>
       {affected.length === 0 ? <EmptyState title={t('pay.contrib.preview.empty')} /> : (
         <ScrollRegion label={t('pay.contrib.preview.people')}>
-          <table className="erp-contrib-table">
+          <table className="erp-table erp-contrib-table">
             <caption className="erp-visually-hidden">{t('pay.contrib.preview.people')}</caption>
             <thead>
               <tr>

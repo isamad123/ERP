@@ -43,7 +43,7 @@ export default function ObjectsTab() {
       {list.data && !list.data.packsReadable && <p>{t('cpl.obj.packsHidden')}</p>}
       {list.data && list.data.items.length > 0 && (
         <ScrollRegion label={t('cpl.obj.region')}>
-          <table className="erp-cpl-table">
+          <table className="erp-table erp-cpl-table">
             <caption className="erp-visually-hidden">{t('cpl.obj.region')}</caption>
             <thead><tr>
               <th scope="col">{t('cpl.obj.col.code')}</th><th scope="col">{t('cpl.obj.col.company')}</th><th scope="col">{t('cpl.obj.col.kind')}</th><th scope="col">{t('cpl.obj.col.version')}</th>

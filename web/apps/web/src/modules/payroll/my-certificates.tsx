@@ -25,7 +25,7 @@ export function MyCertificates() {
     <div className="erp-stack">
       <h2 className="erp-h3">{t('cpl.mycert.title')}</h2>
       <ScrollRegion label={t('cpl.mycert.title')}>
-        <table className="erp-cpl-table">
+        <table className="erp-table erp-cpl-table">
           <caption className="erp-visually-hidden">{t('cpl.mycert.title')}</caption>
           <thead><tr>
             <th scope="col">{t('cpl.cert.col.year')}</th><th scope="col">{t('cpl.cert.col.taxable')}</th><th scope="col">{t('cpl.cert.col.tax')}</th><th scope="col">{t('cpl.cert.col.made')}</th><th scope="col">{t('cpl.col.actions')}</th>

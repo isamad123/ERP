@@ -32,7 +32,7 @@ export default function MyCasesScreen() {
           {list.isError && <ErrorPanel title={t('cas.loadError')} message={refusal(list.error)} action={<Button onPress={() => { void list.refetch(); }}>{t('common.retry')}</Button>} />}
           {list.data && (list.data.length === 0 ? <EmptyState title={t('cas.my.empty')} /> : (
             <ScrollRegion label={t('cas.my.raised')}>
-              <table className="erp-case-table">
+              <table className="erp-table erp-case-table">
                 <caption className="erp-visually-hidden">{t('cas.my.raised')}</caption>
                 <thead><tr>
                   <th scope="col">{t('cas.col.no')}</th><th scope="col">{t('cas.col.type')}</th><th scope="col">{t('cas.col.status')}</th><th scope="col">{t('cas.col.stage')}</th><th scope="col">{t('cas.col.sent')}</th>

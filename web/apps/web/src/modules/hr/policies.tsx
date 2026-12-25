@@ -70,7 +70,7 @@ function PolicyList() {
       {list.isSuccess && types.isSuccess && rows.length === 0 && <EmptyState title={t('pol.empty')}>{t('pol.empty.body')}</EmptyState>}
       {list.isSuccess && types.isSuccess && rows.length > 0 && (
         <ScrollRegion className="erp-table-scroll" label={t('pol.list')}>
-          <table className="erp-table" aria-label={t('pol.list')}>
+          <table className="erp-table erp-table-stack" aria-label={t('pol.list')}>
             <thead><tr>
               <th scope="col">{t('pol.col.code')}</th><th scope="col">{t('pol.col.name')}</th><th scope="col">{t('pol.col.type')}</th>
               <th scope="col">{t('pol.col.source')}</th><th scope="col">{t('pol.col.state')}</th><th scope="col"><span className="erp-visually-hidden">{t('pol.col.actions')}</span></th>
@@ -257,7 +257,7 @@ function Versions({ policy, type, canManage }: { policy: PolicyView; type: Polic
       {draft && type && <DraftCard policy={policy} version={draft} type={type} canManage={canManage} />}
       {done.length === 0 ? <p className="erp-small erp-muted">{t('pol.versions.none')}</p> : (
         <ScrollRegion className="erp-table-scroll" label={t('pol.versions')}>
-          <table className="erp-table" aria-label={t('pol.versions')}>
+          <table className="erp-table erp-table-stack" aria-label={t('pol.versions')}>
             <thead><tr>
               <th scope="col">{t('pol.version.col.version')}</th><th scope="col">{t('pol.version.col.status')}</th><th scope="col">{t('pol.version.col.layer')}</th>
               <th scope="col">{t('pol.version.col.from')}</th><th scope="col">{t('pol.version.col.to')}</th>
@@ -277,7 +277,7 @@ function Versions({ policy, type, canManage }: { policy: PolicyView; type: Polic
         </ScrollRegion>
       )}
       {done[0] && type && (
-        <details className="erp-config-card">
+        <details className="erp-card erp-config-card">
           <summary>{t('pol.version.show', { n: done[0].version })}</summary>
           <ParameterForm schema={type.schema} value={done[0].parameters} readOnly />
         </details>
@@ -335,7 +335,7 @@ function DraftCard({ policy, version, type, canManage }: { policy: PolicyView; v
     toast.success(t('pol.draft.deleted'));
   });
   return (
-    <section className="erp-config-card" aria-labelledby="pol-draft">
+    <section className="erp-card erp-config-card" aria-labelledby="pol-draft">
       <h3 id="pol-draft" className="erp-h3">{t('pol.draft.title', { n: version.version })}</h3>
       {version.isOverridden && <Banner tone="info">{t('pol.draft.override')}</Banner>}
       {pending && <Banner tone="info">{t('pol.activate.pending')}</Banner>}
@@ -391,7 +391,7 @@ function Compare({ versions }: { versions: PolicyVersion[] }) {
       </div>
       {lines.length === 0 ? <p className="erp-small erp-muted">{t('pol.compare.same')}</p> : (
         <ScrollRegion className="erp-table-scroll" label={t('pol.compare')}>
-          <table className="erp-table" aria-label={t('pol.compare')}>
+          <table className="erp-table erp-table-stack" aria-label={t('pol.compare')}>
             <thead><tr><th scope="col">{t('pol.compare.value')}</th><th scope="col">{t('pol.compare.before')}</th><th scope="col">{t('pol.compare.after')}</th></tr></thead>
             <tbody>
               {lines.map((l) => (

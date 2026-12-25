@@ -79,7 +79,7 @@ function Runs({ selected, onSelect, onAsk }: { selected: string | null; onSelect
     <div className="erp-stack">
       {runs.data.rows.length === 0 ? <EmptyState title={t('pcf.runs.empty')} /> : (
         <ScrollRegion label={t('pcf.runs.region')}>
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption className="erp-visually-hidden">{t('pcf.tab.runs')}</caption>
             <thead><tr>
               <th scope="col">{t('pcf.col.run')}</th><th scope="col">{t('pcf.col.status')}</th><th scope="col">{t('pcf.col.target')}</th>
@@ -183,7 +183,7 @@ function TenantTable({ rows, onAsk, caption }: { rows: FleetTenant[]; onAsk: (as
   if (rows.length === 0) return <EmptyState title={t('pcf.tenants.empty')} />;
   return (
     <ScrollRegion label={caption}>
-      <table className="erp-table">
+      <table className="erp-table erp-table-stack">
         <caption className="erp-visually-hidden">{caption}</caption>
         <thead><tr>
           <th scope="col">{t('pcf.col.customer')}</th><th scope="col">{t('pcf.col.batch')}</th><th scope="col">{t('pcf.col.status')}</th>
@@ -243,7 +243,7 @@ function Databases({ onAsk }: { onAsk: (ask: Ask) => void }) {
       {list.isPending ? <Skeleton lines={5} /> : list.isError ? <ErrorPanel message={t('pcf.loadError')} action={<Button variant="primary" onPress={() => { void list.refetch(); }}>{t('pcc.retry')}</Button>} />
         : list.data.rows.length === 0 ? <EmptyState title={t('pcf.databases.empty')} /> : (
           <ScrollRegion label={t('pcf.databases.region')}>
-            <table className="erp-table">
+            <table className="erp-table erp-table-stack">
               <caption className="erp-visually-hidden">{t('pcf.tab.databases')}</caption>
               <thead><tr>
                 <th scope="col">{t('pcf.col.customer')}</th><th scope="col">{t('pcf.col.database')}</th><th scope="col">{t('pcf.col.modules')}</th>

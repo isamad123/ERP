@@ -71,7 +71,7 @@ function Counts() {
       <h2 id="lang-txt-counts" className="erp-h3">{t('lang.txt.counts')}</h2>
       <p className="erp-small erp-muted">{t('lang.txt.counts.note')}</p>
       <ScrollRegion className="erp-table-scroll" label={t('lang.txt.counts')}>
-        <table className="erp-table">
+        <table className="erp-table erp-table-stack">
           <caption className="erp-visually-hidden">{t('lang.txt.counts')}</caption>
           <thead><tr>
             <th scope="col">{t('lang.txt.counts.col.catalogue')}</th><th scope="col">{t('lang.txt.counts.col.shipped')}</th>
@@ -98,7 +98,7 @@ function Rows({ page, total, canWrite, onEdit }: { page: TextEntry[]; total: num
     <>
       <p className="erp-small erp-muted" role="status">{t('lang.txt.count', { count: total })}</p>
       <ScrollRegion className="erp-table-scroll" label={t('lang.tab.texts')}>
-        <table className="erp-table erp-labels-table" aria-label={t('lang.tab.texts')}>
+        <table className="erp-table erp-table-stack erp-labels-table" aria-label={t('lang.tab.texts')}>
           <thead><tr>
             <th scope="col">{t('lang.txt.col.key')}</th><th scope="col">{t('lang.txt.col.en')}</th><th scope="col">{t('lang.txt.col.ur')}</th>
             <th scope="col"><span className="erp-visually-hidden">{t('lang.txt.col.actions')}</span></th>

@@ -40,7 +40,7 @@ export function Participants({ cycle }: { cycle: Cycle }) {
   });
   if (!allowed) return null;
   return (
-    <section className="erp-perf-panel" aria-labelledby="erp-perf-participants">
+    <section className="erp-card erp-perf-panel" aria-labelledby="erp-perf-participants">
       <div className="erp-row erp-wrap">
         <h2 id="erp-perf-participants">{t('perf.participants.title')}</h2>
         <span className="erp-muted">{t('perf.participants.count', { count: figure(list.data?.length ?? cycle.participants) })}</span>
@@ -75,7 +75,7 @@ export function Participants({ cycle }: { cycle: Cycle }) {
       {list.data && list.data.length === 0 && <EmptyState title={t('perf.participants.empty')}>{t('perf.participants.empty.body')}</EmptyState>}
       {list.data && list.data.length > 0 && (
         <ScrollRegion label={t('perf.participants.table')}>
-          <table className="erp-perf-table">
+          <table className="erp-table erp-perf-table">
             <caption className="erp-visually-hidden">{t('perf.participants.table')}</caption>
             <thead><tr>
               <th scope="col">{t('perf.field.employeeNo')}</th><th scope="col">{t('perf.field.employee')}</th><th scope="col">{t('perf.field.manager')}</th><th scope="col">{t('perf.field.status')}</th>

@@ -99,7 +99,7 @@ function Definitions({ entity, entityName }: { entity: CustomEntity; entityName:
       )}
       {list.isSuccess && defs.length > 0 && (
         <ScrollRegion className="erp-table-scroll" label={t('cf.defs.title', { entity: entityName })}>
-          <table className="erp-table" aria-label={t('cf.defs.title', { entity: entityName })}>
+          <table className="erp-table erp-table-stack" aria-label={t('cf.defs.title', { entity: entityName })}>
           <thead>
             <tr>
               <th scope="col">{t('cf.col.label')}</th>
