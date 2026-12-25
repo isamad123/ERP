@@ -46,11 +46,10 @@ public sealed record LoanTransferFacts(
 /// <summary>Pure: whether a loan moves with a person to another company of the group, and if not, the one reason a person has to look at first.</summary>
 public static class LoanTransferRules
 {
-    private const string P = "errors.hrm.loan.transfer.";
-    public const string NoTransfer = P + "none";
-    public const string NotMappable = P + "not_mappable";
-    public const string TypeInvalid = P + "type";
-    public const string OwnLoan = P + "own";
+    public const string NoTransfer = "errors.hrm.loan.transfer.none";
+    public const string NotMappable = "errors.hrm.loan.transfer.not_mappable";
+    public const string TypeInvalid = "errors.hrm.loan.transfer.type";
+    public const string OwnLoan = "errors.hrm.loan.transfer.own";
 
     public static IReadOnlyList<string> Keys { get; } = [NoTransfer, NotMappable, TypeInvalid, OwnLoan];
 

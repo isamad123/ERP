@@ -38,7 +38,7 @@ public static partial class PortableExportRules
         liability_accruals loan_adjustments loan_change_requests loan_installments loan_transactions loan_types loans location_acknowledgements
         location_evidence location_notices location_purposes location_use_acknowledgements mandatory_training_rules nominations offer_lines offers
         onboarding_buddies optional_holiday_choices overtime_entries parallel_run_differences parallel_run_lines parallel_run_mappings
-        parallel_runs pay_component_versions pay_components pay_groups pay_inputs pay_periods pay_result_lines pay_result_reversals pay_results
+        parallel_runs pay_component_versions pay_components pay_groups pay_inputs pay_period_rates pay_periods pay_result_lines pay_result_reversals pay_results
         pay_run_employees pay_runs pay_traces payment_batches payment_lines payslip_deliveries payslips person_addresses person_contacts
         person_duplicate_cases person_identifiers person_qualifications person_relations persons pipeline_stages pipelines policies
         policy_acknowledgements policy_assignments policy_audience policy_publications policy_versions poll_receipts polls positions

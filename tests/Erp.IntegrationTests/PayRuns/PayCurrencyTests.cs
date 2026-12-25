@@ -215,7 +215,7 @@ public sealed class PayCurrencyTests(TenancyFixture fx) : IAsyncLifetime
         async Task<Guid> ReaderAsync(Guid? company, bool amounts)
         {
             var user = await _h.UserAsync(Ct);
-            await _h.AssignAsync(user, await _h.RoleAsync(Ct, ["hrm.pay_runs.read", "hrm.pay_results.read"], [("*", "all")], amounts ? [("*", "class:salary", "read")] : [("*", "class:salary", "hidden")]), company, s.Rig.Today.AddDays(-1), null, Ct);
+            await _h.AssignAsync(user, await _h.RoleAsync(Ct, ["hrm.pay_runs.read", "hrm.pay_results.read"], [("*", "all")], amounts ? [("*", "class:salary", "read_only")] : [("*", "class:salary", "hidden")]), company, s.Rig.Today.AddDays(-1), null, Ct);
             return user;
         }
 
@@ -233,9 +233,15 @@ public sealed class PayCurrencyTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal([s.Foreign], mine.GetProperty("missingRates").EnumerateArray().Select(c => c.GetString()));
         var shown = Assert.Single(mine.GetProperty("runs").EnumerateArray());
         Assert.Equal((run, s.Own, 1), (shown.GetProperty("id").GetGuid(), shown.GetProperty("currencyCode").GetString(), shown.GetProperty("incomplete").GetInt32()));
-        Assert.Equal(7_000m, shown.GetProperty("totals").GetProperty("net").GetDecimal());
         Assert.Equal(JsonValueKind.Null, shown.GetProperty("payments").ValueKind); // payments and journals need their own permission
         Assert.Empty(both.Single(i => i.GetProperty("companyId").GetGuid() == other.Company).GetProperty("runs").EnumerateArray());
+
+        // With the rate approved and the run calculated again nothing is missing, and the total is the run's own: 7,000 + 1,000 x 2.5.
+        Assert.Equal(HttpStatusCode.OK, (await DecideAsync(s.Checker, await AskAsync(s, 2.5m))).Status);
+        await CalculateAsync(s, run, "recalculate", new { acceptOpenItems = true, freshSnapshot = true });
+        mine = (await RowsAsync(await ReaderAsync(null, amounts: true))).Single(i => i.GetProperty("companyId").GetGuid() == s.Rig.Company);
+        Assert.Empty(mine.GetProperty("missingRates").EnumerateArray());
+        Assert.Equal((0, 9_500m), (mine.GetProperty("runs")[0].GetProperty("incomplete").GetInt32(), mine.GetProperty("runs")[0].GetProperty("totals").GetProperty("net").GetDecimal()));
 
         // The salary class hidden: the same rows without an amount. One company's reader: only that company, also in the count.
         Assert.Equal(JsonValueKind.Null, (await RowsAsync(await ReaderAsync(null, amounts: false))).Single(i => i.GetProperty("companyId").GetGuid() == s.Rig.Company).GetProperty("runs")[0].GetProperty("totals").ValueKind);
