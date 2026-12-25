@@ -345,7 +345,10 @@ internal sealed partial class ExecutiveIndicatorService
         }
 
         var ends = runs.ToDictionary(r => r.Run, r => r.End);
-        var results = await readable.Select(r => new { r.EmploymentId, r.PayRunId, r.Gross, r.Net, r.EmployerCost }).ToListAsync(ct).ConfigureAwait(false);
+        var rows = await readable.Select(r => new { r.Id, r.EmploymentId, r.PayRunId, r.Gross, r.Net, r.EmployerCost }).ToListAsync(ct).ConfigureAwait(false);
+        // S1.82a (R-2177): the month's net before "already paid": what was paid early is pay of the month, not a smaller net.
+        var early = await Payroll.EarlySalary.EarlySalaryLedger.TakenByRunsAsync(db, runIds, ct).ConfigureAwait(false);
+        var results = rows.Select(r => new { r.EmploymentId, r.PayRunId, r.Gross, Net = r.Net + early.GetValueOrDefault(r.Id), r.EmployerCost }).ToList();
         var ids = results.Select(r => r.EmploymentId).Distinct().ToList();
         var assignments = await db.Set<EmploymentAssignment>().AsNoTracking().Where(a => ids.Contains(a.EmploymentId))
             .Select(a => new { a.EmploymentId, a.ValidFrom, a.ValidTo, a.OrgUnitId, a.LocationId }).ToListAsync(ct).ConfigureAwait(false);

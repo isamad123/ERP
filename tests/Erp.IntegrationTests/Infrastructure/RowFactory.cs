@@ -472,13 +472,15 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         if (table.FullName == "hrm.early_salary_releases" && values.TryGetValue("pay_run_id", out var earlyRun))
         {
             // S1.82a: the release is of its run's own period and currency.
-            await using var terms = new NpgsqlCommand("select pay_period_id, currency_code::text from hrm.pay_runs where id = @run", connection, transaction);
+            await using var terms = new NpgsqlCommand("select r.pay_period_id, r.currency_code::text, p.start_date, p.end_date from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id where r.id = @run", connection, transaction);
             terms.Parameters.Add(new NpgsqlParameter("run", NpgsqlDbType.Uuid) { Value = earlyRun });
             await using var reader = await terms.ExecuteReaderAsync(ct).ConfigureAwait(false);
             if (await reader.ReadAsync(ct).ConfigureAwait(false))
             {
                 values["pay_period_id"] = reader.GetGuid(0);
                 values["currency_code"] = reader.GetString(1);
+                values["period_start"] = DateOnly.FromDateTime(reader.GetDateTime(2));
+                values["period_end"] = DateOnly.FromDateTime(reader.GetDateTime(3));
             }
         }
 

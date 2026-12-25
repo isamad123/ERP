@@ -3866,6 +3866,8 @@ A person's early salary release in a pay period: the terms, the provisional proj
 | employment_id | uuid | no |  | fk hrm.employments |
 | pay_run_id | uuid | no |  | fk hrm.pay_runs; the early_salary run |
 | pay_period_id | uuid | no |  | fk hrm.pay_periods; the period paid early |
+| period_start | date | no |  | the first day of the period paid early (R-2171: one live release a day, whatever the pay group) |
+| period_end | date | no |  | the last day of the period paid early |
 | release_date | date | no |  | facts up to this day are read, every later day is assumed as the shift plan says |
 | share_percent | numeric(9,6) | yes |  | the share of the projected net paid early; exactly one of the share and the cap |
 | cap_amount | numeric(19,4) | yes |  | the most of the projected net paid early |
@@ -3892,6 +3894,7 @@ Constraints:
 - `ck_early_salary_releases_share` CHECK (((share_percent IS NULL) OR ((share_percent > (0)::numeric) AND (share_percent <= (100)::numeric))))
 - `ck_early_salary_releases_status` CHECK ((status = ANY (ARRAY['reserved'::text, 'released'::text, 'reversed'::text, 'cancelled'::text])))
 - `ck_early_salary_releases_terms` CHECK (((share_percent IS NULL) <> (cap_amount IS NULL)))
+- `ex_early_salary_releases_employment_id_period` EXCLUDE USING gist (employment_id WITH =, daterange(period_start, period_end, '[]'::text) WITH &&) WHERE ((status = ANY (ARRAY['reserved'::text, 'released'::text])))
 - `fk_early_salary_releases_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_early_salary_releases_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
 - `fk_early_salary_releases_pay_period_id` FOREIGN KEY (company_id, pay_period_id) REFERENCES hrm.pay_periods(company_id, id)

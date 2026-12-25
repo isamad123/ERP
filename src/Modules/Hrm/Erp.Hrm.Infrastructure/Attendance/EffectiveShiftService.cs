@@ -48,6 +48,9 @@ internal sealed class EffectiveShiftService(
     }
 
     public Task<EffectiveShift?> ReadAsync(Guid employmentId, DateOnly day, CancellationToken cancellationToken) => reader.ReadAsync(employmentId, day, cancellationToken);
+
+    public Task<IReadOnlyDictionary<DateOnly, EffectiveShift>> ReadRangeAsync(Guid employmentId, DateOnly firstDay, DateOnly lastDay, CancellationToken cancellationToken) =>
+        reader.ReadRangeAsync(employmentId, firstDay, lastDay, cancellationToken);
 }
 
 /// <summary>
@@ -62,71 +65,119 @@ internal sealed class EffectiveShiftReader(
 {
     private readonly ShiftPolicyReader shiftPolicies = new(resolver);
 
-    public async Task<EffectiveShift?> ReadAsync(Guid employmentId, DateOnly day, CancellationToken cancellationToken)
+    public async Task<EffectiveShift?> ReadAsync(Guid employmentId, DateOnly day, CancellationToken cancellationToken) =>
+        (await ReadRangeAsync(employmentId, day, day, cancellationToken).ConfigureAwait(false)).GetValueOrDefault(day);
+
+    /// <summary>
+    /// Every day of a range with one read of each fact (S1.82a, review L6: an early salary run asks for every day left of the month of everybody). One day is a range of one, so both answers come
+    /// from the same rules. A policy that is the same on the first and the last day holds in between, as <see cref="ShiftPolicyReader"/> reads a period.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<DateOnly, EffectiveShift>> ReadRangeAsync(Guid employmentId, DateOnly firstDay, DateOnly lastDay, CancellationToken cancellationToken)
     {
+        var (from, to) = (firstDay, lastDay);
+        var answers = new Dictionary<DateOnly, EffectiveShift>();
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
-        if (employment is null)
+        if (employment is null || from > to)
         {
-            return null;
+            return answers;
         }
 
-        var reasons = new List<EffectiveReason>();
-        var holiday = await HolidayAsync(employment, day, cancellationToken).ConfigureAwait(false);
-        if (holiday is not null)
+        var holidays = await HolidaysAsync(employment, from, to, cancellationToken).ConfigureAwait(false);
+        var lines = (await db.Set<RosterLine>().AsNoTracking().Where(l => l.EmploymentId == employmentId && l.WorkDate >= from && l.WorkDate <= to && l.RosterStatus == "published")
+            .ToListAsync(cancellationToken).ConfigureAwait(false)).GroupBy(l => l.WorkDate).ToDictionary(g => g.Key, g => g.First());
+        var shiftIds = lines.Values.Where(l => l.DayType == DayTypes.Working && l.ShiftId is not null).Select(l => l.ShiftId!.Value).Distinct().ToList();
+        var shifts = shiftIds.Count == 0 ? [] : await db.Set<Shift>().AsNoTracking().Where(s => shiftIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, cancellationToken).ConfigureAwait(false);
+        var seasons = new SeasonalPolicies(resolver, employmentId, from, to);
+        PeriodPolicy? policy = null;
+        var policyRead = false;
+        for (var day = from; day <= to; day = day.AddDays(1))
         {
-            reasons.Add(new EffectiveReason("hrm.shift.effective.reason.holiday", new Dictionary<string, string> { ["kind"] = holiday.Kind }));
-        }
-
-        if (day < employment.JoiningDate || (employment.SeparationDate is { } end && day > end))
-        {
-            reasons.Insert(0, new EffectiveReason("hrm.shift.effective.reason.outside_employment"));
-            return Empty(employmentId, day, DayTypes.None, "none", holiday, reasons);
-        }
-
-        var line = await (from l in db.Set<RosterLine>().AsNoTracking()
-                          where l.EmploymentId == employmentId && l.WorkDate == day && l.RosterStatus == "published"
-                          select l).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        if (line is not null)
-        {
-            if (line.DayType != DayTypes.Working || line.ShiftId is not { } shiftId)
+            var reasons = new List<EffectiveReason>();
+            var holiday = holidays.GetValueOrDefault(day);
+            if (holiday is not null)
             {
-                reasons.Insert(0, new EffectiveReason("hrm.shift.effective.reason.roster_day", new Dictionary<string, string> { ["dayType"] = line.DayType }));
-                return Empty(employmentId, day, line.DayType, "roster", holiday, reasons) with { RosterId = line.RosterId };
+                reasons.Add(new EffectiveReason("hrm.shift.effective.reason.holiday", new Dictionary<string, string> { ["kind"] = holiday.Kind }));
             }
 
-            var shift = await db.Set<Shift>().AsNoTracking().FirstOrDefaultAsync(s => s.Id == shiftId, cancellationToken).ConfigureAwait(false);
-            if (shift is not null)
+            if (day < employment.JoiningDate || (employment.SeparationDate is { } end && day > end))
             {
-                reasons.Insert(0, new EffectiveReason("hrm.shift.effective.reason.roster_shift", new Dictionary<string, string> { ["shift"] = shift.Code }));
-                return await WithSeasonAsync(employment, day, shift, line.RosterId, holiday, reasons, cancellationToken).ConfigureAwait(false);
+                reasons.Insert(0, new EffectiveReason("hrm.shift.effective.reason.outside_employment"));
+                answers[day] = Empty(employmentId, day, DayTypes.None, "none", holiday, reasons);
+                continue;
             }
+
+            if (lines.TryGetValue(day, out var line))
+            {
+                if (line.DayType != DayTypes.Working || line.ShiftId is not { } shiftId)
+                {
+                    reasons.Insert(0, new EffectiveReason("hrm.shift.effective.reason.roster_day", new Dictionary<string, string> { ["dayType"] = line.DayType }));
+                    answers[day] = Empty(employmentId, day, line.DayType, "roster", holiday, reasons) with { RosterId = line.RosterId };
+                    continue;
+                }
+
+                if (shifts.TryGetValue(shiftId, out var shift))
+                {
+                    reasons.Insert(0, new EffectiveReason("hrm.shift.effective.reason.roster_shift", new Dictionary<string, string> { ["shift"] = shift.Code }));
+                    answers[day] = await WithSeasonAsync(employment, day, shift, line.RosterId, holiday, reasons, seasons, cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+            }
+
+            if (!policyRead)
+            {
+                (policy, policyRead) = (await shiftPolicies.ReadAsync(employmentId, day, to, cancellationToken).ConfigureAwait(false), true);
+            }
+
+            if (policy?.For(day).IsOff(day) == true)
+            {
+                reasons.Insert(0, new EffectiveReason("hrm.shift.effective.reason.weekly_off_policy", new Dictionary<string, string> { ["policy"] = policy.For(day).PolicyCode ?? string.Empty }));
+                answers[day] = Empty(employmentId, day, DayTypes.WeeklyOff, "weekly_off_policy", holiday, reasons);
+                continue;
+            }
+
+            if (holiday is not null)
+            {
+                answers[day] = Empty(employmentId, day, DayTypes.Holiday, "holiday_calendar", holiday, reasons);
+                continue;
+            }
+
+            reasons.Insert(0, new EffectiveReason("hrm.shift.effective.reason.no_roster"));
+            answers[day] = Empty(employmentId, day, DayTypes.None, "none", null, reasons);
         }
 
-        var policy = await shiftPolicies.ReadAsync(employmentId, day, day, cancellationToken).ConfigureAwait(false);
-        if (policy?.For(day).IsOff(day) == true)
+        return answers;
+    }
+
+    /// <summary>The seasonal timing policy of each day asked for: one answer when the first and the last day of the range have the same version, else one a day.</summary>
+    private sealed class SeasonalPolicies(IPolicyResolver resolver, Guid employmentId, DateOnly from, DateOnly to)
+    {
+        private bool _read;
+        private bool _same;
+        private PolicyResolution? _first;
+
+        public async Task<PolicyResolution?> ForAsync(DateOnly day, CancellationToken ct)
         {
-            reasons.Insert(0, new EffectiveReason("hrm.shift.effective.reason.weekly_off_policy", new Dictionary<string, string> { ["policy"] = policy.For(day).PolicyCode ?? string.Empty }));
-            return Empty(employmentId, day, DayTypes.WeeklyOff, "weekly_off_policy", holiday, reasons);
-        }
+            if (!_read)
+            {
+                _first = await resolver.ResolveAsync(employmentId, SeasonalTiming.PolicyType, from, ct).ConfigureAwait(false);
+                var last = from == to ? _first : await resolver.ResolveAsync(employmentId, SeasonalTiming.PolicyType, to, ct).ConfigureAwait(false);
+                _same = _first is not null && last is not null && _first.Outcome == last.Outcome && _first.Policy?.VersionId == last.Policy?.VersionId;
+                _read = true;
+            }
 
-        if (holiday is not null)
-        {
-            return Empty(employmentId, day, DayTypes.Holiday, "holiday_calendar", holiday, reasons);
+            return _same || day == from ? _first : await resolver.ResolveAsync(employmentId, SeasonalTiming.PolicyType, day, ct).ConfigureAwait(false);
         }
-
-        reasons.Insert(0, new EffectiveReason("hrm.shift.effective.reason.no_roster"));
-        return Empty(employmentId, day, DayTypes.None, "none", null, reasons);
     }
 
     private async Task<EffectiveShift> WithSeasonAsync(
-        Employment employment, DateOnly date, Shift shift, Guid rosterId, HolidayView? holiday, List<EffectiveReason> reasons, CancellationToken cancellationToken)
+        Employment employment, DateOnly date, Shift shift, Guid rosterId, HolidayView? holiday, List<EffectiveReason> reasons, SeasonalPolicies seasons, CancellationToken cancellationToken)
     {
         var segments = ShiftRules.ParseSegments(shift.Segments.RootElement) ?? [];
         var breakMinutes = segments.Where(s => s.Kind == ShiftSegment.Break).Sum(s => ShiftRules.SpanMinutes(s.Start, s.End, s.End <= s.Start));
         var times = new TimingResult(shift.StartTime, shift.EndTime, breakMinutes, shift.CrossesMidnight);
         AppliedSeason? applied = null;
 
-        var resolution = await resolver.ResolveAsync(employment.Id, SeasonalTiming.PolicyType, date, cancellationToken).ConfigureAwait(false);
+        var resolution = await seasons.ForAsync(date, cancellationToken).ConfigureAwait(false);
         if (resolution?.Policy is { } match)
         {
             var offset = await settings.IntAsync(HrmSettingKeys.HrmAttHijriOffsetDays, employment.CompanyId, 0, cancellationToken).ConfigureAwait(false);
@@ -156,30 +207,38 @@ internal sealed class EffectiveShiftReader(
     private static EffectiveShift Empty(Guid employmentId, DateOnly date, string dayType, string source, HolidayView? holiday, List<EffectiveReason> reasons) =>
         new(employmentId, date, dayType, source, null, null, null, null, null, null, null, null, false, null, null, null, holiday, reasons);
 
-    /// <summary>The holiday of the day in the employment's calendar that applies to the employee: a mandatory one, or an optional one the employee chose.</summary>
-    private async Task<HolidayView?> HolidayAsync(Employment employment, DateOnly date, CancellationToken cancellationToken)
+    /// <summary>The holiday of each day in the employment's calendar that applies to the employee: a mandatory one, or an optional one the employee chose.</summary>
+    private async Task<Dictionary<DateOnly, HolidayView>> HolidaysAsync(Employment employment, DateOnly from, DateOnly to, CancellationToken cancellationToken)
     {
-        var location = await db.Set<EmploymentAssignment>().AsNoTracking()
-            .Where(a => a.EmploymentId == employment.Id && a.ValidFrom <= date && (a.ValidTo == null || a.ValidTo > date))
-            .Select(a => a.LocationId).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        var calendar = await calendars.CalendarOfAsync(employment.CompanyId, location, cancellationToken).ConfigureAwait(false);
-        if (calendar is not { } id)
+        var assignments = await db.Set<EmploymentAssignment>().AsNoTracking()
+            .Where(a => a.EmploymentId == employment.Id && a.ValidFrom <= to && (a.ValidTo == null || a.ValidTo > from))
+            .Select(a => new { a.LocationId, a.ValidFrom, a.ValidTo }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var result = new Dictionary<DateOnly, HolidayView>();
+        var days = Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(from.AddDays);
+        (int Offset, string? Method)? hijri = null;
+        foreach (var place in days.GroupBy(d => assignments.FirstOrDefault(a => a.ValidFrom <= d && (a.ValidTo == null || a.ValidTo > d))?.LocationId))
         {
-            return null;
-        }
-
-        var holidays = await calendars.HolidaysAsync(id, date, date, cancellationToken).ConfigureAwait(false);
-        var offset = await settings.IntAsync(HrmSettingKeys.HrmAttHijriOffsetDays, employment.CompanyId, 0, cancellationToken).ConfigureAwait(false);
-        var hijriMethod = await settings.TextAsync(HrmSettingKeys.HrmAttHijriMethod, employment.CompanyId, cancellationToken).ConfigureAwait(false);
-        foreach (var h in holidays)
-        {
-            var optional = string.Equals(h.Kind, HolidayService.OptionalKind, StringComparison.Ordinal);
-            if (!optional || await db.Set<OptionalHolidayChoice>().AsNoTracking().AnyAsync(c => c.EmploymentId == employment.Id && c.HolidayId == h.Id, cancellationToken).ConfigureAwait(false))
+            if (await calendars.CalendarOfAsync(employment.CompanyId, place.Key, cancellationToken).ConfigureAwait(false) is not { } calendar)
             {
-                return HolidayService.View(h, HijriDates.ValidOffset(offset) ? offset : 0, hijriMethod);
+                continue;
+            }
+
+            var mine = place.ToHashSet();
+            foreach (var h in (await calendars.HolidaysAsync(calendar, mine.Min(), mine.Max(), cancellationToken).ConfigureAwait(false)).Where(h => mine.Contains(h.Date)))
+            {
+                var optional = string.Equals(h.Kind, HolidayService.OptionalKind, StringComparison.Ordinal);
+                if (result.ContainsKey(h.Date) || (optional
+                    && !await db.Set<OptionalHolidayChoice>().AsNoTracking().AnyAsync(c => c.EmploymentId == employment.Id && c.HolidayId == h.Id, cancellationToken).ConfigureAwait(false)))
+                {
+                    continue;
+                }
+
+                hijri ??= (await settings.IntAsync(HrmSettingKeys.HrmAttHijriOffsetDays, employment.CompanyId, 0, cancellationToken).ConfigureAwait(false),
+                    await settings.TextAsync(HrmSettingKeys.HrmAttHijriMethod, employment.CompanyId, cancellationToken).ConfigureAwait(false));
+                result[h.Date] = HolidayService.View(h, HijriDates.ValidOffset(hijri.Value.Offset) ? hijri.Value.Offset : 0, hijri.Value.Method);
             }
         }
 
-        return null;
+        return result;
     }
 }

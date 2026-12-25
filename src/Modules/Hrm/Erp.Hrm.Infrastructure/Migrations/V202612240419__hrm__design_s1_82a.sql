@@ -24,6 +24,8 @@ create table if not exists hrm.early_salary_releases (
     employment_id uuid not null,
     pay_run_id uuid not null,
     pay_period_id uuid not null,
+    period_start date not null,
+    period_end date not null,
     release_date date not null,
     share_percent numeric(9,6),
     cap_amount numeric(19,4),
@@ -48,7 +50,8 @@ create table if not exists hrm.early_salary_releases (
     constraint ck_early_salary_releases_terms check ((share_percent is null) <> (cap_amount is null)),
     constraint ck_early_salary_releases_share check (share_percent is null or (share_percent > 0 and share_percent <= 100)),
     constraint ck_early_salary_releases_cap check (cap_amount is null or cap_amount > 0),
-    constraint ck_early_salary_releases_paid check (paid_amount is null or paid_amount > 0)
+    constraint ck_early_salary_releases_paid check (paid_amount is null or paid_amount > 0),
+    constraint ex_early_salary_releases_employment_id_period exclude using gist (employment_id with =, daterange(period_start, period_end, '[]') with &&) where (status in ('reserved','released'))
 );
 create unique index if not exists uq_early_salary_releases_employment_id_pay_period_id on hrm.early_salary_releases (employment_id, pay_period_id) where (status in ('reserved','released'));
 create unique index if not exists uq_early_salary_releases_pay_run_id_employment_id on hrm.early_salary_releases (pay_run_id, employment_id) where (status in ('reserved','released'));
@@ -147,6 +150,8 @@ comment on table hrm.early_salary_releases is 'A person''s early salary release 
 comment on column hrm.early_salary_releases.employment_id is 'fk hrm.employments';
 comment on column hrm.early_salary_releases.pay_run_id is 'fk hrm.pay_runs; the early_salary run';
 comment on column hrm.early_salary_releases.pay_period_id is 'fk hrm.pay_periods; the period paid early';
+comment on column hrm.early_salary_releases.period_start is 'the first day of the period paid early (R-2171: one live release a day, whatever the pay group)';
+comment on column hrm.early_salary_releases.period_end is 'the last day of the period paid early';
 comment on column hrm.early_salary_releases.release_date is 'facts up to this day are read, every later day is assumed as the shift plan says';
 comment on column hrm.early_salary_releases.share_percent is 'the share of the projected net paid early; exactly one of the share and the cap';
 comment on column hrm.early_salary_releases.cap_amount is 'the most of the projected net paid early';

@@ -28498,6 +28498,26 @@
           "enum_values": []
         },
         {
+          "name": "period_start",
+          "kind": "Date",
+          "type": "date",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "period_end",
+          "kind": "Date",
+          "type": "date",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
           "name": "release_date",
           "kind": "Date",
           "type": "date",
@@ -28695,7 +28715,9 @@
         "ck_early_salary_releases_cap",
         "ck_early_salary_releases_paid"
       ],
-      "exclusions": [],
+      "exclusions": [
+        "ex_early_salary_releases_employment_id_period"
+      ],
       "foreign_keys": [
         {
           "name": "fk_early_salary_releases_company_id",

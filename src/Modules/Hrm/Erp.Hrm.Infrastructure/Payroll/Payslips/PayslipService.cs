@@ -207,8 +207,8 @@ internal sealed class PayslipService(
             yearToDate = new { gross = totals.Gross, deductions = totals.Deductions, net = totals.Net, taxableIncome = totals.TaxableIncomeYtd, tax = totals.TaxYtd, periods = totals.Periods },
             earlySalary = early is null ? null : new
             {
-                releaseDate = early.ReleaseDate, projectedFrom = early.ProjectedFrom, assumedDays = early.AssumedDays, projectedGross = early.Gross,
-                projectedDeductions = showTax ? early.Deductions : (decimal?)null, projectedNet = early.Net, amount = result.Net,
+                releaseDate = early.ReleaseDate, projectedFrom = showTax ? early.ProjectedFrom : (DateOnly?)null, assumedDays = showTax ? early.AssumedDays : (int?)null, projectedGross = showTax ? early.Gross : (decimal?)null,
+                projectedDeductions = showTax ? early.Deductions : (decimal?)null, projectedNet = showTax ? early.Net : (decimal?)null, amount = result.Net,
             },
             earlyReleases = trace?.Taken.Select(t => new { periodStart = t.PeriodStart ?? period.StartDate, balance = t.Balance, taken = t.Taken, carriedForward = t.CarriedForward }) ?? [],
             deliveries = deliveries.Select(d => new { d.Attempt, d.Channel, d.Status, d.Reason, requestedBy = d.RequestedBy, at = d.DeliveredAt ?? d.CreatedAt }),

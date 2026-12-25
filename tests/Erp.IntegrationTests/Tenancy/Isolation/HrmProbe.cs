@@ -2507,9 +2507,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id where r.id = $3
                     """, result, m.LockedEmployment, run);
                 await ExecAsync("""
-                    insert into hrm.early_salary_releases (id, company_id, employment_id, pay_run_id, pay_period_id, release_date, share_percent, payment_component_id, recovery_component_id, currency_code,
+                    insert into hrm.early_salary_releases (id, company_id, employment_id, pay_run_id, pay_period_id, period_start, period_end, release_date, share_percent, payment_component_id, recovery_component_id, currency_code,
                         status, created_at, created_by, updated_at, updated_by, row_version)
-                    select $1, r.company_id, $2, r.id, r.pay_period_id, p.start_date, 50, $3, $3, r.currency_code, 'reserved', now(), r.created_by, now(), r.created_by, 1
+                    select $1, r.company_id, $2, r.id, r.pay_period_id, p.start_date, p.end_date, p.start_date, 50, $3, $3, r.currency_code, 'reserved', now(), r.created_by, now(), r.created_by, 1
                     from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id where r.id = $4
                     """, release, m.LockedEmployment, m.OneTime, run);
                 markers.AddRange([run.ToString(), result.ToString(), release.ToString()]);

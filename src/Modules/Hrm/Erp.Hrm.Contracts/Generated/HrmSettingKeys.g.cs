@@ -83,7 +83,7 @@ public static class HrmSettingKeys
     /// <summary>Whether the payslip shows the employer's cost and employer contributions.</summary>
     public const string HrmPaySlipShowEmployerCost = "hrm.pay.slip_show_employer_cost";
 
-    /// <summary>Whether the slip of an early salary payment shows the income tax worked out for the projected month.</summary>
+    /// <summary>Whether the slip of an early salary payment shows the projected month it was worked out from, with the income tax.</summary>
     public const string HrmPayEarlySlipShowProvisionalTax = "hrm.pay.early_slip_show_provisional_tax";
 
     /// <summary>How many employees a payroll calculation saves together.</summary>

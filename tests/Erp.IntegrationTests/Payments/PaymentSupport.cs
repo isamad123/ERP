@@ -47,9 +47,9 @@ internal sealed class PaymentRig
 
     public static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public static async Task<PaymentRig> CreateAsync(AccessHarness h, TenancyFixture fx)
+    public static async Task<PaymentRig> CreateAsync(AccessHarness h, TenancyFixture fx, bool thisMonth = false)
     {
-        var rig = await PayRunRig.CreateAsync(h, fx, lanes: 1);
+        var rig = await PayRunRig.CreateAsync(h, fx, lanes: 1, thisMonth: thisMonth);
         await rig.SettingAsync("hrm.bank_accounts.requires_approval", false);
         var pay = new PaymentRig(h, rig);
         var from = rig.Period.Start.AddDays(-400);

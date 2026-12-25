@@ -259,6 +259,22 @@ internal sealed class PaymentBatchService(
     }
 
     /// <summary>
+    /// Whether nothing of the run is left to pay: no line waits, is issued or failed, and the lines that are paid add up to the net of its payable results. A reversed result's failed line is
+    /// settled by the reversal (its net is out of the payable net), never left open.
+    /// </summary>
+    internal static async Task<bool> SettledAsync(HrmDbContext db, Guid runId, CancellationToken ct)
+    {
+        var lines = db.Set<PaymentLine>().AsNoTracking().Where(l => l.SourceRunId == runId && l.BatchStatus != "cancelled" && !db.Set<PayResultReversal>().Any(v => v.ResultId == l.ResultId));
+        if (await lines.AnyAsync(l => l.Status == "pending" || l.Status == "issued" || l.Status == "failed", ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        var paid = await lines.Where(l => l.Status == "paid").SumAsync(l => (decimal?)l.Amount, ct).ConfigureAwait(false) ?? 0m;
+        return paid == await PayableNetAsync(db, runId, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// The net a run's own payment lines must cover (S1.40a; S1.39b): its results with a net, of employees not excluded, not reversed (FR-XM-27), and a held employee's only once
     /// a payment line carries it (a released result's lines name this run as their source, whichever run's batch carries them), so a release after the lock never stops the
     /// run's own batch or its paid move (review S1.39b finding 3).

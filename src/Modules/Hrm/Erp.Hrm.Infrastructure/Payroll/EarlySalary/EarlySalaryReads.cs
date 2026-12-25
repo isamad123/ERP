@@ -38,19 +38,9 @@ internal static class EarlySalaryReads
             .ToDictionaryAsync(x => x.Key, x => x.Day, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Whether the early slip shows the provisional income tax (setting <c>hrm.pay.early_slip_show_provisional_tax</c>, on unless the company switched it off; R-2107).</summary>
+    /// <summary>Whether the early slip shows the projected month with its provisional tax (setting <c>hrm.pay.early_slip_show_provisional_tax</c>, on unless the company switched it off; R-2107, R-2178).</summary>
     public static async Task<bool> ShowsTaxAsync(ISettings settings, Guid companyId, CancellationToken ct) =>
         (await settings.GetAsync(HrmSettingKeys.HrmPayEarlySlipShowProvisionalTax, new SettingContext(companyId, null), ct).ConfigureAwait(false)).Value.ValueKind != JsonValueKind.False;
-
-    /// <summary>The components whose version in force at the period's end carries the income tax flag.</summary>
-    public static async Task<HashSet<Guid>> TaxComponentsAsync(HrmDbContext db, List<Guid> componentIds, Guid payPeriodId, CancellationToken ct)
-    {
-        var end = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == payPeriodId).Select(p => p.EndDate).FirstAsync(ct).ConfigureAwait(false);
-        var versions = await db.Set<PayComponentVersion>().AsNoTracking().Where(v => componentIds.Contains(v.ComponentId) && v.ValidFrom <= end && (v.ValidTo == null || v.ValidTo > end))
-            .Select(v => new { v.ComponentId, v.StatutoryFlags }).ToListAsync(ct).ConfigureAwait(false);
-        return [.. versions.Where(v => v.StatutoryFlags.RootElement.ValueKind == JsonValueKind.Object && v.StatutoryFlags.RootElement.TryGetProperty(TaxCalculation.IncomeTaxFlag, out var on) && on.ValueKind == JsonValueKind.True)
-            .Select(v => v.ComponentId)];
-    }
 
     /// <summary>What the result's trace says about early salary; null when the result has nothing to do with it.</summary>
     public static async Task<EarlySlip?> TraceAsync(HrmDbContext db, Guid resultId, CancellationToken ct)

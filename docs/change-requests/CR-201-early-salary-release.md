@@ -30,3 +30,8 @@ Statutory rules, a different early date per person within one run, partial days,
 
 ## Order
 One part server (engine kind, projection, balancing line, rules, tests, isolation, journal fact), then screens. Fresh Opus review of the server part.
+
+## Rulings after the fresh review (2026-12-25)
+R-2170 to R-2179 in `docs/registers/risks-and-changes.md`: only a month that has begun may be paid early, on a day from today to its last day; one early release a person and day whatever the pay group; a reversal that leaves
+nothing to pay marks the run paid; a write-off never forgives more than was asked for; the approver is told when the maker is paid, and a run that pays every approver is refused before review; comparisons use the net before
+"already paid"; the shipped month-end slips show what was paid early and what is carried.

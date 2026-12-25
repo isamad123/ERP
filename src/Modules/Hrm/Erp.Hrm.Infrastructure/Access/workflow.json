@@ -498,7 +498,9 @@
         {"name": "warnings_open", "type": "number", "label": {"en": "Warnings not accepted", "ur": "غیر منظور شدہ انتباہات"}},
         {"name": "flags_accepted", "type": "number", "label": {"en": "Warnings accepted", "ur": "منظور شدہ انتباہات"}},
         {"name": "excluded", "type": "number", "label": {"en": "Employees excluded", "ur": "خارج کیے گئے ملازمین"}},
-        {"name": "results_fingerprint", "type": "text", "label": {"en": "Fingerprint of the results", "ur": "نتائج کا فنگر پرنٹ"}}
+        {"name": "results_fingerprint", "type": "text", "label": {"en": "Fingerprint of the results", "ur": "نتائج کا فنگر پرنٹ"}},
+        {"name": "already_paid", "type": "money", "label": {"en": "Already paid early (the change is worked out before it)", "ur": "پہلے ہی قبل از وقت ادا شدہ (تبدیلی اس سے پہلے کی رقم پر نکالی گئی ہے)"}},
+        {"name": "preparer_paid", "type": "bool", "label": {"en": "A person who prepared this early run is paid by it", "ur": "یہ قبل از وقت ادائیگی تیار کرنے والا شخص خود بھی اس سے ادائیگی پاتا ہے"}}
       ],
       "company_field": "company",
       "subject_fields": [],

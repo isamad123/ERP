@@ -27,6 +27,12 @@ public sealed partial class EarlySalaryRelease : global::Erp.BuildingBlocks.Doma
     /// <summary>pay_period_id: fk hrm.pay_periods; the period paid early</summary>
     public global::System.Guid PayPeriodId { get; set; }
 
+    /// <summary>period_start: the first day of the period paid early (R-2171: one live release a day, whatever the pay group)</summary>
+    public global::System.DateOnly PeriodStart { get; set; }
+
+    /// <summary>period_end: the last day of the period paid early</summary>
+    public global::System.DateOnly PeriodEnd { get; set; }
+
     /// <summary>release_date: facts up to this day are read, every later day is assumed as the shift plan says</summary>
     public global::System.DateOnly ReleaseDate { get; set; }
 

@@ -31,8 +31,14 @@ internal static class EarlySalaryCodes
     public const string SettlementLine = "early_salary_recovery";
 }
 
-/// <summary>A release with something still to be taken off: the balance, the deduction component it is taken with, and its period.</summary>
-internal sealed record EarlyBalance(Guid ReleaseId, Guid EmploymentId, Guid ComponentId, Guid PayPeriodId, DateOnly PeriodStart, decimal Balance);
+/// <summary>A release with something still to be taken off: the balance, the deduction component it is taken with, its currency and its period; carried when that period ended before the run's begins.</summary>
+internal sealed record EarlyBalance(Guid ReleaseId, Guid EmploymentId, Guid ComponentId, string CurrencyCode, DateOnly PeriodStart, bool Carried, decimal Balance);
+
+/// <summary>
+/// The early payments of some people as a run that pays a period sees them (R-2171, R-2172): what it takes off, and what it leaves out and says so with a warning: a balance in another currency
+/// (<see cref="OtherCurrency"/>), or one whose own month is not final yet, which that month's run takes off first (<see cref="MonthOpen"/>).
+/// </summary>
+internal sealed record EarlyBalances(List<EarlyBalance> Due, HashSet<Guid> OtherCurrency, HashSet<Guid> MonthOpen);
 
 /// <summary>
 /// The ledger of early payments (slice S1.82a Build items 5 to 7 and 11; CR-201, R-2096 to R-2106; FR-XM-05, FR-XM-27, FR-XM-29). The balance of a release is the sum of its entries. Every write is
@@ -43,27 +49,68 @@ internal static class EarlySalaryLedger
 {
     private static readonly string[] Final = ["locked", "paid", "posted", "closed"];
 
-    /// <summary>
-    /// The two locks that decide a person's month (the early run's and the regular or final-settlement run's) hold the pay period, so they never pass each other (R-2104). Taken after the run row,
-    /// as the close of the regular run takes them.
-    /// </summary>
-    public static Task HoldPeriodAsync(HrmDbContext db, Guid payPeriodId, CancellationToken ct) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_periods where id = {payPeriodId} for no key update", ct);
+    /// <summary>The database refused a ledger entry: the balance changed since it was read (constraint of <c>hrm.tg_early_salary_transactions_rules</c>).</summary>
+    public static bool BalanceChanged(DbUpdateException e) => e.InnerException is Npgsql.PostgresException { ConstraintName: "ck_early_salary_transactions_balance" };
 
     /// <summary>
-    /// What a run of the period may take off for the employees: the release of the period itself and the balances carried from periods that start earlier, in the run's currency, oldest first.
+    /// The locks that decide a person's month (the early run's, its reversal's and the regular or final-settlement run's) never pass each other (R-2104). An early run or its reversal holds the
+    /// company's early payments alone, every other run shares them, because the person's month may be paid by a run of another pay group (R-2171); then the pay period, as the close takes it.
     /// </summary>
-    public static async Task<List<EarlyBalance>> DueAsync(HrmDbContext db, IReadOnlyCollection<Guid> employmentIds, Guid payPeriodId, DateOnly periodStart, string currency, CancellationToken ct)
+    public static async Task HoldPeriodAsync(HrmDbContext db, PayRun run, CancellationToken ct)
+    {
+        var key = "hrm.early_salary:" + run.CompanyId.ToString("D");
+        if (run.Kind == PayRunKinds.EarlySalary)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({key}, 0))", ct).ConfigureAwait(false);
+        }
+        else
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock_shared(hashtextextended({key}, 0))", ct).ConfigureAwait(false);
+        }
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_periods where id = {run.PayPeriodId} for no key update", ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// What a run of the period may take off for the employees, compared by dates and never by pay group (R-2171): a release whose period shares a day with this one is this month's, an earlier one is
+    /// carried, oldest first, once its own month is final (R-2172). Only the run's currency is taken; what is left out is answered too, so the run can say so.
+    /// </summary>
+    public static async Task<EarlyBalances> BalancesAsync(HrmDbContext db, IReadOnlyCollection<Guid> employmentIds, DateOnly periodStart, DateOnly periodEnd, string currency, CancellationToken ct)
     {
         var ids = employmentIds.ToList();
-        return await (from r in db.Set<EarlySalaryRelease>().AsNoTracking()
-                      join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
-                      where ids.Contains(r.EmploymentId) && r.Status == EarlySalaryCodes.Released && r.CurrencyCode == currency && (r.PayPeriodId == payPeriodId || p.StartDate < periodStart)
-                      let balance = db.Set<EarlySalaryTransaction>().Where(t => t.ReleaseId == r.Id).Sum(t => t.Amount)
-                      where balance > 0m
-                      orderby r.EmploymentId, p.StartDate, r.Id
-                      select new EarlyBalance(r.Id, r.EmploymentId, r.RecoveryComponentId, r.PayPeriodId, p.StartDate, balance)).ToListAsync(ct).ConfigureAwait(false);
+        var open = await (from r in db.Set<EarlySalaryRelease>().AsNoTracking()
+                          where ids.Contains(r.EmploymentId) && r.Status == EarlySalaryCodes.Released && r.PeriodStart <= periodEnd
+                          let balance = db.Set<EarlySalaryTransaction>().Where(t => t.ReleaseId == r.Id).Sum(t => t.Amount)
+                          where balance > 0m
+                          orderby r.EmploymentId, r.PeriodStart, r.Id
+                          select new EarlyBalance(r.Id, r.EmploymentId, r.RecoveryComponentId, r.CurrencyCode, r.PeriodStart, r.PeriodEnd < periodStart, balance)).ToListAsync(ct).ConfigureAwait(false);
+        var carried = open.Where(b => b.Carried).Select(b => b.ReleaseId).ToList();
+        var final = carried.Count == 0 ? [] : (await FinalMonths(db).Where(r => carried.Contains(r.Id)).Select(r => r.Id).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+        bool Takes(EarlyBalance b) => b.CurrencyCode == currency && (!b.Carried || final.Contains(b.ReleaseId));
+        return new EarlyBalances([.. open.Where(Takes)], [.. open.Where(b => b.CurrencyCode != currency).Select(b => b.EmploymentId)],
+            [.. open.Where(b => b.CurrencyCode == currency && !Takes(b)).Select(b => b.EmploymentId)]);
     }
+
+    public static async Task<List<EarlyBalance>> DueAsync(HrmDbContext db, IReadOnlyCollection<Guid> employmentIds, DateOnly periodStart, DateOnly periodEnd, string currency, CancellationToken ct) =>
+        (await BalancesAsync(db, employmentIds, periodStart, periodEnd, currency, ct).ConfigureAwait(false)).Due;
+
+    /// <summary>The releases whose own month is final: its period is closed, its regular run is final, or a final regular run of another pay group paid the person for a day of it.</summary>
+    private static IQueryable<EarlySalaryRelease> FinalMonths(HrmDbContext db) => db.Set<EarlySalaryRelease>().AsNoTracking().Where(r =>
+        db.Set<PayPeriod>().Any(p => p.Id == r.PayPeriodId && p.Status == "closed")
+        || db.Set<PayRun>().Any(x => x.PayPeriodId == r.PayPeriodId && x.Kind == PayRunKinds.Regular && Final.Contains(x.Status))
+        || (from e in db.Set<PayRunEmployee>()
+            join x in db.Set<PayRun>() on e.PayRunId equals x.Id
+            join p in db.Set<PayPeriod>() on x.PayPeriodId equals p.Id
+            where e.EmploymentId == r.EmploymentId && e.Status != "excluded" && x.Kind == PayRunKinds.Regular && Final.Contains(x.Status) && p.StartDate <= r.PeriodEnd && p.EndDate >= r.PeriodStart
+            select e.Id).Any());
+
+    /// <summary>The people a regular or final-settlement run that is final already paid for a day of the period, whatever its pay group (R-2104, R-2171).</summary>
+    public static IQueryable<Guid> PaidForDaysOf(HrmDbContext db, DateOnly periodStart, DateOnly periodEnd) =>
+        from e in db.Set<PayRunEmployee>().AsNoTracking()
+        join r in db.Set<PayRun>().AsNoTracking() on e.PayRunId equals r.Id
+        join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
+        where e.Status != "excluded" && (r.Kind == PayRunKinds.Regular || r.Kind == PayRunKinds.FinalSettlement) && Final.Contains(r.Status) && p.StartDate <= periodEnd && p.EndDate >= periodStart
+        select e.EmploymentId;
 
     /// <summary>Every balance of one employment, whatever its period (a leaver's clearance and settlement).</summary>
     public static async Task<List<(EarlySalaryRelease Release, decimal Balance)>> OpenAsync(HrmDbContext db, Guid employmentId, CancellationToken ct)
@@ -85,22 +132,24 @@ internal static class EarlySalaryLedger
     // ================================================================== the early run
 
     /// <summary>
-    /// Why an early run cannot lock now, or null: the pay group's switch is off (R-2099), or a regular or final-settlement run of the period is final for one of its people (R-2104). The period is held.
+    /// Why an early run cannot lock now, or null: the pay group's switch is off (R-2099), its period was closed (R-2173), or a regular or final-settlement run of the same days is final for one of its
+    /// people (R-2104, R-2171). The company's early payments and the period are held.
     /// </summary>
-    public static async Task<string?> LockProblemAsync(HrmDbContext db, PayRun run, CancellationToken ct)
+    public static async Task<string?> LockProblemAsync(HrmDbContext db, PayRun run, PayPeriod period, CancellationToken ct)
     {
         if (!await db.Set<PayGroup>().AsNoTracking().Where(g => g.Id == run.PayGroupId).Select(g => g.EarlyReleaseEnabled).FirstAsync(ct).ConfigureAwait(false))
         {
             return EarlySalaryRuns.SwitchedOff;
         }
 
-        var late = await (from mine in db.Set<PayRunEmployee>().AsNoTracking()
-                          join other in db.Set<PayRunEmployee>().AsNoTracking() on mine.EmploymentId equals other.EmploymentId
-                          join r in db.Set<PayRun>().AsNoTracking() on other.PayRunId equals r.Id
-                          where mine.PayRunId == run.Id && mine.Status != "excluded" && other.Status != "excluded" && r.PayPeriodId == run.PayPeriodId
-                                && (r.Kind == PayRunKinds.Regular || r.Kind == PayRunKinds.FinalSettlement) && Final.Contains(r.Status)
-                          select mine.Id).AnyAsync(ct).ConfigureAwait(false);
-        return late ? EarlySalaryRuns.PeriodFinal : null;
+        if (period.Status == "closed")
+        {
+            return Engine.PayRunService.PeriodClosed;
+        }
+
+        var paid = PaidForDaysOf(db, period.StartDate, period.EndDate);
+        return await db.Set<PayRunEmployee>().AsNoTracking().AnyAsync(e => e.PayRunId == run.Id && e.Status != "excluded" && paid.Contains(e.EmploymentId), ct).ConfigureAwait(false)
+            ? EarlySalaryRuns.PeriodFinal : null;
     }
 
     /// <summary>At the lock of an early run (its status saved as locked first): its releases are released and the ledger opens with the amount paid, dated the release date. Answers how many.</summary>
@@ -144,9 +193,9 @@ internal static class EarlySalaryLedger
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
-    public static EarlySalaryRelease New(PayRun run, Guid employmentId, DateOnly releaseDate, decimal? share, decimal? cap, Guid payment, Guid recovery, DateTimeOffset now, Guid user) => new()
+    public static EarlySalaryRelease New(PayRun run, PayPeriod period, Guid employmentId, DateOnly releaseDate, decimal? share, decimal? cap, Guid payment, Guid recovery, DateTimeOffset now, Guid user) => new()
     {
-        Id = Guid.CreateVersion7(now), CompanyId = run.CompanyId, EmploymentId = employmentId, PayRunId = run.Id, PayPeriodId = run.PayPeriodId, ReleaseDate = releaseDate, SharePercent = share, CapAmount = cap,
+        Id = Guid.CreateVersion7(now), CompanyId = run.CompanyId, EmploymentId = employmentId, PayRunId = run.Id, PayPeriodId = period.Id, PeriodStart = period.StartDate, PeriodEnd = period.EndDate, ReleaseDate = releaseDate, SharePercent = share, CapAmount = cap,
         PaymentComponentId = payment, RecoveryComponentId = recovery, CurrencyCode = run.CurrencyCode, Status = EarlySalaryCodes.Reserved, CreatedAt = now, CreatedBy = user, UpdatedAt = now, UpdatedBy = user, RowVersion = 1,
     };
 
@@ -175,7 +224,7 @@ internal static class EarlySalaryLedger
     /// How many people of a run that pays a period have results that no longer agree with the ledger (a release locked, reversed, recovered or given back since the calculation): the lock then sends
     /// the run back (cause <c>early_release_changed</c>). Only people with a balance now, or whose result took one off, are read, so a run without early payments costs two short queries.
     /// </summary>
-    public static async Task<int> ChangedAsync(HrmDbContext db, PayRun run, DateOnly periodStart, CancellationToken ct)
+    public static async Task<int> ChangedAsync(HrmDbContext db, PayRun run, PayPeriod period, CancellationToken ct)
     {
         if (run.Kind is not (PayRunKinds.Regular or PayRunKinds.Correction))
         {
@@ -183,7 +232,7 @@ internal static class EarlySalaryLedger
         }
 
         var members = await db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == run.Id && e.Status != "excluded").Select(e => e.EmploymentId).ToListAsync(ct).ConfigureAwait(false);
-        var due = (await DueAsync(db, members, run.PayPeriodId, periodStart, run.CurrencyCode, ct).ConfigureAwait(false)).ToLookup(d => d.EmploymentId);
+        var due = (await DueAsync(db, members, period.StartDate, period.EndDate, run.CurrencyCode, ct).ConfigureAwait(false)).ToLookup(d => d.EmploymentId);
         var took = await TookAsync(db, run, ct).ConfigureAwait(false);
         var people = due.Select(d => d.Key).Union(took).ToList();
         if (people.Count == 0)
@@ -269,6 +318,25 @@ internal static class EarlySalaryLedger
         await OffOf(db, [.. resultIds])
             .GroupBy(t => t.ResultId!.Value).Select(g => new { g.Key, Taken = -g.Sum(t => t.Amount) }).ToDictionaryAsync(x => x.Key, x => x.Taken, ct).ConfigureAwait(false);
 
+    /// <summary>The same for every result of the runs (a company's month is too long a list of results to name).</summary>
+    public static async Task<Dictionary<Guid, decimal>> TakenByRunsAsync(HrmDbContext db, List<Guid> runIds, CancellationToken ct) =>
+        await db.Set<EarlySalaryTransaction>().AsNoTracking().Where(t => t.ResultId != null && t.PayRunId != null && runIds.Contains(t.PayRunId.Value)
+                && (t.Kind == EarlySalaryCodes.Recovered || t.Kind == EarlySalaryCodes.Returned || t.Kind == EarlySalaryCodes.SettlementRecovery))
+            .GroupBy(t => t.ResultId!.Value).Select(g => new { g.Key, Taken = -g.Sum(t => t.Amount) }).ToDictionaryAsync(x => x.Key, x => x.Taken, ct).ConfigureAwait(false);
+
+    /// <summary>
+    /// What each result of the runs takes off for early payments, read from its lines, so a run that is not locked yet answers too (R-2177). The engine keeps a component that carries "already paid"
+    /// for nothing else in the same result.
+    /// </summary>
+    public static async Task<Dictionary<Guid, (Guid ComponentId, decimal Amount)[]>> LinesByRunsAsync(HrmDbContext db, List<Guid> runIds, CancellationToken ct) =>
+        (await (from l in db.Set<PayResultLine>().AsNoTracking()
+                join r in db.Set<PayResult>().AsNoTracking() on l.ResultId equals r.Id
+                where runIds.Contains(r.PayRunId)
+                      && db.Set<EarlySalaryRelease>().Any(e => e.EmploymentId == r.EmploymentId && e.Status == EarlySalaryCodes.Released && e.RecoveryComponentId == l.ComponentId)
+                group l by new { l.ResultId, l.ComponentId } into g
+                select new { g.Key.ResultId, g.Key.ComponentId, Amount = g.Sum(l => l.Amount) }).ToListAsync(ct).ConfigureAwait(false))
+        .GroupBy(x => x.ResultId).ToDictionary(g => g.Key, g => g.Select(x => (x.ComponentId, x.Amount)).ToArray());
+
     /// <summary>The same by the component the results' lines carry it on (a statement by component leaves these amounts out).</summary>
     public static async Task<Dictionary<Guid, decimal>> TakenByComponentAsync(HrmDbContext db, IReadOnlyCollection<Guid> resultIds, CancellationToken ct) =>
         await (from t in OffOf(db, [.. resultIds])
@@ -331,9 +399,9 @@ internal sealed class EarlyReleaseInputProvider(HrmDbContext db) : IPayInputProv
             return [];
         }
 
-        return [.. (await EarlySalaryLedger.DueAsync(db, request.EmploymentIds, request.PayPeriodId, request.PeriodStart, currency, cancellationToken).ConfigureAwait(false))
+        return [.. (await EarlySalaryLedger.DueAsync(db, request.EmploymentIds, request.PeriodStart, request.PeriodEnd, currency, cancellationToken).ConfigureAwait(false))
             .Select(d => new PayInputItem(d.EmploymentId, EarlySalaryRules.Provider, EarlySalaryCodes.Source, d.ReleaseId, ComponentId: d.ComponentId, Amount: d.Balance,
-                PeriodStart: d.PayPeriodId == request.PayPeriodId ? null : d.PeriodStart))];
+                PeriodStart: d.Carried ? d.PeriodStart : null))];
     }
 
     public Task ConsumedAsync(PayInputsConsumed consumed, CancellationToken cancellationToken) => Task.CompletedTask;

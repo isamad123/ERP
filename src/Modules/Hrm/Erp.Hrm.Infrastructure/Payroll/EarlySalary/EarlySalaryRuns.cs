@@ -7,6 +7,7 @@ using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Policies;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Payroll.OffCycle;
 using Erp.Hrm.Infrastructure.Policies;
@@ -16,21 +17,26 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Hrm.Infrastructure.Payroll.EarlySalary;
 
 /// <summary>
-/// Makes an <c>early_salary</c> run (slice S1.82a Build items 1 and 2; CR-201, R-2099 to R-2104; FR-HRM-PAY-15): the pay group's switch is on, the period is open and its regular run was not
-/// calculated, the terms are complete (nothing has a default), the two components enter no base, and the people are named, matched by an S1.23 rule on the release date, or in the named units and
-/// their sub-units. Each person's release is reserved in the run's transaction; the database key refuses a second live release of the period. The caller checked the permission and the scope.
+/// Makes an <c>early_salary</c> run (slice S1.82a Build items 1 and 2; CR-201, R-2099 to R-2104; FR-HRM-PAY-15): the pay group's switch is on, the period has begun, is open and its regular run was not
+/// calculated, the release date lies from today to the period's last day (R-2173), the terms are complete (nothing has a default), the two components enter no base, and the people are named, matched by an S1.23 rule on the release date, or in the named units and
+/// their sub-units. Each person's release is reserved in the run's transaction; the database refuses a second live release of the same days (R-2171). The caller checked the permission and the scope.
 /// </summary>
-internal sealed class EarlySalaryRuns(HrmDbContext db, OffCycleRunCreator creator, IOrgStructure org, IClock clock, ICurrentActor actor)
+internal sealed class EarlySalaryRuns(HrmDbContext db, OffCycleRunCreator creator, IOrgStructure org, EmploymentApplier applier, IClock clock, ICurrentActor actor)
 {
     private const string P = "errors.hrm.pay.early.";
     public const string SwitchedOff = P + "switched_off";
     public const string RegularCalculated = P + "regular_calculated";
+    public const string PeriodNotBegun = P + "period_not_begun";
     public const string PeriodFinal = P + "period_final";
     public const string AlreadyReleased = P + "already_released";
+    public const string AlreadyPaid = P + "already_paid";
     public const string InSettlement = P + "in_settlement";
     public const string Changed = P + "release_changed";
     public const string NoReopen = P + "no_reopen";
     public const string Recovered = P + "recovered";
+
+    /// <summary>R-2175: everybody who may approve the run is paid by it (or prepared it), so its review is refused; never approved by itself (FR-XM-32).</summary>
+    public const string NobodyToApprove = P + "nobody_to_approve";
 
     /// <summary>R-2108: a preview, a what-if or a comparison of an early run would show provisional figures as if they were the month's.</summary>
     public const string Provisional = P + "provisional";
@@ -55,6 +61,13 @@ internal sealed class EarlySalaryRuns(HrmDbContext db, OffCycleRunCreator creato
             return PeopleResult.Conflict(Engine.PayRunService.PeriodClosed);
         }
 
+        // R-2173: only a month that has begun on the company's calendar; before that nothing is known and the payment would be an advance.
+        var today = await applier.TodayAsync(group.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
+        if (period.StartDate > today)
+        {
+            return PeopleResult.Conflict(PeriodNotBegun);
+        }
+
         // R-2104: once the month itself was calculated there is nothing to project; the regular run pays it.
         if (await db.Set<PayRun>().AsNoTracking().AnyAsync(r => r.PayPeriodId == period.Id && r.Kind == PayRunKinds.Regular && r.Status != "created" && r.Status != "inputs_imported" && r.Status != "cancelled", ct)
             .ConfigureAwait(false))
@@ -65,7 +78,7 @@ internal sealed class EarlySalaryRuns(HrmDbContext db, OffCycleRunCreator creato
         var input = request.EarlySalary ?? new EarlySalaryInput(null, null, null, null, null, null);
         var decimals = Math.Clamp((await db.Database.SqlQuery<int>($"select decimals as \"Value\" from ref.currencies where code = {group.CurrencyCode}").ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault(2), 0, 4);
         var named = (request.EmploymentIds ?? []).Distinct().Order().ToList();
-        var errors = EarlySalaryRules.Validate(input, named.Count > 0, period.StartDate, period.EndDate, decimals);
+        var errors = EarlySalaryRules.Validate(input, named.Count > 0, today, period.StartDate, period.EndDate, decimals);
         if (input.PaymentComponentId is { } payment && !await creator.PlainComponentAsync(group.CompanyId, payment, period.EndDate, ct, "earning", "reimbursement").ConfigureAwait(false))
         {
             errors["earlySalary.paymentComponentId"] = [EarlySalaryRules.PaymentComponent];
@@ -110,16 +123,19 @@ internal sealed class EarlySalaryRuns(HrmDbContext db, OffCycleRunCreator creato
             members = [.. matched!.Where(inGroup.Contains).Order()];
         }
 
-        // A person with a live release of the period, or in a final-settlement run of it, is refused when named and left out (and counted) when matched.
+        // A person with a live release of the same days, in a final-settlement run of them, or already paid for them by a final run is refused when named and left out (and counted) when matched.
+        // Compared by dates (R-2171): the person may have moved here from a pay group with a period row of its own for the same month.
         var released = (await db.Set<EarlySalaryRelease>().AsNoTracking()
-            .Where(r => r.PayPeriodId == period.Id && (r.Status == EarlySalaryCodes.Reserved || r.Status == EarlySalaryCodes.Released)).Select(r => r.EmploymentId).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+            .Where(r => r.CompanyId == group.CompanyId && r.PeriodStart <= period.EndDate && r.PeriodEnd >= period.StartDate && (r.Status == EarlySalaryCodes.Reserved || r.Status == EarlySalaryCodes.Released)).Select(r => r.EmploymentId).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
         var settling = (await (from e in db.Set<PayRunEmployee>().AsNoTracking()
                                join r in db.Set<PayRun>().AsNoTracking() on e.PayRunId equals r.Id
-                               where r.PayPeriodId == period.Id && r.Kind == PayRunKinds.FinalSettlement && r.Status != "cancelled" && e.Status != "excluded"
+                               join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
+                               where r.CompanyId == period.CompanyId && p.StartDate <= period.EndDate && p.EndDate >= period.StartDate && r.Kind == PayRunKinds.FinalSettlement && r.Status != "cancelled" && e.Status != "excluded"
                                select e.EmploymentId).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+        var paid = (await EarlySalaryLedger.PaidForDaysOf(db, period.StartDate, period.EndDate).Where(id => members.Contains(id)).Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
         if (named.Count > 0)
         {
-            foreach (var (set, key) in new[] { (released, AlreadyReleased), (settling, InSettlement) })
+            foreach (var (set, key) in new[] { (released, AlreadyReleased), (settling, InSettlement), (paid, AlreadyPaid) })
             {
                 if (named.Where(set.Contains).Take(50).ToList() is { Count: > 0 } refused)
                 {
@@ -128,8 +144,7 @@ internal sealed class EarlySalaryRuns(HrmDbContext db, OffCycleRunCreator creato
             }
         }
 
-        var leftOut = members.Count(id => released.Contains(id) || settling.Contains(id));
-        members.RemoveAll(id => released.Contains(id) || settling.Contains(id));
+        var leftOut = members.RemoveAll(id => released.Contains(id) || settling.Contains(id) || paid.Contains(id));
         if (members.Count == 0)
         {
             return PeopleResult.Conflict(OffCycleRunCreator.NoMembers, new Dictionary<string, object?> { ["kind"] = PayRunKinds.EarlySalary, ["leftOut"] = leftOut });
@@ -143,7 +158,7 @@ internal sealed class EarlySalaryRuns(HrmDbContext db, OffCycleRunCreator creato
         var made = await creator.MakeAsync(group, period, PayRunKinds.EarlySalary, members, facts, async run =>
         {
             var now = clock.UtcNow;
-            db.AddRange(members.Select(id => EarlySalaryLedger.New(run, id, input.ReleaseDate!.Value, input.SharePercent, input.CapAmount, input.PaymentComponentId!.Value, input.RecoveryComponentId!.Value, now, actor.UserId)));
+            db.AddRange(members.Select(id => EarlySalaryLedger.New(run, period, id, input.ReleaseDate!.Value, input.SharePercent, input.CapAmount, input.PaymentComponentId!.Value, input.RecoveryComponentId!.Value, now, actor.UserId)));
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             return null;
         }, ct).ConfigureAwait(false);

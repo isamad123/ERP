@@ -21,6 +21,8 @@ internal sealed class EarlySalaryReleaseConfiguration : IEntityTypeConfiguration
         builder.Property(e => e.EmploymentId).HasColumnName("employment_id").HasColumnType("uuid");
         builder.Property(e => e.PayRunId).HasColumnName("pay_run_id").HasColumnType("uuid");
         builder.Property(e => e.PayPeriodId).HasColumnName("pay_period_id").HasColumnType("uuid");
+        builder.Property(e => e.PeriodStart).HasColumnName("period_start").HasColumnType("date");
+        builder.Property(e => e.PeriodEnd).HasColumnName("period_end").HasColumnType("date");
         builder.Property(e => e.ReleaseDate).HasColumnName("release_date").HasColumnType("date");
         builder.Property(e => e.SharePercent).HasColumnName("share_percent").HasColumnType("numeric(9,6)");
         builder.Property(e => e.CapAmount).HasColumnName("cap_amount").HasColumnType("numeric(19,4)");

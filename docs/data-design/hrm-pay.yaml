@@ -410,7 +410,8 @@
 
 # S1.82a (CR-201, R-2096 to R-2106; FR-HRM-PAY-15, FR-XM-05, FR-XM-27): one person's early salary release in one pay period. Reserved when the early_salary run is made, released when
 # that run locks (the amount is then paid with it), cancelled with the run or the person's exclusion, reversed before payment. The projected figures are provisional and are kept here and
-# in the result's trace only, never as result lines, so nothing that adds up results counts them. At most one live release per employment and period (the unique key).
+# in the result's trace only, never as result lines, so nothing that adds up results counts them. At most one live release per employment and period (the unique key) and
+# per day, so another pay group's period of the same days is refused too (the exclusion; R-2171).
 - table: hrm.early_salary_releases
   purpose: "A person's early salary release in a pay period: the terms, the provisional projection and the amount paid early"
   traits: [std, co]
@@ -420,6 +421,8 @@
     - [employment_id, uuid, req, fk hrm.employments]
     - [pay_run_id, uuid, req, fk hrm.pay_runs; the early_salary run]
     - [pay_period_id, uuid, req, fk hrm.pay_periods; the period paid early]
+    - [period_start, date, req, "the first day of the period paid early (R-2171: one live release a day, whatever the pay group)"]
+    - [period_end, date, req, "the last day of the period paid early"]
     - [release_date, date, req, "facts up to this day are read, every later day is assumed as the shift plan says"]
     - [share_percent, pct, opt, "the share of the projected net paid early; exactly one of the share and the cap"]
     - [cap_amount, money, opt, "the most of the projected net paid early"]
@@ -435,7 +438,7 @@
   unique: [[employment_id, pay_period_id, "where status in ('reserved','released')"], [pay_run_id, employment_id, "where status in ('reserved','released')"]]
   indexes: [[employment_id, status]]
   scope: {company: company_id, employment: employment_id}
-  checks: ["(share_percent is null) <> (cap_amount is null)", "share_percent is null or (share_percent > 0 and share_percent <= 100)", "cap_amount is null or cap_amount > 0", "paid_amount is null or paid_amount > 0"]
+  checks: ["exclusion: (employment_id with =, daterange(period_start, period_end, '[]') with &&) where status in ('reserved','released')", "(share_percent is null) <> (cap_amount is null)", "share_percent is null or (share_percent > 0 and share_percent <= 100)", "cap_amount is null or cap_amount > 0", "paid_amount is null or paid_amount > 0"]
   field_class: {share_percent: salary, cap_amount: salary, projected_gross: salary, projected_deductions: salary, projected_net: salary, provisional_tax: salary, provisional_contributions: salary, paid_amount: salary}
   never_deleted: true
   api_actions: [read]

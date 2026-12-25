@@ -31,6 +31,9 @@ internal sealed partial class OffCycleRunCreator(HrmDbContext db, IClock clock, 
 
     private const string Savepoint = "off_cycle_run";
 
+    /// <summary>S1.82a (R-2171): one live early release a person and day, whatever the pay group.</summary>
+    private const string ReleaseDays = "ex_early_salary_releases_employment_id_period";
+
     /// <summary>The most employees one off-cycle run may name.</summary>
     public const int MaxMembers = 50_000;
 
@@ -213,15 +216,15 @@ internal sealed partial class OffCycleRunCreator(HrmDbContext db, IClock clock, 
 
             return new OffCycleRunOutcome(run.Id, run.RunNo, members);
         }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.ExclusionViolation })
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.ExclusionViolation, ConstraintName: not ReleaseDays })
         {
             await UndoAsync().ConfigureAwait(false);
             return Refused(PayRunService.EmployeeConflict); // a leaver already in the period's regular run or another settlement run
         }
-        catch (DbUpdateException e) when (kind == PayRunKinds.EarlySalary && e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException e) when (kind == PayRunKinds.EarlySalary && e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.ExclusionViolation })
         {
             await UndoAsync().ConfigureAwait(false);
-            return Refused(EarlySalary.EarlySalaryRuns.AlreadyReleased); // S1.82a: another early run of the period reserved one of its people meanwhile (the key of hrm.early_salary_releases)
+            return Refused(EarlySalary.EarlySalaryRuns.AlreadyReleased); // S1.82a: another early run of the same days reserved one of its people meanwhile (the keys of hrm.early_salary_releases)
         }
         catch (Exception e) when (kind is PayRunKinds.ExpensePayment or PayRunKinds.HeldRelease
                                   && (e as PostgresException ?? e.InnerException as PostgresException) is { SqlState: PostgresErrorCodes.CheckViolation or PostgresErrorCodes.UniqueViolation })

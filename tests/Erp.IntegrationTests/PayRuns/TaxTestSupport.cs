@@ -25,12 +25,16 @@ internal static class TaxTestSupport
 
     private static string Iso(DateOnly d) => PayRunRig.Iso(d);
 
-    public static async Task<TaxRig> RigAsync(AccessHarness h, TenancyFixture fx)
+    public static async Task<TaxRig> RigAsync(AccessHarness h, TenancyFixture fx, bool thisMonth = false)
     {
-        var rig = await PayRunRig.CreateAsync(h, fx);
-        var taxYear = (rig.Period.Start.Month >= 7 ? rig.Period.Start.Year : rig.Period.Start.Year - 1) - 1;
-        var generated = await h.PostAsync(rig.Manager, $"/api/hrm/pay-groups/{rig.Group}/periods/generate", new { taxYear }, Ct);
-        Assert.True(generated.Status == HttpStatusCode.Created, generated.Body);
+        var rig = await PayRunRig.CreateAsync(h, fx, thisMonth: thisMonth);
+        var taxYear = (rig.Period.Start.Month >= 7 ? rig.Period.Start.Year : rig.Period.Start.Year - 1) - (thisMonth ? 0 : 1);
+        if (!thisMonth) // S1.82a: the tax year of the clock's own month was generated with the rig
+        {
+            var generated = await h.PostAsync(rig.Manager, $"/api/hrm/pay-groups/{rig.Group}/periods/generate", new { taxYear }, Ct);
+            Assert.True(generated.Status == HttpStatusCode.Created, generated.Body);
+        }
+
         var periods = new List<Period>();
         await using (var c = await h.OwnerAsync(null, Ct))
         await using (var read = new NpgsqlCommand("select period_no, id, start_date, end_date from hrm.pay_periods where pay_group_id = $1 and tax_year = $2 order by period_no", c))

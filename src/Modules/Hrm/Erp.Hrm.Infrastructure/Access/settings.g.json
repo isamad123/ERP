@@ -854,16 +854,16 @@
       "area": "hr.payroll",
       "unit": null,
       "name": {
-        "en": "Show the provisional tax on an early salary slip",
-        "ur": "پیشگی تنخواہ کی سلپ پر عارضی ٹیکس دکھائیں"
+        "en": "Show the projected month and its provisional tax on an early salary slip",
+        "ur": "قبل از وقت تنخواہ کی سلپ پر متوقع مہینہ اور اس کا عارضی ٹیکس دکھائیں"
       },
       "description": {
-        "en": "Whether the slip of an early salary payment shows the income tax worked out for the projected month",
-        "ur": "کیا قبل از وقت تنخواہ کی سلپ متوقع مہینے کے لیے نکالا گیا انکم ٹیکس دکھاتی ہے"
+        "en": "Whether the slip of an early salary payment shows the projected month it was worked out from, with the income tax",
+        "ur": "کیا قبل از وقت تنخواہ کی سلپ وہ متوقع مہینہ، انکم ٹیکس سمیت، دکھاتی ہے جس سے رقم نکالی گئی"
       },
       "help": {
-        "en": "On by default. The figure is provisional: the month-end payroll works out the true tax. When it is off, the slip leaves out the income tax line and the total of the projected deductions, because the total would give the tax away.",
-        "ur": "بطورِ طے شدہ آن۔ یہ رقم عارضی ہے: اصل ٹیکس مہینے کے آخر کی تنخواہ میں نکلتا ہے۔ بند ہونے پر سلپ انکم ٹیکس کی سطر اور متوقع کٹوتیوں کا مجموعہ نہیں دکھاتی، کیونکہ مجموعے سے ٹیکس معلوم ہو جاتا ہے۔"
+        "en": "On by default. The figures are provisional: the month-end payroll works out the true month. When it is off, the slip shows only the amount paid early, its date and that it is provisional: no projected gross, deductions, tax or net, because the tax could be worked out from them.",
+        "ur": "بطورِ طے شدہ آن۔ یہ رقوم عارضی ہیں: اصل مہینہ مہینے کے آخر کی تنخواہ میں نکلتا ہے۔ بند ہونے پر سلپ صرف قبل از وقت ادا کی گئی رقم، اس کی تاریخ اور یہ کہ وہ عارضی ہے دکھاتی ہے: کوئی متوقع کل، کٹوتیاں، ٹیکس یا خالص رقم نہیں، کیونکہ ان سے ٹیکس معلوم ہو سکتا ہے۔"
       }
     },
     {

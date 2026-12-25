@@ -208,28 +208,29 @@ internal sealed class PayslipTemplateData(HrmDbContext db, IOrgStructure org, IS
         return new TemplateData(result.CompanyId, values);
     }
 
-    /// <summary>S1.82a: the early salary section, from the result's own trace; the income tax line and the projected deduction total are left out where the company hides the provisional tax (R-2107).</summary>
+    /// <summary>S1.82a: the early salary section, from the result's own trace; only the amount, its date and that it is provisional where the company hides the projected month (R-2107, R-2178).</summary>
     private async Task<(Dictionary<string, object?> Section, List<object?> Lines)> EarlyAsync(PayRun run, PayResult result, EarlySalary.EarlySlip? trace, bool showTax, Func<DateOnly, DateTime?> date, CancellationToken ct)
     {
         var release = trace?.Release;
         var terms = release is null ? null : await db.Set<EarlySalaryRelease>().AsNoTracking()
             .Where(r => r.PayRunId == run.Id && r.EmploymentId == result.EmploymentId && r.Status != EarlySalary.EarlySalaryCodes.Cancelled).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        // R-2107 as ruled in R-2178: where the company hides the projection, nothing it could be worked out from is given: not a line, a total, the share or the cap.
+        var shown = showTax ? release : null;
         var section = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
-            ["provisional"] = release is not null, ["release_date"] = release is null ? null : date(release.ReleaseDate), ["projected_from"] = release is null ? null : date(release.ProjectedFrom),
-            ["assumed_days"] = release?.AssumedDays, ["show_tax"] = release is not null && showTax, ["share_percent"] = terms?.SharePercent, ["cap_amount"] = terms?.CapAmount,
-            ["projected_gross"] = release?.Gross, ["projected_deductions"] = showTax ? release?.Deductions : null, ["projected_net"] = release?.Net, ["amount"] = release is null ? null : result.Net,
+            ["provisional"] = release is not null, ["release_date"] = release is null ? null : date(release.ReleaseDate), ["projected_from"] = shown is null ? null : date(shown.ProjectedFrom),
+            ["assumed_days"] = shown?.AssumedDays, ["show_tax"] = shown is not null, ["share_percent"] = shown is null ? null : terms?.SharePercent, ["cap_amount"] = shown is null ? null : terms?.CapAmount,
+            ["projected_gross"] = shown?.Gross, ["projected_deductions"] = shown?.Deductions, ["projected_net"] = shown?.Net, ["amount"] = release is null ? null : result.Net,
             ["already_paid"] = trace?.Taken.Sum(t => t.Taken), ["carried_forward"] = trace?.Taken.Sum(t => t.CarriedForward),
         };
-        if (release is null)
+        if (shown is null)
         {
             return (section, []);
         }
 
-        var ids = release.Lines.Select(l => l.ComponentId).ToList();
+        var ids = shown.Lines.Select(l => l.ComponentId).ToList();
         var components = await db.Set<PayComponent>().AsNoTracking().Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct).ConfigureAwait(false);
-        var hidden = showTax ? [] : await EarlySalary.EarlySalaryReads.TaxComponentsAsync(db, ids, result.PayPeriodId, ct).ConfigureAwait(false);
-        return (section, [.. release.Lines.Where(l => components.ContainsKey(l.ComponentId) && l.Kind is "earning" or "reimbursement" or "deduction" && !hidden.Contains(l.ComponentId))
+        return (section, [.. shown.Lines.Where(l => components.ContainsKey(l.ComponentId) && l.Kind is "earning" or "reimbursement" or "deduction")
             .OrderBy(l => l.Kind == "deduction").ThenBy(l => components[l.ComponentId].PayslipOrder).ThenBy(l => components[l.ComponentId].Code, StringComparer.Ordinal)
             .Select(l => (object?)new Dictionary<string, object?>(StringComparer.Ordinal)
             {

@@ -184,9 +184,16 @@ internal sealed class SettlementWriteOffHandler(IServiceProvider services, ICloc
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.early_salary_releases where id = {releaseId} for update", ct).ConfigureAwait(false);
             var balance = await EarlySalary.EarlySalaryLedger.BalanceAsync(db, releaseId, ct).ConfigureAwait(false);
+            if (balance > (item.Amount ?? 0m))
+            {
+                // R-2174: the balance can grow again (the month's run was reopened, its result reversed); only the amount that was asked for and shown is approved, and the route was chosen by it.
+                throw new WorkflowException(SettlementService.WriteOffGrew);
+            }
+
             if (balance > 0m)
             {
-                db.Add(EarlySalary.EarlySalaryLedger.Entry(settlement.CompanyId, releaseId, EarlySalary.EarlySalaryCodes.WriteOff, -balance, DateOnly.FromDateTime(now.UtcDateTime), null, null, item.Id, now, by));
+                var today = await ActivatorUtilities.CreateInstance<EmploymentApplier>(services, db).TodayAsync(settlement.CompanyId, now, ct).ConfigureAwait(false);
+                db.Add(EarlySalary.EarlySalaryLedger.Entry(settlement.CompanyId, releaseId, EarlySalary.EarlySalaryCodes.WriteOff, -balance, today, null, null, item.Id, now, by));
             }
 
             item.Amount = balance;

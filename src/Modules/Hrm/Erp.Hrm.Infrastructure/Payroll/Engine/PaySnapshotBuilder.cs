@@ -180,6 +180,7 @@ internal sealed class PaySnapshotBuilder(
             var ownComponents = snapshotComponents.Where(c => used.Contains(c.ComponentId)).ToList();
             var ownDays = days.Where(d => d.EmploymentId == id && (release is null || d.WorkDate <= release.ReleaseDate)).ToList();
             SnapshotEarlySalary? projected = null;
+            IReadOnlyDictionary<DateOnly, EffectiveShift>? planned = null; // S1.82a (R-2179): the days of an early run are all still to come, so its shift plan is read once a person
             if (release is not null)
             {
                 used.Add(release.PaymentComponentId);
@@ -188,11 +189,16 @@ internal sealed class PaySnapshotBuilder(
                 List<DateOnly> assumed = [.. employed.SelectMany(r => Enumerable.Range(0, r.To.DayNumber - r.From.DayNumber + 1).Select(r.From.AddDays)).Where(d => !processed.Contains(d))];
                 projected = new SnapshotEarlySalary(release.Id, release.ReleaseDate, assumed.Count > 0 ? assumed[0] : release.ReleaseDate.AddDays(1), assumed, release.SharePercent, release.CapAmount, release.PaymentComponentId);
                 mine = [.. mine.Where(i => i.Date is not { } on || on <= release.ReleaseDate)];
-                mine = [.. mine, .. await AssumedWorkAsync(id, assumed, mine, ownComponents, ct).ConfigureAwait(false)];
+                if (CountsWork(ownComponents) || PayEngine.NeedsPlan(ownComponents.SelectMany(c => c.Versions)))
+                {
+                    planned = await shifts.ReadRangeAsync(id, start, end, ct).ConfigureAwait(false);
+                }
+
+                mine = [.. mine, .. CountsWork(ownComponents) ? AssumedWork(id, assumed, mine, planned!) : []];
             }
 
             var plan = PayEngine.NeedsPlan(ownComponents.SelectMany(c => c.Versions))
-                ? new SnapshotDays(true, await NonWorkingAsync(id, start, end, ownDays.ToDictionary(d => d.WorkDate, d => d.DayType), ct).ConfigureAwait(false))
+                ? new SnapshotDays(true, await NonWorkingAsync(id, start, end, ownDays.ToDictionary(d => d.WorkDate, d => d.DayType), planned, ct).ConfigureAwait(false))
                 : new SnapshotDays(false, []);
             var frozen = new SortedDictionary<string, JsonElement>(StringComparer.Ordinal);
             foreach (var (code, answers) in statutory)
@@ -234,24 +240,23 @@ internal sealed class PaySnapshotBuilder(
         await db.Set<Separation>().AsNoTracking().Where(x => ids.Contains(x.EmploymentId) && (x.Status == "accepted" || x.Status == "completed") && x.LastWorkingDay != null)
             .GroupBy(x => x.EmploymentId).Select(g => new { g.Key, Day = g.Min(x => x.LastWorkingDay!.Value) }).ToDictionaryAsync(x => x.Key, x => x.Day, ct).ConfigureAwait(false);
 
+    /// <summary>Whether a component's version counts worked days or hours.</summary>
+    private static bool CountsWork(List<SnapshotComponent> components) => components.SelectMany(c => c.Versions).Any(v => v.Method is "attendance_linked" or "per_hour" || (v.Formula is { } f
+        && (f.Contains("$" + PayInputNames.WorkedDays, StringComparison.Ordinal) || f.Contains("$" + PayInputNames.WorkedHours, StringComparison.Ordinal))));
+
     /// <summary>
     /// S1.82a (CR-201, R-2100): each assumed day that the plan makes a working day is one worked day with the shift's planned hours (none when no shift is planned), as if the person were present.
-    /// Read only when a component counts worked days or hours; the pay by calendar days needs no plan.
+    /// Read only when a component counts worked days or hours (<see cref="CountsWork"/>); the pay by calendar days needs no plan.
     /// </summary>
-    private async Task<List<PayInputItem>> AssumedWorkAsync(Guid employmentId, List<DateOnly> assumed, IReadOnlyList<PayInputItem> known, List<SnapshotComponent> components, CancellationToken ct)
+    private static List<PayInputItem> AssumedWork(Guid employmentId, List<DateOnly> assumed, IReadOnlyList<PayInputItem> known, IReadOnlyDictionary<DateOnly, EffectiveShift> planned)
     {
         var items = new List<PayInputItem>();
-        if (!components.SelectMany(c => c.Versions).Any(v => v.Method is "attendance_linked" or "per_hour" || (v.Formula is { } f
-                && (f.Contains("$" + PayInputNames.WorkedDays, StringComparison.Ordinal) || f.Contains("$" + PayInputNames.WorkedHours, StringComparison.Ordinal)))))
-        {
-            return items;
-        }
 
         // A whole day of unpaid leave already approved up to the release date is a known fact: not a day worked.
         var away = known.Where(i => i.Name == PayInputNames.UnpaidLeaveDays && i.Value >= 1m && i.Date is not null).Select(i => i.Date!.Value).ToHashSet();
         foreach (var day in assumed)
         {
-            var shift = await shifts.ReadAsync(employmentId, day, ct).ConfigureAwait(false);
+            var shift = planned.GetValueOrDefault(day);
             if (shift?.DayType is "weekly_off" or "holiday" || away.Contains(day))
             {
                 continue;
@@ -403,12 +408,12 @@ internal sealed class PaySnapshotBuilder(
     }
 
     /// <summary>The planned weekly-off and holiday dates of the period: the processed day's type, else the effective shift (a day nothing plans is working).</summary>
-    private async Task<List<DateOnly>> NonWorkingAsync(Guid employmentId, DateOnly start, DateOnly end, Dictionary<DateOnly, string> processed, CancellationToken ct)
+    private async Task<List<DateOnly>> NonWorkingAsync(Guid employmentId, DateOnly start, DateOnly end, Dictionary<DateOnly, string> processed, IReadOnlyDictionary<DateOnly, EffectiveShift>? planned, CancellationToken ct)
     {
         var result = new List<DateOnly>();
         for (var d = start; d <= end; d = d.AddDays(1))
         {
-            var type = processed.TryGetValue(d, out var t) ? t : (await shifts.ReadAsync(employmentId, d, ct).ConfigureAwait(false))?.DayType;
+            var type = processed.TryGetValue(d, out var t) ? t : planned is not null ? planned.GetValueOrDefault(d)?.DayType : (await shifts.ReadAsync(employmentId, d, ct).ConfigureAwait(false))?.DayType;
             if (type is "weekly_off" or "holiday")
             {
                 result.Add(d);

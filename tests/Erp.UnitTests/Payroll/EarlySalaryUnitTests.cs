@@ -250,6 +250,21 @@ public sealed class EarlySalaryUnitTests
     }
 
     [Fact]
+    [Trait("Requirement", "FR-HRM-PAY-13")]
+    public void R_2177_comparisons_are_made_before_already_paid_and_an_early_payment_is_no_cause_of_a_change()
+    {
+        // 48,000 of 60,000 was paid early: the run pays 12,000 and compares 60,000 with 60,000. The approval threshold still looks at what is paid out.
+        Assert.False(PayVarianceRules.DualRequired(12_000m, null, 60_000m, 10m, 48_000m));
+        Assert.True(PayVarianceRules.DualRequired(12_000m, null, 60_000m, 10m));
+        Assert.True(PayVarianceRules.DualRequired(12_000m, 10_000m, 60_000m, 10m, 48_000m));
+        Assert.True(PayVarianceRules.DualRequired(30_000m, null, 60_000m, 10m, 48_000m)); // 78,000 against 60,000 is a real change
+        var month = new Month();
+        var (before, now) = (month.Build(), month.Due(48_000m).Build());
+        Assert.Empty(PayVarianceRules.Causes(before, now, statutoryChanged: false));
+        Assert.Equal([VarianceCauses.Inputs], PayVarianceRules.Causes(before, month.Amount(month.Bonus, 1m).Build(), statutoryChanged: false));
+    }
+
+    [Fact]
     public void FR_XM_05_a_snapshot_without_an_early_payment_keeps_its_bytes()
     {
         var text = System.Text.Encoding.UTF8.GetString(PaySnapshotCodec.Canonical(new Month().Build()));
@@ -267,7 +282,7 @@ public sealed class EarlySalaryUnitTests
     [Fact]
     public void CR_201_the_terms_have_no_default_and_exactly_one_of_share_and_cap_and_one_way_to_say_who()
     {
-        Dictionary<string, string[]> Check(EarlySalaryInput i, bool named = true) => EarlySalaryRules.Validate(i, named, Start, End, 2);
+        Dictionary<string, string[]> Check(EarlySalaryInput i, bool named = true) => EarlySalaryRules.Validate(i, named, Release, Start, End, 2);
         Assert.Empty(Check(Good));
         Assert.Equal(["earlySalary.paymentComponentId", "earlySalary.reason", "earlySalary.recoveryComponentId", "earlySalary.releaseDate", "earlySalary.sharePercent", "employmentIds"],
             Check(new EarlySalaryInput(null, null, null, null, null, null), named: false).Keys.Order(StringComparer.Ordinal).ToList());
@@ -275,7 +290,9 @@ public sealed class EarlySalaryUnitTests
         Assert.Equal([EarlySalaryRules.ShareRange], Check(Good with { SharePercent = 100.5m })["earlySalary.sharePercent"]);
         Assert.Equal([EarlySalaryRules.ShareRange], Check(Good with { SharePercent = 0m })["earlySalary.sharePercent"]);
         Assert.Equal([EarlySalaryRules.CapPositive], Check(Good with { SharePercent = null, CapAmount = 10.005m })["earlySalary.capAmount"]);
-        foreach (var outside in new[] { Start.AddDays(-1), End, End.AddDays(1) })
+        // R-2173: from the day the run is made to the period's last day, which is allowed; yesterday and the next month are not.
+        Assert.Empty(Check(Good with { ReleaseDate = End }));
+        foreach (var outside in new[] { Start.AddDays(-1), Release.AddDays(-1), End.AddDays(1) })
         {
             Assert.Equal([EarlySalaryRules.ReleaseDateOutside], Check(Good with { ReleaseDate = outside })["earlySalary.releaseDate"]);
         }
@@ -325,7 +342,7 @@ public sealed class EarlySalaryUnitTests
         var keys = files.SelectMany(f => File.ReadAllLines(Path.Combine(root, "src/Modules/Hrm", f)))
             .Where(l => l.Contains("public const string", StringComparison.Ordinal) && l.Contains("= P + \"", StringComparison.Ordinal))
             .Select(l => "errors.hrm.pay.early." + l[(l.IndexOf("P + \"", StringComparison.Ordinal) + 5)..l.LastIndexOf('"')]).ToList();
-        Assert.Equal(19, keys.Count);
+        Assert.Equal(22, keys.Count);
         void Both(string folder, string file, params IEnumerable<string>[] groups)
         {
             var (en, ur) = (Read(Path.Combine(contracts, folder, "Localization", file + ".en.json")), Read(Path.Combine(contracts, folder, "Localization", file + ".ur.json")));
@@ -333,7 +350,7 @@ public sealed class EarlySalaryUnitTests
         }
 
         Both("Payroll", "pay", keys, [PayEngine.EarlyComponent, PayEngine.EarlyNothing, "errors.hrm.pay.early.switch_changed", "hrm.pay.change.detail.early_release_on", "hrm.pay.change.detail.early_release_off"]);
-        Both("Payroll", "settlement", ["errors.hrm.settlement.early_salary_changed"]);
+        Both("Payroll", "settlement", ["errors.hrm.settlement.early_salary_changed", "errors.hrm.settlement.writeoff_grew"]);
         Both("Separations", "separations", ["hrm.separation.open.early_salary"]);
         Both("Compliance", "compliance", [Erp.Hrm.Application.Compliance.ReturnErrors.RunEarlySalary]);
     }

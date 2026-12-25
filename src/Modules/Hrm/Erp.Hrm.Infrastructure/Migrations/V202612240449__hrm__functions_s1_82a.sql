@@ -22,7 +22,8 @@ begin
     select * into v_run from hrm.pay_runs r where r.id = new.pay_run_id;
     if tg_op = 'INSERT' then
         if new.status <> 'reserved' or new.paid_amount is not null or v_run.id is null or v_run.kind <> 'early_salary' or v_run.company_id <> new.company_id
-           or v_run.pay_period_id <> new.pay_period_id or v_run.currency_code <> new.currency_code or not (v_run.status = any (v_open)) then
+           or v_run.pay_period_id <> new.pay_period_id or v_run.currency_code <> new.currency_code or not (v_run.status = any (v_open))
+           or not exists (select 1 from hrm.pay_periods p where p.id = new.pay_period_id and p.start_date = new.period_start and p.end_date = new.period_end) then
             raise exception 'early salary release %: made reserved, for an early_salary run of its company and period that is not yet in review', new.id
                 using errcode = '23514', constraint = 'ck_early_salary_releases_rules';
         end if;
@@ -43,8 +44,8 @@ begin
     if old.status = 'reserved' and new.status = 'released' then
         perform 1 from hrm.pay_periods p where p.id = new.pay_period_id for no key update;
         if not (v_run.status = any (v_final)) or v_result.id is null or new.paid_amount is null or v_result.net <> new.paid_amount
-           or exists (select 1 from hrm.pay_run_employees e join hrm.pay_runs r on r.id = e.pay_run_id
-                       where e.employment_id = new.employment_id and e.status <> 'excluded' and r.pay_period_id = new.pay_period_id
+           or exists (select 1 from hrm.pay_run_employees e join hrm.pay_runs r on r.id = e.pay_run_id join hrm.pay_periods p on p.id = r.pay_period_id
+                       where e.employment_id = new.employment_id and e.status <> 'excluded' and p.start_date <= new.period_end and p.end_date >= new.period_start
                          and r.kind in ('regular', 'final_settlement') and r.status = any (v_final)) then
             raise exception 'early salary release %: released with its locked result''s net, before the month is final for the person (FR-XM-27)', old.id
                 using errcode = '23514', constraint = 'ck_early_salary_releases_rules';

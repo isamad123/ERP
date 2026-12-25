@@ -18,6 +18,7 @@
   "errors.hrm.settlement.handover_to_leaver": "A task cannot be handed to the leaver.",
   "errors.hrm.settlement.in_regular_run": "The leaver is already in the regular run of the period of the last working day. Create the settlement before that run is created, or exclude them first.",
   "errors.hrm.settlement.item_resolved": "This open item is already resolved or its write-off waits for approval.",
+  "errors.hrm.settlement.writeoff_grew": "More is owed now than the amount this write-off was asked for, because the payroll run that had taken it off was reopened or reversed. Reject the request; the write-off is then asked again with the right amount.",
   "errors.hrm.settlement.items_open": "Open items are not resolved: recover, write off or reassign each one.",
   "errors.hrm.settlement.kind_not_manual": "Choose a kind of line HR may add: asset recovery, bonus, tax adjustment, provident fund payout or other.",
   "errors.hrm.settlement.leave_rule_missing": "Leave is to be paid out but the final settlement policy has no leave encashment rule.",

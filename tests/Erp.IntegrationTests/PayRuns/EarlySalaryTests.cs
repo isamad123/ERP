@@ -17,12 +17,13 @@ namespace Erp.IntegrationTests.PayRuns;
 
 /// <summary>
 /// Early salary release (slice S1.82a; CR-201, R-2096 to R-2108; FR-HRM-PAY-09, -10, -13, -15, -28, -30, -33; FR-XM-05, -26, -27, -29, -32) through the real API pipeline, the real job worker, the real
-/// approval route and a real PostgreSQL. Every amount is worked out by hand in the comments. <b>Every tax and policy number is FICTIONAL and for tests only</b> (AS-4). Dates are the harness clock's.
+/// approval route and a real PostgreSQL. Every amount is worked out by hand in the comments. <b>Every tax and policy number is FICTIONAL and for tests only</b> (AS-4). Dates are the harness clock's:
+/// each test starts on the 15th of a month (an early run is made inside the month it pays, R-2173) and moves the clock on to the month end.
 /// </summary>
 [Collection(TenancyGroup.Name)]
 [Trait("ChangeRequest", "CR-201")]
 [Trait("Requirement", "FR-HRM-PAY-15")]
-public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Runs = PayRunRig.Runs;
     private static readonly string[] Logins = [TenantLogins.Owner, TenantLogins.ReadWrite];
@@ -34,17 +35,29 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
     {
         _h = await AccessHarness.ForAsync(fx);
         _h.Clock.Reset();
+        var today = DateOnly.FromDateTime(_h.Clock.UtcNow.UtcDateTime);
+        On(new DateOnly(today.Year, today.Month, 15).AddMonths(-2));
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+    {
+        _h.Clock.Reset(); // other tests share the harness
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Moves the harness clock to an hour of a day in Karachi (the companies' time zone).</summary>
+    private void On(DateOnly day, int hour = 12) => _h.Clock.Advance(new DateTimeOffset(day.ToDateTime(new TimeOnly(hour, 0)), TimeSpan.FromHours(5)) - _h.Clock.UtcNow);
+
+    /// <summary>The 3rd of the month after the period: the month is over.</summary>
+    private void AfterMonth((Guid Id, DateOnly Start, DateOnly End) period) => On(period.End.AddDays(3));
 
     // ------------------------------------------------------------------ the whole path: 100% early, unpaid days after it, the rest carried and taken back under the cap
 
     [Fact]
     public async Task FR_XM_26_FR_XM_27_a_full_early_salary_is_balanced_at_month_end_and_what_was_paid_too_much_comes_back_from_the_next_month_under_the_recovery_cap()
     {
-        var p = await PaymentRig.CreateAsync(_h, fx);
-        var month = await EarlierPeriodAsync(p.Rig, 1);
+        var p = await PaymentRig.CreateAsync(_h, fx, thisMonth: true);
+        var month = p.Rig.Period;
         var days = month.End.DayNumber - month.Start.DayNumber + 1;
         var basic = 2_000m * days; // 2,000 a day in this month
         var employee = await p.EmployeeAsync(basic, p.Offline("cash"));
@@ -103,6 +116,8 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
             await RefusedAsync(login, ["ck_early_salary_releases_rules"], "delete from hrm.early_salary_releases where pay_run_id = $1", early);
         }
 
+        AfterMonth(month);
+
         // Then three days of unpaid leave. Month end: 2,000 x (days − 3), all of it already paid; net 0; 6,000 is carried forward, never a negative net.
         await UnpaidLeaveAsync(p.Rig, employee, release.AddDays(1), 3);
         var regular = await p.Rig.RunAsync(month.Id);
@@ -119,7 +134,9 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("paid", await _h.ScalarAsync<string>("select status from hrm.pay_runs where id = $1", Ct, regular));
 
         // The next month: 5% of the gross at most (R-2096), the rest waits; the line names the month it was paid early.
-        var next = await p.Rig.RunAsync();
+        var later = await LaterPeriodAsync(p.Rig);
+        AfterMonth(later);
+        var next = await p.Rig.RunAsync(later.Id);
         await CalculatedAsync(p.Rig, next);
         var part = basic * 0.05m;
         Assert.Equal((basic, part, basic - part), await FiguresAsync(next, employee));
@@ -156,7 +173,7 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
     [Fact]
     public async Task FR_XM_05_FR_XM_27_one_early_release_a_period_whose_run_can_be_changed_cancelled_or_reversed_before_payment_and_never_passes_the_regular_run()
     {
-        var p = await PaymentRig.CreateAsync(_h, fx);
+        var p = await PaymentRig.CreateAsync(_h, fx, thisMonth: true);
         var one = await p.EmployeeAsync(60_000m, p.Offline("cash"));
         var two = await p.EmployeeAsync(40_000m, p.Offline("cash"));
         var parts = await PartsAsync(p.Rig);
@@ -188,6 +205,8 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(manager, $"{Runs}/{both}/holds", new { employmentId = one, reason = "wait" }, Ct)).Status);
         var whatIf = await _h.PostAsync(manager, "/api/hrm/pay/whatif", new { runId = own, changes = new[] { new { kind = "raise", percent = 10, validFrom = PayRunRig.Iso(period.Start), componentIds = new[] { p.Basic.Id } } } }, Ct);
         Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.pay.early.provisional"), (whatIf.Status, whatIf.Json.GetProperty("title").GetString()));
+
+        AfterMonth(period);
 
         // The regular run was calculated before the early run locked: it no longer agrees with the ledger and is sent back at its lock (R-2104).
         var regular = await p.Rig.RunAsync();
@@ -227,7 +246,7 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
     [Fact]
     public async Task R_2104_FR_XM_32_an_early_run_calculated_first_cannot_lock_once_the_month_is_final_and_nobody_approves_their_own_early_salary()
     {
-        var p = await PaymentRig.CreateAsync(_h, fx);
+        var p = await PaymentRig.CreateAsync(_h, fx, thisMonth: true);
         var employee = await p.EmployeeAsync(60_000m, p.Offline("cash"));
         var parts = await PartsAsync(p.Rig);
         await SwitchAsync(p.Rig.Group, on: true);
@@ -247,6 +266,8 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
         Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(self, $"/api/wf/tasks/{task}/approve", new { comment = "mine" }, Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(other, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct)).Status);
 
+        AfterMonth(p.Rig.Period);
+
         // The regular run of the month is made and locked meanwhile: the early run is sent back, nothing is paid twice.
         var regular = await p.Rig.RunAsync();
         await CalculatedAsync(p.Rig, regular);
@@ -260,7 +281,7 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
     public async Task R_2100_every_day_without_a_known_result_is_assumed_worked_for_pay_that_counts_worked_days_and_early_runs_leave_other_lists_alone()
     {
         // TEST: a basic of 30,000 and an earning of 1,000 for each worked day. No day is processed and no shift is planned, so every day of the month counts as working (R-301).
-        var rig = await PayRunRig.CreateAsync(_h, fx, lanes: 1);
+        var rig = await PayRunRig.CreateAsync(_h, fx, lanes: 1, thisMonth: true);
         await rig.SettingAsync("hrm.bank_accounts.requires_approval", false);
         var from = rig.Period.Start.AddDays(-400);
         var basic = await rig.ComponentAsync("earning", 1, PayRunRig.Version(from, "fixed", "calendar_days"));
@@ -282,6 +303,8 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
         var refused = await _h.PostAsync(rig.Manager, $"{Runs}/{early}/lock", null, Ct);
         Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.pay.early.switched_off"), (refused.Status, refused.Json.GetProperty("title").GetString()));
 
+        AfterMonth(rig.Period);
+
         // The month itself still reads no assumed day: the regular run counts what attendance recorded, which is nothing.
         var regular = await rig.RunAsync();
         await CalculatedAsync(rig, regular);
@@ -293,7 +316,9 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
     [Fact]
     public async Task FR_HRM_PAY_17_the_tax_of_an_early_projection_is_provisional_and_is_counted_once_by_the_regular_run()
     {
-        var t = await TaxTestSupport.RigAsync(_h, fx);
+        var today = DateOnly.FromDateTime(_h.Clock.UtcNow.UtcDateTime);
+        On(new DateOnly(today.Month >= 7 ? today.Year : today.Year - 1, 7, 15)); // the first month of the tax year
+        var t = await TaxTestSupport.RigAsync(_h, fx, thisMonth: true);
         var rig = t.Rig;
         var (_, slab) = await TaxTestSupport.SlabAsync(_h, rig.Company, t.Periods[0].Start);
         await TaxTestSupport.RuleAsync(_h, rig, slab, "tax_year_start");
@@ -315,12 +340,15 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1L, await LinesOfAsync(early, employee));
         await LockAsync(rig, early);
 
+        AfterMonth((first.Id, first.Start, first.End));
+
         // Month end: the same tax once, 97,500 already paid, net 0. The next month: 2,500 again (counted twice it would be less), 200,000 taxable to date.
         var regular = await rig.RunAsync(first.Id);
         await CalculatedAsync(rig, regular);
         Assert.Equal((100_000m, 100_000m, 0m), await FiguresAsync(regular, employee));
         Assert.Equal(2_500m, await TaxTestSupport.TaxOfAsync(_h, t, regular, employee));
         await LockAsync(rig, regular);
+        AfterMonth((t.Periods[1].Id, t.Periods[1].Start, t.Periods[1].End));
         var next = await rig.RunAsync(t.Periods[1].Id);
         await CalculatedAsync(rig, next);
         Assert.Equal(2_500m, await TaxTestSupport.TaxOfAsync(_h, t, next, employee));
@@ -335,9 +363,10 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
         var rig = await SettlementRig.CreateAsync(_h, fx);
         await rig.SettlementPolicyAsync();
         await rig.GratuityPolicyAsync(grantsNone: true);
-        var period = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, rig.O.PayGroup, rig.LastMonth);
-        var days = DateTime.DaysInMonth(rig.LastMonth.Year, rig.LastMonth.Month);
-        var (employee, _) = await rig.HireAsync(rig.LastMonth.AddYears(-1), 2_000m * days);
+        var month = new DateOnly(rig.Today.Year, rig.Today.Month, 1);
+        var period = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, rig.O.PayGroup, month);
+        var days = DateTime.DaysInMonth(month.Year, month.Month);
+        var (employee, _) = await rig.HireAsync(month.AddYears(-1), 2_000m * days);
         var parts = await PartsAsync(rig.Company, rig.Hr);
         await SwitchAsync(rig.O.PayGroup, on: true);
 
@@ -345,7 +374,7 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
         var created = await _h.PostAsync(rig.Hr, Runs, new
         {
             payGroupId = rig.O.PayGroup, payPeriodId = period, kind = "early_salary", employmentIds = new[] { employee },
-            earlySalary = new { releaseDate = PayRunRig.Iso(rig.LastMonth.AddDays(9)), sharePercent = 60, reason = "Eid", paymentComponentId = parts.Payment, recoveryComponentId = parts.Recovery },
+            earlySalary = new { releaseDate = PayRunRig.Iso(month.AddDays(14)), sharePercent = 60, reason = "Eid", paymentComponentId = parts.Payment, recoveryComponentId = parts.Recovery },
         }, Ct);
         Assert.True(created.Status == HttpStatusCode.Created, created.Body);
         var early = created.Json.GetProperty("id").GetGuid();
@@ -355,7 +384,8 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
         var paid = 1_200m * days;
         Assert.Equal(paid, await BalanceAsync(early));
 
-        var separation = await rig.SeparationAsync(employee, "retirement", rig.LastMonth, 0, rig.LastMonth.AddDays(19), completed: true);
+        var separation = await rig.SeparationAsync(employee, "retirement", month, 0, month.AddDays(19), completed: true);
+        On(month.AddMonths(1).AddDays(2));
         var id = await rig.OpenAsync(separation);
         await rig.CalculateAsync(id);
         var detail = await rig.DetailAsync(id);
@@ -385,24 +415,26 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
         var rig = await SettlementRig.CreateAsync(_h, fx);
         await rig.SettlementPolicyAsync();
         await rig.GratuityPolicyAsync(grantsNone: true);
-        var period = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, rig.O.PayGroup, rig.LastMonth);
-        var days = DateTime.DaysInMonth(rig.LastMonth.Year, rig.LastMonth.Month);
-        var (employee, _) = await rig.HireAsync(rig.LastMonth.AddYears(-1), 2_000m * days);
+        var month = new DateOnly(rig.Today.Year, rig.Today.Month, 1);
+        var period = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, rig.O.PayGroup, month);
+        var days = DateTime.DaysInMonth(month.Year, month.Month);
+        var (employee, _) = await rig.HireAsync(month.AddYears(-1), 2_000m * days);
         var parts = await PartsAsync(rig.Company, rig.Hr);
         await SwitchAsync(rig.O.PayGroup, on: true);
 
         // The separation is accepted first (last day the 20th; the employment's own date is written only afterwards): the projection pays 20 days, 40,000 (R-2100).
-        var separation = await rig.SeparationAsync(employee, "retirement", rig.LastMonth, 0, rig.LastMonth.AddDays(19), completed: false);
+        var separation = await rig.SeparationAsync(employee, "retirement", month, 0, month.AddDays(19), completed: false);
         var created = await _h.PostAsync(rig.Hr, Runs, new
         {
             payGroupId = rig.O.PayGroup, payPeriodId = period, kind = "early_salary", employmentIds = new[] { employee },
-            earlySalary = new { releaseDate = PayRunRig.Iso(rig.LastMonth.AddDays(9)), sharePercent = 100, reason = "Eid", paymentComponentId = parts.Payment, recoveryComponentId = parts.Recovery },
+            earlySalary = new { releaseDate = PayRunRig.Iso(month.AddDays(14)), sharePercent = 100, reason = "Eid", paymentComponentId = parts.Payment, recoveryComponentId = parts.Recovery },
         }, Ct);
         Assert.True(created.Status == HttpStatusCode.Created, created.Body);
         var early = created.Json.GetProperty("id").GetGuid();
         await rig.CalculateRunAsync(early);
         Assert.Equal(40_000m, await _h.ScalarAsync<decimal>("select net from hrm.pay_results where pay_run_id = $1", Ct, early));
         Assert.True((await rig.LockRunAsync(early)).Status == HttpStatusCode.OK);
+        On(month.AddMonths(1).AddDays(2));
 
         var id = await rig.OpenAsync(separation);
         await rig.CalculateAsync(id);
@@ -424,7 +456,7 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
     [Trait("Requirement", "FR-HRM-PAY-30")]
     public async Task FR_HRM_PAY_28_FR_HRM_PAY_30_the_early_slip_says_provisional_the_month_end_slip_shows_what_was_paid_and_the_journal_books_the_payment_on_its_own_date()
     {
-        var r = await PayslipRig.CreateAsync(_h, fx, lockRun: false);
+        var r = await PayslipRig.CreateAsync(_h, fx, lockRun: false, thisMonth: true);
         var rig = r.Pay.Rig;
         var parts = await PartsAsync(rig);
         await SwitchAsync(rig.Group, on: true);
@@ -447,6 +479,8 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("Early payment, provisional", text, StringComparison.Ordinal);
         Assert.Contains("40,000.00", text, StringComparison.Ordinal);
         Assert.Contains("50,000.00", text, StringComparison.Ordinal);
+
+        AfterMonth(rig.Period);
 
         // Month end: 50,000, already paid 40,000, 10,000 to pay; the year's figures are the month's true ones (R-2105).
         var regular = await r.CalculatedRunAsync();
@@ -573,9 +607,10 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(locked.Status == HttpStatusCode.OK, locked.Body);
     }
 
-    private async Task<(Guid Id, DateOnly Start, DateOnly End)> EarlierPeriodAsync(PayRunRig rig, int monthsBack)
+    /// <summary>The month after the rig's.</summary>
+    private async Task<(Guid Id, DateOnly Start, DateOnly End)> LaterPeriodAsync(PayRunRig rig)
     {
-        var start = rig.Period.Start.AddMonths(-monthsBack);
+        var start = rig.Period.Start.AddMonths(1);
         await _h.PostAsync(rig.Manager, $"/api/hrm/pay-groups/{rig.Group}/periods/generate", new { taxYear = start.Month >= 7 ? start.Year : start.Year - 1 }, Ct); // already there when the year is the rig's
         var id = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, rig.Group, start);
         return (id, start, await _h.ScalarAsync<DateOnly>("select end_date from hrm.pay_periods where id = $1", Ct, id));
@@ -589,21 +624,23 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     /// <summary>An approved unpaid leave of whole days (written as S1.32b leaves it).</summary>
-    private async Task UnpaidLeaveAsync(PayRunRig rig, Guid employment, DateOnly from, int days)
+    private Task UnpaidLeaveAsync(PayRunRig rig, Guid employment, DateOnly from, int days) => UnpaidLeaveAsync(rig.Hr, rig.Company, employment, from, days);
+
+    private async Task UnpaidLeaveAsync(Guid hr, Guid company, Guid employment, DateOnly from, int days)
     {
-        var type = await _h.PostAsync(rig.Hr, "/api/hrm/leave-types", new { companyId = rig.Company, code = PayRunRig.Code("UL"), nameI18n = new { en = "Unpaid leave", ur = "بلا تنخواہ رخصت" }, isPaid = false, isUnpaidDeduction = true, counting = "calendar_days", unit = "day", requiresDocument = false, isCompOff = false }, Ct);
+        var type = await _h.PostAsync(hr, "/api/hrm/leave-types", new { companyId = company, code = PayRunRig.Code("UL"), nameI18n = new { en = "Unpaid leave", ur = "بلا تنخواہ رخصت" }, isPaid = false, isUnpaidDeduction = true, counting = "calendar_days", unit = "day", requiresDocument = false, isCompOff = false }, Ct);
         Assert.True(type.Status == HttpStatusCode.Created, type.Body);
         var request = Guid.CreateVersion7();
         await _h.ExecAsync("""
             insert into hrm.leave_requests (id, company_id, request_no, employment_id, leave_type_id, start_date, end_date, start_part, end_part, days, file_ids, status, custom, created_at, created_by, updated_at, updated_by)
             values ($1, $2, 'TEST-' || $1::text, $3, $4, $5, $6, 'full', 'full', $7, '{}', 'approved', '{}'::jsonb, now(), $8, now(), $8)
-            """, Ct, request, rig.Company, employment, type.Json.GetProperty("id").GetGuid(), from, from.AddDays(days - 1), (decimal)days, BaselineSeed.SystemUserId);
+            """, Ct, request, company, employment, type.Json.GetProperty("id").GetGuid(), from, from.AddDays(days - 1), (decimal)days, BaselineSeed.SystemUserId);
         for (var i = 0; i < days; i++)
         {
             await _h.ExecAsync("""
                 insert into hrm.leave_request_days (id, company_id, leave_request_id, employment_id, leave_date, quantity, is_paid, request_status, day_kind, created_at, created_by, updated_at, updated_by)
                 values ($1, $2, $3, $4, $5, 1, false, 'approved', 'leave', now(), $6, now(), $6)
-                """, Ct, Guid.CreateVersion7(), rig.Company, request, employment, from.AddDays(i), BaselineSeed.SystemUserId);
+                """, Ct, Guid.CreateVersion7(), company, request, employment, from.AddDays(i), BaselineSeed.SystemUserId);
         }
     }
 

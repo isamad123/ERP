@@ -165,6 +165,8 @@
   "run.flags.flag.below_minimum_wage": "کم از کم اجرت سے کم",
   "run.flags.flag.below_minimum_wage_blocking": "کم از کم اجرت سے کم",
   "run.flags.flag.minimum_wage_unknown": "علاقے کی کم از کم اجرت نہیں ملی",
+  "run.flags.flag.early_other_currency": "کسی اور کرنسی میں قبل از وقت ادائیگی باقی ہے؛ یہ پے رن اسے منہا نہیں کرتا",
+  "run.flags.flag.early_month_open": "پچھلے مہینے کی قبل از وقت ادائیگی اس مہینے کے حتمی ہونے تک شامل نہیں کی گئی",
   "run.flags.flag.excluded": "خارج",
   "run.flags.flag.not_eligible": "اہل نہیں",
   "run.flags.act.exclude": "خارج کریں",

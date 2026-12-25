@@ -52,7 +52,7 @@ public static class EarlySalaryRules
     public const string ProjectionProvider = "projection";
 
     /// <summary>The problems of the request by field (the components are checked against the company's data by the service).</summary>
-    public static Dictionary<string, string[]> Validate(EarlySalaryInput input, bool named, DateOnly periodStart, DateOnly periodEnd, int decimals)
+    public static Dictionary<string, string[]> Validate(EarlySalaryInput input, bool named, DateOnly today, DateOnly periodStart, DateOnly periodEnd, int decimals)
     {
         ArgumentNullException.ThrowIfNull(input);
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
@@ -61,9 +61,9 @@ public static class EarlySalaryRules
         {
             Fail("releaseDate", Required);
         }
-        else if (day < periodStart || day >= periodEnd)
+        else if (day < today || day < periodStart || day > periodEnd)
         {
-            Fail("releaseDate", ReleaseDateOutside); // on the last day nothing is left to project: the regular run pays the month
+            Fail("releaseDate", ReleaseDateOutside); // R-2173: from the day the run is made to the period's last day; a month that ended is paid by its regular run
         }
 
         if ((input.SharePercent is null) == (input.CapAmount is null))

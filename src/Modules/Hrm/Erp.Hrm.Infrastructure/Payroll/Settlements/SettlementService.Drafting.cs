@@ -646,6 +646,7 @@ internal sealed partial class SettlementService
         decimal amount;
         Guid? sourceId = null;
         Guid? own = null;
+        var currency = row.CurrencyCode;
         var basis = new Dictionary<string, object?>(StringComparer.Ordinal) { ["itemId"] = item.Id, ["source"] = item.Source };
         if (item.Source == "loans")
         {
@@ -670,6 +671,7 @@ internal sealed partial class SettlementService
             amount = await EarlySalary.EarlySalaryLedger.BalanceAsync(db, release.Id, ct).ConfigureAwait(false);
             sourceId = release.Id;
             own = release.RecoveryComponentId;
+            currency = release.CurrencyCode; // R-2171: in another currency the line is incomplete and the item is written off, never taken as if it were the settlement's currency
             basis["releaseDate"] = release.ReleaseDate;
             basis["paidEarly"] = release.PaidAmount;
             basis["balance"] = amount;
@@ -685,8 +687,8 @@ internal sealed partial class SettlementService
             return null; // an expense claim recovered with the leaver: the settlement run pays a claim approved for payroll; no line of its own
         }
 
-        var steps = new List<string> { string.Create(CultureInfo.InvariantCulture, $"{item.Source} {item.Detail ?? item.ItemKey}: {amount} {row.CurrencyCode} recovered in the settlement") };
-        return await AddComputedLineAsync(row, kind, LineResolution, SettlementLineOutcome.Calculated, null, amount, row.CurrencyCode, policy, periodEnd, basis, steps, item.Id, sourceId, now, user, ct, own).ConfigureAwait(false);
+        var steps = new List<string> { string.Create(CultureInfo.InvariantCulture, $"{item.Source} {item.Detail ?? item.ItemKey}: {amount} {currency} recovered in the settlement") };
+        return await AddComputedLineAsync(row, kind, LineResolution, SettlementLineOutcome.Calculated, null, amount, currency, policy, periodEnd, basis, steps, item.Id, sourceId, now, user, ct, own).ConfigureAwait(false);
     }
 
     /// <summary>Adds a calculated or recovery line, with the component the policy names for its kind (checked: in force, not statutory, of the right direction).</summary>

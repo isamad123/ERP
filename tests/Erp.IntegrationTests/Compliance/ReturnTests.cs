@@ -235,8 +235,12 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
     [Trait("ChangeRequest", "CR-201")]
     public async Task CR_201_R_2105_a_certificate_and_a_rewards_statement_count_the_month_once_and_a_return_refuses_an_early_salary_run()
     {
+        _h.Clock.Reset();
+        var now = DateOnly.FromDateTime(_h.Clock.UtcNow.UtcDateTime);
+        _h.Clock.Advance(new DateTimeOffset(new DateOnly(now.Year, now.Month, 15).AddMonths(-1).ToDateTime(new TimeOnly(12, 0)), TimeSpan.FromHours(5)) - _h.Clock.UtcNow); // an early run is made inside its month (R-2173)
+
         // By hand: 50,000 a month, 40,000 of it paid early (80%). The month: gross 50,000, "already paid" 40,000, 10,000 to pay. The year's true figures: 50,000, no deduction, net 50,000.
-        var r = await PayslipRig.CreateAsync(_h, fx, lockRun: false);
+        var r = await PayslipRig.CreateAsync(_h, fx, lockRun: false, thisMonth: true);
         var rig = r.Pay.Rig;
         var officer = await OfficerAsync(r);
         var from = rig.Period.Start.AddDays(-400);
@@ -254,6 +258,7 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
         await rig.AskAsync(early);
         await rig.RunJobsAsync();
         await r.LockAsync(early);
+        _h.Clock.Reset(); // the month is over
         await r.LockAsync(await r.CalculatedRunAsync());
         Assert.Equal(10_000m, await _h.ScalarAsync<decimal>("select net from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, r.Run, r.A));
 

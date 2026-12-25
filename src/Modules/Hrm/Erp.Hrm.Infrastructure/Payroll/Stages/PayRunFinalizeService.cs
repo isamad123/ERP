@@ -88,6 +88,21 @@ internal sealed class PayRunFinalizeService(
 
     public async Task<PeopleResult> LockAsync(Guid runId, CancellationToken cancellationToken)
     {
+        try
+        {
+            return await LockOnceAsync(runId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateException e) when (EarlySalary.EarlySalaryLedger.BalanceChanged(e))
+        {
+            // S1.82a (R-2176): another run took the same early payment off, or it was written off, between this lock's check and its ledger entry. Nothing of this lock was saved; asked again, it
+            // reads the new balance and sends the run back in words.
+            db.ChangeTracker.Clear();
+            return await LockOnceAsync(runId, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<PeopleResult> LockOnceAsync(Guid runId, CancellationToken cancellationToken)
+    {
         var (probe, refusal) = await RunAsync(runId, PayRunPermissions.Run, cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
         {
@@ -114,8 +129,8 @@ internal sealed class PayRunFinalizeService(
             return PeopleResult.Conflict(NotLockable, new Dictionary<string, object?> { ["status"] = run.Status });
         }
 
-        // S1.82a (R-2104): this lock and the lock of an early salary run of the same period follow each other.
-        await EarlySalary.EarlySalaryLedger.HoldPeriodAsync(db, run.PayPeriodId, cancellationToken).ConfigureAwait(false);
+        // S1.82a (R-2104): this lock and the lock of an early salary run of the same days follow each other.
+        await EarlySalary.EarlySalaryLedger.HoldPeriodAsync(db, run, cancellationToken).ConfigureAwait(false);
 
         // S1.43 (FR-XM-29): a final-settlement run locks only when every leaver's settlement is approved and the run worked out exactly its lines.
         if (await Settlements.SettlementLocking.NotReadyAsync(db, run, cancellationToken).ConfigureAwait(false) is { Count: > 0 } notReady)
@@ -160,9 +175,9 @@ internal sealed class PayRunFinalizeService(
         var deferred = Retro.RetroInputProvider.Deferred(run.StageLog);
         retroChanged += retroUsed.Count(deferred.Contains);
         // S1.82a (CR-201): an early run needs the pay group's switch and a period not yet final for its people; a run that pays the period takes off exactly what the ledger still holds.
-        var periodStart = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == run.PayPeriodId).Select(p => p.StartDate).FirstAsync(cancellationToken).ConfigureAwait(false);
-        var earlyProblem = run.Kind == PayRunKinds.EarlySalary ? await EarlySalary.EarlySalaryLedger.LockProblemAsync(db, run, cancellationToken).ConfigureAwait(false)
-            : await EarlySalary.EarlySalaryLedger.ChangedAsync(db, run, periodStart, cancellationToken).ConfigureAwait(false) > 0 ? EarlySalary.EarlySalaryRuns.Changed : null;
+        var paidPeriod = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == run.PayPeriodId, cancellationToken).ConfigureAwait(false);
+        var earlyProblem = run.Kind == PayRunKinds.EarlySalary ? await EarlySalary.EarlySalaryLedger.LockProblemAsync(db, run, paidPeriod, cancellationToken).ConfigureAwait(false)
+            : await EarlySalary.EarlySalaryLedger.ChangedAsync(db, run, paidPeriod, cancellationToken).ConfigureAwait(false) > 0 ? EarlySalary.EarlySalaryRuns.Changed : null;
         if (approved is null || approved != fingerprint || pending > 0 || retroChanged > 0 || advanceChanged > 0 || earlyProblem is not null || blocked.Count > 0)
         {
             // The run cannot be finalized as approved: it goes back to calculated with the new flags and its approval let go, so it is fixed (or recalculated),

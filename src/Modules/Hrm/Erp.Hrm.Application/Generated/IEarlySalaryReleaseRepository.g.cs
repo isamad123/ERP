@@ -56,6 +56,8 @@ public static class EarlySalaryReleaseAccess
         new("employment_id", "EmploymentId", null),
         new("pay_run_id", "PayRunId", null),
         new("pay_period_id", "PayPeriodId", null),
+        new("period_start", "PeriodStart", null),
+        new("period_end", "PeriodEnd", null),
         new("release_date", "ReleaseDate", null),
         new("share_percent", "SharePercent", "salary"),
         new("cap_amount", "CapAmount", "salary"),
