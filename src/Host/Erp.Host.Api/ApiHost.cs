@@ -309,6 +309,7 @@ public static partial class ApiHost
         services.AddScoped<IFeatureFlags>(sp => sp.GetRequiredService<SettingsService>());
         services.AddScoped<ISettingChanges>(sp => sp.GetRequiredService<SettingsService>()); // S1.64c (R-981)
         services.AddScoped<ISettingsAdministration, SettingsAdministrationService>();
+        services.AddScoped<ISettingsFileService, SettingsFileService>(); // S1.74d2 (FR-ADM-SET-05, FR-ADM-SET-09)
         Erp.Kernel.Infrastructure.Settings.LanguageSettingGuards.AddLanguageSettingGuards(services); // S1.19a
         Erp.Kernel.Infrastructure.Settings.BrandingColourGuards.AddBrandingColourGuards(services); // S1.74a-r1 (R-1254)
         services.AddScoped<Erp.Kernel.Contracts.Settings.IBrandingService, Erp.Kernel.Infrastructure.Settings.BrandingService>(); // S1.15a

@@ -38,5 +38,8 @@
   "flags.sources.tenant": "ادارہ",
   "flags.sources.company": "کمپنی",
   "flags.sources.user_group": "صارفین کا گروپ",
-  "flags.sources.entitlement": "لائسنس میں شامل نہیں"
+  "flags.sources.entitlement": "لائسنس میں شامل نہیں",
+  "errors.settings.compare_invalid": "کوئی دوسری کمپنی یا ترتیبات کی فائل چنیں، دونوں نہیں۔",
+  "errors.settings.file_invalid": "یہ اس پروڈکٹ کی ترتیبات کی فائل نہیں۔",
+  "errors.settings.file_changed": "فائل خراب ہے یا اس میں ترمیم کی گئی ہے، اس لیے استعمال نہیں ہو سکتی۔ اسے دوبارہ برآمد کریں۔"
 }

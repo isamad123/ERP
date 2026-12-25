@@ -389,5 +389,19 @@
   "custom.error.unknown_field": "یہ خانہ موجود نہیں۔",
   "custom.error.field_retired": "یہ خانہ ریٹائر ہو چکا ہے اور بدلا نہیں جا سکتا۔",
   "custom.error.unknown_reference": "منتخب شخص نہیں ملا۔",
-  "custom.error.invalid_date": "درست تاریخ لکھیں۔"
+  "custom.error.invalid_date": "درست تاریخ لکھیں۔",
+  "settings.compare": "موازنہ یا نقل",
+  "settings.compare.title": "{name} کی ترتیبات کا موازنہ",
+  "settings.compare.note": "ان ترتیبات کے ساتھ کوئی دوسری کمپنی یا کسی دوسرے ماحول کی ترتیبات کی فائل رکھیں۔ جب تک آپ قدریں چن کر نقل نہ کریں کچھ تبدیل نہیں ہوتا۔",
+  "settings.compare.company": "دوسری کمپنی",
+  "settings.compare.file": "ترتیبات کی فائل",
+  "settings.compare.export": "ان ترتیبات کو فائل میں محفوظ کریں",
+  "settings.compare.same": "ترتیبات ایک جیسی ہیں۔",
+  "settings.compare.differences": "مختلف ترتیبات",
+  "settings.compare.setting": "ترتیب",
+  "settings.compare.other": "دوسری",
+  "settings.compare.copy": "{count, plural, one {# قدر نقل کریں} other {# قدریں نقل کریں}}",
+  "settings.compare.blocked.unknown": "اس تنصیب میں ایسی کوئی ترتیب نہیں۔",
+  "settings.compare.blocked.stays": "یہ قدر صرف وہیں معنی رکھتی ہے جہاں دی گئی، اس لیے نقل نہیں ہوتی۔",
+  "settings.compare.blocked.layer": "یہ اس سطح پر مقرر نہیں ہوتی۔"
 }

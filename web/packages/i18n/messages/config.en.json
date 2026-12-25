@@ -389,5 +389,19 @@
   "custom.error.unknown_field": "This field does not exist.",
   "custom.error.field_retired": "This field is retired and cannot be changed.",
   "custom.error.unknown_reference": "The person chosen was not found.",
-  "custom.error.invalid_date": "Enter a valid date."
+  "custom.error.invalid_date": "Enter a valid date.",
+  "settings.compare": "Compare or copy",
+  "settings.compare.title": "Compare the settings of {name}",
+  "settings.compare.note": "Put another company, or a settings file from another environment, beside these settings. Nothing changes until you choose values and copy them.",
+  "settings.compare.company": "Another company",
+  "settings.compare.file": "A settings file",
+  "settings.compare.export": "Save these settings as a file",
+  "settings.compare.same": "The settings are the same.",
+  "settings.compare.differences": "Settings that differ",
+  "settings.compare.setting": "Setting",
+  "settings.compare.other": "The other",
+  "settings.compare.copy": "{count, plural, one {Copy # value} other {Copy # values}}",
+  "settings.compare.blocked.unknown": "This installation has no such setting.",
+  "settings.compare.blocked.stays": "This value counts only where it was given, so it is not copied.",
+  "settings.compare.blocked.layer": "This is not set at this level."
 }

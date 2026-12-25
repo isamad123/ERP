@@ -93,7 +93,13 @@ function query(values: Record<string, string | undefined | null>): string {
 
 export interface Target { layer: SettingLayer; scopeId: string | null }
 
+/** Settings as a file of `erp.settings/1` (S1.74d2); the web passes it on as it is, the server checks it. */
+export interface SettingsFile { format: string; madeAt: string; environment: string; settings: { key: string; value: unknown }[]; checksum: string }
+export interface SettingComparison { key: string; value: unknown; other: unknown; canCopy: boolean; blocked: 'unknown' | 'stays' | 'layer' | null }
+
 export const settingsApi = {
+  file: (companyId: string | null) => requestJson<SettingsFile>('GET', `/api/cfg/settings/file${query({ companyId })}`),
+  compare: (body: { companyId: string | null; otherCompanyId?: string; file?: unknown }) => requestJson<SettingComparison[]>('POST', '/api/cfg/settings/compare', { body }),
   list: (filters: { search?: string | undefined; module?: string | undefined; area?: string | undefined; companyId?: string | undefined }) =>
     requestJson<SettingItem[]>('GET', `/api/cfg/settings${query(filters)}`),
   detail: (key: string, companyId?: string | null) => requestJson<SettingDetail>('GET', `/api/cfg/settings/${enc(key)}${query({ companyId })}`),
