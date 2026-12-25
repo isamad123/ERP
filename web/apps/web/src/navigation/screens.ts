@@ -9,7 +9,7 @@ import type { MessageKey } from '@erp/i18n';
 import type { LicenceState, PermissionGrant } from '../api/kernel';
 
 /** Menu areas in the fixed product order (ruling Q8). */
-export const MENU_GROUPS = ['home', 'approvals', 'people', 'time', 'payroll', 'administration'] as const;
+export const MENU_GROUPS = ['home', 'approvals', 'my', 'people', 'time', 'payroll', 'administration'] as const;
 export type MenuGroup = (typeof MENU_GROUPS)[number];
 
 export interface ScreenDeclaration {

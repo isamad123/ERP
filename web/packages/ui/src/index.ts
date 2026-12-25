@@ -6,6 +6,7 @@ import './styles/controls.css';
 import './styles/fields.css';
 import './styles/overlays.css';
 import './styles/navigation.css';
+import './styles/tables.css';
 
 export * from './components/Button';
 export * from './components/Feedback';
@@ -15,3 +16,4 @@ export * from './components/Fields';
 export * from './components/NumberDate';
 export * from './components/QrCode';
 export * from './components/ScrollRegion';
+export * from './components/Avatar';

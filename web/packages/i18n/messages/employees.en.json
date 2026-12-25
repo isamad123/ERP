@@ -40,6 +40,7 @@
   "emp.status.on_notice": "On notice",
   "emp.status.separated": "Separated",
   "emp.status.cancelled": "Cancelled",
+  "emp.hire.problems": "{count, plural, one {{shown} field needs your attention} other {{shown} fields need your attention}}",
   "emp.hire.title": "Hire an employee",
   "emp.hire.description": "Six steps. What you enter is saved as an unfinished hire every few seconds, so you can close the page and come back.",
   "emp.hire.denied": "You may not hire employees.",

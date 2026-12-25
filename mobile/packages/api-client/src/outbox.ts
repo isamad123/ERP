@@ -1,5 +1,5 @@
 import type { ApiClient } from './client.ts';
-import { ApiError, OfflineError } from './errors.ts';
+import { ApiError, OfflineError, notJudged } from './errors.ts';
 import type { Receipt } from './errors.ts';
 import type { Clock } from './types.ts';
 
@@ -19,6 +19,8 @@ export interface OutboxItem {
   body: unknown;
   /** When the person did it (ISO 8601). */
   capturedAt: string;
+  /** Its place in the queue, where that is not its capture time: made after an earlier action of its group while the clock had gone back (R-1792). Never sent or shown. */
+  order?: string;
   ifMatch?: number;
   /** References to evidence (a photo's local name) that must be uploaded before or with the action; shown, never read here. */
   evidence: string[];
@@ -46,6 +48,8 @@ export interface OutboxItem {
   detail?: Record<string, unknown> | null;
   /** Body fields removed once the server has answered (review S1.68 M2: a punch's coordinates are needed only to send it, never kept after). */
   redact?: string[];
+  /** Body fields removed once the server has taken the action; a refused one keeps them until the person removes it, or their words would be gone unseen (S1.76a, R-1793). */
+  redactAccepted?: string[];
   /**
    * Fields of a module's own answer kept in `detail` when the receipt is nested in it (S1.70b: a task event's `location` verdict: result, flag and distance, never a position). The rest of
    * such an answer is still not kept (R-1233).
@@ -62,10 +66,10 @@ export interface OutboxItem {
  */
 export type OutboxPreparer = (item: OutboxItem) => Promise<unknown>;
 
-/** The body without the fields the item says to drop once the server has answered. */
-function redacted(item: OutboxItem): unknown {
-  if (!item.redact?.length || typeof item.body !== 'object' || item.body === null) return item.body;
-  const drop = new Set(item.redact);
+/** The body without the fields the item says to drop once the server has answered (or, for some, once it has taken the action). */
+function redacted(item: OutboxItem, taken: boolean): unknown {
+  const drop = new Set([...(item.redact ?? []), ...(taken ? (item.redactAccepted ?? []) : [])]);
+  if (drop.size === 0 || typeof item.body !== 'object' || item.body === null) return item.body;
   return Object.fromEntries(Object.entries(item.body as Record<string, unknown>).filter(([field]) => !drop.has(field)));
 }
 
@@ -89,6 +93,9 @@ export function detailOf(source: unknown): Record<string, unknown> | null {
   for (const [k, v] of Object.entries(source as Record<string, unknown>)) if (!NOT_DETAIL.has(k) && !(k === 'status' && typeof v === 'number')) out[k] = v;
   return Object.keys(out).length > 0 ? out : null;
 }
+
+/** The order the queue is sent and shown in: as captured, except that actions of one group keep the order they were made in. */
+export const inOrder = (a: OutboxItem, b: OutboxItem): number => (a.order ?? a.capturedAt).localeCompare(b.order ?? b.capturedAt) || a.key.localeCompare(b.key);
 
 /** Where the queue is kept: the encrypted database in the app, a list in the tests. */
 export interface OutboxStore {
@@ -116,6 +123,8 @@ export interface EnqueueRequest {
   evidence?: string[];
   /** Body fields to drop from the phone's copy once the server has answered (S1.68a: a punch's coordinates). */
   redactOnSettle?: string[];
+  /** Body fields to drop from the phone's copy once the server has taken the action; a refused one keeps them (S1.76a, R-1793: a ticket's words). */
+  redactOnAccept?: string[];
   /** Fields of the module's own answer to keep in the item's `detail` (S1.70b). */
   keepFromAnswer?: string[];
   /**
@@ -162,14 +171,26 @@ export class Outbox {
     this.preparer = preparer;
   }
 
-  async enqueue(request: EnqueueRequest, replacesKey: string | null = null): Promise<OutboxItem> {
+  async enqueue(request: EnqueueRequest, replaces: OutboxItem | null = null): Promise<OutboxItem> {
+    const capturedAt = (request.capturedAt ?? this.clock.now()).toISOString();
+    let order = replaces?.order ?? capturedAt;
+    if (request.orderGroup && !replaces) {
+      // Actions of one group go in the order they were made, whatever the clock did in between (S1.76a, R-1792: a clock set back a little, then a restart, sent a start before its acceptance).
+      // Only the place in the queue moves: the capture time is what the server judges and records (review L1).
+      for (const other of await this.store.all()) {
+        if (other.group !== request.orderGroup || (other.state !== 'captured' && other.state !== 'uploading')) continue;
+        const before = other.order ?? other.capturedAt;
+        if (before >= order) order = new Date(Date.parse(before) + 1).toISOString();
+      }
+    }
     const item: OutboxItem = {
       key: this.newKey(),
       command: request.command,
       method: request.method ?? 'POST',
       path: request.path,
       body: request.body,
-      capturedAt: (request.capturedAt ?? this.clock.now()).toISOString(),
+      capturedAt,
+      ...(order === capturedAt ? {} : { order }),
       ifMatch: request.ifMatch,
       evidence: request.evidence ?? [],
       state: 'captured',
@@ -182,8 +203,9 @@ export class Outbox {
       clockFlagged: false,
       skewSeconds: null,
       resultRef: null,
-      replacesKey,
+      replacesKey: replaces?.key ?? null,
       ...(request.redactOnSettle?.length ? { redact: [...request.redactOnSettle] } : {}),
+      ...(request.redactOnAccept?.length ? { redactAccepted: [...request.redactOnAccept] } : {}),
       ...(request.keepFromAnswer?.length ? { keep: [...request.keepFromAnswer] } : {}),
       ...(request.orderGroup ? { group: request.orderGroup } : {}),
     };
@@ -193,7 +215,7 @@ export class Outbox {
 
   /** Everything, oldest capture first. */
   async list(): Promise<OutboxItem[]> {
-    return (await this.store.all()).sort((a, b) => a.capturedAt.localeCompare(b.capturedAt) || a.key.localeCompare(b.key));
+    return (await this.store.all()).sort(inOrder);
   }
 
   /** Actions captured on this phone and not yet accepted or refused by the server: what a wipe or sign-out warns about (OFF-12). */
@@ -223,6 +245,16 @@ export class Outbox {
     return this.flushing;
   }
 
+  /**
+   * Whether the item's next try is still ahead. No wait is longer than `maxDelayMs`, so a time further away was set by a clock that has been corrected since: the item is due (S1.76a,
+   * R-1792: before, an action that failed once under a wrong clock waited until the real time reached it, days later).
+   */
+  private waits(item: OutboxItem): boolean {
+    if (item.nextAttemptAt === null) return false;
+    const left = Date.parse(item.nextAttemptAt) - this.clock.now().getTime();
+    return left > 0 && left <= this.options.maxDelayMs;
+  }
+
   private async run(force: boolean): Promise<FlushResult> {
     const result: FlushResult = { sent: 0, accepted: 0, rejected: 0, inReview: 0, offline: false };
     const held = new Set<string>(); // groups whose earlier item still waits: their later items wait too (review S1.70b M2)
@@ -232,7 +264,7 @@ export class Outbox {
         if (item.state === 'uploading' && item.group) held.add(item.group); // being sent by another run: nothing after it goes first
         continue;
       }
-      if (!force && item.nextAttemptAt !== null && item.nextAttemptAt > this.clock.now().toISOString()) {
+      if (!force && this.waits(item)) {
         if (item.group) held.add(item.group);
         continue;
       }
@@ -278,15 +310,15 @@ export class Outbox {
           await this.store.put({ ...sending, state: 'captured', attempts: item.attempts }); // not the action's fault: the session decides (sign-in, wipe)
           throw error;
         }
-        if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 429 && error.status !== 409 && error.status !== 408) {
+        if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 429 && error.status !== 409 && error.status !== 408 && !notJudged(error)) {
           // A refusal without a receipt (an unreadable request, a command the server does not know): final, shown with its reason.
-          await this.store.put({ ...sending, body: redacted(sending), state: 'rejected', reason: error.code, detail: detailOf(error.extensions), nextAttemptAt: null });
+          await this.store.put({ ...sending, body: redacted(sending, false), state: 'rejected', reason: error.code, detail: detailOf(error.extensions), nextAttemptAt: null });
           result.rejected += 1;
           continue;
         }
-        // No answer, a server failure, a call limit or "still being decided": try again later with the same key.
+        // No answer, a server failure, a call limit, "still being decided" or turned away unread (R-1970, R-1977): try again later with the same key.
         const failures = sending.failures + 1;
-        const wait = error instanceof ApiError && error.retryAfterSeconds !== undefined ? error.retryAfterSeconds * 1000 : backoffMs(failures, this.options);
+        const wait = error instanceof ApiError && error.retryAfterSeconds !== undefined ? Math.min(error.retryAfterSeconds * 1000, this.options.maxDelayMs) : backoffMs(failures, this.options);
         await this.store.put({
           ...sending,
           state: 'captured',
@@ -308,7 +340,7 @@ export class Outbox {
     const own = detailOf(error ? error.extensions : receipt);
     const base: OutboxItem = {
       ...item,
-      body: redacted(item),
+      body: redacted(item, receipt.outcome === 'accepted' || receipt.outcome === 'duplicate' || receipt.outcome === 'in_review'),
       detail: extra ? { ...(own ?? {}), ...extra } : own,
       receivedAt: receipt.receivedAt ?? null,
       clockFlagged: receipt.clockFlagged === true,
@@ -344,8 +376,8 @@ export class Outbox {
     if (!old || old.state !== 'rejected') return null;
     const fresh = await this.enqueue({
       command: old.command, method: old.method, path: old.path, body: changes.body ?? old.body, capturedAt: new Date(old.capturedAt), ifMatch: changes.ifMatch ?? old.ifMatch, evidence: old.evidence,
-      orderGroup: old.group, keepFromAnswer: old.keep, redactOnSettle: old.redact,
-    }, old.key);
+      orderGroup: old.group, keepFromAnswer: old.keep, redactOnSettle: old.redact, redactOnAccept: old.redactAccepted,
+    }, old);
     await this.store.remove(old.key);
     return fresh;
   }

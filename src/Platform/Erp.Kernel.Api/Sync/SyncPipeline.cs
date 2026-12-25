@@ -150,6 +150,7 @@ public static class SyncPipeline
 
         var current = context.RequestServices.GetRequiredService<CurrentClientAction>();
         var original = context.Response.Body;
+        var before = context.Response.Headers.ToArray(); // what stands in front of every answer (Api-Version, Api-Supported-Versions, security headers)
         await using var buffer = new MemoryStream();
         context.Response.Body = buffer;
         try
@@ -170,7 +171,13 @@ public static class SyncPipeline
         var completion = await gate.CompleteAsync(status, title, context.RequestAborted).ConfigureAwait(false);
         if (completion.Kind != ClientActionAdmissionKind.Proceed)
         {
+            // The command's own answer goes, headers and all; the headers of every answer stay (S1.76a, R-1796: a recorded refusal named no API version).
             context.Response.Clear();
+            foreach (var (name, value) in before)
+            {
+                context.Response.Headers[name] = value;
+            }
+
             await SendAsync(context, completion).ConfigureAwait(false);
             return;
         }

@@ -1,4 +1,4 @@
-import { Text } from 'react-native';
+import { Alert, Text } from 'react-native';
 import { act, render, screen, fireEvent } from '@testing-library/react-native';
 import { readPolicy } from '@erp/mobile-api-client';
 import type { OutboxItem } from '@erp/mobile-api-client';
@@ -8,7 +8,7 @@ import type { ThemeName } from '@erp/mobile-theme';
 import { ScreenRegistry, TABS } from './navigation';
 import { Shell } from './Shell';
 import type { ShellProps } from './Shell';
-import { MatrixScreen, NotAvailable, SyncScreen } from './screens';
+import { MatrixScreen, NotAvailable, StatusBar, SyncScreen } from './screens';
 import type { RuntimeState, ShellRuntime } from './runtime';
 import { LookProvider } from './ui';
 
@@ -89,6 +89,34 @@ describe('shell screens (FR-HRM-MUX-01 to -08)', () => {
     expect(screen.getByText(translate('en', 'sync.clock_skew', { minutes: 10 }))).toBeTruthy();
   });
 
+  it('OFF-09, MUX-08 (S1.76a R-1793, R-1795): a refusal says why in plain words, never a raw code, and shows the words of a refused ticket again', async () => {
+    const rt = runtime([
+      item({ key: 'a', state: 'rejected', reason: 'errors.sync.capture_in_future', command: 'hrm.attendance.mobile_punch' }),
+      item({ key: 'b', state: 'rejected', reason: 'errors.sync.outside_backdating_window', command: 'hrm.helpdesk.ticket', body: { categoryId: 'c', subject: 'My payslip', body: 'It lacks the allowance.' }, redactAccepted: ['subject', 'body'] }),
+      item({ key: 'c', state: 'rejected', reason: 'errors.something.unheard', command: 'hrm.service.request' }),
+    ]);
+    await wrap('en', 'light', <SyncScreen runtime={rt} state={baseState} status={baseState.sync} now={new Date('2026-12-14T08:00:00.000Z')} />);
+    expect(await screen.findByText(translate('en', 'att.reason.clock_ahead'))).toBeTruthy();
+    expect(screen.getByText(translate('en', 'att.reason.too_old'))).toBeTruthy();
+    expect(screen.getByText('My payslip')).toBeTruthy();
+    expect(screen.getByText('It lacks the allowance.')).toBeTruthy();
+    expect(screen.getByText(translate('en', 'sync.item.refused'))).toBeTruthy();
+    expect(screen.queryByText(/errors\./)).toBeNull();
+  });
+
+  it('OFF-10 (S1.76a R-1970, R-1973): while the customer is shut the bar, the screen and the waiting action say so in both languages, and nobody is told to sign in again', async () => {
+    const waiting = item({ key: 'a', state: 'captured', reason: 'errors.tenant.locked', failures: 1 });
+    const status = { ...(baseState.sync as NonNullable<typeof baseState.sync>), waiting: 1, upToDate: false, reasons: ['shut' as const] };
+    for (const language of ['en', 'ur'] as const) {
+      const { unmount } = await wrap(language, 'light', <><StatusBar status={status} onOpen={() => undefined} /><SyncScreen runtime={runtime([waiting])} state={baseState} status={status} now={new Date('2026-12-14T08:00:00.000Z')} /></>);
+      expect(await screen.findAllByText(translate(language, 'errors.tenant.locked'))).toHaveLength(3);
+      expect(screen.queryByText(translate(language, 'status.session'))).toBeNull();
+      expect(screen.queryByText(translate(language, 'sync.reason.session'))).toBeNull();
+      expect(screen.queryByText(/errors\./)).toBeNull();
+      await unmount();
+    }
+  });
+
   it('OFF-01: the offline matrix says everything needs a connection until the company sets an offline limit', async () => {
     await wrap('en', 'light', <MatrixScreen policy={policy} features={[]} />);
     expect(screen.getByText(translate('en', 'matrix.off_notice'))).toBeTruthy();
@@ -114,6 +142,26 @@ describe('shell screens (FR-HRM-MUX-01 to -08)', () => {
     await act(async () => { await fireEvent.press(screen.getByRole('button', { name: translate('en', 'settings.sign_out') })); });
     expect(signedOut).toBe(1);
   });
+
+  for (const language of ['en', 'ur'] as const) {
+    it(`FR-HRM-OFF-12 (S1.76a R-1797, review M1): ${language}: with a store that is not open, signing out says first that unsent work goes too and waits for the person`, async () => {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+      const rt = runtime();
+      const signOut = jest.fn(async () => undefined);
+      Object.assign(rt, { unsent: async () => null, signOut });
+      await wrap(language, 'light', <Shell {...shellProps(rt)} />);
+      await fireEvent.press(screen.getByRole('button', { name: translate(language, 'settings.title') }));
+      await act(async () => { await fireEvent.press(await screen.findByRole('button', { name: translate(language, 'settings.sign_out') })); });
+      expect(signOut).not.toHaveBeenCalled();
+      const [, body, buttons] = alert.mock.calls[0]!;
+      expect(body).toBe(translate(language, 'lock.sign_out.warning'));
+      buttons?.find((b) => b.style === 'cancel')?.onPress?.();
+      expect(signOut).not.toHaveBeenCalled();
+      buttons?.find((b) => b.style === 'destructive')?.onPress?.();
+      expect(signOut).toHaveBeenCalledTimes(1);
+      alert.mockRestore();
+    });
+  }
 });
 
 describe('S1.69d: the My view / workspace switch (FR-HRM-MUX-02, MOB-34, WSP-27)', () => {

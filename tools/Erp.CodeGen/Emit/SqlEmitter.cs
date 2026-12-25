@@ -129,6 +129,13 @@ public static class SqlEmitter
     /// <summary>The place of a slice's rules file of implemented placeholders in the HR sequence (as named above).</summary>
     private static int RulesSequence(string slice) => 121 + RuleSliceOrder(slice.Split('-')[0]) + LaterPartOffset(slice);
 
+    /// <summary>True when the rules file of one slice runs before the design file of another: the date first, then the place (R-1890).</summary>
+    private static bool RulesBefore(Settings s, string rulesSlice, string designSlice)
+    {
+        var date = string.CompareOrdinal(DateOf(s, rulesSlice), DateOf(s, designSlice));
+        return date < 0 || (date == 0 && RulesSequence(rulesSlice) < DesignSequence(designSlice));
+    }
+
     /// <summary>The module whose migrations hold a database function: HR for a function in an HR schema, else the kernel.</summary>
     private static string FunctionModule(Settings s, FunctionDef f) =>
         s.HrmSchemas.Contains(f.Name.Split('.')[0], StringComparer.Ordinal) ? "hrm" : "kernel";
@@ -349,7 +356,7 @@ public static class SqlEmitter
 
         foreach (var table in tables.Where(t => t.AddedIn != slice && t.UpdatableAddedIn.Exists(u => u.Slice == slice)))
         {
-            var asOf = table.AppendOnlyUpdatable.Where(c => table.UpdatableAddedIn.Find(u => u.Column == c) is not { Slice: { } later } || UpTo(later, slice));
+            var asOf = table.AppendOnlyUpdatable.Where(c => table.UpdatableAddedIn.Find(u => u.Column == c) is not { Slice: { } later } || UpTo(model.Settings, later, slice));
             var args = string.Join(", ", asOf.Select(Naming.SqlString));
             b.Append(CultureInfo.InvariantCulture, $"create or replace trigger tg_{table.Name}_append_only before update or delete on {table.FullName} for each row execute function {table.Schema}.tg_refuse_change({args});\n");
             b.Append(CultureInfo.InvariantCulture, $"grant update ({string.Join(", ", table.UpdatableAddedIn.Where(u => u.Slice == slice).Select(u => u.Column))}) on {table.FullName} to app_rw;\n");
@@ -360,7 +367,7 @@ public static class SqlEmitter
             foreach (var table in added.Where(t => t.Schema == schema))
             {
                 // Only the columns updatable as of this slice (S1.64c): a later slice's exceptions are granted by that slice's own file, so a merged file never changes.
-                b.Append(TableGrants(table, [.. table.AppendOnlyUpdatable.Where(c => table.UpdatableAddedIn.Find(u => u.Column == c) is not { Slice: { } later } || UpTo(later, slice))]));
+                b.Append(TableGrants(table, [.. table.AppendOnlyUpdatable.Where(c => table.UpdatableAddedIn.Find(u => u.Column == c) is not { Slice: { } later } || UpTo(model.Settings, later, slice))]));
             }
 
             b.Append(CultureInfo.InvariantCulture, $"grant select on all tables in schema {schema} to app_ro, backup;\n");
@@ -373,10 +380,10 @@ public static class SqlEmitter
             // force here: the comment says so instead of repeating "Pending rule" (S1.10a; no earlier design file touched
             // a table with an implemented rule, so frozen files are unchanged).
             // A rule whose rules file sorts after this design file (S1.31, placed after the second parts) is still pending here.
-            var implemented = model.ImplementedStubs.Where(st => st.Table == table.FullName && RulesSequence(st.Implementation!.Slice) < DesignSequence(slice)).ToList();
+            var implemented = model.ImplementedStubs.Where(st => st.Table == table.FullName && RulesBefore(model.Settings, st.Implementation!.Slice, slice)).ToList();
             b.Append(Comments(table, c => implemented.Find(st => c.StartsWith($"Pending rule ({st.Owner}, placeholder {table.Schema}.{st.FunctionName}): ", StringComparison.Ordinal)) is { } st
                 ? $"Rule (implemented in {st.Implementation!.Slice}): {st.Rule}"
-                : c, baseOnly: false, asOfSlice: slice));
+                : c, baseOnly: false, asOf: (model.Settings, slice)));
         }
 
         return b.ToString().TrimEnd('\n') + "\n";
@@ -412,17 +419,29 @@ public static class SqlEmitter
             : Naming.Invariant($"V{DateOf(s, slice)}{sequence / 60:00}{sequence % 60:00}__{module}__{description}.sql");
 
     /// <summary>
-    /// The file date of a slice's migrations (S1.61a, CR-133): release 1.0's date, or the 1.1 date for slices from <c>migration_date_1_1_from_slice</c> on, so a
-    /// 1.1 file always sorts after every 1.0 file (a 1.1 design file may change what any 1.0 file made).
+    /// The file date of a slice's migrations (S1.61a, CR-133): release 1.0's date, the 1.1 date for slices from <c>migration_date_1_1_from_slice</c> on, or the 1.2
+    /// date (S1.80a, CR-197, R-1890) for slices from <c>migration_date_1_2_from_slice</c> on and for those named in <c>migration_date_1_2_slices</c>, so a later release's
+    /// file always sorts after every file of the releases before it (it may change what any of them made).
     /// </summary>
     public static string DateOf(Settings s, string? slice)
     {
-        if (slice is null || s.LaterReleaseMigrationDate is null || s.ReleaseOneDateKept.Contains(slice.Split('-')[0], StringComparer.Ordinal))
+        if (slice is null)
         {
             return s.MigrationDate;
         }
 
+        // The number decides for a revision too (S1.61a-r1 is dated as S1.61a); a revision of an earlier release's slice made in 1.2 is named by its full id.
         var number = slice.Split('-')[0];
+        if (s.ReleaseTwelveMigrationDate is not null && (s.ReleaseTwelveSlices.Contains(slice, StringComparer.Ordinal) || s.ReleaseTwelveSlices.Contains(number, StringComparer.Ordinal)))
+        {
+            return s.ReleaseTwelveMigrationDate;
+        }
+
+        if (s.ReleaseOneDateKept.Contains(number, StringComparer.Ordinal))
+        {
+            return s.MigrationDate;
+        }
+
         var dot = number.IndexOf('.', StringComparison.Ordinal);
         if (dot > 1 && number[0] == 'S' && int.TryParse(number[1..dot], NumberStyles.None, CultureInfo.InvariantCulture, out var major) && major > 1)
         {
@@ -430,8 +449,14 @@ public static class SqlEmitter
             throw new DesignException(slice, "no migration date is set for the release of this slice: add one to codegen-settings.yaml (change request)");
         }
 
-        var digits = number[(dot + 1)..].TrimEnd(PartLetters);
-        return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= s.LaterReleaseFromSlice ? s.LaterReleaseMigrationDate : s.MigrationDate;
+        if (!int.TryParse(number[(dot + 1)..].TrimEnd(PartLetters), NumberStyles.None, CultureInfo.InvariantCulture, out var n))
+        {
+            return s.MigrationDate;
+        }
+
+        return s.ReleaseTwelveMigrationDate is not null && n >= s.ReleaseTwelveFromSlice ? s.ReleaseTwelveMigrationDate
+            : s.LaterReleaseMigrationDate is not null && n >= s.LaterReleaseFromSlice ? s.LaterReleaseMigrationDate
+            : s.MigrationDate;
     }
 
     private static string Header(string title) =>
@@ -681,14 +706,22 @@ public static class SqlEmitter
         """.Replace("\r", string.Empty, StringComparison.Ordinal);
 
     /// <summary>The place of a slice's design file in the migration sequence (S1.64c, R-989): columns added by later slices appear in the database in this order.</summary>
-    internal static int FileOrder(string slice) => DesignSequence(slice.Split('-')[0]);
+    /// <remarks>The date first (S1.80a, R-1890): a file of a later release runs after every file of the releases before it, whatever its place within its own release.</remarks>
+    public static (string Date, int Sequence) FileOrder(Settings s, string slice) => (DateOf(s, slice), DesignSequence(slice.Split('-')[0]));
 
     /// <summary>
     /// True when <paramref name="item"/> (a slice id, optionally with a revision such as S1.05-r1) comes no later than
     /// <paramref name="slice"/>, so a design file describes the database exactly as of its own slice.
     /// </summary>
-    internal static bool UpTo(string item, string slice)
+    public static bool UpTo(Settings s, string item, string slice)
     {
+        // The release first (S1.80a, R-1890): the database a 1.2 file changes already holds everything of 1.1, later parts included.
+        var date = string.CompareOrdinal(DateOf(s, item), DateOf(s, slice));
+        if (date != 0)
+        {
+            return date < 0;
+        }
+
         static (int Order, int Revision) Key(string id) =>
             (RuleSliceOrder(id.Split('-')[0]) * 10 + SlicePart(id), id.Contains("-r", StringComparison.Ordinal) ? int.Parse(id[^1..], CultureInfo.InvariantCulture) : 0);
         // S1.64c (merge with S1.67a, R-989): a slice whose design file runs later (a later part placed after another slice's file) is never "up to" that file, even
@@ -701,7 +734,7 @@ public static class SqlEmitter
         return Key(item).CompareTo(Key(slice)) <= 0;
     }
 
-    private static string Comments(Table table, Func<string, string>? rewrite = null, bool baseOnly = true, string? asOfSlice = null)
+    private static string Comments(Table table, Func<string, string>? rewrite = null, bool baseOnly = true, (Settings Settings, string Slice)? asOf = null)
     {
         var b = new StringBuilder();
         var text = new List<string>();
@@ -718,12 +751,12 @@ public static class SqlEmitter
         text.AddRange(rewrite is null ? table.Comments : table.Comments.Select(rewrite));
         if (!baseOnly)
         {
-            text.AddRange(table.CommentsAddedIn.Where(c => asOfSlice is null || UpTo(c.Slice, asOfSlice)).Select(c => c.Text));
+            text.AddRange(table.CommentsAddedIn.Where(c => asOf is not { } at || UpTo(at.Settings, c.Slice, at.Slice)).Select(c => c.Text));
         }
 
         text.Add("Source: " + table.SourceFile + ".");
         b.Append(CultureInfo.InvariantCulture, $"comment on table {table.FullName} is {Naming.SqlString(string.Join(" ", text))};\n");
-        foreach (var column in table.Columns.Where(c => c.Comment is not null && (baseOnly ? c.AddedIn is null : c.AddedIn is null || asOfSlice is null || UpTo(c.AddedIn, asOfSlice))))
+        foreach (var column in table.Columns.Where(c => c.Comment is not null && (baseOnly ? c.AddedIn is null : c.AddedIn is null || asOf is not { } at || UpTo(at.Settings, c.AddedIn, at.Slice))))
         {
             b.Append(CultureInfo.InvariantCulture, $"comment on column {table.FullName}.{column.Name} is {Naming.SqlString(column.Comment!)};\n");
         }

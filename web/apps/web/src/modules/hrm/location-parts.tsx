@@ -192,7 +192,7 @@ function EvidenceFacts({ evidence: v }: { evidence: Evidence }) {
         {fact('loc.evidence.phone', <bdi>{[v.platform, v.appVersion].filter(Boolean).join(' ') || t('loc.none')}</bdi>)}
         {fact('loc.evidence.risk', flags.length === 0 ? t('loc.evidence.noRisk') : <ul className="erp-loc-list">{flags.map((k) => <li key={k}>{t(`loc.risk.${k}` as MessageKey)}</li>)}</ul>)}
         {fact('loc.evidence.reason', v.reason ? <bdi>{v.reason}</bdi> : t('loc.none'))}
-        {fact('loc.evidence.position', v.position
+        {!v.positionHidden && fact('loc.evidence.position', v.position
           ? <span dir="ltr">{`${f.coordinate(v.position.latitude)}, ${f.coordinate(v.position.longitude)}`}{v.position.accuracyM !== null ? ` ± ${f.metres(v.position.accuracyM)}` : ''}</span>
           : v.purgedAt ? t('loc.evidence.purged', { day: f.instant(v.purgedAt) }) : t('loc.evidence.notKept'))}
         {fact('loc.evidence.cell', v.cell ? <span dir="ltr">{v.cell}</span> : t('loc.none'))}

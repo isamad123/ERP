@@ -3,8 +3,10 @@
 // session's token to calls, and any of them would put the reporter's own account next to their report. The test `report.test.tsx` fails when this rule is broken.
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@fontsource/noto-sans/400.css';
-import '@fontsource/noto-sans/600.css';
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/600.css';
+import '@fontsource/inter/700.css';
 import '@fontsource/noto-naskh-arabic/arabic-400.css';
 import '@fontsource/noto-naskh-arabic/arabic-600.css';
 import '@erp/ui';

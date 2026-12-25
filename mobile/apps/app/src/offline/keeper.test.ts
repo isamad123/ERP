@@ -3,7 +3,7 @@ import { DATABASE_KEY, DatabaseKeeper } from './keeper';
 import type { EncryptedDatabase, KeeperPorts } from './keeper';
 import type { SecureKeyStore } from '../auth/ports';
 
-function rig(options: { wrongKeyOnce?: boolean } = {}) {
+function rig(options: { wrongKeyOnce?: boolean; full?: { times: number } } = {}) {
   const secrets = new Map<string, string>();
   const keys: SecureKeyStore = { get: async (k) => secrets.get(k) ?? null, set: async (k, v) => { secrets.set(k, v); }, remove: async (k) => { secrets.delete(k); } };
   // A fake encrypted engine: a "file" opens only with the key it was created with (what SQLCipher does with a wrong key).
@@ -17,6 +17,7 @@ function rig(options: { wrongKeyOnce?: boolean } = {}) {
     randomBytes: (n) => Uint8Array.from({ length: n }, (_, i) => (i + ++counter) % 256),
     open: async (name, keyHex): Promise<EncryptedDatabase> => {
       opened.push(keyHex);
+      if (options.full && options.full.times > 0) { options.full.times -= 1; throw new Error('Error code 14: unable to open database file'); }
       const file = files.get(name);
       if (file && (file.key !== keyHex || refuse)) { refuse = false; throw new Error('file is not a database'); }
       const entry = file ?? { key: keyHex, port: sqlitePort() };
@@ -25,7 +26,7 @@ function rig(options: { wrongKeyOnce?: boolean } = {}) {
     },
     deleteFiles: async () => { deleted += 1; files.clear(); },
   };
-  return { keeper: new DatabaseKeeper(ports, 'erp.db'), secrets, files, opened, deleted: () => deleted };
+  return { restart: () => new DatabaseKeeper(ports, 'erp.db'), keeper: new DatabaseKeeper(ports, 'erp.db'), secrets, files, opened, deleted: () => deleted };
 }
 
 describe('database keeper (FR-HRM-OFF-02, OFF-11, OFF-12)', () => {
@@ -65,6 +66,22 @@ describe('database keeper (FR-HRM-OFF-02, OFF-11, OFF-12)', () => {
     expect(await again!.get('anything')).toBeNull();
   });
 
+  it('S1.76a R-1797: a phone that cannot open the file for another reason than the key never erases it: the unsent actions are there the next time', async () => {
+    const full = { times: 0 };
+    const r = rig({ full });
+    const store = (await r.keeper.open(false))!;
+    await store.set('kept', 'yes');
+    await r.keeper.close();
+    full.times = 1; // once busy: the second try opens it
+    expect(await (await r.keeper.open(false))!.get('kept')).toBe('yes');
+    await r.keeper.close();
+    full.times = 2; // still busy: closed for this session, nothing erased
+    expect(await r.keeper.open(false)).toBeNull();
+    expect(r.keeper.isOpen).toBe(false);
+    expect(r.deleted()).toBe(0);
+    expect(await (await r.keeper.open(false))!.get('kept')).toBe('yes');
+  });
+
   it('OFF-12: the count of unsent actions survives a lock, so a wipe can still warn', async () => {
     const r = rig();
     const store = (await r.keeper.open(false))!;
@@ -72,6 +89,28 @@ describe('database keeper (FR-HRM-OFF-02, OFF-11, OFF-12)', () => {
     expect(await r.keeper.unsynced()).toBe(1);
     await r.keeper.close();
     expect(await r.keeper.unsynced()).toBe(1);
+  });
+
+  it('OFF-12 (S1.76a R-1980): what waits is counted in the file after a restart too, and leaves the database closed; a busy phone counts as holding something, no key or a wrong key does not', async () => {
+    const full = { times: 0 };
+    const r = rig({ full });
+    expect(await r.keeper.holdsUnsent()).toBe(false); // a new phone: no file is made to find that out
+    expect(r.opened).toEqual([]);
+    const store = (await r.keeper.open(false))!;
+    expect(await r.keeper.holdsUnsent()).toBe(false);
+    const action = { key: 'k1', command: 'c', method: 'POST' as const, path: '/p', body: {}, capturedAt: '2026-12-14T08:00:00Z', evidence: [], state: 'captured' as const, attempts: 0, failures: 0, nextAttemptAt: null, reason: null, conflict: null, receivedAt: null, clockFlagged: false, skewSeconds: null, resultRef: null, replacesKey: null };
+    await store.put(action);
+    expect(await r.keeper.holdsUnsent()).toBe(true);
+    await r.keeper.close();
+    const restarted = r.restart();
+    expect(await restarted.unsynced()).toBe(0); // what the memory of a restarted app says
+    expect(await restarted.holdsUnsent()).toBe(true);
+    expect(restarted.isOpen).toBe(false);
+    full.times = 2;
+    expect(await restarted.holdsUnsent()).toBe(true);
+    expect(r.deleted()).toBe(0);
+    r.secrets.set(DATABASE_KEY, 'f'.repeat(64));
+    expect(await restarted.holdsUnsent()).toBe(false);
   });
 
   it('erase closes the database, deletes the key and the file, and runs every step even when one fails', async () => {

@@ -74,6 +74,89 @@ describe('sync coordinator (FR-HRM-OFF-10, OFF-11, OFF-15)', () => {
     }
   });
 
+  it('S1.76a R-1794: a person whose rights were taken away still gets what they did before it judged: the queue goes, then the refusal is reported', async () => {
+    const r = rig((req) => (req.path === '/api/sync/entities' ? json(403, { title: 'errors.access.forbidden' }) : online(req)));
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'c', path: '/api/x', body: {} });
+    expect(await r.coordinator.sync()).toMatchObject({ result: 'session', sent: 1 });
+    expect((await r.outbox.list())[0]?.state).toBe('accepted');
+  });
+
+  it('S1.76a R-1794: a blocked phone sends nothing', async () => {
+    const r = rig(() => json(403, { title: 'errors.iam.device.blocked' }));
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'c', path: '/api/x', body: {} });
+    expect(await r.coordinator.sync()).toMatchObject({ result: 'session', sent: 0 });
+    expect((await r.outbox.list())[0]?.state).toBe('captured');
+  });
+
+  for (const [name, refusal] of [
+    ['a suspended customer', json(403, { title: 'errors.tenant.locked' })],
+    ['a locked licence', json(403, { title: 'errors.licence.locked' })],
+    ['a gateway in front of the server', { status: 403, headers: {}, body: encoder.encode('<html>Forbidden</html>') }],
+  ] as const) {
+    it(`S1.76a R-1794 (review H1): ${name} refuses everything: the queue waits, positions included, and goes once the server is open again`, async () => {
+      let shut = true;
+      const r = rig((req) => (shut ? refusal : online(req)));
+      await r.store.open();
+      await r.outbox.enqueue({ command: 'punch', path: '/api/x', body: { latitude: 24.8, direction: 'in' }, redactOnSettle: ['latitude'] });
+      await r.outbox.enqueue({ command: 'ticket', path: '/api/y', body: {} });
+      expect(await r.coordinator.sync()).toMatchObject({ result: 'session', sent: 0 });
+      expect(r.sent.map((s) => s.path)).toEqual(['/api/sync/entities']);
+      expect((await r.outbox.list()).map((i) => [i.state, i.attempts])).toEqual([['captured', 0], ['captured', 0]]);
+      shut = false;
+      expect(await r.coordinator.sync(true)).toMatchObject({ result: 'done', sent: 2 });
+      expect(JSON.parse(r.sent.find((s) => s.path === '/api/x')!.body as string)).toEqual({ latitude: 24.8, direction: 'in' });
+      expect((await r.outbox.list()).map((i) => i.state)).toEqual(['accepted', 'accepted']);
+    });
+  }
+
+  for (const [code, status, result] of [['update_required', 426, 'update'], ['not_licensed', 403, 'session'], ['blocked', 403, 'session']] as const) {
+    it(`S1.76a R-1977: errors.iam.device.${code}: the timer sends nothing, a screen's send leaves the queue as it was made, and it goes afterwards`, async () => {
+      let away = true;
+      const r = rig((req) => (away ? json(status, { title: `errors.iam.device.${code}` }) : online(req)));
+      await r.store.open();
+      const body = { latitude: 24.8, direction: 'in' };
+      await r.outbox.enqueue({ command: 'punch', path: '/api/x', body, redactOnSettle: ['latitude'] });
+      await r.outbox.enqueue({ command: 'ticket', path: '/api/y', body: { text: 'words' }, redactOnAccept: ['text'] });
+      expect(await r.coordinator.sync()).toMatchObject({ result, sent: 0 }); // the timer
+      expect(await r.outbox.flush(true)).toMatchObject({ sent: 2, rejected: 0 }); // a screen
+      expect((await r.outbox.list()).map((i) => [i.key, i.state, i.body])).toEqual([['key-0001', 'captured', body], ['key-0002', 'captured', { text: 'words' }]]);
+      away = false;
+      expect(await r.coordinator.sync(true)).toMatchObject({ result: 'done', sent: 2 });
+      expect((await r.outbox.list()).map((i) => i.state)).toEqual(['accepted', 'accepted']);
+    });
+  }
+
+  it('S1.76a R-1973: a shut customer is never told as an ended session (signing out would erase the queue); an ended session still is, and both go once the server answers', async () => {
+    let answer: HttpResponse | null = json(403, { title: 'errors.tenant.locked' });
+    const r = rig((req) => answer ?? online(req));
+    await r.store.open();
+    const reasons = async () => { await r.coordinator.sync(true); return (await r.coordinator.status()).reasons; };
+    expect(await reasons()).toEqual(['shut']);
+    answer = json(401, { title: 'errors.iam.session.ended' });
+    expect(await reasons()).toEqual(['session']);
+    answer = json(403, { title: 'errors.licence.locked' });
+    expect(await reasons()).toEqual(['shut']);
+    answer = json(426, { title: 'errors.iam.device.update_required', minVersion: '9.0.0' });
+    expect(await reasons()).toEqual(['update_required']); // open again, and the app too old meanwhile: the bar asks for the update (review N1)
+    answer = null;
+    expect(await reasons()).toEqual(['idle']);
+  });
+
+  it('S1.76a R-1970, R-1873: a read-only customer still answers reads: the synchronisation finishes, and the queue it sent waits, to go when the customer is open again', async () => {
+    let shut = true;
+    const r = rig((req) => (shut && req.method !== 'GET' ? json(403, { title: 'errors.tenant.read_only' }) : online(req)));
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'punch', path: '/api/x', body: { latitude: 24.8 }, redactOnSettle: ['latitude'] });
+    expect(await r.coordinator.sync()).toMatchObject({ result: 'done', pulled: 1, sent: 1 });
+    expect((await r.outbox.list())[0]).toMatchObject({ key: 'key-0001', state: 'captured', body: { latitude: 24.8 }, reason: 'errors.tenant.read_only' });
+    expect(await r.coordinator.status()).toMatchObject({ waiting: 1, rejected: 0, upToDate: false });
+    shut = false;
+    expect(await r.coordinator.sync(true)).toMatchObject({ result: 'done', sent: 1 });
+    expect((await r.outbox.list())[0]).toMatchObject({ key: 'key-0001', state: 'accepted' });
+  });
+
   it('OFF-15: a policy limit trims an entity after the pull', async () => {
     const r = rig(online);
     r.coordinator = new SyncCoordinator(r.api, r.store, r.outbox, { now: () => new Date('2026-12-14T08:00:00Z') }, () => 0);

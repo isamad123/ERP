@@ -153,5 +153,9 @@
   "nav.workspace.executive": "Executive",
   "nav.announcements": "News",
   "nav.directory": "Directory",
-  "nav.search": "Search"
+  "nav.search": "Search",
+  "sync.item.refused": "The company did not accept this.",
+  "sync.item.words": "What you wrote",
+  "errors.tenant.locked": "Your company's account is closed at the moment.",
+  "errors.tenant.read_only": "Your company's account takes no changes at the moment."
 }

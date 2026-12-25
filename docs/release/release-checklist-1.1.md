@@ -8,6 +8,7 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
 - [ ] Previous-version contract test green (`MobileContractTests`, ROA-02); the pinned client in `tests/Mobile/previous` replaced by this release's client layer afterwards.
 - [ ] `docs/performance/S1.65-mobile.md` has the release package size, start time, memory and idle battery on the reference low-end phone, within the budgets of `mobile/budget.json`.
 - [ ] Emulator workflow (`mobile-device-test.yml`) green on the lowest supported and the newest Android version: sign-in, lock, wipe, offline capture and sync, wrong-key database refusal.
+- [ ] No open severity-1 or severity-2 defect and no open privacy or security review finding (ROA-04); the penetration test and mobile security review of S1.76 are not part of 1.1: ruled by the product owner on 2026-12-24 (R-1870), they move to 1.2 and are a known limit of this release.
 - [ ] **Owner: run on a real phone (R-1802; open since the re-check of 2026-12-24).** The change of person was tested without a phone, and every first sign-in now runs the whole erase with the phone's own file and database functions: if a step fails, nobody gets in. On at least one phone, better also the oldest supported Android version, with the release package:
   - first sign-in on a new installation: the app opens;
   - sign-out from the lock screen: the sign-in page appears and no alert of that person arrives afterwards;
@@ -15,7 +16,6 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
   - close the app while B is signing in, open it again: the erase finishes first, then B gets in;
   - the same, but person A signs in again instead of B: the punch is still there and is sent in A's name. (Signing out on the phone is different: it erases unsent work on purpose.)
   Record the phone, the Android version, the app version, the date and who tested.
-- [ ] No open severity-1 or severity-2 defect and no open privacy or security review finding (ROA-04); the penetration test and mobile security review of S1.76 are done or ruled on.
 - [ ] Prototype test MUX-13 run with real users, or the owner's written decision to proceed without it (`docs/runbooks/mobile-prototype-test.md`).
 - [ ] Urdu review of the app's texts (`docs/glossary/ur.md` terms marked "to review" agreed by the native reviewer).
 - [ ] Signing done outside the repository; no keystore or Firebase file committed (gitleaks and `pnpm gates` green).
@@ -52,3 +52,7 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
 ## Known limits from the load test (S1.76c, CR-191)
 - [ ] Customers with many employees are told: a job that changes very many records in one step (seen: comparing a pay run with the old system's figures, about 2.5 minutes for 10,000 employees) holds up the customer's other saves until it ends. Run it outside working hours. Nothing is lost; the fix is planned for Release 1.2 (R-1816).
 - [ ] A masked test copy can be refused when a word of a person's name or of an account title is also an ordinary word elsewhere in the data (R-1815). The copy is then not made; no unmasked data leaves.
+
+## Push alerts: SaaS and on-premises (product owner, 2026-12-24, R-1871)
+- [ ] **SaaS:** the vendor's own Firebase projects (test and real) exist under the company's Google account with at least two named owners; the real project file is supplied to the release build and the server's Firebase service-account key is configured (`Push:Fcm:*`). The relay is not used.
+- [ ] **On-premises (open until the first on-premises customer):** the vendor push relay is deployed, its per-minute and per-day limits are set (R-786), the on-call names are recorded (R-771), and the customer's installation is registered (`docs/runbooks/push-relay.md`). The customer never holds the vendor's Firebase key.

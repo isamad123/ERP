@@ -2,11 +2,12 @@
 // (English and Urdu); amounts are never shown; a loading, empty, error and "not available" state exists for each.
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { minutesSince } from '@erp/mobile-api-client';
+import { minutesSince, plainReason, refusedWords } from '@erp/mobile-api-client';
 import type { OutboxItem, PolicyView, SyncStatus } from '@erp/mobile-api-client';
 import { formatDateTime, hasMessage } from '@erp/mobile-i18n';
 import type { MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
+import { confirmSignOut } from '../auth/screens';
 import type { Availability, Destination } from './navigation';
 import { offlineMatrix, shellOfflineFeatures } from './offlineMatrix';
 import type { OfflineFeature } from './offlineMatrix';
@@ -24,6 +25,7 @@ export function StatusBar({ status, onOpen }: { status: SyncStatus | null; onOpe
   let text: string;
   let tone: 'ok' | 'wait' | 'bad' = 'wait';
   if (status.reasons.includes('locked')) { text = t('status.locked'); tone = 'bad'; }
+  else if (status.reasons.includes('shut')) { text = t('errors.tenant.locked'); tone = 'bad'; }
   else if (status.reasons.includes('session') || status.reasons.includes('update_required')) { text = t(reason === 'session' ? 'status.session' : 'sync.reason.update_required'); tone = 'bad'; }
   else if (status.reasons.includes('offline')) { text = t('status.offline'); tone = 'wait'; }
   else if (status.failing > 0) { text = t('status.failing'); tone = 'bad'; }
@@ -109,25 +111,26 @@ export function Home({ runtime, state, now }: { runtime: ShellRuntime; state: Ru
 const tone = (state: OutboxItem['state']): 'ok' | 'wait' | 'bad' | 'info' => ({ captured: 'wait', uploading: 'wait', accepted: 'ok', rejected: 'bad', in_review: 'info' } as const)[state];
 
 export function SyncScreen({ runtime, state, status, now }: { runtime: ShellRuntime; state: RuntimeState; status: SyncStatus | null; now: Date }) {
-  const { t, language } = useLook();
+  const { t, language, themeName } = useLook();
   const [items, setItems] = useState<OutboxItem[] | null>(null);
   const [explain, setExplain] = useState<Record<string, string>>({});
   const load = useCallback(async () => setItems(await runtime.items()), [runtime]);
   useEffect(() => {
     void load();
   }, [load, status]);
-  const reasonText = (reason: string | null) => (reason && hasMessage(reason) ? t(reason) : reason ? t('errors.client.unexpected') : null);
+  const reasonText = (item: OutboxItem) => (item.reason ? t(plainReason(item, hasMessage) as MessageKey) : null);
   return (
     <Page title={t('sync.title')}>
       <Button label={state.syncing ? t('sync.syncing') : t('sync.now')} busy={state.syncing} onPress={() => void runtime.syncNow(true)} />
       {status?.lastSyncedAt ? <Body muted>{t('sync.last', { minutes: minutesSince(status.lastSyncedAt, now) ?? 0 })}</Body> : <Body muted>{t('sync.never')}</Body>}
-      {status?.reasons.filter((r) => r !== 'idle').map((r) => <Card key={r} title={t(`sync.reason.${r}` as MessageKey)}>{r === 'clock' && status.clockSkewSeconds !== null ? <Body>{t('sync.clock_skew', { minutes: Math.max(1, Math.round(status.clockSkewSeconds / 60)) })}</Body> : null}</Card>)}
+      {status?.reasons.filter((r) => r !== 'idle').map((r) => <Card key={r} title={t((r === 'shut' ? 'errors.tenant.locked' : `sync.reason.${r}`) as MessageKey)}>{r === 'clock' && status.clockSkewSeconds !== null ? <Body>{t('sync.clock_skew', { minutes: Math.max(1, Math.round(status.clockSkewSeconds / 60)) })}</Body> : null}</Card>)}
       {items === null ? <ActivityIndicator accessibilityLabel={t('sync.syncing')} /> : items.length === 0 ? <Body muted>{t('sync.empty')}</Body> : items.map((item) => (
         <Card key={item.key} title={item.command} label={`${item.command}. ${t(`sync.state.${item.state}` as MessageKey)}`}>
           <Chip label={t(`sync.state.${item.state}` as MessageKey)} tone={tone(item.state)} />
           <Body muted>{t('sync.item.captured', { time: formatDateTime(language, new Date(item.capturedAt), state.timeZone) })}</Body>
           {item.failures > 0 ? <Body muted>{t('sync.item.failures', { count: item.failures })}</Body> : null}
-          {reasonText(item.reason) ? <Body>{reasonText(item.reason)}</Body> : null}
+          {reasonText(item) ? <Body>{reasonText(item)}</Body> : null}
+          {refusedWords(item).map((words, i) => <Text key={i} selectable accessibilityLabel={`${t('sync.item.words')}: ${words}`} style={{ color: colours(themeName).colorText }}>{words}</Text>)}
           {item.conflict ? (
             <View style={styles.list}>
               <Body>{t('sync.conflict.explain')}</Body>
@@ -227,6 +230,7 @@ export function SettingsScreen(p: SettingsProps) {
   };
   const signOut = async () => {
     const unsent = await p.runtime.unsent();
+    if (unsent === null) return confirmSignOut(p.runtime, t);
     if (unsent === 0) return void p.runtime.signOut();
     Alert.alert(t('settings.sign_out'), t('settings.sign_out.warning', { count: unsent }), [
       { text: t('settings.sign_out.sync_first'), onPress: () => p.openSync() },

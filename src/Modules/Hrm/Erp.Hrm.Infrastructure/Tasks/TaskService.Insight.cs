@@ -27,6 +27,9 @@ internal sealed partial class TaskService : ITaskInsight
     private const int MapCellLimit = 2000;
     private const int ActivityLimit = 500;
 
+    /// <summary>The one field of a task point field rules decide: the exact position, class restricted in the data design (S1.81c, R-1929), asked on <c>hrm.tasks</c>.</summary>
+    private static readonly FieldCatalog PointFields = new("hrm.tasks", [new FieldInfo("position", "Position", "restricted")]);
+
     private static ScopeTarget<T> People<T>(Expression<Func<T, Guid?>> company, Expression<Func<T, Guid?>> employment)
         where T : class =>
         new("hrm.tasks", new Dictionary<ScopeDimension, Expression<Func<T, Guid?>>> { [ScopeDimension.Company] = company, [ScopeDimension.Employment] = employment },
@@ -235,7 +238,10 @@ internal sealed partial class TaskService : ITaskInsight
         }
 
         var evidence = db.Set<LocationEvidence>().AsNoTracking().Where(v => v.SubjectKind == "task_event" && v.Position != null);
-        evidence = await scope.ApplyAsync(evidence, People<LocationEvidence>(v => v.CompanyId, v => v.EmploymentId), TaskScope.ActionOf(TaskPermissions.ViewLocation), Source, ct).ConfigureAwait(false);
+        var people = People<LocationEvidence>(v => v.CompanyId, v => v.EmploymentId);
+        var action = TaskScope.ActionOf(TaskPermissions.ViewLocation);
+        evidence = (await scope.ApplyAsync(evidence, people, action, Source, ct).ConfigureAwait(false))
+            .Where((await fields.PlanAsync(PointFields, people, action, Source, ct).ConfigureAwait(false)).RowsWhere("position", FieldAccessLevel.ReadOnly)); // a role that hides restricted fields shows no point
         if (query.CompanyId is { } company)
         {
             evidence = evidence.Where(v => v.CompanyId == company);

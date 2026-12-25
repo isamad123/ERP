@@ -153,5 +153,9 @@
   "nav.workspace.executive": "ایگزیکٹو",
   "nav.announcements": "خبریں",
   "nav.directory": "ڈائریکٹری",
-  "nav.search": "تلاش"
+  "nav.search": "تلاش",
+  "sync.item.refused": "کمپنی نے یہ قبول نہیں کیا۔",
+  "sync.item.words": "آپ نے جو لکھا تھا",
+  "errors.tenant.locked": "آپ کی کمپنی کا اکاؤنٹ اس وقت بند ہے۔",
+  "errors.tenant.read_only": "آپ کی کمپنی کا اکاؤنٹ اس وقت تبدیلیاں قبول نہیں کر رہا۔"
 }

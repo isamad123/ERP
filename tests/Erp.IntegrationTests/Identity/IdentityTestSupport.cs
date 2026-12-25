@@ -23,7 +23,10 @@ public sealed class TestClock : IClock
 
     public DateTimeOffset UtcNow => _now;
 
-    public void Reset() => _now = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+    /// <summary>Another day than today (S1.76a): a run with <c>ERP_TEST_CLOCK_SHIFT_DAYS</c> shows whether a test, or a frozen call of the mobile contract, holds on other dates.</summary>
+    public TimeSpan Shift { get; init; }
+
+    public void Reset() => _now = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()) + Shift;
 
     public void Advance(TimeSpan by) => _now += by;
 
