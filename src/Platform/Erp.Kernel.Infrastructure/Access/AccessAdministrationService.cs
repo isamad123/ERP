@@ -110,7 +110,7 @@ public sealed partial class AccessAdministrationService(
 
             var copied = source is { } s ? await AccessDb.RolePermissionsAsync(c, tx, s, cancellationToken).ConfigureAwait(false) : [];
             if (source is { } copiedFrom
-                && !await CoversAsync(copied, await AccessDb.RoleScopesAsync(c, tx, copiedFrom, cancellationToken).ConfigureAwait(false), null, anyCompany: true, cancellationToken).ConfigureAwait(false))
+                && !await CoversAsync(copied, await AccessDb.RoleScopesAsync(c, tx, copiedFrom, cancellationToken).ConfigureAwait(false), null, cancellationToken).ConfigureAwait(false))
             {
                 return AccessResult.Forbidden(CannotGrantUnheld);
             }
@@ -606,8 +606,8 @@ public sealed partial class AccessAdministrationService(
 
     /// <summary>
     /// Every role the change gives to a person or a group is one whose permissions the caller holds, or one a tenant administrator
-    /// may give without holding them (CR-210). A change asked for under that exception is refused at the approval when the requester has come to gain it
-    /// meanwhile (they joined the group after asking), and the gate's lock keeps a group's roles and members from changing at the same moment.
+    /// may give without holding them (CR-210). At an approval that gives the requester something, the requester's own access is judged again as well,
+    /// whatever the approver holds: the group or the role may have gained more since they asked. The gate's lock keeps a group's roles and members from changing at the same moment.
     /// </summary>
     private async Task<(AccessResult? Refused, bool Unheld)> CheckGivenRolesAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid requester, bool lockGate, CancellationToken ct)
     {
@@ -616,18 +616,23 @@ public sealed partial class AccessAdministrationService(
             await IdentityDb.ExecuteAsync(c, tx, "select pg_advisory_xact_lock($1)", ct, SodStore.GateLock).ConfigureAwait(false);
         }
 
-        if (change.GrantedUnheld && await GainsAsync(c, tx, change, requester, ct).ConfigureAwait(false))
-        {
-            return (AccessResult.Forbidden(CannotGrantUnheld), false);
-        }
-
         IReadOnlyList<(Guid Role, Guid? Company)> given = change.Kind == AccessChange.AddMember
             ? [.. (await SodStore.GroupRolesAsync(c, tx, change.GroupId!.Value, Today(clock.UtcNow), ct).ConfigureAwait(false)).Select(r => (r.RoleId, r.CompanyId)).Distinct()]
             : [(change.RoleId!.Value, change.CompanyId)];
+        var asker = requester != actor.UserId && await GainsAsync(c, tx, change, requester, ct).ConfigureAwait(false)
+            ? await AccessSnapshot.LoadAsync(c, tx, requester, Today(clock.UtcNow), ct).ConfigureAwait(false)
+            : null;
         var unheld = false;
         foreach (var (role, company) in given)
         {
-            if (await CoversAsync(await AccessDb.RolePermissionsAsync(c, tx, role, ct).ConfigureAwait(false), await AccessDb.RoleScopesAsync(c, tx, role, ct).ConfigureAwait(false), company, anyCompany: false, ct).ConfigureAwait(false))
+            var permissionsGiven = await AccessDb.RolePermissionsAsync(c, tx, role, ct).ConfigureAwait(false);
+            var scopes = await AccessDb.RoleScopesAsync(c, tx, role, ct).ConfigureAwait(false);
+            if (asker is not null && !permissionsGiven.All(p => ScopeOf(p, scopes) is var scope && asker.CoversReach(p, company, scope?.Kind, scope?.Definition)))
+            {
+                return (AccessResult.Forbidden(CannotGrantUnheld), false); // nobody comes to hold more through their own request (review CR-210 H1, N1)
+            }
+
+            if (await CoversAsync(permissionsGiven, scopes, company, ct).ConfigureAwait(false))
             {
                 continue;
             }
@@ -640,10 +645,7 @@ public sealed partial class AccessAdministrationService(
             unheld = true;
         }
 
-        // Also when the exception is needed only now, at the approval: the group or the role may have gained what the requester does not hold since they asked (review CR-210 H1).
-        return unheld && await GainsAsync(c, tx, change, requester, ct).ConfigureAwait(false)
-            ? (AccessResult.Forbidden(CannotGrantUnheld), false)
-            : (null, unheld);
+        return (null, unheld);
     }
 
     /// <summary>
@@ -688,12 +690,12 @@ public sealed partial class AccessAdministrationService(
     /// Whether the caller holds every one of these permissions at least as widely as a role with these data scopes gives them: for the company, and over at
     /// least the same records (review CR-210 H2, M1). An administrator holding the employee role may read their own record; that is not "holding" everybody's.
     /// </summary>
-    private async Task<bool> CoversAsync(IEnumerable<string> codes, Dictionary<string, (string Kind, string Definition)> scopes, Guid? company, bool anyCompany, CancellationToken ct)
+    private async Task<bool> CoversAsync(IEnumerable<string> codes, Dictionary<string, (string Kind, string Definition)> scopes, Guid? company, CancellationToken ct)
     {
         foreach (var code in codes)
         {
-            (string Kind, string Definition)? scope = scopes.TryGetValue(AccessDb.ResourceOf(code), out var own) ? own : scopes.TryGetValue(RoleRules.AnyResource, out var any) ? any : null;
-            if (!await caller.CoversReachAsync(code, company, anyCompany, scope?.Kind, scope?.Definition, ct).ConfigureAwait(false))
+            var scope = ScopeOf(code, scopes);
+            if (!await caller.CoversReachAsync(code, company, scope?.Kind, scope?.Definition, ct).ConfigureAwait(false))
             {
                 return false;
             }
@@ -702,16 +704,21 @@ public sealed partial class AccessAdministrationService(
         return true;
     }
 
+    /// <summary>The scope a role gives a permission: the one of its resource, else the one for every resource, else none (no record).</summary>
+    private static (string Kind, string Definition)? ScopeOf(string permission, Dictionary<string, (string Kind, string Definition)> scopes) =>
+        scopes.TryGetValue(AccessDb.ResourceOf(permission), out var own) ? own : scopes.TryGetValue(RoleRules.AnyResource, out var any) ? any : null;
+
     /// <summary>
     /// A change of a role's permissions or data scopes opens no record the caller's own access does not cover, in either order: permissions added to a role with a
-    /// wide scope, or a wider scope for permissions it has.
+    /// wide scope, or a wider scope for permissions it has. A role belongs to the whole customer and may be given for any company, so the caller's access must be for
+    /// all companies (review CR-210 N2).
     /// </summary>
     private async Task<bool> CoversRoleChangeAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, IReadOnlyList<string> added, CancellationToken ct)
     {
         var scopes = await AccessDb.RoleScopesAsync(c, tx, change.RoleId!.Value, ct).ConfigureAwait(false);
         if (change.Kind == AccessChange.SetPermissions)
         {
-            return await CoversAsync(added, scopes, null, anyCompany: true, ct).ConfigureAwait(false);
+            return await CoversAsync(added, scopes, null, ct).ConfigureAwait(false);
         }
 
         foreach (var scope in change.Scopes!)
@@ -733,7 +740,7 @@ public sealed partial class AccessAdministrationService(
         var touched = change.Scopes!.Select(s => s.Resource).ToHashSet(StringComparer.Ordinal);
         var affected = (await AccessDb.RolePermissionsAsync(c, tx, change.RoleId.Value, ct).ConfigureAwait(false))
             .Where(p => AccessDb.ResourceOf(p) is var r && (touched.Contains(r) || (touched.Contains(RoleRules.AnyResource) && !scopes.ContainsKey(r))));
-        return await CoversAsync(affected, scopes, null, anyCompany: true, ct).ConfigureAwait(false);
+        return await CoversAsync(affected, scopes, null, ct).ConfigureAwait(false);
     }
 
     /// <summary>Whether this person gains the role given: they are the person it is given to, or a member of the group it is given to.</summary>

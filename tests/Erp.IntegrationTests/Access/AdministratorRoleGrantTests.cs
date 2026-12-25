@@ -231,13 +231,20 @@ public sealed class AdministratorRoleGrantTests(TenancyFixture fx) : IAsyncLifet
     private Task<Guid> ScopeIdAsync(string code) => _h.ScalarAsync<Guid>("select id from iam.data_scopes where code = $1", Ct, code);
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Review_CR_210_H1_FR_XM_32_no_order_of_approvals_gives_the_requester_the_role(bool roleFirst)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task Review_CR_210_H1_N1_FR_XM_32_no_order_of_approvals_gives_the_requester_the_role(bool roleFirst, bool approverHoldsIt)
     {
         var admin = await _h.UserAsync(Ct, null, "tenant_admin");
         var checker = await _h.UserAsync(Ct, null, "tenant_admin");
         var payroll = await _h.RoleIdAsync("payroll_manager", Ct);
+        if (approverHoldsIt)
+        {
+            await _h.AssignAsync(checker, payroll, null, _h.Today, null, Ct);
+        }
+
         var group = await GroupAsync(admin);
         var known = await _h.PostAsync(admin, $"/api/iam/user-groups/{group}/roles", new { roleId = await _h.RoleIdAsync("tenant_admin", Ct), reason = "x" }, Ct);
         Assert.Equal(HttpStatusCode.OK, (await ApproveAsync(checker, known)).Status);
@@ -295,6 +302,14 @@ public sealed class AdministratorRoleGrantTests(TenancyFixture fx) : IAsyncLifet
         await _h.AssignAsync(admin, hr, mine, _h.Today, null, Ct);
         Refused(await GiveAsync(admin, admin, hr, other));
         Refused(await GiveAsync(admin, admin, hr));
+
+        // Nor does a role of their own making, taken while it is still empty, open the other companies (N2).
+        var made = await _h.PostAsync(admin, "/api/iam/roles", new { code = "c" + Guid.NewGuid().ToString("N")[..10], name = new { en = "Mine" } }, Ct);
+        var role = made.Json.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Created, (await GiveAsync(admin, admin, role)).Status);
+        var wide = await _h.PutAsync(admin, $"/api/iam/roles/{role}/data-scopes", new { scopes = new[] { new { resource = "*", dataScopeId = await ScopeIdAsync("all") } }, reason = "x" }, Ct);
+        Assert.Equal(HttpStatusCode.OK, wide.Status);
+        Refused(await _h.PutAsync(admin, $"/api/iam/roles/{role}/permissions", new { permissions = new[] { "hrm.employments.read" }, reason = "x" }, Ct));
 
         // The administrator of one company joins no group that gives a role for all companies.
         var tenantAdmin = await _h.RoleIdAsync("tenant_admin", Ct);

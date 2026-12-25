@@ -193,6 +193,16 @@ internal sealed class AccessSnapshot
 
     public bool Holds(string permission) => Assignments.Any(a => Roles.TryGetValue(a.RoleId, out var r) && r.Permissions.Contains(permission));
 
+    /// <summary>Whether one assignment gives the permission for the company (null: all) over at least the records of the scope (review CR-210; <see cref="ScopeRule.Reaches"/>).</summary>
+    public bool CoversReach(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition)
+    {
+        ArgumentNullException.ThrowIfNull(permission);
+        var resource = AccessDb.ResourceOf(permission);
+        var wanted = scopeKind is null ? null : ScopeRule.Parse(scopeKind, scopeDefinition ?? "{}");
+        return Granting(permission).Any(g => (g.Assignment.CompanyId is null || (companyId is not null && g.Assignment.CompanyId == companyId))
+            && ScopeRule.Reaches(g.Role.ScopeFor(resource), wanted));
+    }
+
     /// <summary>The assignments whose role grants the permission.</summary>
     public IEnumerable<(Assignment Assignment, RoleRules Role)> Granting(string permission) =>
         Assignments.Select(a => (a, Roles.GetValueOrDefault(a.RoleId))).Where(x => x.Item2 is not null && x.Item2.Permissions.Contains(permission)).Select(x => (x.a, x.Item2!));

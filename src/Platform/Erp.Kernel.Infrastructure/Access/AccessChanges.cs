@@ -212,7 +212,7 @@ internal static class AccessDb
     public static async Task<Dictionary<string, (string Kind, string Definition)>> RoleScopesAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid roleId, CancellationToken ct)
     {
         await using var command = IdentityDb.Command(c, tx, """
-            select rds.resource_type, ds.kind, ds.definition::text from iam.role_data_scopes rds join iam.data_scopes ds on ds.id = rds.data_scope_id where rds.role_id = $1
+            select rds.resource_type, ds.kind, ds.definition::text from iam.role_data_scopes rds join iam.data_scopes ds on ds.id = rds.data_scope_id and ds.is_active where rds.role_id = $1
             """, roleId);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         var scopes = new Dictionary<string, (string, string)>(StringComparer.Ordinal);
