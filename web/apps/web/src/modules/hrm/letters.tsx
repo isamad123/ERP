@@ -79,7 +79,7 @@ function LetterList() {
       {list.isError && <ErrorPanel title={t('letters.loadError')} message={refusal(list.error)} />}
       {list.data && (items.length === 0 ? <EmptyState title={t('letters.empty')}>{t('letters.empty.body')}</EmptyState> : (
         <ScrollRegion label={t('letters.title')}>
-          <table className="erp-pos-table">
+          <table className="erp-table erp-pos-table">
             <thead><tr>
               <th scope="col">{t('letters.col.employee')}</th><th scope="col">{t('letters.col.type')}</th><th scope="col">{t('letters.col.number')}</th>
               <th scope="col">{t('letters.col.status')}</th><th scope="col">{t('letters.col.issued')}</th><th scope="col">{t('letters.col.actions')}</th>
@@ -205,7 +205,7 @@ function Types() {
       {types.isError && <ErrorPanel title={t('letters.loadError')} message={refusal(types.error)} />}
       {types.data && (
         <ScrollRegion label={t('letters.tab.types')}>
-          <table className="erp-pos-table">
+          <table className="erp-table erp-pos-table">
             <thead><tr><th scope="col">{t('letters.col.type')}</th><th scope="col">{t('letters.type.needsApproval')}</th><th scope="col">{t('letters.type.selfService')}</th><th scope="col">{t('letters.salary')}</th></tr></thead>
             <tbody>{types.data.map((row) => (
               <tr key={row.code}>

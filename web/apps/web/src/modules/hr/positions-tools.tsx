@@ -21,7 +21,7 @@ function RowList({ path, columns, actions }: { path: string; columns: string[]; 
   if (q.isError) return <Banner tone="danger">{t('ptl.loadError')}</Banner>;
   if (q.data.items.length === 0) return <EmptyState title={t('ptl.empty')} />;
   return (
-    <table className="erp-table">
+    <table className="erp-table erp-table-stack">
       <thead><tr>{columns.map((c) => <th key={c} scope="col">{c}</th>)}{actions && <th scope="col" />}</tr></thead>
       <tbody>{q.data.items.map((row) => (<tr key={row.id}>{columns.map((c) => <td key={c}>{String(row[c] ?? '')}</td>)}{actions && <td>{actions(row)}</td>}</tr>))}</tbody>
     </table>

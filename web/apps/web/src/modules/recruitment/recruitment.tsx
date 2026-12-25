@@ -97,7 +97,7 @@ function Requisitions({ companyId }: { companyId: string }) {
       {mayWrite && <div><NewRequisition companyId={companyId} onCreated={setOpen} /></div>}
       {list.data.items.length === 0 ? <EmptyState title={t('rec.req.empty')} /> : (
         <ScrollRegion label={t('rec.req.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('rec.req.table')}</caption>
             <thead><tr><th scope="col">{t('rec.req.no')}</th><th scope="col">{t('rec.req.jobTitle')}</th><th scope="col">{t('rec.req.headcount')}</th><th scope="col">{t('rec.status')}</th><th scope="col"><span className="erp-visually-hidden">{t('rec.actions')}</span></th></tr></thead>
             <tbody>
@@ -227,7 +227,7 @@ function Postings({ companyId }: { companyId: string }) {
       <p className="erp-muted">{t('rec.post.hint')}</p>
       {list.data.items.length === 0 ? <EmptyState title={t('rec.post.empty')} /> : (
         <ScrollRegion label={t('rec.post.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('rec.post.table')}</caption>
             <thead><tr><th scope="col">{t('rec.post.title')}</th><th scope="col">{t('rec.status')}</th><th scope="col">{t('rec.post.applications')}</th><th scope="col">{t('rec.post.toReview')}</th><th scope="col">{t('rec.post.closes')}</th><th scope="col"><span className="erp-visually-hidden">{t('rec.actions')}</span></th></tr></thead>
             <tbody>
@@ -359,7 +359,7 @@ function Applications({ companyId }: { companyId: string }) {
       {list.isError && <Failed error={list.error} retry={() => { void list.refetch(); }} />}
       {list.data && (list.data.items.length === 0 ? <EmptyState title={t(review ? 'rec.app.noneToReview' : 'rec.app.empty')} /> : (
         <ScrollRegion label={t('rec.app.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('rec.app.table')}</caption>
             <thead><tr><th scope="col">{t('rec.app.candidate')}</th><th scope="col">{t('rec.post.title')}</th><th scope="col">{t('rec.app.submitted')}</th><th scope="col">{t('rec.status')}</th><th scope="col"><span className="erp-visually-hidden">{t('rec.actions')}</span></th></tr></thead>
             <tbody>
@@ -486,7 +486,7 @@ function Candidates({ companyId }: { companyId: string }) {
       {list.isError && <Failed error={list.error} retry={() => { void list.refetch(); }} />}
       {list.data && (list.data.items.length === 0 ? <EmptyState title={t('rec.cand.empty')} /> : (
         <ScrollRegion label={t('rec.cand.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('rec.cand.table')}</caption>
             <thead><tr><th scope="col">{t('rec.app.candidate')}</th><th scope="col">{t('car.email')}</th><th scope="col">{t('rec.cand.applications')}</th><th scope="col">{t('rec.cand.last')}</th></tr></thead>
             <tbody>

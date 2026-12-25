@@ -1,20 +1,4 @@
 /* The announcement, poll and survey screens (slice S1.72f): logical properties and tokens only. */
 .erp-eng-card {
   padding: var(--space-4);
-  border: var(--border-width) solid var(--color-border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--color-surface-raised);
-}
-.erp-eng-table {
-  inline-size: 100%;
-  border-collapse: collapse;
-}
-
-.erp-eng-table th,
-.erp-eng-table td {
-  padding-block: var(--space-2);
-  padding-inline: var(--space-2);
-  text-align: start;
-  vertical-align: top;
-  border-block-end: var(--border-width) solid var(--color-border-subtle);
 }

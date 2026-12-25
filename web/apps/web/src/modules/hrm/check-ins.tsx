@@ -43,7 +43,7 @@ function Meeting({ meeting, writable }: { meeting: CheckIn; writable: boolean })
   const title = t('tal.ci.with', { person: other, date: day });
   const open = meeting.status === 'planned' && writable;
   return (
-    <li className="erp-tal-card">
+    <li className="erp-card erp-tal-card">
       <h2><bdi>{title}</bdi></h2>
       <p><StatusChip status={meeting.status === 'planned' ? 'pending' : meeting.status === 'held' ? 'approved' : 'inactive'} label={t(`tal.ci.status.${meeting.status}` as MessageKey)} /></p>
       {change.isError && <Banner tone="danger" title={refusal(change.error)}>{null}</Banner>}

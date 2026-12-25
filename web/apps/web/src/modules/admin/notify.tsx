@@ -47,7 +47,7 @@ export default function NotifyScreen() {
             <ul className="erp-config-list erp-config-scroll" aria-label={t('ntfx.list.title')}>
               {shown.map((e) => (
                 <li key={e.code}>
-                  <div className="erp-config-card">
+                  <div className="erp-card erp-config-card">
                     <span className="erp-stack">
                       <span className="erp-settings-name erp-code"><bdi>{e.code}</bdi></span>
                       <span className="erp-small erp-muted">{t(`ntfx.group.${e.group}` as MessageKey)}</span>
@@ -172,7 +172,7 @@ function TextEditor({ event, language, channel, active, versions }: { event: Cat
       {preview && (
         <section className="erp-stack" aria-label={t('ntfx.preview.title')}>
           <h3 className="erp-h3">{t('ntfx.preview.title')}</h3>
-          <div dir={dir} className="erp-config-card" data-testid="ntfx-preview">
+          <div dir={dir} className="erp-card erp-config-card" data-testid="ntfx-preview">
             <strong><bdi>{preview.subject}</bdi></strong>
             <p><bdi>{preview.body}</bdi></p>
           </div>

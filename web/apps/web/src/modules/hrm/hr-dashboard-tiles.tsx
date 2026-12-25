@@ -17,7 +17,7 @@ function Tile({ title, children, withTable = true }: { title: string; children: 
   const [table, setTable] = useState(false);
   const id = useId();
   return (
-    <section className="erp-hrd-tile" aria-labelledby={id}>
+    <section className="erp-card erp-hrd-tile" aria-labelledby={id}>
       <div className="erp-hrd-tile-head">
         <h2 className="erp-hrd-tile-title" id={id}>{title}</h2>
         {withTable && <SwitchField label={t('hrDash.tableView')} isSelected={table} onChange={setTable} />}

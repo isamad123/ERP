@@ -38,7 +38,7 @@ export default function PacksTab() {
         </ul>
         {impact.data.items.length === 0 ? <EmptyState title={t('cpl.pack.noTemplates')} /> : (
           <ScrollRegion label={t('cpl.pack.region')}>
-            <table className="erp-cpl-table">
+            <table className="erp-table erp-cpl-table">
               <caption className="erp-visually-hidden">{t('cpl.pack.region')}</caption>
               <thead><tr>
                 <th scope="col">{t('cpl.obl.col.code')}</th><th scope="col">{t('cpl.pack.col.company')}</th><th scope="col">{t('cpl.pack.col.effect')}</th>

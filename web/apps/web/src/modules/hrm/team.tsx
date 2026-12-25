@@ -75,7 +75,7 @@ export default function TeamScreen() {
             {month.isPending && !!today && <Skeleton lines={3} />}
             {month.isError && <ErrorPanel title={t('team.month.error')} message={isDenied(month.error) ? t('team.denied') : refusal(month.error)} />}
             {month.data && (rows.length === 0 ? <EmptyState title={t('team.month.empty')} /> : (
-              <ScrollRegion className="erp-live-scroll" label={t('team.month')}><table className="erp-pos-table">
+              <ScrollRegion className="erp-live-scroll" label={t('team.month')}><table className="erp-table erp-pos-table">
                 <caption className="erp-visually-hidden">{t('team.month')}</caption>
                 <thead><tr>
                   <th scope="col">{t('alive.col.employeeNo')}</th><th scope="col">{t('alive.col.name')}</th><th scope="col">{t('team.col.present')}</th><th scope="col">{t('team.col.late')}</th>

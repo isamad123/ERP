@@ -33,10 +33,6 @@
   gap: var(--space-3);
   padding-block: var(--space-3);
   padding-inline: var(--space-4);
-  border: var(--border-width) solid var(--color-border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--color-surface-raised);
-  color: var(--color-text);
   min-inline-size: 0;
 }
 
@@ -51,20 +47,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.erp-lrn-table {
-  inline-size: 100%;
-  border-collapse: collapse;
-}
-
-.erp-lrn-table th,
-.erp-lrn-table td {
-  padding-block: var(--space-2);
-  padding-inline: var(--space-3);
-  text-align: start;
-  vertical-align: top;
-  border-block-end: var(--border-width) solid var(--color-border-subtle);
 }
 
 .erp-lrn-replaced td,
@@ -83,9 +65,6 @@
   gap: var(--space-3);
   padding-block: var(--space-3);
   padding-inline: var(--space-4);
-  border: var(--border-width) solid var(--color-border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--color-surface-raised);
   min-inline-size: 0;
 }
 

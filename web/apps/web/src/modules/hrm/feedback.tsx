@@ -52,7 +52,7 @@ function List({ items, show, empty }: { items: Feedback[]; show: 'from' | 'to'; 
   return (
     <ul className="erp-tal-cards">
       {items.map((f) => (
-        <li key={f.id} className="erp-tal-card">
+        <li key={f.id} className="erp-card erp-tal-card">
           <h2><bdi>{t(show === 'from' ? 'tal.fb.from' : 'tal.fb.to', { person: who(f[show]) })}</bdi></h2>
           <p className="erp-row erp-wrap">
             <StatusChip status={f.kind === 'recognition' ? 'approved' : 'info'} label={t(`tal.fb.kind.${f.kind}` as MessageKey)} />

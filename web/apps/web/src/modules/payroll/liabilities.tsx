@@ -60,7 +60,7 @@ export default function LiabilitiesScreen() {
       {problem && <Banner tone="danger">{problem}</Banner>}
       {result && (
         <ScrollRegion label={t('liab.result')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption>{result.preview ? t('liab.result.preview') : t('liab.result')} · {shown.day(result.periodEnd)}</caption>
             <thead><tr><th scope="col">{t('liab.col.kind')}</th><th scope="col">{t('liab.col.employees')}</th><th scope="col">{t('liab.col.added')}</th><th scope="col">{t('liab.col.corrected')}</th><th scope="col">{t('liab.col.unchanged')}</th><th scope="col">{t('liab.col.notConfigured')}</th></tr></thead>
             <tbody>
@@ -82,7 +82,7 @@ export default function LiabilitiesScreen() {
             {summary.data.kindsWithoutRule.length > 0 && <Banner tone="info">{t('liab.withoutRule')}: {summary.data.kindsWithoutRule.map((k) => t(`liab.kind.${k}` as MessageKey)).join(', ')}</Banner>}
             {summary.data.summary.length === 0 ? <EmptyState title={t('liab.empty')} /> : (
               <ScrollRegion label={t('liab.table')}>
-                <table className="erp-run-table">
+                <table className="erp-table erp-run-table">
                   <caption className="erp-visually-hidden">{t('liab.table')}</caption>
                   <thead><tr><th scope="col">{t('liab.period')}</th><th scope="col">{t('liab.col.kind')}</th><th scope="col">{t('liab.col.people')}</th><th scope="col">{t('liab.col.rows')}</th><th scope="col">{t('liab.col.movement')}</th></tr></thead>
                   <tbody>

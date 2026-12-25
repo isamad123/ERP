@@ -26,7 +26,7 @@ export function TeamTab() {
     <section className="erp-stack" aria-label={t('cas.page.team')}>
       {owner && open && <div><Button variant="primary" isDisabled={!writable} onPress={() => setAdding(true)}>{t('cas.team.add')}</Button></div>}
       <ScrollRegion label={t('cas.page.team')}>
-        <table className="erp-case-table">
+        <table className="erp-table erp-case-table">
           <caption className="erp-visually-hidden">{t('cas.page.team')}</caption>
           <thead><tr><th scope="col">{t('cas.team.person')}</th><th scope="col">{t('cas.team.role')}</th><th scope="col">{t('cas.team.state')}</th><th scope="col">{t('cas.team.since')}</th>{owner && open && <th scope="col">{t('cas.team.actions')}</th>}</tr></thead>
           <tbody>{now.map((m) => (
@@ -92,7 +92,7 @@ function StageHistory() {
   if (log.data.length === 0) return <EmptyState title={t('cas.history.empty')} />;
   return (
     <ScrollRegion label={t('cas.history')}>
-      <table className="erp-case-table">
+      <table className="erp-table erp-case-table">
         <caption className="erp-visually-hidden">{t('cas.history')}</caption>
         <thead><tr><th scope="col">{t('cas.history.when')}</th><th scope="col">{t('cas.col.stage')}</th><th scope="col">{t('cas.history.by')}</th><th scope="col">{t('cas.reason')}</th><th scope="col">{t('cas.col.due')}</th></tr></thead>
         <tbody>{log.data.map((s) => (

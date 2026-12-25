@@ -89,7 +89,7 @@ function DevicesTab({ company, note }: { company: string; note: (n: Note) => voi
       <div className="erp-stack">
         {can('hrm.attendance_devices.create') && <div className="erp-row"><AddDevice company={company} done={async () => { note({ tone: 'success', text: t('dev.added') }); await refresh(); }} /></div>}
         {list.data?.devices.length === 0 ? <EmptyState title={t('dev.empty.devices')}>{t('dev.empty.devices.body')}</EmptyState> : (
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <thead><tr>
               <th scope="col">{t('dev.col.serial')}</th><th scope="col">{t('dev.col.model')}</th><th scope="col">{t('dev.col.driver')}</th><th scope="col">{t('dev.col.status')}</th>
               <th scope="col">{t('dev.col.lastSeen')}</th><th scope="col">{t('dev.col.lastSync')}</th><th scope="col">{t('dev.col.lastError')}</th><th scope="col">{t('dev.col.unmapped')}</th><th scope="col">{t('dev.col.actions')}</th>
@@ -194,7 +194,7 @@ function MapsTab({ company, note }: { company: string; note: (n: Note) => void }
           <SelectField label={t('dev.map.filter.state')} options={STATES.map((s) => ({ id: s, label: t(`dev.map.state.${s}` as MessageKey) }))} value={state} onChange={setState} />
         </div>
         {maps.data?.maps.length === 0 ? <EmptyState title={t('dev.empty.maps')} /> : (
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <thead><tr>
               <th scope="col">{t('dev.map.col.userNo')}</th><th scope="col">{t('dev.map.col.employee')}</th><th scope="col">{t('dev.map.col.device')}</th><th scope="col">{t('dev.map.col.from')}</th>
               <th scope="col">{t('dev.map.col.to')}</th><th scope="col">{t('dev.map.col.consent')}</th><th scope="col">{t('dev.map.col.removal')}</th><th scope="col">{t('dev.col.actions')}</th>
@@ -278,7 +278,7 @@ function UnmappedTab({ company, note }: { company: string; note: (n: Note) => vo
   return (
     <Loading error={list.error} pending={list.isPending}>
       {list.data?.punches.length === 0 ? <EmptyState title={t('dev.empty.unmapped')}>{t('dev.empty.unmapped.body')}</EmptyState> : (
-        <table className="erp-table">
+        <table className="erp-table erp-table-stack">
           <thead><tr><th scope="col">{t('dev.unmapped.col.userNo')}</th><th scope="col">{t('dev.unmapped.col.device')}</th><th scope="col">{t('dev.unmapped.col.time')}</th><th scope="col">{t('dev.log.col.direction')}</th><th scope="col">{t('dev.col.actions')}</th></tr></thead>
           <tbody>
             {list.data?.punches.map((p) => (
@@ -324,7 +324,7 @@ function LogTab({ company }: { company: string }) {
       </div>
       <Loading error={first.error} pending={first.isPending}>
         {rows.length === 0 ? <EmptyState title={t('dev.empty.log')} /> : (
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <thead><tr><th scope="col">{t('dev.log.col.time')}</th><th scope="col">{t('dev.log.col.received')}</th><th scope="col">{t('dev.log.col.employee')}</th><th scope="col">{t('dev.log.col.direction')}</th><th scope="col">{t('dev.log.col.source')}</th><th scope="col">{t('dev.log.col.device')}</th></tr></thead>
             <tbody>
               {rows.map((e) => (

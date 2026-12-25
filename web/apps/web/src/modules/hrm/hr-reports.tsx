@@ -68,7 +68,7 @@ function ReportList() {
         {rows.map(({ entry, href }) => {
           const name = server(entry.nameKey) ?? entry.code;
           return (
-            <li key={entry.code} className="erp-hrd-report-card">
+            <li key={entry.code} className="erp-card erp-hrd-report-card">
               <Link href={href} aria-label={t('hrRep.openReport', { name })}><strong><bdi>{name}</bdi></strong></Link>
               <span className="erp-muted">{server(entry.descriptionKey) ?? ''}</span>
             </li>
@@ -201,13 +201,13 @@ function Runner() {
           : <ErrorPanel title={t('hrRep.error.generic')} message={refusal(report.error)} action={<Button variant="primary" onPress={() => { void report.refetch(); }}>{t('common.retry')}</Button>} />)}
         {data?.summary && Object.keys(data.summary).length > 0 && (
           <dl className="erp-hrd-summary" aria-label={t('hrRep.summary')}>
-            {Object.entries(data.summary).map(([key, value]) => <div key={key} className="erp-hrd-summary-item"><dt>{summaryLabel(key)}</dt><dd>{text.count(value)}</dd></div>)}
+            {Object.entries(data.summary).map(([key, value]) => <div key={key} className="erp-card erp-hrd-summary-item"><dt>{summaryLabel(key)}</dt><dd>{text.count(value)}</dd></div>)}
           </dl>
         )}
         {data && (data.items.length === 0 ? <EmptyState title={t('hrRep.empty.rows')}>{t('hrRep.empty.rows.body')}</EmptyState> : (
           <>
             <ScrollRegion className="erp-hrd-scroll" label={t('hrRep.table', { name })}>
-              <table className="erp-hrd-table">
+              <table className="erp-table erp-hrd-table">
                 <caption className="erp-visually-hidden">{name}</caption>
                 <thead><tr>{columns.map((c) => <th key={c} scope="col">{label(c)}</th>)}</tr></thead>
                 <tbody>{data.items.map((row, i) => <tr key={String(row.employmentId ?? row.groupId ?? row.eventId ?? '') + String(row.kind ?? '') + i}>{columns.map((c) => <td key={c}><bdi>{cell(c, row)}</bdi></td>)}</tr>)}</tbody>

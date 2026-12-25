@@ -196,6 +196,15 @@
   }
 }
 
+/* Cards (S1.79c): the one look of a boxed item on a page; screens keep only their own layout and padding. */
+.erp-card {
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  box-shadow: var(--shadow-raised);
+}
+
 .erp-panel {
   display: flex;
   flex-direction: column;

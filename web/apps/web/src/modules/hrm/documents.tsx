@@ -84,7 +84,7 @@ function Papers() {
       {list.isError && <ErrorPanel title={t('docs.loadError')} message={refusal(list.error)} />}
       {list.data && (items.length === 0 ? <EmptyState title={t('docs.empty')}>{t('docs.empty.body')}</EmptyState> : (
         <ScrollRegion label={t('docs.title')}>
-          <table className="erp-pos-table">
+          <table className="erp-table erp-pos-table">
             <thead><tr>
               <th scope="col">{t('docs.col.employee')}</th><th scope="col">{t('docs.col.type')}</th><th scope="col">{t('docs.col.status')}</th>
               <th scope="col">{t('docs.col.due')}</th><th scope="col">{t('docs.col.expiry')}</th><th scope="col">{t('docs.col.actions')}</th>
@@ -130,7 +130,7 @@ function Types() {
       {types.isError && <ErrorPanel title={t('docs.loadError')} message={refusal(types.error)} />}
       {types.data && (
         <ScrollRegion label={t('docs.types.title')}>
-          <table className="erp-pos-table">
+          <table className="erp-table erp-pos-table">
             <thead><tr>
               <th scope="col">{t('docs.types.col.label')}</th><th scope="col">{t('docs.types.col.category')}</th><th scope="col">{t('docs.types.col.expires')}</th>
               <th scope="col">{t('docs.types.col.days')}</th><th scope="col">{t('docs.types.col.class')}</th><th scope="col">{t('docs.types.col.active')}</th><th scope="col">{t('docs.col.actions')}</th>

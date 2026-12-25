@@ -98,7 +98,7 @@ function CalibrationTab({ cycle, highlight }: { cycle: Cycle; highlight?: string
           {c.pending.length === 0 ? <p className="erp-muted">{t('tal.cal.pending.empty')}</p> : (
             <ul className="erp-tal-cards">
               {c.pending.map((p) => (
-                <li key={p.adjustmentId} className="erp-tal-card" aria-current={p.adjustmentId === highlight ? 'true' : undefined}>
+                <li key={p.adjustmentId} className="erp-card erp-tal-card" aria-current={p.adjustmentId === highlight ? 'true' : undefined}>
                   <h3><bdi>{who(p)}</bdi></h3>
                   <p>{t('tal.cal.pending.change', { from: p.original, to: p.proposed })}</p>
                   <p className="erp-tal-text">{p.reason}</p>
@@ -120,7 +120,7 @@ function CountTable({ label, first, rows, limits }: { label: string; first: stri
     <section className="erp-stack" aria-label={label}>
       <h2>{label}</h2>
       <ScrollRegion label={label}>
-        <table className="erp-tal-table">
+        <table className="erp-table erp-tal-table">
           <caption className="erp-visually-hidden">{label}</caption>
           <thead><tr><th scope="col">{first}</th>{ratings.map((r) => <th key={r} scope="col">{t('tal.cal.ratingValue', { rating: r })}</th>)}<th scope="col">{t('tal.total')}</th></tr></thead>
           <tbody>
@@ -239,7 +239,7 @@ function GridTables({ grid, editable, onPlace }: { grid: Grid; editable: boolean
     <div className="erp-stack">
       <p>{t('tal.grid.unplaced', { count: grid.unplaced })}</p>
       <ScrollRegion label={t('tal.grid.title')}>
-        <table className="erp-tal-table">
+        <table className="erp-table erp-tal-table">
           <caption>{t('tal.grid.title')}</caption>
           <thead><tr><th scope="col">{t('tal.grid.axes')}</th>{grid.potentialBands.map((q) => <th key={q} scope="col"><bdi>{q}</bdi></th>)}</tr></thead>
           <tbody>{grid.performanceBands.map((p) => <tr key={p}><th scope="row"><bdi>{p}</bdi></th>{grid.potentialBands.map((q) => <td key={q}>{count(p, q)}</td>)}</tr>)}</tbody>
@@ -247,7 +247,7 @@ function GridTables({ grid, editable, onPlace }: { grid: Grid; editable: boolean
       </ScrollRegion>
       {grid.members.length === 0 ? <EmptyState title={t('tal.cal.empty')}>{t('tal.cal.empty.body')}</EmptyState> : (
         <ScrollRegion label={t('tal.grid.people')}>
-          <table className="erp-tal-table">
+          <table className="erp-table erp-tal-table">
             <caption className="erp-visually-hidden">{t('tal.grid.people')}</caption>
             <thead><tr><th scope="col">{t('tal.employee')}</th><th scope="col">{t('tal.grid.performance')}</th><th scope="col">{t('tal.grid.potential')}</th><th scope="col">{t('tal.reason')}</th><th scope="col"><span className="erp-visually-hidden">{t('tal.actions')}</span></th></tr></thead>
             <tbody>

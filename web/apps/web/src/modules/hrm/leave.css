@@ -12,10 +12,6 @@
   gap: var(--space-2);
   padding-block: var(--space-3);
   padding-inline: var(--space-4);
-  border: var(--border-width) solid var(--color-border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--color-surface-raised);
-  color: var(--color-text);
 }
 
 .erp-leave-balance {
@@ -38,19 +34,6 @@
 .erp-leave-dot[data-token="warning"] { background: var(--color-warning-subtle); border-color: var(--color-warning); }
 .erp-leave-dot[data-token="danger"] { background: var(--color-danger-subtle); border-color: var(--color-danger); }
 .erp-leave-dot[data-token="info"] { background: var(--color-info-subtle); border-color: var(--color-info); }
-
-.erp-leave-table {
-  inline-size: 100%;
-  border-collapse: collapse;
-}
-
-.erp-leave-table th,
-.erp-leave-table td {
-  padding-block: var(--space-2);
-  padding-inline: var(--space-3);
-  text-align: start;
-  border-block-end: var(--border-width) solid var(--color-border-subtle);
-}
 
 .erp-leave-scroll {
   overflow-x: auto;

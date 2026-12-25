@@ -44,7 +44,7 @@ export function CertificationTable({ items, label, showPerson }: { items: Certif
   const number = useNumber();
   return (
     <ScrollRegion label={label}>
-      <table className="erp-lrn-table">
+      <table className="erp-table erp-lrn-table">
         <caption className="erp-visually-hidden">{label}</caption>
         <thead><tr>
           {showPerson && <th scope="col">{t('trn.col.employee')}</th>}
