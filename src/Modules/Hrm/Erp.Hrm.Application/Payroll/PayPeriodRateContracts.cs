@@ -43,7 +43,10 @@ public static class PayPeriodRateRules
     /// <summary>The approver's own salary is paid at this rate (review M5, R-2184): another person decides. Asking for it is allowed, because somebody else approves.</summary>
     public const string OwnPay = P + "own_pay";
 
-    public static IReadOnlyList<string> Keys { get; } = [CurrencyNotNeeded, CurrencyUnknown, RateInvalid, ReferenceInvalid, ReferenceOrManual, PeriodClosed, Fixed, Changed, Pending, OwnPay];
+    /// <summary>A wage is read from a salary agreed in another currency than the pay group pays in (gratuity, leave value; review M4, R-2183): it is unknown there, never converted.</summary>
+    public const string WageOtherCurrency = P + "wage_other_currency";
+
+    public static IReadOnlyList<string> Keys { get; } = [CurrencyNotNeeded, CurrencyUnknown, RateInvalid, ReferenceInvalid, ReferenceOrManual, PeriodClosed, Fixed, Changed, Pending, OwnPay, WageOtherCurrency];
 
     /// <summary>Whether a typed rate fits the column exactly: above zero, at most ten decimal places and nine digits before them.</summary>
     public static bool RateFits(decimal rate) => rate > 0m && decimal.Round(rate, 10) == rate && rate < 1_000_000_000m;

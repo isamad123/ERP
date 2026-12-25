@@ -113,6 +113,6 @@ public sealed class LeaveLiabilityAccrualTests(TenancyFixture fx) : IAsyncLifeti
         // S1.75b (review M4, R-2183): a salary agreed in another currency than the pay group pays in is no known wage; the days are reported, never valued.
         await _h.ExecAsync("update hrm.pay_groups set currency_code = (select code from ref.currencies where code <> pay_groups.currency_code order by code limit 1) where company_id = $1", Ct, r.Company);
         var foreign = await InCustomerScopeAsync(sp => sp.GetServices<ILiabilityCalculator>().Single(c => c.Kind == "leave_encashment").CalculateAsync(valued, r.Today, Ct));
-        Assert.Equal(("rule_missing", (decimal?)null, "errors.hrm.leave.value.wage_currency"), (foreign.Status, foreign.Amount, foreign.ReasonKey));
+        Assert.Equal(("rule_missing", (decimal?)null, "errors.hrm.pay.fx.wage_other_currency"), (foreign.Status, foreign.Amount, foreign.ReasonKey));
     }
 }

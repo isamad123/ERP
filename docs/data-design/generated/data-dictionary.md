@@ -6796,6 +6796,7 @@ Requirements: LON-01, LON-02, LON-03, LON-05. Source: hrm-pay.yaml.
 | reason | text | yes |  | the applicant's reason (S1.41) |
 | interest_method | text | yes |  | frozen from the loan policy when the loan is applied for (S1.41) |
 | transferred_from_loan_id | uuid | yes |  | the loan of the person's earlier company whose rest this loan carries on (S1.75b, FR-XM-30; a plain uuid: the two loans belong to two companies) |
+| transfer_waiting | text | yes |  | why the loan of a person who moved to another company is still with the earlier one, as last worked out; null for every other loan (S1.75b, R-2181) |
 
 Constraints:
 
@@ -6818,6 +6819,7 @@ Indexes:
 - `ix_loans_company_id_loan_type_id` CREATE INDEX ix_loans_company_id_loan_type_id ON hrm.loans USING btree (company_id, loan_type_id)
 - `ix_loans_company_id_start_period_id` CREATE INDEX ix_loans_company_id_start_period_id ON hrm.loans USING btree (company_id, start_period_id)
 - `ix_loans_company_id_workflow_instance_id` CREATE INDEX ix_loans_company_id_workflow_instance_id ON hrm.loans USING btree (company_id, workflow_instance_id)
+- `uq_loans_transferred_from` CREATE UNIQUE INDEX uq_loans_transferred_from ON hrm.loans USING btree (transferred_from_loan_id) WHERE (transferred_from_loan_id IS NOT NULL)
 
 Triggers:
 

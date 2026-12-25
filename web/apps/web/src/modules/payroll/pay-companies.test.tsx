@@ -144,7 +144,7 @@ describe('FR-XM-30 a loan whose borrower moved to another company', () => {
   it('says why a loan has not moved, and asks nothing for a loan without a move', async () => {
     serve({ [URL]: move('waiting_payroll', { hasGuarantor: true }) });
     panel(loan());
-    expect(await screen.findByText('Waiting for the first company\'s last payroll of this person.')).toBeTruthy();
+    expect(await screen.findByText('Waiting for a payroll run of the first company.')).toBeTruthy();
     expect(screen.getByText('The guarantor does not move with the loan.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Move now' })).toBeNull();
     cleanup();
@@ -165,7 +165,7 @@ describe('FR-XM-30 a loan whose borrower moved to another company', () => {
     await userEvent.click(button);
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(JSON.parse(sent[0]!.text)).toEqual({ maps: [{ loanId: 'l1', toLoanTypeId: 't1' }] });
-    expect(await screen.findByText('The loan moved to the new company.')).toBeTruthy();
+    expect(await screen.findByText('The rest of this loan moved as loan LN-9.')).toBeTruthy();
     cleanup();
     serve({ [URL]: move('needs_type') });
     panel(loan(), ['hrm.loans.read']);

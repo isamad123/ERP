@@ -67,7 +67,7 @@ public static class LeaveValuation
     public const string NoLeavePolicy = "errors.hrm.leave.value.no_leave_policy";
 
     /// <summary>S1.75b (review M4, R-2183): the salary is agreed in another currency than the pay group pays in; the days are not valued.</summary>
-    public const string WageCurrency = "errors.hrm.leave.value.wage_currency";
+    public const string WageCurrency = Erp.Hrm.Application.Payroll.PayPeriodRateRules.WageOtherCurrency;
 
     /// <param name="frozen">The facts: one payout per leave type with a balance above zero (units are what the leave policy lets be paid out), the final settlement policy, the wage.</param>
     /// <param name="typesWithoutPolicy">Leave types with a balance above zero that no leave policy names.</param>

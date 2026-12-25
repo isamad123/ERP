@@ -262,7 +262,7 @@ public sealed class GratuityTests(TenancyFixture fx) : IAsyncLifetime
         // The pay group pays in another currency than the salary is agreed in: incomplete with the reason, no amount.
         await _h.ExecAsync("update hrm.pay_groups set currency_code = (select code from ref.currencies where code <> pay_groups.currency_code order by code limit 1) where id = $1", Ct, r.Pay.Group);
         var figure = await FigureAsync(r.Reader, e, r.Pay.Today);
-        Assert.Equal(("incomplete", "errors.hrm.pay.gratuity.wage_other_currency"), (figure.GetProperty("status").GetString(), figure.GetProperty("reasonKey").GetString()));
+        Assert.Equal(("incomplete", "errors.hrm.pay.fx.wage_other_currency"), (figure.GetProperty("status").GetString(), figure.GetProperty("reasonKey").GetString()));
         Assert.True(!figure.TryGetProperty("amount", out var amount) || amount.ValueKind == JsonValueKind.Null, figure.GetRawText());
     }
 }
