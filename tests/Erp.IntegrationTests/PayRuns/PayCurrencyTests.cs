@@ -201,6 +201,51 @@ public sealed class PayCurrencyTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(await _h.UserAsync(Ct), Rates(s), Ct)).Status);
     }
 
+    [Fact]
+    public async Task S175b_FR_HRM_PAY_37_FR_XM_27_GHR_06_one_screen_shows_every_company_in_scope_each_with_its_own_run_and_currency_and_nothing_of_another()
+    {
+        var s = await StageAsync();
+        await EmployeeAsync(s, 7_000m, own: true);
+        await EmployeeAsync(s, 1_000m); // agreed in another currency: the period still needs a rate
+        var run = await s.Rig.RunAsync();
+        await CalculateAsync(s, run);
+        var other = await PayRunRig.CreateAsync(_h, fx);
+        var day = PayRunRig.Iso(s.Rig.Period.Start.AddDays(3));
+
+        async Task<Guid> ReaderAsync(Guid? company, bool amounts)
+        {
+            var user = await _h.UserAsync(Ct);
+            await _h.AssignAsync(user, await _h.RoleAsync(Ct, ["hrm.pay_runs.read", "hrm.pay_results.read"], [("*", "all")], amounts ? [("*", "class:salary", "read")] : [("*", "class:salary", "hidden")]), company, s.Rig.Today.AddDays(-1), null, Ct);
+            return user;
+        }
+
+        async Task<List<JsonElement>> RowsAsync(Guid user)
+        {
+            var answer = await _h.GetAsync(user, $"/api/hrm/pay/companies?day={day}", Ct);
+            Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+            return [.. answer.Json.GetProperty("items").EnumerateArray().Where(i => i.GetProperty("companyId").GetGuid() == s.Rig.Company || i.GetProperty("companyId").GetGuid() == other.Company).Select(i => i.Clone())];
+        }
+
+        var both = await RowsAsync(await ReaderAsync(null, amounts: true));
+        Assert.Equal(new[] { s.Rig.Company, other.Company }.Order(), both.Select(i => i.GetProperty("companyId").GetGuid()).Order());
+        var mine = both.Single(i => i.GetProperty("companyId").GetGuid() == s.Rig.Company);
+        Assert.Equal(s.Rig.Period.Id, mine.GetProperty("period").GetProperty("id").GetGuid());
+        Assert.Equal([s.Foreign], mine.GetProperty("missingRates").EnumerateArray().Select(c => c.GetString()));
+        var shown = Assert.Single(mine.GetProperty("runs").EnumerateArray());
+        Assert.Equal((run, s.Own, 1), (shown.GetProperty("id").GetGuid(), shown.GetProperty("currencyCode").GetString(), shown.GetProperty("incomplete").GetInt32()));
+        Assert.Equal(7_000m, shown.GetProperty("totals").GetProperty("net").GetDecimal());
+        Assert.Equal(JsonValueKind.Null, shown.GetProperty("payments").ValueKind); // payments and journals need their own permission
+        Assert.Empty(both.Single(i => i.GetProperty("companyId").GetGuid() == other.Company).GetProperty("runs").EnumerateArray());
+
+        // The salary class hidden: the same rows without an amount. One company's reader: only that company, also in the count.
+        Assert.Equal(JsonValueKind.Null, (await RowsAsync(await ReaderAsync(null, amounts: false))).Single(i => i.GetProperty("companyId").GetGuid() == s.Rig.Company).GetProperty("runs")[0].GetProperty("totals").ValueKind);
+        var narrow = await _h.GetAsync(await ReaderAsync(other.Company, amounts: true), $"/api/hrm/pay/companies?day={day}", Ct);
+        Assert.Equal(1, narrow.Json.GetProperty("companies").GetInt32());
+        Assert.DoesNotContain(s.Rig.Company.ToString(), narrow.Body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(run.ToString(), narrow.Body, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(await _h.UserAsync(Ct), "/api/hrm/pay/companies", Ct)).Status);
+    }
+
     private async Task RefusedAsync(string constraint, string sql, params object?[] values)
     {
         var refused = await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync(sql, Ct, values));
