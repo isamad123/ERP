@@ -8,20 +8,20 @@ using Erp.Kernel.Contracts.Metadata;
 using Erp.Kernel.Contracts.Org;
 using Microsoft.EntityFrameworkCore;
 
-namespace Erp.Hrm.Infrastructure.Trails;
+namespace Erp.Hrm.Infrastructure.Attendance.Location.Journeys;
 
 /// <summary>One condition of a rule in words: the text key of "what is compared and how" and the names of the values in each language.</summary>
-internal sealed record TrailRuleLine(string Label, IReadOnlyDictionary<string, string> Names);
+internal sealed record FieldJourneyRuleLine(string Label, IReadOnlyDictionary<string, string> Names);
 
 /// <summary>
-/// The conditions of an assignment's rule in words, for the second person who approves it (review S1.81b M2, R-2011; the pattern of the field journeys, R-1995): a rule goes on taking in new people without a new
+/// The conditions of an assignment's rule in words, for the second person who approves it and for the list (review S1.81 M3, R-1995): a rule goes on taking in new people without a new
 /// approval, so whoever approves it has to read what it says. A value whose record is gone is shown by its id or code, never left out.
 /// </summary>
-internal sealed class TrailRuleWords(HrmDbContext db, IOrgStructure org, ICustomFieldCatalog customFields)
+internal sealed class FieldJourneyRuleWords(HrmDbContext db, IOrgStructure org, ICustomFieldCatalog customFields)
 {
     private static readonly string[] Languages = ["en", "ur"];
 
-    public async Task<IReadOnlyList<TrailRuleLine>> LinesAsync(PolicyRule rule, CancellationToken ct)
+    public async Task<IReadOnlyList<FieldJourneyRuleLine>> LinesAsync(PolicyRule rule, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(rule);
         var names = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
@@ -49,14 +49,14 @@ internal sealed class TrailRuleWords(HrmDbContext db, IOrgStructure org, ICustom
         return [.. rule.Conditions.Select(c => Line(c, names, custom.FirstOrDefault(f => f.FieldKey == c.Field)))];
     }
 
-    private static TrailRuleLine Line(PolicyCondition c, Dictionary<string, IReadOnlyDictionary<string, string>> names, CustomFieldInfo? field)
+    private static FieldJourneyRuleLine Line(PolicyCondition c, Dictionary<string, IReadOnlyDictionary<string, string>> names, CustomFieldInfo? field)
     {
         var words = Languages.ToDictionary(l => l, l =>
         {
             var values = string.Join(l == "ur" ? "، " : ", ", c.Values.Select(v => Value(c, v, names, field, l)));
             return c.Attribute == PolicyRules.Custom ? $"{(field is null ? c.Field : Pick(field.Label.En, field.Label.Ur, l)) ?? c.Field}: {values}" : values;
         }, StringComparer.Ordinal);
-        return new TrailRuleLine($"hrm.trail.rule.{(c.SubUnits ? "unit_and_below" : c.Attribute)}.{c.Operator}", words);
+        return new FieldJourneyRuleLine($"hrm.field_journey.rule.{(c.SubUnits ? "unit_and_below" : c.Attribute)}.{c.Operator}", words);
     }
 
     private static string Value(PolicyCondition c, JsonElement value, Dictionary<string, IReadOnlyDictionary<string, string>> names, CustomFieldInfo? field, string language)

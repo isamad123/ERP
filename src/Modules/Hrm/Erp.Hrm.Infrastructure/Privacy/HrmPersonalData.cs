@@ -147,7 +147,9 @@ internal sealed partial class HrmPersonalData(
              "hrm.regularization_requests", "hrm.duty_requests", "hrm.overtime_entries", "hrm.attendance_penalties", "hrm.attendance_adjustments", "hrm.leave_ledger",
              "hrm.leave_requests", "hrm.leave_request_days", "hrm.site_applicability",
              // S1.81b (CR-199 Part B, R-1944): when a trail ran and when it did not is a time record; where the person was is the category Trails.
-             "hrm.trail_sessions", "hrm.trail_gaps"],
+             "hrm.trail_sessions", "hrm.trail_gaps",
+             // S1.81a (CR-199 Part A): who a field journey assignment names is a record of how the time was watched over, kept with it; the stops are the evidence rows (Location).
+             "hrm.field_journey_members", "hrm.field_journey_day_people"],
             Time, "privacy.keep.time", AttributesIdentity: true),
         // S1.67b (CR-154, R-1056; slice S1.67 item 15): field tasks have a category of their own. Who a task is for, what they submitted, the reminders raised for them and their
         // field-duty allowances are kept for the period set in hrm.privacy.retention.tasks (no default) and become anonymous with the identity; the task itself and its history are

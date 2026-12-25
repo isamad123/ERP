@@ -33,6 +33,7 @@ One line per role: {role, reach, periods, route, times}. The role also needs the
 
 - **You start with the line manager seeing all three for direct reports: the direct manager can see where the person was and when.** Every other role sees nothing until you name it. An empty list shows trails to no supervisor.
 - More for a role, or more people: a second person approves, recording stops, and everybody is asked again with a new notice. Older days stay as people agreed to them. Less: at once, for all days.
+- **`below` needs a role whose own data scope reaches that far.** The shipped line manager role reaches direct reports only, so for managers of managers name a role of your own with a wider data scope and the permission.
 - Leave `viewers` out of a later version to keep the lines as they are. Executive, payroll, finance and auditor roles, and copies of them, are refused.
 - **What your own notice text should say about managers:** do not repeat or soften who sees what; the software's sentences stand under your text. For the start they are: "Your direct manager (role: Line Manager) can see where you were and when: your route, the time at each place, and when recording ran or stopped." / «آپ کا براہِ راست مینیجر (کردار: لائن مینیجر) دیکھ سکتا ہے کہ آپ کہاں تھے اور کب: آپ کا راستہ، ہر مقام کا وقت، اور ریکارڈنگ کب چلی یا رکی۔»
 

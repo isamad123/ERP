@@ -309,13 +309,11 @@ internal sealed class LocationMapService(
             return PeopleResult.NotFound;
         }
 
-        var one = db.Set<Employment>().AsNoTracking().Where(e => e.Id == person.Id);
-        if (!await one.AnyAsync(await ShownAsync(GridField, ct).ConfigureAwait(false), ct).ConfigureAwait(false))
+        var (grid, exact) = await ShownOfAsync(person.Id, ct).ConfigureAwait(false);
+        if (!grid)
         {
             return PeopleResult.Forbidden(); // R-1929: the role that covers this person hides personal fields
         }
-
-        var exact = await one.AnyAsync(await ShownAsync(ExactField, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
 
         var gate = await GateAsync(v.CompanyId, query.Purpose, ct).ConfigureAwait(false);
         if (gate.Refusal is not null)
@@ -467,6 +465,14 @@ internal sealed class LocationMapService(
     /// </summary>
     private async Task<Expression<Func<Employment, bool>>> ShownAsync(string field, CancellationToken ct) =>
         (await fields.PlanAsync(PositionFields, EvidenceScope, "read", Source, ct).ConfigureAwait(false)).RowsWhere(field, FieldAccessLevel.ReadOnly);
+
+    /// <summary>What the roles that cover one person show of their positions: the grid cell, and the exact position (never without the grid). For the journeys of S1.81a too.</summary>
+    internal async Task<(bool Grid, bool Exact)> ShownOfAsync(Guid employmentId, CancellationToken ct)
+    {
+        var person = db.Set<Employment>().AsNoTracking().Where(e => e.Id == employmentId);
+        var grid = await person.AnyAsync(await ShownAsync(GridField, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+        return (grid, grid && await person.AnyAsync(await ShownAsync(ExactField, ct).ConfigureAwait(false), ct).ConfigureAwait(false));
+    }
 
     /// <summary>The acceptable-use acknowledgement first (409 with the version to acknowledge), then the purpose while the company asks for one (R-975, R-976).</summary>
     internal async Task<(string? Purpose, PeopleResult? Refusal)> GateAsync(Guid company, string? typed, CancellationToken ct)

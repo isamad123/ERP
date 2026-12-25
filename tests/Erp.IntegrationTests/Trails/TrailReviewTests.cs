@@ -281,6 +281,7 @@ public sealed class TrailReviewTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
         var request = held.Json.GetProperty("requestId").GetGuid();
         Says(await r.ApproveAsync(ownUser, request), HttpStatusCode.Forbidden, "errors.hrm.trail.own_approval");
+        Says(await _h.PostAsync(ownUser, $"/api/iam/maker-checker-requests/{request}/reject", new { reason = "no" }, Ct), HttpStatusCode.Forbidden, "errors.hrm.trail.own_approval"); // nor the other way (R-1997)
         Assert.Equal(1L, await CountAsync("select count(*) from hrm.trail_assignments where id = $1 and ended_at is null and withdrawn_at is null and valid_to = $2", running, later));
 
         // A change says that it is one.
@@ -297,8 +298,8 @@ public sealed class TrailReviewTests(TenancyFixture fx) : IAsyncLifetime
         var asked = await _h.PostAsync(maker, Root + "/assignments", rule, Ct);
         Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
         reads = await ReadsAsync(r.Second, asked.Json.GetProperty("requestId").GetGuid());
-        Assert.Equal("Permanent", Detail(reads, "hrm.trail.rule.employee_type.equals").GetProperty("names").GetProperty("en").GetString());
-        var unit = Detail(reads, "hrm.trail.rule.unit_and_below.in").GetProperty("names").GetProperty("en").GetString();
+        Assert.Equal("Permanent", Detail(reads, "hrm.field_journey.rule.employee_type.equals").GetProperty("names").GetProperty("en").GetString());
+        var unit = Detail(reads, "hrm.field_journey.rule.unit_and_below.in").GetProperty("names").GetProperty("en").GetString();
         Assert.False(string.IsNullOrEmpty(unit) || Guid.TryParse(unit, out _), unit);
         Assert.DoesNotContain(reads.EnumerateArray(), d => d.GetProperty("label").GetString() == "hrm.trail.detail.changes");
 

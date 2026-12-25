@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 390 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 394 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 25 |
 | customer | doc | 9 |
-| customer | hrm | 249 |
+| customer | hrm | 253 |
 | customer | iam | 32 |
 | customer | itg | 20 |
 | customer | job | 5 |
@@ -4523,6 +4523,149 @@ Indexes:
 Triggers:
 
 - `tg_field_duty_assignments_never_deleted` CREATE TRIGGER tg_field_duty_assignments_never_deleted BEFORE DELETE ON hrm.field_duty_assignments FOR EACH ROW EXECUTE FUNCTION hrm.tg_tasks_never_deleted()
+
+### hrm.field_journey_day_people
+
+A person covered on a recorded day, with the version that covered them (review S1.81 M1, R-1993). Requirements: ATT-67, ATT-72. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| day_id | uuid | no |  | fk hrm.field_journey_days |
+| employment_id | uuid | no |  | fk hrm.employments |
+| journey_id | uuid | no |  | fk hrm.field_journeys |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `fk_field_journey_day_people_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_field_journey_day_people_day_id` FOREIGN KEY (company_id, day_id) REFERENCES hrm.field_journey_days(company_id, id)
+- `fk_field_journey_day_people_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_field_journey_day_people_journey_id` FOREIGN KEY (company_id, journey_id) REFERENCES hrm.field_journeys(company_id, id)
+- `pk_field_journey_day_people` PRIMARY KEY (id)
+- `uq_field_journey_day_people_day_id_employment_id_journey_id` UNIQUE (day_id, employment_id, journey_id)
+
+Indexes:
+
+- `ix_field_journey_day_people_company_id` CREATE INDEX ix_field_journey_day_people_company_id ON hrm.field_journey_day_people USING btree (company_id)
+- `ix_field_journey_day_people_company_id_day_id` CREATE INDEX ix_field_journey_day_people_company_id_day_id ON hrm.field_journey_day_people USING btree (company_id, day_id)
+- `ix_field_journey_day_people_company_id_employment_id` CREATE INDEX ix_field_journey_day_people_company_id_employment_id ON hrm.field_journey_day_people USING btree (company_id, employment_id)
+- `ix_field_journey_day_people_company_id_journey_id` CREATE INDEX ix_field_journey_day_people_company_id_journey_id ON hrm.field_journey_day_people USING btree (company_id, journey_id)
+
+Triggers:
+
+- `tg_field_journey_day_people_append_only` CREATE TRIGGER tg_field_journey_day_people_append_only BEFORE DELETE OR UPDATE ON hrm.field_journey_day_people FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_field_journey_day_people_no_truncate` CREATE TRIGGER tg_field_journey_day_people_no_truncate BEFORE TRUNCATE ON hrm.field_journey_day_people FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.field_journey_days
+
+A day of a company for which who has a field journey was written down when the day began (review S1.81 M1, R-1993): a later change of a person's details never changes it. Requirements: ATT-67, ATT-72. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| work_date | date | no |  | the company's local date |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `fk_field_journey_days_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_field_journey_days` PRIMARY KEY (id)
+- `uq_field_journey_days_company_id_id` UNIQUE (company_id, id)
+- `uq_field_journey_days_company_id_work_date` UNIQUE (company_id, work_date)
+
+Triggers:
+
+- `tg_field_journey_days_append_only` CREATE TRIGGER tg_field_journey_days_append_only BEFORE DELETE OR UPDATE ON hrm.field_journey_days FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_field_journey_days_no_truncate` CREATE TRIGGER tg_field_journey_days_no_truncate BEFORE TRUNCATE ON hrm.field_journey_days FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.field_journey_members
+
+An employee named by a version of a field journey assignment (CR-199 Part A). Requirements: ATT-67, ATT-72. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| journey_id | uuid | no |  | fk hrm.field_journeys |
+| employment_id | uuid | no |  | fk hrm.employments |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `fk_field_journey_members_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_field_journey_members_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_field_journey_members_journey_id` FOREIGN KEY (company_id, journey_id) REFERENCES hrm.field_journeys(company_id, id)
+- `pk_field_journey_members` PRIMARY KEY (id)
+- `uq_field_journey_members_journey_id_employment_id` UNIQUE (journey_id, employment_id)
+
+Indexes:
+
+- `ix_field_journey_members_company_id` CREATE INDEX ix_field_journey_members_company_id ON hrm.field_journey_members USING btree (company_id)
+- `ix_field_journey_members_company_id_employment_id` CREATE INDEX ix_field_journey_members_company_id_employment_id ON hrm.field_journey_members USING btree (company_id, employment_id)
+- `ix_field_journey_members_company_id_journey_id` CREATE INDEX ix_field_journey_members_company_id_journey_id ON hrm.field_journey_members USING btree (company_id, journey_id)
+- `ix_field_journey_members_employment_id` CREATE INDEX ix_field_journey_members_employment_id ON hrm.field_journey_members USING btree (employment_id)
+
+Triggers:
+
+- `tg_field_journey_members_append_only` CREATE TRIGGER tg_field_journey_members_append_only BEFORE DELETE OR UPDATE ON hrm.field_journey_members FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_field_journey_members_no_truncate` CREATE TRIGGER tg_field_journey_members_no_truncate BEFORE TRUNCATE ON hrm.field_journey_members FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.field_journeys
+
+A version of a field journey assignment: the named employees, the S1.23 rule or the unit whose day may be shown as a list of stops, from a date (CR-199 Part A). Requirements: ATT-67, ATT-72, ROL-03. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| series_id | uuid | no |  | the assignment: the same for all its versions (the id of its first version) |
+| version_no | integer | no |  | 1 for the first version, then one more per change |
+| target_kind | text | no |  | what the version names; employees are rows of hrm.field_journey_members |
+| rule | jsonb | yes |  | an S1.23 assignment rule {conditions: [...]} with at least one condition |
+| org_unit_id | uuid | yes |  | the org.org_units row (plain uuid: D-10) |
+| include_sub_units | boolean | no | false | a unit's sub-units are covered too |
+| people_count | integer | no |  | how many people it covered on its first day when it was made; decides with hrm.att.journey_approval_above whether a second person approved it |
+| note | text | yes |  | why these people, in the maker's words |
+| approved_by | uuid | yes |  | the second person, when one was needed (never the maker, FR-XM-32) |
+| approved_at | timestamp with time zone | yes |  |  |
+| withdrawn_at | timestamp with time zone | yes |  | a version withdrawn before its first day; it never covered anybody |
+| withdrawn_by | uuid | yes |  |  |
+| valid_from | date | no |  |  |
+| valid_to | date | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_field_journeys_approval` CHECK ((((approved_by IS NULL) = (approved_at IS NULL)) AND (approved_by IS DISTINCT FROM created_by)))
+- `ck_field_journeys_people_count` CHECK ((people_count >= 0))
+- `ck_field_journeys_sub_units` CHECK (((include_sub_units = false) OR (target_kind = 'unit'::text)))
+- `ck_field_journeys_target` CHECK ((((target_kind = 'employees'::text) AND (rule IS NULL) AND (org_unit_id IS NULL)) OR ((target_kind = 'rule'::text) AND (rule IS NOT NULL) AND (org_unit_id IS NULL)) OR ((target_kind = 'unit'::text) AND (rule IS NULL) AND (org_unit_id IS NOT NULL))))
+- `ck_field_journeys_target_kind` CHECK ((target_kind = ANY (ARRAY['employees'::text, 'rule'::text, 'unit'::text])))
+- `ck_field_journeys_valid_to` CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
+- `ck_field_journeys_version_no` CHECK ((version_no >= 1))
+- `ex_field_journeys_series_id` EXCLUDE USING gist (series_id WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&) WHERE ((withdrawn_at IS NULL))
+- `fk_field_journeys_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_field_journeys` PRIMARY KEY (id)
+- `uq_field_journeys_company_id_id` UNIQUE (company_id, id)
+- `uq_field_journeys_series_id_version_no` UNIQUE (series_id, version_no)
+
+Indexes:
+
+- `ix_field_journeys_company_id_valid_from` CREATE INDEX ix_field_journeys_company_id_valid_from ON hrm.field_journeys USING btree (company_id, valid_from)
+
+Triggers:
+
+- `tg_field_journeys_rules` CREATE TRIGGER tg_field_journeys_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.field_journeys FOR EACH ROW EXECUTE FUNCTION hrm.tg_field_journeys_rules()
 
 ### hrm.final_settlement_items
 
@@ -15062,6 +15205,7 @@ Constraints:
 - `hrm.tg_employment_assignments_manager_cycle` 
 - `hrm.tg_employment_events_fixed` 
 - `hrm.tg_expense_claims_payment_run` 
+- `hrm.tg_field_journeys_rules` 
 - `hrm.tg_final_settlement_items_frozen` 
 - `hrm.tg_final_settlement_lines_frozen` 
 - `hrm.tg_final_settlements_approval_needs_clearance` 

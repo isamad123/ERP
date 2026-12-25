@@ -1,4 +1,5 @@
 using Erp.Hrm.Application.Attendance;
+using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Itg;
 using Erp.Kernel.Contracts.Workflow;
@@ -37,6 +38,11 @@ public static class LocationServices
         services.AddScoped<ITemplateDataProvider>(sp => sp.GetRequiredService<LocationDpiaData>());
         services.TryAddScoped<ILocationPurposeService, LocationPurposeService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IExportRowReader, LocationPointsExportReader>());
+
+        // S1.81a (CR-199 Part A): field journey assignments, their approval by a second person, and the journeys of stops.
+        services.TryAddScoped<IFieldJourneyAssignmentService, Journeys.FieldJourneyAssignmentService>();
+        services.TryAddScoped<IFieldJourneyService, Journeys.FieldJourneyService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IHeldChangeHandler, Journeys.FieldJourneyChangeHandler>());
         return services;
     }
 

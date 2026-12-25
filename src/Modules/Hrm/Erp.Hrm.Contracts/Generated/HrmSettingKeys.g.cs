@@ -260,6 +260,9 @@ public static class HrmSettingKeys
     /// <summary>The day the legal review was confirmed, as year-month-day, for example 2026-12-24.</summary>
     public const string HrmTrailLegalReviewOn = "hrm.trail.legal_review_on";
 
+    /// <summary>An assignment of field journeys that covers more people than this waits for a second person; 0 means not set, and then every assignment waits.</summary>
+    public const string HrmAttJourneyApprovalAbove = "hrm.att.journey_approval_above";
+
     /// <summary>Outside services that handle location data for you (for example a map tile or address service), one per line: name, what they do, country.</summary>
     public const string HrmAttSubProcessors = "hrm.att.sub_processors";
 

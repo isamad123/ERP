@@ -832,6 +832,17 @@ settings:
     name: {en: "Trails: date of the legal review", ur: "راستے: قانونی جائزے کی تاریخ"}
     description: {en: "The day the legal review was confirmed, as year-month-day, for example 2026-12-24", ur: "جس دن قانونی جائزے کی تصدیق ہوئی، سال-مہینہ-دن کی صورت میں، مثلاً 2026-12-24"}
     help: {en: "Not a day to come. It cannot be emptied while trails are on.", ur: "آنے والا دن نہیں۔ راستے آن ہوں تو اسے خالی نہیں کیا جا سکتا۔"}
+  # S1.81a (CR-199 Part A, R-1918): no built-in number; while it is not set every field journey assignment waits for a second person. Changing it needs a second person too. Urdu to be reviewed by a native speaker (R-062).
+  - key: hrm.att.journey_approval_above
+    type: int
+    default: 0
+    validation: {min: 0, max: 100000}
+    layers: [tenant, company]
+    area: hr.attendance
+    requires_approval: true
+    name: {en: "Field journeys: people assigned without a second person", ur: "فیلڈ سفر: دوسرے فرد کی منظوری کے بغیر تفویض کیے جانے والے لوگ"}
+    description: {en: "An assignment of field journeys that covers more people than this waits for a second person; 0 means not set, and then every assignment waits", ur: "فیلڈ سفر کی جو تفویض اس سے زیادہ لوگوں پر لاگو ہو وہ دوسرے فرد کی منظوری کا انتظار کرتی ہے؛ 0 کا مطلب مقرر نہیں، اور تب ہر تفویض انتظار کرتی ہے"}
+    help: {en: "Choose a small number: it is how many people one person alone may put on field journeys at a time. The people are counted on the first day of the assignment. Ending an assignment never waits.", ur: "چھوٹا عدد چنیں: یہ بتاتا ہے کہ ایک فرد اکیلا ایک وقت میں کتنے لوگوں کو فیلڈ سفر پر لگا سکتا ہے۔ لوگ تفویض کے پہلے دن گنے جاتے ہیں۔ تفویض ختم کرنا کبھی انتظار نہیں کرتا۔"}
   - key: hrm.att.sub_processors
     type: list
     default: []

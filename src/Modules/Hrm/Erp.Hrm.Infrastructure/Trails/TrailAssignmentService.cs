@@ -10,6 +10,7 @@ using Erp.Hrm.Application.Policies;
 using Erp.Hrm.Application.Trails;
 using Erp.Hrm.Contracts.Trails;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Attendance.Location.Journeys;
 using Erp.Hrm.Infrastructure.Attendance.Sites;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
@@ -559,6 +560,24 @@ internal sealed class TrailAssignmentChangeHandler(IServiceProvider services, ID
 
     public Task<HeldChangeProblem?> ApplyAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => RunAsync(change, transaction, true, cancellationToken);
 
+    /// <summary>Somebody the assignment covers, today or by the request, does not reject it either: they decide about it neither way (R-1997, also for trails).</summary>
+    public async Task<HeldChangeProblem?> CheckRejectAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        if (TrailHeld.Read<TrailAssignmentPlan>(change) is not { } plan)
+        {
+            return null; // a request nobody can read any more may always be rejected
+        }
+
+        var ct = cancellationToken;
+        await using var db = await PayHeldChanges.OnAsync(services, transaction, ct).ConfigureAwait(false);
+        var writer = new TrailAssignmentWriter(db, Org);
+        var today = await new EmploymentApplier(db, services.GetRequiredService<ISettings>(), PolicyResolver.For(db, services)).TodayAsync(plan.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
+        var series = await db.Set<TrailAssignment>().AsNoTracking().Where(a => a.SeriesId == plan.SeriesId).ToListAsync(ct).ConfigureAwait(false);
+        var (people, _, _) = await writer.CountAsync(plan with { ValidFrom = plan.ValidFrom > today ? plan.ValidFrom : today }, change.RequestedBy, ct).ConfigureAwait(false);
+        return people.Any(p => p.User == actor.UserId) || await writer.NamesUserAsync(series, actor.UserId, today, ct).ConfigureAwait(false)
+            ? new HeldChangeProblem(TrailErrors.OwnApproval, Forbidden: true) : null;
+    }
+
     public async Task<HeldChangeDescription> DescribeAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
     {
         if (TrailHeld.Read<TrailAssignmentPlan>(change) is not { } plan)
@@ -590,8 +609,8 @@ internal sealed class TrailAssignmentChangeHandler(IServiceProvider services, ID
         }
         else if (plan.Rule is { } json && PolicyRules.Parse(json, PolicyRules.Attributes).Rule is { } rule)
         {
-            // R-2011: a rule goes on taking in people without another approval, so the second person reads what it says.
-            var words = new TrailRuleWords(db, Org, services.GetRequiredService<ICustomFieldCatalog>());
+            // R-2011: a rule goes on taking in people without another approval, so the second person reads what it says, in the words of the field journeys.
+            var words = new FieldJourneyRuleWords(db, Org, services.GetRequiredService<ICustomFieldCatalog>());
             details.AddRange((await words.LinesAsync(rule, cancellationToken).ConfigureAwait(false)).Select(l => new HeldChangeDetail(l.Label, "names", Names: l.Names)));
         }
         else if (plan.OrgUnitId is { } unit)
