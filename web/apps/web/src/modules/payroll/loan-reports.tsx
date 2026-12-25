@@ -150,7 +150,7 @@ function Facts({ company }: { company: string }) {
           {hidden && <Banner tone="info">{t('loan.amounts.hidden')}</Banner>}
           {data.items.length === 0 ? <EmptyState title={t('loan.facts.empty')} /> : (
             <ScrollRegion label={t('loan.facts.title')}>
-              <table className="erp-loan-table"><caption className="erp-visually-hidden">{t('loan.facts.title')}</caption>
+              <table className="erp-table erp-loan-table"><caption className="erp-visually-hidden">{t('loan.facts.title')}</caption>
                 <thead><tr><th scope="col">{t('loan.rep.col.loan')}</th><th scope="col">{t('loan.rep.col.employee')}</th><th scope="col">{t('loan.rep.col.type')}</th><th scope="col" className="erp-loan-num">{t('loan.facts.rate')}</th>
                   {!hidden && <><th scope="col" className="erp-loan-num">{t('loan.facts.opening')}</th><th scope="col" className="erp-loan-num">{t('loan.facts.closing')}</th><th scope="col" className="erp-loan-num">{t('loan.facts.interest')}</th></>}</tr></thead>
                 <tbody>{data.items.map((r) => (
