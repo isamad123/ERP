@@ -22,8 +22,14 @@ public static class RateGapRules
     public static string? Weekdays(IReadOnlyList<int>? days) =>
         days is { Count: > 0 } && days.All(d => d is >= 1 and <= 7) ? string.Concat(days.Distinct().Order()) : null;
 
-    /// <summary>The expected intervals between two dates, both included, each as its first and last day. A month that is only partly inside the period is expected whole.</summary>
-    public static IEnumerable<(DateOnly From, DateOnly To)> Expected(string interval, string? weekdays, IReadOnlySet<DateOnly> closed, DateOnly from, DateOnly to)
+    /// <summary>
+    /// The expected intervals between two dates, both included, each as its first and last day. A month that is only partly inside the period is expected whole. An interval that is not over on
+    /// <paramref name="today"/> can still get its rate, so it is not expected yet; today itself is.
+    /// </summary>
+    public static IEnumerable<(DateOnly From, DateOnly To)> Expected(string interval, string? weekdays, IReadOnlySet<DateOnly> closed, DateOnly from, DateOnly to, DateOnly today) =>
+        All(interval, weekdays, closed, from, to < today ? to : today).Where(e => e.To <= today);
+
+    private static IEnumerable<(DateOnly From, DateOnly To)> All(string interval, string? weekdays, IReadOnlySet<DateOnly> closed, DateOnly from, DateOnly to)
     {
         ArgumentNullException.ThrowIfNull(closed);
         if (interval == Month)

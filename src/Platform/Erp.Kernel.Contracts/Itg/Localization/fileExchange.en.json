@@ -1,5 +1,5 @@
 {
-  "permissions.itg.file_exchanges.manage": "Set up and manage scheduled file exchanges (which files come in or go out, when and where)",
+  "permissions.itg.file_exchanges.manage": "Set up and manage scheduled file exchanges (which files come in or go out, when and where); works only when given for all companies",
   "errors.file_exchange.not_found": "The file exchange or its run was not found.",
   "errors.file_exchange.invalid": "Give the exchange a name (1 to 100 characters), a company, a direction and a place; an outgoing one also needs a list, a format (csv or xlsx) and a file name.",
   "errors.file_exchange.name_taken": "Another file exchange of this company has this name.",
@@ -33,5 +33,7 @@
   "errors.file_exchange.sign_in_refused": "The SFTP server refused the sign-in.",
   "errors.file_exchange.blocked_in_copy": "This is a test copy; it exchanges no files.",
   "errors.file_exchange.rates_need_commit": "A rates file is written whole or not at all, without waiting for a person: say yes to automatic commit.",
-  "errors.file_exchange.rates_forbidden": "Changing exchange rates needs the right for all companies."
+  "errors.file_exchange.rates_forbidden": "Changing exchange rates needs the right for all companies.",
+  "errors.file_exchange.not_moved": "A file could not be moved in the folder or into its archive. Whoever runs the folder or server must allow renaming there.",
+  "errors.file_exchange.taken_before": "The same content was taken before and has been undone or replaced since, so it was not written again. To write it, import the file by hand."
 }

@@ -15,7 +15,8 @@ namespace Erp.Kernel.Infrastructure.Itg.FileExchange;
 
 /// <summary>
 /// File exchange administration (slice S1.74d, FR-KRN-INT-06, R-1520, R-2070 to R-2076). The person who saves an exchange becomes its owner, the person every run acts as, so an exchange can never do more
-/// than somebody who set it up could do by hand. What it imports or exports is checked with that person's rights when it is saved and again at every run.
+/// than somebody who set it up could do by hand. What it imports or exports is checked with that person's rights when it is saved and again at every run. A shared folder and an SFTP server belong to no company,
+/// so the right is asked for all companies (R-2087): one company's administrator would otherwise read another company's files.
 /// </summary>
 public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, IAuditContext audit, IPermissionChecker permissions, ICallerAccess caller,
     IExportService exports, ImportCatalog imports, ExportFiles files, ISensitiveAccessLog accessLog) : IFileExchangeService
@@ -30,22 +31,7 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
     {
         await RequireAsync(cancellationToken).ConfigureAwait(false);
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        var covered = new Dictionary<Guid, bool>();
-        var list = new List<FileExchangeView>();
-        foreach (var view in await ApiClientService.ReadAsync(c, null, Select + " order by lower(e.name), e.id", ReadRow, cancellationToken).ConfigureAwait(false))
-        {
-            if (!covered.TryGetValue(view.CompanyId, out var covers))
-            {
-                covered[view.CompanyId] = covers = await CoversAsync(view.CompanyId, cancellationToken).ConfigureAwait(false);
-            }
-
-            if (covers)
-            {
-                list.Add(view);
-            }
-        }
-
-        return list;
+        return await ApiClientService.ReadAsync(c, null, Select + " order by lower(e.name), e.id", ReadRow, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<FileExchangeView> GetAsync(Guid id, CancellationToken cancellationToken)
@@ -97,7 +83,7 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
             where id = $1
             """, cancellationToken, [id, .. plan.Values(actor.UserId), plan.Next(now), plan.Content, now])).ConfigureAwait(false);
         var old = Plan.Of(before).ToDictionary(f => f.Name, f => f.Value, StringComparer.Ordinal);
-        var changes = plan.Fields().Where(f => !Equals(old.GetValueOrDefault(f.Name), f.Value)).Select(f => (f.Name, old.GetValueOrDefault(f.Name), f.Value)).ToList();
+        var changes = plan.Fields().Where(f => !Plan.Same(old.GetValueOrDefault(f.Name), f.Value)).Select(f => (f.Name, old.GetValueOrDefault(f.Name), f.Value)).ToList();
         changes.Add(("owner_user_id", before.OwnerId, actor.UserId));
         await LogAsync(c, tx, id, plan.Company, "update", changes, now, cancellationToken).ConfigureAwait(false);
         var view = await FindAsync(c, tx, id, cancellationToken).ConfigureAwait(false);
@@ -156,9 +142,11 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
     {
         await RequireAsync(cancellationToken).ConfigureAwait(false);
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        var exchange = await FindAsync(c, null, id, cancellationToken).ConfigureAwait(false);
-        var run = (await ApiClientService.ReadAsync(c, null, "select owner_user_id, archive_file_id, coalesce(file_name, '') from itg.file_exchange_runs where id = $1 and exchange_id = $2",
-            r => (Owner: r.GetGuid(0), File: Id(r, 1), Name: r.GetString(2)), cancellationToken, runId, id).ConfigureAwait(false)).SingleOrDefault();
+        await FindAsync(c, null, id, cancellationToken).ConfigureAwait(false);
+        var run = (await ApiClientService.ReadAsync(c, null, """
+            select r.owner_user_id, r.archive_file_id, coalesce(r.file_name, ''), b.template_id, x.entity_type, x.filter::text, x.format, x.company_id
+            from itg.file_exchange_runs r left join itg.import_batches b on b.id = r.import_batch_id left join itg.export_jobs x on x.id = r.export_id where r.id = $1 and r.exchange_id = $2
+            """, r => (Owner: r.GetGuid(0), File: Id(r, 1), Name: r.GetString(2), Template: Id(r, 3), Source: Text(r, 4), Filter: Text(r, 5), Format: Text(r, 6), Company: Id(r, 7)), cancellationToken, runId, id).ConfigureAwait(false)).SingleOrDefault();
         if (run.Owner == Guid.Empty)
         {
             throw new FileExchangeException(404, FileExchangeException.NotFound);
@@ -174,12 +162,13 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
             throw new FileExchangeException(404, FileExchangeException.NoArchive);
         }
 
-        // The right the file was made with is asked again: a person who lost it no longer reads an old copy of it.
-        var may = exchange.Content switch
+        // The right to what this file holds is asked again, from the import or export it became: a person who lost it no longer reads an old copy, whatever the exchange was changed to since. A copy that became
+        // neither is a rates file, the only kind that is kept without one.
+        var may = run switch
         {
-            FileExchangeCodes.Rates => await MayWriteRatesAsync(caller, cancellationToken).ConfigureAwait(false),
-            FileExchangeCodes.Import => await ImportRightAsync(c, exchange.TemplateId ?? Guid.Empty, cancellationToken).ConfigureAwait(false) is not null,
-            _ => await MayExportAsync(exchange, cancellationToken).ConfigureAwait(false),
+            { Template: { } template } => await ImportRightAsync(c, template, cancellationToken).ConfigureAwait(false) is not null,
+            { Source: { } source, Filter: { } filter, Company: { } company } => await ExportProblemAsync(exports, ExportOf(filter, source, run.Format ?? "csv", company), cancellationToken).ConfigureAwait(false) is null,
+            _ => await MayWriteRatesAsync(caller, cancellationToken).ConfigureAwait(false),
         };
         if (!may)
         {
@@ -208,15 +197,18 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
         public object?[] Values(Guid owner) => [Company, Name, Direction, Transport, Connector, Folder, owner, Pattern, Template, AutoCommit, FileName, Source, Format, Definition is null ? null : new JsonPayload(Definition),
             Frequency, RunTime, Zone, Weekday, MonthDay];
 
-        public IReadOnlyList<(string Name, object? Value)> Fields() => List(Company, Name, Direction, Transport, Connector, Folder, Pattern, Template, AutoCommit, FileName, Source, Format, Frequency, RunTime, Zone, Weekday, MonthDay, Content);
+        public IReadOnlyList<(string Name, object? Value)> Fields() => List(Company, Name, Direction, Transport, Connector, Folder, Pattern, Template, AutoCommit, FileName, Source, Format, Frequency, RunTime, Zone, Weekday, MonthDay, Content, Definition is null ? null : JsonNode.Parse(Definition));
 
         public static IReadOnlyList<(string Name, object? Value)> Of(FileExchangeView v) => List(v.CompanyId, v.Name, v.Direction, v.Transport, v.ConnectorId, v.Folder, v.FilePattern, v.TemplateId, v.AutoCommit, v.FileName, v.Source, v.Format,
-            v.Frequency, v.RunTime, v.TimeZone, v.Weekday, v.MonthDay, v.Content);
+            v.Frequency, v.RunTime, v.TimeZone, v.Weekday, v.MonthDay, v.Content, v.Definition is { } d ? JsonNode.Parse(d.GetRawText()) : null);
+
+        public static bool Same(object? a, object? b) => a is JsonNode x && b is JsonNode y ? JsonNode.DeepEquals(x, y) : Equals(a, b);
 
         private static IReadOnlyList<(string Name, object? Value)> List(params object?[] v) =>
         [
             ("company_id", v[0]), ("name", v[1]), ("direction", v[2]), ("transport", v[3]), ("connector_id", v[4]), ("folder", v[5]), ("file_pattern", v[6]), ("template_id", v[7]), ("auto_commit", v[8]), ("file_name", v[9]),
             ("source", v[10]), ("format", v[11]), ("frequency", v[12]), ("run_time", v[13]), ("time_zone", v[14]), ("weekday", v[15]), ("month_day", v[16]), ("content", v[17]),
+            ("definition", v[18]), // the columns, the filter and the order of what leaves the company
         ];
     }
 
@@ -229,7 +221,7 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
             throw Bad(FileExchangeException.Invalid);
         }
 
-        if (!await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from org.companies where id = $1 and not is_deleted)", ct, company).ConfigureAwait(false) || !await CoversAsync(company, ct).ConfigureAwait(false))
+        if (!await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from org.companies where id = $1 and not is_deleted)", ct, company).ConfigureAwait(false))
         {
             throw Bad(FileExchangeException.Invalid);
         }
@@ -327,15 +319,13 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
     /// <summary>Rates apply to every company, so a rate source needs the right for all of them, as typing a rate does.</summary>
     private static ValueTask<bool> MayWriteRatesAsync(ICallerAccess caller, CancellationToken ct) => caller.CoversCompanyAsync(Contracts.Org.CurrencyPermissions.RatesManage, null, ct);
 
-    private async Task<bool> MayExportAsync(FileExchangeView v, CancellationToken ct) =>
-        v.Definition is { } d && v.Source is { } source && await ExportProblemAsync(exports, ExportOf(d.GetRawText(), source, v.Format ?? "csv", v.CompanyId), ct).ConfigureAwait(false) is null;
-
+    /// <summary>The request of a stored definition, the exchange's own (columns by name) or an export's (columns with their labels).</summary>
     internal static ExportRequest ExportOf(string definition, string source, string format, Guid company)
     {
         using var doc = JsonDocument.Parse(definition);
         var d = doc.RootElement;
         string? Value(string name) => d.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-        var columns = d.TryGetProperty("columns", out var cols) && cols.ValueKind == JsonValueKind.Array && cols.GetArrayLength() > 0 ? cols.EnumerateArray().Select(x => new ExportColumnRequest(x.GetString(), null)).ToList() : null;
+        var columns = d.TryGetProperty("columns", out var cols) && cols.ValueKind == JsonValueKind.Array && cols.GetArrayLength() > 0 ? cols.EnumerateArray().Select(x => new ExportColumnRequest(x.ValueKind == JsonValueKind.Object ? x.GetProperty("field").GetString() : x.GetString(), null)).ToList() : null;
         return new ExportRequest(source, d.TryGetProperty("query", out var q) ? q.Clone() : null, Value("search"), Value("sort"), columns, format, null, company, Value("language") ?? "en");
     }
 
@@ -357,11 +347,9 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
 
     private Task<NpgsqlConnection> OpenAsync(CancellationToken ct) => IdentityDb.OpenAsync(tenant.DataSource, ct);
 
-    private ValueTask<bool> CoversAsync(Guid company, CancellationToken ct) => caller.CoversCompanyAsync(FileExchangePermissions.Manage, company, ct);
-
     private async Task RequireAsync(CancellationToken ct)
     {
-        if (!await permissions.HasPermissionAsync(FileExchangePermissions.Manage, ct).ConfigureAwait(false))
+        if (!await caller.CoversCompanyAsync(FileExchangePermissions.Manage, null, ct).ConfigureAwait(false))
         {
             throw new FileExchangeException(403, "errors.access.forbidden");
         }
@@ -379,17 +367,17 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
         }
     }
 
-    private async Task<FileExchangeView> LockAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid id, CancellationToken ct)
+    private static async Task<FileExchangeView> LockAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid id, CancellationToken ct)
     {
         await IdentityDb.ExecuteAsync(c, tx, "select 1 from itg.file_exchanges where id = $1 for update", ct, id).ConfigureAwait(false);
         return await FindAsync(c, tx, id, ct).ConfigureAwait(false);
     }
 
-    /// <summary>One exchange, or 404 when there is none or it belongs to a company the caller does not cover.</summary>
-    private async Task<FileExchangeView> FindAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid id, CancellationToken ct)
+    /// <summary>One exchange, or 404 when there is none.</summary>
+    private static async Task<FileExchangeView> FindAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid id, CancellationToken ct)
     {
         var view = (await ApiClientService.ReadAsync(c, tx, Select + " where e.id = $1", ReadRow, ct, id).ConfigureAwait(false)).SingleOrDefault();
-        return view is not null && await CoversAsync(view.CompanyId, ct).ConfigureAwait(false) ? view : throw new FileExchangeException(404, FileExchangeException.NotFound);
+        return view ?? throw new FileExchangeException(404, FileExchangeException.NotFound);
     }
 
     private static FileExchangeView ReadRow(NpgsqlDataReader r)

@@ -106,6 +106,30 @@ public static class FileExchangeRules
         return string.Create(CultureInfo.InvariantCulture, $"{takenAt.UtcDateTime:yyyyMMddTHHmmssZ}-{Tail(runId)}-{name}");
     }
 
+    /// <summary>
+    /// The name a waiting file has while an exchange takes it. The rename claims it: what is read is what is archived, whatever its sender puts under the old name meanwhile. It fits no pattern, and it names the
+    /// exchange, which finds its own again after a stop half way.
+    /// </summary>
+    public static string ClaimName(string fileName, Guid exchangeId) => $"{fileName}.{Tail(exchangeId)}{ClaimEnd}";
+
+    /// <summary>The name a claimed file had, when this exchange claimed it; else null.</summary>
+    public static string? ClaimedBy(string name, Guid exchangeId)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var end = $".{Tail(exchangeId)}{ClaimEnd}";
+        return name.Length > end.Length && name.EndsWith(end, StringComparison.Ordinal) ? name[..^end.Length] : null;
+    }
+
+    private const string ClaimEnd = ".taking";
+
+    /// <summary>The refusals that speak of the file itself: only such a file is put away as refused. Every other one (a scanner that does not answer, a lost right, a missing template) says nothing about it, so it stays.</summary>
+    private static readonly string[] AboutTheFile =
+    [
+        "errors.import.empty_file", "errors.import.unsupported_file", "errors.import.too_large", "errors.import.too_many_rows", "errors.import.infected", "errors.import.header_missing",
+    ];
+
+    public static bool IsAboutTheFile(string errorKey) => AboutTheFile.Contains(errorKey, StringComparer.Ordinal);
+
     /// <summary>The end of a UUIDv7 is its random part; the start is the time, which two runs of one moment share.</summary>
     private static string Tail(Guid id) => id.ToString("N")[^12..];
 

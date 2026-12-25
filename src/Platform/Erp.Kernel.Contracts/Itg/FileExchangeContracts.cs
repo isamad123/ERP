@@ -29,6 +29,8 @@ public static class FileExchangeCodes
     public const string RunsTable = "itg.file_exchange_runs";
     public const string AttentionEvent = "kernel.file_exchange.attention";
     public const string AttentionNotice = "itg.file_exchange_attention";
+    public const string NotImportedEvent = "kernel.file_exchange.not_imported";
+    public const string NotImportedNotice = "itg.file_exchange_not_imported";
 
     /// <summary>Failed runs in a row after which an exchange is paused until a person resumes it.</summary>
     public const int PauseAfterFailedRuns = 3;
@@ -106,6 +108,7 @@ public sealed class FileExchangeException(int status, string errorKey) : Excepti
     public const string TimedOut = "errors.file_exchange.timed_out";
     public const string TooManyFailures = "errors.file_exchange.too_many_failures";
     public const string PausedByPerson = "errors.file_exchange.paused_by_person";
+    public const string TakenBefore = "errors.file_exchange.taken_before";
     public const string ImportFailed = "errors.file_exchange.import_failed";
     public const string ExportFailed = "errors.file_exchange.export_failed";
 

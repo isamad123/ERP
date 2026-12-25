@@ -147,7 +147,7 @@ public interface IImportService
     Task<IReadOnlyList<ImportTypeView>> TypesAsync(CancellationToken cancellationToken);
 
     /// <summary>The largest upload this person may make (setting <c>doc.upload.max_mb</c>); the endpoint limits the request body to it before reading it (S1.16a review finding 9).</summary>
-    Task<long> UploadLimitAsync(CancellationToken cancellationToken);
+    Task<long> UploadLimitAsync(CancellationToken cancellationToken, Guid? companyId = null);
 
     Task<IReadOnlyList<ImportTemplateView>> TemplatesAsync(string? type, CancellationToken cancellationToken);
 
@@ -159,7 +159,8 @@ public interface IImportService
 
     Task<ImportTestResult> TestTemplateAsync(Guid id, string fileName, byte[] content, CancellationToken cancellationToken);
 
-    Task<ImportBatchView> UploadAsync(Guid templateId, string fileName, byte[] content, CancellationToken cancellationToken);
+    /// <remarks><paramref name="companyId"/> is the company whose upload and scan settings apply and under which the batch is kept; the person's default company when it is left out.</remarks>
+    Task<ImportBatchView> UploadAsync(Guid templateId, string fileName, byte[] content, CancellationToken cancellationToken, Guid? companyId = null);
 
     Task<ImportBatchView> ValidateAsync(Guid batchId, CancellationToken cancellationToken);
 

@@ -1852,6 +1852,36 @@
      "body": "فائلوں کے تبادلے {exchange_name} کو کسی شخص کی ضرورت ہے: ایک فائل درآمدی مرکز میں منتظر ہے، یا لگاتار تین ناکامیوں کے بعد تبادلہ روک دیا گیا ہے۔"
     }
    }
+  },
+  {
+   "code": "itg.file_exchange_not_imported",
+   "source": "kernel.file_exchange.not_imported",
+   "group": "documents",
+   "mandatory": false,
+   "audited": false,
+   "link": "link",
+   "fields": [
+    {
+     "name": "exchange_name",
+     "type": "text",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "recipients"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "A file was not imported",
+     "body": "The file exchange {exchange_name} did not import one or more files: they were refused, or their content was taken before and has been undone or replaced since. The files are in the archive of the folder; the log of the exchange says which and why."
+    },
+    "ur": {
+     "title": "ایک فائل درآمد نہیں ہوئی",
+     "body": "فائلوں کے تبادلے {exchange_name} نے ایک یا زیادہ فائلیں درآمد نہیں کیں: انہیں رد کر دیا گیا، یا ان کا مواد پہلے لیا جا چکا تھا اور اس کے بعد واپس یا تبدیل کر دیا گیا۔ فائلیں فولڈر کے آرکائیو میں ہیں؛ تبادلے کا لاگ بتاتا ہے کہ کون سی اور کیوں۔"
+    }
+   }
   }
  ]
 }

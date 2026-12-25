@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Routing;
 namespace Erp.Kernel.Api.Itg;
 
 /// <summary>
-/// The file exchange API (slice S1.74d, FR-KRN-INT-06), under <c>/api/itg/file-exchanges</c>. All of it needs <see cref="FileExchangePermissions.Manage"/> for the exchange's company; the customer comes from the
+/// The file exchange API (slice S1.74d, FR-KRN-INT-06), under <c>/api/itg/file-exchanges</c>. All of it needs <see cref="FileExchangePermissions.Manage"/> for all companies; the customer comes from the
 /// host. There is no screen: the file exchange manager screen is FR-ADM-INT-05 (Later). Error titles are localization keys.
 /// </summary>
 public static class FileExchangeEndpoints

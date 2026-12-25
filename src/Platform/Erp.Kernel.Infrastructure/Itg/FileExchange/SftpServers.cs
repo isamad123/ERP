@@ -52,6 +52,11 @@ public sealed class SftpServers(ISecretStore secrets)
         }
 
         var credential = await secrets.GetAsync(CredentialReference(tenantCode, connectorId), ct).ConfigureAwait(false);
+        if ((await ListAsync(c, null, ct).ConfigureAwait(false)).SingleOrDefault(v => v.Id == connectorId) != view)
+        {
+            return null; // the operator changed the server between the two readings: the credential may be the new server's
+        }
+
         return string.IsNullOrEmpty(credential) ? null : new SftpServer(connectorId, host, port, user, fingerprint, auth, credential);
     }
 
@@ -316,6 +321,27 @@ public sealed class SftpTransport : ISftpTransport
             return list;
         }, cancellationToken);
 
+        public Task PrepareArchiveAsync(CancellationToken cancellationToken) => Guarded(() => ArchiveFolderAsync(cancellationToken), cancellationToken);
+
+        public Task<ExchangeEntry> RenameAsync(string name, string newName, CancellationToken cancellationToken) => Guarded(async () =>
+        {
+            if (!await client.ExistsAsync(At(name), cancellationToken).ConfigureAwait(false))
+            {
+                throw new FileExchangeFaultException(FileExchangeFaultException.FileChanging);
+            }
+
+            try
+            {
+                await client.RenameFileAsync(At(name), At(newName), cancellationToken).ConfigureAwait(false);
+            }
+            catch (SftpPathNotFoundException)
+            {
+                throw new FileExchangeFaultException(FileExchangeFaultException.FileChanging); // another exchange or its sender was faster
+            }
+
+            return await EntryAsync(newName, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken);
+
         public Task<byte[]> ReadAsync(ExchangeEntry entry, long maxBytes, CancellationToken cancellationToken) => Guarded(async () =>
         {
             ArgumentNullException.ThrowIfNull(entry);
@@ -330,19 +356,36 @@ public sealed class SftpTransport : ISftpTransport
                 content = await FileContents.ReadAsync(stream, maxBytes, cancellationToken).ConfigureAwait(false);
             }
 
-            var after = await client.GetAttributesAsync(At(entry.Name), cancellationToken).ConfigureAwait(false);
-            return after.Size == entry.Size && content.LongLength == entry.Size && after.LastWriteTimeUtc == entry.ModifiedUtc ? content : throw new FileExchangeFaultException(FileExchangeFaultException.FileChanging);
+            return await EntryAsync(entry.Name, cancellationToken).ConfigureAwait(false) == entry && content.LongLength == entry.Size ? content : throw new FileExchangeFaultException(FileExchangeFaultException.FileChanging);
         }, cancellationToken);
 
-        public Task ArchiveAsync(string name, string archiveName, CancellationToken cancellationToken) => Guarded(async () =>
+        private async Task<ExchangeEntry> EntryAsync(string name, CancellationToken ct)
+        {
+            var file = await client.GetAttributesAsync(At(name), ct).ConfigureAwait(false);
+            return new ExchangeEntry(name, file.Size, file.LastWriteTimeUtc);
+        }
+
+        private async Task<string> ArchiveFolderAsync(CancellationToken ct)
         {
             var archive = At(FileExchangeRules.ArchiveFolder);
-            if (!await client.ExistsAsync(archive, cancellationToken).ConfigureAwait(false))
+            if (!await client.ExistsAsync(archive, ct).ConfigureAwait(false))
             {
-                await client.CreateDirectoryAsync(archive, cancellationToken).ConfigureAwait(false);
+                await client.CreateDirectoryAsync(archive, ct).ConfigureAwait(false);
             }
 
-            await client.RenameFileAsync(At(name), archive + "/" + Plain(archiveName), cancellationToken).ConfigureAwait(false);
+            return archive;
+        }
+
+        public Task ArchiveAsync(ExchangeEntry entry, string archiveName, CancellationToken cancellationToken) => Guarded(async () =>
+        {
+            ArgumentNullException.ThrowIfNull(entry);
+            var archive = await ArchiveFolderAsync(cancellationToken).ConfigureAwait(false);
+            if (await EntryAsync(entry.Name, cancellationToken).ConfigureAwait(false) != entry)
+            {
+                throw new FileExchangeFaultException(FileExchangeFaultException.FileChanging);
+            }
+
+            await client.RenameFileAsync(At(entry.Name), archive + "/" + Plain(archiveName), cancellationToken).ConfigureAwait(false);
             return true;
         }, cancellationToken);
 

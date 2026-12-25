@@ -1984,8 +1984,8 @@
         "ur": "وہ دن جن کے بعد فائل تبادلے سے آنے یا جانے والی فائل کی محفوظ نقل حذف ہو جاتی ہے"
       },
       "help": {
-        "en": "The imported records and the log of the exchange stay. A copy on legal hold is kept until the hold ends. A lower number also applies to copies already kept, from the next night. A longer time waits for a second person; a shorter one applies at once. Files in the shared folder or on the SFTP server are not touched.",
-        "ur": "درآمد شدہ ریکارڈ اور تبادلے کا لاگ برقرار رہتے ہیں۔ قانونی روک والی نقل روک ختم ہونے تک رکھی جاتی ہے۔ کم عدد اگلی رات سے پہلے سے رکھی نقلوں پر بھی لاگو ہوتا ہے۔ زیادہ مدت دوسرے شخص کی منظوری کا انتظار کرتی ہے؛ کم مدت فوراً لاگو ہوتی ہے۔ مشترکہ فولڈر یا SFTP سرور کی فائلوں کو نہیں چھیڑا جاتا۔"
+        "en": "The imported records and the log of the exchange stay. A copy on legal hold is kept until the hold ends. A lower number also applies to copies already kept, from the next night. Every change waits for a second person: a shorter time deletes copies the same night, and they cannot be brought back. Files in the shared folder or on the SFTP server are not touched.",
+        "ur": "درآمد شدہ ریکارڈ اور تبادلے کا لاگ برقرار رہتے ہیں۔ قانونی روک والی نقل روک ختم ہونے تک رکھی جاتی ہے۔ کم عدد اگلی رات سے پہلے سے رکھی نقلوں پر بھی لاگو ہوتا ہے۔ ہر تبدیلی دوسرے شخص کی منظوری کا انتظار کرتی ہے: کم مدت اسی رات نقلیں حذف کر دیتی ہے اور وہ واپس نہیں لائی جا سکتیں۔ مشترکہ فولڈر یا SFTP سرور کی فائلوں کو نہیں چھیڑا جاتا۔"
       }
     },
     {

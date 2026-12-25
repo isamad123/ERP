@@ -67,12 +67,23 @@ internal sealed class MailConnector(ITenantConnectionProvider tenant, ITenantCon
 
         var breakers = services.GetRequiredService<ConnectorBreakers>();
         var key = EmailSendJob.BreakerKey(server);
-        if (!breakers.MayTry(key, BreakerPolicy.Default, out _))
+        if (!breakers.MayTry(key, BreakerPolicy.Default, out var trial))
         {
             return new(ConnectorOutcomes.Paused);
         }
 
-        if (await services.GetRequiredService<IMailServerCheck>().ReachableAsync(server, cancellationToken).ConfigureAwait(false))
+        bool reachable;
+        try
+        {
+            reachable = await services.GetRequiredService<IMailServerCheck>().ReachableAsync(server, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            breakers.NoVerdict(key, trial); // the trial is given back, else a server that is well again would stay paused
+            throw;
+        }
+
+        if (reachable)
         {
             breakers.Succeeded(key);
             return new(ConnectorOutcomes.Ok);
