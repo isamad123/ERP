@@ -129,7 +129,7 @@ internal sealed class SiteApplicabilityService(
                 return PeopleResult.Fields(new Dictionary<string, string[]> { ["validFrom"] = [SiteRules.FromInPast] });
             }
 
-            if (rule is not null && await UnknownIdsAsync(rule, site.CompanyId, cancellationToken).ConfigureAwait(false) is { } unknown)
+            if (rule is not null && await UnknownIdsAsync(db, org, rule, site.CompanyId, cancellationToken).ConfigureAwait(false) is { } unknown)
             {
                 return PeopleResult.Fields(new Dictionary<string, string[]> { ["rule"] = [unknown] });
             }
@@ -341,7 +341,7 @@ internal sealed class SiteApplicabilityService(
     }
 
     /// <summary>The first id a rule names that is not a record of the company (units, branches, locations; grades of HR), as an error key; null when all are.</summary>
-    private async Task<string?> UnknownIdsAsync(PolicyRule rule, Guid companyId, CancellationToken ct)
+    internal static async Task<string?> UnknownIdsAsync(HrmDbContext db, IOrgStructure org, PolicyRule rule, Guid companyId, CancellationToken ct)
     {
         foreach (var (attribute, kind) in new[] { (PolicyRules.Unit, OrgRecordKind.OrgUnit), (PolicyRules.Branch, OrgRecordKind.Branch), (PolicyRules.Location, OrgRecordKind.Location) })
         {

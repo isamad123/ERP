@@ -251,6 +251,9 @@ public static class HrmSettingKeys
     /// <summary>On: every view or export of exact punch positions needs a written purpose, kept in the access log with who looked and what they looked at.</summary>
     public const string HrmAttEvidencePurposeRequired = "hrm.att.evidence_purpose_required";
 
+    /// <summary>An assignment of field journeys that covers more people than this waits for a second person; 0 means not set, and then every assignment waits.</summary>
+    public const string HrmAttJourneyApprovalAbove = "hrm.att.journey_approval_above";
+
     /// <summary>Outside services that handle location data for you (for example a map tile or address service), one per line: name, what they do, country.</summary>
     public const string HrmAttSubProcessors = "hrm.att.sub_processors";
 

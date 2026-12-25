@@ -687,6 +687,12 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 await Row("hrm.attendance_exceptions", ("company_id", company), ("employment_id", employment), ("work_date", today), ("kind", "outside_fence"), ("attendance_day_id", null),
                     ("status", "open"), ("event_id", punch), ("event_date", today), ("severity", "medium"), ("route", "hr"), ("distance_m", 420m), ("reason", "Gate 2 was closed"),
                     ("file_ids", null), ("workflow_instance_id", null), ("decided_at", null));
+                // S1.81a: the employee is on a field journey since yesterday (written by row: the service starts one tomorrow at the earliest).
+                var journey = Guid.CreateVersion7(now);
+                await Row("hrm.field_journeys", ("id", journey), ("company_id", company), ("series_id", journey), ("version_no", 1), ("target_kind", "employees"), ("rule", null), ("org_unit_id", null),
+                    ("include_sub_units", false), ("people_count", 1), ("note", "Meter readers"), ("approved_by", null), ("approved_at", null), ("withdrawn_at", null), ("withdrawn_by", null),
+                    ("valid_from", today.AddDays(-1)), ("valid_to", null), ("created_by", hr));
+                await Row("hrm.field_journey_members", ("company_id", company), ("journey_id", journey), ("employment_id", employment));
                 await tx.CommitAsync(Ct);
                 return Results.Ok(new { company, employeeNo, site = "Map factory" });
             }

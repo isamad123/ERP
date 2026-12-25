@@ -38,6 +38,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         ["hrm.parallel_runs"] = "update hrm.parallel_runs set status = 'superseded', superseded_at = now() where id = $1", // S1.62a: a copy is the next version of the pay run's comparison
         // S1.64a: one version in force per site and boundary where not withdrawn, so the original is withdrawn first (the one change its rules allow).
         ["hrm.geo_fences"] = "update hrm.geo_fences set withdrawn_at = now(), withdrawn_by = gen_random_uuid() where id = $1",
+        // S1.81a: a version of a field journey assignment that has begun is ended, never withdrawn (R-1996); the copy is its next version and starts after that end.
+        ["hrm.field_journeys"] = "update hrm.field_journeys set valid_to = current_date + 2 where id = $1",
         // S1.67a: one active assignee row per task and employment, so the original is ended first (as removing an assignee does).
         ["hrm.task_assignees"] = "update hrm.task_assignees set active = false, ended_at = now() where id = $1",
         // S1.72a: one live membership per case, user and role, so the original is removed first (the one change of a membership its rules allow besides the declaration);
@@ -88,6 +90,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
     // released, with who and when, by somebody other than its holder).
     private static readonly Dictionary<string, (string Column, Func<object?, object?> Value)[]> AllowedUpdate = new(StringComparer.Ordinal)
     {
+        // S1.81a: what a version says never changes; its end may be set (R-1916, R-1996). The row under test starts on 2100-01-01.
+        ["hrm.field_journeys"] = [("valid_to", _ => new DateOnly(2100, 6, 1))],
         ["hrm.salary_holds"] = [("status", _ => "released"), ("released_at", _ => new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero)), ("released_by", _ => Guid.CreateVersion7())],
         // S1.72a: a membership changes only by its declaration or its removal (tg_case_members_rules); a type version only by its status (tg_case_types_rules).
         ["hrm.case_members"] = [("declared_no_conflict_at", _ => new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero))],
@@ -332,11 +336,19 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
             {
                 property.CurrentValue = null;
             }
+            else if (table.Table == "hrm.field_journeys" && property.Metadata.Name == "ValidFrom")
+            {
+                property.CurrentValue = new DateOnly(2100, 1, 1); // S1.81a: the next version starts after the earlier one ends
+            }
+            else if (table.Table == "hrm.field_journeys" && property.Metadata.Name == "ValidTo")
+            {
+                property.CurrentValue = null;
+            }
             else if (table.Table == "hrm.attendance_sites" && property.Metadata.Name == "LocationId")
             {
                 property.CurrentValue = Guid.CreateVersion7(); // S1.64a: one site per location (plain uuid, no foreign key: D-10)
             }
-            else if (table.Table == "hrm.geo_fences" && property.Metadata.Name == "VersionNo" && property.CurrentValue is int fenceVersion)
+            else if (table.Table is "hrm.geo_fences" or "hrm.field_journeys" && property.Metadata.Name == "VersionNo" && property.CurrentValue is int fenceVersion)
             {
                 property.CurrentValue = fenceVersion + 1; // S1.64a: unique per site, boundary and version
             }

@@ -42,6 +42,7 @@ public static partial class PortableExportRules
         ["hrm.attendance_month_totals"] = "hrm.attendance_days.read", ["hrm.calibration_adjustments"] = "hrm.calibration_adjustments.manage",
         ["hrm.candidate_accounts"] = "hrm.candidates.read", ["hrm.candidate_consents"] = "hrm.candidates.read", ["hrm.case_types"] = "hrm.case_types.manage",
         ["hrm.checklist_template_items"] = "hrm.checklist_templates.read", ["hrm.expiry_reminders"] = "hrm.employee_documents.read", ["hrm.feedback_entries"] = "hrm.feedback_entries.read_team",
+        ["hrm.field_journey_members"] = "hrm.field_journeys.manage", ["hrm.field_journeys"] = "hrm.field_journeys.manage", ["hrm.field_journey_days"] = "hrm.field_journeys.manage", ["hrm.field_journey_day_people"] = "hrm.field_journeys.manage",
         ["hrm.helpdesk_canned"] = "hrm.helpdesk.manage", ["hrm.helpdesk_categories"] = "hrm.helpdesk.manage", ["hrm.helpdesk_queue_members"] = "hrm.helpdesk.manage",
         ["hrm.helpdesk_queues"] = "hrm.helpdesk.manage", ["hrm.improvement_plan_items"] = "hrm.improvement_plans.manage", ["hrm.improvement_plans"] = "hrm.improvement_plans.manage",
         ["hrm.interview_panel"] = "hrm.interviews.read", ["hrm.kb_article_versions"] = "hrm.kb.manage", ["hrm.kb_articles"] = "hrm.kb.manage", 
