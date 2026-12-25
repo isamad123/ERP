@@ -45,6 +45,7 @@
   "errors.hrm.return.run_not_final": "A return is made only from pay runs that are locked or later.",
   "errors.hrm.return.run_other_company": "Every pay run must belong to the template's company.",
   "errors.hrm.return.run_pass_through": "A held-salary release run is not taken into a return: the salary it pays is reported by the run that held it.",
+  "errors.hrm.return.run_early_salary": "An early salary run is not taken into a return: its figures are provisional, and the period's regular run reports the month.",
   "errors.hrm.return.period_required": "Give the period the return is for (up to 40 characters).",
   "errors.hrm.return.tax_year_required": "Give the tax year.",
   "errors.hrm.return.company_required": "Choose the company.",

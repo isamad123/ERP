@@ -60,6 +60,7 @@
   "errors.hrm.settlement.run_frozen": "A final settlement of this run waits for approval or is approved: withdraw or cancel it before the leaver is calculated again.",
   "errors.hrm.settlement.run_locked": "The settlement's run is locked or paid: a correction is an adjustment run.",
   "errors.hrm.settlement.run_not_calculated": "Calculate the settlement's run first.",
+  "errors.hrm.settlement.early_salary_changed": "What the leaver was paid early and has not balanced no longer agrees with the settlement. Prepare the settlement again.",
   "errors.hrm.settlement.run_reopen": "A final settlement run is never reopened: a correction is an adjustment run.",
   "errors.hrm.settlement.run_settlement_not_approved": "A leaver of this final settlement run has no approved settlement, or the settlement changed after the run was calculated.",
   "errors.hrm.settlement.run_stale": "The settlement changed after its run was calculated: calculate the run again.",

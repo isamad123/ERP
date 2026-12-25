@@ -60,6 +60,7 @@
   "errors.hrm.settlement.run_frozen": "اس رن کا ایک حتمی تصفیہ منظوری کا منتظر یا منظور ہے: چھوڑنے والے کا دوبارہ حساب کرنے سے پہلے اسے واپس لیں یا منسوخ کریں۔",
   "errors.hrm.settlement.run_locked": "تصفیے کا رن مقفل یا ادا شدہ ہے: اصلاح ایڈجسٹمنٹ رن سے ہوتی ہے۔",
   "errors.hrm.settlement.run_not_calculated": "پہلے تصفیے کا رن نکالیں۔",
+  "errors.hrm.settlement.early_salary_changed": "جانے والے کو قبل از وقت ادا کی گئی اور ابھی باقی رقم اب تصفیے سے نہیں ملتی۔ تصفیہ دوبارہ تیار کریں۔",
   "errors.hrm.settlement.run_reopen": "حتمی تصفیہ رن دوبارہ نہیں کھلتا: اصلاح ایڈجسٹمنٹ رن سے ہوتی ہے۔",
   "errors.hrm.settlement.run_settlement_not_approved": "اس حتمی تصفیہ رن کے کسی چھوڑنے والے کا منظور شدہ تصفیہ نہیں، یا رن نکالنے کے بعد تصفیہ بدل گیا۔",
   "errors.hrm.settlement.run_stale": "رن نکالنے کے بعد تصفیہ بدل گیا: رن دوبارہ نکالیں۔",
