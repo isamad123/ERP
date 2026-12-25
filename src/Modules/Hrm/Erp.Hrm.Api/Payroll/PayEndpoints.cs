@@ -54,6 +54,9 @@ public static class PayEndpoints
         Tag(app.MapPost("/api/hrm/pay-periods/{id:guid}/rates", async (Guid id, PayPeriodRateRequest body, IPayPeriodRateService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RequestAsync(id, body, ct).ConfigureAwait(false))), "record_action", Periods, PayPermissions.RatesManage);
 
+        Tag(app.MapGet("/api/hrm/pay/companies", async ([FromQuery] DateOnly? day, IPayCompaniesService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.OverviewAsync(day, ct).ConfigureAwait(false))), "catalog", "hrm.pay_runs", PayRunPermissions.RunsRead); // S1.75b (R-2069)
+
         // S1.34b: components and versions, structures, compensation and revisions.
         Tag(app.MapPost("/api/hrm/pay-components", async (JsonElement body, IPayComponentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CreateAsync(PayComponentRequest.Parse(body), ct).ConfigureAwait(false))), "create", Components, PayPermissions.ComponentsCreate);

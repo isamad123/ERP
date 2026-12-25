@@ -21,7 +21,7 @@ namespace Erp.IntegrationTests.Loans;
 /// the reconciliation), GHR-06 (amounts only with the salary field class) and GHR-09 (HR applying for an employee is recorded). The company's date is the harness clock's in Asia/Karachi.
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class LoanTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class LoanTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Types = "/api/hrm/loan-types";
     private const string Loans = "/api/hrm/loans";

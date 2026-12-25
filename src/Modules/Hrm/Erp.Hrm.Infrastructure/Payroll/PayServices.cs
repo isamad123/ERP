@@ -36,6 +36,7 @@ public static class PayServices
         services.AddScoped<IHeldChangeHandler, PayGroupThresholdHandler>(); // S1.38a review finding 1: the approval threshold waits for a second person
         services.AddScoped<IPayPeriodRateService, PayPeriodRateService>(); // S1.75b: the exchange rate of a pay period, always approved by a second person
         services.AddScoped<IHeldChangeHandler, PayPeriodRateHandler>();
+        services.AddScoped<IPayCompaniesService, PayCompaniesService>(); // S1.75b: every company's payroll on one screen
         services.AddScoped<IPayReadinessCheck, BankDataCompleteCheck>();
         services.AddScoped<IPayReadinessCheck, StructuresAssignedCheck>();
         services.AddScoped<IPayReadinessCheck, Attendance.AttendanceLockedCheck>(); // S1.31 (FR-XM-26)
