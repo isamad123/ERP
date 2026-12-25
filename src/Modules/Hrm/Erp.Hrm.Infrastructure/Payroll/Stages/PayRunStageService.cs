@@ -48,7 +48,8 @@ internal sealed class PayRunStageService(
     PaySnapshotBuilder builder,
     PayVarianceReader variance,
     IEnumerable<IPayInputProvider> providers,
-    IOrgStructure org) : IPayRunStageService
+    IOrgStructure org,
+    EmploymentApplier applier) : IPayRunStageService
 {
     public const string NotValidatable = "errors.hrm.pay.run.not_validatable";
     public const string NotResolvable = "errors.hrm.pay.run.not_resolvable";
@@ -669,6 +670,7 @@ internal sealed class PayRunStageService(
 
         await PayCalculator.RemoveResultsAsync(db, providers, run.Id, rows, PayFlags.Excluded, now, user, ct).ConfigureAwait(false);
         await OffCycle.PaymentRunSources.ReleaseAsync(db, run, [.. rows.Select(r => r.EmploymentId)], now, user, ct).ConfigureAwait(false); // S1.62b: their claims and holds wait for another run
+        await Expenses.ExpenseSettlement.RetryLateAsync(db, [.. rows.Select(r => r.EmploymentId)], await applier.TodayAsync(run.CompanyId, now, ct).ConfigureAwait(false), now, user, ct).ConfigureAwait(false);
         await audit.RecordAsync("hrm.pay_run.employees_excluded", PayRunEvents.AggregateType, run.Id,
             new { pay_run_id = run.Id, run_no = run.RunNo, employment_ids = rows.Select(r => r.EmploymentId).ToList(), reason }, db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
         if (run.Status is "calculated" or "validated")

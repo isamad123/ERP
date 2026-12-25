@@ -247,6 +247,16 @@
       "labelKey": "fields.hrm.expense_claim_lines.decided_at"
     },
     {
+      "column": "company_paid",
+      "field": "companyPaid",
+      "kind": "Bool",
+      "required": true,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.expense_claim_lines.company_paid"
+    },
+    {
       "column": "created_at",
       "field": "createdAt",
       "kind": "Timestamp",

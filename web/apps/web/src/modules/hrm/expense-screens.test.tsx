@@ -43,6 +43,12 @@ describe('FR-HRM-EXP-03 the approvals card', () => {
     expect(approvalCardFor('hrm.expense_claim')).toBeTruthy();
   });
 
+  it('FR-HRM-EXP-04 warns whoever decides about an open travel advance the claim does not use', async () => {
+    card({ ...decider(), openAdvances: [{ requestId: 't7', requestNo: 'TR-2026-00007', currencyCode: 'PKR', open: '1000.0000' }] });
+    expect(await screen.findByText('This person has a travel advance that this claim does not use')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'TR-2026-00007' }).getAttribute('href')).toBe('/travel-requests/t7');
+  });
+
   it('shows every line with its flags as words, the converted amount, the rate and the receipt, and a link to the claim', async () => {
     card(decider());
     expect(await screen.findByRole('heading', { name: 'Expense claim' })).toBeTruthy();

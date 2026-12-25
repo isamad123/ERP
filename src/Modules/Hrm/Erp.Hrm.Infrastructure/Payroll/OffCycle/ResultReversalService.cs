@@ -364,8 +364,18 @@ internal sealed class ResultReversalHandler(IServiceProvider services, IDataScop
         }
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, ct).ConfigureAwait(false);
-        return await ResultReversalService.ApplyAsync(db, plan, change, actor.UserId, clock.UtcNow, apply, audit, transaction,
+        var now = clock.UtcNow;
+        var problem = await ResultReversalService.ApplyAsync(db, plan, change, actor.UserId, now, apply, audit, transaction,
             [.. services.GetServices<IStatutoryCalculator>().OrderBy(c => c.Code, StringComparer.Ordinal)], ct).ConfigureAwait(false);
+        if (problem is null && apply)
+        {
+            // The claims the result paid wait again: what the company paid to the card issuer meanwhile comes off them first (review S1.75d M1).
+            var person = await db.Set<PayResult>().AsNoTracking().Where(r => r.Id == plan.ResultId).Select(r => r.EmploymentId).FirstAsync(ct).ConfigureAwait(false);
+            var today = await new EmploymentApplier(db, services.GetRequiredService<Erp.Kernel.Contracts.Settings.ISettings>(), Policies.PolicyResolver.For(db, services)).TodayAsync(plan.CompanyId, now, ct).ConfigureAwait(false);
+            await Expenses.ExpenseSettlement.RetryLateAsync(db, [person], today, now, actor.UserId, ct).ConfigureAwait(false);
+        }
+
+        return problem;
     }
 
     public async Task<HeldChangeDescription> DescribeAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
