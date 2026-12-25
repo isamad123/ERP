@@ -311,6 +311,11 @@ public sealed class AdministratorRoleGrantTests(TenancyFixture fx) : IAsyncLifet
         Assert.Equal(HttpStatusCode.OK, wide.Status);
         Refused(await _h.PutAsync(admin, $"/api/iam/roles/{role}/permissions", new { permissions = new[] { "hrm.employments.read" }, reason = "x" }, Ct));
 
+        // Nor may they widen a scope for permissions they hold in one company, or copy a role with them.
+        var narrow = await _h.RoleAsync(Ct, ["hrm.employments.read"]);
+        Refused(await _h.PutAsync(admin, $"/api/iam/roles/{narrow}/data-scopes", new { scopes = new[] { new { resource = "*", dataScopeId = await ScopeIdAsync("all") } }, reason = "x" }, Ct));
+        Refused(await _h.PostAsync(admin, "/api/iam/roles", new { code = "c" + Guid.NewGuid().ToString("N")[..10], name = new { en = "Copy" }, copyFromRoleId = hr }, Ct));
+
         // The administrator of one company joins no group that gives a role for all companies.
         var tenantAdmin = await _h.RoleIdAsync("tenant_admin", Ct);
         var full = await _h.UserAsync(Ct, null, "tenant_admin");

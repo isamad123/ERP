@@ -113,6 +113,9 @@ every company a default numbering scheme for every registered document type it h
 customer). A company added later gets its defaults at the next `migrate`, or on its first document. A scheme an
 administrator retired is never re-created.
 
+**Who maintains roles needs the business role for all companies (CR-210).** Adding permissions to a role, setting its data scopes or copying it is refused ("You cannot give access that you do not have yourself.")
+to somebody who holds those permissions company by company, even for every company: give them the role once, for all companies.
+
 **Then: two administrators, then the HR and payroll people (CR-210).** The first administrator invites a second person, who activates their account; the
 vendor then runs `tenant admin-grant` (below) to make them an administrator. From then on one administrator gives a standard role (HR Admin, Payroll Manager,
 Employee and so on) to somebody else and the other approves it in Approvals. Administrators never give such a role to themselves; an administrator who is also an
