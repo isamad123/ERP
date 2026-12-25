@@ -53,6 +53,10 @@ public static partial class PortableExportRules
         ["hrm.scorecards"] = "hrm.scorecards.read_all", ["hrm.survey_responses"] = "hrm.surveys.results", ["hrm.surveys"] = "hrm.surveys.manage",
         ["hrm.talent_placements"] = "hrm.talent_placements.manage", ["hrm.talent_pool_members"] = "hrm.talent_pools.read", ["hrm.task_activity"] = "hrm.tasks.read",
         ["hrm.task_assignees"] = "hrm.tasks.read", ["hrm.task_checkpoints"] = "hrm.tasks.read", ["hrm.task_reminders"] = "hrm.tasks.read", ["hrm.task_submissions"] = "hrm.tasks.read",
+        // S1.81b (CR-199 Part B): who may be recorded with the right to assign; the rules, notices and answers with the right to configure.
+        ["hrm.trail_assignments"] = "hrm.trails.assign", ["hrm.trail_assignment_members"] = "hrm.trails.assign", ["hrm.trail_protected_members"] = "hrm.trails.configure",
+        ["hrm.trail_policies"] = "hrm.trails.configure", ["hrm.trail_notices"] = "hrm.trails.configure", ["hrm.trail_acknowledgements"] = "hrm.trails.configure",
+        ["hrm.trail_use_acknowledgements"] = "hrm.trails.configure",
         ["hrm.task_templates"] = "hrm.task_templates.manage", ["hrm.task_types"] = "hrm.task_types.manage",
         ["hrm.headcount_plan_lines"] = "hrm.headcount_plans.read", ["iam.sod_rules"] = "iam.sod.read", ["iam.sod_findings"] = "iam.sod.read", ["iam.support_grant_mirrors"] = "iam.support_grants.read",
         ["iam.user_group_members"] = "iam.user_groups.read", ["iam.role_permissions"] = "iam.roles.read", ["iam.role_data_scopes"] = "iam.roles.read",
@@ -92,6 +96,8 @@ public static partial class PortableExportRules
     {
         // Who took part in an anonymous survey, poll or article vote: the product shows counts only (second re-review N2).
         ["hrm.survey_invites"] = Anonymous, ["hrm.poll_receipts"] = Anonymous, ["hrm.kb_votes"] = Anonymous,
+        // S1.81b (R-1943, R-1944): a trail leaves only as the held export of one person's one day for a named case.
+        ["hrm.trail_points"] = Location, ["hrm.trail_sessions"] = Location, ["hrm.trail_gaps"] = Location,
         ["iam.user_credentials"] = Security, ["iam.password_history"] = Security, ["iam.mfa_devices"] = Security, ["iam.mfa_recovery_codes"] = Security, ["iam.sessions"] = Security,
         ["iam.login_attempts"] = Security, ["iam.one_time_tokens"] = Security, ["iam.trusted_devices"] = Security, ["iam.field_key_hosts"] = Security,
         ["ntf.push_tokens"] = Security, ["ntf.outbound_messages"] = Security, ["hrm.payslip_passwords"] = Security, ["hrm.candidate_verifications"] = Security, ["hrm.public_rate_windows"] = Machinery,

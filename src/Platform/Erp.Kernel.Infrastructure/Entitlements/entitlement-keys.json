@@ -45,6 +45,11 @@
       "module": "hrm"
     },
     {
+      "key": "hrm.field_trails",
+      "parent": "hrm.core",
+      "module": "hrm"
+    },
+    {
       "key": "hrm.us",
       "parent": "hrm.core",
       "module": "hrm"

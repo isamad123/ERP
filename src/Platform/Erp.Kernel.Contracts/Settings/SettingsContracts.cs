@@ -62,6 +62,17 @@ public interface ISettingChangeGuard
 public sealed record SettingDelegation(string Key, string Permission);
 
 /// <summary>
+/// A module's yes/no setting that needs approval to switch on but never to switch off (slice S1.81b, R-1947, additive; the kernel's own rule for consents, R-1378): a change
+/// to false, or a reset to a default that is off, applies at once. The module registers one per key.
+/// </summary>
+public sealed record SettingWithdrawal(string Key)
+{
+    /// <summary>True when the change only switches the setting off.</summary>
+    public bool Is(string key, JsonElement? value) =>
+        string.Equals(Key, key, StringComparison.Ordinal) && (value is null || value.Value.ValueKind is JsonValueKind.False or JsonValueKind.Null);
+}
+
+/// <summary>
 /// Feature flags (FR-KRN-SET-05, ruling Q14): whether a capability is switched on for the company and the signed-in caller.
 /// A flag whose entitlement key is not licensed is always off.
 /// </summary>

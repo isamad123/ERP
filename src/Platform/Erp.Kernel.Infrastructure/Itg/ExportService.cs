@@ -59,7 +59,7 @@ public sealed class ExportService(
         var approvalOn = await FlagAsync(KernelSettingKeys.ItgExportRequiresApproval, companyId, cancellationToken).ConfigureAwait(false);
         var approvalRows = await IntAsync(KernelSettingKeys.ItgExportApprovalRows, companyId, 5000, cancellationToken).ConfigureAwait(false);
         var maxRows = await IntAsync(KernelSettingKeys.ItgExportMaxRows, companyId, 50000, cancellationToken).ConfigureAwait(false);
-        var byType = await TypeNeedsApprovalAsync(plan.Reader.Code, companyId, cancellationToken).ConfigureAwait(false);
+        var byType = await TypeNeedsApprovalAsync(plan.Reader, companyId, cancellationToken).ConfigureAwait(false);
         // Review S1.64c N1: an export with sensitive classes needs approval whatever its size (as StartAsync decides), so the check reads no rows for it.
         var rows = approvalOn && !byType && plan.SensitiveClasses.Count == 0 ? await CountAsync(plan, request, approvalRows + 1, cancellationToken).ConfigureAwait(false) : 0;
         var needsApproval = byType || (approvalOn && (plan.SensitiveClasses.Count > 0 || rows > approvalRows));
@@ -89,10 +89,15 @@ public sealed class ExportService(
             throw new ExportException("errors.export.reason_required", 400);
         }
 
+        if (plan.Reader is IAlwaysHeldExport strict && strict.Refusal(request.Query ?? default) is { } missing)
+        {
+            throw new ExportException(missing, 400); // S1.81b (R-1943)
+        }
+
         var approvalOn = await FlagAsync(KernelSettingKeys.ItgExportRequiresApproval, companyId, cancellationToken).ConfigureAwait(false);
         var approvalRows = await IntAsync(KernelSettingKeys.ItgExportApprovalRows, companyId, 5000, cancellationToken).ConfigureAwait(false);
         // S1.74a (FR-ADM-SEC-07, R-1266): a type the customer listed in itg.export.approval_types always waits for a second person, whatever the global switch and the size.
-        var needsApproval = await TypeNeedsApprovalAsync(plan.Reader.Code, companyId, cancellationToken).ConfigureAwait(false)
+        var needsApproval = await TypeNeedsApprovalAsync(plan.Reader, companyId, cancellationToken).ConfigureAwait(false)
             || (approvalOn && (plan.SensitiveClasses.Count > 0 || await CountAsync(plan, request, approvalRows + 1, cancellationToken).ConfigureAwait(false) > approvalRows));
 
         var now = clock.UtcNow;
@@ -329,9 +334,10 @@ public sealed class ExportService(
     private async Task<bool> FlagAsync(string key, Guid company, CancellationToken ct) =>
         (await settings.GetAsync(key, company, ct).ConfigureAwait(false)).Value.ValueKind == JsonValueKind.True;
 
-    private async Task<bool> TypeNeedsApprovalAsync(string exportType, Guid company, CancellationToken ct) =>
-        (await settings.GetAsync(KernelSettingKeys.ItgExportApprovalTypes, company, ct).ConfigureAwait(false)).Value is { ValueKind: JsonValueKind.Array } types
-        && types.EnumerateArray().Any(t => t.ValueKind == JsonValueKind.String && string.Equals(t.GetString(), exportType, StringComparison.Ordinal));
+    private async Task<bool> TypeNeedsApprovalAsync(IExportRowReader reader, Guid company, CancellationToken ct) =>
+        reader is IAlwaysHeldExport // S1.81b (R-1943): held by the product, not by a setting
+        || ((await settings.GetAsync(KernelSettingKeys.ItgExportApprovalTypes, company, ct).ConfigureAwait(false)).Value is { ValueKind: JsonValueKind.Array } types
+            && types.EnumerateArray().Any(t => t.ValueKind == JsonValueKind.String && string.Equals(t.GetString(), reader.Code, StringComparison.Ordinal)));
 
     private async Task<int> IntAsync(string key, Guid company, int fallback, CancellationToken ct) =>
         (await settings.GetAsync(key, company, ct).ConfigureAwait(false)).Value is { ValueKind: JsonValueKind.Number } v && v.TryGetInt32(out var n) ? n : fallback;

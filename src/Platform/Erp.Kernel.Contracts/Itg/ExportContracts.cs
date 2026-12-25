@@ -51,6 +51,16 @@ public sealed class ExportReaderRefusalException(string errorKey) : Exception(er
 }
 
 /// <summary>
+/// Marks a reader whose exports always wait for a second person, whatever the customer's export settings say (slice S1.81b, R-1943, additive): the export engine holds each one, and a
+/// scheduled report refuses the type, as it refuses every definition that needs approval.
+/// </summary>
+public interface IAlwaysHeldExport
+{
+    /// <summary>The localization key of what is missing from the request, or null: asked before the export is held, so nobody is asked to approve one that can only fail.</summary>
+    string? Refusal(JsonElement query);
+}
+
+/// <summary>
 /// Reads one list for an export (slice S1.16b). The generator emits one per generated table, nested in its endpoints class so it
 /// uses the list endpoint's own filter, sort, search, data scope and field security; a module adds hand-written readers for lists
 /// it builds itself. The caller is whoever the host's access services say (the export job runs as the person who asked).

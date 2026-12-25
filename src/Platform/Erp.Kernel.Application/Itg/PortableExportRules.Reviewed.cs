@@ -48,7 +48,8 @@ public static partial class PortableExportRules
         session_enrollments shifts site_applicability statutory_return_templates statutory_returns statutory_table_rows statutory_tables
         strength_exceptions succession_candidates survey_invites surveys talent_placements talent_pool_members talent_pools task_activity
         task_assignees task_checkpoints task_reminders task_submissions task_templates task_types tasks tax_declaration_lines tax_declarations
-        tax_election_years tax_elections taxpayer_class_records training_bonds training_requirements unmapped_punches
+        tax_election_years tax_elections taxpayer_class_records trail_acknowledgements trail_assignment_members trail_assignments trail_notices trail_policies
+        trail_protected_members trail_use_acknowledgements training_bonds training_requirements unmapped_punches
         """,
         ["iam"] =
         """
