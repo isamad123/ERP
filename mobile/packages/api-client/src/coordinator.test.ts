@@ -74,6 +74,43 @@ describe('sync coordinator (FR-HRM-OFF-10, OFF-11, OFF-15)', () => {
     }
   });
 
+  it('S1.76a R-1794: a person whose rights were taken away still gets what they did before it judged: the queue goes, then the refusal is reported', async () => {
+    const r = rig((req) => (req.path === '/api/sync/entities' ? json(403, { title: 'errors.access.forbidden' }) : online(req)));
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'c', path: '/api/x', body: {} });
+    expect(await r.coordinator.sync()).toMatchObject({ result: 'session', sent: 1 });
+    expect((await r.outbox.list())[0]?.state).toBe('accepted');
+  });
+
+  it('S1.76a R-1794: a blocked phone sends nothing', async () => {
+    const r = rig(() => json(403, { title: 'errors.iam.device.blocked' }));
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'c', path: '/api/x', body: {} });
+    expect(await r.coordinator.sync()).toMatchObject({ result: 'session', sent: 0 });
+    expect((await r.outbox.list())[0]?.state).toBe('captured');
+  });
+
+  for (const [name, refusal] of [
+    ['a suspended customer', json(403, { title: 'errors.tenant.locked' })],
+    ['a locked licence', json(403, { title: 'errors.licence.locked' })],
+    ['a gateway in front of the server', { status: 403, headers: {}, body: encoder.encode('<html>Forbidden</html>') }],
+  ] as const) {
+    it(`S1.76a R-1794 (review H1): ${name} refuses everything: the queue waits, positions included, and goes once the server is open again`, async () => {
+      let shut = true;
+      const r = rig((req) => (shut ? refusal : online(req)));
+      await r.store.open();
+      await r.outbox.enqueue({ command: 'punch', path: '/api/x', body: { latitude: 24.8, direction: 'in' }, redactOnSettle: ['latitude'] });
+      await r.outbox.enqueue({ command: 'ticket', path: '/api/y', body: {} });
+      expect(await r.coordinator.sync()).toMatchObject({ result: 'session', sent: 0 });
+      expect(r.sent.map((s) => s.path)).toEqual(['/api/sync/entities']);
+      expect((await r.outbox.list()).map((i) => [i.state, i.attempts])).toEqual([['captured', 0], ['captured', 0]]);
+      shut = false;
+      expect(await r.coordinator.sync(true)).toMatchObject({ result: 'done', sent: 2 });
+      expect(JSON.parse(r.sent.find((s) => s.path === '/api/x')!.body as string)).toEqual({ latitude: 24.8, direction: 'in' });
+      expect((await r.outbox.list()).map((i) => i.state)).toEqual(['accepted', 'accepted']);
+    });
+  }
+
   it('OFF-15: a policy limit trims an entity after the pull', async () => {
     const r = rig(online);
     r.coordinator = new SyncCoordinator(r.api, r.store, r.outbox, { now: () => new Date('2026-12-14T08:00:00Z') }, () => 0);

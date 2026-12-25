@@ -4,6 +4,7 @@
 // allowed, whether a submission is complete and whether a task changed meanwhile are always the server's answer; the checks here only spare the person a round trip and the
 // server checks again. S1.70b adds the location a task event sends and the evidence an action names (`taskEvidence.ts` keeps and uploads the files).
 import type { ApiClient } from './client.ts';
+import { inOrder } from './outbox.ts';
 import type { EnqueueRequest, OutboxItem } from './outbox.ts';
 import type { KeyValueStore } from './types.ts';
 import type { Tone } from './attendance.ts';
@@ -494,10 +495,10 @@ export function queuedView(item: OutboxItem, failureNoticeAfter = 3): QueuedView
 
 /** The task commands on this phone, oldest first, as the person sees them (optionally of one task). */
 export function queuedTaskItems(items: readonly OutboxItem[], taskId?: string, failureNoticeAfter = 3): QueuedView[] {
-  return items.flatMap((i) => {
+  return [...items].sort(inOrder).flatMap((i) => {
     const v = queuedView(i, failureNoticeAfter);
     return v && (taskId === undefined || v.taskId === taskId) ? [v] : [];
-  }).sort((a, b) => a.capturedAt.localeCompare(b.capturedAt) || a.key.localeCompare(b.key));
+  });
 }
 
 /**
@@ -545,6 +546,7 @@ export function taskReasonCode(code: string | null): string {
     'errors.hrm.task.not_an_assignee': 'not_an_assignee',
     'errors.hrm.checklists.action_not_done': 'form_first',
     'errors.hrm.task.transition_not_allowed': 'transition_not_allowed',
+    'errors.hrm.task.actor_not_allowed': 'forbidden',
     'errors.hrm.task.reason_required': 'reason_required',
     'errors.hrm.task.comment_required': 'comment_required',
     'errors.hrm.task.dependency_open': 'dependency_open',
