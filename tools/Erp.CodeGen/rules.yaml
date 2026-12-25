@@ -6792,7 +6792,7 @@ functions:
           if tg_op = 'UPDATE' and new is not distinct from old then
               return new;
           end if;
-          raise exception 'trail rules %: a version never changes; add a new version (CR-199)', old.id
+          raise exception 'trail rules %: a version never changes and is never deleted; add a new version (CR-199)', old.id
               using errcode = '23514', constraint = 'ck_trail_policies_frozen';
       end
       $fn$;
