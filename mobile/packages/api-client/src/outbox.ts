@@ -1,5 +1,5 @@
 import type { ApiClient } from './client.ts';
-import { ApiError, OfflineError } from './errors.ts';
+import { ApiError, OfflineError, customerShut } from './errors.ts';
 import type { Receipt } from './errors.ts';
 import type { Clock } from './types.ts';
 
@@ -310,13 +310,13 @@ export class Outbox {
           await this.store.put({ ...sending, state: 'captured', attempts: item.attempts }); // not the action's fault: the session decides (sign-in, wipe)
           throw error;
         }
-        if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 429 && error.status !== 409 && error.status !== 408) {
+        if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 429 && error.status !== 409 && error.status !== 408 && !customerShut(error)) {
           // A refusal without a receipt (an unreadable request, a command the server does not know): final, shown with its reason.
           await this.store.put({ ...sending, body: redacted(sending, false), state: 'rejected', reason: error.code, detail: detailOf(error.extensions), nextAttemptAt: null });
           result.rejected += 1;
           continue;
         }
-        // No answer, a server failure, a call limit or "still being decided": try again later with the same key.
+        // No answer, a server failure, a call limit, "still being decided" or a customer that is shut (R-1970): try again later with the same key.
         const failures = sending.failures + 1;
         const wait = error instanceof ApiError && error.retryAfterSeconds !== undefined ? Math.min(error.retryAfterSeconds * 1000, this.options.maxDelayMs) : backoffMs(failures, this.options);
         await this.store.put({

@@ -8,6 +8,7 @@ using Erp.IntegrationTests.Attendance;
 using Erp.IntegrationTests.Location;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Contracts.Attendance;
+using Erp.Kernel.Infrastructure.ControlPlane.Platform;
 using Erp.Kernel.Infrastructure.Identity;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -107,6 +108,9 @@ internal sealed class OfflineMatrixRig
                 return [];
             }
 
+            case "customer":
+                await CustomerAsync((string)ask["state"]!);
+                return [];
             case "expire_uploads":
                 await _h.ExecAsync("update itg.upload_sessions set expires_at = $2 where user_id = $1 and status = 'open'", Ct, row!.User, _h.Clock.UtcNow.AddMinutes(-1));
                 return [];
@@ -119,6 +123,38 @@ internal sealed class OfflineMatrixRig
             default:
                 throw new InvalidOperationException("The offline matrix asked for something unknown: " + kind);
         }
+    }
+
+    /// <summary>The vendor shuts the whole customer, or opens it again (S1.09b; R-1970): suspended, or a licence that ran out long enough ago to be read-only or locked.</summary>
+    private async Task CustomerAsync(string state)
+    {
+        var lifecycle = new TenantLifecycle(_fx.Options, _fx.Clock);
+        switch (state)
+        {
+            case "suspended":
+                await lifecycle.SuspendAsync(_fx.Admin, _h.Code, "Offline matrix", Ct);
+                break;
+            case "read_only":
+                await _fx.SetDaysAfterEndAsync(_h.Code, 20, Ct);
+                break;
+            case "locked":
+                await _fx.SetDaysAfterEndAsync(_h.Code, 60, Ct);
+                break;
+            default:
+                await _fx.SetDaysAfterEndAsync(_h.Code, null, Ct);
+                if (await SuspendedAsync())
+                {
+                    await lifecycle.ResumeAsync(_fx.Admin, _h.Code, "Offline matrix", Ct);
+                }
+
+                break;
+        }
+    }
+
+    private async Task<bool> SuspendedAsync()
+    {
+        await using var cp = await _fx.OpenControlPlaneAsync(Ct);
+        return await TenancyFixture.CountAsync(cp, "select count(*) from cp.tenants where code = $1 and status = 'suspended'", Ct, _h.Code) > 0;
     }
 
     private async Task<Row> RowAsync(string kind)

@@ -174,6 +174,18 @@ describe('the review fixes of part b (S1.70b review M1, L2, L3)', () => {
     await expect(typeRefused(item({ evidence: ['p1'] }))).rejects.toMatchObject({ code: 'errors.document.type_not_allowed' });
   });
 
+  it('S1.76a R-1970: a customer that is shut says nothing about the task: the action is never sent without its files because of it', async () => {
+    const { ApiError } = await import('./errors.ts');
+    const shelf = new EvidenceShelf(memory());
+    await shelf.add(photo('s1', 'signature'), new Uint8Array([2]));
+    for (const [status, code] of [[403, 'errors.tenant.locked'], [403, 'errors.licence.locked'], [403, 'errors.tenant.read_only'], [404, 'errors.tenant.not_found']] as const) {
+      const shut = evidencePreparer(shelf, async () => { throw new ApiError(status, code); });
+      await expect(shut(item({ evidence: ['s1'] }))).rejects.toMatchObject({ code });
+    }
+    expect(await shelf.bytes('s1')).not.toBeNull();
+    expect(await evidencePreparer(shelf, async () => 'file-1')(item({ evidence: ['s1'] }))).toEqual({ signatureFileId: 'file-1' });
+  });
+
   it('L3: the file id is recorded before the uploader forgets the upload, so a second run never uploads again', async () => {
     const shelf = new EvidenceShelf(memory());
     await shelf.add(photo('p1'), new Uint8Array([1]));

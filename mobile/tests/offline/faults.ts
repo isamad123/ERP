@@ -147,6 +147,36 @@ async function sentByTheScreen(c: Cell, key: string): Promise<void> {
   assert.equal((await c.phone.item(key)).failures, 1);
 }
 
+/**
+ * The whole customer is shut (R-1798 (4), R-1873, R-1970): the server turns everything, or every change, away without a receipt. That is no answer to the action, so it waits with its key and
+ * everything it carries, whoever sends it (the timer's synchronisation or a function's own screen), and goes by itself once the customer is open again.
+ */
+async function shut(c: Cell, state: string, code: string, timer: { result: string; reason: string }): Promise<void> {
+  const { key, subject } = await c.act();
+  const made = await c.phone.item(key);
+  await c.ask('customer', { of: c.code, state });
+  try {
+    assert.equal((await c.phone.coordinator.sync(false)).result, timer.result);
+    await c.waits(key, timer.reason);
+    const { failures } = await c.phone.item(key);
+    const sent = await c.phone.outbox.flush(true); // the screen
+    assert.deepEqual([sent.offline, sent.accepted, sent.rejected], [false, 0, 0]);
+    const item = await c.phone.item(key);
+    assert.deepEqual([item.state, item.reason, item.failures, item.capturedAt, item.body, item.evidence], ['captured', code, failures + 1, made.capturedAt, made.body, made.evidence], 'it waits as it was made');
+    const words = c.client.plainReason(item, hasText);
+    assert.ok(hasText(words) && words !== 'errors.client.unexpected', `the phone has no words of its own for ${code}`);
+    assert.equal((await c.phone.shelf.of(subject.id)).length, c.kind.files, 'its files stay with it');
+    assert.deepEqual(await c.effects(key), { count: 0, files: 0, uploads: 0, receipts: 0 });
+  } finally {
+    await c.ask('customer', { of: c.code, state: 'open' });
+  }
+  // Nobody presses anything: the timer runs once within the longest waiting time.
+  c.phone.body.clockOffsetMs += 15 * 60_000;
+  await c.ask('advance', { seconds: 15 * 60 });
+  await c.phone.coordinator.sync(false);
+  await c.verify(key);
+}
+
 export const faults: Record<string, (c: Cell) => Promise<void>> = {
   async lost_before_send(c) {
     c.proxy.offline = true;
@@ -433,6 +463,18 @@ export const faults: Record<string, (c: Cell) => Promise<void>> = {
     const { key } = await c.act({ agoMs: 80 * HOUR });
     await c.settle();
     await c.verify(key);
+  },
+
+  async customer_suspended(c) {
+    await shut(c, 'suspended', 'errors.tenant.locked', { result: 'session', reason: 'session' });
+  },
+
+  async licence_locked(c) {
+    await shut(c, 'locked', 'errors.licence.locked', { result: 'session', reason: 'session' });
+  },
+
+  async customer_read_only(c) {
+    await shut(c, 'read_only', 'errors.tenant.read_only', { result: 'done', reason: 'idle' });
   },
 
   async upload_expired(c) {

@@ -76,7 +76,7 @@ export class SyncCoordinator {
       } catch (error) {
         // The person may no longer read here (a role taken away while the phone was offline). What they did before that is still judged by their rights of that day (OFF-04), so the queue
         // goes first and the refusal is reported after (S1.76a, R-1794). Only this one answer is about the person: a suspended customer, a locked licence, a blocked phone or a gateway refuses
-        // everything without a receipt, which would settle each waiting action as refused for good, so the queue stays (review H1).
+        // everything without a receipt, so the queue stays: it would be sent for nothing or, behind a blocked phone or a gateway, settled as refused for good (review H1).
         if (!(error instanceof ApiError && error.code === 'errors.access.forbidden')) throw error;
         refused = error;
       }

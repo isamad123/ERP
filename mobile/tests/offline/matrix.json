@@ -39,6 +39,9 @@
     "host_unavailable": { "title": "Server behind a failing gateway, three tries with back-off", "expect": "accepted" },
     "host_restarted": { "title": "Server restarted between the action and its reply", "expect": "accepted" },
     "offline_too_long": { "title": "Offline longer than the company accepts", "expect": "rejected:errors.sync.outside_backdating_window" },
+    "customer_suspended": { "title": "Customer suspended, then open again", "expect": "accepted" },
+    "licence_locked": { "title": "Customer's licence locked, then renewed", "expect": "accepted" },
+    "customer_read_only": { "title": "Customer read-only, then open again", "expect": "accepted" },
     "upload_expired": { "title": "Upload interrupted, then expired on the server", "expect": "accepted", "only": ["sync.upload.open"] },
     "storm": { "title": "Eight faults in a row, chosen by a fixed seed", "expect": "accepted" },
     "period_locked": { "title": "Payroll period locked while offline", "expect": "accepted" }

@@ -111,6 +111,19 @@ describe('sync coordinator (FR-HRM-OFF-10, OFF-11, OFF-15)', () => {
     });
   }
 
+  it('S1.76a R-1970, R-1873: a read-only customer still answers reads: the synchronisation finishes, and the queue it sent waits, to go when the customer is open again', async () => {
+    let shut = true;
+    const r = rig((req) => (shut && req.method !== 'GET' ? json(403, { title: 'errors.tenant.read_only' }) : online(req)));
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'punch', path: '/api/x', body: { latitude: 24.8 }, redactOnSettle: ['latitude'] });
+    expect(await r.coordinator.sync()).toMatchObject({ result: 'done', pulled: 1, sent: 1 });
+    expect((await r.outbox.list())[0]).toMatchObject({ key: 'key-0001', state: 'captured', body: { latitude: 24.8 }, reason: 'errors.tenant.read_only' });
+    expect(await r.coordinator.status()).toMatchObject({ waiting: 1, rejected: 0, upToDate: false });
+    shut = false;
+    expect(await r.coordinator.sync(true)).toMatchObject({ result: 'done', sent: 1 });
+    expect((await r.outbox.list())[0]).toMatchObject({ key: 'key-0001', state: 'accepted' });
+  });
+
   it('OFF-15: a policy limit trims an entity after the pull', async () => {
     const r = rig(online);
     r.coordinator = new SyncCoordinator(r.api, r.store, r.outbox, { now: () => new Date('2026-12-14T08:00:00Z') }, () => 0);

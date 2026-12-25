@@ -234,6 +234,42 @@ describe('outbox (FR-HRM-OFF-03, OFF-05, OFF-07, OFF-09, OFF-14)', () => {
     expect((await r.outbox.list()).map((i) => i.path)).toEqual(['/first', '/later']);
   });
 
+  // The three ways a whole customer is shut (TenantResolution.cs); not found is a host name the server no longer knows.
+  for (const [status, code] of [[403, 'errors.tenant.locked'], [403, 'errors.licence.locked'], [403, 'errors.tenant.read_only'], [404, 'errors.tenant.not_found']] as const) {
+    it(`S1.76a R-1970: ${code} is about the customer, not the action: it waits with its key, its place and its position, and goes once the customer is open again`, async () => {
+      const shut = () => json(status, { title: code });
+      const r = rig([shut(), shut(), shut(), json(201, receipt('key-0003', 'accepted'))]);
+      await r.store.open();
+      const body = { latitude: 24.8, direction: 'in' };
+      await r.outbox.enqueue({ command: 'hrm.task.start', path: '/api/a', body, orderGroup: 't1', redactOnSettle: ['latitude'] });
+      await r.outbox.enqueue({ command: 'hrm.task.submit', path: '/api/b', body: {}, orderGroup: 't1' });
+      await r.outbox.enqueue({ command: 'hrm.helpdesk.ticket', path: '/api/c', body: { text: 'words' }, redactOnAccept: ['text'] });
+      expect(await r.outbox.flush()).toMatchObject({ sent: 2, accepted: 0, rejected: 0, offline: false }); // the timer; the later action of the group does not overtake
+      expect(await r.outbox.flush()).toMatchObject({ sent: 0 }); // it backs off like after a server failure
+      const byKey = (await r.outbox.list()).map((i) => [i.key, i.state, i.failures, i.reason]).sort();
+      expect(byKey).toEqual([['key-0001', 'captured', 1, code], ['key-0002', 'captured', 0, null], ['key-0003', 'captured', 1, code]]);
+      expect((await r.outbox.list())[0]?.body).toEqual(body);
+      expect(await r.outbox.unsynced()).toBe(3);
+      r.advance(30_000);
+      expect(await r.outbox.flush()).toMatchObject({ sent: 2, rejected: 0 }); // still shut for the first, open for the last: tried again by itself after the wait
+      expect((await r.outbox.list())[0]).toMatchObject({ key: 'key-0001', state: 'captured', failures: 2, body });
+    });
+  }
+
+  it('S1.76a R-1970: once the customer is open again everything goes in order with its own key; another refusal without a receipt stays final', async () => {
+    const r = rig([json(403, { title: 'errors.tenant.read_only' }), json(201, receipt('key-0001', 'accepted')), json(201, receipt('key-0002', 'accepted')), json(403, { title: 'errors.tenant_endpoint.other' })]);
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'c', path: '/api/a', body: { latitude: 24.8 }, orderGroup: 'g', redactOnSettle: ['latitude'] });
+    await r.outbox.enqueue({ command: 'c', path: '/api/b', body: {}, orderGroup: 'g' });
+    await r.outbox.flush(true); // a screen
+    expect(await r.outbox.flush(true)).toMatchObject({ sent: 2, accepted: 2 });
+    expect(r.sent.map((s) => [s.path, s.headers['idempotency-key']])).toEqual([['/api/a', 'key-0001'], ['/api/a', 'key-0001'], ['/api/b', 'key-0002']]);
+    expect(JSON.parse(r.sent[1]?.body as string)).toEqual({ latitude: 24.8 });
+    expect((await r.outbox.list())[0]?.body).toEqual({}); // the position leaves the phone with the answer
+    await r.outbox.enqueue({ command: 'c', path: '/api/c', body: {} });
+    expect(await r.outbox.flush(true)).toMatchObject({ rejected: 1 });
+  });
+
   it('S1.76a R-1795: a refusal is told in the function\'s own words, else the app\'s, else plainly as a refusal; never as a raw code', () => {
     const known = (k: string) => ['att.reason.clock_ahead', 'att.reason.too_old', 'tf.reason.forbidden', 'errors.own.text', 'tf.reason.generic', 'att.reason.generic'].includes(k);
     const at = (command: string, reason: string | null, state: OutboxItem['state'] = 'rejected') => plainReason({ command, reason, state }, known);

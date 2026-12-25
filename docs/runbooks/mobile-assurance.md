@@ -4,7 +4,7 @@ They answer two questions before a release: does the app behave when the network
 
 ## One command
 `cd mobile && pnpm assurance` (solution restored, PostgreSQL as in CLAUDE.md, Node 22; about 10 minutes). It builds the integration tests, runs the offline matrix and the replay of every frozen contract against
-the real API host and a real PostgreSQL with the client layer of this working tree, and prints how many cells passed and where the tables are. **S1.78d and every release candidate run this.**
+the real API host and a real PostgreSQL with the client layer of this working tree, and prints how many cells passed and where the tables are. **Every release candidate runs this.**
 
 | Option | Use |
 | --- | --- |
@@ -17,7 +17,7 @@ One row: `dotnet test --project tests/Erp.IntegrationTests --no-build --filter-m
 the matrix in shard 4 (namespace `OfflineMatrix`), the replay in shard 6 (namespace `Mobile`). Neither is a check of its own.
 
 ## The offline matrix
-`mobile/tests/offline/matrix.json` is the register: 12 kinds of action by 23 faults, and what the person must see at the end. The app's real client layer (outbox, offline store on a file, uploader,
+`mobile/tests/offline/matrix.json` is the register: 12 kinds of action by 26 faults, and what the person must see at the end. The app's real client layer (outbox, offline store on a file, uploader,
 evidence shelf, coordinator) runs under Node; a proxy between it and the server loses, repeats, holds back, swaps and cuts (`proxy.ts`). Every cell demands the same (`Cell.verify`):
 **one result on the server or none, one receipt, each file once, nothing sent again, a refusal with its reason in plain words, and a status that never says "accepted" before the server did.**
 
@@ -34,6 +34,7 @@ What ends otherwise than "accepted", by rule and not by accident:
 | Permission removed after the capture | accepted (authority of that day, OFF-04); a photograph not yet uploaded stays on the phone (R-1798) |
 | Payroll period locked meanwhile | a correction is refused (FR-XM-26); a punch is kept and the locked day does not change |
 | Phone revoked | nothing is sent, the phone is erased and says how many actions went with it |
+| Customer suspended, licence locked or read-only | the action waits with its files and position, with the reason in words, and goes by itself within 15 minutes of the customer being open again (R-1970); if that took longer than the backdating limit, refused, too old |
 | Reply of a token renewal lost | sign in again (the old token coming back looks like theft); the queue stays and goes after |
 
 ## The frozen contract

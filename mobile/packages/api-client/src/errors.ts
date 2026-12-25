@@ -20,6 +20,12 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The whole customer is shut (suspended, its licence locked, only read-only, not found): the server turned the request away before it looked at it, so the answer says nothing about the action or
+ * the file, which waits for the customer to open again (S1.76a, R-1970).
+ */
+export const customerShut = (error: unknown): boolean => error instanceof ApiError && /^errors\.(tenant|licence)\./.test(error.code);
+
 /** The network did not answer: offline, reset, timed out. Never a server decision; the action stays queued. */
 export class OfflineError extends Error {
   constructor(override readonly cause: unknown) {
