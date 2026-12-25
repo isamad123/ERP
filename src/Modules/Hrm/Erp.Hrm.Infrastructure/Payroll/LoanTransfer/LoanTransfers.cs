@@ -145,6 +145,7 @@ internal static class LoanTransfers
         };
         loan.LoanNo = await services.GetRequiredService<INumberAllocator>().AssignAsync(new NumberRequest(LoanService.NumberType, to.CompanyId, branch, date), db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
         db.Add(LoanLedger.Entry(old, "transfer_out", -item.Balance, date, Source, separation.Id, loan.LoanNo, now, actor));
+        var onHold = rows.Select(r => r.Status == "held").ToList(); // an installment a person put on hold stays on hold: only a person releases it
         foreach (var row in rows)
         {
             row.Status = "superseded";
@@ -164,7 +165,7 @@ internal static class LoanTransfers
             db.Add(new LoanInstallment
             {
                 Id = Guid.CreateVersion7(now), CompanyId = loan.CompanyId, LoanId = loan.Id, Seq = n + 1, PayPeriodId = periods[n].Id, PrincipalAmount = rows[n].PrincipalAmount, InterestAmount = rows[n].InterestAmount,
-                Status = "scheduled", ScheduleVersion = 1, CreatedAt = now, CreatedBy = actor, UpdatedAt = now, UpdatedBy = actor, RowVersion = 1,
+                Status = onHold[n] ? "held" : "scheduled", ScheduleVersion = 1, CreatedAt = now, CreatedBy = actor, UpdatedAt = now, UpdatedBy = actor, RowVersion = 1,
             });
         }
 

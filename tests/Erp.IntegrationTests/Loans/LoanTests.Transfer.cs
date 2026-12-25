@@ -95,6 +95,7 @@ public sealed partial class LoanTests
         var run = await RunAsync(first, first.Period);
         await CalculateAsync(first, run, first.Period);
         Assert.Equal(1, (await LockAndPostAsync(run)).Recovered);
+        await _h.ExecAsync("update hrm.loan_installments set status = 'held' where loan_id = $1 and seq = 3", Ct, loan); // HR put the last one on hold
         await FinalizedAsync(first, run);
         await DispatchAsync();
         Assert.Equal("transferred", await StatusAsync(loan));
@@ -103,7 +104,7 @@ public sealed partial class LoanTests
         var moved = await _h.ScalarAsync<Guid>("select id from hrm.loans where transferred_from_loan_id = $1", Ct, loan);
         Assert.Equal("active", await StatusAsync(moved));
         Assert.Equal("transfer_in:60000", await LedgerAsync(moved));
-        Assert.Equal("30000+900,30000+900", await InstallmentsAsync(moved, "scheduled")); // as they were: nothing is worked out again
+        Assert.Equal(("30000+900", "30000+900"), (await InstallmentsAsync(moved, "scheduled"), await InstallmentsAsync(moved, "held"))); // as they were: nothing is worked out again, and the hold stays
         Assert.Equal(1L, await _h.ScalarAsync<long>("""
             select count(*) from hrm.loans n join hrm.loans o on o.id = n.transferred_from_loan_id
             where n.id = $1 and n.company_id = $2 and n.employment_id = $3 and n.loan_type_id = $4 and n.principal = 60000 and n.interest_rate = o.interest_rate and n.interest_method = o.interest_method
