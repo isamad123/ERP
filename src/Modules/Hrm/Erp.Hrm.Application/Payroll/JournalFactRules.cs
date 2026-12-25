@@ -45,6 +45,7 @@ public static class JournalFactRules
     public const string TravelAdvancePaid = "travel_advance_paid";
     public const string TravelAdvanceApplied = "travel_advance_applied";
     public const string TravelAdvanceReturned = "travel_advance_returned";
+    public const string TravelAdvanceWrittenOff = "travel_advance_written_off";
 
     /// <summary>The department ids a run's allocation names, so the caller can look their codes up once.</summary>
     public static IReadOnlyList<Guid> DepartmentsOf(JsonElement finalized)
@@ -281,6 +282,7 @@ public static class JournalFactRules
             "paid" => TravelAdvancePaid,
             "applied" => TravelAdvanceApplied,
             "returned" => TravelAdvanceReturned,
+            "written_off" => TravelAdvanceWrittenOff,
             _ => null,
         };
         if (company is null || date is null || currency is null || key is null || Amount(p, "amount") == 0m)

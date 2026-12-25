@@ -2,8 +2,8 @@ using Erp.Hrm.Application.People;
 
 namespace Erp.Hrm.Application.Expenses;
 
-/// <summary>One transaction of a card statement as the importer sends it.</summary>
-public sealed record CardStatementLineInput(Guid? EmploymentId, DateOnly? Date, decimal? Amount, string? CurrencyCode, string? Merchant, string? Reference);
+/// <summary>One transaction of a card statement as the importer sends it; the cardholder by the employment or by the employee number in the statement's company (R-2130).</summary>
+public sealed record CardStatementLineInput(Guid? EmploymentId, DateOnly? Date, decimal? Amount, string? CurrencyCode, string? Merchant, string? Reference, string? EmployeeNo = null);
 
 /// <summary>A card statement as the importer sends it (slice S1.75d, FR-HRM-EXP-08); <paramref name="PaidBy"/> says who pays the card issuer: company or employee, never assumed (R-2051).</summary>
 public sealed record CardStatementInput(Guid? CompanyId, string? StatementRef, string? CardIssuer, string? CurrencyCode, DateOnly? PeriodStart, DateOnly? PeriodEnd, string? PaidBy, IReadOnlyList<CardStatementLineInput>? Lines);

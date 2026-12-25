@@ -954,15 +954,15 @@
   reqs: [EXP-04]
 
 - table: hrm.travel_advance_entries
-  purpose: "Ledger of a travel advance (paid out, applied to the trip's claim, returned); the open balance is paid less applied less returned"
+  purpose: "Ledger of a travel advance (paid out, applied to the trip's claim, returned, written off in a final settlement); the open balance is paid less all the others"
   traits: [app, co]
   added_in: S1.75d
   columns:
     - [request_id, uuid, req, fk hrm.travel_requests]
-    - [kind, "enum(paid,applied,returned)", req]
+    - [kind, "enum(paid,applied,returned,written_off)", req]
     - [amount, money, req, "always above zero; the kind gives the direction"]
     - [entry_date, date, req]
-    - [reference, text, opt, "payment or receipt reference of a payout or a return"]
+    - [reference, text, opt, "payment or receipt reference of a payout or a return, or the settlement item of a write-off"]
     - [claim_id, uuid, opt, "fk hrm.expense_claims; the claim an applied amount was set against"]
   indexes: [[request_id, entry_date]]
   unique: [[claim_id, "where kind = 'applied'"]]

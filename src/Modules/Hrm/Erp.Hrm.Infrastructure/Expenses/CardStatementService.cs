@@ -7,6 +7,7 @@ using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Expenses;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Kernel.Contracts.Itg;
@@ -23,7 +24,8 @@ namespace Erp.Hrm.Infrastructure.Expenses;
 /// takes the line out of what the claim pays (<see cref="ExpenseSettlement"/>), or lists the transaction as already reimbursed. The caller's data scope covers the statement's company on
 /// every call; nobody handles a transaction on their own card, or a claim line of their own whether or not the statement names a cardholder. Amounts follow the salary class.
 /// </summary>
-internal sealed class CardStatementService(HrmDbContext db, IClock clock, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, ISettings settings, ITabularFiles files) : ICardStatementService
+internal sealed class CardStatementService(HrmDbContext db, IClock clock, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, ISettings settings, ITabularFiles files,
+    ISensitiveAccessLog accessLog, EmploymentApplier applier) : ICardStatementService
 {
     private const int TextLength = 200;
     private static readonly string[] OpenClaimStates = ["submitted", "approved", "reimbursed"];
@@ -97,6 +99,20 @@ internal sealed class CardStatementService(HrmDbContext db, IClock clock, ICurre
             return PeopleResult.NotFound; // another company's statements are never confirmed to exist
         }
 
+        var holders = await HoldersAsync(company, input.Lines!, cancellationToken).ConfigureAwait(false);
+        for (var i = 0; i < holders.Count; i++)
+        {
+            if (holders[i] is null && !string.IsNullOrWhiteSpace(input.Lines![i].EmployeeNo))
+            {
+                errors[$"lines[{i}]"] = [CardMatchRules.CardholderUnknown];
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            return PeopleResult.Fields(errors);
+        }
+
         try
         {
             PeopleResult? result = null;
@@ -120,11 +136,11 @@ internal sealed class CardStatementService(HrmDbContext db, IClock clock, ICurre
                 };
                 db.Add(statement);
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false); // the statement first: the model has no navigation to order the lines after it
-                foreach (var l in input.Lines)
+                foreach (var (l, holder) in input.Lines.Zip(holders))
                 {
                     db.Add(new CardStatementLine
                     {
-                        Id = Guid.CreateVersion7(now), CompanyId = company, StatementId = statement.Id, EmploymentId = l.EmploymentId, TxnDate = l.Date!.Value, Amount = l.Amount!.Value,
+                        Id = Guid.CreateVersion7(now), CompanyId = company, StatementId = statement.Id, EmploymentId = holder, TxnDate = l.Date!.Value, Amount = l.Amount!.Value,
                         CurrencyCode = (l.CurrencyCode?.Trim().ToUpperInvariant()) ?? currency!, Merchant = Clip(l.Merchant), Reference = Clip(l.Reference), MatchStatus = "unmatched",
                         CreatedAt = now, CreatedBy = actor.UserId, UpdatedAt = now, UpdatedBy = actor.UserId, RowVersion = 1,
                     });
@@ -175,7 +191,7 @@ internal sealed class CardStatementService(HrmDbContext db, IClock clock, ICurre
             var read = CardFileRules.Read(file.Headers, rows, request.Columns, request.DateFormat);
             return read.FieldErrors.Count > 0 ? PeopleResult.Fields(read.FieldErrors) : new PeopleResult(PeopleOutcome.Done, Body: new
             {
-                lines = read.Lines.Select(l => new { l.RowNo, date = l.Date, amount = l.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture), l.CurrencyCode, l.Merchant, l.Reference }),
+                lines = read.Lines.Select(l => new { l.RowNo, date = l.Date, amount = l.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture), l.CurrencyCode, l.Merchant, l.Reference, l.EmployeeNo }),
                 problems = read.Problems.Take(50).Select(p => new { p.RowNo, p.Column, error = p.Key }),
                 problemCount = read.Problems.Count,
             });
@@ -203,12 +219,14 @@ internal sealed class CardStatementService(HrmDbContext db, IClock clock, ICurre
         var rows = await query.OrderBy(l => l.TxnDate).ThenBy(l => l.Id).Take(CardMatchRules.MaxLines).ToListAsync(cancellationToken).ConfigureAwait(false);
         var map = await fields.ForAsync(CardStatementLineAccess.Fields, "read", statement.CompanyId, cancellationToken).ConfigureAwait(false);
         var showAmount = map.Of("amount") >= FieldAccessLevel.ReadOnly;
+        var numbers = await NumbersAsync(rows.Select(l => l.EmploymentId).OfType<Guid>(), cancellationToken).ConfigureAwait(false);
+        await RecordAsync(showAmount, "hrm.card_statement_lines", null, ["amount"], rows.Count, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             statement = new { statement.Id, statement.StatementRef, statement.CardIssuer, statement.CurrencyCode, statement.PaidBy, statement.PeriodStart, statement.PeriodEnd, statement.LineCount },
             items = rows.Select(l => new
             {
-                l.Id, l.EmploymentId, date = l.TxnDate, amount = showAmount ? l.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture) : null, l.CurrencyCode, l.Merchant, l.Reference,
+                l.Id, l.EmploymentId, employeeNo = l.EmploymentId is { } holder ? numbers.GetValueOrDefault(holder) : null, date = l.TxnDate, amount = showAmount ? l.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture) : null, l.CurrencyCode, l.Merchant, l.Reference,
                 status = l.MatchStatus, method = l.MatchMethod, l.ClaimLineId, l.MatchedAt, l.AlreadyReimbursed, l.IgnoreReason,
             }),
         });
@@ -229,7 +247,20 @@ internal sealed class CardStatementService(HrmDbContext db, IClock clock, ICurre
             {
                 db.ChangeTracker.Clear();
                 await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-                var counts = await MatchStatementAsync(statement, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+                var now = clock.UtcNow;
+                var people = await (from l in db.Set<CardStatementLine>().AsNoTracking()
+                                    join c in db.Set<ExpenseClaimLine>().AsNoTracking() on l.ClaimLineId equals c.Id
+                                    join k in db.Set<ExpenseClaim>().AsNoTracking() on c.ClaimId equals k.Id
+                                    where l.StatementId == statement.Id && l.AlreadyReimbursed
+                                    select k.EmploymentId).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
+                var counts = await MatchStatementAsync(statement, now, cancellationToken).ConfigureAwait(false);
+                if (people.Count > 0)
+                {
+                    // A run may have let one of them go since (review S1.75d M1).
+                    var today = await applier.TodayAsync(statement.CompanyId, now, cancellationToken).ConfigureAwait(false);
+                    await ExpenseSettlement.RetryLateAsync(db, people, today, now, actor.UserId, cancellationToken).ConfigureAwait(false);
+                }
+
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
                 result = new PeopleResult(PeopleOutcome.Done, Body: new { id = statement.Id, matched = counts.Matched, unmatched = counts.Unmatched, alreadyReimbursed = counts.AlreadyReimbursed });
             }).ConfigureAwait(false);
@@ -254,11 +285,14 @@ internal sealed class CardStatementService(HrmDbContext db, IClock clock, ICurre
         var own = await OwnEmploymentsAsync(cancellationToken).ConfigureAwait(false);
         var map = await fields.ForAsync(CardStatementLineAccess.Fields, "read", line.CompanyId, cancellationToken).ConfigureAwait(false);
         var showAmount = map.Of("amount") >= FieldAccessLevel.ReadOnly;
+        var found = claimLines.Where(c => CardMatchRules.Fits(Transaction(line), c) && !own.Contains(c.EmploymentId)).OrderBy(c => c.Date).ThenBy(c => c.LineId).ToList();
+        var numbers = await NumbersAsync(found.Select(c => c.EmploymentId), cancellationToken).ConfigureAwait(false);
+        await RecordAsync(showAmount, "hrm.expense_claim_lines", null, ["amount"], found.Count, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
-            items = claimLines.Where(c => CardMatchRules.Fits(Transaction(line), c) && !own.Contains(c.EmploymentId)).OrderBy(c => c.Date).ThenBy(c => c.LineId).Select(c => new
+            items = found.Select(c => new
             {
-                claimLineId = c.LineId, claimId = c.ClaimId, claimNo = c.ClaimNo, employmentId = c.EmploymentId, date = c.Date,
+                claimLineId = c.LineId, claimId = c.ClaimId, claimNo = c.ClaimNo, employmentId = c.EmploymentId, employeeNo = numbers.GetValueOrDefault(c.EmploymentId), date = c.Date,
                 amount = showAmount ? c.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture) : null, currencyCode = c.CurrencyCode,
             }),
         });
@@ -290,8 +324,10 @@ internal sealed class CardStatementService(HrmDbContext db, IClock clock, ICurre
                 return PeopleResult.Forbidden(CardMatchRules.OwnCard);
             }
 
-            await ApplyAsync(line, statement, CardMatchRules.Manual, claimLineId, now, ct).ConfigureAwait(false);
-            return null;
+            Matched(line, CardMatchRules.Manual, claimLineId, now);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            await SettleAsync([line], statement, now, ct).ConfigureAwait(false);
+            return line.MatchStatus == "matched" ? null : PeopleResult.Conflict(CardMatchRules.LineNotMatchable); // the claim was returned or cancelled meanwhile
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -312,10 +348,10 @@ internal sealed class CardStatementService(HrmDbContext db, IClock clock, ICurre
                     return PeopleResult.Forbidden(CardMatchRules.OwnCard);
                 }
 
-                if (!await ExpenseSettlement.RestoreAsync(db, claimLineId, statement.StatementRef, now, actor.UserId, ct).ConfigureAwait(false))
-                {
-                    return PeopleResult.Conflict(CardMatchRules.ClaimFinished);
-                }
+                ExpenseSettlement.Unmatch(line, now, actor.UserId);
+                await db.SaveChangesAsync(ct).ConfigureAwait(false);
+                var today = await applier.TodayAsync(line.CompanyId, now, ct).ConfigureAwait(false);
+                return await ExpenseSettlement.RestoreAsync(db, claimLineId, statement.StatementRef, today, now, actor.UserId, ct).ConfigureAwait(false) is { } refusal ? PeopleResult.Conflict(refusal) : null;
             }
 
             ExpenseSettlement.Unmatch(line, now, actor.UserId);
@@ -402,27 +438,69 @@ internal sealed class CardStatementService(HrmDbContext db, IClock clock, ICurre
         var claimLines = await ClaimLinesAsync(statement.CompanyId, [.. lines.Select(l => l.Amount).Distinct()], ct).ConfigureAwait(false);
         var byId = lines.ToDictionary(l => l.Id);
         var person = claimLines.ToDictionary(c => c.LineId, c => c.EmploymentId);
-        var matched = 0;
-        var late = 0;
+        var transactions = lines.Select(Transaction).ToList();
+        var companyPays = statement.PaidBy == CardMatchRules.PaidByCompany;
+        if (companyPays)
+        {
+            transactions = await TwinsAsync(statement, transactions, ct).ConfigureAwait(false);
+        }
+
+        var made = new List<CardStatementLine>();
         // The caller's own claim lines take part in the rule (they can make a pair ambiguous), but a match of one is left for somebody else (FR-XM-32).
-        foreach (var match in CardMatchRules.MatchAll([.. lines.Select(Transaction)], claimLines, tolerance).Where(m => !own.Contains(person[m.ClaimLineId])))
+        foreach (var match in CardMatchRules.MatchAll(transactions, claimLines, tolerance, companyPays).Where(m => !own.Contains(person[m.ClaimLineId])))
         {
             var line = byId[match.TransactionId];
-            await ApplyAsync(line, statement, match.Method, match.ClaimLineId, now, ct).ConfigureAwait(false);
-            matched++;
-            late += line.AlreadyReimbursed ? 1 : 0;
+            Matched(line, match.Method, match.ClaimLineId, now);
+            made.Add(line);
         }
 
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        return (matched, lines.Count - matched, late);
+        await SettleAsync(made, statement, now, ct).ConfigureAwait(false);
+        var matched = made.Count(l => l.MatchStatus == "matched");
+        return (matched, lines.Count - matched, made.Count(l => l.AlreadyReimbursed));
+    }
+
+    /// <summary>Marks the transactions whose twin (person, day, amount and currency) is on another statement of the company: overlapping statements list one purchase twice.</summary>
+    private async Task<List<CardTransaction>> TwinsAsync(CardStatement statement, List<CardTransaction> transactions, CancellationToken ct)
+    {
+        var people = transactions.Select(t => t.EmploymentId).OfType<Guid>().Distinct().ToList();
+        var elsewhere = (await db.Set<CardStatementLine>().AsNoTracking().Where(l => l.CompanyId == statement.CompanyId && l.StatementId != statement.Id && l.EmploymentId != null && people.Contains(l.EmploymentId.Value))
+            .Select(l => new { l.EmploymentId, l.TxnDate, l.Amount, l.CurrencyCode }).ToListAsync(ct).ConfigureAwait(false)).Select(l => (l.EmploymentId, l.TxnDate, l.Amount, l.CurrencyCode.Trim())).ToHashSet();
+        return [.. transactions.Select(t => t with { OnAnotherStatement = elsewhere.Contains((t.EmploymentId, t.Date, t.Amount, t.CurrencyCode)) })];
     }
 
     private static CardTransaction Transaction(CardStatementLine l) => new(l.Id, l.EmploymentId, l.TxnDate, l.Amount, l.CurrencyCode.Trim(), l.Reference);
 
-    private async Task ApplyAsync(CardStatementLine line, CardStatement statement, string method, Guid claimLineId, DateTimeOffset now, CancellationToken ct)
+    /// <summary>What a match on a statement the company pays does to the claims: the line is left out, listed as already reimbursed, or (the claim was returned meanwhile) not matched after all.</summary>
+    private async Task SettleAsync(List<CardStatementLine> matched, CardStatement statement, DateTimeOffset now, CancellationToken ct)
     {
-        line.AlreadyReimbursed = statement.PaidBy == CardMatchRules.PaidByCompany
-            && !await ExpenseSettlement.ExcludeAsync(db, claimLineId, statement.StatementRef, now, actor.UserId, ct).ConfigureAwait(false);
+        if (statement.PaidBy != CardMatchRules.PaidByCompany || matched.Count == 0)
+        {
+            return;
+        }
+
+        var today = await applier.TodayAsync(statement.CompanyId, now, ct).ConfigureAwait(false);
+        foreach (var line in matched)
+        {
+            switch (await ExpenseSettlement.ExcludeAsync(db, line.ClaimLineId!.Value, statement.StatementRef, today, now, actor.UserId, ct).ConfigureAwait(false))
+            {
+                case ExpenseSettlement.Exclusion.Late:
+                    line.AlreadyReimbursed = true;
+                    Stamp(line, now);
+                    break;
+                case ExpenseSettlement.Exclusion.Gone:
+                    ExpenseSettlement.Unmatch(line, now, actor.UserId);
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    private void Matched(CardStatementLine line, string method, Guid claimLineId, DateTimeOffset now)
+    {
         line.MatchStatus = "matched";
         line.MatchMethod = method;
         line.ClaimLineId = claimLineId;
@@ -500,6 +578,44 @@ internal sealed class CardStatementService(HrmDbContext db, IClock clock, ICurre
 
     private async Task<PeopleResult> DeniedAsync(CancellationToken ct) =>
         await permissions.HasPermissionAsync(CardStatementPermissions.Manage, ct).ConfigureAwait(false) ? PeopleResult.NotFound : PeopleResult.Forbidden();
+
+    /// <summary>
+    /// The cardholder of each line: the employment it names, or the one with the employee number in the company (of several, the one employed on the day); null when the line names nobody or
+    /// the number is nobody's.
+    /// </summary>
+    private async Task<List<Guid?>> HoldersAsync(Guid companyId, IReadOnlyList<CardStatementLineInput> lines, CancellationToken ct)
+    {
+        var asked = lines.Where(l => l.EmploymentId is null && !string.IsNullOrWhiteSpace(l.EmployeeNo)).Select(l => l.EmployeeNo!.Trim()).Distinct().ToList();
+        var found = asked.Count == 0 ? [] : await db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == companyId && e.EmployeeNo != null && asked.Contains(e.EmployeeNo))
+            .Select(e => new { e.Id, e.EmployeeNo, e.JoiningDate, e.SeparationDate }).ToListAsync(ct).ConfigureAwait(false);
+        var byNumber = found.ToLookup(e => e.EmployeeNo!);
+        return [.. lines.Select(l =>
+        {
+            if (l.EmploymentId is not null || string.IsNullOrWhiteSpace(l.EmployeeNo))
+            {
+                return l.EmploymentId;
+            }
+
+            var people = byNumber[l.EmployeeNo.Trim()].ToList();
+            var then = people.Count == 1 ? people : people.Where(e => e.JoiningDate <= l.Date && (e.SeparationDate == null || e.SeparationDate >= l.Date)).ToList();
+            return then.Count == 1 ? then[0].Id : (Guid?)null;
+        })];
+    }
+
+    private async Task<Dictionary<Guid, string?>> NumbersAsync(IEnumerable<Guid> employmentIds, CancellationToken ct)
+    {
+        var ids = employmentIds.Distinct().ToList();
+        return await db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id)).Select(e => new { e.Id, e.EmployeeNo }).ToDictionaryAsync(e => e.Id, e => (string?)e.EmployeeNo, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>One access-log row for an answer that shows somebody's amounts (GHR-02; review S1.75d M4).</summary>
+    private async Task RecordAsync(bool shown, string resource, Guid? id, IReadOnlyList<string> names, int count, CancellationToken ct)
+    {
+        if (shown && count > 0)
+        {
+            await accessLog.RecordAsync(resource, id, names, "view", count, ct).ConfigureAwait(false);
+        }
+    }
 
     private static string? Clip(string? value)
     {

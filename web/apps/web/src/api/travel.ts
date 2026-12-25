@@ -11,12 +11,12 @@ export type TravelMode = 'air' | 'rail' | 'road' | 'sea' | 'other';
 export const MODES: TravelMode[] = ['air', 'rail', 'road', 'sea', 'other'];
 export interface TripLeg { fromPlace: string; toPlace: string; travelOn: string; mode: TravelMode; notes?: string | null }
 export interface TripBody { employmentId?: string; purpose: string; startDate: string; endDate: string; estimatedCost: string; advanceRequested?: string; legs: TripLeg[]; rowVersion?: number; submit?: boolean }
-export interface TripEntry { kind: 'paid' | 'applied' | 'returned'; amount: string | null; entryDate: string; reference: string | null; claimId: string | null }
+export interface TripEntry { kind: 'paid' | 'applied' | 'returned' | 'written_off'; amount: string | null; entryDate: string; reference: string | null; claimId: string | null }
 export interface TripClaim { id: string; claimNo: string; status: string; approvedTotal: string | null; advanceApplied: string | null }
 export interface TripView {
   id: string; requestNo: string; status: TripStatus; employmentId: string; employeeNo: string | null; purpose: string; startDate: string; endDate: string; currencyCode: string; hasAdvance: boolean;
   amountsHidden: boolean; estimatedCost: string | null; advanceRequested: string | null; advanceApproved: string | null; advanceOpen: string | null; submittedAt: string | null; instanceId: string | null;
-  returned: boolean; canEdit: boolean; canDecide: boolean; canSettle: boolean; rowVersion: number; legs: TripLeg[]; entries: TripEntry[]; claims: TripClaim[];
+  returned: boolean; canEdit: boolean; canDecide: boolean; canSettle: boolean; rowVersion: number; legsHidden: boolean; legs: TripLeg[]; entries: TripEntry[]; claims: TripClaim[];
 }
 export interface TripRow { id: string; requestNo: string; employmentId: string; purpose: string; startDate: string; endDate: string; currencyCode: string; status: TripStatus }
 
@@ -35,16 +35,16 @@ export const travelApi = {
 };
 
 export type PaidBy = 'company' | 'employee';
-export interface CardColumns { date: string | null; amount: string | null; currency: string | null; merchant: string | null; reference: string | null }
-export interface CardFileLine { rowNo: number; date: string; amount: string; currencyCode: string | null; merchant: string | null; reference: string | null }
+export interface CardColumns { date: string | null; amount: string | null; currency: string | null; merchant: string | null; reference: string | null; employeeNo: string | null }
+export interface CardFileLine { rowNo: number; date: string; amount: string; currencyCode: string | null; merchant: string | null; reference: string | null; employeeNo: string | null }
 export interface CardFileRead { lines: CardFileLine[]; problems: { rowNo: number; column: string; error: string }[]; problemCount: number }
 export interface CardLine {
-  id: string; employmentId: string | null; date: string; amount: string | null; currencyCode: string; merchant: string | null; reference: string | null; status: 'unmatched' | 'matched' | 'ignored';
+  id: string; employmentId: string | null; employeeNo: string | null; date: string; amount: string | null; currencyCode: string; merchant: string | null; reference: string | null; status: 'unmatched' | 'matched' | 'ignored';
   method: 'reference' | 'amount_date' | 'manual' | null; claimLineId: string | null; alreadyReimbursed: boolean; ignoreReason: string | null;
 }
 export interface CardStatementView { statement: { id: string; statementRef: string; cardIssuer: string | null; currencyCode: string; paidBy: PaidBy; lineCount: number }; items: CardLine[] }
-export interface CardCandidate { claimLineId: string; claimId: string; claimNo: string; date: string; amount: string | null; currencyCode: string }
-export interface CardImport { companyId: string; statementRef: string; cardIssuer?: string; currencyCode: string; paidBy: PaidBy; lines: { date: string; amount: string; currencyCode?: string; merchant?: string; reference?: string }[] }
+export interface CardCandidate { claimLineId: string; claimId: string; claimNo: string; employeeNo: string | null; date: string; amount: string | null; currencyCode: string }
+export interface CardImport { companyId: string; statementRef: string; cardIssuer?: string; currencyCode: string; paidBy: PaidBy; lines: { date: string; amount: string; currencyCode?: string; merchant?: string; reference?: string; employeeNo?: string }[] }
 export interface CardCounts { id: string; matched: number; unmatched: number; alreadyReimbursed: number }
 export const DATE_FORMATS = ['yyyy-MM-dd', 'dd/MM/yyyy', 'MM/dd/yyyy', 'dd-MM-yyyy', 'dd.MM.yyyy', 'dd-MMM-yyyy'];
 

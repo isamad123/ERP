@@ -96,6 +96,7 @@ public sealed class ClaimPayableUnitTests
     [InlineData("paid", "travel_advance_paid", 1000)]
     [InlineData("applied", "travel_advance_applied", 700)]
     [InlineData("returned", "travel_advance_returned", 300)]
+    [InlineData("written_off", "travel_advance_written_off", 90)]
     [InlineData(null, "company_card", -50)] // an undone card match
     public void FR_HRM_EXP_06_an_offset_is_one_expense_fact_with_a_key_of_its_own(string? kind, string key, int amount)
     {

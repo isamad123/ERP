@@ -3605,6 +3605,7 @@
   "options.hrm.travel_advance_entries.kind.applied": "Applied",
   "options.hrm.travel_advance_entries.kind.paid": "Paid",
   "options.hrm.travel_advance_entries.kind.returned": "Returned",
+  "options.hrm.travel_advance_entries.kind.written_off": "Written off",
   "options.hrm.travel_request_legs.mode.air": "Air",
   "options.hrm.travel_request_legs.mode.other": "Other",
   "options.hrm.travel_request_legs.mode.rail": "Rail",

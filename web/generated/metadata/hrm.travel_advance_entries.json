@@ -92,6 +92,10 @@
         {
           "value": "returned",
           "labelKey": "options.hrm.travel_advance_entries.kind.returned"
+        },
+        {
+          "value": "written_off",
+          "labelKey": "options.hrm.travel_advance_entries.kind.written_off"
         }
       ]
     },

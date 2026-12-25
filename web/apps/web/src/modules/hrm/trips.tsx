@@ -187,13 +187,14 @@ export function TripFacts({ view }: { view: TripView }) {
         {view.hasAdvance && view.status !== 'submitted' && <><dt>{t('trip.facts.allowed')}</dt><dd>{view.amountsHidden || view.advanceApproved !== null ? money(view.advanceApproved) : t('trip.none')}</dd></>}
         {view.entries.length > 0 && <><dt>{t('trip.facts.open')}</dt><dd><strong>{money(view.advanceOpen)}</strong></dd></>}
       </dl>
-      <ScrollRegion label={t('trip.legs')}>
-        <table className="erp-exp-table">
-          <caption>{t('trip.legs')}</caption>
-          <thead><tr><th scope="col">{t('trip.leg.on')}</th><th scope="col">{t('trip.leg.from')}</th><th scope="col">{t('trip.leg.to')}</th><th scope="col">{t('trip.leg.mode')}</th><th scope="col">{t('trip.leg.notes')}</th></tr></thead>
-          <tbody>{view.legs.map((l, i) => <tr key={i}><td>{f(l.travelOn)}</td><td><bdi>{l.fromPlace}</bdi></td><td><bdi>{l.toPlace}</bdi></td><td>{t(`trip.mode.${l.mode}` as MessageKey)}</td><td><bdi>{l.notes ?? ''}</bdi></td></tr>)}</tbody>
-        </table>
-      </ScrollRegion>
+      {view.legsHidden ? <p className="erp-muted">{t('trip.legs.hidden')}</p> : (
+        <ScrollRegion label={t('trip.legs')}>
+          <table className="erp-exp-table">
+            <caption>{t('trip.legs')}</caption>
+            <thead><tr><th scope="col">{t('trip.leg.on')}</th><th scope="col">{t('trip.leg.from')}</th><th scope="col">{t('trip.leg.to')}</th><th scope="col">{t('trip.leg.mode')}</th><th scope="col">{t('trip.leg.notes')}</th></tr></thead>
+            <tbody>{view.legs.map((l, i) => <tr key={i}><td>{f(l.travelOn)}</td><td><bdi>{l.fromPlace}</bdi></td><td><bdi>{l.toPlace}</bdi></td><td>{t(`trip.mode.${l.mode}` as MessageKey)}</td><td><bdi>{l.notes ?? ''}</bdi></td></tr>)}</tbody>
+          </table>
+        </ScrollRegion>)}
     </div>
   );
 }

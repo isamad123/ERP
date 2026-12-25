@@ -5800,13 +5800,13 @@ export const trainingRequirements =
     get: (id: string) => request<TrainingRequirement>('GET', `/api/hrm/training-requirements/${id}`),
 };
 
-/** hrm.travel_advance_entries: Ledger of a travel advance (paid out, applied to the trip's claim, returned); the open balance is paid less applied less returned. Field rules (S1.06) may leave a field out or mask it as text. */
+/** hrm.travel_advance_entries: Ledger of a travel advance (paid out, applied to the trip's claim, returned, written off in a final settlement); the open balance is paid less all the others. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface TravelAdvanceEntry
 {
     id: string;
     companyId: string;
     requestId: string;
-    kind: 'paid' | 'applied' | 'returned';
+    kind: 'paid' | 'applied' | 'returned' | 'written_off';
     amount?: number | string;
     entryDate: string;
     reference: string | null;

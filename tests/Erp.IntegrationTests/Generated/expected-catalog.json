@@ -72890,7 +72890,8 @@
           "enum_values": [
             "paid",
             "applied",
-            "returned"
+            "returned",
+            "written_off"
           ]
         },
         {

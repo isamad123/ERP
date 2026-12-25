@@ -48,6 +48,7 @@
   "permissions.hrm.travel_requests.settle": "Record the payout and return of travel advances and close trips",
   "errors.hrm.card.paid_by_required": "State who pays the card issuer: the company or the employee.",
   "errors.hrm.card.claim_finished": "The claim was finished or is being paid without this expense, so the match cannot be undone. The employee can claim the expense again.",
+  "errors.hrm.card.cardholder_unknown": "No employee of this company has this number.",
   "errors.hrm.card.column_missing": "The file has no column with this name.",
   "errors.hrm.card.date_format": "Choose how dates are written in the file.",
   "errors.hrm.card.date_unreadable": "The date cannot be read in the chosen format.",

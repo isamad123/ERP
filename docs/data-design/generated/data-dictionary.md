@@ -11659,7 +11659,7 @@ Indexes:
 
 ### hrm.travel_advance_entries
 
-Ledger of a travel advance (paid out, applied to the trip's claim, returned); the open balance is paid less applied less returned. Requirements: EXP-04. Rule hrm.tg_travel_advance_entries_balance: paid never exceeds the approved advance and the open balance is never below zero. Source: hrm-pay.yaml.
+Ledger of a travel advance (paid out, applied to the trip's claim, returned, written off in a final settlement); the open balance is paid less all the others. Requirements: EXP-04. Rule hrm.tg_travel_advance_entries_balance: paid never exceeds the approved advance and the open balance is never below zero. Source: hrm-pay.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -11669,7 +11669,7 @@ Ledger of a travel advance (paid out, applied to the trip's claim, returned); th
 | kind | text | no |  |  |
 | amount | numeric(19,4) | no |  | always above zero; the kind gives the direction |
 | entry_date | date | no |  |  |
-| reference | text | yes |  | payment or receipt reference of a payout or a return |
+| reference | text | yes |  | payment or receipt reference of a payout or a return, or the settlement item of a write-off |
 | claim_id | uuid | yes |  | fk hrm.expense_claims; the claim an applied amount was set against |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
@@ -11678,7 +11678,7 @@ Constraints:
 
 - `ck_travel_advance_entries_amount` CHECK ((amount > (0)::numeric))
 - `ck_travel_advance_entries_claim` CHECK (((kind = 'applied'::text) = (claim_id IS NOT NULL)))
-- `ck_travel_advance_entries_kind` CHECK ((kind = ANY (ARRAY['paid'::text, 'applied'::text, 'returned'::text])))
+- `ck_travel_advance_entries_kind` CHECK ((kind = ANY (ARRAY['paid'::text, 'applied'::text, 'returned'::text, 'written_off'::text])))
 - `ck_travel_advance_entries_reference` CHECK (((kind = 'applied'::text) = (reference IS NULL)))
 - `fk_travel_advance_entries_claim_id` FOREIGN KEY (company_id, claim_id) REFERENCES hrm.expense_claims(company_id, id)
 - `fk_travel_advance_entries_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
