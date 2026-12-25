@@ -68,7 +68,7 @@ public interface ILoanService
 public interface ILoanReportService
 {
     /// <summary>The open loans in the caller's data scope, with what is outstanding.</summary>
-    Task<PeopleResult> OutstandingAsync(Guid? companyId, int limit, int offset, CancellationToken cancellationToken);
+    Task<PeopleResult> OutstandingAsync(Guid? companyId, bool stayedBehind, int limit, int offset, CancellationToken cancellationToken);
 
     /// <summary>Per company: ledger total against disbursed less recovered, and the installments against the ledger; differences listed.</summary>
     Task<PeopleResult> ReconciliationAsync(Guid? companyId, CancellationToken cancellationToken);

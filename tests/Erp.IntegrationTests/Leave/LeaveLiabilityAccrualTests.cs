@@ -109,5 +109,10 @@ public sealed class LeaveLiabilityAccrualTests(TenancyFixture fx) : IAsyncLifeti
         Assert.Null(figures[2].Amount); // never zero for a missing rule
         Assert.Equal("errors.hrm.leave.value.no_leave_policy", figures[2].ReasonKey);
         Assert.Equal(("not_entitled", 0m, "no balance"), (figures[3].Status, figures[3].Amount, figures[3].Basis)); // ledger balance as of the date
+
+        // S1.75b (review M4, R-2183): a salary agreed in another currency than the pay group pays in is no known wage; the days are reported, never valued.
+        await _h.ExecAsync("update hrm.pay_groups set currency_code = (select code from ref.currencies where code <> pay_groups.currency_code order by code limit 1) where company_id = $1", Ct, r.Company);
+        var foreign = await InCustomerScopeAsync(sp => sp.GetServices<ILiabilityCalculator>().Single(c => c.Kind == "leave_encashment").CalculateAsync(valued, r.Today, Ct));
+        Assert.Equal(("rule_missing", (decimal?)null, "errors.hrm.leave.value.wage_currency"), (foreign.Status, foreign.Amount, foreign.ReasonKey));
     }
 }

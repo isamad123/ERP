@@ -61,6 +61,7 @@ public static class LoanAccess
         new("reason", "Reason", null),
         new("interest_method", "InterestMethod", null),
         new("transferred_from_loan_id", "TransferredFromLoanId", null),
+        new("transfer_waiting", "TransferWaiting", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

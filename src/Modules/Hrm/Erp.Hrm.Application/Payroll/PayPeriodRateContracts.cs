@@ -40,7 +40,10 @@ public static class PayPeriodRateRules
     public const string Changed = P + "changed";
     public const string Pending = P + "pending";
 
-    public static IReadOnlyList<string> Keys { get; } = [CurrencyNotNeeded, CurrencyUnknown, RateInvalid, ReferenceInvalid, ReferenceOrManual, PeriodClosed, Fixed, Changed, Pending];
+    /// <summary>The approver's own salary is paid at this rate (review M5, R-2184): another person decides. Asking for it is allowed, because somebody else approves.</summary>
+    public const string OwnPay = P + "own_pay";
+
+    public static IReadOnlyList<string> Keys { get; } = [CurrencyNotNeeded, CurrencyUnknown, RateInvalid, ReferenceInvalid, ReferenceOrManual, PeriodClosed, Fixed, Changed, Pending, OwnPay];
 
     /// <summary>Whether a typed rate fits the column exactly: above zero, at most ten decimal places and nine digits before them.</summary>
     public static bool RateFits(decimal rate) => rate > 0m && decimal.Round(rate, 10) == rate && rate < 1_000_000_000m;

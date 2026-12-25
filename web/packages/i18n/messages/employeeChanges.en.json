@@ -84,7 +84,7 @@
   "chg.carry.leave.lapse": "Let the balances lapse",
   "chg.carry.loans": "Loans and advances",
   "chg.carry.loans.carry": "Carry the loans over",
-  "chg.carry.loans.settle": "Settle the loans",
+  "chg.carry.loans.settle": "Settle the loans: they stay with the old company and are repaid outside payroll",
   "chg.transfer.openItems": "These open items stop the transfer. Settle or choose another carry-over.",
   "chg.transfer.willApply": "The transfer takes effect on its date.",
   "chg.transfer.ends": "What ends",

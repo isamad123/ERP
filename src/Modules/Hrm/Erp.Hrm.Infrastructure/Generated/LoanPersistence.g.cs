@@ -32,6 +32,7 @@ internal sealed class LoanConfiguration : IEntityTypeConfiguration<global::Erp.H
         builder.Property(e => e.Reason).HasColumnName("reason").HasColumnType("text");
         builder.Property(e => e.InterestMethod).HasColumnName("interest_method").HasColumnType("text");
         builder.Property(e => e.TransferredFromLoanId).HasColumnName("transferred_from_loan_id").HasColumnType("uuid");
+        builder.Property(e => e.TransferWaiting).HasColumnName("transfer_waiting").HasColumnType("text");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

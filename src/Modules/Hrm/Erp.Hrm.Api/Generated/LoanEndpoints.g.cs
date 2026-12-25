@@ -29,6 +29,7 @@ public sealed class LoanResponse
     public string? Reason { get; init; }
     public string? InterestMethod { get; init; }
     public global::System.Guid? TransferredFromLoanId { get; init; }
+    public string? TransferWaiting { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -108,6 +109,7 @@ internal static class LoanEndpoints
         Reason = row.Reason,
         InterestMethod = row.InterestMethod,
         TransferredFromLoanId = row.TransferredFromLoanId,
+        TransferWaiting = row.TransferWaiting,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,

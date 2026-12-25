@@ -39,6 +39,9 @@ drop trigger if exists tg_pay_period_rates_rules on hrm.pay_period_rates;
 create trigger tg_pay_period_rates_rules before insert or update or delete on hrm.pay_period_rates
     for each row execute function hrm.tg_pay_period_rates_rules();
 
+-- hrm.uq_loans_transferred_from: A loan of an earlier company is carried on by one loan only (unique index uq_loans_transferred_from).
+create unique index if not exists uq_loans_transferred_from on hrm.loans (transferred_from_loan_id) where transferred_from_loan_id is not null;
+
 -- hrm.tg_loans_rules: A loan that was decided on is never deleted; its terms never change once approved; its status only moves forward and ended loans (moved to another company too) change no more; refused with constraint ck_loans_rules.
 create or replace function hrm.tg_loans_rules() returns trigger
 language plpgsql as $fn$

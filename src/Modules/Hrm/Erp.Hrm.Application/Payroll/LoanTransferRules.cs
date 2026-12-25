@@ -11,7 +11,7 @@ public static class LoanTransferStates
     /// <summary>Nothing stands in the way: it moves now.</summary>
     public const string Due = "due";
 
-    /// <summary>The first company's payroll of the period that holds the last day has not recovered yet.</summary>
+    /// <summary>The first company's payroll of the period that holds the last day has not recovered yet, or a run that is not final yet holds an installment (R-2180).</summary>
     public const string WaitingPayroll = "waiting_payroll";
 
     /// <summary>A request to change the loan, or a repayment, waits for a decision.</summary>
@@ -31,11 +31,14 @@ public static class LoanTransferStates
     /// <summary>Applied for or approved, but not paid out: it does not move.</summary>
     public const string NotPaidOut = "not_paid_out";
 
-    /// <summary>The transfer says <c>settle</c>: the balance stays with the first company.</summary>
+    /// <summary>The transfer says <c>settle</c>: the balance stays with the first company and is repaid outside payroll (R-2187).</summary>
     public const string Left = "left";
 
+    /// <summary>The move itself failed (for example no number series in the second company); the daily pass tries it again (R-2181).</summary>
+    public const string Failed = "failed";
+
     public static IReadOnlyList<string> All { get; } =
-        [Moved, Due, WaitingPayroll, WaitingRequest, NeedsType, NoPayGroup, CurrencyDiffers, FrequencyDiffers, CalendarShort, ScheduleDiffers, NotPaidOut, Left];
+        [Moved, Due, WaitingPayroll, WaitingRequest, NeedsType, NoPayGroup, CurrencyDiffers, FrequencyDiffers, CalendarShort, ScheduleDiffers, NotPaidOut, Left, Failed];
 }
 
 /// <summary>The facts of one loan on a transfer, as the decision reads them.</summary>
@@ -52,6 +55,13 @@ public static class LoanTransferRules
     public const string OwnLoan = "errors.hrm.loan.transfer.own";
 
     public static IReadOnlyList<string> Keys { get; } = [NoTransfer, NotMappable, TypeInvalid, OwnLoan];
+
+    /// <summary>
+    /// Whether a person has to do something before the loan can move or be closed (R-2181): payroll is told once when a loan comes to such a state. Waiting for a payroll run or
+    /// for a decision that is already asked for ends by itself.
+    /// </summary>
+    public static bool NeedsPerson(string state) =>
+        state is not (LoanTransferStates.Moved or LoanTransferStates.Due or LoanTransferStates.WaitingPayroll or LoanTransferStates.WaitingRequest);
 
     public static string Decide(LoanTransferFacts f)
     {

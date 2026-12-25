@@ -21,7 +21,7 @@ namespace Erp.IntegrationTests.PayRuns;
 /// with the expense payment return (S1.42), posted and close with the pay period (ruling Q5) and the closed-period guard. Dates are the harness clock's in Asia/Karachi.
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class PayRunLockTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class PayRunLockTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Runs = PayRunRig.Runs;
     private AccessHarness _h = null!;

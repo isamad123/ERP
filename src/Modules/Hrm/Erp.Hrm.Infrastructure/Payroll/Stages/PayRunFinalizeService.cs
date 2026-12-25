@@ -60,6 +60,9 @@ internal sealed class PayRunFinalizeService(
     /// <summary>S1.39b: an advance the run's results pay was paid out or cancelled since the calculation; the run is calculated again to leave it out.</summary>
     public const string AdvanceChanged = "errors.hrm.pay.run.advance_changed";
 
+    /// <summary>S1.75b (review H1, R-2180): a loan installment the results deducted moved with its borrower, or was changed, since the calculation; the run goes back to calculated.</summary>
+    public const string LoanChanged = "errors.hrm.pay.run.loan_changed";
+
     /// <summary>S1.39b (FR-XM-27): the period has a reversed result that no correction run has paid again yet; it closes once the correction run is closed.</summary>
     public const string ReversalUncorrected = "errors.hrm.pay.run.reversal_uncorrected";
     public const string NotReopenable = "errors.hrm.pay.run.not_reopenable";
@@ -155,12 +158,14 @@ internal sealed class PayRunFinalizeService(
         // S1.39b (review finding 5): an adjustment the results used but that was deferred from this run since its calculation is changed too: the lock never pays it.
         var deferred = Retro.RetroInputProvider.Deferred(run.StageLog);
         retroChanged += retroUsed.Count(deferred.Contains);
-        if (approved is null || approved != fingerprint || pending > 0 || retroChanged > 0 || advanceChanged > 0 || blocked.Count > 0)
+        // S1.75b (review H1): every loan installment the results deducted must still be open and name its line, else the salary loses an amount no loan gets.
+        var loansChanged = await LoanLocking.ChangedAsync(db, run, [.. calculators.OrderBy(c => c.Code, StringComparer.Ordinal)], cancellationToken).ConfigureAwait(false);
+        if (approved is null || approved != fingerprint || pending > 0 || retroChanged > 0 || advanceChanged > 0 || loansChanged > 0 || blocked.Count > 0)
         {
             // The run cannot be finalized as approved: it goes back to calculated with the new flags and its approval let go, so it is fixed (or recalculated),
             // validated and approved again (nothing is approved by itself, FR-XM-32). The refusal is recorded in the stage log.
             var cause = approved is null || approved != fingerprint ? ChangedSinceApproval : pending > 0 ? InputsSinceCalculation : retroChanged > 0 ? RetroChanged
-                : advanceChanged > 0 ? AdvanceChanged : BlockingAtLock;
+                : advanceChanged > 0 ? AdvanceChanged : loansChanged > 0 ? LoanChanged : BlockingAtLock;
             foreach (var (row, merged) in blocked)
             {
                 row.ValidationFlags = merged;
@@ -175,6 +180,7 @@ internal sealed class PayRunFinalizeService(
                 ["cause"] = cause,
                 ["pendingInputs"] = pending,
                 ["retroChanged"] = retroChanged,
+                ["loansChanged"] = loansChanged,
                 ["blocking"] = blocked.Count,
                 ["flags"] = counts,
                 ["resultsFingerprint"] = fingerprint,
@@ -188,6 +194,7 @@ internal sealed class PayRunFinalizeService(
                 ["status"] = run.Status,
                 ["pendingInputs"] = pending,
                 ["retroChanged"] = retroChanged,
+                ["loansChanged"] = loansChanged,
                 ["blocking"] = blocked.Count,
                 ["flags"] = counts,
                 ["employmentIds"] = blocked.Take(100).Select(b => b.Row.EmploymentId).ToList(),

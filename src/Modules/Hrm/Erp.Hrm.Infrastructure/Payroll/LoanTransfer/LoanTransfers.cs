@@ -28,6 +28,11 @@ internal static class LoanTransfers
     private static readonly string[] Final = ["locked", "paid", "posted", "closed"];
     private static readonly string[] Shown = ["applied", "approved", "active", "transferred"];
 
+    /// <summary>The employments that ended with a move and still have a loan that is active, or approved and not paid out.</summary>
+    public static IQueryable<Employment> Movers(HrmDbContext db) =>
+        db.Set<Employment>().AsNoTracking().Where(e => e.Status == "separated" && db.Set<Loan>().Any(l => l.EmploymentId == e.Id && (l.Status == "active" || l.Status == "approved"))
+                                                       && db.Set<Employment>().Any(next => next.PreviousEmploymentId == e.Id));
+
     /// <summary>The employments of a transfer the employment is part of, as the old or the new one; null when there is none in force.</summary>
     public static async Task<(Employment From, Employment To, EmploymentEvent Separation)?> FindAsync(HrmDbContext db, Guid employmentId, CancellationToken ct)
     {
@@ -71,10 +76,13 @@ internal static class LoanTransfers
         var requests = await db.Set<LoanChangeRequest>().AsNoTracking().Where(r => ids.Contains(r.LoanId) && r.Status == "requested").Select(r => r.LoanId).ToListAsync(ct).ConfigureAwait(false);
         var types = await db.Set<LoanType>().AsNoTracking().Where(t => t.CompanyId == to.CompanyId && t.IsActive && !t.IsDeleted).ToListAsync(ct).ConfigureAwait(false);
         var settle = TransferApplier.CarryOver(separation)?.Loans == "settle";
+        var inRun = (await db.Set<LoanInstallment>().AsNoTracking().Where(i => ids.Contains(i.LoanId) && Open.Contains(i.Status) && i.PayResultLineId != null).Select(i => i.LoanId).Distinct()
+            .ToListAsync(ct).ConfigureAwait(false)).ToHashSet(); // R-2180: a run that is not final yet has deducted it (a final one made it `deducted`)
         var fromGroup = await GroupAsync(db, first.Id, separation.EffectiveDate.AddDays(-1), ct).ConfigureAwait(false);
         var toGroup = await GroupAsync(db, to.Id, separation.EffectiveDate, ct).ConfigureAwait(false);
         var done = await PayrollDoneAsync(db, first.Id, fromGroup, separation.EffectiveDate.AddDays(-1), ct).ConfigureAwait(false);
-        var free = toGroup is null ? 0 : await FreePeriods(db, toGroup.Id, separation.EffectiveDate).CountAsync(ct).ConfigureAwait(false);
+        var recovered = await RecoveredUntilAsync(db, ids, ct).ConfigureAwait(false);
+        var free = toGroup is null ? [] : await FreePeriods(db, toGroup.Id, separation.EffectiveDate).Select(p => p.StartDate).ToListAsync(ct).ConfigureAwait(false);
         var held = services.GetRequiredService<IHeldChanges>();
         var items = new List<LoanTransferItem>();
         foreach (var x in loans)
@@ -86,8 +94,8 @@ internal static class LoanTransfers
             var rows = open[x.Loan.Id].ToList();
             var waiting = requests.Contains(x.Loan.Id)
                 || (x.Loan.Status == "active" && (await held.PendingAsync(LoanEvents.ReceiptKind, x.Loan.Id, ct).ConfigureAwait(false)).Count > 0);
-            var state = LoanTransferRules.Decide(new LoanTransferFacts(x.Loan.Status, settle, done, waiting, balance, rows.Sum(r => r.PrincipalAmount), rows.Count, x.Loan.CurrencyCode, fromGroup?.Frequency,
-                target is not null, toGroup?.CurrencyCode, toGroup?.Frequency, free));
+            var state = LoanTransferRules.Decide(new LoanTransferFacts(x.Loan.Status, settle, done && !inRun.Contains(x.Loan.Id), waiting, balance, rows.Sum(r => r.PrincipalAmount), rows.Count, x.Loan.CurrencyCode, fromGroup?.Frequency,
+                target is not null, toGroup?.CurrencyCode, toGroup?.Frequency, free.Count(start => start > recovered.GetValueOrDefault(x.Loan.Id, DateOnly.MinValue))));
             var into = moved.FirstOrDefault(m => m.From == x.Loan.Id);
             items.Add(new LoanTransferItem(x.Loan, x.Type, state, balance, rows.Count, target, into?.Id, into?.LoanNo));
         }
@@ -130,7 +138,9 @@ internal static class LoanTransfers
                           orderby p.StartDate, i.Seq
                           select i).ToListAsync(ct).ConfigureAwait(false);
         var group = (await GroupAsync(db, to.Id, separation.EffectiveDate, ct).ConfigureAwait(false))!;
-        var periods = await FreePeriods(db, group.Id, separation.EffectiveDate).OrderBy(p => p.StartDate).Take(rows.Count).ToListAsync(ct).ConfigureAwait(false);
+        // R-2186: one installment a month. A period of the first company that recovered one is that month's; the first copied installment waits for the next period.
+        var after = (await RecoveredUntilAsync(db, [old.Id], ct).ConfigureAwait(false)).GetValueOrDefault(old.Id, DateOnly.MinValue);
+        var periods = await FreePeriods(db, group.Id, separation.EffectiveDate).Where(p => p.StartDate > after).OrderBy(p => p.StartDate).Take(rows.Count).ToListAsync(ct).ConfigureAwait(false);
         var lastEntry = await db.Set<LoanTransaction>().AsNoTracking().Where(t => t.LoanId == old.Id).MaxAsync(t => (DateOnly?)t.TxnDate, ct).ConfigureAwait(false);
         var date = lastEntry is { } last && last > separation.EffectiveDate ? last : separation.EffectiveDate; // never before what the first company recovered last
         var branch = await db.Set<EmploymentAssignment>().AsNoTracking().Where(a => a.EmploymentId == to.Id && a.ValidFrom <= separation.EffectiveDate && (a.ValidTo == null || a.ValidTo > separation.EffectiveDate))
@@ -153,6 +163,7 @@ internal static class LoanTransfers
         }
 
         old.Status = "transferred";
+        old.TransferWaiting = null;
         EmploymentApplier.Bump(old, now, actor);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
 
@@ -208,6 +219,31 @@ internal static class LoanTransfers
                                 && (r.Kind == PayRunKinds.Regular || r.Kind == PayRunKinds.FinalSettlement)
                           select r.Status).ToListAsync(ct).ConfigureAwait(false);
         return runs.Count > 0 ? runs.All(s => Final.Contains(s)) : period.Status == "closed";
+    }
+
+    /// <summary>
+    /// The last day of the latest pay period whose payroll recovered an installment of each loan, or of the loans it carries on (a person may move more than once); a loan nothing was
+    /// recovered of is left out.
+    /// </summary>
+    private static async Task<Dictionary<Guid, DateOnly>> RecoveredUntilAsync(HrmDbContext db, IReadOnlyCollection<Guid> loanIds, CancellationToken ct)
+    {
+        var chain = loanIds.ToDictionary(id => id, id => id); // each loan of a chain, and the loan asked about
+        var step = loanIds.ToList();
+        while (step.Count > 0)
+        {
+            var earlier = await db.Set<Loan>().AsNoTracking().Where(l => step.Contains(l.Id) && l.TransferredFromLoanId != null).Select(l => new { l.Id, From = l.TransferredFromLoanId!.Value }).ToListAsync(ct).ConfigureAwait(false);
+            step = [.. earlier.Where(e => chain.TryAdd(e.From, chain[e.Id])).Select(e => e.From)];
+        }
+
+        var all = chain.Keys.ToList();
+        var ends = await (from i in db.Set<LoanInstallment>().AsNoTracking()
+                          join l in db.Set<PayResultLine>().AsNoTracking() on i.PayResultLineId equals l.Id
+                          join r in db.Set<PayResult>().AsNoTracking() on l.ResultId equals r.Id
+                          join run in db.Set<PayRun>().AsNoTracking() on r.PayRunId equals run.Id
+                          join p in db.Set<PayPeriod>().AsNoTracking() on run.PayPeriodId equals p.Id
+                          where all.Contains(i.LoanId) && i.Status == "deducted"
+                          select new { i.LoanId, p.EndDate }).ToListAsync(ct).ConfigureAwait(false);
+        return ends.GroupBy(e => chain[e.LoanId]).ToDictionary(g => g.Key, g => g.Max(e => e.EndDate));
     }
 
     private static async Task<PayGroup?> GroupAsync(HrmDbContext db, Guid employmentId, DateOnly day, CancellationToken ct)

@@ -29,6 +29,18 @@ public sealed class LoanTransferUnitTests
     }
 
     [Fact]
+    public void S175b_review_M2_FR_XM_30_payroll_is_told_only_of_a_loan_a_person_has_to_act_on_and_every_state_has_a_text_on_the_screen()
+    {
+        Assert.Equal([LoanTransferStates.Moved, LoanTransferStates.Due, LoanTransferStates.WaitingPayroll, LoanTransferStates.WaitingRequest], LoanTransferStates.All.Where(s => !LoanTransferRules.NeedsPerson(s)));
+        var folder = Path.Combine(RepositoryRoot.Find(AppContext.BaseDirectory), "web/packages/i18n/messages");
+        foreach (var language in new[] { "en", "ur" })
+        {
+            var texts = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(folder, $"loans.{language}.json")))!;
+            Assert.All(LoanTransferStates.All, s => Assert.True(texts.ContainsKey("loan.move.state." + s), s));
+        }
+    }
+
+    [Fact]
     public void FR_HRM_LON_07_FR_XM_27_each_company_gets_its_own_side_of_the_move()
     {
         var company = Guid.CreateVersion7();

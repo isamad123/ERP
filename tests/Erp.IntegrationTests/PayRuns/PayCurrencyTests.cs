@@ -252,6 +252,137 @@ public sealed class PayCurrencyTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(await _h.UserAsync(Ct), "/api/hrm/pay/companies", Ct)).Status);
     }
 
+    [Fact]
+    public async Task S175b_review_M1_L1_L2_GHR_06_payments_and_journal_of_a_company_need_the_right_in_that_company_and_ones_own_payslip_never_opens_the_totals()
+    {
+        var s = await StageAsync();
+        await EmployeeAsync(s, 7_000m, own: true);
+        var run = await s.Rig.RunAsync();
+        await CalculateAsync(s, run);
+        await _h.ExecAsync("update hrm.pay_runs set status = 'locked' where id = $1", Ct, run);
+        var other = await PayRunRig.CreateAsync(_h, fx);
+        var day = PayRunRig.Iso(s.Rig.Period.Start.AddDays(3));
+
+        async Task<JsonElement> RunOfAsync(Guid user)
+        {
+            var answer = await _h.GetAsync(user, $"/api/hrm/pay/companies?day={day}", Ct);
+            Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+            return answer.Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("companyId").GetGuid() == s.Rig.Company).GetProperty("runs")[0].Clone();
+        }
+
+        // The runs everywhere; payments and journals in one company only.
+        async Task<Guid> ReaderAsync(Guid rightsIn)
+        {
+            var user = await _h.UserAsync(Ct);
+            await _h.AssignAsync(user, await _h.RoleAsync(Ct, ["hrm.pay_runs.read"], [("*", "all")]), null, s.Rig.Today.AddDays(-1), null, Ct);
+            await _h.AssignAsync(user, await _h.RoleAsync(Ct, ["hrm.payment_batches.read", "hrm.pay.journal.read"], [("*", "all")]), rightsIn, s.Rig.Today.AddDays(-1), null, Ct);
+            return user;
+        }
+
+        var elsewhere = await RunOfAsync(await ReaderAsync(other.Company));
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (elsewhere.GetProperty("payments").ValueKind, elsewhere.GetProperty("journal").ValueKind));
+        var here = await RunOfAsync(await ReaderAsync(s.Rig.Company));
+        Assert.Equal((0, 0), (here.GetProperty("payments").GetProperty("batches").GetInt32(), here.GetProperty("journal").GetProperty("waiting").GetInt32()));
+
+        // A payroll reader whose role hides the salary class and who is an employee too: the right to their own payslip is no right to the company's totals.
+        var reader = await _h.UserAsync(Ct, null, "employee");
+        await _h.AssignAsync(reader, await _h.RoleAsync(Ct, ["hrm.pay_runs.read", "hrm.pay_results.read"], [("*", "all")], [("*", "class:salary", "hidden")]), null, s.Rig.Today.AddDays(-1), null, Ct);
+        await _h.AssignAsync(reader, await _h.RoleAsync(Ct, ["hrm.pay_results.read"], [("*", "own")], [("*", "class:salary", "read_only")]), null, s.Rig.Today.AddDays(-1), null, Ct);
+        Assert.Equal(JsonValueKind.Null, (await RunOfAsync(reader)).GetProperty("totals").ValueKind);
+        Task<long> LoggedAsync(Guid user) => _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.pay_runs' and 'total_net' = any(fields)", Ct, user);
+        Assert.Equal(0L, await LoggedAsync(reader));
+
+        // Who does see the totals is in the access log.
+        var payroll = await _h.UserAsync(Ct);
+        await _h.AssignAsync(payroll, await _h.RoleAsync(Ct, ["hrm.pay_runs.read", "hrm.pay_results.read"], [("*", "all")], [("*", "class:salary", "read_only")]), null, s.Rig.Today.AddDays(-1), null, Ct);
+        Assert.Equal(7_000m, (await RunOfAsync(payroll)).GetProperty("totals").GetProperty("net").GetDecimal());
+        Assert.Equal(1L, await LoggedAsync(payroll));
+    }
+
+    [Fact]
+    public async Task S175b_review_M5_FR_XM_32_FR_HRM_PAY_37_nobody_approves_the_rate_their_own_salary_is_paid_at_but_may_ask_for_it()
+    {
+        var s = await StageAsync();
+        var (abroad, _) = await EmployeeAsync(s, 1_000m);
+        var (home, _) = await EmployeeAsync(s, 7_000m, own: true);
+        var request = await AskAsync(s, 2.5m);
+        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, abroad, s.Checker);
+        var own = await DecideAsync(s.Checker, request);
+        Assert.NotEqual(HttpStatusCode.OK, own.Status);
+        Assert.Contains("errors.hrm.pay.fx.own_pay", own.Body, StringComparison.Ordinal);
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_period_rates where pay_period_id = $1", Ct, s.Rig.Period.Id));
+
+        // The one who is paid at it may ask; a colleague of the same pay group paid in the company's currency may approve.
+        await _h.ExecAsync("update hrm.employments set user_ref = null where id = $1", Ct, abroad);
+        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, abroad, s.Maker);
+        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, home, s.Checker);
+        var approved = await DecideAsync(s.Checker, request);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+    }
+
+    [Fact]
+    public async Task S175b_review_M3_L4_FR_HRM_PAY_16_37_a_paid_month_moved_to_another_currency_is_settled_at_its_approved_rate_and_its_arrears_stay_out_of_a_tax_base()
+    {
+        var s = await StageAsync();
+        var from = s.Rig.Period.Start.AddDays(-90);
+        var component = await s.Rig.ComponentAsync("earning", 1, new { validFrom = PayRunRig.Iso(from), method = "fixed", proRataRule = "calendar_days", statutoryFlags = new Dictionary<string, bool>() });
+        async Task<Guid> StructureAsync(string currency)
+        {
+            var created = await _h.PostAsync(s.Rig.Manager, "/api/hrm/salary-structures", new { companyId = s.Rig.Company, code = PayRunRig.Code("S"), nameI18n = new { en = "Pay", ur = "تنخواہ" } }, Ct);
+            var id = created.Json.GetProperty("id").GetGuid();
+            var set = await _h.PutAsync(s.Rig.Manager, $"/api/hrm/salary-structures/{id}", new
+            {
+                rowVersion = created.Json.GetProperty("rowVersion").GetInt64(),
+                components = new { validFrom = PayRunRig.Iso(from), items = new[] { new { componentId = component.Id, evaluationOrder = 1, isMandatory = false, currencyCode = currency } } },
+            }, Ct);
+            Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+            return id;
+        }
+
+        var (ownPay, foreignPay) = (await StructureAsync(s.Own), await StructureAsync(s.Foreign));
+        var employment = await s.Rig.HireAsync(from);
+        await s.Rig.PayAsync(employment, ownPay, from, (component.Id, 2_000m));
+        var run = await s.Rig.RunAsync();
+        await CalculateAsync(s, run);
+        Assert.Equal(2_000m, await NetAsync(run, employment));
+        await _h.ExecAsync("update hrm.pay_runs set status = 'locked', stage_log = stage_log || jsonb_build_array(jsonb_build_object('stage', 'locked', 'at', now(), 'by', created_by)) where id = $1", Ct, run);
+        await _h.ExecAsync("update hrm.pay_run_employees set run_status = 'locked' where pay_run_id = $1", Ct, run);
+
+        // The month is moved to 1,000 of the other currency afterwards; from the next month the company's currency again.
+        async Task ReviseAsync(Guid structure, DateOnly day, decimal amount)
+        {
+            var done = await _h.PostAsync(s.Rig.Manager, $"/api/hrm/employments/{employment}/compensation", new { structureId = structure, validFrom = PayRunRig.Iso(day), reasonCode = "increment", lines = new[] { new { componentId = component.Id, amount } } }, Ct);
+            Assert.True(done.Status == HttpStatusCode.Created, done.Body);
+        }
+
+        await ReviseAsync(foreignPay, s.Rig.Period.Start, 1_000m);
+        await ReviseAsync(ownPay, s.Rig.Period.End.AddDays(1), 2_000m);
+        var body = new { employmentId = employment };
+        var lacking = await _h.PostAsync(s.Rig.Manager, "/api/hrm/pay/retro/preview", body, Ct);
+        Assert.Contains("errors.hrm.pay.calc.currency_rate_missing", lacking.Body, StringComparison.Ordinal);
+
+        // The step the message points to helps: the first rate of the paid month is approved, and the difference is 1,000 x 2.5 less 2,000.
+        var approved = await DecideAsync(s.Checker, await AskAsync(s, 2.5m));
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+        var settled = await _h.PostAsync(s.Rig.Manager, "/api/hrm/pay/retro/preview", body, Ct);
+        var difference = Assert.Single(Assert.Single(settled.Json.GetProperty("periods").EnumerateArray()).GetProperty("differences").EnumerateArray());
+        Assert.Equal((2_000m, 2_500m, 500m), (difference.GetProperty("paid").GetDecimal(), difference.GetProperty("shouldBe").GetDecimal(), difference.GetProperty("difference").GetDecimal()));
+
+        // The component counts for tax from the next month: the arrears hold converted money, so they never enter that base (R-2066) although the salary is in the company's currency again.
+        await _h.ExecAsync("""
+            insert into hrm.retro_adjustments select (jsonb_populate_record(null::hrm.retro_adjustments, jsonb_build_object('id', gen_random_uuid(), 'company_id', $1::uuid, 'employment_id', $2::uuid, 'original_run_id', $3::uuid,
+                'original_pay_period_id', $4::uuid, 'cause_type', 'compensation', 'component_id', $5::uuid, 'amount', 500, 'currency_code', $6::text, 'status', 'pending', 'created_at', now(), 'created_by', $1::uuid, 'updated_at', now(), 'updated_by', $1::uuid, 'row_version', 1))).*
+            """, Ct, s.Rig.Company, employment, run, s.Rig.Period.Id, component.Id, s.Own);
+        await _h.ExecAsync("update hrm.pay_component_versions set statutory_flags = '{\"taxable\": true}' where component_id = $1", Ct, component.Id);
+        var next = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, s.Rig.Group, s.Rig.Period.End.AddDays(1));
+        await _h.ExecAsync("update hrm.pay_periods set cut_off_date = $1 where id = $2", Ct, s.Rig.Today.AddDays(-1), next);
+        var later = await s.Rig.RunAsync(next);
+        await s.Rig.AskAsync(later);
+        await s.Rig.RunJobsAsync();
+        Assert.Contains("errors.hrm.pay.calc.converted_statutory", (await s.Rig.SummaryAsync(later)).GetRawText(), StringComparison.Ordinal);
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_results where pay_run_id = $1", Ct, later));
+    }
+
     private async Task RefusedAsync(string constraint, string sql, params object?[] values)
     {
         var refused = await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync(sql, Ct, values));

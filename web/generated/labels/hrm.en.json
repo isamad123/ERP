@@ -1614,6 +1614,7 @@
   "fields.hrm.loans.row_version": "Row version",
   "fields.hrm.loans.start_period_id": "Start period",
   "fields.hrm.loans.status": "Status",
+  "fields.hrm.loans.transfer_waiting": "Transfer waiting",
   "fields.hrm.loans.transferred_from_loan_id": "Transferred from loan",
   "fields.hrm.loans.updated_at": "Updated at",
   "fields.hrm.loans.updated_by": "Updated by",

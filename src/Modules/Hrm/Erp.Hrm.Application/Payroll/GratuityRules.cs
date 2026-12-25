@@ -391,6 +391,8 @@ public static class GratuityCalculation
     public const string TableCurrency = P + "table_currency";
     /// <summary>S1.75b (R-2066): the results the wage is read from were paid in more than one currency (companies of the same service).</summary>
     public const string WageCurrencies = P + "wage_currencies";
+    /// <summary>S1.75b (review M4, R-2183): the salary the wage is read from is agreed in another currency than the pay group pays in; no such amount is converted or used.</summary>
+    public const string WageOtherCurrency = P + "wage_other_currency";
     public const string VersionUnknown = P + "version_unknown";
     public const string SalaryClass = P + "salary_class_required";
     public const string FundCovered = P + "fund_covered";
@@ -399,7 +401,7 @@ public static class GratuityCalculation
     public static IReadOnlyList<string> ProblemKeys { get; } =
     [
         NoRule, RuleInvalid, NoScheme, BelowMinimum, RuleNotMet, SeparationExcluded, NoWage, WageNotFixed, WageHistoryShort, FormulaFailed, TableMissing, TableKind,
-        TableRowMissing, TableCurrency, WageCurrencies, VersionUnknown, SalaryClass, FundCovered,
+        TableRowMissing, TableCurrency, WageCurrencies, WageOtherCurrency, VersionUnknown, SalaryClass, FundCovered,
     ];
 
     public static GratuityOutcome Calculate(GratuityFrozen f)

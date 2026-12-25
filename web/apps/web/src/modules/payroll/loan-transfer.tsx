@@ -9,7 +9,7 @@ import { loansApi, type LoanDetail } from '../../api/loans';
 import { useShell } from '../../shell/context';
 import { useRefusal } from './run-support';
 
-const STATES = new Set(['moved', 'due', 'waiting_payroll', 'waiting_request', 'needs_type', 'no_pay_group', 'currency_differs', 'frequency_differs', 'calendar_short', 'schedule_differs', 'not_paid_out', 'left']);
+const STATES = new Set(['moved', 'due', 'waiting_payroll', 'waiting_request', 'needs_type', 'no_pay_group', 'currency_differs', 'frequency_differs', 'calendar_short', 'schedule_differs', 'not_paid_out', 'left', 'failed']);
 
 export function LoanTransferPanel({ d }: { d: LoanDetail }) {
   const { t } = useText();

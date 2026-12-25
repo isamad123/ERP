@@ -3075,6 +3075,7 @@ export interface Loan
     reason: string | null;
     interestMethod: 'none' | 'flat' | 'reducing' | null;
     transferredFromLoanId: string | null;
+    transferWaiting: string | null;
     status: 'applied' | 'approved' | 'rejected' | 'disbursed' | 'active' | 'settled' | 'written_off' | 'cancelled' | 'transferred';
     createdAt: string;
     createdBy: string;

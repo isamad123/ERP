@@ -18,7 +18,8 @@ namespace Erp.Hrm.Infrastructure.Payroll.LoanTransfer;
 
 /// <summary>
 /// Moves the loans of a transfer when they may move (slice S1.75b, R-2067): consumer of <c>hrm.employee_separated</c> with a next employment, and of <c>hrm.pay_run.finalized</c>
-/// for the people of the run who moved to another company, in the dispatcher's transaction. What cannot move is left for HR's list.
+/// for the people of the run who moved to another company, in the dispatcher's transaction. What cannot move is left for HR's list and tried again by the daily job
+/// <see cref="LoanTransferJob"/>.
 /// </summary>
 public sealed class LoanTransferConsumer(IServiceProvider services, IClock clock) : IEventConsumer
 {
@@ -46,17 +47,15 @@ public sealed class LoanTransferConsumer(IServiceProvider services, IClock clock
         else
         {
             var run = p.GetProperty("pay_run_id").GetGuid();
-            people = await (from e in db.Set<PayRunEmployee>().AsNoTracking()
-                            join x in db.Set<Employment>().AsNoTracking() on e.EmploymentId equals x.Id
-                            where e.PayRunId == run && x.Status == "separated" && db.Set<Loan>().Any(l => l.EmploymentId == x.Id && l.Status == "active")
-                                  && db.Set<Employment>().Any(next => next.PreviousEmploymentId == x.Id)
-                            orderby x.Id
-                            select x.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+            people = await LoanTransfers.Movers(db).Where(x => db.Set<PayRunEmployee>().Any(e => e.PayRunId == run && e.EmploymentId == x.Id)).OrderBy(x => x.Id).Select(x => x.Id)
+                .ToListAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        await LoanTransferFollower.PrepareAsync(db, services, people, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         foreach (var id in people)
         {
-            await LoanTransfers.MoveDueAsync(db, services, id, null, clock.UtcNow, actor, cancellationToken).ConfigureAwait(false);
+            // Review L5: each person stands alone; a move that fails is left for the daily pass and named on the list.
+            await LoanTransferFollower.FollowAsync(db, services, id, clock.UtcNow, actor, cancellationToken).ConfigureAwait(false);
         }
     }
 }
@@ -64,7 +63,7 @@ public sealed class LoanTransferConsumer(IServiceProvider services, IClock clock
 /// <summary>
 /// HR's view of the loans of a transfer and the push (R-2067, R-2068): both employments in the caller's scope, amounts only with the salary class, nobody moves loans of their own.
 /// </summary>
-internal sealed class LoanTransferService(HrmDbContext db, IServiceProvider services, IClock clock, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields) : ILoanTransferService
+internal sealed class LoanTransferService(HrmDbContext db, IServiceProvider services, IClock clock, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, ISensitiveAccessLog accessLog) : ILoanTransferService
 {
     private DbContextScopeSource Source => new(db);
 
@@ -132,6 +131,7 @@ internal sealed class LoanTransferService(HrmDbContext db, IServiceProvider serv
             }
 
             var moved = await LoanTransfers.MoveDueAsync(db, services, from.Id, chosen, clock.UtcNow, actor.UserId, cancellationToken).ConfigureAwait(false);
+            await LoanTransferFollower.RecordAsync(db, services, from.Id, failed: false, tell: false, clock.UtcNow, actor.UserId, cancellationToken).ConfigureAwait(false); // the person sees it here
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             db.ChangeTracker.Clear();
             var view = await ViewAsync((from, to, separation), cancellationToken).ConfigureAwait(false);
@@ -148,6 +148,12 @@ internal sealed class LoanTransferService(HrmDbContext db, IServiceProvider serv
         var access = await plan.ResolveAsync([.. items.Select(i => i.Loan)], Source, ct).ConfigureAwait(false);
         var types = await db.Set<LoanType>().AsNoTracking().Where(x => x.CompanyId == t.To.CompanyId && x.IsActive && !x.IsDeleted).OrderBy(x => x.Code)
             .Select(x => new { id = x.Id, code = x.Code, kind = x.Kind }).ToListAsync(ct).ConfigureAwait(false);
+        var shown = access.Count(a => a.Of("principal") >= FieldAccessLevel.ReadOnly);
+        if (shown > 0)
+        {
+            await accessLog.RecordAsync("hrm.loans", null, ["principal"], "view", shown, ct).ConfigureAwait(false); // review L2 (GHR-06)
+        }
+
         return new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["fromEmploymentId"] = t.From.Id,

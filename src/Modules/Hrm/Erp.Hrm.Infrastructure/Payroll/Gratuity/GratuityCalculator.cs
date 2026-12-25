@@ -131,13 +131,19 @@ internal sealed class GratuityCalculator(HrmDbContext db, IPolicyResolver polici
         }
 
         // The wage parts.
-        var (currency, parts, periods) = rule.Wage!.Source == GratuityPolicy.Compensation
+        var (currencies, parts, periods) = rule.Wage!.Source == GratuityPolicy.Compensation
             ? await CompensationAsync(employment, end, ct).ConfigureAwait(false)
             : await ResultsAsync(employment, end, rule.Wage.Periods ?? 1, ct).ConfigureAwait(false);
 
-        if (currency is { Length: > 3 })
+        if (currencies.Count > 1)
         {
-            return (Failed(GratuityCalculation.WageCurrencies, currency, code, versionId) with { Rule = rule }, employment.CompanyId);
+            return (Failed(GratuityCalculation.WageCurrencies, string.Join(", ", currencies), code, versionId) with { Rule = rule }, employment.CompanyId);
+        }
+
+        var currency = currencies.Count == 1 ? currencies[0] : null;
+        if (rule.Wage.Source == GratuityPolicy.Compensation && await Engine.PeriodRates.OtherCurrencyAsync(db, employment.Id, end, currency, ct).ConfigureAwait(false) is { } paidIn)
+        {
+            return (Failed(GratuityCalculation.WageOtherCurrency, $"salary {currency}, pay group {paidIn}", code, versionId) with { Rule = rule }, employment.CompanyId);
         }
 
         // The tables the policy names, in the version in force on the last day.
@@ -242,14 +248,14 @@ internal sealed class GratuityCalculator(HrmDbContext db, IPolicyResolver polici
     }
 
     /// <summary>The compensation in force on the day: every line with its component's kind and flags (the version in force on the day) and its fixed amount.</summary>
-    private async Task<(string? Currency, List<GratuityWagePart> Parts, int Periods)> CompensationAsync(Employment employment, DateOnly day, CancellationToken ct)
+    private async Task<(IReadOnlyList<string> Currencies, List<GratuityWagePart> Parts, int Periods)> CompensationAsync(Employment employment, DateOnly day, CancellationToken ct)
     {
         var assignment = await db.Set<CompensationAssignment>().AsNoTracking()
             .Where(a => a.EmploymentId == employment.Id && a.ValidFrom <= day && (a.ValidTo == null || a.ValidTo > day))
             .OrderByDescending(a => a.ValidFrom).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         if (assignment is null)
         {
-            return (null, [], 0);
+            return ([], [], 0);
         }
 
         var lines = await (from l in db.Set<CompensationLine>().AsNoTracking()
@@ -258,7 +264,7 @@ internal sealed class GratuityCalculator(HrmDbContext db, IPolicyResolver polici
                            select new { c.Id, c.Code, c.Kind, l.Amount }).ToListAsync(ct).ConfigureAwait(false);
         var flags = await FlagsAsync([.. lines.Select(l => l.Id)], day, ct).ConfigureAwait(false);
         var source = $"compensation from {assignment.ValidFrom:yyyy-MM-dd}";
-        return (assignment.CurrencyCode,
+        return ([assignment.CurrencyCode],
             [.. lines.OrderBy(l => l.Code, StringComparer.Ordinal).Select(l => new GratuityWagePart(source, day, l.Code, l.Kind, flags.GetValueOrDefault(l.Id, []), l.Amount))], 0);
     }
 
@@ -268,7 +274,7 @@ internal sealed class GratuityCalculator(HrmDbContext db, IPolicyResolver polici
     /// result paid nothing and is left out, as every other reader of what was paid does (review S1.54c finding 1). The employments of the same service (a transfer that
     /// kept the service start) count with this one (review S1.54c finding 3).
     /// </summary>
-    private async Task<(string? Currency, List<GratuityWagePart> Parts, int Periods)> ResultsAsync(Employment employment, DateOnly day, int count, CancellationToken ct)
+    private async Task<(IReadOnlyList<string> Currencies, List<GratuityWagePart> Parts, int Periods)> ResultsAsync(Employment employment, DateOnly day, int count, CancellationToken ct)
     {
         var service = (await ServiceChainAsync(employment, ct).ConfigureAwait(false)).Select(e => e.Id).ToList();
         var periods = await (from r in db.Set<PayResult>().AsNoTracking()
@@ -280,7 +286,7 @@ internal sealed class GratuityCalculator(HrmDbContext db, IPolicyResolver polici
         var chosen = periods.GroupBy(p => p.EndDate).OrderByDescending(g => g.Key).Take(count).ToList();
         if (chosen.Count == 0)
         {
-            return (null, [], 0);
+            return ([], [], 0);
         }
 
         var resultIds = chosen.SelectMany(g => g.Select(r => r.Id)).ToList();
@@ -297,7 +303,7 @@ internal sealed class GratuityCalculator(HrmDbContext db, IPolicyResolver polici
                 .Select(l => new GratuityWagePart("period " + ends[l.ResultId].Label, group.Key, l.Code, l.Kind, flags.GetValueOrDefault(l.Id, []), l.Amount)));
         }
 
-        return (string.Join(", ", chosen.SelectMany(g => g).Select(r => r.CurrencyCode).Distinct().Order(StringComparer.Ordinal)), parts, chosen.Count);
+        return ([.. chosen.SelectMany(g => g).Select(r => r.CurrencyCode).Distinct().Order(StringComparer.Ordinal)], parts, chosen.Count);
     }
 
     /// <summary>The flags set true on the version of each component in force on the day.</summary>

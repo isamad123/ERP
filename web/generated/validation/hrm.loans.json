@@ -83,6 +83,10 @@
       "format": "uuid",
       "nullable": true
     },
+    "transferWaiting": {
+      "type": "string",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

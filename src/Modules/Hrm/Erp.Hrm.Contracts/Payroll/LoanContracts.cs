@@ -71,6 +71,11 @@ public static class LoanEvents
     /// </summary>
     public const string Transferred = "hrm.loan.transferred";
 
+    /// <summary>
+    /// Loans of a person who moved to another company stay behind and a person has to act (S1.75b, R-2181), once per reason: {employment_id, employee_no, company_id, loans, link}; no amount.
+    /// </summary>
+    public const string TransferWaiting = "hrm.loan.transfer_waiting";
+
     /// <summary>The document type of an application (workflow.json).</summary>
     public const string ApplicationDocumentType = "hrm.loan_application";
 

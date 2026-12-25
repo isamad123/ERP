@@ -392,6 +392,11 @@ public static class PayEngine
                 return;
             }
 
+            if (item.Converted == true)
+            {
+                converted.Add(id); // R-2185: arrears of a month that was paid at an exchange rate are converted money too
+            }
+
             if (item.PeriodStart is { } earlier)
             {
                 arrears[(id, earlier)] = arrears.GetValueOrDefault((id, earlier)) + amount;

@@ -66,15 +66,24 @@ public static class LeaveValuation
 {
     public const string NoLeavePolicy = "errors.hrm.leave.value.no_leave_policy";
 
+    /// <summary>S1.75b (review M4, R-2183): the salary is agreed in another currency than the pay group pays in; the days are not valued.</summary>
+    public const string WageCurrency = "errors.hrm.leave.value.wage_currency";
+
     /// <param name="frozen">The facts: one payout per leave type with a balance above zero (units are what the leave policy lets be paid out), the final settlement policy, the wage.</param>
     /// <param name="typesWithoutPolicy">Leave types with a balance above zero that no leave policy names.</param>
-    public static LeaveEmployeeValue Value(LeaveEncashmentFrozen frozen, IReadOnlyCollection<string> typesWithoutPolicy)
+    /// <param name="otherCurrency">Whether the wage is agreed in another currency than the person's pay group pays in.</param>
+    public static LeaveEmployeeValue Value(LeaveEncashmentFrozen frozen, IReadOnlyCollection<string> typesWithoutPolicy, bool otherCurrency = false)
     {
         ArgumentNullException.ThrowIfNull(frozen);
         ArgumentNullException.ThrowIfNull(typesWithoutPolicy);
         if (typesWithoutPolicy.Count > 0)
         {
             return new LeaveEmployeeValue(LeaveEmployeeValue.CannotValue, null, frozen.Currency, NoLeavePolicy, frozen.Payouts);
+        }
+
+        if (otherCurrency)
+        {
+            return new LeaveEmployeeValue(LeaveEmployeeValue.CannotValue, null, frozen.Currency, WageCurrency, frozen.Payouts);
         }
 
         var outcome = SettlementCalculation.LeaveEncashment(frozen);

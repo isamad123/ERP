@@ -135,6 +135,11 @@ public sealed partial class LoanTests
         const string Entry = "insert into hrm.loan_transactions (id, company_id, loan_id, kind, amount, txn_date, created_at, created_by) values (gen_random_uuid(), $1, $2, $3, $4, current_date, now(), $1)";
         await Refused(Entry, first.Company, loan, "adjustment", 5m);
         await Refused(Entry, second.Company, moved, "transfer_in", 60_000m);
+
+        // Review L3: nor is one loan carried on by two.
+        Assert.Equal("uq_loans_transferred_from", (await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync("""
+            insert into hrm.loans select (jsonb_populate_record(l, jsonb_build_object('id', gen_random_uuid(), 'loan_no', 'COPY', 'status', 'applied'))).* from hrm.loans l where l.id = $1
+            """, Ct, moved))).ConstraintName);
     }
 
     [Fact]
@@ -192,5 +197,137 @@ public sealed partial class LoanTests
         var nothing = await _h.PostAsync(mover, $"/api/hrm/employments/{settled.Employment}/loan-transfer", new { }, Ct);
         Assert.Equal(0, nothing.Json.GetProperty("moved").GetInt32());
         Assert.Equal(HttpStatusCode.Conflict, (await _h.GetAsync(mover, $"/api/hrm/employments/{settled.Manager}/loan-transfer", Ct)).Status); // no transfer
+    }
+
+    /// <summary>The daily pass; answers what it logged.</summary>
+    private async Task<string> DailyAsync()
+    {
+        await using var jobs = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        var run = await jobs.QueueAsync("hrm.loan_transfer_daily", ct: Ct);
+        await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
+        Assert.Equal("succeeded", await jobs.StatusAsync(run, Ct));
+        return string.Join('\n', await jobs.LogsAsync(run, Ct));
+    }
+
+    private Task<string> WaitingAsync(Guid loan) => _h.ScalarAsync<string>("select coalesce(transfer_waiting, '') from hrm.loans where id = $1", Ct, loan);
+
+    private Task<long> NoticesAsync(Guid employment) =>
+        _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.loan.transfer_waiting' and payload ->> 'employment_id' = $1", Ct, employment.ToString());
+
+    /// <summary>The first company's last payroll of these people is over: calculated, locked and announced.</summary>
+    private async Task LastPayrollAsync(Rig rig)
+    {
+        var run = await RunAsync(rig, rig.Period);
+        await CalculateAsync(rig, run, rig.Period);
+        await LockAndPostAsync(run);
+        await FinalizedAsync(rig, run);
+        await DispatchAsync();
+    }
+
+    [Fact]
+    public async Task S175b_review_M2_FR_XM_30_a_loan_that_stays_is_on_the_list_with_its_reason_told_once_and_moves_by_itself_when_the_reason_ends()
+    {
+        var (first, second) = await GroupOfCompaniesAsync();
+        var code = Code("LT");
+        var type = await TypeOfAsync(first, code);
+        var staff = await StaffAsync(first, Today.AddYears(-1));
+        var settled = await StaffAsync(first, Today.AddYears(-1));
+        var stays = await StaffAsync(first, Today.AddYears(-1));
+        var loan = await ApplyAndApproveAsync(first, staff, type, 90_000m, 3);
+        var left = await ApplyAndApproveAsync(first, settled, type, 60_000m, 2);
+        var ordinary = await ApplyAndApproveAsync(first, stays, type, 60_000m, 2);
+        await DisburseAsync(first, loan);
+        await DisburseAsync(first, left, "BANK-REF-2");
+        await DisburseAsync(first, ordinary, "BANK-REF-3");
+        await TransferAsync(first, second, staff.Employment, first.Next.Start, "carry");
+        await TransferAsync(first, second, settled.Employment, first.Next.Start, "settle");
+        await LastPayrollAsync(first);
+
+        // Named and told once each (a type is missing; the balance of the other has to be repaid outside payroll, R-2187); the same day's pass says nothing new.
+        Assert.Equal(("needs_type", "left", string.Empty), (await WaitingAsync(loan), await WaitingAsync(left), await WaitingAsync(ordinary)));
+        await DailyAsync();
+        Assert.Equal((1L, 1L, 0L), (await NoticesAsync(staff.Employment), await NoticesAsync(settled.Employment), await NoticesAsync(stays.Employment)));
+        await DispatchAsync();
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.loan.transfer_waiting' and published_at is null", Ct));
+
+        // The list of HR: the outstanding loans, all of them or only those of people who moved.
+        async Task<Dictionary<Guid, string?>> ListAsync(bool stayedBehind)
+        {
+            var answer = await _h.GetAsync(first.Payroll, $"/api/hrm/loan-reports/outstanding?companyId={first.Company}&stayedBehind={stayedBehind}", Ct);
+            Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+            return answer.Json.GetProperty("items").EnumerateArray().ToDictionary(i => i.GetProperty("loanId").GetGuid(), i => i.GetProperty("transferWaiting").GetString());
+        }
+
+        Assert.Equal(new Dictionary<Guid, string?> { [loan] = "needs_type", [left] = "left", [ordinary] = null }, await ListAsync(false));
+        Assert.Equal(new Dictionary<Guid, string?> { [loan] = "needs_type", [left] = "left" }, await ListAsync(true));
+
+        // The second company makes the loan type: no event says so, the daily pass moves the loan. The one to be settled stays until it is closed.
+        await TypeOfAsync(second, code);
+        await DailyAsync();
+        Assert.Equal(("transferred", "active"), (await StatusAsync(loan), await StatusAsync(left)));
+        Assert.Equal([left], (await ListAsync(true)).Keys);
+        Assert.Equal((1L, 1L), (await NoticesAsync(staff.Employment), await NoticesAsync(settled.Employment)));
+    }
+
+    [Fact]
+    public async Task S175b_review_M2_L5_FR_XM_30_the_daily_pass_follows_a_person_through_two_moves_and_one_failed_move_stops_nobody_else()
+    {
+        var (first, second) = await GroupOfCompaniesAsync();
+        var third = await RigAsync();
+        await _h.ExecAsync("update hrm.pay_groups set currency_code = (select currency_code from hrm.pay_groups where id = $1) where id = $2", Ct, first.Group, third.Group);
+        var code = Code("LT");
+        var type = await TypeOfAsync(first, code);
+        await TypeOfAsync(second, code);
+        await TypeOfAsync(third, code);
+        var fails = await StaffAsync(first, Today.AddYears(-1));
+        var twice = await StaffAsync(first, Today.AddYears(-1));
+        var failing = await ApplyAndApproveAsync(first, fails, type, 60_000m, 2);
+        var chained = await ApplyAndApproveAsync(first, twice, type, 90_000m, 3);
+        await DisburseAsync(first, failing);
+        await DisburseAsync(first, chained, "BANK-REF-2");
+
+        // One goes on from the second company to the third before the first company's last payroll; the second company's month is over without a run.
+        var b = await TransferAsync(first, second, twice.Employment, first.Next.Start, "carry");
+        await DispatchAsync();
+        var c = await TransferAsync(second, third, b, first.Next.Start.AddDays(10), "carry");
+        await DispatchAsync();
+        await TransferAsync(first, second, fails.Employment, first.Next.Start, "carry");
+        Assert.Equal(("active", "active"), (await StatusAsync(failing), await StatusAsync(chained)));
+
+        // Nobody can get a loan in the second company under this principal: a fault of one person's move (review L5).
+        await using (var owner = await _h.OwnerAsync(null, Ct))
+        {
+            await Access.AccessHarness.ExecAsync(owner, $"""
+                create or replace function hrm.test_refuse_loan() returns trigger language plpgsql as $$ begin raise exception 'test fault' using errcode = '23514'; end $$;
+                create trigger zz_test_refuse_loan before insert on hrm.loans for each row when (new.company_id = '{second.Company}' and new.principal = 30000) execute function hrm.test_refuse_loan();
+                """, Ct);
+        }
+
+        try
+        {
+            await LastPayrollAsync(first);
+            Assert.Equal(("active", "failed"), (await StatusAsync(failing), await WaitingAsync(failing)));
+            Assert.Equal("disbursement:60000,recovery:-30000", await LedgerAsync(failing)); // nothing of the failed move is left
+            Assert.Equal(1L, await NoticesAsync(fails.Employment));
+            Assert.Equal("transferred", await StatusAsync(chained)); // the other one's loan moved in the same event
+        }
+        finally
+        {
+            await _h.ExecAsync("drop trigger zz_test_refuse_loan on hrm.loans", Ct);
+            await _h.ExecAsync("drop function hrm.test_refuse_loan()", Ct);
+        }
+
+        var inSecond = await _h.ScalarAsync<Guid>("select id from hrm.loans where employment_id = $1", Ct, b);
+        Assert.Equal(("active", "waiting_payroll"), (await StatusAsync(inSecond), await WaitingAsync(inSecond))); // the second company's payroll of the month is still to come
+
+        // Its month closes without a run: no event. The daily pass takes the loan on to the third company, and tries the failed one again.
+        await _h.ExecAsync("update hrm.pay_periods set status = 'closed' where id = $1", Ct, second.Next.Id);
+        var log = await DailyAsync();
+        Assert.True(await WaitingAsync(inSecond) != "failed", log);
+        Assert.Equal(("transferred", string.Empty, "transferred"), (await StatusAsync(inSecond), await WaitingAsync(inSecond), await StatusAsync(failing)));
+        var inThird = await _h.ScalarAsync<Guid>("select id from hrm.loans where employment_id = $1", Ct, c);
+        Assert.Equal(("active", "transfer_in:60000"), (await StatusAsync(inThird), await LedgerAsync(inThird)));
+        await DailyAsync(); // again: nothing moves twice
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.loans where employment_id = $1", Ct, c));
     }
 }

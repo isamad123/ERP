@@ -59,6 +59,9 @@ public interface IAccountingEvents
     Task<AccountingEventResult> RaiseAsync(AccountingEventRequest request, DbConnection? connection, DbTransaction? transaction, CancellationToken cancellationToken);
 }
 
+/// <summary>How far the accounting events of one source are (S1.75b): waiting to be exported, or exported.</summary>
+public sealed record JournalSourceState(Guid CompanyId, Guid SourceId, int Waiting, int Exported);
+
 /// <summary>
 /// Journals and their export files (slice S1.45): which events are waiting, a preview with the customer's accounts, the export (a file in the file store with checksum;
 /// the same events in the same format give the same file), the history, and the reversal of an exported event. Callers check their own permission first.
@@ -70,6 +73,12 @@ public interface IJournalExports
 
     /// <summary>Every event of one source (all versions), newest first, with the export each went into.</summary>
     Task<IReadOnlyList<AccountingEventView>> EventsOfAsync(Guid companyId, string sourceModule, Guid sourceId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// S1.75b (additive): for each of many sources in the named companies, how many of its events (not replaced by a later version, with at least one fact) wait and how many were exported; a
+    /// source without such an event is left out. One read, for an overview; no fact and no amount.
+    /// </summary>
+    Task<IReadOnlyList<JournalSourceState>> StatesAsync(IReadOnlyCollection<Guid> companyIds, string sourceModule, IReadOnlyCollection<Guid> sourceIds, CancellationToken cancellationToken);
 
     Task<JournalPreview> PreviewAsync(Guid companyId, IReadOnlyList<Guid> eventIds, CancellationToken cancellationToken);
 

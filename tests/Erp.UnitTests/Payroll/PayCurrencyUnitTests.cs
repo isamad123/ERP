@@ -61,6 +61,24 @@ public sealed class PayCurrencyUnitTests
     }
 
     [Fact]
+    public void S175b_review_L4_FR_HRM_PAY_37_R_2066_arrears_of_a_month_paid_at_a_rate_are_converted_money_too()
+    {
+        // Paid in the run's currency now. 500 is still owed for an earlier month that was paid at an exchange rate; the component counts for tax meanwhile.
+        PayCalculation Of(bool? converted, bool flagged)
+        {
+            var b = new Snap("XTA");
+            var basic = b.Add("BASIC", "fixed", amount: 1_000m, flags: flagged ? new Dictionary<string, bool> { ["taxable"] = true } : null);
+            b.Inputs.Add(new PayInputItem(b.Employment, "retro", "hrm.retro_adjustments", Guid.CreateVersion7()) { ComponentId = basic, Amount = 500m, PeriodStart = Start.AddMonths(-1), Converted = converted });
+            return PayEngine.Calculate(b.Build(), []);
+        }
+
+        Assert.Contains(Of(true, flagged: true).Problems, p => p.Key == PayEngine.ConvertedStatutory && p.Subject == "BASIC");
+        Assert.True(Of(null, flagged: true).Complete); // an ordinary difference is what it always was
+        Assert.Equal(1_500m, Of(true, flagged: false).Net);
+        Assert.DoesNotContain("converted", JsonSerializer.Serialize(new PayInputItem(Guid.Empty, "retro", "x", null), JsonSerializerOptions.Web), StringComparison.OrdinalIgnoreCase); // and its snapshot keeps its bytes
+    }
+
+    [Fact]
     public void FR_HRM_PAY_37_units_paid_at_a_rate_agreed_in_another_currency_are_converted_and_an_amount_entered_for_the_run_is_not()
     {
         var b = new Snap("XTB") { Rates = [Rate] };

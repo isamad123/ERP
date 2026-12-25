@@ -284,5 +284,6 @@
   "fields.hrm.expense_claims.company_paid_total": "کمپنی کارڈ سے ادا شدہ",
   "fields.hrm.expense_claims.advance_applied_total": "استعمال شدہ سفری پیشگی رقم",
   "options.hrm.loans.status.transferred": "دوسری کمپنی میں منتقل",
-  "fields.hrm.loans.transferred_from_loan_id": "پچھلی کمپنی کا قرض"
+  "fields.hrm.loans.transferred_from_loan_id": "پچھلی کمپنی کا قرض",
+  "fields.hrm.loans.transfer_waiting": "منتقلی کے بعد پیچھے رہنے کی وجہ"
 }

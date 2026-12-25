@@ -43,6 +43,8 @@ export interface LoanRequestBody { employmentId?: string; loanTypeId: string; pr
 export interface OutstandingRow {
   loanId: string; loanNo: string; status: string; employmentId: string; employeeNo: string; companyId: string; typeCode: string; kind: string; currencyCode: string;
   installmentsLeft: number; nextDue: string | null; disbursedOn: string | null; principal?: number; balance?: number; repayable?: number;
+  /** S1.75b: why the loan of a person who moved to another company is still with this one. */
+  transferWaiting?: string | null;
 }
 export interface ReconciliationCompany {
   companyId: string; currencyCode: string; loans: number; differenceCount: number; reconciles: boolean;
@@ -91,8 +93,8 @@ export const loansApi = {
   move: (employmentId: string, signal?: AbortSignal) => requestJson<LoanMove>('GET', `/api/hrm/employments/${enc(employmentId)}/loan-transfer`, { signal }),
   moveNow: (employmentId: string, maps: { loanId: string; toLoanTypeId: string }[]) =>
     requestJson<LoanMove>('POST', `/api/hrm/employments/${enc(employmentId)}/loan-transfer`, { body: { maps } }),
-  outstanding: (companyId: string, paging: { limit: number; offset: number }, signal?: AbortSignal) =>
-    requestJson<{ total: number; items: OutstandingRow[] }>('GET', `/api/hrm/loan-reports/outstanding?companyId=${enc(companyId)}&limit=${paging.limit}&offset=${paging.offset}`, { signal }),
+  outstanding: (companyId: string, paging: { limit: number; offset: number; stayedBehind?: boolean }, signal?: AbortSignal) =>
+    requestJson<{ total: number; items: OutstandingRow[] }>('GET', `/api/hrm/loan-reports/outstanding?companyId=${enc(companyId)}&stayedBehind=${paging.stayedBehind ?? false}&limit=${paging.limit}&offset=${paging.offset}`, { signal }),
   reconciliation: (companyId: string, signal?: AbortSignal) =>
     requestJson<{ companies: ReconciliationCompany[] }>('GET', `/api/hrm/loan-reports/reconciliation?companyId=${enc(companyId)}`, { signal }),
   /** S1.75d (FR-HRM-LON-06): facts for a tax professional; nothing is worked out from them. */

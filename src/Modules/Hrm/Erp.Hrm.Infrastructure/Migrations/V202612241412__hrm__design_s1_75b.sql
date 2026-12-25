@@ -38,6 +38,7 @@ create index if not exists ix_pay_period_rates_to_currency on hrm.pay_period_rat
 alter table hrm.loan_transactions drop constraint if exists ck_loan_transactions_kind;
 alter table hrm.loan_transactions add constraint ck_loan_transactions_kind check (kind in ('disbursement', 'recovery', 'early_settlement', 'adjustment', 'write_off', 'settlement_recovery', 'transfer_out', 'transfer_in'));
 alter table hrm.loans add column if not exists transferred_from_loan_id uuid;
+alter table hrm.loans add column if not exists transfer_waiting text;
 alter table hrm.loans drop constraint if exists ck_loans_status;
 alter table hrm.loans add constraint ck_loans_status check (status in ('applied', 'approved', 'rejected', 'disbursed', 'active', 'settled', 'written_off', 'cancelled', 'transferred'));
 alter table hrm.pay_groups add column if not exists rounding_mode text;
@@ -83,6 +84,7 @@ comment on column hrm.loans.workflow_instance_id is 'fk wf.workflow_instances';
 comment on column hrm.loans.reason is 'the applicant''s reason (S1.41)';
 comment on column hrm.loans.interest_method is 'frozen from the loan policy when the loan is applied for (S1.41)';
 comment on column hrm.loans.transferred_from_loan_id is 'the loan of the person''s earlier company whose rest this loan carries on (S1.75b, FR-XM-30; a plain uuid: the two loans belong to two companies)';
+comment on column hrm.loans.transfer_waiting is 'why the loan of a person who moved to another company is still with the earlier one, as last worked out; null for every other loan (S1.75b, R-2181)';
 comment on table hrm.pay_groups is 'Requirements: PAY-01, PAY-13. Source: hrm-pay.yaml.';
 comment on column hrm.pay_groups.currency_code is 'fk ref.currencies';
 comment on column hrm.pay_groups.tax_year_start_month is '7 for Pakistan, from pack';

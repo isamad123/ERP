@@ -15,6 +15,24 @@ internal static class PeriodRates
                 .Select(r => new { r.Id, r.FromCurrency, r.Rate, r.RateDate }).ToListAsync(ct).ConfigureAwait(false))
             .OrderBy(r => r.FromCurrency, StringComparer.Ordinal).Select(r => new SnapshotRate(r.Id, r.FromCurrency, r.Rate, r.RateDate))];
 
+    /// <summary>
+    /// The currency the person's pay group pays in on a day when it is another than <paramref name="agreed"/> (a salary agreed in another currency); null when they are the same, or when there is no
+    /// salary or no pay group to compare. A reader of a salary that finds one treats the wage as unknown (R-2066, R-2183): only a pay run converts, at its period's approved rate.
+    /// </summary>
+    public static async Task<string?> OtherCurrencyAsync(HrmDbContext db, Guid employmentId, DateOnly day, string? agreed, CancellationToken ct)
+    {
+        if (agreed is null)
+        {
+            return null;
+        }
+
+        var paidIn = await (from a in db.Set<EmploymentAssignment>().AsNoTracking()
+                            join g in db.Set<PayGroup>().AsNoTracking() on a.PayGroupId equals g.Id
+                            where a.EmploymentId == employmentId && a.ValidFrom <= day && (a.ValidTo == null || a.ValidTo > day)
+                            select g.CurrencyCode).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        return paidIn == agreed ? null : paidIn;
+    }
+
     /// <summary>The rates one employee's compensation rows need, or null when they need none or none was approved (the snapshot then keeps the form it always had).</summary>
     public static IReadOnlyList<SnapshotRate>? Of(IReadOnlyList<SnapshotRate> rates, IEnumerable<CompensationAssignment> compensation)
     {

@@ -15,10 +15,10 @@ namespace Erp.Hrm.Infrastructure.Payroll;
 
 /// <summary>
 /// Reads the overview of every company's payroll (slice S1.75b, R-2069). The caller needs <c>hrm.pay_runs.read</c>; a company outside the scope of that permission is neither shown nor
-/// counted. Payments and journals are shown only with their own read permission, and a run's totals only with the salary class on results in that company. Nothing is added up over
-/// companies: each company keeps its own runs, its own journal (FR-XM-27) and its own currency.
+/// counted. Payments and journals are shown only for a company the caller's own read permission of each covers (review M1), and a run's totals only with the salary class on every result of
+/// that company (review L1: the right to read one's own payslip never opens them), which the access log records. Nothing is added up over companies: each company keeps its own runs, its own journal (FR-XM-27) and its own currency.
 /// </summary>
-internal sealed class PayCompaniesService(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, EmploymentApplier applier, IClock clock, IJournalExports journals)
+internal sealed class PayCompaniesService(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, EmploymentApplier applier, IClock clock, IJournalExports journals, ISensitiveAccessLog accessLog)
     : IPayCompaniesService
 {
     /// <summary>The most pay groups one answer holds; more are said, never silently left out.</summary>
@@ -26,7 +26,28 @@ internal sealed class PayCompaniesService(HrmDbContext db, IPermissionChecker pe
 
     private static readonly string[] Final = ["locked", "paid", "posted", "closed"];
 
+    /// <summary>The journal permission is not a table's own, so its scope is asked for by its own name over the company of the run.</summary>
+    private static readonly ScopeTarget<PayRun> JournalScope = new("hrm.pay.journal", PayRunAccess.Scope.Locators, PayRunAccess.Scope.Attributes);
+
     private DbContextScopeSource Source => new(db);
+
+    private sealed record FlagCount(Guid RunId, int Blocking, int Warnings);
+
+    /// <summary>How many employees of each run have an open flag that stops it, and an open warning, counted by the database (<see cref="PayFlags.Open"/>: a blocking flag is never accepted).</summary>
+    private Task<List<FlagCount>> FlagsAsync(List<Guid> runIds, CancellationToken ct)
+    {
+        string[] blocking = [.. PayFlags.Blocking], approvals = [.. PayFlags.Approvals], warnings = [.. PayFlags.Warnings];
+        var ids = runIds.ToArray();
+        return db.Database.SqlQuery<FlagCount>($"""
+            select e.pay_run_id as "RunId",
+                   (count(*) filter (where e.validation_flags && {blocking}
+                                        or exists (select 1 from unnest(e.validation_flags) f where f = any({approvals}) and not ({PayFlags.AcceptedPrefix} || f) = any(e.validation_flags))))::int as "Blocking",
+                   (count(*) filter (where exists (select 1 from unnest(e.validation_flags) f where f = any({warnings}) and not ({PayFlags.AcceptedPrefix} || f) = any(e.validation_flags))))::int as "Warnings"
+              from hrm.pay_run_employees e
+             where e.pay_run_id = any({ids}) and e.status <> 'excluded' and cardinality(e.validation_flags) > 0
+             group by e.pay_run_id
+            """).ToListAsync(ct);
+    }
 
     public async Task<PeopleResult> OverviewAsync(DateOnly? day, CancellationToken cancellationToken)
     {
@@ -49,14 +70,23 @@ internal sealed class PayCompaniesService(HrmDbContext db, IPermissionChecker pe
             .Take(GroupLimit + 1).ToListAsync(ct).ConfigureAwait(false);
         var more = groups.Count > GroupLimit;
         groups = [.. groups.Take(GroupLimit)];
-        var seesPayments = await permissions.HasPermissionAsync("hrm.payment_batches.read", ct).ConfigureAwait(false);
-        var seesJournals = await permissions.HasPermissionAsync(JournalPermissions.Read, ct).ConfigureAwait(false);
+        var seesPayments = new HashSet<Guid>();
+        var seesJournals = new HashSet<Guid>();
         var days = new Dictionary<Guid, DateOnly>();
         var amounts = new Dictionary<Guid, bool>();
         foreach (var company in groups.Select(g => g.CompanyId).Distinct())
         {
             days[company] = day ?? await applier.TodayAsync(company, clock.UtcNow, ct).ConfigureAwait(false);
-            amounts[company] = (await fields.ForAsync(PayResultAccess.Fields, "read", company, ct).ConfigureAwait(false)).Of("net") >= FieldAccessLevel.ReadOnly;
+            amounts[company] = (await fields.ForEveryRowAsync(PayResultAccess.Fields, true, "read", company, ct).ConfigureAwait(false)).Of("net") >= FieldAccessLevel.ReadOnly;
+            if (await scope.AllowsAsync(new PaymentBatch { CompanyId = company }, PaymentBatchAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+            {
+                seesPayments.Add(company);
+            }
+
+            if (await scope.AllowsAsync(new PayRun { CompanyId = company }, JournalScope, "read", Source, ct).ConfigureAwait(false))
+            {
+                seesJournals.Add(company);
+            }
         }
 
         var groupIds = groups.Select(g => g.Id).ToList();
@@ -67,46 +97,36 @@ internal sealed class PayCompaniesService(HrmDbContext db, IPermissionChecker pe
         var runs = await db.Set<PayRun>().AsNoTracking().Where(r => periodIds.Contains(r.PayPeriodId) && r.Status != "cancelled").OrderBy(r => r.CreatedAt).ThenBy(r => r.Id)
             .Select(r => new { r.Id, r.CompanyId, r.PayPeriodId, r.RunNo, r.Kind, r.Status, r.CurrencyCode, r.EmployeeCount, r.TotalGross, r.TotalNet, r.TotalEmployer }).ToListAsync(ct).ConfigureAwait(false);
         var runIds = runs.Select(r => r.Id).ToList();
-        var problems = (await db.Set<PayRunEmployee>().AsNoTracking().Where(e => runIds.Contains(e.PayRunId) && e.Status != "excluded" && e.ValidationFlags.Length > 0)
-                .Select(e => new { e.PayRunId, e.ValidationFlags }).ToListAsync(ct).ConfigureAwait(false))
-            .GroupBy(e => e.PayRunId).ToDictionary(g => g.Key, g => (Blocking: g.Count(e => PayFlags.Open(e.ValidationFlags).Any(PayFlags.Stops)), Warnings: g.Count(e => PayFlags.Open(e.ValidationFlags).Any(PayFlags.IsWarning))));
+        var problems = (await FlagsAsync(runIds, ct).ConfigureAwait(false)).ToDictionary(f => f.RunId);
         var incomplete = await db.Set<PayRunEmployee>().AsNoTracking().Where(e => runIds.Contains(e.PayRunId) && e.Status == "error").GroupBy(e => e.PayRunId)
             .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct).ConfigureAwait(false);
-        var batches = !seesPayments ? null
-            : (await db.Set<PaymentBatch>().AsNoTracking().Where(b => b.PayRunId != null && runIds.Contains(b.PayRunId.Value) && b.Status != "cancelled")
-                .Select(b => new { Run = b.PayRunId!.Value, b.Status }).ToListAsync(ct).ConfigureAwait(false)).ToLookup(b => b.Run, b => b.Status);
+        var paidRuns = runs.Where(r => seesPayments.Contains(r.CompanyId)).Select(r => r.Id).ToList();
+        var batches = (await db.Set<PaymentBatch>().AsNoTracking().Where(b => b.PayRunId != null && paidRuns.Contains(b.PayRunId.Value) && b.Status != "cancelled")
+            .Select(b => new { Run = b.PayRunId!.Value, b.Status }).ToListAsync(ct).ConfigureAwait(false)).ToLookup(b => b.Run, b => b.Status);
+        var journalRuns = runs.Where(r => seesJournals.Contains(r.CompanyId) && Final.Contains(r.Status)).Select(r => r.Id).ToList();
+        var states = (await journals.StatesAsync(seesJournals, JournalCodesHrm.SourceModule, journalRuns, ct).ConfigureAwait(false)).ToDictionary(s => s.SourceId);
+        var needed = await PayPeriodRateApplier.NeededAsync(db, periodIds, ct).ConfigureAwait(false);
+        var rated = needed.Keys.ToList();
+        var live = (rated.Count == 0 ? [] : await db.Set<PayPeriodRate>().AsNoTracking().Where(r => rated.Contains(r.PayPeriodId) && r.SupersededAt == null).Select(r => new { r.PayPeriodId, r.FromCurrency })
+            .ToListAsync(ct).ConfigureAwait(false)).ToLookup(r => r.PayPeriodId, r => r.FromCurrency);
 
         var rows = new List<object>();
         foreach (var group in groups)
         {
             var period = periods.GetValueOrDefault(group.Id);
-            List<string> missing = [];
-            if (period is not null)
-            {
-                var needed = await PayPeriodRateApplier.NeededAsync(db, period, group, ct).ConfigureAwait(false);
-                if (needed.Count > 0)
-                {
-                    var live = await db.Set<PayPeriodRate>().AsNoTracking().Where(r => r.PayPeriodId == period.Id && r.SupersededAt == null).Select(r => r.FromCurrency).ToListAsync(ct).ConfigureAwait(false);
-                    missing = [.. needed.Except(live, StringComparer.Ordinal)];
-                }
-            }
-
+            List<string> missing = period is not null && needed.TryGetValue(period.Id, out var codes) ? [.. codes.Except(live[period.Id], StringComparer.Ordinal)] : [];
             var own = new List<object>();
             foreach (var r in runs.Where(r => period is not null && r.PayPeriodId == period.Id))
             {
                 var flags = problems.GetValueOrDefault(r.Id);
-                object? journal = null;
-                if (seesJournals && Final.Contains(r.Status))
-                {
-                    var events = (await journals.EventsOfAsync(r.CompanyId, JournalCodesHrm.SourceModule, r.Id, ct).ConfigureAwait(false)).Where(e => !e.Superseded && e.FactCount > 0).ToList();
-                    journal = new { waiting = events.Count(e => e.ExportId is null), exported = events.Count(e => e.ExportId is not null) };
-                }
+                var state = states.GetValueOrDefault(r.Id);
+                var journal = seesJournals.Contains(r.CompanyId) && Final.Contains(r.Status) ? new { waiting = state?.Waiting ?? 0, exported = state?.Exported ?? 0 } : null;
 
                 own.Add(new
                 {
                     id = r.Id, runNo = r.RunNo, kind = r.Kind, status = r.Status, currencyCode = r.CurrencyCode, employees = r.EmployeeCount,
-                    incomplete = incomplete.GetValueOrDefault(r.Id), blocking = flags.Blocking, warnings = flags.Warnings,
-                    payments = batches is null ? null : new { batches = batches[r.Id].Count(), paid = batches[r.Id].Count(s => s == "paid") },
+                    incomplete = incomplete.GetValueOrDefault(r.Id), blocking = flags?.Blocking ?? 0, warnings = flags?.Warnings ?? 0,
+                    payments = !seesPayments.Contains(r.CompanyId) ? null : new { batches = batches[r.Id].Count(), paid = batches[r.Id].Count(s => s == "paid") },
                     journal,
                     totals = amounts[r.CompanyId] ? new { gross = r.TotalGross, net = r.TotalNet, employer = r.TotalEmployer } : null,
                 });
@@ -118,6 +138,12 @@ internal sealed class PayCompaniesService(HrmDbContext db, IPermissionChecker pe
                 period = period is null ? null : new { id = period.Id, startDate = period.StartDate, endDate = period.EndDate, cutOffDate = period.CutOffDate, paymentDate = period.PaymentDate, status = period.Status },
                 missingRates = missing, runs = own,
             });
+        }
+
+        var shown = runs.Count(r => amounts[r.CompanyId]);
+        if (shown > 0)
+        {
+            await accessLog.RecordAsync("hrm.pay_runs", null, ["total_gross", "total_net", "total_employer"], "view", shown, ct).ConfigureAwait(false); // review L2 (GHR-06)
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: new { companies = companies.Count, more, items = rows });

@@ -248,4 +248,21 @@ public sealed class GratuityTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(noPolicyRead, $"/api/hrm/employments/{e}/gratuity?policyVersionId={version}", Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(noPolicyRead, $"/api/hrm/employments/{e}/gratuity", Ct)).Status);
     }
+
+    [Fact]
+    public async Task S175b_review_M4_FR_HRM_PAY_26_37_a_salary_agreed_in_another_currency_than_the_pay_group_pays_is_no_known_wage()
+    {
+        var r = await RigAsync();
+        await PolicyAsync(r);
+        var joined = r.Pay.Today.AddYears(-3);
+        var e = await r.Pay.HireAsync(joined);
+        await r.Pay.PayAsync(e, r.Structure, joined, (r.Basic, 60_000m), (r.House, 20_000m));
+        Assert.Equal("calculated", (await FigureAsync(r.Reader, e, r.Pay.Today)).GetProperty("status").GetString());
+
+        // The pay group pays in another currency than the salary is agreed in: incomplete with the reason, no amount.
+        await _h.ExecAsync("update hrm.pay_groups set currency_code = (select code from ref.currencies where code <> pay_groups.currency_code order by code limit 1) where id = $1", Ct, r.Pay.Group);
+        var figure = await FigureAsync(r.Reader, e, r.Pay.Today);
+        Assert.Equal(("incomplete", "errors.hrm.pay.gratuity.wage_other_currency"), (figure.GetProperty("status").GetString(), figure.GetProperty("reasonKey").GetString()));
+        Assert.True(!figure.TryGetProperty("amount", out var amount) || amount.ValueKind == JsonValueKind.Null, figure.GetRawText());
+    }
 }

@@ -44,7 +44,7 @@ internal sealed class PayPeriodRateService(HrmDbContext db, IPermissionChecker p
         }
 
         var rows = await db.Set<PayPeriodRate>().AsNoTracking().Where(r => r.PayPeriodId == payPeriodId).OrderBy(r => r.FromCurrency).ThenByDescending(r => r.CreatedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var needed = await PayPeriodRateApplier.NeededAsync(db, period!, group!, cancellationToken).ConfigureAwait(false);
+        var needed = await PayPeriodRateApplier.NeededAsync(db, period!, cancellationToken).ConfigureAwait(false);
         var codes = needed.Union(rows.Select(r => r.FromCurrency)).Order(StringComparer.Ordinal).ToList();
         var currencies = new List<object>();
         foreach (var code in codes)
@@ -232,14 +232,31 @@ internal static class PayPeriodRateApplier
             """).ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault();
 
     /// <summary>The currencies, other than the group's, that the compensation of its employees is agreed in on some day of the period.</summary>
-    public static async Task<List<string>> NeededAsync(HrmDbContext db, PayPeriod period, PayGroup payGroup, CancellationToken ct) =>
-        await (from a in db.Set<EmploymentAssignment>().AsNoTracking()
-               join e in db.Set<Employment>().AsNoTracking() on a.EmploymentId equals e.Id
-               join c in db.Set<CompensationAssignment>().AsNoTracking() on e.Id equals c.EmploymentId
-               where a.PayGroupId == payGroup.Id && a.ValidFrom <= period.EndDate && (a.ValidTo == null || a.ValidTo > period.StartDate) && e.Status != "cancelled"
-                     && (e.SeparationDate == null || e.SeparationDate >= period.StartDate)
-                     && c.ValidFrom <= period.EndDate && (c.ValidTo == null || c.ValidTo > period.StartDate) && c.CurrencyCode != payGroup.CurrencyCode
-               select c.CurrencyCode).Distinct().OrderBy(c => c).ToListAsync(ct).ConfigureAwait(false);
+    public static async Task<List<string>> NeededAsync(HrmDbContext db, PayPeriod period, CancellationToken ct) =>
+        (await NeededAsync(db, [period.Id], ct).ConfigureAwait(false)).GetValueOrDefault(period.Id) ?? [];
+
+    /// <summary>The same for many periods in one read (the overview of all companies); a period that needs none is left out.</summary>
+    public static async Task<Dictionary<Guid, List<string>>> NeededAsync(HrmDbContext db, IReadOnlyCollection<Guid> periodIds, CancellationToken ct) =>
+        (await (from p in db.Set<PayPeriod>().AsNoTracking()
+                join g in db.Set<PayGroup>().AsNoTracking() on p.PayGroupId equals g.Id
+                join a in db.Set<EmploymentAssignment>().AsNoTracking() on (Guid?)g.Id equals a.PayGroupId
+                join e in db.Set<Employment>().AsNoTracking() on a.EmploymentId equals e.Id
+                join c in db.Set<CompensationAssignment>().AsNoTracking() on e.Id equals c.EmploymentId
+                where periodIds.Contains(p.Id) && a.ValidFrom <= p.EndDate && (a.ValidTo == null || a.ValidTo > p.StartDate) && e.Status != "cancelled"
+                      && (e.SeparationDate == null || e.SeparationDate >= p.StartDate)
+                      && c.ValidFrom <= p.EndDate && (c.ValidTo == null || c.ValidTo > p.StartDate) && c.CurrencyCode != g.CurrencyCode
+                select new { p.Id, c.CurrencyCode }).Distinct().ToListAsync(ct).ConfigureAwait(false))
+        .GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.Select(x => x.CurrencyCode).Order(StringComparer.Ordinal).ToList());
+
+    /// <summary>Whether a salary of the user's own is paid at the plan's rate: agreed in its currency, on some day of the period, in the period's pay group (R-2184).</summary>
+    public static Task<bool> PaidAtAsync(HrmDbContext db, PayPeriodRatePlan plan, Guid user, CancellationToken ct) =>
+        (from p in db.Set<PayPeriod>().AsNoTracking()
+         join a in db.Set<EmploymentAssignment>().AsNoTracking() on (Guid?)p.PayGroupId equals a.PayGroupId
+         join e in db.Set<Employment>().AsNoTracking() on a.EmploymentId equals e.Id
+         join c in db.Set<CompensationAssignment>().AsNoTracking() on e.Id equals c.EmploymentId
+         where p.Id == plan.PayPeriodId && e.UserRef == user && e.Status != "cancelled" && a.ValidFrom <= p.EndDate && (a.ValidTo == null || a.ValidTo > p.StartDate)
+               && c.ValidFrom <= p.EndDate && (c.ValidTo == null || c.ValidTo > p.StartDate) && c.CurrencyCode == plan.FromCurrency
+         select e.Id).AnyAsync(ct);
 
     /// <summary>The refusal the plan would meet now, or null.</summary>
     public static async Task<string?> CheckAsync(HrmDbContext db, PayPeriodRatePlan plan, CancellationToken ct)
@@ -291,7 +308,7 @@ internal static class PayPeriodRateApplier
 
 /// <summary>
 /// Puts a rate in force when a second person approves it (R-2064, FR-XM-32: the kernel refuses the requester, the database too). The approver needs
-/// <c>hrm.pay_period_rates.approve</c> in the company's scope. The runs of the period are held while it is applied, so a run being locked and a correction follow each other.
+/// <c>hrm.pay_period_rates.approve</c> in the company's scope and is not a person whose own salary is paid at the rate (R-2184). The runs of the period are held while it is applied, so a run being locked and a correction follow each other.
 /// </summary>
 internal sealed class PayPeriodRateHandler(IServiceProvider services, IDataScopeFilter scope, IClock clock, ICurrentActor actor) : IHeldChangeHandler
 {
@@ -334,6 +351,11 @@ internal sealed class PayPeriodRateHandler(IServiceProvider services, IDataScope
         if (await PayPeriodRateApplier.CheckAsync(db, plan, ct).ConfigureAwait(false) is { } problem)
         {
             return new HeldChangeProblem(problem);
+        }
+
+        if (await PayPeriodRateApplier.PaidAtAsync(db, plan, actor.UserId, ct).ConfigureAwait(false))
+        {
+            return new HeldChangeProblem(PayPeriodRateRules.OwnPay);
         }
 
         if (!apply)

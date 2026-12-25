@@ -231,6 +231,16 @@
       "labelKey": "fields.hrm.loans.transferred_from_loan_id"
     },
     {
+      "column": "transfer_waiting",
+      "field": "transferWaiting",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.loans.transfer_waiting"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",

@@ -51,7 +51,8 @@ internal sealed class LeaveLiabilityCalculator(HrmDbContext db, IServiceProvider
         var detail = Detail(payouts);
         var policy = await facts.PolicyAsync(employmentId, asOf, ct).ConfigureAwait(false);
         var (currency, parts) = payouts.Any(p => p.Units > 0m) ? await facts.WageAsync(employmentId, asOf, ct).ConfigureAwait(false) : (null, []);
-        var value = LeaveValuation.Value(new Erp.Hrm.Application.Payroll.LeaveEncashmentFrozen(policy.Code, policy.VersionId, policy.Rule, policy.Problem, payouts, null, currency, parts), noPolicy);
+        var other = await Payroll.Engine.PeriodRates.OtherCurrencyAsync(db, employmentId, asOf, currency, ct).ConfigureAwait(false) is not null; // read only when something is payable
+        var value = LeaveValuation.Value(new Erp.Hrm.Application.Payroll.LeaveEncashmentFrozen(policy.Code, policy.VersionId, policy.Rule, policy.Problem, payouts, null, currency, parts), noPolicy, other);
         return value.Status switch
         {
             LeaveEmployeeValue.Valued => new LiabilityFigure("calculated", value.Amount ?? 0m, value.CurrencyCode, null, detail),

@@ -144,6 +144,7 @@ public static class PayServices
     public static IServiceCollection AddHrmPayrollWorker(this IServiceCollection services)
     {
         services.AddSingleton<IJobHandler, PayCutoffReminderJob>();
+        services.AddSingleton<IJobHandler, LoanTransfer.LoanTransferJob>(); // S1.75b (R-2181) the loans of people who moved to another company
         services.AddHrmPayslips(); // S1.40b the generator and its template data and file owner
         services.AddSingleton<IJobHandler, Payslips.PayslipGenerateJob>(); // S1.40b payslip PDFs of a locked run
         services.AddSingleton<IJobHandler, Payslips.PayslipEmailJob>(); // S1.40b notices
