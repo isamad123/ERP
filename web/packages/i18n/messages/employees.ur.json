@@ -40,6 +40,7 @@
   "emp.status.on_notice": "نوٹس پر",
   "emp.status.separated": "علیحدہ",
   "emp.status.cancelled": "منسوخ",
+  "emp.hire.problems": "{count, plural, one {{shown} خانہ آپ کی توجہ چاہتا ہے} other {{shown} خانے آپ کی توجہ چاہتے ہیں}}",
   "emp.hire.title": "ملازم کی بھرتی",
   "emp.hire.description": "چھ مراحل۔ آپ جو درج کریں وہ ہر چند سیکنڈ میں نامکمل بھرتی کے طور پر محفوظ ہو جاتا ہے، لہٰذا صفحہ بند کر کے واپس آ سکتے ہیں۔",
   "emp.hire.denied": "آپ کو ملازم بھرتی کرنے کی اجازت نہیں۔",

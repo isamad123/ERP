@@ -6,14 +6,17 @@ import { Outlet, useLocation } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { Button, Dialog, ErrorPanel, IconButton, NavList, Skeleton, type NavSection } from '@erp/ui';
-import { useText } from '@erp/i18n';
+import { formatInteger, useLocaleSettings, useText } from '@erp/i18n';
 import { hrefOf, menuFor, type ScreenDeclaration } from '../navigation/screens';
 import { kernel } from '../api/kernel';
+import { systemClock } from '../session/clock';
+import { useDisplay } from '../app/display-context';
 import { ApiProblem } from '../api/client';
 import { LicenceBanners } from './Banners';
 import { EnvironmentBanner } from './EnvironmentBanner';
-import { ShellDataProvider, useShell } from './context';
+import { companyName, ShellDataProvider, useShell } from './context';
 import { TopBar, unreadKey } from './TopBar';
+import { useBranding } from '../app/branding';
 
 export const menuKey = ['kernel', 'menu'] as const;
 
@@ -42,7 +45,10 @@ export function ShellLayout({ screens }: { screens?: readonly ScreenDeclaration[
 
 function ShellFrame({ screens, error, retry }: { screens: readonly ScreenDeclaration[] | undefined; error: Error | null; retry: () => void }) {
   const { t } = useText();
-  const { facts } = useShell();
+  const brand = useBranding();
+  const { facts, can, activeCompany } = useShell();
+  const { numbers } = useLocaleSettings();
+  const { display } = useDisplay();
   const location = useLocation();
   const client = useQueryClient();
   const main = useRef<HTMLElement>(null);
@@ -50,6 +56,9 @@ function ShellFrame({ screens, error, retry }: { screens: readonly ScreenDeclara
   const [drawer, setDrawer] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const locked = facts.state === 'locked';
+  // S1.79b: the menu counts what waits for the person (the same figure as the home tile); no count, no badge.
+  const waiting = useQuery({ queryKey: ['wf', 'counts'], queryFn: kernel.inboxCounts, enabled: !locked && can('wf.workflow_tasks.read'), refetchInterval: 60_000, retry: false });
+  const approvalsWaiting = waiting.data ? waiting.data.total + waiting.data.changeApprovals : 0;
 
   // Every page change refreshes the bell (ruling Q16) and moves focus to the new content for keyboard and screen readers.
   useEffect(() => {
@@ -84,6 +93,7 @@ function ShellFrame({ screens, error, retry }: { screens: readonly ScreenDeclara
   const sections: NavSection[] = menuFor(screens, facts).map((section) => ({
     id: section.group,
     label: t(`nav.group.${section.group}`),
+    quietHeading: section.group === 'home' || section.group === 'approvals',
     items: section.entries.map((screen) => {
       const href = hrefOf(screen);
       return {
@@ -92,6 +102,9 @@ function ShellFrame({ screens, error, retry }: { screens: readonly ScreenDeclara
         label: t(screen.labelKey),
         icon: screen.icon,
         current: href === '/' ? location.pathname === '/' : location.pathname === href || location.pathname.startsWith(`${href}/`),
+        ...(screen.id === 'approvals' && approvalsWaiting > 0
+          ? { badge: { shown: formatInteger(approvalsWaiting, numbers), description: t('shell.menu.waiting', { count: approvalsWaiting, shown: formatInteger(approvalsWaiting, numbers) }) } }
+          : {}),
       };
     }),
   }));
@@ -120,6 +133,10 @@ function ShellFrame({ screens, error, retry }: { screens: readonly ScreenDeclara
         <main id="main" ref={main} tabIndex={-1} className="erp-shell-main">
           {!locked && <LicenceBanners />}
           <Outlet context={screens} />
+          <footer className="erp-shell-footer">
+            <span>© {new Date(systemClock.now()).getUTCFullYear()}</span>
+            <bdi data-customer-data="">{companyName(activeCompany, display.language) || brand.productName}</bdi>
+          </footer>
         </main>
       </div>
     </div>

@@ -4,8 +4,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, Building2, ChevronDown, Menu, UserRound } from 'lucide-react';
-import { ActionMenu, Badge, Button, ErrorPanel, IconButton, Link, PopoverPanel, SelectField, Skeleton, useToast } from '@erp/ui';
+import { Bell, Building2, ChevronDown, Menu } from 'lucide-react';
+import { ActionMenu, Avatar, Badge, Button, ErrorPanel, IconButton, Link, PopoverPanel, SelectField, Skeleton, useToast } from '@erp/ui';
 import { formatDateTime, formatInteger, isolate, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../api/client';
 import { notifications, type NotificationItem } from '../api/kernel';
@@ -29,13 +29,22 @@ export function TopBar({ onOpenMenu, showMenuButton }: { onOpenMenu: () => void;
           <IconButton label={t('shell.menu.open')} icon={<Menu size={20} aria-hidden="true" />} onPress={onOpenMenu} />
         </span>
       )}
-      <span className="erp-topbar-product">{brand.productName}</span>
+      <span className="erp-topbar-brand">
+        <BrandMark name={brand.productName} logoUrl={brand.logoUrl} />
+        <span className="erp-topbar-product">{brand.productName}</span>
+      </span>
       <CompanySwitcher />
       <span className="erp-topbar-spacer" />
       {can('ntf.in_app_items.read') && <NotificationBell />}
       <UserMenu />
     </header>
   );
+}
+
+/** The customer's logo, else the product name's first letter on a gold square (S1.79b). The name is read beside it. */
+export function BrandMark({ name, logoUrl }: { name: string; logoUrl?: string | null }) {
+  if (logoUrl) return <img className="erp-brand-logo" src={logoUrl} alt="" />;
+  return <span className="erp-brand-mark" aria-hidden="true">{Array.from(name.trim())[0]?.toLocaleUpperCase() ?? ''}</span>;
 }
 
 /** The company in hand, always shown; a switcher only for people with more than one company (ruling Q10). */
@@ -159,7 +168,7 @@ function UserMenu() {
   return (
     <PopoverPanel label={t('shell.user.menu')}
       trigger={(
-        <Button variant="quiet" aria-label={t('shell.user.open', { name: me.displayName })} icon={<UserRound size={20} aria-hidden="true" />}>
+        <Button variant="quiet" aria-label={t('shell.user.open', { name: me.displayName })} icon={<Avatar name={me.displayName} tone="gold" />}>
           <span className="erp-topbar-user-name">{me.displayName}</span>
         </Button>
       )}>

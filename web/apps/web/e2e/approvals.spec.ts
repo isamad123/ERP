@@ -60,7 +60,7 @@ test('FR-KRN-WFL-08 FR-XM-32 a manager decides requests, a delegate acts for Sar
   await expect(panel.getByRole('heading', { name: 'Expense claim of 1250.5000' })).toBeVisible();
   await expect(panel.getByText('1,250.5000')).toBeVisible(); // the amount as an exact decimal
   await expect(panel.getByText('Amna Requester').first()).toBeVisible();
-  await expect(panel.getByRole('group', { name: 'Your decision' }).getByRole('button')).toHaveText(['Approve', 'Reject', 'Return for changes', 'Ask for information']);
+  await expect(panel.getByRole('group', { name: 'Your decision' }).getByRole('button')).toHaveText(['Approve', 'Return for changes', 'Ask for information', 'Reject']); // S1.79b (R-1954): reject last, away from approve
   await expect(panel.getByText('Submitted', { exact: true }).first()).toBeVisible();
   await accessible(page, 'task detail');
   await panel.getByRole('button', { name: 'Approve' }).click();

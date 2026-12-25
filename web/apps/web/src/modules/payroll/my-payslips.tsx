@@ -8,6 +8,7 @@ import { formatDate, formatInteger, formatMoney, useLocaleSettings, useText } fr
 import { ApiProblem } from '../../api/client';
 import { payslipsApi, type MySlip, type PasswordStatus } from '../../api/payslips';
 import { useShell } from '../../shell/context';
+import './my-payslips.css';
 import { isDenied, saveFile, useRefusal } from './payslips-support';
 import './payslips-messages';
 
@@ -59,9 +60,17 @@ function SlipList({ items, password }: { items: MySlip[]; password: PasswordStat
   return (
     <section aria-label={t('psl.table')} className="erp-stack">
       {problem && <Banner tone="danger">{problem}</Banner>}
+      {items[0] && (
+        <div className="erp-slip-head">
+          <p className="erp-slip-period">{period(items[0])}</p>
+          <p className="erp-slip-label">{t('psl.col.net')}</p>
+          <p className="erp-slip-net">{items[0].net == null ? <span aria-label={t('psl.hidden')}>—</span> : <bdi>{formatMoney(String(items[0].net), items[0].currencyCode, lang, numbers)}</bdi>}</p>
+          <p className="erp-slip-paid">{t('psl.col.paid')}: {day(items[0].paymentDate)}</p>
+        </div>
+      )}
       {items.length === 0 ? <EmptyState title={t('psl.empty')} /> : (
         <ScrollRegion label={t('psl.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-slip-table">
             <caption className="erp-visually-hidden">{t('psl.table')}</caption>
             <thead><tr>
               <th scope="col">{t('psl.col.period')}</th><th scope="col">{t('psl.col.paid')}</th><th scope="col">{t('psl.col.net')}</th><th scope="col">{t('psl.col.version')}</th>

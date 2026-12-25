@@ -361,7 +361,7 @@ test('FR-KRN-LOC-01 pseudo-locale: every text of the shell comes from the catalo
     expect(await page.evaluate(() => document.documentElement.dir)).toBe('rtl');
     const plain = await page.evaluate(() => {
       // Data is not text of the product: the person's name and the company names come from the customer.
-      const customerData = '.erp-topbar-company, .erp-topbar-company-name, .erp-topbar-user-name';
+      const customerData = '.erp-topbar-company, .erp-topbar-company-name, .erp-topbar-user-name, [data-customer-data]'; // the marker the RTL sweep reads too
       const found: string[] = [];
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
