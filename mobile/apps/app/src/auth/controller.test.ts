@@ -266,7 +266,7 @@ describe('Session controller (S1.65b items 6 to 10)', () => {
     { status: 404, code: 'errors.tenant.not_found', paths: [POLICY, STEP_UP, REFRESH] },
   ];
 
-  it.each(shutStates)('S1.76a R-1976: $code at a password unlock says so and stays closed; the session and the data stay, and the next unlock after the customer opens works', async (state) => {
+  it.each(shutStates.filter((s) => s.code !== 'errors.tenant.read_only'))('S1.76a R-1976: $code at a password unlock says so and stays closed; the session and the data stay, and the next unlock after the customer opens works', async (state) => {
     const r = await signedIn();
     r.controller.lockNow();
     r.p.log.length = 0;
@@ -280,6 +280,21 @@ describe('Session controller (S1.65b items 6 to 10)', () => {
     r.srv.s.turnedAway = null;
     expect(await again.controller.unlockWithPassword('pw')).toMatchObject({ name: 'ready' });
     expect(r.p.log.filter((l) => l.startsWith('erase'))).toEqual([]);
+  });
+
+  it('S1.76a R-1976 (re-check RM1): a read-only customer refuses the password check but takes a sign-in: the person signs in again and is let in, and nothing that waits is erased or asked about', async () => {
+    const r = await signedIn();
+    let asked = 0;
+    r.p.platform.mayErase = async () => { asked += 1; return false; };
+    r.p.log.length = 0;
+    r.srv.s.turnedAway = shutStates.find((s) => s.code === 'errors.tenant.read_only')!;
+    for (let lock = 0; lock < 2; lock += 1) { // at every inactivity lock again
+      r.controller.lockNow();
+      expect(await r.controller.unlockWithPassword('pw')).toEqual({ name: 'signed_out', reason: 'errors.tenant.read_only' });
+      expect(await r.controller.start()).toMatchObject({ name: 'sign_in' });
+      expect(await r.controller.signIn('E-1001', 'pw')).toMatchObject({ name: 'ready' });
+    }
+    expect([asked, r.p.log.filter((l) => l.startsWith('erase')), r.p.store.get(StoreKeys.owner)]).toEqual([0, [], 'user-1']);
   });
 
   it.each(shutStates)('S1.76a R-1976: $code at a biometric unlock opens the app on its stored data like offline, only within the offline limit', async (state) => {
@@ -501,6 +516,25 @@ describe('Session controller (S1.65b items 6 to 10)', () => {
     answer = async () => true;
     expect((await again.controller.signIn('E-2002', 'pw')).name).toBe('biometric');
     expect([asked, erased(r), r.p.store.get(StoreKeys.owner)]).toEqual([3, ['erase:database', 'erase:files'], 'user-2']);
+  });
+
+  it('FR-HRM-OFF-12 (S1.76a R-1980, re-check RL2): a yes that comes after that sign-in is over erases nothing', async () => {
+    const r = await signedIn();
+    r.controller.lockNow();
+    r.srv.s.refreshValid = false;
+    await r.controller.unlockWithPassword('pw');
+    Object.assign(r.srv.s, { refreshValid: true, user: 'user-2' });
+    r.p.log.length = 0;
+    let yes: (value: boolean) => void = () => undefined;
+    r.p.platform.mayErase = () => new Promise((resolve) => { yes = resolve; });
+    await r.controller.start();
+    void r.controller.signIn('E-2002', 'pw');
+    await turns();
+    r.srv.s.user = 'user-1'; // the owner signs in while the question to the colleague is still open
+    expect(await r.controller.signIn('E-1001', 'pw')).toMatchObject({ name: 'ready' });
+    yes(true);
+    await turns();
+    expect([erased(r), r.p.store.get(StoreKeys.owner), r.controller.state.name]).toEqual([[], 'user-1', 'ready']);
   });
 
   it('FR-HRM-OFF-12 (R-1802): when the first person\'s data cannot be erased the other person is not let in, and the app tries again until it is gone', async () => {

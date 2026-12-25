@@ -684,8 +684,9 @@ export class SessionController {
       if (e instanceof ApiError && e.status === 400) {
         return this.show({ name: 'locked', method, error: 'errors.auth.reauthentication_failed' });
       }
-      if (unreachable(e)) {
-        // Nobody can check the password now: the app stays closed and the session stays (a customer that is shut included, R-1976).
+      if (unreachable(e) && code(e) !== 'errors.tenant.read_only') {
+        // Nobody can check the password now: the app stays closed and the session stays (a customer that is shut included, R-1976). A read-only customer refuses this check for weeks but takes a
+        // sign-in, so there the person signs in again: their work waits for them (RM1).
         return this.show({ name: 'locked', method, error: isOffline(e) ? 'auth.lock.offline' : code(e) });
       }
       return this.sessionFailed(e);
