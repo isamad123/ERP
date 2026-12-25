@@ -14,6 +14,9 @@ So every report goes on the pull request, which every session can read:
 
 Nobody asks the product owner to carry a message.
 
+Standing approval (product owner, 2026-12-25): messages between the coordinator and the build and review sessions, in both directions, need no permission from the product owner. No session asks for it first.
+This covers the messages only. What a message asks for still follows CLAUDE.md, and a decision that belongs to the product owner still goes to the product owner.
+
 ## Rules that prevent crossed work
 1. A verdict counts for the head it names. After a verdict or during a review the builder pushes only what the coordinator asked for, or a CI fix, and says so.
 2. A builder states in its report whether the part touches class B work, whatever class its slice file names. If it does, a fresh Opus review comes before the merge.
