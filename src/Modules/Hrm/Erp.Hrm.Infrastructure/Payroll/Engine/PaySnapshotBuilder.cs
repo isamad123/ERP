@@ -187,7 +187,8 @@ internal sealed class PaySnapshotBuilder(
                 var processed = ownDays.Select(d => d.WorkDate).ToHashSet();
                 List<DateOnly> assumed = [.. employed.SelectMany(r => Enumerable.Range(0, r.To.DayNumber - r.From.DayNumber + 1).Select(r.From.AddDays)).Where(d => !processed.Contains(d))];
                 projected = new SnapshotEarlySalary(release.Id, release.ReleaseDate, assumed.Count > 0 ? assumed[0] : release.ReleaseDate.AddDays(1), assumed, release.SharePercent, release.CapAmount, release.PaymentComponentId);
-                mine = [.. mine.Where(i => i.Date is not { } on || on <= release.ReleaseDate), .. await AssumedWorkAsync(id, assumed, ownComponents, ct).ConfigureAwait(false)];
+                mine = [.. mine.Where(i => i.Date is not { } on || on <= release.ReleaseDate)];
+                mine = [.. mine, .. await AssumedWorkAsync(id, assumed, mine, ownComponents, ct).ConfigureAwait(false)];
             }
 
             var plan = PayEngine.NeedsPlan(ownComponents.SelectMany(c => c.Versions))
@@ -237,7 +238,7 @@ internal sealed class PaySnapshotBuilder(
     /// S1.82a (CR-201, R-2100): each assumed day that the plan makes a working day is one worked day with the shift's planned hours (none when no shift is planned), as if the person were present.
     /// Read only when a component counts worked days or hours; the pay by calendar days needs no plan.
     /// </summary>
-    private async Task<List<PayInputItem>> AssumedWorkAsync(Guid employmentId, List<DateOnly> assumed, List<SnapshotComponent> components, CancellationToken ct)
+    private async Task<List<PayInputItem>> AssumedWorkAsync(Guid employmentId, List<DateOnly> assumed, IReadOnlyList<PayInputItem> known, List<SnapshotComponent> components, CancellationToken ct)
     {
         var items = new List<PayInputItem>();
         if (!components.SelectMany(c => c.Versions).Any(v => v.Method is "attendance_linked" or "per_hour" || (v.Formula is { } f
@@ -246,10 +247,12 @@ internal sealed class PaySnapshotBuilder(
             return items;
         }
 
+        // A whole day of unpaid leave already approved up to the release date is a known fact: not a day worked.
+        var away = known.Where(i => i.Name == PayInputNames.UnpaidLeaveDays && i.Value >= 1m && i.Date is not null).Select(i => i.Date!.Value).ToHashSet();
         foreach (var day in assumed)
         {
             var shift = await shifts.ReadAsync(employmentId, day, ct).ConfigureAwait(false);
-            if (shift?.DayType is "weekly_off" or "holiday")
+            if (shift?.DayType is "weekly_off" or "holiday" || away.Contains(day))
             {
                 continue;
             }

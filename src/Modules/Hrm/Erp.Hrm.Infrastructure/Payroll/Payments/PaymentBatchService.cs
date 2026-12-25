@@ -14,6 +14,7 @@ using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Documents;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Erp.Hrm.Infrastructure.Payroll.Payments;
 
@@ -36,7 +37,8 @@ internal sealed class PaymentBatchService(
     IFieldEncryptorProvider keys,
     IAttachmentUploader uploader,
     ITemplateDocuments templates,
-    PaymentFiles files) : IPaymentBatchService
+    PaymentFiles files,
+    IPayRunStages runStages) : IPaymentBatchService
 {
     public const string RunNotPayable = "errors.hrm.payment.run_not_payable";
     public const string AlreadyBatched = "errors.hrm.payment.already_batched";
@@ -135,6 +137,20 @@ internal sealed class PaymentBatchService(
 
         if (planned.Count == 0)
         {
+            // S1.82a (R-2109): everybody's month was already paid early, so nothing is left to pay and no batch will ever complete: the run is paid now, or its period could never close.
+            if ((await EarlySalary.EarlySalaryLedger.TakenByResultAsync(db, [.. own.Select(r => r.Id)], cancellationToken).ConfigureAwait(false)).Count > 0
+                && await PayableNetAsync(db, runId, cancellationToken).ConfigureAwait(false) == 0m)
+            {
+                var paid = await runStages.MarkPaidAsync(runId, user, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+                if (paid.ErrorKey is { } refusedPaid)
+                {
+                    return PeopleResult.Conflict(refusedPaid, new Dictionary<string, object?> { ["status"] = paid.Status });
+                }
+
+                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+                return new PeopleResult(PeopleOutcome.Done, Body: new { runId, items = Array.Empty<object>(), nothingToPay = true, runStatus = paid.Status });
+            }
+
             return PeopleResult.Conflict(NothingToPay);
         }
 

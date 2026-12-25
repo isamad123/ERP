@@ -178,8 +178,10 @@ public sealed class PayEngineTests(TenancyFixture fx) : IAsyncLifetime
     private async Task RunJobsAsync()
     {
         await using var jobs = await Jobs.JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        // Lanes another test left failed on purpose (PayRunJobTests) are not this call's, whichever order the classes run in.
+        var earlier = await jobs.ScalarAsync<Guid[]>("select coalesce(array_agg(id), '{}') from job.runs where status = 'failed'", Ct);
         await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
-        var failed = await jobs.ScalarAsync<long>("select count(*) from job.runs r join job.definitions d on d.id = r.definition_id where d.code = 'hrm.payroll_calculate' and r.status not in ('succeeded', 'cancelled')", Ct);
+        var failed = await jobs.ScalarAsync<long>("select count(*) from job.runs r join job.definitions d on d.id = r.definition_id where d.code = 'hrm.payroll_calculate' and r.status not in ('succeeded', 'cancelled') and r.id <> all($1)", Ct, null, earlier);
         Assert.True(failed == 0, await jobs.DumpAsync(Ct));
     }
 

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.PayRuns;
 using Erp.IntegrationTests.Payslips;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
@@ -228,6 +229,56 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1, list.Json.GetProperty("items").GetArrayLength());
         Assert.Equal(JsonValueKind.Null, list.Json.GetProperty("items")[0].GetProperty("figures").ValueKind); // without the salary class the figures are not shown
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(plain, $"{Certificates}/{list.Json.GetProperty("items")[0].GetProperty("id").GetGuid()}", Ct)).Status);
+    }
+
+    [Fact]
+    [Trait("ChangeRequest", "CR-201")]
+    public async Task CR_201_R_2105_a_certificate_and_a_rewards_statement_count_the_month_once_and_a_return_refuses_an_early_salary_run()
+    {
+        // By hand: 50,000 a month, 40,000 of it paid early (80%). The month: gross 50,000, "already paid" 40,000, 10,000 to pay. The year's true figures: 50,000, no deduction, net 50,000.
+        var r = await PayslipRig.CreateAsync(_h, fx, lockRun: false);
+        var rig = r.Pay.Rig;
+        var officer = await OfficerAsync(r);
+        var from = rig.Period.Start.AddDays(-400);
+        object Plain() => new { validFrom = PayRunRig.Iso(from), method = "manual", proRataRule = "none", statutoryFlags = new { } };
+        var payment = await rig.ComponentAsync("earning", 80, Plain(), oneTime: true);
+        var recovery = await rig.ComponentAsync("deduction", 81, Plain(), oneTime: true);
+        await _h.ExecAsync("update hrm.pay_groups set early_release_enabled = true where id = $1", Ct, rig.Group); // the held switch has its own test (EarlySalaryTests)
+        var created = await _h.PostAsync(rig.Manager, PayRunRig.Runs, new
+        {
+            payGroupId = rig.Group, payPeriodId = rig.Period.Id, kind = "early_salary", employmentIds = new[] { r.A },
+            earlySalary = new { releaseDate = PayRunRig.Iso(rig.Period.Start.AddDays(14)), sharePercent = 80, reason = "TEST", paymentComponentId = payment.Id, recoveryComponentId = recovery.Id },
+        }, Ct);
+        Assert.True(created.Status == HttpStatusCode.Created, created.Body);
+        var early = created.Json.GetProperty("id").GetGuid();
+        await rig.AskAsync(early);
+        await rig.RunJobsAsync();
+        await r.LockAsync(early);
+        await r.LockAsync(await r.CalculatedRunAsync());
+        Assert.Equal(10_000m, await _h.ScalarAsync<decimal>("select net from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, r.Run, r.A));
+
+        await DocumentTemplateAsync(r, "test_return_early", "report", "csv", "employee_no\n{{ for l in lines }}{{ l.employee_no }}\n{{ end }}");
+        var template = await ReturnTemplateAsync(r, "test_return_early", "return", "csv", "test_return_early", """{"source":"run_results"}""");
+        var refused = await _h.PostAsync(officer, Returns + "/generate", new { templateId = template, payRunIds = new[] { r.Run, early }, periodLabel = "TEST-E" }, Ct);
+        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.return.run_early_salary"), (refused.Status, refused.Json.GetProperty("title").GetString()));
+
+        await DocumentTemplateAsync(r, "test_certificate_early", "certificate", "pdf", "<div><p>{{ employee.employee_no }} {{ figures.gross }}</p></div>");
+        await ReturnTemplateAsync(r, "test_certificate_early", "certificate", "pdf", "test_certificate_early", """{"source":"tax_year_totals"}""");
+        var year = await _h.ScalarAsync<int>("select tax_year from hrm.pay_results where pay_run_id = $1 limit 1", Ct, r.Run);
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(officer, Certificates + "/generate", new { companyId = rig.Company, taxYear = year, employmentId = r.A }, Ct)).Status);
+        await RunJobAsync(r);
+        var item = Assert.Single((await _h.GetAsync(officer, $"{Certificates}?companyId={rig.Company}&taxYear={year}", Ct)).Json.GetProperty("items").EnumerateArray());
+        var figures = item.GetProperty("figures");
+        Assert.Equal((50_000m, 0m, 50_000m), (Money(figures, "gross"), Money(figures, "deductions"), Money(figures, "net")));
+
+        var reader = await _h.UserAsync(Ct);
+        await _h.AssignAsync(reader, await _h.RoleAsync(Ct, ["hrm.comp.rewards.read", "hrm.pay_results.read", "hrm.pay.results.read", "hrm.employments.read"], [("*", "all")], [("*", "class:salary", "editable")]), null, rig.Today.AddDays(-1), null, Ct);
+        var statement = await _h.GetAsync(reader, $"/api/hrm/rewards/{r.A}/{year}", Ct);
+        Assert.True(statement.Status == HttpStatusCode.OK, statement.Body);
+        var pay = statement.Json.GetProperty("sections").GetProperty("pay");
+        Assert.Equal((50_000m, 0m, 50_000m), (pay.GetProperty("gross").GetDecimal(), pay.GetProperty("deductions").GetDecimal(), pay.GetProperty("net").GetDecimal()));
+        Assert.DoesNotContain(recovery.Code, statement.Body, StringComparison.Ordinal); // "already paid" is no deduction line of the year
+        Assert.DoesNotContain(payment.Code, statement.Body, StringComparison.Ordinal);
     }
 
     // ------------------------------------------------------------------ support

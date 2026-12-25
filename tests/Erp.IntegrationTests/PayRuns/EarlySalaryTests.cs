@@ -112,6 +112,12 @@ public sealed class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
         await LockAsync(p.Rig, regular);
         Assert.Equal(6_000m, await BalanceAsync(early));
 
+        // Nothing is left to pay for anybody: asking for the batches makes none and marks the run paid, so the period can close (R-2109).
+        var nothing = await p.BatchesAsync(regular);
+        Assert.True(nothing.Status == HttpStatusCode.OK, nothing.Body);
+        Assert.Equal((0, "paid"), (nothing.Json.GetProperty("items").GetArrayLength(), nothing.Json.GetProperty("runStatus").GetString()));
+        Assert.Equal("paid", await _h.ScalarAsync<string>("select status from hrm.pay_runs where id = $1", Ct, regular));
+
         // The next month: 5% of the gross at most (R-2096), the rest waits; the line names the month it was paid early.
         var next = await p.Rig.RunAsync();
         await CalculatedAsync(p.Rig, next);
