@@ -212,6 +212,11 @@ internal sealed class ResultReversalService(
 
         if (apply)
         {
+            // The period and the later ones of the tax year first, in their order: a run of them that is being locked waits and then sees the reversal, or is locked before it (R-2129, review E3).
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                select 1 from hrm.pay_periods p join hrm.pay_results r on r.id = {plan.ResultId} join hrm.pay_periods own on own.id = r.pay_period_id
+                where p.pay_group_id = own.pay_group_id and p.tax_year = own.tax_year and p.start_date >= own.start_date order by p.start_date for no key update of p
+                """, ct).ConfigureAwait(false);
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_results where id = {plan.ResultId} for no key update", ct).ConfigureAwait(false);
         }
 

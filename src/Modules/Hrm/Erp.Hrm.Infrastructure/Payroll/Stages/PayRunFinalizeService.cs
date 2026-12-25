@@ -109,7 +109,6 @@ internal sealed class PayRunFinalizeService(
         }
 
         var user = actor.UserId;
-        var now = clock.UtcNow;
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var run = await HoldAsync(runId, cancellationToken).ConfigureAwait(false);
         if (run.Status != "approved" || run.RowVersion != probe.RowVersion)
@@ -119,6 +118,7 @@ internal sealed class PayRunFinalizeService(
 
         // S1.83b (R-2129): the locks of one period's runs follow each other, so the second sees what the first locked (a lock that lets rows naming the period be added: the retroactive job does).
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_periods where id = {run.PayPeriodId} for no key update", cancellationToken).ConfigureAwait(false);
+        var now = clock.UtcNow; // read after the wait: the times of a period's locks are in the order the locks were given (R-2149)
 
         // S1.43 (FR-XM-29): a final-settlement run locks only when every leaver's settlement is approved and the run worked out exactly its lines.
         if (await Settlements.SettlementLocking.NotReadyAsync(db, run, cancellationToken).ConfigureAwait(false) is { Count: > 0 } notReady)

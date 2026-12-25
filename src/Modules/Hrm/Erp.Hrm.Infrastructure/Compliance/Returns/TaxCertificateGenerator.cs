@@ -101,8 +101,9 @@ internal sealed class TaxCertificateGenerator(HrmDbContext db, IClock clock, ICu
         var units = assignment is null ? [] : await org.FindAsync(OrgRecordKind.OrgUnit, [assignment.OrgUnitId], ct).ConfigureAwait(false);
 
         var previous = await db.Set<PreviousEmployerIncome>().AsNoTracking().Where(p => p.EmploymentId == employmentId && p.TaxYear == taxYear).ToListAsync(ct).ConfigureAwait(false);
+        var locked = await Payroll.Stages.RunLocks.AtAsync(db, [.. rows.Select(r => r.Run.Id)], ct).ConfigureAwait(false);
         var figures = ReturnRules.Figures(
-            [.. rows.Select(r => new CertificateResult(r.Period.StartDate, r.Result.Gross, r.Result.Deductions, r.Result.Net, r.Result.EmployerCost, r.Result.TaxableIncomeYtd, r.Result.TaxYtd, r.Result.SeparateTaxedIncome, r.Result.SeparateTax, r.Result.UpdatedAt))],
+            [.. rows.Select(r => new CertificateResult(r.Period.StartDate, r.Result.Gross, r.Result.Deductions, r.Result.Net, r.Result.EmployerCost, r.Result.TaxableIncomeYtd, r.Result.TaxYtd, r.Result.SeparateTaxedIncome, r.Result.SeparateTax, locked.GetValueOrDefault(r.Run.Id), r.Result.UpdatedAt))],
             [.. previous.Select(p => new PreviousEmployerLine(p.TaxableIncome, p.TaxDeducted))]);
 
         var resultIds = rows.Select(r => r.Result.Id).ToList();

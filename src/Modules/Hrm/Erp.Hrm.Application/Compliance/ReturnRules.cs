@@ -128,7 +128,7 @@ public static class ReturnRules
     {
         ArgumentNullException.ThrowIfNull(results);
         ArgumentNullException.ThrowIfNull(previous);
-        var ytd = PayslipRules.Ytd([.. results.Select(r => new YtdResult(r.PeriodStart, r.Gross, r.Deductions, r.Net, r.EmployerCost, r.TaxableIncomeYtd, r.TaxYtd, r.WorkedOutAt))], DateOnly.MaxValue);
+        var ytd = PayslipRules.Ytd([.. results.Select(r => new YtdResult(r.PeriodStart, r.Gross, r.Deductions, r.Net, r.EmployerCost, r.TaxableIncomeYtd, r.TaxYtd, r.LockedAt, r.WorkedOutAt))], DateOnly.MaxValue);
         var separateIncome = results.Sum(r => r.SeparateTaxedIncome);
         var separateTax = results.Sum(r => r.SeparateTax);
         return new CertificateFigures(
@@ -155,7 +155,7 @@ public static class ReturnRules
 }
 
 /// <summary>One final pay result as a certificate needs it.</summary>
-public sealed record CertificateResult(DateOnly PeriodStart, decimal Gross, decimal Deductions, decimal Net, decimal EmployerCost, decimal TaxableIncomeYtd, decimal TaxYtd, decimal SeparateTaxedIncome, decimal SeparateTax, DateTimeOffset WorkedOutAt);
+public sealed record CertificateResult(DateOnly PeriodStart, decimal Gross, decimal Deductions, decimal Net, decimal EmployerCost, decimal TaxableIncomeYtd, decimal TaxYtd, decimal SeparateTaxedIncome, decimal SeparateTax, DateTimeOffset? LockedAt, DateTimeOffset WorkedOutAt);
 
 /// <summary>A previous employer's income of the tax year (S1.36b), shown apart from this employer's figures.</summary>
 public sealed record PreviousEmployerLine(decimal TaxableIncome, decimal TaxDeducted);

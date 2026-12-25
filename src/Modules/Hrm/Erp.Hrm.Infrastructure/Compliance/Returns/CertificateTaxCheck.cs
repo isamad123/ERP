@@ -19,10 +19,14 @@ internal static class CertificateTaxCheck
         ArgumentNullException.ThrowIfNull(db);
         var ids = only?.ToArray();
         return [.. await db.Database.SqlQuery<Guid>($"""
-            with counted as (
-                select r.id, r.employment_id, e.person_id, r.pay_run_id, r.pay_period_id, r.tax_ytd, r.updated_at, p.start_date, p.end_date
+            with runs as (
+                select x.id, (select max((e ->> 'at')::timestamptz) from jsonb_array_elements(x.stage_log) e where e ->> 'stage' = 'locked') as locked_at
+                from hrm.pay_runs x where x.company_id = {companyId}),
+            counted as (
+                select r.id, r.employment_id, e.person_id, r.pay_run_id, r.pay_period_id, r.tax_ytd, r.updated_at, p.start_date, p.end_date, k.locked_at
                 from hrm.pay_results r
                 join hrm.pay_runs run on run.id = r.pay_run_id
+                join runs k on k.id = r.pay_run_id
                 join hrm.pay_periods p on p.id = r.pay_period_id
                 join hrm.employments e on e.id = r.employment_id
                 where r.company_id = {companyId} and r.tax_year = {taxYear} and run.status in ('locked', 'paid', 'posted', 'closed') and run.kind <> 'held_release'
@@ -42,7 +46,7 @@ internal static class CertificateTaxCheck
                 join hrm.pay_result_lines l on l.result_id = c.id and l.component_id = f.component_id
                 group by c.id),
             taxed as (select c.*, coalesce(d.tax, 0) as tax from counted c left join deducted d on d.id = c.id),
-            last as (select distinct on (employment_id) * from taxed order by employment_id, start_date desc, updated_at desc)
+            last as (select distinct on (employment_id) * from taxed order by employment_id, start_date desc, locked_at desc nulls last, updated_at desc)
             select l.employment_id as "Value" from last l
             join taxed t on t.person_id = l.person_id
             where {ids}::uuid[] is null or l.employment_id = any({ids})

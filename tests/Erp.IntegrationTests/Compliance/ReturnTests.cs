@@ -274,7 +274,7 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
 
     /// <summary>S1.83b (R-2149): one rule says which of a month's results holds the year to date: the certificate, the payslip and the tax report of the next month all follow it.</summary>
     [Fact]
-    public async Task S183b_FR_HRM_CPL_05_FR_HRM_PAY_28_FR_HRM_PAY_29_with_a_bonus_run_beside_the_regular_run_the_year_to_date_is_that_of_the_run_worked_out_last()
+    public async Task S183b_FR_HRM_CPL_05_FR_HRM_PAY_28_FR_HRM_PAY_29_with_a_bonus_run_beside_the_regular_run_the_year_to_date_is_that_of_the_run_locked_last()
     {
         // TEST ONLY: salary 100,000 a month, 2,500 of tax by the slabs; a bonus of 120% of it taxed apart at 10%.
         var t = await TaxTestSupport.RigAsync(_h, fx);

@@ -40,12 +40,13 @@ public static class PayslipRules
 
     /// <summary>
     /// Year-to-date totals of one employment in one tax year from its results up to and including the period of the slip: the sums of the amounts, and the tax figures of the
-    /// latest result (they are already year-to-date figures that the statutory calculator of the run stored, never worked out here).
+    /// latest result: of the latest month the one whose run was locked last, for the lock lets no run through that does not hold the others (R-2149, R-2129). They are already year-to-date figures that
+    /// the statutory calculator of the run stored, never worked out here.
     /// </summary>
     public static YearToDate Ytd(IReadOnlyCollection<YtdResult> results, DateOnly upToPeriodStart)
     {
         ArgumentNullException.ThrowIfNull(results);
-        var counted = results.Where(r => r.PeriodStart <= upToPeriodStart).OrderBy(r => r.PeriodStart).ThenBy(r => r.WorkedOutAt).ToList();
+        var counted = results.Where(r => r.PeriodStart <= upToPeriodStart).OrderBy(r => r.PeriodStart).ThenBy(r => r.LockedAt ?? DateTimeOffset.MinValue).ThenBy(r => r.WorkedOutAt).ToList();
         var last = counted.Count == 0 ? null : counted[^1];
         return new YearToDate(
             counted.Sum(r => r.Gross), counted.Sum(r => r.Deductions), counted.Sum(r => r.Net), counted.Sum(r => r.EmployerCost),
@@ -53,8 +54,8 @@ public static class PayslipRules
     }
 }
 
-/// <summary>One locked result as the year-to-date needs it; <see cref="WorkedOutAt"/> is when its run last calculated it (a locked result never changes).</summary>
-public sealed record YtdResult(DateOnly PeriodStart, decimal Gross, decimal Deductions, decimal Net, decimal EmployerCost, decimal TaxableIncomeYtd, decimal TaxYtd, DateTimeOffset WorkedOutAt);
+/// <summary>One locked result as the year-to-date needs it; <see cref="LockedAt"/> is when its run was locked last, <see cref="WorkedOutAt"/> when it calculated the result, for runs whose log names no lock.</summary>
+public sealed record YtdResult(DateOnly PeriodStart, decimal Gross, decimal Deductions, decimal Net, decimal EmployerCost, decimal TaxableIncomeYtd, decimal TaxYtd, DateTimeOffset? LockedAt, DateTimeOffset WorkedOutAt);
 
 /// <summary>Year-to-date totals; <see cref="Periods"/> is how many results they add up.</summary>
 public sealed record YearToDate(decimal Gross, decimal Deductions, decimal Net, decimal EmployerCost, decimal TaxableIncomeYtd, decimal TaxYtd, int Periods);

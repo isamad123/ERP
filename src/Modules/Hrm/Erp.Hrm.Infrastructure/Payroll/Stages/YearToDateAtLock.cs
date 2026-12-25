@@ -38,6 +38,17 @@ internal static class YearToDateAtLock
                                      && (p.Id == period.Id || res.UpdatedAt >= run.CreatedAt || (other.Status == "cancelled" && other.UpdatedAt >= run.CreatedAt)
                                          || db.Set<PayResultReversal>().Any(v => v.ResultId == res.Id && v.ReversedAt >= run.CreatedAt))
                                select m.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        // Nor may somebody be missed whose result is gone since: taken out of an earlier month's open run, or left incomplete by it (review E2).
+        var gone = await (from m in db.Set<PayRunEmployee>().AsNoTracking()
+                          join e in db.Set<Employment>().AsNoTracking() on m.EmploymentId equals e.Id
+                          join e2 in db.Set<Employment>().AsNoTracking() on new { e.PersonId, e.CompanyId } equals new { e2.PersonId, e2.CompanyId }
+                          join was in db.Set<PayRunEmployee>().AsNoTracking() on e2.Id equals was.EmploymentId
+                          join other in db.Set<PayRun>().AsNoTracking() on was.PayRunId equals other.Id
+                          join p in db.Set<PayPeriod>().AsNoTracking() on other.PayPeriodId equals p.Id
+                          where m.PayRunId == run.Id && m.Status != "excluded" && other.Id != run.Id && p.TaxYear == period.TaxYear && p.StartDate < period.StartDate && was.UpdatedAt >= run.CreatedAt
+                                && !db.Set<PayResult>().Any(res => res.PayRunId == was.PayRunId && res.EmploymentId == was.EmploymentId)
+                          select m.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        concerned = [.. concerned.Union(gone)];
         if (concerned.Count == 0)
         {
             return [];
