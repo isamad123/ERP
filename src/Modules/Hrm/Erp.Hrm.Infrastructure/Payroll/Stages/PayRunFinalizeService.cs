@@ -60,6 +60,9 @@ internal sealed class PayRunFinalizeService(
     /// <summary>S1.39b: an advance the run's results pay was paid out or cancelled since the calculation; the run is calculated again to leave it out.</summary>
     public const string AdvanceChanged = "errors.hrm.pay.run.advance_changed";
 
+    /// <summary>S1.83b (R-2129): another run was locked, reopened, worked out again or reversed since the calculation, so the tax year to date of the results is not the one that stands; the run is calculated again.</summary>
+    public const string YearToDateChanged = "errors.hrm.pay.run.year_to_date_changed";
+
     /// <summary>S1.39b (FR-XM-27): the period has a reversed result that no correction run has paid again yet; it closes once the correction run is closed.</summary>
     public const string ReversalUncorrected = "errors.hrm.pay.run.reversal_uncorrected";
     public const string NotReopenable = "errors.hrm.pay.run.not_reopenable";
@@ -114,6 +117,9 @@ internal sealed class PayRunFinalizeService(
             return PeopleResult.Conflict(NotLockable, new Dictionary<string, object?> { ["status"] = run.Status });
         }
 
+        // S1.83b (R-2129): the locks of one period's runs follow each other, so the second sees what the first locked (a lock that lets rows naming the period be added: the retroactive job does).
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_periods where id = {run.PayPeriodId} for no key update", cancellationToken).ConfigureAwait(false);
+
         // S1.43 (FR-XM-29): a final-settlement run locks only when every leaver's settlement is approved and the run worked out exactly its lines.
         if (await Settlements.SettlementLocking.NotReadyAsync(db, run, cancellationToken).ConfigureAwait(false) is { Count: > 0 } notReady)
         {
@@ -155,12 +161,15 @@ internal sealed class PayRunFinalizeService(
         // S1.39b (review finding 5): an adjustment the results used but that was deferred from this run since its calculation is changed too: the lock never pays it.
         var deferred = Retro.RetroInputProvider.Deferred(run.StageLog);
         retroChanged += retroUsed.Count(deferred.Contains);
-        if (approved is null || approved != fingerprint || pending > 0 || retroChanged > 0 || advanceChanged > 0 || blocked.Count > 0)
+        var yearChanged = await YearToDateAtLock.ChangedAsync(db, run, rows, cancellationToken).ConfigureAwait(false);
+        if (approved is null || approved != fingerprint || pending > 0 || retroChanged > 0 || advanceChanged > 0 || yearChanged.Count > 0 || blocked.Count > 0)
         {
             // The run cannot be finalized as approved: it goes back to calculated with the new flags and its approval let go, so it is fixed (or recalculated),
             // validated and approved again (nothing is approved by itself, FR-XM-32). The refusal is recorded in the stage log.
             var cause = approved is null || approved != fingerprint ? ChangedSinceApproval : pending > 0 ? InputsSinceCalculation : retroChanged > 0 ? RetroChanged
-                : advanceChanged > 0 ? AdvanceChanged : BlockingAtLock;
+                : advanceChanged > 0 ? AdvanceChanged : yearChanged.Count > 0 ? YearToDateChanged : BlockingAtLock;
+            var concerned = yearChanged.Take(100).ToList();
+            var numbers = await db.Set<Employment>().AsNoTracking().Where(e => concerned.Contains(e.Id)).OrderBy(e => e.EmployeeNo).Select(e => e.EmployeeNo).ToListAsync(cancellationToken).ConfigureAwait(false);
             foreach (var (row, merged) in blocked)
             {
                 row.ValidationFlags = merged;
@@ -175,6 +184,7 @@ internal sealed class PayRunFinalizeService(
                 ["cause"] = cause,
                 ["pendingInputs"] = pending,
                 ["retroChanged"] = retroChanged,
+                ["yearToDateChanged"] = yearChanged.Count,
                 ["blocking"] = blocked.Count,
                 ["flags"] = counts,
                 ["resultsFingerprint"] = fingerprint,
@@ -190,7 +200,9 @@ internal sealed class PayRunFinalizeService(
                 ["retroChanged"] = retroChanged,
                 ["blocking"] = blocked.Count,
                 ["flags"] = counts,
-                ["employmentIds"] = blocked.Take(100).Select(b => b.Row.EmploymentId).ToList(),
+                ["yearToDateChanged"] = yearChanged.Count,
+                ["employeeNumbers"] = numbers,
+                ["employmentIds"] = blocked.Select(b => b.Row.EmploymentId).Concat(yearChanged).Distinct().Take(100).ToList(),
             });
         }
 

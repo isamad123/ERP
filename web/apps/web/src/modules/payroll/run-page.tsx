@@ -111,9 +111,10 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
     const lines: string[] = [];
     if (typeof x.pendingInputs === 'number' && x.pendingInputs > 0) lines.push(t('run.lock.pending', { count: count(x.pendingInputs) }));
     if (typeof x.blocking === 'number' && x.blocking > 0) lines.push(t('run.lock.blocking', { count: count(x.blocking) }));
+    if (typeof x.yearToDateChanged === 'number' && x.yearToDateChanged > 0 && Array.isArray(x.employeeNumbers)) lines.push(t('run.lock.yearToDate', { count: count(x.yearToDateChanged), numbers: x.employeeNumbers.slice(0, 20).join(', ') + (x.yearToDateChanged > 20 ? ' …' : '') }));
     const cause = error.key.replace('errors.hrm.pay.run.', '');
     if (cause === 'not_live') return { tone: 'danger', text, link: { to: '/setup', text: t('run.lock.notLive.link') } };
-    if (['changed_since_approval', 'blocking_at_lock', 'inputs_since_calculation', 'retro_changed'].includes(cause)) {
+    if (['changed_since_approval', 'blocking_at_lock', 'inputs_since_calculation', 'retro_changed', 'year_to_date_changed'].includes(cause)) {
       return { tone: 'warning', text: `${t('run.lock.sentBack')} ${text}`, lines: [...lines, t(`run.lock.sentBack.next.${cause}` as MessageKey)] };
     }
     return { tone: 'danger', text, lines };
