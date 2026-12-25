@@ -5,6 +5,7 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Attendance;
+using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Contracts.Generated;
@@ -29,6 +30,8 @@ namespace Erp.Hrm.Infrastructure.Attendance.Location;
 /// <item><c>hrm.location_evidence.read</c> (HR Admin only in the baseline) adds positions, gridded by default or exact when asked, and the evidence of one punch; first the
 /// viewer acknowledges the acceptable-use text, and while <c>hrm.att.evidence_purpose_required</c> is on says why. Every such answer is written to the access log with
 /// what it covered and the purpose.</item>
+/// <item>The permission alone never opens a position (S1.81c, R-1929): the field rules of the roles that grant it are asked too, person by person. A role that masks personal
+/// fields (the four roles of R-534, and any copy a customer made of them) shows no grid cell, so it shows no exact position either.</item>
 /// <item>The executive summary counts per site only and needs its own permission and the switch <c>hrm.att.map_executive_enabled</c> (MD-17).</item>
 /// </list>
 /// A position or a grid cell is never written to a log or an error.
@@ -40,6 +43,7 @@ internal sealed class LocationMapService(
     IPermissionChecker permissions,
     ICallerAccess caller,
     IDataScopeFilter scope,
+    IFieldAccess fields,
     IFieldEncryptorProvider keys,
     ISensitiveAccessLog accessLog,
     IOrgStructure org,
@@ -51,6 +55,9 @@ internal sealed class LocationMapService(
     public const string ExecutiveOff = "errors.hrm.location.executive_off";
     public const string UseVersionInvalid = "errors.hrm.location.use_version";
     public const string LanguageInvalid = "errors.hrm.location.use_language";
+
+    /// <summary>The field whose rules decide whether a role shows a position at all (class personal).</summary>
+    private const string PositionField = "grid_cell";
 
     private static readonly string[] Current = ["pre_joining", "active", "on_notice", "separated"];
 
@@ -120,7 +127,7 @@ internal sealed class LocationMapService(
         var people = await scope.ApplyAsync(db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == company && Current.Contains(e.Status)), MapScope, "read", Source, ct).ConfigureAwait(false);
         if (precision != LocationMapRules.PrecisionSite)
         {
-            people = await scope.ApplyAsync(people, EvidenceScope, "read", Source, ct).ConfigureAwait(false);
+            people = (await scope.ApplyAsync(people, EvidenceScope, "read", Source, ct).ConfigureAwait(false)).Where(await PositionShownAsync(ct).ConfigureAwait(false));
         }
 
         if (query.EmploymentId is { } one)
@@ -281,6 +288,11 @@ internal sealed class LocationMapService(
             return PeopleResult.NotFound;
         }
 
+        if (!await db.Set<Employment>().AsNoTracking().Where(e => e.Id == person.Id).AnyAsync(await PositionShownAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(); // R-1929: the role that covers this person hides personal fields
+        }
+
         var gate = await GateAsync(v.CompanyId, query.Purpose, ct).ConfigureAwait(false);
         if (gate.Refusal is not null)
         {
@@ -410,10 +422,21 @@ internal sealed class LocationMapService(
 
     // ------------------------------------------------------------------ helpers
 
-    /// <summary>Whether the caller holds the evidence permission for the company (a map then shows positions of the people its scope also covers).</summary>
-    private async Task<bool> EvidenceAllowedAsync(Guid company, CancellationToken ct) =>
+    /// <summary>
+    /// Whether the caller holds the evidence permission for the company through a role whose field rules show a position (a map then shows positions of the people its scope
+    /// also covers, <see cref="PositionShownAsync"/>).
+    /// </summary>
+    internal async Task<bool> EvidenceAllowedAsync(Guid? company, CancellationToken ct) =>
         await permissions.HasPermissionAsync(LocationPermissions.EvidenceRead, ct).ConfigureAwait(false)
-        && await caller.CoversCompanyAsync(LocationPermissions.EvidenceRead, company, ct).ConfigureAwait(false);
+        && await caller.CoversCompanyAsync(LocationPermissions.EvidenceRead, company, ct).ConfigureAwait(false)
+        && (await fields.ForAsync(LocationEvidenceAccess.Fields, "read", company, ct).ConfigureAwait(false)).Of(PositionField) >= FieldAccessLevel.ReadOnly;
+
+    /// <summary>
+    /// The people whose position the caller's roles show (S1.81c, R-1929), judged person by person by the roles whose data scope covers them, as every other personal field
+    /// (review R-534 H1). The sealed position has no field rule of its own: it is never more open than the coarser grid cell, which is class personal.
+    /// </summary>
+    private async Task<Expression<Func<Employment, bool>>> PositionShownAsync(CancellationToken ct) =>
+        (await fields.PlanAsync(LocationEvidenceAccess.Fields, EvidenceScope, "read", Source, ct).ConfigureAwait(false)).RowsWhere(PositionField, FieldAccessLevel.ReadOnly);
 
     /// <summary>The acceptable-use acknowledgement first (409 with the version to acknowledge), then the purpose while the company asks for one (R-975, R-976).</summary>
     private async Task<(string? Purpose, PeopleResult? Refusal)> GateAsync(Guid company, string? typed, CancellationToken ct)

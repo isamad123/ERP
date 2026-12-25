@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Attendance;
@@ -33,10 +32,7 @@ internal sealed class LocationPointsExportReader(IServiceProvider services) : IE
 
     public async Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken)
     {
-        var permissions = services.GetRequiredService<IPermissionChecker>();
-        var caller = services.GetRequiredService<ICallerAccess>();
-        var evidence = await permissions.HasPermissionAsync(LocationPermissions.EvidenceRead, cancellationToken).ConfigureAwait(false)
-            && await caller.CoversCompanyAsync(LocationPermissions.EvidenceRead, companyId, cancellationToken).ConfigureAwait(false);
+        var evidence = await services.GetRequiredService<LocationMapService>().EvidenceAllowedAsync(companyId, cancellationToken).ConfigureAwait(false);
         var columns = new List<(ExportColumn, string)>([.. Plain.Select(c => (new ExportColumn(c.Key, c.Json, null, false), "visible"))]);
         columns.AddRange(Restricted.Select(c => (new ExportColumn(Snake(c), c, "restricted", false), evidence ? "visible" : "hidden")));
         return columns;
