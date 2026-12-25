@@ -1,7 +1,8 @@
 // The summary before something is published (S1.74d2; FR-ADM-NAV-04, FR-ADM-NAV-07, R-2082).
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { VersionChangesPanel } from './configure-changes';
+import { UsesFold, UsesPanel } from './configure-uses';
 import type { VersionChangeSummary } from '../../api/configure-changes';
 import { json, shell, show as render } from './access-test-support';
 
@@ -38,5 +39,32 @@ describe('FR-ADM-NAV-07 the summary before something is published', () => {
   it('does not stop the person when it cannot be loaded', async () => {
     show(null);
     expect(await screen.findByText(/The summary could not be loaded/)).toBeTruthy();
+  });
+});
+
+describe('FR-ADM-NAV-06 what uses an object', () => {
+  const serve = (answer: unknown) => { const asked: string[] = []; vi.stubGlobal('fetch', vi.fn(async (url: string) => { asked.push(url); return answer ? json(answer) : json({ title: 'errors.unexpected' }, 500); })); return asked; };
+
+  it('names what the person may read, and counts the rest', async () => {
+    serve([{ usedBy: 'approval_route', count: 3, names: [{ en: 'Leave' }, { en: 'Loans' }] }, { usedBy: 'person', count: 1, names: [] }]);
+    render('/', '/', <UsesPanel kind="role" id="r1" />, shell([]));
+    expect((await screen.findAllByRole('listitem')).map((i) => i.textContent)).toEqual(['3 approval routes: Leave, Loans and 1 more', '1 person']);
+  });
+
+  it('is asked for only when the folded part is opened, and says when nothing uses it', async () => {
+    const asked = serve([]);
+    render('/', '/', <UsesFold kind="policy" id="p1" />, shell([]));
+    expect(asked).toEqual([]);
+    const fold = screen.getByText('Where it is used').closest('details')!;
+    fold.open = true;
+    fireEvent(fold, new Event('toggle'));
+    expect(await screen.findByText('Nothing found that uses it.')).toBeTruthy();
+    expect(asked).toEqual(['/api/hrm/policies/p1/uses']);
+  });
+
+  it('says that it could not be loaded, so nobody takes silence for "not used"', async () => {
+    serve(null);
+    render('/', '/', <UsesPanel kind="field" id="f1" />, shell([]));
+    expect(await screen.findByText(/What uses it could not be loaded/)).toBeTruthy();
   });
 });

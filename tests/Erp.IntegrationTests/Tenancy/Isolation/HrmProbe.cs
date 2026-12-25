@@ -2942,6 +2942,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             // S1.23a: the policy framework (A's policy, draft, company and employment).
             "GET /api/hrm/policy-types" => ("/api/hrm/policy-types", null),
             "POST /api/hrm/policies" => ("/api/hrm/policies", Json(new { companyId = m.Org.Company, policyType = "probation", code = "PB" + Guid.NewGuid().ToString("N")[..8], name = new { en = "Probe" }, parameters = new { months = 2 } })),
+            "GET /api/hrm/policies/{id:guid}/uses" => ($"/api/hrm/policies/{m.Policy}/uses", null), // S1.74d2
             "GET /api/hrm/policies/{id:guid}/detail" => ($"/api/hrm/policies/{m.Policy}/detail", null),
             "PUT /api/hrm/policies/{id:guid}/name" => ($"/api/hrm/policies/{m.Policy}/name", Json(new { name = new { en = "Renamed" }, rowVersion = m.PolicyVersion })),
             "POST /api/hrm/policies/{id:guid}/versions" => ($"/api/hrm/policies/{m.Policy}/versions", Json(new { parameters = new { months = 4 } })),

@@ -107,6 +107,7 @@ public sealed class TemplateProbe(IsolationFixture fx, WebApplication app)
             "GET /api/doc/templates/{id:guid}/versions" => new Plan($"/api/doc/templates/{m.Active}/versions", () => null, HttpStatusCode.NotFound, HttpStatusCode.OK),
             "POST /api/doc/templates/{id:guid}/versions" => new Plan($"/api/doc/templates/{m.Active}/versions", () => Json(new { body = "<p>Probe two</p>" }), HttpStatusCode.NotFound, HttpStatusCode.Created),
             "POST /api/doc/templates/{id:guid}/retire" => new Plan($"/api/doc/templates/{m.Active}/retire", () => Json(new { rowVersion = m.ActiveRow }), HttpStatusCode.NotFound, HttpStatusCode.OK),
+            "GET /api/doc/templates/{id:guid}/uses" => new Plan($"/api/doc/templates/{m.Active}/uses", () => null, HttpStatusCode.NotFound, HttpStatusCode.OK), // S1.74d2
             "GET /api/doc/templates/versions/{versionId:guid}/changes" => new Plan($"/api/doc/templates/versions/{m.DraftVersion}/changes", () => null, HttpStatusCode.NotFound, HttpStatusCode.OK), // S1.74d2
             "PUT /api/doc/templates/versions/{versionId:guid}" => new Plan($"/api/doc/templates/versions/{m.DraftVersion}", () => Json(new { body = "<p>Changed</p>", rowVersion = m.DraftVersionRow }), HttpStatusCode.NotFound, HttpStatusCode.OK),
             "POST /api/doc/templates/versions/{versionId:guid}/activate" => new Plan($"/api/doc/templates/versions/{m.DraftVersion}/activate", () => Json(new { rowVersion = m.DraftVersionRow }), HttpStatusCode.NotFound, HttpStatusCode.OK),

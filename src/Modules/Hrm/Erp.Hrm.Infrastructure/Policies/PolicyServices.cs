@@ -45,6 +45,7 @@ public static class PolicyServices
     {
         services.AddHrmPolicyCore();
         services.AddScoped<IPolicyService, PolicyService>();
+        services.AddSingleton<Erp.Kernel.Contracts.Metadata.IDependencySource, HrmDependencies>(); // S1.74d2 (FR-ADM-NAV-06)
         services.AddScoped<IHeldChangeHandler, PolicyVersionChangeHandler>();
         services.AddScoped<IHeldChangeHandler, PolicyAssignmentChangeHandler>();
         services.AddSingleton<Erp.Kernel.Contracts.Packs.IPackObjectHandler>(sp => new PolicyPackHandler(sp.GetRequiredService<PolicyTypeCatalog>())); // S1.23b

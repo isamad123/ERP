@@ -13,6 +13,7 @@ import { ApiProblem } from '../../api/client';
 import { FORMATS, templatesApi, type DocPreview, type EntityFields, type Format, type TemplateRow, type TemplateVersion } from '../../api/templates';
 import { nameOf } from '../../api/workflow';
 import { useShell } from '../../shell/context';
+import { UsesFold, UsesPanel } from './configure-uses';
 import { useRefused } from './config-parts';
 import { VersionChangesPanel } from './configure-changes';
 import { ConfirmDialog, PlaceholderList } from './tpl-parts';
@@ -108,6 +109,7 @@ function TemplateDetail({ template, all, fields, versionId, onVersion, onVariant
       <p className="erp-small erp-muted">{t('tpl.facts', { kind: t(`tpl.kind.${template.kind}` as MessageKey), language: t(`tpl.language.${template.language}` as MessageKey), source: t(`tpl.source.${template.source}` as MessageKey) })}</p>
       {template.kind !== 'part' && <p className="erp-small">{letterhead ? t('tpl.letterhead.uses', { name: nameOf(letterhead.nameI18n, locale) }) : t('tpl.letterhead.none')}</p>}
       {template.kind === 'part' && template.code === 'letterhead' && <Banner tone="info">{t('tpl.letterhead.part')}</Banner>}
+      <UsesFold kind="template" id={template.id} />
       <TemplateVersions key={shown?.id ?? 'none'} template={template} versions={list} shown={shown} entity={entity ?? null} onVersion={onVersion} onVariant={onVariant} />
     </section>
   );
@@ -195,7 +197,9 @@ function TemplateVersions({ template, versions, shown, entity, onVersion, onVari
       )}
       {retiring && (
         <ConfirmDialog title={t('tpl.retire.title')} effect={t('tpl.retire.effect')} confirmLabel={t('tpl.retire.confirm')} danger onClose={() => setRetiring(false)}
-          onConfirm={async () => { await templatesApi.retire(template.id, template.rowVersion); await reload(); toast.success(t('tpl.retired')); }} />
+          onConfirm={async () => { await templatesApi.retire(template.id, template.rowVersion); await reload(); toast.success(t('tpl.retired')); }}>
+          <UsesPanel kind="template" id={template.id} />
+        </ConfirmDialog>
       )}
     </>
   );
