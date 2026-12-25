@@ -2948,6 +2948,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/policies/{id:guid}/retire" => ($"/api/hrm/policies/{m.DraftPolicy}/retire", Json(new { effectiveFrom = "2025-01-01", rowVersion = m.DraftPolicyVersion })),
             "PUT /api/hrm/policy-versions/{id:guid}/parameters" => ($"/api/hrm/policy-versions/{m.Draft}/parameters", Json(new { parameters = new { bands = new[] { new { serviceMonthsFrom = 0, days = 60 } } }, rowVersion = m.DraftVersion })),
             "DELETE /api/hrm/policy-versions/{id:guid}/draft" => ($"/api/hrm/policy-versions/{m.Draft}/draft?rowVersion={m.DraftVersion}", null),
+            "GET /api/hrm/policy-versions/{id:guid}/changes" => ($"/api/hrm/policy-versions/{m.Draft}/changes", null), // S1.74d2
             "POST /api/hrm/policy-versions/{id:guid}/activate" => ($"/api/hrm/policy-versions/{m.Draft}/activate", Json(new { effectiveFrom = "2024-01-01", rowVersion = m.DraftVersion })),
             "GET /api/hrm/policy-assignment-sets" => ($"/api/hrm/policy-assignment-sets?companyId={m.Org.Company}&policyType=probation", null),
             "POST /api/hrm/policy-assignment-sets/check" => ("/api/hrm/policy-assignment-sets/check", Json(SetBody(m))),

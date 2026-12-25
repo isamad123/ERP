@@ -52,6 +52,8 @@ public static class TemplateEndpoints
             RunAsync(async () => Results.Created("/api/doc/templates/" + id + "/versions", await s.NewVersionAsync(id, body, ct).ConfigureAwait(false)))), "record_action", TemplatePermissions.VersionsCreate);
         Tag(g.MapPost("/{id:guid}/retire", (Guid id, RowVersionRequest body, ITemplateService s, CancellationToken ct) =>
             RunAsync(async () => Results.Ok(await s.RetireAsync(id, body.RowVersion, ct).ConfigureAwait(false)))), "record_action", TemplatePermissions.TemplatesUpdate);
+        Tag(g.MapGet("/versions/{versionId:guid}/changes", (Guid versionId, ITemplateService s, CancellationToken ct) =>
+            RunAsync(async () => Results.Ok(await s.ChangesAsync(versionId, ct).ConfigureAwait(false)))), "record_action", TemplatePermissions.VersionsRead); // S1.74d2 (FR-ADM-NAV-07)
         Tag(g.MapPut("/versions/{versionId:guid}", (Guid versionId, VersionUpdate body, ITemplateService s, CancellationToken ct) =>
             RunAsync(async () => Results.Ok(await s.UpdateDraftAsync(versionId, new TemplateVersionEdit(body.Body, body.OutputFormat), body.RowVersion, ct).ConfigureAwait(false)))), "record_action", TemplatePermissions.VersionsUpdate);
         Tag(g.MapPost("/versions/{versionId:guid}/activate", (Guid versionId, RowVersionRequest body, ITemplateService s, CancellationToken ct) =>

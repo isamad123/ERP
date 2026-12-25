@@ -14,6 +14,7 @@ import { policiesApi, type JsonObject, type PolicyRow, type PolicyType, type Pol
 import { nameOf, type Names } from '../../api/workflow';
 import { useShell } from '../../shell/context';
 import { NamePair, cleanNames, useRefused } from '../admin/config-parts';
+import { VersionChangesPanel } from '../admin/configure-changes';
 import AssignmentsPage from './policy-assignments';
 import { CompanyPicker, DateInput, POLICIES_PATH, Sections, useCompany, useDay, useParamsState, useTypeName, useTypes } from './policies-common';
 import { defaultFor, diffParameters, newestFirst, showValue } from './policies-model';
@@ -355,6 +356,7 @@ function DraftCard({ policy, version, type, canManage }: { policy: PolicyView; v
             <Button variant="primary" isPending={busy} isDisabled={!from} onPress={() => { void activate(); }}>{t('pol.activate.confirm')}</Button></>)}>
           <div className="erp-stack">
             <p>{t('pol.activate.body')}</p>
+            <VersionChangesPanel kind="policy" versionId={version.id} />
             {failure && <Banner tone="danger">{failure}</Banner>}
             <DateInput label={t('pol.activate.date')} value={from} onChange={setFrom} isRequired error={errors.effectiveFrom ?? null} />
             <TextField label={t('pol.reason')} help={t('pol.reason.help')} value={reason} onChange={setReason} maxLength={500} />

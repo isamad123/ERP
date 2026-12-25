@@ -14,6 +14,7 @@ import { FORMATS, templatesApi, type DocPreview, type EntityFields, type Format,
 import { nameOf } from '../../api/workflow';
 import { useShell } from '../../shell/context';
 import { useRefused } from './config-parts';
+import { VersionChangesPanel } from './configure-changes';
 import { ConfirmDialog, PlaceholderList } from './tpl-parts';
 import { NewTemplate } from './doctemplates-new';
 import './doctemplates-messages';
@@ -188,7 +189,9 @@ function TemplateVersions({ template, versions, shown, entity, onVersion, onVari
       )}
       {shown && activating && (
         <ConfirmDialog title={t('tpl.activate.title', { n: shown.version })} effect={t('tpl.activate.effect')} confirmLabel={t('tpl.activate.confirm', { n: shown.version })} onClose={() => setActivating(false)}
-          onConfirm={async () => { await templatesApi.activate(shown.id, shown.rowVersion); await reload(); toast.success(t('tpl.activated', { n: shown.version })); }} />
+          onConfirm={async () => { await templatesApi.activate(shown.id, shown.rowVersion); await reload(); toast.success(t('tpl.activated', { n: shown.version })); }}>
+          <VersionChangesPanel kind="template" versionId={shown.id} />
+        </ConfirmDialog>
       )}
       {retiring && (
         <ConfirmDialog title={t('tpl.retire.title')} effect={t('tpl.retire.effect')} confirmLabel={t('tpl.retire.confirm')} danger onClose={() => setRetiring(false)}

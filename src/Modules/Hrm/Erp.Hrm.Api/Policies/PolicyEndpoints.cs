@@ -44,6 +44,8 @@ public static class PolicyEndpoints
             PersonEndpoints.Answer(await s.EditDraftAsync(id, body, ct).ConfigureAwait(false))), "record_action", Versions, PolicyPermissions.Manage);
         Tag(app.MapDelete("/api/hrm/policy-versions/{id:guid}/draft", async (Guid id, [FromQuery] long? rowVersion, IPolicyService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.DeleteDraftAsync(id, rowVersion, ct).ConfigureAwait(false))), "record_action", Versions, PolicyPermissions.Manage);
+        Tag(app.MapGet("/api/hrm/policy-versions/{id:guid}/changes", async (Guid id, IPolicyService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ChangesAsync(id, ct).ConfigureAwait(false))), "record_action", Versions, PolicyPermissions.Read); // S1.74d2 (FR-ADM-NAV-07)
         Tag(app.MapPost("/api/hrm/policy-versions/{id:guid}/activate", async (Guid id, PolicyDateRequest body, IPolicyService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ActivateAsync(id, body, ct).ConfigureAwait(false))), "record_action", Versions, PolicyPermissions.Manage);
         Tag(app.MapGet("/api/hrm/policy-assignment-sets", async ([FromQuery] Guid? companyId, [FromQuery] string? policyType, [FromQuery] DateOnly? asOf, IPolicyService s, CancellationToken ct) =>

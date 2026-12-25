@@ -74,7 +74,7 @@ internal abstract class PolicyChangeHandler(IServiceProvider services, IDataScop
     /// <summary>The refusal (as a person-service answer) or null; applies the change when <paramref name="apply"/>.</summary>
     protected abstract Task<PeopleResult?> RunAsync(HeldChange change, HrmDbContext db, bool apply, CancellationToken ct);
 
-    protected PolicyWriter Writer(HrmDbContext db) => new(db, Types, services.GetRequiredService<IOrgStructure>(), services.GetRequiredService<ICustomFieldCatalog>());
+    protected PolicyWriter Writer(HrmDbContext db) => new(db, Types, services.GetRequiredService<IOrgStructure>(), services.GetRequiredService<ICustomFieldCatalog>(), services.GetRequiredService<Erp.Kernel.Contracts.Audit.IAuditEvents>());
 
     protected Task<DateOnly> TodayAsync(HrmDbContext db, Guid company, CancellationToken ct) =>
         new EmploymentApplier(db, services.GetRequiredService<ISettings>(), PolicyResolver.For(db, services)).TodayAsync(company, Clock.UtcNow, ct);

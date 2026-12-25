@@ -7,6 +7,7 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Documents;
+using Erp.Kernel.Contracts.Audit;
 using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Infrastructure.Itg;
 using Erp.Kernel.Contracts.Generated;
@@ -105,6 +106,23 @@ public sealed partial class TemplateService(
         return await NotificationConsumer.ReadAsync(c, null, $"select {VersionColumns} from doc.template_versions where template_id = $1 order by version desc", ReadVersion, cancellationToken, templateId).ConfigureAwait(false);
     }
 
+    public async Task<VersionChangeSummary> ChangesAsync(Guid versionId, CancellationToken cancellationToken)
+    {
+        await RequireAsync(TemplatePermissions.VersionsRead, cancellationToken).ConfigureAwait(false);
+        await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        var version = await FindVersionAsync(c, null, versionId, cancellationToken).ConfigureAwait(false) ?? throw new DocumentException(TemplateErrors.NotFound, 404);
+        var template = (await FindTemplateAsync(c, version.TemplateId, cancellationToken).ConfigureAwait(false))!;
+        await RequireCompanyAsync(TemplatePermissions.VersionsRead, template.CompanyId, cancellationToken).ConfigureAwait(false);
+        return await ChangesAsync(c, template, version, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>What activating this version changes against the one in force (FR-ADM-NAV-07).</summary>
+    private static async Task<VersionChangeSummary> ChangesAsync(NpgsqlConnection c, TemplateView template, TemplateVersionView version, CancellationToken ct)
+    {
+        var inForce = template.ActiveVersionId is { } id && id != version.Id ? await FindVersionAsync(c, null, id, ct).ConfigureAwait(false) : null;
+        return VersionChanges.OfText(inForce?.Version, inForce?.Body, version.Body);
+    }
+
     public async Task<TemplateVersionView> NewVersionAsync(Guid templateId, TemplateVersionEdit edit, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(edit);
@@ -182,6 +200,7 @@ public sealed partial class TemplateService(
         var now = clock.UtcNow;
         var limits = await LimitsAsync(c, template.CompanyId, now, cancellationToken).ConfigureAwait(false);
         CheckBody(version.Body, version.OutputFormat, template.Language, FindProvider(template.EntityType)?.Fields ?? [], template.Kind == TemplateKinds.Part, limits.MaxKb, now, cancellationToken);
+        var summary = await ChangesAsync(c, template, version, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await IdentityDb.ExecuteAsync(c, tx, "select pg_advisory_xact_lock(hashtext('doc.template_versions'))", cancellationToken).ConfigureAwait(false);
         var retired = await NotificationConsumer.ReadAsync(c, tx, """
@@ -198,6 +217,7 @@ public sealed partial class TemplateService(
         await IdentityDb.ExecuteAsync(c, tx, "update doc.templates set active_version_id = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1", cancellationToken, template.Id, versionId, now, actor.UserId).ConfigureAwait(false);
         var entries = retired.Select(id => Change("doc.template_versions", id, "status", new JsonObject { ["field"] = "status", ["before"] = "active", ["after"] = "retired" }, now, template.CompanyId)).ToList();
         entries.Add(Change("doc.template_versions", versionId, "status", new JsonObject { ["field"] = "status", ["before"] = "draft", ["after"] = "active" }, now, template.CompanyId));
+        entries.Add(Change("doc.template_versions", versionId, "update", new JsonObject { ["field"] = "changes", ["after"] = JsonSerializer.SerializeToNode(summary, JsonSerializerOptions.Web) }, now, template.CompanyId));
         await AuditDb.AppendChangesAsync(c, tx, entries, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return (await FindVersionAsync(c, null, versionId, cancellationToken).ConfigureAwait(false))!;

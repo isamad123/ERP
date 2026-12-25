@@ -1,0 +1,13 @@
+{
+  "changes.title": "What this changes",
+  "changes.against": "Compared with version {n}, the version in force:",
+  "changes.first": "This is the first version, so everything in it is new.",
+  "changes.none": "Nothing: the content is the same as in version {n}.",
+  "changes.failed": "The summary could not be loaded. You can still go on; it is stored with the change.",
+  "changes.where": "Where",
+  "changes.before": "In force",
+  "changes.after": "New",
+  "changes.line": "Line {n}",
+  "changes.absent": "(nothing)",
+  "changes.more": "There are more changes than are listed here."
+}

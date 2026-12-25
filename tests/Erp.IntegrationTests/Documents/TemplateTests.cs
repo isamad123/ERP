@@ -224,6 +224,11 @@ public sealed class TemplateTests(TenancyFixture fx) : IAsyncLifetime
         var stale = await _rig.PutJsonAsync(admin, $"/api/doc/templates/versions/{draft}", JsonSerializer.Serialize(new { body = "<p>x</p>", rowVersion = second.Json.GetProperty("rowVersion").GetInt64() }), Ct);
         Assert.Equal(HttpStatusCode.Conflict, stale.Status); // stale row version
 
+        // FR-ADM-NAV-07 (S1.74d2): what it changes against the version in force is shown before it is activated, and stored with the activation.
+        var summary = (await _rig.GetAsync(admin, $"/api/doc/templates/versions/{draft}/changes", Ct)).Json;
+        Assert.Equal(1, summary.GetProperty("against").GetInt32());
+        Assert.Equal(["<p>one</p>", "<p>two b</p>"], summary.GetProperty("changes").EnumerateArray().Select(x => x.GetProperty("before").GetString() ?? x.GetProperty("after").GetString()));
+
         var activated = await PostAsync(admin, $"/api/doc/templates/versions/{draft}/activate", new { rowVersion = changed.Json.GetProperty("rowVersion").GetInt64() });
         Assert.Equal(HttpStatusCode.OK, activated.Status);
         var statuses = (await _rig.GetAsync(admin, $"/api/doc/templates/{template}/versions", Ct)).Json.EnumerateArray().ToDictionary(v => v.GetProperty("version").GetInt32(), v => v.GetProperty("status").GetString());
@@ -231,6 +236,7 @@ public sealed class TemplateTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("active", statuses[2]);
         Assert.Equal(draft, await _rig.ScalarAsync<Guid>("select active_version_id from doc.templates where id = $1", Ct, template));
         Assert.True(await _rig.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'doc.template_versions' and action = 'status'", Ct) >= 2); // every change is audited
+        Assert.Equal(1, await _rig.ScalarAsync<long>("select count(*) from aud.change_log where entity_id = $1 and changes::text like '%two b%' and changes::text like '%\"against\"%'", Ct, draft));
     }
 
     [Fact]

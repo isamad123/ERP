@@ -180,14 +180,23 @@ public sealed class WorkflowAdministrationTests(TenancyFixture fx) : IAsyncLifet
         Assert.Equal("active", await _w.H.ScalarAsync<string>("select status from wf.workflow_versions where id = $1", Ct, draft));
         Assert.Equal(checker, await _w.H.ScalarAsync<Guid>("select activated_by from wf.workflow_versions where id = $1", Ct, draft));
 
+        // FR-ADM-NAV-04, FR-ADM-NAV-07 (S1.74d2): the summary of a first version says that it is one, and it is stored with the activation that the second administrator approved.
+        var stored = await _w.H.ScalarAsync<string>("select changes::text from aud.change_log where entity_id = $1 and changes::text like '%steps[payroll]%'", Ct, draft);
+        Assert.Contains("steps[payroll].approver", stored, StringComparison.Ordinal);
+
         // A draft edited after the request was made cannot be activated by approving the old request.
         var second = (await _w.PostAsync(maker, $"/api/wf/definitions/{definition}/versions", new { copyOf = draft }, Ct)).Json.GetProperty("id").GetGuid();
+        var same = (await _w.GetAsync(maker, $"/api/wf/versions/{second}/changes", Ct)).Json;
+        Assert.Equal((await _w.H.ScalarAsync<int>("select version from wf.workflow_versions where id = $1", Ct, draft), 0), (same.GetProperty("against").GetInt32(), same.GetProperty("changes").GetArrayLength()));
         var request2 = (await _w.PostAsync(maker, $"/api/wf/versions/{second}/activate", new { rowVersion = 1 }, Ct)).Json.GetProperty("requestId").GetGuid();
         Assert.Equal(HttpStatusCode.OK, (await _w.PutAsync(maker, $"/api/wf/versions/{second}", $$"""{"rowVersion": 1, "route": {{Route(Step("other", UserApprover(maker)))}}}""", Ct)).Status);
         var stale = await _w.PostAsync(checker, $"/api/iam/maker-checker-requests/{request2}/approve", new { reason = "ok" }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, stale.Status);
         Assert.Contains("errors.workflow.version_changed", stale.Body, StringComparison.Ordinal);
         Assert.Equal("draft", await _w.H.ScalarAsync<string>("select status from wf.workflow_versions where id = $1", Ct, second));
+        var changed = (await _w.GetAsync(maker, $"/api/wf/versions/{second}/changes", Ct)).Json.GetProperty("changes").EnumerateArray().Select(c => c.GetProperty("path").GetString()).ToList();
+        Assert.Contains("steps[payroll].key", changed);
+        Assert.Contains("steps[other].key", changed);
     }
 
     [Fact]

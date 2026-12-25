@@ -239,8 +239,13 @@ public sealed class PolicyTests(TenancyFixture fx) : IAsyncLifetime
         var start = Today.AddDays(10);
         var before = await _h.PostAsync(_hr, $"/api/hrm/policy-versions/{v2}/activate", new { effectiveFrom = Iso(from), rowVersion = edited.Json.GetProperty("rowVersion").GetInt64() }, Ct);
         Assert.Equal("errors.hrm.policy.activate_after", before.Json.GetProperty("errors").GetProperty("effectiveFrom")[0].GetString());
+        // FR-ADM-NAV-04, FR-ADM-NAV-07 (S1.74d2): the summary before it is activated, and the same summary in the audit with the activation.
+        var summary = (await _h.GetAsync(_hr, $"/api/hrm/policy-versions/{v2}/changes", Ct)).Json;
+        var change = Assert.Single(summary.GetProperty("changes").EnumerateArray());
+        Assert.Equal((1, "days", "20", "25"), (summary.GetProperty("against").GetInt32(), change.GetProperty("path").GetString(), change.GetProperty("before").GetString(), change.GetProperty("after").GetString()));
         var activated = await _h.PostAsync(_hr, $"/api/hrm/policy-versions/{v2}/activate", new { effectiveFrom = Iso(start), rowVersion = edited.Json.GetProperty("rowVersion").GetInt64() }, Ct);
         Assert.True(activated.Status == HttpStatusCode.OK, activated.Body);
+        Assert.Contains("\"before\": \"20\"", await _h.ScalarAsync<string>("select details::text from aud.security_events where event_type = 'hrm.policy_version_activated' and details::text like '%' || $1 || '%'", Ct, v2.ToString()), StringComparison.Ordinal);
 
         var dayBefore = (await ExplainAsync(employee, "test_leave", start.AddDays(-1))).GetProperty("matches")[0];
         Assert.Equal(1, dayBefore.GetProperty("version").GetInt32());

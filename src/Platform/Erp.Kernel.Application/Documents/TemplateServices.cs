@@ -19,6 +19,9 @@ public interface ITemplateService
     Task<TemplateVersionView> UpdateDraftAsync(Guid versionId, TemplateVersionEdit edit, long rowVersion, CancellationToken cancellationToken);
 
     /// <summary>Makes a draft the active version; the version that was active becomes retired.</summary>
+    /// <summary>What activating this version changes against the one in force (S1.74d2, FR-ADM-NAV-07).</summary>
+    Task<Contracts.Audit.VersionChangeSummary> ChangesAsync(Guid versionId, CancellationToken cancellationToken);
+
     Task<TemplateVersionView> ActivateAsync(Guid versionId, long rowVersion, CancellationToken cancellationToken);
 
     /// <summary>Takes a template out of use (its active version becomes retired).</summary>
