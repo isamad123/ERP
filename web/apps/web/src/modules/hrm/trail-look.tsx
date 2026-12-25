@@ -69,7 +69,7 @@ export function TeamLook() {
 function TeamAnswer({ data }: { data: TeamTrail }) {
   const { t } = useText();
   const f = useTrailFormat();
-  const shows = [data.shows.periods && t('trail.shows.periods'), data.shows.route && t('trail.shows.route'), data.shows.times && t('trail.shows.times')].filter(Boolean).join(', ');
+  const shows = new Intl.ListFormat(f.lang).format([data.shows.periods && t('trail.shows.periods'), data.shows.route && t('trail.shows.route'), data.shows.times && t('trail.shows.times')].filter((x): x is string => !!x));
   return (
     <div className="erp-stack">
       <p role="status">{t('trail.team.shows', { list: shows })}</p>

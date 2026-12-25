@@ -2,7 +2,7 @@
 // the company's rules, publishes the notice, records the legal review, names one employee and sees it wait for a second person; the employee reads the notice with who
 // sees a trail and accepts it, in English, and reads it right to left in Urdu. The looking screens' map and tables are shown with a stubbed answer (a trail needs a
 // phone, which the browser has none of; the server's own rules for it are tested in tests/Erp.IntegrationTests/Trails).
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { accessible, display, noProblems, openPage, PASSWORD, person, server, shot } from './support';
 
 test.describe.configure({ mode: 'serial' });
@@ -98,9 +98,7 @@ test('CR_199 HR sets up trails and the person reads and accepts the notice', asy
   await context.close();
 });
 
-test('CR_199 R_1949 the supervisor view draws only the answer, on a plain grid with tables', async ({ browser }) => {
-  const viewer = await person(browser, { permissions: ['hrm.trails.read_team', 'org.companies.read'], displayName: 'Sana Supervisor' });
-  const page = viewer.page;
+async function stub(page: Page) {
   await page.route('**/api/hrm/trails/people?*', (route) => route.fulfill({ json: { date: '2027-03-10', total: 1, people: [{ employmentId: 'e1', employeeNo: 'E-101', name: 'Ali Example', state: 'accepted' }] } }));
   await page.route('**/api/hrm/trails/team?*', (route) => route.fulfill({ json: {
     employmentId: 'e1', employeeNo: 'E-101', from: '2027-03-10', to: '2027-03-10', shows: { periods: true, route: true, times: true }, map: { tileUrl: null, attribution: null },
@@ -108,6 +106,12 @@ test('CR_199 R_1949 the supervisor view draws only the answer, on a plain grid w
       line: [[[24.86, 67.0], [24.864, 67.004], [24.866, 67.01]], [[24.87, 67.014], [24.874, 67.012]]],
       places: [{ at: '2027-03-10T04:05:00Z', place: [24.86, 67.0] }, { at: '2027-03-10T05:00:00Z', place: [24.866, 67.01] }, { at: '2027-03-10T07:00:00Z', place: [24.874, 67.012] }] }],
   } }));
+}
+
+test('CR_199 R_1949 the supervisor view draws only the answer, on a plain grid with tables', async ({ browser }) => {
+  const viewer = await person(browser, { permissions: ['hrm.trails.read_team', 'org.companies.read'], displayName: 'Sana Supervisor' });
+  const page = viewer.page;
+  await stub(page);
   await page.goto('/time/trails');
   await page.getByRole('button', { name: /Employee/ }).click();
   await page.getByRole('option', { name: /E-101/ }).click();
@@ -120,4 +124,25 @@ test('CR_199 R_1949 the supervisor view draws only the answer, on a plain grid w
   await shot(page, 'trails-team-en-1280');
   noProblems(page);
   await viewer.context.close();
+
+  // The same answer read right to left: the map is geographic and not mirrored, its tables are.
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await display(context, { language: 'ur' });
+  const ur = await openPage(context);
+  await stub(ur);
+  await ur.goto('/sign-in');
+  await ur.locator('input[name="username"]').fill(viewer.username);
+  await ur.locator('input[name="password"]').fill(PASSWORD);
+  await ur.locator('button[type="submit"]').click();
+  await expect(ur.locator('.erp-shell main h1')).toBeVisible();
+  await ur.goto('/time/trails');
+  await ur.getByRole('button', { name: /ملازم/ }).click();
+  await ur.getByRole('option', { name: /E-101/ }).click();
+  await ur.getByRole('button', { name: 'دکھائیں', exact: true }).click();
+  await expect(ur.locator('.erp-map-line polyline')).toHaveCount(2);
+  expect(await ur.evaluate(() => document.documentElement.dir)).toBe('rtl');
+  await accessible(ur, 'trail team ur');
+  await shot(ur, 'trails-team-ur-1280');
+  noProblems(ur);
+  await context.close();
 });
