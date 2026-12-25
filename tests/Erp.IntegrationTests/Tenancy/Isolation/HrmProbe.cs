@@ -205,6 +205,20 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = made.Path;
             body = made.Body;
         }
+        else if (TrailRoute(endpoint.Pattern))
+        {
+            // S1.81b: A's trail rules, notice, assignment of another employee and, for the phone's command, a running session on the token user's phone (device-bound sessions in both customers).
+            if (endpoint.Pattern == Trails + "/points")
+            {
+                tokenA = await PhoneTokenAsync(fx.CodeA, ct);
+                tokenB = await PhoneTokenAsync(fx.CodeB, ct);
+            }
+
+            var made = await TrailSetupAsync(a, endpoint, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
         else if (TaskRoute(endpoint.Pattern))
         {
             // S1.67a: A's task type, template and task in the status the action needs (assigned to the token user's own employment), A's field-duty assignment.
@@ -3428,6 +3442,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             var key when key.Contains("/api/hrm/recruitment/", StringComparison.Ordinal) => (endpoint.Pattern, null),
             // S1.67a: placeholder; TaskSetupAsync makes A's own material and replaces it.
             var key when TaskRoute(endpoint.Pattern) => (endpoint.Pattern, null),
+            // S1.81b: placeholder; TrailSetupAsync makes A's own material and replaces it.
+            var key when TrailRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.72a: placeholder; CaseSetupAsync makes A's own material and replaces it.
             var key when CaseRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.72c: placeholder; HelpdeskSetupAsync makes A's own material and replaces it.
