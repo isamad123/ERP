@@ -9,6 +9,7 @@ import { Banner, Button, Dialog, EmptyState, ErrorPanel, Link, PageHeader, Selec
 import { formatDateTime, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { expensesApi, type ClaimView, type NewClaimContext, type ReimburseVia } from '../../api/expenses';
 import { ApiProblem } from '../../api/client';
+import { travelApi } from '../../api/travel';
 import { useShell } from '../../shell/context';
 import { FIELD_OF, checkLines, claimBody, draftOf, emptyLine, serverProblems, type LineDraft, type LineErrors } from './expense-model';
 import { LinesEditor, LinesTable } from './expense-lines';
@@ -16,8 +17,11 @@ import { ClaimStatusChip, Money, PaymentChip, useCategories, useExpenseRefusal }
 import { ReceiptsPanel, useReceipts } from './expense-receipts';
 import './expenses.css';
 import './expenses-messages';
+import './trips-messages';
 
 export const EXPENSES_PATH = '/expenses';
+/** Takes the trip off a draft; leaving the member out keeps it (S1.75d). */
+const NO_TRIP = '00000000-0000-0000-0000-000000000000';
 
 const contextKey = (employmentId?: string) => ['hrm', 'expenses', 'context', employmentId ?? ''];
 
@@ -102,12 +106,16 @@ function ClaimEditor({ context, view }: { context: NewClaimContext; view: ClaimV
   const currency = view?.currencyCode ?? context.currencyCode ?? '';
   const [title, setTitle] = useState(view?.title ?? '');
   const [via, setVia] = useState<ReimburseVia>(view?.reimburseVia ?? 'payroll');
+  const [params] = useSearchParams();
+  const [trip, setTrip] = useState(view ? view.travelRequestId ?? '' : params.get('trip') ?? '');
   const [lines, setLines] = useState<LineDraft[]>(() => (view ? view.lines.map(draftOf) : [emptyLine(currency, context.today)]));
   const [tried, setTried] = useState(false);
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const categories = useCategories(context.companyId);
+  const { can } = useShell();
+  const trips = useQuery({ queryKey: ['hrm', 'trips', 'open', context.employmentId], queryFn: ({ signal }) => travelApi.open(context.employmentId as string, signal), enabled: !!context.employmentId && can('hrm.travel_requests.read') });
   const receipts = useReceipts(view?.id ?? null);
   const categoryMap = new Map((categories.data ?? []).map((c) => [c.id, c]));
   const first = useRef(true);
@@ -133,7 +141,7 @@ function ClaimEditor({ context, view }: { context: NewClaimContext; view: ClaimV
 
   const header = { title, reimburseVia: via, ...(view || !context.onBehalf || !context.employmentId ? {} : { employmentId: context.employmentId }) };
   const save = async (): Promise<ClaimView> => {
-    const body = claimBody(header, lines, categoryMap, view ? { rowVersion: view.rowVersion } : {});
+    const body = claimBody(header, lines, categoryMap, { ...(view ? { rowVersion: view.rowVersion } : {}), ...(trip ? { travelRequestId: trip } : view?.travelRequestId ? { travelRequestId: NO_TRIP } : {}) });
     return (view ? await expensesApi.update(view.id, body) : await expensesApi.create(body)) as ClaimView;
   };
   const fail = (e: unknown) => {
@@ -202,6 +210,8 @@ function ClaimEditor({ context, view }: { context: NewClaimContext; view: ClaimV
         <TextField label={t('expc.field.title')} help={t('expc.field.title.help')} maxLength={120} value={title} onChange={setTitle} />
         <SelectField label={t('expc.field.via')} isRequired value={via} onChange={(v) => setVia(v as ReimburseVia)}
           options={[{ id: 'payroll', label: t('expc.via.payroll') }, { id: 'payment_batch', label: t('expc.via.payment_batch') }]} help={t(`expc.via.${via}.help` as MessageKey)} />
+        {(trips.data ?? []).length > 0 && <SelectField label={t('trip.forClaim')} help={t('trip.forClaim.help')} value={trip || '-'} onChange={(v) => setTrip(v === '-' ? '' : v)}
+          options={[{ id: '-', label: t('trip.forClaim.none') }, ...(trips.data ?? []).map((r) => ({ id: r.id, label: `${r.requestNo} ${r.purpose}` }))]} />}
         <p className="erp-small erp-muted">{t('expc.field.currency', { currency })}</p>
       </div>
       {categories.isPending && <Skeleton lines={2} />}
@@ -228,6 +238,8 @@ function ClaimEditor({ context, view }: { context: NewClaimContext; view: ClaimV
     </div>
   );
 }
+
+const nonZero = (v: string | null | undefined): boolean => !!v && /[1-9]/.test(v);
 
 /** A claim that is waiting, decided, paid or cancelled: facts, totals, lines, receipts, and the withdraw action while it waits. */
 export function ClaimReadOnly({ view }: { view: ClaimView }) {
@@ -261,6 +273,9 @@ export function ClaimReadOnly({ view }: { view: ClaimView }) {
         <dt>{t('expc.facts.submitted')}</dt><dd>{when(view.submittedAt)}</dd>
         <dt>{t('expc.facts.total')}</dt><dd><Money value={view.totalAmount} currency={view.currencyCode} /></dd>
         {(view.status === 'approved' || view.status === 'reimbursed' || view.approvedTotal !== null) && <><dt>{t('expc.facts.approvedTotal')}</dt><dd><Money value={view.approvedTotal} currency={view.currencyCode} /></dd></>}
+        {nonZero(view.companyPaidTotal) && <><dt>{t('trip.claim.companyPaid')}</dt><dd><Money value={view.companyPaidTotal} currency={view.currencyCode} /></dd></>}
+        {nonZero(view.advanceAppliedTotal) && <><dt>{t('trip.claim.advance')}</dt><dd><Money value={view.advanceAppliedTotal} currency={view.currencyCode} /></dd></>}
+        {view.travelRequestId && <><dt>{t('trip.forClaim')}</dt><dd><Link href={`/travel-requests/${view.travelRequestId}`}>{t('trip.claim.open')}</Link></dd></>}
         {(view.status === 'approved' || view.status === 'reimbursed') && (
           <>
             <dt>{t('expc.facts.payment')}</dt><dd><PaymentChip status={view.paymentStatus} /></dd>

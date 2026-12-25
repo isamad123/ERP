@@ -10,7 +10,8 @@ test.describe.configure({ mode: 'serial' });
 const READS = ['hrm.employments.read', 'hrm.employment_assignments.read', 'hrm.persons.read', 'org.companies.read', 'org.org_units.read', 'org.branches.read', 'wf.workflow_instances.read'];
 const MANAGER = [
   'hrm.expense_claims.read', 'hrm.expense_claims.create', 'hrm.expense_claims.decide', 'hrm.expense_categories.read', 'hrm.expense_categories.create', 'hrm.expense_categories.update',
-  'hrm.exchange_rates.read', 'hrm.exchange_rates.create', 'hrm.exchange_rates.update', 'wf.workflow_tasks.read', 'wf.workflow_tasks.decide', 'itg.exports.run', ...READS,
+  'hrm.exchange_rates.read', 'hrm.exchange_rates.create', 'hrm.exchange_rates.update',
+  'hrm.travel_requests.read', 'hrm.travel_requests.create', 'hrm.travel_request_legs.read', 'hrm.card_statements.read', 'hrm.card_statements.manage', 'hrm.card_statement_lines.read', 'wf.workflow_tasks.read', 'wf.workflow_tasks.decide', 'itg.exports.run', ...READS,
 ];
 const COLLEAGUE = ['hrm.expense_claims.read', 'hrm.expense_claims.create', 'hrm.expense_categories.read', ...READS];
 
@@ -18,6 +19,8 @@ let manager: Awaited<ReturnType<typeof person>>;
 let colleague: Awaited<ReturnType<typeof person>>;
 let seed: Awaited<ReturnType<typeof server.leaveSeed>>;
 let claimId = '';
+let tripId = '';
+let cardId = '';
 
 async function signIn(page: Page, username: string): Promise<void> {
   await page.goto('/sign-in');
@@ -107,6 +110,52 @@ test('FR-HRM-EXP-03 FR-XM-32 the manager sees the card in the inbox, reduces the
   await context.close();
 });
 
+test('FR-HRM-EXP-04 a person plans a trip with its itinerary and an advance and saves it as a draft', async () => {
+  const page = manager.page;
+  await page.goto('/travel-requests/new');
+  await expect(page.getByRole('heading', { name: 'New travel request' })).toBeVisible();
+  await page.getByRole('textbox', { name: /Purpose of the trip/ }).fill('Client visit');
+  await typeDate(page, page.getByRole('group', { name: /First day/ }), '2027-03-01');
+  await typeDate(page, page.getByRole('group', { name: /Last day/ }), '2027-03-03');
+  await page.getByRole('textbox', { name: /Estimated cost/ }).fill('2000.50');
+  await page.getByRole('textbox', { name: /Advance needed/ }).fill('3000');
+  await page.getByRole('textbox', { name: /^From/ }).fill('Lahore');
+  await page.getByRole('textbox', { name: /^To/ }).fill('Karachi');
+  await typeDate(page, page.getByRole('group', { name: /^Day/ }), '2027-03-01');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('The advance cannot be more than the estimated cost.')).toBeVisible(); // the server's words at the field
+  await page.getByRole('textbox', { name: /Advance needed/ }).fill('1500');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByRole('heading', { name: /^Travel request TR-/ })).toBeVisible();
+  tripId = /\/travel-requests\/([^/?]+)/.exec(page.url())?.[1] ?? '';
+  expect(tripId).not.toBe('');
+});
+
+test('FR-HRM-EXP-08 finance reads a statement file, says who pays and imports it; a transaction is ignored with a reason', async () => {
+  const page = manager.page;
+  await page.goto('/card-statements/new');
+  await page.getByLabel('Statement file').setInputFiles({ name: 'march.csv', mimeType: 'text/csv', buffer: Buffer.from('Date,Amount,Merchant\n03/04/2026,"1,250.75",Hotel\n04/04/2026,90,Taxi\n') });
+  await page.getByRole('button', { name: /How dates are written/ }).click();
+  await page.getByRole('option', { name: 'dd/MM/yyyy' }).click();
+  await page.getByRole('button', { name: 'Read the file' }).click();
+  await expect(page.getByText('2 transactions read.', { exact: false })).toBeVisible();
+  await page.getByRole('textbox', { name: /Statement reference/ }).fill('MARCH-2026');
+  await page.getByRole('textbox', { name: /Statement currency/ }).fill('PKR');
+  await expect(page.getByRole('button', { name: 'Import and match' })).toBeDisabled(); // who pays is never assumed
+  await page.getByRole('button', { name: /Who pays the card issuer/ }).click();
+  await page.getByRole('option', { name: 'The company pays' }).click();
+  await page.getByRole('button', { name: 'Import and match' }).click();
+  await expect(page.getByRole('heading', { name: 'Card statement MARCH-2026' })).toBeVisible();
+  cardId = /\/card-statements\/([^/?]+)/.exec(page.url())?.[1] ?? '';
+  await page.getByRole('button', { name: /Choose for Taxi/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Match this transaction' });
+  await expect(dialog.getByText('No expense has this amount and currency.')).toBeVisible();
+  await dialog.getByRole('textbox', { name: /give a reason/ }).fill('Private, repaid');
+  await dialog.getByRole('button', { name: 'Ignore transaction' }).click();
+  await expect(page.getByText('Private, repaid')).toBeVisible();
+  noProblems(page);
+});
+
 test('FR-HRM-EXP-02 FR-HRM-EXP-05 GHR-06 the expense screens in English and Urdu, light and dark, at three widths', async ({ browser }) => {
   const screens = (user: 'manager' | 'colleague') => (user === 'manager'
     ? [
@@ -115,6 +164,10 @@ test('FR-HRM-EXP-02 FR-HRM-EXP-05 GHR-06 the expense screens in English and Urdu
       { path: '/expenses/finance', name: 'finance', ready: 'main h1' },
       { path: '/payroll/expense-categories', name: 'categories', ready: 'main :is([role="grid"], ul[aria-label])' },
       { path: '/payroll/exchange-rates', name: 'rates', ready: 'main :is([role="grid"], ul[aria-label])' },
+      { path: '/travel-requests', name: 'trips', ready: 'main :is([role="grid"], ul[aria-label])' },
+      { path: `/travel-requests/${tripId}`, name: 'trip', ready: 'main ol li' },
+      { path: '/card-statements', name: 'cards', ready: 'main :is([role="grid"], ul[aria-label])' },
+      { path: `/card-statements/${cardId}`, name: 'card', ready: 'main table' },
     ]
     : [
       { path: `/expenses/new?employment=${seed.reports[1]}`, name: 'new', ready: 'main [role="group"]' },

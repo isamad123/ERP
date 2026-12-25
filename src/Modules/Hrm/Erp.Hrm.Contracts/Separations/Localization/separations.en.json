@@ -39,6 +39,7 @@
   "hrm.separation.open.asset_custody": "Asset {detail} not yet returned",
   "hrm.separation.open.expense_claim": "Expense claim {detail} not yet paid",
   "hrm.separation.open.loan": "Loan or advance {detail} still to be settled",
+  "hrm.separation.open.travel_advance": "Travel advance of trip {detail} still to be settled",
   "permissions.hrm.probation_records.propose": "Proposing confirm, extend or not confirm at the end of a probation",
   "permissions.hrm.separations.exit_data": "Recording the exit reason, rehire eligibility and note, and waiving a notice shortfall",
   "permissions.hrm.separations.read": "Reading separations in the data scope of the grant (resignations, exits, alumni) and what is still open for a leaver",
