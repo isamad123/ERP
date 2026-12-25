@@ -45,7 +45,7 @@ public static class PayslipRules
     public static YearToDate Ytd(IReadOnlyCollection<YtdResult> results, DateOnly upToPeriodStart)
     {
         ArgumentNullException.ThrowIfNull(results);
-        var counted = results.Where(r => r.PeriodStart <= upToPeriodStart).OrderBy(r => r.PeriodStart).ToList();
+        var counted = results.Where(r => r.PeriodStart <= upToPeriodStart).OrderBy(r => r.PeriodStart).ThenBy(r => r.WorkedOutAt).ToList();
         var last = counted.Count == 0 ? null : counted[^1];
         return new YearToDate(
             counted.Sum(r => r.Gross), counted.Sum(r => r.Deductions), counted.Sum(r => r.Net), counted.Sum(r => r.EmployerCost),
@@ -53,8 +53,8 @@ public static class PayslipRules
     }
 }
 
-/// <summary>One locked result as the year-to-date needs it.</summary>
-public sealed record YtdResult(DateOnly PeriodStart, decimal Gross, decimal Deductions, decimal Net, decimal EmployerCost, decimal TaxableIncomeYtd, decimal TaxYtd);
+/// <summary>One locked result as the year-to-date needs it; <see cref="WorkedOutAt"/> is when its run last calculated it (a locked result never changes).</summary>
+public sealed record YtdResult(DateOnly PeriodStart, decimal Gross, decimal Deductions, decimal Net, decimal EmployerCost, decimal TaxableIncomeYtd, decimal TaxYtd, DateTimeOffset WorkedOutAt);
 
 /// <summary>Year-to-date totals; <see cref="Periods"/> is how many results they add up.</summary>
 public sealed record YearToDate(decimal Gross, decimal Deductions, decimal Net, decimal EmployerCost, decimal TaxableIncomeYtd, decimal TaxYtd, int Periods);

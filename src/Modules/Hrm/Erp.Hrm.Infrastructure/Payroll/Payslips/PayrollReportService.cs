@@ -211,7 +211,7 @@ internal sealed class PayrollReportService(
             .GroupBy(a => a.EmploymentId).ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.ValidFrom).First().OrgUnitId);
         var years = rows.Select(r => r.TaxYear).Distinct().ToList();
         var previous = (await PreviousTaxQuery(period).Where(x => employmentIds.Contains(x.EmploymentId) && years.Contains(x.TaxYear)).ToListAsync(ct).ConfigureAwait(false))
-            .GroupBy(x => (x.EmploymentId, x.TaxYear)).ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.StartDate).ThenByDescending(x => x.ResultId).First().TaxYtd);
+            .GroupBy(x => (x.EmploymentId, x.TaxYear)).ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.StartDate).ThenByDescending(x => x.WorkedOutAt).First().TaxYtd);
         return [.. rows.Select(r => new ReportResult(r.Id, r.EmploymentId, r.EmployeeNo, string.Join(' ', new[] { r.FirstName, r.MiddleName, r.LastName }.Where(s => !string.IsNullOrWhiteSpace(s))),
             assignments.TryGetValue(r.EmploymentId, out var unit) ? unit : null, r.TaxYear, r.PaidDays, r.Gross, r.Deductions, r.Net, r.EmployerCost, r.TaxableIncomeYtd, r.TaxYtd,
             previous.GetValueOrDefault((r.EmploymentId, r.TaxYear))))];
@@ -219,7 +219,7 @@ internal sealed class PayrollReportService(
 
     private sealed class PreviousTax
     {
-        public Guid ResultId { get; init; }
+        public DateTimeOffset WorkedOutAt { get; init; }
 
         public Guid EmploymentId { get; init; }
 
@@ -230,13 +230,15 @@ internal sealed class PayrollReportService(
         public decimal TaxYtd { get; init; }
     }
 
-    /// <summary>The results of final runs (locked or later) of periods before this one: an employee's latest of the tax year is the previous tax to date.</summary>
+    /// <summary>The results of final runs (locked or later) of periods before this one: an employee's latest of the tax year (of its month the one worked out last, as <see cref="PayslipRules.Ytd"/> takes it: R-2149) is the previous
+    /// tax to date. A reversed result paid nothing.</summary>
     private IQueryable<PreviousTax> PreviousTaxQuery(PayPeriod period) =>
         from r in db.Set<PayResult>().AsNoTracking()
         join run2 in db.Set<PayRun>().AsNoTracking() on r.PayRunId equals run2.Id
         join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
         where p.StartDate < period.StartDate && Final.Contains(run2.Status) && run2.Kind != PayRunKinds.HeldRelease // S1.62b: a held-salary release passes on a result already counted
-        select new PreviousTax { ResultId = r.Id, EmploymentId = r.EmploymentId, TaxYear = r.TaxYear, StartDate = p.StartDate, TaxYtd = r.TaxYtd };
+              && !db.Set<PayResultReversal>().Any(v => v.ResultId == r.Id)
+        select new PreviousTax { WorkedOutAt = r.UpdatedAt, EmploymentId = r.EmploymentId, TaxYear = r.TaxYear, StartDate = p.StartDate, TaxYtd = r.TaxYtd };
 
     /// <summary>The totals of every result in <paramref name="visible"/>, with the previous tax to date and the employer contributions only when the report shows them.</summary>
     private async Task<ReportResultTotals> TotalsAsync(IQueryable<PayResult> visible, PayPeriod period, bool previousTax, bool employer, CancellationToken ct)
@@ -257,7 +259,7 @@ internal sealed class PayrollReportService(
             // Each result's latest earlier final result of the same employee and tax year (one index read per result, in the database).
             var earlier = PreviousTaxQuery(period);
             before = await visible.SumAsync(r => earlier.Where(x => x.EmploymentId == r.EmploymentId && x.TaxYear == r.TaxYear)
-                .OrderByDescending(x => x.StartDate).ThenByDescending(x => x.ResultId).Select(x => (decimal?)x.TaxYtd).FirstOrDefault() ?? 0m, ct).ConfigureAwait(false);
+                .OrderByDescending(x => x.StartDate).ThenByDescending(x => x.WorkedOutAt).Select(x => (decimal?)x.TaxYtd).FirstOrDefault() ?? 0m, ct).ConfigureAwait(false);
         }
 
         var contributions = 0m;

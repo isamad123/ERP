@@ -60,7 +60,7 @@ public sealed class ReturnUnitTests
         // Three fictional TEST periods. The year-to-date values are the stored ones of the latest period, nothing is worked out again. As the engine stores them (TaxCalculation), they hold the
         // separate-rate income and tax from the month these were paid; the slab figures are the rest (S1.83b, R-2144: this test expected them to be added a second time, 3,500 and 110).
         CertificateResult R(int month, decimal gross, decimal ded, decimal net, decimal taxableYtd, decimal taxYtd, decimal sepIncome = 0m, decimal sepTax = 0m) =>
-            new(new DateOnly(2026, month, 1), gross, ded, net, 0m, taxableYtd, taxYtd, sepIncome, sepTax);
+            new(new DateOnly(2026, month, 1), gross, ded, net, 0m, taxableYtd, taxYtd, sepIncome, sepTax, new DateTimeOffset(2026, month, 25, 9, 0, 0, TimeSpan.Zero));
         var f = ReturnRules.Figures(
             [R(9, 1000m, 100m, 900m, 3000m, 70m), R(7, 1000m, 100m, 900m, 1000m, 10m), R(8, 1000m, 120m, 880m, 2000m, 60m, 500m, 40m)],
             [new PreviousEmployerLine(7000m, 70m), new PreviousEmployerLine(500m, 5m)]);
@@ -84,7 +84,7 @@ public sealed class ReturnUnitTests
         var f = ReturnRules.Figures([], []);
         Assert.Equal(0m, f.Gross);
         Assert.Equal(0, f.Periods);
-        var json = ReturnRules.ToJson(ReturnRules.Figures([new CertificateResult(new DateOnly(2026, 7, 1), 1234.5m, 0m, 1234.5m, 0m, 1234.5m, 12.3456m, 0m, 0m)], []), "TEST");
+        var json = ReturnRules.ToJson(ReturnRules.Figures([new CertificateResult(new DateOnly(2026, 7, 1), 1234.5m, 0m, 1234.5m, 0m, 1234.5m, 12.3456m, 0m, 0m, DateTimeOffset.UnixEpoch)], []), "TEST");
         Assert.Equal("1234.5000", json["gross"]!.GetValue<string>());
         Assert.Equal("TEST", json["currency"]!.GetValue<string>());
         Assert.Equal("12.3456", json["taxDeducted"]!.GetValue<string>());

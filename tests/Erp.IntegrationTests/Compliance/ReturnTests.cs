@@ -5,6 +5,7 @@ using System.Text.Json;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.PayRuns;
 using Erp.IntegrationTests.Payslips;
+using Erp.IntegrationTests.Policies;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.Documents.Templates;
@@ -246,9 +247,7 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
         await TaxTestSupport.InputAsync(_h, t, employment, t.Periods[0], bonus, 120_000m);
         foreach (var period in t.Periods.Take(2))
         {
-            var run = await TaxTestSupport.CalculateAsync(t, period);
-            await _h.ExecAsync("update hrm.pay_runs set status = 'locked', stage_log = stage_log || jsonb_build_array(jsonb_build_object('stage', 'locked', 'at', now(), 'by', created_by)) where id = $1", Ct, run);
-            await _h.ExecAsync("update hrm.pay_run_employees set run_status = 'locked' where pay_run_id = $1 and status <> 'excluded'", Ct, run);
+            await LockedBySqlAsync(await TaxTestSupport.CalculateAsync(t, period));
         }
 
         var officer = await OfficerAsync(t.Rig);
@@ -273,7 +272,86 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(first, await _h.ScalarAsync<string>("select id::text || figures::text from hrm.statutory_returns where employment_id = $1 and kind = 'certificate' and version_no = 1", Ct, employment));
     }
 
+    /// <summary>S1.83b (R-2149): one rule says which of a month's results holds the year to date: the certificate, the payslip and the tax report of the next month all follow it.</summary>
+    [Fact]
+    public async Task S183b_FR_HRM_CPL_05_FR_HRM_PAY_28_FR_HRM_PAY_29_with_a_bonus_run_beside_the_regular_run_the_year_to_date_is_that_of_the_run_worked_out_last()
+    {
+        // TEST ONLY: salary 100,000 a month, 2,500 of tax by the slabs; a bonus of 120% of it taxed apart at 10%.
+        var t = await TaxTestSupport.RigAsync(_h, fx);
+        var (month, next) = (t.Periods[0], t.Periods[1]);
+        var (_, slab) = await TaxTestSupport.SlabAsync(_h, t.Rig.Company, month.Start);
+        var (_, rate) = await TaxTestSupport.SingleAsync(_h, t.Rig.Company, month.Start, "rate", 0.10m);
+        await TaxTestSupport.RuleAsync(_h, t.Rig, slab, irregular: new { kinds = new object[] { new { kind = "test_bonus", treatment = "separate_rate", rateTable = rate } }, arrearsOfEarlierYear = new { treatment = "in_month" } });
+        var bonus = await TaxTestSupport.IrregularComponentAsync(t, "test_bonus");
+        var hired = month.Start.AddDays(-30);
+        var employment = await t.Rig.HireAsync(hired);
+        await t.Rig.PayAsync(employment, t.Structure, hired, (t.Basic, 100_000m));
+        var from = month.Start.AddDays(-400);
+        var (policy, _) = await _h.ActivePolicyAsync(t.Rig.Hr, t.Rig.Company, "bonus", new
+        {
+            bonusKind = "annual", basis = "percent_of_component", percent = 120, runKind = "off_cycle",
+            componentCode = await _h.ScalarAsync<string>("select code from hrm.pay_components where id = $1", Ct, bonus), basisComponentCode = await _h.ScalarAsync<string>("select code from hrm.pay_components where id = $1", Ct, t.Basic),
+        }, from, Ct);
+        Assert.Equal(HttpStatusCode.OK, (await _h.ActivateSetAsync(t.Rig.Hr, t.Rig.Company, "bonus", from, Ct, (policy, 1, [new { attribute = "employee_type", @operator = "in", values = new[] { "permanent" } }]))).Status);
+
+        // The regular run is worked out first; then the bonus run is made, worked out and locked; then the regular run is worked out again and locked: its result, the older row, holds the whole month.
+        var regular = await TaxTestSupport.CalculateAsync(t, month);
+        var asked = await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_manager"), "/api/hrm/bonus-batches", new { policyId = policy, payPeriodId = month.Id, asOf = PayRunRig.Iso(month.End) }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(t.Rig.Hr, $"/api/iam/maker-checker-requests/{asked.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "Reviewed" }, Ct)).Status);
+        var bonusRun = await _h.ScalarAsync<Guid>("select id from hrm.pay_runs where pay_period_id = $1 and kind = 'bonus'", Ct, month.Id);
+        _h.Clock.Advance(TimeSpan.FromMinutes(1));
+        await t.Rig.AskAsync(bonusRun);
+        await t.Rig.RunJobsAsync();
+        await LockedBySqlAsync(bonusRun);
+        _h.Clock.Advance(TimeSpan.FromMinutes(1));
+        await t.Rig.AskAsync(regular, "recalculate", new { freshSnapshot = true, acceptOpenItems = true });
+        await t.Rig.RunJobsAsync();
+        await LockedBySqlAsync(regular);
+
+        // By hand: income 100,000 + 120,000; tax 2,500 + 12,000. The payslip of either run and the certificate say so.
+        var officer = await OfficerAsync(t.Rig);
+        await DocumentTemplateAsync(t.Rig, "test_certificate_doc5", "certificate", "pdf", "<div><p>{{ figures.tax_deducted }}</p></div>");
+        await ReturnTemplateAsync(t.Rig, "test_certificate5", "certificate", "pdf", "test_certificate_doc5", """{"source":"tax_year_totals"}""");
+        foreach (var run in new[] { regular, bonusRun })
+        {
+            var made = await _h.PostAsync(officer, $"{PayRunRig.Runs}/{run}/payslips", new { }, Ct);
+            Assert.True(made.Status == HttpStatusCode.Accepted, made.Body);
+        }
+
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(officer, Certificates + "/generate", new { companyId = t.Rig.Company, taxYear = t.TaxYear }, Ct)).Status);
+        await RunJobAsync(t.Rig);
+        foreach (var run in new[] { regular, bonusRun })
+        {
+            var slip = await _h.ScalarAsync<Guid>("select s.id from hrm.payslips s join hrm.pay_results r on r.id = s.result_id where r.pay_run_id = $1", Ct, run);
+            var shown = await _h.GetAsync(officer, $"/api/hrm/payslips/{slip}", Ct);
+            Assert.True(shown.Status == HttpStatusCode.OK, shown.Body);
+            var toDate = shown.Json.GetProperty("yearToDate");
+            Assert.Equal((220_000m, 14_500m, 220_000m), (toDate.GetProperty("taxableIncome").GetDecimal(), toDate.GetProperty("tax").GetDecimal(), toDate.GetProperty("gross").GetDecimal()));
+        }
+
+        var list = await _h.GetAsync(officer, $"{Certificates}?companyId={t.Rig.Company}&taxYear={t.TaxYear}", Ct);
+        var figures = Assert.Single(list.Json.GetProperty("items").EnumerateArray()).GetProperty("figures");
+        Assert.Equal((220_000m, 14_500m, 100_000m, 2_500m), (Money(figures, "taxableIncome"), Money(figures, "taxDeducted"), Money(figures, "slabTaxableIncome"), Money(figures, "slabTax")));
+
+        // The next month's tax report takes the same result as the tax before it: 17,000 to date, 2,500 of this month.
+        var second = await TaxTestSupport.CalculateAsync(t, next);
+        await LockedBySqlAsync(second);
+        var report = await _h.GetAsync(officer, $"/api/hrm/payroll-reports/tax_summary?runId={second}", Ct);
+        Assert.True(report.Status == HttpStatusCode.OK, report.Body);
+        var row = Assert.Single(report.Json.GetProperty("rows").EnumerateArray());
+        Assert.Equal((17_000m, 2_500m), (row.GetProperty("taxYtd").GetDecimal(), row.GetProperty("taxThisPeriod").GetDecimal()));
+        Assert.Equal(2_500m, report.Json.GetProperty("totals").GetProperty("taxThisPeriod").GetDecimal());
+    }
+
     // ------------------------------------------------------------------ support
+
+    /// <summary>A calculated run finalized by SQL as the lock leaves it.</summary>
+    private async Task LockedBySqlAsync(Guid run)
+    {
+        await _h.ExecAsync("update hrm.pay_runs set status = 'locked', stage_log = stage_log || jsonb_build_array(jsonb_build_object('stage', 'locked', 'at', now(), 'by', created_by)) where id = $1", Ct, run);
+        await _h.ExecAsync("update hrm.pay_run_employees set run_status = 'locked' where pay_run_id = $1 and status <> 'excluded'", Ct, run);
+    }
 
     private static decimal Money(JsonElement figures, string name) => decimal.Parse(figures.GetProperty(name).GetString()!, CultureInfo.InvariantCulture);
 
