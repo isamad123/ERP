@@ -910,6 +910,7 @@
 - table: hrm.travel_requests
   purpose: "An employee's request to travel: purpose, dates, estimate and the advance asked for and approved"
   traits: [std, co]
+  never_deleted: true
   added_in: S1.75d
   status: [draft, submitted, approved, rejected, cancelled, closed]
   columns:

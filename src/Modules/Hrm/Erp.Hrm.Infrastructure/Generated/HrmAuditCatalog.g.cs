@@ -257,7 +257,7 @@ public static class HrmAuditCatalog
         new(typeof(global::Erp.Hrm.Domain.Generated.TrainingRequirement), "hrm.training_requirements", true, null, "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.TravelAdvanceEntry), "hrm.travel_advance_entries", false, "append-only: the row itself is the record and is never changed (S1.07 Q4)", "id", "company_id", null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["amount"] = "salary" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.TravelRequestLeg), "hrm.travel_request_legs", true, null, "id", "company_id", null, null, null),
-        new(typeof(global::Erp.Hrm.Domain.Generated.TravelRequest), "hrm.travel_requests", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["estimated_cost"] = "salary", ["advance_requested"] = "salary", ["advance_approved"] = "salary" }),
+        new(typeof(global::Erp.Hrm.Domain.Generated.TravelRequest), "hrm.travel_requests", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["estimated_cost"] = "salary", ["advance_requested"] = "salary", ["advance_approved"] = "salary" }, true),
         new(typeof(global::Erp.Hrm.Domain.Generated.UnmappedPunch), "hrm.unmapped_punches", true, null, "id", "company_id", null, null, null),
     ];
 }
