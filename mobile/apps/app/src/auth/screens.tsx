@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import type { CameraView as CameraViewType } from 'expo-camera';
+import { textKeyOf } from '@erp/mobile-api-client';
 import { hasMessage, translate } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
@@ -23,7 +24,8 @@ export function useScreen(controller: SessionController): Screen {
 /** A server or client error code as text: a known key is shown, anything else as the plain "something went wrong" (never a raw code). */
 export function errorText(language: Language, code: string | undefined, values: Record<string, string | number> = {}): string | null {
   if (!code) return null;
-  return translate(language, hasMessage(code) ? code : 'errors.client.unexpected', values);
+  const key = textKeyOf(code);
+  return translate(language, hasMessage(key) ? key : 'errors.client.unexpected', values);
 }
 
 interface Props {
@@ -86,6 +88,7 @@ export function SessionScreens({ controller, language, onTechnologyCheck }: Prop
       return (
         <Page title={t('offline.title')}>
           <Body>{t('offline.body')}</Body>
+          <ErrorLine text={err(screen.error)} />
           <Button label={t('offline.retry')} onPress={() => void controller.start()} />
         </Page>
       );

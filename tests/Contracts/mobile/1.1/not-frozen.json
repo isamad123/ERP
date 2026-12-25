@@ -1,0 +1,21 @@
+{
+  "_comment": "Addresses the 1.1 app calls that the frozen 1.1 contract does not hold, each with why (S1.76a, finding R-1798, owner S1.76d: record them before 1.1 is tagged). The unit test contract-replay.test.ts fails when the app calls an address that is neither frozen nor listed, or when a listed one has been recorded since.",
+  "/api/hrm/attendance/location-exceptions/*/resubmit": "No contract scenario makes it yet: it needs a location review the reviewer returned.",
+  "/api/hrm/executive/map": "No contract scenario makes it yet: it needs a company with the executive map switched on.",
+  "/api/hrm/leave-requests/*/change": "No contract scenario makes it yet: it needs an approved leave request.",
+  "/api/hrm/letters/*/preview": "No contract scenario makes it yet: it needs an issued letter without a stored file.",
+  "/api/hrm/me/internal-jobs/*/apply": "No contract scenario makes it yet: it needs a published internal posting with its notice.",
+  "/api/hrm/me/tax-declarations/*/submit": "No contract scenario makes it yet: it needs a tax rule and a draft declaration of the person.",
+  "/api/hrm/performance/assignments/*/answers": "No contract scenario makes it yet: it needs a review cycle the person takes part in.",
+  "/api/hrm/performance/assignments/*/decline": "No contract scenario makes it yet: it needs a review cycle the person takes part in.",
+  "/api/hrm/performance/assignments/*/submit": "No contract scenario makes it yet: it needs a review cycle the person takes part in.",
+  "/api/hrm/performance/goals": "No contract scenario makes it yet: it needs a review cycle the person takes part in.",
+  "/api/hrm/performance/goals/*/progress": "No contract scenario makes it yet: it needs a review cycle the person takes part in.",
+  "/api/hrm/performance/participants/*/acknowledge": "No contract scenario makes it yet: it needs a review cycle the person takes part in.",
+  "/api/hrm/tax-certificates/*/file": "No contract scenario makes it yet: it needs a tax certificate made from a closed year.",
+  "/api/iam/auth/mfa": "No contract scenario makes it yet: it needs a person with a second factor; the server's own tests cover the answers (Identity).",
+  "/api/iam/auth/mfa/email-code": "No contract scenario makes it yet: it needs a person with a second factor; the server's own tests cover the answers (Identity).",
+  "/api/iam/auth/password-change": "No contract scenario makes it yet: it needs a person whose password must be changed; the server's own tests cover the answers (Identity).",
+  "/api/iam/me/delegations/*/revoke": "No contract scenario makes it yet: it needs a delegation in force.",
+  "/api/ntf/push-tokens/*": "No contract scenario makes it yet: the scenario registers a push token and never ends it."
+}

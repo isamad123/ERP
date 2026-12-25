@@ -8,7 +8,7 @@ import type { ThemeName } from '@erp/mobile-theme';
 import { ScreenRegistry, TABS } from './navigation';
 import { Shell } from './Shell';
 import type { ShellProps } from './Shell';
-import { MatrixScreen, NotAvailable, SyncScreen } from './screens';
+import { MatrixScreen, NotAvailable, StatusBar, SyncScreen } from './screens';
 import type { RuntimeState, ShellRuntime } from './runtime';
 import { LookProvider } from './ui';
 
@@ -102,6 +102,19 @@ describe('shell screens (FR-HRM-MUX-01 to -08)', () => {
     expect(screen.getByText('It lacks the allowance.')).toBeTruthy();
     expect(screen.getByText(translate('en', 'sync.item.refused'))).toBeTruthy();
     expect(screen.queryByText(/errors\./)).toBeNull();
+  });
+
+  it('OFF-10 (S1.76a R-1970, R-1973): while the customer is shut the bar, the screen and the waiting action say so in both languages, and nobody is told to sign in again', async () => {
+    const waiting = item({ key: 'a', state: 'captured', reason: 'errors.tenant.locked', failures: 1 });
+    const status = { ...(baseState.sync as NonNullable<typeof baseState.sync>), waiting: 1, upToDate: false, reasons: ['shut' as const] };
+    for (const language of ['en', 'ur'] as const) {
+      const { unmount } = await wrap(language, 'light', <><StatusBar status={status} onOpen={() => undefined} /><SyncScreen runtime={runtime([waiting])} state={baseState} status={status} now={new Date('2026-12-14T08:00:00.000Z')} /></>);
+      expect(await screen.findAllByText(translate(language, 'errors.tenant.locked'))).toHaveLength(3);
+      expect(screen.queryByText(translate(language, 'status.session'))).toBeNull();
+      expect(screen.queryByText(translate(language, 'sync.reason.session'))).toBeNull();
+      expect(screen.queryByText(/errors\./)).toBeNull();
+      await unmount();
+    }
   });
 
   it('OFF-01: the offline matrix says everything needs a connection until the company sets an offline limit', async () => {

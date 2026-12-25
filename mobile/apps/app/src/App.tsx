@@ -15,6 +15,7 @@ import { gcmCipher } from './auth/crypto';
 import { DATABASE_NAME, networkPorts, phonePlatform, secureKeyStore } from './auth/platform';
 import { SessionScreens, useScreen } from './auth/screens';
 import { SessionVault } from './auth/vault';
+import { askErase } from './offline/askErase';
 import { DatabaseKeeper } from './offline/keeper';
 import { dropDatabase, openEncrypted } from './offline/sqlite';
 import { linkOfResponse, preparePush, requestToken } from './push/platform';
@@ -83,7 +84,11 @@ function AppBody() {
       },
       DATABASE_NAME,
     );
-    const platform = phonePlatform(version, { unsynced: () => keeper.unsynced(), erase: () => keeper.erase() });
+    const platform = phonePlatform(version, {
+      unsynced: () => keeper.unsynced(),
+      erase: () => keeper.erase(),
+      mayErase: async () => !(await keeper.holdsUnsent()) || askErase(languageRef.current, schedule),
+    });
     const vault = new SessionVault(secureKeyStore, gcmCipher((n) => Crypto.getRandomBytes(n)), (n) => Crypto.getRandomBytes(n), () => translate(deviceLanguage(), 'lock.title'));
     const session = new SessionController({
       store: secureKeyStore,

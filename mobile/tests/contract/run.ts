@@ -1,7 +1,7 @@
 // Entry of one contract scenario (started by tests/Erp.IntegrationTests/Mobile). `node --experimental-transform-types run.ts <scenario>`
 // with CLIENT_ROOT (the folder holding the client layer's index.ts) and CONTRACT_* settings of the host.
 import { pathToFileURL } from 'node:url';
-import { createWorld } from './harness.ts';
+import { createWorld, recorder } from './harness.ts';
 import { currentOnly, scenarios } from './scenarios.ts';
 
 const name = process.argv[2] ?? '';
@@ -18,6 +18,7 @@ const client = await import(pathToFileURL(`${process.env.CLIENT_ROOT}/index.ts`)
 const world = await createWorld(client);
 try {
   await scenario(world);
+  if (process.env.CLIENT_ROOT?.includes('mobile/packages/api-client')) recorder?.write(name);
   process.stdout.write('@@OK\n');
   process.exit(0);
 } catch (error) {

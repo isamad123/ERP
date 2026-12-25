@@ -103,6 +103,19 @@ export class DatabaseKeeper {
     return this.lastUnsynced;
   }
 
+  /**
+   * Whether anything not yet sent waits here, counted in the file itself: after a restart nobody has opened it, and the number in memory says 0. Asked before another person's session erases it
+   * (R-1980); only the queue is counted, and the file is closed again. One that cannot be opened now may hold something.
+   */
+  async holdsUnsent(): Promise<boolean> {
+    if (this.opened) return (await this.unsynced()) > 0;
+    if (!(await this.ports.keys.get(DATABASE_KEY))) return false;
+    const store = await this.open(false).catch(() => null);
+    const count = store ? await this.unsynced() : 1;
+    await this.close();
+    return count > 0;
+  }
+
   /** Erases the database for good: closed, key deleted, file deleted. Each step runs even if an earlier one fails; the first failure is thrown after all ran. */
   async erase(): Promise<void> {
     let failure: unknown = null;

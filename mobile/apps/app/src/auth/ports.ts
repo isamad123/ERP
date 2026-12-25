@@ -33,6 +33,8 @@ export interface PhonePlatform {
   endAlerts(): void;
   /** Actions captured and not yet accepted (the outbox of S1.65c); 0 until it exists. */
   unsynced(): Promise<number>;
+  /** Somebody else opened a session: true when nothing unsent of the person before waits here, or the one at the phone agrees that it goes (R-1980). */
+  mayErase(): Promise<boolean>;
 }
 
 export interface NetworkPorts {

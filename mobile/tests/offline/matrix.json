@@ -1,0 +1,53 @@
+{
+  "_comment": "The offline matrix (slice S1.76a, CR-191; FR-HRM-OFF-16): every kind of action the phone queues, crossed with every fault. This table is the register: a mobile command of any module's Access/mobile-commands.json that has neither a row in `kinds` nor a reason in `notQueued` fails the completeness test (tests/Erp.UnitTests/Sync/OfflineMatrixTableTests.cs), and a row whose request builder or fault is missing in kinds.ts or faults.ts fails the run. `expect` is what the person must see at the end: accepted, accepted without files (they stay on the phone), rejected:<code>, erased. A row's own `expect` overrides the fault's.",
+  "kinds": {
+    "hrm.attendance.mobile_punch": { "title": "Attendance punch with a position", "expect": {} },
+    "hrm.attendance.regularization": { "title": "Attendance correction", "expect": { "period_locked": "rejected:errors.hrm.attendance.request.period_locked" } },
+    "hrm.service.request": { "title": "HR request", "expect": {} },
+    "hrm.helpdesk.ticket": { "title": "Helpdesk ticket", "expect": {} },
+    "hrm.task.acknowledge": { "title": "Task: accept", "expect": { "permission_missing": "rejected:errors.hrm.task.actor_not_allowed" } },
+    "hrm.task.start": { "title": "Task: start", "expect": { "permission_missing": "rejected:errors.hrm.task.actor_not_allowed" } },
+    "hrm.task.progress": { "title": "Task: progress", "expect": { "permission_missing": "rejected:errors.hrm.task.actor_not_allowed" } },
+    "hrm.task.checkpoint": { "title": "Task: checkpoint done", "expect": { "permission_missing": "rejected:errors.hrm.task.actor_not_allowed" } },
+    "hrm.task.submit": { "title": "Task: submit", "expect": { "permission_missing": "rejected:errors.hrm.task.actor_not_allowed" } },
+    "hrm.task.cannot_perform": { "title": "Task: cannot be performed", "expect": { "permission_missing": "rejected:errors.hrm.task.actor_not_allowed" } },
+    "hrm.task.rework": { "title": "Task: rework after a return", "expect": { "permission_missing": "rejected:errors.hrm.task.actor_not_allowed" } },
+    "sync.upload.open": { "title": "Evidence upload carried by a task's progress", "expect": { "permission_removed": "accepted without files", "permission_missing": "rejected:errors.hrm.task.actor_not_allowed" } }
+  },
+  "notQueued": {
+    "hrm.task.hold": "The manifest says offline false and the app offers no hold button: the server refuses a late one (errors.sync.online_only).",
+    "hrm.task.resume": "The manifest says offline false and the app offers no resume button: the server refuses a late one (errors.sync.online_only)."
+  },
+  "faults": {
+    "lost_before_send": { "title": "Connection lost before the send", "expect": "accepted" },
+    "lost_reply": { "title": "Sent and accepted, the reply lost", "expect": "accepted" },
+    "duplicate": { "title": "Delivered four times at once and once more later", "expect": "accepted" },
+    "late_copy": { "title": "An old copy arrives after later actions", "expect": "accepted" },
+    "swapped": { "title": "Two actions arrive in the other order", "expect": "accepted" },
+    "cut_request": { "title": "Connection cut after N bytes of the request", "expect": "accepted" },
+    "cut_reply": { "title": "Connection cut after N bytes of the reply", "expect": "accepted" },
+    "restart": { "title": "Phone restarted while waiting and in the middle of a send", "expect": "accepted" },
+    "clock_ahead": { "title": "Phone clock moved three hours ahead after the capture", "expect": "accepted" },
+    "clock_back": { "title": "Phone clock moved three hours back after the capture", "expect": "rejected:errors.sync.capture_in_future" },
+    "clock_repaired": { "title": "Clock wrong by a day during a failed send, then repaired", "expect": "accepted" },
+    "clock_nudged": { "title": "Clock corrected by 40 seconds and a restart between two actions on one task", "expect": "accepted", "only": ["hrm.task.start"] },
+    "token_expired": { "title": "Access token ran out while offline", "expect": "accepted" },
+    "refresh_reply_lost": { "title": "Reply of the token renewal lost, signed in again", "expect": "accepted" },
+    "device_revoked": { "title": "Phone revoked while offline", "expect": "erased" },
+    "permission_removed": { "title": "Permission removed after the capture", "expect": "accepted" },
+    "permission_missing": { "title": "Permission already gone at the capture", "expect": "rejected:errors.access.forbidden" },
+    "host_unavailable": { "title": "Server behind a failing gateway, three tries with back-off", "expect": "accepted" },
+    "host_restarted": { "title": "Server restarted between the action and its reply", "expect": "accepted" },
+    "offline_too_long": { "title": "Offline longer than the company accepts", "expect": "rejected:errors.sync.outside_backdating_window" },
+    "customer_suspended": { "title": "Customer suspended, then open again", "expect": "accepted" },
+    "licence_locked": { "title": "Customer's licence locked, then renewed", "expect": "accepted" },
+    "customer_read_only": { "title": "Customer read-only, then open again", "expect": "accepted" },
+    "customer_reopened": { "title": "Customer opened again between the refused upload and its action", "expect": "accepted", "only": ["sync.upload.open"] },
+    "app_too_old": { "title": "Lowest app version raised, then the app updated", "expect": "accepted" },
+    "device_blocked": { "title": "Phone blocked, then trusted again and signed in", "expect": "accepted" },
+    "app_not_licensed": { "title": "Company without a licence for the app, then licensed again", "expect": "accepted" },
+    "upload_expired": { "title": "Upload interrupted, then expired on the server", "expect": "accepted", "only": ["sync.upload.open"] },
+    "storm": { "title": "Eight faults in a row, chosen by a fixed seed", "expect": "accepted" },
+    "period_locked": { "title": "Payroll period locked while offline", "expect": "accepted" }
+  }
+}
