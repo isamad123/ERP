@@ -68,6 +68,15 @@ importers:
       '@erp/mobile-theme':
         specifier: workspace:*
         version: link:../../packages/theme
+      '@expo-google-fonts/inter':
+        specifier: 0.4.3
+        version: 0.4.3
+      '@expo-google-fonts/noto-naskh-arabic':
+        specifier: 0.4.5
+        version: 0.4.5
+      '@expo-google-fonts/noto-nastaliq-urdu':
+        specifier: 0.4.2
+        version: 0.4.2
       '@noble/ciphers':
         specifier: 1.3.0
         version: 1.3.0
@@ -98,6 +107,9 @@ importers:
       expo-file-system:
         specifier: 58.0.18
         version: 58.0.18(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19)(@types/react@19.3.0)(react@19.3.0))
+      expo-font:
+        specifier: 58.0.12
+        version: 58.0.12(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       expo-local-authentication:
         specifier: 58.0.3
         version: 58.0.3(expo@58.1.3)
@@ -654,6 +666,15 @@ packages:
   '@eslint/plugin-kit@0.4.1':
     resolution: {integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+
+  '@expo-google-fonts/inter@0.4.3':
+    resolution: {integrity: sha512-wXmsU0xo/mE4B6MblYXLa0QAXbSnkHXqqaX31sXVbI2ZH9A+dMX7zukR+a0UeU3s46GdUt9ehZtsqKsJoDoptw==}
+
+  '@expo-google-fonts/noto-naskh-arabic@0.4.5':
+    resolution: {integrity: sha512-KN73tROdoKQubTZ/ZsERCdAlZ1cBLRbRIe196tISAcPLgIqMvIgFCUs1xsrS/pe3fIYxT9l+c95sQF8wv48ijA==}
+
+  '@expo-google-fonts/noto-nastaliq-urdu@0.4.2':
+    resolution: {integrity: sha512-ciSPIxljdusLFb66Ov5uP8vXNuP2/CPAxwHqF2lIHqQwxZ8YtYf1B9VGiK0hcwp4XqmX6/hog8QNgViWoY9KGg==}
 
   '@expo/cli@58.1.25':
     resolution: {integrity: sha512-cyT4hGA4zYJ3i6Oh70vRvA6tkICQSctOwMazphWHbDkrrl3otZUw9qQfBm+04JlzO1xA/AxlUliVUe+DpPolHg==}
@@ -5026,6 +5047,12 @@ snapshots:
     dependencies:
       '@eslint/core': 0.17.0
       levn: 0.4.1
+
+  '@expo-google-fonts/inter@0.4.3': {}
+
+  '@expo-google-fonts/noto-naskh-arabic@0.4.5': {}
+
+  '@expo-google-fonts/noto-nastaliq-urdu@0.4.2': {}
 
   '@expo/cli@58.1.25(@expo/dom-webview@58.0.2)(expo-constants@58.0.16(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19)(@types/react@19.3.0)(react@19.3.0))(typescript@6.0.3))(expo-font@58.0.12(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19)(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)':
     dependencies:
