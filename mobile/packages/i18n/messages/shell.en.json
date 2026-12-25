@@ -153,5 +153,7 @@
   "nav.workspace.executive": "Executive",
   "nav.announcements": "News",
   "nav.directory": "Directory",
-  "nav.search": "Search"
+  "nav.search": "Search",
+  "sync.item.refused": "The company did not accept this.",
+  "sync.item.words": "What you wrote"
 }

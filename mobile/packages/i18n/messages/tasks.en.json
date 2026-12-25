@@ -64,7 +64,7 @@
   "tf.sent.accepted": "Sent. The company has it.",
   "tf.sent.refused": "The company did not accept it. See the reason below.",
   "tf.sent.busy": "Already being saved.",
-  "tf.sent.unavailable": "The phone's data is locked. Connect to the company once to unlock it.",
+  "tf.sent.unavailable": "The phone's data is not open. Connect to the company once, or close the app and open it again.",
   "tf.progress.comment": "What have you done so far?",
   "tf.progress.minutes": "Time worked, in minutes",
   "tf.progress.nothing": "Write a note or the minutes you worked.",

@@ -13,7 +13,7 @@ const turns = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise(
 
 /** One running app: the real runtime, keeper and attendance function; the server knows who is signed in and who accepted the notice. */
 function rig() {
-  const s = { user: 'ayesha', offline: false, accepted: new Set<string>(), holdMe: null as Promise<void> | null };
+  const s = { user: 'ayesha', offline: false, unopenable: false, accepted: new Set<string>(), holdMe: null as Promise<void> | null };
   const env: ClientEnvironment = {
     transport: async (request) => {
       if (s.offline) throw new Error('network');
@@ -35,7 +35,7 @@ function rig() {
   const secrets = new Map<string, string>();
   const keys: SecureKeyStore = { get: async (k) => secrets.get(k) ?? null, set: async (k, v) => { secrets.set(k, v); }, remove: async (k) => { secrets.delete(k); } };
   let file: ReturnType<typeof sqlitePort> | null = null;
-  const keeper = new DatabaseKeeper({ keys, randomBytes: (n) => new Uint8Array(n).fill(7), open: async () => ({ ...(file ??= sqlitePort()), close: async () => undefined }), deleteFiles: async () => { file = null; } }, 'erp.db');
+  const keeper = new DatabaseKeeper({ keys, randomBytes: (n) => new Uint8Array(n).fill(7), open: async () => { if (s.unopenable) throw new Error('database disk image is malformed'); return { ...(file ??= sqlitePort()), close: async () => undefined }; }, deleteFiles: async () => { file = null; } }, 'erp.db');
   const api = new ApiClient(env);
   const session = { shellApi: api, rawPolicy: async () => null, lastContactAt: async () => env.clock.now(), recordContact: async () => undefined } as unknown as SessionController;
   let n = 0;
@@ -45,8 +45,26 @@ function rig() {
     clock: env.clock, language: () => 'en',
     location: { permission: async () => 'granted', request: async () => 'granted', servicesEnabled: async () => true, fix: async () => { fixes.push(s.user); return { latitude: 24.86, longitude: 67, accuracyM: 5, mock: false }; }, openSettings: () => undefined },
   });
-  return { s, runtime, keeper, attendance, fixes };
+  return { s, runtime, keeper, attendance, fixes, fileThere: () => file !== null };
 }
+
+describe('a store that cannot be opened (S1.76a R-1797, review M1; FR-HRM-OFF-12)', () => {
+  it('nobody can count what it holds, so signing out is never told "nothing is waiting"; once it opens the count is there again', async () => {
+    const r = rig();
+    await r.runtime.start(r.runtime.policyView);
+    await r.runtime.outboxOrNull!.enqueue({ command: 'c', path: '/x', body: {} });
+    await r.runtime.stop();
+    r.s.unopenable = true;
+    await r.runtime.start(r.runtime.policyView);
+    expect(r.runtime.state.active).toBe(true);
+    expect(await r.runtime.unsent()).toBeNull();
+    expect(r.fileThere()).toBe(true);
+    await r.runtime.stop();
+    Object.assign(r.s, { unopenable: false, offline: true });
+    await r.runtime.start(r.runtime.policyView);
+    expect(await r.runtime.unsent()).toBe(1);
+  });
+});
 
 describe('one running app, two people (R-1802; FR-HRM-MSEC-03, FR-HRM-OFF-12)', () => {
   it('erasing the data also clears what the app holds in memory: cards, permissions, file names, the client and the store', async () => {
