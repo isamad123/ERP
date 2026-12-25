@@ -50,6 +50,7 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentNullException.ThrowIfNull(transaction);
         await using var db = await ExpenseOnTransaction.OpenAsync(services, transaction, cancellationToken).ConfigureAwait(false);
+        await ExpenseSettlement.LockAsync(db, outcome.CompanyId, cancellationToken).ConfigureAwait(false);
         // The row is held: a card match of one of its lines is before or after the decision, never beside it (review S1.75d L2).
         var id = outcome.DocumentId;
         var claim = (await db.Set<ExpenseClaim>().FromSqlInterpolated($"select * from hrm.expense_claims where id = {id} for update").ToListAsync(cancellationToken).ConfigureAwait(false))
