@@ -29,6 +29,7 @@ internal sealed class SettlementRig
 
     private readonly AccessHarness _h;
     private readonly TenancyFixture _fx;
+    private bool _live;
 
     private SettlementRig(AccessHarness h, TenancyFixture fx, ReportOrg o)
     {
@@ -336,8 +337,13 @@ internal sealed class SettlementRig
         Assert.True(reviewed.Status == HttpStatusCode.Accepted, reviewed.Body);
         var decided = await DecideAsync("hrm.pay_run", run, runApprover);
         Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
-        var live = await _h.PostAsync(Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = Company }, Ct);
-        Assert.True(live.Status == HttpStatusCode.OK, live.Body);
+        if (!_live) // a company goes live once; S1.82a locks an early salary run and the settlement's run
+        {
+            var live = await _h.PostAsync(Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = Company }, Ct);
+            Assert.True(live.Status == HttpStatusCode.OK, live.Body);
+            _live = true;
+        }
+
         return await _h.PostAsync(Hr, $"/api/hrm/pay-runs/{run}/lock", null, Ct);
     }
 
