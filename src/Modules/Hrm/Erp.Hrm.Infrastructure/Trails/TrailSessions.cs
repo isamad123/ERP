@@ -13,7 +13,7 @@ namespace Erp.Hrm.Infrastructure.Trails;
 /// <summary>
 /// Opens a session at a check-in on the person's own phone (slice S1.81b, CR-199 Part B; R-1937), inside the punch's transaction: the punch and its session are saved together or not at all.
 /// Every condition of the company, the assignment, the consent and the day is asked here, as it stood at the check-in and as it stands now; when one is missing the punch is an ordinary punch and
-/// nothing is recorded. So a check-in the phone held from a time the company did not record opens nothing, also when it arrives after the switch is on again (R-2010).
+/// nothing is recorded. So a check-in the phone held from a time the company did not record opens nothing, also when it arrives after the switch is on again (R-2150).
 /// </summary>
 internal sealed class TrailSessions(HrmDbContext db, TrailGate gate, IOrgStructure org, EmploymentApplier applier, IEffectiveShiftReader shifts, IApprovedLeaveDays leave)
 {
@@ -189,7 +189,7 @@ internal static class TrailEnding
         }
     }
 
-    /// <summary>Leave approved for a day whose trail runs (R-2014): it ends now, because leave is never recorded. What was recorded before stays: the person was at work.</summary>
+    /// <summary>Leave approved for a day whose trail runs (R-2154): it ends now, because leave is never recorded. What was recorded before stays: the person was at work.</summary>
     public static Task OnLeaveAsync(HrmDbContext db, Guid employmentId, IReadOnlyCollection<DateOnly> days, DateTimeOffset now, Guid actor, CancellationToken ct) =>
         CloseAsync(db, s => s.EmploymentId == employmentId && days.Contains(s.SessionDate) && s.ClosedAt == null, now, TrailEnds.Leave, now, actor, ct);
 

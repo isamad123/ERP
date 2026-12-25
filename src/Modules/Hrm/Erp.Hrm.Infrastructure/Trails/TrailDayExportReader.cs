@@ -38,7 +38,7 @@ internal sealed class TrailDayExportReader(IServiceProvider services) : IExportR
             : null;
     }
 
-    /// <summary>R-2012: the second person reads whose trail, of which day and for which case; the employee by number, as on every approval of a trail.</summary>
+    /// <summary>R-2152: the second person reads whose trail, of which day and for which case; the employee by number, as on every approval of a trail.</summary>
     public async Task<IReadOnlyList<HeldChangeDetail>> DescribeAsync(JsonElement query, CancellationToken cancellationToken)
     {
         var day = Query(query);

@@ -20,7 +20,7 @@ namespace Erp.Hrm.Infrastructure.Trails;
 
 /// <summary>
 /// The mobile command <c>hrm.trail.points</c> (slice S1.81b, CR-199 Part B; R-1938, R-1939): the one way a position of a trail enters. The phone is never trusted for authority: the company's
-/// switch, licence, rules and notice, the person's assignment and consent and the session's window are asked again for every batch, and every point is judged by <see cref="TrailPointRules"/>, by the switch, the notice and the assignment as they stood when it was captured (R-2010).
+/// switch, licence, rules and notice, the person's assignment and consent and the session's window are asked again for every batch, and every point is judged by <see cref="TrailPointRules"/>, by the switch, the notice and the assignment as they stood when it was captured (R-2150).
 /// What passes is stored sealed, the rest is counted by reason and forgotten. The points, the gaps, the session's counts and the receipt are one transaction, so a batch sent twice stores
 /// nothing twice. No position is written to a log, an error, the receipt or the answer.
 /// </summary>
@@ -147,7 +147,7 @@ internal sealed class TrailIngestion(
                 """, ct).ConfigureAwait(false);
             foreach (var pause in gapVerdict.Pauses)
             {
-                await TrailEnding.ClearAsync(db, session.Id, session.SessionDate, pause.From, pause.To, now, ct).ConfigureAwait(false); // R-2014: a pause learnt of later clears what lies in it
+                await TrailEnding.ClearAsync(db, session.Id, session.SessionDate, pause.From, pause.To, now, ct).ConfigureAwait(false); // R-2154: a pause learnt of later clears what lies in it
             }
 
             if (gapVerdict.PermissionLostAt is { } from)

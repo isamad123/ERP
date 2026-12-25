@@ -51,11 +51,11 @@ internal static class TrailRows
     public static Task<TrailPolicy?> PolicyAsync(HrmDbContext db, Guid companyId, CancellationToken ct) =>
         db.Set<TrailPolicy>().AsNoTracking().Where(p => p.CompanyId == companyId).OrderByDescending(p => p.VersionNo).FirstOrDefaultAsync(ct);
 
-    /// <summary>The rules in force at a time (R-2010).</summary>
+    /// <summary>The rules in force at a time (R-2150).</summary>
     public static Task<TrailPolicy?> PolicyAtAsync(HrmDbContext db, Guid companyId, DateTimeOffset at, CancellationToken ct) =>
         db.Set<TrailPolicy>().AsNoTracking().Where(p => p.CompanyId == companyId && p.CreatedAt <= at).OrderByDescending(p => p.VersionNo).FirstOrDefaultAsync(ct);
 
-    /// <summary>Every time the company's rules asked everybody again: consent to an earlier notice ends there (R-1936, R-2010).</summary>
+    /// <summary>Every time the company's rules asked everybody again: consent to an earlier notice ends there (R-1936, R-2150).</summary>
     public static Task<List<DateTimeOffset>> AskedAgainAsync(HrmDbContext db, Guid companyId, CancellationToken ct) =>
         db.Set<TrailPolicy>().AsNoTracking().Where(p => p.CompanyId == companyId).Select(p => p.NoticeAfter).Distinct().ToListAsync(ct);
 
@@ -103,7 +103,7 @@ internal sealed record TrailCompany(string? Refusal, TrailPolicy? Policy, int? N
 /// <summary>
 /// The company's side of "may anything be recorded" (slice S1.81b, CR-199 section 5 item 1; R-1935): the licence, the switch, the record of the legal review, the company's rules and a notice
 /// published after the last change that asks again. Asked when the switch is turned, at every check-in and again at every batch, so losing any one of them stops the recording. A moment in the past
-/// (a check-in or a point the phone held) is also judged by the switch as it stood then (<see cref="OnAsync"/>, R-2010): what was captured while the company did not record is never stored.
+/// (a check-in or a point the phone held) is also judged by the switch as it stood then (<see cref="OnAsync"/>, R-2150): what was captured while the company did not record is never stored.
 /// </summary>
 internal sealed class TrailGate(HrmDbContext db, ILicensedFeatures licences, AttendanceSettingReader settings, ISettingChanges changes)
 {

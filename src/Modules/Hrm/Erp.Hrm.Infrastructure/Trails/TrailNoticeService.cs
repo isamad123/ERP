@@ -193,7 +193,7 @@ internal sealed class TrailNoticeService(
         var session = await db.Set<TrailSession>().AsNoTracking().Where(s => s.EmploymentId == person.Id && s.ClosedAt == null && s.MustCloseAt > now).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         if (!company.Records || !consents)
         {
-            session = null; // nothing is taken now, so no page says that recording runs (R-2010)
+            session = null; // nothing is taken now, so no page says that recording runs (R-2150)
         }
 
         // While a session runs the phone keeps to the rules it was opened under (R-1936).

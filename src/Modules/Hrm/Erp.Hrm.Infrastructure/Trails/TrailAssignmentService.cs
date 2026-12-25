@@ -94,7 +94,7 @@ internal sealed class TrailAssignmentWriter(HrmDbContext db, IOrgStructure org)
 
     /// <summary>
     /// Whether any running or planned version of a series names the user (on its first day when it has not started). A change and an end reach all of them, so such a person neither changes,
-    /// ends nor approves the assignment, whichever version is named (R-1932; review S1.81b M1, R-2011).
+    /// ends nor approves the assignment, whichever version is named (R-1932; review S1.81b M1, R-2151).
     /// </summary>
     public async Task<bool> NamesUserAsync(IEnumerable<TrailAssignment> series, Guid user, DateOnly today, CancellationToken ct)
     {
@@ -590,7 +590,7 @@ internal sealed class TrailAssignmentChangeHandler(IServiceProvider services, ID
         var details = new List<HeldChangeDetail>();
         if (plan.BasedOn is { } before && await db.Set<TrailAssignment>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == before, cancellationToken).ConfigureAwait(false) is { } current)
         {
-            // R-2011: a change of an assignment never reads like a new one.
+            // R-2151: a change of an assignment never reads like a new one.
             details.Add(new("hrm.trail.detail.changes", "date", Date: current.ValidFrom));
             details.Add(new("hrm.trail.detail.people_before", "text", Text: current.PeopleCount.ToString(CultureInfo.InvariantCulture)));
         }
@@ -609,7 +609,7 @@ internal sealed class TrailAssignmentChangeHandler(IServiceProvider services, ID
         }
         else if (plan.Rule is { } json && PolicyRules.Parse(json, PolicyRules.Attributes).Rule is { } rule)
         {
-            // R-2011: a rule goes on taking in people without another approval, so the second person reads what it says, in the words of the field journeys.
+            // R-2151: a rule goes on taking in people without another approval, so the second person reads what it says, in the words of the field journeys.
             var words = new FieldJourneyRuleWords(db, Org, services.GetRequiredService<ICustomFieldCatalog>());
             details.AddRange((await words.LinesAsync(rule, cancellationToken).ConfigureAwait(false)).Select(l => new HeldChangeDetail(l.Label, "names", Names: l.Names)));
         }

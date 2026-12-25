@@ -341,7 +341,7 @@ public sealed class LeaveRequestTests(TenancyFixture fx) : IAsyncLifetime
 
     [Trait("Requirement", "CR-199")]
     [Fact]
-    public async Task CR_199_R_2014_leave_approved_for_a_day_whose_work_trail_runs_ends_the_trail_at_the_approval()
+    public async Task CR_199_R_2154_leave_approved_for_a_day_whose_work_trail_runs_ends_the_trail_at_the_approval()
     {
         var o = await OrgAsync();
         var s = await StaffAsync(o);

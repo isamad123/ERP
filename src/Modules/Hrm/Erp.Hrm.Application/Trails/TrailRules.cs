@@ -267,7 +267,7 @@ public static class TrailRules
 
     /// <summary>
     /// When a person's consent holds (R-1936): from each acceptance until their next answer, until a newer notice is published, or until the first rules that ask again after the notice they
-    /// accepted (<paramref name="askedAgain"/>: every such time, so a stretch between wider rules and the next notice is never covered, R-2010). <paramref name="decisions"/> are in the order
+    /// accepted (<paramref name="askedAgain"/>: every such time, so a stretch between wider rules and the next notice is never covered, R-2150). <paramref name="decisions"/> are in the order
     /// they were given.
     /// </summary>
     public static IReadOnlyList<TrailSpan> Consent(IReadOnlyCollection<(int Version, DateTimeOffset PublishedAt)> notices, IReadOnlyList<(int Version, string Decision, DateTimeOffset At)> decisions,
@@ -307,7 +307,7 @@ public static class TrailRules
     }
 
     /// <summary>
-    /// The stretches a yes/no setting was on (R-2010): its value at each of <paramref name="values"/>' times, in order, holds until the next one, the last without an end.
+    /// The stretches a yes/no setting was on (R-2150): its value at each of <paramref name="values"/>' times, in order, holds until the next one, the last without an end.
     /// </summary>
     public static IReadOnlyList<TrailSpan> OnSpans(IReadOnlyList<(DateTimeOffset From, bool On)> values)
     {
@@ -371,7 +371,7 @@ public static class TrailRules
     public static DateTimeOffset? Over(DateTimeOffset? closedAt, DateTimeOffset mustCloseAt, DateTimeOffset now) => closedAt ?? (now >= mustCloseAt ? mustCloseAt : null);
 
     /// <summary>
-    /// Whether a position is still inside its time (R-1940, R-2013): its own last day has not passed, nor the shorter time the company keeps positions today. The purge clears what is not, and
+    /// Whether a position is still inside its time (R-1940, R-2153): its own last day has not passed, nor the shorter time the company keeps positions today. The purge clears what is not, and
     /// until it has, nobody but the person is shown it.
     /// </summary>
     public static bool Kept(DateOnly day, DateOnly until, int retentionDays, DateOnly today) => until >= today && day >= today.AddDays(-retentionDays);

@@ -194,7 +194,7 @@ public sealed class TrailViewTests(TenancyFixture fx) : IAsyncLifetime
         Assert.NotEqual("done", view.GetProperty("status").GetString());
         var approver = await ExporterAsync(await _h.UserAsync(Ct), "itg.exports.approve");
 
-        // R-2012: the approver reads whose trail, which day and which case.
+        // R-2152: the approver reads whose trail, which day and which case.
         var details = (await _h.GetAsync(approver, "/api/iam/maker-checker-requests/pending", Ct)).Json.GetProperty("toDecide").EnumerateArray().Single(q => q.GetProperty("id").GetGuid() == request)
             .GetProperty("details").EnumerateArray().ToDictionary(d => d.GetProperty("label").GetString()!, d => d);
         Assert.Equal((await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, r.Location.Employment), Iso(r.Day), "C-9"),

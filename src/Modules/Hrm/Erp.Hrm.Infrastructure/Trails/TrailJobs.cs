@@ -40,7 +40,7 @@ internal sealed class TrailSessionsCloseJob(IClock clock) : IJobHandler
 /// The daily job <c>hrm.trail_purge</c> (slice S1.81b; R-1940). For each company it clears the positions whose last day has passed, and those the company's rules in force would no longer keep
 /// (a shorter period applies to what is already there), except of a person on legal hold (the privacy tools' rule, KRN-DOC-04). Then it drops the months older than the longest period any
 /// version of the rules ever gave, when no position is left in them. It works in batches of <see cref="Batch"/>, each its own transaction, one per company in turn until every company is done or
-/// <see cref="Budget"/> is used up (R-2013); then the next night goes on, the log says how many are left, and nobody but the person is shown them meanwhile (<see cref="TrailViews"/>). The log
+/// <see cref="Budget"/> is used up (R-2153); then the next night goes on, the log says how many are left, and nobody but the person is shown them meanwhile (<see cref="TrailViews"/>). The log
 /// holds counts per company, never a person or a position.
 /// </summary>
 internal sealed class TrailPurgeJob(IClock clock) : IJobHandler

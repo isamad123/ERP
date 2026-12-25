@@ -7,7 +7,7 @@ public static class TrailRefusals
 {
     public const string Future = "future";
     public const string OutsideSession = "outside_session";
-    /// <summary>The company did not record at that moment (R-2010).</summary>
+    /// <summary>The company did not record at that moment (R-2150).</summary>
     public const string Off = "off";
 
     public const string NotAllowed = "not_allowed";

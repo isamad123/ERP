@@ -12,7 +12,7 @@ using Npgsql;
 namespace Erp.IntegrationTests.Trails;
 
 /// <summary>
-/// The findings of the fresh review of S1.81b (<c>docs/reviews/S1.81b-review.md</c>) and the product owner's ruling on H1 (R-1949, R-2010 to R-2015): what is captured while the company does not
+/// The findings of the fresh review of S1.81b (<c>docs/reviews/S1.81b-review.md</c>) and the product owner's ruling on H1 (R-1949, R-2150 to R-2155): what is captured while the company does not
 /// record is never stored; each supervisory role sees what the company's rules say and nothing else; covered people decide nothing about their own assignment; the second person reads what they
 /// approve; nothing is kept or shown past its last day.
 /// </summary>
@@ -71,7 +71,7 @@ public sealed class TrailReviewTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CR_199_R_2010_nothing_captured_while_the_company_did_not_record_or_the_notice_was_not_current_is_ever_stored()
+    public async Task CR_199_R_2150_nothing_captured_while_the_company_did_not_record_or_the_notice_was_not_current_is_ever_stored()
     {
         // P02: off at 09:00, on again at 11:00, the phone sends at 11:30 what it held all along.
         var r = await TrailRig.CreateAsync(_h);
@@ -219,7 +219,7 @@ public sealed class TrailReviewTests(TenancyFixture fx) : IAsyncLifetime
 
     [Trait("Requirement", "FR-HRM-ROL-03")]
     [Fact]
-    public async Task CR_199_R_2015_a_new_manager_sees_only_the_days_the_person_reported_to_them_and_the_old_one_nothing_any_more()
+    public async Task CR_199_R_2155_a_new_manager_sees_only_the_days_the_person_reported_to_them_and_the_old_one_nothing_any_more()
     {
         var r = await TrailRig.CreateAsync(_h);
         for (var day = 0; day < 2; day++)
@@ -254,7 +254,7 @@ public sealed class TrailReviewTests(TenancyFixture fx) : IAsyncLifetime
 
     [Trait("Requirement", "FR-XM-32")]
     [Fact]
-    public async Task CR_199_R_1932_R_2011_a_covered_person_decides_nothing_about_any_version_and_the_second_person_reads_the_rule_and_that_it_is_a_change()
+    public async Task CR_199_R_1932_R_2151_a_covered_person_decides_nothing_about_any_version_and_the_second_person_reads_the_rule_and_that_it_is_a_change()
     {
         var r = await TrailRig.CreateAsync(_h);
         var (own, ownUser) = await r.Org.HireAsync("hr_admin");
@@ -316,7 +316,7 @@ public sealed class TrailReviewTests(TenancyFixture fx) : IAsyncLifetime
 
     [Trait("Requirement", "FR-HRM-PRV-02")]
     [Fact]
-    public async Task CR_199_R_2013_the_purge_goes_on_until_nothing_is_left_and_nobody_else_sees_a_position_past_its_last_day()
+    public async Task CR_199_R_2153_the_purge_goes_on_until_nothing_is_left_and_nobody_else_sees_a_position_past_its_last_day()
     {
         var r = await TrailRig.CreateAsync(_h, retentionDays: 60);
         var session = await r.CheckInAsync();
@@ -361,7 +361,7 @@ public sealed class TrailReviewTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CR_199_R_2014_R_1937_a_late_pause_or_check_out_clears_a_second_phone_or_person_sends_nothing_and_shorter_keeping_counts_in_a_running_session()
+    public async Task CR_199_R_2154_R_1937_a_late_pause_or_check_out_clears_a_second_phone_or_person_sends_nothing_and_shorter_keeping_counts_in_a_running_session()
     {
         var r = await TrailRig.CreateAsync(_h, retentionDays: 30);
         var session = await r.CheckInAsync();
@@ -424,7 +424,7 @@ public sealed class TrailReviewTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CR_199_R_2017_the_database_refuses_to_withdraw_a_version_that_has_begun_and_an_end_in_the_past()
+    public async Task CR_199_R_2157_the_database_refuses_to_withdraw_a_version_that_has_begun_and_an_end_in_the_past()
     {
         var r = await TrailRig.BareAsync(_h);
         var id = Guid.CreateVersion7();

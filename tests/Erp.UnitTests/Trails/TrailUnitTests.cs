@@ -36,7 +36,7 @@ public sealed class TrailUnitTests
         Assert.Equal("0:outside_session=2", Of(Judge(Facts(), Point(-1), Point(300)))); // the session's end is not in it
         Assert.Equal("0:not_allowed=1", Of(Judge(Facts() with { Assigned = [new TrailSpan(At(20), At(30))] }, Point(10))));
         Assert.Equal("0:not_allowed=1", Of(Judge(Facts() with { Consented = [] }, Point(10))));
-        Assert.Equal("2:off=2", Of(Judge(Facts() with { SwitchedOn = [new TrailSpan(At(0), At(20)), new TrailSpan(At(60), At(1000))] }, Point(10), Point(20, 300m), Point(59, 600m), Point(60, 900m)))); // R-2010: off from 20 to 60
+        Assert.Equal("2:off=2", Of(Judge(Facts() with { SwitchedOn = [new TrailSpan(At(0), At(20)), new TrailSpan(At(60), At(1000))] }, Point(10), Point(20, 300m), Point(59, 600m), Point(60, 900m)))); // R-2150: off from 20 to 60
         Assert.Equal("0:break=1", Of(Judge(Facts() with { Breaks = [new TrailSpan(At(5), At(15))] }, Point(10))));
         Assert.Equal("0:pause=1", Of(Judge(Facts() with { Pauses = [new TrailSpan(At(5), At(15))] }, Point(10))));
         Assert.Equal("0:expired=1", Of(Judge(Facts(expired: true), Point(10))));
@@ -202,7 +202,7 @@ public sealed class TrailUnitTests
     }
 
     [Fact]
-    public void CR_199_R_2010_R_2013_the_switch_by_its_changes_and_a_position_only_inside_its_time()
+    public void CR_199_R_2150_R_2153_the_switch_by_its_changes_and_a_position_only_inside_its_time()
     {
         Assert.Equal([new TrailSpan(At(0), At(10)), new TrailSpan(At(30), DateTimeOffset.MaxValue)], TrailRules.OnSpans([(At(0), true), (At(10), false), (At(20), false), (At(30), true)]));
         Assert.Empty(TrailRules.OnSpans([(At(0), false)]));
@@ -223,7 +223,7 @@ public sealed class TrailUnitTests
         Assert.Empty(TrailRules.Consent(notices, [(3, "accepted", At(10))], [At(0)]));
         Assert.Empty(TrailRules.Consent(notices, [], [At(0)]));
 
-        // R-2010: rules widened twice: consent ends at the first time that asked again, not at the last.
+        // R-2150: rules widened twice: consent ends at the first time that asked again, not at the last.
         Assert.Equal([new TrailSpan(At(10), At(60)), new TrailSpan(At(110), At(120))], TrailRules.Consent(notices, [(1, "accepted", At(10)), (2, "accepted", At(110))], [At(0), At(60), At(120)]));
     }
 

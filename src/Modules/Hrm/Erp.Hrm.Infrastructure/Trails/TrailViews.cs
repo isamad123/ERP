@@ -21,11 +21,11 @@ namespace Erp.Hrm.Infrastructure.Trails;
 /// <list type="bullet">
 /// <item>The person: their own day, at once, with their own positions.</item>
 /// <item>A supervisor (<c>hrm.trails.read_team</c>): what the company's trail rules show their role (R-1949): when recording ran and when not, the route, the time at each place; of the people who
-/// report to them, or of everybody below them when the rules say so, today and on the day of the trail (R-2015); at most seven days, and never why nothing was recorded. A role without a line
+/// report to them, or of everybody below them when the rules say so, today and on the day of the trail (R-2155); at most seven days, and never why nothing was recorded. A role without a line
 /// in the rules sees nothing. The shipped start is the line manager, direct reports, all three.</item>
 /// <item>HR (<c>hrm.trails.read_person</c>): one person and one day with positions, after the acceptable use of trails and with a purpose, always.</item>
 /// </list>
-/// Nobody but the person sees a session that runs or whose display delay has not passed, nor a position past its last day that the purge has not reached yet (R-2013; HR while a legal hold keeps
+/// Nobody but the person sees a session that runs or whose display delay has not passed, nor a position past its last day that the purge has not reached yet (R-2153; HR while a legal hold keeps
 /// it). Every look at somebody else is in the access log before it is answered, also one that found nothing. A
 /// position is never written to a log or an error.
 /// </summary>
@@ -139,7 +139,7 @@ internal sealed class TrailViews(
                 levels[session.Row.SessionDate] = then = await reporting.LevelAsync(person.Id, session.Row.SessionDate, ct).ConfigureAwait(false);
             }
 
-            // R-2015: below the viewer today and on the day of the trail; and never more than the rules it was recorded under said.
+            // R-2155: below the viewer today and on the day of the trail; and never more than the rules it was recorded under said.
             var sight = TrailViewerRules.Sight(held, then is { } day ? Math.Max(day, level!.Value) : null, viewers, session.Viewers);
             if (sight.Any)
             {
@@ -404,7 +404,7 @@ internal sealed class TrailViews(
         var stored = (await db.Set<TrailPoint>().AsNoTracking().Where(p => ids.Contains(p.SessionId) && p.SessionDate >= from && p.SessionDate <= to && p.Position != null).ToListAsync(ct).ConfigureAwait(false));
         if (stored.Exists(p => !kept(p)) && !(held && (await LocationEvidencePurgeJob.HeldAsync(db, planner, [employmentId], actor.UserId, ct).ConfigureAwait(false)).Count > 0))
         {
-            stored.RemoveAll(p => !kept(p)); // R-2013: the purge has not reached them yet
+            stored.RemoveAll(p => !kept(p)); // R-2153: the purge has not reached them yet
         }
 
         var points = stored.ToLookup(p => p.SessionId);
