@@ -27,3 +27,7 @@ looks at the session list for sessions blocked on an approval, because only the 
 ## Handing over to another coordinator
 The product owner names the new one. The old one stops merging and starting sessions at that moment, lists what is in flight and the number blocks, and deletes its check-ins. The new
 one tells every running session, then has CLAUDE.md changed.
+
+## Sessions the coordinator never archives
+Product owner, 2026-12-25: both sessions named "Contabo VPS deployment architecture" stay open. No coordinator archives them, also not in a general clean-up; only the product owner does.
+A builder or reviewer session is archived once its whole part is merged and it has no unpushed work.
