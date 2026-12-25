@@ -3,7 +3,7 @@
 They answer two questions before a release: does the app behave when the network, the phone or the server fails, and does an app that is already installed still work with the new server?
 
 ## One command
-`cd mobile && pnpm assurance` (solution restored, PostgreSQL as in CLAUDE.md, Node 22; about 10 minutes). It builds the integration tests, runs the offline matrix and the replay of every frozen contract against
+`cd mobile && pnpm assurance` (solution restored, PostgreSQL as in CLAUDE.md, Node 22; about 13 minutes). It builds the integration tests, runs the offline matrix and the replay of every frozen contract against
 the real API host and a real PostgreSQL with the client layer of this working tree, and prints how many cells passed and where the tables are. **Every release candidate runs this.**
 
 | Option | Use |
