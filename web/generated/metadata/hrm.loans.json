@@ -45,7 +45,8 @@
     "fk_loans_start_period_id": "startPeriodId",
     "fk_loans_workflow_instance_id": "workflowInstanceId",
     "uq_loans_company_id_id": "id",
-    "uq_loans_company_id_loan_no": "loanNo"
+    "uq_loans_company_id_loan_no": "loanNo",
+    "uq_loans_transferred_from_loan_id": "transferredFromLoanId"
   },
   "fields": [
     {

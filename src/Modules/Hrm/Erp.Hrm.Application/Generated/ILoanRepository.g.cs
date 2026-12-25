@@ -29,6 +29,9 @@ public interface ILoanRepository : global::Erp.BuildingBlocks.Application.Data.I
 
     /// <summary>Rows matching (company_id, loan_no); at most PageRequest.MaxLimit rows.</summary>
     global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.Loan>> FindByCompanyIdAndLoanNoAsync(global::System.Guid companyId, string loanNo, global::System.Threading.CancellationToken cancellationToken);
+
+    /// <summary>Rows matching (transferred_from_loan_id); at most PageRequest.MaxLimit rows.</summary>
+    global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.Loan>> FindByTransferredFromLoanIdAsync(global::System.Guid? transferredFromLoanId, global::System.Threading.CancellationToken cancellationToken);
 }
 
 /// <summary>How data scopes locate rows of hrm.loans and which fields its API shows (slice S1.06, CR-018).</summary>

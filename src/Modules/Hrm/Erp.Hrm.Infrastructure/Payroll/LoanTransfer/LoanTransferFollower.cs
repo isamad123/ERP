@@ -8,10 +8,8 @@ using Erp.Hrm.Infrastructure.Documents;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Jobs;
-using Erp.Kernel.Contracts.Numbering;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
-using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Erp.Hrm.Infrastructure.Payroll.LoanTransfer;
@@ -32,36 +30,6 @@ internal sealed record LoanFollowOutcome(int Moved, int Staying, IReadOnlyList<s
 internal static class LoanTransferFollower
 {
     private const string Savepoint = "loan_transfer";
-
-    /// <summary>
-    /// Makes sure every company these people go to has a series of loan numbers, <b>before the transaction writes anything</b>: a company's first series is made on a connection of its own, which
-    /// would wait for the change log's lock that the first write of this transaction takes, and never get it. A company that cannot have one is left to the move, which then says so.
-    /// </summary>
-    public static async Task PrepareAsync(HrmDbContext db, IServiceProvider services, IReadOnlyCollection<Guid> employmentIds, DateTimeOffset now, CancellationToken ct)
-    {
-        var companies = new HashSet<Guid>();
-        var seen = employmentIds.ToHashSet();
-        var step = employmentIds.ToList();
-        while (step.Count > 0)
-        {
-            var next = await db.Set<Employment>().AsNoTracking().Where(e => e.PreviousEmploymentId != null && step.Contains(e.PreviousEmploymentId.Value)).Select(e => new { e.Id, e.CompanyId }).ToListAsync(ct).ConfigureAwait(false);
-            companies.UnionWith(next.Select(n => n.CompanyId));
-            step = [.. next.Select(n => n.Id).Where(seen.Add)];
-        }
-
-        var numbers = services.GetRequiredService<INumberAllocator>();
-        foreach (var company in companies.Order())
-        {
-            try
-            {
-                await numbers.CheckManualAsync(new NumberRequest(LoanService.NumberType, company, null, DateOnly.FromDateTime(now.UtcDateTime)), "0", ct).ConfigureAwait(false); // makes the default series when there is none; takes no number
-            }
-            catch (NumberingException)
-            {
-                // The move to this company fails with the reason and is recorded as failed.
-            }
-        }
-    }
 
     public static async Task<LoanFollowOutcome> FollowAsync(HrmDbContext db, IServiceProvider services, Guid employmentId, DateTimeOffset now, Guid actor, CancellationToken ct)
     {
@@ -88,13 +56,20 @@ internal static class LoanTransferFollower
             await tx.ReleaseSavepointAsync(Savepoint, ct).ConfigureAwait(false);
             return new LoanFollowOutcome(moved, staying, []);
         }
-        catch (Exception e) when (e is not OperationCanceledException && tx.GetDbTransaction().Connection is not null)
+        catch (Exception e) when (e is not OperationCanceledException && !Busy(e) && tx.GetDbTransaction().Connection is not null)
         {
             await tx.RollbackToSavepointAsync(Savepoint, ct).ConfigureAwait(false);
             db.ChangeTracker.Clear();
             return new LoanFollowOutcome(0, await RecordAsync(db, services, employmentId, failed: true, tell: true, now, actor, ct).ConfigureAwait(false), [$"{employmentId}: {Code(e)}"]);
         }
     }
+
+    /// <summary>
+    /// Whether the database was busy (a lock not given in time, two transactions that waited for each other, a lost connection) and nothing is wrong with the move itself: the whole pass is then
+    /// tried again by the job's or the dispatcher's own retry, and nobody is told that a move failed.
+    /// </summary>
+    private static bool Busy(Exception e) => (e as NpgsqlException ?? e.InnerException as NpgsqlException) is { } n
+        && (n is PostgresException { SqlState: PostgresErrorCodes.QueryCanceled or PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure } || n is not PostgresException);
 
     /// <summary>The kind of the error with the database's code and constraint: enough to find the cause, and nothing of the row.</summary>
     private static string Code(Exception e) =>
@@ -175,7 +150,6 @@ internal sealed class LoanTransferJob(IClock clock) : IJobHandler
 
                 var page = await query.OrderBy(e => e.Id).Take(Chunk).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false);
                 read = page.Count;
-                await LoanTransferFollower.PrepareAsync(db, job.Services, page, context.Now, ct).ConfigureAwait(false);
                 foreach (var id in page)
                 {
                     after = id;

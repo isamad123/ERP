@@ -6819,7 +6819,7 @@ Indexes:
 - `ix_loans_company_id_loan_type_id` CREATE INDEX ix_loans_company_id_loan_type_id ON hrm.loans USING btree (company_id, loan_type_id)
 - `ix_loans_company_id_start_period_id` CREATE INDEX ix_loans_company_id_start_period_id ON hrm.loans USING btree (company_id, start_period_id)
 - `ix_loans_company_id_workflow_instance_id` CREATE INDEX ix_loans_company_id_workflow_instance_id ON hrm.loans USING btree (company_id, workflow_instance_id)
-- `uq_loans_transferred_from` CREATE UNIQUE INDEX uq_loans_transferred_from ON hrm.loans USING btree (transferred_from_loan_id) WHERE (transferred_from_loan_id IS NOT NULL)
+- `uq_loans_transferred_from_loan_id` CREATE UNIQUE INDEX uq_loans_transferred_from_loan_id ON hrm.loans USING btree (transferred_from_loan_id) NULLS NOT DISTINCT WHERE (transferred_from_loan_id IS NOT NULL)
 
 Triggers:
 

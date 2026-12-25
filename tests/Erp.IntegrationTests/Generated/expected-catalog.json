@@ -45159,6 +45159,7 @@
       ],
       "uniques": [
         "uq_loans_company_id_loan_no",
+        "uq_loans_transferred_from_loan_id",
         "uq_loans_company_id_id"
       ],
       "checks": [

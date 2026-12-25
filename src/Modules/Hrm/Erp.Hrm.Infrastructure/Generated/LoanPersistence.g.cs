@@ -97,4 +97,10 @@ internal sealed class LoanRepository(
         var query = await QueryAsync(cancellationToken).ConfigureAwait(false);
         return await query.Where(e => e.CompanyId == companyId && e.LoanNo == loanNo).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.Loan>> FindByTransferredFromLoanIdAsync(global::System.Guid? transferredFromLoanId, global::System.Threading.CancellationToken cancellationToken)
+    {
+        var query = await QueryAsync(cancellationToken).ConfigureAwait(false);
+        return await query.Where(e => e.TransferredFromLoanId == transferredFromLoanId).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
 }

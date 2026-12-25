@@ -51,7 +51,6 @@ public sealed class LoanTransferConsumer(IServiceProvider services, IClock clock
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        await LoanTransferFollower.PrepareAsync(db, services, people, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         foreach (var id in people)
         {
             // Review L5: each person stands alone; a move that fails is left for the daily pass and named on the list.

@@ -41,6 +41,7 @@ alter table hrm.loans add column if not exists transferred_from_loan_id uuid;
 alter table hrm.loans add column if not exists transfer_waiting text;
 alter table hrm.loans drop constraint if exists ck_loans_status;
 alter table hrm.loans add constraint ck_loans_status check (status in ('applied', 'approved', 'rejected', 'disbursed', 'active', 'settled', 'written_off', 'cancelled', 'transferred'));
+create unique index if not exists uq_loans_transferred_from_loan_id on hrm.loans (transferred_from_loan_id) nulls not distinct where (transferred_from_loan_id is not null);
 alter table hrm.pay_groups add column if not exists rounding_mode text;
 do $do$ begin
     if not exists (select 1 from pg_constraint where conname = 'ck_pay_groups_rounding_mode' and conrelid = 'hrm.pay_groups'::regclass) then

@@ -153,7 +153,10 @@ internal static class LoanTransfers
             InterestRate = old.InterestRate, InterestMethod = old.InterestMethod, Installments = rows.Count, StartPeriodId = periods[0].Id, GuarantorEmploymentId = null, DisbursedOn = old.DisbursedOn,
             TransferredFromLoanId = old.Id, LoanNo = string.Empty, Status = "applied", CreatedAt = now, CreatedBy = actor, UpdatedAt = now, UpdatedBy = actor, RowVersion = 1,
         };
-        loan.LoanNo = await services.GetRequiredService<INumberAllocator>().AssignAsync(new NumberRequest(LoanService.NumberType, to.CompanyId, branch, date), db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
+        // The dispatcher and the daily job have written audited rows in this transaction already, so the change-log entry of a company's first series of numbers goes in it too, never on a second connection.
+        var (numbers, number, tx) = (services.GetRequiredService<INumberAllocator>(), new NumberRequest(LoanService.NumberType, to.CompanyId, branch, date), db.Database.CurrentTransaction!.GetDbTransaction());
+        await numbers.PrepareAsync(number, tx, ct).ConfigureAwait(false);
+        loan.LoanNo = await numbers.AssignAsync(number, tx, ct).ConfigureAwait(false);
         db.Add(LoanLedger.Entry(old, "transfer_out", -item.Balance, date, Source, separation.Id, loan.LoanNo, now, actor));
         var onHold = rows.Select(r => r.Status == "held").ToList(); // an installment a person put on hold stays on hold: only a person releases it
         foreach (var row in rows)

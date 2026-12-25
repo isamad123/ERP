@@ -137,7 +137,7 @@ public sealed partial class LoanTests
         await Refused(Entry, second.Company, moved, "transfer_in", 60_000m);
 
         // Review L3: nor is one loan carried on by two.
-        Assert.Equal("uq_loans_transferred_from", (await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync("""
+        Assert.Equal("uq_loans_transferred_from_loan_id", (await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync("""
             insert into hrm.loans select (jsonb_populate_record(l, jsonb_build_object('id', gen_random_uuid(), 'loan_no', 'COPY', 'status', 'applied'))).* from hrm.loans l where l.id = $1
             """, Ct, moved))).ConstraintName);
     }
@@ -267,6 +267,35 @@ public sealed partial class LoanTests
         Assert.Equal(("transferred", "active"), (await StatusAsync(loan), await StatusAsync(left)));
         Assert.Equal([left], (await ListAsync(true)).Keys);
         Assert.Equal((1L, 1L), (await NoticesAsync(staff.Employment), await NoticesAsync(settled.Employment)));
+    }
+
+    [Fact]
+    public async Task S175b_review_L5_FR_XM_30_two_people_of_one_payroll_go_to_two_companies_that_never_numbered_a_loan_and_both_loans_move()
+    {
+        // A company's first series of numbers is made on a connection of its own. Whoever goes first has written by the time the other needs one: the pass makes both series before it writes.
+        var (first, second) = await GroupOfCompaniesAsync();
+        var third = await RigAsync();
+        await _h.ExecAsync("update hrm.pay_groups set currency_code = (select currency_code from hrm.pay_groups where id = $1) where id = $2", Ct, first.Group, third.Group);
+        var code = Code("LT");
+        var type = await TypeOfAsync(first, code);
+        var loans = new List<Guid>();
+        foreach (var to in new[] { second, third })
+        {
+            await TypeOfAsync(to, code);
+            var staff = await StaffAsync(first, Today.AddYears(-1));
+            loans.Add(await ApplyAndApproveAsync(first, staff, type, 60_000m, 2));
+            await DisburseAsync(first, loans[^1], "BANK-REF-" + loans.Count);
+            await TransferAsync(first, to, staff.Employment, first.Next.Start, "carry");
+        }
+
+        await _h.ExecAsync("delete from cfg.numbering_schemes where document_type = 'hrm.loan_no' and company_id = any($1)", Ct, (object)new[] { second.Company, third.Company });
+        await LastPayrollAsync(first);
+        Assert.Equal(("transferred", "transferred"), (await StatusAsync(loans[0]), await StatusAsync(loans[1])));
+        Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from cfg.numbering_schemes where document_type = 'hrm.loan_no' and company_id = any($1)", Ct, (object)new[] { second.Company, third.Company }));
+        Assert.Equal(2L, await _h.ScalarAsync<long>("""
+            select count(*) from cfg.numbering_schemes s join aud.change_log c on c.entity_type = 'cfg.numbering_schemes' and c.entity_id = s.id and c.action = 'create'
+            where s.document_type = 'hrm.loan_no' and s.company_id = any($1)
+            """, Ct, (object)new[] { second.Company, third.Company })); // and both are in the change log
     }
 
     [Fact]
