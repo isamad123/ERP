@@ -57,7 +57,7 @@ export function ReportsTab({ companyId }: { companyId: string }) {
       {rows && rows.items.length === 0 && <EmptyState title={t('rrp.empty')} />}
       {rows && rows.items.length > 0 && (
         <ScrollRegion label={t(`rrp.name.${code}` as 'rrp.name.time_to_fill')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t(`rrp.name.${code}` as 'rrp.name.time_to_fill')}</caption>
             <thead><tr>{rows.columns.map((c) => <th key={c} scope="col">{t(`rrp.col.${c}` as 'rrp.col.status')}</th>)}</tr></thead>
             <tbody>{rows.items.map((r, i) => <tr key={i}>{rows.columns.map((c) => <td key={c}>{show(c, r[c] ?? null)}</td>)}</tr>)}</tbody>
@@ -117,7 +117,7 @@ function Costs({ companyId }: { companyId: string }) {
       {costs.data && costs.data.items.length === 0 && <EmptyState title={t('rrp.costsEmpty')} />}
       {costs.data && costs.data.items.length > 0 && (
         <ScrollRegion label={t('rrp.costs')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('rrp.costs')}</caption>
             <thead><tr><th scope="col">{t('rrp.col.kind')}</th><th scope="col">{t('rrp.col.amount')}</th><th scope="col">{t('rrp.col.incurredOn')}</th><th scope="col">{t('rrp.col.note')}</th><th scope="col"><span className="erp-visually-hidden">{t('rrp.actions')}</span></th></tr></thead>
             <tbody>

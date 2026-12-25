@@ -59,7 +59,7 @@ function CareersOfferPageBody() {
           <div><dt>{t('cof.until')}</dt><dd>{day(o.expiresAt)}</dd></div>
         </dl>
         {read.data && read.data.lines.length > 0 && (
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption>{t('cof.lines')}</caption>
             <thead><tr><th scope="col">{t('cof.component')}</th><th scope="col">{t('cof.amount')}</th></tr></thead>
             <tbody>{read.data.lines.map((l) => <tr key={l.componentCode}><td>{l.componentCode}</td><td>{l.amount} {l.currencyCode}</td></tr>)}</tbody>
@@ -93,7 +93,7 @@ function CareersOfferPageBody() {
             ) : (
               <>
                 <TextAreaField label={t('cof.reason')} value={reason} onChange={setReason} maxLength={1000} />
-                <div className="erp-careers-actions">
+                <div className="erp-careers-actions erp-final-step">
                   <Button variant="danger" isPending={decide.isPending} isDisabled={code.length !== 6} onPress={() => decide.mutate('decline')}>{t('cof.declineConfirm')}</Button>
                   <Button variant="quiet" onPress={() => setDeclining(false)}>{t('cof.back')}</Button>
                 </div>
