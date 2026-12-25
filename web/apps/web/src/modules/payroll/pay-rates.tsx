@@ -103,7 +103,7 @@ function AskDialog({ rates, currency, onClose }: { rates: PeriodRates; currency:
           options={[{ id: 'reference', label: t('pay.rate.how.reference') }, { id: 'manual', label: t('pay.rate.how.manual') }]} />
         {how === 'reference' && (references.isPending ? <Skeleton lines={1} /> : list.length === 0 ? <p role="status">{t('pay.rate.pick.none')}</p>
           : <SelectField label={t('pay.rate.pick')} isRequired value={picked} onChange={setPicked} error={field('referenceRateId')}
-              options={list.map((r) => ({ id: r.id, label: r.rate, detail: `${r.type}, ${day(r.rateDate)}` }))} />)}
+              options={list.map((r) => ({ id: r.id, label: `${r.rate} (${day(r.rateDate)})`, detail: r.type }))} />)}
         {how === 'manual' && <>
           <TextField label={t('pay.rate.value', { from, to: rates.currencyCode })} isRequired isCode maxLength={20} value={rate} onChange={setRate}
             error={field('rate') ?? (rate.trim() !== '' && !fits ? t('pay.rate.invalid') : null)} />

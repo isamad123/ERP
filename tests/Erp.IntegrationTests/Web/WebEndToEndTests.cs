@@ -771,8 +771,9 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
         });
 
         // S1.38c: a pay group, an open pay period and a regular run of it already calculated (no employees: the stages, not the arithmetic, are on show; the arithmetic is
-        // proved by the integration tests of S1.35 and S1.38). Answers the ids the browser tests open.
-        app.MapPost("/payroll/seed", async () =>
+        // proved by the integration tests of S1.35 and S1.38). With `foreign` (S1.75b) the group pays in PKR, one of its people has pay agreed in USD, and the company's rate list
+        // holds one made-up TEST rate. Answers the ids the browser tests open.
+        app.MapPost("/payroll/seed", async (bool? foreign) =>
         {
             try
             {
@@ -786,7 +787,34 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, NextSeedBase(), company);
                 async Task<IReadOnlyDictionary<string, object?>> Row(string table, params (string Column, object? Value)[] values) =>
                     await factory.InsertAsync(catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == table), values.ToDictionary(v => v.Column, v => v.Value, StringComparer.Ordinal), Ct);
-                var group = (Guid)(await Row("hrm.pay_groups", ("company_id", company), ("frequency", "monthly"), ("is_active", true)))["id"]!;
+                var group = foreign == true
+                    ? (Guid)(await Row("hrm.pay_groups", ("company_id", company), ("frequency", "monthly"), ("is_active", true), ("currency_code", "PKR")))["id"]!
+                    : (Guid)(await Row("hrm.pay_groups", ("company_id", company), ("frequency", "monthly"), ("is_active", true)))["id"]!;
+                if (foreign == true)
+                {
+                    var branch = (Guid)(await new NpgsqlCommand("select id from org.branches where company_id = $1 order by created_at, id limit 1", c) { Parameters = { new NpgsqlParameter { Value = company } } }.ExecuteScalarAsync(Ct))!;
+                    var unit = (Guid)(await Row("org.org_units"))["id"]!;
+                    var joined = start.AddDays(-200);
+                    var employment = (Guid)(await Row("hrm.employments", ("company_id", company), ("user_ref", null), ("status", "active"), ("employee_type", "permanent"), ("is_primary", true),
+                        ("joining_date", joined), ("service_start_date", joined), ("separation_date", null), ("previous_employment_id", null)))["id"]!;
+                    var change = (Guid)(await Row("hrm.employment_events", ("company_id", company), ("employment_id", employment)))["id"]!;
+                    await Row("hrm.employment_assignments", ("company_id", company), ("employment_id", employment), ("event_id", change), ("org_unit_id", unit), ("branch_id", branch),
+                        ("valid_from", joined), ("valid_to", null), ("location_id", null), ("manager_employment_id", null), ("pay_group_id", group));
+                    await Row("hrm.compensation_assignments", ("company_id", company), ("employment_id", employment), ("event_id", change), ("increment_proposal_id", null), ("currency_code", "USD"),
+                        ("valid_from", joined), ("valid_to", null));
+                    foreach (var currency in new[] { "PKR", "USD" })
+                    {
+                        await using var add = new NpgsqlCommand("""
+                            insert into ref.currencies select (jsonb_populate_record(null::ref.currencies, to_jsonb(x) || jsonb_build_object('id', $1, 'code', $2))).*
+                            from (select * from ref.currencies where is_active order by code limit 1) x where not exists (select 1 from ref.currencies where code = $2)
+                            """, c, tx) { Parameters = { new NpgsqlParameter { Value = Guid.CreateVersion7() }, new NpgsqlParameter { Value = currency } } };
+                        await add.ExecuteNonQueryAsync(Ct);
+                    }
+
+                    var type = (Guid)(await Row("ref.exchange_rate_types"))["id"]!;
+                    await Row("ref.exchange_rates", ("rate_type_id", type), ("from_currency", "USD"), ("to_currency", "PKR"), ("rate_date", today.AddDays(-1)), ("rate", 278.45m), ("source", "manual"));
+                }
+
                 var period = (Guid)(await Row("hrm.pay_periods", ("company_id", company), ("pay_group_id", group), ("status", "open"), ("start_date", start), ("end_date", start.AddMonths(1).AddDays(-1)),
                     ("cut_off_date", start.AddMonths(1).AddDays(-1)), ("payment_date", start.AddMonths(1).AddDays(-1))))["id"]!;
                 var run = (Guid)(await Row("hrm.pay_runs", ("company_id", company), ("pay_group_id", group), ("pay_period_id", period), ("kind", "regular"), ("status", "calculated"),
