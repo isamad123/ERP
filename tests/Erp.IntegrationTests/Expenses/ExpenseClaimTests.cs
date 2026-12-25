@@ -28,7 +28,7 @@ namespace Erp.IntegrationTests.Expenses;
 /// approves their own claim; a claim for a person with no sign-in goes to that person's manager). Company dates come from the Asia/Karachi harness clock.
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class ExpenseClaimTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class ExpenseClaimTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Claims = "/api/hrm/expense-claims";
     private const string Attachments = "/api/doc/attachments";

@@ -45,6 +45,37 @@
         }
       ],
       "expo-secure-store",
+      [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+          {
+            "fontFamily": "Inter",
+            "fontDefinitions": [
+              { "path": "../../node_modules/@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf", "weight": 400 },
+              { "path": "../../node_modules/@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf", "weight": 600 },
+              { "path": "../../node_modules/@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf", "weight": 700 }
+            ]
+          },
+          {
+            "fontFamily": "NotoNaskhArabic",
+            "fontDefinitions": [
+              { "path": "../../node_modules/@expo-google-fonts/noto-naskh-arabic/400Regular/NotoNaskhArabic_400Regular.ttf", "weight": 400 },
+              { "path": "../../node_modules/@expo-google-fonts/noto-naskh-arabic/600SemiBold/NotoNaskhArabic_600SemiBold.ttf", "weight": 600 },
+              { "path": "../../node_modules/@expo-google-fonts/noto-naskh-arabic/700Bold/NotoNaskhArabic_700Bold.ttf", "weight": 700 }
+            ]
+          },
+          {
+            "fontFamily": "NotoNastaliqUrdu",
+            "fontDefinitions": [
+              { "path": "../../node_modules/@expo-google-fonts/noto-nastaliq-urdu/400Regular/NotoNastaliqUrdu_400Regular.ttf", "weight": 400 }
+            ]
+          }
+            ]
+          }
+        }
+      ],
       "expo-notifications",
       "expo-background-task",
       "./plugins/no-google-scanners.js",

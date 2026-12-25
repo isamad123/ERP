@@ -45,6 +45,7 @@
     "fk_expense_claims_pay_input_id": "payInputId",
     "fk_expense_claims_pay_period_id": "payPeriodId",
     "fk_expense_claims_payment_run_id": "paymentRunId",
+    "fk_expense_claims_travel_request_id": "travelRequestId",
     "fk_expense_claims_workflow_instance_id": "workflowInstanceId",
     "uq_expense_claims_company_id_claim_no": "claimNo",
     "uq_expense_claims_company_id_id": "id"
@@ -287,6 +288,39 @@
       "filter": true,
       "labelKey": "fields.hrm.expense_claims.payment_run_id",
       "references": "hrm.pay_runs"
+    },
+    {
+      "column": "travel_request_id",
+      "field": "travelRequestId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.expense_claims.travel_request_id",
+      "references": "hrm.travel_requests"
+    },
+    {
+      "column": "company_paid_total",
+      "field": "companyPaidTotal",
+      "kind": "Money",
+      "required": true,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.expense_claims.company_paid_total",
+      "fieldClass": "salary"
+    },
+    {
+      "column": "advance_applied_total",
+      "field": "advanceAppliedTotal",
+      "kind": "Money",
+      "required": true,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.expense_claims.advance_applied_total",
+      "fieldClass": "salary"
     },
     {
       "column": "status",

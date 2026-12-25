@@ -97,6 +97,7 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
     private static readonly Dictionary<string, object> KnownOptional = new(StringComparer.Ordinal)
     {
         ["hrm.geo_fences.radius_m"] = 100m,
+        ["hrm.travel_advance_entries.reference"] = "PROBE", // S1.75d: a payout names its payment
         ["hrm.site_applicability.rule"] = new Json("{\"conditions\": []}"),
         // S1.67a: a task event's evidence names its task (a plain uuid, no key) and the event (ck_location_evidence_subject).
         ["hrm.location_evidence.task_id"] = Guid.Parse("01930000-0000-7000-8000-000000000067"),
@@ -180,6 +181,16 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.location_use_acknowledgements.language"] = _ => "en",
         // S1.62a: a mapping of a component code names net pay or a component (ck_parallel_run_mappings_target); a difference is written for the comparison number its run has (tg_parallel_run_differences_rules).
         ["hrm.parallel_run_mappings.is_net"] = _ => true,
+        // S1.75d: nothing is set against a claim that is not approved (ck_expense_claims_payable); a trip starts as a draft; a ledger entry is a payout of its approved parent's advance.
+        ["hrm.expense_claims.company_paid_total"] = _ => 0m,
+        ["hrm.expense_claims.advance_applied_total"] = _ => 0m,
+        ["hrm.expense_claim_lines.company_paid"] = _ => false,
+        ["hrm.card_statement_lines.already_reimbursed"] = _ => false,
+        ["hrm.travel_requests.status"] = _ => "draft",
+        ["hrm.travel_requests.estimated_cost"] = _ => 1000m,
+        ["hrm.travel_request_legs.seq"] = n => n,
+        ["hrm.travel_advance_entries.kind"] = _ => "paid",
+        ["hrm.travel_advance_entries.amount"] = _ => 1m,
         ["hrm.parallel_run_differences.compare_no"] = _ => 0,
         // S1.61b: an idempotency key has 8 to 100 characters and the first answer a real HTTP status (ck_client_actions_*); an upload names its chunks as an array
         // and never counts more bytes than declared (ck_upload_sessions_*).
@@ -302,6 +313,8 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.talent_pool_members.consent_id"] = new Dictionary<string, object?> { ["kind"] = "talent_pool", ["action"] = "given" },
         // S1.62a: differences are written only for an imported or compared comparison (tg_parallel_run_differences_rules).
         ["hrm.parallel_run_differences.parallel_run_id"] = new Dictionary<string, object?> { ["status"] = "imported", ["compare_no"] = 0 },
+        // S1.75d: money is advanced only for an approved trip and within what was allowed (tg_travel_advance_entries_balance).
+        ["hrm.travel_advance_entries.request_id"] = new Dictionary<string, object?> { ["status"] = "approved", ["advance_requested"] = 500m, ["advance_approved"] = 500m },
         // S1.38b: a payment line is made only for a finalized run (tg_payment_lines_final_run).
         ["hrm.payment_lines.source_run_id"] = new Dictionary<string, object?> { ["status"] = "locked" },
         // S1.40b: a payslip is made only for a finalized run (tg_payslips_rules).
