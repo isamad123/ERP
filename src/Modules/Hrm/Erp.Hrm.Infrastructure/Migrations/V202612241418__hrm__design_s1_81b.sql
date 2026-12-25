@@ -132,6 +132,7 @@ create table if not exists hrm.trail_notices (
     language text not null,
     title text not null,
     body text not null,
+    who_sees jsonb,
     published_at timestamptz,
     published_by uuid,
     status text not null,
@@ -147,7 +148,8 @@ create table if not exists hrm.trail_notices (
     constraint ck_trail_notices_version_no check (version_no >= 1),
     constraint ck_trail_notices_language check (language ~ '^[a-z]{2,3}$'),
     constraint ck_trail_notices_title check (length(title) between 1 and 200),
-    constraint ck_trail_notices_body check (length(body) between 1 and 20000)
+    constraint ck_trail_notices_body check (length(body) between 1 and 20000),
+    constraint ck_trail_notices_who_sees check (status = 'draft' or who_sees is not null)
 );
 create index if not exists ix_trail_notices_company_id_status on hrm.trail_notices (company_id, status); -- listed in the data design
 
@@ -238,6 +240,7 @@ create table if not exists hrm.trail_policies (
     pauses_per_day integer,
     pause_max_minutes integer,
     approval_above integer,
+    viewers jsonb not null,
     notice_after timestamptz not null,
     reason text,
     approved_by uuid,
@@ -256,6 +259,7 @@ create table if not exists hrm.trail_policies (
     constraint ck_trail_policies_battery check (battery_floor_percent is null or battery_floor_percent between 1 and 99),
     constraint ck_trail_policies_pause check (pause_allowed = (pauses_per_day is not null) and pause_allowed = (pause_max_minutes is not null) and coalesce(pauses_per_day, 1) between 1 and 50 and coalesce(pause_max_minutes, 1) between 1 and 1440),
     constraint ck_trail_policies_approval_above check (approval_above is null or approval_above >= 1),
+    constraint ck_trail_policies_viewers check (jsonb_typeof(viewers) = 'array'),
     constraint ck_trail_policies_approval check ((approved_by is null) = (approved_at is null) and approved_by is distinct from created_by)
 );
 
@@ -305,7 +309,7 @@ create table if not exists hrm.trail_sessions (
     constraint uq_trail_sessions_check_in_event_id unique (check_in_event_id),
     constraint uq_trail_sessions_company_id_id unique (company_id, id),
     constraint ck_trail_sessions_must_close_reason check (must_close_reason in ('shift_end', 'daily_limit', 'assignment_ended')),
-    constraint ck_trail_sessions_close_reason check (close_reason in ('check_out', 'shift_end', 'daily_limit', 'assignment_ended', 'consent_withdrawn', 'sign_out', 'device_ended', 'permission_removed')),
+    constraint ck_trail_sessions_close_reason check (close_reason in ('check_out', 'shift_end', 'daily_limit', 'assignment_ended', 'consent_withdrawn', 'sign_out', 'device_ended', 'permission_removed', 'leave')),
     constraint ck_trail_sessions_latest_end check (must_close_at > opened_at),
     constraint ck_trail_sessions_end check ((closed_at is null) = (close_reason is null) and (closed_at is null or (closed_at >= opened_at and closed_at <= must_close_at))),
     constraint ck_trail_sessions_counts check (points_count >= 0 and refused_count >= 0)
@@ -486,6 +490,7 @@ comment on column hrm.trail_gaps.kind is 'never shown to a line manager';
 comment on table hrm.trail_notices is 'The trail notice a person answers before anything is recorded, per company, version and language: what is recorded, when, who sees it and how long it is kept (CR-199 Part B, R-1936). Requirements: ATT-43, PRV-06. Source: hrm-trails.yaml.';
 comment on column hrm.trail_notices.version_no is '1, then one more per new version; the language rows of a version share it';
 comment on column hrm.trail_notices.language is 'language code (en, ur, ...)';
+comment on column hrm.trail_notices.who_sees is 'who can see a trail, in the product''s own sentences {en, ur}, written from the rules in force when the version is published and never changed (R-1949)';
 comment on table hrm.trail_points is 'One recorded position of a session, sealed; only the clearing of the position ever changes it (CR-199 Part B, R-1938, R-1940). Requirements: ATT-79, PRV-02, PRV-04. The application may only clear position and set purged_at and purge_reason, once (rule hrm.tg_trail_points_rules). Source: hrm-trails.yaml.';
 comment on column hrm.trail_points.session_id is 'fk hrm.trail_sessions';
 comment on column hrm.trail_points.employment_id is 'fk hrm.employments';
@@ -510,7 +515,8 @@ comment on column hrm.trail_policies.battery_floor_percent is 'below this charge
 comment on column hrm.trail_policies.pause_allowed is 'whether a person may pause for personal reasons (R-1912)';
 comment on column hrm.trail_policies.pause_max_minutes is 'the longest single pause';
 comment on column hrm.trail_policies.approval_above is 'more people than this in one assignment need a second person; empty: every assignment does (R-1933)';
-comment on column hrm.trail_policies.notice_after is 'consent counts only to a notice published at or after this time: the last change that recorded or kept more (R-1936)';
+comment on column hrm.trail_policies.viewers is 'which supervisory role sees what of whose trails (R-1949): [{role, reach direct|below, periods, route, times}], each role once; a role without a line sees nothing';
+comment on column hrm.trail_policies.notice_after is 'consent counts only to a notice published at or after this time: the last change that recorded, kept or showed more (R-1936, R-1949)';
 comment on column hrm.trail_policies.reason is 'why the rules changed, in the maker''s words';
 comment on column hrm.trail_policies.approved_by is 'the second person, when one was needed (never the maker, FR-XM-32)';
 comment on table hrm.trail_protected_members is 'An employee a version of the trail rules protects: assigning them always needs a second person (CR-199 Part B, R-1933). Requirements: PRV-08. Source: hrm-trails.yaml.';

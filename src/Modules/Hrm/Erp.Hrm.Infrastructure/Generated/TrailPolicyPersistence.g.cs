@@ -32,6 +32,7 @@ internal sealed class TrailPolicyConfiguration : IEntityTypeConfiguration<global
         builder.Property(e => e.PausesPerDay).HasColumnName("pauses_per_day").HasColumnType("integer");
         builder.Property(e => e.PauseMaxMinutes).HasColumnName("pause_max_minutes").HasColumnType("integer");
         builder.Property(e => e.ApprovalAbove).HasColumnName("approval_above").HasColumnType("integer");
+        builder.Property(e => e.Viewers).HasColumnName("viewers").HasColumnType("jsonb").IsRequired();
         builder.Property(e => e.NoticeAfter).HasColumnName("notice_after").HasColumnType("timestamptz");
         builder.Property(e => e.Reason).HasColumnName("reason").HasColumnType("text");
         builder.Property(e => e.ApprovedBy).HasColumnName("approved_by").HasColumnType("uuid");

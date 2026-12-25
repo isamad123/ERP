@@ -17,6 +17,7 @@ using Erp.Hrm.Infrastructure.Payroll;
 using Erp.Hrm.Infrastructure.Policies;
 using Erp.Hrm.Infrastructure.Relations;
 using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Contracts.Metadata;
 using Erp.Kernel.Contracts.Org;
 using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
@@ -90,8 +91,25 @@ internal sealed class TrailAssignmentWriter(HrmDbContext db, IOrgStructure org)
         return (series, newest.Id != id || newest.RowVersion != rowVersion ? PeopleResult.Conflict(SiteErrors.Concurrency) : null);
     }
 
-    /// <summary>Whether a stored version names the user: such a person neither changes, ends nor approves it (R-1932).</summary>
-    public async Task<bool> NamesUserAsync(TrailAssignment row, Guid user, DateOnly today, CancellationToken ct)
+    /// <summary>
+    /// Whether any running or planned version of a series names the user (on its first day when it has not started). A change and an end reach all of them, so such a person neither changes,
+    /// ends nor approves the assignment, whichever version is named (R-1932; review S1.81b M1, R-2011).
+    /// </summary>
+    public async Task<bool> NamesUserAsync(IEnumerable<TrailAssignment> series, Guid user, DateOnly today, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        foreach (var row in series.Where(a => a.WithdrawnAt is null && a.EndedAt is null && a.ValidTo > today))
+        {
+            if (await NamesUserAsync(row, user, today, ct).ConfigureAwait(false))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private async Task<bool> NamesUserAsync(TrailAssignment row, Guid user, DateOnly today, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(row);
         var members = row.TargetKind == TrailTargets.Employees ? await db.Set<TrailAssignmentMember>().AsNoTracking().Where(m => m.AssignmentId == row.Id).Select(m => m.EmploymentId).ToListAsync(ct).ConfigureAwait(false) : [];
@@ -144,13 +162,12 @@ internal sealed class TrailAssignmentWriter(HrmDbContext db, IOrgStructure org)
 
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         var company = series.First().CompanyId;
-        foreach (var session in await db.Set<TrailSession>().AsNoTracking().Where(s => s.CompanyId == company && s.ClosedAt == null).Select(s => new { s.Id, s.EmploymentId, s.SessionDate }).ToListAsync(ct).ConfigureAwait(false))
+        var running = await db.Set<TrailSession>().AsNoTracking().Where(s => s.CompanyId == company && s.ClosedAt == null).Select(s => new { s.Id, s.EmploymentId, s.SessionDate }).ToListAsync(ct).ConfigureAwait(false);
+        foreach (var day in running.GroupBy(s => s.SessionDate))
         {
-            var person = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == session.EmploymentId, ct).ConfigureAwait(false);
-            if (!(await _coverage.OfAsync(person, session.SessionDate, zone, ct).ConfigureAwait(false)).Any(c => c.Span.Holds(now)))
-            {
-                await TrailEnding.CloseAsync(db, s => s.Id == session.Id, now, TrailEnds.AssignmentEnded, now, actor, ct).ConfigureAwait(false);
-            }
+            var covered = (await _coverage.PeopleAsync(company, day.Key, ct, (now, zone)).ConfigureAwait(false)).ToHashSet(); // one reading for everybody, whatever their number
+            var over = day.Where(s => !covered.Contains(s.EmploymentId)).Select(s => s.Id).ToList();
+            await TrailEnding.CloseAsync(db, s => over.Contains(s.Id), now, TrailEnds.AssignmentEnded, now, actor, ct).ConfigureAwait(false);
         }
     }
 
@@ -332,7 +349,7 @@ internal sealed class TrailAssignmentService(
             }
 
             var row = series.First(a => a.Id == id);
-            if (await _writer.NamesUserAsync(row, actor.UserId, today, ct).ConfigureAwait(false))
+            if (await _writer.NamesUserAsync(series, actor.UserId, today, ct).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden(TrailErrors.Own);
             }
@@ -356,7 +373,7 @@ internal sealed class TrailAssignmentService(
                 return refusal;
             }
 
-            if (await _writer.NamesUserAsync(series.First(a => a.Id == id), actor.UserId, today, ct).ConfigureAwait(false))
+            if (await _writer.NamesUserAsync(series, actor.UserId, today, ct).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden(TrailErrors.Own);
             }
@@ -551,7 +568,15 @@ internal sealed class TrailAssignmentChangeHandler(IServiceProvider services, ID
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var (people, anyProtected, _) = await new TrailAssignmentWriter(db, Org).CountAsync(plan, change.RequestedBy, cancellationToken).ConfigureAwait(false);
-        var details = new List<HeldChangeDetail> { new("hrm.trail.detail.people", "text", Text: people.Count.ToString(CultureInfo.InvariantCulture)) };
+        var details = new List<HeldChangeDetail>();
+        if (plan.BasedOn is { } before && await db.Set<TrailAssignment>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == before, cancellationToken).ConfigureAwait(false) is { } current)
+        {
+            // R-2011: a change of an assignment never reads like a new one.
+            details.Add(new("hrm.trail.detail.changes", "date", Date: current.ValidFrom));
+            details.Add(new("hrm.trail.detail.people_before", "text", Text: current.PeopleCount.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        details.Add(new("hrm.trail.detail.people", "text", Text: people.Count.ToString(CultureInfo.InvariantCulture)));
         if (anyProtected)
         {
             var guarded = await TrailRows.ProtectedAsync(db, (await TrailRows.PolicyAsync(db, plan.CompanyId, cancellationToken).ConfigureAwait(false))?.Id, cancellationToken).ConfigureAwait(false);
@@ -562,6 +587,12 @@ internal sealed class TrailAssignmentChangeHandler(IServiceProvider services, ID
         if (plan.TargetKind == TrailTargets.Employees)
         {
             details.Add(new("hrm.trail.detail.employees", "items", Items: await NumbersAsync(db, plan.EmploymentIds, cancellationToken).ConfigureAwait(false)));
+        }
+        else if (plan.Rule is { } json && PolicyRules.Parse(json, PolicyRules.Attributes).Rule is { } rule)
+        {
+            // R-2011: a rule goes on taking in people without another approval, so the second person reads what it says.
+            var words = new TrailRuleWords(db, Org, services.GetRequiredService<ICustomFieldCatalog>());
+            details.AddRange((await words.LinesAsync(rule, cancellationToken).ConfigureAwait(false)).Select(l => new HeldChangeDetail(l.Label, "names", Names: l.Names)));
         }
         else if (plan.OrgUnitId is { } unit)
         {
@@ -610,7 +641,7 @@ internal sealed class TrailAssignmentChangeHandler(IServiceProvider services, ID
                 return TrailHeld.Problem(refusal);
             }
 
-            if (await writer.NamesUserAsync(series.First(a => a.Id == id), actor.UserId, today, ct).ConfigureAwait(false))
+            if (await writer.NamesUserAsync(series, actor.UserId, today, ct).ConfigureAwait(false))
             {
                 return new HeldChangeProblem(TrailErrors.OwnApproval, Forbidden: true);
             }

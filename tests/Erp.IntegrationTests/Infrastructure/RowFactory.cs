@@ -224,7 +224,9 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.trail_policies.retention_days"] = _ => 30,
         ["hrm.trail_policies.display_delay_minutes"] = _ => 15,
         ["hrm.trail_policies.pause_allowed"] = _ => false,
+        ["hrm.trail_policies.viewers"] = _ => new Json("[]"),
         ["hrm.trail_assignments.include_sub_units"] = _ => false,
+        ["hrm.trail_assignments.valid_from"] = _ => new DateOnly(2088, 1, 1), // not begun, so it may still be withdrawn (tg_trail_assignments_rules)
         ["hrm.trail_notices.language"] = _ => "en",
         ["hrm.trail_notices.status"] = _ => "draft",
         ["hrm.trail_acknowledgements.language"] = _ => "en",

@@ -33,6 +33,7 @@ public static class TrailEnds
     public const string SignOut = "sign_out";
     public const string DeviceEnded = "device_ended";
     public const string PermissionRemoved = "permission_removed";
+    public const string Leave = "leave";
 }
 
 /// <summary>Why nothing was recorded for a while, as the phone reports it (R-1939).</summary>
@@ -265,14 +266,16 @@ public static class TrailRules
     // ------------------------------------------------------------------ consent
 
     /// <summary>
-    /// When a person's consent holds (R-1936): from each acceptance until their next answer, until a newer notice is published, or until rules that ask again came after the notice they
-    /// accepted (<paramref name="noticeAfter"/>). <paramref name="decisions"/> are in the order they were given.
+    /// When a person's consent holds (R-1936): from each acceptance until their next answer, until a newer notice is published, or until the first rules that ask again after the notice they
+    /// accepted (<paramref name="askedAgain"/>: every such time, so a stretch between wider rules and the next notice is never covered, R-2010). <paramref name="decisions"/> are in the order
+    /// they were given.
     /// </summary>
     public static IReadOnlyList<TrailSpan> Consent(IReadOnlyCollection<(int Version, DateTimeOffset PublishedAt)> notices, IReadOnlyList<(int Version, string Decision, DateTimeOffset At)> decisions,
-        DateTimeOffset noticeAfter)
+        IReadOnlyCollection<DateTimeOffset> askedAgain)
     {
         ArgumentNullException.ThrowIfNull(notices);
         ArgumentNullException.ThrowIfNull(decisions);
+        ArgumentNullException.ThrowIfNull(askedAgain);
         var spans = new List<TrailSpan>();
         for (var i = 0; i < decisions.Count; i++)
         {
@@ -289,9 +292,9 @@ public static class TrailRules
                 end = newer.PublishedAt;
             }
 
-            if (shown < noticeAfter && noticeAfter < end)
+            foreach (var wider in askedAgain.Where(t => t > shown && t < end))
             {
-                end = noticeAfter;
+                end = wider;
             }
 
             if (end > at)
@@ -301,6 +304,15 @@ public static class TrailRules
         }
 
         return spans;
+    }
+
+    /// <summary>
+    /// The stretches a yes/no setting was on (R-2010): its value at each of <paramref name="values"/>' times, in order, holds until the next one, the last without an end.
+    /// </summary>
+    public static IReadOnlyList<TrailSpan> OnSpans(IReadOnlyList<(DateTimeOffset From, bool On)> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        return [.. values.Select((v, i) => (v.On, Span: new TrailSpan(v.From, i + 1 < values.Count ? values[i + 1].From : DateTimeOffset.MaxValue))).Where(v => v.On).Select(v => v.Span)];
     }
 
     // ------------------------------------------------------------------ sessions
@@ -357,6 +369,12 @@ public static class TrailRules
 
     /// <summary>When a session is over for a reader: at its end, or at its latest end once that has passed; null while it runs.</summary>
     public static DateTimeOffset? Over(DateTimeOffset? closedAt, DateTimeOffset mustCloseAt, DateTimeOffset now) => closedAt ?? (now >= mustCloseAt ? mustCloseAt : null);
+
+    /// <summary>
+    /// Whether a position is still inside its time (R-1940, R-2013): its own last day has not passed, nor the shorter time the company keeps positions today. The purge clears what is not, and
+    /// until it has, nobody but the person is shown it.
+    /// </summary>
+    public static bool Kept(DateOnly day, DateOnly until, int retentionDays, DateOnly today) => until >= today && day >= today.AddDays(-retentionDays);
 
     /// <summary>Whether somebody else may look at a session: only when it is over and the display delay has passed since (R-1941, no live view).</summary>
     public static bool Shown(DateTimeOffset? closedAt, DateTimeOffset mustCloseAt, int delayMinutes, DateTimeOffset now) =>

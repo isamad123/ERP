@@ -12,7 +12,7 @@ public static class TrailPermissions
     /// </summary>
     public const string Read = "hrm.trails.read_person";
 
-    /// <summary>The trails of one's own direct reports: a line and times, never a position in a list; the baseline's line manager. Whatever scope a role gives it, only direct reports are shown.</summary>
+    /// <summary>The trails of people below the viewer, as much as the company's trail rules show the viewer's role (R-1949); the baseline's line manager. The permission alone shows nothing: a role without a line in the rules sees nobody.</summary>
     public const string ReadTeam = "hrm.trails.read_team";
 
     /// <summary>Who may be recorded: making, changing and ending assignments, and approving another person's.</summary>

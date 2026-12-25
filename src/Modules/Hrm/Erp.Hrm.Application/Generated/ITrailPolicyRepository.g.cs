@@ -54,6 +54,7 @@ public static class TrailPolicyAccess
         new("pauses_per_day", "PausesPerDay", null),
         new("pause_max_minutes", "PauseMaxMinutes", null),
         new("approval_above", "ApprovalAbove", null),
+        new("viewers", "Viewers", null),
         new("notice_after", "NoticeAfter", null),
         new("reason", "Reason", null),
         new("approved_by", "ApprovedBy", null),

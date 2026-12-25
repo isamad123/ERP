@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
@@ -38,12 +39,24 @@ internal sealed class TrailSessionsCloseJob(IClock clock) : IJobHandler
 /// <summary>
 /// The daily job <c>hrm.trail_purge</c> (slice S1.81b; R-1940). For each company it clears the positions whose last day has passed, and those the company's rules in force would no longer keep
 /// (a shorter period applies to what is already there), except of a person on legal hold (the privacy tools' rule, KRN-DOC-04). Then it drops the months older than the longest period any
-/// version of the rules ever gave, when no position is left in them. The log holds counts per company, never a person or a position. At most <see cref="Batch"/> rows per company and run.
+/// version of the rules ever gave, when no position is left in them. It works in batches of <see cref="Batch"/>, each its own transaction, one per company in turn until every company is done or
+/// <see cref="Budget"/> is used up (R-2013); then the next night goes on, the log says how many are left, and nobody but the person is shown them meanwhile (<see cref="TrailViews"/>). The log
+/// holds counts per company, never a person or a position.
 /// </summary>
 internal sealed class TrailPurgeJob(IClock clock) : IJobHandler
 {
-    /// <summary>The most positions cleared per company, reason and run (a property so a test can make it small).</summary>
-    internal static int Batch { get; set; } = 50_000;
+    /// <summary>The most positions cleared in one transaction (a property so a test can make it small).</summary>
+    internal static int Batch { get; set; } = 20_000;
+
+    /// <summary>How long a run clears positions before it leaves the rest to the next one: well inside the job's time limit of 30 minutes.</summary>
+    internal static TimeSpan Budget { get; set; } = TimeSpan.FromMinutes(20);
+
+    private sealed record Work(Guid Company, DateOnly Today, DateOnly Shortest, Guid[] Allowed, int Held)
+    {
+        public long Cleared { get; set; }
+
+        public bool Done { get; set; }
+    }
 
     public string Code => TrailNames.PurgeJob;
 
@@ -58,6 +71,8 @@ internal sealed class TrailPurgeJob(IClock clock) : IJobHandler
         var actor = services.GetRequiredService<ICurrentActor>().UserId;
         var now = clock.UtcNow;
         var policies = await db.Set<TrailPolicy>().AsNoTracking().Select(p => new { p.CompanyId, p.VersionNo, p.RetentionDays }).ToListAsync(ct).ConfigureAwait(false);
+        var started = Stopwatch.GetTimestamp();
+        var work = new List<Work>();
         foreach (var company in policies.GroupBy(p => p.CompanyId).OrderBy(g => g.Key))
         {
             var today = await applier.TodayAsync(company.Key, now, ct).ConfigureAwait(false);
@@ -65,21 +80,33 @@ internal sealed class TrailPurgeJob(IClock clock) : IJobHandler
             var due = await db.Set<TrailPoint>().AsNoTracking().Where(p => p.CompanyId == company.Key && p.Position != null && (p.RetentionUntil < today || p.SessionDate < shortest))
                 .Select(p => p.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false);
             var held = await LocationEvidencePurgeJob.HeldAsync(db, planner, due, actor, ct).ConfigureAwait(false);
-            var allowed = due.Where(e => !held.Contains(e)).ToArray();
-            var cleared = 0;
-            if (allowed.Length > 0)
+            work.Add(new Work(company.Key, today, shortest, [.. due.Where(e => !held.Contains(e))], held.Count) { Done = held.Count == due.Count });
+        }
+
+        // One batch per company in turn, so a large company never keeps the others waiting.
+        while (work.Exists(w => !w.Done) && Stopwatch.GetElapsedTime(started) < Budget)
+        {
+            foreach (var w in work.Where(w => !w.Done))
             {
-                cleared = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    update hrm.trail_points p set position = null, purged_at = {now}, purge_reason = case when p.retention_until < {today} then 'retention' else 'retention_shortened' end
+                var cleared = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    update hrm.trail_points p set position = null, purged_at = {now}, purge_reason = case when p.retention_until < {w.Today} then 'retention' else 'retention_shortened' end
                     where (p.id, p.session_date) in (
                         select id, session_date from hrm.trail_points
-                        where company_id = {company.Key} and employment_id = any({allowed}) and position is not null and (retention_until < {today} or session_date < {shortest})
+                        where company_id = {w.Company} and employment_id = any({w.Allowed}) and position is not null and (retention_until < {w.Today} or session_date < {w.Shortest})
                         order by session_date, id
                         limit {Batch})
                     """, ct).ConfigureAwait(false);
+                w.Cleared += cleared;
+                w.Done = cleared < Batch;
             }
+        }
 
-            await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture, $"company {company.Key:D}: {cleared} position(s) cleared; {held.Count} person(s) kept on legal hold"), ct).ConfigureAwait(false);
+        foreach (var w in work)
+        {
+            var left = w.Done ? 0 : await db.Set<TrailPoint>().AsNoTracking().LongCountAsync(p => p.CompanyId == w.Company && w.Allowed.Contains(p.EmploymentId) && p.Position != null
+                && (p.RetentionUntil < w.Today || p.SessionDate < w.Shortest), ct).ConfigureAwait(false);
+            await job.LogAsync(left > 0 ? "warning" : "info", string.Create(CultureInfo.InvariantCulture,
+                $"company {w.Company:D}: {w.Cleared} position(s) cleared; {left} left for the next run; {w.Held} person(s) kept on legal hold"), ct).ConfigureAwait(false);
         }
 
         if (policies.Count == 0)

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Hrm.Application.People;
@@ -18,7 +19,7 @@ namespace Erp.Hrm.Infrastructure.Trails;
 
 /// <summary>
 /// The trail notice and a person's own side of trails (slice S1.81b, CR-199 Part B; R-1936; the notice pattern of S1.64b). A holder of <c>hrm.trails.configure</c> drafts a version with a text per
-/// language (English required) and publishes it; the one before is superseded and everybody is asked again. The person accepts, declines or withdraws the version they were shown; answers are only
+/// language (English required) and publishes it; the product adds who sees a trail, in English and Urdu, from the rules in force (R-1949); the one before is superseded and everybody is asked again. The person accepts, declines or withdraws the version they were shown; answers are only
 /// added. Accepting starts nothing by itself; withdrawing ends a running session at once.
 /// </summary>
 internal sealed class TrailNoticeService(
@@ -30,8 +31,11 @@ internal sealed class TrailNoticeService(
     ICurrentDevice device,
     IOrgStructure org,
     EmploymentApplier applier,
-    TrailGate gate) : ITrailNoticeService
+    TrailGate gate,
+    IRoleDirectory roles) : ITrailNoticeService
 {
+    private readonly TrailWhoSees _who = new(roles);
+
     public async Task<PeopleResult> ListAsync(Guid? companyId, CancellationToken cancellationToken)
     {
         var ct = cancellationToken;
@@ -54,6 +58,7 @@ internal sealed class TrailNoticeService(
                 versionNo = g.Key,
                 status = g.First().Status,
                 publishedAt = g.First().PublishedAt,
+                whoSees = g.First().WhoSees?.RootElement, // in English and Urdu, as published; a draft gets it when it is published
                 accepted = answers.Count(a => a.VersionNo == g.Key && a.Decision == TrailDecisions.Accepted),
                 declined = answers.Count(a => a.VersionNo == g.Key && a.Decision == TrailDecisions.Declined),
                 withdrawn = answers.Count(a => a.VersionNo == g.Key && a.Decision == TrailDecisions.Withdrawn),
@@ -140,6 +145,14 @@ internal sealed class TrailNoticeService(
                 return PeopleResult.Conflict(TrailErrors.NoDraft);
             }
 
+            // R-1949: the notice says who sees a trail as the rules in force have it; the rules are held so they cannot change in between.
+            await TrailPolicyWriter.HoldAsync(db, company, ct).ConfigureAwait(false);
+            if (await TrailRows.PolicyAsync(db, company, ct).ConfigureAwait(false) is not { } policy)
+            {
+                return PeopleResult.Conflict(TrailErrors.RulesMissing);
+            }
+
+            var whoSees = await _who.SectionAsync(TrailWhoSees.Of(policy), ct).ConfigureAwait(false);
             foreach (var old in await db.Set<TrailNotice>().Where(n => n.CompanyId == company && n.Status == "published").ToListAsync(ct).ConfigureAwait(false))
             {
                 old.Status = "superseded";
@@ -148,12 +161,12 @@ internal sealed class TrailNoticeService(
 
             foreach (var d in drafts)
             {
-                (d.Status, d.PublishedAt, d.PublishedBy) = ("published", now, actor.UserId);
+                (d.Status, d.PublishedAt, d.PublishedBy, d.WhoSees) = ("published", now, actor.UserId, JsonSerializer.SerializeToDocument(whoSees));
                 EmploymentApplier.Bump(d, now, actor.UserId);
             }
 
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
-            return new PeopleResult(PeopleOutcome.Done, Body: new { companyId = company, versionNo = drafts[0].VersionNo, status = "published", publishedAt = now });
+            return new PeopleResult(PeopleOutcome.Done, Body: new { companyId = company, versionNo = drafts[0].VersionNo, status = "published", publishedAt = now, whoSees });
         }, Refusal, ct).ConfigureAwait(false);
     }
 
@@ -174,10 +187,15 @@ internal sealed class TrailNoticeService(
         var decisions = await TrailRows.DecisionsAsync(db, person.Id, ct).ConfigureAwait(false);
         var notices = await TrailRows.NoticesAsync(db, person.CompanyId, ct).ConfigureAwait(false);
         var policy = await TrailRows.PolicyAsync(db, person.CompanyId, ct).ConfigureAwait(false);
-        var consents = policy is not null && TrailRules.Consent(notices, decisions, policy.NoticeAfter).Any(s => s.Holds(now));
+        var consents = policy is not null && TrailRules.Consent(notices, decisions, await TrailRows.AskedAgainAsync(db, person.CompanyId, ct).ConfigureAwait(false)).Any(s => s.Holds(now));
         var shown = await NoticeAsync(person.CompanyId, language, ct).ConfigureAwait(false);
         var answered = shown is null || decisions.Count == 0 || decisions[^1].Version != shown.VersionNo ? null : decisions[^1].Decision;
         var session = await db.Set<TrailSession>().AsNoTracking().Where(s => s.EmploymentId == person.Id && s.ClosedAt == null && s.MustCloseAt > now).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (!company.Records || !consents)
+        {
+            session = null; // nothing is taken now, so no page says that recording runs (R-2010)
+        }
+
         // While a session runs the phone keeps to the rules it was opened under (R-1936).
         var rules = session is null ? policy : await db.Set<TrailPolicy>().AsNoTracking().FirstAsync(p => p.Id == session.PolicyId, ct).ConfigureAwait(false);
         var why = !company.Records ? "off" : covering.Count == 0 ? "not_assigned" : consents ? null : answered is null or TrailDecisions.Accepted ? "not_answered" : answered;
@@ -189,7 +207,8 @@ internal sealed class TrailNoticeService(
             why,
             assigned = covering.Count > 0,
             assignedUntil = covering.Count == 0 ? (DateOnly?)null : covering.Max(c => c.Version.To).AddDays(-1), // the last day, as a person reads it
-            notice = shown is null ? null : new { id = shown.Id, versionNo = shown.VersionNo, language = shown.Language, title = shown.Title, body = shown.Body, publishedAt = shown.PublishedAt },
+            notice = shown is null ? null : new { id = shown.Id, versionNo = shown.VersionNo, language = shown.Language, title = shown.Title, body = shown.Body, whoSees = shown.WhoSees?.RootElement, publishedAt = shown.PublishedAt },
+            viewers = policy is null ? [] : await _who.BodyAsync(TrailWhoSees.Of(policy), ct).ConfigureAwait(false), // who sees a trail by the rules in force (R-1949)
             decision = answered,
             decidedAt = answered is null ? (DateTimeOffset?)null : decisions[^1].At,
             rules = rules is null ? null : new

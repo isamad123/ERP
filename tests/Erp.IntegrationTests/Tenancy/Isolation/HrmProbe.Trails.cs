@@ -27,8 +27,8 @@ public sealed partial class HrmProbe
         var version = await Recruitment.CareersSupport.ScalarAsync<int>(c, "select coalesce(max(version_no), 0) + 1 from hrm.trail_policies where company_id = $1", ct, company);
         await Exec("""
             insert into hrm.trail_policies (id, company_id, version_no, sample_interval_minutes, min_movement_m, accuracy_ceiling_m, max_points_per_day, max_minutes_per_day, grace_minutes, retention_days,
-                display_delay_minutes, pause_allowed, notice_after, created_at, created_by, updated_at, updated_by)
-            values ($1, $2, $3, 5, 0, 100, 60, 600, 30, 30, 15, false, now() - interval '1 hour', now(), $4, now(), $4)
+                display_delay_minutes, pause_allowed, viewers, notice_after, created_at, created_by, updated_at, updated_by)
+            values ($1, $2, $3, 5, 0, 100, 60, 600, 30, 30, 15, false, '[{"role": "line_manager", "reach": "direct", "periods": true, "route": true, "times": true}]', now() - interval '1 hour', now(), $4, now(), $4)
             """, Guid.CreateVersion7(), company, version, by);
 
         async Task<int> NoticeAsync(string status)
@@ -46,7 +46,7 @@ public sealed partial class HrmProbe
                 """, id, company, next, by);
             if (status == "published")
             {
-                await Exec("update hrm.trail_notices set status = 'published', published_at = now() - interval '40 minutes', published_by = $2 where id = $1", id, by); // a notice starts as a draft, also here
+                await Exec("""update hrm.trail_notices set status = 'published', published_at = now() - interval '40 minutes', published_by = $2, who_sees = '{"en": "Probe", "ur": "Probe"}' where id = $1""", id, by); // a notice starts as a draft, also here
             }
 
             markers.Add("Probe trail notice");

@@ -60,7 +60,10 @@ public sealed partial class TrailPolicy : global::Erp.BuildingBlocks.Domain.Enti
     /// <summary>approval_above: more people than this in one assignment need a second person; empty: every assignment does (R-1933)</summary>
     public int? ApprovalAbove { get; set; }
 
-    /// <summary>notice_after: consent counts only to a notice published at or after this time: the last change that recorded or kept more (R-1936)</summary>
+    /// <summary>viewers: which supervisory role sees what of whose trails (R-1949): [{role, reach direct|below, periods, route, times}], each role once; a role without a line sees nothing</summary>
+    public global::System.Text.Json.JsonDocument Viewers { get; set; } = null!;
+
+    /// <summary>notice_after: consent counts only to a notice published at or after this time: the last change that recorded, kept or showed more (R-1936, R-1949)</summary>
     public global::System.DateTimeOffset NoticeAfter { get; set; }
 
     /// <summary>reason: why the rules changed, in the maker's words</summary>

@@ -1,4 +1,4 @@
-# HRMIS: work-time trails (Release 1.2, licence key hrm.field_trails). CR-199 Part B; slice docs/slices/S1.81b-trails-server.md; rulings R-1910 to R-1914 and R-1930 to R-1947.
+# HRMIS: work-time trails (Release 1.2, licence key hrm.field_trails). CR-199 Part B; slice docs/slices/S1.81b-trails-server.md; rulings R-1910 to R-1914, R-1930 to R-1949 and R-2010 to R-2017.
 #
 # S1.81b: the way of chosen people during work, recorded only between their check-in on their own phone and their check-out, only while the company's switch, the company's rules, an
 # assignment and the person's consent are all there. Versions (rules, assignments, notices) never change and are never deleted; a session's end only ever comes earlier; a point changes
@@ -28,7 +28,8 @@
     - [pauses_per_day, int, opt]
     - [pause_max_minutes, int, opt, "the longest single pause"]
     - [approval_above, int, opt, "more people than this in one assignment need a second person; empty: every assignment does (R-1933)"]
-    - [notice_after, ts, req, "consent counts only to a notice published at or after this time: the last change that recorded or kept more (R-1936)"]
+    - [viewers, json, req, "which supervisory role sees what of whose trails (R-1949): [{role, reach direct|below, periods, route, times}], each role once; a role without a line sees nothing"]
+    - [notice_after, ts, req, "consent counts only to a notice published at or after this time: the last change that recorded, kept or showed more (R-1936, R-1949)"]
     - [reason, text, opt, "why the rules changed, in the maker's words"]
     - [approved_by, uuid, opt, "the second person, when one was needed (never the maker, FR-XM-32)"]
     - [approved_at, ts, opt]
@@ -40,6 +41,7 @@
     - "battery_floor_percent is null or battery_floor_percent between 1 and 99"
     - "pause_allowed = (pauses_per_day is not null) and pause_allowed = (pause_max_minutes is not null) and coalesce(pauses_per_day, 1) between 1 and 50 and coalesce(pause_max_minutes, 1) between 1 and 1440"
     - "approval_above is null or approval_above >= 1"
+    - "jsonb_typeof(viewers) = 'array'"
     - "(approved_by is null) = (approved_at is null) and approved_by is distinct from created_by"
   scope: {company: company_id}
   reqs: [ATT-43, PRV-02, PRV-08]
@@ -118,10 +120,11 @@
     - [language, text, req, "language code (en, ur, ...)"]
     - [title, text, req]
     - [body, text, req]
+    - [who_sees, json, opt, "who can see a trail, in the product's own sentences {en, ur}, written from the rules in force when the version is published and never changed (R-1949)"]
     - [published_at, ts, opt]
     - [published_by, uuid, opt]
   unique: [[company_id, version_no, language]]
-  checks: ["version_no >= 1", "language ~ '^[a-z]{2,3}$'", "length(title) between 1 and 200", "length(body) between 1 and 20000"]
+  checks: ["version_no >= 1", "language ~ '^[a-z]{2,3}$'", "length(title) between 1 and 200", "length(body) between 1 and 20000", "status = 'draft' or who_sees is not null"]
   indexes: [[company_id, status]]
   scope: {company: company_id}
   reqs: [ATT-43, PRV-06]
@@ -176,7 +179,7 @@
     - [must_close_at, ts, req, "the latest end, fixed at the check-in: shift end plus grace, the day's most minutes, the assignment's last day"]
     - [must_close_reason, "enum(shift_end,daily_limit,assignment_ended)", req]
     - [closed_at, ts, opt]
-    - [close_reason, "enum(check_out,shift_end,daily_limit,assignment_ended,consent_withdrawn,sign_out,device_ended,permission_removed)", opt]
+    - [close_reason, "enum(check_out,shift_end,daily_limit,assignment_ended,consent_withdrawn,sign_out,device_ended,permission_removed,leave)", opt]
     - [forgotten, bool, req, "no check-out came: the daily job or the next check-in closed it"]
     - [points_count, int, req, "points stored with a position, less those cleared because the session had ended earlier"]
     - [refused_count, int, req, "points the server refused"]

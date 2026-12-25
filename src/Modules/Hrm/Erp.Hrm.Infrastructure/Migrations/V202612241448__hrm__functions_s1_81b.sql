@@ -19,9 +19,11 @@ drop trigger if exists tg_trail_policies_frozen on hrm.trail_policies;
 create trigger tg_trail_policies_frozen before update or delete on hrm.trail_policies
     for each row execute function hrm.tg_trail_policies_frozen();
 
--- hrm.tg_trail_assignments_rules: A version of a trail assignment never changes what it says and is never deleted; its last day only comes earlier; it is ended or withdrawn once; refused with constraint ck_trail_assignments_rules.
+-- hrm.tg_trail_assignments_rules: A version of a trail assignment never changes what it says and is never deleted; its last day only comes earlier and never into the past; it is ended once, or withdrawn once before its first day; refused with constraint ck_trail_assignments_rules.
 create or replace function hrm.tg_trail_assignments_rules() returns trigger
 language plpgsql as $fn$
+declare
+    today date;
 begin
     if tg_op = 'DELETE' then
         raise exception 'trail assignment %: a version is never deleted (CR-199)', old.id
@@ -51,6 +53,16 @@ begin
         raise exception 'trail assignment %: an ending is once', old.id
             using errcode = '23514', constraint = 'ck_trail_assignments_rules';
     end if;
+    -- The database does not know the company's time zone: the UTC day of the change, which is at most one day away from it (review S1.81b L4, as R-1996).
+    today := (least(now(), case when new.updated_at is distinct from old.updated_at then new.updated_at end) at time zone 'UTC')::date;
+    if old.withdrawn_at is null and new.withdrawn_at is not null and new.valid_from < today then
+        raise exception 'trail assignment %: a version that has begun is ended, not withdrawn', old.id
+            using errcode = '23514', constraint = 'ck_trail_assignments_rules';
+    end if;
+    if new.valid_to is distinct from old.valid_to and new.valid_to < today then
+        raise exception 'trail assignment %: a last day never lies in the past', old.id
+            using errcode = '23514', constraint = 'ck_trail_assignments_rules';
+    end if;
     return new;
 end
 $fn$;
@@ -75,7 +87,7 @@ begin
                 using errcode = '23514', constraint = 'ck_trail_notices_rules';
         end if;
         if new.company_id <> old.company_id or new.version_no <> old.version_no or new.language <> old.language or new.title <> old.title
-           or new.body <> old.body or new.published_at is distinct from old.published_at or new.published_by is distinct from old.published_by
+           or new.body <> old.body or new.who_sees is distinct from old.who_sees or new.published_at is distinct from old.published_at or new.published_by is distinct from old.published_by
            or not (new.status = old.status or (old.status = 'published' and new.status = 'superseded')) then
             raise exception 'trail notice %: a published notice never changes; publish a new version (FR-XM-05)', old.id
                 using errcode = '23514', constraint = 'ck_trail_notices_rules';

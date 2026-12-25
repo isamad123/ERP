@@ -3,6 +3,7 @@ using Erp.Hrm.Application.Trails;
 using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Contracts.Trails;
 using Erp.Hrm.Infrastructure.Attendance;
+using Erp.Hrm.Infrastructure.Privacy;
 using Erp.Hrm.Infrastructure.Relations;
 using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Itg;
@@ -33,6 +34,7 @@ public static class TrailServices
         ArgumentNullException.ThrowIfNull(services);
         services.AddHrmTrailSessions();
         services.TryAddScoped<CaseCalendar>();
+        services.TryAddScoped<PrivacyPlanner>();
         services.TryAddScoped<ITrailPolicyService, TrailPolicyService>();
         services.TryAddScoped<ITrailAssignmentService, TrailAssignmentService>();
         services.TryAddScoped<ITrailNoticeService, TrailNoticeService>();

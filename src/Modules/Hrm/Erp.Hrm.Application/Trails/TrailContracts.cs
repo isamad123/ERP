@@ -27,6 +27,15 @@ public static class TrailErrors
     public const string NumberRange = "errors.hrm.trail.number_range";
     public const string PauseOff = "errors.hrm.trail.pause_off";
 
+    // Who sees what (R-1949).
+    public const string TooManyViewers = "errors.hrm.trail.viewers.too_many";
+    public const string ViewerRoleUnknown = "errors.hrm.trail.viewers.role_unknown";
+    public const string ViewerRoleTwice = "errors.hrm.trail.viewers.role_twice";
+    public const string ViewerRoleBarred = "errors.hrm.trail.viewers.role_barred";
+    public const string ViewerReach = "errors.hrm.trail.viewers.reach";
+    public const string ViewerTimesNeedRoute = "errors.hrm.trail.viewers.times_need_route";
+    public const string ViewerNothing = "errors.hrm.trail.viewers.nothing";
+
     public const string EnglishRequired = "errors.hrm.trail.notice.english_required";
     public const string LanguageInvalid = "errors.hrm.trail.notice.language_invalid";
     public const string TextRequired = "errors.hrm.trail.notice.text_required";
@@ -70,9 +79,13 @@ public static class TrailErrors
     public const string CaseRequired = "errors.hrm.trail.case_required";
 }
 
+/// <summary>One role and what it sees of whose trails (R-1949): <see cref="Reach"/> is <c>direct</c> or <c>below</c>; the times need the route.</summary>
+public sealed record TrailViewerWrite(string? Role, string? Reach, bool? Periods, bool? Route, bool? Times);
+
 /// <summary>
 /// A version of the company's trail rules as a holder of <c>hrm.trails.configure</c> writes it (R-1934): every number is the company's own. <see cref="BasedOn"/> is the version number they saw
-/// (0 or empty for the first), so two people never overwrite each other.
+/// (0 or empty for the first), so two people never overwrite each other. <see cref="Viewers"/> left out keeps who sees what as it is (the first version: <see cref="TrailViewerRules.Start"/>);
+/// an empty list shows trails to no supervisor.
 /// </summary>
 public sealed record TrailPolicyWrite(
     Guid? CompanyId,
@@ -91,7 +104,8 @@ public sealed record TrailPolicyWrite(
     int? ApprovalAbove,
     IReadOnlyList<Guid>? ProtectedEmploymentIds,
     string? Reason,
-    int? BasedOn);
+    int? BasedOn,
+    IReadOnlyList<TrailViewerWrite?>? Viewers = null);
 
 /// <summary>
 /// A trail assignment as its maker writes it (R-1930): exactly one target from <see cref="ValidFrom"/> to the day before <see cref="ValidTo"/>, with a reason. <see cref="RowVersion"/> is the
@@ -177,7 +191,7 @@ public interface ITrailIngestion
     Task<PeopleResult> ReceiveAsync(TrailBatch batch, CancellationToken cancellationToken);
 }
 
-/// <summary>A line manager's look at a direct report: at most seven days.</summary>
+/// <summary>A supervisor's look at one person below them: at most seven days, and only what the company's rules show their role (R-1949).</summary>
 public sealed record TrailTeamQuery(Guid? EmploymentId, DateOnly? From, DateOnly? To, string? Purpose);
 
 /// <summary>HR's look at one person's one day, and the same as an export, which names its case.</summary>
@@ -185,7 +199,7 @@ public sealed record TrailDayQuery(Guid? EmploymentId, DateOnly? Date, string? P
 
 public sealed record TrailUseAcknowledge(int? Version, string? Language);
 
-/// <summary>Looking at trails (R-1941, R-1942): the person their own, the line manager a line and times of direct reports, HR one day of one person. Never a running session, except one's own.</summary>
+/// <summary>Looking at trails (R-1941, R-1942, R-1949): the person their own, a supervisor what the company's rules show their role, HR one day of one person. Never a running session, except one's own.</summary>
 public interface ITrailViews
 {
     Task<PeopleResult> MineAsync(Guid? companyId, DateOnly? day, CancellationToken cancellationToken);

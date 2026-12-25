@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Contracts.Security;
+using Erp.Kernel.Contracts.Access;
 
 namespace Erp.Kernel.Contracts.Itg;
 
@@ -58,6 +59,12 @@ public interface IAlwaysHeldExport
 {
     /// <summary>The localization key of what is missing from the request, or null: asked before the export is held, so nobody is asked to approve one that can only fail.</summary>
     string? Refusal(JsonElement query);
+
+    /// <summary>
+    /// What the second person has to know to judge the export: whose data, which time, what for (review S1.81b M3, additive). Shown on the approval page beside the list, the format and the
+    /// columns; labels are localization keys.
+    /// </summary>
+    Task<IReadOnlyList<HeldChangeDetail>> DescribeAsync(JsonElement query, CancellationToken cancellationToken);
 }
 
 /// <summary>

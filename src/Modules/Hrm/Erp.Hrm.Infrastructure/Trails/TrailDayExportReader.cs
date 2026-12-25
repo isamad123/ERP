@@ -3,7 +3,11 @@ using System.Text.Json.Nodes;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Trails;
 using Erp.Hrm.Contracts.Trails;
+using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Itg;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Hrm.Infrastructure.Trails;
@@ -32,6 +36,19 @@ internal sealed class TrailDayExportReader(IServiceProvider services) : IExportR
             : day.Date is null ? TrailErrors.DateRequired
             : string.IsNullOrWhiteSpace(day.Purpose) ? TrailErrors.CaseRequired
             : null;
+    }
+
+    /// <summary>R-2012: the second person reads whose trail, of which day and for which case; the employee by number, as on every approval of a trail.</summary>
+    public async Task<IReadOnlyList<HeldChangeDetail>> DescribeAsync(JsonElement query, CancellationToken cancellationToken)
+    {
+        var day = Query(query);
+        var number = await services.GetRequiredService<HrmDbContext>().Set<Employment>().AsNoTracking().Where(e => e.Id == day.EmploymentId).Select(e => e.EmployeeNo).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        return
+        [
+            new("hrm.trail.detail.export_employee", "text", Text: number ?? day.EmploymentId?.ToString("D") ?? "-"),
+            new("hrm.trail.detail.export_day", "date", Date: day.Date),
+            new("hrm.trail.detail.export_case", "text", Text: day.Purpose ?? "-"),
+        ];
     }
 
     public async Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken)

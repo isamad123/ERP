@@ -12,7 +12,8 @@ namespace Erp.Hrm.Infrastructure.Trails;
 
 /// <summary>
 /// Opens a session at a check-in on the person's own phone (slice S1.81b, CR-199 Part B; R-1937), inside the punch's transaction: the punch and its session are saved together or not at all.
-/// Every condition of the company, the assignment, the consent and the day is asked here; when one is missing the punch is an ordinary punch and nothing is recorded.
+/// Every condition of the company, the assignment, the consent and the day is asked here, as it stood at the check-in and as it stands now; when one is missing the punch is an ordinary punch and
+/// nothing is recorded. So a check-in the phone held from a time the company did not record opens nothing, also when it arrives after the switch is on again (R-2010).
 /// </summary>
 internal sealed class TrailSessions(HrmDbContext db, TrailGate gate, IOrgStructure org, EmploymentApplier applier, IEffectiveShiftReader shifts, IApprovedLeaveDays leave)
 {
@@ -21,18 +22,18 @@ internal sealed class TrailSessions(HrmDbContext db, TrailGate gate, IOrgStructu
     {
         ArgumentNullException.ThrowIfNull(person);
         var company = await gate.StateAsync(person.CompanyId, ct).ConfigureAwait(false);
-        if (!company.Records)
+        if (!company.Records || !(await gate.OnAsync(person.CompanyId, at, at, ct).ConfigureAwait(false)).Any(s => s.Holds(at))
+            || await TrailRows.PolicyAtAsync(db, person.CompanyId, at, ct).ConfigureAwait(false) is not { } policy)
         {
             return null;
         }
 
-        var policy = company.Policy!;
         var rules = TrailRows.Recording(policy);
         var zone = await applier.ZoneAsync(person.CompanyId, ct).ConfigureAwait(false);
         var covering = (await new TrailCoverage(db, org).OfAsync(person, day, zone, ct).ConfigureAwait(false)).Where(c => c.Span.Holds(at)).OrderByDescending(c => c.Span.To).ToList();
         var notices = await TrailRows.NoticesAsync(db, person.CompanyId, ct).ConfigureAwait(false);
         var decisions = await TrailRows.DecisionsAsync(db, person.Id, ct).ConfigureAwait(false);
-        if (covering.Count == 0 || !TrailRules.Consent(notices, decisions, policy.NoticeAfter).Any(s => s.Holds(at)))
+        if (covering.Count == 0 || !TrailRules.Consent(notices, decisions, await TrailRows.AskedAgainAsync(db, person.CompanyId, ct).ConfigureAwait(false)).Any(s => s.Holds(at)))
         {
             return null;
         }
@@ -188,8 +189,12 @@ internal static class TrailEnding
         }
     }
 
+    /// <summary>Leave approved for a day whose trail runs (R-2014): it ends now, because leave is never recorded. What was recorded before stays: the person was at work.</summary>
+    public static Task OnLeaveAsync(HrmDbContext db, Guid employmentId, IReadOnlyCollection<DateOnly> days, DateTimeOffset now, Guid actor, CancellationToken ct) =>
+        CloseAsync(db, s => s.EmploymentId == employmentId && days.Contains(s.SessionDate) && s.ClosedAt == null, now, TrailEnds.Leave, now, actor, ct);
+
     /// <summary>Clears the positions of a session captured from <paramref name="from"/> until before <paramref name="to"/> and takes them off its count.</summary>
-    private static async Task ClearAsync(HrmDbContext db, Guid sessionId, DateOnly day, DateTimeOffset from, DateTimeOffset to, DateTimeOffset now, CancellationToken ct)
+    internal static async Task ClearAsync(HrmDbContext db, Guid sessionId, DateOnly day, DateTimeOffset from, DateTimeOffset to, DateTimeOffset now, CancellationToken ct)
     {
         var cleared = await db.Database.ExecuteSqlInterpolatedAsync($"""
             update hrm.trail_points set position = null, purged_at = {now}, purge_reason = 'after_end'

@@ -12,8 +12,8 @@ using Erp.IntegrationTests.Tenancy;
 namespace Erp.IntegrationTests.Trails;
 
 /// <summary>
-/// Who sees what of a trail (slice S1.81b, CR-199 Part B section 4; R-1939, R-1941 to R-1943): the person everything of their own at once; the line manager a line without times and times without
-/// positions of direct reports; HR one person's one day after the acceptable use and with a purpose; nobody a session that runs; every look recorded; the export always held.
+/// Who sees what of a trail (slice S1.81b, CR-199 Part B section 4; R-1939, R-1941 to R-1943): the person everything of their own at once; the line manager what the company's rules show the role (R-1949,
+/// here the start: the route, the time at each place and when recording ran) of direct reports; HR one person's one day after the acceptable use and with a purpose; nobody a session that runs; every look recorded; the export always held.
 /// </summary>
 [Collection(TenancyGroup.Name)]
 [Trait("Requirement", "CR-199")]
@@ -30,6 +30,9 @@ public sealed class TrailViewTests(TenancyFixture fx) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private static string Iso(DateOnly d) => TrailRig.Iso(d);
+
+    /// <summary>At most how many decimals: four at a supervisor's place.</summary>
+    private static int Decimals(decimal d) => Math.Round(d, 4) == d ? 4 : 6;
 
     private static string Num(decimal d) => d.ToString(CultureInfo.InvariantCulture);
 
@@ -64,7 +67,7 @@ public sealed class TrailViewTests(TenancyFixture fx) : IAsyncLifetime
 
     [Trait("Requirement", "FR-HRM-ROL-03")]
     [Fact]
-    public async Task CR_199_R_1941_no_live_view_a_manager_sees_a_line_without_times_and_only_direct_reports_and_every_look_is_recorded()
+    public async Task CR_199_R_1941_no_live_view_a_manager_sees_what_the_rules_show_and_only_direct_reports_and_every_look_is_recorded()
     {
         var (r, session) = await DayAsync();
         await _h.PostAsync(r.Second, Root + "/use/acknowledge", new { version = 1, language = "en" }, Ct);
@@ -87,15 +90,15 @@ public sealed class TrailViewTests(TenancyFixture fx) : IAsyncLifetime
         var seen = Sessions(team).Single();
         Assert.Equal(session, seen.GetProperty("sessionId").GetGuid());
 
-        // Two stretches of rounded positions; three times that stand alone; one gap from-to, whatever it was, and no word of why.
+        // Two stretches of rounded positions, the time at each place, one gap from-to, whatever it was, and no word of why.
         Assert.Equal([2, 1], seen.GetProperty("line").EnumerateArray().Select(s => s.GetArrayLength()));
         Assert.Equal(Math.Round(First.Lat, 4, MidpointRounding.AwayFromZero), seen.GetProperty("line")[0][0][0].GetDecimal());
-        Assert.Equal(3, seen.GetProperty("times").GetArrayLength());
+        Assert.Equal([(r.At("09:00"), 4), (r.At("10:00"), 4), (r.At("11:00"), 4)], seen.GetProperty("places").EnumerateArray().Select(p => (p.GetProperty("at").GetDateTimeOffset(), Decimals(p.GetProperty("place")[0].GetDecimal()))));
         var gap = seen.GetProperty("gaps").EnumerateArray().Single();
         Assert.Equal((r.At("10:20"), r.At("10:50")), (gap.GetProperty("from").GetDateTimeOffset(), gap.GetProperty("to").GetDateTimeOffset()));
         Assert.False(gap.TryGetProperty("kind", out _));
         Assert.All(new[] { "pause", "battery", "latitude", "accuracy", "refused", "check_out", Num(First.Lat), Num(Third.Lat) }, word => Assert.DoesNotContain(word, team.Body, StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(1L, await CountAsync("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.trail_points' and fields = '{line}' and row_count = 3 and view_scope = $2", r.Location.ManagerUser,
+        Assert.Equal(1L, await CountAsync("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.trail_points' and fields = '{periods,route,times}' and row_count = 3 and view_scope = $2", r.Location.ManagerUser,
             $"company={r.Org.Company:D};from={Iso(r.Day)};to={Iso(r.Day.AddDays(6))};employment={r.Location.Employment:D};view=trail_team"));
 
         // Eight days, a colleague, the manager's manager (whose data scope may reach further) and the person through the manager's page: nothing.
@@ -190,6 +193,12 @@ public sealed class TrailViewTests(TenancyFixture fx) : IAsyncLifetime
         var request = await _h.ScalarAsync<Guid>("select id from iam.maker_checker_requests where action_type = 'itg.export.run' and requested_by = $1 and status = 'pending'", Ct, r.Second);
         Assert.NotEqual("done", view.GetProperty("status").GetString());
         var approver = await ExporterAsync(await _h.UserAsync(Ct), "itg.exports.approve");
+
+        // R-2012: the approver reads whose trail, which day and which case.
+        var details = (await _h.GetAsync(approver, "/api/iam/maker-checker-requests/pending", Ct)).Json.GetProperty("toDecide").EnumerateArray().Single(q => q.GetProperty("id").GetGuid() == request)
+            .GetProperty("details").EnumerateArray().ToDictionary(d => d.GetProperty("label").GetString()!, d => d);
+        Assert.Equal((await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, r.Location.Employment), Iso(r.Day), "C-9"),
+            (details["hrm.trail.detail.export_employee"].GetProperty("text").GetString(), details["hrm.trail.detail.export_day"].GetProperty("date").GetString(), details["hrm.trail.detail.export_case"].GetProperty("text").GetString()));
         var approved = await r.ApproveAsync(approver, request);
         Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
         await using (var jobs = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))

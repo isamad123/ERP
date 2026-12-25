@@ -51,6 +51,14 @@ internal static class TrailRows
     public static Task<TrailPolicy?> PolicyAsync(HrmDbContext db, Guid companyId, CancellationToken ct) =>
         db.Set<TrailPolicy>().AsNoTracking().Where(p => p.CompanyId == companyId).OrderByDescending(p => p.VersionNo).FirstOrDefaultAsync(ct);
 
+    /// <summary>The rules in force at a time (R-2010).</summary>
+    public static Task<TrailPolicy?> PolicyAtAsync(HrmDbContext db, Guid companyId, DateTimeOffset at, CancellationToken ct) =>
+        db.Set<TrailPolicy>().AsNoTracking().Where(p => p.CompanyId == companyId && p.CreatedAt <= at).OrderByDescending(p => p.VersionNo).FirstOrDefaultAsync(ct);
+
+    /// <summary>Every time the company's rules asked everybody again: consent to an earlier notice ends there (R-1936, R-2010).</summary>
+    public static Task<List<DateTimeOffset>> AskedAgainAsync(HrmDbContext db, Guid companyId, CancellationToken ct) =>
+        db.Set<TrailPolicy>().AsNoTracking().Where(p => p.CompanyId == companyId).Select(p => p.NoticeAfter).Distinct().ToListAsync(ct);
+
     public static TrailRecording Recording(TrailPolicy p)
     {
         ArgumentNullException.ThrowIfNull(p);
@@ -94,10 +102,23 @@ internal sealed record TrailCompany(string? Refusal, TrailPolicy? Policy, int? N
 
 /// <summary>
 /// The company's side of "may anything be recorded" (slice S1.81b, CR-199 section 5 item 1; R-1935): the licence, the switch, the record of the legal review, the company's rules and a notice
-/// published after the last change that asks again. Asked when the switch is turned, at every check-in and again at every batch, so losing any one of them stops the recording.
+/// published after the last change that asks again. Asked when the switch is turned, at every check-in and again at every batch, so losing any one of them stops the recording. A moment in the past
+/// (a check-in or a point the phone held) is also judged by the switch as it stood then (<see cref="OnAsync"/>, R-2010): what was captured while the company did not record is never stored.
 /// </summary>
-internal sealed class TrailGate(HrmDbContext db, ILicensedFeatures licences, AttendanceSettingReader settings)
+internal sealed class TrailGate(HrmDbContext db, ILicensedFeatures licences, AttendanceSettingReader settings, ISettingChanges changes)
 {
+    /// <summary>The stretches between two times in which the switch was on.</summary>
+    public async Task<IReadOnlyList<TrailSpan>> OnAsync(Guid companyId, DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
+    {
+        var values = new List<(DateTimeOffset, bool)>();
+        foreach (var at in (await changes.ChangeTimesAsync(HrmSettingKeys.HrmTrailEnabled, companyId, from, to, ct).ConfigureAwait(false)).Prepend(from))
+        {
+            values.Add((at, await changes.ValueAtAsync(HrmSettingKeys.HrmTrailEnabled, companyId, at, ct).ConfigureAwait(false) is { ValueKind: JsonValueKind.True }));
+        }
+
+        return TrailRules.OnSpans(values);
+    }
+
     /// <summary>Everything the switch needs before it may be on, without the switch itself.</summary>
     public async Task<TrailCompany> ReadyAsync(Guid companyId, CancellationToken ct)
     {
@@ -150,10 +171,14 @@ internal sealed class TrailCoverage(HrmDbContext db, IOrgStructure org)
         return [.. versions.Where(v => TrailRules.Covers(v, who, person.UserRef, isProtected, subtrees)).Select(v => (v, TrailRules.InForce(v, zone)))];
     }
 
-    /// <summary>The employments of a company an assignment covers on a day (an ended version covers until its instant, so it counts for that day).</summary>
-    public async Task<IReadOnlyList<Guid>> PeopleAsync(Guid companyId, DateOnly day, CancellationToken ct)
+    /// <summary>
+    /// The employments of a company an assignment covers on a day (an ended version covers until its instant, so it counts for that day); with <paramref name="at"/>, by their details of the day,
+    /// only those a version covers at that instant.
+    /// </summary>
+    public async Task<IReadOnlyList<Guid>> PeopleAsync(Guid companyId, DateOnly day, CancellationToken ct, (DateTimeOffset Instant, TimeZoneInfo Zone)? at = null)
     {
-        var versions = await VersionsAsync(companyId, day, day, ct).ConfigureAwait(false);
+        var versions = await VersionsAsync(companyId, day, at is null ? day : day.AddDays(1), ct).ConfigureAwait(false);
+        versions.RemoveAll(v => at is { } a && !TrailRules.InForce(v, a.Zone).Holds(a.Instant));
         if (versions.Count == 0)
         {
             return [];

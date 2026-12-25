@@ -39,6 +39,12 @@ public interface ISettingChanges
 {
     /// <summary>The effective value at <paramref name="at"/>; null when the key is unknown.</summary>
     Task<JsonElement?> ValueAtAsync(string key, Guid? companyId, DateTimeOffset at, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The times after <paramref name="after"/> and up to <paramref name="until"/> at which a stored value that can reach the company changed, in order (S1.81b, additive): between two of them the
+    /// effective value is the same, so <see cref="ValueAtAsync"/> at each gives the whole course.
+    /// </summary>
+    Task<IReadOnlyList<DateTimeOffset>> ChangeTimesAsync(string key, Guid? companyId, DateTimeOffset after, DateTimeOffset until, CancellationToken cancellationToken);
 }
 
 /// <summary>

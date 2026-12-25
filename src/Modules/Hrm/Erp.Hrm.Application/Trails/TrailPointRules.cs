@@ -7,6 +7,9 @@ public static class TrailRefusals
 {
     public const string Future = "future";
     public const string OutsideSession = "outside_session";
+    /// <summary>The company did not record at that moment (R-2010).</summary>
+    public const string Off = "off";
+
     public const string NotAllowed = "not_allowed";
     public const string Break = "break";
     public const string Pause = "pause";
@@ -31,6 +34,7 @@ public sealed record TrailGapReport(string Kind, DateTimeOffset From, DateTimeOf
 public sealed record TrailBatchFacts(
     TrailSpan Session,
     DateTimeOffset ReceivedAt,
+    IReadOnlyList<TrailSpan> SwitchedOn,
     IReadOnlyList<TrailSpan> Assigned,
     IReadOnlyList<TrailSpan> Consented,
     IReadOnlyList<TrailSpan> Breaks,
@@ -93,6 +97,11 @@ public static class TrailPointRules
         if (!f.Session.Holds(p.At))
         {
             return TrailRefusals.OutsideSession;
+        }
+
+        if (!f.SwitchedOn.Any(s => s.Holds(p.At)))
+        {
+            return TrailRefusals.Off;
         }
 
         if (!f.Assigned.Any(s => s.Holds(p.At)) || !f.Consented.Any(s => s.Holds(p.At)))
@@ -185,37 +194,85 @@ public static class TrailPointRules
         return new TrailGapVerdict(stored, pauses, refused, lost);
     }
 
+    /// <summary>The distance between two drawn points of a route shown without times (<see cref="Route"/>).</summary>
+    public const decimal RouteStepM = 100m;
+
     /// <summary>
-    /// The way as a line manager sees it (R-1941): stretches of positions rounded to four decimals (about eleven metres), without a time, broken wherever a gap or a break lies between two
-    /// points, and with standing still drawn once, so the line cannot be laid beside the list of times.
+    /// The way as a supervisor sees it together with the time at each place (R-1949): stretches of positions rounded to four decimals (about eleven metres), broken wherever a gap or a break lies
+    /// between two points, with standing still drawn once.
     /// </summary>
-    public static IReadOnlyList<IReadOnlyList<GeoPoint>> Line(IEnumerable<(DateTimeOffset At, GeoPoint Position)> points, IReadOnlyCollection<TrailSpan> interruptions)
+    public static IReadOnlyList<IReadOnlyList<GeoPoint>> Line(IEnumerable<(DateTimeOffset At, GeoPoint Position)> points, IReadOnlyCollection<TrailSpan> interruptions) =>
+        [.. Stretches(points, interruptions).Select(s => Drawn(s))];
+
+    /// <summary>
+    /// The way for a role that may see the route and not the times (R-1949): each stretch is drawn again with a point every <see cref="RouteStepM"/> along it, so neither the number of points nor
+    /// their distance tells when the person was where. <paramref name="distanceM"/> is the distance of two positions in metres.
+    /// </summary>
+    public static IReadOnlyList<IReadOnlyList<GeoPoint>> Route(IEnumerable<(DateTimeOffset At, GeoPoint Position)> points, IReadOnlyCollection<TrailSpan> interruptions, Func<GeoPoint, GeoPoint, decimal> distanceM)
+    {
+        ArgumentNullException.ThrowIfNull(distanceM);
+        return [.. Stretches(points, interruptions).Select(s => Drawn(Even(s, distanceM)))];
+    }
+
+    private static List<GeoPoint> Even(List<GeoPoint> way, Func<GeoPoint, GeoPoint, decimal> distanceM)
+    {
+        var even = new List<GeoPoint> { way[0] };
+        var left = RouteStepM; // to the next drawn point
+        for (var i = 1; i < way.Count; i++)
+        {
+            var (from, to) = (way[i - 1], way[i]);
+            var length = distanceM(from, to);
+            var at = left;
+            for (; at <= length; at += RouteStepM)
+            {
+                var share = at / length;
+                even.Add(new GeoPoint(from.Latitude + ((to.Latitude - from.Latitude) * share), from.Longitude + ((to.Longitude - from.Longitude) * share)));
+            }
+
+            left = at - length;
+        }
+
+        even.Add(way[^1]);
+        return even;
+    }
+
+    private static List<GeoPoint> Drawn(List<GeoPoint> way)
+    {
+        var drawn = new List<GeoPoint>();
+        foreach (var p in way)
+        {
+            var rounded = Rounded(p);
+            if (drawn.Count == 0 || drawn[^1] != rounded)
+            {
+                drawn.Add(rounded);
+            }
+        }
+
+        return drawn;
+    }
+
+    /// <summary>A position as a supervisor sees it: four decimals, about eleven metres.</summary>
+    public static GeoPoint Rounded(GeoPoint p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return new(Math.Round(p.Latitude, 4, MidpointRounding.AwayFromZero), Math.Round(p.Longitude, 4, MidpointRounding.AwayFromZero));
+    }
+
+    private static List<List<GeoPoint>> Stretches(IEnumerable<(DateTimeOffset At, GeoPoint Position)> points, IReadOnlyCollection<TrailSpan> interruptions)
     {
         ArgumentNullException.ThrowIfNull(points);
         ArgumentNullException.ThrowIfNull(interruptions);
-        var stretches = new List<IReadOnlyList<GeoPoint>>();
-        var current = new List<GeoPoint>();
+        var stretches = new List<List<GeoPoint>>();
         DateTimeOffset? before = null;
         foreach (var (at, position) in points.OrderBy(p => p.At))
         {
-            if (before is { } b && interruptions.Any(i => i.From < at && i.To > b) && current.Count > 0)
+            if (before is not { } b || interruptions.Any(i => i.From < at && i.To > b))
             {
-                stretches.Add(current);
-                current = [];
+                stretches.Add([]);
             }
 
-            var rounded = new GeoPoint(Math.Round(position.Latitude, 4, MidpointRounding.AwayFromZero), Math.Round(position.Longitude, 4, MidpointRounding.AwayFromZero));
-            if (current.Count == 0 || current[^1] != rounded)
-            {
-                current.Add(rounded);
-            }
-
+            stretches[^1].Add(position);
             before = at;
-        }
-
-        if (current.Count > 0)
-        {
-            stretches.Add(current);
         }
 
         return stretches;

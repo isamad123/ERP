@@ -339,6 +339,34 @@ public sealed class LeaveRequestTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("first_half", leaveDays[^1].Part);
     }
 
+    [Trait("Requirement", "CR-199")]
+    [Fact]
+    public async Task CR_199_R_2014_leave_approved_for_a_day_whose_work_trail_runs_ends_the_trail_at_the_approval()
+    {
+        var o = await OrgAsync();
+        var s = await StaffAsync(o);
+        await WeekAsync(o);
+        var type = await TypeAsync(o, "ANNUAL");
+        await PolicyAsync(o, Rule("ANNUAL"));
+        await GrantAsync(o, s.Employment, type, 10m);
+        var opened = _h.Clock.UtcNow.AddHours(-1);
+        var assignment = (await _h.RowAsync("hrm.trail_assignments", o.Company, new Dictionary<string, object?> { ["target_kind"] = "employees", ["rule"] = null, ["org_unit_id"] = null }, Ct))["id"];
+        var policy = (await _h.RowAsync("hrm.trail_policies", o.Company, null, Ct))["id"];
+        async Task<Guid> RunningAsync(Guid employment) => (Guid)(await _h.RowAsync("hrm.trail_sessions", o.Company, new Dictionary<string, object?>
+        {
+            ["employment_id"] = employment, ["assignment_id"] = assignment, ["policy_id"] = policy, ["session_date"] = Base, ["opened_at"] = opened, ["must_close_at"] = opened.AddHours(9), ["must_close_reason"] = "shift_end", ["closed_at"] = null, ["close_reason"] = null,
+            ["forgotten"] = false, ["points_count"] = 0, ["refused_count"] = 0,
+        }, Ct))["id"]!;
+        var (own, colleague) = (await RunningAsync(s.Employment), await RunningAsync(s.Manager));
+
+        var asked = await _h.PostAsync(s.User, Requests, Ask(type, Base, reason: "Called home"), Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        await ApproveAsync(s.ManagerUser, asked.Json.GetProperty("id").GetGuid());
+        Assert.Equal("approved", await StatusAsync(asked.Json.GetProperty("id").GetGuid()));
+        Assert.Equal("leave", await _h.ScalarAsync<string>("select close_reason from hrm.trail_sessions where id = $1 and closed_at > $2 and closed_at < must_close_at", Ct, own, opened));
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.trail_sessions where id = $1 and closed_at is null", Ct, colleague));
+    }
+
     [Fact]
     public async Task GHR_09_FR_XM_32_HR_applies_for_an_employee_is_recorded_and_cannot_approve_it_and_notice_binds_only_the_employee()
     {

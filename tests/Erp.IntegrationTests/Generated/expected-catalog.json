@@ -71938,6 +71938,16 @@
           "enum_values": []
         },
         {
+          "name": "who_sees",
+          "kind": "Json",
+          "type": "jsonb",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
           "name": "published_at",
           "kind": "Timestamp",
           "type": "timestamp with time zone",
@@ -72031,7 +72041,8 @@
         "ck_trail_notices_version_no",
         "ck_trail_notices_language",
         "ck_trail_notices_title",
-        "ck_trail_notices_body"
+        "ck_trail_notices_body",
+        "ck_trail_notices_who_sees"
       ],
       "exclusions": [],
       "foreign_keys": [
@@ -72487,6 +72498,16 @@
           "enum_values": []
         },
         {
+          "name": "viewers",
+          "kind": "Json",
+          "type": "jsonb",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
           "name": "notice_after",
           "kind": "Timestamp",
           "type": "timestamp with time zone",
@@ -72588,6 +72609,7 @@
         "ck_trail_policies_battery",
         "ck_trail_policies_pause",
         "ck_trail_policies_approval_above",
+        "ck_trail_policies_viewers",
         "ck_trail_policies_approval"
       ],
       "exclusions": [],
@@ -72912,7 +72934,8 @@
             "consent_withdrawn",
             "sign_out",
             "device_ended",
-            "permission_removed"
+            "permission_removed",
+            "leave"
           ]
         },
         {

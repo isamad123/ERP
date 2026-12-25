@@ -9,6 +9,7 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Attendance.Location;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Hrm.Infrastructure.Privacy;
 using Erp.Kernel.Contracts.Geo;
 using Erp.Kernel.Contracts.Org;
 using Microsoft.EntityFrameworkCore;
@@ -19,11 +20,13 @@ namespace Erp.Hrm.Infrastructure.Trails;
 /// Looking at trails (slice S1.81b, CR-199 Part B section 4; R-1941, R-1942).
 /// <list type="bullet">
 /// <item>The person: their own day, at once, with their own positions.</item>
-/// <item>The line manager (<c>hrm.trails.read_team</c>): the trails of the people who report to them today, whatever scope the role has, at most seven days: a line without times, a list of times
-/// without positions, and from when to when nothing was recorded, never why.</item>
+/// <item>A supervisor (<c>hrm.trails.read_team</c>): what the company's trail rules show their role (R-1949): when recording ran and when not, the route, the time at each place; of the people who
+/// report to them, or of everybody below them when the rules say so, today and on the day of the trail (R-2015); at most seven days, and never why nothing was recorded. A role without a line
+/// in the rules sees nothing. The shipped start is the line manager, direct reports, all three.</item>
 /// <item>HR (<c>hrm.trails.read_person</c>): one person and one day with positions, after the acceptable use of trails and with a purpose, always.</item>
 /// </list>
-/// Nobody but the person sees a session that runs or whose display delay has not passed. Every look at somebody else is in the access log before it is answered, also one that found nothing. A
+/// Nobody but the person sees a session that runs or whose display delay has not passed, nor a position past its last day that the purge has not reached yet (R-2013; HR while a legal hold keeps
+/// it). Every look at somebody else is in the access log before it is answered, also one that found nothing. A
 /// position is never written to a log or an error.
 /// </summary>
 internal sealed class TrailViews(
@@ -34,7 +37,10 @@ internal sealed class TrailViews(
     ICallerAccess caller,
     IDataScopeFilter scope,
     IFieldAccess fields,
+    ICallerRoles callerRoles,
     IFieldEncryptorProvider keys,
+    IGeoService geo,
+    PrivacyPlanner planner,
     ISensitiveAccessLog accessLog,
     IOrgStructure org,
     EmploymentApplier applier,
@@ -68,7 +74,7 @@ internal sealed class TrailViews(
         }
 
         var wanted = day ?? await applier.TodayAsync(person.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
-        var sessions = await SessionsAsync(person.Id, wanted, wanted, null, ct).ConfigureAwait(false);
+        var sessions = await SessionsAsync(person.Id, wanted, wanted, null, false, ct).ConfigureAwait(false);
         var positions = sessions.Sum(s => s.Points.Count);
         if (positions > 0)
         {
@@ -92,13 +98,23 @@ internal sealed class TrailViews(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["employmentId"] = [TrailErrors.EmploymentRequired] });
         }
 
+        // R-1949: the viewer's roles that cover this person, each with its own data scope, and the lines the company's rules have for them.
         var person = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == id && TrailRows.Shown.Contains(e.Status), ct).ConfigureAwait(false);
-        var today = person is null ? default : await applier.TodayAsync(person.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
-        if (person is null || !await caller.CoversCompanyAsync(TrailPermissions.ReadTeam, person.CompanyId, ct).ConfigureAwait(false)
-            || !await scope.AllowsAsync(person, TrailScopes.People, "read_team", Source, ct).ConfigureAwait(false)
-            || !await Reports(today).AnyAsync(e => e == person.Id, ct).ConfigureAwait(false))
+        var policy = person is null ? null : await TrailRows.PolicyAsync(db, person.CompanyId, ct).ConfigureAwait(false);
+        if (person is null || policy is null)
         {
-            return PeopleResult.NotFound; // R-1941: only the caller's own direct reports, whatever the role's data scope says
+            return PeopleResult.NotFound;
+        }
+
+        var today = await applier.TodayAsync(person.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
+        var reporting = new TrailReporting(db, actor.UserId);
+        var viewers = TrailWhoSees.Of(policy);
+        var held = await RolesOfAsync(person.Id, ct).ConfigureAwait(false);
+        var level = held.Count == 0 ? null : await reporting.LevelAsync(person.Id, today, ct).ConfigureAwait(false);
+        var may = TrailViewerRules.Sight(held, level, viewers, viewers);
+        if (!may.Any)
+        {
+            return PeopleResult.NotFound; // nobody above them in a role that sees trails: like somebody who does not exist, whatever the role's data scope says
         }
 
         var from = query.From ?? query.To ?? today;
@@ -114,27 +130,97 @@ internal sealed class TrailViews(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["purpose"] = [TrailErrors.PurposeTooLong] });
         }
 
-        var sessions = await SessionsAsync(person.Id, from, to, clock.UtcNow, ct).ConfigureAwait(false);
-        await accessLog.RecordAsync(Resource, null, ["line"], "view", sessions.Sum(s => s.Points.Count), purpose, ViewScope(person, from, to, "trail_team"), ct).ConfigureAwait(false);
+        var shown = new List<(Session Session, TrailSight Sight)>();
+        var levels = new Dictionary<DateOnly, int?>();
+        foreach (var session in await SessionsAsync(person.Id, from, to, clock.UtcNow, false, ct).ConfigureAwait(false))
+        {
+            if (!levels.TryGetValue(session.Row.SessionDate, out var then))
+            {
+                levels[session.Row.SessionDate] = then = await reporting.LevelAsync(person.Id, session.Row.SessionDate, ct).ConfigureAwait(false);
+            }
+
+            // R-2015: below the viewer today and on the day of the trail; and never more than the rules it was recorded under said.
+            var sight = TrailViewerRules.Sight(held, then is { } day ? Math.Max(day, level!.Value) : null, viewers, session.Viewers);
+            if (sight.Any)
+            {
+                shown.Add((session, sight));
+            }
+        }
+
+        var seen = shown.Aggregate(default(TrailSight), (all, s) => all.With(s.Sight));
+        await accessLog.RecordAsync(Resource, null, (seen.Any ? seen : may).Names, "view", shown.Sum(s => s.Session.Points.Count), purpose, ViewScope(person, from, to, "trail_team"), ct).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             employmentId = person.Id,
             employeeNo = person.EmployeeNo,
             from,
             to,
+            shows = new { periods = may.Periods, route = may.Route, times = may.Times },
             map = await map.TilesAsync(ct).ConfigureAwait(false),
-            sessions = sessions.Select(s => new
-            {
-                sessionId = s.Row.Id,
-                date = s.Row.SessionDate,
-                openedAt = s.Row.OpenedAt,
-                closedAt = s.End,
-                pointsCount = s.Row.PointsCount,
-                line = TrailPointRules.Line(s.Points.Select(p => (p.At, p.Position)), [.. s.Gaps.Select(g => g.Span)]).Select(stretch => stretch.Select(p => new[] { p.Latitude, p.Longitude })),
-                times = s.Points.Select(p => p.At),
-                gaps = Joined(s.Gaps).Select(g => new { from = g.From, to = g.To }), // R-1939: never why, for any kind
-            }),
+            sessions = shown.Select(s => Supervised(s.Session, s.Sight)),
         });
+    }
+
+    /// <summary>
+    /// A session as a supervisor's role sees it: a part that is not shown is not in the answer at all. The session's id is part of when it ran, because an id tells the time it was made.
+    /// </summary>
+    private Dictionary<string, object?> Supervised(Session s, TrailSight sight)
+    {
+        var body = new Dictionary<string, object?>(StringComparer.Ordinal) { ["date"] = s.Row.SessionDate };
+        if (sight.Periods)
+        {
+            (body["sessionId"], body["openedAt"], body["closedAt"]) = (s.Row.Id, s.Row.OpenedAt, s.End);
+            body["gaps"] = Joined(s.Gaps).Select(g => new { from = g.From, to = g.To }); // R-1939: never why, for any kind
+        }
+
+        if (sight.Route)
+        {
+            var (points, breaks) = (s.Points.Select(p => (p.At, p.Position)), s.Gaps.Select(g => g.Span).ToList());
+            var line = sight.Times ? TrailPointRules.Line(points, breaks) : TrailPointRules.Route(points, breaks, geo.Distance);
+            body["line"] = line.Select(stretch => stretch.Select(p => new[] { p.Latitude, p.Longitude }));
+        }
+
+        if (sight.Times)
+        {
+            body["places"] = s.Points.Select(p => (p.At, Place: TrailPointRules.Rounded(p.Position))).Select(p => new { at = p.At, place = new[] { p.Place.Latitude, p.Place.Longitude } });
+        }
+
+        return body;
+    }
+
+    /// <summary>The codes of the caller's roles that grant the supervisor's look and whose own data scope covers the person.</summary>
+    private async Task<IReadOnlyList<string>> RolesOfAsync(Guid employment, CancellationToken ct)
+    {
+        var codes = new List<string>();
+        foreach (var role in await callerRoles.GrantingAsync(TrailScopes.People, "read_team", Source, ct).ConfigureAwait(false))
+        {
+            var row = db.Set<Employment>().AsNoTracking().Where(e => e.Id == employment);
+            if (await (role.Covers is null ? row : row.Where(role.Covers)).AnyAsync(ct).ConfigureAwait(false))
+            {
+                codes.Add(role.Code);
+            }
+        }
+
+        return codes;
+    }
+
+    /// <summary>The employments of a supervisor's list: for each of their roles with a line in the rules, those the role covers and the line reaches.</summary>
+    private async Task<IQueryable<Employment>> SupervisedAsync(IQueryable<Employment> covered, Guid company, DateOnly today, CancellationToken ct)
+    {
+        var viewers = await TrailRows.PolicyAsync(db, company, ct).ConfigureAwait(false) is { } policy ? TrailWhoSees.Of(policy) : [];
+        var (direct, below) = await new TrailReporting(db, actor.UserId).PeopleAsync(today, viewers.Any(v => v.Reach == TrailReach.Below), ct).ConfigureAwait(false);
+        var ids = new HashSet<Guid>();
+        foreach (var role in await callerRoles.GrantingAsync(TrailScopes.People, "read_team", Source, ct).ConfigureAwait(false))
+        {
+            if (viewers.FirstOrDefault(v => v.Role == role.Code) is { } line)
+            {
+                var reached = line.Reach == TrailReach.Below ? below : direct;
+                var rows = covered.Where(e => reached.Contains(e.Id));
+                ids.UnionWith(await (role.Covers is null ? rows : rows.Where(role.Covers)).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false));
+            }
+        }
+
+        return covered.Where(e => ids.Contains(e.Id));
     }
 
     public Task<PeopleResult> PersonAsync(TrailDayQuery query, CancellationToken cancellationToken) => DayAsync(query, "view", cancellationToken);
@@ -192,7 +278,7 @@ internal sealed class TrailViews(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["purpose"] = [purpose.Length == 0 ? TrailErrors.PurposeRequired : TrailErrors.PurposeTooLong] });
         }
 
-        var sessions = await SessionsAsync(person.Id, day, day, clock.UtcNow, ct).ConfigureAwait(false);
+        var sessions = await SessionsAsync(person.Id, day, day, clock.UtcNow, true, ct).ConfigureAwait(false);
         await accessLog.RecordAsync(Resource, null, ["position"], action, sessions.Sum(s => s.Points.Count), purpose, ViewScope(person, day, day, "trail"), ct).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
@@ -212,7 +298,7 @@ internal sealed class TrailViews(
             return PeopleResult.Invalid(TrailErrors.CompanyRequired);
         }
 
-        // Whoever may read or assign sees the people of that right's scope; a line manager the direct reports.
+        // Whoever may read or assign sees the people of that right's scope; a supervisor those the company's rules let their role see (R-1949).
         string? action = null;
         foreach (var (permission, name) in new[] { (TrailPermissions.Read, "read_person"), (TrailPermissions.Assign, "assign"), (TrailPermissions.ReadTeam, "read_team") })
         {
@@ -231,12 +317,9 @@ internal sealed class TrailViews(
         var today = await applier.TodayAsync(company, clock.UtcNow, ct).ConfigureAwait(false);
         var wanted = day ?? today;
         var covered = await new TrailCoverage(db, org).PeopleAsync(company, wanted, ct).ConfigureAwait(false);
-        var visible = await scope.ApplyAsync(db.Set<Employment>().AsNoTracking().Where(e => covered.Contains(e.Id)), TrailScopes.People, action, Source, ct).ConfigureAwait(false);
-        if (action == "read_team")
-        {
-            var reports = Reports(today);
-            visible = visible.Where(e => reports.Contains(e.Id));
-        }
+        var rows = db.Set<Employment>().AsNoTracking().Where(e => covered.Contains(e.Id));
+        var visible = action == "read_team" ? await SupervisedAsync(rows, company, today, ct).ConfigureAwait(false)
+            : await scope.ApplyAsync(rows, TrailScopes.People, action, Source, ct).ConfigureAwait(false);
 
         // The answer to the notice in force, as a word (R-1936): no answer to it means the person has not been asked or has not answered.
         var version = await db.Set<TrailNotice>().AsNoTracking().Where(n => n.CompanyId == company && n.Status == "published").Select(n => (int?)n.VersionNo).MaxAsync(ct).ConfigureAwait(false);
@@ -293,34 +376,38 @@ internal sealed class TrailViews(
 
     private sealed record Seen(DateTimeOffset At, GeoPoint Position, decimal AccuracyM, bool Mock, bool Risk);
 
-    private sealed record Session(TrailSession Row, DateTimeOffset? End, IReadOnlyList<Seen> Points, IReadOnlyList<(string Kind, TrailSpan Span)> Gaps);
-
-    /// <summary>The employments that report to the caller on a day.</summary>
-    private IQueryable<Guid> Reports(DateOnly day) => db.Set<EmploymentAssignment>().AsNoTracking()
-        .Where(a => a.ValidFrom <= day && (a.ValidTo == null || a.ValidTo > day) && a.ManagerEmploymentId != null
-            && db.Set<Employment>().Any(m => m.Id == a.ManagerEmploymentId && m.UserRef == actor.UserId && TrailRows.Working.Contains(m.Status)))
-        .Select(a => a.EmploymentId);
+    private sealed record Session(TrailSession Row, DateTimeOffset? End, IReadOnlyList<Seen> Points, IReadOnlyList<(string Kind, TrailSpan Span)> Gaps, IReadOnlyList<TrailViewer> Viewers);
 
     /// <summary>
     /// The sessions of a person in a range with their kept points, breaks and gaps in time order. <paramref name="othersAt"/> is the time of a look by somebody else: then a session that runs, or
-    /// ended less than its display delay ago, is left out as if it were not there.
+    /// ended less than its display delay ago, is left out as if it were not there, and so is a position past its last day; <paramref name="held"/> keeps it for HR when the person's records are
+    /// on legal hold.
     /// </summary>
-    private async Task<List<Session>> SessionsAsync(Guid employmentId, DateOnly from, DateOnly to, DateTimeOffset? othersAt, CancellationToken ct)
+    private async Task<List<Session>> SessionsAsync(Guid employmentId, DateOnly from, DateOnly to, DateTimeOffset? othersAt, bool held, CancellationToken ct)
     {
         var rows = await db.Set<TrailSession>().AsNoTracking().Where(s => s.EmploymentId == employmentId && s.SessionDate >= from && s.SessionDate <= to).OrderBy(s => s.OpenedAt).ToListAsync(ct).ConfigureAwait(false);
         var policies = rows.Select(r => r.PolicyId).Distinct().ToList();
-        var delays = await db.Set<TrailPolicy>().AsNoTracking().Where(p => policies.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.DisplayDelayMinutes, ct).ConfigureAwait(false);
+        var under = await db.Set<TrailPolicy>().AsNoTracking().Where(p => policies.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
         var now = othersAt ?? clock.UtcNow;
+        Func<TrailPoint, bool> kept = _ => true;
         if (othersAt is not null && rows.Count > 0)
         {
-            // The longer of the delay the session ran under and today's.
-            var current = (await TrailRows.PolicyAsync(db, rows[0].CompanyId, ct).ConfigureAwait(false))!.DisplayDelayMinutes;
-            rows.RemoveAll(r => !TrailRules.Shown(r.ClosedAt, r.MustCloseAt, Math.Max(delays[r.PolicyId], current), now));
+            // The longer of the delay the session ran under and today's; the shorter of the days kept then and now.
+            var current = (await TrailRows.PolicyAsync(db, rows[0].CompanyId, ct).ConfigureAwait(false))!;
+            rows.RemoveAll(r => !TrailRules.Shown(r.ClosedAt, r.MustCloseAt, Math.Max(under[r.PolicyId].DisplayDelayMinutes, current.DisplayDelayMinutes), now));
+            var today = await applier.TodayAsync(current.CompanyId, now, ct).ConfigureAwait(false);
+            kept = p => TrailRules.Kept(p.SessionDate, p.RetentionUntil, current.RetentionDays, today);
         }
 
         var ids = rows.Select(r => r.Id).ToList();
         var gaps = (await db.Set<TrailGap>().AsNoTracking().Where(g => ids.Contains(g.SessionId)).ToListAsync(ct).ConfigureAwait(false)).ToLookup(g => g.SessionId);
-        var points = (await db.Set<TrailPoint>().AsNoTracking().Where(p => ids.Contains(p.SessionId) && p.SessionDate >= from && p.SessionDate <= to && p.Position != null).ToListAsync(ct).ConfigureAwait(false)).ToLookup(p => p.SessionId);
+        var stored = (await db.Set<TrailPoint>().AsNoTracking().Where(p => ids.Contains(p.SessionId) && p.SessionDate >= from && p.SessionDate <= to && p.Position != null).ToListAsync(ct).ConfigureAwait(false));
+        if (stored.Exists(p => !kept(p)) && !(held && (await LocationEvidencePurgeJob.HeldAsync(db, planner, [employmentId], actor.UserId, ct).ConfigureAwait(false)).Count > 0))
+        {
+            stored.RemoveAll(p => !kept(p)); // R-2013: the purge has not reached them yet
+        }
+
+        var points = stored.ToLookup(p => p.SessionId);
         var enc = points.Count > 0 ? await keys.GetAsync(ct).ConfigureAwait(false) : null;
         var sessions = new List<Session>();
         foreach (var row in rows)
@@ -328,7 +415,7 @@ internal sealed class TrailViews(
             var breaks = await TrailRows.BreaksAsync(db, row, ct).ConfigureAwait(false);
             sessions.Add(new Session(row, TrailRules.Over(row.ClosedAt, row.MustCloseAt, now),
                 [.. points[row.Id].OrderBy(p => p.CapturedAt).Select(p => new Seen(p.CapturedAt, TrailPositionCodec.Open(p.Position!, enc!), p.AccuracyM, p.MockReported, p.DeviceRisk))],
-                [.. breaks.Select(b => ("break", b)).Concat(gaps[row.Id].Select(g => (g.Kind, new TrailSpan(g.FromAt, g.ToAt)))).OrderBy(g => g.Item2.From)]));
+                [.. breaks.Select(b => ("break", b)).Concat(gaps[row.Id].Select(g => (g.Kind, new TrailSpan(g.FromAt, g.ToAt)))).OrderBy(g => g.Item2.From)], TrailWhoSees.Of(under[row.PolicyId])));
         }
 
         return sessions;

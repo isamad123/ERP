@@ -14,8 +14,8 @@ namespace Erp.Hrm.Api.Trails;
 
 /// <summary>
 /// Work-time trails under <c>/api/hrm/trails</c> (slice S1.81b, CR-199 Part B), licence <c>hrm.field_trails</c>. The phone's one way in is the mobile command <c>hrm.trail.points</c>. Every
-/// endpoint checks its permission, scope and gates in its service. A position is only in the answers to the person themselves, to HR's one-day look and, as a line without times, to the line
-/// manager. A support grant never reaches any of them.
+/// endpoint checks its permission, scope and gates in its service. A position is only in the answers to the person themselves, to HR's one-day look and, as far as the company's
+/// rules show the role, to a supervisor (R-1949). A support grant never reaches any of them.
 /// </summary>
 public static class TrailEndpoints
 {

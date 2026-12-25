@@ -31,7 +31,7 @@ public sealed partial class TrailTests
         // The trails' own folders, what starts and ends a session (the punch, the event store), the privacy tools, the field-key list and the registration; anything new here is a decision, not an accident.
         string[] reviewed =
         [
-            "AttendanceEventStore.cs", "LocationCaptureService.cs", "LocationServices.cs", "LocationPurposeService.cs", "HrmPersonalData.cs", "PrivacyPlanner.cs", "WorkforceDirectory.cs",
+            "AttendanceEventStore.cs", "LocationCaptureService.cs", "LocationServices.cs", "LocationPurposeService.cs", "HrmPersonalData.cs", "PrivacyPlanner.cs", "WorkforceDirectory.cs", "LeaveRequestHandlers.cs",
         ];
         var files = Directory.GetFiles(Path.Combine(RepositoryLayout.Src, "Modules", "Hrm"), "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.EndsWith(".g.cs", StringComparison.Ordinal) && !Built().IsMatch(f) && !f.Contains($"{Path.DirectorySeparatorChar}Trails{Path.DirectorySeparatorChar}", StringComparison.Ordinal)

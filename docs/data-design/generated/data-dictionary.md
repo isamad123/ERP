@@ -11515,6 +11515,7 @@ The trail notice a person answers before anything is recorded, per company, vers
 | language | text | no |  | language code (en, ur, ...) |
 | title | text | no |  |  |
 | body | text | no |  |  |
+| who_sees | jsonb | yes |  | who can see a trail, in the product's own sentences {en, ur}, written from the rules in force when the version is published and never changed (R-1949) |
 | published_at | timestamp with time zone | yes |  |  |
 | published_by | uuid | yes |  |  |
 | status | text | no |  |  |
@@ -11531,6 +11532,7 @@ Constraints:
 - `ck_trail_notices_status` CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text, 'superseded'::text])))
 - `ck_trail_notices_title` CHECK (((length(title) >= 1) AND (length(title) <= 200)))
 - `ck_trail_notices_version_no` CHECK ((version_no >= 1))
+- `ck_trail_notices_who_sees` CHECK (((status = 'draft'::text) OR (who_sees IS NOT NULL)))
 - `fk_trail_notices_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `pk_trail_notices` PRIMARY KEY (id)
 - `uq_trail_notices_company_id_id` UNIQUE (company_id, id)
@@ -11616,7 +11618,8 @@ A version of a company's trail rules: what a phone records, how long positions a
 | pauses_per_day | integer | yes |  |  |
 | pause_max_minutes | integer | yes |  | the longest single pause |
 | approval_above | integer | yes |  | more people than this in one assignment need a second person; empty: every assignment does (R-1933) |
-| notice_after | timestamp with time zone | no |  | consent counts only to a notice published at or after this time: the last change that recorded or kept more (R-1936) |
+| viewers | jsonb | no |  | which supervisory role sees what of whose trails (R-1949): [{role, reach direct\|below, periods, route, times}], each role once; a role without a line sees nothing |
+| notice_after | timestamp with time zone | no |  | consent counts only to a notice published at or after this time: the last change that recorded, kept or showed more (R-1936, R-1949) |
 | reason | text | yes |  | why the rules changed, in the maker's words |
 | approved_by | uuid | yes |  | the second person, when one was needed (never the maker, FR-XM-32) |
 | approved_at | timestamp with time zone | yes |  |  |
@@ -11635,6 +11638,7 @@ Constraints:
 - `ck_trail_policies_pause` CHECK (((pause_allowed = (pauses_per_day IS NOT NULL)) AND (pause_allowed = (pause_max_minutes IS NOT NULL)) AND ((COALESCE(pauses_per_day, 1) >= 1) AND (COALESCE(pauses_per_day, 1) <= 50)) AND ((COALESCE(pause_max_minutes, 1) >= 1) AND (COALESCE(pause_max_minutes, 1) <= 1440))))
 - `ck_trail_policies_recording` CHECK ((((sample_interval_minutes >= 1) AND (sample_interval_minutes <= 240)) AND ((min_movement_m >= 0) AND (min_movement_m <= 10000)) AND ((accuracy_ceiling_m >= 1) AND (accuracy_ceiling_m <= 10000)) AND ((max_points_per_day >= 1) AND (max_points_per_day <= 1440)) AND ((max_minutes_per_day >= 1) AND (max_minutes_per_day <= 1440)) AND ((grace_minutes >= 0) AND (grace_minutes <= 480))))
 - `ck_trail_policies_version_no` CHECK ((version_no >= 1))
+- `ck_trail_policies_viewers` CHECK ((jsonb_typeof(viewers) = 'array'::text))
 - `fk_trail_policies_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `pk_trail_policies` PRIMARY KEY (id)
 - `uq_trail_policies_company_id_id` UNIQUE (company_id, id)
@@ -11708,7 +11712,7 @@ One stretch of recording: from a check-in on the person's phone to its end, with
 
 Constraints:
 
-- `ck_trail_sessions_close_reason` CHECK ((close_reason = ANY (ARRAY['check_out'::text, 'shift_end'::text, 'daily_limit'::text, 'assignment_ended'::text, 'consent_withdrawn'::text, 'sign_out'::text, 'device_ended'::text, 'permission_removed'::text])))
+- `ck_trail_sessions_close_reason` CHECK ((close_reason = ANY (ARRAY['check_out'::text, 'shift_end'::text, 'daily_limit'::text, 'assignment_ended'::text, 'consent_withdrawn'::text, 'sign_out'::text, 'device_ended'::text, 'permission_removed'::text, 'leave'::text])))
 - `ck_trail_sessions_counts` CHECK (((points_count >= 0) AND (refused_count >= 0)))
 - `ck_trail_sessions_end` CHECK ((((closed_at IS NULL) = (close_reason IS NULL)) AND ((closed_at IS NULL) OR ((closed_at >= opened_at) AND (closed_at <= must_close_at)))))
 - `ck_trail_sessions_latest_end` CHECK ((must_close_at > opened_at))

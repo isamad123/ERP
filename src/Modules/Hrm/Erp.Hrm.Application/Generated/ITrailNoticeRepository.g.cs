@@ -48,6 +48,7 @@ public static class TrailNoticeAccess
         new("language", "Language", null),
         new("title", "Title", null),
         new("body", "Body", null),
+        new("who_sees", "WhoSees", null),
         new("published_at", "PublishedAt", null),
         new("published_by", "PublishedBy", null),
         new("status", "Status", null),

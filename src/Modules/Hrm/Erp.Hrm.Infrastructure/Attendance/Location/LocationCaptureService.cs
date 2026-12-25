@@ -320,7 +320,7 @@ internal sealed class LocationCaptureService(
                 exception = await ExceptionAsync(e, eventId, eventDate, decision!, punch.Reason, now, ct).ConfigureAwait(false);
             }
 
-            // S1.81b (CR-199 Part B, R-1937): the only place a work-time trail begins: a counted check-in on the person's own phone, in this transaction.
+            // S1.81b (CR-199 Part B, R-1937): the only place a work-time trail begins: a check-in on the person's own phone that is stored and no duplicate (one held for review too), in this transaction.
             var trail = !duplicate && punch.Direction == AttendanceDirections.In
                 ? await trails.OpenAsync(e, eventId, eventDate, capturedAt, phone.DeviceId, now, actor.UserId, ct).ConfigureAwait(false) : null;
 

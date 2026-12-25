@@ -22,6 +22,7 @@ internal sealed class TrailNoticeConfiguration : IEntityTypeConfiguration<global
         builder.Property(e => e.Language).HasColumnName("language").HasColumnType("text").IsRequired();
         builder.Property(e => e.Title).HasColumnName("title").HasColumnType("text").IsRequired();
         builder.Property(e => e.Body).HasColumnName("body").HasColumnType("text").IsRequired();
+        builder.Property(e => e.WhoSees).HasColumnName("who_sees").HasColumnType("jsonb");
         builder.Property(e => e.PublishedAt).HasColumnName("published_at").HasColumnType("timestamptz");
         builder.Property(e => e.PublishedBy).HasColumnName("published_by").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();

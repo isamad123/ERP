@@ -13,14 +13,19 @@ using Erp.Hrm.Infrastructure.Attendance.Sites;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Payroll;
 using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Contracts.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Erp.Hrm.Infrastructure.Trails;
 
-/// <summary>A checked version of the rules, ready to write or to hold for a second person (its JSON is the held payload: numbers, ids and the reason; no name).</summary>
-internal sealed record TrailPolicyPlan(Guid CompanyId, int BasedOn, TrailRecording Rules, IReadOnlyList<Guid> Protected, string? Reason);
+/// <summary>
+/// A checked version of the rules, ready to write or to hold for a second person (its JSON is the held payload: numbers, ids, role codes and the reason; no name). <paramref name="Viewers"/> is
+/// never empty of meaning: an empty list shows trails to no supervisor.
+/// </summary>
+internal sealed record TrailPolicyPlan(Guid CompanyId, int BasedOn, TrailRecording Rules, IReadOnlyList<Guid> Protected, IReadOnlyList<TrailViewer> Viewers, string? Reason);
 
 /// <summary>Checks and writes versions of a company's trail rules on the context it is given: the caller's own, or the approval's transaction (R-1934).</summary>
 internal sealed class TrailPolicyWriter(HrmDbContext db)
@@ -28,14 +33,21 @@ internal sealed class TrailPolicyWriter(HrmDbContext db)
     /// <summary>The version in force, with the company's rules held for this transaction; the refusal when somebody else changed them since.</summary>
     public async Task<(TrailPolicy? InForce, PeopleResult? Refusal)> LockAsync(TrailPolicyPlan plan, CancellationToken ct)
     {
-        await db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({"hrm.trail_policies:" + plan.CompanyId.ToString("D")}, 0))", ct).ConfigureAwait(false);
+        await HoldAsync(db, plan.CompanyId, ct).ConfigureAwait(false);
         var row = await TrailRows.PolicyAsync(db, plan.CompanyId, ct).ConfigureAwait(false);
         return (row?.VersionNo ?? 0) == plan.BasedOn ? (row, null) : (row, PeopleResult.Conflict(SiteErrors.Concurrency));
     }
 
+    /// <summary>Holds the company's rules for the transaction: nobody writes a version meanwhile.</summary>
+    public static Task<int> HoldAsync(HrmDbContext db, Guid companyId, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({"hrm.trail_policies:" + companyId.ToString("D")}, 0))", ct);
+
     /// <summary>Whether everybody protected is a current employee of the company.</summary>
     public async Task<bool> KnownAsync(TrailPolicyPlan plan, CancellationToken ct) =>
         await db.Set<Employment>().CountAsync(e => plan.Protected.Contains(e.Id) && e.CompanyId == plan.CompanyId && TrailRows.Current.Contains(e.Status), ct).ConfigureAwait(false) == plan.Protected.Count;
+
+    /// <summary>Whether some role sees more than before; a company starts from <see cref="TrailViewerRules.Start"/> (R-1949).</summary>
+    public static bool ShowsMore(TrailPolicyPlan plan, TrailPolicy? before) => TrailViewerRules.ShowsMore(before is null ? TrailViewerRules.Start : TrailWhoSees.Of(before), plan.Viewers);
 
     public async Task<bool> NeedsSecondPersonAsync(TrailPolicyPlan plan, TrailPolicy? before, CancellationToken ct)
     {
@@ -43,7 +55,7 @@ internal sealed class TrailPolicyWriter(HrmDbContext db)
         var guarded = await TrailRows.ProtectedAsync(db, before?.Id, ct).ConfigureAwait(false);
         var dropped = guarded.Except(plan.Protected).ToList();
         var unprotects = dropped.Count > 0 && await db.Set<Employment>().AnyAsync(e => dropped.Contains(e.Id) && TrailRows.Current.Contains(e.Status), ct).ConfigureAwait(false);
-        return TrailRules.RulesNeedSecondPerson(before is null ? null : TrailRows.Recording(before), plan.Rules, unprotects);
+        return ShowsMore(plan, before) || TrailRules.RulesNeedSecondPerson(before is null ? null : TrailRows.Recording(before), plan.Rules, unprotects);
     }
 
     public async Task<TrailPolicy> AddAsync(TrailPolicyPlan plan, TrailPolicy? before, Guid maker, Guid? approver, DateTimeOffset now, CancellationToken ct)
@@ -67,7 +79,8 @@ internal sealed class TrailPolicyWriter(HrmDbContext db)
             PausesPerDay = r.PausesPerDay,
             PauseMaxMinutes = r.PauseMaxMinutes,
             ApprovalAbove = r.ApprovalAbove,
-            NoticeAfter = before is null || TrailRules.AsksAgain(TrailRows.Recording(before), r) ? now : before.NoticeAfter,
+            Viewers = TrailWhoSees.Json(plan.Viewers),
+            NoticeAfter = before is null || ShowsMore(plan, before) || TrailRules.AsksAgain(TrailRows.Recording(before), r) ? now : before.NoticeAfter,
             Reason = plan.Reason,
             ApprovedBy = approver,
             ApprovedAt = approver is null ? null : now,
@@ -93,12 +106,13 @@ internal sealed class TrailPolicyWriter(HrmDbContext db)
 
 /// <summary>
 /// The company's trail rules (slice S1.81b, CR-199 Part B; R-1911, R-1912, R-1934): versions written by holders of <c>hrm.trails.configure</c> covering the company. A version that keeps positions
-/// longer than a year, lets one person alone assign more people or takes somebody off the protected list waits for a second person (kind <c>hrm.trail.policy_change</c>).
+/// longer than a year, lets one person alone assign more people, takes somebody off the protected list or shows a supervisory role more (R-1949) waits for a second person (kind <c>hrm.trail.policy_change</c>).
 /// </summary>
-internal sealed class TrailPolicyService(HrmDbContext db, IClock clock, ICurrentActor actor, IPermissionChecker permissions, ICallerAccess caller, IHeldChanges held, TrailGate gate, AttendanceSettingReader settings)
-    : ITrailPolicyService
+internal sealed class TrailPolicyService(HrmDbContext db, IClock clock, ICurrentActor actor, IPermissionChecker permissions, ICallerAccess caller, IHeldChanges held, TrailGate gate, AttendanceSettingReader settings,
+    IRoleDirectory roles) : ITrailPolicyService
 {
     private readonly TrailPolicyWriter _writer = new(db);
+    private readonly TrailWhoSees _who = new(roles);
 
     public async Task<PeopleResult> GetAsync(Guid? companyId, CancellationToken cancellationToken)
     {
@@ -117,7 +131,7 @@ internal sealed class TrailPolicyService(HrmDbContext db, IClock clock, ICurrent
             enabled = await settings.BoolAsync(HrmSettingKeys.HrmTrailEnabled, company, ct).ConfigureAwait(false),
             missing = ready.Refusal, // what still keeps the switch from being turned on, or trails from being recorded
             changeWaiting = (await held.PendingAsync(TrailNames.PolicyKind, company, ct).ConfigureAwait(false)).Count > 0,
-            rules = row is null ? null : Body(row, await TrailRows.ProtectedAsync(db, row.Id, ct).ConfigureAwait(false)),
+            rules = row is null ? null : await BodyAsync(row, await TrailRows.ProtectedAsync(db, row.Id, ct).ConfigureAwait(false), ct).ConfigureAwait(false),
         });
     }
 
@@ -143,12 +157,26 @@ internal sealed class TrailPolicyService(HrmDbContext db, IClock clock, ICurrent
             errors["reason"] = [TrailErrors.ReasonTooLong];
         }
 
+        foreach (var (field, keys) in write.Viewers is null ? new Dictionary<string, string[]>() : TrailViewerRules.Check(write.Viewers))
+        {
+            errors[field] = keys;
+        }
+
         if (errors.Count > 0)
         {
             return PeopleResult.Fields(errors);
         }
 
-        var plan = new TrailPolicyPlan(write.CompanyId!.Value, write.BasedOn ?? 0, TrailRules.Recording(write), guarded, reason);
+        var company = write.CompanyId!.Value;
+        var viewers = write.Viewers is null
+            ? await TrailRows.PolicyAsync(db, company, ct).ConfigureAwait(false) is { } inForce ? TrailWhoSees.Of(inForce) : TrailViewerRules.Start
+            : TrailViewerRules.Of(write.Viewers);
+        if (write.Viewers is not null && await _who.ProblemsAsync(viewers, ct).ConfigureAwait(false) is { Count: > 0 } roleProblems)
+        {
+            return PeopleResult.Fields(roleProblems);
+        }
+
+        var plan = new TrailPolicyPlan(company, write.BasedOn ?? 0, TrailRules.Recording(write), guarded, viewers, reason);
         return await SiteSupport.InTransactionAsync(db, async () =>
         {
             var now = clock.UtcNow;
@@ -171,7 +199,7 @@ internal sealed class TrailPolicyService(HrmDbContext db, IClock clock, ICurrent
             }
 
             var row = await _writer.AddAsync(plan, before, actor.UserId, null, now, ct).ConfigureAwait(false);
-            return new PeopleResult(PeopleOutcome.Created, Body: Body(row, plan.Protected));
+            return new PeopleResult(PeopleOutcome.Created, Body: await BodyAsync(row, plan.Protected, ct).ConfigureAwait(false));
         }, TrailPolicyWriter.Refusal, ct).ConfigureAwait(false);
     }
 
@@ -186,7 +214,7 @@ internal sealed class TrailPolicyService(HrmDbContext db, IClock clock, ICurrent
             : await caller.CoversCompanyAsync(TrailPermissions.Configure, company, ct).ConfigureAwait(false) ? null : PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
     }
 
-    private static object Body(TrailPolicy p, IEnumerable<Guid> guarded) => new
+    private async Task<object> BodyAsync(TrailPolicy p, IEnumerable<Guid> guarded, CancellationToken ct) => new
     {
         id = p.Id,
         versionNo = p.VersionNo,
@@ -203,6 +231,7 @@ internal sealed class TrailPolicyService(HrmDbContext db, IClock clock, ICurrent
         pausesPerDay = p.PausesPerDay,
         pauseMaxMinutes = p.PauseMaxMinutes,
         approvalAbove = p.ApprovalAbove,
+        viewers = await _who.BodyAsync(TrailWhoSees.Of(p), ct).ConfigureAwait(false),
         noticeAfter = p.NoticeAfter,
         protectedEmploymentIds = guarded.Order(),
         reason = p.Reason,
@@ -250,6 +279,10 @@ internal sealed class TrailPolicyChangeHandler(IServiceProvider services, ICalle
             details.Add(new("hrm.trail.detail.no_longer_protected", "items", Items: numbers));
         }
 
+        // R-1949: who sees what after the change, line by line, and what is new about it.
+        var earlier = before is null ? TrailViewerRules.Start : TrailWhoSees.Of(before);
+        var sentences = await new TrailWhoSees(services.GetRequiredService<IRoleDirectory>()).SentencesAsync(plan.Viewers, cancellationToken).ConfigureAwait(false);
+        details.AddRange(sentences.Select(s => new HeldChangeDetail(TrailViewerRules.ShowsMore(earlier, [s.Viewer]) ? "hrm.trail.detail.sees_more" : "hrm.trail.detail.sees", "names", Names: s.Sentence)));
         return new HeldChangeDescription(null, details);
     }
 
@@ -269,6 +302,12 @@ internal sealed class TrailPolicyChangeHandler(IServiceProvider services, ICalle
         if (conflict is not null)
         {
             return TrailHeld.Problem(conflict);
+        }
+
+        if (TrailPolicyWriter.ShowsMore(plan, before)
+            && (await new TrailWhoSees(services.GetRequiredService<IRoleDirectory>()).ProblemsAsync(plan.Viewers, ct).ConfigureAwait(false)).Values.FirstOrDefault() is { } roleProblem)
+        {
+            return new HeldChangeProblem(roleProblem[0]);
         }
 
         // Somebody protected may have left since the request: they are left out, never a reason to lose the change.

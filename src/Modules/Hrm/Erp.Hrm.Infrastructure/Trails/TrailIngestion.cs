@@ -20,7 +20,7 @@ namespace Erp.Hrm.Infrastructure.Trails;
 
 /// <summary>
 /// The mobile command <c>hrm.trail.points</c> (slice S1.81b, CR-199 Part B; R-1938, R-1939): the one way a position of a trail enters. The phone is never trusted for authority: the company's
-/// switch, licence, rules and notice, the person's assignment and consent and the session's window are asked again for every batch, and every point is judged by <see cref="TrailPointRules"/>.
+/// switch, licence, rules and notice, the person's assignment and consent and the session's window are asked again for every batch, and every point is judged by <see cref="TrailPointRules"/>, by the switch, the notice and the assignment as they stood when it was captured (R-2010).
 /// What passes is stored sealed, the rest is counted by reason and forgotten. The points, the gaps, the session's counts and the receipt are one transaction, so a batch sent twice stores
 /// nothing twice. No position is written to a log, an error, the receipt or the answer.
 /// </summary>
@@ -128,11 +128,13 @@ internal sealed class TrailIngestion(
             }
 
             var assigned = (await new TrailCoverage(db, org).OfAsync(person, session.SessionDate, zone, ct).ConfigureAwait(false)).Select(c => c.Span).ToList();
-            var consented = TrailRules.Consent(await TrailRows.NoticesAsync(db, session.CompanyId, ct).ConfigureAwait(false), decisions, policy.NoticeAfter);
+            var consented = TrailRules.Consent(await TrailRows.NoticesAsync(db, session.CompanyId, ct).ConfigureAwait(false), decisions,
+                await TrailRows.AskedAgainAsync(db, session.CompanyId, ct).ConfigureAwait(false));
+            var switchedOn = await gate.OnAsync(session.CompanyId, window.From, window.To < now ? window.To : now, ct).ConfigureAwait(false);
             var storedTimes = await db.Set<TrailPoint>().AsNoTracking().Where(p => p.SessionId == session.Id && p.SessionDate == session.SessionDate).Select(p => p.CapturedAt).ToListAsync(ct).ConfigureAwait(false);
             var storedToday = await db.Set<TrailSession>().AsNoTracking().Where(s => s.EmploymentId == person.Id && s.SessionDate == session.SessionDate).SumAsync(s => s.PointsCount, ct).ConfigureAwait(false);
             var until = session.SessionDate.AddDays(Math.Min(rules.RetentionDays, (await TrailRows.PolicyAsync(db, session.CompanyId, ct).ConfigureAwait(false))!.RetentionDays));
-            var facts = new TrailBatchFacts(window, current.ReceivedAt, assigned, consented, await TrailRows.BreaksAsync(db, session, ct).ConfigureAwait(false),
+            var facts = new TrailBatchFacts(window, current.ReceivedAt, switchedOn, assigned, consented, await TrailRows.BreaksAsync(db, session, ct).ConfigureAwait(false),
                 [.. pauses.Where(p => p.SessionId == session.Id).Select(p => new TrailSpan(p.FromAt, p.ToAt)), .. gapVerdict.Pauses], rules, storedToday, storedTimes,
                 await LastBeforeAsync(session, captures, enc, ct).ConfigureAwait(false), Expired: until < await applier.TodayAsync(session.CompanyId, now, ct).ConfigureAwait(false));
             var verdict = TrailPointRules.Judge(captures, facts, geo.Distance);
@@ -143,6 +145,11 @@ internal sealed class TrailIngestion(
                 update hrm.trail_sessions set points_count = points_count + {verdict.Stored.Count}, refused_count = refused_count + {refused}, updated_at = {now}, updated_by = {actor.UserId},
                     row_version = row_version + 1 where id = {session.Id}
                 """, ct).ConfigureAwait(false);
+            foreach (var pause in gapVerdict.Pauses)
+            {
+                await TrailEnding.ClearAsync(db, session.Id, session.SessionDate, pause.From, pause.To, now, ct).ConfigureAwait(false); // R-2014: a pause learnt of later clears what lies in it
+            }
+
             if (gapVerdict.PermissionLostAt is { } from)
             {
                 await TrailEnding.CloseAsync(db, s => s.Id == sessionId, from, TrailEnds.PermissionRemoved, now, actor.UserId, ct).ConfigureAwait(false);

@@ -30,6 +30,9 @@ public sealed partial class TrailNotice : global::Erp.BuildingBlocks.Domain.Enti
     /// <summary>body</summary>
     public string Body { get; set; } = null!;
 
+    /// <summary>who_sees: who can see a trail, in the product's own sentences {en, ur}, written from the rules in force when the version is published and never changed (R-1949)</summary>
+    public global::System.Text.Json.JsonDocument? WhoSees { get; set; }
+
     /// <summary>published_at</summary>
     public global::System.DateTimeOffset? PublishedAt { get; set; }
 

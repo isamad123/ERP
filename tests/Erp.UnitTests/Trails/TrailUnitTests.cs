@@ -22,7 +22,7 @@ public sealed class TrailUnitTests
     private static TrailCapture Point(double minutes, decimal metres = 0m, decimal accuracy = 10m) => new(At(minutes), North(metres), accuracy, false);
 
     private static TrailBatchFacts Facts(TrailRecording? rules = null, TrailSpan? session = null, int stored = 0, TrailCapture? last = null, bool expired = false) =>
-        new(session ?? new TrailSpan(At(0), At(300)), At(400), [new TrailSpan(At(-1000), At(1000))], [new TrailSpan(At(-1000), At(1000))], [], [], rules ?? Rules, stored, last is null ? [] : [last.At], last, expired);
+        new(session ?? new TrailSpan(At(0), At(300)), At(400), [new TrailSpan(At(-1000), At(1000))], [new TrailSpan(At(-1000), At(1000))], [new TrailSpan(At(-1000), At(1000))], [], [], rules ?? Rules, stored, last is null ? [] : [last.At], last, expired);
 
     private static string Of(TrailBatchVerdict v) => v.Stored.Count + ":" + string.Join(",", v.Refused.Select(r => r.Key + "=" + r.Value));
 
@@ -36,6 +36,7 @@ public sealed class TrailUnitTests
         Assert.Equal("0:outside_session=2", Of(Judge(Facts(), Point(-1), Point(300)))); // the session's end is not in it
         Assert.Equal("0:not_allowed=1", Of(Judge(Facts() with { Assigned = [new TrailSpan(At(20), At(30))] }, Point(10))));
         Assert.Equal("0:not_allowed=1", Of(Judge(Facts() with { Consented = [] }, Point(10))));
+        Assert.Equal("2:off=2", Of(Judge(Facts() with { SwitchedOn = [new TrailSpan(At(0), At(20)), new TrailSpan(At(60), At(1000))] }, Point(10), Point(20, 300m), Point(59, 600m), Point(60, 900m)))); // R-2010: off from 20 to 60
         Assert.Equal("0:break=1", Of(Judge(Facts() with { Breaks = [new TrailSpan(At(5), At(15))] }, Point(10))));
         Assert.Equal("0:pause=1", Of(Judge(Facts() with { Pauses = [new TrailSpan(At(5), At(15))] }, Point(10))));
         Assert.Equal("0:expired=1", Of(Judge(Facts(expired: true), Point(10))));
@@ -113,7 +114,7 @@ public sealed class TrailUnitTests
     }
 
     [Fact]
-    public void CR_199_R_1941_the_manager_s_line_has_no_times_is_rounded_and_breaks_at_every_gap()
+    public void CR_199_R_1949_the_line_beside_the_times_is_rounded_and_breaks_at_every_gap()
     {
         var line = TrailPointRules.Line([(At(0), North(0)), (At(5), North(1)), (At(10), North(300)), (At(20), North(600)), (At(30), North(900))], [new TrailSpan(At(12), At(14)), new TrailSpan(At(40), At(50))]);
         Assert.Equal([2, 2], line.Select(s => s.Count)); // the first two points stand still at four decimals
@@ -122,15 +123,108 @@ public sealed class TrailUnitTests
     }
 
     [Fact]
+    public void CR_199_R_1949_a_route_without_times_is_drawn_again_at_even_distances_and_cannot_be_paired_with_the_times()
+    {
+        // The reviewer's day (P01): 45 points, one gap. As recorded the line fits the list of times one by one; as shown it does not.
+        var random = new Random(1949);
+        var (points, metres) = (new List<(DateTimeOffset At, GeoPoint Position)>(), 0);
+        for (var i = 0; i < 45; i++)
+        {
+            points.Add((At(i * 6), North(metres)));
+            metres += random.Next(25, 700);
+        }
+
+        TrailSpan[] gap = [new(At(122), At(124))];
+        var recorded = TrailPointRules.Line(points, gap).SelectMany(s => s).ToList();
+        Assert.Equal(45, recorded.Count);
+        var route = TrailPointRules.Route(points, gap, GeoRules.Distance);
+        Assert.Equal(2, route.Count); // still broken where nothing was recorded
+        foreach (var stretch in route)
+        {
+            var steps = stretch.Zip(stretch.Skip(1), GeoRules.Distance).ToList();
+            Assert.All(steps.SkipLast(1), s => Assert.InRange(s, 85m, 115m)); // 100 m, give or take the rounding of about 11 m
+            Assert.True(steps[^1] <= 115m);
+        }
+
+        var shown = route.SelectMany(s => s).ToList();
+        Assert.NotEqual(45, shown.Count);
+        var hits = shown.Zip(points).Count(p => GeoRules.Distance(p.First, p.Second.Position) < 20m);
+        Assert.True(hits <= 4, $"{hits} of 45 places sit at the same place in the list as their time");
+        Assert.Equal((TrailPointRules.Rounded(points[0].Position), TrailPointRules.Rounded(points[^1].Position)), (shown[0], shown[^1])); // where the day began and ended stays
+        Assert.Single(TrailPointRules.Route([(At(0), North(0))], [], GeoRules.Distance).Single());
+        Assert.Empty(TrailPointRules.Route([], [], GeoRules.Distance));
+    }
+
+    [Fact]
+    public void CR_199_R_1949_each_role_sees_exactly_its_line_the_narrower_of_then_and_now_and_only_whom_it_reaches()
+    {
+        TrailViewer manager = new("line_manager", "direct", true, true, true), area = new("area_head", "below", true, false, false), route = new("planner", "below", false, true, false);
+        TrailViewer[] all = [manager, area, route];
+        static string See(TrailSight s) => string.Join("+", s.Names);
+        Assert.Equal("periods+route+times", See(TrailViewerRules.Sight(["line_manager"], 1, all, all)));
+        Assert.Equal("", See(TrailViewerRules.Sight(["line_manager"], 2, all, all))); // direct reports only
+        Assert.Equal("periods", See(TrailViewerRules.Sight(["area_head"], 1, all, all)));
+        Assert.Equal("periods", See(TrailViewerRules.Sight(["area_head"], 3, all, all)));
+        Assert.Equal("route", See(TrailViewerRules.Sight(["planner"], 2, all, all)));
+        Assert.Equal("", See(TrailViewerRules.Sight(["area_head", "line_manager"], null, all, all))); // not below them
+        Assert.Equal("", See(TrailViewerRules.Sight(["somebody"], 1, all, all))); // the permission without a line
+        Assert.Equal("", See(TrailViewerRules.Sight([], 1, all, all)));
+        Assert.Equal("periods", See(TrailViewerRules.Sight(["area_head", "line_manager"], 2, all, all))); // one role's reach never carries another role's sight
+
+        // Less applies at once; more never reaches back.
+        Assert.Equal("periods", See(TrailViewerRules.Sight(["line_manager"], 1, [manager with { Route = false, Times = false }], all)));
+        Assert.Equal("route", See(TrailViewerRules.Sight(["planner"], 1, [route with { Periods = true, Times = true }], all)));
+        Assert.Equal("", See(TrailViewerRules.Sight(["line_manager"], 2, [manager with { Reach = "below" }], all)));
+        Assert.Equal("", See(TrailViewerRules.Sight(["line_manager"], 1, [], all)));
+        Assert.Equal("", See(TrailViewerRules.Sight(["line_manager"], 1, all, [])));
+
+        // What is more, what is not.
+        Assert.False(TrailViewerRules.ShowsMore(all, all));
+        Assert.False(TrailViewerRules.ShowsMore(all, [manager with { Times = false }, route with { Reach = "direct" }]));
+        Assert.True(TrailViewerRules.ShowsMore([manager], all));
+        Assert.True(TrailViewerRules.ShowsMore([manager], [manager with { Reach = "below" }]));
+        Assert.True(TrailViewerRules.ShowsMore([area], [area with { Route = true }]));
+        Assert.True(TrailViewerRules.ShowsMore([manager], [manager with { Role = "team_lead" }])); // another role is another audience
+        Assert.Equal([new TrailViewer("line_manager", "direct", true, true, true)], TrailViewerRules.Start);
+
+        // The lines as written: each once, known words, something shown, the times never without the route they contain.
+        static string? Error(params TrailViewerWrite?[] lines) => TrailViewerRules.Check(lines).Values.FirstOrDefault()?[0]["errors.hrm.trail.viewers.".Length..];
+        Assert.Null(Error(new TrailViewerWrite("line_manager", "direct", true, true, true), new TrailViewerWrite("area_head", "below", null, true, null)));
+        Assert.Equal("role_unknown", Error(new TrailViewerWrite(" ", "direct", true, true, true)));
+        Assert.Equal("role_unknown", Error([null]));
+        Assert.Equal("role_twice", Error(new TrailViewerWrite("a", "direct", true, null, null), new TrailViewerWrite("a", "below", true, null, null)));
+        Assert.Equal("reach", Error(new TrailViewerWrite("a", "everybody", true, null, null)));
+        Assert.Equal("times_need_route", Error(new TrailViewerWrite("a", "direct", true, false, true)));
+        Assert.Equal("nothing", Error(new TrailViewerWrite("a", "direct", false, false, false)));
+        Assert.Equal("too_many", Error([.. Enumerable.Range(0, 21).Select(i => new TrailViewerWrite("r" + i, "direct", true, null, null))]));
+        Assert.All(new[] { "executive", "payroll_officer", "payroll_manager", "payroll_approver", "finance_approver", "auditor" }, r => Assert.True(TrailViewerRules.IsBarred(r, null) && TrailViewerRules.IsBarred("copy", r)));
+        Assert.False(TrailViewerRules.IsBarred("line_manager", null));
+    }
+
+    [Fact]
+    public void CR_199_R_2010_R_2013_the_switch_by_its_changes_and_a_position_only_inside_its_time()
+    {
+        Assert.Equal([new TrailSpan(At(0), At(10)), new TrailSpan(At(30), DateTimeOffset.MaxValue)], TrailRules.OnSpans([(At(0), true), (At(10), false), (At(20), false), (At(30), true)]));
+        Assert.Empty(TrailRules.OnSpans([(At(0), false)]));
+        var day = new DateOnly(2027, 1, 12);
+        Assert.True(TrailRules.Kept(day, day.AddDays(30), 30, day.AddDays(30))); // its last day
+        Assert.False(TrailRules.Kept(day, day.AddDays(30), 60, day.AddDays(31))); // a longer time later never lengthens it
+        Assert.False(TrailRules.Kept(day, day.AddDays(30), 5, day.AddDays(6))); // a shorter one counts at once
+    }
+
+    [Fact]
     public void CR_199_R_1936_consent_holds_from_its_acceptance_to_the_next_answer_the_next_notice_or_wider_rules()
     {
         (int, DateTimeOffset)[] notices = [(1, At(0)), (2, At(100))];
-        Assert.Equal([new TrailSpan(At(10), At(100))], TrailRules.Consent(notices, [(1, "accepted", At(10))], At(0)));
-        Assert.Equal([new TrailSpan(At(10), At(20)), new TrailSpan(At(30), At(100))], TrailRules.Consent(notices, [(1, "accepted", At(10)), (1, "withdrawn", At(20)), (1, "accepted", At(30))], At(0)));
-        Assert.Equal([new TrailSpan(At(10), At(60))], TrailRules.Consent(notices, [(1, "accepted", At(10))], At(60)));
-        Assert.Equal([new TrailSpan(At(110), DateTimeOffset.MaxValue)], TrailRules.Consent(notices, [(1, "declined", At(10)), (2, "accepted", At(110))], At(60)));
-        Assert.Empty(TrailRules.Consent(notices, [(3, "accepted", At(10))], At(0)));
-        Assert.Empty(TrailRules.Consent(notices, [], At(0)));
+        Assert.Equal([new TrailSpan(At(10), At(100))], TrailRules.Consent(notices, [(1, "accepted", At(10))], [At(0)]));
+        Assert.Equal([new TrailSpan(At(10), At(20)), new TrailSpan(At(30), At(100))], TrailRules.Consent(notices, [(1, "accepted", At(10)), (1, "withdrawn", At(20)), (1, "accepted", At(30))], [At(0)]));
+        Assert.Equal([new TrailSpan(At(10), At(60))], TrailRules.Consent(notices, [(1, "accepted", At(10))], [At(60)]));
+        Assert.Equal([new TrailSpan(At(110), DateTimeOffset.MaxValue)], TrailRules.Consent(notices, [(1, "declined", At(10)), (2, "accepted", At(110))], [At(60)]));
+        Assert.Empty(TrailRules.Consent(notices, [(3, "accepted", At(10))], [At(0)]));
+        Assert.Empty(TrailRules.Consent(notices, [], [At(0)]));
+
+        // R-2010: rules widened twice: consent ends at the first time that asked again, not at the last.
+        Assert.Equal([new TrailSpan(At(10), At(60)), new TrailSpan(At(110), At(120))], TrailRules.Consent(notices, [(1, "accepted", At(10)), (2, "accepted", At(110))], [At(0), At(60), At(120)]));
     }
 
     [Fact]
