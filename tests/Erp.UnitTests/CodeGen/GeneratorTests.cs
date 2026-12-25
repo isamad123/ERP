@@ -263,6 +263,64 @@ public sealed class GeneratorTests
         Assert.Equal("20261224", SqlEmitter.DateOf(settings, "S1.80a-r1"));
     }
 
+    /// <summary>What a design file may take as already in the database: everything of an earlier release, whatever its place there (review S1.80a M1).</summary>
+    [Theory]
+    [InlineData("S1.64c", "S1.79a", true)] // 24xx of 1.1 against 04xx of 1.2: the review's two pairs
+    [InlineData("S1.66d", "S1.81a", true)]
+    [InlineData("S1.52b", "S1.61a", true)] // the same between 1.0 and 1.1
+    [InlineData("S1.79a", "S1.64c", false)]
+    [InlineData("S1.81a", "S1.66d", false)]
+    [InlineData("S1.64c", "S1.67a", false)] // within one release the place decides, as before (R-989)
+    [InlineData("S1.80a", "S1.80a-r1", true)]
+    [InlineData("S1.80a-r1", "S1.80a", false)]
+    public void S180a_R1890_a_file_of_a_later_release_builds_on_everything_of_the_releases_before_it(string item, string slice, bool upTo)
+    {
+        var settings = Erp.CodeGen.Design.Settings.Load(Path.Combine(Root, "tools", "Erp.CodeGen", "codegen-settings.yaml"));
+        Assert.Equal(upTo, SqlEmitter.UpTo(settings, item, slice));
+        if (!slice.StartsWith(item, StringComparison.Ordinal) && !item.StartsWith(slice, StringComparison.Ordinal))
+        {
+            Assert.Equal(upTo, SqlEmitter.FileOrder(settings, item).CompareTo(SqlEmitter.FileOrder(settings, slice)) < 0);
+        }
+    }
+
+    [Fact]
+    public void S180a_R1890_a_1_2_change_under_an_earlier_number_is_dated_1_2_when_it_is_named()
+    {
+        var folder = Directory.CreateTempSubdirectory("erp-codegen");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "codegen-settings.yaml");
+            var text = File.ReadAllText(Path.Combine(Root, "tools", "Erp.CodeGen", "codegen-settings.yaml"));
+            Assert.Contains("migration_date_1_2_slices: [", text, StringComparison.Ordinal);
+            File.WriteAllText(path, System.Text.RegularExpressions.Regex.Replace(text, @"migration_date_1_2_slices: \[.*\]", "migration_date_1_2_slices: [\"S1.07-r2\", \"S1.74d\"]"));
+            var settings = Erp.CodeGen.Design.Settings.Load(path);
+            Assert.Equal("20261224", SqlEmitter.DateOf(settings, "S1.07-r2"));
+            Assert.Equal("20261224", SqlEmitter.DateOf(settings, "S1.74d"));
+            Assert.Equal("20261224", SqlEmitter.DateOf(settings, "S1.74d-r1")); // a named part takes its revisions along
+            Assert.Equal("20261115", SqlEmitter.DateOf(settings, "S1.07")); // a named revision leaves the slice and its earlier revisions where they are
+            Assert.Equal("20261115", SqlEmitter.DateOf(settings, "S1.07-r1"));
+            Assert.Equal("20261212", SqlEmitter.DateOf(settings, "S1.74c"));
+            Assert.True(SqlEmitter.UpTo(settings, "S1.66d", "S1.07-r2"));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void S180a_R1890_a_revision_s_file_sorts_after_the_files_of_its_slice_and_of_its_earlier_revisions()
+    {
+        var name = new System.Text.RegularExpressions.Regex(@"^V\d{12}__(?<kind>[a-z]+__(design|functions|rules))_(?<slice>s\d+_\d+[a-z]?)(_r(?<revision>\d+))?\.sql$");
+        var files = Generator.Generate(Root).Files.Keys.Select(k => (File: Path.GetFileName(k), Match: name.Match(Path.GetFileName(k)))).Where(f => f.Match.Success)
+            .Select(f => (f.File, Key: f.Match.Groups["kind"].Value + " " + f.Match.Groups["slice"].Value, Revision: f.Match.Groups["revision"] is { Success: true } g ? int.Parse(g.Value, System.Globalization.CultureInfo.InvariantCulture) : 0)).ToList();
+        Assert.Contains(files, f => f.Revision > 0);
+        foreach (var slice in files.GroupBy(f => f.Key, StringComparer.Ordinal))
+        {
+            Assert.Equal(slice.OrderBy(f => f.Revision).Select(f => f.File), slice.Select(f => f.File).Order(StringComparer.Ordinal));
+        }
+    }
+
     [Fact]
     public void S103_spec03_roles_app_rw_cannot_update_or_delete_append_only_tables()
     {

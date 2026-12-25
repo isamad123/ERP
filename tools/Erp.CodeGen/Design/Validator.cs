@@ -103,7 +103,7 @@ public static class Validator
         foreach (var column in table.Columns.Where(c => c.AddedIn is not null))
         {
             // A table of a later slice may gain columns in a still later slice (S1.11b2), never in its own or an earlier one.
-            if (table.AddedIn is not null && Emit.SqlEmitter.UpTo(column.AddedIn!, table.AddedIn))
+            if (table.AddedIn is not null && Emit.SqlEmitter.UpTo(model.Settings, column.AddedIn!, table.AddedIn))
             {
                 yield return $"{table}.{column.Name}: column added_in must be a slice after the one that added the table";
             }

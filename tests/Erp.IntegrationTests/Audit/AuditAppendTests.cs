@@ -32,6 +32,9 @@ public sealed class AuditAppendTests(TenancyFixture fx) : IAsyncLifetime
 
     private const string Anchors = "select coalesce(string_agg(a.day::text || ' ' || encode(a.last_hash, 'hex') || ' ' || (a.verified_at is null)::text, E'\\n' order by a.day), '') from aud.chain_anchors a";
 
+    /// <summary>The verifier's stamp on every anchor; the number stamped.</summary>
+    private const string MarkVerified = "select count(*) from (select aud.mark_anchor_verified(day, last_hash, now()) as ok from aud.chain_anchors) m where m.ok";
+
     private const string Entries = """
         select coalesce(string_agg(c.id::text || ' ' || to_char(c.occurred_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') || ' ' || encode(c.prev_hash, 'hex') || ' ' || encode(c.row_hash, 'hex'), E'\n'
                                    order by c.occurred_at), '') from aud.change_log c
@@ -100,7 +103,7 @@ public sealed class AuditAppendTests(TenancyFixture fx) : IAsyncLifetime
         var midnight = MidnightBefore(1);
         await AuditDb.AppendChangesAsync(rw, null, [Entry(midnight.AddDays(-2).AddHours(5))], Ct);
         await AuditDb.AppendChangesAsync(rw, null, [Entry(midnight.AddHours(-3))], Ct);
-        Assert.Equal(2L, await AccessHarness.ScalarAsync<long>(rw, "select count(*) from (select aud.mark_anchor_verified(day, last_hash, now()) as ok from aud.chain_anchors) m where m.ok", Ct));
+        Assert.Equal(2L, await AccessHarness.ScalarAsync<long>(rw, MarkVerified, Ct));
 
         // The last microsecond of the day, then two entries that claim the same or an earlier time: the chain moves them on, over midnight.
         var last = midnight.AddMicroseconds(-1);
@@ -112,8 +115,10 @@ public sealed class AuditAppendTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("true,false,false", await AccessHarness.ScalarAsync<string>(rw, "select string_agg((verified_at is not null)::text, ',' order by day) from aud.chain_anchors", Ct));
         await IntactAsync(rw, 5, 5);
 
-        // The next call of the new day continues from the entry the call before it left.
+        // The next call of the new day continues from the entry the call before it left, and a day already verified that gets one more entry is no longer verified.
+        Assert.Equal(3L, await AccessHarness.ScalarAsync<long>(rw, MarkVerified, Ct));
         await AuditDb.AppendChangesAsync(rw, null, [Entry(midnight.AddHours(1))], Ct);
+        Assert.Equal("true,true,false", await AccessHarness.ScalarAsync<string>(rw, "select string_agg((verified_at is not null)::text, ',' order by day) from aud.chain_anchors", Ct));
         Assert.Equal(3L, await AccessHarness.ScalarAsync<long>(rw, "select count(*) from aud.chain_anchors", Ct));
         await IntactAsync(rw, 6, 5);
     }
@@ -153,6 +158,11 @@ public sealed class AuditAppendTests(TenancyFixture fx) : IAsyncLifetime
             }).ToList()).ToList();
             Assert.True(at < MidnightBefore(1), $"the work ran into the present ({at:O}), where each database's own clock decides (the cap of CR-032)");
             var commit = random.Next(5) > 0;
+            if (random.Next(4) == 0)
+            {
+                Assert.Equal(await AccessHarness.ScalarAsync<long>(old, MarkVerified, Ct), await AccessHarness.ScalarAsync<long>(now, MarkVerified, Ct));
+            }
+
             await RunAsync(old, calls, commit);
             await RunAsync(now, calls, commit);
             kept += commit ? calls.Sum(c => c.Count) : 0;
