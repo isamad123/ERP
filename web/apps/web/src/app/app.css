@@ -37,6 +37,13 @@
   box-shadow: var(--shadow-raised);
 }
 
+/* S1.79a: the large sign-in heading is Nastaliq in Urdu; it needs the taller line. */
+.erp-auth-card h1:lang(ur) {
+  font-family: var(--font-nastaliq);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-nastaliq);
+}
+
 .erp-auth-card h1:focus {
   outline: none;
 }

@@ -3,7 +3,7 @@
 // Usage: node tokens.mjs            write src/tokens/tokens.css (fails, writing nothing, when a pair is below its limit)
 //        node tokens.mjs --check    check only
 //        node tokens.mjs --self-test  prove the gate fails on a deliberately bad pair and passes a good one
-// Limits (WCAG 2.2): text 4.5:1; large text and boundaries (borders, focus rings, control edges) 3:1.
+// Limits (WCAG 2.2): text 4.5:1; large text and boundaries (borders, focus rings, control edges) 3:1; text in the high-contrast theme 7:1.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
 export const LIMITS = { text: 4.5, large: 3, boundary: 3 };
+// S1.79a: the high-contrast theme holds text to the enhanced level (WCAG 2.2 AAA).
+export const THEME_LIMITS = { contrast: { text: 7 } };
 
 /** Relative luminance of a #rrggbb colour (WCAG 2.2). */
 export function luminance(hex) {
@@ -26,6 +28,13 @@ export function contrast(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** The tokens the web uses: the shared sections with the 'web' section laid over them (S1.79a; the phone app reads only the shared ones). */
+export function forWeb({ web = {}, ...shared }) {
+  const over = (base = {}, extra = {}) => ({ ...base, ...extra });
+  const each = (base, extra = {}) => Object.fromEntries(Object.entries(base).map(([name, values]) => [name, over(values, extra[name])]));
+  return { ...shared, scale: over(shared.scale, web.scale), density: each(shared.density ?? {}, web.density), themes: each(shared.themes, web.themes), pairs: [...shared.pairs, ...(web.pairs ?? [])] };
+}
+
 /** Every pair in every theme; returns the failures (empty = all pass). */
 export function check(tokens) {
   const failures = [];
@@ -36,7 +45,7 @@ export function check(tokens) {
         continue;
       }
       const ratio = contrast(colours[fg], colours[bg]);
-      const limit = LIMITS[kind];
+      const limit = THEME_LIMITS[theme]?.[kind] ?? LIMITS[kind];
       if (limit === undefined) failures.push(`${theme}: unknown pair kind ${kind}`);
       else if (ratio < limit) failures.push(`${theme}: ${fg} ${colours[fg]} on ${bg} ${colours[bg]} is ${ratio.toFixed(2)}:1, below ${limit}:1 (${kind})`);
     }
@@ -74,13 +83,15 @@ function main(args) {
     const good = { themes: { t: { a: '#000000', b: '#ffffff' } }, pairs: [{ fg: 'a', bg: 'b', kind: 'text' }] };
     const bad = { themes: { t: { a: '#777777', b: '#888888' } }, pairs: [{ fg: 'a', bg: 'b', kind: 'text' }] };
     const boundary = { themes: { t: { a: '#a0a0a0', b: '#ffffff' } }, pairs: [{ fg: 'a', bg: 'b', kind: 'boundary' }] };
-    const results = [check(good).length === 0, check(bad).length === 1, check(boundary).length === 1, Math.abs(contrast('#000000', '#ffffff') - 21) < 1e-9];
+    const strict = { themes: { contrast: { a: '#767676', b: '#ffffff' } }, pairs: [{ fg: 'a', bg: 'b', kind: 'text' }] };
+    const results = [check(strict).length === 1, check(good).length === 0, check(bad).length === 1, check(boundary).length === 1, Math.abs(contrast('#000000', '#ffffff') - 21) < 1e-9,
+      check(forWeb({ ...good, web: { themes: { t: { a: '#eeeeee' } } } })).length === 1];
     console.log(`token contrast self-test: ${results.filter(Boolean).length}/${results.length} passed`);
     return results.every(Boolean) ? 0 : 1;
   }
 
   const file = args.find((a) => a.startsWith('--tokens='))?.slice(9) ?? join(root, 'tokens', 'tokens.json');
-  const tokens = JSON.parse(readFileSync(file, 'utf8'));
+  const tokens = forWeb(JSON.parse(readFileSync(file, 'utf8')));
   const failures = check(tokens);
   if (failures.length > 0) {
     console.error('Token contrast check FAILED (spec 13 FR-UX-TOK-02):');

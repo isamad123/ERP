@@ -59,7 +59,7 @@ the D-09 list, each with only the exceptions named below.
 | react-intl | 12.1.6 | BSD-3-Clause | ICU message catalogues (brings @formatjs/*, MIT, and intl-messageformat, BSD-3-Clause) | Yes |
 | lucide-react | 1.70.0 | ISC | Icons | Yes |
 | uqr | 0.1.3 | MIT | QR code of authenticator enrolment (approved 2026-11-20) | Yes |
-| @fontsource/noto-sans, @fontsource/noto-naskh-arabic | 5.3.0 | OFL-1.1 (fonts only, CR-045; named in the gate) | Screen fonts, WOFF2 split by script (approved 2026-11-20) | Yes |
+| @fontsource/inter, @fontsource/noto-naskh-arabic, @fontsource/noto-nastaliq-urdu | 5.3.0 | OFL-1.1 (fonts only, CR-045; named in the gate) | Screen fonts, WOFF2 split by script: Inter for English and numbers, Naskh for Urdu, Nastaliq only for the Urdu sign-in heading (S1.79a, CR-195; replaces @fontsource/noto-sans) | Yes |
 | tslib | 2.9.1 (transitive, React Aria) | 0BSD (CR-064, named in the gate) | Helper of React Aria | Yes |
 | vite | 8.3.6 | MIT | Build (brings lightningcss, MPL-2.0, named in the gate) | No |
 | @vitejs/plugin-react | 6.2.1 | MIT | Build | No |

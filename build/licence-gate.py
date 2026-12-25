@@ -101,7 +101,7 @@ def self_test(config):
     # npm (S1.12a): an exception counts only for the package it names, and only in its own group.
     npm_cases = [
         ("tslib", "0BSD", "shipped", True), ("left-pad", "0BSD", "shipped", False),
-        ("@fontsource/noto-sans", "OFL-1.1", "shipped", True), ("some-font", "OFL-1.1", "shipped", False),
+        ("@fontsource/inter", "OFL-1.1", "shipped", True), ("some-font", "OFL-1.1", "shipped", False),
         ("axe-core", "MPL-2.0", "development", True), ("axe-core", "MPL-2.0", "shipped", False),
         ("react", "MIT", "shipped", True), ("x", "GPL-3.0-only", "development", False), ("x", None, "development", False),
     ]
