@@ -1,0 +1,53 @@
+# Release 1: scope ledger (living document)
+
+Owner: the coordinator keeps this file current; the product owner reads it. Basis for the Release 1 functional specification (to be written when Release 1 is complete, for the product owner's client pitches).
+
+## How to read the names
+**Release 1 is everything built under the earlier names 1.0, 1.1 and 1.2** (CR-200, R-1990, product owner 2026-12-25). `docs/registers/requirements.csv` keeps the old `release` values for history (368 rows `1.0`, 476 `1.1`, 11 `1.2` are all Release 1). Out of Release 1 until the product owner names them: 255 requirements marked `Later` and 9 `Not planned` (R-1991, R-1992), including face matching, continuous real-time tracking, default-on background location and predictions from task or location data.
+
+## Where each kind of fact lives
+| Fact | File |
+|---|---|
+| Every change request, ruling and risk | `docs/registers/risks-and-changes.md` (CR and R numbers); the CR table is also listed in `docs/release/release-1-change-ledger.md` |
+| Requirements and their release | `docs/registers/requirements.csv` |
+| What each part builds | `docs/slices/` (one file per slice) |
+| What was built, in plain terms, with tests | `docs/handoff/` (one note per part) |
+| Independent reviews and their findings | `docs/reviews/` |
+| Larger approved change requests with full design | `docs/change-requests/` (CR-199, CR-201, CR-202; may still be on their branches until merged) |
+| Product owner's checklist for shipping | `docs/release/release-checklist-1.1.md` (to be renamed for Release 1 at the end) |
+
+## Scope in modules (what Release 1 contains)
+1. **Platform kernel:** tenancy (one database per customer), identity and sign-in, access control and segregation of duties, workflow and approvals, audit chain, settings and flags, entitlements and licensing, numbering, documents and templates, import and export, jobs and notifications, packs, fleet and operations console, webhooks, scheduled reports, portable export, support access, push relay.
+2. **HR core:** persons, employments and the event timeline, org structure, positions and strength, policies and rules, document vault, letters, policy publications, checklists and onboarding, separations and exit.
+3. **Time and attendance:** capture (web, QR, devices, phone), shifts and rosters, holidays, the attendance engine, requests and corrections, lateness and overtime, period locking, reports, sites and geo-fences, phone punches with location, map and evidence views.
+4. **Leave:** types and ledger, requests and approvals, year-end, liability, restrictions.
+5. **Payroll (Pakistan pack as data):** components and structures, the engine, income tax, contributions, gratuity, loans and advances, off-cycle runs, retro differences, payments and bank files, payslips, reports, final settlement, journal export, compliance calendar and returns, tax certificates, parallel run, company funds, provident fund, what-if.
+6. **Compensation and talent:** bands and increments, benefits, total rewards, performance, calibration, succession, learning and bonds, recruitment (requisitions, careers site, pipeline, offers, analytics), employee relations cases.
+7. **Self-service:** employee portal, manager portal, workspaces, executive dashboard, announcements, polls, surveys, directory.
+8. **Field work:** field tasks (web and phone), field duty.
+9. **Mobile app (Android):** setup, sign-in, secure storage, offline store and outbox, push, attendance, leave, profile and documents, pay, tasks, learning, requests, workspaces, exit and grievances.
+10. **Quality and operations:** release package, install profiles, load and scale tests, offline assurance matrix, backup and restore drills.
+
+## Added to Release 1 since the original plan (each has a CR, a slice and a review where class B)
+| Addition | CR / rulings | State on 2026-12-25 |
+|---|---|---|
+| Redesigned web and phone look | CR-195, R-1850, R-1860, R-1861 | foundation and shell merged; sweep and phone parts building |
+| Audit chain speed-up | CR-197, R-1816 | merged |
+| Offline assurance and customer-shut cure | S1.76, R-1970 to R-1982 | merged |
+| One-release decision | CR-200, R-1990 | recorded |
+| Field journeys (Part A of CR-199) | CR-199, R-1910 to R-1929 | merged |
+| Work-time trails (Part B of CR-199), per-role visibility | CR-199, R-1949 | server in review fixes; web and phone parts to start |
+| Auditor cannot open exact positions (security fix) | S1.81c, R-1927 to R-1929 | merged |
+| Early salary release | CR-201, R-2090 to R-2109 | server building; screens later |
+| Year-cycle assurance (simulation suite, monthly tie-out) | CR-202 | queued |
+| Administrator gives standard HR and payroll roles | CR-210 | in CI |
+| Items moved back from "later" releases: expense travel requests, card statements, loan changes and low-interest loan facts, multi-currency payroll and transfers, rate sources, connector screens | S1.74d, S1.75d, R-1650 reversed by R-1990 | building |
+| Known limits kept for follow-up | R-1798, R-1873, R-1981, R-2002, R-2140 | recorded in the register |
+
+## Rules that bind Release 1 (for the specification and for clients)
+Statutory values (tax slabs, contribution rates) are pack data validated by a payroll and tax professional, never code. Location capture is event-based by default; trails are opt-in, licensed, consented and role-limited. Nobody approves their own request. Finalized documents never change; corrections are by reversal. One database per customer.
+
+## To do at the end
+1. Rename and tick `release-checklist-1.1.md` for Release 1; run the release rehearsal on the final main.
+2. Update this file's state column; regenerate `release-1-change-ledger.md`.
+3. Write the Release 1 functional specification from this file, the slices, handoffs and reviews, in plain language per module (what it does, who uses it, rules and safeguards, what each company can configure, what is not included).

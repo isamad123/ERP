@@ -81,6 +81,25 @@ public static class LocationEndpoints
             var result = await s.DpiaAsync(companyId, language, ct).ConfigureAwait(false);
             return result.Body is Erp.Hrm.Application.Compensation.RewardsFile file ? Results.File(file.Content, "application/pdf", file.FileName) : PersonEndpoints.Answer(result);
         }), "catalog", "hrm.location_purposes", LocationPermissions.PurposesRead);
+        // S1.81a (CR-199 Part A): who has a field journey, and the journeys of stops.
+        Tag(app.MapGet(Base + "/journey-assignments", async ([FromQuery] Guid? companyId, [FromQuery] bool? includeEnded, IFieldJourneyAssignmentService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ListAsync(companyId, includeEnded == true, ct).ConfigureAwait(false))), "catalog", "hrm.field_journeys", LocationPermissions.JourneysManage);
+        Tag(app.MapPost(Base + "/journey-assignments", async (FieldJourneyWrite body, IFieldJourneyAssignmentService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))), "create", "hrm.field_journeys", LocationPermissions.JourneysManage);
+        Tag(app.MapPost(Base + "/journey-assignments/preview", async (FieldJourneyWrite body, IFieldJourneyAssignmentService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.PreviewAsync(body, ct).ConfigureAwait(false))), "create", "hrm.field_journeys", LocationPermissions.JourneysManage);
+        Tag(app.MapPost(Base + "/journey-assignments/{id:guid}/change", async (Guid id, FieldJourneyWrite body, IFieldJourneyAssignmentService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ChangeAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.field_journeys", LocationPermissions.JourneysManage);
+        Tag(app.MapPost(Base + "/journey-assignments/{id:guid}/end", async (Guid id, FieldJourneyEnd body, IFieldJourneyAssignmentService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.EndAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.field_journeys", LocationPermissions.JourneysManage);
+        Tag(app.MapGet(Base + "/journeys", async ([FromQuery] Guid? employmentId, [FromQuery] DateOnly? date, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to,
+            [FromQuery] string? precision, [FromQuery] string? purpose, IFieldJourneyService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.JourneyAsync(new FieldJourneyQuery(employmentId, date, from, to, precision, purpose), ct).ConfigureAwait(false))),
+            "record_action", "hrm.location_evidence", LocationPermissions.JourneysRead);
+        Tag(app.MapGet(Base + "/journeys/people", async ([FromQuery] Guid? companyId, [FromQuery] DateOnly? date, IFieldJourneyService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.PeopleAsync(companyId, date, ct).ConfigureAwait(false))), "catalog", "hrm.field_journeys", LocationPermissions.JourneysRead);
+        Tag(app.MapGet(Base + "/my-journey", async ([FromQuery] Guid? companyId, [FromQuery] DateOnly? date, IFieldJourneyService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.MineAsync(companyId, date, ct).ConfigureAwait(false))), "catalog", "hrm.location_evidence", AttendancePermissions.Punch);
         return app;
     }
 
