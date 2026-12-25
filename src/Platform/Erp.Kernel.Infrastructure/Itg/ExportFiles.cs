@@ -99,12 +99,12 @@ public sealed class ExportFiles(ITenantConnectionProvider tenant, ITenantContext
                 return false;
             }
 
-            await FileRows.LogAsync(c, tx, file, "delete", [("status", file.Status, FileStatuses.Deleted), ("content", "stored", "destroyed")], by, ActorKinds.Job, AuditSources.Job, audit.CorrelationId, null, now, cancellationToken).ConfigureAwait(false);
             if (contentFirst)
             {
-                await store.DeleteAsync(storageKey, cancellationToken).ConfigureAwait(false);
+                await store.DeleteAsync(storageKey, cancellationToken).ConfigureAwait(false); // before the change log: its lock is the whole customer's, and a store may be slow
             }
 
+            await FileRows.LogAsync(c, tx, file, "delete", [("status", file.Status, FileStatuses.Deleted), ("content", "stored", "destroyed")], by, ActorKinds.Job, AuditSources.Job, audit.CorrelationId, null, now, cancellationToken).ConfigureAwait(false);
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 

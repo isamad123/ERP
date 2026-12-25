@@ -65,7 +65,7 @@ public sealed class FileExchangeTests(TenancyFixture fx) : FileExchangeTestBase(
     }
 
     [Fact]
-    public async Task FR_ADM_LOC_03_a_rates_file_is_a_rate_source_written_whole_or_not_at_all_with_its_ownersRight()
+    public async Task FR_ADM_LOC_03_a_rates_file_is_a_rate_source_written_whole_or_not_at_all_with_its_owners_right()
     {
         var code = "src_" + Guid.NewGuid().ToString("N")[..6];
         var type = (await Rig.PostJsonAsync("/api/ref/exchange-rate-types", new { code, name = new { en = "Source" } }, Ct)).Json.GetProperty("id").GetGuid();
@@ -119,7 +119,7 @@ public sealed class FileExchangeTests(TenancyFixture fx) : FileExchangeTestBase(
     }
 
     [Fact]
-    public async Task FR_KRN_INT_06_a_run_has_its_ownersRights_only_and_three_failures_pause_the_exchange_with_every_file_left_in_place()
+    public async Task FR_KRN_INT_06_a_run_has_its_owners_rights_only_and_three_failures_pause_the_exchange_with_every_file_left_in_place()
     {
         var owner = await PersonAsync(null, "itg.file_exchanges.manage", "itg.imports.manage", "iam.users.create", "iam.users.read", "iam.users.update");
         var permitted = await Rig.PostJsonAsync(Base, await InboundAsync(autoCommit: true, pattern: "own*.csv"), Ct, owner);
