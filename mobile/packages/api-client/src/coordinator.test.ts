@@ -111,6 +111,23 @@ describe('sync coordinator (FR-HRM-OFF-10, OFF-11, OFF-15)', () => {
     });
   }
 
+  for (const [code, status, result] of [['update_required', 426, 'update'], ['not_licensed', 403, 'session'], ['blocked', 403, 'session']] as const) {
+    it(`S1.76a R-1977: errors.iam.device.${code}: the timer sends nothing, a screen's send leaves the queue as it was made, and it goes afterwards`, async () => {
+      let away = true;
+      const r = rig((req) => (away ? json(status, { title: `errors.iam.device.${code}` }) : online(req)));
+      await r.store.open();
+      const body = { latitude: 24.8, direction: 'in' };
+      await r.outbox.enqueue({ command: 'punch', path: '/api/x', body, redactOnSettle: ['latitude'] });
+      await r.outbox.enqueue({ command: 'ticket', path: '/api/y', body: { text: 'words' }, redactOnAccept: ['text'] });
+      expect(await r.coordinator.sync()).toMatchObject({ result, sent: 0 }); // the timer
+      expect(await r.outbox.flush(true)).toMatchObject({ sent: 2, rejected: 0 }); // a screen
+      expect((await r.outbox.list()).map((i) => [i.key, i.state, i.body])).toEqual([['key-0001', 'captured', body], ['key-0002', 'captured', { text: 'words' }]]);
+      away = false;
+      expect(await r.coordinator.sync(true)).toMatchObject({ result: 'done', sent: 2 });
+      expect((await r.outbox.list()).map((i) => i.state)).toEqual(['accepted', 'accepted']);
+    });
+  }
+
   it('S1.76a R-1973: a shut customer is never told as an ended session (signing out would erase the queue); an ended session still is, and both go once the server answers', async () => {
     let answer: HttpResponse | null = json(403, { title: 'errors.tenant.locked' });
     const r = rig((req) => answer ?? online(req));

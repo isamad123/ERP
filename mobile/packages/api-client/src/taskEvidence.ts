@@ -241,11 +241,10 @@ export type EvidenceUpload = (name: string, request: { ownerType: string; ownerI
 /**
  * An upload refused because of the record, not the file (review S1.70b M1): the task no longer takes the person's files (cancelled, on hold, taken off them, submitted). The action is then
  * sent without its files, so the server answers it with its own word (`errors.hrm.task.changed`, the person's text kept as a comment); the files stay on the phone as drafts.
- * A customer that is shut or a phone that is blocked says nothing about the task: the action waits with its files (R-1970, R-1977). Nor does an answer without the server's own words
- * (`errors.http.*`, a firewall that lets no files through): the action is then refused where the person sees it, never accepted without its evidence (R-1978).
+ * A customer that is shut or a phone that is blocked says nothing about the task: the action waits with its files (R-1970, R-1977).
  */
 const recordRefused = (error: unknown): boolean =>
-  error instanceof ApiError && (error.status === 403 || error.status === 404) && !notJudged(error) && !/^errors\.(http|sync\.upload)\./.test(error.code) && !['errors.document.too_large', 'errors.document.invalid',
+  error instanceof ApiError && (error.status === 403 || error.status === 404) && !notJudged(error) && !error.code.startsWith('errors.sync.upload.') && !['errors.document.too_large', 'errors.document.invalid',
     'errors.document.type_not_allowed', 'errors.document.empty', 'errors.document.storage_full'].includes(error.code);
 
 /**
@@ -270,6 +269,9 @@ export function evidencePreparer(shelf: EvidenceShelf, upload: EvidenceUpload): 
             ownerType: entry.ownerType, ownerId: entry.ownerId, fileName: entry.name, documentType: EVIDENCE_DOCUMENT_TYPES[entry.kind], isSensitive: true, bytes,
           }, async (id) => { if (id) await shelf.uploaded(ref, id); });
         } catch (error) {
+          // A 403 or 404 without the server's own words is no answer about the task: a firewall that lets no files through, or a company without a licence for the app, for whom the upload's
+          // address does not exist. The action waits with its files, as after a server failure (R-1978).
+          if (error instanceof ApiError && /^errors\.http\.40[34]$/.test(error.code)) throw new ApiError(503, 'errors.tenant.unavailable');
           if (!recordRefused(error)) throw error;
           // The task refuses files now: the action goes without them and the server says why (M1). No file id travels in the body.
           const bare = { ...body };

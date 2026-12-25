@@ -32,6 +32,7 @@ function emptyDirectory(dir: { list(): unknown[] }): void {
 export interface OfflineHooks {
   unsynced(): Promise<number>;
   erase(): Promise<void>;
+  mayErase(): Promise<boolean>;
 }
 
 export function phonePlatform(appVersion: string, offline: OfflineHooks): PhonePlatform {
@@ -54,6 +55,7 @@ export function phonePlatform(appVersion: string, offline: OfflineHooks): PhoneP
     },
     endAlerts: endPushToken,
     unsynced: () => offline.unsynced(),
+    mayErase: offline.mayErase,
   };
 }
 

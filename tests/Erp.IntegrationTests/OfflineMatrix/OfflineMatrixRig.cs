@@ -31,6 +31,7 @@ internal sealed class OfflineMatrixRig
     private string _checkpointType = string.Empty;
     private string _category = string.Empty;
     private string _serviceKind = string.Empty;
+    private string? _claims;
 
     private OfflineMatrixRig(TenancyFixture fx, AccessHarness h, LocationRig geo) => (_fx, _h, _geo) = (fx, h, geo);
 
@@ -115,6 +116,17 @@ internal sealed class OfflineMatrixRig
                 return [];
             }
 
+            case "app_licence":
+                if ((bool)ask["on"]!)
+                {
+                    await _fx.RestoreClaimsAsync(_h.Code, _claims!, Ct);
+                }
+                else
+                {
+                    _claims = await _fx.SetClaimAsync(_h.Code, "addons", new JsonArray(), Ct);
+                }
+
+                return [];
             case "min_version":
             {
                 var set = await _h.PutAsync(_geo.Admin, "/api/cfg/settings/itg.mobile.min_version.android", new { layer = "tenant", value = (string)ask["version"]!, reason = "offline matrix" }, Ct);

@@ -517,6 +517,15 @@ export const faults: Record<string, (c: Cell) => Promise<void>> = {
     }
   },
 
+  // The synchronisation's own addresses do not exist without the licence (404), so the timer hears nothing of it; a function's own screen does (403).
+  async app_not_licensed(c) {
+    const licensed = (on: boolean) => () => c.ask('app_licence', { on });
+    // Nor does the upload's own address exist: the action waits for it (R-1978).
+    const key = await turnedAway(c, c.kind.files > 0 ? 'errors.tenant.unavailable' : 'errors.iam.device.not_licensed', { result: 'offline', reason: 'offline' }, licensed(false), licensed(true));
+    await c.settle();
+    await c.verify(key);
+  },
+
   // Blocking ends the session (R-1977): the same person signs in again and what waited goes.
   async device_blocked(c) {
     const key = await turnedAway(c, 'errors.iam.device.blocked', { result: 'session', reason: 'session' }, () => c.ask('trust', { of: c.code, action: 'block' }), async () => {

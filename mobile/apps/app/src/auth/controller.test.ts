@@ -93,6 +93,7 @@ function phone(managed: Record<string, string> = {}) {
     eraseFiles: async () => { log.push('erase:files'); },
     endAlerts: () => { log.push('alerts:end'); },
     unsynced: async () => 2,
+    mayErase: async () => true,
   };
   return { store, guarded, keys, platform, log };
 }
@@ -462,6 +463,44 @@ describe('Session controller (S1.65b items 6 to 10)', () => {
     expect(erased(r)).toEqual(['erase:database', 'erase:files']);
     expect(states.filter((x) => /^(ready|biometric|approval|update)/.test(x)).every((x) => x.endsWith(':2'))).toBe(true);
     expect(r.p.store.get(StoreKeys.owner)).toBe('user-2');
+  });
+
+  it('FR-HRM-OFF-12 (S1.76a R-1980): a colleague\'s sign-in erases unsent work only after a yes; after a no it waits for its owner, also when the app was closed at the question', async () => {
+    const r = await signedIn();
+    r.controller.lockNow();
+    r.srv.s.refreshValid = false;
+    await r.controller.unlockWithPassword('pw');
+    Object.assign(r.srv.s, { refreshValid: true, user: 'user-2' });
+    r.p.log.length = 0;
+    let asked = 0;
+    let answer: () => Promise<boolean> = () => new Promise(() => undefined);
+    r.p.platform.mayErase = () => { asked += 1; return answer(); };
+    await r.controller.start();
+    const shown: string[] = [];
+    r.controller.subscribe((x) => shown.push(x.name));
+    void r.controller.signIn('E-2002', 'pw');
+    await turns();
+    expect([asked, shown.every((x) => x === 'sign_in'), erased(r)]).toEqual([1, true, []]); // the question is open: nothing of the company shows, nothing is erased
+    // The app is closed at the question. The colleague's session is on the phone, but the unlock asks again.
+    const again = rig({ over: { srv: r.srv, p: r.p } });
+    await again.controller.start();
+    answer = async () => false;
+    r.srv.s.requests.length = 0;
+    expect((await again.controller.unlockWithPassword('pw')).name).toBe('sign_in');
+    await turns();
+    expect(asked).toBe(2);
+    expect(r.srv.s.requests.map((q) => q.path)).toContain('/api/iam/auth/sign-out'); // the colleague's session ends on the server too
+    expect((await again.vault.stored()).present).toBe(false);
+    expect([erased(r), r.p.store.get(StoreKeys.owner)]).toEqual([[], 'user-1']);
+    // the owner signs in: nobody is asked, the work is there
+    r.srv.s.user = 'user-1';
+    expect((await again.controller.signIn('E-1001', 'pw')).name).toBe('ready');
+    expect([asked, erased(r)]).toEqual([2, []]);
+    // the colleague again, now with a yes
+    r.srv.s.user = 'user-2';
+    answer = async () => true;
+    expect((await again.controller.signIn('E-2002', 'pw')).name).toBe('biometric');
+    expect([asked, erased(r), r.p.store.get(StoreKeys.owner)]).toEqual([3, ['erase:database', 'erase:files'], 'user-2']);
   });
 
   it('FR-HRM-OFF-12 (R-1802): when the first person\'s data cannot be erased the other person is not let in, and the app tries again until it is gone', async () => {

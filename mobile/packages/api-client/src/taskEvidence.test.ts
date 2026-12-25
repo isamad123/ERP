@@ -187,13 +187,13 @@ describe('the review fixes of part b (S1.70b review M1, L2, L3)', () => {
     expect(await evidencePreparer(shelf, async () => 'file-1')(item({ evidence: ['s1'] }))).toEqual({ signatureFileId: 'file-1' });
   });
 
-  it('S1.76a R-1978: a plain 403 or 404 without the server\'s own words (a firewall that lets no files through) never sends the action without its files', async () => {
+  it('S1.76a R-1978: a plain 403 or 404 without the server\'s own words (a firewall that lets no files through) never sends the action without its files: it waits with them', async () => {
     const { ApiError } = await import('./errors.ts');
     const shelf = new EvidenceShelf(memory());
     await shelf.add(photo('p1'), new Uint8Array([1]));
     for (const status of [403, 404]) {
       const firewall = evidencePreparer(shelf, async () => { throw new ApiError(status, `errors.http.${status}`); });
-      await expect(firewall(item({ evidence: ['p1'] }))).rejects.toMatchObject({ code: `errors.http.${status}` });
+      await expect(firewall(item({ evidence: ['p1'] }))).rejects.toMatchObject({ status: 503, code: 'errors.tenant.unavailable' }); // the outbox tries again after a 503
     }
     expect(await shelf.bytes('p1')).not.toBeNull();
     const gone = evidencePreparer(shelf, async () => { throw new ApiError(404, 'errors.document.not_found'); }); // the server's own word about the task

@@ -28,6 +28,7 @@
   "signin.password": "Password",
   "signin.submit": "Sign in",
   "signin.forgot": "Forgot your password?",
+  "signin.unsent_of_other": "Another person's work on this phone has not been sent yet. If you continue, it is removed.",
   "signin.change_server": "Use another company",
   "signin.change_confirm": "All of this company's data on the phone will be removed. Continue?",
   "mfa.title": "Confirm it is you",

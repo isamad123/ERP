@@ -45,6 +45,7 @@
     "customer_reopened": { "title": "Customer opened again between the refused upload and its action", "expect": "accepted", "only": ["sync.upload.open"] },
     "app_too_old": { "title": "Lowest app version raised, then the app updated", "expect": "accepted" },
     "device_blocked": { "title": "Phone blocked, then trusted again and signed in", "expect": "accepted" },
+    "app_not_licensed": { "title": "Company without a licence for the app, then licensed again", "expect": "accepted" },
     "upload_expired": { "title": "Upload interrupted, then expired on the server", "expect": "accepted", "only": ["sync.upload.open"] },
     "storm": { "title": "Eight faults in a row, chosen by a fixed seed", "expect": "accepted" },
     "period_locked": { "title": "Payroll period locked while offline", "expect": "accepted" }

@@ -379,6 +379,7 @@ export class SessionController {
    * (time, an administrator, a block) leaves that data for the same person's next sign-in; when somebody else opens a session, or it cannot be told who, it is erased before that
    * session opens it, so nobody sees another person's data and no action is sent in another person's name. Asked at EVERY opening, also at an unlock: the app may have been closed
    * between the sign-in and the erase (review H1). False when the erase failed: the app stays on the "wiped" screen and tries again, and the new session is ended.
+   * Work of the other person that was never sent is erased only after a yes (R-1980); after a no the new session ends and the data waits for its owner.
    */
   private async takeOver(user: string | null, unlock = false): Promise<boolean> {
     const owner = await this.d.store.get(StoreKeys.owner);
@@ -388,6 +389,11 @@ export class SessionController {
     if (user !== null && unlock && owner === null) {
       await this.d.store.set(StoreKeys.owner, user); // set up by an app from before the owner was kept, and nobody signed in since: the data is this person's (review L3)
       return true;
+    }
+    if (!(await this.own(this.d.platform.mayErase()))) {
+      await this.endSession();
+      this.showSignIn();
+      return false;
     }
     const failed = await this.erase(PERSON.slice(1), user);
     if (failed.length > 0) {
@@ -447,15 +453,18 @@ export class SessionController {
     await vault.clear().catch(() => undefined);
   }
 
-  /** Refusals that are not about the typed values: an old app (426) or a phone the server ended. */
-  private stepFailed(e: unknown, otherwise: () => Screen): Screen {
-    if (e === OVER) return this.screen;
+  /** What every step answers alike: an app that is too old (426), a session that is over, a wipe already running (onWipe). Null for anything else. */
+  private settled(e: unknown): Screen | null {
     if (e instanceof ApiError && e.status === 426) {
       return this.showRefused(e.extensions.minVersion as string | undefined);
     }
-    if (e instanceof ApiError && e.code === 'errors.iam.device.wipe_required') {
-      return this.screen; // the wipe is already running (onWipe)
-    }
+    return e === OVER || code(e) === 'errors.iam.device.wipe_required' ? this.screen : null;
+  }
+
+  /** Refusals that are not about the typed values: an old app (426) or a phone the server ended. */
+  private stepFailed(e: unknown, otherwise: () => Screen): Screen {
+    const settled = this.settled(e);
+    if (settled) return settled;
     if (e instanceof ApiError && e.code === 'errors.auth.sign_in_failed' && this.screen.name !== 'sign_in' && this.challenge !== null) {
       // A challenge that ran out or was used up: start again from the password (never says which).
       this.challenge = null;
@@ -516,13 +525,8 @@ export class SessionController {
   }
 
   private async sessionFailed(e: unknown): Promise<Screen> {
-    if (e === OVER) return this.screen;
-    if (e instanceof ApiError && e.status === 426) {
-      return this.showRefused(e.extensions.minVersion as string | undefined);
-    }
-    if (e instanceof ApiError && e.code === 'errors.iam.device.wipe_required') {
-      return this.screen;
-    }
+    const settled = this.settled(e);
+    if (settled) return settled;
     if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
       // The session ended (absolute lifetime, idle, revoked by an administrator, sign-out elsewhere) or the phone is blocked or unlicensed: sign in again.
       await this.d.vault.clear();
