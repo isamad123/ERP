@@ -4694,9 +4694,9 @@ ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").Get
             request.Headers.Add("X-Erp-Signature", Erp.Hrm.Application.Attendance.DeviceRules.SignatureHeader(secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), body));
         }
 
-        if (pathAndQuery == "/api/hrm/attendance/mobile-punches")
+        if (pathAndQuery is "/api/hrm/attendance/mobile-punches" or Trails + "/points")
         {
-            request.Headers.Add("Idempotency-Key", "probe-" + Guid.NewGuid().ToString("N")); // a mobile command (S1.64b): each call is a new action
+            request.Headers.Add("Idempotency-Key", "probe-" + Guid.NewGuid().ToString("N")); // a mobile command (S1.64b, S1.81b): each call is a new action
         }
 
         if (hints)
