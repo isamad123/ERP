@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, TextField, useToast } from '@erp/ui';
+import { Banner, Button, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, TextField, useToast, ScrollRegion } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { attendanceRequestsApi, type ExceptionRow } from '../../api/attendance-requests';
 import { locationApi } from '../../api/location';
@@ -73,36 +73,38 @@ export default function ExceptionsScreen() {
           <Banner tone="info" title={t('exc.unmapped', { count: data.unmapped.count })}>{can('hrm.attendance_devices.read') ? <Link to="/time/devices">{t('exc.unmapped.open')}</Link> : null}</Banner>
         )}
         {data && (data.items.length === 0 ? <EmptyState title={t('exc.empty')}>{t('exc.empty.body')}</EmptyState> : (
-          <table className="erp-table erp-pos-table">
-            <thead><tr>
-              <th scope="col">{t('exc.col.employee')}</th><th scope="col">{t('exc.col.day')}</th><th scope="col">{t('exc.col.kind')}</th><th scope="col">{t('exc.col.age')}</th>
-              {hasLocation && <th scope="col">{t('loc.col.distance')}</th>}{hasLocation && <th scope="col">{t('loc.col.severity')}</th>}{hasLocation && <th scope="col">{t('loc.col.review')}</th>}
-              <th scope="col">{t('exc.col.actions')}</th>
-            </tr></thead>
-            <tbody>{data.items.map((r) => (
-              <tr key={r.id}>
-                <td><bdi>{r.employeeNo ?? ''}</bdi></td>
-                <td><bdi>{formatDate(`${r.workDate}T12:00:00Z`, lang, timeZone, numbers)}</bdi></td>
-                <td>{t(`exc.kind.${r.kind}` as MessageKey)}</td>
-                <td>{t('exc.age', { days: r.ageDays })}</td>
-                {hasLocation && <td>{r.eventId ? f.metres(r.distanceM) : ''}</td>}
-                {hasLocation && <td>{r.eventId && r.severity ? t(`loc.severity.${r.severity}` as MessageKey) : ''}</td>}
-                {hasLocation && <td>{r.eventId ? (<>
-                  {r.review ? t(`loc.review.${r.review}` as MessageKey) : t('loc.review.none')}
-                  {r.instanceId && r.status === 'open' ? <div className="erp-small erp-muted">{t('loc.exc.inReview')}</div> : null}
-                </>) : ''}</td>}
-                <td>
-                  <div className="erp-row erp-wrap">
-                    {r.status === 'open' && can('hrm.regularization_requests.create') && <Button variant="quiet" isDisabled={!writable} onPress={() => setAsking(r)}>{t('exc.ask')}</Button>}
-                    {r.eventId && can('hrm.location_evidence.read') && <Button variant="quiet" onPress={() => setEvidence(r.eventId ?? null)}>{t('loc.exc.evidence', { employee: r.employeeNo ?? '' })}</Button>}
-                    {r.eventId && r.status === 'open' && can('hrm.attendance_exceptions.decide') && (<>
-                      <Button variant="secondary" isDisabled={!writable || decide.isPending} onPress={() => decide.mutate({ row: r, decision: 'accept' })}>{t('loc.exc.accept')}</Button>
-                      <Button variant="danger" isDisabled={!writable || decide.isPending} onPress={() => decide.mutate({ row: r, decision: 'reject' })}>{t('loc.exc.reject')}</Button>
-                    </>)}
-                  </div>
-                </td>
-              </tr>))}</tbody>
-          </table>
+          <ScrollRegion label={t('exc.title')}>
+            <table className="erp-table erp-pos-table">
+              <thead><tr>
+                <th scope="col">{t('exc.col.employee')}</th><th scope="col">{t('exc.col.day')}</th><th scope="col">{t('exc.col.kind')}</th><th scope="col">{t('exc.col.age')}</th>
+                {hasLocation && <th scope="col">{t('loc.col.distance')}</th>}{hasLocation && <th scope="col">{t('loc.col.severity')}</th>}{hasLocation && <th scope="col">{t('loc.col.review')}</th>}
+                <th scope="col">{t('exc.col.actions')}</th>
+              </tr></thead>
+              <tbody>{data.items.map((r) => (
+                <tr key={r.id}>
+                  <td><bdi>{r.employeeNo ?? ''}</bdi></td>
+                  <td><bdi>{formatDate(`${r.workDate}T12:00:00Z`, lang, timeZone, numbers)}</bdi></td>
+                  <td>{t(`exc.kind.${r.kind}` as MessageKey)}</td>
+                  <td>{t('exc.age', { days: r.ageDays })}</td>
+                  {hasLocation && <td>{r.eventId ? f.metres(r.distanceM) : ''}</td>}
+                  {hasLocation && <td>{r.eventId && r.severity ? t(`loc.severity.${r.severity}` as MessageKey) : ''}</td>}
+                  {hasLocation && <td>{r.eventId ? (<>
+                    {r.review ? t(`loc.review.${r.review}` as MessageKey) : t('loc.review.none')}
+                    {r.instanceId && r.status === 'open' ? <div className="erp-small erp-muted">{t('loc.exc.inReview')}</div> : null}
+                  </>) : ''}</td>}
+                  <td>
+                    <div className="erp-row erp-wrap">
+                      {r.status === 'open' && can('hrm.regularization_requests.create') && <Button variant="quiet" isDisabled={!writable} onPress={() => setAsking(r)}>{t('exc.ask')}</Button>}
+                      {r.eventId && can('hrm.location_evidence.read') && <Button variant="quiet" onPress={() => setEvidence(r.eventId ?? null)}>{t('loc.exc.evidence', { employee: r.employeeNo ?? '' })}</Button>}
+                      {r.eventId && r.status === 'open' && can('hrm.attendance_exceptions.decide') && (<>
+                        <Button variant="secondary" isDisabled={!writable || decide.isPending} onPress={() => decide.mutate({ row: r, decision: 'accept' })}>{t('loc.exc.accept')}</Button>
+                        <Button variant="danger" isDisabled={!writable || decide.isPending} onPress={() => decide.mutate({ row: r, decision: 'reject' })}>{t('loc.exc.reject')}</Button>
+                      </>)}
+                    </div>
+                  </td>
+                </tr>))}</tbody>
+            </table>
+          </ScrollRegion>
         ))}
         {data?.more && <p>{t('exc.more')}</p>}
       </div>

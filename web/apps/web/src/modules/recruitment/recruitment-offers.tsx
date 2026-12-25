@@ -55,19 +55,21 @@ export function OffersTab({ companyId }: { companyId: string }) {
       {writable && can('hrm.offers.manage', companyId) && <div><Button variant="primary" onPress={() => setMaking(true)}>{t('off.new')}</Button></div>}
       {list.data.items.length === 0 ? <EmptyState title={t('off.empty')} /> : (
         <ScrollRegion label={t('off.table')}>
-          <table className="erp-table erp-run-table">
-            <caption className="erp-visually-hidden">{t('off.table')}</caption>
-            <thead><tr><th scope="col">{t('off.candidate')}</th><th scope="col">{t('off.role')}</th><th scope="col">{t('off.version')}</th><th scope="col">{t('off.start')}</th><th scope="col">{t('off.until')}</th><th scope="col">{t('off.status')}</th><th scope="col"><span className="erp-visually-hidden">{t('off.actions')}</span></th></tr></thead>
-            <tbody>
-              {list.data.items.map((o: OfferRow) => (
-                <tr key={o.id}>
-                  <td>{o.candidateName}</td><td>{o.jobTitle}</td><td>{o.version}</td><td>{day(o.startDate)}</td><td>{day(o.expiresAt)}</td>
-                  <td><StatusChip status={tone(o.status)} label={t(`off.status.${o.status}` as 'off.status.draft')} /></td>
-                  <td><Button variant="quiet" onPress={() => setOpen(o.id)}>{t('off.open')}</Button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ScrollRegion label={t('off.lines')}>
+            <table className="erp-table erp-run-table">
+              <caption className="erp-visually-hidden">{t('off.table')}</caption>
+              <thead><tr><th scope="col">{t('off.candidate')}</th><th scope="col">{t('off.role')}</th><th scope="col">{t('off.version')}</th><th scope="col">{t('off.start')}</th><th scope="col">{t('off.until')}</th><th scope="col">{t('off.status')}</th><th scope="col"><span className="erp-visually-hidden">{t('off.actions')}</span></th></tr></thead>
+              <tbody>
+                {list.data.items.map((o: OfferRow) => (
+                  <tr key={o.id}>
+                    <td>{o.candidateName}</td><td>{o.jobTitle}</td><td>{o.version}</td><td>{day(o.startDate)}</td><td>{day(o.expiresAt)}</td>
+                    <td><StatusChip status={tone(o.status)} label={t(`off.status.${o.status}` as 'off.status.draft')} /></td>
+                    <td><Button variant="quiet" onPress={() => setOpen(o.id)}>{t('off.open')}</Button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ScrollRegion>
         </ScrollRegion>
       )}
       {making && <OfferForm companyId={companyId} offerId={null} onClose={() => setMaking(false)} onSaved={(id) => { setMaking(false); setOpen(id); }} />}

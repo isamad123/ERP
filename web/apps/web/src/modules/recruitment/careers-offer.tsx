@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Banner, Button, EmptyState, OneTimeCodeField, Skeleton, TextAreaField, TextField } from '@erp/ui';
+import { Banner, Button, EmptyState, OneTimeCodeField, Skeleton, TextAreaField, TextField, ScrollRegion } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { careersApi } from '../../api/careers';
@@ -59,11 +59,13 @@ function CareersOfferPageBody() {
           <div><dt>{t('cof.until')}</dt><dd>{day(o.expiresAt)}</dd></div>
         </dl>
         {read.data && read.data.lines.length > 0 && (
-          <table className="erp-table erp-run-table">
-            <caption>{t('cof.lines')}</caption>
-            <thead><tr><th scope="col">{t('cof.component')}</th><th scope="col">{t('cof.amount')}</th></tr></thead>
-            <tbody>{read.data.lines.map((l) => <tr key={l.componentCode}><td>{l.componentCode}</td><td>{l.amount} {l.currencyCode}</td></tr>)}</tbody>
-          </table>
+          <ScrollRegion label={t('cof.lines')}>
+            <table className="erp-table erp-run-table">
+              <caption>{t('cof.lines')}</caption>
+              <thead><tr><th scope="col">{t('cof.component')}</th><th scope="col">{t('cof.amount')}</th></tr></thead>
+              <tbody>{read.data.lines.map((l) => <tr key={l.componentCode}><td>{l.componentCode}</td><td>{l.amount} {l.currencyCode}</td></tr>)}</tbody>
+            </table>
+          </ScrollRegion>
         )}
         {read.data?.terms && <section aria-labelledby="terms-title"><h2 id="terms-title">{t('cof.terms')}</h2><p className="erp-careers-terms">{read.data.terms}</p></section>}
         <Banner tone="info">{t('cof.notQualified')}</Banner>
