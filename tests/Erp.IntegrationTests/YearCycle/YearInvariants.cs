@@ -104,8 +104,8 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
     {
         var check = new MonthCheck(id, month);
         body(check);
-        var nothingYet = id == "8" && _final.Count == 0; // the first month has no fingerprints to compare with
-        if (check.Compared == 0 && !nothingYet && !(id == "8" && month == script.Months[0]))
+        var firstFingerprints = id == "8" && month == script.Months[0]; // nothing was final before the first month
+        if (check.Compared == 0 && !firstFingerprints)
         {
             check.Findings.Add(new Finding(id, month, "the company", "figures compared", "some", "none"));
         }

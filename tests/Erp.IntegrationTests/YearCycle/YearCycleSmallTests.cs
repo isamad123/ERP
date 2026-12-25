@@ -32,7 +32,58 @@ public sealed partial class YearCycleSmallTests(TenancyFixture fx)
     {
         var script = YearScript.Small("s183");
         var checks = new YearInvariants(script, new YearBook(script), _ => throw new InvalidOperationException("no result to work out")).After(script.Months[^1], YearFacts.Nothing, new YearFiles());
-        Assert.All(checks.Where(c => c.Id != "8"), c => Assert.NotEmpty(c.Findings));
+        Assert.Equal(10, checks.Count);
+        Assert.All(checks, c => Assert.NotEmpty(c.Findings));
+    }
+
+    /// <summary>R-2128: a wrong figure where a reported defect is known counts as reported only when it is exactly what the defect makes of it; one unit more is a new difference.</summary>
+    [Fact]
+    public void FR_KRN_QAS_01_a_new_difference_cannot_hide_behind_a_reported_one()
+    {
+        var script = YearScript.Full("s183");
+        var june = YearScript.Day(2032, 6, 1);
+        const string figure = "tax certificate 2031: tax deducted";
+        var (right, wrong) = (new YearBook(script).Certificate("BONUS", 2031).Tax, new YearBook(script, asBuilt: true).Certificate("BONUS", 2031).Tax);
+        Assert.Equal(right + 6_000m, wrong);
+        YearOutcome With(string person, decimal stored)
+        {
+            var outcome = new YearOutcome { Script = script };
+            MonthCheck Against(decimal expected)
+            {
+                var check = new MonthCheck("5", june);
+                check.Same(person, figure, expected, stored);
+                return check;
+            }
+
+            outcome.Add([Against(right)], [Against(wrong)]);
+            return outcome;
+        }
+
+        var reported = With("BONUS", wrong);
+        Assert.Equal("D5", Assert.Single(reported.Reported).Defect.Id);
+        Assert.Empty(reported.New);
+        Assert.Empty(With("BONUS", wrong + 1m).Reported);
+        Assert.Single(With("BONUS", wrong + 1m).New);
+        Assert.Single(With("STEADY", wrong).New); // no reported defect is about this person
+        Assert.Empty(With("BONUS", right).New.Concat(With("BONUS", right).Reported.Select(r => r.Finding))); // corrected: nothing left
+    }
+
+    /// <summary>R-2118: a simulation that stopped still leaves a report, and its first line says so.</summary>
+    [Fact]
+    public async Task FR_KRN_QAS_01_a_run_that_stopped_says_so_at_the_top_of_the_report()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("year-report").FullName;
+        try
+        {
+            await YearReport.WriteAsync(new YearOutcome { Script = YearScript.Small("s183"), Stopped = "TEST the lock was refused <b>" }, folder, ct);
+            Assert.Contains("**FAIL.** The simulation could not finish: TEST the lock was refused <b>", await File.ReadAllTextAsync(Path.Combine(folder, "year-cycle-report.md"), ct), StringComparison.Ordinal);
+            Assert.Contains("TEST the lock was refused &lt;b&gt;", await File.ReadAllTextAsync(Path.Combine(folder, "year-cycle-report.html"), ct), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     /// <summary>R-2112: the book and the script name no type of the product, so a wrong formula of the product cannot repeat in them.</summary>
