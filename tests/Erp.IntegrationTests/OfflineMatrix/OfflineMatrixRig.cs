@@ -254,6 +254,7 @@ internal sealed class OfflineMatrixRig
     private async Task<List<JsonNode?>> SubjectsAsync(string kind, Row row, int count)
     {
         List<JsonNode?> made = [];
+        row.FirstDay ??= _geo.Org.Today;
         for (var i = 0; i < count; i++)
         {
             row.Made++;
@@ -266,7 +267,7 @@ internal sealed class OfflineMatrixRig
                     subject["longitude"] = LocationRig.Centre.Lon;
                     break;
                 case "hrm.attendance.regularization":
-                    subject["workDate"] = ReportOrg.Iso(_geo.Org.Today.AddDays(-row.Made));
+                    subject["workDate"] = ReportOrg.Iso(row.FirstDay.Value.AddDays(-row.Made));
                     break;
                 case "hrm.service.request":
                     subject["serviceKind"] = _serviceKind;
@@ -366,7 +367,7 @@ internal sealed class OfflineMatrixRig
     private async Task LockAsync(Row row)
     {
         var today = _geo.Org.Today;
-        var from = today.AddDays(-row.Made);
+        var from = (row.FirstDay ?? today).AddDays(-row.Made);
         foreach (var period in await _h.ScalarAsync<Guid[]>("select array_agg(id) from hrm.pay_periods where pay_group_id = $1 and end_date >= $2 and start_date <= $3", Ct, row.PayGroup, from, today))
         {
             var locked = await _geo.InCustomerScopeAsync(sp => sp.GetRequiredService<IAttendancePeriodLock>().LockAsync(new PeriodLockRequest(period, null, true, _geo.Org.Hr, "Offline matrix"), null, Ct), _fx);
@@ -404,5 +405,8 @@ internal sealed class OfflineMatrixRig
 
         /// <summary>Records made for this row so far.</summary>
         public int Made { get; set; }
+
+        /// <summary>The day the row began: work dates count back from it, so a midnight the clock passes in the middle of the row never gives the same date twice.</summary>
+        public DateOnly? FirstDay { get; set; }
     }
 }
