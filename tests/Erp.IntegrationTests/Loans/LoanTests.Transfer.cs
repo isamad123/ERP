@@ -299,6 +299,36 @@ public sealed partial class LoanTests
     }
 
     [Fact]
+    public async Task S175b_review_R1_FR_XM_30_one_event_takes_a_loan_through_a_chain_of_three_companies_that_never_numbered_a_loan()
+    {
+        var (first, second) = await GroupOfCompaniesAsync();
+        var third = await RigAsync();
+        await _h.ExecAsync("update hrm.pay_groups set currency_code = (select currency_code from hrm.pay_groups where id = $1) where id = $2", Ct, first.Group, third.Group);
+        var code = Code("LT");
+        var type = await TypeOfAsync(first, code);
+        await TypeOfAsync(second, code);
+        await TypeOfAsync(third, code);
+        var staff = await StaffAsync(first, Today.AddYears(-1));
+        var loan = await ApplyAndApproveAsync(first, staff, type, 90_000m, 3);
+        await DisburseAsync(first, loan);
+        var b = await TransferAsync(first, second, staff.Employment, first.Next.Start, "carry");
+        await DispatchAsync();
+        var c = await TransferAsync(second, third, b, first.Next.Start.AddDays(10), "carry");
+        await DispatchAsync();
+        await _h.ExecAsync("update hrm.pay_periods set status = 'closed' where id = $1", Ct, second.Next.Id); // the second company paid nobody that month
+        await _h.ExecAsync("delete from cfg.numbering_schemes where document_type = 'hrm.loan_no' and company_id = any($1)", Ct, (object)new[] { second.Company, third.Company });
+
+        // The first company's last payroll moves the loan twice in one transaction: the second move needs a series of numbers after the first one has written.
+        await LastPayrollAsync(first);
+        var between = await _h.ScalarAsync<Guid>("select id from hrm.loans where employment_id = $1", Ct, b);
+        var last = await _h.ScalarAsync<Guid>("select id from hrm.loans where employment_id = $1", Ct, c);
+        Assert.Equal(("transferred", "transferred", "active"), (await StatusAsync(loan), await StatusAsync(between), await StatusAsync(last)));
+        Assert.Equal(("transfer_in:60000,transfer_out:-60000", "transfer_in:60000"), (await LedgerAsync(between), await LedgerAsync(last)));
+        Assert.Equal(await InstallmentsAsync(loan, "superseded"), await InstallmentsAsync(last, "scheduled"));
+        Assert.Equal(0L, await NoticesAsync(staff.Employment) + await NoticesAsync(b));
+    }
+
+    [Fact]
     public async Task S175b_review_M2_L5_FR_XM_30_the_daily_pass_follows_a_person_through_two_moves_and_one_failed_move_stops_nobody_else()
     {
         var (first, second) = await GroupOfCompaniesAsync();
