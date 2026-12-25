@@ -59,7 +59,7 @@ export function Differences({ run, companyId }: { run: ParallelRun; companyId: s
         : (
           <>
             <ScrollRegion label={t('par.diff.table')}>
-              <table className="erp-run-table">
+              <table className="erp-table erp-run-table">
                 <caption className="erp-visually-hidden">{t('par.diff.table')}</caption>
                 <thead>
                   <tr>
@@ -218,14 +218,14 @@ export function ReportPanel({ run, companyId }: { run: ParallelRun; companyId: s
           {r.tolerance.toleranceAmount !== null && r.tolerance.toleranceAmount !== undefined ? ` · ${shown.money(r.tolerance.toleranceAmount, currency)}` : ''}</dd>
       </dl>
       <ScrollRegion label={t('par.report.byClass')}>
-        <table className="erp-run-table">
+        <table className="erp-table erp-run-table">
           <caption className="erp-visually-hidden">{t('par.report.byClass')}</caption>
           <thead><tr><th scope="col">{t('par.diff.col.class')}</th><th scope="col" className="erp-par-num">{t('par.report.rows')}</th></tr></thead>
           <tbody>{DIFFERENCE_CLASSES.filter((c) => (h.byClass[c] ?? 0) > 0).map((c) => <tr key={c}><th scope="row">{t(`par.class.${c}` as MessageKey)}</th><td className="erp-par-num">{shown.count(h.byClass[c] ?? 0)}</td></tr>)}</tbody>
         </table>
       </ScrollRegion>
       <ScrollRegion label={t('par.report.byComponent')}>
-        <table className="erp-run-table">
+        <table className="erp-table erp-run-table">
           <caption className="erp-visually-hidden">{t('par.report.byComponent')}</caption>
           <thead><tr><th scope="col">{t('par.diff.col.component')}</th><th scope="col" className="erp-par-num">{t('par.report.rows')}</th><th scope="col" className="erp-par-num">{t('par.report.attention')}</th><th scope="col" className="erp-par-num">{t('par.report.unexplained')}</th><th scope="col" className="erp-par-num">{t('par.report.totalDifference')}</th></tr></thead>
           <tbody>
@@ -237,7 +237,7 @@ export function ReportPanel({ run, companyId }: { run: ParallelRun; companyId: s
         </table>
       </ScrollRegion>
       <ScrollRegion label={t('par.report.byUnit')}>
-        <table className="erp-run-table">
+        <table className="erp-table erp-run-table">
           <caption className="erp-visually-hidden">{t('par.report.byUnit')}</caption>
           <thead><tr><th scope="col">{t('par.report.unit')}</th><th scope="col" className="erp-par-num">{t('par.report.employees')}</th><th scope="col" className="erp-par-num">{t('par.report.unexplained')}</th></tr></thead>
           <tbody>{r.byUnit.map((u) => <tr key={u.unitId}><th scope="row">{u.name?.[lang] ?? Object.values(u.name ?? {})[0] ?? u.code}</th><td className="erp-par-num">{shown.count(u.employees)}</td><td className="erp-par-num">{shown.count(u.unexplained)}</td></tr>)}</tbody>
@@ -247,7 +247,7 @@ export function ReportPanel({ run, companyId }: { run: ParallelRun; companyId: s
       {r.unexplained.length === 0 ? <EmptyState title={t('par.report.noneUnexplained')} /> : (
         <>
           <ScrollRegion label={t('par.report.unexplainedList')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('par.report.unexplainedList')}</caption>
               <thead><tr><th scope="col">{t('par.diff.col.employee')}</th><th scope="col">{t('par.diff.col.component')}</th><th scope="col">{t('par.diff.col.class')}</th><th scope="col" className="erp-par-num">{t('par.diff.col.difference')}</th></tr></thead>
               <tbody>

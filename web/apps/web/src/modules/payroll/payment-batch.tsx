@@ -149,7 +149,7 @@ function ValidationPart({ result }: { result: ValidationResult }) {
       {result.at && <p className="erp-muted">{t('payx.validate.at', { when: when(result.at) })}</p>}
       {result.items.length > 0 && (
         <ScrollRegion label={t('payx.validate.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('payx.validate.table')}</caption>
             <thead><tr><th scope="col">{t('payx.validate.col.code')}</th><th scope="col">{t('payx.validate.col.line')}</th><th scope="col">{t('payx.validate.col.kind')}</th></tr></thead>
             <tbody>

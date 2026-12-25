@@ -1,18 +1,4 @@
 /* The contribution and gratuity screens (slice S1.37b): tables and facts. Tokens and logical properties only; the page works in both directions. */
-.erp-contrib-table {
-  inline-size: 100%;
-  border-collapse: collapse;
-}
-
-.erp-contrib-table th,
-.erp-contrib-table td {
-  text-align: start;
-  padding-block: var(--space-2);
-  padding-inline: var(--space-3);
-  border-block-end: var(--border-width) solid var(--color-border-subtle);
-  vertical-align: top;
-}
-
 .erp-contrib-table .erp-contrib-num {
   text-align: end;
   white-space: nowrap;

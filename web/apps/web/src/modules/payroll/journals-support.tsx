@@ -61,7 +61,7 @@ export function UnmappedList({ unmapped }: { unmapped: JournalPreview['unmapped'
     <Banner tone="warning" title={t('jrn.unmapped.title')}>
       <p>{t('jrn.unmapped.help')}</p>
       <ScrollRegion label={t('jrn.unmapped.table')}>
-        <table className="erp-run-table">
+        <table className="erp-table erp-run-table">
           <caption className="erp-visually-hidden">{t('jrn.unmapped.table')}</caption>
           <thead><tr><th scope="col">{t('jrn.unmapped.kind')}</th><th scope="col">{t('jrn.unmapped.key')}</th><th scope="col">{t('jrn.unmapped.allocation')}</th><th scope="col"><span className="erp-visually-hidden">{t('jrn.unmapped.fix')}</span></th></tr></thead>
           <tbody>
@@ -107,7 +107,7 @@ export function PreviewPanel({ preview, currency, formats, canExport, busy, expo
       {preview.unmapped.length > 0 && <UnmappedList unmapped={preview.unmapped} />}
       {preview.lines.length === 0 ? <EmptyState title={t('jrn.preview.empty')} /> : (
         <ScrollRegion label={t('jrn.preview.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('jrn.preview.table')}</caption>
             <thead>
               <tr>

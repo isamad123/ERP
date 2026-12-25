@@ -73,7 +73,7 @@ function Elections({ companyId }: { companyId: string }) {
         : list.data.items.length === 0 ? <EmptyState title={t('tel.empty')} />
         : (
           <ScrollRegion label={t('tel.elections')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('tel.elections')}</caption>
               <thead><tr><th scope="col">{t('tel.col.employee')}</th><th scope="col">{t('tel.col.year')}</th><th scope="col">{t('tel.col.kind')}</th><th scope="col">{t('tel.col.status')}</th><th scope="col">{t('tel.col.years')}</th><th scope="col"><span className="erp-visually-hidden">{t('tel.col.actions')}</span></th></tr></thead>
               <tbody>
@@ -182,7 +182,7 @@ function Classes({ companyId }: { companyId: string }) {
         : list.data.items.length === 0 ? <EmptyState title={t('tel.classesEmpty')} />
         : (
           <ScrollRegion label={t('tel.classes')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('tel.classes')}</caption>
               <thead><tr><th scope="col">{t('tel.col.employee')}</th><th scope="col">{t('tel.col.year')}</th><th scope="col">{t('tel.col.class')}</th><th scope="col">{t('tel.col.basis')}</th><th scope="col">{t('tel.col.salary')}</th><th scope="col">{t('tel.col.other')}</th><th scope="col">{t('tel.col.share')}</th><th scope="col">{t('tel.col.threshold')}</th></tr></thead>
               <tbody>

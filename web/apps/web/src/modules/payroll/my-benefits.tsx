@@ -33,7 +33,7 @@ export default function MyBenefitsScreen() {
       <PageHeader title={t('ben.my.title')} description={t('ben.my.description')} />
       {enrollments.length === 0 ? <EmptyState title={t('ben.my.empty')} /> : (
         <ScrollRegion label={t('ben.enrol.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('ben.enrol.table')}</caption>
             <thead><tr><th scope="col">{t('ben.col.plan')}</th><th scope="col">{t('ben.col.from')}</th><th scope="col">{t('ben.col.to')}</th><th scope="col">{t('ben.col.level')}</th><th scope="col">{t('ben.col.dependants')}</th><th scope="col">{t('ben.col.premium')}</th></tr></thead>
             <tbody>
@@ -52,7 +52,7 @@ export default function MyBenefitsScreen() {
       {writable && can('hrm.benefit_claims.create') && inForce.length > 0 && <div><SubmitClaim enrollments={inForce} /></div>}
       {claims.length === 0 ? null : (
         <ScrollRegion label={t('ben.claims.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('ben.claims.table')}</caption>
             <thead><tr><th scope="col">{t('ben.col.plan')}</th><th scope="col">{t('ben.col.date')}</th><th scope="col">{t('ben.col.patient')}</th><th scope="col">{t('ben.col.claimed')}</th><th scope="col">{t('ben.col.approved')}</th><th scope="col">{t('ben.col.claimStatus')}</th></tr></thead>
             <tbody>
