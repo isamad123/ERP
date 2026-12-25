@@ -23,6 +23,12 @@ This covers the messages only. What a message asks for still follows CLAUDE.md, 
 3. The coordinator gives out CR and R numbers; a session that needs more asks first.
 4. A session that schedules a check-in writes "report as a comment on the pull request" in it, never a session id.
 
+## Register rows and updates from main
+On 2026-12-25 one merge put seven open pull requests in conflict, all in `docs/registers/risks-and-changes.md`, because each added its rows at the end of the table. Each then needed a full new check run.
+1. New rows never go at the end of the table. The coordinator names an existing row for each part, a few rows away from any other part's, and the part puts its block directly after it.
+2. A branch is brought up to date with `main` once, when the coordinator says it is next, not after every merge.
+3. Before a merge the coordinator looks at which open pull requests it will put in conflict, and merges the one closest to done first.
+
 ## The coordinator's round
 It watches open pull requests for green or failed checks, new heads and new comments, and `main` for its CI result. On each event, and whenever the product owner writes, it also
 looks at the session list for sessions blocked on an approval, because only the product owner can answer those.
