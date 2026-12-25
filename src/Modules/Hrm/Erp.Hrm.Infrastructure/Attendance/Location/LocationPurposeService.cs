@@ -55,6 +55,7 @@ internal sealed class LocationPurposeService(
         ("exception_reason", "The employee's reason and proof files for a flagged punch", "To let the employee explain a punch outside the rules and the reviewer decide it"),
         ("site_boundaries", "Workplace sites and their boundaries", "To define where attendance may be recorded; not a person's data"),
         ("notice_acknowledgements", "Who acknowledged which location notice and when", "To show that employees were told before their position was taken"),
+        ("field_journey", "The stops of a day (punches and task events, with site, task and result) of employees HR assigned to field journeys", "To see where assigned field staff worked on a day; no line between stops and no following between them"),
         ("evidence_access_log", "Who looked at punch positions, what the view covered and why", "To hold viewers accountable and to answer audits and data-subject requests"),
     ];
 
