@@ -113,6 +113,12 @@ every company a default numbering scheme for every registered document type it h
 customer). A company added later gets its defaults at the next `migrate`, or on its first document. A scheme an
 administrator retired is never re-created.
 
+**Then: two administrators, then the HR and payroll people (CR-210).** The first administrator invites a second person as administrator. The Tenant Admin role
+is sensitive and waits for a second person, whom a lone administrator does not have: they switch the setting `iam.maker_checker.sensitive_roles` off (applied at
+once while they are the only administrator), give the role, and switch it on again; or the vendor runs `tenant admin-grant` (below). From then on one administrator gives a
+standard role (HR Admin, Payroll Manager, Employee and so on) to somebody else and the other approves it in Approvals. Administrators never give such a role to
+themselves, and hold no HR or payroll access of their own.
+
 Customer codes are 2 to 30 lower-case letters or digits, starting with a letter (they become host, database and login names).
 
 ## Tenant admin recovery and override (S1.06-r1, CR-024)

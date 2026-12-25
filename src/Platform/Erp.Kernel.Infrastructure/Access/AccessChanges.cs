@@ -112,6 +112,12 @@ internal sealed record AccessChange
 
     public string? Reason { get; init; }
 
+    /// <summary>
+    /// True when a tenant administrator gives a standard role holding permissions they do not hold themselves (CR-210): set by the
+    /// server when the change is checked, never by a caller, and written to the event of the assignment.
+    /// </summary>
+    public bool GrantedUnheld { get; init; }
+
     /// <summary>The permissions this change adds and removes on a role whose current permissions are <paramref name="current"/>.</summary>
     public (IReadOnlyList<string> Added, IReadOnlyList<string> Removed) PermissionDelta(IReadOnlyCollection<string> current) =>
         Permissions is { } full

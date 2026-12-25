@@ -6,7 +6,7 @@ People you need: **Admin** (first administrator), **HR**, **Manager**, **Employe
 
 ## 1. Set up (15 min)
 1. Sign in as Admin from the activation link. Expect: a home page with a menu; no error panels.
-2. Create a company, a unit, and users for the six people above, giving each their shipped role (Admin > Users).
+2. Create a company, a unit, and users for the six people above, giving each their shipped role (Admin > Users). First invite a second administrator (role Tenant Admin): switch off "second person for sensitive roles" in the settings, give the role, switch it on again (or the vendor runs `tenant admin-grant`). Roles that open personal or pay data wait until the other administrator approves them (Approvals), and nobody can give such a role to themselves (CR-210).
 3. Install the Pakistan pack (Settings > Packs). Expect: an impact preview first, then success. Note: statutory values are drafts until your payroll and tax professional confirms them.
 4. Switch the language to Urdu. Expect: right-to-left layout, no overlapping text. Switch back.
 

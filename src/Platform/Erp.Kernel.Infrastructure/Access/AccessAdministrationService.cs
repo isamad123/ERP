@@ -16,7 +16,8 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// the generated write endpoints could not apply, which CR-020 and CR-021 therefore closed, live here:
 /// <list type="bullet">
 /// <item>Nobody can give a role a permission they do not hold, or give anyone a role containing one (spec 02 BR); a
-/// field rule can never open a field wider than the caller's own access to it.</item>
+/// field rule can never open a field wider than the caller's own access to it. One exception (CR-210): a tenant
+/// administrator may give a standard role to somebody else (<see cref="AdministratorMayGiveAsync"/>).</item>
 /// <item>A role given for one company is given only by someone holding <c>iam.roles.assign</c> for that company (or for
 /// all companies); only an all-companies assignment gives roles for all companies (ruling A).</item>
 /// <item>With <c>iam.maker_checker.sensitive_roles</c> on, a change to, or an assignment of, a role holding a sensitive
@@ -417,10 +418,13 @@ public sealed partial class AccessAdministrationService(
             return invalid;
         }
 
-        if (await CheckGrantsAsync(c, tx, change, ct).ConfigureAwait(false) is { } refused)
+        var grant = await CheckGrantsAsync(c, tx, change, by, lockGate: true, ct).ConfigureAwait(false);
+        if (grant.Refused is { } refused)
         {
             return refused;
         }
+
+        change = change with { GrantedUnheld = grant.Unheld };
 
         // Segregation of duties (slice S1.63c Build item 13): a block rule refuses a change that gives one person both sides; a warn rule is recorded.
         if (await SodGateAsync(c, tx, change, null, now, by, ct).ConfigureAwait(false) is { } conflict)
@@ -556,14 +560,20 @@ public sealed partial class AccessAdministrationService(
     /// "Nobody can grant what they do not hold" (spec 02 BR), applied to the requester and again to the approver: every
     /// permission the change grants must be held by the caller; a data scope can only be set for a resource the caller
     /// may read (for <c>*</c>: only by someone holding every permission of the role); a field rule can only open a field
-    /// as far as the caller's own access to it.
+    /// as far as the caller's own access to it. Giving a role to a person or a group has the one exception of CR-210
+    /// (<see cref="AdministratorMayGiveAsync"/>); <c>Unheld</c> says that the change needed it.
     /// </summary>
-    private async Task<AccessResult?> CheckGrantsAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, CancellationToken ct)
+    private async Task<(AccessResult? Refused, bool Unheld)> CheckGrantsAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid requester, bool lockGate, CancellationToken ct)
     {
+        if (change.Kind is AccessChange.Assign or AccessChange.AssignGroup or AccessChange.AddMember)
+        {
+            return await CheckGivenRolesAsync(c, tx, change, requester, lockGate, ct).ConfigureAwait(false);
+        }
+
         var granted = await GrantedPermissionsAsync(c, tx, change, ct).ConfigureAwait(false);
         if (await FirstUnheldAsync(granted, ct).ConfigureAwait(false) is not null)
         {
-            return AccessResult.Forbidden(CannotGrantUnheld);
+            return (AccessResult.Forbidden(CannotGrantUnheld), false);
         }
 
         if (change.Kind == AccessChange.SetFieldPolicies)
@@ -576,17 +586,100 @@ public sealed partial class AccessAdministrationService(
                     var mine = (await fieldAccess.ForAsync(resource.Fields, "read", null, ct).ConfigureAwait(false)).Of(key);
                     if (wanted > mine)
                     {
-                        return AccessResult.Forbidden(CannotGrantUnheld);
+                        return (AccessResult.Forbidden(CannotGrantUnheld), false);
                     }
                 }
             }
         }
 
-        return null;
+        return (null, false);
     }
 
-    /// <summary>The permissions a change gives to someone: what the requester and the approver must hold themselves.</summary>
-    private async Task<IReadOnlyList<string>> GrantedPermissionsAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, CancellationToken ct)
+    /// <summary>
+    /// Every role the change gives to a person or a group is one whose permissions the caller holds, or one a tenant administrator
+    /// may give without holding them (CR-210). A change asked for under that exception is refused at the approval when the requester has come to gain it
+    /// meanwhile (they joined the group after asking), and the gate's lock keeps a group's roles and members from changing at the same moment.
+    /// </summary>
+    private async Task<(AccessResult? Refused, bool Unheld)> CheckGivenRolesAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid requester, bool lockGate, CancellationToken ct)
+    {
+        if (lockGate)
+        {
+            await IdentityDb.ExecuteAsync(c, tx, "select pg_advisory_xact_lock($1)", ct, SodStore.GateLock).ConfigureAwait(false);
+        }
+
+        if (change.GrantedUnheld && await GainsAsync(c, tx, change, requester, ct).ConfigureAwait(false))
+        {
+            return (AccessResult.Forbidden(CannotGrantUnheld), false);
+        }
+
+        IReadOnlyList<(Guid Role, Guid? Company)> given = change.Kind == AccessChange.AddMember
+            ? [.. (await SodStore.GroupRolesAsync(c, tx, change.GroupId!.Value, Today(clock.UtcNow), ct).ConfigureAwait(false)).Select(r => (r.RoleId, r.CompanyId)).Distinct()]
+            : [(change.RoleId!.Value, change.CompanyId)];
+        var unheld = false;
+        foreach (var (role, company) in given)
+        {
+            if (await FirstUnheldAsync(await AccessDb.RolePermissionsAsync(c, tx, role, ct).ConfigureAwait(false), ct).ConfigureAwait(false) is null)
+            {
+                continue;
+            }
+
+            if (!await AdministratorMayGiveAsync(c, tx, change, role, company, ct).ConfigureAwait(false))
+            {
+                return (AccessResult.Forbidden(CannotGrantUnheld), false);
+            }
+
+            unheld = true;
+        }
+
+        return (null, unheld);
+    }
+
+    /// <summary>
+    /// The exception to "nobody can grant what they do not hold" (CR-210, product owner 2026-12-24): the tenant administrator holds no
+    /// permission of a business module (D-10, S1.06 Q2), so without it nobody in a new customer could give the first HR or payroll role.
+    /// All of these must be true, for the requester and again for the approver:
+    /// <list type="bullet">
+    /// <item>the caller holds the protected Tenant Admin role today, directly or through a group, for the company of the role given
+    /// (or for all companies); holding <c>iam.roles.assign</c> through another role is not enough;</item>
+    /// <item>the role is a standard role shipped with the product: a role the customer or a pack made still needs its permissions held;</item>
+    /// <item>the caller does not gain it: not the person it is given to, nor a member of the group it is given to.</item>
+    /// </list>
+    /// A sensitive role given this way always waits for a second person (<see cref="NeedsSecondPersonAsync"/>). Permissions, data scopes and
+    /// field rules of a role are outside the exception.
+    /// </summary>
+    private async Task<bool> AdministratorMayGiveAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid role, Guid? company, CancellationToken ct)
+    {
+        var me = actor.UserId;
+        if (await GainsAsync(c, tx, change, me, ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        return await IdentityDb.ScalarAsync<bool>(c, tx, """
+            select exists (select 1 from iam.roles where id = $1 and source = 'module' and is_active and not is_deleted)
+               and exists (
+                select 1 from (
+                    select ur.role_id, ur.company_id from iam.user_roles ur
+                    where ur.user_id = $2 and ur.valid_from <= $4 and (ur.valid_to is null or ur.valid_to > $4)
+                    union all
+                    select gr.role_id, gr.company_id from iam.user_group_roles gr
+                    join iam.user_groups g on g.id = gr.group_id and not g.is_deleted and g.is_active
+                    join iam.user_group_members m on m.group_id = gr.group_id and m.user_id = $2
+                    where gr.valid_from <= $4 and (gr.valid_to is null or gr.valid_to > $4)
+                ) mine
+                join iam.roles r on r.id = mine.role_id and lower(r.code) = lower($5) and r.is_active and not r.is_deleted
+                where mine.company_id is null or mine.company_id = $3::uuid)
+            """, ct, role, me, company, Today(clock.UtcNow), ProtectedRoles.TenantAdmin).ConfigureAwait(false);
+    }
+
+    /// <summary>Whether this person gains the role given: they are the person it is given to, or a member of the group it is given to.</summary>
+    private static async Task<bool> GainsAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid user, CancellationToken ct) =>
+        change.Kind == AccessChange.AssignGroup
+            ? await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from iam.user_group_members where group_id = $1 and user_id = $2)", ct, change.GroupId, user).ConfigureAwait(false)
+            : change.UserId == user;
+
+    /// <summary>The permissions a change of a role adds to it: what the requester and the approver must hold themselves (roles given: <see cref="CheckGivenRolesAsync"/>).</summary>
+    private static async Task<IReadOnlyList<string>> GrantedPermissionsAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, CancellationToken ct)
     {
         switch (change.Kind)
         {
@@ -607,20 +700,6 @@ public sealed partial class AccessAdministrationService(
                 }
 
                 return list;
-            }
-
-            case AccessChange.Assign:
-            case AccessChange.AssignGroup:
-                return await AccessDb.RolePermissionsAsync(c, tx, change.RoleId!.Value, ct).ConfigureAwait(false);
-            case AccessChange.AddMember:
-            {
-                var list = new List<string>();
-                foreach (var role in await GroupRolesAsync(c, tx, change.GroupId!.Value, ct).ConfigureAwait(false))
-                {
-                    list.AddRange(await AccessDb.RolePermissionsAsync(c, tx, role, ct).ConfigureAwait(false));
-                }
-
-                return list.Distinct(StringComparer.Ordinal).ToList();
             }
 
             default:
@@ -666,10 +745,13 @@ public sealed partial class AccessAdministrationService(
         }
     }
 
-    /// <summary>Maker-checker applies when the setting is on and the change concerns a role holding a sensitive permission (before or after).</summary>
+    /// <summary>
+    /// Maker-checker applies when the setting is on and the change concerns a role holding a sensitive permission (before or after). A sensitive role a
+    /// tenant administrator gives without holding it (CR-210) waits for a second person whatever the setting says.
+    /// </summary>
     private async Task<bool> NeedsSecondPersonAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, CancellationToken ct)
     {
-        if (!await AccessDb.SettingOnAsync(c, tx, IdentitySettings.MakerCheckerSensitiveRoles, ct).ConfigureAwait(false))
+        if (!change.GrantedUnheld && !await AccessDb.SettingOnAsync(c, tx, IdentitySettings.MakerCheckerSensitiveRoles, ct).ConfigureAwait(false))
         {
             return false;
         }
