@@ -20,6 +20,8 @@ export interface TaxCertificate {
   id: string; companyId: string; employmentId: string; employeeNo: string | null; employeeName: string; taxYear: number; versionNo: number; provisional: boolean; sourceRunIds: string[];
   templateCode: string | null; templateVersion: number | null; reason: string | null; createdAt: string; figures: CertificateFigures | null;
 }
+/** S1.83b: somebody no certificate is made for, with the server's reason (a text key); never an amount. */
+export interface WithheldCertificate { employmentId: string; employeeNo: string | null; employeeName: string; reason: string }
 export interface ReturnRequest { templateId: string; payRunIds: string[]; periodLabel: string; reason?: string }
 export interface CertificateRequest { companyId: string; taxYear: number; employmentId?: string; regenerate?: boolean; reason?: string }
 
@@ -34,8 +36,8 @@ export const returnsApi = {
     (await requestJson<{ items: StatutoryReturn[] }>('GET', `/api/hrm/compliance/returns${qs({ ...filter, limit: 200 })}`, { signal })).items,
   generate: (body: ReturnRequest) => requestJson<StatutoryReturn>('POST', '/api/hrm/compliance/returns/generate', { body }),
   file: (id: string) => fileOf(`/api/hrm/compliance/returns/${enc(id)}/file`),
-  certificates: async (filter: { companyId?: string; taxYear?: number; includeSuperseded?: boolean }, signal?: AbortSignal): Promise<TaxCertificate[]> =>
-    (await requestJson<{ items: TaxCertificate[] }>('GET', `/api/hrm/tax-certificates${qs({ ...filter, limit: 500 })}`, { signal })).items,
+  certificates: (filter: { companyId?: string; taxYear?: number; includeSuperseded?: boolean }, signal?: AbortSignal): Promise<{ items: TaxCertificate[]; withheld?: WithheldCertificate[] }> =>
+    requestJson('GET', `/api/hrm/tax-certificates${qs({ ...filter, limit: 500 })}`, { signal }),
   generateCertificates: (body: CertificateRequest) => requestJson<{ jobRunId: string }>('POST', '/api/hrm/tax-certificates/generate', { body }),
   mine: async (signal?: AbortSignal): Promise<TaxCertificate[]> => (await requestJson<{ items: TaxCertificate[] }>('GET', '/api/hrm/my/tax-certificates', { signal })).items,
   certificateFile: (id: string) => fileOf(`/api/hrm/tax-certificates/${enc(id)}/file`),

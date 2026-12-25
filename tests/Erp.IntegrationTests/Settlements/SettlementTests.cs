@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text.Json;
+using Erp.Hrm.Contracts.Compensation;
+using Erp.Hrm.Contracts.Leave;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Contracts.Separations;
 using Erp.IntegrationTests.Access;
@@ -174,6 +176,266 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         await RefusedAsync("ck_final_settlement_items_frozen", "update hrm.final_settlement_items set reason = 'x' where settlement_id = $1", id);
         Assert.Equal("paid", final.GetProperty("status").GetString());
     }
+
+    /// <summary>S1.83b (R-2145, D4; what R-468 left to S1.43): the liability set aside for a leaver is released by the settlement that pays it, or that says nothing is due.</summary>
+    [Fact]
+    public async Task FR_HRM_CMP_07_FR_XM_29_FR_XM_05_S183b_the_lock_of_a_settlement_releases_what_was_set_aside_for_the_leaver_once_also_when_it_paid_nothing_and_nobody_elses()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        await r.GratuityPolicyAsync(false, "termination"); // TEST ONLY: a termination earns none
+        var leaveCode = SettlementRig.Code("TL");
+        var type = await _h.PostAsync(r.Hr, "/api/hrm/leave-types", new
+        {
+            companyId = r.Company, code = leaveCode, nameI18n = new { en = "TEST annual", ur = "ٹیسٹ سالانہ" }, isPaid = true, counting = "working_days", unit = "day",
+            requiresDocument = false, isCompOff = false, isUnpaidDeduction = false,
+        }, Ct);
+        Assert.True(type.Status == HttpStatusCode.Created, type.Body);
+        var from = r.Today.AddYears(-10);
+        var (leavePolicy, _) = await _h.ActivePolicyAsync(r.Hr, r.Company, "leave", new { types = new[] { new { leaveType = leaveCode, entitlement = new { model = "manual" }, encashment = new { cap = 10 } } } }, from, Ct);
+        Assert.Equal(HttpStatusCode.OK, (await _h.ActivateSetAsync(r.Hr, r.Company, "leave", from, Ct, (leavePolicy, 1, [new { attribute = "employee_type", @operator = "in", values = Permanent }]))).Status);
+
+        // Four people on 60,000, three whole years at the end of the month before last; the first holds 13 days of leave.
+        var before = r.LastMonth.AddMonths(-1);
+        var people = new List<Guid>();
+        for (var i = 0; i < 4; i++)
+        {
+            people.Add((await r.HireAsync(before.AddYears(-3), 60_000m)).Employment);
+        }
+
+        var (resigned, dismissed, unsettled, stays) = (people[0], people[1], people[2], people[3]);
+        var opening = await _h.PostAsync(r.Hr, $"/api/hrm/employments/{resigned}/leave-ledger", new { leaveTypeId = type.Json.GetProperty("id").GetGuid(), kind = "opening", quantity = 13m, entryDate = Iso(before), reason = "TEST taken over" }, Ct);
+        Assert.True(opening.Status == HttpStatusCode.Created, opening.Body);
+        var currency = (await _h.ScalarAsync<string>("select currency_code from hrm.pay_groups where id = $1", Ct, r.O.PayGroup)).Trim();
+
+        // Set aside for the month before last (TEST ONLY, by hand): 3 x 60,000 = 180,000 of gratuity each; 10 of the 13 days x 60,000 / 30 = 20,000 of leave.
+        var earlier = await r.RegularMonthAsync(before);
+        await r.AccrueAsync(earlier);
+        Assert.All(await Task.WhenAll(people.Select(p => r.LiabilityAsync(p, "gratuity"))), l => Assert.Equal($"180000:180000:{currency}", l));
+        Assert.Equal($"20000:20000:{currency}", await r.LiabilityAsync(resigned, "leave_encashment"));
+
+        // Three leave in the last month. The first settlement pays 180,000 and 20,000; the second pays no gratuity (a termination, TEST ONLY); the third leaver has no settlement yet.
+        var lastDay = r.LastMonth.AddDays(19);
+        foreach (var (employment, kind, gratuity) in new[] { (resigned, "resignation", 180_000m), (dismissed, "termination", 0m) })
+        {
+            var id = await r.OpenAsync(await r.SeparationAsync(employment, kind, r.LastMonth, 0, lastDay, completed: true));
+            var calculated = await r.CalculateAsync(id);
+            Assert.Equal(gratuity, SettlementRig.Line(calculated, "gratuity").GetProperty("amount").GetDecimal());
+            var run = await RunOfAsync(id);
+            await r.CalculateRunAsync(run);
+            var sent = await _h.PostAsync(r.Maker, $"{S}/{id}/submit", new { }, Ct);
+            Assert.True(sent.Status == HttpStatusCode.Accepted, sent.Body);
+            Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync(SettlementEvents.DocumentType, id, r.Approver)).Status);
+            Assert.Equal($"180000:180000:{currency}", await r.LiabilityAsync(employment, "gratuity")); // approved is not settled: the lock is
+            var locked = await r.LockRunAsync(run);
+            Assert.True(locked.Status == HttpStatusCode.OK, locked.Body);
+            Assert.Equal($"180000:180000:{currency},-180000:0:{currency}", await r.LiabilityAsync(employment, "gratuity"));
+            Assert.Equal(gratuity == 0m ? 1 : 2, await _h.ScalarAsync<int>("select (e->>'liabilitiesReleased')::int from hrm.pay_runs r, jsonb_array_elements(r.stage_log) e where r.id = $1 and e ? 'liabilitiesReleased'", Ct, run));
+        }
+
+        await r.SeparationAsync(unsettled, "resignation", r.LastMonth, 0, lastDay, completed: true);
+
+        // One closing movement each, in the settlement's period, in the pay group's currency; the rows before it are untouched (FR-XM-05).
+        Assert.Equal($"180000:180000:{currency},-180000:0:{currency}", await r.LiabilityAsync(resigned, "gratuity"));
+        Assert.Equal($"20000:20000:{currency},-20000:0:{currency}", await r.LiabilityAsync(resigned, "leave_encashment"));
+        Assert.Equal($"180000:180000:{currency},-180000:0:{currency}", await r.LiabilityAsync(dismissed, "gratuity"));
+        Assert.Equal($"180000:180000:{currency}", await r.LiabilityAsync(unsettled, "gratuity"));
+        Assert.Equal($"180000:180000:{currency}", await r.LiabilityAsync(stays, "gratuity"));
+
+        // Finance hears of each release like of any accrual: the kind and the movement of the period, never a person.
+        var own = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, r.O.PayGroup, r.LastMonth);
+        Assert.Equal($"gratuity:-180000:{currency},gratuity:-180000:{currency},leave_encashment:-20000:{currency}", await _h.ScalarAsync<string>("""
+            select string_agg((k->>'kind') || ':' || (k->>'movement')::numeric(19,0) || ':' || (o.payload->>'currencyCode'), ',' order by k->>'kind')
+            from hrm.outbox_messages o, jsonb_array_elements(o.payload->'byKind') k where o.event_type = 'hrm.liability.accrued' and o.aggregate_id = $1
+            """, Ct, own));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.liability.accrued' and aggregate_id = $1 and (payload::text like '%' || $2 || '%' or payload::text like '%' || $3 || '%')", Ct,
+            own, resigned.ToString(), dismissed.ToString()));
+
+        // The month's own accrual, and the earlier month's again, set nothing aside for them a second time; the one who stays goes on.
+        Assert.Equal(own, await r.RegularMonthAsync(r.LastMonth));
+        await r.AccrueAsync(own);
+        await r.AccrueAsync(earlier);
+        Assert.Equal($"180000:180000:{currency},-180000:0:{currency}", await r.LiabilityAsync(resigned, "gratuity"));
+        Assert.Equal($"180000:180000:{currency},-180000:0:{currency}", await r.LiabilityAsync(dismissed, "gratuity"));
+        Assert.StartsWith("180000:180000", await r.LiabilityAsync(stays, "gratuity"), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Review S1.83b M2 (R-2147): somebody who leaves on the last day of the leave year is paid the same whether the year end was confirmed before or after the settlement, and when the leaving was recorded only
+    /// after it; never in both years, never lost. TEST ONLY: up to 8 days paid out at 60,000 / 30 = 2,000 a day, up to 5 carried over: 15 days are 16,000 (a cap, and at a year end a lapse of 2), 6 days are 12,000.
+    /// </summary>
+    [Theory]
+    [InlineData("year end first")]
+    [InlineData("settlement first")]
+    [InlineData("leaving recorded after the year end")]
+    public async Task FR_HRM_PAY_26_FR_HRM_LVE_11_FR_HRM_LVE_13_S183b_leaving_on_the_last_day_of_the_leave_year_pays_the_same_whatever_came_first(string order)
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        await r.GratuityPolicyAsync(true);
+        var type = await PayableLeaveAsync(r, new { cap = 8, rateBasis = "basic" }, new { cap = 5, expiryMonths = 3 });
+        var year = r.Today.Year - 1;
+        var last = new DateOnly(year, 12, 31);
+        var people = new List<Guid>();
+        foreach (var days in new[] { 15m, 6m, 15m })
+        {
+            people.Add((await r.HireAsync(new DateOnly(year - 1, 1, 1), 60_000m)).Employment);
+            await LeaveEntryAsync(r, people[^1], type, days, new DateOnly(year, 6, 1));
+        }
+
+        var (many, few, stays) = (people[0], people[1], people[2]);
+        Dictionary<Guid, Guid> separations = [];
+        async Task LeaveAsync()
+        {
+            foreach (var e in new[] { many, few })
+            {
+                separations[e] = await r.SeparationAsync(e, "retirement", new DateOnly(year, 12, 1), 0, last, completed: true);
+            }
+        }
+
+        async Task SettleAsync()
+        {
+            foreach (var (e, amount) in new[] { (many, 16_000m), (few, 12_000m) })
+            {
+                var id = await r.OpenAsync(separations[e]);
+                Assert.Equal(amount, SettlementRig.Line(await r.CalculateAsync(id), "leave_encashment").GetProperty("amount").GetDecimal());
+                Assert.Equal(amount, await OwedAsync(r, e, last)); // the liability of a person who has left: the same rule
+                await SettledAsync(r, id);
+            }
+        }
+
+        if (order == "year end first")
+        {
+            await LeaveAsync();
+            await YearEndAsync(r, year);
+            await SettleAsync();
+        }
+        else if (order == "settlement first")
+        {
+            await LeaveAsync();
+            await SettleAsync();
+            await YearEndAsync(r, year);
+        }
+        else
+        {
+            await YearEndAsync(r, year); // both were taken to be staying: 5 carried and 8 paid out of 15 (2 lapsed), 5 carried and 1 paid out of 6
+            await LeaveAsync();
+            await SettleAsync();
+        }
+
+        // Payroll is given no year-end payout of a leaver (the settlement paid it), and that of the one who stays.
+        var fed = await r.InCustomerScopeAsync(sp => sp.GetRequiredService<ILeaveEncashments>().ForAsync(people, new DateOnly(year, 1, 1), r.Today, Ct));
+        Assert.Equal([(stays, 8m)], fed.Where(f => f.Source == "year_end").Select(f => (f.EmploymentId, f.Units)).ToList());
+
+        // The ledger gives out exactly the days paid, once, over both years: 8 and 6. Recorded late, the year end had already taken out 8 and 1: nothing more, and 5 from the year that holds the carried days.
+        Assert.Equal((-8m, -6m), (await PaidOutAsync(many), await PaidOutAsync(few)));
+        var late = order == "leaving recorded after the year end";
+        Assert.Equal(late ? $"{year + 1}:-5" : $"{year}:-6", await SettlementEntriesAsync(few));
+        Assert.Equal(late ? string.Empty : $"{year}:-8", await SettlementEntriesAsync(many));
+        Assert.Equal(late ? 2L : 0L, await _h.ScalarAsync<long>("select count(*) from hrm.leave_ledger where employment_id = any($1) and reason = 'year_end_in'", Ct, new[] { many, few }));
+        Assert.Equal(5m, await _h.ScalarAsync<decimal>("select sum(quantity) from hrm.leave_ledger where employment_id = $1 and leave_year = $2", Ct, stays, year + 1));
+
+        Task<decimal> PaidOutAsync(Guid e) => _h.ScalarAsync<decimal>("select sum(quantity) from hrm.leave_ledger where employment_id = $1 and kind = 'encashment'", Ct, e);
+        Task<string> SettlementEntriesAsync(Guid e) => _h.ScalarAsync<string>("select coalesce(string_agg(leave_year || ':' || quantity::int, ',' order by leave_year), '') from hrm.leave_ledger where employment_id = $1 and source_type = 'hrm.final_settlements'", Ct, e);
+    }
+
+    /// <summary>
+    /// Review S1.83b L1 and the release's limit (R-2145): a settlement that locks before the month's salary run does not make the nightly job take the month as done; and leave that no policy decides on is unpaid
+    /// for want of a rule, so what was set aside for it stays.
+    /// </summary>
+    [Fact]
+    public async Task FR_HRM_CMP_07_S183b_a_release_is_no_accrual_of_its_month_and_never_clears_leave_that_no_policy_decided_on()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        await r.GratuityPolicyAsync();
+        var type = await PayableLeaveAsync(r, new { cap = 10 }, null);
+        var (m0, m1, m2) = (r.LastMonth.AddMonths(-2), r.LastMonth.AddMonths(-1), r.LastMonth);
+        var leaver = (await r.HireAsync(m1.AddYears(-3).AddDays(4), 60_000m)).Employment;
+        var stays = (await r.HireAsync(m1.AddYears(-3).AddDays(4), 60_000m)).Employment;
+        await LeaveEntryAsync(r, leaver, type, 13m, m0);
+        var p0 = await r.RegularMonthAsync(m0);
+        await r.AccrueAsync(p0);
+        Assert.StartsWith("120000:120000", await r.LiabilityAsync(leaver, "gratuity"), StringComparison.Ordinal); // two whole years at 60,000 (TEST ONLY)
+        Assert.StartsWith("20000:20000", await r.LiabilityAsync(leaver, "leave_encashment"), StringComparison.Ordinal);
+
+        // From the next month the leave policy names another type only: nothing says what happens to the 13 days.
+        await PayableLeaveAsync(r, new { cap = 10 }, null, m1);
+        var id = await r.OpenAsync(await r.SeparationAsync(leaver, "retirement", m1, 0, m1.AddDays(19), completed: true));
+        Assert.Equal("not_applicable", SettlementRig.Line(await r.CalculateAsync(id), "leave_encashment").GetProperty("status").GetString());
+        await SettledAsync(r, id);
+        Assert.Contains(",-120000:0:", await r.LiabilityAsync(leaver, "gratuity"), StringComparison.Ordinal);
+        Assert.DoesNotContain(",", await r.LiabilityAsync(leaver, "leave_encashment"), StringComparison.Ordinal); // still 20,000
+
+        // The month's salary run and the next one are locked before the nightly job runs: the job does both months, 60,000 more for the third year in the first of them.
+        var p1 = await r.RegularMonthAsync(m1);
+        await r.RegularMonthAsync(m2);
+        await using (var jobs = await Jobs.JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+        {
+            await jobs.QueueAsync("hrm.liability_accrue", ct: Ct);
+            await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
+        }
+
+        Assert.Equal(60_000m, await _h.ScalarAsync<decimal>("select sum(movement) from hrm.liability_accruals where employment_id = $1 and kind = 'gratuity' and pay_period_id = $2", Ct, stays, p1));
+        Assert.Contains(",-120000:0:", await r.LiabilityAsync(leaver, "gratuity"), StringComparison.Ordinal);
+    }
+
+    /// <summary>A TEST leave type of the company and, from the day, the one leave policy, which names only this type.</summary>
+    private async Task<Guid> PayableLeaveAsync(SettlementRig r, object encashment, object? carryForward, DateOnly? from = null)
+    {
+        var code = SettlementRig.Code("TL");
+        var type = await _h.PostAsync(r.Hr, "/api/hrm/leave-types", new
+        {
+            companyId = r.Company, code, nameI18n = new { en = "TEST annual", ur = "ٹیسٹ سالانہ" }, isPaid = true, counting = "working_days", unit = "day",
+            requiresDocument = false, isCompOff = false, isUnpaidDeduction = false,
+        }, Ct);
+        Assert.True(type.Status == HttpStatusCode.Created, type.Body);
+        var start = from ?? r.Today.AddYears(-10);
+        object rule = carryForward is null
+            ? new { leaveType = code, entitlement = new { model = "manual" }, encashment }
+            : new { leaveType = code, entitlement = new { model = "manual" }, encashment, carryForward };
+        var (policy, _) = await _h.ActivePolicyAsync(r.Hr, r.Company, "leave", new { types = new[] { rule } }, start, Ct);
+        var set = await _h.ActivateSetAsync(r.Hr, r.Company, "leave", start, Ct, (policy, 1, [new { attribute = "employee_type", @operator = "in", values = Permanent }]));
+        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+        return type.Json.GetProperty("id").GetGuid();
+    }
+
+    private async Task LeaveEntryAsync(SettlementRig r, Guid employment, Guid type, decimal days, DateOnly date)
+    {
+        var entry = await _h.PostAsync(r.Hr, $"/api/hrm/employments/{employment}/leave-ledger", new { leaveTypeId = type, kind = "opening", quantity = days, entryDate = Iso(date), reason = "TEST taken over" }, Ct);
+        Assert.True(entry.Status == HttpStatusCode.Created, entry.Body);
+    }
+
+    /// <summary>The settlement's run calculated, the settlement sent and approved by a checker, the run approved and locked.</summary>
+    private async Task SettledAsync(SettlementRig r, Guid settlement)
+    {
+        var run = await RunOfAsync(settlement);
+        await r.CalculateRunAsync(run);
+        var sent = await _h.PostAsync(r.Maker, $"{S}/{settlement}/submit", new { }, Ct);
+        Assert.True(sent.Status == HttpStatusCode.Accepted, sent.Body);
+        Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync(SettlementEvents.DocumentType, settlement, r.Approver)).Status);
+        var locked = await r.LockRunAsync(run);
+        Assert.True(locked.Status == HttpStatusCode.OK, locked.Body);
+    }
+
+    /// <summary>The year end of the leave year, confirmed by a second person.</summary>
+    private async Task YearEndAsync(SettlementRig r, int year)
+    {
+        await using (var jobs = await Jobs.JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+        {
+            await jobs.QueueAsync("hrm.leave_year_end", new { leave_year = year }, company: r.Company, ct: Ct);
+            await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
+        }
+
+        var run = await _h.ScalarAsync<Guid>("select id from hrm.leave_year_end_runs where company_id = $1 and status = 'preview'", Ct, r.Company);
+        var held = await _h.PostAsync(r.Hr, $"/api/hrm/leave-year-end-runs/{run}/confirm", new { reason = "TEST year closed" }, Ct);
+        Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
+        var approved = await _h.PostAsync(await _h.UserAsync(Ct, null, "hr_admin"), $"/api/iam/maker-checker-requests/{held.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "Checked" }, Ct);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+    }
+
+    private static Task<decimal?> OwedAsync(SettlementRig r, Guid employment, DateOnly day) => r.InCustomerScopeAsync(async sp =>
+        (await sp.GetServices<ILiabilityCalculator>().Single(c => c.Kind == "leave_encashment").CalculateAsync(employment, day, Ct)).Amount);
 
     [Fact]
     public async Task FR_XM_29_each_of_the_six_open_item_kinds_blocks_completion_and_each_of_the_three_resolutions_releases_it()

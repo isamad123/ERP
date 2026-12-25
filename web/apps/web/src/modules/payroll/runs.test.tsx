@@ -196,6 +196,15 @@ describe('FR-HRM-PAY-10 PAY-30 lock, FR-HRM-PAY-14 reopen, close', () => {
     expect(screen.getByText(/Recalculate it with fresh data/)).toBeTruthy();
   });
 
+  it('S1.83b: a lock refused because another run was locked since names the people and asks for fresh data', async () => {
+    await open('approved', {}, HR, (m, url) => (m === 'POST' && url.endsWith('/lock')
+      ? problem(409, 'errors.hrm.pay.run.year_to_date_changed', { status: 'calculated', yearToDateChanged: 2, employeeNumbers: ['E-1', 'E-2'] }) : undefined));
+    await userEvent.click(button('Lock the run'));
+    expect(await screen.findByText(/The run was not locked and is back at calculated/)).toBeTruthy();
+    expect(screen.getByText('2 employees concerned: E-1, E-2')).toBeTruthy();
+    expect(screen.getByText(/the year so far includes the other run/)).toBeTruthy();
+  });
+
   it('the reopen request needs a reason and a 202 says it waits for a second payroll manager', async () => {
     await open('locked', {}, HR, (m, url) => (m === 'POST' && url.endsWith('/reopen') ? json({ id: 'r1', status: 'locked', requestId: 'q1' }, 202) : undefined));
     await userEvent.click(button('Reopen'));
