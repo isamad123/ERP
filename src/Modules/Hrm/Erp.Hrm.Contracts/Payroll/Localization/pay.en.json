@@ -632,5 +632,6 @@
   "hrm.pay.change.detail.rate": "Rate",
   "hrm.pay.change.detail.rate_before": "Rate now",
   "hrm.pay.change.detail.rate_date": "Date of the rate",
-  "hrm.pay.change.detail.rate_source": "Source"
+  "hrm.pay.change.detail.rate_source": "Source",
+  "errors.hrm.pay.rounding_unknown": "Choose one of the two ways of rounding, or leave it empty."
 }

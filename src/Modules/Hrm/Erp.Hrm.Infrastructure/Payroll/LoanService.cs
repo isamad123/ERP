@@ -479,6 +479,8 @@ internal sealed class LoanService(
             ["disbursedOn"] = loan.DisbursedOn,
             ["workflowInstanceId"] = loan.WorkflowInstanceId,
             ["transferredFromLoanId"] = loan.TransferredFromLoanId,
+            // S1.75b (FR-XM-30): the borrower went to another company of the group, so the page asks where the loan stands.
+            ["borrowerMoved"] = employment.Status == "separated" && await db.Set<Employment>().AsNoTracking().AnyAsync(n => n.PreviousEmploymentId == employment.Id && n.CompanyId != employment.CompanyId, cancellationToken).ConfigureAwait(false),
             ["reason"] = loan.Reason,
             ["rowVersion"] = loan.RowVersion,
         };

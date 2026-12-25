@@ -14,6 +14,7 @@ import { loansApi, type LoanDetail, type LoanPreview, type LoanProblemItem } fro
 import { ApiProblem, sendText } from '../../api/client';
 import { useShell } from '../../shell/context';
 import { AdjustDialog, ChangeRequestDialog, type AdjustAction } from './loan-changes';
+import { LoanTransferPanel } from './loan-transfer';
 import './loans-messages';
 import './loans.css';
 
@@ -21,7 +22,7 @@ const metadata = metadataJson as TableMetadata;
 const api: EngineApi = { send: sendText };
 export const LOANS_PATH = '/payroll/loans';
 const MONEY = /^\d+(\.\d{1,4})?$/;
-const STATUS_CHIP: Record<string, Status> = { applied: 'pending', approved: 'approved', rejected: 'rejected', disbursed: 'active', active: 'active', settled: 'inactive', written_off: 'inactive', cancelled: 'inactive' };
+const STATUS_CHIP: Record<string, Status> = { applied: 'pending', approved: 'approved', rejected: 'rejected', disbursed: 'active', active: 'active', settled: 'inactive', written_off: 'inactive', transferred: 'inactive', cancelled: 'inactive' };
 const INSTALLMENT_CHIP: Record<string, Status> = { scheduled: 'pending', deducted: 'approved', skipped: 'on_hold', settled_early: 'info', held: 'on_hold', superseded: 'inactive' };
 
 export default function LoansScreen() {
@@ -282,6 +283,7 @@ function LoanPage({ d, dialog, setDialog, can, writable }: { d: LoanDetail; dial
         </dl>
         {d.pendingReceipts > 0 && <Banner tone="info">{t('loan.receipt.waiting')}</Banner>}
         {hidden && <Banner tone="info">{t('loan.amounts.hidden')}</Banner>}
+        <LoanTransferPanel d={d} />
         <h2>{t('loan.schedule')}</h2>
         {d.schedule.length === 0 ? <p className="erp-muted" role="status">{t('loan.schedule.empty')}</p>
           : <Schedule hidden={hidden} currency={d.currencyCode} actions={adjustActions} lines={current.map((s) => ({ id: s.id, seq: s.seq, periodStart: s.periodStart, periodEnd: s.periodEnd, principalAmount: s.principalAmount, interestAmount: s.interestAmount, status: s.status }))} />}

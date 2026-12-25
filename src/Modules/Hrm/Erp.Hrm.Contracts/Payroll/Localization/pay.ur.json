@@ -632,5 +632,6 @@
   "hrm.pay.change.detail.rate": "شرح",
   "hrm.pay.change.detail.rate_before": "موجودہ شرح",
   "hrm.pay.change.detail.rate_date": "شرح کی تاریخ",
-  "hrm.pay.change.detail.rate_source": "ماخذ"
+  "hrm.pay.change.detail.rate_source": "ماخذ",
+  "errors.hrm.pay.rounding_unknown": "گول کرنے کے دو طریقوں میں سے ایک منتخب کریں، یا خالی چھوڑ دیں۔"
 }
