@@ -73,7 +73,7 @@ function Node({ node, depth, toggled, onToggle, manage, onCascade }: { node: Tre
   const open = hasChildren && (toggled[g.id] ?? depth === 0);
   return (
     <li>
-      <div className="erp-perf-node">
+      <div className="erp-card erp-perf-node">
         <div className="erp-perf-node-head">
           {hasChildren
             ? <IconButton label={t(open ? 'perf.tree.collapse' : 'perf.tree.expand', { goal: g.title })} aria-expanded={open} icon={open ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight className="erp-mirror" size={16} aria-hidden="true" />} onPress={() => onToggle(g.id, !open)} />

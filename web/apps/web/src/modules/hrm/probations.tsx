@@ -43,7 +43,7 @@ export default function ProbationsScreen() {
         {list.data && (items.length === 0 ? <EmptyState title={t('sep.prob.empty')}>{t('sep.prob.empty.body')}</EmptyState> : (
           <>
             <ScrollRegion label={t('sep.prob.region')}>
-              <table className="erp-pos-table">
+              <table className="erp-table erp-pos-table">
                 <thead><tr>
                   <th scope="col">{t('sep.prob.col.employee')}</th><th scope="col">{t('sep.prob.col.name')}</th><th scope="col">{t('sep.prob.col.start')}</th><th scope="col">{t('sep.prob.col.due')}</th>
                   <th scope="col">{t('sep.prob.col.status')}</th><th scope="col">{t('sep.prob.col.proposal')}</th><th scope="col">{t('sep.prob.col.actions')}</th>

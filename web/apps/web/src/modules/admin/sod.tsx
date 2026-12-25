@@ -83,7 +83,7 @@ function RulesTab({ manage, canEnd, licensed, open }: { manage: boolean; canEnd:
         <h2 id="sod-rules">{t('sod.rules.title')}</h2>
         {manage && <div><Button variant="primary" onPress={() => open({ kind: 'write' })}>{t('sod.write')}</Button></div>}
         <Loading query={rules}>{(items) => items.length === 0 ? <EmptyState title={t('sod.rules.empty')}>{t('sod.rules.empty.body')}</EmptyState> : (
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption className="erp-visually-hidden">{t('sod.rules.title')}</caption>
             <thead><tr>
               <th scope="col">{t('sod.col.rule')}</th><th scope="col">{t('sod.col.scope')}</th><th scope="col">{t('sod.col.sides')}</th><th scope="col">{t('sod.col.severity')}</th>
@@ -113,7 +113,7 @@ function RulesTab({ manage, canEnd, licensed, open }: { manage: boolean; canEnd:
         <h2 id="sod-suggestions">{t('sod.suggestions.title')}</h2>
         <p className="erp-muted">{t('sod.suggestions.body')}</p>
         <Loading query={suggestions}>{(items) => items.length === 0 ? <EmptyState title={t('sod.suggestions.empty')} /> : (
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption className="erp-visually-hidden">{t('sod.suggestions.title')}</caption>
             <thead><tr>
               <th scope="col">{t('sod.col.rule')}</th><th scope="col">{t('sod.col.scope')}</th><th scope="col">{t('sod.col.sides')}</th><th scope="col">{t('sod.col.severity')}</th>
@@ -182,7 +182,7 @@ function ConflictsTab({ manage, open }: { manage: boolean; open: (d: Dialog) => 
         <div><EngineProvider api={exportApi}><ExportButton source="iam.sod_conflicts" title={t('sod.tab.conflicts')} columns={columns} query={{}} companyId={activeCompany?.id ?? null} /></EngineProvider></div>
       )}
       <Loading query={conflicts}>{(items) => items.length === 0 ? <EmptyState title={t('sod.conflicts.empty')}>{t('sod.conflicts.empty.body')}</EmptyState> : (
-        <table className="erp-table">
+        <table className="erp-table erp-table-stack">
           <caption className="erp-visually-hidden">{t('sod.tab.conflicts')}</caption>
           <thead><tr>
             <th scope="col">{t('sod.col.person')}</th><th scope="col">{t('sod.col.rule')}</th><th scope="col">{t('sod.col.roles')}</th><th scope="col">{t('sod.col.severity')}</th>
@@ -216,7 +216,7 @@ function FindingsTab() {
   const lang = locale === 'ur' ? 'ur' : 'en';
   return (
     <Loading query={findings}>{(items) => items.length === 0 ? <EmptyState title={t('sod.findings.empty')}>{t('sod.findings.empty.body')}</EmptyState> : (
-      <table className="erp-table">
+      <table className="erp-table erp-table-stack">
         <caption className="erp-visually-hidden">{t('sod.tab.findings')}</caption>
         <thead><tr>
           <th scope="col">{t('sod.col.when')}</th><th scope="col">{t('sod.col.person')}</th><th scope="col">{t('sod.col.rule')}</th><th scope="col">{t('sod.col.kind')}</th>

@@ -70,7 +70,7 @@ function Comparisons({ companyId, runs, selectedId, onSelect, onOpen }: { compan
       {mayWrite && <div><NewComparison companyId={companyId} onCreated={onSelect} /></div>}
       {list.length === 0 ? <EmptyState title={t('par.empty')} /> : (
         <ScrollRegion label={t('par.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('par.table')}</caption>
             <thead>
               <tr>

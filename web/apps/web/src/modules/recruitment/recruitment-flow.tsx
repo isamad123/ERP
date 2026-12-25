@@ -97,7 +97,7 @@ function Board({ postingId, companyId }: { postingId: string; companyId: string 
         {columns.map((column: BoardColumn) => (
           // Dragging a card is an extra; the Move-to list beside every card is the way that works with a keyboard and a screen reader.
           // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
-          <section key={column.id} className="erp-board-column" role="listitem" aria-label={`${nameOf(column.name, locale)} (${column.count})`}
+          <section key={column.id} className="erp-card erp-board-column" role="listitem" aria-label={`${nameOf(column.name, locale)} (${column.count})`}
             onDragOver={(e) => e.preventDefault()} onDrop={(e) => drop(e, column.id)}>
             <h3>{nameOf(column.name, locale)} <StatusChip status="info" label={String(column.count)} /></h3>
             {column.cards.length === 0 && <p className="erp-board-empty">{t('flow.board.emptyColumn')}</p>}
@@ -131,7 +131,7 @@ function CompareDialog({ postingId, onClose }: { postingId: string; onClose: () 
       {compare.isError && <Failed error={compare.error} retry={() => { void compare.refetch(); }} />}
       {compare.data && (compare.data.items.length === 0 ? <EmptyState title={t('flow.compare.empty')} /> : (
         <ScrollRegion label={t('flow.compare.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('flow.compare.table')}</caption>
             <thead><tr><th scope="col">{t('flow.compare.candidate')}</th><th scope="col">{t('flow.compare.count')}</th><th scope="col">{t('flow.compare.average')}</th><th scope="col">{t('flow.compare.spread')}</th><th scope="col">{t('flow.compare.recommendations')}</th></tr></thead>
             <tbody>
@@ -578,7 +578,7 @@ export function InterviewsTab({ companyId }: { companyId: string }) {
   if (list.data.items.length === 0) return <EmptyState title={t('flow.cal.empty')} />;
   return (
     <ScrollRegion label={t('flow.cal.table')}>
-      <table className="erp-run-table">
+      <table className="erp-table erp-run-table">
         <caption className="erp-visually-hidden">{t('flow.cal.table')}</caption>
         <thead><tr><th scope="col">{t('flow.cal.when')}</th><th scope="col">{t('flow.cal.posting')}</th><th scope="col">{t('flow.iv.mode')}</th><th scope="col">{t('flow.app.status')}</th><th scope="col"><span className="erp-visually-hidden">{t('flow.actions')}</span></th></tr></thead>
         <tbody>

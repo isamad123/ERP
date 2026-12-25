@@ -76,7 +76,7 @@ function PermissionChanges() {
           action={<Button variant="primary" onPress={() => { void list.refetch(); }}>{t('common.retry')}</Button>} />
       ) : rows.length === 0 ? <EmptyState title={t('rep.changes.empty')}>{t('rep.changes.empty.body')}</EmptyState> : (
         <>
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption className="erp-visually-hidden">{t('rep.tab.changes')}</caption>
             <thead><tr>
               <th scope="col">{t('rep.col.when')}</th><th scope="col">{t('rep.col.who')}</th><th scope="col">{t('rep.col.what')}</th>
@@ -126,7 +126,7 @@ function Usage() {
         <h2 id="rep-unused" className="erp-h3">{t('rep.unused.title')}</h2>
         <p className="erp-muted">{t('rep.unused.help')}</p>
         {unusedPermissions.length === 0 ? <EmptyState title={t('rep.unused.empty')} /> : (
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption className="erp-visually-hidden">{t('rep.unused.title')}</caption>
             <thead><tr><th scope="col">{t('rep.col.permission')}</th><th scope="col">{t('rep.col.module')}</th><th scope="col">{t('rep.col.sensitive')}</th></tr></thead>
             <tbody>
@@ -148,7 +148,7 @@ function Usage() {
           {can('cfg.setting_values.read') && <Link href="/settings">{t('rep.inactive.setting')}</Link>}
         </p>
         {inactiveUsers.length === 0 ? <EmptyState title={t('rep.inactive.empty', { days })} /> : (
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption className="erp-visually-hidden">{t('rep.inactive.title', { days })}</caption>
             <thead><tr><th scope="col">{t('users.col.name')}</th><th scope="col">{t('users.col.username')}</th><th scope="col">{t('users.col.lastSignIn')}</th></tr></thead>
             <tbody>

@@ -41,7 +41,7 @@ export function RetroTab({ groupId }: { groupId: string }) {
       <SelectField label={t('ofc.retro.status')} options={statuses} value={status} onChange={setStatus} />
       {items.length === 0 ? <EmptyState title={t('ofc.retro.empty')} /> : (
         <ScrollRegion label={t('ofc.retro.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('ofc.retro.table')}</caption>
             <thead>
               <tr>

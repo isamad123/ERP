@@ -77,7 +77,7 @@ function Corrections({ company }: { company: string }) {
       {query.isPending && <Skeleton />}
       {query.isError && <ErrorPanel title={t('req.loadError')} message={refusal(query.error)} />}
       {query.data && (query.data.items.length === 0 ? <EmptyState title={t('req.empty')}>{t('req.empty.body')}</EmptyState> : (
-        <ScrollRegion className="erp-live-scroll" label={t('req.tab.corrections')}><table className="erp-pos-table">
+        <ScrollRegion className="erp-live-scroll" label={t('req.tab.corrections')}><table className="erp-table erp-pos-table">
           <thead><tr><th scope="col">{t('req.col.day')}</th><th scope="col">{t('req.col.times')}</th><th scope="col">{t('req.col.reason')}</th><th scope="col">{t('req.col.by')}</th><th scope="col">{t('req.col.status')}</th><th scope="col">{t('req.col.actions')}</th></tr></thead>
           <tbody>{query.data.items.map((r: RegularizationRequest) => (
             <Fragment key={r.id}>
@@ -117,7 +117,7 @@ function Duty({ company }: { company: string }) {
       {query.isPending && <Skeleton />}
       {query.isError && <ErrorPanel title={t('req.loadError')} message={refusal(query.error)} />}
       {query.data && (query.data.items.length === 0 ? <EmptyState title={t('req.empty')}>{t('req.empty.body')}</EmptyState> : (
-        <ScrollRegion className="erp-live-scroll" label={t('req.tab.duty')}><table className="erp-pos-table">
+        <ScrollRegion className="erp-live-scroll" label={t('req.tab.duty')}><table className="erp-table erp-pos-table">
           <thead><tr><th scope="col">{t('req.col.kind')}</th><th scope="col">{t('req.col.period')}</th><th scope="col">{t('req.col.purpose')}</th><th scope="col">{t('req.col.by')}</th><th scope="col">{t('req.col.status')}</th><th scope="col">{t('req.col.actions')}</th></tr></thead>
           <tbody>{query.data.items.map((r: DutyRequest) => (
             <Fragment key={r.id}>

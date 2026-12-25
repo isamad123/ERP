@@ -1,13 +1,13 @@
 /* The public careers page (slice S1.66a): one column on phones, a wider column on large screens; logical properties only, tokens only. */
-.erp-careers { display: flex; flex-direction: column; min-block-size: 100vh; background: var(--color-surface); }
-.erp-careers-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-3); padding-inline: var(--space-4); border-block-end: var(--border-width) solid var(--color-border); }
+.erp-careers { display: flex; flex-direction: column; min-block-size: 100vh; background: var(--color-bg); }
+.erp-careers-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-3); padding-inline: var(--space-4); border-block-end: var(--border-width) solid var(--color-border-subtle); background: var(--color-surface-raised); }
 .erp-careers-brand { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-lg); font-weight: var(--font-weight-strong); }
 .erp-careers-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .erp-careers-main { inline-size: 100%; max-inline-size: 60rem; margin-inline: auto; padding: var(--space-4); }
 .erp-careers-search { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
 .erp-careers-filters, .erp-careers-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-3); }
 .erp-careers-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
-.erp-careers-card { padding: var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface-raised); }
+.erp-careers-card { padding: var(--space-4); }
 .erp-careers-card h2 { margin-block: 0 var(--space-2); font-size: var(--font-size-lg); }
 .erp-careers-description { line-height: var(--line-height-latin); }
 .erp-careers-apply { padding-block-start: var(--space-4); border-block-start: var(--border-width) solid var(--color-border); }
@@ -20,7 +20,7 @@
 
 /* The recruitment pipeline board and panels (slice S1.66b): columns side by side, wrapping on phones; logical properties only, tokens only. */
 .erp-board { display: flex; gap: var(--space-3); align-items: flex-start; overflow-x: auto; padding-block-end: var(--space-3); }
-.erp-board-column { flex: 0 0 18rem; min-inline-size: 0; padding: var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface-raised); }
+.erp-board-column { flex: 0 0 18rem; min-inline-size: 0; padding: var(--space-3); }
 .erp-board-column h3 { margin-block: 0 var(--space-2); font-size: var(--font-size-md); display: flex; gap: var(--space-2); align-items: center; justify-content: space-between; }
 .erp-board-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 .erp-board-card { padding: var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface); }

@@ -79,7 +79,7 @@ function SetView({ type, set, onEdit }: { type: PolicyType; set: AssignmentSet; 
       {set.assignments.length === 0 ? <EmptyState title={t('pol.assign.empty')}>{t('pol.assign.empty.body')}</EmptyState> : (
         <ol className="erp-config-list" aria-label={t('pol.assign.list')}>
           {set.assignments.map((a) => (
-            <li key={a.id} className="erp-config-card">
+            <li key={a.id} className="erp-card erp-config-card">
               <span className="erp-pol-name">{t('pol.assign.order', { n: a.precedence })} · <bdi>{nameOf(a.policyName, locale) || a.policyCode}</bdi> <span className="erp-code erp-small"><bdi>{a.policyCode}</bdi></span></span>
               {(a.rule.conditions ?? []).length === 0
                 ? <p className="erp-small">{t('pol.rule.everyone')}</p>
@@ -179,7 +179,7 @@ function SetEditor({ type, companyId, current, onClose }: { type: PolicyType; co
         {draft.map((a, index) => {
           const own = errorsOf(errors, index);
           return (
-            <li key={a.key} className="erp-config-card">
+            <li key={a.key} className="erp-card erp-config-card">
               <div className="erp-row erp-wrap">
                 <span className="erp-pol-name">{t('pol.assign.order', { n: a.precedence })}</span>
                 <IconButton label={t('pol.assign.up', { n: a.precedence })} icon={<ArrowUp size={16} aria-hidden="true" />} isDisabled={index === 0} onPress={() => { setDraft((d) => move(d, a.key, -1)); setCheck(null); }} />

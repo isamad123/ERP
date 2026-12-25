@@ -70,7 +70,7 @@ export function TeamReviews() {
           {reviews.data && reviews.data.items.length === 0 && <EmptyState title={t('rev.team.empty')}>{t('rev.team.empty.body')}</EmptyState>}
           {reviews.data && reviews.data.items.length > 0 && (
             <ScrollRegion label={t('rev.team.table')}>
-              <table className="erp-perf-table">
+              <table className="erp-table erp-perf-table">
                 <caption className="erp-visually-hidden">{t('rev.team.table')}</caption>
                 <thead><tr>
                   <th scope="col">{t('perf.field.employee')}</th><th scope="col">{t('perf.field.manager')}</th><th scope="col">{t('perf.field.status')}</th>
@@ -143,7 +143,7 @@ export function OutcomesTab() {
               {outcomes.data.items.length === 0 && <EmptyState title={t('rev.out.empty')}>{t('rev.out.empty.body')}</EmptyState>}
               {outcomes.data.items.length > 0 && (
                 <ScrollRegion label={t('rev.out.table')}>
-                  <table className="erp-perf-table">
+                  <table className="erp-table erp-perf-table">
                     <caption className="erp-visually-hidden">{t('rev.out.table')}</caption>
                     <thead><tr>
                       <th scope="col">{t('perf.field.employee')}</th><th scope="col">{t('rev.out.rating')}</th><th scope="col">{t('rev.out.score')}</th>
@@ -201,7 +201,7 @@ function BandEditor({ cycleId, bands, rulesSet, closed }: { cycleId: string; ban
     save.mutate();
   };
   return (
-    <section className="erp-perf-panel" aria-labelledby="erp-rev-bands">
+    <section className="erp-card erp-perf-panel" aria-labelledby="erp-rev-bands">
       <h2 id="erp-rev-bands">{t('rev.bands.title')}</h2>
       <p className="erp-small erp-muted">{t('rev.bands.help')}</p>
       {problem && <Banner tone="danger">{problem}</Banner>}

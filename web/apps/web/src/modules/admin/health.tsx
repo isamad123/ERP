@@ -65,7 +65,7 @@ function Body({ h }: { h: SystemHealth }) {
       <section className="erp-stack" aria-labelledby="hlt-events">
         <h2 id="hlt-events" className="erp-h3">{t('hlt.events')}</h2>
         {waitingEvents.length === 0 ? <p className="erp-muted">{t('hlt.events.empty')}</p> : (
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption className="erp-visually-hidden">{t('hlt.events')}</caption>
             <thead><tr>
               <th scope="col">{t('hlt.events.col.module')}</th><th scope="col">{t('hlt.events.col.waiting')}</th>

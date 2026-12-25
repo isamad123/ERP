@@ -41,7 +41,7 @@ function Counts({ report }: { report: ImportReport }) {
       {report.errors === 0 && <Banner tone="success">{t('par.import.clean')}</Banner>}
       {report.errorRows.length > 0 && (
         <ScrollRegion label={t('par.import.errorRows')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('par.import.errorRows')}</caption>
             <thead><tr><th scope="col">{t('par.import.col.row')}</th><th scope="col">{t('par.import.col.field')}</th><th scope="col">{t('par.import.col.problem')}</th></tr></thead>
             <tbody>{report.errorRows.map((r, i) => <tr key={`${r.rowNo}-${r.field}-${i}`}><th scope="row">{shown.count(r.rowNo)}</th><td>{r.field}</td><td>{keyText(r.key)}</td></tr>)}</tbody>
@@ -138,7 +138,7 @@ export function ImportMappings({ companyId }: { companyId: string }) {
             {report.errors === 0 && <Banner tone="success">{t('par.import.clean')}</Banner>}
             {report.errorRows.length > 0 && (
               <ScrollRegion label={t('par.import.errorRows')}>
-                <table className="erp-run-table">
+                <table className="erp-table erp-run-table">
                   <caption className="erp-visually-hidden">{t('par.import.errorRows')}</caption>
                   <thead><tr><th scope="col">{t('par.import.col.row')}</th><th scope="col">{t('par.import.col.field')}</th><th scope="col">{t('par.import.col.problem')}</th></tr></thead>
                   <tbody>{report.errorRows.map((r, i) => <tr key={`${r.rowNo}-${r.field}-${i}`}><th scope="row">{shown.count(r.rowNo)}</th><td>{r.field}</td><td>{r.error}</td></tr>)}</tbody>

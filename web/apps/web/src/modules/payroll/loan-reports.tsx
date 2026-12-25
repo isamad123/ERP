@@ -60,7 +60,7 @@ function Outstanding({ company }: { company: string }) {
     <div className="erp-stack">
       {hidden && <Banner tone="info">{t('loan.amounts.hidden')}</Banner>}
       <ScrollRegion label={t('loan.rep.outstanding')}>
-        <table className="erp-loan-table">
+        <table className="erp-table erp-loan-table">
           <caption className="erp-visually-hidden">{t('loan.rep.outstanding')}</caption>
           <thead><tr>
             <th scope="col">{t('loan.rep.col.loan')}</th><th scope="col">{t('loan.rep.col.employee')}</th><th scope="col">{t('loan.rep.col.type')}</th><th scope="col">{t('loan.col.status')}</th>

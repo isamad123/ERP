@@ -32,7 +32,7 @@ export function LinesPart({ data, onChanged, onMore }: { data: BatchDetail; onCh
       {data.lines.length === 0 ? <EmptyState title={t('payx.lines.empty')} /> : (
         <>
           <ScrollRegion label={t('payx.lines.table')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('payx.lines.table')}</caption>
               <thead><tr>
                 <th scope="col">{t('payx.lines.col.no')}</th><th scope="col">{t('payx.lines.col.reference')}</th><th scope="col">{t('payx.lines.col.employee')}</th><th scope="col">{t('payx.lines.col.mode')}</th>
@@ -242,7 +242,7 @@ export function ReplyPart({ batch, lines, onChanged }: { batch: BatchSummary; li
             <div className="erp-stack">
               <h3 className="erp-h4">{t('payx.reply.unknown')}</h3>
               <ScrollRegion label={t('payx.reply.unknown.table')}>
-                <table className="erp-run-table">
+                <table className="erp-table erp-run-table">
                   <caption className="erp-visually-hidden">{t('payx.reply.unknown.table')}</caption>
                   <thead><tr><th scope="col">{t('payx.reply.unknown.col.row')}</th><th scope="col">{t('payx.reply.unknown.col.reference')}</th><th scope="col">{t('payx.reply.unknown.col.other')}</th></tr></thead>
                   <tbody>{result.unknown.map((u) => <tr key={`${u.rowNo}-${u.reference}`}><th scope="row">{formatInteger(u.rowNo, numbers)}</th><td><bdi>{u.reference}</bdi></td><td>{u.otherBatch ? t('payx.reply.unknown.other') : t('payx.reply.unknown.none')}</td></tr>)}</tbody>
@@ -254,7 +254,7 @@ export function ReplyPart({ batch, lines, onChanged }: { batch: BatchSummary; li
             <div className="erp-stack">
               <h3 className="erp-h4">{t('payx.reply.rejected')}</h3>
               <ScrollRegion label={t('payx.reply.rejected.table')}>
-                <table className="erp-run-table">
+                <table className="erp-table erp-run-table">
                   <caption className="erp-visually-hidden">{t('payx.reply.rejected.table')}</caption>
                   <thead><tr><th scope="col">{t('payx.reply.rejected.col.row')}</th><th scope="col">{t('payx.reply.rejected.col.problem')}</th></tr></thead>
                   <tbody>{result.rejected.map((r) => <tr key={`${r.rowNo}-${r.problem}`}><th scope="row">{formatInteger(r.rowNo, numbers)}</th><td>{codes.replyProblem(r.problem)}</td></tr>)}</tbody>

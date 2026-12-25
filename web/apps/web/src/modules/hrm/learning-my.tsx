@@ -63,7 +63,7 @@ function MyBody({ data, own }: { data: MyLearning; own: boolean }) {
         <h2 id="erp-lrn-enrolments">{t('lrn.my.enrolments')}</h2>
         {data.enrolments.length === 0 ? <EmptyState title={t('lrn.my.enrolments.empty')}>{t('lrn.my.enrolments.empty.body')}</EmptyState> : (
           <ScrollRegion label={t('lrn.my.enrolments')}>
-            <table className="erp-lrn-table">
+            <table className="erp-table erp-lrn-table">
               <caption className="erp-visually-hidden">{t('lrn.my.enrolments')}</caption>
               <thead><tr>
                 <th scope="col">{t('lrn.field.course')}</th><th scope="col">{t('lrn.field.start')}</th><th scope="col">{t('lrn.field.venue')}</th><th scope="col">{t('lrn.field.status')}</th>
@@ -99,7 +99,7 @@ function MyBody({ data, own }: { data: MyLearning; own: boolean }) {
         </div>
         {data.records.length === 0 ? <EmptyState title={t('lrn.my.records.empty')}>{t('lrn.my.records.empty.body')}</EmptyState> : (
           <ScrollRegion label={t('lrn.my.records')}>
-            <table className="erp-lrn-table">
+            <table className="erp-table erp-lrn-table">
               <caption className="erp-visually-hidden">{t('lrn.my.records')}</caption>
               <thead><tr>
                 <th scope="col">{t('lrn.record.title')}</th><th scope="col">{t('lrn.record.completedOn')}</th><th scope="col">{t('lrn.record.hours')}</th><th scope="col">{t('lrn.record.outcome')}</th>

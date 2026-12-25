@@ -50,7 +50,7 @@ export default function StrengthScreen() {
     const columns = ['sanctioned', 'filled', 'vacant', 'over', 'planned', 'frozen'] as const;
     body = (
       <ScrollRegion className="erp-pos-scroll" label={t('pos.strength.title')}>
-        <table className="erp-pos-table" aria-label={t('pos.strength.title')}>
+        <table className="erp-table erp-pos-table" aria-label={t('pos.strength.title')}>
           <thead><tr>
             <th scope="col">{t('pos.unit')}</th><th scope="col">{t('pos.grade')}</th>{!headcount && <th scope="col">{t('pos.location')}</th>}
             {columns.map((c) => <th key={c} scope="col" className="erp-num">{t(`pos.strength.col.${c}` as MessageKey)}</th>)}
@@ -115,7 +115,7 @@ function Drill({ filter, title }: { filter: StrengthFilter; title: string }) {
       {rows && rows.positions.length === 0 && rows.people.length === 0 && <p className="erp-muted">{t('pos.strength.drill.none')}</p>}
       {rows && rows.positions.length > 0 && (
         <ScrollRegion className="erp-pos-scroll" label={t('pos.strength.drill.positions')}>
-          <table className="erp-pos-table" aria-label={t('pos.strength.drill.positions')}>
+          <table className="erp-table erp-pos-table" aria-label={t('pos.strength.drill.positions')}>
             <thead><tr>
               <th scope="col">{t('pos.positions.col.code')}</th><th scope="col">{t('pos.positions.col.title')}</th><th scope="col">{t('pos.positions.col.status')}</th>
               <th scope="col" className="erp-num">{t('pos.strength.col.sanctioned')}</th><th scope="col" className="erp-num">{t('pos.strength.col.filled')}</th>

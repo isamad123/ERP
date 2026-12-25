@@ -69,7 +69,7 @@ function VoteCard({ item }: { item: MyPoll }) {
     onError: async () => { await client.invalidateQueries({ queryKey: KEY }); },
   });
   return (
-    <article className="erp-eng-card erp-stack" aria-label={poll.question}>
+    <article className="erp-card erp-eng-card erp-stack" aria-label={poll.question}>
       <h2 dir="auto">{poll.question}</h2>
       <p className="erp-small erp-muted">{t('eng.poll.closes', { date: f.date(poll.closesOn) })} · {poll.anonymous ? t('eng.poll.anonymous.note') : t('eng.poll.named.note')}</p>
       {send.isError && <Banner tone="danger" title={refusal(send.error)}>{null}</Banner>}
@@ -107,7 +107,7 @@ function Manage() {
       {list.isError && <ErrorPanel title={t('eng.loadError')} message={refusal(list.error)} />}
       {list.data && (list.data.length === 0 ? <EmptyState title={t('eng.poll.manage.empty')} /> : (
         <ScrollRegion label={t('eng.poll.title')}>
-          <table className="erp-eng-table">
+          <table className="erp-table erp-eng-table">
             <caption className="erp-visually-hidden">{t('eng.poll.title')}</caption>
             <thead><tr>
               <th scope="col">{t('eng.poll.col.question')}</th><th scope="col">{t('eng.col.status')}</th><th scope="col">{t('eng.col.closes')}</th><th scope="col">{t('eng.col.actions')}</th>
@@ -190,7 +190,7 @@ function Results({ poll, onClose }: { poll: Poll; onClose: () => void }) {
         <div className="erp-stack">
           <p>{t('eng.responses', { done: f.count(r.responses ?? 0), all: f.count(r.asked) })} ({t('eng.percent', { percent: f.exact(r.responseRate ?? '0') })})</p>
           <ScrollRegion label={t('eng.results')}>
-            <table className="erp-eng-table">
+            <table className="erp-table erp-eng-table">
               <caption className="erp-visually-hidden">{t('eng.results')}</caption>
               <thead><tr><th scope="col">{t('eng.poll.field.options')}</th><th scope="col">{t('eng.col.count')}</th><th scope="col">{t('eng.col.share')}</th></tr></thead>
               <tbody>{r.options.map((o) => <tr key={o.code}><th scope="row"><bdi>{o.text}</bdi></th><td>{f.count(o.count)}</td><td>{t('eng.percent', { percent: f.exact(o.percent) })}</td></tr>)}</tbody>

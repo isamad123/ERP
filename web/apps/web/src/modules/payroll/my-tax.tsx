@@ -133,7 +133,7 @@ function CurrentYear({ data, year, declaration }: { data: MyDeclarations; year: 
 
       {decided.length > 0 && (
         <ScrollRegion label={t('tax.my.decided')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption>{t('tax.my.decided')}</caption>
             <thead><tr>
               <th scope="col">{t('tax.col.kind')}</th><th scope="col" className="erp-run-num">{t('tax.col.declared')}</th><th scope="col" className="erp-run-num">{t('tax.col.verified')}</th>
@@ -158,7 +158,7 @@ function CurrentYear({ data, year, declaration }: { data: MyDeclarations; year: 
       {!editable ? (
         saved.length > 0 && (
           <ScrollRegion label={t('tax.my.pending')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption>{t('tax.my.pending')}</caption>
               <thead><tr><th scope="col">{t('tax.col.kind')}</th><th scope="col" className="erp-run-num">{t('tax.col.declared')}</th><th scope="col">{t('tax.col.proof')}</th></tr></thead>
               <tbody>
@@ -243,7 +243,7 @@ function Earlier({ items }: { items: Declaration[] }) {
     <section className="erp-stack" aria-labelledby="erp-tax-earlier">
       <h2 id="erp-tax-earlier" className="erp-h3">{t('tax.my.earlier')}</h2>
       <ScrollRegion label={t('tax.my.earlier')}>
-        <table className="erp-run-table">
+        <table className="erp-table erp-run-table">
           <caption className="erp-visually-hidden">{t('tax.my.earlier')}</caption>
           <thead><tr><th scope="col">{t('tax.col.year')}</th><th scope="col">{t('tax.col.status')}</th><th scope="col">{t('tax.col.lines')}</th><th scope="col">{t('tax.col.decidedAt')}</th></tr></thead>
           <tbody>

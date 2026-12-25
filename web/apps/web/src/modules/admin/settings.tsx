@@ -111,7 +111,7 @@ function SettingsCentre() {
           <ul className="erp-settings-list">
             {items.map((s) => (
               <li key={s.key}>
-                <div className="erp-settings-row">
+                <div className="erp-card erp-settings-row">
                   <span className="erp-stack">
                     <span className="erp-settings-name">{titleOf(s, locale)}</span>
                     {describe(s, locale) && <span className="erp-small erp-muted">{describe(s, locale)}</span>}

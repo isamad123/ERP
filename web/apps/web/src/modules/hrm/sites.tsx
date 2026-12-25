@@ -84,7 +84,7 @@ function SiteList() {
         {list.isPending ? <Skeleton /> : list.error ? <ErrorPanel title={t('site.loadError')} message={refusal(list.error)} /> : list.data.items.length === 0
           ? <EmptyState title={t('site.empty')}>{t('site.empty.body')}</EmptyState>
           : (
-            <table className="erp-table">
+            <table className="erp-table erp-table-stack">
               <caption className="erp-sr-only">{t('site.title')}</caption>
               <thead><tr>
                 <th scope="col">{t('site.col.location')}</th><th scope="col">{t('site.col.kind')}</th><th scope="col">{t('site.col.status')}</th>
@@ -395,7 +395,7 @@ function Boundaries({ detail }: { detail: SiteDetail }) {
             </div>
           </fieldset>
         )}
-        <table className="erp-table">
+        <table className="erp-table erp-table-stack">
           <caption>{t('site.versions')}</caption>
           <thead><tr>
             <th scope="col">{t('site.fence.number')}</th><th scope="col">{t('site.version')}</th><th scope="col">{t('site.fence.shape')}</th><th scope="col">{t('site.fence.from')}</th>
@@ -457,7 +457,7 @@ function Applicability({ detail }: { detail: SiteDetail }) {
     <section className="erp-card erp-stack" aria-labelledby="site-who">
       <h2 id="site-who" className="erp-h2">{t('site.who')}</h2>
       {problem && <Banner tone="danger" title={problem} onDismiss={() => setProblem(null)}>{null}</Banner>}
-      <table className="erp-table">
+      <table className="erp-table erp-table-stack">
         <caption className="erp-sr-only">{t('site.who')}</caption>
         <thead><tr>
           <th scope="col">{t('site.who.kind')}</th><th scope="col">{t('site.who.target')}</th><th scope="col">{t('site.who.precedence')}</th>
@@ -504,7 +504,7 @@ function Applicability({ detail }: { detail: SiteDetail }) {
         <div className="erp-stack">
           <h3 className="erp-h3">{t('site.people', { primary: people.data.primary ?? 0, secondary: people.data.secondary ?? 0 })}</h3>
           {people.data.people.length === 0 ? <p className="erp-small erp-muted">{t('site.people.none')}</p> : (
-            <table className="erp-table">
+            <table className="erp-table erp-table-stack">
               <caption className="erp-sr-only">{t('site.people.caption')}</caption>
               <thead><tr><th scope="col">{t('site.people.no')}</th><th scope="col">{t('site.people.name')}</th><th scope="col">{t('site.who.kind')}</th></tr></thead>
               <tbody>

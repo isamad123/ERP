@@ -52,7 +52,7 @@ export default function RoutesScreen() {
               const name = nameOf(d.name, locale);
               return (
                 <li key={d.id}>
-                  <div className="erp-config-card">
+                  <div className="erp-card erp-config-card">
                     <span className="erp-stack">
                       <span className="erp-settings-name"><bdi>{name}</bdi></span>
                       <span className="erp-small erp-muted erp-code"><bdi>{d.documentType}</bdi></span>
@@ -184,7 +184,7 @@ function VersionView({ definition, versions, shown, type, onVersion }: { definit
       <h3 className="erp-h3">{t('routes.versions.title')}</h3>
       <ul className="erp-route-versions" aria-label={t('routes.versions.title')}>
         {versions.map((v) => (
-          <li key={v.id} className="erp-config-card">
+          <li key={v.id} className="erp-card erp-config-card">
             <span className="erp-row erp-wrap">
               <strong>{t('routes.version', { n: v.version })}</strong>
               <StatusChip status={statusChip(v.status)} label={t(`routes.version.status.${v.status}` as MessageKey)} />

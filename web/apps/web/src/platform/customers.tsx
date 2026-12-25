@@ -87,7 +87,7 @@ export default function CustomersPage() {
         <>
           <p className="erp-muted" role="status">{t('pcc.customers.count', { shown: formatInteger(rows.length, numbers), total: formatInteger(list.data?.total ?? 0, numbers) })}</p>
           <ScrollRegion label={t('pcc.customers.region')}>
-            <table className="erp-table">
+            <table className="erp-table erp-table-stack">
               <caption className="erp-visually-hidden">{t('pcc.customers.title')}</caption>
               <thead><tr>
                 <th scope="col">{t('pcc.col.name')}</th><th scope="col">{t('pcc.col.status')}</th><th scope="col">{t('pcc.col.region')}</th><th scope="col">{t('pcc.col.cluster')}</th>

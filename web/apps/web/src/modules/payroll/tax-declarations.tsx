@@ -42,7 +42,7 @@ export function QueueTab() {
       )}
       {queue.data && (queue.data.items.length === 0 ? <EmptyState title={t('tax.queue.empty')} /> : (
         <ScrollRegion label={t('tax.queue.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('tax.queue.table')}</caption>
             <thead><tr>
               <th scope="col">{t('tax.col.employee')}</th><th scope="col">{t('tax.col.year')}</th><th scope="col">{t('tax.col.status')}</th><th scope="col">{t('tax.col.submittedAt')}</th>
@@ -132,7 +132,7 @@ function Lines({ declaration, queryKey }: { declaration: Declaration; queryKey: 
   return (
     <>
       <ScrollRegion label={t('tax.decl.lines')}>
-        <table className="erp-run-table">
+        <table className="erp-table erp-run-table">
           <caption>{t('tax.decl.lines')}</caption>
           <thead><tr>
             <th scope="col">{t('tax.col.kind')}</th><th scope="col" className="erp-run-num">{t('tax.col.declared')}</th><th scope="col" className="erp-run-num">{t('tax.col.verified')}</th>

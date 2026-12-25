@@ -39,7 +39,7 @@ export default function CaseTypesScreen() {
       {list.isError && <ErrorPanel title={t('cas.loadError')} message={isDenied(list.error) ? t('cas.denied') : refusal(list.error)} action={<Button onPress={() => { void list.refetch(); }}>{t('common.retry')}</Button>} />}
       {list.data && (list.data.length === 0 ? <EmptyState title={t('cty.empty')} /> : (
         <ScrollRegion label={t('cty.title')}>
-          <table className="erp-case-table">
+          <table className="erp-table erp-case-table">
             <caption className="erp-visually-hidden">{t('cty.title')}</caption>
             <thead><tr><th scope="col">{t('cty.name')}</th><th scope="col">{t('cty.kind')}</th><th scope="col">{t('cas.col.level')}</th><th scope="col">{t('cty.doors')}</th><th scope="col">{t('cty.version')}</th><th scope="col">{t('cas.col.status')}</th></tr></thead>
             <tbody>{list.data.map((x) => (
@@ -131,7 +131,7 @@ function Editor({ companyId, type }: { companyId: string; type?: CaseTypeDetail 
             {d.stages.map((s, i) => {
               const n = f.count(i + 1);
               return (
-                <div key={s.key} className="erp-case-card" role="group" aria-label={t('cty.stage.no', { n })}>
+                <div key={s.key} className="erp-card erp-case-card" role="group" aria-label={t('cty.stage.no', { n })}>
                   <div className="erp-case-row"><h3>{t('cty.stage.no', { n })}</h3>
                     {editable && (<>
                       <Button variant="quiet" isDisabled={i === 0} onPress={() => move(i, -1)}>{t('cty.up')} <span className="erp-visually-hidden">{t('cty.stage.no', { n })}</span></Button>
@@ -164,7 +164,7 @@ function Editor({ companyId, type }: { companyId: string; type?: CaseTypeDetail 
             {d.outcomes.map((o, i) => {
               const n = f.count(i + 1);
               return (
-                <div key={o.key} className="erp-case-card" role="group" aria-label={t('cty.outcome.no', { n })}>
+                <div key={o.key} className="erp-card erp-case-card" role="group" aria-label={t('cty.outcome.no', { n })}>
                   <div className="erp-case-grid">
                     <TextField label={t('cty.code')} isRequired isCode value={o.code} onChange={(code) => outcome(o.key, { code })} maxLength={40} />
                     <TextField label={t('cty.nameEn')} isRequired value={o.en} onChange={(en) => outcome(o.key, { en })} maxLength={200} />

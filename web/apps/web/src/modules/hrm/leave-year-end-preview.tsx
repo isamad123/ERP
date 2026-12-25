@@ -29,7 +29,7 @@ export function PreviewTable({ summary, types }: { summary: YearEndSummary; type
       <h3 id="erp-lye-totals">{t('lye.totals.byType')}</h3>
       {perType.length === 0 ? <p className="erp-muted">{t('lye.totals.none')}</p> : (
         <ScrollRegion className="erp-leave-scroll erp-table-scroll" label={t('lye.totals.caption')}>
-          <table className="erp-leave-table">
+          <table className="erp-table erp-leave-table">
             <caption className="erp-visually-hidden">{t('lye.totals.caption')}</caption>
             <thead><tr>
               <th scope="col">{t('lye.col.type')}</th><th scope="col">{t('lye.total.lines')}</th><th scope="col">{t('lye.col.closing')}</th><th scope="col">{t('lye.col.carry')}</th><th scope="col">{t('lye.col.encash')}</th><th scope="col">{t('lye.col.lapse')}</th>
@@ -55,7 +55,7 @@ export function PreviewTable({ summary, types }: { summary: YearEndSummary; type
       </form>
       {lines.length === 0 ? <EmptyState title={t('lye.lines.empty')}>{t(summary.lines.length === 0 ? 'lye.lines.empty.none' : 'lye.lines.empty.filtered')}</EmptyState> : (
         <ScrollRegion className="erp-leave-scroll erp-table-scroll" label={t('lye.lines.caption')}>
-          <table className="erp-leave-table">
+          <table className="erp-table erp-leave-table">
             <caption className="erp-visually-hidden">{t('lye.lines.caption')}</caption>
             <thead><tr>
               <th scope="col">{t('lye.col.employee')}</th><th scope="col">{t('lye.col.type')}</th><th scope="col">{t('lye.col.closing')}</th><th scope="col">{t('lye.col.carry')}</th><th scope="col">{t('lye.col.encash')}</th><th scope="col">{t('lye.col.lapse')}</th><th scope="col">{t('lye.col.status')}</th>

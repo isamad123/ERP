@@ -5,20 +5,6 @@
   gap: var(--space-3);
 }
 
-.erp-pos-table {
-  inline-size: 100%;
-  border-collapse: collapse;
-}
-
-.erp-pos-table th,
-.erp-pos-table td {
-  padding-block: var(--space-2);
-  padding-inline: var(--space-2);
-  text-align: start;
-  vertical-align: top;
-  border-block-end: var(--border-width) solid var(--color-border-subtle);
-}
-
 .erp-pos-table .erp-num {
   text-align: end;
   font-variant-numeric: tabular-nums;

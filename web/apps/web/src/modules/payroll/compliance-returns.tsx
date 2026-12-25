@@ -42,7 +42,7 @@ export function ReturnsTab() {
       {list.data && items.length === 0 && <EmptyState title={t('cpl.ret.empty')}>{t('cpl.ret.empty.body')}</EmptyState>}
       {items.length > 0 && (
         <ScrollRegion label={t('cpl.ret.region')}>
-          <table className="erp-cpl-table">
+          <table className="erp-table erp-cpl-table">
             <caption className="erp-visually-hidden">{t('cpl.ret.region')}</caption>
             <thead><tr>
               <th scope="col">{t('cpl.ret.col.code')}</th><th scope="col">{t('cpl.ret.col.period')}</th><th scope="col">{t('cpl.ret.col.version')}</th><th scope="col">{t('cpl.ret.col.runs')}</th>
@@ -151,7 +151,7 @@ export function CertificatesTab() {
       {list.data && items.length === 0 && <EmptyState title={t('cpl.cert.empty')}>{t('cpl.cert.empty.body')}</EmptyState>}
       {items.length > 0 && (
         <ScrollRegion label={t('cpl.cert.region')}>
-          <table className="erp-cpl-table">
+          <table className="erp-table erp-cpl-table">
             <caption className="erp-visually-hidden">{t('cpl.cert.region')}</caption>
             <thead><tr>
               <th scope="col">{t('cpl.cert.col.employee')}</th><th scope="col">{t('cpl.cert.col.year')}</th><th scope="col">{t('cpl.cert.col.version')}</th><th scope="col">{t('cpl.cert.col.taxable')}</th>
