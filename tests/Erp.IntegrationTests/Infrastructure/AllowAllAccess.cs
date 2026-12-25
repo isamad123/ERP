@@ -30,6 +30,8 @@ public static class AllowAllAccess
 
         public ValueTask<bool> HoldsAsync(string permission, CancellationToken cancellationToken) => ValueTask.FromResult(true);
 
+        public ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, bool anyCompany, string? scopeKind, string? scopeDefinition, CancellationToken cancellationToken) => ValueTask.FromResult(true);
+
         public ValueTask<bool> CoversCompanyAsync(string permission, Guid? companyId, CancellationToken cancellationToken) => ValueTask.FromResult(true);
     }
 

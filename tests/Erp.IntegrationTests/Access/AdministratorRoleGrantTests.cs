@@ -222,4 +222,117 @@ public sealed class AdministratorRoleGrantTests(TenancyFixture fx) : IAsyncLifet
         Assert.Equal(HttpStatusCode.Created, business.Status);
         Assert.Equal("false", await AccessHarness.ScalarAsync<string>(owner, "select payload ->> 'granted_unheld' from iam.outbox_messages where event_type = 'iam.role_assigned' and aggregate_id = $1", Ct, checker));
     }
+
+    // ------------------------------------------------------------------ review of CR-210 (docs/reviews/CR-210-review.md)
+
+    private async Task<Guid> GroupAsync(Guid by) =>
+        (await _h.PostAsync(by, "/api/iam/user-groups", new { code = "g" + Guid.NewGuid().ToString("N")[..10], name = new { en = "Group" } }, Ct)).Json.GetProperty("id").GetGuid();
+
+    private Task<Guid> ScopeIdAsync(string code) => _h.ScalarAsync<Guid>("select id from iam.data_scopes where code = $1", Ct, code);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Review_CR_210_H1_FR_XM_32_no_order_of_approvals_gives_the_requester_the_role(bool roleFirst)
+    {
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var checker = await _h.UserAsync(Ct, null, "tenant_admin");
+        var payroll = await _h.RoleIdAsync("payroll_manager", Ct);
+        var group = await GroupAsync(admin);
+        var known = await _h.PostAsync(admin, $"/api/iam/user-groups/{group}/roles", new { roleId = await _h.RoleIdAsync("tenant_admin", Ct), reason = "x" }, Ct);
+        Assert.Equal(HttpStatusCode.OK, (await ApproveAsync(checker, known)).Status);
+
+        // Both requests are allowed when asked: the administrator holds all the group gives, and is not yet in it.
+        var join = await _h.PostAsync(admin, $"/api/iam/user-groups/{group}/members", new { userId = admin }, Ct);
+        var role = await _h.PostAsync(admin, $"/api/iam/user-groups/{group}/roles", new { roleId = payroll, reason = "x" }, Ct);
+        Assert.Equal(HttpStatusCode.OK, (await ApproveAsync(checker, roleFirst ? role : join)).Status);
+        Refused(await ApproveAsync(checker, roleFirst ? join : role));
+
+        var both = await _h.ScalarAsync<bool>("""
+            select exists (select 1 from iam.user_group_members where group_id = $1 and user_id = $2) and exists (select 1 from iam.user_group_roles where group_id = $1 and role_id = $3)
+            """, Ct, group, admin, payroll);
+        Assert.False(both);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Review_CR_210_H2_FR_KRN_IAM_12_nobody_opens_more_records_than_their_own_access_covers(bool permissionsFirst)
+    {
+        // An administrator who is also an employee holds the read permissions for their own records only.
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin", "employee");
+        var created = await _h.PostAsync(admin, "/api/iam/roles", new { code = "c" + Guid.NewGuid().ToString("N")[..10], name = new { en = "Mine" } }, Ct);
+        var role = created.Json.GetProperty("id").GetGuid();
+        Task<Answer> Scope(Guid scope, string resource) => _h.PutAsync(admin, $"/api/iam/roles/{role}/data-scopes", new { scopes = new[] { new { resource, dataScopeId = scope } }, reason = "x" }, Ct);
+        Task<Answer> Permissions() => _h.PutAsync(admin, $"/api/iam/roles/{role}/permissions", new { permissions = new[] { "hrm.employments.read", "hrm.persons.read" }, reason = "x" }, Ct);
+        var (all, own) = (await ScopeIdAsync("all"), await ScopeIdAsync("own"));
+
+        if (permissionsFirst)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await Permissions()).Status);
+            Refused(await Scope(all, "*"));
+            Refused(await Scope(all, "hrm.employments"));
+            Assert.Equal(HttpStatusCode.OK, (await Scope(own, "*")).Status); // no wider than their own
+        }
+        else
+        {
+            Assert.Equal(HttpStatusCode.OK, (await Scope(all, "*")).Status); // an empty role opens nothing
+            Refused(await Permissions());
+        }
+
+        // A role somebody else made with a wide scope is not theirs to take or give either.
+        var wide = await _h.RoleAsync(Ct, ["hrm.employments.read"], [("*", "all")]);
+        Refused(await GiveAsync(admin, admin, wide));
+        Refused(await GiveAsync(admin, await _h.UserAsync(Ct), wide));
+    }
+
+    [Fact]
+    public async Task Review_CR_210_M1_ruling_A_a_role_held_for_one_company_is_not_held_for_another()
+    {
+        var (mine, other) = (await _h.CompanyAsync(Ct), await _h.CompanyAsync(Ct));
+        var hr = await _h.RoleIdAsync("hr_admin", Ct);
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        await _h.AssignAsync(admin, hr, mine, _h.Today, null, Ct);
+        Refused(await GiveAsync(admin, admin, hr, other));
+        Refused(await GiveAsync(admin, admin, hr));
+
+        // The administrator of one company joins no group that gives a role for all companies.
+        var tenantAdmin = await _h.RoleIdAsync("tenant_admin", Ct);
+        var full = await _h.UserAsync(Ct, null, "tenant_admin");
+        var group = await GroupAsync(full);
+        var given = await _h.PostAsync(full, $"/api/iam/user-groups/{group}/roles", new { roleId = tenantAdmin, reason = "x" }, Ct);
+        Assert.Equal(HttpStatusCode.OK, (await ApproveAsync(admin, given)).Status);
+        var companyAdmin = await _h.UserAsync(Ct);
+        await _h.AssignAsync(companyAdmin, tenantAdmin, mine, _h.Today, null, Ct);
+        Refused(await _h.PostAsync(companyAdmin, $"/api/iam/user-groups/{group}/members", new { userId = companyAdmin }, Ct));
+    }
+
+    [Fact]
+    public async Task Review_CR_210_M2_a_pack_role_has_no_exception_and_the_group_events_record_it()
+    {
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var checker = await _h.UserAsync(Ct, null, "tenant_admin");
+        var target = await _h.UserAsync(Ct);
+        var pack = await _h.RoleAsync(Ct, ["hrm.employments.read"]);
+        await using (var owner = await _h.OwnerAsync(null, Ct))
+        {
+            await AccessHarness.ExecAsync(owner, "update iam.roles set source = 'pack' where id = $1", Ct, pack);
+        }
+
+        Refused(await GiveAsync(admin, target, pack));
+
+        var group = await GroupAsync(admin);
+        var role = await _h.PostAsync(admin, $"/api/iam/user-groups/{group}/roles", new { roleId = await _h.RoleIdAsync("payroll_officer", Ct), reason = "x" }, Ct);
+        Assert.Equal(HttpStatusCode.OK, (await ApproveAsync(checker, role)).Status);
+        var member = await _h.PostAsync(admin, $"/api/iam/user-groups/{group}/members", new { userId = target }, Ct);
+
+        // The approver sees which roles the person gets by joining.
+        var inbox = await _h.GetAsync(checker, "/api/iam/maker-checker-requests/pending", Ct);
+        var shown = inbox.Json.GetProperty("toDecide").EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == Request(member)).GetRawText();
+        Assert.Contains("changes.detail.role", shown, StringComparison.Ordinal);
+        Assert.Contains(await _h.ScalarAsync<string>("select name_i18n ->> 'en' from iam.roles where code = 'payroll_officer'", Ct) ?? "?", shown, StringComparison.Ordinal);
+
+        Assert.Equal(HttpStatusCode.OK, (await ApproveAsync(checker, member)).Status);
+        Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from iam.outbox_messages where aggregate_id = $1 and payload ->> 'granted_unheld' = 'true'", Ct, group));
+    }
 }

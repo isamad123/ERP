@@ -240,6 +240,13 @@ public interface ICallerAccess
     /// for all companies. A null company means "all companies", which only an all-companies assignment covers.
     /// </summary>
     ValueTask<bool> CoversCompanyAsync(string permission, Guid? companyId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// True when the caller holds the permission at least as widely as a role that would give it (review CR-210): through one assignment covering the
+    /// company (null: all companies; <paramref name="anyCompany"/>: whichever, for a change of the role itself) whose data scope reaches at least the
+    /// records of the scope given (kind and definition as stored in <c>iam.data_scopes</c>; a null kind opens no record).
+    /// </summary>
+    ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, bool anyCompany, string? scopeKind, string? scopeDefinition, CancellationToken cancellationToken);
 }
 
 /// <summary>

@@ -205,6 +205,25 @@ internal static class AccessDb
 
     public static JsonSerializerOptions JsonOptions { get; } = new(JsonSerializerDefaults.Web);
 
+    /// <summary>The resource a permission is about: its code without the action.</summary>
+    public static string ResourceOf(string permission) => permission.LastIndexOf('.') is > 0 and var dot ? permission[..dot] : permission;
+
+    /// <summary>A role's data scopes per resource (<c>*</c>: every resource without one of its own): kind and definition.</summary>
+    public static async Task<Dictionary<string, (string Kind, string Definition)>> RoleScopesAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid roleId, CancellationToken ct)
+    {
+        await using var command = IdentityDb.Command(c, tx, """
+            select rds.resource_type, ds.kind, ds.definition::text from iam.role_data_scopes rds join iam.data_scopes ds on ds.id = rds.data_scope_id where rds.role_id = $1
+            """, roleId);
+        await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        var scopes = new Dictionary<string, (string, string)>(StringComparer.Ordinal);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            scopes[reader.GetString(0)] = (reader.GetString(1), reader.GetString(2));
+        }
+
+        return scopes;
+    }
+
     /// <summary>True when the role holds a (not retired) permission flagged sensitive: a privileged role (Q10).</summary>
     public static async Task<bool> IsSensitiveRoleAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid roleId, CancellationToken ct) =>
         await IdentityDb.ScalarAsync<bool>(c, tx, """

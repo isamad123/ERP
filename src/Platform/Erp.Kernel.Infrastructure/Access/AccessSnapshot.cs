@@ -63,6 +63,29 @@ internal sealed record ScopeRule(string Kind, IReadOnlyList<Guid> Ids, bool Incl
         }
     }
 
+    /// <summary>
+    /// Whether <paramref name="mine"/> surely reaches every record <paramref name="wanted"/> opens: everything without conditions, the same scope, or a list of
+    /// companies, branches or units containing the other's. A person's own records are always theirs to have. Anything not provable is "no".
+    /// </summary>
+    public static bool Reaches(ScopeRule? mine, ScopeRule? wanted)
+    {
+        var lists = wanted?.Kind is Companies or Branches or OrgUnits;
+        if (wanted is null || (lists && wanted.Ids.Count == 0) || wanted.Kind == Own)
+        {
+            return true;
+        }
+
+        if (mine is null)
+        {
+            return false;
+        }
+
+        // Every condition of mine must be one of theirs too, at least as strict; so a scope without conditions covers one with them.
+        var conditions = mine.Conditions.All(m => wanted.Conditions.Any(w => w.Attribute == m.Attribute && w.Values.All(v => m.Values.Contains(v, StringComparer.Ordinal))));
+        return conditions && (mine.Kind == All
+            || (mine.Kind == wanted.Kind && (mine.IncludeChildren || !wanted.IncludeChildren) && (!lists || wanted.Ids.All(mine.Ids.Contains))));
+    }
+
     /// <summary>A scope that matches no row (unreadable definition or unknown kind).</summary>
     public static ScopeRule Nothing { get; } = new(Companies, [], false, []);
 

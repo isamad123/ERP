@@ -183,6 +183,16 @@ public sealed partial class AccessAdministrationService
             case AccessChange.AddMember:
             case AccessChange.RemoveMember:
                 details.Add(new ChangeDetail("changes.detail.member", "names", Names: await Names(UserName, change.UserId).ConfigureAwait(false)));
+                if (change.Kind == AccessChange.AddMember)
+                {
+                    // What the person gets by joining (review CR-210 H1): the approver decides on these roles, not on a group's name.
+                    foreach (var (role, company, _, _) in await SodStore.GroupRolesAsync(c, tx, change.GroupId!.Value, today, ct).ConfigureAwait(false))
+                    {
+                        await Role(role).ConfigureAwait(false);
+                        await Company(company).ConfigureAwait(false);
+                    }
+                }
+
                 return (await Names(GroupName, change.GroupId).ConfigureAwait(false), details);
 
             case AccessChange.SetSetting:

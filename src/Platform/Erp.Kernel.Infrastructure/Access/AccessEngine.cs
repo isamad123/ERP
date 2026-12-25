@@ -93,6 +93,16 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         (await SnapshotAsync(cancellationToken).ConfigureAwait(false)).Granting(permission)
             .Any(g => g.Assignment.CompanyId is null || (companyId is not null && g.Assignment.CompanyId == companyId));
 
+    public async ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, bool anyCompany, string? scopeKind, string? scopeDefinition, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(permission);
+        var resource = AccessDb.ResourceOf(permission);
+        var wanted = scopeKind is null ? null : ScopeRule.Parse(scopeKind, scopeDefinition ?? "{}");
+        return (await SnapshotAsync(cancellationToken).ConfigureAwait(false)).Granting(permission)
+            .Any(g => (anyCompany || g.Assignment.CompanyId is null || (companyId is not null && g.Assignment.CompanyId == companyId))
+                && ScopeRule.Reaches(g.Role.ScopeFor(resource), wanted));
+    }
+
     /// <summary>Every permission the user holds today (for "cannot grant what you do not hold").</summary>
     public async Task<IReadOnlySet<string>> PermissionsAsync(CancellationToken cancellationToken)
     {

@@ -15,7 +15,8 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// Roles, assignments, groups, maker-checker and previews (slice S1.06 build items 2, 4, 6, 7, 8, 9). The rules that
 /// the generated write endpoints could not apply, which CR-020 and CR-021 therefore closed, live here:
 /// <list type="bullet">
-/// <item>Nobody can give a role a permission they do not hold, or give anyone a role containing one (spec 02 BR); a
+/// <item>Nobody can give a role a permission they do not hold, or give anyone a role containing one (spec 02 BR); holding
+/// it counts only for the companies and the records their own access covers (review CR-210); a
 /// field rule can never open a field wider than the caller's own access to it. One exception (CR-210): a tenant
 /// administrator may give a standard role to somebody else (<see cref="AdministratorMayGiveAsync"/>).</item>
 /// <item>A role given for one company is given only by someone holding <c>iam.roles.assign</c> for that company (or for
@@ -108,7 +109,8 @@ public sealed partial class AccessAdministrationService(
             }
 
             var copied = source is { } s ? await AccessDb.RolePermissionsAsync(c, tx, s, cancellationToken).ConfigureAwait(false) : [];
-            if (await FirstUnheldAsync(copied, cancellationToken).ConfigureAwait(false) is not null)
+            if (source is { } copiedFrom
+                && !await CoversAsync(copied, await AccessDb.RoleScopesAsync(c, tx, copiedFrom, cancellationToken).ConfigureAwait(false), null, anyCompany: true, cancellationToken).ConfigureAwait(false))
             {
                 return AccessResult.Forbidden(CannotGrantUnheld);
             }
@@ -217,6 +219,8 @@ public sealed partial class AccessAdministrationService(
                 return AccessResult.Invalid(UnknownPermission);
             }
 
+            // The gate before the role, as every path that gives a role takes them (review CR-210 L6: two orders could deadlock).
+            await IdentityDb.ExecuteAsync(c, tx, "select pg_advisory_xact_lock($1)", cancellationToken, SodStore.GateLock).ConfigureAwait(false);
             if (await AccessDb.LockRoleAsync(c, tx, roleId, cancellationToken).ConfigureAwait(false) is null)
             {
                 return AccessResult.NotFound;
@@ -576,6 +580,11 @@ public sealed partial class AccessAdministrationService(
             return (AccessResult.Forbidden(CannotGrantUnheld), false);
         }
 
+        if (change.Kind is AccessChange.SetPermissions or AccessChange.SetDataScopes && !await CoversRoleChangeAsync(c, tx, change, granted, ct).ConfigureAwait(false))
+        {
+            return (AccessResult.Forbidden(CannotGrantUnheld), false);
+        }
+
         if (change.Kind == AccessChange.SetFieldPolicies)
         {
             foreach (var field in change.Fields!)
@@ -618,7 +627,7 @@ public sealed partial class AccessAdministrationService(
         var unheld = false;
         foreach (var (role, company) in given)
         {
-            if (await FirstUnheldAsync(await AccessDb.RolePermissionsAsync(c, tx, role, ct).ConfigureAwait(false), ct).ConfigureAwait(false) is null)
+            if (await CoversAsync(await AccessDb.RolePermissionsAsync(c, tx, role, ct).ConfigureAwait(false), await AccessDb.RoleScopesAsync(c, tx, role, ct).ConfigureAwait(false), company, anyCompany: false, ct).ConfigureAwait(false))
             {
                 continue;
             }
@@ -631,7 +640,10 @@ public sealed partial class AccessAdministrationService(
             unheld = true;
         }
 
-        return (null, unheld);
+        // Also when the exception is needed only now, at the approval: the group or the role may have gained what the requester does not hold since they asked (review CR-210 H1).
+        return unheld && await GainsAsync(c, tx, change, requester, ct).ConfigureAwait(false)
+            ? (AccessResult.Forbidden(CannotGrantUnheld), false)
+            : (null, unheld);
     }
 
     /// <summary>
@@ -670,6 +682,58 @@ public sealed partial class AccessAdministrationService(
                 join iam.roles r on r.id = mine.role_id and lower(r.code) = lower($5) and r.is_active and not r.is_deleted
                 where mine.company_id is null or mine.company_id = $3::uuid)
             """, ct, role, me, company, Today(clock.UtcNow), ProtectedRoles.TenantAdmin).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Whether the caller holds every one of these permissions at least as widely as a role with these data scopes gives them: for the company, and over at
+    /// least the same records (review CR-210 H2, M1). An administrator holding the employee role may read their own record; that is not "holding" everybody's.
+    /// </summary>
+    private async Task<bool> CoversAsync(IEnumerable<string> codes, Dictionary<string, (string Kind, string Definition)> scopes, Guid? company, bool anyCompany, CancellationToken ct)
+    {
+        foreach (var code in codes)
+        {
+            (string Kind, string Definition)? scope = scopes.TryGetValue(AccessDb.ResourceOf(code), out var own) ? own : scopes.TryGetValue(RoleRules.AnyResource, out var any) ? any : null;
+            if (!await caller.CoversReachAsync(code, company, anyCompany, scope?.Kind, scope?.Definition, ct).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// A change of a role's permissions or data scopes opens no record the caller's own access does not cover, in either order: permissions added to a role with a
+    /// wide scope, or a wider scope for permissions it has.
+    /// </summary>
+    private async Task<bool> CoversRoleChangeAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, IReadOnlyList<string> added, CancellationToken ct)
+    {
+        var scopes = await AccessDb.RoleScopesAsync(c, tx, change.RoleId!.Value, ct).ConfigureAwait(false);
+        if (change.Kind == AccessChange.SetPermissions)
+        {
+            return await CoversAsync(added, scopes, null, anyCompany: true, ct).ConfigureAwait(false);
+        }
+
+        foreach (var scope in change.Scopes!)
+        {
+            if (scope.DataScopeId is not { } id)
+            {
+                scopes.Remove(scope.Resource); // the resource then follows the role's scope for every resource, if it has one
+                continue;
+            }
+
+            await using var command = IdentityDb.Command(c, tx, "select kind, definition::text from iam.data_scopes where id = $1", id);
+            await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                scopes[scope.Resource] = (reader.GetString(0), reader.GetString(1));
+            }
+        }
+
+        var touched = change.Scopes!.Select(s => s.Resource).ToHashSet(StringComparer.Ordinal);
+        var affected = (await AccessDb.RolePermissionsAsync(c, tx, change.RoleId.Value, ct).ConfigureAwait(false))
+            .Where(p => AccessDb.ResourceOf(p) is var r && (touched.Contains(r) || (touched.Contains(RoleRules.AnyResource) && !scopes.ContainsKey(r))));
+        return await CoversAsync(affected, scopes, null, anyCompany: true, ct).ConfigureAwait(false);
     }
 
     /// <summary>Whether this person gains the role given: they are the person it is given to, or a member of the group it is given to.</summary>

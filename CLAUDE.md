@@ -151,7 +151,7 @@ Run from the repository root. Tests use Microsoft Testing Platform (`global.json
   data in `*/Access/baseline-roles.json`, applied by provisioning and `migrate`. Access tests use the real engine (`tests/Erp.IntegrationTests/Access`);
   the isolation suite keeps allow-all doubles (`AllowAllAccess`).
   Giving roles (CR-210): nobody gives a role holding permissions they lack, except a tenant administrator giving a standard role (`source = 'module'`) to somebody else; a sensitive one then always waits for a second person
-  (`AccessAdministrationService.AdministratorMayGiveAsync`, tests `AdministratorRoleGrantTests`).
+  (`AccessAdministrationService.AdministratorMayGiveAsync`, tests `AdministratorRoleGrantTests`). "Holding" counts for the companies and records the caller's own access covers (`ICallerAccess.CoversReachAsync`): **a new path that gives permissions or widens a scope asks that, never `HoldsAsync`**.
 - Numbering (S1.08): one kernel service (`INumberAllocator`) gives every document number; tables declare `numbering:` in the data design.
   Default schemes are seeded by provisioning and `migrate` (`NumberingSetup`). Invariant 6 tests: `--filter-trait "Invariant=6"`.
 - Settings and flags (S1.09a): declared in `<module>.Infrastructure/Settings/settings.yaml`; `generate` checks the manifest and writes

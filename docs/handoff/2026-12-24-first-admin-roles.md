@@ -1,7 +1,6 @@
 # Handoff: the first administrator can give HR and payroll roles (CR-210)
 
-**State:** built and tested on branch `fix/first-admin-hr-roles`, committed locally, not pushed. **Next:** fresh Opus review (class B, permissions) into
-`docs/reviews/`, then pull request and merge when CI is green.
+**State:** built and tested on branch `fix/first-admin-hr-roles`, reviewed (`docs/reviews/CR-210-review.md`), high and medium findings fixed.
 
 **What changed.** A tenant administrator may give a standard role (`iam.roles.source = 'module'`) to somebody else without holding its permissions. Code:
 `AccessAdministrationService.cs` (`CheckGivenRolesAsync`, `AdministratorMayGiveAsync`, `GainsAsync`, `NeedsSecondPersonAsync`), its `.Changes.cs` (approval) and
@@ -10,6 +9,9 @@
 **Safeguards.** Only the Tenant Admin role, for its own company; never to oneself, directly, through a group, or by joining the group while the request waits; a
 sensitive role always waits for a second person, also with `iam.maker_checker.sensitive_roles` off; adding permissions, copying roles, and giving customers' own or
 pack roles keep the strict rule.
+
+**Holding is measured by reach.** `ICallerAccess.CoversReachAsync` (additive) compares company and data scope (`ScopeRule.Reaches`): used for roles given, permissions
+added, scopes set and roles copied.
 
 **For the reviewer to look at.** (1) The gate's advisory lock is now taken before the check of roles given (a group's roles and members cannot change between check
 and write). (2) Accepted by the product owner: one administrator can make a second account an administrator and approve from it; every step is recorded.
