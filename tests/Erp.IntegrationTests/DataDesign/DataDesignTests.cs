@@ -72,7 +72,10 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.74c-r2: exchange rate types and rates.
         // S1.74c (387, and 389 with doc.printers and doc.print_jobs) and S1.74b2 (CR-182): itg.portable_exports.
         // S1.81a (CR-199 Part A): field journey assignments, the employees they name, and who was covered on each day (review M1).
-        Assert.Equal(394, design.Count);
+        // S1.82a (CR-201): the early salary releases and their append-only ledger.
+        Assert.Equal(396, design.Count);
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "early_salary_releases");
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "early_salary_transactions");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "field_journeys");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "field_journey_members");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "field_journey_days");
