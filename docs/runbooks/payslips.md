@@ -35,3 +35,8 @@ continues with the payslips still missing. The notices go out through `hrm.paysl
 
 ## 6. Payroll reports
 `/payroll/reports` (permission `hrm.pay_reports.read`) shows nine read views of a locked run's results; each is also an export type `hrm.rpt_pay_<code>` in the export centre. Official statutory return layouts are S1.46.
+
+## Early salary slips (S1.82a)
+An early salary run uses its own template, code `payslip_early` (English and Urdu samples are shipped). Its slip says "early payment, provisional", lists the projected month and the amount paid now.
+With `hrm.pay.early_slip_show_provisional_tax` off, the income tax line and the total of the projected deductions are left out. A company with its own `payslip` template keeps it unchanged; it can
+show what was already paid and what is carried forward with the fields `early.already_paid`, `early.carried_forward` and `early_carried[]`.
