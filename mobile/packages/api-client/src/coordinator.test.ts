@@ -111,6 +111,20 @@ describe('sync coordinator (FR-HRM-OFF-10, OFF-11, OFF-15)', () => {
     });
   }
 
+  it('S1.76a R-1973: a shut customer is never told as an ended session (signing out would erase the queue); an ended session still is, and both go once the server answers', async () => {
+    let answer: HttpResponse | null = json(403, { title: 'errors.tenant.locked' });
+    const r = rig((req) => answer ?? online(req));
+    await r.store.open();
+    const reasons = async () => { await r.coordinator.sync(true); return (await r.coordinator.status()).reasons; };
+    expect(await reasons()).toEqual(['shut']);
+    answer = json(401, { title: 'errors.iam.session.ended' });
+    expect(await reasons()).toEqual(['session']);
+    answer = json(403, { title: 'errors.licence.locked' });
+    expect(await reasons()).toEqual(['shut']);
+    answer = null;
+    expect(await reasons()).toEqual(['idle']);
+  });
+
   it('S1.76a R-1970, R-1873: a read-only customer still answers reads: the synchronisation finishes, and the queue it sent waits, to go when the customer is open again', async () => {
     let shut = true;
     const r = rig((req) => (shut && req.method !== 'GET' ? json(403, { title: 'errors.tenant.read_only' }) : online(req)));

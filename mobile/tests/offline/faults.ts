@@ -466,11 +466,11 @@ export const faults: Record<string, (c: Cell) => Promise<void>> = {
   },
 
   async customer_suspended(c) {
-    await shut(c, 'suspended', 'errors.tenant.locked', { result: 'session', reason: 'session' });
+    await shut(c, 'suspended', 'errors.tenant.locked', { result: 'session', reason: 'shut' });
   },
 
   async licence_locked(c) {
-    await shut(c, 'locked', 'errors.licence.locked', { result: 'session', reason: 'session' });
+    await shut(c, 'locked', 'errors.licence.locked', { result: 'session', reason: 'shut' });
   },
 
   async customer_read_only(c) {

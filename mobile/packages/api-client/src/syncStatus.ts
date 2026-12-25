@@ -4,7 +4,7 @@ import { defaultOutboxOptions } from './outbox.ts';
 import { taskReasonCode } from './tasks.ts';
 
 /** The reasons a sync may not be moving, in plain-language keys the screens map to text (FR-HRM-OFF-10). */
-export type SyncReason = 'offline' | 'session' | 'locked' | 'update_required' | 'failing' | 'clock' | 'conflicts' | 'in_review' | 'idle';
+export type SyncReason = 'offline' | 'session' | 'shut' | 'locked' | 'update_required' | 'failing' | 'clock' | 'conflicts' | 'in_review' | 'idle';
 
 export interface SyncStatus {
   /** Captured on this phone or being sent. */
@@ -32,6 +32,8 @@ export interface SyncFacts {
   /** Stored data locked by the policy's offline limit (OFF-11). */
   locked: boolean;
   sessionEnded: boolean;
+  /** The whole customer is suspended or its licence locked: nothing the person can do, least of all sign out, which would erase what waits (S1.76a, R-1973). */
+  shut?: boolean;
   updateRequired: boolean;
 }
 
@@ -50,7 +52,8 @@ export function describeSync(facts: SyncFacts, options: Pick<OutboxOptions, 'fai
   const clockFlagged = facts.items.some((i) => i.clockFlagged);
   const reasons: SyncReason[] = [];
   if (facts.updateRequired) reasons.push('update_required');
-  if (facts.sessionEnded) reasons.push('session');
+  if (facts.shut) reasons.push('shut');
+  else if (facts.sessionEnded) reasons.push('session');
   if (facts.locked) reasons.push('locked');
   if (!facts.online) reasons.push('offline');
   if (failing > 0) reasons.push('failing');

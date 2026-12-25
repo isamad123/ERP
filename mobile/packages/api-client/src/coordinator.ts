@@ -1,4 +1,4 @@
-import { ApiError, OfflineError } from './errors.ts';
+import { ApiError, OfflineError, customerShut } from './errors.ts';
 import type { ApiClient } from './client.ts';
 import type { Outbox } from './outbox.ts';
 import type { OfflineStore } from './store.ts';
@@ -8,7 +8,7 @@ import type { SyncStatus } from './syncStatus.ts';
 import type { Clock } from './types.ts';
 
 export interface SyncOutcome {
-  /** `done` = reached the server and finished; `offline` = no answer; `session` = the session ended (sign-in again); `wipe` = the server ordered a wipe; `update` = the app is too old; `locked` = the policy's offline limit locked the data; `busy` = a run was already going. */
+  /** `done` = reached the server and finished; `offline` = no answer; `session` = the session ended (sign-in again) or the customer is shut (`status()` says which); `wipe` = the server ordered a wipe; `update` = the app is too old; `locked` = the policy's offline limit locked the data; `busy` = a run was already going. */
   result: 'done' | 'offline' | 'session' | 'wipe' | 'update' | 'locked';
   pulled: number;
   sent: number;
@@ -27,6 +27,7 @@ export class SyncCoordinator {
   private running: Promise<SyncOutcome> | null = null;
   private online = true;
   private sessionEnded = false;
+  private shut = false;
   private updateRequired = false;
   private locked = false;
   private listeners = new Set<() => void>();
@@ -100,6 +101,7 @@ export class SyncCoordinator {
       await this.store.set(LAST_SYNC, this.clock.now().toISOString());
       this.online = true;
       this.sessionEnded = false;
+      this.shut = false;
       this.updateRequired = false;
     } catch (error) {
       return this.fail(error, out);
@@ -120,7 +122,8 @@ export class SyncCoordinator {
         return { ...out, result: 'update' };
       }
       if (error.status === 401 || error.status === 403) {
-        this.sessionEnded = true;
+        this.shut = customerShut(error);
+        this.sessionEnded = !this.shut;
         return { ...out, result: 'session' };
       }
     }
@@ -140,6 +143,7 @@ export class SyncCoordinator {
       online: this.online,
       locked: this.locked,
       sessionEnded: this.sessionEnded,
+      shut: this.shut,
       updateRequired: this.updateRequired,
     });
   }
