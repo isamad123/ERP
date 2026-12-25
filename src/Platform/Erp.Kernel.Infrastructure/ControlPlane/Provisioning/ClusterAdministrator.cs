@@ -18,7 +18,7 @@ public sealed record ClusterInfo(Guid Id, string Name, string Host, int Port, st
 /// </summary>
 public sealed partial class ClusterAdministrator(ISecretStore secrets)
 {
-    public async Task<NpgsqlConnection> OpenAdminAsync(ClusterInfo cluster, string database, CancellationToken cancellationToken)
+    public async Task<NpgsqlConnection> OpenAdminAsync(ClusterInfo cluster, string database, CancellationToken cancellationToken, int? commandSeconds = null)
     {
         ArgumentNullException.ThrowIfNull(cluster);
         var admin = DatabaseCredential.Parse(await secrets.GetAsync(cluster.AdminSecretRef, cancellationToken).ConfigureAwait(false)
@@ -33,6 +33,11 @@ public sealed partial class ClusterAdministrator(ISecretStore secrets)
             Pooling = false,
             ApplicationName = "erp-provisioning",
         };
+        if (commandSeconds is { } seconds)
+        {
+            builder.CommandTimeout = seconds;
+        }
+
         var connection = new NpgsqlConnection(builder.ConnectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         return connection;

@@ -163,7 +163,7 @@ public static class PushRelayClientRules
             PushRelayErrors.LicenceStale => new(PushDelivery.Retry, PushRelayClientHealth.LicenceStale, true),
             PushRelayErrors.NotLicensed or PushRelayErrors.LicenceExpired or PushRelayErrors.LicenceBlocked or PushRelayErrors.LicenceInvalid or PushRelayErrors.NotOnPremises
                 => new(PushDelivery.Retry, PushRelayClientHealth.LicenceRefused, true),
-            PushRelayErrors.RateLimited => new(PushDelivery.Retry, PushRelayClientHealth.RateLimited, true),
+            PushRelayErrors.RateLimited => new(PushDelivery.Busy, PushRelayClientHealth.RateLimited, true),
             PushRelayErrors.InProgress => new(PushDelivery.Retry, PushRelayClientHealth.Ok, true),
             PushRelayErrors.ProviderUnavailable or PushRelayErrors.LimitsNotSet or PushRelayErrors.NotConfigured => new(PushDelivery.Retry, PushRelayClientHealth.ProviderUnavailable, true),
             // Only the token can be wrong here (the adapter replaced everything else): a refused token is a token that ends.

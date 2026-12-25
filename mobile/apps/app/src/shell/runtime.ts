@@ -40,6 +40,7 @@ export interface RuntimeDeps {
 }
 
 const DAY = 24 * 3_600_000;
+const nobody = (): RuntimeState => ({ active: false, syncing: false, sync: null, widgets: [], uploads: [], branding: { name: null, primary: null, logoPath: null }, push: 'unknown', permissions: new Set(), timeZone: 'UTC', languages: ['en', 'ur'], outcome: null });
 
 export class ShellRuntime {
   readonly screens = new ScreenRegistry();
@@ -59,9 +60,37 @@ export class ShellRuntime {
     for (const [prefix, preparer] of this.preparers) if (item.command.startsWith(prefix)) return preparer(item);
     return undefined;
   };
-  private current: RuntimeState = { active: false, syncing: false, sync: null, widgets: [], uploads: [], branding: { name: null, primary: null, logoPath: null }, push: 'unknown', permissions: new Set(), timeZone: 'UTC', languages: ['en', 'ur'], outcome: null };
+  private current: RuntimeState = nobody();
+  /** What the functions remember while the app runs (`onForget`), and a count that a slow answer meant for the person before can be told by (R-1802). */
+  private readonly forgetters: (() => void)[] = [];
+  private person = 0;
 
-  constructor(private readonly d: RuntimeDeps) {}
+  constructor(private readonly d: RuntimeDeps) {
+    d.keeper.onErased(() => this.forget());
+  }
+
+  /**
+   * A function that keeps anything of the person in memory between screens (their accepted location notice, a list) registers how it forgets it: the app keeps running when one
+   * person signs out and another signs in, so erasing the database alone would leave it (R-1802).
+   */
+  onForget(forget: () => void): void {
+    this.forgetters.push(forget);
+  }
+
+  private forget(): void {
+    this.person += 1;
+    this.cancelTimer?.();
+    this.cancelTimer = null;
+    this.coordinator = null;
+    this.outbox = null;
+    this.store = null;
+    this.api = null;
+    this.policy = readPolicy(null);
+    this.rawPolicy = null;
+    this.uploads.clear();
+    for (const forget of this.forgetters) forget();
+    this.set(nobody());
+  }
 
   get state(): RuntimeState {
     return this.current;
@@ -102,8 +131,8 @@ export class ShellRuntime {
   }
 
   /** A function screen queued or sent an action: the status bar and the Sync status screen show it at once. */
-  async actionsChanged(): Promise<void> {
-    await this.refreshStatus();
+  actionsChanged(): Promise<void> {
+    return this.refreshStatus();
   }
 
   /** A function whose actions carry files registers how they are uploaded before the action is sent (S1.70b: the field tasks' evidence); one per command prefix. */
@@ -170,8 +199,10 @@ export class ShellRuntime {
   }
 
   private async loadMe(api: ApiClient): Promise<void> {
+    const person = this.person;
     try {
       const me = (await api.json<{ permissions?: { code?: string }[]; timeZone?: string; languages?: { enabled?: string[] } }>('GET', '/api/kernel/me')).body;
+      if (person !== this.person) return;
       const codes = new Set((me?.permissions ?? []).map((p) => p.code).filter((c): c is string => typeof c === 'string'));
       const enabled = (me?.languages?.enabled ?? []).filter((l) => l === 'en' || l === 'ur');
       this.set({ permissions: codes, timeZone: typeof me?.timeZone === 'string' ? me.timeZone : 'UTC', languages: enabled.length ? enabled : ['en'] });
@@ -197,17 +228,21 @@ export class ShellRuntime {
     const store = this.store;
     const api = this.api;
     if (!coordinator || !store || !api || this.current.syncing) return null;
+    const person = this.person;
     this.set({ syncing: true });
     try {
       const outcome = await coordinator.sync(force);
+      if (person !== this.person) return outcome.result;
       if (outcome.result === 'done') await this.d.controller.recordContact();
       const online = outcome.result === 'done';
       const widgets = this.visible();
       const refreshed = await refreshWidgets(store, widgets, { api, clock: this.d.clock, syncStatus: () => coordinator.status() }, this.current.widgets.map((w) => w.state), online);
-      this.set({ widgets: widgets.map((widget, i) => ({ widget, state: refreshed[i] as WidgetState })), outcome: outcome.result, sync: await coordinator.status(), uploads: this.uploads.list() });
+      const sync = await coordinator.status();
+      if (person !== this.person) return outcome.result;
+      this.set({ widgets: widgets.map((widget, i) => ({ widget, state: refreshed[i] as WidgetState })), outcome: outcome.result, sync, uploads: this.uploads.list() });
       return outcome.result;
     } finally {
-      this.set({ syncing: false });
+      if (person === this.person) this.set({ syncing: false });
     }
   }
 
@@ -268,16 +303,14 @@ export class ShellRuntime {
     return this.api;
   }
 
-  /** Sign-out with unsent actions: the count to warn with (OFF-12). */
-  unsent(): Promise<number> {
-    return this.d.keeper.unsynced();
+  /** Sign-out with unsent actions: the count to warn with (OFF-12); null when the store is not open (locked, or a file that could not be opened), so nobody can count them (review M1). */
+  async unsent(): Promise<number | null> {
+    return this.d.keeper.isOpen ? this.d.keeper.unsynced() : null;
   }
 
-  /** The person confirmed sign-out: push ends, the database, key and files are erased, then the session ends. */
+  /** The person confirmed sign-out: the store closes, then the controller erases the database, key and files, ends the push address and tells the server, which ends the session's push address too. */
   async signOut(): Promise<void> {
-    await this.turnPushOff().catch(() => undefined);
     await this.stop();
-    await this.d.keeper.erase();
     await this.d.controller.signOut();
   }
 

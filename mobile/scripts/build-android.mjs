@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mergedManifestProblems } from './permissions.mjs';
+import { mergedManifestProblems, transferProblems } from './permissions.mjs';
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'app');
 const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
@@ -33,8 +33,12 @@ const merged = (function find(dir) {
   return null;
 })(join(android, 'app', 'build', 'intermediates'));
 if (!merged) { console.error('the merged release manifest was not found'); process.exit(1); }
-const permissionProblems = mergedManifestProblems(readFileSync(merged, 'utf8'));
+const manifest = readFileSync(merged, 'utf8');
+const permissionProblems = mergedManifestProblems(manifest);
 if (permissionProblems.length) { console.error('location permissions FAILED:\n  ' + permissionProblems.join('\n  ')); process.exit(1); }
+// R-1803: nothing of the app is copied to a cloud backup or to a new phone.
+const copied = transferProblems(manifest, readFileSync(join(android, 'app', 'src', 'main', 'res', 'xml', 'erp_no_transfer.xml'), 'utf8'));
+if (copied.length) { console.error('backup and transfer rules FAILED:\n  ' + copied.join('\n  ')); process.exit(1); }
 const list = run('./gradlew', [':app:dependencies', '--configuration', 'releaseRuntimeClasspath', '--no-daemon', '--console=plain', '-q'], android, true);
 writeFileSync(join(android, 'native-dependencies.txt'), list);
 console.log('release package built: android/app/build/outputs/apk/release/app-release.apk');

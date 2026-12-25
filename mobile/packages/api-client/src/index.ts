@@ -1,5 +1,8 @@
-// The client layer's front door. A module is exported whole (`export *`): naming every member again cost about 35 KB of the app's Hermes bundle (S1.71c, R-1741). Only a module whose
-// names meet another module's lists its members, with the other name for the one that would clash; the type check fails when two modules meet.
+// The client layer's front door. A module is exported whole (`export *`): naming every member again cost about 35 KB of the app's Hermes bundle (S1.71c, R-1741). When two
+// modules have a name in common the type check fails: name the winner here (the lines without `as`) and give the other one a name of its own (`as`). S1.76a fixes: the last five too.
+export { progressGaps } from './tasks.ts';
+export type { AnswerValue } from './performance.ts';
+export type { Question } from './jobs.ts';
 export * from './client.ts';
 export * from './errors.ts';
 export * from './fetchTransport.ts';
@@ -24,33 +27,22 @@ export * from './documents.ts';
 export * from './tasks.ts';
 export * from './taskEvidence.ts';
 export * from './pay.ts';
-export {
-  checkEnrolment, fetchCatalogue, fetchMyCertifications, fetchMyLearning, fetchMyRequirements, LearningCache, learningChip, learningReasonCode, readCatalogue, readCertifications, readMyLearning, readRequirements,
-  requestEnrolment, withdrawEnrolment,
-} from './learning.ts';
+export * from './learning.ts';
+export type { Enrolled as EnrolmentAnswer, Requirement as TrainingRequirement, SessionSummary as LearningSessionSummary } from './learning.ts';
+export * from './performance.ts';
+export { progressGaps as goalProgressGaps } from './performance.ts';
 export type {
-  CatalogueCourse, Certification, Enrolled as EnrolmentAnswer, EnrolmentCheck, LearningKept, LearningRecord, MyEnrolment, MyLearning, Requirement as TrainingRequirement,
-  SessionSummary as LearningSessionSummary,
-} from './learning.ts';
-export {
-  acknowledgeResult, declineReview, fetchMyCycles, fetchMyGoals, fetchMyResult, fetchMyReviews, fetchReviewForm, goalChip, missingAnswers, performanceReasonCode, progressBody, progressGaps as goalProgressGaps,
-  readReviewForm, recordProgress, reviewChip, ReviewDrafts, saveReviewAnswers, submitReview,
+  Answers as ReviewAnswers, AnswerValue as ReviewAnswerValue, BlockKind as ReviewBlockKind, FormBlock as ReviewBlock, Goal as PerformanceGoal, MyResult as MyReviewResult, ProgressGap as GoalProgressGap,
 } from './performance.ts';
-export type {
-  Answers as ReviewAnswers, AnswerValue as ReviewAnswerValue, BlockKind as ReviewBlockKind, FormBlock as ReviewBlock, Goal as PerformanceGoal, GoalProgressInput, MyCycle, MyResult as MyReviewResult,
-  ProgressGap as GoalProgressGap, ReviewDraft, ReviewForm, ReviewTask,
-} from './performance.ts';
-export { applicationChip, applyGaps, applyToPosting, fetchMyApplications, fetchPosting, fetchPostings, jobsReasonCode, plainLines, readPostingDetail, withdrawApplication } from './jobs.ts';
-export type { AnswerValue as JobAnswerValue, ApplyGap, ApplyInput, MyApplication, PostingDetail, PostingPage, PostingRow, Question as JobQuestion } from './jobs.ts';
-export { claimChip, declarationChip, exactMoneyJson, fetchMyBenefits, fetchMyDeclarations, readDeclarations, readMyBenefits, submitDeclaration } from './benefits.ts';
-export type { BenefitClaim, BenefitEnrolment, Declaration as TaxDeclaration, DeclarationLine as TaxDeclarationLine, MyBenefits, MyDeclarations } from './benefits.ts';
+export * from './jobs.ts';
+export type { AnswerValue as JobAnswerValue, Question as JobQuestion } from './jobs.ts';
+export * from './benefits.ts';
+export type { Declaration as TaxDeclaration, DeclarationLine as TaxDeclarationLine } from './benefits.ts';
 export * from './workspace.ts';
 export { reasonOf } from './read.ts';
 export * from './requests.ts';
-export {
-  acknowledgeAnnouncement, acknowledgePublication, AnnouncementCache, fetchAnnouncements, fetchMyPolls, fetchMyPublications, fetchMySurveys, respondSurvey, vote,
-} from './news.ts';
-export type { Announcement, Choice, Poll, Publication, Question as SurveyQuestion, Survey } from './news.ts';
+export * from './news.ts';
+export type { Question as SurveyQuestion } from './news.ts';
 export * from './directory.ts';
 export * from './exit.ts';
 export * from './cases.ts';

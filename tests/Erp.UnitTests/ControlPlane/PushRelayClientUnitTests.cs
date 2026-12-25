@@ -72,7 +72,7 @@ public sealed class PushRelayClientUnitTests
     [InlineData(403, "errors.push_relay.not_licensed", null, PushDelivery.Retry, "licence_refused", true)]
     [InlineData(403, "errors.push_relay.licence_expired", null, PushDelivery.Retry, "licence_refused", true)]
     [InlineData(403, "errors.push_relay.licence_blocked", null, PushDelivery.Retry, "licence_refused", true)]
-    [InlineData(429, "errors.push_relay.rate_limited", null, PushDelivery.Retry, "rate_limited", true)]
+    [InlineData(429, "errors.push_relay.rate_limited", null, PushDelivery.Busy, "rate_limited", true)]
     [InlineData(503, "errors.push_relay.provider_unavailable", null, PushDelivery.Retry, "provider_unavailable", true)]
     [InlineData(503, "errors.push_relay.limits_not_set", null, PushDelivery.Retry, "provider_unavailable", true)]
     [InlineData(409, "errors.push_relay.in_progress", null, PushDelivery.Retry, "ok", true)]

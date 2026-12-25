@@ -3,7 +3,7 @@ import { DATABASE_KEY, DatabaseKeeper } from './keeper';
 import type { EncryptedDatabase, KeeperPorts } from './keeper';
 import type { SecureKeyStore } from '../auth/ports';
 
-function rig(options: { wrongKeyOnce?: boolean } = {}) {
+function rig(options: { wrongKeyOnce?: boolean; full?: { times: number } } = {}) {
   const secrets = new Map<string, string>();
   const keys: SecureKeyStore = { get: async (k) => secrets.get(k) ?? null, set: async (k, v) => { secrets.set(k, v); }, remove: async (k) => { secrets.delete(k); } };
   // A fake encrypted engine: a "file" opens only with the key it was created with (what SQLCipher does with a wrong key).
@@ -17,6 +17,7 @@ function rig(options: { wrongKeyOnce?: boolean } = {}) {
     randomBytes: (n) => Uint8Array.from({ length: n }, (_, i) => (i + ++counter) % 256),
     open: async (name, keyHex): Promise<EncryptedDatabase> => {
       opened.push(keyHex);
+      if (options.full && options.full.times > 0) { options.full.times -= 1; throw new Error('Error code 14: unable to open database file'); }
       const file = files.get(name);
       if (file && (file.key !== keyHex || refuse)) { refuse = false; throw new Error('file is not a database'); }
       const entry = file ?? { key: keyHex, port: sqlitePort() };
@@ -65,6 +66,22 @@ describe('database keeper (FR-HRM-OFF-02, OFF-11, OFF-12)', () => {
     expect(await again!.get('anything')).toBeNull();
   });
 
+  it('S1.76a R-1797: a phone that cannot open the file for another reason than the key never erases it: the unsent actions are there the next time', async () => {
+    const full = { times: 0 };
+    const r = rig({ full });
+    const store = (await r.keeper.open(false))!;
+    await store.set('kept', 'yes');
+    await r.keeper.close();
+    full.times = 1; // once busy: the second try opens it
+    expect(await (await r.keeper.open(false))!.get('kept')).toBe('yes');
+    await r.keeper.close();
+    full.times = 2; // still busy: closed for this session, nothing erased
+    expect(await r.keeper.open(false)).toBeNull();
+    expect(r.keeper.isOpen).toBe(false);
+    expect(r.deleted()).toBe(0);
+    expect(await (await r.keeper.open(false))!.get('kept')).toBe('yes');
+  });
+
   it('OFF-12: the count of unsent actions survives a lock, so a wipe can still warn', async () => {
     const r = rig();
     const store = (await r.keeper.open(false))!;
@@ -82,5 +99,24 @@ describe('database keeper (FR-HRM-OFF-02, OFF-11, OFF-12)', () => {
     expect(r.files.size).toBe(0);
     expect(await r.keeper.unsynced()).toBe(0);
     expect(r.keeper.isOpen).toBe(false);
+  });
+
+  it('FR-HRM-OFF-12 (review R-1802 L1): the file is deleted only after a close already under way has ended, and a file that stays is reported', async () => {
+    const r = rig();
+    await r.keeper.open(false);
+    let closed = (): void => undefined;
+    const order: string[] = [];
+    (r.keeper as unknown as { db: EncryptedDatabase }).db.close = () => new Promise<void>((done) => { closed = () => { order.push('closed'); done(); }; });
+    void r.keeper.close(); // the shell leaves the screen
+    const { ports } = r.keeper as unknown as { ports: KeeperPorts };
+    ports.deleteFiles = async () => { order.push('deleted'); throw new Error('Unable to delete database'); };
+    const erasing = r.keeper.erase();
+    const reported = expect(erasing).rejects.toThrow('Unable to delete');
+    await new Promise((done) => setImmediate(done));
+    expect(order).toEqual([]);
+    closed();
+    await reported;
+    expect(order).toEqual(['closed', 'deleted']);
+    expect(r.secrets.has(DATABASE_KEY)).toBe(false); // the key went all the same
   });
 });
