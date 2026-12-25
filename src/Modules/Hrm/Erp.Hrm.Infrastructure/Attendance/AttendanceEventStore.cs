@@ -155,6 +155,8 @@ internal sealed class AttendanceEventStore(HrmDbContext db, IClock clock, ICurre
 
         if (!duplicate)
         {
+            // S1.81b (CR-199 Part B, R-1937): a check-out of any source ends the person's work-time trail, a break stands still in it; one indexed look-up when there is none.
+            await Trails.TrailEnding.OnPunchAsync(db, input.EmploymentId, input.Direction, eventAt, now, actor.UserId, ct).ConfigureAwait(false);
             touched.Add((input.EmploymentId, eventDate));
             if (input.SupersedesEventId is { } replaced)
             {

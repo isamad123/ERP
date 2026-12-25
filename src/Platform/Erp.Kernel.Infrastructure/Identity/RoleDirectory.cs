@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text.Json;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.Kernel.Contracts.Identity;
 using Npgsql;
@@ -34,6 +35,14 @@ public sealed class RoleDirectory(ITenantConnectionProvider tenant) : IRoleDirec
 
     public async Task<IReadOnlyList<RoleAssignment>> AssignmentsOfAsync(Guid userId, DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken) =>
         await ReadAsync(RolesSql, r => new RoleAssignment(r.GetGuid(0), r.IsDBNull(1) ? null : r.GetGuid(1)), transaction, cancellationToken, userId, at).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<RoleInfo>> FindAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(codes);
+        return codes.Count == 0 ? [] : await ReadAsync("select code, baseline_code, name_i18n::text from iam.roles where code = any($1) and is_active and not is_deleted order by code",
+            r => new RoleInfo(r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1), JsonSerializer.Deserialize<Dictionary<string, string>>(r.GetString(2)) ?? []), null, cancellationToken,
+            [codes.Distinct(StringComparer.Ordinal).ToArray()]).ConfigureAwait(false);
+    }
 
     private async Task<List<T>> ReadAsync<T>(string sql, Func<NpgsqlDataReader, T> read, DbTransaction? transaction, CancellationToken cancellationToken, params object?[] values)
     {

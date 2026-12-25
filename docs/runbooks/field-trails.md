@@ -1,0 +1,55 @@
+# Work-time trails: for HR and administrators (S1.81b, CR-199 Part B)
+
+A trail is the way a chosen person took during work, from their check-in on their phone to their check-out. It is off everywhere until all steps below are done. **Do not start without your counsel's written view.**
+
+## Switching on
+| Step | Who | Where (API until the web pages of part B3) |
+|---|---|---|
+| 1. Licence `hrm.field_trails` | Vendor | licence file |
+| 2. Record who confirmed the legal review and on which day | Holder of `hrm.trails.configure` | settings `hrm.trail.legal_review_by`, `hrm.trail.legal_review_on` (company) |
+| 3. Set the rules: interval, movement, accuracy, points and minutes a day, grace, days kept; optional delay, battery floor, pauses, number of people one person may assign, protected people, **who sees what** (below) | the same; a second person where the rules get looser, show a role more or keep more than 365 days | `POST /api/hrm/trails/policy` |
+| 4. Write and publish the notice, English at least (**the software adds who sees a trail**, in English and Urdu, from your rules) | the same | `POST /api/hrm/trails/notices`, then `/notices/publish` |
+| 5. Turn on `hrm.trail.enabled` for the company | One administrator asks, another approves | settings |
+| 6. Assign people: named employees, a rule or a unit, with a reason, a first and a last day | Holder of `hrm.trails.assign`; a second person above your number | `POST /api/hrm/trails/assignments` (`/preview` shows who and whether a second person is needed) |
+| 7. Each person reads the notice and accepts or declines | The person, on the phone | |
+
+No number has a built-in value: the software refuses the rules until your company gives them. **Wider rules ask everybody again:** recording more often, more exactly or longer, keeping longer, allowing fewer pauses or showing a role more stops
+all trails until a new notice is published and accepted. Stricter rules apply without asking.
+
+## Stopping
+- **Everybody, at once:** any holder of `hrm.trails.configure` turns `hrm.trail.enabled` off. No second person is needed. Points a phone still holds are refused, also when recording is on again before the phone sends them.
+- **One assignment, at once:** `POST /api/hrm/trails/assignments/{id}/end`.
+- **One person:** they withdraw their agreement at any time. A person who declines or withdraws is not penalised by any rule in the software; what HR does is your policy, so write it down beforehand.
+- Positions already recorded stay until their last day. To remove them earlier, shorten the days kept (HR and managers stop seeing them at once; the next night clears them; a very large number may take more than one night, and the job's log says how many are left) or use an erasure request.
+
+## Who sees what (`viewers` in the rules; R-1949)
+One line per role: {role, reach, periods, route, times}. The role also needs the permission `hrm.trails.read_team`.
+| Choice | Meaning |
+|---|---|
+| `reach` | `direct`: the people who report to the viewer. `below`: everybody below them in the reporting line. |
+| `periods` | When recording ran and when it stopped, never why. |
+| `route` | The way, without times (drawn again every 100 m). **Together with `periods` a viewer can work out roughly when the person was where.** |
+| `times` | The time at each place. It contains the route, so the route must be allowed too. |
+
+- **You start with the line manager seeing all three for direct reports: the direct manager can see where the person was and when.** Every other role sees nothing until you name it. An empty list shows trails to no supervisor.
+- More for a role, or more people: a second person approves, recording stops, and everybody is asked again with a new notice. Older days stay as people agreed to them. Less: at once, for all days.
+- **`below` needs a role whose own data scope reaches that far.** The shipped line manager role reaches direct reports only, so for managers of managers name a role of your own with a wider data scope and the permission.
+- Leave `viewers` out of a later version to keep the lines as they are. Executive, payroll, finance and auditor roles, and copies of them, are refused.
+- **What your own notice text should say about managers:** do not repeat or soften who sees what; the software's sentences stand under your text. For the start they are: "Your direct manager (role: Line Manager) can see where you were and when: your route, the time at each place, and when recording ran or stopped." / «آپ کا براہِ راست مینیجر (کردار: لائن مینیجر) دیکھ سکتا ہے کہ آپ کہاں تھے اور کب: آپ کا راستہ، ہر مقام کا وقت، اور ریکارڈنگ کب چلی یا رکی۔»
+
+## Looking
+- A supervisor sees what the rules show their role, up to seven days, only of days on which the person stood below them. "From–to nothing recorded" has no reason, on purpose. Do not ask the person for one as a routine.
+- HR sees one person and one day, after accepting the acceptable use once and giving a purpose each time. Every look is in the access log (`hrm.trail_points`), with the purpose.
+- Nothing is shown while the person is at work, nor in the first minutes after (your delay, at least 15).
+- An export needs a case and a second person, always; the second person reads whose trail, which day and which case.
+
+## Questions people ask
+| Question | Answer |
+|---|---|
+| Why is there no trail for a day? | `GET /api/hrm/trails/people` shows the person's answer. Otherwise: no check-in on their own phone, a day off, a holiday or leave, or the phone had no permission. |
+| A session ended before the check-out | It ends at the shift's end plus your grace, at your most minutes a day, when the assignment ended, or when leave for that day was approved. "Forgotten" means no check-out ever came. |
+| Someone joined an assigned unit | They are covered from that day, but only recorded after they accepted. A protected person is not covered unless a second person approved the assignment. |
+| The switch is on, nothing is recorded | `GET /api/hrm/trails/policy` answers `missing`: most often a notice newer than the last wider rules. |
+
+## Jobs
+`hrm.trail_sessions_close` (daily 03:05) writes down the end of sessions without a check-out. `hrm.trail_purge` (daily 03:15) clears positions past their last day and drops empty months. Their logs hold counts only.

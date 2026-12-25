@@ -68,11 +68,14 @@ public sealed partial class AccessAdministrationService
                 return invalid;
             }
 
-            // The approver needs every permission the change grants, like the requester (ruling Q6).
-            if (await CheckGrantsAsync(c, tx, change, cancellationToken).ConfigureAwait(false) is { } refused)
+            // The approver needs every permission the change grants, like the requester (ruling Q6), or is a tenant administrator giving a standard role (CR-210).
+            var grant = await CheckGrantsAsync(c, tx, change, request.RequestedBy, lockGate: true, cancellationToken).ConfigureAwait(false);
+            if (grant.Refused is { } refused)
             {
                 return refused;
             }
+
+            change = change with { GrantedUnheld = change.GrantedUnheld || grant.Unheld };
 
             if (await ApproverProblemAsync(c, tx, change, by, cancellationToken).ConfigureAwait(false) is { } problem)
             {
@@ -382,7 +385,7 @@ public sealed partial class AccessAdministrationService
                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $8, $9)
                 """, ct, id, change.GroupId, change.RoleId, change.CompanyId, change.Reason, change.ValidFrom, change.ValidTo, now, by).ConfigureAwait(false);
             await AccessDb.RaiseAsync(c, tx, AccessEvents.GroupRoleAssigned, "iam.user_group", change.GroupId!.Value, by, now,
-                new { assignment_id = id, role = role.Code, company_id = change.CompanyId, valid_from = change.ValidFrom, valid_to = change.ValidTo, reason = change.Reason }, ct).ConfigureAwait(false);
+                new { assignment_id = id, role = role.Code, company_id = change.CompanyId, valid_from = change.ValidFrom, valid_to = change.ValidTo, reason = change.Reason, granted_unheld = change.GrantedUnheld }, ct).ConfigureAwait(false);
         }
         else
         {
@@ -391,7 +394,7 @@ public sealed partial class AccessAdministrationService
                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $8, $9)
                 """, ct, id, change.UserId, change.RoleId, change.CompanyId, change.Reason, change.ValidFrom, change.ValidTo, now, by).ConfigureAwait(false);
             await AccessDb.RaiseAsync(c, tx, AccessEvents.RoleAssigned, "iam.user", change.UserId!.Value, by, now,
-                new { assignment_id = id, role = role.Code, company_id = change.CompanyId, valid_from = change.ValidFrom, valid_to = change.ValidTo, reason = change.Reason }, ct).ConfigureAwait(false);
+                new { assignment_id = id, role = role.Code, company_id = change.CompanyId, valid_from = change.ValidFrom, valid_to = change.ValidTo, reason = change.Reason, granted_unheld = change.GrantedUnheld }, ct).ConfigureAwait(false);
         }
 
         return AccessResult.Done(id);
@@ -450,7 +453,7 @@ public sealed partial class AccessAdministrationService
             return AccessResult.Invalid(MemberExists);
         }
 
-        await AccessDb.RaiseAsync(c, tx, AccessEvents.GroupMemberAdded, "iam.user_group", change.GroupId!.Value, by, now, new { user_id = change.UserId }, ct).ConfigureAwait(false);
+        await AccessDb.RaiseAsync(c, tx, AccessEvents.GroupMemberAdded, "iam.user_group", change.GroupId!.Value, by, now, new { user_id = change.UserId, granted_unheld = change.GrantedUnheld }, ct).ConfigureAwait(false);
         return AccessResult.Done(change.GroupId);
     }
 

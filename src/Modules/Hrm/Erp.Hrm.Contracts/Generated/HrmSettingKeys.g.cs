@@ -251,6 +251,15 @@ public static class HrmSettingKeys
     /// <summary>On: every view or export of exact punch positions needs a written purpose, kept in the access log with who looked and what they looked at.</summary>
     public const string HrmAttEvidencePurposeRequired = "hrm.att.evidence_purpose_required";
 
+    /// <summary>On: the way of the people assigned to trails who accepted the notice may be recorded between their check-in and check-out. Off: nothing is recorded.</summary>
+    public const string HrmTrailEnabled = "hrm.trail.enabled";
+
+    /// <summary>The name of the person or firm that confirmed the legal review of work-time trails for this company.</summary>
+    public const string HrmTrailLegalReviewBy = "hrm.trail.legal_review_by";
+
+    /// <summary>The day the legal review was confirmed, as year-month-day, for example 2026-12-24.</summary>
+    public const string HrmTrailLegalReviewOn = "hrm.trail.legal_review_on";
+
     /// <summary>An assignment of field journeys that covers more people than this waits for a second person; 0 means not set, and then every assignment waits.</summary>
     public const string HrmAttJourneyApprovalAbove = "hrm.att.journey_approval_above";
 

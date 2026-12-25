@@ -35,7 +35,7 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// </para>
 public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, IWorkforceDirectory workforce, Jobs.JobRunContext? job = null, ApiClientContext? client = null,
     Application.Sync.AccessAsOf? asOf = null, SupportGrantContext? support = null)
-    : IPermissionChecker, IDataScopeFilter, IFieldAccess, ICallerAccess
+    : IPermissionChecker, IDataScopeFilter, IFieldAccess, ICallerAccess, ICallerRoles
 {
     private static readonly MethodInfo GuidContains = ContainsOf<Guid?>();
     private static readonly MethodInfo TextContains = ContainsOf<string?>();
@@ -93,6 +93,9 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         (await SnapshotAsync(cancellationToken).ConfigureAwait(false)).Granting(permission)
             .Any(g => g.Assignment.CompanyId is null || (companyId is not null && g.Assignment.CompanyId == companyId));
 
+    public async ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition, CancellationToken cancellationToken) =>
+        (await SnapshotAsync(cancellationToken).ConfigureAwait(false)).CoversReach(permission, companyId, scopeKind, scopeDefinition);
+
     /// <summary>Every permission the user holds today (for "cannot grant what you do not hold").</summary>
     public async Task<IReadOnlySet<string>> PermissionsAsync(CancellationToken cancellationToken)
     {
@@ -139,6 +142,39 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
     /// <summary>The roles the user holds today, own and through groups (slice S1.12c: views shared with a role, ruling Q12).</summary>
     public async Task<IReadOnlySet<Guid>> RoleIdsAsync(CancellationToken cancellationToken) =>
         (await SnapshotAsync(cancellationToken).ConfigureAwait(false)).Assignments.Select(a => a.RoleId).ToHashSet();
+
+    /// <summary>The roles that grant the action, each with the rows it covers by itself (S1.81b). The synthetic role of a job, a key or a support grant has no code and is left out.</summary>
+    public async ValueTask<IReadOnlyList<CallerRole<T>>> GrantingAsync<T>(ScopeTarget<T> target, string action, IScopeQuerySource? source, CancellationToken cancellationToken)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var grants = (await SnapshotAsync(cancellationToken).ConfigureAwait(false)).Granting(target.Resource + "." + action)
+            .Where(g => g.Assignment.RoleId != AccessSnapshot.JobGrantRoleId).ToList();
+        if (grants.Count == 0)
+        {
+            return [];
+        }
+
+        var codes = new Dictionary<Guid, string>();
+        await using (var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false))
+        await using (var command = new NpgsqlCommand("select id, code from iam.roles where id = any($1)", connection))
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = grants.Select(g => g.Assignment.RoleId).Distinct().ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Uuid });
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                codes[reader.GetGuid(0)] = reader.GetString(1);
+            }
+        }
+
+        var roles = new List<CallerRole<T>>();
+        foreach (var role in grants.Where(g => codes.ContainsKey(g.Assignment.RoleId)).GroupBy(g => g.Assignment.RoleId))
+        {
+            roles.Add(new CallerRole<T>(codes[role.Key], await GrantsPredicateAsync(target, [.. role], source, cancellationToken).ConfigureAwait(false)));
+        }
+
+        return roles;
+    }
 
     // ------------------------------------------------------------------ data scopes
 

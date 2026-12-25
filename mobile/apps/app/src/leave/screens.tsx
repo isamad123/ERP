@@ -3,13 +3,13 @@
 // effect on the balance before sending; one request; and the approver's decision. All text from the catalogues (English and Urdu), logical layout only, status as text plus a mark
 // (never colour alone), large touch targets. A refusal is shown in plain words, never as a code.
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { LEAVE_OWNER_TYPE, leaveChip, leaveDayReason, leaveReasonCode } from '@erp/mobile-api-client';
 import type { Decision, DecisionNote, LeaveBalance, LeaveDetail, LeaveInput, LeavePart, LeavePreview, LeaveRow, LeaveSummary } from '@erp/mobile-api-client';
 import { formatDay, formatNumber, hasMessage } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
-import { Body, Button, Card, Chip, Row, colours, touchTarget, useLook } from '../shell/ui';
+import { Apart, Body, Button, Card, Chip, Row, colours, touchTarget, useLook, Text, TextInput } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import type { LeaveController, Loaded } from './controller';
 import { ProofSection } from '../files/ProofSection';
@@ -478,8 +478,8 @@ export function LeaveDecisionScreen({ controller, taskId }: { controller: LeaveC
           <TextInput accessibilityLabel={t('lv.decide.comment')} placeholder={t('lv.decide.comment')} value={comment} onChangeText={setComment} maxLength={500} multiline style={inputStyle} />
           <Row>
             {task.actions.includes('approve') ? <Button label={t('lv.decide.approve')} onPress={() => void decide('approve')} /> : null}
-            {task.actions.includes('reject') ? <Button label={t('lv.decide.reject')} secondary danger onPress={() => void decide('reject')} /> : null}
             {task.actions.includes('return') ? <Button label={t('lv.decide.return')} secondary onPress={() => void decide('return')} /> : null}
+            {task.actions.includes('reject') ? <Apart><Button label={t('lv.decide.reject')} secondary danger onPress={() => void decide('reject')} /></Apart> : null}
           </Row>
           {message ? <Body>{message}</Body> : null}
         </Card>

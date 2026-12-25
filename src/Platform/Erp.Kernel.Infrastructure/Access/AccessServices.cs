@@ -16,6 +16,7 @@ public static class AccessServices
         services.AddScoped<IDataScopeFilter>(sp => sp.GetRequiredService<AccessEngine>());
         services.AddScoped<IFieldAccess>(sp => sp.GetRequiredService<AccessEngine>());
         services.AddScoped<ICallerAccess>(sp => sp.GetRequiredService<AccessEngine>());
+        services.AddScoped<ICallerRoles>(sp => sp.GetRequiredService<AccessEngine>()); // S1.81b
         services.TryAddScoped<IWorkforceDirectory, NoWorkforce>();
         services.AddScoped<IHeldChanges, HeldChangeService>(); // modules' changes held for a second person (S1.20a)
         return services;

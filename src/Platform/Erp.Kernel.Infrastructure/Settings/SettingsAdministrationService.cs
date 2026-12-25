@@ -37,7 +37,8 @@ public sealed class SettingsAdministrationService(
     SettingsService settings,
     AccessAdministrationService access,
     IEnumerable<ISettingChangeGuard> guards,
-    IEnumerable<SettingDelegation> delegations) : ISettingsAdministration
+    IEnumerable<SettingDelegation> delegations,
+    IEnumerable<SettingWithdrawal> withdrawals) : ISettingsAdministration
 {
     public const string Forbidden = "errors.access.forbidden";
 
@@ -291,7 +292,8 @@ public sealed class SettingsAdministrationService(
 
             var valueJson = value?.GetRawText();
             // S1.74a2 (R-1378, FR-KRN-ENT-11): consent to online activation or usage reporting is given only with a second person; withdrawing it never waits.
-            if (definition!.RequiresApproval && !Erp.Kernel.Application.ControlPlane.PushRelay.LicenceConsent.IsWithdrawal(key, value))
+            // S1.81b (R-1947): the same for a module's setting registered as a SettingWithdrawal.
+            if (definition!.RequiresApproval && !Erp.Kernel.Application.ControlPlane.PushRelay.LicenceConsent.IsWithdrawal(key, value) && !withdrawals.Any(w => w.Is(key, value)))
             {
                 return value is null && !await ExistsAsync(c, tx, key, layer, scopeId, ct).ConfigureAwait(false)
                     ? AccessResult.Invalid(SettingsErrors.NothingToReset)

@@ -27,6 +27,9 @@
     <!-- S1.53a: the texts of the privacy export summary (PDF) come from the privacy catalogue. -->
     <EmbeddedResource Include="../Erp.Hrm.Contracts/Privacy/Localization/privacy.en.json" LogicalName="Erp.Hrm.Privacy.en.json" WithCulture="false" />
     <EmbeddedResource Include="../Erp.Hrm.Contracts/Privacy/Localization/privacy.ur.json" LogicalName="Erp.Hrm.Privacy.ur.json" WithCulture="false" />
+    <!-- S1.81b (R-1949): the sentences of a trail notice that say who sees a trail come from the trails catalogue. -->
+    <EmbeddedResource Include="../Erp.Hrm.Contracts/Trails/Localization/trails.en.json" LogicalName="Erp.Hrm.Trails.en.json" WithCulture="false" />
+    <EmbeddedResource Include="../Erp.Hrm.Contracts/Trails/Localization/trails.ur.json" LogicalName="Erp.Hrm.Trails.ur.json" WithCulture="false" />
     <EmbeddedResource Include="Access/setup-tasks.json" LogicalName="Erp.Hrm.Infrastructure.Access.setup-tasks.json" />
   </ItemGroup>
   <ItemGroup>

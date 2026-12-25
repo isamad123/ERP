@@ -116,7 +116,7 @@ On-premise installs include both: the Platform Console is reduced to the license
 - **FR-ADM-ROL-10** Access reviews shall let admins launch periodic recertification campaigns: managers or owners confirm or revoke each user's roles within a due date, with reminders and a report. (S)
 - **FR-ADM-ROL-11** A permission change report shall list who changed which role or assignment when, and a role usage report shall list unused permissions and inactive users.
 - **FR-ADM-ROL-12** Export and import of roles as part of configuration packages shall be supported.
-- **BR:** a user cannot grant permissions they do not hold; the last tenant admin cannot be removed; changes to roles holding sensitive permissions require maker-checker when that policy is enabled.
+- **BR:** a user cannot grant permissions they do not hold (one exception, CR-210: a tenant administrator may give a standard role to somebody else); the last tenant admin cannot be removed; changes to roles holding sensitive permissions require maker-checker when that policy is enabled.
 - **AC:** the effective-access viewer explains that a manager cannot see salary because the field policy hides it for the Manager role, and shows the role and policy responsible.
 
 ## 6. Security and privacy administration (SEC)
