@@ -68,6 +68,9 @@ internal sealed partial class HrmPersonalData(
     /// <summary>The kept positions of phone punches (slice S1.64c, R-972, R-980): cleared by the purge job after their retention day, or by an approved erasure.</summary>
     public const string Location = "location";
 
+    /// <summary>The kept positions of work-time trails (slice S1.81b, R-1944): cleared by the purge job after their last day, or by an approved erasure; the sessions' times stay with the time records.</summary>
+    public const string Trails = "trails";
+
     public const string ErasedName = "Erased";
     public const string UnreadableValue = "privacy.withheld.unreadable";
 
@@ -103,7 +106,7 @@ internal sealed partial class HrmPersonalData(
     /// Restricted columns that are the person's own and go into their copy decrypted (review S1.64b L3, R-980): the position of their own phone punches (ATT-79 shows it to them
     /// already). Every other restricted column stays withheld.
     /// </summary>
-    private static readonly HashSet<string> OwnRestricted = new(StringComparer.Ordinal) { "hrm.location_evidence.position" };
+    private static readonly HashSet<string> OwnRestricted = new(StringComparer.Ordinal) { "hrm.location_evidence.position", "hrm.trail_points.position" };
 
     /// <summary>Tables whose classed values describe another person (the relatives).</summary>
     private static readonly HashSet<string> OtherPersonTables = new(StringComparer.Ordinal) { "hrm.person_relations" };
@@ -126,6 +129,9 @@ internal sealed partial class HrmPersonalData(
             ["hrm.employments", "hrm.employment_assignments", "hrm.employment_events", "hrm.contracts", "hrm.probation_records", "hrm.employee_letters", "hrm.strength_exceptions",
              "hrm.policy_audience", "hrm.policy_acknowledgements", "hrm.checklists", "hrm.checklist_items", "hrm.compliance_tasks", "hrm.separations", "hrm.person_duplicate_cases",
              "hrm.privacy_requests", "hrm.requisitions", "hrm.location_acknowledgements", "hrm.location_use_acknowledgements",
+             // S1.81b (CR-199 Part B): who may be recorded, whom the company protects, a person's answers to the trail notice and a viewer's acceptance of the rules of use: the proof of
+             // how the recording was allowed, kept with the employment.
+             "hrm.trail_assignment_members", "hrm.trail_protected_members", "hrm.trail_acknowledgements", "hrm.trail_use_acknowledgements",
              // S1.73a (CR-149, R-957): an ID card row is a record of the employment (its number, dates and status) and is kept. Its PDF prints the name and photograph, so the
              // Identity erasure destroys the card files and revokes a card in force (review S1.73a M3, R-1353); the row then identifies nobody and its check answers revoked.
              "hrm.id_cards",
@@ -140,6 +146,8 @@ internal sealed partial class HrmPersonalData(
             ["hrm.device_user_maps", "hrm.roster_lines", "hrm.optional_holiday_choices", "hrm.attendance_events", "hrm.attendance_days", "hrm.attendance_month_totals", "hrm.attendance_exceptions",
              "hrm.regularization_requests", "hrm.duty_requests", "hrm.overtime_entries", "hrm.attendance_penalties", "hrm.attendance_adjustments", "hrm.leave_ledger",
              "hrm.leave_requests", "hrm.leave_request_days", "hrm.site_applicability",
+             // S1.81b (CR-199 Part B, R-1944): when a trail ran and when it did not is a time record; where the person was is the category Trails.
+             "hrm.trail_sessions", "hrm.trail_gaps",
              // S1.81a (CR-199 Part A): who a field journey assignment names is a record of how the time was watched over, kept with it; the stops are the evidence rows (Location).
              "hrm.field_journey_members", "hrm.field_journey_day_people"],
             Time, "privacy.keep.time", AttributesIdentity: true),
@@ -177,6 +185,10 @@ internal sealed partial class HrmPersonalData(
         // and times stay with the punch, as time records, FR-XM-05); its period is hrm.att.evidence_retention_months, counted from the end of the last employment. The daily
         // purge job clears positions earlier, from each punch's own retention day. The copy for the person decrypts their own positions (review S1.64b L3).
         new(Location, PersonalDataActions.Erase, ["hrm.location_evidence"], Location),
+
+        // S1.81b (CR-199 Part B, R-1944): erasing clears the kept positions of the person's trails; the period is the company's trail retention in days, counted here in whole months from the end
+        // of the last employment. The person's copy decrypts their own positions.
+        new(Trails, PersonalDataActions.Erase, ["hrm.trail_points"], Trails),
         new(Payroll, PersonalDataActions.Keep,
             ["hrm.compensation_assignments", "hrm.pay_run_employees", "hrm.pay_inputs", "hrm.pay_results", "hrm.pay_result_lines", "hrm.retro_adjustments", "hrm.salary_holds",
              "hrm.tax_declarations", "hrm.previous_employer_income", "hrm.payslips", "hrm.payslip_deliveries", "hrm.final_settlements", "hrm.early_salary_releases", "hrm.loans", "hrm.loan_change_requests", "hrm.expense_claims",
@@ -448,6 +460,7 @@ internal sealed partial class HrmPersonalData(
                 Application.Privacy.PrivacyRules.Identity => await CountAsync("select count(*) from hrm.persons where id = any($1) and anonymised_at is null", ct, subject.PersonIds.ToArray()).ConfigureAwait(false),
                 Family => await CountAsync($"select count(*) from hrm.person_relations where person_id = any($1) and full_name <> '{ErasedName}'", ct, subject.PersonIds.ToArray()).ConfigureAwait(false),
                 Location => await CountAsync("select count(*) from hrm.location_evidence where employment_id = any($1) and position is not null", ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false),
+                Trails => await CountAsync("select count(*) from hrm.trail_points where employment_id = any($1) and position is not null", ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false),
                 Documents => await CountAsync("select count(*) from hrm.employee_documents where employment_id = any($1) and status <> 'removed'", ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false),
                 // S1.72a review M6 (R-1200): the cases a person is a party to and their memberships of case teams, so their identity waits for the case period.
                 Cases => await CountAsync("""
@@ -521,7 +534,7 @@ internal sealed partial class HrmPersonalData(
         var employments = subject.EmploymentIds.ToArray();
 
         // Files first (each committed on its own by the kernel, held ones left), then the rows: a second run finishes what a failed one left.
-        foreach (var code in new[] { Contact, Family, Qualifications, Documents, Requests, Location, Application.Privacy.PrivacyRules.Identity }.Where(categories.Contains))
+        foreach (var code in new[] { Contact, Family, Qualifications, Documents, Requests, Location, Trails, Application.Privacy.PrivacyRules.Identity }.Where(categories.Contains))
         {
             var fileIds = code switch
             {
@@ -633,6 +646,14 @@ internal sealed partial class HrmPersonalData(
                     anonymised = await db.Database.ExecuteSqlInterpolatedAsync($"""
                         update hrm.location_evidence set position = null, grid_cell = null, purged_at = {now}, purge_reason = 'erasure'
                         where employment_id = any({ids}) and position is not null and purged_at is null
+                        """, ct).ConfigureAwait(false);
+                    break;
+                case Trails:
+                    // S1.81b: the kept positions of the person's trails (database rule hrm.tg_trail_points_rules: once, nothing else changes); the sessions keep their times and counts.
+                    var walked = employments.ToArray();
+                    anonymised = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                        update hrm.trail_points set position = null, purged_at = {now}, purge_reason = 'erasure'
+                        where employment_id = any({walked}) and position is not null
                         """, ct).ConfigureAwait(false);
                     break;
                 case Application.Privacy.PrivacyRules.Identity:

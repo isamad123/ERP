@@ -399,6 +399,13 @@ internal static class IdentityDb
     /// audit log that records these events come with later slices (S1.07).
     /// </summary>
     /// <remarks>Slice S1.07: the audit rows of the event are written in the same transaction (<see cref="Audit.AuditTrail"/>).</remarks>
+    /// <summary>
+    /// The registered phone of a sign-in session, or null for a browser's (slice S1.81b, R-1946): <c>iam.sessions_revoked</c> names it as <c>device</c>, so a module that keeps something
+    /// running for a phone can end it at sign-out without reading the sessions itself (D-10).
+    /// </summary>
+    public static Task<Guid?> DeviceOfSessionAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid sessionId, CancellationToken ct) =>
+        ScalarAsync<Guid?>(c, tx, "select device_id from iam.sessions where id = $1", ct, sessionId);
+
     public static async Task RaiseAsync(NpgsqlConnection c, NpgsqlTransaction tx, string eventType, Guid userId, Guid actor, DateTimeOffset now, object payload, CancellationToken ct, string aggregateType = "iam.user")
     {
         await ExecuteAsync(c, tx, """
@@ -429,7 +436,7 @@ public static class IdentityEvents
     public const string MfaEnrolled = "iam.mfa_enrolled";
     public const string MfaRemoved = "iam.mfa_removed";
     public const string MfaReset = "iam.mfa_reset";
-    public const string SessionsRevoked = "iam.sessions_revoked";
+    public const string SessionsRevoked = Erp.Kernel.Contracts.Identity.PhoneSessionEvents.SessionsRevoked;
     public const string ActivationTokenIssued = "iam.activation_token_issued";
     public const string RecoveryCodesRegenerated = "iam.recovery_codes_regenerated";
 
