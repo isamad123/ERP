@@ -57,7 +57,7 @@ export function ReleaseRunPanel({ groupId, companyId, currency }: { groupId: str
       <p className="erp-muted">{t('ofc.release.help')}</p>
       {problem && <Banner tone="danger">{problem}</Banner>}
       <ScrollRegion label={t('ofc.release.table')}>
-        <table className="erp-run-table">
+        <table className="erp-table erp-run-table">
           <caption className="erp-visually-hidden">{t('ofc.release.table')}</caption>
           <thead>
             <tr><th scope="col">{t('ofc.col.employee')}</th><th scope="col">{t('ofc.col.run')}</th><th scope="col">{t('ofc.col.period')}</th><th scope="col">{t('ofc.hold.net')}</th></tr>

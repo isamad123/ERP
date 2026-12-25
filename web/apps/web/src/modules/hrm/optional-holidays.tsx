@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { parseDate, type CalendarDate } from '@internationalized/date';
-import { Banner, Button, CheckboxField, DateField, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, Tabs, TextField, useToast } from '@erp/ui';
+import { Banner, Button, CheckboxField, DateField, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, Tabs, TextField, useToast, ScrollRegion } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem, requestJson } from '../../api/client';
 import { policiesApi } from '../../api/policies';
@@ -92,19 +92,21 @@ function Holidays({ employmentId }: { employmentId: string }) {
           <p>{query.data.optionalLimit === 0 ? t('ros.optional.limitZero') : t('ros.optional.summary', { chosen: selected.size, limit: query.data.optionalLimit, days: query.data.cutoffDays })}</p>
           {refusal && <Banner tone="danger" title={refusal}>{null}</Banner>}
           {rows.length === 0 ? <EmptyState title={t('ros.optional.empty')}>{t('ros.optional.empty.body')}</EmptyState> : (
-            <table className="erp-pos-table">
-              <thead><tr><th scope="col">{t('ros.optional.col.date')}</th><th scope="col">{t('ros.optional.col.hijri')}</th><th scope="col">{t('ros.optional.col.name')}</th><th scope="col">{t('ros.optional.col.kind')}</th><th scope="col">{t('ros.optional.chosen')}</th></tr></thead>
-              <tbody>{rows.map((r: ChoiceRow) => (
-                <tr key={r.holiday.id}>
-                  <td><bdi>{day(r.holiday.date)}</bdi></td>
-                  <td><bdi>{hijri(r.holiday.hijri)}</bdi></td>
-                  <td><bdi>{r.holiday.name[lang] ?? r.holiday.name.en ?? ''}</bdi></td>
-                  <td>{t(`ros.kind.${r.holiday.kind}` as MessageKey)}</td>
-                  <td>{r.holiday.isOptional
-                    ? <CheckboxField label={t('ros.optional.pick', { holiday: r.holiday.name[lang] ?? r.holiday.name.en ?? '' })} isSelected={selected.has(r.holiday.id)} isDisabled={!writable || !can('hrm.optional_holidays.choose') || (!r.open && selected.has(r.holiday.id) === r.chosen)} onChange={(on) => toggle(r.holiday.id, on)} />
-                    : null}</td>
-                </tr>))}</tbody>
-            </table>
+            <ScrollRegion label={t('ros.optional.col.name')}>
+              <table className="erp-table erp-pos-table">
+                <thead><tr><th scope="col">{t('ros.optional.col.date')}</th><th scope="col">{t('ros.optional.col.hijri')}</th><th scope="col">{t('ros.optional.col.name')}</th><th scope="col">{t('ros.optional.col.kind')}</th><th scope="col">{t('ros.optional.chosen')}</th></tr></thead>
+                <tbody>{rows.map((r: ChoiceRow) => (
+                  <tr key={r.holiday.id}>
+                    <td><bdi>{day(r.holiday.date)}</bdi></td>
+                    <td><bdi>{hijri(r.holiday.hijri)}</bdi></td>
+                    <td><bdi>{r.holiday.name[lang] ?? r.holiday.name.en ?? ''}</bdi></td>
+                    <td>{t(`ros.kind.${r.holiday.kind}` as MessageKey)}</td>
+                    <td>{r.holiday.isOptional
+                      ? <CheckboxField label={t('ros.optional.pick', { holiday: r.holiday.name[lang] ?? r.holiday.name.en ?? '' })} isSelected={selected.has(r.holiday.id)} isDisabled={!writable || !can('hrm.optional_holidays.choose') || (!r.open && selected.has(r.holiday.id) === r.chosen)} onChange={(on) => toggle(r.holiday.id, on)} />
+                      : null}</td>
+                  </tr>))}</tbody>
+              </table>
+            </ScrollRegion>
           )}
           <div><Button variant="primary" isPending={save.isPending} isDisabled={!writable || !can('hrm.optional_holidays.choose') || draft === null} onPress={() => save.mutate()}>{t('ros.save')}</Button></div>
         </>

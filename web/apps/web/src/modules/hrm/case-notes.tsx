@@ -75,7 +75,7 @@ function NoteCard({ note, all, files, onCorrect }: { note: CaseNote; all: CaseNo
   if (view.legalHold) facts.push([t('cas.hold'), t(`cas.hold.step.${view.legalHold}` as MessageKey)]);
   if (view.action) facts.push([t(`cas.action.${view.action.action}` as MessageKey), t(`cas.action.status.${view.action.status}` as MessageKey)]);
   return (
-    <li className="erp-case-card">
+    <li className="erp-card erp-case-card">
       <div className="erp-case-row">
         <strong>{t('cas.note.no', { no: f.count(note.seq) })} · {t(`cas.note.kind.${note.kind}` as MessageKey)}</strong>
         <span className="erp-muted"><bdi>{fromReporter ? t('cas.party.reporter') : nameOf(note.authorUserId)}</bdi> · {fromReporter ? f.entered(note.capturedAt) : f.when(note.capturedAt)}</span>

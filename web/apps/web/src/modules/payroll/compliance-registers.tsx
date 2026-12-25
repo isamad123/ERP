@@ -38,7 +38,7 @@ export default function RegistersTab() {
       {list.data && items.length === 0 && <EmptyState title={t('cpl.reg.empty')}>{t('cpl.reg.empty.body')}</EmptyState>}
       {items.length > 0 && (
         <ScrollRegion label={t('cpl.reg.region')}>
-          <table className="erp-cpl-table">
+          <table className="erp-table erp-cpl-table">
             <caption className="erp-visually-hidden">{t('cpl.reg.region')}</caption>
             <thead><tr>
               <th scope="col">{t('cpl.obl.col.code')}</th><th scope="col">{t('cpl.obl.col.name')}</th><th scope="col">{t('cpl.reg.col.kind')}</th><th scope="col">{t('cpl.reg.col.file')}</th>
@@ -106,7 +106,7 @@ function Runner({ templates, chosen, onChoose }: { templates: Template[]; chosen
       {run.data && run.data.items.length === 0 && <EmptyState title={t('cpl.run.empty')} />}
       {run.data && run.data.items.length > 0 && (<>
         <ScrollRegion label={t('cpl.run.region')}>
-          <table className="erp-cpl-table">
+          <table className="erp-table erp-cpl-table">
             <caption className="erp-visually-hidden">{t('cpl.run.region')}</caption>
             <thead><tr>{columns.map((c) => <th key={c.field} scope="col">{textIn(c.label, text.lang)}</th>)}</tr></thead>
             <tbody>{run.data.items.map((row, i) => (

@@ -35,7 +35,7 @@ export function VoidReportDialog({ scheme, onClose }: { scheme: SchemeRow; onClo
             <h3 className="erp-h3">{t('num.report.issued')}</h3>
             {report.data.issued.length === 0 ? <EmptyState level={2} title={t('num.report.issued.none')} /> : (
               <ScrollRegion className="erp-table-scroll" label={t('num.report.issued')}>
-                <table className="erp-table" aria-label={t('num.report.issued')}>
+                <table className="erp-table erp-table-stack" aria-label={t('num.report.issued')}>
                   <thead><tr>
                     <th scope="col">{t('num.report.col.period')}</th><th scope="col">{t('num.report.col.first')}</th><th scope="col">{t('num.report.col.last')}</th>
                     {report.data.gapFree && <th scope="col">{t('num.report.col.count')}</th>}
@@ -57,7 +57,7 @@ export function VoidReportDialog({ scheme, onClose }: { scheme: SchemeRow; onClo
             <Banner tone="info">{t('num.report.gapNote')}</Banner>
             {report.data.voids.length === 0 ? <EmptyState level={2} title={t('num.report.voids.none')} /> : (
               <ScrollRegion className="erp-table-scroll" label={t('num.report.voids')}>
-                <table className="erp-table" aria-label={t('num.report.voids')}>
+                <table className="erp-table erp-table-stack" aria-label={t('num.report.voids')}>
                   <thead><tr><th scope="col">{t('num.report.col.number')}</th><th scope="col">{t('num.report.col.reason')}</th><th scope="col">{t('num.report.col.when')}</th></tr></thead>
                   <tbody>
                     {report.data.voids.map((v) => (

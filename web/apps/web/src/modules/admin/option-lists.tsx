@@ -65,7 +65,7 @@ function ListOfLists({ lists, open, onOpen }: { lists: OptionListSummary[]; open
     <ul className="erp-config-list" aria-label={t('lists.title')}>
       {lists.map((l) => (
         <li key={l.id}>
-          <div className="erp-config-card">
+          <div className="erp-card erp-config-card">
             <span className="erp-stack">
               <span className="erp-settings-name"><bdi>{nameOf(l.name, locale)}</bdi></span>
               <span className="erp-small erp-muted erp-code"><bdi>{l.code}</bdi></span>
@@ -194,7 +194,7 @@ function ListDetail({ id }: { id: string }) {
         ? <EmptyState title={t('lists.items.empty')}>{t('lists.items.empty.body')}</EmptyState>
         : (
           <ScrollRegion className="erp-table-scroll" label={t('lists.items.title', { name: nameOf(list.name, locale) })}>
-          <table className="erp-table" aria-label={t('lists.items.title', { name: nameOf(list.name, locale) })}>
+          <table className="erp-table erp-table-stack" aria-label={t('lists.items.title', { name: nameOf(list.name, locale) })}>
             <thead>
               <tr>
                 <th scope="col">{t('lists.col.code')}</th>

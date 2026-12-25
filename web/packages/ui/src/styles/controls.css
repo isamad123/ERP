@@ -35,7 +35,7 @@
 }
 
 /* S1.79a: red is solid only on the final step of a reject or delete, which is the button in a dialog's actions; a button that
-   opens that step is outlined. */
+   opens that step is outlined. S1.79c: a final step confirmed on the page itself, not in a dialog, marks its row erp-final-step. */
 .erp-button[data-variant="danger"] {
   background: var(--color-surface-raised);
   color: var(--color-danger);
@@ -46,13 +46,13 @@
   background: var(--color-danger-subtle);
 }
 
-:where(.erp-dialog-actions) .erp-button[data-variant="danger"] {
+:where(.erp-dialog-actions, .erp-final-step) .erp-button[data-variant="danger"] {
   background: var(--color-danger-solid);
   color: var(--color-on-danger-solid);
   border-color: var(--color-danger-solid);
 }
 
-:where(.erp-dialog-actions) .erp-button[data-variant="danger"][data-hovered] {
+:where(.erp-dialog-actions, .erp-final-step) .erp-button[data-variant="danger"][data-hovered] {
   background: var(--color-danger);
   color: var(--color-on-danger);
   border-color: var(--color-danger);

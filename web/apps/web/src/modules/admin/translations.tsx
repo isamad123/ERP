@@ -52,7 +52,7 @@ export default function TranslationsScreen() {
           {rows.data && rows.data.rows.length > 0 && (
             <>
               <ScrollRegion className="erp-table-scroll" label={t('translations.title')}>
-                <table className="erp-table" aria-label={t('translations.title')}>
+                <table className="erp-table erp-table-stack" aria-label={t('translations.title')}>
                   <thead><tr>
                     <th scope="col">{t('translations.col.english')}</th><th scope="col">{t('translations.col.name')}</th>
                     <th scope="col"><span className="erp-visually-hidden">{t('translations.col.actions')}</span></th>

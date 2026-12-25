@@ -65,7 +65,7 @@ export function WaitingTab({ companyId }: { companyId: string }) {
         <>
           <CheckboxField label={t('jrn.waiting.selectAll')} isSelected={all} onChange={(on) => { setMade(null); setSelected(on ? events.map((e) => e.id) : []); }} />
           <ScrollRegion label={t('jrn.waiting.table')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('jrn.waiting.table')}</caption>
               <thead>
                 <tr>

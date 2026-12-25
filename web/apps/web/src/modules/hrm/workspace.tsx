@@ -60,7 +60,7 @@ function Workspace({ code, permission, title, description }: { code: WorkspaceCo
         {list.data && list.data.items.length === 0 && <EmptyState title={t('ws.empty')} level={2}>{t('ws.empty.body')}</EmptyState>}
         {list.data && list.data.items.length > 0 && (
           <ScrollRegion className="erp-live-scroll" label={title}>
-            <table className="erp-pos-table">
+            <table className="erp-table erp-pos-table">
               <caption className="erp-visually-hidden">{title}</caption>
               <thead><tr><th scope="col">{t('ws.col.what')}</th><th scope="col">{t('ws.col.who')}</th><th scope="col">{t('ws.col.owner')}</th><th scope="col">{t('ws.col.due')}</th><th scope="col">{t('ws.col.age')}</th><th scope="col">{t('ws.col.status')}</th><th scope="col">{t('ws.col.action')}</th></tr></thead>
               <tbody>{list.data.items.map((i) => (

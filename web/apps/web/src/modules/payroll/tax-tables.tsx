@@ -58,7 +58,7 @@ export function TablesTab() {
           <section key={group.code} className="erp-stack" aria-labelledby={`erp-tax-table-${group.code}`}>
             <h3 id={`erp-tax-table-${group.code}`} className="erp-h4"><bdi>{group.code}</bdi></h3>
             <ScrollRegion label={t('tax.tables.versions', { code: group.code })}>
-              <table className="erp-run-table">
+              <table className="erp-table erp-run-table">
                 <caption className="erp-visually-hidden">{t('tax.tables.versions', { code: group.code })}</caption>
                 <thead><tr>
                   <th scope="col">{t('tax.col.validFrom')}</th><th scope="col">{t('tax.col.validTo')}</th><th scope="col">{t('tax.col.tableKind')}</th><th scope="col">{t('tax.col.company')}</th>
@@ -103,7 +103,7 @@ function RowsGrid({ version }: { version: TableVersion }) {
   if (version.rows.length === 0) return <EmptyState title={t('tax.tables.noRows')} />;
   return (
     <ScrollRegion label={label}>
-      <table className="erp-run-table">
+      <table className="erp-table erp-run-table">
         <caption>{label}</caption>
         <thead><tr>
           <th scope="col">{t('tax.row.seq')}</th><th scope="col" className="erp-run-num">{t('tax.row.lower')}</th><th scope="col" className="erp-run-num">{t('tax.row.upper')}</th>
@@ -193,7 +193,7 @@ function NewVersionDialog({ onClose, onHeld }: { onClose: () => void; onHeld: (r
         <h3 className="erp-h4">{t('tax.tables.rowsTitle')}</h3>
         <p className="erp-small erp-muted">{t('tax.tables.rows.help')}</p>
         <ScrollRegion label={t('tax.tables.rowsTitle')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('tax.tables.rowsTitle')}</caption>
             <thead><tr>
               <th scope="col">{t('tax.row.seq')}</th><th scope="col">{t('tax.row.lower')}</th><th scope="col">{t('tax.row.upper')}</th><th scope="col">{t('tax.row.fixed')}</th>

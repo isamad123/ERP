@@ -46,7 +46,7 @@ function MyRequests() {
       {list.isError && <ErrorPanel title={t('hd.loadError')} message={refusal(list.error)} />}
       {list.data && (list.data.length === 0 ? <EmptyState title={t('hd.mine.empty')} /> : (
         <ScrollRegion label={caption}>
-          <table>
+          <table className="erp-table">
             <caption className="erp-visually-hidden">{caption}</caption>
             <thead><tr>
               <th scope="col">{t('hd.col.no')}</th><th scope="col">{t('hd.col.subject')}</th><th scope="col">{t('hd.col.status')}</th><th scope="col">{t('hd.col.opened')}</th>

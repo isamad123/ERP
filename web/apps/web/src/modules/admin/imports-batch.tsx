@@ -119,7 +119,7 @@ export function BatchPage() {
           ) : (errors.data?.items.length ?? 0) === 0 ? <EmptyState title={t('imp.errors.empty')} /> : (
             <>
               <p className="erp-muted">{t('imp.errors.first', { count: formatInteger(errors.data?.items.length ?? 0, numbers) })}</p>
-              <table className="erp-table">
+              <table className="erp-table erp-table-stack">
                 <caption className="erp-visually-hidden">{t('imp.errors.title')}</caption>
                 <thead><tr><th scope="col">{t('imp.errors.row')}</th><th scope="col">{t('imp.errors.field')}</th><th scope="col">{t('imp.errors.message')}</th></tr></thead>
                 <tbody>

@@ -45,7 +45,7 @@ export function LinesEditor({ lines, onChange, categories, claimCurrency, today,
           const converted = result && result.amount !== null && result.originalCurrencyCode !== claimCurrency;
           return (
             <li key={line.key}>
-              <fieldset className="erp-exp-line" aria-label={t('expc.line.n', { n: i + 1 })}>
+              <fieldset className="erp-card erp-exp-line" aria-label={t('expc.line.n', { n: i + 1 })}>
                 <legend className="erp-label">{t('expc.line.n', { n: i + 1 })}</legend>
                 <div className="erp-exp-fields">
                   <SelectField label={t('expc.line.category')} isRequired options={categories.map((c) => ({ id: c.id, label: categoryName(c), detail: c.code }))} value={line.categoryId || null}
@@ -94,7 +94,7 @@ export function LinesTable({ claimId, lines, currency, showDecision }: { claimId
       <h2 id="erp-exp-lines">{t('expc.lines')}</h2>
       {lines.length === 0 ? <p className="erp-muted">{t('expc.lines.empty')}</p> : (
         <ScrollRegion label={t('expc.lines')}>
-          <table className="erp-exp-table">
+          <table className="erp-table erp-exp-table">
             <caption className="erp-visually-hidden">{t('expc.lines')}</caption>
             <thead>
               <tr>

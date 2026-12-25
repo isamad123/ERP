@@ -47,7 +47,7 @@ export default function EnvironmentsPage() {
       {list.isPending ? <Skeleton lines={4} /> : list.isError ? (
         <ErrorPanel message={failure?.status === 403 ? t('pce.denied') : t('pce.loadError')} action={<Button variant="primary" onPress={() => { void list.refetch(); }}>{t('pcc.retry')}</Button>} />
       ) : rows.length === 0 ? <EmptyState title={t('pce.empty')} /> : (
-        <table className="erp-table">
+        <table className="erp-table erp-table-stack">
           <caption className="erp-visually-hidden">{t('pce.title')}</caption>
           <thead><tr>
             <th scope="col">{t('pce.col.customer')}</th><th scope="col">{t('pce.col.kind')}</th><th scope="col">{t('pce.col.status')}</th><th scope="col">{t('pce.col.hosts')}</th>

@@ -467,3 +467,19 @@ test('spec 13 FR-UX-CMP-01 component catalogue in English and Urdu, light, dark 
     }
   }
 });
+
+// S1.79c (CR-195, R-1254): the redesigned colours must not override a customer's own. The public branding answer is given here
+// (the server's side of it is BrandingTests); the accent reaches the light theme's main button and nothing in the dark theme.
+test('FR-ADM-SEC-08 a customer\'s own accent colour is still used on the redesigned pages (light theme)', async ({ browser }) => {
+  for (const [theme, expected] of [['light', 'rgb(106, 27, 154)'], ['dark', 'rgb(141, 180, 245)']] as const) {
+    const context = await browser.newContext();
+    await display(context, { language: 'en', theme });
+    const page = await openPage(context);
+    await page.route('**/api/kernel/branding', (route) => route.fulfill({ json: { productName: 'ERP', logoUrl: null, banner: { en: '', ur: '' }, terms: { en: '', ur: '' }, colours: { accent: '#6a1b9a', accentText: '#ffffff' } } }));
+    await page.goto('/sign-in');
+    const button = page.getByRole('button', { name: 'Sign in', exact: true });
+    await expect.poll(() => button.evaluate((b) => getComputedStyle(b).backgroundColor), { message: theme }).toBe(expected);
+    await accessible(page, `sign-in with a customer accent, ${theme}`);
+    await context.close();
+  }
+});

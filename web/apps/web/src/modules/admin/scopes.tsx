@@ -31,7 +31,7 @@ function ScopeList() {
   }
   if (list.data.length === 0) return <EmptyState title={t('scopes.empty')}>{t('scopes.empty.body')}</EmptyState>;
   return (
-    <table className="erp-table">
+    <table className="erp-table erp-table-stack">
       <caption className="erp-visually-hidden">{t('scopes.title')}</caption>
       <thead><tr><th scope="col">{t('scopes.name')}</th><th scope="col">{t('scopes.code')}</th><th scope="col">{t('scopes.kind')}</th><th scope="col">{t('scopes.definition')}</th></tr></thead>
       <tbody>

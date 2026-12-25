@@ -57,7 +57,7 @@ function PlanCard({ plan, mine }: { plan: Plan; mine: boolean }) {
   const person = who(plan.employee);
   const live = plan.status === 'draft' || plan.status === 'active';
   return (
-    <li className="erp-tal-card">
+    <li className="erp-card erp-tal-card">
       <h2><bdi>{person}</bdi> <span className="erp-muted">{t('tal.pip.period', { from: day(plan.startDate), to: day(plan.endDate) })}</span></h2>
       <p className="erp-row erp-wrap">
         <StatusChip status={plan.status === 'draft' ? 'draft' : plan.status === 'active' ? 'active' : plan.status === 'completed' ? 'approved' : 'inactive'} label={t(`tal.pip.status.${plan.status}` as MessageKey)} />
@@ -69,7 +69,7 @@ function PlanCard({ plan, mine }: { plan: Plan; mine: boolean }) {
       {act.isError && <Banner tone="danger" title={refusal(act.error)}>{null}</Banner>}
       {plan.items.length === 0 ? <p className="erp-muted">{t('tal.pip.noItems')}</p> : (
         <ScrollRegion label={t('tal.pip.items', { person })}>
-          <table className="erp-tal-table">
+          <table className="erp-table erp-tal-table">
             <caption className="erp-visually-hidden">{t('tal.pip.items', { person })}</caption>
             <thead><tr><th scope="col">{t('tal.pip.item.title')}</th><th scope="col">{t('tal.pip.item.kind')}</th><th scope="col">{t('tal.pip.item.due')}</th><th scope="col">{t('tal.pip.item.status')}</th><th scope="col"><span className="erp-visually-hidden">{t('tal.actions')}</span></th></tr></thead>
             <tbody>

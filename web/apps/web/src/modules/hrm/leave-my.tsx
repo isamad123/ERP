@@ -53,7 +53,7 @@ export default function MyLeaveScreen() {
             {balances.data.balances.length === 0 ? <EmptyState title={t('leave.balances.empty')}>{t('leave.balances.empty.body')}</EmptyState> : (
               <ul className="erp-leave-cards">
                 {balances.data.balances.map((b) => (
-                  <li key={b.leaveTypeId} className="erp-leave-card">
+                  <li key={b.leaveTypeId} className="erp-card erp-leave-card">
                     <TypeLabel name={nameOf(b.name, locale) || b.code} token={typeById.get(b.leaveTypeId)?.colorToken} />
                     <span className="erp-leave-balance" aria-label={t('leave.balance.aria', { name: nameOf(b.name, locale) || b.code, value: qty(b.balance, b.unit) })}>{qty(b.balance, b.unit)}</span>
                     <span className="erp-muted">{t('leave.balance.year', { year: b.leaveYear })}</span>
@@ -69,7 +69,7 @@ export default function MyLeaveScreen() {
             {requests.isPending && <Skeleton lines={4} />}
             {requests.isError && <ErrorPanel title={t('leave.loadError')} message={refusal(requests.error)} action={<Button onPress={() => { void requests.refetch(); }}>{t('leave.retry')}</Button>} />}
             {requests.data && (requests.data.length === 0 ? <EmptyState title={t('leave.requests.empty')}>{t('leave.requests.empty.body')}</EmptyState> : (
-              <ScrollRegion className="erp-leave-scroll" label={t('leave.requests')}><table className="erp-leave-table">
+              <ScrollRegion className="erp-leave-scroll" label={t('leave.requests')}><table className="erp-table erp-leave-table">
                 <caption className="erp-visually-hidden">{t('leave.requests')}</caption>
                 <thead><tr><th scope="col">{t('leave.col.no')}</th><th scope="col">{t('leave.col.type')}</th><th scope="col">{t('leave.col.dates')}</th><th scope="col">{t('leave.col.amount')}</th><th scope="col">{t('leave.col.status')}</th><th scope="col">{t('leave.col.actions')}</th></tr></thead>
                 <tbody>{requests.data.map((r) => <RequestRow key={r.id} request={r} typeName={typeNameOf(typeById.get(r.leaveTypeId), locale)} token={typeById.get(r.leaveTypeId)?.colorToken} unit={unitOf(r.leaveTypeId)} />)}</tbody>

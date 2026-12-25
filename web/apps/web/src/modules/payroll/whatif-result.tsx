@@ -41,7 +41,7 @@ function PersonDetail({ person, money }: { person: PersonAnswer; money: (v: stri
     <div className="erp-stack">
       {person.problems.length > 0 && <Banner tone="warning">{person.problems.map((p) => `${server(p.key) ?? p.key}${p.subject ? ` (${p.subject})` : ''}`).join('; ')}</Banner>}
       <ScrollRegion label={t('wif.person.lines', { no: person.employeeNo ?? '' })}>
-        <table className="erp-contrib-table">
+        <table className="erp-table erp-contrib-table">
           <caption className="erp-visually-hidden">{t('wif.person.lines', { no: person.employeeNo ?? '' })}</caption>
           <thead><tr><th scope="col">{t('wif.col.component')}</th><th scope="col">{t('wif.col.before')}</th><th scope="col">{t('wif.col.after')}</th><th scope="col">{t('wif.col.difference')}</th></tr></thead>
           <tbody>{person.lines.map((l) => <tr key={l.componentId}><th scope="row">{l.code}{l.statutory ? ` · ${t('wif.statutory')}` : ''}</th><td className="erp-contrib-num">{money(l.before)}</td><td className="erp-contrib-num">{money(l.after)}</td><td className="erp-contrib-num">{money(l.difference)}</td></tr>)}</tbody>
@@ -61,7 +61,7 @@ function ComponentTable({ rows, money }: { rows: LineAnswer[]; money: (v: string
   const { t } = useText();
   return (
     <ScrollRegion label={t('wif.components')}>
-      <table className="erp-contrib-table">
+      <table className="erp-table erp-contrib-table">
         <caption className="erp-visually-hidden">{t('wif.components')}</caption>
         <thead><tr><th scope="col">{t('wif.col.component')}</th><th scope="col">{t('wif.col.before')}</th><th scope="col">{t('wif.col.after')}</th><th scope="col">{t('wif.col.difference')}</th></tr></thead>
         <tbody>{rows.map((l) => <tr key={l.componentId}><th scope="row">{l.code}{l.statutory ? ` · ${t('wif.statutory')}` : ''}</th><td className="erp-contrib-num">{money(l.before)}</td><td className="erp-contrib-num">{money(l.after)}</td><td className="erp-contrib-num">{money(l.difference)}</td></tr>)}</tbody>
@@ -82,7 +82,7 @@ export function WhatIfResult({ data }: { data: WhatIfAnswer }) {
       <p>{t('wif.result.counts', { employees: formatInteger(s.employees), changed: formatInteger(s.changed), incomplete: formatInteger(s.incomplete) })}</p>
       {s.incomplete > 0 && <Banner tone="warning">{t('wif.result.incomplete', { count: formatInteger(s.incomplete) })}</Banner>}
       <ScrollRegion label={t('wif.totals')}>
-        <table className="erp-contrib-table">
+        <table className="erp-table erp-contrib-table">
           <caption className="erp-visually-hidden">{t('wif.totals')}</caption>
           <thead><tr><th scope="col">{t('wif.col.measure')}</th><th scope="col">{t('wif.col.before')}</th><th scope="col">{t('wif.col.after')}</th><th scope="col">{t('wif.col.difference')}</th></tr></thead>
           <tbody>{MEASURES.map((m) => <tr key={m.key}><th scope="row">{t(m.label)}</th><td className="erp-contrib-num">{money(s.before[m.key])}</td><td className="erp-contrib-num">{money(s.after[m.key])}</td><td className="erp-contrib-num">{money(s.difference[m.key])}</td></tr>)}</tbody>
@@ -98,7 +98,7 @@ export function WhatIfResult({ data }: { data: WhatIfAnswer }) {
         <>
           {data.truncated && <Banner tone="info">{t('wif.people.truncated', { count: formatInteger(data.people.length) })}</Banner>}
           <ScrollRegion label={t('wif.people')}>
-            <table className="erp-contrib-table">
+            <table className="erp-table erp-contrib-table">
               <caption className="erp-visually-hidden">{t('wif.people')}</caption>
               <thead><tr><th scope="col">{t('wif.col.employee')}</th><th scope="col">{t('wif.col.before')}</th><th scope="col">{t('wif.col.after')}</th><th scope="col">{t('wif.col.difference')}</th><th scope="col">{t('wif.col.how')}</th></tr></thead>
               <tbody>

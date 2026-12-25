@@ -31,7 +31,7 @@ export function MyReviews() {
   const own = (mine.data?.cycles ?? []).filter((c) => c.participantId);
   return (
     <div className="erp-stack">
-      <section className="erp-perf-panel" aria-labelledby="erp-rev-inbox">
+      <section className="erp-card erp-perf-panel" aria-labelledby="erp-rev-inbox">
         <h2 id="erp-rev-inbox">{t('rev.inbox.title')}</h2>
         <p className="erp-small erp-muted">{t('rev.inbox.help')}</p>
         {!respond && <EmptyState title={t('rev.inbox.noRight')}>{t('rev.inbox.noRight.body')}</EmptyState>}
@@ -41,7 +41,7 @@ export function MyReviews() {
         {inbox.data && inbox.data.length === 0 && <EmptyState title={t('rev.inbox.empty')}>{t('rev.inbox.empty.body')}</EmptyState>}
         {inbox.data && inbox.data.length > 0 && (
           <ScrollRegion label={t('rev.inbox.table')}>
-            <table className="erp-perf-table">
+            <table className="erp-table erp-perf-table">
               <caption className="erp-visually-hidden">{t('rev.inbox.table')}</caption>
               <thead><tr>
                 <th scope="col">{t('rev.col.person')}</th><th scope="col">{t('rev.col.type')}</th><th scope="col">{t('perf.field.cycle')}</th><th scope="col">{t('rev.col.due')}</th>
@@ -66,7 +66,7 @@ export function MyReviews() {
             </table>
           </ScrollRegion>)}
       </section>
-      <section className="erp-perf-panel" aria-labelledby="erp-rev-own">
+      <section className="erp-card erp-perf-panel" aria-labelledby="erp-rev-own">
         <h2 id="erp-rev-own">{t('rev.own.title')}</h2>
         <p className="erp-small erp-muted">{t('rev.own.help')}</p>
         {mine.isPending && <Skeleton lines={2} />}

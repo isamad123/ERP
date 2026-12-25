@@ -106,7 +106,7 @@ function Limits({ limits }: { limits: LimitUse[] }) {
     <section className="erp-stack" aria-labelledby="lic-limits">
       <h2 id="lic-limits" className="erp-h3">{t('lic.limits')}</h2>
       {limits.length === 0 ? <p className="erp-muted">{t('lic.limits.empty')}</p> : (
-        <table className="erp-table">
+        <table className="erp-table erp-table-stack">
           <caption className="erp-visually-hidden">{t('lic.limits')}</caption>
           <thead><tr><th scope="col">{t('lic.usage.meter')}</th><th scope="col">{t('lic.usage.value')}</th><th scope="col">{t('lic.usage.limit')}</th></tr></thead>
           <tbody>
@@ -169,7 +169,7 @@ function Usage() {
               <div key={s.period} className="erp-stack">
                 <h3 className="erp-h3"><bdi dir="ltr">{month(s.period)}</bdi></h3>
                 {s.highestPercent !== null && <p className="erp-small erp-muted">{t('lic.usage.highest', { percent: f.int(s.highestPercent) })}</p>}
-                <table className="erp-table">
+                <table className="erp-table erp-table-stack">
                   <caption className="erp-visually-hidden">{month(s.period)}</caption>
                   <thead><tr><th scope="col">{t('lic.usage.meter')}</th><th scope="col">{t('lic.usage.value')}</th><th scope="col">{t('lic.usage.limit')}</th></tr></thead>
                   <tbody>

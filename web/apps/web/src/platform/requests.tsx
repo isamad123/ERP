@@ -43,7 +43,7 @@ export default function RequestsPage() {
         <ErrorPanel message={failure?.status === 403 ? t('pcc.requests.denied') : t('pcc.requests.loadError')} action={<Button variant="primary" onPress={() => { void list.refetch(); }}>{t('pcc.retry')}</Button>} />
       ) : rows.length === 0 ? <EmptyState title={t('pcc.requests.empty')} /> : (
         <ScrollRegion label={t('pcc.requests.region')}>
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption className="erp-visually-hidden">{t('pcc.requests.title')}</caption>
             <thead><tr>
               <th scope="col">{t('pcc.requests.col.kind')}</th><th scope="col">{t('pcc.requests.col.subject')}</th><th scope="col">{t('pcc.requests.col.reason')}</th>

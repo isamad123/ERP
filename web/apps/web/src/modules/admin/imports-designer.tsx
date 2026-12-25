@@ -87,7 +87,7 @@ export function TemplateDesigner() {
             options={types.data.map((x) => ({ id: x.code, label: nameOf(x.name, x.code) }))} />
           {templates.isSuccess && templates.data.length === 0 && <EmptyState title={t('imp.templates.empty')}>{t('imp.templates.empty.body')}</EmptyState>}
           {templates.isSuccess && templates.data.length > 0 && (
-            <table className="erp-table">
+            <table className="erp-table erp-table-stack">
               <caption className="erp-visually-hidden">{t('imp.designer.list')}</caption>
               <thead><tr>
                 <th scope="col">{t('imp.template.name')}</th><th scope="col">{t('imp.template.format')}</th><th scope="col">{t('imp.template.mode')}</th>
@@ -221,7 +221,7 @@ function SampleTest({ template }: { template: ImportTemplate }) {
         <div className="erp-stack" role="status">
           <p><strong>{t('imp.test.result', { total: formatInteger(result.totalRows, numbers), errors: formatInteger(result.errorRows, numbers) })}</strong></p>
           {result.errors.length > 0 && (
-            <table className="erp-table">
+            <table className="erp-table erp-table-stack">
               <caption className="erp-visually-hidden">{t('imp.errors.title')}</caption>
               <thead><tr><th scope="col">{t('imp.errors.row')}</th><th scope="col">{t('imp.errors.field')}</th><th scope="col">{t('imp.errors.message')}</th></tr></thead>
               <tbody>
@@ -234,7 +234,7 @@ function SampleTest({ template }: { template: ImportTemplate }) {
           {result.sample.length > 0 && (
             <>
               <h4 className="erp-h3">{t('imp.test.sample')}</h4>
-              <table className="erp-table">
+              <table className="erp-table erp-table-stack">
                 <caption className="erp-visually-hidden">{t('imp.test.sample')}</caption>
                 <thead><tr><th scope="col">{t('imp.errors.row')}</th>{sampleKeys.map((k) => <th key={k} scope="col"><bdi className="erp-code">{k}</bdi></th>)}</tr></thead>
                 <tbody>

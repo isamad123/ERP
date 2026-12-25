@@ -69,7 +69,7 @@ function Plans({ companyId }: { companyId: string }) {
       <Listed query={plans} rows={plans.data?.plans} empty={t('ben.plans.empty')}>
         {(rows) => (
           <ScrollRegion label={t('ben.plans.table')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('ben.plans.table')}</caption>
               <thead><tr><th scope="col">{t('ben.col.code')}</th><th scope="col">{t('ben.col.name')}</th><th scope="col">{t('ben.col.kind')}</th><th scope="col">{t('ben.col.provider')}</th><th scope="col">{t('ben.col.state')}</th><th scope="col"><span className="erp-visually-hidden">{t('ben.col.actions')}</span></th></tr></thead>
               <tbody>
@@ -146,7 +146,7 @@ function Enrollments({ companyId }: { companyId: string }) {
       <Listed query={list} rows={list.data?.enrollments} empty={t('ben.enrol.empty')}>
         {(rows) => (
           <ScrollRegion label={t('ben.enrol.table')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('ben.enrol.table')}</caption>
               <thead>
                 <tr>
@@ -261,7 +261,7 @@ function Claims({ companyId }: { companyId: string }) {
       <Listed query={list} rows={list.data?.claims} empty={t('ben.claims.empty')}>
         {(rows) => (
           <ScrollRegion label={t('ben.claims.table')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('ben.claims.table')}</caption>
               <thead>
                 <tr>

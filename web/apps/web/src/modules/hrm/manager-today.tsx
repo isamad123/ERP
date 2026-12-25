@@ -51,7 +51,7 @@ export function TeamToday() {
           {day.data.items.length === 0 && <EmptyState title={t('mgr.today.empty')} level={2}>{t('mgr.today.empty.body')}</EmptyState>}
           {day.data.items.length > 0 && (
             <ScrollRegion className="erp-live-scroll" label={t('mgr.today.title')}>
-              <table className="erp-pos-table">
+              <table className="erp-table erp-pos-table">
                 <caption className="erp-visually-hidden">{t('mgr.today.title')}</caption>
                 <thead><tr><th scope="col">{t('mgr.col.number')}</th><th scope="col">{t('mgr.col.name')}</th><th scope="col">{t('mgr.col.status')}</th><th scope="col">{t('mgr.today.col.in')}</th><th scope="col">{t('mgr.col.ends')}</th><th scope="col">{t('mgr.today.col.contact')}</th></tr></thead>
                 <tbody>{day.data.items.map((m) => (

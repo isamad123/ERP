@@ -96,7 +96,7 @@ export function SafekeepingTab() {
       {exports.data?.length === 0 && <p>{t('cas.export.none')}</p>}
       {exports.data && exports.data.length > 0 && (
         <ul className="erp-case-list">{exports.data.map((x) => (
-          <li key={x.id} className="erp-case-card">
+          <li key={x.id} className="erp-card erp-case-card">
             <div className="erp-case-row"><StatusChip status={EXPORT_TONE[x.status] ?? 'info'} label={t(`cas.export.status.${x.status}` as MessageKey)} /><span><bdi>{nameOf(x.requestedBy)}</bdi> · {f.when(x.requestedAt)}</span></div>
             <p className="erp-case-text"><bdi>{x.reason}</bdi></p>
             {x.decidedAt && <p className="erp-muted"><bdi>{nameOf(x.decidedBy)}</bdi> · {f.when(x.decidedAt)}{x.decisionNote && <> · <bdi>{x.decisionNote}</bdi></>}</p>}

@@ -40,7 +40,7 @@ export function HistoryTab({ companyId }: { companyId: string }) {
     <div className="erp-stack">
       <p className="erp-muted">{t('jrn.history.help')}</p>
       <ScrollRegion label={t('jrn.history.table')}>
-        <table className="erp-run-table">
+        <table className="erp-table erp-run-table">
           <caption className="erp-visually-hidden">{t('jrn.history.table')}</caption>
           <thead>
             <tr>

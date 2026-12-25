@@ -46,7 +46,7 @@ export function BondsTab() {
         <>
           <p className="erp-small erp-muted">{t('trn.bond.total', { count: formatInteger(list.data.total, numbers) })}</p>
           <ScrollRegion label={t('trn.bond.title')}>
-            <table className="erp-lrn-table">
+            <table className="erp-table erp-lrn-table">
               <caption className="erp-visually-hidden">{t('trn.bond.title')}</caption>
               <thead><tr>
                 <th scope="col">{t('trn.col.employee')}</th><th scope="col">{t('trn.bond.col.amount')}</th><th scope="col">{t('trn.bond.col.rule')}</th><th scope="col">{t('trn.bond.col.period')}</th>

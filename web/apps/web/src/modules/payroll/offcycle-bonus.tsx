@@ -90,7 +90,7 @@ export function BonusTab({ groupId, companyId }: { groupId: string; companyId: s
           </dl>
           {preview.lines.length === 0 ? <EmptyState title={t('ofc.bonus.preview.empty')} /> : (
             <ScrollRegion label={t('ofc.bonus.preview.table')}>
-              <table className="erp-run-table">
+              <table className="erp-table erp-run-table">
                 <caption className="erp-visually-hidden">{t('ofc.bonus.preview.table')}</caption>
                 <thead><tr><th scope="col">{t('ofc.bonus.include')}</th><th scope="col">{t('ofc.bonus.basis')}</th><th scope="col">{t('ofc.col.amount')}</th><th scope="col">{t('ofc.bonus.explanation')}</th></tr></thead>
                 <tbody>
@@ -132,7 +132,7 @@ function Released({ periodId }: { periodId: string }) {
       <h3 className="erp-h4">{t('ofc.bonus.released')}</h3>
       {batches.data.items.length === 0 ? <EmptyState title={t('ofc.bonus.released.empty')} /> : (
         <ScrollRegion label={t('ofc.bonus.released.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('ofc.bonus.released.table')}</caption>
             <thead>
               <tr>
