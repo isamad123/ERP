@@ -212,10 +212,16 @@ public sealed class PayCurrencyTests(TenancyFixture fx) : IAsyncLifetime
         var other = await PayRunRig.CreateAsync(_h, fx);
         var day = PayRunRig.Iso(s.Rig.Period.Start.AddDays(3));
 
-        async Task<Guid> ReaderAsync(Guid? company, bool amounts)
+        // The two companies by name, never every company: the screen lists at most 200 pay groups and the shared test customer may hold more.
+        async Task<Guid> ReaderAsync(bool amounts, params Guid[] companies)
         {
             var user = await _h.UserAsync(Ct);
-            await _h.AssignAsync(user, await _h.RoleAsync(Ct, ["hrm.pay_runs.read", "hrm.pay_results.read"], [("*", "all")], amounts ? [("*", "class:salary", "read_only")] : [("*", "class:salary", "hidden")]), company, s.Rig.Today.AddDays(-1), null, Ct);
+            var role = await _h.RoleAsync(Ct, ["hrm.pay_runs.read", "hrm.pay_results.read"], [("*", "all")], amounts ? [("*", "class:salary", "read_only")] : [("*", "class:salary", "hidden")]);
+            foreach (var company in companies)
+            {
+                await _h.AssignAsync(user, role, company, s.Rig.Today.AddDays(-1), null, Ct);
+            }
+
             return user;
         }
 
@@ -226,7 +232,7 @@ public sealed class PayCurrencyTests(TenancyFixture fx) : IAsyncLifetime
             return [.. answer.Json.GetProperty("items").EnumerateArray().Where(i => i.GetProperty("companyId").GetGuid() == s.Rig.Company || i.GetProperty("companyId").GetGuid() == other.Company).Select(i => i.Clone())];
         }
 
-        var both = await RowsAsync(await ReaderAsync(null, amounts: true));
+        var both = await RowsAsync(await ReaderAsync(true, s.Rig.Company, other.Company));
         Assert.Equal(new[] { s.Rig.Company, other.Company }.Order(), both.Select(i => i.GetProperty("companyId").GetGuid()).Order());
         var mine = both.Single(i => i.GetProperty("companyId").GetGuid() == s.Rig.Company);
         Assert.Equal(s.Rig.Period.Id, mine.GetProperty("period").GetProperty("id").GetGuid());
@@ -239,13 +245,13 @@ public sealed class PayCurrencyTests(TenancyFixture fx) : IAsyncLifetime
         // With the rate approved and the run calculated again nothing is missing, and the total is the run's own: 7,000 + 1,000 x 2.5.
         Assert.Equal(HttpStatusCode.OK, (await DecideAsync(s.Checker, await AskAsync(s, 2.5m))).Status);
         await CalculateAsync(s, run, "recalculate", new { acceptOpenItems = true, freshSnapshot = true });
-        mine = (await RowsAsync(await ReaderAsync(null, amounts: true))).Single(i => i.GetProperty("companyId").GetGuid() == s.Rig.Company);
+        mine = (await RowsAsync(await ReaderAsync(true, s.Rig.Company, other.Company))).Single(i => i.GetProperty("companyId").GetGuid() == s.Rig.Company);
         Assert.Empty(mine.GetProperty("missingRates").EnumerateArray());
         Assert.Equal((0, 9_500m), (mine.GetProperty("runs")[0].GetProperty("incomplete").GetInt32(), mine.GetProperty("runs")[0].GetProperty("totals").GetProperty("net").GetDecimal()));
 
         // The salary class hidden: the same rows without an amount. One company's reader: only that company, also in the count.
-        Assert.Equal(JsonValueKind.Null, (await RowsAsync(await ReaderAsync(null, amounts: false))).Single(i => i.GetProperty("companyId").GetGuid() == s.Rig.Company).GetProperty("runs")[0].GetProperty("totals").ValueKind);
-        var narrow = await _h.GetAsync(await ReaderAsync(other.Company, amounts: true), $"/api/hrm/pay/companies?day={day}", Ct);
+        Assert.Equal(JsonValueKind.Null, (await RowsAsync(await ReaderAsync(false, s.Rig.Company, other.Company))).Single(i => i.GetProperty("companyId").GetGuid() == s.Rig.Company).GetProperty("runs")[0].GetProperty("totals").ValueKind);
+        var narrow = await _h.GetAsync(await ReaderAsync(true, other.Company), $"/api/hrm/pay/companies?day={day}", Ct);
         Assert.Equal(1, narrow.Json.GetProperty("companies").GetInt32());
         Assert.DoesNotContain(s.Rig.Company.ToString(), narrow.Body, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(run.ToString(), narrow.Body, StringComparison.OrdinalIgnoreCase);
@@ -270,11 +276,13 @@ public sealed class PayCurrencyTests(TenancyFixture fx) : IAsyncLifetime
             return answer.Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("companyId").GetGuid() == s.Rig.Company).GetProperty("runs")[0].Clone();
         }
 
-        // The runs everywhere; payments and journals in one company only.
+        // The runs in both companies; payments and journals in one only.
         async Task<Guid> ReaderAsync(Guid rightsIn)
         {
             var user = await _h.UserAsync(Ct);
-            await _h.AssignAsync(user, await _h.RoleAsync(Ct, ["hrm.pay_runs.read"], [("*", "all")]), null, s.Rig.Today.AddDays(-1), null, Ct);
+            var runs = await _h.RoleAsync(Ct, ["hrm.pay_runs.read"], [("*", "all")]);
+            await _h.AssignAsync(user, runs, s.Rig.Company, s.Rig.Today.AddDays(-1), null, Ct);
+            await _h.AssignAsync(user, runs, other.Company, s.Rig.Today.AddDays(-1), null, Ct);
             await _h.AssignAsync(user, await _h.RoleAsync(Ct, ["hrm.payment_batches.read", "hrm.pay.journal.read"], [("*", "all")]), rightsIn, s.Rig.Today.AddDays(-1), null, Ct);
             return user;
         }
@@ -286,7 +294,7 @@ public sealed class PayCurrencyTests(TenancyFixture fx) : IAsyncLifetime
 
         // A payroll reader whose role hides the salary class and who is an employee too: the right to their own payslip is no right to the company's totals.
         var reader = await _h.UserAsync(Ct, null, "employee");
-        await _h.AssignAsync(reader, await _h.RoleAsync(Ct, ["hrm.pay_runs.read", "hrm.pay_results.read"], [("*", "all")], [("*", "class:salary", "hidden")]), null, s.Rig.Today.AddDays(-1), null, Ct);
+        await _h.AssignAsync(reader, await _h.RoleAsync(Ct, ["hrm.pay_runs.read", "hrm.pay_results.read"], [("*", "all")], [("*", "class:salary", "hidden")]), s.Rig.Company, s.Rig.Today.AddDays(-1), null, Ct);
         await _h.AssignAsync(reader, await _h.RoleAsync(Ct, ["hrm.pay_results.read"], [("*", "own")], [("*", "class:salary", "read_only")]), null, s.Rig.Today.AddDays(-1), null, Ct);
         Assert.Equal(JsonValueKind.Null, (await RunOfAsync(reader)).GetProperty("totals").ValueKind);
         Task<long> LoggedAsync(Guid user) => _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.pay_runs' and 'total_net' = any(fields)", Ct, user);
@@ -294,7 +302,7 @@ public sealed class PayCurrencyTests(TenancyFixture fx) : IAsyncLifetime
 
         // Who does see the totals is in the access log.
         var payroll = await _h.UserAsync(Ct);
-        await _h.AssignAsync(payroll, await _h.RoleAsync(Ct, ["hrm.pay_runs.read", "hrm.pay_results.read"], [("*", "all")], [("*", "class:salary", "read_only")]), null, s.Rig.Today.AddDays(-1), null, Ct);
+        await _h.AssignAsync(payroll, await _h.RoleAsync(Ct, ["hrm.pay_runs.read", "hrm.pay_results.read"], [("*", "all")], [("*", "class:salary", "read_only")]), s.Rig.Company, s.Rig.Today.AddDays(-1), null, Ct);
         Assert.Equal(7_000m, (await RunOfAsync(payroll)).GetProperty("totals").GetProperty("net").GetDecimal());
         Assert.Equal(1L, await LoggedAsync(payroll));
     }
