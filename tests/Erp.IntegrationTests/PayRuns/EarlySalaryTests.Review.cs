@@ -6,6 +6,7 @@ using Erp.IntegrationTests.Payments;
 using Erp.IntegrationTests.Payslips;
 using Erp.IntegrationTests.Settlements;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
+using Npgsql;
 
 namespace Erp.IntegrationTests.PayRuns;
 
@@ -356,10 +357,7 @@ public sealed partial class EarlySalaryTests
                     reversing = _h.PostAsync(approver, $"/api/iam/maker-checker-requests/{asked.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "Agreed" }, Ct);
                 }
 
-                for (var i = 0; i < 200 && await _h.ScalarAsync<long>("select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'", Ct) < step; i++)
-                {
-                    await Task.Delay(50, Ct);
-                }
+                await WaitersAsync(step);
             }
 
             await hold.RollbackAsync(Ct);
@@ -566,6 +564,30 @@ public sealed partial class EarlySalaryTests
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /// <summary>
+    /// Waits until so many sessions of the harness's customer stand at a database lock, and fails when they never do (the interleaving would not have happened). Asked by the server's administrator:
+    /// PostgreSQL shows a customer's login only its own sessions (review S1.82 N1).
+    /// </summary>
+    private async Task WaitersAsync(int expected)
+    {
+        var database = await _h.ScalarAsync<string>("select current_database()::text", Ct);
+        await using var admin = new NpgsqlConnection(fx.Options.ConnectionString);
+        await admin.OpenAsync(Ct);
+        var seen = 0L;
+        for (var i = 0; i < 200; i++)
+        {
+            seen = await AccessHarness.ScalarAsync<long>(admin, "select count(*) from pg_stat_activity where datname = $1 and wait_event_type = 'Lock'", Ct, database);
+            if (seen >= expected)
+            {
+                return;
+            }
+
+            await Task.Delay(50, Ct);
+        }
+
+        Assert.Fail($"Only {seen} of {expected} sessions wait at a lock after ten seconds.");
+    }
 
     private Task<string> StatusAsync(Guid run) => _h.ScalarAsync<string>("select status from hrm.pay_runs where id = $1", Ct, run)!;
 

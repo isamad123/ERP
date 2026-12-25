@@ -70,7 +70,8 @@ internal sealed class EffectiveShiftReader(
 
     /// <summary>
     /// Every day of a range with one read of each fact (S1.82a, review L6: an early salary run asks for every day left of the month of everybody). One day is a range of one, so both answers come
-    /// from the same rules. A policy that is the same on the first and the last day holds in between, as <see cref="ShiftPolicyReader"/> reads a period.
+    /// from the same rules. A policy that is the same on the first and the last day holds in between, as <see cref="ShiftPolicyReader"/> reads a period: one assigned after the first day
+    /// and taken back before the last is not seen. That is enough for a projection, whose figures are provisional; what must be exact asks for one day.
     /// </summary>
     public async Task<IReadOnlyDictionary<DateOnly, EffectiveShift>> ReadRangeAsync(Guid employmentId, DateOnly firstDay, DateOnly lastDay, CancellationToken cancellationToken)
     {

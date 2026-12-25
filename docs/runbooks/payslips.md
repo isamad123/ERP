@@ -39,5 +39,9 @@ continues with the payslips still missing. The notices go out through `hrm.paysl
 ## Early salary slips (S1.82a)
 An early salary run uses its own template, code `payslip_early` (English and Urdu samples are shipped). Its slip says "early payment, provisional", lists the projected month and the amount paid now.
 With `hrm.pay.early_slip_show_provisional_tax` off, it shows only the amount paid early, its date and that it is provisional: no projected gross, deductions, tax or net, no share and no cap.
-The shipped month-end templates show what was already paid and what is carried to later months, only when there is something to show. A company with its own `payslip` template keeps it unchanged; it can
+The shipped month-end templates show what was already paid and what is carried to later months, only when there is something to show. **An upgrade never changes a template that already exists**, neither the company's own nor the shipped one (R-2178). A customer made before this version therefore keeps
+the old month-end slip: after the upgrade an administrator adds the new shipped text as a new version of `payslip` (English and Urdu) and activates it. A company with its own `payslip` template can
 show the same with the fields `early.already_paid`, `early.carried_forward` and `early_carried[]`.
+
+**Who approves an early salary run.** Nobody approves a run that pays them, so sending it to review is refused when everybody who may take the **first** approval is paid by it or prepared it. The check looks at the first step only:
+with two approvals the second can still find nobody and then waits for an administrator. Leave at least two approvers out of an early run that needs two approvals, and pay them with a run of their own (R-2175).
