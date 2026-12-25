@@ -7,8 +7,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-// S1.79d: the phone takes the redesign's colours too, so it reads the tokens as the web build does (the 'web' section laid over the shared ones).
-import { forWeb } from '../../../../web/packages/ui/scripts/tokens.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = join(here, '..', '..', '..', '..', 'web', 'packages', 'ui', 'tokens', 'tokens.json');
@@ -59,7 +57,7 @@ export function generate(tokens) {
     + `export type ThemeName = keyof typeof theme.colours;\n`;
 }
 
-const tokens = forWeb(JSON.parse(readFileSync(source, 'utf8')));
+const tokens = JSON.parse(readFileSync(source, 'utf8'));
 const argument = process.argv[2];
 if (argument === '--self-test') {
   const bad = { themes: { t: { a: '#777777', b: '#808080' } }, pairs: [{ fg: 'a', bg: 'b', kind: 'text' }] };
