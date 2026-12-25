@@ -3,14 +3,14 @@
 // nothing is judged here. Screens that show evidence or positions hold the secure window (no screenshot, blank in the task switcher, R-1440). All text from the catalogues, English and
 // Urdu; logical layout, except inside the signature pad and the map, which are pictures and keep left to right in both languages (a drawing is not text).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, PanResponder, StyleSheet, TextInput, View } from 'react-native';
+import { Image, PanResponder, StyleSheet, View } from 'react-native';
 import { locationResultCode, plotTaskMap, toBase64 } from '@erp/mobile-api-client';
 import type { MyTaskPoint, NoFix, NoticeView, Point, QueuedView, ShelfItem, TaskDetail } from '@erp/mobile-api-client';
 import { formatDateTime, formatNumber, hasMessage } from '@erp/mobile-i18n';
 import type { MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
 import { holdSecureWindow } from '../files/secure';
-import { Body, Button, Card, Chip, Row, colours, touchTarget, useLook } from '../shell/ui';
+import { Body, Button, Card, Chip, Row, colours, touchTarget, useLook, TextInput } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import { SIGNATURE_HEIGHT, SIGNATURE_WIDTH } from './controller';
 import type { EvidenceOutcome, TasksController } from './controller';

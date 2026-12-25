@@ -4,13 +4,13 @@
 // status as text plus a mark (never colour alone), large touch targets. A refusal is shown in plain words, never as a code. S1.70b adds the evidence of each form, the signature, the location
 // notice and verdicts and the task map (`evidence.tsx`), and the evidence of a handover task.
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { actionsFor, dueCalendar, expectedStatus, filterRows, shiftMonth, taskBadges, taskChip, taskReasonCode } from '@erp/mobile-api-client';
 import type { Blocker, NoticeView, QueuedView, TaskDetail, TaskHistoryEntry, TaskRow } from '@erp/mobile-api-client';
 import { formatDateTime, formatDay, formatMonth, formatNumber, hasMessage } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
-import { Body, Button, Card, Chip, Row, colours, touchTarget, useLook } from '../shell/ui';
+import { Body, Button, Card, Chip, Row, colours, touchTarget, useLook, Text, TextInput } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import type { Loaded, SendOutcome, TasksController } from './controller';
 import { Handover } from '../work/handover';

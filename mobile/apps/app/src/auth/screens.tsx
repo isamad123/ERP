@@ -3,17 +3,17 @@
 // company data set the secure-window flag (the controller does, MSEC-10).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import type { CameraView as CameraViewType } from 'expo-camera';
 import { textKeyOf } from '@erp/mobile-api-client';
 import { hasMessage, translate } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
+import type { ThemeName } from '@erp/mobile-theme';
+import { Button, FACE, LookProvider, Text, TextInput, colours, useLook } from '../shell/ui';
 import type { Screen, SessionController } from './controller';
 import { readQrFromJpeg } from './qr';
-
-const colours = theme.colours.light;
 
 export function useScreen(controller: SessionController): Screen {
   const [screen, setScreen] = useState<Screen>(controller.state);
@@ -34,7 +34,16 @@ interface Props {
   onTechnologyCheck?: () => void;
 }
 
-export function SessionScreens({ controller, language, onTechnologyCheck }: Props) {
+/** The session screens take the person's theme like the rest of the app (S1.79d). */
+export function SessionScreens({ themeName = 'light', ...props }: Props & { themeName?: ThemeName }) {
+  return (
+    <LookProvider language={props.language} themeName={themeName} primary={null}>
+      <SessionSteps {...props} />
+    </LookProvider>
+  );
+}
+
+function SessionSteps({ controller, language, onTechnologyCheck }: Props) {
   const screen = useScreen(controller);
   const t = useCallback((key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values), [language]);
   const err = (code: string | undefined, values?: Record<string, string | number>) => errorText(language, code, values);
@@ -258,26 +267,31 @@ function LockScreen({ screen, controller, t, err }: { screen: Extract<Screen, { 
 
 // ------------------------------------------------------------------ building blocks (tokens only, logical properties only)
 function Page({ title, children }: { title?: string; children: ReactNode }) {
+  const { themeName, language } = useLook();
+  const c = colours(themeName);
   return (
-    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-      {title ? <Text accessibilityRole="header" style={styles.title}>{title}</Text> : null}
+    <ScrollView contentContainerStyle={[styles.page, { backgroundColor: c.colorBg }]} keyboardShouldPersistTaps="handled">
+      {title ? <Text accessibilityRole="header" style={[styles.title, language === 'ur' && styles.nastaliq, { color: c.colorText }]}>{title}</Text> : null}
       {children}
     </ScrollView>
   );
 }
 
 function Body({ children }: { children: ReactNode }) {
-  return <Text style={styles.body}>{children}</Text>;
+  const c = colours(useLook().themeName);
+  return <Text style={[styles.body, { color: c.colorText }]}>{children}</Text>;
 }
 
 function ErrorLine({ text }: { text: string | null }) {
-  return text ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{text}</Text> : null;
+  const c = colours(useLook().themeName);
+  return text ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.error, { color: c.colorDanger }]}>{text}</Text> : null;
 }
 
 function Field({ label, value, onChange, secure, autoComplete, numeric }: { label: string; value: string; onChange: (v: string) => void; secure?: boolean; autoComplete: 'off' | 'username' | 'password' | 'new-password' | 'one-time-code'; numeric?: boolean }) {
+  const c = colours(useLook().themeName);
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
+      <Text style={[styles.label, { color: c.colorText }]}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
         value={value}
@@ -295,25 +309,14 @@ function Field({ label, value, onChange, secure, autoComplete, numeric }: { labe
   );
 }
 
-function Button({ label, onPress, secondary, busy }: { label: string; onPress: () => void; secondary?: boolean; busy?: boolean }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy: busy === true, disabled: busy === true }} disabled={busy} onPress={onPress} style={secondary ? styles.secondary : styles.button}>
-      <Text style={secondary ? styles.secondaryText : styles.buttonText}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  page: { padding: theme.scale.space4, gap: theme.scale.space3, backgroundColor: colours.colorBg, flexGrow: 1 },
-  title: { fontSize: theme.scale.fontSize2xl, color: colours.colorText },
-  body: { fontSize: theme.scale.fontSizeLg, color: colours.colorText },
-  error: { fontSize: theme.scale.fontSizeLg, color: colours.colorDanger },
+  page: { padding: theme.scale.space4, gap: theme.scale.space3, flexGrow: 1 },
+  title: { fontSize: theme.scale.fontSize2xl, fontWeight: '700' },
+  nastaliq: { fontFamily: FACE.nastaliq, fontWeight: '400', lineHeight: theme.scale.fontSize2xl * 2.3 }, // Nastaliq hangs below the line
+  body: { fontSize: theme.scale.fontSizeLg },
+  error: { fontSize: theme.scale.fontSizeLg },
   field: { gap: theme.scale.space1 },
-  label: { fontSize: theme.scale.fontSizeMd, color: colours.colorText },
-  input: { minHeight: theme.scale.space7, paddingInlineStart: theme.scale.space2, paddingInlineEnd: theme.scale.space2, borderWidth: theme.scale.borderWidth, borderColor: colours.colorBorder, borderRadius: theme.scale.radiusControl, color: colours.colorText, fontSize: theme.scale.fontSizeLg },
-  button: { padding: theme.scale.space3, borderRadius: theme.scale.radiusControl, backgroundColor: colours.colorPrimary, minHeight: theme.scale.space7 },
-  buttonText: { color: colours.colorOnPrimary, fontSize: theme.scale.fontSizeLg },
-  secondary: { padding: theme.scale.space3, borderRadius: theme.scale.radiusControl, minHeight: theme.scale.space7 },
-  secondaryText: { color: colours.colorPrimary, fontSize: theme.scale.fontSizeLg },
+  label: { fontSize: theme.scale.fontSizeMd, fontWeight: '600' },
+  input: { minHeight: theme.scale.space7, paddingInlineStart: theme.scale.space2, paddingInlineEnd: theme.scale.space2, borderWidth: theme.scale.borderWidth, borderRadius: theme.scale.radiusControl, fontSize: theme.scale.fontSizeLg },
   camera: { height: theme.scale.space8 * 3 },
 });

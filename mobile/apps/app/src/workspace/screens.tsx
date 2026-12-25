@@ -2,13 +2,13 @@
 // dashboard with its definitions and site counts. Everything shown is the server's answer; a status is a word and a mark, a refusal is in plain words, a figure under the small-group floor is
 // shown as "not shown", never a number, and a pay figure needs a connection. The executive dashboard may be read from the phone's last copy with the time it was made (WSP-32).
 import { useCallback, useEffect, useState } from 'react';
-import { Linking, StyleSheet, TextInput, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { contactLinks, pickName, workspaceReasonCode } from '@erp/mobile-api-client';
 import type { DayStatus, DelegationRow, ExecDashboard, ExecDefinitionRow, ExecGroup, ExecMapView, ExecTile, InboxSummary, InboxTask, InboxTaskDetail, TeamDayItem, WorkspaceItem } from '@erp/mobile-api-client';
 import { formatDateTime, formatDay, hasMessage } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
-import { Body, Button, Card, Chip, touchTarget, useLook } from '../shell/ui';
+import { Apart, Body, Button, Card, Chip, touchTarget, useLook, TextInput } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import { useLoaded } from '../work/useLoaded';
 import type { WorkspaceController } from './controller';
@@ -227,7 +227,7 @@ function TaskCard({ controller, id, onBack, onDone }: { controller: WorkspaceCon
             <View style={styles.row}>
               {detail.actions.includes('approve') ? <Button label={t('ws.inbox.approve')} onPress={() => void decide(detail, 'approve')} /> : null}
               {detail.actions.includes('return') ? <Button label={t('ws.inbox.return')} secondary onPress={() => void decide(detail, 'return')} /> : null}
-              {detail.actions.includes('reject') ? <Button label={t('ws.inbox.reject')} secondary danger onPress={() => void decide(detail, 'reject')} /> : null}
+              {detail.actions.includes('reject') ? <Apart><Button label={t('ws.inbox.reject')} secondary danger onPress={() => void decide(detail, 'reject')} /></Apart> : null}
             </View>
           </Card>
         )}
