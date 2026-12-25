@@ -119,7 +119,12 @@ public static class HrmAccessServices
             "hrm.survey_holds.answers", "hrm.survey_holds.segment", "hrm.poll_holds.choices", "hrm.assets.serial", "hrm.trail_points.position",
         ])
         {
-            NeverChanged = ["hrm.location_evidence.position", "hrm.trail_points.position"], // their rows only ever lose the position (hrm.tg_location_evidence_purge, hrm.tg_trail_points_rules)
+            NeverChanged =
+            [
+                "hrm.location_evidence.position", "hrm.trail_points.position", // their rows only ever lose the position (hrm.tg_location_evidence_purge, hrm.tg_trail_points_rules)
+                "hrm.payment_lines.account_number", "hrm.payment_lines.iban", // the account of a payment line never changes (hrm.tg_payment_lines_immutable)
+                "hrm.geo_fences.geometry", // a boundary never changes, a new version is added (hrm.tg_geo_fences_rules)
+            ],
         });
         return services;
     }

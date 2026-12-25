@@ -243,11 +243,16 @@ public sealed class FieldKeyRotationJob : IJobHandler
 
                 if (neverChanged.Contains(column))
                 {
-                    // R-2158: every row would be refused, one by one; the count and the step to the next column commit together.
+                    // R-2158: every row would be refused, one by one; the count and the step to the next column commit together. A value whose seal is broken is counted here too.
                     state.KeptLocked += await CountAsync(connections, target.Value, state.To, cancellationToken).ConfigureAwait(false);
                     state.Column++;
                     state.After = null;
                     await job.CommitChunkAsync(null, state, Progress(state, columns.Count), cancellationToken).ConfigureAwait(false);
+                    if (settings.AfterChunk is { } counted)
+                    {
+                        await counted(state.Column - 1, cancellationToken).ConfigureAwait(false);
+                    }
+
                     continue;
                 }
 
@@ -333,8 +338,13 @@ public sealed class FieldKeyRotationJob : IJobHandler
 
         public long Reencrypted { get; set; }
 
+        /// <summary>
+        /// Values left under an older version because their table refuses the change. For a column of <see cref="FieldKeyColumns.NeverChanged"/> every value of an older version counts here, also a
+        /// damaged one: the count reads only the version, so it does not show whether the value still opens (review S1.81b-r1 L3).
+        /// </summary>
         public long KeptLocked { get; set; }
 
+        /// <summary>Values of the other columns that did not open with their column's purpose.</summary>
         public long KeptUnreadable { get; set; }
 
         public List<string> NotCovered { get; set; } = [];
@@ -429,15 +439,23 @@ public sealed class FieldKeyRotationJob : IJobHandler
 
     private static string Quote(string name) => "\"" + name.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
+    /// <summary>The longest one count may take, in seconds: one reading of the whole table, which may hold many millions of rows.</summary>
     private const int CountSeconds = 1800;
 
-    /// <summary>How many rows of the column hold a field ciphertext of a version other than <paramref name="to"/>.</summary>
-    private static async Task<long> CountAsync(ITenantConnectionProvider connections, (string Table, string Column) target, int to, CancellationToken ct)
+    /// <summary>
+    /// How many rows of the column hold a field ciphertext of a version other than <paramref name="to"/>. Every customer connection carries the server's own limit for a statement
+    /// (<c>Tenancy:StatementTimeoutSeconds</c>, 30 by default), and the shorter limit wins, so the count raises it for its own transaction only (review S1.81b-r1 L1).
+    /// </summary>
+    internal static async Task<long> CountAsync(ITenantConnectionProvider connections, (string Table, string Column) target, int to, CancellationToken ct)
     {
         await using var c = await IdentityDb.OpenAsync(connections.DataSource, ct).ConfigureAwait(false);
-        await using var command = IdentityDb.Command(c, null, $"select count(*) from {target.Table} where {OlderVersion(target.Column)}", to);
-        command.CommandTimeout = CountSeconds; // one reading of the whole table, which may hold many millions of rows
-        return (long)(await command.ExecuteScalarAsync(ct).ConfigureAwait(false))!;
+        await using var tx = await c.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await IdentityDb.ExecuteAsync(c, tx, $"set local statement_timeout = '{CountSeconds}s'", ct).ConfigureAwait(false);
+        await using var command = IdentityDb.Command(c, tx, $"select count(*) from {target.Table} where {OlderVersion(target.Column)}", to);
+        command.CommandTimeout = CountSeconds + 30; // the server's limit comes first and names itself
+        var rows = (long)(await command.ExecuteScalarAsync(ct).ConfigureAwait(false))!;
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return rows;
     }
 
     private static string OlderVersion(string column) => $"{column} is not null and length({column}) >= 30 and get_byte({column}, 0) = 1 and get_byte({column}, 1) <> $1";

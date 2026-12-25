@@ -470,6 +470,13 @@ public sealed class TrailReviewTests(TenancyFixture fx) : IAsyncLifetime
         // Direct reports only from now on: the role's data scope still holds everybody, the line does not.
         await r.RulesAsync(Rules("direct", 2));
         Assert.Equal((HttpStatusCode.NotFound, 0), ((await TeamAsync(r, boss, r.Day)).Status, await PeopleAsync()));
+
+        // Beside a role that sees everybody below, a role of direct reports still sees direct reports only (review S1.81b-r1 L4).
+        var wide = Rules("direct", 3);
+        var other = await CodeAsync(await _h.RoleAsync(Ct, ["hrm.trails.read_team"], [("*", "all")]));
+        wide["viewers"] = ((object[])wide["viewers"]!).Append(new { role = other, reach = "below", periods = true, route = true, times = true }).ToArray();
+        await r.RulesAsync(wide);
+        Assert.Equal((HttpStatusCode.NotFound, 0), ((await TeamAsync(r, boss, r.Day)).Status, await PeopleAsync()));
     }
 
     [Fact]
