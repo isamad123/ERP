@@ -253,7 +253,7 @@ public sealed partial class TemplateService(
         ArgumentNullException.ThrowIfNull(request);
         await RequireAsync(TemplatePermissions.TemplatesRead, cancellationToken).ConfigureAwait(false);
         await RequireCompanyAsync(TemplatePermissions.TemplatesRead, request.CompanyId, cancellationToken).ConfigureAwait(false);
-        if (request.Language is not ("en" or "ur"))
+        if (request.Language is not ("en" or "ur") || request.Direction is not (null or "ltr" or "rtl"))
         {
             throw new DocumentException(TemplateErrors.Invalid);
         }
@@ -270,7 +270,7 @@ public sealed partial class TemplateService(
             CheckBody(design, request.OutputFormat, request.Language, [], true, limits.MaxKb, now, cancellationToken, strict: false);
         }
 
-        var rendered = await ComposeAsync(c, request.Body, request.OutputFormat, request.Language, request.CompanyId, values, now, cancellationToken, request.LetterheadBody).ConfigureAwait(false);
+        var rendered = await ComposeAsync(c, request.Body, request.OutputFormat, request.Language, request.CompanyId, values, now, cancellationToken, request.LetterheadBody, direction: request.Direction).ConfigureAwait(false);
         var pdf = request.OutputFormat == TemplateFormats.Pdf ? await PdfAsync(rendered, limits.MaxPages, cancellationToken).ConfigureAwait(false) : null;
         return new TemplatePreview(rendered, pdf, [.. TemplateSandbox.UsedFields(request.Body, fields).Select(f => f.Path)]);
     }
@@ -479,7 +479,7 @@ public sealed partial class TemplateService(
 
     // ---- rendering ----
 
-    private static async Task<string> ComposeAsync(NpgsqlConnection c, string body, string format, string language, Guid? companyId, IReadOnlyDictionary<string, object?> values, DateTimeOffset now, CancellationToken ct, string? design = null, string? mark = null)
+    private static async Task<string> ComposeAsync(NpgsqlConnection c, string body, string format, string language, Guid? companyId, IReadOnlyDictionary<string, object?> values, DateTimeOffset now, CancellationToken ct, string? design = null, string? mark = null, string? direction = null)
     {
         var content = TemplateSandbox.Render(body, values, format, language, now, strict: false, ct);
         if (format is not (TemplateFormats.Pdf or TemplateFormats.Html))
@@ -494,7 +494,7 @@ public sealed partial class TemplateService(
             content = TemplateSandbox.Render(letterhead, withContent, format, language, now, strict: false, ct);
         }
 
-        return DocumentHtml.Page(content, language, mark is null ? null : ExportTexts.Text("document.mark." + mark, language));
+        return DocumentHtml.Page(content, language, mark is null ? null : ExportTexts.Text("document.mark." + mark, language), direction);
     }
 
     private async Task<byte[]> PdfAsync(string html, int maxPages, CancellationToken ct)

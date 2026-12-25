@@ -35,5 +35,18 @@
   "uses.shift": "{count, plural, one {# shift} other {# shifts}}",
   "uses.checklist": "{count, plural, one {# checklist} other {# checklists}}",
   "uses.obligation": "{count, plural, one {# compliance obligation} other {# compliance obligations}}",
-  "uses.policy": "{count, plural, one {# policy} other {# policies}}"
+  "uses.policy": "{count, plural, one {# policy} other {# policies}}",
+  "preview.tab": "Preview",
+  "preview.title": "See any screen in another language",
+  "preview.body": "Choose a language and a direction, then open any screen from the menu. Only you see it, only in this tab, and nothing is saved. It ends when you end it, reload the page or sign out.",
+  "preview.language": "Language",
+  "preview.direction": "Direction",
+  "preview.direction.auto": "As the language is written",
+  "preview.direction.ltr": "Left to right",
+  "preview.direction.rtl": "Right to left",
+  "preview.start": "Start the preview",
+  "preview.banner": "Preview: {language}, {direction}. Only you see this.",
+  "preview.end": "End the preview",
+  "preview.lang.en": "English",
+  "preview.lang.ur": "Urdu"
 }

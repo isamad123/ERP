@@ -35,5 +35,18 @@
   "uses.shift": "{count, plural, one {# شفٹ} other {# شفٹیں}}",
   "uses.checklist": "{count, plural, one {# چیک لسٹ} other {# چیک لسٹیں}}",
   "uses.obligation": "{count, plural, one {# قانونی ذمہ داری} other {# قانونی ذمہ داریاں}}",
-  "uses.policy": "{count, plural, one {# پالیسی} other {# پالیسیاں}}"
+  "uses.policy": "{count, plural, one {# پالیسی} other {# پالیسیاں}}",
+  "preview.tab": "پیش منظر",
+  "preview.title": "کسی بھی اسکرین کو دوسری زبان میں دیکھیں",
+  "preview.body": "زبان اور سمت منتخب کریں، پھر مینو سے کوئی بھی اسکرین کھولیں۔ یہ صرف آپ کو اور صرف اسی ٹیب میں نظر آتا ہے، اور کچھ محفوظ نہیں ہوتا۔ یہ تب ختم ہوتا ہے جب آپ اسے ختم کریں، صفحہ دوبارہ لوڈ کریں یا سائن آؤٹ کریں۔",
+  "preview.language": "زبان",
+  "preview.direction": "سمت",
+  "preview.direction.auto": "جیسے زبان لکھی جاتی ہے",
+  "preview.direction.ltr": "بائیں سے دائیں",
+  "preview.direction.rtl": "دائیں سے بائیں",
+  "preview.start": "پیش منظر شروع کریں",
+  "preview.banner": "پیش منظر: {language}، {direction}۔ یہ صرف آپ کو نظر آتا ہے۔",
+  "preview.end": "پیش منظر ختم کریں",
+  "preview.lang.en": "انگریزی",
+  "preview.lang.ur": "اردو"
 }

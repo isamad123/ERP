@@ -1,7 +1,7 @@
 // The application shell (slice S1.12b Build item 10; spec 13 section 5 SHL, FR-UX-A11Y): skip link, top bar, collapsible
 // side menu (a drawer on phones), licence banners and the content area with its own main landmark. While the licence is
 // locked the menu is not offered: every address shows the locked page except the licence page and exports (ruling Q17).
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
@@ -17,6 +17,9 @@ import { EnvironmentBanner } from './EnvironmentBanner';
 import { companyName, ShellDataProvider, useShell } from './context';
 import { TopBar, unreadKey } from './TopBar';
 import { useBranding } from '../app/branding';
+
+// Only while an administrator previews another language (S1.74d2, FR-ADM-LOC-06).
+const PreviewBanner = lazy(() => import('../modules/admin/configure-preview-banner'));
 
 export const menuKey = ['kernel', 'menu'] as const;
 
@@ -48,7 +51,7 @@ function ShellFrame({ screens, error, retry }: { screens: readonly ScreenDeclara
   const brand = useBranding();
   const { facts, can, activeCompany } = useShell();
   const { numbers } = useLocaleSettings();
-  const { display } = useDisplay();
+  const { display, preview } = useDisplay();
   const location = useLocation();
   const client = useQueryClient();
   const main = useRef<HTMLElement>(null);
@@ -113,6 +116,7 @@ function ShellFrame({ screens, error, retry }: { screens: readonly ScreenDeclara
     <div className="erp-shell" data-collapsed={collapsed || undefined}>
       <a className="erp-skip-link" href="#main">{t('shell.skip')}</a>
       <EnvironmentBanner />
+      {preview && <Suspense fallback={null}><PreviewBanner /></Suspense>}
       <TopBar onOpenMenu={() => setDrawer(true)} showMenuButton={!locked} screens={!locked && sections.some((s) => s.id === 'administration') ? screens : null} />
       <div className="erp-shell-body">
         {!locked && (

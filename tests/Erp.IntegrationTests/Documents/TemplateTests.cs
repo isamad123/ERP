@@ -154,6 +154,11 @@ public sealed class TemplateTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("NotoNastaliqUrdu", Encoding.Latin1.GetString(pdf), StringComparison.Ordinal);
 
         var preview = await PostAsync(admin, "/api/doc/templates/preview", new { body = "<p>{{ employee.name }}</p>", outputFormat = "html", language = "ur", entityType = TestRecordBook.OwnerType });
+        // FR-ADM-LOC-06 (S1.74d2): the direction is the language's own unless another one is asked for.
+        Assert.Contains("lang=\"ur\" dir=\"rtl\"", preview.Json.GetProperty("html").GetString(), StringComparison.Ordinal);
+        var turned = await PostAsync(admin, "/api/doc/templates/preview", new { body = "<p>{{ employee.name }}</p>", outputFormat = "html", language = "ur", direction = "ltr", entityType = TestRecordBook.OwnerType });
+        Assert.Contains("lang=\"ur\" dir=\"ltr\"", turned.Json.GetProperty("html").GetString(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(admin, "/api/doc/templates/preview", new { body = "x", outputFormat = "html", language = "ur", direction = "up", entityType = TestRecordBook.OwnerType })).Status);
         Assert.Contains("dir=\"rtl\"", preview.Json.GetProperty("html").GetString(), StringComparison.Ordinal);
     }
 

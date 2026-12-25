@@ -51,5 +51,5 @@ export const templatesApi = {
   saveDraft: (versionId: string, body: { body: string; outputFormat: Format; rowVersion: number }) => requestJson<TemplateVersion>('PUT', `/api/doc/templates/versions/${enc(versionId)}`, { body }),
   activate: (versionId: string, rowVersion: number) => requestJson<TemplateVersion>('POST', `/api/doc/templates/versions/${enc(versionId)}/activate`, { body: { rowVersion } }),
   retire: (id: string, rowVersion: number) => requestJson<TemplateRow>('POST', `/api/doc/templates/${enc(id)}/retire`, { body: { rowVersion } }),
-  preview: (body: { body: string; outputFormat: Format; language: string; entityType: string; companyId: string | null; letterheadBody?: string }) => requestJson<DocPreview>('POST', '/api/doc/templates/preview', { body }),
+  preview: (body: { body: string; outputFormat: Format; language: string; entityType: string; companyId: string | null; letterheadBody?: string; direction?: 'ltr' | 'rtl' }) => requestJson<DocPreview>('POST', '/api/doc/templates/preview', { body }),
 };
