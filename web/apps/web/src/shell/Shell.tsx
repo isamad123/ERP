@@ -5,7 +5,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { Button, Dialog, ErrorPanel, IconButton, NavList, Skeleton, type NavSection } from '@erp/ui';
+import { Button, Dialog, ErrorPanel, IconButton, NavList, Skeleton, type NavSection, useStackedTableLabels } from '@erp/ui';
 import { formatInteger, useLocaleSettings, useText } from '@erp/i18n';
 import { hrefOf, menuFor, type ScreenDeclaration } from '../navigation/screens';
 import { kernel } from '../api/kernel';
@@ -52,6 +52,7 @@ function ShellFrame({ screens, error, retry }: { screens: readonly ScreenDeclara
   const { facts, can, activeCompany } = useShell();
   const { numbers } = useLocaleSettings();
   const { display, preview } = useDisplay();
+  useStackedTableLabels();
   const location = useLocation();
   const client = useQueryClient();
   const main = useRef<HTMLElement>(null);

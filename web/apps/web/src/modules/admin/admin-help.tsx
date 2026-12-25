@@ -5,6 +5,7 @@ import { useDocumentTitle } from '@erp/engine';
 import { Button, Dialog, EmptyState, Link, PageHeader, TextField } from '@erp/ui';
 import { useText, webMessages, type MessageKey } from '@erp/i18n';
 import './admin-help-messages';
+import './configure.css';
 
 /** Every answer and its page, in the order they are shown. */
 export const HELP = {
@@ -47,7 +48,7 @@ export default function AdminHelpScreen() {
       <PageHeader title={t('adh.title')} description={t('adh.description')} actions={<Button variant="primary" onPress={() => setTour(true)}>{t('adh.tour')}</Button>} />
       <div role="search"><TextField label={t('adh.search')} value={search} onChange={setSearch} /></div>
       {found.length === 0 ? <EmptyState title={t('adh.none')} /> : found.map((topic) => (
-        <section key={topic} className="erp-card erp-stack" id={topic} aria-labelledby={`adh-${topic}`}>
+        <section key={topic} className="erp-card erp-config-card" id={topic} aria-labelledby={`adh-${topic}`}>
           <h2 id={`adh-${topic}`} className="erp-h3">{t(`adh.${topic}.title`)}</h2>
           <p>{t(`adh.${topic}.body`)}</p>
           <div><Link href={HELP[topic]} aria-label={`${t('adh.open')}: ${t(`adh.${topic}.title`)}`}>{t('adh.open')}</Link></div>

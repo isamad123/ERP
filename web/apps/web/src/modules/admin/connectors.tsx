@@ -9,6 +9,7 @@ import { connectorsApi, type Connector, type ConnectorEvent, type ConnectorInsta
 import { useShell } from '../../shell/context';
 import { Loaded, useFormats, useProblemText } from './ops-parts';
 import './connectors-messages';
+import './configure.css';
 
 const KEY = ['itg', 'connectors'];
 const OUTCOMES = { ok: 'conn.outcome.ok', failed: 'conn.outcome.failed', not_configured: 'conn.outcome.not_configured', paused: 'conn.outcome.paused', blocked: 'conn.outcome.blocked' } as const;
@@ -39,7 +40,7 @@ function ConnectorCard({ connector: c }: { connector: Connector }) {
   const { t, server } = useText();
   const name = server(c.nameKey) ?? c.code;
   return (
-    <div className="erp-card erp-stack">
+    <div className="erp-card erp-config-card">
       <h3 className="erp-label">{name}</h3>
       <p className="erp-small erp-muted">{c.managePath ? <Link href={c.managePath}>{t('conn.setBy.screen')}</Link> : t('conn.setBy.operator')}</p>
       {c.instances.length === 0 && <p className="erp-muted">{t('conn.notSet')}</p>}
