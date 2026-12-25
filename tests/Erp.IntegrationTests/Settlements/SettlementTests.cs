@@ -279,7 +279,7 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         await r.SettingAsync("hrm.sep.recorded_exit_needs_approval", false);
 
         // The leaver manages someone whose resignation waits for their decision (an approval task in their queue).
-        var (leaver, leaverUser) = await r.HireAsync(r.Today.AddYears(-2), 150_000m, role: "line_manager"); // a pay that covers what is recovered (review finding 6)
+        var (leaver, leaverUser) = await r.HireAsync(r.Today.AddYears(-2), 900_000m, role: "line_manager"); // a pay that covers what is recovered (review finding 6), also when the last day is the first of a month (today + 6)
         var (_, reportUser) = await r.HireAsync(r.Today.AddYears(-1), 30_000m, manager: leaver);
         var (_, colleague) = await r.HireAsync(r.Today.AddYears(-3), 45_000m); // who takes the leaver's tasks
         Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(reportUser, "/api/hrm/separations", new { }, Ct)).Status);
