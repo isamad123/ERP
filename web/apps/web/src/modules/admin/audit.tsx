@@ -121,7 +121,7 @@ function Changes() {
           action={<Button variant="primary" onPress={() => { void list.refetch(); }}>{t('common.retry')}</Button>} />
       ) : rows.length === 0 ? <EmptyState title={filtered ? t('audit.noMatches') : t('audit.empty')}>{filtered ? t('audit.noMatches.body') : t('audit.empty.body')}</EmptyState> : (
         <>
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption className="erp-visually-hidden">{t('audit.tab.changes')}</caption>
             <thead><tr>
               <th scope="col">{t('rep.col.when')}</th><th scope="col">{t('rep.col.who')}</th><th scope="col">{t('audit.table')}</th><th scope="col">{t('audit.record')}</th>
@@ -188,7 +188,7 @@ function Events() {
           action={<Button variant="primary" onPress={() => { void list.refetch(); }}>{t('common.retry')}</Button>} />
       ) : rows.length === 0 ? <EmptyState title={t('audit.events.empty')} /> : (
         <>
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption className="erp-visually-hidden">{t('audit.tab.events')}</caption>
             <thead><tr>
               <th scope="col">{t('rep.col.when')}</th><th scope="col">{t('audit.eventType')}</th><th scope="col">{t('audit.severity')}</th>

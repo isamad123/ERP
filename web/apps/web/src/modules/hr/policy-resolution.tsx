@@ -107,7 +107,7 @@ function Evaluation({ evaluation: e, resolution }: { evaluation: AssignmentEvalu
       </span>
       {e.conditions.length === 0 ? <p className="erp-small">{t('pol.rule.everyone')}</p> : (
         <ScrollRegion className="erp-table-scroll" label={t('pol.res.conditions', { order: e.precedence })}>
-          <table className="erp-table" aria-label={t('pol.res.conditions', { order: e.precedence })}>
+          <table className="erp-table erp-table-stack" aria-label={t('pol.res.conditions', { order: e.precedence })}>
             <thead><tr><th scope="col">{t('pol.res.col.condition')}</th><th scope="col">{t('pol.res.col.employee')}</th><th scope="col">{t('pol.res.col.met')}</th></tr></thead>
             <tbody>
               {e.conditions.map((c, i) => (

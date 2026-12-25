@@ -70,7 +70,7 @@ function PolicyList() {
       {list.isSuccess && types.isSuccess && rows.length === 0 && <EmptyState title={t('pol.empty')}>{t('pol.empty.body')}</EmptyState>}
       {list.isSuccess && types.isSuccess && rows.length > 0 && (
         <ScrollRegion className="erp-table-scroll" label={t('pol.list')}>
-          <table className="erp-table" aria-label={t('pol.list')}>
+          <table className="erp-table erp-table-stack" aria-label={t('pol.list')}>
             <thead><tr>
               <th scope="col">{t('pol.col.code')}</th><th scope="col">{t('pol.col.name')}</th><th scope="col">{t('pol.col.type')}</th>
               <th scope="col">{t('pol.col.source')}</th><th scope="col">{t('pol.col.state')}</th><th scope="col"><span className="erp-visually-hidden">{t('pol.col.actions')}</span></th>
@@ -257,7 +257,7 @@ function Versions({ policy, type, canManage }: { policy: PolicyView; type: Polic
       {draft && type && <DraftCard policy={policy} version={draft} type={type} canManage={canManage} />}
       {done.length === 0 ? <p className="erp-small erp-muted">{t('pol.versions.none')}</p> : (
         <ScrollRegion className="erp-table-scroll" label={t('pol.versions')}>
-          <table className="erp-table" aria-label={t('pol.versions')}>
+          <table className="erp-table erp-table-stack" aria-label={t('pol.versions')}>
             <thead><tr>
               <th scope="col">{t('pol.version.col.version')}</th><th scope="col">{t('pol.version.col.status')}</th><th scope="col">{t('pol.version.col.layer')}</th>
               <th scope="col">{t('pol.version.col.from')}</th><th scope="col">{t('pol.version.col.to')}</th>
@@ -391,7 +391,7 @@ function Compare({ versions }: { versions: PolicyVersion[] }) {
       </div>
       {lines.length === 0 ? <p className="erp-small erp-muted">{t('pol.compare.same')}</p> : (
         <ScrollRegion className="erp-table-scroll" label={t('pol.compare')}>
-          <table className="erp-table" aria-label={t('pol.compare')}>
+          <table className="erp-table erp-table-stack" aria-label={t('pol.compare')}>
             <thead><tr><th scope="col">{t('pol.compare.value')}</th><th scope="col">{t('pol.compare.before')}</th><th scope="col">{t('pol.compare.after')}</th></tr></thead>
             <tbody>
               {lines.map((l) => (

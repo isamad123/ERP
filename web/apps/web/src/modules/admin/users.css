@@ -29,9 +29,9 @@
   font-size: var(--font-size-lg);
 }
 
-/* Wide tables (audit search, reports) become one card per row below 1024 pixels, so they never widen the page. */
+/* Wide tables that ask for it (erp-table-stack: the administration, policy and console tables) become one card per row below 1024 pixels, so they never widen the page. */
 @media (max-width: 63.99rem) {
-  .erp-table thead {
+  .erp-table-stack thead {
     position: absolute;
     inline-size: var(--space-1);
     block-size: var(--space-1);
@@ -39,18 +39,18 @@
     clip-path: inset(50%);
   }
 
-  .erp-table tr {
+  .erp-table-stack tr {
     display: block;
     padding-block: var(--space-2);
     border-block-end: var(--border-width) solid var(--color-border-subtle);
   }
 
-  .erp-table th,
-  .erp-table td {
+  .erp-table-stack th,
+  .erp-table-stack td {
     display: block;
     border: 0;
     padding-block: var(--space-1);
-    padding-inline: 0;
+    padding-inline: var(--space-3);
   }
 }
 

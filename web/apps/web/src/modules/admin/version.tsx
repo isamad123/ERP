@@ -32,7 +32,7 @@ export default function VersionScreen() {
               <section className="erp-stack" aria-labelledby="ver-modules">
                 <h2 id="ver-modules" className="erp-h3">{t('ver.modules')}</h2>
                 <ScrollRegion label={t('ver.modules')}>
-                  <table className="erp-table">
+                  <table className="erp-table erp-table-stack">
                     <caption className="erp-visually-hidden">{t('ver.modules')}</caption>
                     <thead><tr>
                       <th scope="col">{t('ver.col.module')}</th><th scope="col">{t('ver.col.installed')}</th><th scope="col">{t('ver.col.installedAt')}</th>

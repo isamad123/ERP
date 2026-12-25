@@ -46,7 +46,7 @@ function Body({ h }: { h: SyncHealth }) {
       <section className="erp-stack" aria-labelledby="syh-errors">
         <h2 id="syh-errors" className="erp-h3">{t('syh.errors')}</h2>
         {h.topErrors.length === 0 ? <p className="erp-muted">{t('syh.errors.empty')}</p> : (
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption className="erp-visually-hidden">{t('syh.errors')}</caption>
             <thead><tr><th scope="col">{t('syh.errors.col.code')}</th><th scope="col">{t('syh.errors.col.count')}</th></tr></thead>
             <tbody>{h.topErrors.map((e) => <tr key={e.errorCode}><th scope="row"><bdi dir="ltr">{e.errorCode}</bdi></th><td>{f.int(e.count)}</td></tr>)}</tbody>
@@ -58,7 +58,7 @@ function Body({ h }: { h: SyncHealth }) {
         <h2 id="syh-devices" className="erp-h3">{t('syh.devices')}</h2>
         {!h.deviceDetails ? <EmptyState title={t('syh.devices')}>{t('syh.devices.noAccess')}</EmptyState>
           : h.devices.length === 0 ? <EmptyState title={t('syh.devices')}>{t('syh.devices.empty')}</EmptyState> : (
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption className="erp-visually-hidden">{t('syh.devices')}</caption>
             <thead><tr>
               <th scope="col">{t('syh.col.person')}</th><th scope="col">{t('syh.col.problem')}</th><th scope="col">{t('syh.col.version')}</th>

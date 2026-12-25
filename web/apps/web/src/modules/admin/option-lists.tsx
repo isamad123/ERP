@@ -194,7 +194,7 @@ function ListDetail({ id }: { id: string }) {
         ? <EmptyState title={t('lists.items.empty')}>{t('lists.items.empty.body')}</EmptyState>
         : (
           <ScrollRegion className="erp-table-scroll" label={t('lists.items.title', { name: nameOf(list.name, locale) })}>
-          <table className="erp-table" aria-label={t('lists.items.title', { name: nameOf(list.name, locale) })}>
+          <table className="erp-table erp-table-stack" aria-label={t('lists.items.title', { name: nameOf(list.name, locale) })}>
             <thead>
               <tr>
                 <th scope="col">{t('lists.col.code')}</th>
