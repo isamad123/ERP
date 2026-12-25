@@ -130,17 +130,61 @@
   transform: none;
 }
 
+/* S1.79b: the header is navy in every theme; its own controls take the header's text colours, popovers open on cards as before. */
 .erp-topbar {
+  --color-focus: var(--color-focus-on-nav);
+
   position: sticky;
   inset-block-start: 0;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-block-size: var(--top-bar-height);
-  padding-inline: var(--space-3);
-  border-block-end: var(--border-width) solid var(--color-border-subtle);
-  background: var(--color-surface-raised);
+  padding-inline: var(--space-4);
+  border-block-end: var(--border-width) solid var(--color-header-raised);
+  background: var(--color-header);
+  color: var(--color-on-header);
   z-index: var(--layer-header);
+}
+
+.erp-topbar .erp-button,
+.erp-topbar .erp-icon-button {
+  color: var(--color-on-header);
+}
+
+.erp-topbar .erp-button[data-hovered],
+.erp-topbar .erp-icon-button[data-hovered] {
+  background: var(--color-header-raised);
+  color: var(--color-on-header);
+}
+
+.erp-topbar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-end: var(--space-3);
+}
+
+.erp-brand-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--space-6);
+  block-size: var(--space-6);
+  border-radius: var(--radius-control);
+  background: var(--color-accent-gold);
+  color: var(--color-on-gold);
+  font-weight: var(--font-weight-bold);
+}
+
+.erp-brand-logo {
+  max-inline-size: calc(var(--space-8) * 2);
+  max-block-size: var(--space-6);
+  padding: var(--space-1);
+  border-radius: var(--radius-control);
+  background: var(--color-on-header);
+  object-fit: contain;
 }
 
 .erp-topbar-menu {
@@ -158,7 +202,11 @@
   align-items: center;
   gap: var(--space-1);
   min-inline-size: 0;
-  color: var(--color-text-muted);
+  padding-block: var(--space-1);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-header-raised);
+  color: var(--color-on-header);
 }
 
 .erp-topbar-company span,
@@ -215,8 +263,8 @@
   flex-shrink: 0;
   block-size: calc(100vh - var(--top-bar-height));
   overflow-y: auto;
-  border-inline-end: var(--border-width) solid var(--color-border-subtle);
-  background: var(--color-surface);
+  background: var(--color-nav);
+  color: var(--color-on-nav);
 }
 
 .erp-shell[data-collapsed] .erp-shell-side {
@@ -227,6 +275,19 @@
   display: flex;
   justify-content: flex-end;
   padding: var(--space-2);
+}
+
+.erp-shell-collapse {
+  --color-focus: var(--color-focus-on-nav);
+}
+
+.erp-shell-collapse .erp-icon-button,
+.erp-shell-collapse .erp-icon-button[data-hovered] {
+  color: var(--color-on-nav);
+}
+
+.erp-shell-collapse .erp-icon-button[data-hovered] {
+  background: var(--color-nav-hover);
 }
 
 .erp-shell[data-collapsed] .erp-shell-collapse {
@@ -241,6 +302,17 @@
   min-inline-size: 0;
   padding: var(--space-5);
   outline: none;
+}
+
+.erp-shell-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-block-start: auto;
+  padding-block-start: var(--space-4);
+  border-block-start: var(--border-width) solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
 }
 
 /* Slice S1.63b (FR-ADM-NAV-05): the environment strip on every page; a copy has a colour of its own (design tokens), production a quiet one. */
