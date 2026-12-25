@@ -261,6 +261,11 @@ public sealed class FileExchangeRunJob : IJobHandler
             await FailAsync(s, null, fault.ErrorKey, ct).ConfigureAwait(false);
             return;
         }
+        catch (ImportException e)
+        {
+            await FailAsync(s, null, e.ErrorKey, ct).ConfigureAwait(false); // the owner may no longer import: said by the run, never a crashed job
+            return;
+        }
 
         await s.Job.LogAsync("info", $"{taken} file(s) taken, {duplicates} taken before, {failed} refused, {left} left for the next run.", ct).ConfigureAwait(false);
     }

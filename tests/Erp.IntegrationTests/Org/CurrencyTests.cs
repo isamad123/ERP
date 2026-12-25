@@ -101,6 +101,38 @@ public sealed class CurrencyTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_ADM_LOC_03_S174d_a_rate_type_is_renamed_and_retired_and_a_retired_one_keeps_its_rates_and_takes_no_new_one()
+    {
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var (from, to) = (await NewCodeAsync(), await NewCodeAsync());
+        await _h.PostAsync(admin, "/api/ref/currencies", Currency(from, "G", 2, null), Ct);
+        await _h.PostAsync(admin, "/api/ref/currencies", Currency(to, "H", 2, null), Ct);
+        var code = "bud_" + Guid.NewGuid().ToString("N")[..6];
+        var type = (await _h.PostAsync(admin, "/api/ref/exchange-rate-types", new { code, name = new { en = "Budget" } }, Ct)).Json.GetProperty("id").GetGuid();
+        object Rate(string date) => new { rateTypeId = type, fromCurrency = from, toCurrency = to, rateDate = date, rate = 2 };
+        Expect(HttpStatusCode.Created, await _h.PostAsync(admin, "/api/ref/exchange-rates", Rate("2026-01-01"), Ct));
+
+        var path = "/api/ref/exchange-rate-types/" + type;
+        Expect(HttpStatusCode.OK, await _h.PutAsync(admin, path, new { name = new { en = "Budget 2026", ur = "بجٹ 2026" }, isActive = false }, Ct));
+        var refused = await _h.PostAsync(admin, "/api/ref/exchange-rates", Rate("2026-01-02"), Ct);
+        Expect(HttpStatusCode.BadRequest, refused);
+        Assert.Contains("errors.org.rate_type_retired", refused.Body, StringComparison.Ordinal);
+        using var imported = await ImportAsync(admin, $"rate_type,from,to,date,rate\n{code},{from},{to},2026-02-01,1.5\n");
+        Assert.Equal(HttpStatusCode.BadRequest, imported.StatusCode);
+        await using var owner = await _h.OwnerAsync(null, Ct);
+        Assert.Equal(1L, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from ref.exchange_rates where rate_type_id = $1", Ct, type));
+        Assert.Equal("Budget 2026", await AccessHarness.ScalarAsync<string>(owner, "select name_i18n ->> 'en' from ref.exchange_rate_types where id = $1 and not is_active", Ct, type));
+        Assert.Equal(1L, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from aud.change_log where entity_type = 'ref.exchange_rate_types' and entity_id = $1 and action = 'update'", Ct, type));
+
+        Expect(HttpStatusCode.OK, await _h.PutAsync(admin, path, new { name = new { en = "Budget 2026" }, isActive = true }, Ct));
+        Expect(HttpStatusCode.Created, await _h.PostAsync(admin, "/api/ref/exchange-rates", Rate("2026-01-02"), Ct));
+        Expect(HttpStatusCode.BadRequest, await _h.PutAsync(admin, path, new { name = new { ur = "x" }, isActive = true }, Ct));
+        Expect(HttpStatusCode.NotFound, await _h.PutAsync(admin, "/api/ref/exchange-rate-types/" + Guid.NewGuid(), new { name = new { en = "x" }, isActive = true }, Ct));
+        var clerk = await _h.UserAsync(Ct, null, "business_user");
+        Expect(HttpStatusCode.Forbidden, await _h.PutAsync(clerk, path, new { name = new { en = "x" }, isActive = true }, Ct));
+    }
+
+    [Fact]
     public async Task FR_KRN_LOC_04_S174c_an_import_writes_every_row_or_none()
     {
         var admin = await _h.UserAsync(Ct, null, "tenant_admin");

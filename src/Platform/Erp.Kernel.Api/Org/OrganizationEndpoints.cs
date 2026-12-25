@@ -90,7 +90,7 @@ public static class OrganizationEndpoints
         Tag(app.MapPost("/api/ref/exchange-rate-types", (RateTypeRequest body, ICurrencyService s, CancellationToken ct) =>
             Answer(s.CreateRateTypeAsync(body, ct), "/api/ref/exchange-rate-types/")).WithTags(Rates), "create", Rates, CurrencyPermissions.RatesManage);
         Tag(app.MapPut("/api/ref/exchange-rate-types/{id:guid}", (Guid id, RateTypeChange body, ICurrencyService s, CancellationToken ct) =>
-            Answer(s.ChangeRateTypeAsync(id, body, ct))).WithTags(Rates), "record_action", Rates, CurrencyPermissions.RatesManage); // S1.74d (FR-ADM-LOC-03)
+            Answer(s.ChangeRateTypeAsync(id, body, ct))).WithTags(Rates), "record_action", "ref.exchange_rate_types", CurrencyPermissions.RatesManage); // S1.74d (FR-ADM-LOC-03)
         Tag(app.MapPost("/api/ref/exchange-rates", (ExchangeRateRequest body, ICurrencyService s, CancellationToken ct) =>
             Answer(s.SetRateAsync(body, ct), "/api/ref/exchange-rates/")).WithTags(Rates), "create", Rates, CurrencyPermissions.RatesManage);
         Tag(app.MapPost("/api/ref/exchange-rates/import", async (IFormFile file, ICurrencyService s, CancellationToken ct) =>

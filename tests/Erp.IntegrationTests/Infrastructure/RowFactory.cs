@@ -96,6 +96,10 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
     /// <summary>Optional columns a database check needs filled (S1.64a: a circle has its radius, ck_geo_fences_shape_parts; a row names a rule when it names no employment, ck_site_applicability_target).</summary>
     private static readonly Dictionary<string, object> KnownOptional = new(StringComparer.Ordinal)
     {
+        ["itg.file_exchanges.source"] = "org.branches", // S1.74d (ck_file_exchanges_direction_fields)
+        ["itg.file_exchanges.format"] = "csv",
+        ["itg.file_exchanges.definition"] = new Json("{}"),
+        ["itg.file_exchanges.file_name"] = "branches",
         ["hrm.geo_fences.radius_m"] = 100m,
         ["hrm.site_applicability.rule"] = new Json("{\"conditions\": []}"),
         // S1.67a: a task event's evidence names its task (a plain uuid, no key) and the event (ck_location_evidence_subject).
@@ -189,6 +193,10 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["itg.report_schedules.recipients"] = _ => new[] { Guid.NewGuid() },
         ["itg.report_schedules.run_time"] = _ => "08:00",
         ["itg.report_schedules.frequency"] = _ => "daily",
+        // S1.74d: an outgoing exchange over a shared folder names its list, format, definition and file name, and no template or server (ck_file_exchanges_*).
+        ["itg.file_exchanges.direction"] = _ => "outbound",
+        ["itg.file_exchanges.transport"] = _ => "folder",
+        ["itg.file_exchanges.auto_commit"] = _ => false,
         ["itg.client_actions.idempotency_key"] = n => "probe-key-" + n.ToString(CultureInfo.InvariantCulture),
         ["itg.client_actions.response_status"] = _ => 201,
         ["itg.upload_sessions.chunk_hashes"] = _ => new Json("[null]"),

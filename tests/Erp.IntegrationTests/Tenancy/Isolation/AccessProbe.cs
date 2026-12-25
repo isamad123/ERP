@@ -232,6 +232,7 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             "POST /api/ref/currencies" => (path, Json(new { code = "Z" + (char)('A' + Random.Shared.Next(26)) + (char)('A' + Random.Shared.Next(26)), name = new { en = "Probe" }, symbol = "P", decimals = 2, isActive = true })),
             "PUT /api/ref/currencies/{code}" => (path.Replace("{code}", m.Org.CurrencyCode, StringComparison.Ordinal), Json(new { name = new { en = "Probe" }, symbol = "Rs", decimals = 2, isActive = true })),
             "POST /api/ref/exchange-rate-types" => (path, Json(new { code = "probe_" + unique, name = new { en = "Probe" } })),
+            "PUT /api/ref/exchange-rate-types/{id:guid}" => (path, Json(new { name = new { en = "Probe" }, isActive = true })), // S1.74d
             "POST /api/ref/exchange-rates" => (path, Json(new { rateTypeId = m.Org.RateTypeId, fromCurrency = "XPA", toCurrency = "XPB", rateDate = "2026-01-01", rate = 1 })),
             "POST /api/ref/exchange-rates/import" => (path, SheetPrefix + "rate_type,from,to,date,rate\n" + m.Org.RateTypeCode + ",XPA,XPB,2026-01-02,1\n"),
             "POST /api/org/fiscal-calendars" => (path, Json(new { companyId = m.Org.CompanyId, code = "probe_" + unique, name = new { en = "Probe" }, pattern = "monthly", startMonth = 1, adjustmentPeriods = 0 })),
