@@ -172,5 +172,7 @@
   "nav.announcements": "Announcements",
   "nav.polls": "Polls",
   "nav.directory": "Staff directory",
-  "nav.surveys": "Surveys"
+  "nav.surveys": "Surveys",
+  "nav.trails": "Work trails",
+  "nav.myTrails": "My work trail"
 }
