@@ -19,7 +19,52 @@ public static class ExpensePermissions
     public const string Read = "hrm.expense_claims.read";
 
     /// <summary>The hand-written codes (declared in permissions.json; kept in step by a unit test).</summary>
-    public static IReadOnlyList<string> HandWritten { get; } = [Create, Decide];
+    public static IReadOnlyList<string> HandWritten { get; } = [Create, Decide, CardStatementPermissions.Manage, .. TravelPermissions.HandWritten];
+}
+
+/// <summary>Permission of the corporate card statements (slice S1.75d, FR-HRM-EXP-08); the reads are generated.</summary>
+public static class CardStatementPermissions
+{
+    /// <summary>Import statements and match, unmatch or ignore their transactions. Sensitive.</summary>
+    public const string Manage = "hrm.card_statements.manage";
+}
+
+/// <summary>
+/// Permissions of travel requests and their advances (slice S1.75d, FR-HRM-EXP-04, FR-XM-32). The generated writes are closed; reads stay the generated <c>&lt;table&gt;.read</c>.
+/// </summary>
+public static class TravelPermissions
+{
+    /// <summary>Make, change, submit and cancel travel requests inside the data scope of the grant.</summary>
+    public const string Create = "hrm.travel_requests.create";
+
+    /// <summary>Say how much of the advance is allowed on a request waiting for the caller's approval. Sensitive.</summary>
+    public const string Decide = "hrm.travel_requests.decide";
+
+    /// <summary>Record the payout and the return of an advance and close a trip, never for oneself. Sensitive.</summary>
+    public const string Settle = "hrm.travel_requests.settle";
+
+    public const string Read = "hrm.travel_requests.read";
+
+    public static IReadOnlyList<string> HandWritten { get; } = [Create, Decide, Settle];
+}
+
+/// <summary>Document, number and aggregate types of travel requests (slice S1.75d).</summary>
+public static class TravelEvents
+{
+    public const string AggregateType = "hrm.travel_request";
+
+    public const string DocumentType = "hrm.travel_request";
+
+    public const string NumberType = "hrm.travel_request_no";
+}
+
+/// <summary>A trip whose advance is not settled (FR-XM-29): no amount is part of the answer (GHR-06).</summary>
+public sealed record OpenTravelAdvance(Guid RequestId, string RequestNo);
+
+/// <summary>The open travel advances of an employment for clearance and final settlement (FR-XM-29, slice S1.75d). In-process; the caller has its own permission check.</summary>
+public interface IOpenTravelAdvances
+{
+    Task<IReadOnlyList<OpenTravelAdvance>> OpenForAsync(Guid employmentId, CancellationToken cancellationToken);
 }
 
 /// <summary>Events, owner types and document types of expense claims (slice S1.42).</summary>
@@ -27,6 +72,12 @@ public static class ExpenseEvents
 {
     /// <summary>Written to the outbox when a claim is approved (FR-HRM-EXP-06): totals by category and coding, for Finance later (D-43).</summary>
     public const string ClaimApproved = "hrm.expense_claim.approved";
+
+    /// <summary>What the company paid to a card issuer for an approved claim (S1.75d, R-2051, R-2059); negative when a match is undone.</summary>
+    public const string ClaimCompanyPaid = "hrm.expense_claim.company_paid";
+
+    /// <summary>An entry of a travel advance: paid out, applied to a claim or returned (S1.75d, R-2052, R-2059).</summary>
+    public const string TravelAdvanceRecorded = "hrm.travel_advance.recorded";
 
     public const string AggregateType = "hrm.expense_claim";
 

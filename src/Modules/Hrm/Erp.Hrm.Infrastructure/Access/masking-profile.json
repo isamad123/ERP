@@ -431,6 +431,19 @@
         }
       }
     },
+    "hrm.card_statement_lines": {
+      "columns": {
+        "merchant": {
+          "strategy": "text"
+        },
+        "reference": {
+          "strategy": "text"
+        },
+        "ignore_reason": {
+          "strategy": "text"
+        }
+      }
+    },
     "hrm.loan_adjustments": {
       "columns": {
         "reason": {
@@ -441,6 +454,33 @@
     "hrm.salary_holds": {
       "columns": {
         "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.travel_requests": {
+      "columns": {
+        "purpose": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.travel_request_legs": {
+      "columns": {
+        "from_place": {
+          "strategy": "text"
+        },
+        "to_place": {
+          "strategy": "text"
+        },
+        "notes": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.travel_advance_entries": {
+      "columns": {
+        "reference": {
           "strategy": "text"
         }
       }

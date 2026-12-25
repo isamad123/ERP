@@ -85,10 +85,15 @@ internal sealed partial class ExpenseClaimService(
         {
             var now = clock.UtcNow;
             var today = await applier.TodayAsync(employment.CompanyId, now, cancellationToken).ConfigureAwait(false);
-            var currency = await ClaimCurrencyAsync(employment, today, cancellationToken).ConfigureAwait(false);
+            var currency = await ExpenseCurrency.OfAsync(db, employment, today, cancellationToken).ConfigureAwait(false);
             if (currency is null)
             {
                 return PeopleResult.Conflict(NoCurrency);
+            }
+
+            if (await CheckTripAsync(input.TravelRequestId, employment.Id, currency, cancellationToken).ConfigureAwait(false) is { } tripRefusal)
+            {
+                return tripRefusal;
             }
 
             var branch = await db.Set<EmploymentAssignment>().AsNoTracking()
@@ -103,6 +108,7 @@ internal sealed partial class ExpenseClaimService(
                 CurrencyCode = currency,
                 ReimburseVia = input.ReimburseVia!,
                 Title = Trimmed(input.Title),
+                TravelRequestId = input.TravelRequestId,
                 Status = "draft",
                 PaymentStatus = "none",
                 ClaimNo = string.Empty,
@@ -173,6 +179,12 @@ internal sealed partial class ExpenseClaimService(
             var existing = await db.Set<ExpenseClaimLine>().Where(l => l.ClaimId == claim.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
             claim.ReimburseVia = input.ReimburseVia!;
             claim.Title = Trimmed(input.Title);
+            if (await CheckTripAsync(input.TravelRequestId, claim.EmploymentId, claim.CurrencyCode, cancellationToken).ConfigureAwait(false) is { } tripRefusal)
+            {
+                return tripRefusal;
+            }
+
+            claim.TravelRequestId = input.TravelRequestId;
             var saved = await ReplaceLinesAsync(claim, employment, existing, input.Lines ?? [], today, cancellationToken).ConfigureAwait(false);
             if (saved is not null)
             {

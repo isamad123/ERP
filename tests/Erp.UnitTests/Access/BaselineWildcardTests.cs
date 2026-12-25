@@ -56,6 +56,7 @@ public sealed class BaselineWildcardTests
         hrm.compensation_lines.read hrm.compliance_obligations.read hrm.compliance_risk.read hrm.compliance_tasks.read hrm.contracts.read hrm.course_sessions.read
         hrm.courses.read hrm.device_user_maps.read hrm.directory.read hrm.duty_requests.read hrm.employee_bank_accounts.read hrm.employee_documents.read
         hrm.employee_letters.read hrm.employment_assignments.read hrm.employment_events.read hrm.employment_statutory_registrations.read hrm.employments.read
+        hrm.card_statement_lines.read hrm.card_statements.read hrm.travel_advance_entries.read hrm.travel_requests.read
         hrm.exchange_rates.read hrm.executive_dashboard.read hrm.expense_categories.read hrm.expense_claim_lines.read hrm.expense_claims.read
         hrm.field_duty_assignments.read hrm.final_settlement_items.read hrm.final_settlement_lines.read hrm.final_settlements.read hrm.form_definitions.read
         hrm.form_versions.read hrm.goal_updates.read hrm.goals.read hrm.grades.read hrm.headcount_budgets.read hrm.holidays.read hrm.id_cards.read
@@ -152,7 +153,7 @@ public sealed class BaselineWildcardTests
         Assert.Contains("hrm.location_evidence.read", reserved);
         Assert.All(reserved, p => Assert.Equal(["hr_admin"], Manifests.Value.SelectMany(m => m.Roles).Where(r => r.Permissions.Contains(p)).Select(r => r.Code).Distinct()));
         Assert.All(reserved, p => Assert.Contains(p, Codes.Value));
-        Assert.Equal(16, Entries("auditor").Sum(r => r.Except?.Count ?? 0));
+        Assert.Equal(17, Entries("auditor").Sum(r => r.Except?.Count ?? 0)); // S1.75d (R-2060): the itinerary of a trip
     }
 
     private static string Root()

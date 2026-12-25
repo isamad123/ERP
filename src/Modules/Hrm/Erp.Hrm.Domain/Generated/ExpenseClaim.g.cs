@@ -72,6 +72,15 @@ public sealed partial class ExpenseClaim : global::Erp.BuildingBlocks.Domain.Ent
     /// <summary>payment_run_id: fk hrm.pay_runs; S1.62b: the expense_payment run that pays a claim routed payment_batch (set when the run is made, cleared when it is cancelled before review)</summary>
     public global::System.Guid? PaymentRunId { get; set; }
 
+    /// <summary>travel_request_id: fk hrm.travel_requests; the approved trip this claim settles (S1.75d, FR-HRM-EXP-04)</summary>
+    public global::System.Guid? TravelRequestId { get; set; }
+
+    /// <summary>company_paid_total: default 0; approved amounts of lines the company paid to the card issuer, not reimbursed (S1.75d, R-2051)</summary>
+    public decimal CompanyPaidTotal { get; set; }
+
+    /// <summary>advance_applied_total: default 0; the travel advance set against this claim (S1.75d, R-2052)</summary>
+    public decimal AdvanceAppliedTotal { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

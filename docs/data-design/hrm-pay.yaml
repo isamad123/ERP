@@ -858,6 +858,122 @@
   added_in: {S1.42: [kind, flags_block_submit, tax_treatment]}
   reqs: [EXP-01]
 
+# S1.75d (R-2050, R-2051; FR-HRM-EXP-08): a corporate card statement finance imports, and its transactions. A transaction is matched to one expense claim line by the claim number it
+# names, or by amount and date (the tolerance is a setting). Finance states who pays the card issuer: a line matched on a statement the company pays is not reimbursed to the employee.
+# The claim line is a plain uuid (a composite key would change the frozen claim tables).
+- table: hrm.card_statements
+  purpose: "One imported corporate card statement and who pays its issuer"
+  traits: [std, co]
+  added_in: S1.75d
+  columns:
+    - [statement_ref, text, req, "the issuer's statement reference or the file's own"]
+    - [card_issuer, text, opt]
+    - [currency_code, char(3), req, "the currency the lines are in unless a line says otherwise"]
+    - [paid_by, "enum(company,employee)", req, "who pays the card issuer; stated by finance, no default (R-2051)"]
+    - [period_start, date, opt]
+    - [period_end, date, opt]
+    - [line_count, int, req]
+  unique: [[company_id, lower(statement_ref)]]
+  checks: ["line_count >= 0", "period_start is null or period_end is null or period_end >= period_start"]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [EXP-08]
+
+- table: hrm.card_statement_lines
+  purpose: "One transaction of a corporate card statement and what it was matched to"
+  traits: [std, co]
+  added_in: S1.75d
+  columns:
+    - [statement_id, uuid, req, fk hrm.card_statements]
+    - [employment_id, uuid, opt, "fk hrm.employments; the cardholder when the statement names one"]
+    - [txn_date, date, req]
+    - [amount, money, req]
+    - [currency_code, char(3), req]
+    - [merchant, text, opt]
+    - [reference, text, opt, "the reference the cardholder or issuer put on the transaction (an expense claim number)"]
+    - [match_status, "enum(unmatched,matched,ignored)", req, "default unmatched"]
+    - [match_method, "enum(reference,amount_date,manual)", opt]
+    - [claim_line_id, uuid, opt, "the expense claim line this transaction was matched to (a plain uuid)"]
+    - [matched_at, ts, opt]
+    - [already_reimbursed, bool, req, "default false; matched on a statement the company pays after the claim line was paid to the employee or taken by a pay run: listed for finance, never recovered automatically (R-2051)"]
+    - [ignore_reason, text, opt]
+  indexes: [[statement_id]]
+  unique: [[claim_line_id, "where match_status = 'matched'"]]
+  checks: ["(match_status = 'matched') = (claim_line_id is not null)", "(match_status = 'matched') = (match_method is not null)", "(match_status = 'ignored') = (ignore_reason is not null)", "amount <> 0", "not already_reimbursed or match_status = 'matched'"]
+  scope: {company: company_id, employment: employment_id}
+  field_class: {amount: salary}
+  api_actions: [read]
+  reqs: [EXP-08]
+
+# S1.75d (R-2052; FR-HRM-EXP-04): a travel request with its itinerary, estimate and advance. It is approved before the trip (route `hrm.travel_request`); finance records the payout of the
+# approved advance; the trip's expense claim is set against it. Money moves only through the ledger below; nothing is deducted from salary.
+- table: hrm.travel_requests
+  purpose: "An employee's request to travel: purpose, dates, estimate and the advance asked for and approved"
+  traits: [std, co]
+  added_in: S1.75d
+  status: [draft, submitted, approved, rejected, cancelled, closed]
+  columns:
+    - [request_no, text, req]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [purpose, text, req]
+    - [start_date, date, req]
+    - [end_date, date, req]
+    - [currency_code, char(3), req, "the claim currency of the employee when the request is made (the pay group's)"]
+    - [estimated_cost, money, req]
+    - [advance_requested, money, opt, "null or above zero: an advance is asked for and the route adds finance"]
+    - [advance_approved, money, opt, "what the approvers allow, at most what was asked for; set when the request is approved"]
+    - [submitted_at, ts, opt]
+    - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+    - [closed_at, ts, opt]
+  unique: [[company_id, request_no]]
+  indexes: [[employment_id, start_date]]
+  checks: ["end_date >= start_date", "estimated_cost >= 0", "advance_requested is null or (advance_requested > 0 and advance_requested <= estimated_cost)", "advance_approved is null or (advance_requested is not null and advance_approved >= 0 and advance_approved <= advance_requested)", "(status = 'closed') = (closed_at is not null)"]
+  scope: {company: company_id, employment: employment_id}
+  field_class: {estimated_cost: salary, advance_requested: salary, advance_approved: salary}
+  api_actions: [read]
+  numbering: {column: request_no, type: hrm.travel_request_no, assign: post, gap_free: yes, default: "TR-{yyyy}-{seq:5}", reset: yearly}
+  reqs: [EXP-04]
+
+- table: hrm.travel_request_legs
+  purpose: "The itinerary of a travel request, one row per leg"
+  traits: [std, co]
+  added_in: S1.75d
+  columns:
+    - [request_id, uuid, req, fk hrm.travel_requests]
+    - [seq, int, req]
+    - [from_place, text, req]
+    - [to_place, text, req]
+    - [travel_on, date, req]
+    - [mode, "enum(air,rail,road,sea,other)", req]
+    - [notes, text, opt]
+  unique: [[request_id, seq]]
+  checks: ["seq >= 1"]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [EXP-04]
+
+- table: hrm.travel_advance_entries
+  purpose: "Ledger of a travel advance (paid out, applied to the trip's claim, returned); the open balance is paid less applied less returned"
+  traits: [app, co]
+  added_in: S1.75d
+  columns:
+    - [request_id, uuid, req, fk hrm.travel_requests]
+    - [kind, "enum(paid,applied,returned)", req]
+    - [amount, money, req, "always above zero; the kind gives the direction"]
+    - [entry_date, date, req]
+    - [reference, text, opt, "payment or receipt reference of a payout or a return"]
+    - [claim_id, uuid, opt, "fk hrm.expense_claims; the claim an applied amount was set against"]
+  indexes: [[request_id, entry_date]]
+  unique: [[claim_id, "where kind = 'applied'"]]
+  checks: ["amount > 0", "(kind = 'applied') = (claim_id is not null)", "(kind = 'applied') = (reference is null)"]
+  scope: {company: company_id}
+  field_class: {amount: salary}
+  audit: false
+  audit_reason: "append-only: the row itself is the record and is never changed (S1.07 Q4)"
+  api_actions: [read]
+  reqs: [EXP-04]
+  notes: "Rule hrm.tg_travel_advance_entries_balance: paid never exceeds the approved advance and the open balance is never below zero."
+
 - table: hrm.expense_claims
   traits: [std, co, br]
   status: [draft, submitted, approved, rejected, reimbursed, cancelled]
@@ -879,13 +995,16 @@
     - [payment_reference, text, opt, "reference of the payment line, set by the payment return (S1.40a)"]
     - [payment_line_id, uuid, opt, "reserved for the payment batch line of S1.40a (no foreign key until that table exists)"]
     - [payment_run_id, uuid, opt, "fk hrm.pay_runs; S1.62b: the expense_payment run that pays a claim routed payment_batch (set when the run is made, cleared when it is cancelled before review)"]
+    - [travel_request_id, uuid, opt, "fk hrm.travel_requests; the approved trip this claim settles (S1.75d, FR-HRM-EXP-04)"]
+    - [company_paid_total, money, req, "default 0; approved amounts of lines the company paid to the card issuer, not reimbursed (S1.75d, R-2051)"]
+    - [advance_applied_total, money, req, "default 0; the travel advance set against this claim (S1.75d, R-2052)"]
   unique: [[company_id, claim_no]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, branch: branch_id, employment: employment_id}
   # S1.42 (CR-098 S1.42 detail a, FR-HRM-EXP-02, GHR-06): amounts are restricted data; generated writes closed, the claim service writes.
-  field_class: {total_amount: salary, approved_total: salary}
+  field_class: {total_amount: salary, approved_total: salary, company_paid_total: salary, advance_applied_total: salary}
   api_actions: [read]
-  added_in: {S1.42: [title, submitted_at, needs_finance, approved_total, pay_period_id, reimbursed_at, payment_status, payment_reference, payment_line_id], S1.62b: [payment_run_id]}
+  added_in: {S1.42: [title, submitted_at, needs_finance, approved_total, pay_period_id, reimbursed_at, payment_status, payment_reference, payment_line_id], S1.62b: [payment_run_id], S1.75d: [travel_request_id, company_paid_total, advance_applied_total]}
   # S1.08 numbering key (CR-033, Q1, Q7): the number comes from the kernel numbering service.
   numbering: {column: claim_no, type: hrm.expense_claim_no, assign: post, gap_free: yes, default: "EXP-{yyyy}-{seq:5}", reset: yearly}
   reqs: [EXP-02, EXP-05, EXP-06]
@@ -911,13 +1030,14 @@
     - [decision_reason, text, opt, "required when the approved amount is less than the amount"]
     - [decided_by, uuid, opt]
     - [decided_at, ts, opt]
+    - [company_paid, bool, req, "default false; matched to a transaction of a card statement the company pays: approved, but not reimbursed (S1.75d, R-2051)"]
   indexes: [[claim_id], [receipt_hash]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   # S1.42 (CR-098 S1.42 detail a): the line keeps the currency and rate it was converted with, the quantity of a per-diem or mileage line and the approver's decision.
   field_class: {amount: salary, original_amount: salary, approved_amount: salary}
   api_actions: [read]
-  added_in: {S1.42: [original_currency_code, original_amount, exchange_rate, rate_date, quantity, approved_amount, decision_reason, decided_by, decided_at]}
+  added_in: {S1.42: [original_currency_code, original_amount, exchange_rate, rate_date, quantity, approved_amount, decision_reason, decided_by, decided_at], S1.75d: [company_paid]}
   reqs: [EXP-02, EXP-03]
 
 # S1.42 (CR-098 S1.42 detail a, Q3; FR-HRM-EXP-02): the customer's own exchange rate table (no rate is shipped); a claim line is converted with the latest

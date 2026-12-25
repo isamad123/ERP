@@ -317,6 +317,17 @@ settings:
     name: {en: "Payroll journal before closing", ur: "بند کرنے سے پہلے پے رول جرنل"}
     description: {en: "A payroll run closes only after its journal was exported for accounting", ur: "پے رول رن صرف اس وقت بند ہوتا ہے جب اس کا جرنل اکاؤنٹنگ کے لیے برآمد ہو چکا ہو"}
     help: {en: "Closing the regular run of a period closes the period, which then takes no new inputs. Keep this on so a run is never closed before accounting has its journal; switch it off only where the journal is not exported from payroll. Changing this waits for a second person.", ur: "کسی دور کے باقاعدہ رن کو بند کرنا دور کو بند کرتا ہے، جس میں پھر کوئی نیا اندراج شامل نہیں ہوتا۔ اسے آن رکھیں تاکہ کوئی رن اکاؤنٹنگ کو جرنل ملنے سے پہلے بند نہ ہو؛ اسے صرف وہاں بند کریں جہاں جرنل پے رول سے برآمد نہیں ہوتا۔ اسے بدلنا دوسرے شخص کی منظوری کا منتظر رہتا ہے۔"}
+  # S1.75d (R-1533, R-2054; FR-HRM-LON-06): the code of the statutory table (kind rate) a country pack or the company uses as the benchmark rate of loans. Empty (the default) means none.
+  # It only names the table on the loan facts report; no benefit and no tax is worked out from it until a payroll and tax professional gives the method.
+  - key: hrm.loan.benchmark_table
+    type: text
+    default: ""
+    validation: {max_length: 60}
+    layers: [pack, tenant, company]
+    area: hr.payroll
+    name: {en: "Benchmark rate table for loans", ur: "قرضوں کے لیے معیاری شرح کی جدول"}
+    description: {en: "The code of the rate table shown next to each loan on the loan facts report; empty means none", ur: "شرح کی اس جدول کا کوڈ جو قرضوں کے حقائق کی رپورٹ میں ہر قرض کے ساتھ دکھائی جاتی ہے؛ خالی کا مطلب کوئی نہیں"}
+    help: {en: "The report lists balances, the interest charged and the rate versions in force, for a tax professional to work with. The product works out no benefit and no tax from them, and payroll does not read this setting.", ur: "رپورٹ میں بیلنس، وصول شدہ سود اور نافذ شرحیں دکھائی جاتی ہیں تاکہ ٹیکس کا ماہر ان پر کام کر سکے۔ پروڈکٹ ان سے کوئی فائدہ یا ٹیکس نہیں نکالتی اور تنخواہ کا نظام یہ ترتیب نہیں پڑھتا۔"}
   # S1.41 (CR-097; slice S1.41 Q4; R-181): the share of an employee's pay that loan installments may take in one period. 0 (the default) means not set:
   # no number is filled in for you (AS-4). It only warns on the loan form; it never changes what payroll recovers.
   - key: hrm.loan.max_recovery_percent
@@ -880,6 +891,17 @@ settings:
     name: {en: "Expense claim total that needs finance approval", ur: "وہ دعوے کی کل رقم جس پر مالیات کی منظوری درکار ہے"}
     description: {en: "A claim whose total reaches this amount, in the claim currency, goes to the finance step after the manager; 0 means no finance step", ur: "جس دعوے کی کل رقم دعوے کی کرنسی میں اس تک پہنچے وہ مینیجر کے بعد مالیات کے مرحلے میں جاتا ہے؛ 0 کا مطلب مالیات کا مرحلہ نہیں"}
     help: {en: "The decision is taken when the claim is submitted: a claim below the amount is approved by the manager alone. The amount is compared with the claimed total, not the approved one. Who the finance step goes to is set in the approval route of expense claims.", ur: "فیصلہ دعویٰ جمع کرتے وقت ہوتا ہے: اس رقم سے کم دعویٰ صرف مینیجر منظور کرتا ہے۔ رقم کا موازنہ دعوے کی کل رقم سے ہوتا ہے، منظور شدہ سے نہیں۔ مالیات کا مرحلہ کس کے پاس جائے یہ اخراجات کے دعووں کے منظوری راستے میں طے ہوتا ہے۔"}
+  # S1.75c (CR-179, R-1535; FR-HRM-EXP-08). Urdu texts to be reviewed by a native speaker (R-062).
+  - key: hrm.exp.card_match_days
+    type: int
+    default: 0
+    validation: {min: 0, max: 31}
+    layers: [tenant, company]
+    area: hr.expenses
+    unit: days
+    name: {en: "Card transaction date tolerance (days)", ur: "کارڈ لین دین کی تاریخ کی رعایت (دن)"}
+    description: {en: "How many days apart a card transaction and an expense line may be and still match by amount and date; 0 means the same day", ur: "کارڈ کا لین دین اور اخراجات کی لائن رقم اور تاریخ سے ملنے کے لیے کتنے دن کے فرق پر بھی ملائی جا سکتی ہیں؛ 0 کا مطلب ایک ہی دن"}
+    help: {en: "A transaction is matched on its own only when exactly one claim line has the same amount and currency within this many days; with two or more it stays unmatched for a person to choose.", ur: "لین دین خود بخود تب ملایا جاتا ہے جب اتنے دنوں کے اندر ٹھیک ایک دعوے کی لائن کی رقم اور کرنسی وہی ہو؛ دو یا زیادہ ہوں تو وہ کسی شخص کے انتخاب کے لیے غیر ملائی رہتی ہے۔"}
   # S1.43 (CR-099 S1.43 detail; ruling Q2; FR-XM-29, FR-XM-32). No number is filled in for you. Urdu texts to be reviewed by a native speaker (R-062).
   - key: hrm.settlement.writeoff_threshold
     type: decimal

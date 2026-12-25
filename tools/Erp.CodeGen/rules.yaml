@@ -2188,6 +2188,52 @@ tables:
     checks:
       - text: "(action = 'move') = (to_period_id is not null)"
         check: { name: ck_loan_adjustments_move, sql: "(action = 'move') = (to_period_id is not null)" }
+  # S1.75d (R-2050 to R-2052; FR-HRM-EXP-04, FR-HRM-EXP-08): the literal checks of card statements, travel requests and the advance ledger.
+  hrm.card_statements:
+    checks:
+      - text: "line_count >= 0"
+        check: { name: ck_card_statements_lines, sql: "line_count >= 0" }
+      - text: "period_start is null or period_end is null or period_end >= period_start"
+        check: { name: ck_card_statements_period, sql: "period_start is null or period_end is null or period_end >= period_start" }
+  hrm.card_statement_lines:
+    checks:
+      - text: "(match_status = 'matched') = (claim_line_id is not null)"
+        check: { name: ck_card_statement_lines_matched, sql: "(match_status = 'matched') = (claim_line_id is not null)" }
+      - text: "(match_status = 'matched') = (match_method is not null)"
+        check: { name: ck_card_statement_lines_method, sql: "(match_status = 'matched') = (match_method is not null)" }
+      - text: "(match_status = 'ignored') = (ignore_reason is not null)"
+        check: { name: ck_card_statement_lines_ignored, sql: "(match_status = 'ignored') = (ignore_reason is not null)" }
+      - text: "amount <> 0"
+        check: { name: ck_card_statement_lines_amount, sql: "amount <> 0" }
+      - text: "not already_reimbursed or match_status = 'matched'"
+        check: { name: ck_card_statement_lines_reimbursed, sql: "not already_reimbursed or match_status = 'matched'" }
+  hrm.travel_requests:
+    checks:
+      - text: "end_date >= start_date"
+        check: { name: ck_travel_requests_dates, sql: "end_date >= start_date" }
+      - text: "estimated_cost >= 0"
+        check: { name: ck_travel_requests_estimate, sql: "estimated_cost >= 0" }
+      - text: "advance_requested is null or (advance_requested > 0 and advance_requested <= estimated_cost)"
+        check: { name: ck_travel_requests_advance, sql: "advance_requested is null or (advance_requested > 0 and advance_requested <= estimated_cost)" }
+      - text: "advance_approved is null or (advance_requested is not null and advance_approved >= 0 and advance_approved <= advance_requested)"
+        check: { name: ck_travel_requests_approved, sql: "advance_approved is null or (advance_requested is not null and advance_approved >= 0 and advance_approved <= advance_requested)" }
+      - text: "(status = 'closed') = (closed_at is not null)"
+        check: { name: ck_travel_requests_closed, sql: "(status = 'closed') = (closed_at is not null)" }
+  hrm.travel_request_legs:
+    checks:
+      - text: "seq >= 1"
+        check: { name: ck_travel_request_legs_seq, sql: "seq >= 1" }
+  hrm.travel_advance_entries:
+    checks:
+      - text: "amount > 0"
+        check: { name: ck_travel_advance_entries_amount, sql: "amount > 0" }
+      - text: "(kind = 'applied') = (claim_id is not null)"
+        check: { name: ck_travel_advance_entries_claim, sql: "(kind = 'applied') = (claim_id is not null)" }
+      - text: "(kind = 'applied') = (reference is null)"
+        check: { name: ck_travel_advance_entries_reference, sql: "(kind = 'applied') = (reference is null)" }
+    notes:
+      - text: "Rule hrm.tg_travel_advance_entries_balance: paid never exceeds the approved advance and the open balance is never below zero."
+        comment: true
   # S1.73c and S1.73d (CR-175, R-1470 to R-1489): the literal checks of calibration, talent grid, feedback, improvement plans and headcount plans.
   hrm.calibration_adjustments:
     checks:
@@ -8763,3 +8809,119 @@ functions:
       $fn$;
       revoke all on function aud.append_changes(jsonb) from public;
       grant execute on function aud.append_changes(jsonb) to app_rw, app_audit;
+
+  # S1.75d (R-2052; FR-HRM-EXP-04, FR-XM-29): the ledger of a travel advance. The request row is locked first, so two entries of one trip are decided one after the other. Money is
+  # paid out only for an approved request and never above the approved advance; what is applied or returned never exceeds what is open; a claim an amount is applied to is the same
+  # person's and names this trip. An entry is never changed or deleted. A trip closes only with nothing open. Refused with constraint ck_travel_advance_balance.
+  - slice: S1.75d
+    name: hrm.tg_travel_advance_entries_balance
+    purpose: "The travel advance ledger: paid at most the approved advance, the open balance never below zero, applied only to the same person's claim of the trip, never changed or deleted; refused with constraint ck_travel_advance_balance."
+    triggers:
+      - [hrm.travel_advance_entries, tg_travel_advance_entries_balance]
+    sql: |
+      create or replace function hrm.tg_travel_advance_entries_balance() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_request hrm.travel_requests%rowtype;
+          v_paid numeric(19,4);
+          v_open numeric(19,4);
+      begin
+          if tg_op <> 'INSERT' then
+              raise exception 'travel advance ledger: an entry is never changed or deleted'
+                  using errcode = '23514', constraint = 'ck_travel_advance_balance';
+          end if;
+          select * into v_request from hrm.travel_requests r where r.id = new.request_id for update;
+          if v_request.id is null or v_request.company_id <> new.company_id then
+              raise exception 'travel advance ledger: the entry does not belong to a travel request of this company'
+                  using errcode = '23514', constraint = 'ck_travel_advance_balance';
+          end if;
+          if v_request.status <> 'approved' then
+              raise exception 'travel advance ledger: the travel request is not approved or is closed'
+                  using errcode = '23514', constraint = 'ck_travel_advance_balance';
+          end if;
+          select coalesce(sum(e.amount) filter (where e.kind = 'paid'), 0), coalesce(sum(case when e.kind = 'paid' then e.amount else -e.amount end), 0)
+              into v_paid, v_open from hrm.travel_advance_entries e where e.request_id = new.request_id;
+          if new.kind = 'paid' then
+              if v_paid + new.amount > coalesce(v_request.advance_approved, 0) then
+                  raise exception 'travel advance ledger: more than the approved advance would be paid out'
+                      using errcode = '23514', constraint = 'ck_travel_advance_balance';
+              end if;
+          elsif new.amount > v_open then
+              raise exception 'travel advance ledger: more than the open advance (%)', v_open
+                  using errcode = '23514', constraint = 'ck_travel_advance_balance';
+          end if;
+          if new.kind = 'applied' and not exists (
+              select 1 from hrm.expense_claims c where c.id = new.claim_id and c.employment_id = v_request.employment_id and c.travel_request_id = v_request.id) then
+              raise exception 'travel advance ledger: the claim is not this person''s claim of this trip'
+                  using errcode = '23514', constraint = 'ck_travel_advance_balance';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_travel_advance_entries_balance on hrm.travel_advance_entries;
+      create trigger tg_travel_advance_entries_balance before insert or update or delete on hrm.travel_advance_entries
+          for each row execute function hrm.tg_travel_advance_entries_balance();
+
+  - slice: S1.75d
+    name: hrm.tg_travel_requests_rules
+    purpose: "A travel request keeps its person, currency and approved terms once decided, is never deleted, and closes only with no advance open; refused with constraint ck_travel_requests_rules."
+    triggers:
+      - [hrm.travel_requests, tg_travel_requests_rules]
+    sql: |
+      create or replace function hrm.tg_travel_requests_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_open numeric(19,4);
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'travel request %: a request is never deleted', old.id
+                  using errcode = '23514', constraint = 'ck_travel_requests_rules';
+          end if;
+          if new.employment_id <> old.employment_id or new.company_id <> old.company_id then
+              raise exception 'travel request %: its person never changes', old.id
+                  using errcode = '23514', constraint = 'ck_travel_requests_rules';
+          end if;
+          if old.status in ('approved', 'rejected', 'cancelled', 'closed')
+             and (new.currency_code, new.estimated_cost, new.advance_requested, new.advance_approved, new.start_date, new.end_date, new.purpose)
+                 is distinct from (old.currency_code, old.estimated_cost, old.advance_requested, old.advance_approved, old.start_date, old.end_date, old.purpose) then
+              raise exception 'travel request %: a decided request keeps its terms', old.id
+                  using errcode = '23514', constraint = 'ck_travel_requests_rules';
+          end if;
+          if new.status <> old.status and (old.status in ('rejected', 'cancelled', 'closed') or (old.status = 'approved' and new.status not in ('closed', 'cancelled'))) then
+              raise exception 'travel request %: % does not become %', old.id, old.status, new.status
+                  using errcode = '23514', constraint = 'ck_travel_requests_rules';
+          end if;
+          if new.status in ('closed', 'cancelled') and old.status = 'approved' then
+              select coalesce(sum(case when e.kind = 'paid' then e.amount else -e.amount end), 0) into v_open from hrm.travel_advance_entries e where e.request_id = old.id;
+              if v_open <> 0 then
+                  raise exception 'travel request %: an advance of % is still open', old.id, v_open
+                      using errcode = '23514', constraint = 'ck_travel_requests_rules';
+              end if;
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_travel_requests_rules on hrm.travel_requests;
+      create trigger tg_travel_requests_rules before update or delete on hrm.travel_requests
+          for each row execute function hrm.tg_travel_requests_rules();
+
+  - slice: S1.75d
+    name: hrm.tg_expense_claims_payable
+    purpose: "What a claim no longer pays the employee (lines the company paid to the card issuer, the travel advance set against it) is never negative and never more than its approved total; refused with constraint ck_expense_claims_payable."
+    triggers:
+      - [hrm.expense_claims, tg_expense_claims_payable]
+    sql: |
+      create or replace function hrm.tg_expense_claims_payable() returns trigger
+      language plpgsql as $fn$
+      begin
+          if new.company_paid_total < 0 or new.advance_applied_total < 0
+             or new.company_paid_total + new.advance_applied_total > coalesce(new.approved_total, 0) then
+              raise exception 'expense claim %: more is set against it than was approved', new.id
+                  using errcode = '23514', constraint = 'ck_expense_claims_payable';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_expense_claims_payable on hrm.expense_claims;
+      create trigger tg_expense_claims_payable before insert or update on hrm.expense_claims
+          for each row execute function hrm.tg_expense_claims_payable();

@@ -62,6 +62,11 @@ public static class HrmSupportReadable
         ["hrm.location_evidence.read"] = "exact punch positions and the evidence of a punch (S1.64c, R-985): restricted location data, never for support",
         ["hrm.loan_change_requests.read"] = "a loan change request carries the employee's own reason in free text (S1.75c)",
         ["hrm.loan_adjustments.read"] = "HR's reason for holding or moving a loan installment is free text about a person (S1.75c)",
+        ["hrm.card_statements.read"] = "a corporate card statement lists what named cardholders spent (S1.75d)",
+        ["hrm.card_statement_lines.read"] = "a card transaction names the cardholder, the merchant and a reason in free text (S1.75d)",
+        ["hrm.travel_requests.read"] = "a travel request says where a named employee goes and why, in free text (S1.75d)",
+        ["hrm.travel_request_legs.read"] = "the itinerary of a named employee's trip (S1.75d)",
+        ["hrm.travel_advance_entries.read"] = "money advanced to a named employee, with a payment reference (S1.75d)",
         ["hrm.compliance_risk.read"] = "lists named employees with a pay validation flag, an expired contract or a missing registration (S1.75c)",
         ["hrm.tasks.read"] = "task comments, progress notes, reasons and submissions are free text people wrote about their own work (S1.67a)",
     });

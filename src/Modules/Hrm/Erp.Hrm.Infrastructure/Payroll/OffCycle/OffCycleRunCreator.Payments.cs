@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Erp.Hrm.Application.Expenses;
 using Erp.Hrm.Contracts.Expenses;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
@@ -160,8 +161,8 @@ internal sealed partial class OffCycleRunCreator
         var claimIds = claims.Select(c => c.Id).ToList();
         var lines = await (from l in db.Set<ExpenseClaimLine>().AsNoTracking()
                            join k in db.Set<ExpenseCategory>().AsNoTracking() on l.CategoryId equals k.Id
-                           where claimIds.Contains(l.ClaimId) && l.ApprovedAmount > 0m
-                           select new { l.ClaimId, Amount = l.ApprovedAmount!.Value, k.ReimbursementComponentId }).ToListAsync(ct).ConfigureAwait(false);
+                           where claimIds.Contains(l.ClaimId) && l.ApprovedAmount > 0m && !l.CompanyPaid // S1.75d (R-2051): the company paid these to the card issuer
+                           select new { l.ClaimId, Amount = l.ApprovedAmount!.Value, k.ReimbursementComponentId, l.CompanyPaid }).ToListAsync(ct).ConfigureAwait(false);
         var problems = new Dictionary<Guid, string?>();
         foreach (var id in lines.Select(l => l.ReimbursementComponentId).Distinct())
         {
@@ -172,7 +173,7 @@ internal sealed partial class OffCycleRunCreator
         {
             var mine = lines.Where(l => l.ClaimId == c.Id).ToList();
             var problem = mine.Select(l => problems[l.ReimbursementComponentId ?? Guid.Empty]).FirstOrDefault(p => p is not null);
-            var byComponent = mine.Where(l => l.ReimbursementComponentId is not null).GroupBy(l => l.ReimbursementComponentId!.Value).ToDictionary(g => g.Key, g => g.Sum(l => l.Amount));
+            var byComponent = ClaimPayableRules.ByComponent(mine.Select(l => new PayableLine(l.ReimbursementComponentId, l.Amount, l.CompanyPaid)), c.AdvanceAppliedTotal); // R-2058
             return new WaitingClaim(c.Id, c.ClaimNo, c.EmploymentId, byComponent, mine.Count == 0 ? ExpenseClaimService.NoComponent : problem);
         })];
     }

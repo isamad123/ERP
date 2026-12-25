@@ -26,5 +26,6 @@ public sealed class HrmNumberingTypes : global::Erp.Kernel.Contracts.Numbering.I
         new("hrm.requisition_no", "hrm", "hrm.requisitions", "requisition_no", "post", true, false, false, "REQ-{yyyy}-{seq:5}", "yearly", false),
         new("hrm.service_request_no", "hrm", "hrm.service_requests", "request_no", "create", false, false, false, "SR-{yyyy}-{seq:5}", "yearly", true),
         new("hrm.task_no", "hrm", "hrm.tasks", "task_no", "post", false, false, false, "TSK-{yyyy}-{seq:6}", "yearly", false),
+        new("hrm.travel_request_no", "hrm", "hrm.travel_requests", "request_no", "post", true, false, false, "TR-{yyyy}-{seq:5}", "yearly", false),
     ];
 }

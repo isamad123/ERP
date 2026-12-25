@@ -33,6 +33,9 @@ public sealed class ExpenseClaimResponse
     public string? PaymentReference { get; init; }
     public global::System.Guid? PaymentLineId { get; init; }
     public global::System.Guid? PaymentRunId { get; init; }
+    public global::System.Guid? TravelRequestId { get; init; }
+    public decimal CompanyPaidTotal { get; init; }
+    public decimal AdvanceAppliedTotal { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -62,6 +65,8 @@ public sealed class ExpenseClaimListQuery
 
     public global::System.Guid? PaymentRunId { get; init; }
 
+    public global::System.Guid? TravelRequestId { get; init; }
+
     public string? Status { get; init; }
 
     /// <summary>Sort key: claimNo; a leading minus sorts descending. Empty: by id (creation order).</summary>
@@ -84,7 +89,7 @@ internal static class ExpenseClaimEndpoints
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.expense_claims.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ExpenseClaimFilter { CompanyId = query.CompanyId, BranchId = query.BranchId, EmploymentId = query.EmploymentId, PayInputId = query.PayInputId, WorkflowInstanceId = query.WorkflowInstanceId, PayPeriodId = query.PayPeriodId, PaymentRunId = query.PaymentRunId, Status = query.Status, Sort = query.Sort }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ExpenseClaimFilter { CompanyId = query.CompanyId, BranchId = query.BranchId, EmploymentId = query.EmploymentId, PayInputId = query.PayInputId, WorkflowInstanceId = query.WorkflowInstanceId, PayPeriodId = query.PayPeriodId, PaymentRunId = query.PaymentRunId, TravelRequestId = query.TravelRequestId, Status = query.Status, Sort = query.Sort }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ExpenseClaimAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -118,6 +123,9 @@ internal static class ExpenseClaimEndpoints
         PaymentReference = row.PaymentReference,
         PaymentLineId = row.PaymentLineId,
         PaymentRunId = row.PaymentRunId,
+        TravelRequestId = row.TravelRequestId,
+        CompanyPaidTotal = row.CompanyPaidTotal,
+        AdvanceAppliedTotal = row.AdvanceAppliedTotal,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -146,7 +154,7 @@ internal static class ExpenseClaimEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<ExpenseClaimListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new ExpenseClaimListQuery() : new ExpenseClaimListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ExpenseClaimFilter { CompanyId = query.CompanyId, BranchId = query.BranchId, EmploymentId = query.EmploymentId, PayInputId = query.PayInputId, WorkflowInstanceId = query.WorkflowInstanceId, PayPeriodId = query.PayPeriodId, PaymentRunId = query.PaymentRunId, Status = query.Status, Sort = export.Sort ?? query.Sort }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ExpenseClaimFilter { CompanyId = query.CompanyId, BranchId = query.BranchId, EmploymentId = query.EmploymentId, PayInputId = query.PayInputId, WorkflowInstanceId = query.WorkflowInstanceId, PayPeriodId = query.PayPeriodId, PaymentRunId = query.PaymentRunId, TravelRequestId = query.TravelRequestId, Status = query.Status, Sort = export.Sort ?? query.Sort }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.ExpenseClaimAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)

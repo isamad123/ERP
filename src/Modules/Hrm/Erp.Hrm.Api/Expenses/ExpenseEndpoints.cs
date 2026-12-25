@@ -1,5 +1,6 @@
 using Erp.Hrm.Api.People;
 using Erp.Hrm.Application.Expenses;
+using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts;
 using Erp.Hrm.Contracts.Expenses;
 using Microsoft.AspNetCore.Builder;
@@ -20,6 +21,9 @@ namespace Erp.Hrm.Api.Expenses;
 public static class ExpenseEndpoints
 {
     private const string Claims = "hrm.expense_claims";
+    private const string Cards = "hrm.card_statements";
+    private const string CardLines = "hrm.card_statement_lines";
+    private const string Trips = "hrm.travel_requests";
     private static readonly EntitlementMetadata Payroll = new("hrm.payroll", "hrm");
 
     public static IEndpointRouteBuilder MapHrmExpenseEndpoints(this IEndpointRouteBuilder app)
@@ -42,6 +46,53 @@ public static class ExpenseEndpoints
             PersonEndpoints.Answer(await s.DecideLinesAsync(id, body, ct).ConfigureAwait(false))), "record_action", Claims, ExpensePermissions.Decide);
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/open-expense-claims", async (Guid id, IExpenseClaimService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.OpenClaimsAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.employments", ExpensePermissions.Read);
+
+        // S1.75d (FR-HRM-EXP-08): corporate card statements and their matching to claim lines.
+        Tag(app.MapPost("/api/hrm/card-statements", async (CardStatementInput body, ICardStatementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ImportAsync(body, ct).ConfigureAwait(false))), "create", Cards, CardStatementPermissions.Manage);
+        Tag(app.MapPost("/api/hrm/card-statements/read-file", async (HttpRequest request, ICardStatementService s, CancellationToken ct) =>
+        {
+            if (!request.HasFormContentType || (await request.ReadFormAsync(ct).ConfigureAwait(false)) is not { } form || form.Files.GetFile("file") is not { Length: > 0 and <= CardFileRules.MaxBytes } file)
+            {
+                return PersonEndpoints.Answer(PeopleResult.Fields(new Dictionary<string, string[]> { ["file"] = ["errors.import.unsupported_file"] }));
+            }
+
+            using var content = new MemoryStream();
+            await file.CopyToAsync(content, ct).ConfigureAwait(false);
+            string? Of(string name) => form.TryGetValue(name, out var v) && !string.IsNullOrWhiteSpace(v.ToString()) ? v.ToString() : null;
+            var columns = Of("dateColumn") is null && Of("amountColumn") is null ? null : new CardFileColumns(Of("dateColumn"), Of("amountColumn"), Of("currencyColumn"), Of("merchantColumn"), Of("referenceColumn"));
+            return PersonEndpoints.Answer(await s.ReadFileAsync(new CardFileRequest(content.ToArray(), file.FileName, columns, Of("dateFormat")), ct).ConfigureAwait(false));
+        }).DisableAntiforgery(), "create", Cards, CardStatementPermissions.Manage);
+        Tag(app.MapGet("/api/hrm/card-statements/{id:guid}/lines", async (Guid id, string? status, ICardStatementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.LinesAsync(id, status, ct).ConfigureAwait(false))), "record_action", Cards, "hrm.card_statements.read");
+        Tag(app.MapPost("/api/hrm/card-statements/{id:guid}/rematch", async (Guid id, ICardStatementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.RematchAsync(id, ct).ConfigureAwait(false))), "record_action", Cards, CardStatementPermissions.Manage);
+        Tag(app.MapGet("/api/hrm/card-statement-lines/{id:guid}/candidates", async (Guid id, ICardStatementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CandidatesAsync(id, ct).ConfigureAwait(false))), "record_action", CardLines, CardStatementPermissions.Manage);
+        Tag(app.MapPost("/api/hrm/card-statement-lines/{id:guid}/match", async (Guid id, CardMatchBody body, ICardStatementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.MatchAsync(id, body, ct).ConfigureAwait(false))), "record_action", CardLines, CardStatementPermissions.Manage);
+        Tag(app.MapPost("/api/hrm/card-statement-lines/{id:guid}/unmatch", async (Guid id, ICardStatementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.UnmatchAsync(id, ct).ConfigureAwait(false))), "record_action", CardLines, CardStatementPermissions.Manage);
+        Tag(app.MapPost("/api/hrm/card-statement-lines/{id:guid}/ignore", async (Guid id, CardMatchBody body, ICardStatementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.IgnoreAsync(id, body, ct).ConfigureAwait(false))), "record_action", CardLines, CardStatementPermissions.Manage);
+
+        // S1.75d (FR-HRM-EXP-04): travel requests, their advance and settlement.
+        Tag(app.MapPost("/api/hrm/travel-requests", async (TravelRequestInput body, ITravelRequestService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))), "create", Trips, TravelPermissions.Create);
+        Tag(app.MapPut("/api/hrm/travel-requests/{id:guid}/draft", async (Guid id, TravelRequestInput body, ITravelRequestService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.UpdateAsync(id, body, ct).ConfigureAwait(false))), "record_action", Trips, TravelPermissions.Create);
+        Tag(app.MapPost("/api/hrm/travel-requests/{id:guid}/submit", async (Guid id, ITravelRequestService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.SubmitAsync(id, ct).ConfigureAwait(false))), "record_action", Trips, TravelPermissions.Create);
+        Tag(app.MapPost("/api/hrm/travel-requests/{id:guid}/cancel", async (Guid id, ITravelRequestService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CancelAsync(id, ct).ConfigureAwait(false))), "record_action", Trips, TravelPermissions.Create);
+        Tag(app.MapGet("/api/hrm/travel-requests/{id:guid}/details", async (Guid id, ITravelRequestService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", Trips, TravelPermissions.Read);
+        Tag(app.MapPost("/api/hrm/travel-requests/{id:guid}/advance-decision", async (Guid id, TravelAdvanceDecision body, ITravelRequestService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.DecideAdvanceAsync(id, body, ct).ConfigureAwait(false))), "record_action", Trips, TravelPermissions.Decide);
+        Tag(app.MapPost("/api/hrm/travel-requests/{id:guid}/advance-entries", async (Guid id, TravelAdvanceInput body, ITravelRequestService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.RecordAsync(id, body, ct).ConfigureAwait(false))), "record_action", Trips, TravelPermissions.Settle);
+        Tag(app.MapPost("/api/hrm/travel-requests/{id:guid}/close", async (Guid id, ITravelRequestService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CloseAsync(id, ct).ConfigureAwait(false))), "record_action", Trips, TravelPermissions.Settle);
         return app;
     }
 

@@ -85,6 +85,16 @@ internal sealed class ExpenseOpenItemSource(IExpenseOpenClaims claims) : ISepara
             .Select(c => new SeparationOpenItem(Code, c.ClaimId.ToString(), "hrm.separation.open.expense_claim", null, c.ClaimNo, "/me/expenses", true))];
 }
 
+/// <summary>Open travel advances as an open-item source (slice S1.75d, FR-XM-29, R-2052): one item per trip with money still open; no amount is shown.</summary>
+internal sealed class TravelAdvanceOpenItemSource(IOpenTravelAdvances advances) : ISeparationOpenItemSource
+{
+    public string Code => "travel_advances";
+
+    public async Task<IReadOnlyList<SeparationOpenItem>> OpenItemsAsync(Guid employmentId, CancellationToken cancellationToken) =>
+        [.. (await advances.OpenForAsync(employmentId, cancellationToken).ConfigureAwait(false))
+            .Select(a => new SeparationOpenItem(Code, a.RequestId.ToString(), "hrm.separation.open.travel_advance", null, a.RequestNo, "/expenses/trips", true))];
+}
+
 /// <summary>
 /// Unreturned assets as an open-item source (slice S1.43, ruling Q4; FR-XM-29): the assets HR recorded on the leaver's settlement (not cancelled) that are not yet resolved. No
 /// asset module exists in 1.0; this source answers for it until the asset module of release 1.1 registers its own. No amount is shown.

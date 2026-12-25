@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.Hrm.Application.Expenses;
 using Erp.Hrm.Contracts.Expenses;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
@@ -67,6 +68,7 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
                 break;
             case WorkflowOutcomes.Returned:
                 claim.Status = "draft";
+                await ExpenseSettlement.ReleaseMatchesAsync(db, lines, now, actor.UserId, cancellationToken).ConfigureAwait(false);
                 foreach (var l in lines)
                 {
                     l.ApprovedAmount = null;
@@ -80,9 +82,11 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
             case WorkflowOutcomes.Rejected:
                 claim.Status = "rejected";
                 claim.ApprovedTotal = 0m;
+                await ExpenseSettlement.ReleaseMatchesAsync(db, lines, now, actor.UserId, cancellationToken).ConfigureAwait(false);
                 break;
             default:
                 claim.Status = "cancelled";
+                await ExpenseSettlement.ReleaseMatchesAsync(db, lines, now, actor.UserId, cancellationToken).ConfigureAwait(false);
                 break;
         }
 
@@ -109,14 +113,31 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
         if (total <= 0m)
         {
             claim.Status = "rejected"; // every line was rejected: nothing to pay and nothing for Finance
+            await ExpenseSettlement.ReleaseMatchesAsync(db, lines, now, actor.UserId, ct).ConfigureAwait(false);
             return;
         }
 
+        // S1.75d (R-2058): what the company paid to the card issuer and the trip's advance come off what the claim pays.
+        var today = await new EmploymentApplier(db, services.GetRequiredService<Erp.Kernel.Contracts.Settings.ISettings>(), Policies.PolicyResolver.For(db, services)).TodayAsync(claim.CompanyId, now, ct).ConfigureAwait(false);
+        var companyPaid = lines.Where(l => l.CompanyPaid).Sum(l => l.ApprovedAmount ?? 0m);
+        var advance = await ExpenseSettlement.ApplyAdvanceAsync(db, claim, total, companyPaid, today, now, actor.UserId, ct).ConfigureAwait(false);
+        claim.CompanyPaidTotal = companyPaid;
+        claim.AdvanceAppliedTotal = advance;
+        var payable = ClaimPayableRules.Payable(total, companyPaid, advance);
         claim.Status = "approved";
         claim.PaymentStatus = "pending";
-        if (claim.ReimburseVia == ExpenseReimbursement.Payroll)
+        if (payable == 0m)
         {
-            await WritePayrollInputAsync(db, claim, lines, total, now, ct).ConfigureAwait(false);
+            ExpenseSettlement.Finish(claim, now);
+        }
+        else if (claim.ReimburseVia == ExpenseReimbursement.Payroll)
+        {
+            await WritePayrollInputAsync(db, claim, lines, payable, now, ct).ConfigureAwait(false);
+        }
+
+        if (companyPaid > 0m)
+        {
+            db.Add(ExpenseSettlement.CompanyPaidEvent(claim, companyPaid, null, now, actor.UserId));
         }
 
         var categories = await db.Set<ExpenseCategory>().AsNoTracking().Where(c => lines.Select(l => l.CategoryId).Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct).ConfigureAwait(false);
@@ -147,6 +168,8 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
                 ["currencyCode"] = claim.CurrencyCode,
                 ["claimedTotal"] = claim.TotalAmount,
                 ["approvedTotal"] = total,
+                ["companyPaidTotal"] = companyPaid,
+                ["advanceAppliedTotal"] = advance,
                 ["reimburseVia"] = claim.ReimburseVia,
                 ["byCategory"] = byCategory,
                 ["byCoding"] = byCoding,

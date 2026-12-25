@@ -81,6 +81,9 @@ internal sealed partial class ExpenseClaimService
             returned = claim.Status == "draft" && claim.WorkflowInstanceId is not null,
             totalAmount = amounts ? claim.TotalAmount : (decimal?)null,
             approvedTotal = amounts ? claim.ApprovedTotal : null,
+            companyPaidTotal = amounts ? claim.CompanyPaidTotal : (decimal?)null,
+            advanceAppliedTotal = amounts ? claim.AdvanceAppliedTotal : (decimal?)null,
+            travelRequestId = claim.TravelRequestId,
             amountsHidden = !amounts,
             canEdit = maker,
             canDecide,
@@ -108,6 +111,7 @@ internal sealed partial class ExpenseClaimService
                 approvedAmount = amounts ? l.ApprovedAmount : null,
                 decisionReason = l.DecisionReason,
                 decidedAt = l.DecidedAt,
+                companyPaid = l.CompanyPaid,
             }).ToList(),
         };
     }
@@ -226,7 +230,7 @@ internal sealed partial class ExpenseClaimService
         }
 
         var today = await applier.TodayAsync(employment.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
-        var currency = await ClaimCurrencyAsync(employment, today, cancellationToken).ConfigureAwait(false);
+        var currency = await ExpenseCurrency.OfAsync(db, employment, today, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             employmentId = employment.Id,
