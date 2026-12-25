@@ -37,11 +37,79 @@
   box-shadow: var(--shadow-raised);
 }
 
-/* S1.79a: the large sign-in heading is Nastaliq in Urdu; it needs the taller line. */
-.erp-auth-card h1:lang(ur) {
+/* S1.79b: the sign-in screens split in two; the navy half carries the product and its promise (header tokens, so navy in every theme). */
+.erp-auth-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  background: var(--color-surface-raised);
+}
+
+.erp-auth-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-7);
+  overflow: hidden;
+  padding: var(--space-8);
+  background: var(--color-header);
+  color: var(--color-on-header);
+}
+
+.erp-auth-tagline {
+  max-inline-size: 16ch;
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+}
+
+/* The brief: Nastaliq only for the large sign-in heading, and it needs the taller line. */
+.erp-auth-tagline:lang(ur) {
   font-family: var(--font-nastaliq);
   font-weight: var(--font-weight-strong);
   line-height: var(--line-height-nastaliq);
+}
+
+.erp-auth-drawing {
+  inline-size: 100%;
+  max-inline-size: 36rem;
+  margin-block-start: auto;
+}
+
+.erp-auth-drawing:dir(rtl) {
+  transform: scaleX(-1);
+}
+
+.erp-auth-lines {
+  fill: none;
+  stroke: var(--color-header-raised);
+  stroke-width: 2;
+}
+
+.erp-auth-box {
+  fill: var(--color-header-raised);
+}
+
+.erp-auth-top-box {
+  fill: var(--color-accent-gold);
+}
+
+.erp-auth-side {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.erp-auth-split .erp-auth-top {
+  justify-content: flex-end;
+}
+
+.erp-auth-split .erp-auth-main {
+  align-items: center;
+}
+
+.erp-auth-split .erp-auth-card {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
 }
 
 .erp-auth-card h1:focus {
@@ -88,6 +156,28 @@
     padding: var(--space-4);
     border-inline: 0;
     border-radius: 0;
+  }
+}
+
+/* Narrow screens: the panel becomes a band above the form, without the drawing. */
+@media (width < 900px) {
+  .erp-auth-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .erp-auth-panel {
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
+
+  .erp-auth-tagline {
+    max-inline-size: none;
+    font-size: var(--font-size-xl);
+  }
+
+  .erp-auth-drawing {
+    display: none;
   }
 }
 
@@ -391,6 +481,17 @@
   color: var(--color-primary);
 }
 
+/* S1.79b: the home figures read at a glance; the sentence under them says what they count. */
+.erp-tile-value {
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+}
+
+.erp-tile > h2 {
+  font-size: var(--font-size-lg);
+}
+
 .erp-filters {
   display: flex;
   flex-wrap: wrap;
@@ -497,16 +598,16 @@
 }
 
 /* The sign-in page's branding block (logo, banner, terms; slice S1.15a, FR-ADM-SEC-08). */
-.erp-auth-brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 .erp-auth-logo {
   max-inline-size: 14rem;
   max-block-size: 5rem;
   object-fit: contain;
+}
+
+.erp-auth-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .erp-auth-terms {

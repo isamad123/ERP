@@ -126,6 +126,10 @@
   font-weight: var(--font-weight-bold);
 }
 
+.erp-avatar::before {
+  content: attr(data-initials);
+}
+
 .erp-avatar[data-tone="gold"] {
   background: var(--color-accent-gold);
   color: var(--color-on-gold);
