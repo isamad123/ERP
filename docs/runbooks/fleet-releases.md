@@ -62,6 +62,9 @@ FR-ADM-PLT-05; rulings R-670 to R-680 in `docs/registers/risks-and-changes.md`).
 ## After the run
 `fleet status --run N` (exit 3 when anything is not migrated) or the console's run page: each customer's outcome, versions, attempts. The platform audit
 holds every step (`platform.fleet.*`, `tenant.migrate`, `tenant.migrate.failed`).
+**Look at the role notes of each customer (S1.81c):** `fleet status` and the run page do not show them. Open the console's audit page with the action `tenant.migrate`; the details hold
+`grants_revoked` (permissions taken from shipped roles that no longer include them), `roles_holding_excluded` (the customer's own roles that hold a permission reserved to others: tell its
+administrator, who removes it or keeps it on purpose) and `warnings` (the Tenant Admin role lacks a mandatory permission). A plain `migrate` prints the same as `REVIEW role ...` and `WARNING ...`.
 
 ## The customer's view
 Customers see their versions on **Settings → Version** (`/settings/version`, permission `cfg.licence.read`): installed and shipped module versions, whether an

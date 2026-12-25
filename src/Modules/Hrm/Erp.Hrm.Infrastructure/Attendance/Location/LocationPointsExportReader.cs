@@ -11,12 +11,14 @@ namespace Erp.Hrm.Infrastructure.Attendance.Location;
 /// <summary>
 /// The map's points as an export (slice S1.64c Build item 13; FR-HRM-ATT-70, ADM-DAT-04; R-971): export type <c>hrm.location_points</c>. The filter is the map's query
 /// (<c>companyId</c>, <c>date</c> or <c>from</c>/<c>to</c>, <c>siteId</c>, <c>unitId</c>, <c>employmentId</c>, <c>precision</c>, <c>purpose</c>), the checks are the map's
-/// (the job runs as the person who asked). The coordinates, the grid cell and the distance are restricted columns: visible only to a holder of the evidence permission, and
-/// then the export carries a sensitive class, so the export engine asks for a reason and, while <c>itg.export.requires_approval</c> is on, holds it for a second person.
+/// (the job runs as the person who asked). The coordinates, the grid cell and the distance are restricted columns: visible only to a holder of the evidence permission whose
+/// role shows them (coordinates and accuracy as class restricted, cell and distance as class personal; S1.81c, R-1929), and then the export carries a sensitive class, so the export engine asks for a reason and, while <c>itg.export.requires_approval</c> is on, holds it for a second person.
 /// </summary>
 internal sealed class LocationPointsExportReader(IServiceProvider services) : IExportRowReader
 {
     public const string ExportCode = "hrm.location_points";
+
+    private static readonly string[] Exact = ["latitude", "longitude", "accuracyM"];
 
     private static readonly string[] Restricted = ["latitude", "longitude", "cell", "distanceM", "accuracyM"];
 
@@ -32,9 +34,11 @@ internal sealed class LocationPointsExportReader(IServiceProvider services) : IE
 
     public async Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken)
     {
-        var evidence = await services.GetRequiredService<LocationMapService>().EvidenceAllowedAsync(companyId, cancellationToken).ConfigureAwait(false);
+        var service = services.GetRequiredService<LocationMapService>();
+        var evidence = await service.EvidenceAllowedAsync(companyId, cancellationToken).ConfigureAwait(false);
+        var exact = await service.ExactAllowedAsync(companyId, cancellationToken).ConfigureAwait(false);
         var columns = new List<(ExportColumn, string)>([.. Plain.Select(c => (new ExportColumn(c.Key, c.Json, null, false), "visible"))]);
-        columns.AddRange(Restricted.Select(c => (new ExportColumn(Snake(c), c, "restricted", false), evidence ? "visible" : "hidden")));
+        columns.AddRange(Restricted.Select(c => (new ExportColumn(Snake(c), c, "restricted", false), (Exact.Contains(c) ? exact : evidence) ? "visible" : "hidden")));
         return columns;
     }
 

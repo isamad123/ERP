@@ -22,6 +22,9 @@ public sealed class AccessManifest
 
     public List<BaselineScope> DataScopes { get; } = [];
 
+    /// <summary>Permissions (codes or patterns) that only the shipped roles naming them are meant to hold: <c>migrate</c> names every other role that does (S1.81c, R-1928).</summary>
+    public List<string> Reserved { get; } = [];
+
     /// <summary>
     /// Reads <c>permissions.g.json</c> (generated), <c>permissions.json</c> (a module's hand-written permissions: the actions of
     /// its purpose-built services, slice S1.20a, CR-076) and <c>baseline-roles.json</c> (hand-written data) of a folder.
@@ -45,6 +48,7 @@ public sealed class AccessManifest
             var file = JsonSerializer.Deserialize<RolesFile>(File.ReadAllText(roles)) ?? throw new InvalidDataException(roles + " is empty.");
             manifest.Roles.AddRange(file.Roles);
             manifest.DataScopes.AddRange(file.DataScopes ?? []);
+            manifest.Reserved.AddRange(file.Reserved ?? []);
         }
 
         return manifest;
@@ -82,6 +86,9 @@ public sealed class AccessManifest
 
         [JsonPropertyName("data_scopes")]
         public List<BaselineScope>? DataScopes { get; init; }
+
+        [JsonPropertyName("reserved")]
+        public List<string>? Reserved { get; init; }
     }
 }
 
@@ -154,8 +161,8 @@ public sealed record AccessSetupResult(int PermissionsAdded, int PermissionsReti
     public int GrantsRevoked { get; init; }
 
     /// <summary>
-    /// Roles the customer changed, or made as a copy of a baseline role, that hold a permission the shipped role excludes, as "code holds a, b" lines (R-1928). They are the
-    /// customer's (FR-ADM-ROL-03): never changed here, named so that its administrator can decide.
+    /// Roles the customer changed, or made as a copy of a baseline role, that hold a permission the shipped role excludes, and every role of any origin that holds a reserved
+    /// permission without being a shipped holder (<see cref="AccessManifest.Reserved"/>), as "code holds a, b" lines (R-1928). They are the customer's (FR-ADM-ROL-03): never changed here, named so that its administrator can decide.
     /// </summary>
     public IReadOnlyList<string> RolesHoldingExcluded { get; init; } = [];
 }
@@ -261,7 +268,7 @@ public static class AccessSetup
         var system = BaselineSeed.SystemUserId;
         int rolesAdded = 0, grants = 0, revoked = 0;
         var edited = new List<string>();
-        var holding = new List<string>();
+        var holding = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
         var definitions = manifests.SelectMany(m => m.Roles).ToList();
         foreach (var group in definitions.GroupBy(r => r.Code, StringComparer.OrdinalIgnoreCase))
         {
@@ -291,7 +298,7 @@ public static class AccessSetup
             }
 
             var excluded = group.SelectMany(r => r.Except ?? []).SelectMany(pattern => Matching(pattern, codes)).Distinct(StringComparer.Ordinal).ToArray();
-            holding.AddRange(await HoldingExcludedAsync(c, tx, untouched ? roleId : null, main.Code, excluded, ct).ConfigureAwait(false));
+            await HoldingExcludedAsync(c, tx, untouched ? roleId : null, main.Code, excluded, holding, ct).ConfigureAwait(false);
             if (!untouched)
             {
                 edited.Add(main.Code); // the customer changed it: proposals for edited roles come with the pack loader (S1.23)
@@ -331,7 +338,13 @@ public static class AccessSetup
             }
         }
 
-        return (rolesAdded, grants, edited, revoked, holding);
+        foreach (var permission in manifests.SelectMany(m => m.Reserved).SelectMany(pattern => Matching(pattern, codes)).Distinct(StringComparer.Ordinal))
+        {
+            var holders = definitions.Where(d => d.Permissions.Contains(permission, StringComparer.Ordinal)).Select(d => d.Code.ToLowerInvariant()).Distinct(StringComparer.Ordinal).ToArray();
+            await HoldingReservedAsync(c, tx, permission, holders, holding, ct).ConfigureAwait(false);
+        }
+
+        return (rolesAdded, grants, edited, revoked, [.. holding.Select(h => $"{h.Key} holds {string.Join(", ", h.Value)}")]);
     }
 
     /// <summary>Takes the excluded permissions from an untouched baseline role and records the change in the customer's audit trail as any other role change (S1.81c, R-1928).</summary>
@@ -365,27 +378,47 @@ public static class AccessSetup
     }
 
     /// <summary>The customer's own versions of a baseline role (the edited role itself and the copies made of it) that hold a permission the shipped role excludes.</summary>
-    private static async Task<IReadOnlyList<string>> HoldingExcludedAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid? untouchedRole, string code, string[] excluded, CancellationToken ct)
+    private static async Task HoldingExcludedAsync(
+        NpgsqlConnection c, NpgsqlTransaction tx, Guid? untouchedRole, string code, string[] excluded, SortedDictionary<string, SortedSet<string>> holding, CancellationToken ct)
     {
-        var lines = new List<string>();
         if (excluded.Length == 0)
         {
-            return lines;
+            return;
         }
 
         await using var command = Command(c, tx, """
-            select r.code, string_agg(p.code, ', ' order by p.code) from iam.roles r
+            select r.code, p.code from iam.roles r
             join iam.role_permissions rp on rp.role_id = r.id join iam.permissions p on p.id = rp.permission_id and p.retired_at is null
             where not r.is_deleted and (lower(r.code) = lower($1) or lower(r.baseline_code) = lower($1)) and p.code = any($2) and r.id is distinct from $3::uuid
-            group by r.id, r.code order by r.code
             """, code, excluded, untouchedRole);
+        await NameAsync(command, holding, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Every role, whoever made it (by hand, from a role pack, as a copy), that holds a reserved permission and is not one of its shipped holders (review S1.81c M1).</summary>
+    private static async Task HoldingReservedAsync(
+        NpgsqlConnection c, NpgsqlTransaction tx, string permission, string[] holders, SortedDictionary<string, SortedSet<string>> holding, CancellationToken ct)
+    {
+        await using var command = Command(c, tx, """
+            select r.code, p.code from iam.roles r
+            join iam.role_permissions rp on rp.role_id = r.id join iam.permissions p on p.id = rp.permission_id and p.retired_at is null
+            where not r.is_deleted and p.code = $1 and not (lower(r.code) = any($2))
+            """, permission, holders);
+        await NameAsync(command, holding, ct).ConfigureAwait(false);
+    }
+
+    private static async Task NameAsync(NpgsqlCommand command, SortedDictionary<string, SortedSet<string>> holding, CancellationToken ct)
+    {
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
-            lines.Add($"{reader.GetString(0)} holds {reader.GetString(1)}");
-        }
+            var role = reader.GetString(0);
+            if (!holding.TryGetValue(role, out var held))
+            {
+                holding[role] = held = new SortedSet<string>(StringComparer.Ordinal);
+            }
 
-        return lines;
+            held.Add(reader.GetString(1));
+        }
     }
 
     /// <summary>The mandatory permissions (CR-024) the protected Tenant Admin role lacks, as "tenant_admin lacks code" lines.</summary>

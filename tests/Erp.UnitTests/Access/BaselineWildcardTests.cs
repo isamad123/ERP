@@ -39,7 +39,7 @@ public sealed class BaselineWildcardTests
     /// <summary>
     /// What the auditor reads through its patterns, compared for S1.81c with the rulings on baseline roles: the read-only access to data of spec 06a section 28.1 and spec 02
     /// section 23, salary read only, personal fields masked and restricted fields hidden by the role's field rules (R-610). Known and still open: values the field rules do not
-    /// reach (unclassed copies R-614, whole letter files R-1927). Before adding a code here, check that the endpoint applies those field rules, or
+    /// reach (unclassed copies R-614, files opened without field rules R-2002). Before adding a code here, check that the endpoint applies those field rules, or
     /// shows nothing personal, and that no ruling reserves it; otherwise add it to the <c>except</c> list of the auditor in the HR <c>baseline-roles.json</c>.
     /// </summary>
     private static readonly HashSet<string> Reviewed = [.. """
@@ -147,6 +147,11 @@ public sealed class BaselineWildcardTests
             Assert.All(entries.SelectMany(r => r.Except ?? []), e => Assert.True(AccessSetup.Matching(e, given).Any(), $"{role} excludes {e}, which none of its entries gives"));
         }
 
+        // What migrate names whoever holds it (R-1928): a registered permission with a shipped holder that names it.
+        var reserved = Manifests.Value.SelectMany(m => m.Reserved).ToList();
+        Assert.Contains("hrm.location_evidence.read", reserved);
+        Assert.All(reserved, p => Assert.Equal(["hr_admin"], Manifests.Value.SelectMany(m => m.Roles).Where(r => r.Permissions.Contains(p)).Select(r => r.Code).Distinct()));
+        Assert.All(reserved, p => Assert.Contains(p, Codes.Value));
         Assert.Equal(16, Entries("auditor").Sum(r => r.Except?.Count ?? 0));
     }
 

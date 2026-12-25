@@ -372,7 +372,7 @@ public static class OperatorCommands
 
             foreach (var role in o.RolesHoldingExcluded)
             {
-                await c.Output.WriteLineAsync($"{o.Code}: REVIEW role {role}: the shipped role no longer includes them; the customer changed or copied this role, so its administrator decides").ConfigureAwait(false);
+                await c.Output.WriteLineAsync($"{o.Code}: REVIEW role {role}: no shipped role of this kind includes them; the role is the customer's own, so its administrator decides").ConfigureAwait(false);
             }
         }
 

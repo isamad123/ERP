@@ -11,7 +11,7 @@ namespace Erp.IntegrationTests.Location;
 /// <summary>
 /// S1.81c (R-1927 to R-1929; FR-HRM-ATT-72, FR-HRM-ROL-03, FR-KRN-IAM-13, FR-ADM-ROL-03): the shipped auditor role reached exact punch positions through its pattern
 /// <c>hrm.*.read</c>. Through the real API, access engine and PostgreSQL: the auditor is refused at every door, a role that still holds the grant (a customer's edited or copied
-/// auditor) sees no position because its own field rules mask the grid cell, and an upgrade takes the grants from a role the customer never changed and names the others.
+/// auditor) sees no position because its own field rules mask the grid cell and hide the exact position, and an upgrade takes the grants from a role the customer never changed and names the others.
 /// </summary>
 [Collection(TenancyGroup.Name)]
 public sealed class AuditorEvidenceTests(TenancyFixture fx) : IAsyncLifetime
@@ -126,8 +126,9 @@ public sealed class AuditorEvidenceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.DoesNotContain(Num(at.Lat), one.Body, StringComparison.Ordinal);
         Assert.Equal(0L, await PositionViewsAsync(viewer));
 
-        // A customer that decides to give such a role positions says so with a field rule beside the permission.
-        var opened = await _h.RoleAsync(Ct, both, [("*", "all")], [("*", "class:personal", "masked"), ("*", "class:restricted", "hidden"), ("hrm.location_evidence", "grid_cell", "read_only")]);
+        // A customer that decides to give such a role positions says so with field rules beside the permission: the cell (personal) and the exact position (restricted).
+        var opened = await _h.RoleAsync(Ct, both, [("*", "all")],
+            [("*", "class:personal", "masked"), ("*", "class:restricted", "hidden"), ("hrm.location_evidence", "grid_cell", "read_only"), ("hrm.location_evidence", "class:restricted", "read_only")]);
         var chosen = await _h.UserAsync(Ct);
         await _h.AssignAsync(chosen, opened, null, _h.Today.AddDays(-1), null, Ct);
         Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(chosen, Root + "/location-use/acknowledge", new { version = 1, language = "en" }, Ct)).Status);
@@ -135,7 +136,72 @@ public sealed class AuditorEvidenceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(exact.Status == HttpStatusCode.OK, exact.Body);
         Assert.Equal(at.Lat, exact.Json.GetProperty("points").EnumerateArray().Single().GetProperty("latitude").GetDecimal());
         Assert.Equal(1L, await PositionViewsAsync(chosen));
+        Assert.True(exact.Json.GetProperty("exact").GetBoolean());
         Assert.Equal(r.Org.Company, exact.Json.GetProperty("companyId").GetGuid());
+    }
+
+    /// <summary>
+    /// Review S1.81c M1: the exact position is class restricted. A customer that gives the auditor's personal fields back (R-616) opens the grid cell with them, never the exact
+    /// position; the export offers the same columns (review L1).
+    /// </summary>
+    [Trait("Requirement", "FR-HRM-ROL-03")]
+    [Trait("Requirement", "FR-HRM-ATT-70")]
+    [Trait("Requirement", "FR-KRN-IAM-13")]
+    [Fact]
+    public async Task FR_HRM_ROL_03_IAM_13_S181c_a_role_that_shows_personal_but_hides_restricted_fields_sees_the_grid_and_never_an_exact_position()
+    {
+        var (r, map, eventId, at) = await PunchedAsync();
+        string[] held = ["hrm.location_map.read", "hrm.location_evidence.read", "itg.exports.run"];
+
+        async Task<Guid> ViewerAsync(params (string Resource, string Field, string Access)[] fields)
+        {
+            var user = await _h.UserAsync(Ct);
+            await _h.AssignAsync(user, await _h.RoleAsync(Ct, held, [("*", "all")], fields), null, _h.Today.AddDays(-1), null, Ct);
+            Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(user, Root + "/location-use/acknowledge", new { version = 1, language = "en" }, Ct)).Status);
+            return user;
+        }
+
+        async Task<string[]> HiddenColumnsAsync(Guid user)
+        {
+            var columns = new[] { "employeeNo", "latitude", "longitude", "accuracyM", "cell", "distanceM" }.Select(c => new { field = c, label = c }).ToArray();
+            var check = await _h.PostAsync(user, "/api/itg/exports/check", new { source = "hrm.location_points", format = "csv", companyId = r.Org.Company, columns, query = new { companyId = r.Org.Company } }, Ct);
+            Assert.True(check.Status == HttpStatusCode.OK, check.Body);
+            return [.. check.Json.GetProperty("hidden").EnumerateArray().Select(c => c.GetString()!).Order(StringComparer.Ordinal)];
+        }
+
+        var viewer = await ViewerAsync(("*", "class:personal", "read_only"), ("*", "class:restricted", "hidden"));
+        var grid = await _h.GetAsync(viewer, map, Ct);
+        Assert.True(grid.Status == HttpStatusCode.OK, grid.Body);
+        Assert.Equal("grid", grid.Text("precision"));
+        Assert.False(grid.Json.GetProperty("exact").GetBoolean());
+        var cell = grid.Json.GetProperty("points").EnumerateArray().Single();
+        Assert.Equal(JsonValueKind.String, cell.GetProperty("cell").ValueKind);
+        Assert.NotEqual(at.Lat, cell.GetProperty("latitude").GetDecimal()); // the middle of the cell
+        Assert.Equal(JsonValueKind.Null, cell.GetProperty("accuracyM").ValueKind);
+
+        var exact = await _h.GetAsync(viewer, map + "&precision=exact", Ct);
+        Assert.True(exact.Status == HttpStatusCode.Forbidden, $"{exact.Status} {exact.Body}");
+        var one = await _h.GetAsync(viewer, $"{Root}/location-evidence/{eventId}", Ct);
+        Assert.True(one.Status == HttpStatusCode.OK, one.Body);
+        Assert.Equal(JsonValueKind.Null, one.Json.GetProperty("position").ValueKind);
+        Assert.True(one.Json.GetProperty("positionHidden").GetBoolean());
+        Assert.All(new[] { grid.Body, exact.Body, one.Body }, body => Assert.DoesNotContain(Num(at.Lat), body, StringComparison.Ordinal));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and fields @> '{position}'", Ct, viewer));
+        Assert.Equal(["accuracyM", "latitude", "longitude"], await HiddenColumnsAsync(viewer));
+
+        // The export of a role that masks personal fields too offers no position column at all; a role that shows both offers all of them.
+        Assert.Equal(["accuracyM", "cell", "distanceM", "latitude", "longitude"], await HiddenColumnsAsync(await ViewerAsync(("*", "class:personal", "masked"), ("*", "class:restricted", "hidden"))));
+        Assert.Empty(await HiddenColumnsAsync(await ViewerAsync(("*", "class:personal", "read_only"), ("*", "class:restricted", "read_only"))));
+
+        // Restricted alone is not enough either, and a second role that shows restricted fields only on the viewer's own record opens nobody else's position.
+        var restrictedOnly = await ViewerAsync(("*", "class:personal", "masked"), ("*", "class:restricted", "read_only"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(restrictedOnly, map + "&precision=exact", Ct)).Status);
+        await _h.AssignAsync(viewer, await _h.RoleAsync(Ct, held, [("*", "own")]), null, _h.Today.AddDays(-1), null, Ct);
+        var mixed = await _h.GetAsync(viewer, map + "&precision=exact", Ct);
+        Assert.DoesNotContain(Num(at.Lat), mixed.Body, StringComparison.Ordinal);
+        var mixedOne = await _h.GetAsync(viewer, $"{Root}/location-evidence/{eventId}", Ct);
+        Assert.True(mixedOne.Status == HttpStatusCode.OK, mixedOne.Body);
+        Assert.DoesNotContain(Num(at.Lat), mixedOne.Body, StringComparison.Ordinal);
     }
 
     [Trait("Requirement", "FR-ADM-ROL-03")]
@@ -159,12 +225,18 @@ public sealed class AuditorEvidenceTests(TenancyFixture fx) : IAsyncLifetime
         var copy = await _h.RoleAsync(Ct, [.. Reserved, "hrm.persons.read"], code: code);
         await AccessHarness.ExecAsync(owner, "update iam.roles set baseline_code = 'auditor' where id = $1", Ct, copy);
 
+        // A role made by hand or by a role pack names no baseline role: it is named for the evidence permission all the same (review M1), not for the others.
+        var byHand = await _h.RoleAsync(Ct, ["hrm.location_evidence.read", "hrm.location_map.read"], code: code);
+        var handCode = await AccessHarness.ScalarAsync<string>(owner, "select code from iam.roles where id = $1 and baseline_code is null", Ct, byHand);
+
         var upgrade = await AccessSetup.EnsureAsync(owner, null, folders, _h.Clock.UtcNow, Ct);
         Assert.Equal(Reserved.Length, upgrade.GrantsRevoked);
         Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(owner, Held, Ct, auditor, Reserved));
         Assert.Equal(1L, await AccessHarness.ScalarAsync<long>(owner, Held, Ct, auditor, new[] { "hrm.persons.read" }));
         Assert.Equal((long)Reserved.Length, await AccessHarness.ScalarAsync<long>(owner, Held, Ct, copy, Reserved)); // the customer's own role is never changed
-        var note = Assert.Single(upgrade.RolesHoldingExcluded);
+        Assert.Equal(2, upgrade.RolesHoldingExcluded.Count); // never the shipped holder hr_admin
+        Assert.Contains($"{handCode} holds hrm.location_evidence.read", upgrade.RolesHoldingExcluded);
+        var note = Assert.Single(upgrade.RolesHoldingExcluded, n => !n.StartsWith(handCode + " ", StringComparison.Ordinal));
         Assert.All(Reserved, p => Assert.Contains(p, note, StringComparison.Ordinal));
 
         // The change is in the customer's own audit trail, as the system's.
@@ -178,7 +250,7 @@ public sealed class AuditorEvidenceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(0, edited.GrantsRevoked);
         Assert.Contains("auditor", edited.EditedRolesLeftAlone);
         Assert.Equal((long)Reserved.Length, await AccessHarness.ScalarAsync<long>(owner, Held, Ct, auditor, Reserved));
-        Assert.Equal(2, edited.RolesHoldingExcluded.Count);
+        Assert.Equal(3, edited.RolesHoldingExcluded.Count);
         Assert.Contains(edited.RolesHoldingExcluded, n => n.StartsWith("auditor ", StringComparison.Ordinal));
     }
 }

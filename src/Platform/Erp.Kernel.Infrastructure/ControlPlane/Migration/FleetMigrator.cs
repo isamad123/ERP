@@ -17,7 +17,7 @@ public sealed record TenantMigrationOutcome(string Code, bool Succeeded, int App
     /// <summary>Permissions taken from untouched baseline roles that no longer include them (S1.81c, R-1928).</summary>
     public int GrantsRevoked { get; init; }
 
-    /// <summary>The customer's own roles that hold a permission the shipped role excludes: for its administrator to review (R-1928).</summary>
+    /// <summary>The customer's own roles that hold a permission the shipped role excludes or one reserved to other roles: for its administrator to review (R-1928).</summary>
     public IReadOnlyList<string> RolesHoldingExcluded { get; init; } = [];
 
     /// <summary>Slice S1.63a (R-675): the kind of failure (<see cref="MigrationFailure"/>).</summary>
