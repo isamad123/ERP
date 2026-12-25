@@ -34,7 +34,7 @@ export default function ObligationsTab() {
       {list.data && items.length === 0 && <EmptyState title={t('cpl.obl.empty')}>{t('cpl.obl.empty.body')}</EmptyState>}
       {items.length > 0 && (
         <ScrollRegion label={t('cpl.obl.region')}>
-          <table className="erp-cpl-table">
+          <table className="erp-table erp-cpl-table">
             <caption className="erp-visually-hidden">{t('cpl.obl.region')}</caption>
             <thead><tr>
               <th scope="col">{t('cpl.obl.col.code')}</th><th scope="col">{t('cpl.obl.col.name')}</th><th scope="col">{t('cpl.col.authority')}</th><th scope="col">{t('cpl.obl.col.recurrence')}</th>

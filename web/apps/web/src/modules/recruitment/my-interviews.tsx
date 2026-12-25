@@ -122,7 +122,7 @@ function MyCards() {
   return (
     <>
       <ScrollRegion label={t('flow.my.cardsTable')}>
-        <table className="erp-run-table">
+        <table className="erp-table erp-run-table">
           <caption className="erp-visually-hidden">{t('flow.my.cardsTable')}</caption>
           <thead><tr><th scope="col">{t('flow.cal.posting')}</th><th scope="col">{t('flow.cal.when')}</th><th scope="col">{t('flow.app.status')}</th><th scope="col"><span className="erp-visually-hidden">{t('flow.actions')}</span></th></tr></thead>
           <tbody>

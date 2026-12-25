@@ -49,7 +49,7 @@ function Queue() {
       {list.isError && <ErrorPanel title={t('hd.loadError')} message={refusal(list.error)} />}
       {list.data && (list.data.items.length === 0 ? <EmptyState title={t('hd.queue.empty')} /> : (
         <ScrollRegion label={caption}>
-          <table>
+          <table className="erp-table">
             <caption className="erp-visually-hidden">{caption}</caption>
             <thead><tr>
               <th scope="col">{t('hd.col.no')}</th><th scope="col">{t('hd.col.subject')}</th><th scope="col">{t('hd.col.status')}</th>
@@ -96,7 +96,7 @@ function Setup({ company }: { company: string }) {
       <h2>{t('hd.setup.categories')}</h2>
       {categories.data && (categories.data.length === 0 ? <EmptyState title={t('hd.setup.noCategories')} /> : (
         <ScrollRegion label={t('hd.setup.categories')}>
-          <table>
+          <table className="erp-table">
             <caption className="erp-visually-hidden">{t('hd.setup.categories')}</caption>
             <thead><tr><th scope="col">{t('hd.col.category')}</th><th scope="col">{t('hd.setup.response')}</th><th scope="col">{t('hd.setup.resolution')}</th><th scope="col">{t('hd.setup.basis')}</th><th scope="col" /></tr></thead>
             <tbody>{categories.data.filter((c) => c.status === 'active').map((c) => (

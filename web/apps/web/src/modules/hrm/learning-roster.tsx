@@ -67,7 +67,7 @@ function RosterBody({ view }: { view: SessionView }) {
       <h2>{t('lrn.roster.heading')}</h2>
       {view.roster.length === 0 ? <EmptyState title={t('lrn.roster.empty')}>{t('lrn.roster.empty.body')}</EmptyState> : (
         <ScrollRegion label={t('lrn.roster.heading')}>
-          <table className="erp-lrn-table">
+          <table className="erp-table erp-lrn-table">
             <caption className="erp-visually-hidden">{t('lrn.roster.heading')}</caption>
             <thead><tr>
               <th scope="col">{t('lrn.field.employeeNo')}</th><th scope="col">{t('lrn.field.name')}</th><th scope="col">{t('lrn.field.status')}</th><th scope="col">{t('lrn.roster.position')}</th>
@@ -127,7 +127,7 @@ function ResultsForm({ view }: { view: SessionView }) {
           const person = `${r.employeeNo} ${r.name}`.trim();
           return (
             <li key={r.enrolmentId}>
-              <div role="group" aria-label={t('lrn.results.for', { person })} className="erp-lrn-result">
+              <div role="group" aria-label={t('lrn.results.for', { person })} className="erp-card erp-lrn-result">
                 <strong><bdi>{person}</bdi></strong>
                 <div className="erp-lrn-fields">
                   <SelectField label={t('lrn.record.outcome')} isRequired value={r.outcome} onChange={(v) => patch(r.enrolmentId, { outcome: v as ResultDraft['outcome'] })}

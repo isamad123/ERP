@@ -138,7 +138,7 @@ export function DecisionTab() {
       {actions.data?.length === 0 && <p>{t('cas.actions.none')}</p>}
       {actions.data && actions.data.length > 0 && (
         <ul className="erp-case-list">{actions.data.map((a) => (
-          <li key={a.id} className="erp-case-card">
+          <li key={a.id} className="erp-card erp-case-card">
             <div className="erp-case-row"><strong>{t(`cas.action.${a.action}` as MessageKey)}</strong><StatusChip status={ACTION_TONE[a.status] ?? 'info'} label={t(`cas.action.status.${a.status}` as MessageKey)} /></div>
             <p>{t('cas.actions.from', { outcome: named(a.outcome) })}</p>
             {a.resolvedAt && <p className="erp-muted">{[a.resolutionKind ? t(`cas.resolution.${a.resolutionKind}` as MessageKey) : '', nameOf(a.resolvedBy), f.when(a.resolvedAt)].filter(Boolean).join(' · ')}</p>}

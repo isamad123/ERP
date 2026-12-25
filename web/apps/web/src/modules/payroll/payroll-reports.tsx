@@ -75,7 +75,7 @@ function ReportTable({ data, offset, onPage }: { data: ReportAnswer; offset: num
       {data.hiddenRows > 0 && <Banner tone="warning">{t('rpt.hidden', { count: formatInteger(data.hiddenRows, numbers) })}</Banner>}
       {data.rows.length === 0 ? <EmptyState title={t('rpt.empty')} /> : (
         <ScrollRegion label={t('rpt.rows')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t(`rpt.code.${data.code}` as MessageKey)}</caption>
             <thead><tr>{data.columns.map((c) => <th key={c.jsonName} scope="col">{t(`rpt.col.${c.jsonName}` as MessageKey)}</th>)}</tr></thead>
             <tbody>

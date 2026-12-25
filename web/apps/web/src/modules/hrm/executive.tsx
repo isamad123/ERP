@@ -149,7 +149,7 @@ function TileView({ tile, floor, filter }: { tile: ExecTile; floor: number; filt
   const groupName = useGroupName();
   const restName = useRestName();
   return (
-    <section className="erp-hrd-tile" aria-labelledby={id}>
+    <section className="erp-card erp-hrd-tile" aria-labelledby={id}>
       <div className="erp-hrd-tile-head"><h2 className="erp-hrd-tile-title" id={id}>{name}</h2></div>
       {tile.from && tile.to && <span className="erp-muted">{t('exec.period', { from: text.date(tile.from), to: text.date(tile.to) })}</span>}
       {!tile.available && <p className="erp-muted">{t(`exec.reason.${tile.reason ?? 'unavailable'}` as MessageKey)}</p>}
@@ -274,7 +274,7 @@ function MapTile({ companies, eventLevel, preferred }: { companies: string[]; ev
   const names = new Map((summary.data?.summary.sites ?? []).map((s) => [s.siteId, nameOf(s.name, locale) || s.code || s.siteId]));
   const companyName = (cid: string) => nameOf(me.companies.find((c) => c.id === cid)?.name, locale) || cid;
   return (
-    <section className="erp-hrd-tile" aria-labelledby={id}>
+    <section className="erp-card erp-hrd-tile" aria-labelledby={id}>
       <div className="erp-hrd-tile-head"><h2 className="erp-hrd-tile-title" id={id}>{t('exec.map.title')}</h2></div>
       <p className="erp-muted">{t('exec.map.description')}</p>
       <form className="erp-stack" onSubmit={(e) => { e.preventDefault(); setAsked({ company, purpose }); }}>
@@ -316,7 +316,7 @@ function Definitions() {
         {list.isError && (isDenied(list.error) ? <EmptyState title={t('exec.denied')} /> : <ErrorPanel title={t('exec.definitions.title')} message={refusal(list.error)} />)}
         {list.data && list.data.definitions.length === 0 && <EmptyState title={t('exec.definitions.none')} />}
         {list.data?.definitions.map((d) => (
-          <section key={d.code} className="erp-hrd-tile" aria-labelledby={`def-${d.code}`}>
+          <section key={d.code} className="erp-card erp-hrd-tile" aria-labelledby={`def-${d.code}`}>
             <h2 className="erp-hrd-tile-title" id={`def-${d.code}`}>{server(d.nameKey) ?? d.code}</h2>
             <p>{server(d.definitionKey) ?? d.definitionKey}</p>
             <dl className="erp-hrd-figures">

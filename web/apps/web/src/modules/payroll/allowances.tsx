@@ -53,7 +53,7 @@ export default function AllowancesScreen() {
           <div className="erp-stack">
             <p className="erp-muted">{t('alw.asOf')} {shown.day(report.data.asOf)}</p>
             <ScrollRegion label={t('alw.totals')}>
-              <table className="erp-run-table">
+              <table className="erp-table erp-run-table">
                 <caption className="erp-visually-hidden">{t('alw.totals')}</caption>
                 <thead><tr><th scope="col">{t('alw.col.component')}</th><th scope="col">{t('alw.col.kind')}</th><th scope="col">{t('alw.col.people')}</th><th scope="col">{t('alw.col.total')}</th></tr></thead>
                 <tbody>
@@ -66,7 +66,7 @@ export default function AllowancesScreen() {
               </table>
             </ScrollRegion>
             <ScrollRegion label={t('alw.rows')}>
-              <table className="erp-run-table">
+              <table className="erp-table erp-run-table">
                 <caption className="erp-visually-hidden">{t('alw.rows')}</caption>
                 <thead><tr><th scope="col">{t('alw.col.employee')}</th><th scope="col">{t('alw.col.component')}</th><th scope="col">{t('alw.col.kind')}</th><th scope="col">{t('alw.col.amount')}</th><th scope="col">{t('alw.col.percent')}</th></tr></thead>
                 <tbody>

@@ -57,7 +57,7 @@ function People() {
       {data && data.people.length === 0 && <EmptyState title={search ? t('eng.dir.noMatch') : t('eng.dir.empty')} />}
       {data && data.people.length > 0 && (
         <ScrollRegion label={t('eng.dir.title')}>
-          <table className="erp-eng-table">
+          <table className="erp-table erp-eng-table">
             <caption className="erp-visually-hidden">{t('eng.dir.title')}</caption>
             <thead><tr>
               <th scope="col">{t('eng.dir.col.name')}</th><th scope="col">{t('eng.dir.col.title')}</th><th scope="col">{t('eng.dir.col.unit')}</th>

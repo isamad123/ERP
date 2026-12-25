@@ -55,7 +55,7 @@ export default function ExportsScreen() {
         <ErrorPanel message={problem?.status === 403 ? t('exp.denied') : t('exp.loadError')} reference={problem?.reference ?? null}
           action={<Button variant="primary" onPress={() => { void list.refetch(); }}>{t('common.retry')}</Button>} />
       ) : rows.length === 0 ? <EmptyState title={t('exp.empty')}>{t('exp.empty.body')}</EmptyState> : (
-        <table className="erp-table">
+        <table className="erp-table erp-table-stack">
           <caption className="erp-visually-hidden">{t('exp.title')}</caption>
           <thead><tr>
             <th scope="col">{t('exp.col.list')}</th><th scope="col">{t('exp.col.format')}</th><th scope="col">{t('exp.col.rows')}</th><th scope="col">{t('exp.col.status')}</th>

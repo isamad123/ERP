@@ -1,18 +1,4 @@
 /* The talent and planning screens (slice S1.73e). Tokens and logical properties only. */
-.erp-tal-table {
-  inline-size: 100%;
-  border-collapse: collapse;
-}
-
-.erp-tal-table th,
-.erp-tal-table td {
-  padding-block: var(--space-2);
-  padding-inline: var(--space-3);
-  text-align: start;
-  vertical-align: top;
-  border-block-end: var(--border-width) solid var(--color-border-subtle);
-}
-
 .erp-tal-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
@@ -43,10 +29,6 @@
   min-inline-size: 0;
   padding-block: var(--space-3);
   padding-inline: var(--space-4);
-  border: var(--border-width) solid var(--color-border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--color-surface-raised);
-  color: var(--color-text);
 }
 
 .erp-tal-card h2,

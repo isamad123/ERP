@@ -42,7 +42,7 @@ function Statement({ account }: { account: FundAccount }) {
             <dt>{t('fnd.statement.closing')}</dt><dd>{shown.money(s.closing, s.currencyCode)}</dd>
           </dl>
           <ScrollRegion label={t('fnd.statement.entries')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('fnd.statement.entries')}</caption>
               <thead><tr><th scope="col">{t('fnd.col.date')}</th><th scope="col">{t('fnd.col.entry')}</th><th scope="col">{t('fnd.col.amount')}</th><th scope="col">{t('fnd.col.reference')}</th></tr></thead>
               <tbody>
@@ -53,7 +53,7 @@ function Statement({ account }: { account: FundAccount }) {
             </table>
           </ScrollRegion>
           <ScrollRegion label={t('fnd.statement.totals')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('fnd.statement.totals')}</caption>
               <thead><tr><th scope="col">{t('fnd.col.entry')}</th><th scope="col">{t('fnd.col.amount')}</th></tr></thead>
               <tbody>{s.totals.map((x) => <tr key={x.kind}><th scope="row">{t(`fnd.kind.${x.kind}` as MessageKey)}</th><td>{shown.money(x.amount, s.currencyCode)}</td></tr>)}</tbody>

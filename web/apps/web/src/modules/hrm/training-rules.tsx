@@ -47,7 +47,7 @@ export function RulesTab() {
       {list.data && list.data.length === 0 && <EmptyState title={t('trn.rules.empty')}>{t('trn.rules.empty.body')}</EmptyState>}
       {list.data && list.data.length > 0 && (
         <ScrollRegion label={t('trn.rules.title')}>
-          <table className="erp-lrn-table">
+          <table className="erp-table erp-lrn-table">
             <caption className="erp-visually-hidden">{t('trn.rules.title')}</caption>
             <thead><tr>
               <th scope="col">{t('trn.rules.col.course')}</th><th scope="col">{t('trn.rules.col.applies')}</th><th scope="col">{t('trn.rules.col.due')}</th><th scope="col">{t('trn.rules.col.repeat')}</th>

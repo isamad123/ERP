@@ -42,7 +42,7 @@ export default function ImportEmployeesScreen() {
       {mayCentre && types.isError && <ErrorPanel title={t('emp.error.load')} message={types.error instanceof ApiProblem && types.error.status === 403 ? t('emp.denied') : t('emp.error.generic')} />}
       {mayCentre && types.isSuccess && (type === null ? <EmptyState title={t('imp.emp.missing')} /> : (
         <ScrollRegion label={t('imp.emp.columns')}>
-          <table className="erp-emp-table" aria-label={t('imp.emp.columns')}>
+          <table className="erp-table erp-emp-table" aria-label={t('imp.emp.columns')}>
             <thead><tr><th scope="col">{t('imp.emp.col.name')}</th><th scope="col">{t('imp.emp.col.meaning')}</th><th scope="col">{t('imp.emp.col.required')}</th><th scope="col">{t('imp.emp.col.example')}</th></tr></thead>
             <tbody>{type.columns.map((c) => (
               <tr key={c.name}><th scope="row"><bdi>{c.name}</bdi></th><td>{c.label[lang] ?? c.label.en ?? c.name}</td><td>{c.required ? t('imp.emp.yes') : t('imp.emp.no')}</td><td><bdi>{c.example ?? ''}</bdi></td></tr>

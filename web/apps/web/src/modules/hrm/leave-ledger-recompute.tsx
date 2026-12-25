@@ -35,7 +35,7 @@ export function RecomputePanel({ employmentId, types, onAdjust }: { employmentId
             <EmptyState title={t('lled.recompute.clean')}>{t('lled.recompute.clean.body', { count: answer.checked, date: formatDate(`${answer.asOf}T12:00:00Z`, lang, timeZone, numbers) })}</EmptyState>
           ) : (
             <ScrollRegion className="erp-leave-scroll erp-table-scroll" label={t('lled.recompute.caption')}>
-              <table className="erp-leave-table">
+              <table className="erp-table erp-leave-table">
                 <caption className="erp-visually-hidden">{t('lled.recompute.caption')}</caption>
                 <thead><tr>
                   <th scope="col">{t('lled.col.type')}</th><th scope="col">{t('lled.recompute.col.year')}</th><th scope="col">{t('lled.recompute.col.period')}</th><th scope="col">{t('lled.recompute.col.cause')}</th>

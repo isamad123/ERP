@@ -45,7 +45,7 @@ export default function FailedPaymentsPage() {
       {items.length === 0 ? <EmptyState title={t('payx.failed.empty')} /> : (
         <>
           <ScrollRegion label={t('payx.failed.table')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('payx.failed.table')}</caption>
               <thead><tr>
                 <th scope="col">{t('payx.failed.col.reference')}</th><th scope="col">{t('payx.failed.col.employee')}</th><th scope="col">{t('payx.failed.col.reason')}</th><th scope="col">{t('payx.failed.col.at')}</th>

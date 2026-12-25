@@ -46,7 +46,7 @@ function CycleList() {
         {list.data && list.data.length === 0 && <EmptyState title={t('perf.cycles.empty')}>{t('perf.cycles.empty.body')}</EmptyState>}
         {list.data && list.data.length > 0 && (
           <ScrollRegion label={t('perf.cycles.table')}>
-            <table className="erp-perf-table">
+            <table className="erp-table erp-perf-table">
               <caption className="erp-visually-hidden">{t('perf.cycles.table')}</caption>
               <thead><tr>
                 <th scope="col">{t('perf.field.name')}</th><th scope="col">{t('perf.field.cycleType')}</th><th scope="col">{t('perf.field.period')}</th>

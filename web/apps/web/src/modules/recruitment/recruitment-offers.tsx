@@ -55,7 +55,7 @@ export function OffersTab({ companyId }: { companyId: string }) {
       {writable && can('hrm.offers.manage', companyId) && <div><Button variant="primary" onPress={() => setMaking(true)}>{t('off.new')}</Button></div>}
       {list.data.items.length === 0 ? <EmptyState title={t('off.empty')} /> : (
         <ScrollRegion label={t('off.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('off.table')}</caption>
             <thead><tr><th scope="col">{t('off.candidate')}</th><th scope="col">{t('off.role')}</th><th scope="col">{t('off.version')}</th><th scope="col">{t('off.start')}</th><th scope="col">{t('off.until')}</th><th scope="col">{t('off.status')}</th><th scope="col"><span className="erp-visually-hidden">{t('off.actions')}</span></th></tr></thead>
             <tbody>
@@ -168,11 +168,13 @@ function OfferDialog({ id, companyId, onClose }: { id: string; companyId: string
           {o.status === 'accepted' && <Banner tone="info">{t('off.acceptedAt', { date: day(o.respondedAt) })} {o.countersignedAt ? t('off.countersigned', { date: day(o.countersignedAt) }) : t('off.needsCountersign')}</Banner>}
           {o.status === 'declined' && o.declineReason && <Banner tone="warning">{o.declineReason}</Banner>}
           {o.endReason && <Banner tone="warning">{o.endReason}</Banner>}
-          <table className="erp-run-table">
-            <caption>{t('off.lines')}</caption>
-            <thead><tr><th scope="col">{t('off.component')}</th><th scope="col">{t('off.amount')}</th></tr></thead>
-            <tbody>{o.lines.map((l) => <tr key={l.id}><td>{l.componentCode}</td><td>{l.amount === null ? t('off.hidden') : `${l.amount} ${l.currencyCode}`}</td></tr>)}</tbody>
-          </table>
+          <ScrollRegion label={t('off.lines')}>
+            <table className="erp-table erp-run-table">
+              <caption>{t('off.lines')}</caption>
+              <thead><tr><th scope="col">{t('off.component')}</th><th scope="col">{t('off.amount')}</th></tr></thead>
+              <tbody>{o.lines.map((l) => <tr key={l.id}><td>{l.componentCode}</td><td>{l.amount === null ? t('off.hidden') : `${l.amount} ${l.currencyCode}`}</td></tr>)}</tbody>
+            </table>
+          </ScrollRegion>
           {o.termsText && <section aria-labelledby="off-terms"><h4 id="off-terms">{t('off.terms')}</h4><p className="erp-careers-terms">{o.termsText}</p></section>}
           {o.documentSha256 && <p className="erp-muted">{t('off.hash', { hash: o.documentSha256 })}</p>}
           {act.isError && <Banner tone="danger">{refusal(act.error)}</Banner>}
@@ -348,7 +350,7 @@ export function PoolsTab({ companyId }: { companyId: string }) {
       {search.isError && <Failed error={search.error} retry={() => { void search.refetch(); }} />}
       {search.data && (search.data.items.length === 0 ? <EmptyState title={t('off.pool.none')} /> : (
         <ScrollRegion label={t('off.pool.table')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('off.pool.table')}</caption>
             <thead><tr><th scope="col">{t('off.candidate')}</th><th scope="col">{t('off.pool.place')}</th><th scope="col">{t('off.pool.skill')}</th><th scope="col">{t('off.pool.review')}</th><th scope="col"><span className="erp-visually-hidden">{t('off.actions')}</span></th></tr></thead>
             <tbody>

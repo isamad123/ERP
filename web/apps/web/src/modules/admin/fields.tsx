@@ -84,7 +84,7 @@ function Matrix({ resource }: { resource: string }) {
       </div>
       {shown.length === 0 || fields.length === 0 ? <EmptyState title={t('fsec.empty')}>{t('fsec.empty.body')}</EmptyState> : (
         <div className="erp-matrix">
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption className="erp-visually-hidden">{t('fsec.matrix')}</caption>
             <thead><tr>
               <th scope="col">{t('fsec.field')}</th><th scope="col">{t('fsec.class')}</th>

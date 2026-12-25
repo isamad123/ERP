@@ -77,7 +77,7 @@ function Years({ companyId }: { companyId: string }) {
         : years.data.items.length === 0 ? <EmptyState title={t('fund.empty')} />
         : (
           <ScrollRegion label={t('fund.years')}>
-            <table className="erp-run-table">
+            <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('fund.years')}</caption>
               <thead><tr><th scope="col">{t('fund.col.fund')}</th><th scope="col">{t('fund.col.year')}</th><th scope="col">{t('fund.col.base')}</th><th scope="col">{t('fund.col.status')}</th><th scope="col">{t('fund.col.liability')}</th><th scope="col"><span className="erp-visually-hidden">{t('fund.col.actions')}</span></th></tr></thead>
               <tbody>
@@ -196,7 +196,7 @@ function Detail({ id, companyId }: { id: string; companyId: string }) {
       {problem && <Banner tone="danger">{problem}</Banner>}
       {d.shares.length === 0 ? <p className="erp-muted">{t('fund.noShares')}</p> : (
         <ScrollRegion label={t('fund.shares')}>
-          <table className="erp-run-table">
+          <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('fund.shares')}</caption>
             <thead><tr><th scope="col">{t('fund.col.region')}</th><th scope="col">{t('fund.col.share')}</th><th scope="col">{t('fund.col.amount')}</th></tr></thead>
             <tbody>{d.shares.map((s) => <tr key={s.region}><th scope="row">{s.region}</th><td>{s.share}</td><td>{shown.money(s.amount, y.currencyCode)}</td></tr>)}</tbody>
@@ -223,7 +223,7 @@ function Workers({ id, currency }: { id: string; currency: string }) {
   if (workers.data.items.length === 0) return null;
   return (
     <ScrollRegion label={t('fund.workers')}>
-      <table className="erp-run-table">
+      <table className="erp-table erp-run-table">
         <caption className="erp-visually-hidden">{t('fund.workers')}</caption>
         <thead><tr><th scope="col">{t('fund.col.employee')}</th><th scope="col">{t('fund.col.region')}</th><th scope="col">{t('fund.col.days')}</th><th scope="col">{t('fund.col.eligible')}</th><th scope="col">{t('fund.col.wages')}</th><th scope="col">{t('fund.col.share')}</th></tr></thead>
         <tbody>
@@ -252,7 +252,7 @@ function Payable({ companyId }: { companyId: string }) {
   if (payable.data.items.length === 0) return <EmptyState title={t('fund.payableEmpty')} />;
   return (
     <ScrollRegion label={t('fund.payable')}>
-      <table className="erp-run-table">
+      <table className="erp-table erp-run-table">
         <caption className="erp-visually-hidden">{t('fund.payable')}</caption>
         <thead><tr><th scope="col">{t('fund.col.fund')}</th><th scope="col">{t('fund.col.year')}</th><th scope="col">{t('fund.col.status')}</th><th scope="col">{t('fund.col.region')}</th><th scope="col">{t('fund.col.amount')}</th></tr></thead>
         <tbody>

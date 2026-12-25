@@ -38,7 +38,7 @@ export default function UnfinishedHiresScreen() {
       {drafts.isError && <ErrorPanel title={t('emp.error.load')} message={refusal(drafts.error)} />}
       {drafts.isSuccess && (drafts.data.length === 0 ? <EmptyState title={t('emp.drafts.empty')}>{t('emp.drafts.empty.body')}</EmptyState> : (
         <ScrollRegion label={t('emp.drafts.title')}>
-          <table className="erp-emp-table" aria-label={t('emp.drafts.title')}>
+          <table className="erp-table erp-emp-table" aria-label={t('emp.drafts.title')}>
             <thead><tr><th scope="col">{t('emp.drafts.col.name')}</th><th scope="col">{t('emp.drafts.col.step')}</th><th scope="col">{t('emp.drafts.col.saved')}</th><th scope="col">{t('emp.drafts.col.expires')}</th><th scope="col"><span className="erp-visually-hidden">{t('emp.col.actions')}</span></th></tr></thead>
             <tbody>
               {drafts.data.map((d) => {

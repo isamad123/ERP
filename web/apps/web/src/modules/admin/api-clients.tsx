@@ -45,7 +45,7 @@ export default function ApiClientsScreen() {
       ) : rows.length === 0 ? (
         <EmptyState title={t('api.empty')} action={canManage ? <Button variant="primary" onPress={() => setCreating(true)}>{t('api.create')}</Button> : undefined}>{t('api.empty.body')}</EmptyState>
       ) : (
-        <table className="erp-table">
+        <table className="erp-table erp-table-stack">
           <caption className="erp-visually-hidden">{t('api.title')}</caption>
           <thead><tr>
             <th scope="col">{t('api.col.name')}</th><th scope="col">{t('api.col.id')}</th><th scope="col">{t('api.col.scopes')}</th><th scope="col">{t('api.col.limit')}</th>
@@ -179,7 +179,7 @@ function UsageDialog({ client, onClose }: { client: ApiClientView; onClose: () =
     <Dialog title={t('api.usage.title', { name: client.name })} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
       actions={() => <Button variant="secondary" onPress={onClose}>{t('api.cancel')}</Button>}>
       {usage.isPending ? <Skeleton lines={3} /> : usage.isError ? <ErrorPanel message={t('api.loadError')} /> : days.length === 0 ? <p>{t('api.usage.empty')}</p> : (
-        <table className="erp-table">
+        <table className="erp-table erp-table-stack">
           <caption className="erp-visually-hidden">{t('api.usage.title', { name: client.name })}</caption>
           <thead><tr>
             <th scope="col">{t('api.usage.col.date')}</th><th scope="col">{t('api.usage.col.calls')}</th><th scope="col">{t('api.usage.col.errors4xx')}</th>

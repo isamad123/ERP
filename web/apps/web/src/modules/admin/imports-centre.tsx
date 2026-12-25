@@ -125,7 +125,7 @@ function Batches() {
           action={<Button variant="primary" onPress={() => { void list.refetch(); }}>{t('common.retry')}</Button>} />
       ) : rows.length === 0 ? <EmptyState title={t('imp.batches.empty')}>{t('imp.batches.empty.body')}</EmptyState> : (
         <>
-          <table className="erp-table">
+          <table className="erp-table erp-table-stack">
             <caption className="erp-visually-hidden">{t('imp.batches')}</caption>
             <thead><tr>
               <th scope="col">{t('imp.col.file')}</th><th scope="col">{t('imp.col.type')}</th><th scope="col">{t('imp.col.status')}</th>

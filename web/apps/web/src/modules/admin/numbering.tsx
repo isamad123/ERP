@@ -55,7 +55,7 @@ export default function NumberingScreen() {
       {types.isSuccess && schemes.isSuccess && types.data.length > 0 && (
         <div className="erp-stack">
           <ScrollRegion className="erp-table-scroll" label={t('num.types.title')}>
-            <table className="erp-table" aria-label={t('num.types.title')}>
+            <table className="erp-table erp-table-stack" aria-label={t('num.types.title')}>
               <thead><tr>
                 <th scope="col">{t('num.col.type')}</th><th scope="col">{t('num.col.pattern')}</th><th scope="col">{t('num.col.reset')}</th>
                 <th scope="col">{t('num.col.state')}</th><th scope="col"><span className="erp-visually-hidden">{t('num.col.actions')}</span></th>
@@ -167,7 +167,7 @@ function SchemeCard({ scheme, fiscalStartMonth, branchName, companyCode, onChang
     }
   };
   return (
-    <div className="erp-config-card">
+    <div className="erp-card erp-config-card">
       <span className="erp-stack">
         <span className="erp-settings-name">{scheme.branchId ? t('num.scheme.branch', { branch: branchName }) : t('num.scheme.company')}</span>
         <span className="erp-code"><bdi>{scheme.pattern}</bdi></span>

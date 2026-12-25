@@ -96,7 +96,7 @@ function ScopesView({ summary }: { summary: RoleSummary }) {
     <div className="erp-stack">
       {can('iam.data_scopes.read') && <p><Link href="/admin/data-scopes">{t('roles.scopes.edit')}</Link></p>}
       {summary.dataScopes.length === 0 ? <EmptyState title={t('roles.scopes.empty')}>{t('roles.scopes.empty.body')}</EmptyState> : (
-        <table className="erp-table">
+        <table className="erp-table erp-table-stack erp-table-codes">
           <caption className="erp-visually-hidden">{t('roles.tab.scopes')}</caption>
           <thead><tr><th scope="col">{t('roles.scopes.resource')}</th><th scope="col">{t('roles.scopes.scope')}</th><th scope="col">{t('roles.scopes.kind')}</th></tr></thead>
           <tbody>
@@ -121,7 +121,7 @@ function FieldsView({ summary }: { summary: RoleSummary }) {
     <div className="erp-stack">
       {can('iam.field_policies.read') && <p><Link href="/admin/field-security">{t('roles.fields.edit')}</Link></p>}
       {summary.fieldPolicies.length === 0 ? <EmptyState title={t('roles.fields.empty')}>{t('roles.fields.empty.body')}</EmptyState> : (
-        <table className="erp-table">
+        <table className="erp-table erp-table-stack erp-table-codes">
           <caption className="erp-visually-hidden">{t('roles.tab.fields')}</caption>
           <thead><tr><th scope="col">{t('roles.fields.resource')}</th><th scope="col">{t('roles.fields.field')}</th><th scope="col">{t('roles.fields.access')}</th></tr></thead>
           <tbody>

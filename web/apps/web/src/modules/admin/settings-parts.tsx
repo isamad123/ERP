@@ -129,7 +129,7 @@ export function LayerTable({ setting, layers, names }: { setting: SettingItem; l
   const scope = (l: SettingLayerItem) => (l.scopeId ? companyName(me.companies.find((c) => c.id === l.scopeId) ?? null, locale) || '—' : t('settings.scope.all'));
   const rows = [...(layers.some((l) => l.layer === 'product') ? [] : [{ layer: 'product' as const, scopeId: null, value: setting.default, changed: null, ignored: null }]), ...layers];
   return (
-    <table className="erp-table" aria-label={t('settings.layers.title')}>
+    <table className="erp-table erp-table-stack" aria-label={t('settings.layers.title')}>
       <thead><tr><th scope="col">{t('settings.layers.layer')}</th><th scope="col">{t('settings.layers.scope')}</th><th scope="col">{t('settings.layers.value')}</th><th scope="col">{t('settings.layers.changed')}</th></tr></thead>
       <tbody>
         {rows.map((l, i) => (
