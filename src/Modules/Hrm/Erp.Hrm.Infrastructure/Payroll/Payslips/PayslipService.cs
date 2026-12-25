@@ -11,6 +11,7 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Documents;
+using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Jobs;
 using Microsoft.EntityFrameworkCore;
 
@@ -36,7 +37,8 @@ internal sealed class PayslipService(
     PayslipGenerator generator,
     PayslipNotifier notifier,
     PayslipPasswords passwords,
-    PayslipYtd ytd) : IPayslipService
+    PayslipYtd ytd,
+    ISettings settings) : IPayslipService
 {
     private DbContextScopeSource Source => new(db);
 
@@ -61,7 +63,7 @@ internal sealed class PayslipService(
             return PeopleResult.Conflict(PayslipErrors.RunNotFinal, new Dictionary<string, object?> { ["status"] = run.Status });
         }
 
-        if (await generator.TemplateAsync(run.CompanyId, cancellationToken).ConfigureAwait(false) is null)
+        if (await generator.TemplateAsync(run.CompanyId, run.Kind, cancellationToken).ConfigureAwait(false) is null)
         {
             return PeopleResult.Conflict(PayslipErrors.NoTemplate);
         }
@@ -158,11 +160,12 @@ internal sealed class PayslipService(
                           join run in db.Set<PayRun>().AsNoTracking() on s.PayRunId equals run.Id
                           where s.Status == "generated" && resultIds.Contains(s.ResultId)
                           orderby p.StartDate descending, s.GeneratedAt descending
-                          select new { s, r.Net, r.TaxYear, p.PeriodNo, p.StartDate, p.EndDate, p.PaymentDate, run.RunNo, run.CurrencyCode }).ToListAsync(ct).ConfigureAwait(false);
+                          select new { s, r.Net, r.TaxYear, p.PeriodNo, p.StartDate, p.EndDate, p.PaymentDate, run.RunNo, run.CurrencyCode, run.Kind, run.Id }).ToListAsync(ct).ConfigureAwait(false);
+        var early = await EarlySalary.EarlySalaryReads.ReleaseDatesAsync(db, [.. rows.Where(x => x.Kind == PayRunKinds.EarlySalary).Select(x => x.Id)], ct).ConfigureAwait(false);
         return [.. rows.Select(x => (object)new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["id"] = x.s.Id, ["employmentId"] = x.s.EmploymentId, ["version"] = x.s.Version, ["runNo"] = x.RunNo, ["taxYear"] = x.TaxYear, ["periodNo"] = x.PeriodNo, ["startDate"] = x.StartDate, ["endDate"] = x.EndDate,
-            ["paymentDate"] = x.PaymentDate, ["currencyCode"] = x.CurrencyCode, ["generatedAt"] = x.s.GeneratedAt, ["readAt"] = x.s.ReadAt, ["net"] = includeNet ? x.Net : null,
+            ["runKind"] = x.Kind, ["provisional"] = x.Kind == PayRunKinds.EarlySalary, ["paymentDate"] = early.TryGetValue(x.Id, out var on) ? on : x.PaymentDate, ["currencyCode"] = x.CurrencyCode, ["generatedAt"] = x.s.GeneratedAt, ["readAt"] = x.s.ReadAt, ["net"] = includeNet ? x.Net : null,
         })];
     }
 
@@ -193,12 +196,21 @@ internal sealed class PayslipService(
         var totals = await ytd.TotalsAsync(result!, period, cancellationToken).ConfigureAwait(false);
         var deliveries = await db.Set<PayslipDelivery>().AsNoTracking().Where(d => d.PayslipId == slip!.Id).OrderByDescending(d => d.Attempt).ToListAsync(cancellationToken).ConfigureAwait(false);
         var run = await db.Set<PayRun>().AsNoTracking().FirstAsync(r => r.Id == slip!.PayRunId, cancellationToken).ConfigureAwait(false);
+        var trace = await EarlySalary.EarlySalaryReads.TraceAsync(db, result!.Id, cancellationToken).ConfigureAwait(false);
+        var early = run.Kind == PayRunKinds.EarlySalary ? trace?.Release : null;
+        var showTax = early is null || await EarlySalary.EarlySalaryReads.ShowsTaxAsync(settings, result.CompanyId, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             id = slip!.Id, employmentId = slip.EmploymentId, version = slip.Version, status = slip.Status, runNo = run.RunNo, taxYear = result!.TaxYear, periodNo = period.PeriodNo, startDate = period.StartDate,
-            endDate = period.EndDate, paymentDate = period.PaymentDate, currencyCode = run.CurrencyCode, generatedAt = slip.GeneratedAt, readAt = slip.ReadAt, language = slip.Language,
+            endDate = period.EndDate, runKind = run.Kind, provisional = early is not null, paymentDate = early?.ReleaseDate ?? period.PaymentDate, currencyCode = run.CurrencyCode, generatedAt = slip.GeneratedAt, readAt = slip.ReadAt, language = slip.Language,
             net = result.Net, gross = result.Gross, deductions = result.Deductions,
             yearToDate = new { gross = totals.Gross, deductions = totals.Deductions, net = totals.Net, taxableIncome = totals.TaxableIncomeYtd, tax = totals.TaxYtd, periods = totals.Periods },
+            earlySalary = early is null ? null : new
+            {
+                releaseDate = early.ReleaseDate, projectedFrom = early.ProjectedFrom, assumedDays = early.AssumedDays, projectedGross = early.Gross,
+                projectedDeductions = showTax ? early.Deductions : (decimal?)null, projectedNet = early.Net, amount = result.Net,
+            },
+            earlyReleases = trace?.Taken.Select(t => new { periodStart = t.PeriodStart ?? period.StartDate, balance = t.Balance, taken = t.Taken, carriedForward = t.CarriedForward }) ?? [],
             deliveries = deliveries.Select(d => new { d.Attempt, d.Channel, d.Status, d.Reason, requestedBy = d.RequestedBy, at = d.DeliveredAt ?? d.CreatedAt }),
         });
     }

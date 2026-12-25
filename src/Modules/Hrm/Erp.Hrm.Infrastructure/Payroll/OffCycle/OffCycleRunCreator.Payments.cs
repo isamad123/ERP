@@ -97,7 +97,7 @@ internal sealed partial class OffCycleRunCreator
         }
 
         // held_release: only where the company offers "pay now" (setting hrm.pay.hold_release_mode), with a pass-through component.
-        if (request.ReleaseComponentId is not { } componentId || !await PassThroughComponentAsync(payGroup.CompanyId, componentId, period.EndDate, ct).ConfigureAwait(false))
+        if (request.ReleaseComponentId is not { } componentId || !await PlainComponentAsync(payGroup.CompanyId, componentId, period.EndDate, ct, "earning", "reimbursement").ConfigureAwait(false))
         {
             return Refused(ReleaseComponent);
         }
@@ -196,13 +196,14 @@ internal sealed partial class OffCycleRunCreator
                select new WaitingHold(h.Id, h.EmploymentId, r.Id, r.RunNo, x.Id, x.Net, p.StartDate)).ToListAsync(ct).ConfigureAwait(false);
 
     /// <summary>
-    /// The component a held-salary release run carries the held nets on: the company's, active, of kind earning or reimbursement, with a version in force at the period's end that
-    /// is not statutory and sets no flag at all, so the line counts in no tax, contribution or other base (the held run already counted the salary; R-736).
+    /// Whether a component may carry an amount that belongs to no base: the company's, active, of one of the kinds, with a version in force at the period's end that is not
+    /// statutory and sets no flag at all, so the line counts in no tax, contribution or other base (a held net, whose run already counted the salary, R-736; S1.82a: an early
+    /// payment and its "already paid" line, R-2101).
     /// </summary>
-    private async Task<bool> PassThroughComponentAsync(Guid companyId, Guid componentId, DateOnly end, CancellationToken ct)
+    internal async Task<bool> PlainComponentAsync(Guid companyId, Guid componentId, DateOnly end, CancellationToken ct, params string[] kinds)
     {
         var component = await db.Set<PayComponent>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == componentId && c.CompanyId == companyId && !c.IsDeleted && c.IsActive, ct).ConfigureAwait(false);
-        if (component is null || component.Kind is not ("earning" or "reimbursement"))
+        if (component is null || !kinds.Contains(component.Kind, StringComparer.Ordinal))
         {
             return false;
         }

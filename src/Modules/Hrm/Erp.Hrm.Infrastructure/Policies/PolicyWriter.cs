@@ -93,7 +93,7 @@ internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOr
             var companyId = policy.CompanyId;
             var calculatedEnd = await (from r in db.Set<PayRun>().AsNoTracking()
                                        join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
-                                       where r.CompanyId == companyId && r.Status != "created" && r.Status != "inputs_imported" && r.Status != "cancelled" && p.EndDate >= @from
+                                       where r.CompanyId == companyId && r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary && r.Status != "created" && r.Status != "inputs_imported" && r.Status != "cancelled" && p.EndDate >= @from
                                        select (DateOnly?)p.EndDate).MaxAsync(ct).ConfigureAwait(false);
             if (calculatedEnd is { } end)
             {
@@ -119,7 +119,7 @@ internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOr
                 var companyId = policy.CompanyId;
                 var lockedEnd = await (from r in db.Set<PayRun>().AsNoTracking()
                                        join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
-                                       where r.CompanyId == companyId && (r.Status == "locked" || r.Status == "paid" || r.Status == "posted" || r.Status == "closed") && p.EndDate >= absentFrom
+                                       where r.CompanyId == companyId && r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary && (r.Status == "locked" || r.Status == "paid" || r.Status == "posted" || r.Status == "closed") && p.EndDate >= absentFrom
                                        select (DateOnly?)p.EndDate).MaxAsync(ct).ConfigureAwait(false);
                 if (lockedEnd is { } end)
                 {

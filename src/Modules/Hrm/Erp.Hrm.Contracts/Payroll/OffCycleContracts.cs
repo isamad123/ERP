@@ -26,10 +26,22 @@ public static class PayRunKinds
     /// </summary>
     public const string HeldRelease = "held_release";
 
-    public static IReadOnlyList<string> All { get; } = [Regular, Bonus, Correction, FinalSettlement, Advance, ExpensePayment, HeldRelease];
+    /// <summary>
+    /// S1.82a (CR-201): pays part or all of a month's projected net before the period ends. Its result holds the payment only; the projected pay, tax and contributions are provisional and stay in
+    /// the trace and on <c>hrm.early_salary_releases</c>. The period's regular run works out the true month and takes off what was paid. It locks no attendance (FR-XM-26) and is never reopened.
+    /// </summary>
+    public const string EarlySalary = "early_salary";
+
+    public static IReadOnlyList<string> All { get; } = [Regular, Bonus, Correction, FinalSettlement, Advance, ExpensePayment, HeldRelease, EarlySalary];
 
     /// <summary>The off-cycle kinds: their employees are chosen when the run is created (by list or by the kind's rule), never by the pay group alone.</summary>
-    public static IReadOnlyList<string> OffCycle { get; } = [Bonus, Correction, FinalSettlement, Advance, ExpensePayment, HeldRelease];
+    public static IReadOnlyList<string> OffCycle { get; } = [Bonus, Correction, FinalSettlement, Advance, ExpensePayment, HeldRelease, EarlySalary];
+
+    /// <summary>
+    /// S1.82a: the kinds whose results are payments of pay another run reports (a held result's net, an early payment). A reader that adds up results by year or period (year to date, tax,
+    /// contributions, certificates, rewards, returns) leaves them out, or the same pay counts twice (R-736, R-2105).
+    /// </summary>
+    public static IReadOnlyList<string> NotIncome { get; } = [HeldRelease, EarlySalary];
 
     /// <summary>
     /// S1.62b: whether a run of this kind only passes on amounts worked out elsewhere (a held result's net): its results are payments, not income, so the engine works out

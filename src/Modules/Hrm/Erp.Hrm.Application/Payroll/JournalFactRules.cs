@@ -26,6 +26,9 @@ public static class JournalFactRules
     /// <summary>S1.62b: a fact of a <c>held_release</c> run (the salary was booked when the held run locked; this is its payment after the release).</summary>
     public const string KindHeldSalaryRelease = "held_salary_release";
 
+    /// <summary>S1.82a (CR-201, R-2102): a fact of an <c>early_salary</c> run: the payment only; the month's pay is booked once, by the regular run, whose "already paid" line nets against it.</summary>
+    public const string KindEarlySalaryPayment = "early_salary_payment";
+
     /// <summary>
     /// The fact kind of a run's component totals by the run's kind (S1.62b, slice S1.62 Build item 12): an expense payment run's and a held-salary release run's facts have kinds of their
     /// own, so the customer maps them apart from pay (a payment of an amount booked earlier, never a second expense); every other kind books pay components.
@@ -34,6 +37,7 @@ public static class JournalFactRules
     {
         "expense_payment" => KindExpenseReimbursement,
         "held_release" => KindHeldSalaryRelease,
+        "early_salary" => KindEarlySalaryPayment,
         _ => KindComponent,
     };
     public const string LoanDisbursement = "disbursement";
@@ -109,7 +113,8 @@ public static class JournalFactRules
             }
         }
 
-        var date = Date(p, "period_end") ?? Date(p, "payment_date");
+        // S1.82a: an early payment is booked on the day it is paid, not at the end of the month it belongs to.
+        var date = (factKind == KindEarlySalaryPayment ? Date(p, "release_date") : null) ?? Date(p, "period_end") ?? Date(p, "payment_date");
         var currency = Text(p, "currency_code");
         if (date is null || currency is null)
         {

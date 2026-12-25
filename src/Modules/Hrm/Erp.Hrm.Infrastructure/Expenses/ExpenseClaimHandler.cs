@@ -179,7 +179,7 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
 
         var period = await db.Set<PayPeriod>().AsNoTracking()
             .Where(p => p.PayGroupId == groupId && p.Status != "closed" && p.EndDate >= today
-                && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && FinalRunStates.Contains(r.Status)))
+                && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary && FinalRunStates.Contains(r.Status)))
             .OrderBy(p => p.StartDate).FirstOrDefaultAsync(ct).ConfigureAwait(false) ?? throw new WorkflowException(NoOpenPeriod);
         var componentId = await db.Set<ExpenseCategory>().AsNoTracking().Where(c => c.Id == lines[0].CategoryId).Select(c => c.ReimbursementComponentId).FirstAsync(ct).ConfigureAwait(false) ?? throw new WorkflowException(ComponentGone);
         var component = await db.Set<PayComponent>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == componentId && !c.IsDeleted && c.IsActive, ct).ConfigureAwait(false) ?? throw new WorkflowException(ComponentGone);

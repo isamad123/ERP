@@ -348,6 +348,8 @@ internal sealed partial class SettlementService
             var policy = await facts.PolicyAsync(row.EmploymentId, row.LastWorkingDay ?? DateOnly.FromDateTime(now.UtcDateTime), ct2).ConfigureAwait(false);
             var periodEnd = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == row.PayPeriodId).Select(p => p.EndDate).FirstOrDefaultAsync(ct2).ConfigureAwait(false);
             var outstanding = (await loans.ForAsync([row.EmploymentId], ct2).ConfigureAwait(false)).ToDictionary(l => l.LoanId.ToString());
+            var early = item.Source == EarlySalary.EarlySalaryCodes.OpenItemSource && Guid.TryParse(item.ItemKey, out var releaseId)
+                ? await EarlySalary.EarlySalaryLedger.BalanceAsync(db, releaseId, ct2).ConfigureAwait(false) : (decimal?)null;
             item.Resolution = request.Resolution;
             item.Reason = reason;
             item.ResolvedBy = user;
@@ -358,6 +360,11 @@ internal sealed partial class SettlementService
                     if (item.Source == "loans" && (!outstanding.TryGetValue(item.ItemKey, out var loan) || loan.PrincipalOutstanding <= 0m))
                     {
                         return PeopleResult.Conflict(NothingToRecover); // nothing paid out yet (or settled meanwhile): the loan is cancelled or written off instead
+                    }
+
+                    if (early is <= 0m)
+                    {
+                        return PeopleResult.Conflict(NothingToRecover); // S1.82a: balanced meanwhile by a regular run
                     }
 
                     if (item.Source == AssetSource && item.Amount is not > 0m)
@@ -408,7 +415,7 @@ internal sealed partial class SettlementService
                     item.Status = "resolved";
                     break;
                 default:
-                    var amount = item.Source == "loans" && outstanding.TryGetValue(item.ItemKey, out var owed) ? owed.PrincipalOutstanding : item.Amount;
+                    var amount = item.Source == "loans" && outstanding.TryGetValue(item.ItemKey, out var owed) ? owed.PrincipalOutstanding : early ?? item.Amount;
                     item.Amount = amount;
                     item.CurrencyCode ??= row.CurrencyCode;
                     item.Status = "pending";
@@ -631,13 +638,14 @@ internal sealed partial class SettlementService
         }
     }
 
-    /// <summary>The recovery line of a recovered item: a loan's or advance's outstanding principal (the early-settlement rule of S1.41, R-182), an asset's value.</summary>
+    /// <summary>The recovery line of a recovered item: a loan's or advance's outstanding principal (the early-settlement rule of S1.41, R-182), an asset's value, or what is left of a salary paid early (S1.82a).</summary>
     private async Task<Guid?> RecoveryLineAsync(FinalSettlement row, FinalSettlementItem item, Dictionary<string, OutstandingLoan> outstanding, SettlementPolicyAt policy,
         DateOnly periodEnd, DateTimeOffset now, Guid user, CancellationToken ct)
     {
         string kind;
         decimal amount;
         Guid? sourceId = null;
+        Guid? own = null;
         var basis = new Dictionary<string, object?>(StringComparer.Ordinal) { ["itemId"] = item.Id, ["source"] = item.Source };
         if (item.Source == "loans")
         {
@@ -654,6 +662,18 @@ internal sealed partial class SettlementService
             basis["principalOutstanding"] = loan.PrincipalOutstanding;
             basis["installmentsLeft"] = loan.InstallmentsLeft;
         }
+        else if (item.Source == EarlySalary.EarlySalaryCodes.OpenItemSource && Guid.TryParse(item.ItemKey, out var releaseId)
+            && await db.Set<EarlySalaryRelease>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == releaseId && r.EmploymentId == row.EmploymentId, ct).ConfigureAwait(false) is { } release)
+        {
+            // S1.82a (R-2106): the whole balance, on the deduction component the release itself names.
+            kind = EarlySalary.EarlySalaryCodes.SettlementLine;
+            amount = await EarlySalary.EarlySalaryLedger.BalanceAsync(db, release.Id, ct).ConfigureAwait(false);
+            sourceId = release.Id;
+            own = release.RecoveryComponentId;
+            basis["releaseDate"] = release.ReleaseDate;
+            basis["paidEarly"] = release.PaidAmount;
+            basis["balance"] = amount;
+        }
         else if (item.Source == AssetSource)
         {
             kind = "asset_recovery";
@@ -666,12 +686,13 @@ internal sealed partial class SettlementService
         }
 
         var steps = new List<string> { string.Create(CultureInfo.InvariantCulture, $"{item.Source} {item.Detail ?? item.ItemKey}: {amount} {row.CurrencyCode} recovered in the settlement") };
-        return await AddComputedLineAsync(row, kind, LineResolution, SettlementLineOutcome.Calculated, null, amount, row.CurrencyCode, policy, periodEnd, basis, steps, item.Id, sourceId, now, user, ct).ConfigureAwait(false);
+        return await AddComputedLineAsync(row, kind, LineResolution, SettlementLineOutcome.Calculated, null, amount, row.CurrencyCode, policy, periodEnd, basis, steps, item.Id, sourceId, now, user, ct, own).ConfigureAwait(false);
     }
 
     /// <summary>Adds a calculated or recovery line, with the component the policy names for its kind (checked: in force, not statutory, of the right direction).</summary>
     private async Task<Guid> AddComputedLineAsync(FinalSettlement row, string kind, string source, string status, string? reasonKey, decimal? amount, string? currency, SettlementPolicyAt policy,
-        DateOnly periodEnd, Dictionary<string, object?> basis, IReadOnlyList<string> steps, Guid? itemId, Guid? sourceId, DateTimeOffset now, Guid user, CancellationToken ct)
+        DateOnly periodEnd, Dictionary<string, object?> basis, IReadOnlyList<string> steps, Guid? itemId, Guid? sourceId, DateTimeOffset now, Guid user, CancellationToken ct,
+        Guid? own = null)
     {
         Guid? component = null;
         if (status == SettlementLineOutcome.Calculated && amount is > 0m)
@@ -679,6 +700,18 @@ internal sealed partial class SettlementService
             if (currency is not null && currency != row.CurrencyCode)
             {
                 (status, reasonKey) = (SettlementLineOutcome.Incomplete, SettlementRules.CurrencyKey);
+            }
+            else if (own is { } fixedComponent)
+            {
+                // S1.82a: the component was chosen when the salary was paid early, so the policy need not name one.
+                if (await ComponentProblemAsync(row.CompanyId, fixedComponent, SettlementRules.Recovers(kind), periodEnd, ct).ConfigureAwait(false) is { } refused)
+                {
+                    (status, reasonKey) = (SettlementLineOutcome.Incomplete, refused);
+                }
+                else
+                {
+                    component = fixedComponent;
+                }
             }
             else if (policy.Rule is null)
             {

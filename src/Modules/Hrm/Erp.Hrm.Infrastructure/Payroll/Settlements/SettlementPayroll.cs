@@ -117,6 +117,7 @@ internal static class SettlementLocking
         var leave = 0;
         var leaveRefused = 0;
         var bonds = 0;
+        var early = 0;
         if (run.Kind != PayRunKinds.FinalSettlement)
         {
             return [];
@@ -176,6 +177,8 @@ internal static class SettlementLocking
                 loans++;
             }
 
+            early += await EarlySalary.EarlySalaryLedger.SettleAsync(db, run, settlement, lines, paymentDate, now, actor, ct).ConfigureAwait(false); // S1.82a
+
             // The leave paid out: one encashment entry per leave type, dated in the next open period when the last day is locked (S1.31); a refusal leaves the ledger as it was
             // and is recorded in the run's stage log (the money is in the run; the payout entry is posted by hand, R-483).
             foreach (var line in lines.Where(l => l.Kind == "leave_encashment"))
@@ -229,7 +232,7 @@ internal static class SettlementLocking
             }
         }
 
-        return new Dictionary<string, object?> { ["loansSettled"] = loans, ["leavePosted"] = leave, ["leaveRefused"] = leaveRefused, ["bondsClosed"] = bonds };
+        return new Dictionary<string, object?> { ["loansSettled"] = loans, ["leavePosted"] = leave, ["leaveRefused"] = leaveRefused, ["bondsClosed"] = bonds, ["earlyReleasesSettled"] = early };
     }
 
     /// <summary>The run was paid: its approved settlements are paid and from now on never change (FR-XM-05); the event says so without an amount.</summary>

@@ -39,9 +39,16 @@ public sealed record PaySnapshot(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public decimal? RecoveryCapPercent { get; init; }
 
-    /// <summary>Whether the employee is paid only the run's own inputs (an off-cycle run's employee, S1.39b; S1.62b: a pass-through employee too).</summary>
+    /// <summary>S1.82a (CR-201): the terms of an early salary release and what its projection assumes; null (not written) for every other employee.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SnapshotEarlySalary? EarlySalary { get; init; }
+
+    /// <summary>
+    /// Whether the employee's result is not the period's pay but the run's own payment (an off-cycle run's employee, S1.39b; S1.62b: a pass-through employee; S1.82a: an early salary release,
+    /// whose projected month is worked out beside the result).
+    /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool InputsOnly => Scope is PayMemberScopes.Inputs or PayMemberScopes.PassThrough;
+    public bool InputsOnly => Scope is PayMemberScopes.Inputs or PayMemberScopes.PassThrough or PayMemberScopes.EarlySalary;
 
     /// <summary>S1.62b: whether the employee's inputs are amounts worked out elsewhere, passed on unchanged (a <c>held_release</c> run): no structure, no statutory component.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -59,7 +66,20 @@ public static class PayMemberScopes
     /// FR-XM-05). Only snapshots that say so are worked out this way, so no earlier result changes and the engine version stays (R-735).
     /// </summary>
     public const string PassThrough = "pass_through";
+
+    /// <summary>
+    /// S1.82a (CR-201): the employee of an <c>early_salary</c> run. The engine works the whole period out as a regular run would, from the projected inputs, and pays the agreed share of its net as
+    /// one line; the projected lines are kept beside the result (<see cref="PayCalculation.Projection"/>). Only snapshots that say so are worked out this way (R-735, R-2102).
+    /// </summary>
+    public const string EarlySalary = "early_salary";
 }
+
+/// <summary>
+/// An early salary release as frozen in the snapshot (S1.82a, CR-201): the release date, the first assumed day (<paramref name="ProjectedFrom"/>), every day assumed as the shift plan says (the days
+/// after the release date and earlier days with no processed result, R-2100), exactly one of the share in percent and the cap, and the component that carries the payment.
+/// </summary>
+public sealed record SnapshotEarlySalary(
+    Guid ReleaseId, DateOnly ReleaseDate, DateOnly ProjectedFrom, IReadOnlyList<DateOnly> AssumedDays, decimal? SharePercent, decimal? CapAmount, Guid PaymentComponentId);
 
 /// <summary>The run: its kind, company, pay group, period (dates, tax year, number), currency with its minor unit, and the rounding mode.</summary>
 public sealed record SnapshotRun(

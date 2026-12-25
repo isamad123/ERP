@@ -153,6 +153,13 @@ internal sealed class ResultReversalService(
             return AlreadyReversed;
         }
 
+        // S1.82a (CR-201): an early payment that a locked run already took off is part of that run's result; the person was paid the rest there.
+        if (run.Kind == PayRunKinds.EarlySalary && await EarlySalary.EarlySalaryLedger.OfResultAsync(db, result, ct).ConfigureAwait(false) is { } release
+            && await EarlySalary.EarlySalaryLedger.BalanceAsync(db, release.Id, ct).ConfigureAwait(false) != release.PaidAmount)
+        {
+            return EarlySalary.EarlySalaryRuns.Recovered;
+        }
+
         // S1.62b: a held result that a held_release run pays (or reserved) is paid; reversing it would pay the period a second time (the database refuses it too).
         if (await db.Set<SalaryHold>().AsNoTracking().AnyAsync(h => h.HeldFromRunId == result.PayRunId && h.EmploymentId == result.EmploymentId && h.ReleaseRunId != null, ct).ConfigureAwait(false))
         {
@@ -264,6 +271,17 @@ internal sealed class ResultReversalService(
 
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
 
+        // S1.82a (CR-201): a reversed early payment no longer counts; what a reversed result of the month took off is given back, and the correction run takes it off again.
+        var day = DateOnly.FromDateTime(now.UtcDateTime);
+        if (run.Kind == PayRunKinds.EarlySalary)
+        {
+            await EarlySalary.EarlySalaryLedger.ReverseAsync(db, result, day, now, approver, ct).ConfigureAwait(false);
+        }
+        else
+        {
+            await EarlySalary.EarlySalaryLedger.ReturnAsync(db, run, result.Id, day, now, approver, ct).ConfigureAwait(false);
+        }
+
         // S1.44b (review H1): the provident fund entries of the reversed result are taken back, so the correction run's lock does not credit them a second time.
         try
         {
@@ -292,6 +310,11 @@ internal sealed class ResultReversalService(
             ["requested_by"] = change.RequestedBy,
             ["approved_by"] = approver,
         };
+        if (run.Kind == PayRunKinds.EarlySalary && await EarlySalary.EarlySalaryReads.ReleaseDateAsync(db, run.Id, ct).ConfigureAwait(false) is { } releaseDate)
+        {
+            payload["release_date"] = releaseDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); // the journal booked the payment on this date
+        }
+
         payload.Remove("totals"); // the event carries the figures by component and allocation only (the journal), never the employee's own net
         db.Add(new OutboxMessage
         {

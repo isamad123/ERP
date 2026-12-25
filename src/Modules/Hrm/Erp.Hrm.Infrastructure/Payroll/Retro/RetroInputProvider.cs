@@ -26,7 +26,7 @@ internal sealed class RetroInputProvider(HrmDbContext db) : IPayInputProvider
     {
         ArgumentNullException.ThrowIfNull(request);
         var run = await db.Set<PayRun>().AsNoTracking().Where(r => r.Id == request.PayRunId).Select(r => new { r.Kind, r.CurrencyCode, r.StageLog }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        if (run is null || !Serves(run.Kind, request.Full))
+        if (run is null || !Serves(request.RunKind, request.Full)) // S1.82a: the kind asked for (an early salary projection asks as the regular run)
         {
             return [];
         }

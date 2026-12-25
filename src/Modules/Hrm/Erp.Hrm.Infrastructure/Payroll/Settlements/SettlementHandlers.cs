@@ -179,6 +179,19 @@ internal sealed class SettlementWriteOffHandler(IServiceProvider services, ICloc
             }
         }
 
+        // S1.82a (R-2106): what is left of a salary paid early is written off in its ledger.
+        if (item.Source == EarlySalary.EarlySalaryCodes.OpenItemSource && Guid.TryParse(item.ItemKey, out var releaseId))
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.early_salary_releases where id = {releaseId} for update", ct).ConfigureAwait(false);
+            var balance = await EarlySalary.EarlySalaryLedger.BalanceAsync(db, releaseId, ct).ConfigureAwait(false);
+            if (balance > 0m)
+            {
+                db.Add(EarlySalary.EarlySalaryLedger.Entry(settlement.CompanyId, releaseId, EarlySalary.EarlySalaryCodes.WriteOff, -balance, DateOnly.FromDateTime(now.UtcDateTime), null, null, item.Id, now, by));
+            }
+
+            item.Amount = balance;
+        }
+
         item.Status = "resolved";
         EmploymentApplier.Bump(item, now, by);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);

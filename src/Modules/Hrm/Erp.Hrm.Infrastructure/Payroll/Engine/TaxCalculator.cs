@@ -236,7 +236,7 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
                           join l in db.Set<PayResultLine>().AsNoTracking() on res.Id equals l.ResultId
                           join c in db.Set<PayComponent>().AsNoTracking() on l.ComponentId equals c.Id
                           where ids.Contains(res.EmploymentId) && res.TaxYear == r.TaxYear && run.Id != r.PayRunId && run.Status != "cancelled"
-                                && run.Kind != PayRunKinds.HeldRelease // S1.62b review finding 6: a release pays a held result, which already counts (R-736)
+                                && !PayRunKinds.NotIncome.Contains(run.Kind) // S1.62b review finding 6: a release pays a held result, which already counts (R-736); S1.82a: an early payment is counted by the regular run
                                 && (p.StartDate < r.PeriodStart || (p.Id == r.PayPeriodId && Final.Contains(run.Status)))
                                 && !db.Set<PayResultReversal>().Any(v => v.ResultId == res.Id) // S1.39b: a reversed result paid nothing (FR-XM-27; R-238)
                           select new { res.EmploymentId, ResultId = res.Id, res.PayPeriodId, p.StartDate, p.EndDate, l.ComponentId, c.Kind, l.Amount, l.PeriodStart, res.SeparateTaxedIncome, res.SeparateTax })

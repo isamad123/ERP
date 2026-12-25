@@ -47,7 +47,7 @@ internal sealed partial class OffCycleRunCreator(HrmDbContext db, IClock clock, 
     public async Task<OffCycleRunOutcome> CreateAsync(OffCycleRunCreate request, bool allowBonus, CancellationToken ct, Guid? refuseOwnPayOf = null)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (!PayRunKinds.OffCycle.Contains(request.Kind) || (request.Kind == PayRunKinds.Bonus && !allowBonus))
+        if (!PayRunKinds.OffCycle.Contains(request.Kind) || (request.Kind == PayRunKinds.Bonus && !allowBonus) || request.Kind == PayRunKinds.EarlySalary) // S1.82a: made with its terms by EarlySalaryRuns only
         {
             return Refused(KindUnknown, new() { ["kind"] = request.Kind });
         }
@@ -88,13 +88,7 @@ internal sealed partial class OffCycleRunCreator(HrmDbContext db, IClock clock, 
             }
         }
 
-        // The employees: assigned to the pay group on some day of the period, not cancelled, joined by its end and not gone before its start (as a regular run).
-        var inGroup = (await (from a in db.Set<EmploymentAssignment>().AsNoTracking()
-                              join e in db.Set<Employment>().AsNoTracking() on a.EmploymentId equals e.Id
-                              where a.PayGroupId == payGroup.Id && a.ValidFrom <= period.EndDate && (a.ValidTo == null || a.ValidTo > period.StartDate)
-                                    && e.CompanyId == payGroup.CompanyId && e.Status != "cancelled" && e.JoiningDate <= period.EndDate
-                                    && (e.SeparationDate == null || e.SeparationDate >= period.StartDate)
-                              select e.Id).Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+        var inGroup = await InGroupAsync(payGroup, period, ct).ConfigureAwait(false);
         List<Guid> members;
         if (request.EmploymentIds.Count > 0)
         {
@@ -135,12 +129,21 @@ internal sealed partial class OffCycleRunCreator(HrmDbContext db, IClock clock, 
         return await MakeAsync(payGroup, period, request.Kind, members, facts, null, ct).ConfigureAwait(false);
     }
 
+    /// <summary>The employees a run of the period may name: assigned to the pay group on some day of the period, not cancelled, joined by its end and not gone before its start (as a regular run).</summary>
+    internal async Task<HashSet<Guid>> InGroupAsync(PayGroup payGroup, PayPeriod period, CancellationToken ct) =>
+        (await (from a in db.Set<EmploymentAssignment>().AsNoTracking()
+                join e in db.Set<Employment>().AsNoTracking() on a.EmploymentId equals e.Id
+                where a.PayGroupId == payGroup.Id && a.ValidFrom <= period.EndDate && (a.ValidTo == null || a.ValidTo > period.StartDate)
+                      && e.CompanyId == payGroup.CompanyId && e.Status != "cancelled" && e.JoiningDate <= period.EndDate
+                      && (e.SeparationDate == null || e.SeparationDate >= period.StartDate)
+                select e.Id).Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+
     /// <summary>
     /// Makes the run, numbered from the regular scheme, with a row per member (status <c>included</c>, no snapshot yet), on the caller's transaction (under a savepoint, so a
     /// refusal takes everything back) or its own; <paramref name="after"/> writes what the kind reserves for the run in the same transaction (S1.62b: claim inputs, holds) and
     /// may refuse with a key and facts.
     /// </summary>
-    private async Task<OffCycleRunOutcome> MakeAsync(PayGroup payGroup, PayPeriod period, string kind, List<Guid> members, Dictionary<string, object?> stageFacts,
+    internal async Task<OffCycleRunOutcome> MakeAsync(PayGroup payGroup, PayPeriod period, string kind, List<Guid> members, Dictionary<string, object?> stageFacts,
         Func<PayRun, Task<OffCycleRunOutcome?>>? after, CancellationToken ct)
     {
         var now = clock.UtcNow;
@@ -214,6 +217,11 @@ internal sealed partial class OffCycleRunCreator(HrmDbContext db, IClock clock, 
         {
             await UndoAsync().ConfigureAwait(false);
             return Refused(PayRunService.EmployeeConflict); // a leaver already in the period's regular run or another settlement run
+        }
+        catch (DbUpdateException e) when (kind == PayRunKinds.EarlySalary && e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            await UndoAsync().ConfigureAwait(false);
+            return Refused(EarlySalary.EarlySalaryRuns.AlreadyReleased); // S1.82a: another early run of the period reserved one of its people meanwhile (the key of hrm.early_salary_releases)
         }
         catch (Exception e) when (kind is PayRunKinds.ExpensePayment or PayRunKinds.HeldRelease
                                   && (e as PostgresException ?? e.InnerException as PostgresException) is { SqlState: PostgresErrorCodes.CheckViolation or PostgresErrorCodes.UniqueViolation })

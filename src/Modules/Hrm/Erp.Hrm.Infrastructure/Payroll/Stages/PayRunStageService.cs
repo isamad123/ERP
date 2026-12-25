@@ -391,7 +391,8 @@ internal sealed class PayRunStageService(
         var snapshots = withResult.ToDictionary(r => r.EmploymentId, r => decoded.TryGetValue(r.EmploymentId, out var s) ? s : PaySnapshotCodec.Read(PaySnapshotCodec.Unpack(r.Snapshot)));
         foreach (var (id, snapshot) in snapshots)
         {
-            if (snapshot.Inputs.Where(i => i.Name == PayInputNames.UnpaidAbsentDays && i.Value is not null).Sum(i => i.Value!.Value) > 0m)
+            // S1.82a: an early release only projects such a deduction; the officer approves it in the regular run that takes it.
+            if (snapshot.EarlySalary is null && snapshot.Inputs.Where(i => i.Name == PayInputNames.UnpaidAbsentDays && i.Value is not null).Sum(i => i.Value!.Value) > 0m)
             {
                 flags[id].Add(PayFlags.AbsentDeduction);
             }
@@ -437,7 +438,10 @@ internal sealed class PayRunStageService(
             var excluded = await ListSettingAsync(HrmSettingKeys.HrmPayMaxDeductionExcludedComponents, run.CompanyId, ct).ConfigureAwait(false);
             foreach (var (id, lines) in linesOf.Where(x => !snapshots[x.Key].InputsOnly))
             {
-                if (PayLimitRules.DeductionLimit(lines, excluded, higher, percent, higherPercent) is { Above: true })
+                // S1.82a (R-2105): this month's "already paid" line is pay received early, not a deduction from it; a balance carried from an earlier month counts.
+                var received = snapshots[id].Inputs.Where(i => i.Provider == EarlySalaryRules.Provider && i.PeriodStart is null && i.ComponentId is not null).Select(i => i.ComponentId!.Value).ToHashSet();
+                var codes = snapshots[id].Components.Where(c => received.Contains(c.ComponentId)).Select(c => c.Code).ToHashSet(StringComparer.Ordinal);
+                if (PayLimitRules.DeductionLimit([.. lines.Where(l => l.Arrears || !codes.Contains(l.Code))], excluded, higher, percent, higherPercent) is { Above: true })
                 {
                     flags[id].Add(deductionCheck == PayLimitRules.Block ? PayFlags.DeductionAboveLimitBlocking : PayFlags.DeductionAboveLimit);
                 }
@@ -669,6 +673,7 @@ internal sealed class PayRunStageService(
 
         await PayCalculator.RemoveResultsAsync(db, providers, run.Id, rows, PayFlags.Excluded, now, user, ct).ConfigureAwait(false);
         await OffCycle.PaymentRunSources.ReleaseAsync(db, run, [.. rows.Select(r => r.EmploymentId)], now, user, ct).ConfigureAwait(false); // S1.62b: their claims and holds wait for another run
+        await EarlySalary.EarlySalaryLedger.CancelAsync(db, run, [.. rows.Select(r => r.EmploymentId)], now, user, ct).ConfigureAwait(false); // S1.82a: their reservations are let go
         await audit.RecordAsync("hrm.pay_run.employees_excluded", PayRunEvents.AggregateType, run.Id,
             new { pay_run_id = run.Id, run_no = run.RunNo, employment_ids = rows.Select(r => r.EmploymentId).ToList(), reason }, db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
         if (run.Status is "calculated" or "validated")
@@ -1205,8 +1210,8 @@ internal sealed class PayRunStageService(
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(run);
         var keyedBy = await db.Set<PayInput>().AsNoTracking().Where(i => i.ConsumedByRunId == run.Id && i.Status == "consumed").Select(i => i.CreatedBy).Distinct().ToListAsync(ct).ConfigureAwait(false);
-        // S1.62b (FR-XM-32): nobody approves the run that pays their own claim or released salary.
-        var paid = OffCycle.PaymentRunSources.Reserves(run)
+        // S1.62b (FR-XM-32): nobody approves the run that pays their own claim or released salary; S1.82a: nor their own early salary.
+        var paid = OffCycle.PaymentRunSources.Reserves(run) || run.Kind == PayRunKinds.EarlySalary
             ? await (from e in db.Set<PayRunEmployee>().AsNoTracking()
                      join m in db.Set<Employment>().AsNoTracking() on e.EmploymentId equals m.Id
                      where e.PayRunId == run.Id && e.Status != "excluded" && m.UserRef != null

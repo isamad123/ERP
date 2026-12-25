@@ -17,6 +17,9 @@ public static class ReturnErrors
 
     /// <summary>S1.62b (review S1.62 finding 3, R-743): a held-salary release run passes on a salary its held run already reports; a return never takes it.</summary>
     public const string RunPassThrough = "errors.hrm.return.run_pass_through";
+
+    /// <summary>S1.82a (R-2108): an early salary run is provisional; the month's regular run reports its tax and contributions.</summary>
+    public const string RunEarlySalary = "errors.hrm.return.run_early_salary";
     public const string PeriodRequired = "errors.hrm.return.period_required";
     public const string TaxYearRequired = "errors.hrm.return.tax_year_required";
     public const string CompanyRequired = "errors.hrm.return.company_required";
