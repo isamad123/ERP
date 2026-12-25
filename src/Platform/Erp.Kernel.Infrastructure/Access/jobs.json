@@ -245,7 +245,7 @@
     {
       "code": "kernel.export_expire",
       "name": {"en": "Delete old export files", "ur": "پرانی برآمدی فائلیں حذف کرنا"},
-      "description": {"en": "Deletes export files after their keeping period (setting itg.export.keep_days) and marks the exports expired.", "ur": "رکھنے کی مدت (ترتیب itg.export.keep_days) کے بعد برآمدی فائلیں حذف کرتا ہے اور برآمدات کو منقضی کے طور پر نشان زد کرتا ہے۔"},
+      "description": {"en": "Deletes export files after their keeping period (setting itg.export.keep_days) and marks the exports expired; deletes the copies of exchanged files after theirs (itg.file_exchange.archive_days).", "ur": "رکھنے کی مدت (ترتیب itg.export.keep_days) کے بعد برآمدی فائلیں حذف کرتا ہے اور برآمدات کو منقضی کے طور پر نشان زد کرتا ہے؛ تبادلہ شدہ فائلوں کی نقلیں ان کی مدت (itg.file_exchange.archive_days) کے بعد حذف کرتا ہے۔"},
       "schedule": {"daily": {"at": "03:40"}},
       "permissions": [],
       "retry": {"max_attempts": 2, "backoff_seconds": [900]},

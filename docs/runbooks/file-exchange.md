@@ -14,7 +14,7 @@ Address, user, fingerprint and credential are always set together. A row changed
 
 ## How it runs
 - `kernel.file_exchange` runs every 5 minutes; each step (`kernel.file_exchange_run`) acts as the **owner**, the person who last saved the exchange, with that person's rights. Saving an exchange takes it over.
-- **Inbound:** finished `.csv` and `.xlsx` files that fit the pattern, at most 50 a run. Senders should write under a name ending in `.part` or `.tmp` and rename. Every file is scanned and checked by the import centre. It is written without a person only when the exchange says `autoCommit` and no row is wrong; otherwise the owner gets a notice and finishes it in the import centre. The original moves to `archive` in the same folder. The same content is taken once.
+- **Inbound:** finished `.csv` and `.xlsx` files that fit the pattern, at most 50 a run. Senders should write under a name ending in `.part` or `.tmp` and rename. Every file is scanned and checked by the import centre. It is written without a person only when the exchange says `autoCommit` and no row is wrong; otherwise the owner gets a notice and finishes it in the import centre. The original moves to `archive` in the same folder. The same content is taken once by one exchange. When two exchanges look at the same folder and a file fits both, the one that comes first takes it.
 - **Exchange rates:** content `exchange_rates`, the columns of the rate import (`rate_type, from, to, date, rate`); written whole or not at all. Refused rows are named in the job's log.
 - **Outbound:** an export of the export centre, delivered as `<name>-<yyyyMMdd-HHmm>-<id>.csv`, first under `.part`. An export that needs a reason or an approval, or holds sensitive fields, is refused. When the server cannot be reached the delivery is tried again after 5, 30 and 120 minutes.
 - Three failed runs in a row pause the exchange and tell the owner; `POST /{id}/resume` starts it again.
@@ -32,4 +32,4 @@ Address, user, fingerprint and credential are always set together. A row changed
 | `owner_changed` | Somebody took the exchange over while a file was on its way; it was not sent. The next run sends a new one. |
 
 ## To know
-Archive copies have no automatic end (R-2085): in the file store and in `archive`. The operator decides about the folder; the file store waits for a retention period from the product owner.
+The copies in the file store are deleted after 90 days (R-2085; setting `itg.file_exchange.archive_days`, job `kernel.export_expire`, daily 03:40); a copy on legal hold stays. The product never deletes from the folder's own `archive`: whoever runs the folder or server empties it, and the same 90 days is the advice. If the law asks for longer for some files, set the number with the customer's payroll and tax professional.

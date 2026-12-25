@@ -130,7 +130,8 @@ public sealed class FileExchangeJob : IJobHandler
 
 /// <summary>
 /// The job <see cref="FileExchangeCodes.RunJob"/>: one step of one exchange, as its owner, through the ordinary import and export services, so permission, data scope and field rules are that person's own
-/// (R-2072). With <c>exchangeId</c> it takes the waiting files or asks for the export; with <c>runId</c> it writes a checked import or delivers a finished export. One step per exchange at a time.
+/// (R-2072). With <c>exchangeId</c> it takes the waiting files or asks for the export; with <c>runId</c> it writes a checked import or delivers a finished export. One start per exchange and one step per
+/// file under way at a time; the files of one exchange do not wait for each other.
 /// </summary>
 public sealed class FileExchangeRunJob : IJobHandler
 {
@@ -165,14 +166,20 @@ public sealed class FileExchangeRunJob : IJobHandler
             return;
         }
 
-        var lockKey = "file_exchange:" + e.Id.ToString("N");
+        var lockKey = run is null ? "file_exchange:" + e.Id.ToString("N") : "file_exchange_run:" + run.Id.ToString("N");
         if (!await IdentityDb.ScalarAsync<bool>(c, null, "select pg_try_advisory_lock(hashtextextended($1, 0))", cancellationToken, lockKey).ConfigureAwait(false))
         {
-            throw new InvalidOperationException("Another step of this exchange is running; the job's own retry tries again."); // never skipped: the next time may be a month away
+            throw new InvalidOperationException("The same step is running already; the job's own retry tries again."); // never skipped: the next time may be a month away
         }
 
         try
         {
+            if (run is not null && await IdentityDb.ScalarAsync<string?>(c, null, "select status from itg.file_exchange_runs where id = $1", cancellationToken, run.Id).ConfigureAwait(false) != run.Status)
+            {
+                await job.LogAsync("info", "The file has moved on already; nothing done.", cancellationToken).ConfigureAwait(false); // between the reading above and the lock
+                return;
+            }
+
             var step = new Step(job, c, e, job.Services, job.Services.GetRequiredService<IClock>());
             if (await OwnerProblemAsync(step, actor, cancellationToken).ConfigureAwait(false) is { } problem)
             {
@@ -271,10 +278,31 @@ public sealed class FileExchangeRunJob : IJobHandler
     }
 
     /// <summary>
+    /// Two exchanges may look at one folder with patterns that both fit a file: the one that comes first takes it. The other leaves it, as it leaves a file that is still being written, and afterwards it is gone.
+    /// </summary>
+    private static async Task<string> TakeOneAsync(Step s, IExchangeFolder folder, ExchangeEntry file, long maxBytes, DateTimeOffset dueAt, CancellationToken ct)
+    {
+        var key = $"file_exchange_file:{s.E.Transport}:{s.E.Connector:N}:{s.E.Folder}/{file.Name}".ToLowerInvariant(); // some servers do not tell capital letters apart
+        if (!await IdentityDb.ScalarAsync<bool>(s.C, null, "select pg_try_advisory_lock(hashtextextended($1, 0))", ct, key).ConfigureAwait(false))
+        {
+            return "left";
+        }
+
+        try
+        {
+            return await TakeLockedAsync(s, folder, file, maxBytes, dueAt, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            await IdentityDb.ExecuteAsync(s.C, null, "select pg_advisory_unlock(hashtextextended($1, 0))", CancellationToken.None, key).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// One file: read, hand to the import centre (which scans it for viruses before anything reads it), keep a copy, write the run, and only then move the original to the archive. A worker that stops in between
     /// leaves the original where it is; the next run knows its content and archives it as taken before, so a file is never lost and never imported twice.
     /// </summary>
-    private static async Task<string> TakeOneAsync(Step s, IExchangeFolder folder, ExchangeEntry file, long maxBytes, DateTimeOffset dueAt, CancellationToken ct)
+    private static async Task<string> TakeLockedAsync(Step s, IExchangeFolder folder, ExchangeEntry file, long maxBytes, DateTimeOffset dueAt, CancellationToken ct)
     {
         var now = s.Clock.UtcNow;
         var id = Guid.CreateVersion7(now);
@@ -526,6 +554,39 @@ internal static class FileExchangeStore
     /// <summary>A run that reached the folder and had nothing to refuse starts the failure count again, even when no file was waiting.</summary>
     public static Task<int> SucceededAsync(NpgsqlConnection c, Guid exchange, DateTimeOffset now, CancellationToken ct) => IdentityDb.ExecuteAsync(c, null,
         "update itg.file_exchanges set consecutive_failures = 0, updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1 and consecutive_failures <> 0", ct, exchange, now, BaselineSeed.SystemUserId);
+}
+
+/// <summary>
+/// The end of the archive copies (R-2085: 90 days unless the customer set another number). Only the content goes, through the file store's own purge, which keeps a copy on legal hold and writes the change log; the
+/// run stays with its file name, date, result and fingerprint, so the same content is still recognized.
+/// </summary>
+internal static class FileExchangeArchives
+{
+    private const int Batch = 500;
+    private const int MostPerRun = 20_000;
+
+    public static async Task<int> PurgeAsync(NpgsqlConnection c, ExportFiles files, DateTimeOffset madeBefore, Guid by, CancellationToken ct)
+    {
+        var purged = 0;
+        for (var seen = 0; seen < MostPerRun; seen += Batch)
+        {
+            var due = await ApiClientService.ReadAsync(c, null, """
+                select f.id from itg.file_exchange_runs r join doc.files f on f.id = r.archive_file_id
+                where f.owner_type = 'itg.file_exchange_runs' and f.storage_key <> $1 and not f.legal_hold and f.created_at < $2 order by f.created_at, f.id limit $3
+                """, r => r.GetGuid(0), ct, Erp.Kernel.Contracts.Documents.FileStatuses.PurgedKey, madeBefore, Batch).ConfigureAwait(false);
+            foreach (var file in due)
+            {
+                purged += await files.PurgeAsync(file, by, ct).ConfigureAwait(false) ? 1 : 0;
+            }
+
+            if (due.Count < Batch)
+            {
+                break;
+            }
+        }
+
+        return purged;
+    }
 }
 
 public static class FileExchangeRegistration

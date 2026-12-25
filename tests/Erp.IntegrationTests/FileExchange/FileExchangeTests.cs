@@ -289,6 +289,84 @@ public sealed class FileExchangeTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(File.Exists(Path.Combine(outside, "secret.csv")));
     }
 
+    [Fact]
+    public async Task FR_KRN_INT_06_two_exchanges_on_one_folder_never_take_the_same_file()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Own, "shared")).FullName;
+        var names = Enumerable.Range(0, 8).Select(i => $"fxr{i}.csv").ToList();
+        for (var i = 0; i < names.Count; i++)
+        {
+            await File.WriteAllBytesAsync(Path.Combine(folder, names[i]), ImportRig.UsersCsv($"fxr{i}x", 1), Ct);
+        }
+
+        // Both are due at the same moment, so the worker runs their steps side by side.
+        var one = await CreateAsync(await InboundAsync(autoCommit: true, folder: "shared"));
+        var two = await CreateAsync(await InboundAsync(autoCommit: true, folder: "shared", pattern: "fxr*.csv"));
+        Assert.Equal(HttpStatusCode.Accepted, (await _rig.PostJsonAsync($"{Base}/{one}/run", null, Ct)).Status);
+        await RunAsync(two);
+
+        List<JsonElement> runs = [.. await RunsAsync(one), .. await RunsAsync(two)];
+        Assert.All(runs, r => Assert.Equal("done", Text(r, "status")));
+        Assert.Equal(names, runs.Select(r => Text(r, "fileName")!).Order(StringComparer.Ordinal));
+        Assert.Empty(Directory.GetFiles(folder));
+        Assert.Equal(names.Count, await UsersAsync("fxr"));
+    }
+
+    [Fact]
+    public async Task FR_KRN_INT_06_the_archive_copy_goes_after_90_days_or_the_customers_own_number_and_the_run_stays()
+    {
+        async Task<JsonElement> TakeAsync(string prefix)
+        {
+            // A folder of its own: after a jump of 91 days the other tests' exchanges are due too, and theirs take every file of "in".
+            await File.WriteAllBytesAsync(Path.Combine(Directory.CreateDirectory(Path.Combine(Own, "kept")).FullName, prefix + ".csv"), ImportRig.UsersCsv(prefix, 1), Ct);
+            var exchange = await CreateAsync(await InboundAsync(autoCommit: true, folder: "kept", pattern: prefix + "*.csv"));
+            await RunAsync(exchange);
+            return Assert.Single(await RunsAsync(exchange));
+        }
+
+        async Task PurgeAsync()
+        {
+            await _rig.Jobs.QueueAsync("kernel.export_expire", ct: Ct);
+            await _rig.RunJobsAsync(Ct);
+        }
+
+        async Task<JsonElement> AgainAsync(JsonElement run) => Assert.Single(await RunsAsync(Guid.Parse(Text(run, "exchangeId")!)));
+        string FileOf(JsonElement run) => $"{Base}/{Text(run, "exchangeId")}/runs/{Text(run, "id")}/file";
+        async Task<string> StoredAsync(JsonElement run) => await _rig.ScalarAsync<string>("select f.storage_key from doc.files f join itg.file_exchange_runs r on r.archive_file_id = f.id where r.id = $1", Ct, Guid.Parse(Text(run, "id")!));
+
+        var plain = await TakeAsync("fxk");
+        var held = await TakeAsync("fxl");
+        await _rig.ExecAsync("update doc.files set legal_hold = true where id = (select archive_file_id from itg.file_exchange_runs where id = $1)", Ct, Guid.Parse(Text(held, "id")!));
+        var key = await StoredAsync(plain);
+        _rig.Docs.Clock.Advance(TimeSpan.FromDays(89));
+        await PurgeAsync();
+        Assert.Equal(HttpStatusCode.OK, (await _rig.GetAsync(FileOf(plain), Ct)).Status);
+
+        _rig.Docs.Clock.Advance(TimeSpan.FromDays(2));
+        await PurgeAsync();
+        await ExpectAsync(HttpStatusCode.Gone, "errors.file_exchange.no_archive", _rig.GetAsync(FileOf(plain), Ct));
+        Assert.Null(await _rig.Docs.Store.GetAsync(key, Ct)); // the content itself, not only its row
+        var after = await AgainAsync(plain);
+        Assert.Equal((false, "done", "fxk.csv", Text(plain, "sha256")), (after.GetProperty("archived").GetBoolean(), Text(after, "status"), Text(after, "fileName"), Text(after, "sha256")));
+        Assert.Equal(1, await UsersAsync("fxk"));
+        Assert.Equal(HttpStatusCode.OK, (await _rig.GetAsync(FileOf(held), Ct)).Status); // legal hold
+
+        // The customer's own number, on copies already kept too.
+        var recent = await TakeAsync("fxm");
+        _rig.Docs.Clock.Advance(TimeSpan.FromDays(6));
+        await _rig.ExecAsync("insert into cfg.setting_values (id, setting_key, layer, scope_id, value, created_at, created_by, updated_at, updated_by) values (gen_random_uuid(), 'itg.file_exchange.archive_days', 'tenant', null, '5'::jsonb, now(), $1, now(), $1)", Ct, BaselineSeed.SystemUserId);
+        try
+        {
+            await PurgeAsync();
+        }
+        finally
+        {
+            await _rig.ExecAsync("delete from cfg.setting_values where setting_key = 'itg.file_exchange.archive_days'", Ct); // the class's tests share one customer
+        }
+
+        Assert.False((await AgainAsync(recent)).GetProperty("archived").GetBoolean());
+    }
+
     // ------------------------------------------------------------------ outbound
 
     [Fact]

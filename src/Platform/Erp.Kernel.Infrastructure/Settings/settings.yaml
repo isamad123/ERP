@@ -615,6 +615,17 @@ settings:
     name: {en: "Days an export file is kept", ur: "برآمدی فائل کتنے دن رکھی جاتی ہے"}
     description: {en: "Days after which an export file is deleted from the file store", ur: "وہ دن جن کے بعد برآمدی فائل فائل اسٹور سے حذف ہو جاتی ہے"}
     help: {en: "After this the export stays in the list as expired; the person can export again.", ur: "اس کے بعد برآمد فہرست میں منقضی کے طور پر رہتی ہے؛ شخص دوبارہ برآمد کر سکتا ہے۔"}
+  # S1.74d (R-2085, product owner's decision of 2026-12-25): the archive copies of exchanged files are kept 90 days; the customer may change it.
+  - key: itg.file_exchange.archive_days
+    type: int
+    default: 90
+    validation: {min: 1, max: 3660}
+    layers: [tenant]
+    area: integration
+    unit: days
+    name: {en: "Days a copy of an exchanged file is kept", ur: "تبادلہ شدہ فائل کی نقل کتنے دن رکھی جاتی ہے"}
+    description: {en: "Days after which the archived copy of a file that came in or went out by a file exchange is deleted", ur: "وہ دن جن کے بعد فائل تبادلے سے آنے یا جانے والی فائل کی محفوظ نقل حذف ہو جاتی ہے"}
+    help: {en: "The imported records and the log of the exchange stay. A copy on legal hold is kept until the hold ends. A lower number also applies to copies already kept, from the next night. Files in the shared folder or on the SFTP server are not touched.", ur: "درآمد شدہ ریکارڈ اور تبادلے کا لاگ برقرار رہتے ہیں۔ قانونی روک والی نقل روک ختم ہونے تک رکھی جاتی ہے۔ کم عدد اگلی رات سے پہلے سے رکھی نقلوں پر بھی لاگو ہوتا ہے۔ مشترکہ فولڈر یا SFTP سرور کی فائلوں کو نہیں چھیڑا جاتا۔"}
   - key: itg.export.requires_approval
     type: bool
     default: false

@@ -146,10 +146,10 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await FindAsync(c, null, id, cancellationToken).ConfigureAwait(false);
         return await ApiClientService.ReadAsync(c, null, """
-            select id, exchange_id, due_at, status, file_name, size_bytes, sha256, archive_file_id is not null, import_batch_id, export_id, attempts, error_key, created_at, finished_at
-            from itg.file_exchange_runs where exchange_id = $1 order by created_at desc, id desc limit $2
+            select r.id, r.exchange_id, r.due_at, r.status, r.file_name, r.size_bytes, r.sha256, coalesce(f.storage_key <> $3, false), r.import_batch_id, r.export_id, r.attempts, r.error_key, r.created_at, r.finished_at
+            from itg.file_exchange_runs r left join doc.files f on f.id = r.archive_file_id where r.exchange_id = $1 order by r.created_at desc, r.id desc limit $2
             """, r => new FileExchangeRunView(r.GetGuid(0), r.GetGuid(1), r.GetFieldValue<DateTimeOffset>(2), r.GetString(3), Text(r, 4), r.IsDBNull(5) ? null : r.GetInt64(5), Text(r, 6), r.GetBoolean(7), Id(r, 8), Id(r, 9),
-                r.GetInt32(10), Text(r, 11), r.GetFieldValue<DateTimeOffset>(12), Time(r, 13)), cancellationToken, id, Math.Clamp(limit <= 0 ? 50 : limit, 1, 200)).ConfigureAwait(false);
+                r.GetInt32(10), Text(r, 11), r.GetFieldValue<DateTimeOffset>(12), Time(r, 13)), cancellationToken, id, Math.Clamp(limit <= 0 ? 50 : limit, 1, 200), Erp.Kernel.Contracts.Documents.FileStatuses.PurgedKey).ConfigureAwait(false);
     }
 
     public async Task<FileExchangeFile> ArchivedFileAsync(Guid id, Guid runId, CancellationToken cancellationToken)
