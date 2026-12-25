@@ -1,7 +1,7 @@
 // The screens of the signed-in shell (S1.65c items 12 to 18). They render the runtime's state and call its actions; no rule lives here. All text is from the catalogues
 // (English and Urdu); amounts are never shown; a loading, empty, error and "not available" state exists for each.
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import { minutesSince, plainReason, refusedWords } from '@erp/mobile-api-client';
 import type { OutboxItem, PolicyView, SyncStatus } from '@erp/mobile-api-client';
 import { formatDateTime, hasMessage } from '@erp/mobile-i18n';
@@ -14,7 +14,7 @@ import type { OfflineFeature } from './offlineMatrix';
 import type { RuntimeState, ShellRuntime } from './runtime';
 import { freshnessMinutes } from './widgets';
 import type { MobileWidget, WidgetState } from './widgets';
-import { Body, Button, Card, Chip, Page, colours, touchTarget, useLook } from './ui';
+import { Body, Button, Card, Chip, Page, colours, touchTarget, useLook, Text, TextInput } from './ui';
 
 // ------------------------------------------------------------------ the status bar and not available
 export function StatusBar({ status, onOpen }: { status: SyncStatus | null; onOpen: () => void }) {
@@ -288,7 +288,7 @@ export function SettingsScreen(p: SettingsProps) {
       <Button label={t('settings.matrix')} secondary onPress={p.openMatrix} />
       <Button label={t('settings.sync')} secondary onPress={p.openSync} />
       {!p.managed ? <Button label={t('settings.change_host')} secondary onPress={p.changeHost} /> : null}
-      <Button label={t('settings.sign_out')} danger onPress={() => void signOut()} />
+      <Button label={t('settings.sign_out')} secondary danger onPress={() => void signOut()} />
     </Page>
   );
 }

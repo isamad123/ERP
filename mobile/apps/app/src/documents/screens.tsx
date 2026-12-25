@@ -3,13 +3,13 @@
 // what the person kept on the device. A sensitive file opens in a secure window; keeping and handing on follow the company's setting and the document's class, shown only when allowed. All text
 // from the catalogues (English and Urdu), logical layout only, status as text plus a mark. A refusal is shown in plain words, never as a code.
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { documentChip, documentReasonCode, letterChip, letterIsReadable, needsAction } from '@erp/mobile-api-client';
 import type { DocumentType, KeptFile, LetterEntry, VaultEntry } from '@erp/mobile-api-client';
 import { formatDay } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
-import { Body, Button, Card, Chip, Row, colours, useLook } from '../shell/ui';
+import { Body, Button, Card, Chip, Row, colours, useLook, TextInput } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import { FileViewer } from '../files/viewer';
 import { ProofSection } from '../files/ProofSection';

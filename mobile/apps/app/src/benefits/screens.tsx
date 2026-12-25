@@ -4,13 +4,13 @@
 // viewed and submitted here and its documents are added on the web.
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { claimChip, declarationChip } from '@erp/mobile-api-client';
 import type { BenefitClaim, BenefitEnrolment, MyBenefits, MyDeclarations, TaxDeclaration } from '@erp/mobile-api-client';
 import { formatDay, formatMoney, hasMessage } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
-import { Body, Button, Card, Chip, colours, useLook } from '../shell/ui';
+import { Body, Button, Card, Chip, colours, useLook, TextInput } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import { holdSecureWindow } from '../files/secure';
 import type { BenefitsController, Gated } from './controller';

@@ -38,7 +38,10 @@
       "OFL-1.1": [
         "@fontsource/inter",
         "@fontsource/noto-nastaliq-urdu",
-        "@fontsource/noto-naskh-arabic"
+        "@fontsource/noto-naskh-arabic",
+        "@expo-google-fonts/inter",
+        "@expo-google-fonts/noto-nastaliq-urdu",
+        "@expo-google-fonts/noto-naskh-arabic"
       ],
       "0BSD": [
         "tslib",
