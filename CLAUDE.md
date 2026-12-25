@@ -95,8 +95,8 @@ higher one is a defect in the lower one: stop and report it.
 
 ## Parallel lanes and batch approvals (CR-082, `docs/slices/acceleration-plan.md`)
 - At most five build sessions at once (product owner, 2026-12-14; was four, before that three), one slice part each, each on its own branch from the latest `main` and in its own module area.
-- One coordinator only (product owner, 2026-11-23): only the coordinator session (`session_01RvrLZDJoJetwKmef7FKs35` since the product owner named it on 2026-11-24; before that
-  `session_01RvrLZG1wNiLcbLDk7fLz5F`; it stays until the product owner names another) starts build or review sessions or schedules tasks that start them. Any other session finishes its own part, starts at most the fresh
+- One coordinator only (product owner, 2026-11-23): only the coordinator session (`session_01RvrLZEjvgHw9kMEJGjprN1`, "ERP Coordinator", named by the product owner on 2026-12-25; before that
+  `session_01RvrLZDJoJetwKmef7FKs35` from 2026-11-24 and `session_01RvrLZG1wNiLcbLDk7fLz5F`; it stays until the product owner names another) starts build or review sessions or schedules tasks that start them. Any other session finishes its own part, starts at most the fresh
   review its slice file requires, and reports to the coordinator; it never starts the next part itself.
 - Reserve CR and R numbers first. Edit shared files (generator, manifests, web module declarations, registers) in small separate
   commits; rebase on `main` before the pull request; a conflict that is not mechanical goes to the product owner.
@@ -106,7 +106,7 @@ higher one is a defect in the lower one: stop and report it.
   recommendation to take (the specification is silent or contradictory), for statutory values (they need a payroll and tax professional),
   and for anything that would change a decision, an FR-XM rule or the release scope beyond what is already approved.
 
-- **Override (product owner, 2026-12-24, R-1782): in Release 1.1 the coordinator starts no new build or review session without the product owner's explicit instruction; the assurance slice S1.76 is in Release 1.2 (R-1781).**
+- **Standing approval (product owner, 2026-12-25, R-2142; replaces the R-1782 override):** the coordinator session starts build and review sessions without asking the product owner each time. It takes them from the approved plan and queue, in order. The limit of five build sessions at once, one coordinator only, the fresh review of class B parts and every stop-and-ask rule stay as they are. The assurance slice S1.76 stays in Release 1.2 (R-1781).
 - Standing instruction (product owner, 2026-12-01, "yes to all"): the coordinator fills a free lane itself from the plan, in order, without asking each time, keeping the five-session limit and every rule above. Order after the running parts (S1.21a, S1.25b, S1.40a): S1.21b (after S1.21a merges), S1.17a (Opus, fresh review) then S1.17b, S1.23c, then S1.26a, S1.40b, S1.44a/b, S1.45, S1.46a, S1.49b, S1.50b, S1.51, S1.43, S1.52, S1.53. S1.36 and S1.37 stay mechanism-only until the payroll and tax professional supplies values. Still stop and ask when a slice needs statutory values, would change a decision, an FR-XM rule or the release scope, or the specification is silent. The pay rules recorded as recommendations (R-175, R-244, R-246) stay recommendations awaiting a payroll practitioner.
 
 ## Slice report (always end with this)
@@ -152,6 +152,8 @@ Run from the repository root. Tests use Microsoft Testing Platform (`global.json
   data in `*/Access/baseline-roles.json`, applied by provisioning and `migrate`. Access tests use the real engine (`tests/Erp.IntegrationTests/Access`);
   the isolation suite keeps allow-all doubles (`AllowAllAccess`). **A pattern in a baseline role (the auditor's `hrm.*.read`) also matches every permission added later (S1.81c, R-1927):** `except` in `baseline-roles.json` names
   what a role never gets, and a new read permission fails `BaselineWildcardTests` until it is on its reviewed list or in the auditor's `except`. `migrate` takes excluded permissions from untouched roles only and prints `REVIEW role` for edited or copied ones, and for any role that holds a code under `reserved` without being its shipped holder (R-1928).
+  Giving roles (CR-210): nobody gives a role holding permissions they lack, except a tenant administrator giving a standard role (`source = 'module'`) to somebody else; a sensitive one then always waits for a second person
+  (`AccessAdministrationService.AdministratorMayGiveAsync`, tests `AdministratorRoleGrantTests`). "Holding" counts for the companies and records the caller's own access covers (`ICallerAccess.CoversReachAsync`): a change of a role itself needs access for all companies; **a new path that gives permissions or widens a scope asks that, never `HoldsAsync`**.
 - Numbering (S1.08): one kernel service (`INumberAllocator`) gives every document number; tables declare `numbering:` in the data design.
   Default schemes are seeded by provisioning and `migrate` (`NumberingSetup`). Invariant 6 tests: `--filter-trait "Invariant=6"`.
 - Settings and flags (S1.09a): declared in `<module>.Infrastructure/Settings/settings.yaml`; `generate` checks the manifest and writes
