@@ -1,0 +1,238 @@
+# HRMIS: work-time trails (Release 1.2, licence key hrm.field_trails). CR-199 Part B; slice docs/slices/S1.81b-trails-server.md; rulings R-1910 to R-1914 and R-1930 to R-1947.
+#
+# S1.81b: the way of chosen people during work, recorded only between their check-in on their own phone and their check-out, only while the company's switch, the company's rules, an
+# assignment and the person's consent are all there. Versions (rules, assignments, notices) never change and are never deleted; a session's end only ever comes earlier; a point changes
+# only by the clearing of its position. The position is sealed with the customer's data key (purpose hrm.trail_points.position) and stands in no other table, log, event or receipt.
+# Every table: generated API excluded (codegen-settings.yaml api_excluded): who may see a trail depends on more than a data scope, and every look is logged. Payroll and employee relations
+# never read these tables (architecture test TrailTests).
+- defaults:
+  entitlement: hrm.field_trails
+
+- table: hrm.trail_policies
+  purpose: "A version of a company's trail rules: what a phone records, how long positions are kept, what a pause is and when an assignment needs a second person (CR-199 Part B, R-1934)"
+  traits: [std, co]
+  added_in: S1.81b
+  never_deleted: true
+  columns:
+    - [version_no, int, req, "1, then one more per change; the highest is in force"]
+    - [sample_interval_minutes, int, req, "the shortest time between two points"]
+    - [min_movement_m, int, req, "the shortest way between two points; 0 means a point also when standing still"]
+    - [accuracy_ceiling_m, int, req, "a position less exact than this is not kept"]
+    - [max_points_per_day, int, req]
+    - [max_minutes_per_day, int, req, "the longest a person is recorded on one day"]
+    - [grace_minutes, int, req, "how long after the shift's end a trail may still run"]
+    - [retention_days, int, req, "how many days after the day of the trail its positions are kept (R-1911: above 365 needs a second person)"]
+    - [display_delay_minutes, int, req, "how long after its end a trail stays closed to everybody but the person (at least 15)"]
+    - [battery_floor_percent, int, opt, "below this charge the phone stops recording and reports a gap; empty: no floor"]
+    - [pause_allowed, bool, req, "whether a person may pause for personal reasons (R-1912)"]
+    - [pauses_per_day, int, opt]
+    - [pause_max_minutes, int, opt, "the longest single pause"]
+    - [approval_above, int, opt, "more people than this in one assignment need a second person; empty: every assignment does (R-1933)"]
+    - [notice_after, ts, req, "consent counts only to a notice published at or after this time: the last change that recorded or kept more (R-1936)"]
+    - [reason, text, opt, "why the rules changed, in the maker's words"]
+    - [approved_by, uuid, opt, "the second person, when one was needed (never the maker, FR-XM-32)"]
+    - [approved_at, ts, opt]
+  unique: [[company_id, version_no]]
+  checks:
+    - "version_no >= 1"
+    - "sample_interval_minutes between 1 and 240 and min_movement_m between 0 and 10000 and accuracy_ceiling_m between 1 and 10000 and max_points_per_day between 1 and 1440 and max_minutes_per_day between 1 and 1440 and grace_minutes between 0 and 480"
+    - "retention_days >= 1 and display_delay_minutes between 15 and 10080"
+    - "battery_floor_percent is null or battery_floor_percent between 1 and 99"
+    - "pause_allowed = (pauses_per_day is not null) and pause_allowed = (pause_max_minutes is not null) and coalesce(pauses_per_day, 1) between 1 and 50 and coalesce(pause_max_minutes, 1) between 1 and 1440"
+    - "approval_above is null or approval_above >= 1"
+    - "(approved_by is null) = (approved_at is null) and approved_by is distinct from created_by"
+  scope: {company: company_id}
+  reqs: [ATT-43, PRV-02, PRV-08]
+
+- table: hrm.trail_protected_members
+  purpose: "An employee a version of the trail rules protects: assigning them always needs a second person (CR-199 Part B, R-1933)"
+  traits: [app, co]
+  added_in: S1.81b
+  columns:
+    - [policy_id, uuid, req, fk hrm.trail_policies]
+    - [employment_id, uuid, req, fk hrm.employments]
+  unique: [[policy_id, employment_id]]
+  indexes: [[employment_id]]
+  scope: {company: company_id, employment: employment_id}
+  audit: false
+  audit_reason: "append-only: the row itself is the record of whom a version protects and is never changed; the version row is in the change log (S1.81b)"
+  reqs: [PRV-08]
+
+- table: hrm.trail_assignments
+  purpose: "A version of a trail assignment: the named employees, the S1.23 rule or the unit whose way at work may be recorded, for a time and a reason (CR-199 Part B, R-1930)"
+  traits: [std, co, eff]
+  eff_key: [series_id]
+  added_in: S1.81b
+  never_deleted: true
+  columns:
+    - [series_id, uuid, req, "the assignment: the same for all its versions (the id of its first version)"]
+    - [version_no, int, req, "1 for the first version, then one more per change"]
+    - [target_kind, "enum(employees,rule,unit)", req, "what the version names; employees are rows of hrm.trail_assignment_members"]
+    - [rule, json, opt, "an S1.23 assignment rule {conditions: [...]} with at least one condition"]
+    - [org_unit_id, uuid, opt, "the org.org_units row (plain uuid: D-10)"]
+    - [include_sub_units, bool, req, "a unit's sub-units are covered too"]
+    - [people_count, int, req, "how many people it covered on its first day when it was made"]
+    - [reason, text, req, "why these people, in the maker's words"]
+    - [approved_by, uuid, opt, "the second person, when one was needed (never the maker, FR-XM-32)"]
+    - [approved_at, ts, opt]
+    - [ended_at, ts, opt, "ended before its last day: nobody is recorded under it from this instant (R-1931)"]
+    - [ended_by, uuid, opt]
+    - [withdrawn_at, ts, opt, "a version withdrawn before its first day; it never covered anybody"]
+    - [withdrawn_by, uuid, opt]
+  unique: [[series_id, version_no]]
+  notes: "Exclusion on the series applies where withdrawn_at is null: a withdrawn version never covered anybody."
+  checks:
+    - "version_no >= 1"
+    - "people_count >= 0"
+    - "valid_to is not null"
+    - "length(btrim(reason)) between 1 and 2000"
+    - "(target_kind = 'employees' and rule is null and org_unit_id is null) or (target_kind = 'rule' and rule is not null and org_unit_id is null) or (target_kind = 'unit' and rule is null and org_unit_id is not null)"
+    - "include_sub_units = false or target_kind = 'unit'"
+    - "(approved_by is null) = (approved_at is null) and approved_by is distinct from created_by"
+    - "(ended_at is null) = (ended_by is null) and (withdrawn_at is null) = (withdrawn_by is null)"
+  indexes: [[company_id, valid_from]]
+  scope: {company: company_id}
+  reqs: [ATT-72, ROL-03, PRV-08]
+
+- table: hrm.trail_assignment_members
+  purpose: "An employee named by a version of a trail assignment (CR-199 Part B)"
+  traits: [app, co]
+  added_in: S1.81b
+  columns:
+    - [assignment_id, uuid, req, fk hrm.trail_assignments]
+    - [employment_id, uuid, req, fk hrm.employments]
+  unique: [[assignment_id, employment_id]]
+  indexes: [[employment_id]]
+  scope: {company: company_id, employment: employment_id}
+  audit: false
+  audit_reason: "append-only: the row itself is the record of whom a version names and is never changed; the version row is in the change log (S1.81b)"
+  reqs: [ATT-72]
+
+- table: hrm.trail_notices
+  purpose: "The trail notice a person answers before anything is recorded, per company, version and language: what is recorded, when, who sees it and how long it is kept (CR-199 Part B, R-1936)"
+  traits: [std, co]
+  added_in: S1.81b
+  status: [draft, published, superseded]
+  columns:
+    - [version_no, int, req, "1, then one more per new version; the language rows of a version share it"]
+    - [language, text, req, "language code (en, ur, ...)"]
+    - [title, text, req]
+    - [body, text, req]
+    - [published_at, ts, opt]
+    - [published_by, uuid, opt]
+  unique: [[company_id, version_no, language]]
+  checks: ["version_no >= 1", "language ~ '^[a-z]{2,3}$'", "length(title) between 1 and 200", "length(body) between 1 and 20000"]
+  indexes: [[company_id, status]]
+  scope: {company: company_id}
+  reqs: [ATT-43, PRV-06]
+
+- table: hrm.trail_acknowledgements
+  purpose: "A person's answer to a trail notice version: accepted, declined or, later, withdrawn; the last one counts (CR-199 Part B, R-1936)"
+  traits: [app, co]
+  added_in: S1.81b
+  columns:
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [notice_id, uuid, req, "fk hrm.trail_notices; the language row shown"]
+    - [version_no, int, req]
+    - [language, text, req]
+    - [decision, "enum(accepted,declined,withdrawn)", req]
+    - [decided_at, ts, req]
+    - [device_id, uuid, opt, "the registered phone when answered on one (the kernel's device id, plain uuid, D-10)"]
+  indexes: [[employment_id, decided_at], [company_id, version_no], [notice_id]]
+  scope: {company: company_id, employment: employment_id}
+  audit: false
+  audit_reason: "append-only: the row itself is the proof of the person's answer and is never changed (S1.81b)"
+  reqs: [ATT-43, PRV-06]
+
+- table: hrm.trail_use_acknowledgements
+  purpose: "A viewer's acknowledgement of the acceptable use of trails before the first look at one (CR-199 Part B, R-1942)"
+  traits: [app]
+  added_in: S1.81b
+  columns:
+    - [user_id, uuid, req, "the viewer (iam.users id, plain uuid: D-10)"]
+    - [text_version, int, req, "the version of the acceptable-use text acknowledged"]
+    - [language, text, req, "language the text was shown in"]
+    - [acknowledged_at, ts, req]
+  unique: [[user_id, text_version]]
+  checks: ["text_version >= 1", "language ~ '^[a-z]{2,3}$'"]
+  scope: {user: user_id}
+  audit: false
+  audit_reason: "append-only: the row itself is the proof of the acknowledgement and is never changed (S1.81b)"
+  reqs: [ATT-72, PRV-11]
+
+- table: hrm.trail_sessions
+  purpose: "One stretch of recording: from a check-in on the person's phone to its end, with what allowed it and what came of it; kept when the positions are gone (CR-199 Part B, R-1937)"
+  traits: [std, co]
+  added_in: S1.81b
+  columns:
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [device_id, uuid, req, "the registered phone that checked in; only it sends points (the kernel's device id, plain uuid, D-10)"]
+    - [assignment_id, uuid, req, "fk hrm.trail_assignments; the version that covered the person at the check-in"]
+    - [policy_id, uuid, req, "fk hrm.trail_policies; the rules the session runs under to its end"]
+    - [notice_version, int, req, "the notice version the person had accepted"]
+    - [session_date, date, req, "the check-in's local date"]
+    - [check_in_event_id, uuid, req, "the hrm.attendance_events row (plain uuid: the event table is partitioned; written in the same transaction)"]
+    - [opened_at, ts, req]
+    - [must_close_at, ts, req, "the latest end, fixed at the check-in: shift end plus grace, the day's most minutes, the assignment's last day"]
+    - [must_close_reason, "enum(shift_end,daily_limit,assignment_ended)", req]
+    - [closed_at, ts, opt]
+    - [close_reason, "enum(check_out,shift_end,daily_limit,assignment_ended,consent_withdrawn,sign_out,device_ended,permission_removed)", opt]
+    - [forgotten, bool, req, "no check-out came: the daily job or the next check-in closed it"]
+    - [points_count, int, req, "points stored with a position, less those cleared because the session had ended earlier"]
+    - [refused_count, int, req, "points the server refused"]
+  unique: [[check_in_event_id], [employment_id, "where closed_at is null"]]
+  checks:
+    - "must_close_at > opened_at"
+    - "(closed_at is null) = (close_reason is null) and (closed_at is null or (closed_at >= opened_at and closed_at <= must_close_at))"
+    - "points_count >= 0 and refused_count >= 0"
+  indexes: [[employment_id, session_date], [company_id, session_date], [device_id], [assignment_id], [policy_id]]
+  scope: {company: company_id, employment: employment_id}
+  audit: false
+  audit_reason: "written by the server only, from punches and batches that keep their own records; its counts change with every batch, its end is set once and only moves earlier (rule hrm.tg_trail_sessions_rules, S1.81b)"
+  reqs: [ATT-79, PRV-02]
+
+- table: hrm.trail_gaps
+  purpose: "A time in a session with no recording, as the phone reported it: a pause, no signal, permission or location off, low battery, phone or app off (CR-199 Part B, R-1939)"
+  traits: [app, co]
+  added_in: S1.81b
+  columns:
+    - [session_id, uuid, req, fk hrm.trail_sessions]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [kind, "enum(pause,no_signal,permission_off,location_off,battery,device_off,app_stopped)", req, "never shown to a line manager"]
+    - [from_at, ts, req]
+    - [to_at, ts, req]
+  unique: [[session_id, kind, from_at]]
+  checks: ["to_at >= from_at"]
+  indexes: [[employment_id]]
+  scope: {company: company_id, employment: employment_id}
+  audit: false
+  audit_reason: "append-only: the row itself is the record of the gap and is never changed (S1.81b)"
+  reqs: [ATT-79]
+
+- table: hrm.trail_points
+  purpose: "One recorded position of a session, sealed; only the clearing of the position ever changes it (CR-199 Part B, R-1938, R-1940)"
+  traits: [app, co]
+  added_in: S1.81b
+  partition: "range (session_date) monthly; key (id, session_date)"
+  columns:
+    - [session_id, uuid, req, fk hrm.trail_sessions]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [session_date, date, req, "the session's local date"]
+    - [captured_at, ts, req, "capture time in the server's time (the phone's clock difference taken out)"]
+    - [received_at, ts, req]
+    - [position, enc, opt, "sealed JSON {lat, lon} at six decimals (purpose hrm.trail_points.position); empty once cleared"]
+    - [accuracy_m, "numeric(9,2)", req, "reported accuracy of the position in metres"]
+    - [mock_reported, bool, req, "the phone said the position came from a mock provider: a flag, never a refusal"]
+    - [device_risk, bool, req, "the phone's registration carried a risk signal (rooted, mock seen): a flag, never a refusal"]
+    - [retention_until, date, req, "the last day the position is kept, fixed when it was stored"]
+    - [purged_at, ts, opt]
+    - [purge_reason, "enum(retention,retention_shortened,erasure,after_end)", opt, "after_end: the server learned later that the session had already ended, or that a break ran"]
+  notes: "The application may only clear position and set purged_at and purge_reason, once (rule hrm.tg_trail_points_rules)."
+  unique: [[session_id, captured_at, session_date]]
+  checks: ["accuracy_m >= 0", "(position is null) = (purged_at is not null) and (purged_at is null) = (purge_reason is null)", "retention_until >= session_date"]
+  indexes: [[employment_id, session_date], [company_id, session_date]]
+  scope: {company: company_id, employment: employment_id}
+  field_class: {position: restricted}
+  audit: false
+  audit_reason: "append-only: the row itself is the record and only its position is ever cleared (S1.81b)"
+  reqs: [ATT-79, PRV-02, PRV-04]

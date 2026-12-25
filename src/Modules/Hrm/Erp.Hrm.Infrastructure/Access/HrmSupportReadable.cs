@@ -63,6 +63,7 @@ public static class HrmSupportReadable
         ["hrm.loan_change_requests.read"] = "a loan change request carries the employee's own reason in free text (S1.75c)",
         ["hrm.loan_adjustments.read"] = "HR's reason for holding or moving a loan installment is free text about a person (S1.75c)",
         ["hrm.compliance_risk.read"] = "lists named employees with a pay validation flag, an expired contract or a missing registration (S1.75c)",
+        ["hrm.trails.read_person"] = "the way a named person took during a working day (S1.81b, CR-199): never for support",
         ["hrm.tasks.read"] = "task comments, progress notes, reasons and submissions are free text people wrote about their own work (S1.67a)",
     });
 }

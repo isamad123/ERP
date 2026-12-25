@@ -2682,6 +2682,97 @@
       }
     },
     {
+      "key": "hrm.trail.enabled",
+      "module": "hrm",
+      "type": "bool",
+      "default": false,
+      "validation": {},
+      "layers": [
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Work-time trails",
+        "ur": "کام کے دوران راستے"
+      },
+      "description": {
+        "en": "On: the way of the people assigned to trails who accepted the notice may be recorded between their check-in and check-out. Off: nothing is recorded",
+        "ur": "آن: جن لوگوں کو راستوں پر مقرر کیا گیا اور جنہوں نے نوٹس قبول کیا، ان کا راستہ حاضری لگانے اور ختم کرنے کے درمیان ریکارڈ ہو سکتا ہے۔ آف: کچھ ریکارڈ نہیں ہوتا"
+      },
+      "help": {
+        "en": "Before it can be switched on: the licence, the company's trail rules, a published trail notice and the record of the legal review. A second administrator approves. Switching off takes effect at once and needs nobody.",
+        "ur": "آن کرنے سے پہلے درکار: لائسنس، کمپنی کے راستوں کے اصول، شائع شدہ نوٹس اور قانونی جائزے کا اندراج۔ دوسرا منتظم منظوری دیتا ہے۔ آف کرنا فوراً نافذ ہوتا ہے اور کسی کی منظوری نہیں چاہتا۔"
+      }
+    },
+    {
+      "key": "hrm.trail.legal_review_by",
+      "module": "hrm",
+      "type": "text",
+      "default": "",
+      "validation": {
+        "max_length": 200
+      },
+      "layers": [
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Trails: who confirmed the legal review",
+        "ur": "راستے: قانونی جائزے کی تصدیق کس نے کی"
+      },
+      "description": {
+        "en": "The name of the person or firm that confirmed the legal review of work-time trails for this company",
+        "ur": "اس شخص یا ادارے کا نام جس نے اس کمپنی کے لیے کام کے دوران راستوں کے قانونی جائزے کی تصدیق کی"
+      },
+      "help": {
+        "en": "HR obtains the review outside the product and records here who gave it. The product does not check it. It cannot be emptied while trails are on.",
+        "ur": "ایچ آر یہ جائزہ اس نظام سے باہر حاصل کرتا ہے اور یہاں درج کرتا ہے کہ کس نے دیا۔ نظام اس کی جانچ نہیں کرتا۔ راستے آن ہوں تو اسے خالی نہیں کیا جا سکتا۔"
+      }
+    },
+    {
+      "key": "hrm.trail.legal_review_on",
+      "module": "hrm",
+      "type": "text",
+      "default": "",
+      "validation": {
+        "max_length": 10
+      },
+      "layers": [
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Trails: date of the legal review",
+        "ur": "راستے: قانونی جائزے کی تاریخ"
+      },
+      "description": {
+        "en": "The day the legal review was confirmed, as year-month-day, for example 2026-12-24",
+        "ur": "جس دن قانونی جائزے کی تصدیق ہوئی، سال-مہینہ-دن کی صورت میں، مثلاً 2026-12-24"
+      },
+      "help": {
+        "en": "Not a day to come. It cannot be emptied while trails are on.",
+        "ur": "آنے والا دن نہیں۔ راستے آن ہوں تو اسے خالی نہیں کیا جا سکتا۔"
+      }
+    },
+    {
       "key": "hrm.att.sub_processors",
       "module": "hrm",
       "type": "list",

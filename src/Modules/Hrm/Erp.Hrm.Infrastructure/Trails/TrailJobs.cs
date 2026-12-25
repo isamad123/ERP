@@ -1,0 +1,158 @@
+using System.Data.Common;
+using System.Globalization;
+using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Domain.Time;
+using Erp.Hrm.Application.Trails;
+using Erp.Hrm.Contracts.Trails;
+using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Attendance.Location;
+using Erp.Hrm.Infrastructure.Employments;
+using Erp.Hrm.Infrastructure.Generated;
+using Erp.Hrm.Infrastructure.Privacy;
+using Erp.Kernel.Contracts.Identity;
+using Erp.Kernel.Contracts.Jobs;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Erp.Hrm.Infrastructure.Trails;
+
+/// <summary>
+/// The daily job <c>hrm.trail_sessions_close</c> (slice S1.81b; R-1937): a session whose latest end has passed without a check-out ends at that latest end and is flagged forgotten. Nothing was
+/// ever stored after that end: this only writes down what the end was. The log holds a count.
+/// </summary>
+internal sealed class TrailSessionsCloseJob(IClock clock) : IJobHandler
+{
+    public string Code => TrailNames.CloseJob;
+
+    public async Task RunAsync(IJobExecution job, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        var now = clock.UtcNow;
+        var ended = await TrailEnding.CloseAsync(job.Services.GetRequiredService<HrmDbContext>(), s => s.ClosedAt == null && s.MustCloseAt <= now, now, TrailEnds.CheckOut, now,
+            job.Services.GetRequiredService<ICurrentActor>().UserId, cancellationToken, forgotten: true).ConfigureAwait(false);
+        await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture, $"{ended} session(s) without a check-out ended at their latest end"), cancellationToken).ConfigureAwait(false);
+    }
+}
+
+/// <summary>
+/// The daily job <c>hrm.trail_purge</c> (slice S1.81b; R-1940). For each company it clears the positions whose last day has passed, and those the company's rules in force would no longer keep
+/// (a shorter period applies to what is already there), except of a person on legal hold (the privacy tools' rule, KRN-DOC-04). Then it drops the months older than the longest period any
+/// version of the rules ever gave, when no position is left in them. The log holds counts per company, never a person or a position. At most <see cref="Batch"/> rows per company and run.
+/// </summary>
+internal sealed class TrailPurgeJob(IClock clock) : IJobHandler
+{
+    /// <summary>The most positions cleared per company, reason and run (a property so a test can make it small).</summary>
+    internal static int Batch { get; set; } = 50_000;
+
+    public string Code => TrailNames.PurgeJob;
+
+    public async Task RunAsync(IJobExecution job, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        var ct = cancellationToken;
+        var services = job.Services;
+        var db = services.GetRequiredService<HrmDbContext>();
+        var applier = services.GetRequiredService<EmploymentApplier>();
+        var planner = services.GetRequiredService<PrivacyPlanner>();
+        var actor = services.GetRequiredService<ICurrentActor>().UserId;
+        var now = clock.UtcNow;
+        var policies = await db.Set<TrailPolicy>().AsNoTracking().Select(p => new { p.CompanyId, p.VersionNo, p.RetentionDays }).ToListAsync(ct).ConfigureAwait(false);
+        foreach (var company in policies.GroupBy(p => p.CompanyId).OrderBy(g => g.Key))
+        {
+            var today = await applier.TodayAsync(company.Key, now, ct).ConfigureAwait(false);
+            var shortest = today.AddDays(-company.MaxBy(p => p.VersionNo)!.RetentionDays); // a point of an earlier day is older than today's rules keep it
+            var due = await db.Set<TrailPoint>().AsNoTracking().Where(p => p.CompanyId == company.Key && p.Position != null && (p.RetentionUntil < today || p.SessionDate < shortest))
+                .Select(p => p.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false);
+            var held = await LocationEvidencePurgeJob.HeldAsync(db, planner, due, actor, ct).ConfigureAwait(false);
+            var allowed = due.Where(e => !held.Contains(e)).ToArray();
+            var cleared = 0;
+            if (allowed.Length > 0)
+            {
+                cleared = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    update hrm.trail_points p set position = null, purged_at = {now}, purge_reason = case when p.retention_until < {today} then 'retention' else 'retention_shortened' end
+                    where (p.id, p.session_date) in (
+                        select id, session_date from hrm.trail_points
+                        where company_id = {company.Key} and employment_id = any({allowed}) and position is not null and (retention_until < {today} or session_date < {shortest})
+                        order by session_date, id
+                        limit {Batch})
+                    """, ct).ConfigureAwait(false);
+            }
+
+            await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture, $"company {company.Key:D}: {cleared} position(s) cleared; {held.Count} person(s) kept on legal hold"), ct).ConfigureAwait(false);
+        }
+
+        if (policies.Count == 0)
+        {
+            return;
+        }
+
+        var before = DateOnly.FromDateTime(now.UtcDateTime).AddDays(-policies.Max(p => p.RetentionDays) - 1);
+        var dropped = new List<(string Name, long Rows)>();
+        await job.CommitChunkAsync(async (connection, transaction, chunkCt) =>
+        {
+            dropped.Clear();
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "select partition_name, row_count from hrm.drop_expired_trail_point_partitions(@before)";
+            var parameter = command.CreateParameter();
+            (parameter.ParameterName, parameter.Value) = ("before", before);
+            command.Parameters.Add(parameter);
+            await using DbDataReader reader = await command.ExecuteReaderAsync(chunkCt).ConfigureAwait(false);
+            while (await reader.ReadAsync(chunkCt).ConfigureAwait(false))
+            {
+                dropped.Add((reader.GetString(0), reader.GetInt64(1)));
+            }
+        }, null, 100m, ct).ConfigureAwait(false);
+        foreach (var (name, rows) in dropped)
+        {
+            await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture, $"{name}: dropped with {rows} row(s) without a position"), ct).ConfigureAwait(false);
+        }
+    }
+}
+
+/// <summary>
+/// The consumer <c>hrm.trail_device_ends</c> (slice S1.81b; R-1937, R-1946): a trail runs only while the phone it started on is signed in. A sign-out on the phone, or all of a person's
+/// sign-ins ended by an administrator, ends the session as <c>sign_out</c>; a blocked or revoked phone (a wipe, a leaver) as <c>device_ended</c>, at the time it happened. A browser's sign-out
+/// means nothing here. Runs once per event in the dispatcher's transaction.
+/// </summary>
+internal sealed class TrailDeviceEndsConsumer(IServiceProvider services, IClock clock) : IEventConsumer
+{
+    public string Name => TrailNames.DeviceEndsConsumer;
+
+    public bool Accepts(string eventType) => eventType is PhoneSessionEvents.SessionsRevoked or PhoneSessionEvents.DeviceBlocked or PhoneSessionEvents.DeviceRevoked;
+
+    public async Task HandleAsync(OutboxEvent message, DbConnection connection, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var ct = cancellationToken;
+        var (user, phone) = ((Guid?)null, (Guid?)null);
+        if (message.EventType != PhoneSessionEvents.SessionsRevoked)
+        {
+            phone = message.AggregateId;
+        }
+        else if (Id(message.Payload, "device") is { } device)
+        {
+            phone = device;
+        }
+        else if (Id(message.Payload, "session") is null)
+        {
+            user = message.AggregateId; // every sign-in of the person
+        }
+        else
+        {
+            return; // a browser's
+        }
+
+        await using var db = new HrmDbContext(services.GetRequiredService<DbContextOptions<HrmDbContext>>());
+        db.Database.SetDbConnection(connection, contextOwnsConnection: false);
+        await db.Database.UseTransactionAsync(transaction, ct).ConfigureAwait(false);
+        var reason = message.EventType == PhoneSessionEvents.SessionsRevoked ? TrailEnds.SignOut : TrailEnds.DeviceEnded;
+        var actor = Id(message.Headers, "actor") ?? Guid.Empty;
+        await TrailEnding.CloseAsync(db, s => phone != null ? s.DeviceId == phone : db.Set<Employment>().Any(e => e.Id == s.EmploymentId && e.UserRef == user), message.OccurredAt, reason, clock.UtcNow, actor, ct)
+            .ConfigureAwait(false);
+    }
+
+    private static Guid? Id(JsonElement json, string name) =>
+        json.ValueKind == JsonValueKind.Object && json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && value.TryGetGuid(out var id) ? id : null;
+}

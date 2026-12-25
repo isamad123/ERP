@@ -1744,6 +1744,30 @@
       "sensitive": true
     },
     {
+      "code": "hrm.trails.read_person",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.trails.read_person",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.trails.read_team",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.trails.read_team",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.trails.assign",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.trails.assign",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.trails.configure",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.trails.configure",
+      "sensitive": true
+    },
+    {
       "code": "hrm.tasks.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.tasks.read",

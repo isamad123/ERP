@@ -58,7 +58,7 @@ internal sealed class LocationMapService(
     private static readonly ScopeTarget<Employment> MapScope = EmploymentTarget("hrm.location_map");
 
     /// <summary>The evidence reader's data scope (resource <c>hrm.location_evidence</c>, action <c>read</c>), on the employment.</summary>
-    private static readonly ScopeTarget<Employment> EvidenceScope = EmploymentTarget("hrm.location_evidence");
+    internal static readonly ScopeTarget<Employment> EvidenceScope = EmploymentTarget("hrm.location_evidence");
 
     /// <summary>The evidence rows of phone punches; S1.67a keeps task events' positions in the same table (subject <c>task_event</c>), never shown here.</summary>
     internal const string AttendanceSubject = "attendance_event";
@@ -411,12 +411,12 @@ internal sealed class LocationMapService(
     // ------------------------------------------------------------------ helpers
 
     /// <summary>Whether the caller holds the evidence permission for the company (a map then shows positions of the people its scope also covers).</summary>
-    private async Task<bool> EvidenceAllowedAsync(Guid company, CancellationToken ct) =>
+    internal async Task<bool> EvidenceAllowedAsync(Guid company, CancellationToken ct) =>
         await permissions.HasPermissionAsync(LocationPermissions.EvidenceRead, ct).ConfigureAwait(false)
         && await caller.CoversCompanyAsync(LocationPermissions.EvidenceRead, company, ct).ConfigureAwait(false);
 
     /// <summary>The acceptable-use acknowledgement first (409 with the version to acknowledge), then the purpose while the company asks for one (R-975, R-976).</summary>
-    private async Task<(string? Purpose, PeopleResult? Refusal)> GateAsync(Guid company, string? typed, CancellationToken ct)
+    internal async Task<(string? Purpose, PeopleResult? Refusal)> GateAsync(Guid company, string? typed, CancellationToken ct)
     {
         var acknowledged = await db.Set<LocationUseAcknowledgement>().AsNoTracking()
             .AnyAsync(a => a.UserId == actor.UserId && a.TextVersion == LocationMapRules.UseTextVersion, ct).ConfigureAwait(false);
@@ -468,7 +468,7 @@ internal sealed class LocationMapService(
     }
 
     /// <summary>The sites on the map with their names and a marker at the centre of the first boundary in force on the day (a workplace, not a person, R-974).</summary>
-    private async Task<List<object>> SitesAsync(Guid company, List<Guid> siteIds, DateOnly day, CancellationToken ct)
+    internal async Task<List<object>> SitesAsync(Guid company, List<Guid> siteIds, DateOnly day, CancellationToken ct)
     {
         if (siteIds.Count == 0)
         {
@@ -506,7 +506,7 @@ internal sealed class LocationMapService(
     }
 
     /// <summary>The customer's map tile source (kernel settings <c>cfg.map.*</c>, R-803): empty means the plain grid.</summary>
-    private async Task<object> TilesAsync(CancellationToken ct)
+    internal async Task<object> TilesAsync(CancellationToken ct)
     {
         var url = (await kernelSettings.GetAsync("cfg.map.tile_url", SettingContext.Customer, ct).ConfigureAwait(false)).Value;
         var attribution = (await kernelSettings.GetAsync("cfg.map.tile_attribution", SettingContext.Customer, ct).ConfigureAwait(false)).Value;
@@ -517,7 +517,7 @@ internal sealed class LocationMapService(
         };
     }
 
-    private static ScopeTarget<Employment> EmploymentTarget(string resource) => new(
+    internal static ScopeTarget<Employment> EmploymentTarget(string resource) => new(
         resource,
         new Dictionary<ScopeDimension, Expression<Func<Employment, Guid?>>>
         {
