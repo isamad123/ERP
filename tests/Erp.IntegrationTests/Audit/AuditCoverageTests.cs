@@ -90,6 +90,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
     // released, with who and when, by somebody other than its holder).
     private static readonly Dictionary<string, (string Column, Func<object?, object?> Value)[]> AllowedUpdate = new(StringComparer.Ordinal)
     {
+        // S1.81a: what a version says never changes; its end may be set (R-1916, R-1996). The row under test starts on 2100-01-01.
+        ["hrm.field_journeys"] = [("valid_to", _ => new DateOnly(2100, 6, 1))],
         ["hrm.salary_holds"] = [("status", _ => "released"), ("released_at", _ => new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero)), ("released_by", _ => Guid.CreateVersion7())],
         // S1.72a: a membership changes only by its declaration or its removal (tg_case_members_rules); a type version only by its status (tg_case_types_rules).
         ["hrm.case_members"] = [("declared_no_conflict_at", _ => new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero))],
