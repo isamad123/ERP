@@ -25,6 +25,7 @@ export function StatusBar({ status, onOpen }: { status: SyncStatus | null; onOpe
   let text: string;
   let tone: 'ok' | 'wait' | 'bad' = 'wait';
   if (status.reasons.includes('locked')) { text = t('status.locked'); tone = 'bad'; }
+  else if (status.reasons.includes('shut')) { text = t('errors.tenant.locked'); tone = 'bad'; }
   else if (status.reasons.includes('session') || status.reasons.includes('update_required')) { text = t(reason === 'session' ? 'status.session' : 'sync.reason.update_required'); tone = 'bad'; }
   else if (status.reasons.includes('offline')) { text = t('status.offline'); tone = 'wait'; }
   else if (status.failing > 0) { text = t('status.failing'); tone = 'bad'; }
@@ -122,7 +123,7 @@ export function SyncScreen({ runtime, state, status, now }: { runtime: ShellRunt
     <Page title={t('sync.title')}>
       <Button label={state.syncing ? t('sync.syncing') : t('sync.now')} busy={state.syncing} onPress={() => void runtime.syncNow(true)} />
       {status?.lastSyncedAt ? <Body muted>{t('sync.last', { minutes: minutesSince(status.lastSyncedAt, now) ?? 0 })}</Body> : <Body muted>{t('sync.never')}</Body>}
-      {status?.reasons.filter((r) => r !== 'idle').map((r) => <Card key={r} title={t(`sync.reason.${r}` as MessageKey)}>{r === 'clock' && status.clockSkewSeconds !== null ? <Body>{t('sync.clock_skew', { minutes: Math.max(1, Math.round(status.clockSkewSeconds / 60)) })}</Body> : null}</Card>)}
+      {status?.reasons.filter((r) => r !== 'idle').map((r) => <Card key={r} title={t((r === 'shut' ? 'errors.tenant.locked' : `sync.reason.${r}`) as MessageKey)}>{r === 'clock' && status.clockSkewSeconds !== null ? <Body>{t('sync.clock_skew', { minutes: Math.max(1, Math.round(status.clockSkewSeconds / 60)) })}</Body> : null}</Card>)}
       {items === null ? <ActivityIndicator accessibilityLabel={t('sync.syncing')} /> : items.length === 0 ? <Body muted>{t('sync.empty')}</Body> : items.map((item) => (
         <Card key={item.key} title={item.command} label={`${item.command}. ${t(`sync.state.${item.state}` as MessageKey)}`}>
           <Chip label={t(`sync.state.${item.state}` as MessageKey)} tone={tone(item.state)} />

@@ -86,6 +86,24 @@ describe('Attendance map', () => {
     expect(sent.find((c) => c.url.startsWith('/api/hrm/attendance/location-map'))!.url).not.toContain('precision=');
   });
 
+  it('FR_HRM_ROL_03 S1.81c offers no exact position, and says nothing about a missing one, to a role that hides restricted fields', async () => {
+    serve((_method, url) => {
+      if (url.startsWith('/api/hrm/attendance/location-map')) return json(mapAnswer({ exact: false }));
+      if (url.startsWith('/api/hrm/attendance/location-evidence/ev1')) return json(evidence({ position: null, positionHidden: true, cell: '24.86,67.01' }));
+      return json({ items: [] });
+    });
+    show(<LocationMapScreen />, shell(HR), '/time/map');
+    const table = await screen.findByRole('table', { name: 'Punches in words' });
+    const choice = screen.getByRole('radiogroup', { name: 'Show positions' });
+    expect(within(choice).getAllByRole('radio')).toHaveLength(2);
+    expect(within(choice).queryByRole('radio', { name: 'Exact position' })).toBeNull();
+    await userEvent.setup().click(within(table).getByRole('button', { name: 'Evidence of E-101' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Evidence of a phone punch' });
+    expect(await within(drawer).findByText('24.86,67.01')).toBeTruthy();
+    expect(within(drawer).queryByText('Position')).toBeNull();
+    expect(within(drawer).queryByText('Not kept')).toBeNull();
+  });
+
   it('FR_HRM_ATT_69 shows the empty state, a refusal in words and the denied state', async () => {
     serve((_method, url) => (url.startsWith('/api/hrm/attendance/location-map') ? json(mapAnswer({ points: [], counts: { points: 0, people: 0, inside: 0, outside: 0, exceptions: 0, openExceptions: 0, syncedLater: 0 } })) : json({ items: [] })));
     show(<LocationMapScreen />, shell(READ), '/time/map');

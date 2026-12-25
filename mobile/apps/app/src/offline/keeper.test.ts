@@ -26,7 +26,7 @@ function rig(options: { wrongKeyOnce?: boolean; full?: { times: number } } = {})
     },
     deleteFiles: async () => { deleted += 1; files.clear(); },
   };
-  return { keeper: new DatabaseKeeper(ports, 'erp.db'), secrets, files, opened, deleted: () => deleted };
+  return { restart: () => new DatabaseKeeper(ports, 'erp.db'), keeper: new DatabaseKeeper(ports, 'erp.db'), secrets, files, opened, deleted: () => deleted };
 }
 
 describe('database keeper (FR-HRM-OFF-02, OFF-11, OFF-12)', () => {
@@ -89,6 +89,28 @@ describe('database keeper (FR-HRM-OFF-02, OFF-11, OFF-12)', () => {
     expect(await r.keeper.unsynced()).toBe(1);
     await r.keeper.close();
     expect(await r.keeper.unsynced()).toBe(1);
+  });
+
+  it('OFF-12 (S1.76a R-1980): what waits is counted in the file after a restart too, and leaves the database closed; a busy phone counts as holding something, no key or a wrong key does not', async () => {
+    const full = { times: 0 };
+    const r = rig({ full });
+    expect(await r.keeper.holdsUnsent()).toBe(false); // a new phone: no file is made to find that out
+    expect(r.opened).toEqual([]);
+    const store = (await r.keeper.open(false))!;
+    expect(await r.keeper.holdsUnsent()).toBe(false);
+    const action = { key: 'k1', command: 'c', method: 'POST' as const, path: '/p', body: {}, capturedAt: '2026-12-14T08:00:00Z', evidence: [], state: 'captured' as const, attempts: 0, failures: 0, nextAttemptAt: null, reason: null, conflict: null, receivedAt: null, clockFlagged: false, skewSeconds: null, resultRef: null, replacesKey: null };
+    await store.put(action);
+    expect(await r.keeper.holdsUnsent()).toBe(true);
+    await r.keeper.close();
+    const restarted = r.restart();
+    expect(await restarted.unsynced()).toBe(0); // what the memory of a restarted app says
+    expect(await restarted.holdsUnsent()).toBe(true);
+    expect(restarted.isOpen).toBe(false);
+    full.times = 2;
+    expect(await restarted.holdsUnsent()).toBe(true);
+    expect(r.deleted()).toBe(0);
+    r.secrets.set(DATABASE_KEY, 'f'.repeat(64));
+    expect(await restarted.holdsUnsent()).toBe(false);
   });
 
   it('erase closes the database, deletes the key and the file, and runs every step even when one fails', async () => {

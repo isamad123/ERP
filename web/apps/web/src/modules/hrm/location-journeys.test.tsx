@@ -73,6 +73,15 @@ describe('Field journeys', () => {
     expect(sent.find((c) => c.url.includes('/journeys?'))?.url).toBe('/api/hrm/attendance/journeys?employmentId=e1&date=2027-03-10');
   });
 
+  it('FR_HRM_ROL_03 S1.81c offers the map cell but no exact position to a role that hides restricted fields', async () => {
+    server({ journey: () => json(journey({ precision: 'grid', evidence: true, exact: false })) });
+    show(<FieldJourneysScreen />, shell(HR), '/time/journeys');
+    await choosePerson(userEvent.setup());
+    const choice = await screen.findByRole('radiogroup', { name: 'Show positions' });
+    expect(within(choice).getAllByRole('radio')).toHaveLength(2);
+    expect(within(choice).queryByRole('radio', { name: 'Exact position' })).toBeNull();
+  });
+
   it('CR_199_R_1920 asks for the acceptable use and the purpose before a position, and shows the map cell after', async () => {
     let acknowledged = false;
     server({ journey: (url) => {

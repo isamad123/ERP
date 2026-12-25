@@ -23,6 +23,8 @@ function server() {
     user: 'user-1', n: 0, requests: [] as { path: string; body: Record<string, unknown>; auth?: string }[], confirms: [] as string[],
     /** The next request of a path waits for this promise; what it answers (if anything) is the server's answer. */
     hold: new Map<string, Promise<HttpResponse | undefined>>(),
+    /** The server turns these paths away before it looks at them (a customer that is shut, a blocked phone). */
+    turnedAway: null as { status: number; code: string; paths: string[] } | null,
   };
   const tokens = () => {
     s.n += 1;
@@ -42,6 +44,7 @@ function server() {
       const answer = await held;
       if (answer) return answer;
     }
+    if (s.turnedAway?.paths.includes(r.path)) return reply(s.turnedAway.status, { title: s.turnedAway.code });
     if (s.wipe) return reply(401, { title: 'errors.iam.device.wipe_required' });
     switch (r.path) {
       case '/api/iam/auth/sign-in':
@@ -90,6 +93,7 @@ function phone(managed: Record<string, string> = {}) {
     eraseFiles: async () => { log.push('erase:files'); },
     endAlerts: () => { log.push('alerts:end'); },
     unsynced: async () => 2,
+    mayErase: async () => true,
   };
   return { store, guarded, keys, platform, log };
 }
@@ -250,6 +254,85 @@ describe('Session controller (S1.65b items 6 to 10)', () => {
     expect(r.p.store.has('erp.session.refresh')).toBe(false);
   });
 
+  // What the real server refuses in each state (docs/reviews/S1.76a-assurance-review.md, M1): a read-only customer still answers reads.
+  const POLICY = '/api/kernel/mobile/policy';
+  const STEP_UP = '/api/iam/step-up';
+  const REFRESH = '/api/iam/auth/refresh';
+  const shutStates = [
+    { status: 403, code: 'errors.tenant.locked', paths: [POLICY, STEP_UP] },
+    { status: 403, code: 'errors.licence.locked', paths: [POLICY, STEP_UP] },
+    { status: 403, code: 'errors.tenant.read_only', paths: [STEP_UP] },
+    { status: 503, code: 'errors.tenant.maintenance', paths: [POLICY, STEP_UP, REFRESH] },
+    { status: 404, code: 'errors.tenant.not_found', paths: [POLICY, STEP_UP, REFRESH] },
+  ];
+
+  it.each(shutStates.filter((s) => s.code !== 'errors.tenant.read_only'))('S1.76a R-1976: $code at a password unlock says so and stays closed; the session and the data stay, and the next unlock after the customer opens works', async (state) => {
+    const r = await signedIn();
+    r.controller.lockNow();
+    r.p.log.length = 0;
+    r.srv.s.turnedAway = state;
+    expect(await r.controller.unlockWithPassword('pw')).toEqual({ name: 'locked', method: 'password', error: state.code });
+    expect(r.vault.isOpen).toBe(false);
+    expect((await r.vault.stored()).present).toBe(true);
+    const again = rig({ over: { srv: r.srv, p: r.p } }); // the app is closed and started again meanwhile
+    expect(await again.controller.start()).toMatchObject({ name: 'locked' });
+    expect(await again.controller.unlockWithPassword('pw')).toMatchObject({ name: 'locked', error: state.code });
+    r.srv.s.turnedAway = null;
+    expect(await again.controller.unlockWithPassword('pw')).toMatchObject({ name: 'ready' });
+    expect(r.p.log.filter((l) => l.startsWith('erase'))).toEqual([]);
+  });
+
+  it('S1.76a R-1976 (re-check RM1): a read-only customer refuses the password check but takes a sign-in: the person signs in again and is let in, and nothing that waits is erased or asked about', async () => {
+    const r = await signedIn();
+    let asked = 0;
+    r.p.platform.mayErase = async () => { asked += 1; return false; };
+    r.p.log.length = 0;
+    r.srv.s.turnedAway = shutStates.find((s) => s.code === 'errors.tenant.read_only')!;
+    for (let lock = 0; lock < 2; lock += 1) { // at every inactivity lock again
+      r.controller.lockNow();
+      expect(await r.controller.unlockWithPassword('pw')).toEqual({ name: 'signed_out', reason: 'errors.tenant.read_only' });
+      expect(await r.controller.start()).toMatchObject({ name: 'sign_in' });
+      expect(await r.controller.signIn('E-1001', 'pw')).toMatchObject({ name: 'ready' });
+    }
+    expect([asked, r.p.log.filter((l) => l.startsWith('erase')), r.p.store.get(StoreKeys.owner)]).toEqual([0, [], 'user-1']);
+  });
+
+  it.each(shutStates)('S1.76a R-1976: $code at a biometric unlock opens the app on its stored data like offline, only within the offline limit', async (state) => {
+    const r = rig();
+    r.srv.s.biometric = 'required';
+    await r.controller.start();
+    await r.controller.submitSetup('acme');
+    await r.controller.signIn('E-1001', 'pw');
+    await r.controller.chooseBiometric(true);
+    r.controller.lockNow();
+    r.srv.s.turnedAway = state;
+    expect(await r.controller.unlockWithBiometric()).toMatchObject({ name: 'ready', policy: { inactivityLockMinutes: 5 } });
+    if (state.paths.includes(POLICY)) {
+      r.controller.lockNow();
+      r.advance(49 * 3_600_000);
+      expect(await r.controller.unlockWithBiometric()).toEqual({ name: 'offline_locked', error: state.code });
+      expect(await r.vault.read()).toBeNull();
+    }
+    r.srv.s.turnedAway = null;
+    r.controller.lockNow();
+    expect((await r.controller.unlockWithBiometric()).name).toBe('ready');
+  });
+
+  it('S1.76a R-1976: a customer shut while the phone waits for approval keeps it waiting; a blocked phone is still signed out', async () => {
+    const r = rig();
+    r.srv.s.trust = 'pending';
+    r.srv.s.trustRequired = true;
+    await r.controller.start();
+    await r.controller.submitSetup('acme');
+    expect((await r.controller.signIn('E-1001', 'pw')).name).toBe('approval');
+    r.srv.s.turnedAway = shutStates[0]!;
+    expect(await r.controller.checkApproval(1)).toEqual({ name: 'approval', attempt: 1, error: 'errors.tenant.locked' });
+    expect(r.timers.length).toBeGreaterThan(0);
+    r.srv.s.turnedAway = { status: 403, code: 'errors.iam.device.blocked', paths: [POLICY] };
+    expect(await r.controller.checkApproval(1)).toEqual({ name: 'signed_out', reason: 'errors.iam.device.blocked' });
+    expect((await r.vault.stored()).present).toBe(false);
+  });
+
   it('FR-HRM-OFF-11: past the maximum offline period the stored data stays locked until the server answers', async () => {
     const r = rig();
     r.srv.s.biometric = 'required';
@@ -395,6 +478,63 @@ describe('Session controller (S1.65b items 6 to 10)', () => {
     expect(erased(r)).toEqual(['erase:database', 'erase:files']);
     expect(states.filter((x) => /^(ready|biometric|approval|update)/.test(x)).every((x) => x.endsWith(':2'))).toBe(true);
     expect(r.p.store.get(StoreKeys.owner)).toBe('user-2');
+  });
+
+  it('FR-HRM-OFF-12 (S1.76a R-1980): a colleague\'s sign-in erases unsent work only after a yes; after a no it waits for its owner, also when the app was closed at the question', async () => {
+    const r = await signedIn();
+    r.controller.lockNow();
+    r.srv.s.refreshValid = false;
+    await r.controller.unlockWithPassword('pw');
+    Object.assign(r.srv.s, { refreshValid: true, user: 'user-2' });
+    r.p.log.length = 0;
+    let asked = 0;
+    let answer: () => Promise<boolean> = () => new Promise(() => undefined);
+    r.p.platform.mayErase = () => { asked += 1; return answer(); };
+    await r.controller.start();
+    const shown: string[] = [];
+    r.controller.subscribe((x) => shown.push(x.name));
+    void r.controller.signIn('E-2002', 'pw');
+    await turns();
+    expect([asked, shown.every((x) => x === 'sign_in'), erased(r)]).toEqual([1, true, []]); // the question is open: nothing of the company shows, nothing is erased
+    // The app is closed at the question. The colleague's session is on the phone, but the unlock asks again.
+    const again = rig({ over: { srv: r.srv, p: r.p } });
+    await again.controller.start();
+    answer = async () => false;
+    r.srv.s.requests.length = 0;
+    expect((await again.controller.unlockWithPassword('pw')).name).toBe('sign_in');
+    await turns();
+    expect(asked).toBe(2);
+    expect(r.srv.s.requests.map((q) => q.path)).toContain('/api/iam/auth/sign-out'); // the colleague's session ends on the server too
+    expect((await again.vault.stored()).present).toBe(false);
+    expect([erased(r), r.p.store.get(StoreKeys.owner)]).toEqual([[], 'user-1']);
+    // the owner signs in: nobody is asked, the work is there
+    r.srv.s.user = 'user-1';
+    expect((await again.controller.signIn('E-1001', 'pw')).name).toBe('ready');
+    expect([asked, erased(r)]).toEqual([2, []]);
+    // the colleague again, now with a yes
+    r.srv.s.user = 'user-2';
+    answer = async () => true;
+    expect((await again.controller.signIn('E-2002', 'pw')).name).toBe('biometric');
+    expect([asked, erased(r), r.p.store.get(StoreKeys.owner)]).toEqual([3, ['erase:database', 'erase:files'], 'user-2']);
+  });
+
+  it('FR-HRM-OFF-12 (S1.76a R-1980, re-check RL2): a yes that comes after that sign-in is over erases nothing', async () => {
+    const r = await signedIn();
+    r.controller.lockNow();
+    r.srv.s.refreshValid = false;
+    await r.controller.unlockWithPassword('pw');
+    Object.assign(r.srv.s, { refreshValid: true, user: 'user-2' });
+    r.p.log.length = 0;
+    let yes: (value: boolean) => void = () => undefined;
+    r.p.platform.mayErase = () => new Promise((resolve) => { yes = resolve; });
+    await r.controller.start();
+    void r.controller.signIn('E-2002', 'pw');
+    await turns();
+    r.srv.s.user = 'user-1'; // the owner signs in while the question to the colleague is still open
+    expect(await r.controller.signIn('E-1001', 'pw')).toMatchObject({ name: 'ready' });
+    yes(true);
+    await turns();
+    expect([erased(r), r.p.store.get(StoreKeys.owner), r.controller.state.name]).toEqual([[], 'user-1', 'ready']);
   });
 
   it('FR-HRM-OFF-12 (R-1802): when the first person\'s data cannot be erased the other person is not let in, and the app tries again until it is gone', async () => {

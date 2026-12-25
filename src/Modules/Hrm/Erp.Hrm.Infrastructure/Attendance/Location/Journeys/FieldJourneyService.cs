@@ -3,7 +3,6 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Attendance;
-using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Contracts.Tasks;
@@ -78,11 +77,18 @@ internal sealed class FieldJourneyService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { [query.Date is not null ? "date" : "to"] = [rangeError] });
         }
 
-        // Positions only for a person the evidence grant covers too, and only through a role whose own field rules show one (S1.81c, R-1929).
+        // Positions only for a person the evidence grant covers too, and only through a role whose own field rules show one: the grid as class personal, the exact position as
+        // class restricted beside it (S1.81c, R-1929), by the same check as the map.
+        var shown = await map.ShownOfAsync(person.Id, ct).ConfigureAwait(false);
         var evidence = await map.EvidenceAllowedAsync(person.CompanyId, ct).ConfigureAwait(false)
             && await scope.AllowsAsync(person, LocationMapService.EvidenceScope, "read", Source, ct).ConfigureAwait(false)
-            && await PositionShownAsync(person, ct).ConfigureAwait(false);
+            && shown.Grid;
         var (precision, precisionError) = LocationMapRules.PrecisionFor(query.Precision, evidence);
+        if (precisionError is null && precision == LocationMapRules.PrecisionExact && !shown.Exact)
+        {
+            precisionError = LocationMapRules.EvidencePermission;
+        }
+
         if (precisionError is not null)
         {
             return precisionError == LocationMapRules.EvidencePermission ? PeopleResult.Forbidden(precisionError)
@@ -120,6 +126,7 @@ internal sealed class FieldJourneyService(
             to,
             precision,
             evidence,
+            exact = evidence && shown.Exact,
             truncated,
             days = Days(from, to, days),
             sites = await map.SitesAsync(person.CompanyId, SitesOf(stops), to, ct).ConfigureAwait(false),
@@ -190,13 +197,6 @@ internal sealed class FieldJourneyService(
     }
 
     // ------------------------------------------------------------------ helpers
-
-    /// <summary>Whether the roles that cover this person show a grid cell: the permission alone opens no position for a role that masks personal fields (R-1929).</summary>
-    private async Task<bool> PositionShownAsync(Employment person, CancellationToken ct)
-    {
-        var plan = await fields.PlanAsync(LocationEvidenceAccess.Fields, LocationMapService.EvidenceScope, "read", Source, ct).ConfigureAwait(false);
-        return (await plan.ResolveAsync([person], Source, ct).ConfigureAwait(false))[0].Of("grid_cell") >= FieldAccessLevel.ReadOnly;
-    }
 
     private static object Stop(StopRow s, string precision, Dictionary<Guid, GeoPoint> positions, bool titles)
     {

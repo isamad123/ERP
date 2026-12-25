@@ -56,7 +56,7 @@ function DayPanel() {
             options={[{ id: '', label: t('loc.jny.pick') }, ...listed.map((p) => ({ id: p.employmentId, label: p.name ? `${p.employeeNo} · ${p.name}` : p.employeeNo }))]} />
         )}
         {(journey.data?.evidence === true || gate !== null) && (
-          <PrecisionField value={precision || journey.data?.precision || 'grid'} onChange={(v) => { setPrecision(v); setPurpose(undefined); }} />
+          <PrecisionField value={precision || journey.data?.precision || 'grid'} exact={journey.data?.exact} onChange={(v) => { setPrecision(v); setPurpose(undefined); }} />
         )}
       </form>
       {(people.isLoading || journey.isLoading) && <Skeleton lines={5} />}

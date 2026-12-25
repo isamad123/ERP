@@ -278,6 +278,36 @@ public sealed partial class FieldJourneyTests
         Assert.DoesNotContain(Num(at.Lat), journey.Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Forbidden, (await JourneyAsync(masked, r.Employment, day, "&precision=grid")).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await JourneyAsync(masked, r.Employment, day, "&precision=exact")).Status);
+
+        // The shipped auditor reads no journey at all: its pattern hrm.*.read would match this permission too, so the role excludes it (R-1920, R-1927).
+        var auditor = await JourneyAsync(await _h.UserAsync(Ct, null, "auditor"), r.Employment, day);
+        Assert.True(auditor.Status == HttpStatusCode.Forbidden, $"{auditor.Status} {auditor.Body}");
+
+        // The exact position is class restricted (review S1.81c M1): a role that shows personal but hides restricted fields gets the map cell, never the position.
+        async Task<Guid> WithRulesAsync(string restricted)
+        {
+            var role = await _h.RoleAsync(Ct, ["hrm.field_journeys.read", "hrm.location_evidence.read"], [("*", "all")], [("*", "class:personal", "read_only"), ("*", "class:restricted", restricted)]);
+            var user = await _h.UserAsync(Ct);
+            await _h.AssignAsync(user, role, null, _h.Today.AddDays(-1), null, Ct);
+            Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(user, Root + "/location-use/acknowledge", new { version = 1, language = "en" }, Ct)).Status);
+            return user;
+        }
+
+        var gridOnly = await WithRulesAsync("hidden");
+        journey = await JourneyAsync(gridOnly, r.Employment, day);
+        Assert.True(journey.Status == HttpStatusCode.OK, journey.Body);
+        Assert.Equal("grid", journey.Text("precision"));
+        Assert.False(journey.Json.GetProperty("exact").GetBoolean());
+        Assert.Contains(Stops(journey), s => s.GetProperty("cell").ValueKind == JsonValueKind.String);
+        Assert.DoesNotContain(Num(at.Lat), journey.Body, StringComparison.Ordinal);
+        var exact = await JourneyAsync(gridOnly, r.Employment, day, "&precision=exact");
+        Assert.True(exact.Status == HttpStatusCode.Forbidden, $"{exact.Status} {exact.Body}");
+        Assert.DoesNotContain(Num(at.Lat), exact.Body, StringComparison.Ordinal);
+
+        exact = await JourneyAsync(await WithRulesAsync("read_only"), r.Employment, day, "&precision=exact");
+        Assert.True(exact.Status == HttpStatusCode.OK, exact.Body);
+        Assert.True(exact.Json.GetProperty("exact").GetBoolean());
+        Assert.Contains(Num(at.Lat), exact.Body, StringComparison.Ordinal);
     }
 
     [Trait("Requirement", "FR-XM-32")]

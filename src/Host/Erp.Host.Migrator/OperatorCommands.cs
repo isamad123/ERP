@@ -364,6 +364,16 @@ public static class OperatorCommands
             {
                 await c.Output.WriteLineAsync($"{o.Code}: WARNING {warning}; a platform Super Admin can run `tenant admin-role-repair --code {o.Code} --reason ...`").ConfigureAwait(false);
             }
+
+            if (o.GrantsRevoked > 0)
+            {
+                await c.Output.WriteLineAsync($"{o.Code}: {o.GrantsRevoked} permission(s) taken from shipped roles that no longer include them").ConfigureAwait(false);
+            }
+
+            foreach (var role in o.RolesHoldingExcluded)
+            {
+                await c.Output.WriteLineAsync($"{o.Code}: REVIEW role {role}: no shipped role of this kind includes them; the role is the customer's own, so its administrator decides").ConfigureAwait(false);
+            }
         }
 
         await c.Output.WriteLineAsync($"customers: {outcomes.Count(o => o.Succeeded)} migrated, {outcomes.Count(o => !o.Succeeded)} failed").ConfigureAwait(false);

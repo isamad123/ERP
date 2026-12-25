@@ -96,7 +96,7 @@ function MapPanel() {
             error={employment === null && !people.isPending ? t('loc.map.person.unknown') : null} help={t('loc.map.person.help')} />
         )}
         {showsPrecision && (
-          <PrecisionField value={precision || data?.precision || 'grid'} onChange={(v) => { setPrecision(v); setPurpose(undefined); }} />
+          <PrecisionField value={precision || data?.precision || 'grid'} exact={data?.exact} onChange={(v) => { setPrecision(v); setPurpose(undefined); }} />
         )}
       </form>
       {!evidenceRight && <p className="erp-small erp-muted">{t('loc.map.siteOnly')}</p>}

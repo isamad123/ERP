@@ -193,7 +193,7 @@ function EvidenceFacts({ evidence: v }: { evidence: Evidence }) {
         {fact('loc.evidence.phone', <bdi>{[v.platform, v.appVersion].filter(Boolean).join(' ') || t('loc.none')}</bdi>)}
         {fact('loc.evidence.risk', flags.length === 0 ? t('loc.evidence.noRisk') : <ul className="erp-loc-list">{flags.map((k) => <li key={k}>{t(`loc.risk.${k}` as MessageKey)}</li>)}</ul>)}
         {fact('loc.evidence.reason', v.reason ? <bdi>{v.reason}</bdi> : t('loc.none'))}
-        {fact('loc.evidence.position', v.position
+        {!v.positionHidden && fact('loc.evidence.position', v.position
           ? <span dir="ltr">{`${f.coordinate(v.position.latitude)}, ${f.coordinate(v.position.longitude)}`}{v.position.accuracyM !== null ? ` ± ${f.metres(v.position.accuracyM)}` : ''}</span>
           : v.purgedAt ? t('loc.evidence.purged', { day: f.instant(v.purgedAt) }) : t('loc.evidence.notKept'))}
         {fact('loc.evidence.cell', v.cell ? <span dir="ltr">{v.cell}</span> : t('loc.none'))}
@@ -243,9 +243,9 @@ export function PositionGate({ gate, error, onAcknowledged, onPurpose, onWithout
 }
 
 /** How precisely positions are shown, for a viewer who may see them. */
-export function PrecisionField({ value, onChange }: { value: Precision; onChange: (value: Precision) => void }) {
+export function PrecisionField({ value, exact, onChange }: { value: Precision; exact: boolean | undefined; onChange: (value: Precision) => void }) {
   const { t } = useText();
-  return <RadioGroupField label={t('loc.map.precision')} value={value} onChange={(v) => onChange(v as Precision)} options={(['site', 'grid', 'exact'] as const).map((p) => ({ id: p, label: t(`loc.precision.${p}` as MessageKey) }))} />;
+  return <RadioGroupField label={t('loc.map.precision')} value={value} onChange={(v) => onChange(v as Precision)} options={(['site', 'grid', 'exact'] as const).filter((p) => p !== 'exact' || exact !== false).map((p) => ({ id: p, label: t(`loc.precision.${p}` as MessageKey) }))} />;
 }
 
 /** The map cell or the coordinates of a point, when the answer holds them. */

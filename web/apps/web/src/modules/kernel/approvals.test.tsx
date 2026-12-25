@@ -107,7 +107,8 @@ describe('FR-KRN-WFL-08 FR-XM-32 approval inbox', () => {
     show('/approvals/tasks/t1');
     const panel = await screen.findByRole('complementary', { name: 'Request details' });
     const decide = await within(panel).findByRole('group', { name: 'Your decision' });
-    expect(within(decide).getAllByRole('button').map((b) => b.textContent)).toEqual(['Approve', 'Reject', 'Ask for information']);
+    // S1.79b (redesign brief): reject comes last, away from approve.
+    expect(within(decide).getAllByRole('button').map((b) => b.textContent)).toEqual(['Approve', 'Ask for information', 'Reject']);
     expect(within(panel).getByText('1,250.5000')).toBeTruthy(); // the exact decimal text
     expect(within(panel).getAllByText(/For .Sara Khan./).length).toBeGreaterThan(0);
 

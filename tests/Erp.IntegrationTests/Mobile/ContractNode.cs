@@ -10,9 +10,14 @@ namespace Erp.IntegrationTests.Mobile;
 /// </summary>
 internal static class ContractNode
 {
-    public static async Task RunAsync(string root, string scenario, string clientRoot, int port, IReadOnlyDictionary<string, string> environment, Func<JsonObject, Task<JsonObject>> answer,
-        CancellationToken ct)
+    public static Task RunAsync(string root, string scenario, string clientRoot, int port, IReadOnlyDictionary<string, string> environment, Func<JsonObject, Task<JsonObject>> answer,
+        CancellationToken ct) => RunAsync(root, [Path.Combine("mobile", "tests", "contract", "run.ts"), scenario], clientRoot, port, environment, answer, null, ct);
+
+    /// <summary>The same for another runner (S1.76a): its script with arguments, and a listener for the lines it prints before the verdict.</summary>
+    public static async Task RunAsync(string root, string[] script, string clientRoot, int port, IReadOnlyDictionary<string, string> environment, Func<JsonObject, Task<JsonObject>> answer,
+        Action<string>? listener, CancellationToken ct)
     {
+        var scenario = script[^1];
         var start = new ProcessStartInfo("node")
         {
             WorkingDirectory = root,
@@ -20,7 +25,7 @@ internal static class ContractNode
             RedirectStandardInput = true,
             RedirectStandardError = true,
         };
-        foreach (var arg in new[] { "--experimental-transform-types", "--no-warnings", Path.Combine("mobile", "tests", "contract", "run.ts"), scenario })
+        foreach (var arg in script.Prepend("--no-warnings").Prepend("--experimental-transform-types"))
         {
             start.ArgumentList.Add(arg);
         }
@@ -39,6 +44,7 @@ internal static class ContractNode
         while (await node.StandardOutput.ReadLineAsync(ct) is { } line)
         {
             output.AppendLine(line);
+            listener?.Invoke(line);
             if (line.StartsWith("@@ASK ", StringComparison.Ordinal))
             {
                 var reply = await answer(JsonNode.Parse(line[6..])!.AsObject());

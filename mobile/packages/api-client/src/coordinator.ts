@@ -1,4 +1,4 @@
-import { ApiError, OfflineError } from './errors.ts';
+import { ApiError, OfflineError, customerShut } from './errors.ts';
 import type { ApiClient } from './client.ts';
 import type { Outbox } from './outbox.ts';
 import type { OfflineStore } from './store.ts';
@@ -8,7 +8,7 @@ import type { SyncStatus } from './syncStatus.ts';
 import type { Clock } from './types.ts';
 
 export interface SyncOutcome {
-  /** `done` = reached the server and finished; `offline` = no answer; `session` = the session ended (sign-in again); `wipe` = the server ordered a wipe; `update` = the app is too old; `locked` = the policy's offline limit locked the data; `busy` = a run was already going. */
+  /** `done` = reached the server and finished; `offline` = no answer; `session` = the session ended (sign-in again) or the customer is shut (`status()` says which); `wipe` = the server ordered a wipe; `update` = the app is too old; `locked` = the policy's offline limit locked the data; `busy` = a run was already going. */
   result: 'done' | 'offline' | 'session' | 'wipe' | 'update' | 'locked';
   pulled: number;
   sent: number;
@@ -27,6 +27,7 @@ export class SyncCoordinator {
   private running: Promise<SyncOutcome> | null = null;
   private online = true;
   private sessionEnded = false;
+  private shut = false;
   private updateRequired = false;
   private locked = false;
   private listeners = new Set<() => void>();
@@ -76,7 +77,7 @@ export class SyncCoordinator {
       } catch (error) {
         // The person may no longer read here (a role taken away while the phone was offline). What they did before that is still judged by their rights of that day (OFF-04), so the queue
         // goes first and the refusal is reported after (S1.76a, R-1794). Only this one answer is about the person: a suspended customer, a locked licence, a blocked phone or a gateway refuses
-        // everything without a receipt, which would settle each waiting action as refused for good, so the queue stays (review H1).
+        // everything without a receipt, so the queue stays: it would be sent for nothing or, behind a blocked phone or a gateway, settled as refused for good (review H1).
         if (!(error instanceof ApiError && error.code === 'errors.access.forbidden')) throw error;
         refused = error;
       }
@@ -100,6 +101,7 @@ export class SyncCoordinator {
       await this.store.set(LAST_SYNC, this.clock.now().toISOString());
       this.online = true;
       this.sessionEnded = false;
+      this.shut = false;
       this.updateRequired = false;
     } catch (error) {
       return this.fail(error, out);
@@ -117,10 +119,12 @@ export class SyncCoordinator {
       if (error.code === 'errors.iam.device.wipe_required') return { ...out, result: 'wipe' };
       if (error.status === 426) {
         this.updateRequired = true;
+        this.shut = false;
         return { ...out, result: 'update' };
       }
       if (error.status === 401 || error.status === 403) {
-        this.sessionEnded = true;
+        this.shut = customerShut(error);
+        this.sessionEnded = !this.shut;
         return { ...out, result: 'session' };
       }
     }
@@ -140,6 +144,7 @@ export class SyncCoordinator {
       online: this.online,
       locked: this.locked,
       sessionEnded: this.sessionEnded,
+      shut: this.shut,
       updateRequired: this.updateRequired,
     });
   }

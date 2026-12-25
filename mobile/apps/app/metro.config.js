@@ -12,6 +12,8 @@ config.resolver.assetExts = [...config.resolver.assetExts, 'catalog'];
 const resolve = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, name, platform) => {
   if (!context.dev && name === 'expo/devtools') return { type: 'empty' };
+  // S1.76a (R-1971): the app opens its encrypted database itself, never through expo-sqlite's React provider, which the library's front door brings along (tests/unit/release-bundle.test.ts).
+  if (!context.dev && name === './hooks' && /[\\/]expo-sqlite[\\/]build[\\/]index\.js$/.test(context.originModulePath)) return { type: 'empty' };
   return (resolve ?? context.resolveRequest)(context, name, platform);
 };
 module.exports = config;

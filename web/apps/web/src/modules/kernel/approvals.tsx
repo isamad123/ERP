@@ -222,7 +222,8 @@ function TaskMarks({ overdue, escalation, waiting, actingFor, queue }: { overdue
 
 // ---------------------------------------------------------------------- task detail
 
-const DECISIONS: readonly TaskAction[] = ['approve', 'reject', 'return', 'ask'];
+// S1.79b: approve first, reject last and apart from it (the brief: "Approve" stays well away from "Reject").
+const DECISIONS: readonly TaskAction[] = ['approve', 'return', 'ask'];
 
 function TaskPanel({ taskId, onDone }: { taskId: string; onDone: () => void }) {
   const { t, server } = useText();
@@ -295,11 +296,12 @@ function TaskPanel({ taskId, onDone }: { taskId: string; onDone: () => void }) {
         <div className="erp-row erp-decisions" role="group" aria-label={t('approvals.detail.decide')}>
           {allowed.includes('claim') && <Button variant="secondary" isPending={busy === 'claim'} onPress={() => { void quick('claim'); }}>{t('approvals.action.claim')}</Button>}
           {DECISIONS.filter((a) => allowed.includes(a)).map((a) => (
-            <Button key={a} variant={a === 'approve' ? 'primary' : a === 'reject' ? 'danger' : 'secondary'} onPress={() => { setError(null); setAction(a); }}>
+            <Button key={a} variant={a === 'approve' ? 'primary' : 'secondary'} onPress={() => { setError(null); setAction(a); }}>
               {t(`approvals.action.${a}` as MessageKey)}
             </Button>
           ))}
           {allowed.includes('release') && <Button variant="quiet" isPending={busy === 'release'} onPress={() => { void quick('release'); }}>{t('approvals.action.release')}</Button>}
+          {allowed.includes('reject') && <Button variant="danger" onPress={() => { setError(null); setAction('reject'); }}>{t('approvals.action.reject')}</Button>}
         </div>
       ) : (
         <p className="erp-muted">{writable ? t('approvals.detail.noActions') : t('approvals.detail.readOnly')}</p>
@@ -407,7 +409,7 @@ function DecisionDialog({ action, taskId, reasonRequired, title, onClose }: {
     <Dialog title={t(`approvals.dialog.${action}` as MessageKey, { title })} isOpen onOpenChange={(open) => { if (!open && !pending) void onClose(false); }}
       actions={() => (
         <>
-          <Button variant="quiet" isDisabled={pending} onPress={() => { void onClose(false); }}>{t('common.cancel')}</Button>
+          <Button variant="secondary" isDisabled={pending} onPress={() => { void onClose(false); }}>{t('common.cancel')}</Button>
           <Button variant={action === 'reject' ? 'danger' : 'primary'} isPending={pending} onPress={() => { void submit(); }}>{t(`approvals.action.${action}` as MessageKey)}</Button>
         </>
       )}>

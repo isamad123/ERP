@@ -174,6 +174,32 @@ describe('the review fixes of part b (S1.70b review M1, L2, L3)', () => {
     await expect(typeRefused(item({ evidence: ['p1'] }))).rejects.toMatchObject({ code: 'errors.document.type_not_allowed' });
   });
 
+  it('S1.76a R-1970: a customer that is shut says nothing about the task: the action is never sent without its files because of it', async () => {
+    const { ApiError } = await import('./errors.ts');
+    const shelf = new EvidenceShelf(memory());
+    await shelf.add(photo('s1', 'signature'), new Uint8Array([2]));
+    for (const [status, code] of [[403, 'errors.tenant.locked'], [403, 'errors.licence.locked'], [403, 'errors.tenant.read_only'], [404, 'errors.tenant.not_found'],
+      [403, 'errors.iam.device.blocked'], [403, 'errors.iam.device.not_licensed'], [426, 'errors.iam.device.update_required']] as const) {
+      const shut = evidencePreparer(shelf, async () => { throw new ApiError(status, code); });
+      await expect(shut(item({ evidence: ['s1'] }))).rejects.toMatchObject({ code });
+    }
+    expect(await shelf.bytes('s1')).not.toBeNull();
+    expect(await evidencePreparer(shelf, async () => 'file-1')(item({ evidence: ['s1'] }))).toEqual({ signatureFileId: 'file-1' });
+  });
+
+  it('S1.76a R-1978: a plain 403 or 404 without the server\'s own words (a firewall that lets no files through) never sends the action without its files: it waits with them', async () => {
+    const { ApiError } = await import('./errors.ts');
+    const shelf = new EvidenceShelf(memory());
+    await shelf.add(photo('p1'), new Uint8Array([1]));
+    for (const status of [403, 404]) {
+      const firewall = evidencePreparer(shelf, async () => { throw new ApiError(status, `errors.http.${status}`); });
+      await expect(firewall(item({ evidence: ['p1'] }))).rejects.toMatchObject({ status: 503, code: 'errors.tenant.unavailable' }); // the outbox tries again after a 503
+    }
+    expect(await shelf.bytes('p1')).not.toBeNull();
+    const gone = evidencePreparer(shelf, async () => { throw new ApiError(404, 'errors.document.not_found'); }); // the server's own word about the task
+    expect(await gone(item({ body: { comment: 'x' }, evidence: ['p1'] }))).toEqual({ comment: 'x' });
+  });
+
   it('L3: the file id is recorded before the uploader forgets the upload, so a second run never uploads again', async () => {
     const shelf = new EvidenceShelf(memory());
     await shelf.add(photo('p1'), new Uint8Array([1]));

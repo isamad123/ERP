@@ -10,7 +10,7 @@ export interface JourneyStop {
   taskTitle: string | null; distanceM: number | null; latitude: number | null; longitude: number | null; accuracyM: number | null; cell: string | null;
 }
 export interface Journey {
-  employmentId: string; employeeNo: string; from: string; to: string; precision: Precision; evidence: boolean; truncated: boolean; days: { date: string; assigned: boolean }[]; sites: MapSite[];
+  employmentId: string; employeeNo: string; from: string; to: string; precision: Precision; evidence: boolean; exact?: boolean; truncated: boolean; days: { date: string; assigned: boolean }[]; sites: MapSite[];
   map: { tileUrl: string | null; attribution: string | null }; stops: JourneyStop[];
 }
 export type JourneyTarget = 'employees' | 'rule' | 'unit';

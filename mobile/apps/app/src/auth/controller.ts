@@ -3,7 +3,7 @@
 // conventions of docs/runbooks/mobile-api.md. All phone parts are injected (ports.ts), so the whole flow is unit tested without a phone.
 import {
   ApiClient, ApiError, InactivityLock, OfflineError, biometricOffer, checkHost, confirmPendingWipe, lookupTenantEndpoint, mayChangeHost, needsApproval,
-  offlineLocked, parseSetupQr, readManagedConfig, readPolicy, approvalPollDelayMs, subjectOf, wipeDevice,
+  offlineLocked, parseSetupQr, readManagedConfig, readPolicy, approvalPollDelayMs, subjectOf, unreachable, wipeDevice,
 } from '@erp/mobile-api-client';
 import type { Clock, DeviceInfo, PolicyView, SetupTarget, SignInStep, StoredSession } from '@erp/mobile-api-client';
 import type { NetworkPorts, PhonePlatform, SecureKeyStore } from './ports';
@@ -33,7 +33,7 @@ export type Screen =
   | { name: 'approval'; attempt: number; error?: string }
   | { name: 'update'; mode: 'force' | 'refused'; minVersion: string | null }
   | { name: 'locked'; method: 'biometric' | 'password'; error?: string; busy?: boolean }
-  | { name: 'offline_locked' }
+  | { name: 'offline_locked'; error?: string }
   | { name: 'wiped'; discarded: number; failed: string[] }
   | { name: 'signed_out'; reason: string }
   | { name: 'ready'; host: string; updatePrompt: boolean; policy: PolicyView; stepUpError?: string };
@@ -379,6 +379,7 @@ export class SessionController {
    * (time, an administrator, a block) leaves that data for the same person's next sign-in; when somebody else opens a session, or it cannot be told who, it is erased before that
    * session opens it, so nobody sees another person's data and no action is sent in another person's name. Asked at EVERY opening, also at an unlock: the app may have been closed
    * between the sign-in and the erase (review H1). False when the erase failed: the app stays on the "wiped" screen and tries again, and the new session is ended.
+   * Work of the other person that was never sent is erased only after a yes (R-1980); after a no the new session ends and the data waits for its owner.
    */
   private async takeOver(user: string | null, unlock = false): Promise<boolean> {
     const owner = await this.d.store.get(StoreKeys.owner);
@@ -388,6 +389,11 @@ export class SessionController {
     if (user !== null && unlock && owner === null) {
       await this.d.store.set(StoreKeys.owner, user); // set up by an app from before the owner was kept, and nobody signed in since: the data is this person's (review L3)
       return true;
+    }
+    if (!(await this.own(this.d.platform.mayErase()))) {
+      await this.endSession();
+      this.showSignIn();
+      return false;
     }
     const failed = await this.erase(PERSON.slice(1), user);
     if (failed.length > 0) {
@@ -447,15 +453,18 @@ export class SessionController {
     await vault.clear().catch(() => undefined);
   }
 
-  /** Refusals that are not about the typed values: an old app (426) or a phone the server ended. */
-  private stepFailed(e: unknown, otherwise: () => Screen): Screen {
-    if (e === OVER) return this.screen;
+  /** What every step answers alike: an app that is too old (426), a session that is over, a wipe already running (onWipe). Null for anything else. */
+  private settled(e: unknown): Screen | null {
     if (e instanceof ApiError && e.status === 426) {
       return this.showRefused(e.extensions.minVersion as string | undefined);
     }
-    if (e instanceof ApiError && e.code === 'errors.iam.device.wipe_required') {
-      return this.screen; // the wipe is already running (onWipe)
-    }
+    return e === OVER || code(e) === 'errors.iam.device.wipe_required' ? this.screen : null;
+  }
+
+  /** Refusals that are not about the typed values: an old app (426) or a phone the server ended. */
+  private stepFailed(e: unknown, otherwise: () => Screen): Screen {
+    const settled = this.settled(e);
+    if (settled) return settled;
     if (e instanceof ApiError && e.code === 'errors.auth.sign_in_failed' && this.screen.name !== 'sign_in' && this.challenge !== null) {
       // A challenge that ran out or was used up: start again from the password (never says which).
       this.challenge = null;
@@ -481,11 +490,11 @@ export class SessionController {
       await this.d.store.set(StoreKeys.policy, JSON.stringify(body ?? null));
       await this.contact();
     } catch (e) {
-      if (isOffline(e)) {
+      if (unreachable(e)) {
         const cached = await this.cachedPolicy();
         if (offlineLocked(cached, await this.lastContact(), this.d.clock.now())) {
           this.d.vault.lock();
-          return this.show({ name: 'offline_locked' });
+          return this.show({ name: 'offline_locked', error: isOffline(e) ? undefined : code(e) });
         }
         policy = cached;
       } else {
@@ -516,17 +525,11 @@ export class SessionController {
   }
 
   private async sessionFailed(e: unknown): Promise<Screen> {
-    if (e === OVER) return this.screen;
-    if (e instanceof ApiError && e.status === 426) {
-      return this.showRefused(e.extensions.minVersion as string | undefined);
-    }
-    if (e instanceof ApiError && e.code === 'errors.iam.device.wipe_required') {
-      return this.screen;
-    }
+    const settled = this.settled(e);
+    if (settled) return settled;
     if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
       // The session ended (absolute lifetime, idle, revoked by an administrator, sign-out elsewhere) or the phone is blocked or unlicensed: sign in again.
       await this.d.vault.clear();
-      return this.show({ name: 'signed_out', reason: e.code });
     }
     return this.show({ name: 'signed_out', reason: code(e) });
   }
@@ -580,9 +583,9 @@ export class SessionController {
       await this.contact();
       return needsApproval(policy) ? this.waitForApproval(attempt) : this.afterSession(false);
     } catch (e) {
-      if (isOffline(e)) {
+      if (unreachable(e)) {
         this.waitForApproval(attempt);
-        return this.show({ name: 'approval', attempt, error: 'errors.client.offline' });
+        return this.show({ name: 'approval', attempt, error: code(e) });
       }
       return this.sessionFailed(e);
     }
@@ -681,21 +684,23 @@ export class SessionController {
       if (e instanceof ApiError && e.status === 400) {
         return this.show({ name: 'locked', method, error: 'errors.auth.reauthentication_failed' });
       }
-      if (isOffline(e)) {
-        return this.show({ name: 'locked', method, error: 'auth.lock.offline' });
+      if (unreachable(e) && code(e) !== 'errors.tenant.read_only') {
+        // Nobody can check the password now: the app stays closed and the session stays (a customer that is shut included, R-1976). A read-only customer refuses this check for weeks but takes a
+        // sign-in, so there the person signs in again: their work waits for them (RM1).
+        return this.show({ name: 'locked', method, error: isOffline(e) ? 'auth.lock.offline' : code(e) });
       }
       return this.sessionFailed(e);
     }
     return this.afterSession(true);
   }
 
-  /** After the biometric prompt: a fresh access token from the server when it can be reached; offline the app opens on its stored data within OFF-11. */
+  /** After the biometric prompt: a fresh access token from the server when it can be reached; offline, or while the customer is shut (R-1976), the app opens on its stored data within OFF-11. */
   private async reopen(): Promise<Screen> {
     try {
       await this.device();
       if (!(await this.takeOver(subjectOf((await this.own(this.client.refresh())).accessToken), true))) return this.screen;
     } catch (e) {
-      if (!isOffline(e)) {
+      if (!unreachable(e)) {
         return this.sessionFailed(e);
       }
     }
