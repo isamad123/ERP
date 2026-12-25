@@ -46,6 +46,14 @@ public static class PayEndpoints
         Tag(app.MapGet("/api/hrm/pay-periods/{id:guid}/readiness", async (Guid id, IPayCalendarService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ReadinessAsync(id, ct).ConfigureAwait(false))), "record_action", Periods, PayPermissions.ReadinessRead);
 
+        // S1.75b (R-2064): the approved exchange rates of a period, the kernel's reference rates a person may pick from, and the request a second person decides.
+        Tag(app.MapGet("/api/hrm/pay-periods/{id:guid}/rates", async (Guid id, IPayPeriodRateService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ListAsync(id, ct).ConfigureAwait(false))), "record_action", Periods, PayPermissions.RatesRead);
+        Tag(app.MapGet("/api/hrm/pay-periods/{id:guid}/reference-rates", async (Guid id, [FromQuery] string? currency, IPayPeriodRateService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ReferencesAsync(id, currency, ct).ConfigureAwait(false))), "record_action", Periods, PayPermissions.RatesManage);
+        Tag(app.MapPost("/api/hrm/pay-periods/{id:guid}/rates", async (Guid id, PayPeriodRateRequest body, IPayPeriodRateService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.RequestAsync(id, body, ct).ConfigureAwait(false))), "record_action", Periods, PayPermissions.RatesManage);
+
         // S1.34b: components and versions, structures, compensation and revisions.
         Tag(app.MapPost("/api/hrm/pay-components", async (JsonElement body, IPayComponentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CreateAsync(PayComponentRequest.Parse(body), ct).ConfigureAwait(false))), "create", Components, PayPermissions.ComponentsCreate);

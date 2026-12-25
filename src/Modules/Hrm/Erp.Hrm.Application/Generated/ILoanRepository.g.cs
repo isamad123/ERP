@@ -60,6 +60,7 @@ public static class LoanAccess
         new("workflow_instance_id", "WorkflowInstanceId", null),
         new("reason", "Reason", null),
         new("interest_method", "InterestMethod", null),
+        new("transferred_from_loan_id", "TransferredFromLoanId", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

@@ -41,8 +41,11 @@ public static class LoanPermissions
     /// <summary>Hold, release or move one installment with a reason (FR-HRM-LON-04, S1.75c). Sensitive: it changes what payroll recovers; never on one's own loan.</summary>
     public const string InstallmentsAdjust = "hrm.loans.installments_adjust";
 
+    /// <summary>Move the loans of a person who went to another company of the group, or choose the loan type there (FR-XM-30, S1.75b). Sensitive; never on one's own loans.</summary>
+    public const string Transfer = "hrm.loans.transfer";
+
     /// <summary>Every code declared in permissions.json for the loan services (kept in step by a unit test).</summary>
-    public static IReadOnlyList<string> HandWritten { get; } = [TypesCreate, TypesUpdate, Apply, Cancel, Disburse, Receipt, ReceiptApprove, ReportsRead, ChangeRequest, InstallmentsAdjust];
+    public static IReadOnlyList<string> HandWritten { get; } = [TypesCreate, TypesUpdate, Apply, Cancel, Disburse, Receipt, ReceiptApprove, ReportsRead, ChangeRequest, InstallmentsAdjust, Transfer];
 }
 
 /// <summary>Events of the loan services in <c>hrm.outbox_messages</c> for Finance (slice S1.41 Q5; D-43: no ledger here, an export and a reconciliation report only).</summary>
@@ -61,6 +64,12 @@ public static class LoanEvents
     /// {loanId, loanNo, companyId, employmentId, kind, principalAmount, interestAmount, currencyCode, payRunId, installmentId, txnDate}.
     /// </summary>
     public const string InstallmentRecovered = "hrm.loan.installment_recovered";
+
+    /// <summary>
+    /// The rest of a loan moved to another company of the group (FR-XM-30, S1.75b), once per company: {loanId, loanNo, companyId, employmentId, direction (out|in), amount, currencyCode, txnDate,
+    /// otherLoanId, otherLoanNo, otherCompanyId}. Each company's journal gets its own side; no money between the companies is worked out.
+    /// </summary>
+    public const string Transferred = "hrm.loan.transferred";
 
     /// <summary>The document type of an application (workflow.json).</summary>
     public const string ApplicationDocumentType = "hrm.loan_application";

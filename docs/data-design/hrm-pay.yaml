@@ -15,6 +15,8 @@
     - [payment_day, int, opt]
     - [company_bank_account_id, uuid, opt, fk org.company_bank_accounts]
     - [approval_threshold, money, opt, dual approval above this total (PAY-13)]
+    - [rounding_mode, "enum(half_away_from_zero,half_even)", opt, "how amounts of the group are rounded; empty = the company's setting hrm.pay.rounding_mode (S1.75b)"]
+  added_in: {S1.75b: [rounding_mode]}
   unique: [[company_id, lower(code)]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
@@ -44,6 +46,31 @@
   reqs: [PAY-01, PAY-38]
   checks: ["exclusion: (pay_group_id with =, daterange(start_date, end_date, '[]') with &&)", start_date <= cut_off_date and start_date <= end_date]
   notes: "Trigger refuses new pay_inputs, retro_adjustments or installments targeting a closed period."
+
+# S1.75b (R-2055, R-2064; FR-HRM-PAY-37): the rate at which pay agreed in another currency is converted in one pay period. Asked for by one person and approved by another; a
+# correction is a new version (the earlier gets superseded_at). The engine freezes the rate it uses in the snapshot. The kernel's ref.exchange_rates is only read.
+- table: hrm.pay_period_rates
+  purpose: "The approved rate of a pay period for pay agreed in another currency"
+  traits: [std, co]
+  never_deleted: true
+  added_in: S1.75b
+  columns:
+    - [pay_period_id, uuid, req, fk hrm.pay_periods]
+    - [from_currency, char(3), req, fk ref.currencies]
+    - [to_currency, char(3), req, fk ref.currencies]
+    - [rate, rate, req, "units of to_currency (the pay group's) for one unit of from_currency"]
+    - [rate_date, date, req, "the day the rate is of, as the person says"]
+    - [source_kind, "enum(reference,manual)", req]
+    - [reference_rate_id, uuid, opt, "the row of ref.exchange_rates the person picked (a plain uuid: kernel data)"]
+    - [source_text, text, opt, "where a typed rate comes from"]
+    - [approved_by, uuid, req]
+    - [superseded_at, ts, opt]
+  checks: ["from_currency <> to_currency and rate > 0", "(source_kind = 'reference') = (reference_rate_id is not null)", "source_kind = 'reference' or source_text is not null"]
+  unique: [[pay_period_id, from_currency, where superseded_at is null]]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [PAY-37]
+
 
 - table: hrm.pay_components
   traits: [std, co, soft, name]
@@ -719,7 +746,7 @@
 
 - table: hrm.loans
   traits: [std, co]
-  status: [applied, approved, rejected, disbursed, active, settled, written_off, cancelled]
+  status: [applied, approved, rejected, disbursed, active, settled, written_off, cancelled, transferred]
   columns:
     - [loan_no, text, req]
     - [employment_id, uuid, req, fk hrm.employments]
@@ -734,13 +761,16 @@
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
     - [reason, text, opt, "the applicant's reason (S1.41)"]
     - [interest_method, "enum(none,flat,reducing)", opt, "frozen from the loan policy when the loan is applied for (S1.41)"]
+    - [transferred_from_loan_id, uuid, opt, "the loan of the person's earlier company whose rest this loan carries on (S1.75b, FR-XM-30; a plain uuid: the two loans belong to two companies)"]
   unique: [[company_id, loan_no]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   field_class: {principal: salary}
   # S1.41 (CR-097): the application, the approval, the disbursement and the receipts are written by the loan services; the terms of a loan
   # never change once it is approved (rules.yaml function hrm.tg_loans_rules).
-  added_in: {S1.41: [reason, interest_method]}
+  # S1.75b (R-2067): on a transfer between companies the first loan ends as `transferred`; the second names it.
+  added_in: {S1.41: [reason, interest_method], S1.75b: [transferred_from_loan_id]}
+  enum_added_in: {S1.75b: {status: [transferred]}}
   api_actions: [read]
   # S1.08 numbering key (CR-033, Q1, Q7): the number comes from the kernel numbering service.
   numbering: {column: loan_no, type: hrm.loan_no, assign: post, gap_free: yes, default: "LN-{yyyy}-{seq:5}", reset: yearly}
@@ -777,7 +807,7 @@
   traits: [app, co]
   columns:
     - [loan_id, uuid, req, fk hrm.loans]
-    - [kind, "enum(disbursement,recovery,early_settlement,adjustment,write_off,settlement_recovery)", req]
+    - [kind, "enum(disbursement,recovery,early_settlement,adjustment,write_off,settlement_recovery,transfer_out,transfer_in)", req]
     - [amount, money, req, positive increases balance]
     - [txn_date, date, req]
     - [source_type, text, opt]
@@ -791,6 +821,7 @@
   audit: false
   audit_reason: "append-only: the row itself is the record and is never changed (S1.07 Q4)"
   added_in: {S1.41: [reference]}
+  enum_added_in: {S1.75b: {kind: [transfer_out, transfer_in]}}
   api_actions: [read]
   reqs: [LON-03, LON-05, LON-07]
   unique: [[loan_id, source_type, source_id, kind, where source_id is not null]]

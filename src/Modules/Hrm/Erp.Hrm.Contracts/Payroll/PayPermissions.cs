@@ -24,6 +24,15 @@ public static class PayPermissions
     /// <summary>Change the cut-off or payment date of a period before it opens (FR-HRM-PAY-38).</summary>
     public const string PeriodsUpdate = "hrm.pay_periods.update";
 
+    /// <summary>See the approved exchange rates of a pay period (generated read; FR-HRM-PAY-37, S1.75b).</summary>
+    public const string RatesRead = "hrm.pay_period_rates.read";
+
+    /// <summary>Ask for the exchange rate of a pay period or its correction; another person always approves it (R-2064, FR-XM-32). Sensitive: it changes what people are paid.</summary>
+    public const string RatesManage = "hrm.pay_period_rates.manage";
+
+    /// <summary>Approve or reject the exchange rate of a pay period as the second person (R-2064). Sensitive.</summary>
+    public const string RatesApprove = "hrm.pay_period_rates.approve";
+
     /// <summary>See the readiness checklist of a period, including who is missing (FR-HRM-PAY-38).</summary>
     public const string ReadinessRead = "hrm.pay_readiness.read";
 
@@ -61,7 +70,7 @@ public static class PayPermissions
     /// <summary>Every code declared in permissions.json for the pay set-up services (kept in step by a unit test).</summary>
     public static IReadOnlyList<string> HandWritten { get; } =
     [
-        GroupsCreate, GroupsUpdate, PeriodsGenerate, PeriodsUpdate, ReadinessRead,
+        GroupsCreate, GroupsUpdate, PeriodsGenerate, PeriodsUpdate, RatesManage, RatesApprove, ReadinessRead,
         ComponentsCreate, ComponentsUpdate, StructuresCreate, StructuresUpdate, StructureComponentsUpdate,
         CompensationCreate, CompensationLinesCreate, CompensationRead, ChangeApprove,
     ];

@@ -34,6 +34,8 @@ public static class PayServices
         services.AddScoped<IHeldChangeHandler, StructureChangeHandler>();
         services.AddScoped<IHeldChangeHandler, CompensationChangeHandler>();
         services.AddScoped<IHeldChangeHandler, PayGroupThresholdHandler>(); // S1.38a review finding 1: the approval threshold waits for a second person
+        services.AddScoped<IPayPeriodRateService, PayPeriodRateService>(); // S1.75b: the exchange rate of a pay period, always approved by a second person
+        services.AddScoped<IHeldChangeHandler, PayPeriodRateHandler>();
         services.AddScoped<IPayReadinessCheck, BankDataCompleteCheck>();
         services.AddScoped<IPayReadinessCheck, StructuresAssignedCheck>();
         services.AddScoped<IPayReadinessCheck, Attendance.AttendanceLockedCheck>(); // S1.31 (FR-XM-26)
@@ -130,6 +132,8 @@ public static class PayServices
         services.AddScoped<IWorkflowOutcomeHandler, LoanApplicationHandler>();
         services.AddScoped<ILoanChangeService, LoanChangeService>(); // S1.75c loan changes: the employee's request and HR's hold, release and move
         services.AddScoped<IWorkflowOutcomeHandler, LoanChangeHandler>();
+        services.AddScoped<ILoanTransferService, LoanTransfer.LoanTransferService>(); // S1.75b (FR-XM-30): a loan moves with its borrower to another company
+        services.AddScoped<IEventConsumer, LoanTransfer.LoanTransferConsumer>();
         services.AddScoped<IHeldChangeHandler, LoanReceiptHandler>();
         services.AddScoped<IOutstandingLoans, OutstandingLoans>();
         return services;

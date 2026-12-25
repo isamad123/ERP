@@ -135,6 +135,11 @@ internal sealed class GratuityCalculator(HrmDbContext db, IPolicyResolver polici
             ? await CompensationAsync(employment, end, ct).ConfigureAwait(false)
             : await ResultsAsync(employment, end, rule.Wage.Periods ?? 1, ct).ConfigureAwait(false);
 
+        if (currency is { Length: > 3 })
+        {
+            return (Failed(GratuityCalculation.WageCurrencies, currency, code, versionId) with { Rule = rule }, employment.CompanyId);
+        }
+
         // The tables the policy names, in the version in force on the last day.
         var tables = new List<SnapshotTable>();
         foreach (var table in rule.TableCodes())
@@ -292,7 +297,7 @@ internal sealed class GratuityCalculator(HrmDbContext db, IPolicyResolver polici
                 .Select(l => new GratuityWagePart("period " + ends[l.ResultId].Label, group.Key, l.Code, l.Kind, flags.GetValueOrDefault(l.Id, []), l.Amount)));
         }
 
-        return (chosen[0].First().CurrencyCode, parts, chosen.Count);
+        return (string.Join(", ", chosen.SelectMany(g => g).Select(r => r.CurrencyCode).Distinct().Order(StringComparer.Ordinal)), parts, chosen.Count);
     }
 
     /// <summary>The flags set true on the version of each component in force on the day.</summary>

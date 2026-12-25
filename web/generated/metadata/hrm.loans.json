@@ -221,6 +221,16 @@
       ]
     },
     {
+      "column": "transferred_from_loan_id",
+      "field": "transferredFromLoanId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.loans.transferred_from_loan_id"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",
@@ -261,6 +271,10 @@
         {
           "value": "cancelled",
           "labelKey": "options.hrm.loans.status.cancelled"
+        },
+        {
+          "value": "transferred",
+          "labelKey": "options.hrm.loans.status.transferred"
         }
       ]
     },

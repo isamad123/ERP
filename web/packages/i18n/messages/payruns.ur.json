@@ -165,6 +165,7 @@
   "run.flags.flag.below_minimum_wage": "کم از کم اجرت سے کم",
   "run.flags.flag.below_minimum_wage_blocking": "کم از کم اجرت سے کم",
   "run.flags.flag.minimum_wage_unknown": "علاقے کی کم از کم اجرت نہیں ملی",
+  "run.flags.flag.exchange_rate_changed": "مدت کی شرحِ مبادلہ بدل گئی: تازہ ڈیٹا کے ساتھ دوبارہ حساب کریں",
   "run.flags.flag.excluded": "خارج",
   "run.flags.flag.not_eligible": "اہل نہیں",
   "run.flags.act.exclude": "خارج کریں",

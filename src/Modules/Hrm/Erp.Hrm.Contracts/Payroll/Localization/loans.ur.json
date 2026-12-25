@@ -81,5 +81,10 @@
   "errors.hrm.loan.change.count_above": "اقساط کی تعداد اس قرض کی قسم کی زیادہ سے زیادہ مدت سے زیادہ ہے۔",
   "errors.hrm.loan.change.count_required": "بتائیں کہ کتنی اقساط۔",
   "errors.hrm.loan.change.pending": "اس قرض کی ایک تبدیلی پہلے ہی منظوری کی منتظر ہے۔",
-  "errors.hrm.loan.change.not_pending": "یہ درخواست اب منتظر نہیں۔"
+  "errors.hrm.loan.change.not_pending": "یہ درخواست اب منتظر نہیں۔",
+  "permissions.hrm.loans.transfer": "گروپ کی دوسری کمپنی میں جانے والے شخص کے قرضے منتقل کرنا",
+  "errors.hrm.loan.transfer.none": "یہ شخص گروپ کی کسی دوسری کمپنی میں منتقل نہیں ہوا۔",
+  "errors.hrm.loan.transfer.not_mappable": "قرض کی قسم صرف اس قرض کے لیے چنی جا سکتی ہے جو اس کا منتظر ہو۔",
+  "errors.hrm.loan.transfer.type": "ہر قرض کے لیے نئی کمپنی کی اسی نوعیت کی ایک فعال قسم منتخب کریں۔",
+  "errors.hrm.loan.transfer.own": "آپ اپنے قرضے خود منتقل نہیں کر سکتے۔"
 }

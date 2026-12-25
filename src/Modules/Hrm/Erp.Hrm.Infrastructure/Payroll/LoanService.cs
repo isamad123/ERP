@@ -478,6 +478,7 @@ internal sealed class LoanService(
             ["guarantorEmploymentId"] = loan.GuarantorEmploymentId,
             ["disbursedOn"] = loan.DisbursedOn,
             ["workflowInstanceId"] = loan.WorkflowInstanceId,
+            ["transferredFromLoanId"] = loan.TransferredFromLoanId,
             ["reason"] = loan.Reason,
             ["rowVersion"] = loan.RowVersion,
         };

@@ -78,6 +78,11 @@
       ],
       "nullable": true
     },
+    "transferredFromLoanId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [
@@ -88,7 +93,8 @@
         "active",
         "settled",
         "written_off",
-        "cancelled"
+        "cancelled",
+        "transferred"
       ]
     }
   }

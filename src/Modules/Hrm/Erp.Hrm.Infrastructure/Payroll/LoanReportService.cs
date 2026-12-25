@@ -89,8 +89,8 @@ internal sealed class LoanReportService(HrmDbContext db, IPermissionChecker perm
                              select new
                              {
                                  l.Id, l.LoanNo, l.CompanyId, l.CurrencyCode, l.Status,
-                                 Disbursed = db.Set<LoanTransaction>().Where(t => t.LoanId == l.Id && t.Kind == "disbursement").Sum(t => (decimal?)t.Amount) ?? 0m,
-                                 Recovered = -(db.Set<LoanTransaction>().Where(t => t.LoanId == l.Id && t.Kind != "disbursement" && t.Amount < 0m).Sum(t => (decimal?)t.Amount) ?? 0m),
+                                 Disbursed = db.Set<LoanTransaction>().Where(t => t.LoanId == l.Id && (t.Kind == "disbursement" || t.Kind == "transfer_in")).Sum(t => (decimal?)t.Amount) ?? 0m,
+                                 Recovered = -(db.Set<LoanTransaction>().Where(t => t.LoanId == l.Id && t.Kind != "disbursement" && t.Kind != "transfer_in" && t.Amount < 0m).Sum(t => (decimal?)t.Amount) ?? 0m),
                                  Balance = db.Set<LoanTransaction>().Where(t => t.LoanId == l.Id).Sum(t => (decimal?)t.Amount) ?? 0m,
                                  Open = db.Set<LoanInstallment>().Where(i => i.LoanId == l.Id && (i.Status == "scheduled" || i.Status == "skipped" || i.Status == "held")).Sum(i => (decimal?)i.PrincipalAmount) ?? 0m,
                              }).ToListAsync(cancellationToken).ConfigureAwait(false);

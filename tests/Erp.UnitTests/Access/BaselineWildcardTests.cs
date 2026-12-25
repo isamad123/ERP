@@ -69,7 +69,7 @@ public sealed class BaselineWildcardTests
         hrm.mandatory_training_rules.read hrm.nominations.read hrm.onboarding_buddies.read hrm.optional_holiday_choices.read hrm.overtime_entries.read
         hrm.parallel_run_differences.read hrm.parallel_run_lines.read hrm.parallel_run_mappings.read hrm.parallel_runs.read hrm.pay.compensation.read
         hrm.pay.gratuity.read hrm.pay.journal.read hrm.pay.results.read hrm.pay.trace.read hrm.pay_component_versions.read hrm.pay_components.read hrm.pay_groups.read
-        hrm.pay_inputs.read hrm.pay_periods.read hrm.pay_readiness.read hrm.pay_reports.read hrm.pay_result_lines.read hrm.pay_result_reversals.read hrm.pay_results.read
+        hrm.pay_inputs.read hrm.pay_period_rates.read hrm.pay_periods.read hrm.pay_readiness.read hrm.pay_reports.read hrm.pay_result_lines.read hrm.pay_result_reversals.read hrm.pay_results.read
         hrm.pay_run_employees.read hrm.pay_runs.read hrm.payment_batches.read hrm.payment_lines.read hrm.person_addresses.read hrm.person_contacts.read
         hrm.person_duplicate_cases.read hrm.person_identifiers.read hrm.person_qualifications.read hrm.person_relations.read hrm.persons.read hrm.pipeline_stages.read
         hrm.pipelines.read hrm.policies.read hrm.policy_assignments.read hrm.policy_publications.read hrm.policy_versions.read hrm.positions.read

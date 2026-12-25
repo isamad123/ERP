@@ -57,6 +57,9 @@ public sealed partial class Loan : global::Erp.BuildingBlocks.Domain.Entities.IE
     /// <summary>interest_method: frozen from the loan policy when the loan is applied for (S1.41)</summary>
     public string? InterestMethod { get; set; }
 
+    /// <summary>transferred_from_loan_id: the loan of the person's earlier company whose rest this loan carries on (S1.75b, FR-XM-30; a plain uuid: the two loans belong to two companies)</summary>
+    public global::System.Guid? TransferredFromLoanId { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 
