@@ -1,4 +1,6 @@
 # Release 1.2 plan (started in parallel with the last work of 1.1; CR-198, R-1900 to R-1909)
+
+> **Superseded in naming by CR-200 and R-1990 (2026-12-25): this is the rest of Release 1, shipped together with everything else. Nothing here waits for a separate release; the merge hold of R-1900 is lifted.**
 Status: **product owner told the coordinator directly on 2026-12-24 to start Release 1.2 in parallel with 1.1 and to make sure nothing conflicts (R-1900).** Scope below is what the product owner already moved to 1.2; nothing new is added. Each part still gets its own slice file and, where class B, a fresh Opus review.
 
 ## How it runs without touching 1.1 (R-1900)
