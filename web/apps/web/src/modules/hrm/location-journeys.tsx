@@ -89,7 +89,7 @@ function JourneyDay({ data }: { data: Journey }) {
       {data.truncated && <Banner tone="warning" title={t('loc.map.truncated')}>{null}</Banner>}
       <MapView label={caption} markers={markers} tileUrl={data.map.tileUrl} attribution={data.map.attribution} texts={texts} />
       <ScrollRegion className="erp-loc-scroll" label={caption}>
-        <table className="erp-loc-table">
+        <table className="erp-table erp-loc-table">
           <caption>{caption}</caption>
           <thead><tr>
             <th scope="col">{t('loc.jny.no')}</th><th scope="col">{t('loc.jny.time')}</th><th scope="col">{t('loc.jny.what')}</th><th scope="col">{t('loc.col.site')}</th><th scope="col">{t('loc.jny.task')}</th>
