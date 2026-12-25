@@ -164,7 +164,7 @@ function ChangeDecision({ change, decision, heading, onClose }: { change: Change
       onOpenChange={(open) => { if (!open && !pending) onClose(); }}
       actions={() => (
         <>
-          <Button variant="quiet" isDisabled={pending} onPress={onClose}>{t('common.cancel')}</Button>
+          <Button variant="secondary" isDisabled={pending} onPress={onClose}>{t('common.cancel')}</Button>
           <Button variant={decision === 'reject' ? 'danger' : 'primary'} isPending={pending} onPress={() => { void submit(); }}>
             {t(decision === 'approve' ? 'approvals.action.approve' : 'approvals.action.reject')}
           </Button>

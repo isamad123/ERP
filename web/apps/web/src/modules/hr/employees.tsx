@@ -6,7 +6,7 @@ import { Route, Routes, useNavigate } from 'react-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { orgUnits as unitApi } from '@erp/generated/api/org';
 import { EngineProvider, ExportButton, SavedViews, useDocumentTitle, type EngineApi, type SavedView, type ViewDefinition } from '@erp/engine';
-import { Banner, Button, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, TextField } from '@erp/ui';
+import { Avatar, Banner, Button, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, TextField } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { sendText } from '../../api/client';
 import { employeesApi } from '../../api/employees';
@@ -92,7 +92,7 @@ function EmployeeList() {
         <Banner tone="info" title={t('emp.drafts.banner', { count: waiting })} action={<Link href={UNFINISHED_PATH}>{t('emp.drafts.open')}</Link>}>{null}</Banner>
       )}
       <SavedViews listKey={LIST_KEY} current={view} definition={definition} canShare={can('cfg.saved_views.share')} onApply={apply} />
-      <div className="erp-emp-filters">
+      <div className="erp-emp-filters erp-emp-filter-card">
         <TextField label={t('emp.filter.search')} value={search} onChange={setSearch} help={t('emp.filter.search.help')} />
         <SelectField label={t('emp.filter.company')} options={[{ id: 'all', label: t('emp.filter.any') }, ...me.companies.map((c) => ({ id: c.id, label: companyName(c, lang), detail: c.code }))]} value={companyId} onChange={setCompanyId} />
         <SelectField label={t('emp.filter.status')} options={[{ id: 'all', label: t('emp.filter.any') }, ...EMPLOYMENT_STATUSES.map((s) => ({ id: s, label: t(`emp.status.${s}` as MessageKey) }))]} value={status} onChange={setStatus} />
@@ -104,7 +104,7 @@ function EmployeeList() {
       {list.isError && <ErrorPanel title={t('emp.error.load')} message={refusal(list.error)} />}
       {list.isSuccess && (rows.length === 0 ? <EmptyState title={t('emp.empty')}>{t('emp.empty.body')}</EmptyState> : (
         <ScrollRegion label={t('emp.title')}>
-          <table className="erp-emp-table" aria-label={t('emp.title')}>
+          <table className="erp-table erp-emp-table" aria-label={t('emp.title')}>
             <thead><tr>
               <th scope="col">{t('emp.col.name')}</th><th scope="col">{t('emp.col.number')}</th><th scope="col">{t('emp.col.company')}</th><th scope="col">{t('emp.col.unit')}</th>
               <th scope="col">{t('emp.col.title')}</th><th scope="col">{t('emp.col.manager')}</th><th scope="col">{t('emp.col.status')}</th><th scope="col">{t('emp.col.joined')}</th><th scope="col">{t('emp.col.type')}</th>
@@ -113,9 +113,13 @@ function EmployeeList() {
               {rows.map((r) => (
                 <tr key={r.id}>
                   <th scope="row">
-                    <Link href={`${EMPLOYEES_PATH}/${r.id}`} aria-label={t('emp.open', { name: personName(r) || r.employeeNo })}
-><bdi>{personName(r) || r.employeeNo}</bdi></Link>
-                    {r.person?.nameLocal && <div className="erp-emp-local" lang="ur"><bdi>{r.person.nameLocal}</bdi></div>}
+                    <div className="erp-emp-who">
+                      <Avatar name={personName(r) || r.employeeNo} />
+                      <div>
+                        <Link href={`${EMPLOYEES_PATH}/${r.id}`} aria-label={t('emp.open', { name: personName(r) || r.employeeNo })}><bdi>{personName(r) || r.employeeNo}</bdi></Link>
+                        {r.person?.nameLocal && <div className="erp-emp-local" lang="ur"><bdi>{r.person.nameLocal}</bdi></div>}
+                      </div>
+                    </div>
                   </th>
                   <td><bdi>{r.employeeNo}</bdi></td>
                   <td>{companyName(me.companies.find((c) => c.id === r.companyId) ?? null, lang)}</td>
