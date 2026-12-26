@@ -102,3 +102,7 @@ p {
   outline: var(--focus-width) solid var(--color-focus);
   outline-offset: var(--focus-offset);
 }
+
+dd {
+  margin: 0;
+}

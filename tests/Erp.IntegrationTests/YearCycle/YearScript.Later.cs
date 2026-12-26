@@ -18,7 +18,7 @@ internal sealed partial class YearScript
         "Any real tax, contribution or labour rule: every number here is invented. The Pakistan pack has its own tests and needs the professional's validation.",
         "The payslip document and its e-mail (payslip tests), and what a bank does with its file.",
         "A loan settled early: the book follows the product, which takes nothing in the running month's payroll and the rest in the next. Whether that is right is an open question (R-2127).",
-        "Leave at the year's end when December was locked before the leave year was closed (the second case of ruling R-2147): the simulation closes the leave year first. And two small points left open by the payroll fixes S1.83b: a certificate held back for somebody with two jobs in one month (L6), and the money set aside for leave no policy decided on (L7).",
+        "Leave at the year's end when December was locked before the leave year was closed (the second case of ruling R-2147): the simulation closes the leave year first. And two small cases corrected since by S1.83d with tests of their own: the certificate of somebody with two jobs in one month (L6), and the money set aside for leave no policy decided on (L7).",
         "The leave entries of unpaid leave: check 4 looks at annual and casual leave only. What unpaid days take off the pay is checked on every payslip.",
         "Weekly pay, and employees who move between pay groups of one company or change the currency their pay is agreed in (R-2185, tested on its own).",
         "A move to another company in the middle of a month, a move entered late, and a person who works in both companies at once: the simulated move is on the first of a month and entered before it (R-2372).",

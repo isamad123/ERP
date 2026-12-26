@@ -16,4 +16,10 @@ public interface IAuditEvents
     /// <param name="transaction">The caller's open transaction; the audit rows commit with it.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     Task RecordAsync(string eventType, string aggregateType, Guid aggregateId, object payload, DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Writes one change-log entry and no security event: for a value that only people who may read the field may see. <paramref name="field"/> is the column's own name, so the change log hides the entry from
+    /// everybody who may not read that column (S1.74d2, review M2); a security event has no such rule.
+    /// </summary>
+    Task RecordChangeAsync(string table, Guid id, Guid? companyId, string field, object after, DbTransaction transaction, CancellationToken cancellationToken);
 }

@@ -154,3 +154,10 @@
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-strong);
 }
+
+/* A finger needs 44 pixels (spec 13, FR-UX-A11Y-12; S1.74d2, FR-ADM-UXA-06): on touch devices no density makes a control lower. */
+@media (pointer: coarse) {
+  :root:not([data-density="comfortable"]) {
+    --control-height: var(--touch-target);
+  }
+}

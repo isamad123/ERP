@@ -127,6 +127,8 @@ public static class MetadataEndpoints
                 return Results.Created("/api/cfg/option-lists/" + detail.Id, detail);
             }, ct)),
             "create", lists, MetadataPermissions.OptionListsCreate);
+        Tag(g.MapGet("/{id:guid}/uses", (Guid id, IDependencies s, IPermissionChecker p, CancellationToken ct) =>
+            DependencyAnswers.UsesAsync(DependencyKinds.OptionList, MetadataPermissions.OptionListsRead, id, s, p, ct)), "record_action", lists, MetadataPermissions.OptionListsRead); // S1.74d2 (FR-ADM-NAV-06)
         Tag(g.MapPut("/{id:guid}", (Guid id, OptionListEdit body, IOptionListAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, MetadataPermissions.OptionListsUpdate, async () => Results.Ok(await s.EditAsync(id, body, ct).ConfigureAwait(false)), ct)),
             "record_action", lists, MetadataPermissions.OptionListsUpdate);
@@ -165,6 +167,8 @@ public static class MetadataEndpoints
         Tag(g.MapPut("/custom-fields/{id:guid}", (Guid id, CustomFieldEdit body, ICustomFieldAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, MetadataPermissions.CustomFieldsUpdate, async () => Results.Ok(await s.EditAsync(id, body, ct).ConfigureAwait(false)), ct)),
             "record_action", defs, MetadataPermissions.CustomFieldsUpdate);
+        Tag(g.MapGet("/custom-fields/{id:guid}/uses", (Guid id, IDependencies s, IPermissionChecker p, CancellationToken ct) =>
+            DependencyAnswers.UsesAsync(DependencyKinds.CustomField, MetadataPermissions.CustomFieldsRead, id, s, p, ct)), "record_action", defs, MetadataPermissions.CustomFieldsRead); // S1.74d2 (FR-ADM-NAV-06)
         Tag(g.MapPost("/custom-fields/{id:guid}/retire", (Guid id, CustomFieldState body, ICustomFieldAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, MetadataPermissions.CustomFieldsUpdate, async () => Results.Ok(await s.SetStateAsync(id, body, restore: false, ct).ConfigureAwait(false)), ct)),
             "record_action", defs, MetadataPermissions.CustomFieldsUpdate);

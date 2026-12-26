@@ -147,6 +147,7 @@
   "shell.skip": "Skip to content",
   "shell.menu.waiting": "{count, plural, one {{shown} request waits for your decision} other {{shown} requests wait for your decision}}",
   "shell.menu.label": "Main menu",
+  "shell.search": "Search the administration (Ctrl+K)",
   "shell.menu.open": "Open the menu",
   "shell.menu.collapse": "Collapse the menu",
   "shell.menu.expand": "Expand the menu",

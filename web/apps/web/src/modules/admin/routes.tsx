@@ -14,6 +14,7 @@ import { routesApi, type RouteDefinition, type RouteDocumentType, type RouteJson
 import { users } from '../../api/users';
 import { nameOf } from '../../api/workflow';
 import { companyName, useShell } from '../../shell/context';
+import { VersionChangesPanel } from './configure-changes';
 import { ActionList } from './routes-actions';
 import { StepCard } from './routes-step';
 import { canonical, MAX_STEPS, move, newStep, stepOfProblem, stepTitle, tidy, type SentenceContext } from './routes-model';
@@ -237,7 +238,9 @@ function VersionView({ definition, versions, shown, type, onVersion }: { definit
             await reload();
             if (answer.outcome === 'pending') setPending(t('routes.activate.pending', { n: shown.version }));
             else toast.success(t('routes.activate.done', { n: shown.version }));
-          }} />
+          }}>
+          <VersionChangesPanel kind="route" versionId={shown.id} />
+        </ReasonDialog>
       )}
       {deactivating && (
         <ReasonDialog title={t('routes.deactivate.title')} confirmLabel={t('routes.deactivate.confirm')} danger isOpen onClose={() => setDeactivating(false)} effect={t('routes.deactivate.effect')}

@@ -1,8 +1,10 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Workflow;
+using Erp.Kernel.Contracts.Audit;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
 using Erp.Kernel.Domain.Workflow;
@@ -174,6 +176,22 @@ public sealed class WorkflowAdministrationService(
             return new RouteCheckView(problems.Count == 0, [.. problems.Select(p => new RouteProblemView(p.Path, p.ErrorKey))]);
         }, cancellationToken).ConfigureAwait(false);
 
+    public async Task<VersionChangeSummary> ChangesAsync(Guid versionId, CancellationToken cancellationToken) =>
+        await ReadAsync(async work =>
+        {
+            var version = await VersionAsync(work, versionId, lockRow: false, cancellationToken).ConfigureAwait(false) ?? throw new KeyNotFoundException(VersionNotFound);
+            var definition = await DefinitionAsync(work, version.DefinitionId, lockRow: false, cancellationToken).ConfigureAwait(false) ?? throw new KeyNotFoundException(VersionNotFound);
+            _ = await VisibleTypeAsync(definition.DocumentType, cancellationToken).ConfigureAwait(false) ?? throw new KeyNotFoundException(VersionNotFound);
+            return await ChangesAsync(work, definition, version, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>What activating this version changes against the one in force (FR-ADM-NAV-07).</summary>
+    private static async Task<VersionChangeSummary> ChangesAsync(WorkflowWork work, DefinitionRow definition, VersionRow version, CancellationToken ct)
+    {
+        var inForce = definition.ActiveVersionId is { } id && id != version.Id ? await VersionAsync(work, id, lockRow: false, ct).ConfigureAwait(false) : null;
+        return VersionChanges.Of(inForce?.Version, inForce is null ? null : JsonNode.Parse(inForce.Json), JsonNode.Parse(version.Json));
+    }
+
     public Task<ActivationResult> ActivateAsync(Guid versionId, ActivateVersionRequest request, CancellationToken cancellationToken) =>
         WriteAsync(async work =>
         {
@@ -303,6 +321,7 @@ public sealed class WorkflowAdministrationService(
     /// <summary>The old active version retires; the draft becomes active; the route points at it and is active again (ruling R3).</summary>
     private static async Task<VersionRow> ApplyActivationAsync(WorkflowWork work, DefinitionRow definition, VersionRow version, CancellationToken ct)
     {
+        var summary = await ChangesAsync(work, definition, version, ct).ConfigureAwait(false);
         if (definition.ActiveVersionId is { } old && old != version.Id)
         {
             await work.ExecuteAsync("""
@@ -314,7 +333,7 @@ public sealed class WorkflowAdministrationService(
         await work.ExecuteAsync("""
             update wf.workflow_versions set status = 'active', activated_at = $2, activated_by = $3, updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1
             """, ct, version.Id, work.Now, work.Actor).ConfigureAwait(false);
-        work.Change("wf.workflow_versions", version.Id, null, "status", ("status", "draft", "active"), ("activated_by", null, work.Actor));
+        work.Change("wf.workflow_versions", version.Id, null, "status", ("status", "draft", "active"), ("activated_by", null, work.Actor), ("definition", null, summary));
         await work.ExecuteAsync("""
             update wf.workflow_definitions set active_version_id = $2, status = 'active', updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1
             """, ct, definition.Id, version.Id, work.Now, work.Actor).ConfigureAwait(false);

@@ -48,12 +48,26 @@ internal sealed class TrailPeople(HrmDbContext db, IDataScopeFilter scope, IFiel
     }
 
     /// <summary>The employments the caller may read among the given ones.</summary>
-    public async Task<IQueryable<Employment>> ReadableAsync(IReadOnlyCollection<Guid> ids, IPermissionChecker permissions, CancellationToken ct)
+    public Task<IQueryable<Employment>> ReadableAsync(IReadOnlyCollection<Guid> ids, IPermissionChecker permissions, CancellationToken ct) => ReadableAsync(db, scope, ids, permissions, ct);
+
+    public static async Task<IQueryable<Employment>> ReadableAsync(HrmDbContext db, IDataScopeFilter scope, IReadOnlyCollection<Guid> ids, IPermissionChecker permissions, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(permissions);
-        var query = db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id));
+        var wanted = ids.ToList();
+        var query = db.Set<Employment>().AsNoTracking().Where(e => wanted.Contains(e.Id));
         return await permissions.HasPermissionAsync(EmploymentAccess.Scope.Resource + ".read", ct).ConfigureAwait(false)
             ? await scope.ApplyAsync(query, EmploymentAccess.Scope, "read", new DbContextScopeSource(db), ct).ConfigureAwait(false)
             : query.Where(_ => false);
     }
+
+    /// <summary>
+    /// The employee numbers of the given people, in one reading (R-2332): only those the caller may read, and nothing else of them. A page that holds ids shows these and asks nothing more;
+    /// somebody it does not find here is somebody the caller may not see.
+    /// </summary>
+    public static async Task<IReadOnlyList<TrailNumber>> NumbersAsync(HrmDbContext db, IDataScopeFilter scope, IReadOnlyCollection<Guid> ids, IPermissionChecker permissions, CancellationToken ct) =>
+        ids.Count == 0 ? [] : await (await ReadableAsync(db, scope, ids, permissions, ct).ConfigureAwait(false)).OrderBy(e => e.EmployeeNo).ThenBy(e => e.Id)
+            .Select(e => new TrailNumber(e.Id, e.EmployeeNo)).ToListAsync(ct).ConfigureAwait(false);
 }
+
+/// <summary>An employment and its employee number.</summary>
+internal sealed record TrailNumber(Guid EmploymentId, string EmployeeNo);

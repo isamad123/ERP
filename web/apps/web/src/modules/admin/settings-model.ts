@@ -128,5 +128,15 @@ export function shortValue(s: SettingItem, value: unknown, numbers: NumberPrefer
   return text.length > 60 ? `${text.slice(0, 57)}…` : text;
 }
 
+/** What to show of a text beside another one: long texts that begin alike are shown from shortly before the place where they part (review S1.74d2 L3). */
+export function partingText(text: string, other: unknown): string {
+  if (text.length <= 60) return text;
+  const beside = typeof other === 'string' ? other : '';
+  let at = 0;
+  while (at < text.length && text[at] === beside[at]) at += 1;
+  const from = at < 40 ? 0 : at - 20;
+  return `${from > 0 ? '…' : ''}${text.slice(from, from + 57)}${from + 57 < text.length ? '…' : ''}`;
+}
+
 /** Whether the web catalogue has a text for the key: a missing text would throw, so optional texts are looked up first. */
 export const hasText = (key: string): key is MessageKey => Object.prototype.hasOwnProperty.call(webMessages('en'), key);

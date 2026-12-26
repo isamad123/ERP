@@ -12,6 +12,7 @@ import { ApiProblem } from '../../api/client';
 import { access, type RoleRecord, type RoleSummary } from '../../api/access';
 import { nameOf } from '../../api/workflow';
 import { useShell } from '../../shell/context';
+import { UsesFold, UsesPanel } from './configure-uses';
 import { ReasonDialog } from './users-parts';
 import { CreateRole } from './roles-list';
 import { PermissionPicker } from './roles-picker';
@@ -74,6 +75,7 @@ function Record({ summary, record }: { summary: RoleSummary; record: RoleRecord 
           </span>
         ) : undefined} />
       {!summary.isActive && <Banner tone="warning" title={t('roles.archived.title')}>{t('roles.archived.body')}</Banner>}
+      <UsesFold kind="role" id={summary.id} />
       <Tabs label={t('roles.tabs')} selectedKey={tab} onSelectionChange={setTab} tabs={tabs} />
       {dialog === 'rename' && record && (
         <NameDialog title={t('roles.rename.title')} initial={record.nameI18n} confirmLabel={t('roles.rename')} onClose={() => setDialog(null)}
@@ -83,7 +85,9 @@ function Record({ summary, record }: { summary: RoleSummary; record: RoleRecord 
       {dialog === 'archive' && (
         <ReasonDialog isOpen danger title={t('roles.archive.title', { role: title })} confirmLabel={t('roles.archive')} onClose={() => setDialog(null)}
           effect={t('roles.archive.effect', { role: title, count: formatInteger(summary.userCount, numbers) })}
-          onConfirm={async (reason) => { answer(await access.archiveRole(summary.id, reason), 'roles.archived.done'); }} />
+          onConfirm={async (reason) => { answer(await access.archiveRole(summary.id, reason), 'roles.archived.done'); }}>
+          <UsesPanel kind="role" id={summary.id} />
+        </ReasonDialog>
       )}
     </div>
   );

@@ -35,8 +35,11 @@ public static class AssignmentKeys
 /// </summary>
 public sealed record TimelineEvent(Guid Id, string Kind, DateOnly EffectiveDate, string Status, Guid? CorrectsEventId, JsonObject? Assignment, bool Ends = false);
 
-/// <summary>One assignment row the events call for: from <see cref="ValidFrom"/> to <see cref="ValidTo"/> (exclusive, open when null).</summary>
-public sealed record PlannedRow(DateOnly ValidFrom, DateOnly? ValidTo, Guid EventId, JsonObject Values);
+/// <summary>
+/// One assignment row the events call for: from <see cref="ValidFrom"/> to <see cref="ValidTo"/> (exclusive, open when null). <see cref="CostFollowsUnit"/>: nobody entered a cost split, so it is the whole of
+/// the unit of the row (R-2207).
+/// </summary>
+public sealed record PlannedRow(DateOnly ValidFrom, DateOnly? ValidTo, Guid EventId, JsonObject Values, bool CostFollowsUnit = false);
 
 /// <summary>
 /// The assignment history of an employment as its events call for it (slice S1.20 Build item 6, FR-HRM-EMP-03, FR-XM-05). The
@@ -50,6 +53,8 @@ public sealed record PlannedRow(DateOnly ValidFrom, DateOnly? ValidTo, Guid Even
 /// <item>One row per date on which an event sets assignment fields; the last event of that date owns the row.</item>
 /// <item>An event that ends the employment (a separation, S1.20c) closes the row in force on its date: its date is the first day
 /// without job details (the employment's separation date is the day before). Nothing after it counts.</item>
+/// <item>The cost split made at the start (everything to the unit of that day) follows the unit: a later event that moves the person
+/// and names no split takes it to the new unit from its date (R-2207). From the first event that names a split, that split stays.</item>
 /// </list>
 /// Pure: no database, so the rules are unit-tested.
 /// </summary>
@@ -109,6 +114,7 @@ public static class EmploymentTimeline
         problem = null;
         var rows = new List<PlannedRow>();
         JsonObject? state = null;
+        var follows = false;
         foreach (var e in Counted(events).Where(e => e.Ends || e.Assignment is { Count: > 0 }))
         {
             if (e.Ends)
@@ -131,12 +137,22 @@ public static class EmploymentTimeline
                 }
 
                 state = new JsonObject();
+                follows = IsWholeUnit(e.Assignment!);
+            }
+            else if (e.Assignment!.ContainsKey(AssignmentKeys.CostAllocation))
+            {
+                follows = false;
             }
 
             state = Apply(state, e.Assignment!);
+            if (follows && !IsWholeUnit(state))
+            {
+                state[AssignmentKeys.CostAllocation] = WholeUnit(state[AssignmentKeys.OrgUnit]!.GetValue<string>());
+            }
+
             if (rows.Count > 0 && rows[^1].ValidFrom == e.EffectiveDate)
             {
-                rows[^1] = rows[^1] with { EventId = e.Id, Values = state };
+                rows[^1] = rows[^1] with { EventId = e.Id, Values = state, CostFollowsUnit = follows };
             }
             else
             {
@@ -145,11 +161,34 @@ public static class EmploymentTimeline
                     rows[^1] = rows[^1] with { ValidTo = e.EffectiveDate };
                 }
 
-                rows.Add(new PlannedRow(e.EffectiveDate, null, e.Id, state));
+                rows.Add(new PlannedRow(e.EffectiveDate, null, e.Id, state, follows));
             }
         }
 
         return rows;
+    }
+
+    /// <summary>The cost split of a hire that names none: everything to the unit.</summary>
+    public static JsonArray WholeUnit(string unit) => new(new JsonObject { ["department"] = unit, ["pct"] = 1m });
+
+    /// <summary>Whether the cost split of an assignment is everything to its own unit.</summary>
+    public static bool IsWholeUnit(JsonObject assignment)
+    {
+        ArgumentNullException.ThrowIfNull(assignment);
+        return assignment[AssignmentKeys.OrgUnit] is { } unit && assignment[AssignmentKeys.CostAllocation] is JsonArray { Count: 1 } split
+            && split[0]?["department"] is { } department && string.Equals(department.GetValue<string>(), unit.GetValue<string>(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The changes a correction carries: those of the event it replaces, overridden by its own. A start whose split was the whole of its unit keeps that meaning when only the unit is corrected (R-2207).</summary>
+    public static JsonObject Corrected(JsonObject target, JsonObject delta)
+    {
+        var next = Apply(target, delta);
+        if (AssignmentKeys.Required.All(k => target[k] is not null) && IsWholeUnit(target) && delta[AssignmentKeys.OrgUnit] is { } unit && !delta.ContainsKey(AssignmentKeys.CostAllocation))
+        {
+            next[AssignmentKeys.CostAllocation] = WholeUnit(unit.GetValue<string>());
+        }
+
+        return next;
     }
 
     /// <summary>The row valid on a date, or null.</summary>

@@ -670,11 +670,6 @@ internal sealed partial class YearBook
     {
         var s = _script.People.Single(p => p.Key == person);
         var end = YearScript.MonthEnd(month);
-        if (_asBuilt)
-        {
-            return YearScript.UnitOn(s, s.Joined); // defect D6: the cost stays with the department of the hire
-        }
-
         return YearScript.UnitOn(s, s.Leaves is { } gone && gone.LastDay < end ? gone.LastDay : end);
     }
 
