@@ -323,7 +323,16 @@ public sealed partial class PrivacyTests
         // Release 1.1 tables that point at a person and name a location column: only the evidence (slice S1.64b, R-871, R-880).
         var withPerson = TenantTables(Design.Value).Where(t => Release11(t.AddedIn) && t.Columns.Any(c => c.Name is "employment_id" or "person_id" or "user_id")).ToList();
         var located = withPerson.Where(t => t.Columns.Any(c => LocationName().IsMatch(c.Name))).Select(t => t.FullName).ToList();
-        Assert.Equal(["hrm.location_evidence"], located);
+        Assert.Equal(["hrm.location_evidence", "hrm.trail_points"], located); // S1.81b (CR-199 Part B): the points of work-time trails, under the same rule and nothing beside them
+
+        foreach (var kept in located)
+        {
+            var table = withPerson.Single(t => t.FullName == kept);
+            var sealedPosition = table.Columns.Single(c => c.Name == "position");
+            Assert.Equal((ColumnKind.Encrypted, "restricted"), (sealedPosition.Kind, sealedPosition.FieldClass));
+            Assert.Contains(table.Columns, c => c.Name == "retention_until");
+            Assert.DoesNotContain(table.Columns, c => c.Name is "latitude" or "longitude" or "lat" or "lon" || (c.Name == "grid_cell" && kept == "hrm.trail_points"));
+        }
 
         var evidence = withPerson.Single(t => t.FullName == "hrm.location_evidence");
         var position = evidence.Columns.Single(c => c.Name == "position");

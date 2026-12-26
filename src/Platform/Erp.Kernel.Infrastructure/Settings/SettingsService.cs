@@ -77,6 +77,25 @@ public sealed class SettingsService(
         return SettingResolution.Resolve(row.Definition, CountryPackDefaults.With(stored, country, key)).Value;
     }
 
+    public async Task<IReadOnlyList<DateTimeOffset>> ChangeTimesAsync(string key, Guid? companyId, DateTimeOffset after, DateTimeOffset until, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        var times = new List<DateTimeOffset>();
+        await using var c = await IdentityDb.OpenAsync(connections.DataSource, cancellationToken).ConfigureAwait(false);
+        await using var command = IdentityDb.Command(c, null, """
+            select distinct created_at from cfg.setting_value_history
+            where setting_key = $1 and (layer in ('pack', 'tenant') or (layer = 'company' and scope_id = $2)) and created_at > $3 and created_at <= $4
+            order by created_at
+            """, key, (object?)companyId ?? DBNull.Value, after.UtcDateTime, until.UtcDateTime);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            times.Add(reader.GetFieldValue<DateTimeOffset>(0));
+        }
+
+        return times;
+    }
+
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, string?> _countries = new();
 
     public Task<EffectiveSetting> GetAsync(string key, Guid? companyId, CancellationToken cancellationToken) =>

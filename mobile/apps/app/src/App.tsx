@@ -217,7 +217,7 @@ function AppBody() {
           }}
         />
       ) : (
-        <SessionScreens controller={controller} language={language} onTechnologyCheck={() => setSpike(true)} />
+        <SessionScreens controller={controller} language={language} themeName={themeName} onTechnologyCheck={() => setSpike(true)} />
       )}
       <CaptureHost />
     </LookProvider>

@@ -1,7 +1,7 @@
 // The small parts the screens of slice S1.71a share: a labelled text field and a row of choices (tabs or options), with the tokens and accessible names of the shell's own.
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { theme } from '@erp/mobile-theme';
-import { Button, colours, useLook } from '../shell/ui';
+import { Button, colours, useLook, TextInput } from '../shell/ui';
 
 export function Field({ label, value, onChange, multiline, maxLength, onSubmit, confidential }: { label: string; value: string; onChange: (v: string) => void; multiline?: boolean; maxLength?: number; onSubmit?: () => void; /** The keyboard and the phone's form filler are asked not to learn or keep what is typed (S1.71c). */ confidential?: boolean }) {
   const { themeName } = useLook();

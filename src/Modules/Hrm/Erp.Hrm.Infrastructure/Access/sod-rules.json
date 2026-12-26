@@ -121,6 +121,21 @@
         "en": "Nobody both enters people's pay and approves pay changes. The shipped Payroll Manager role holds both sides: split it into two roles before you make this rule refuse, or nobody can be given it (review S1.63c M1).",
         "ur": "کوئی شخص لوگوں کی تنخواہ درج کرنے اور تنخواہ کی تبدیلیاں منظور کرنے، دونوں کام نہیں کرتا۔ فراہم کردہ پے رول مینیجر کا کردار دونوں رخ رکھتا ہے: اس اصول کو انکار والا بنانے سے پہلے اس کردار کو دو کرداروں میں تقسیم کریں، ورنہ یہ کردار کسی کو نہیں دیا جا سکے گا۔"
       }
+    },
+    {
+      "code": "hrm.travel_advance_approve_settle",
+      "severity": "warn",
+      "scope": "user",
+      "left": "hrm.travel_requests.decide",
+      "right": "hrm.travel_requests.settle",
+      "name": {
+        "en": "Approve a travel advance and record its payout",
+        "ur": "سفری پیشگی رقم منظور کرنا اور اس کی ادائیگی درج کرنا"
+      },
+      "description": {
+        "en": "Nobody both approves travel advances and records that they were paid out or returned. The shipped Payroll Manager role holds both sides: split it into two roles before you make this rule refuse, or nobody can be given it (review S1.75d L6).",
+        "ur": "کوئی شخص سفری پیشگی رقم منظور کرنے اور اس کی ادائیگی یا واپسی درج کرنے، دونوں کام نہیں کرتا۔ فراہم کردہ پے رول مینیجر کا کردار دونوں رخ رکھتا ہے: اس اصول کو انکار والا بنانے سے پہلے اس کردار کو دو کرداروں میں تقسیم کریں، ورنہ یہ کردار کسی کو نہیں دیا جا سکے گا۔"
+      }
     }
   ]
 }

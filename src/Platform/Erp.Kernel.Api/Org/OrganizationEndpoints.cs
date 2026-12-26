@@ -89,6 +89,13 @@ public static class OrganizationEndpoints
             Answer(s.SaveCurrencyAsync(code, body, ct))).WithTags(Currencies), "record_action", Currencies, CurrencyPermissions.CurrenciesManage);
         Tag(app.MapPost("/api/ref/exchange-rate-types", (RateTypeRequest body, ICurrencyService s, CancellationToken ct) =>
             Answer(s.CreateRateTypeAsync(body, ct), "/api/ref/exchange-rate-types/")).WithTags(Rates), "create", Rates, CurrencyPermissions.RatesManage);
+        Tag(app.MapGet("/api/ref/exchange-rate-gaps", async (Guid? rateTypeId, DateOnly from, DateOnly to, ICurrencyService s, CancellationToken ct) =>
+        {
+            var (result, report) = await s.GapsAsync(rateTypeId, from, to, ct).ConfigureAwait(false);
+            return result.Outcome == AccessOutcome.Done ? Results.Ok(report) : Problem(result);
+        }).WithTags(Rates), "query", Rates, "ref.exchange_rates.read"); // S1.74d (FR-ADM-LOC-03)
+        Tag(app.MapPut("/api/ref/exchange-rate-types/{id:guid}", (Guid id, RateTypeChange body, ICurrencyService s, CancellationToken ct) =>
+            Answer(s.ChangeRateTypeAsync(id, body, ct))).WithTags(Rates), "record_action", "ref.exchange_rate_types", CurrencyPermissions.RatesManage); // S1.74d (FR-ADM-LOC-03)
         Tag(app.MapPost("/api/ref/exchange-rates", (ExchangeRateRequest body, ICurrencyService s, CancellationToken ct) =>
             Answer(s.SetRateAsync(body, ct), "/api/ref/exchange-rates/")).WithTags(Rates), "create", Rates, CurrencyPermissions.RatesManage);
         Tag(app.MapPost("/api/ref/exchange-rates/import", async (IFormFile file, ICurrencyService s, CancellationToken ct) =>

@@ -121,7 +121,7 @@ The admin screens that operate the kernel are specified in document 4. Analytics
 - **FR-KRN-IAM-16** Temporary access and delegation shall be supported with start, end, reason and audit.
 - **FR-KRN-IAM-17** An access review report shall list users, roles, last login and sensitive permissions for periodic recertification. (S)
 - **FR-KRN-IAM-18** User and company limits from the entitlement shall be enforced when creating or activating users and companies.
-- **BR:** a user cannot grant a permission they do not hold; the last tenant admin cannot be removed or disabled; every permission decision uses the same engine for UI, API and AI.
+- **BR:** a user cannot grant a permission they do not hold (one exception, CR-210: a tenant administrator may give a standard role to somebody else); the last tenant admin cannot be removed or disabled; every permission decision uses the same engine for UI, API and AI.
 - **AC:** a manager sees only their team's records and no salary fields while a payroll officer sees salary but only for assigned companies; an AI request cannot return data the user cannot see.
 
 ## 6. Settings and feature flags (SET)

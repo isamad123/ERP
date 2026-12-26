@@ -21,6 +21,7 @@ public static class AttendanceServices
         services.AddSingleton<IAttendanceDeviceDriver, ZkTecoDriver>();
         services.AddScoped<DeviceRuntime>();
         services.AddScoped<DeviceIngestion>();
+        services.AddScoped<Kernel.Contracts.Itg.IConnectorProvider, DeviceConnector>(); // S1.74d (FR-ADM-INT-03)
 
         // S1.29a attendance engine: approved leave and duty by day (S1.32b and S1.30 write the requests), re-queueing, the processor.
         services.AddAttendancePeriodLock(); // S1.31: the real lock replaces the reading implementation of S1.32a

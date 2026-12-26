@@ -30,7 +30,8 @@ internal sealed record RetroOutcome(Guid EmploymentId, IReadOnlyList<RetroPeriod
 /// assignments, and the corrected days of every decided attendance or leave adjustment of the period (<see cref="RetroRules.WhatIf"/>). The difference per component, less
 /// what earlier adjustments of the period carry, is written as one pending <c>hrm.retro_adjustments</c> row each, for the cause (nothing for no difference); nothing is
 /// written to the original run (its rows are locked by the database). Working it out again for any later cause gives only what is still owed, so a cause processed
-/// twice writes nothing the second time. True-ups of one employment are taken one at a time (an advisory lock in the caller's transaction).
+/// twice writes nothing the second time. A period whose result was reversed is compared with the payslip that stands (S1.83b, R-2143, FR-XM-27): the correction run's result, by its own snapshot; while
+/// none stands, nothing of the period is owed as a difference, so what earlier adjustments carry is taken back; the correction run pays it, and its lock works out what that run could not pay (a corrected day). True-ups of one employment are taken one at a time (an advisory lock in the caller's transaction).
 /// </summary>
 internal sealed class RetroTrueUp(HrmDbContext db, IReadOnlyList<IStatutoryCalculator> calculators)
 {
@@ -62,14 +63,22 @@ internal sealed class RetroTrueUp(HrmDbContext db, IReadOnlyList<IStatutoryCalcu
                                      && (onlyPeriodId == null ? p.EndDate >= fromDate : p.Id == onlyPeriodId)
                                      && (runFilter == null || runFilter.Contains(r.Id))
                                orderby p.StartDate, r.Id
-                               select new { Period = p, Run = r, Employee = e })
+                               select new { Period = p, Run = r, Employee = e, Reversed = db.Set<PayResultReversal>().Any(v => v.ResultId == x.Id) })
             .ToListAsync(ct).ConfigureAwait(false);
 
         var periods = new List<RetroPeriodOutcome>();
         var written = 0;
         foreach (var o in originals)
         {
-            var outcome = await PeriodAsync(employmentId, o.Period, o.Run, o.Employee, adjust, ct).ConfigureAwait(false);
+            var standing = o.Reversed ? await CorrectionAsync(employmentId, o.Period, ct).ConfigureAwait(false) : (o.Run, o.Employee);
+            if (runFilter is not null && standing is { } s && !runFilter.Contains(s.Run.Id))
+            {
+                continue; // the preview's caller may not read the result that stands
+            }
+
+            var outcome = standing is { } paid
+                ? await PeriodAsync(employmentId, o.Period, paid.Run, paid.Employee, adjust, ct).ConfigureAwait(false)
+                : await UnpaidAsync(employmentId, o.Period, o.Run, ct).ConfigureAwait(false);
             periods.Add(outcome);
             if (!write || outcome.Problems.Count > 0)
             {
@@ -83,7 +92,7 @@ internal sealed class RetroTrueUp(HrmDbContext db, IReadOnlyList<IStatutoryCalcu
                     Id = Guid.CreateVersion7(now),
                     CompanyId = o.Run.CompanyId,
                     EmploymentId = employmentId,
-                    OriginalRunId = o.Run.Id,
+                    OriginalRunId = outcome.RunId,
                     OriginalPayPeriodId = o.Period.Id,
                     CauseType = cause.Type,
                     CauseId = cause.Id,
@@ -157,6 +166,43 @@ internal sealed class RetroTrueUp(HrmDbContext db, IReadOnlyList<IStatutoryCalcu
         }
 
         return new RetroOutcome(employmentId, periods, written);
+    }
+
+    /// <summary>
+    /// What pays a period whose regular result was reversed (R-2143): the final correction run's result that pays the period in full and was not reversed itself; null while the period waits for its
+    /// correction run.
+    /// </summary>
+    private async Task<(PayRun Run, PayRunEmployee Employee)?> CorrectionAsync(Guid employmentId, PayPeriod period, CancellationToken ct)
+    {
+        var corrections = await (from x in db.Set<PayResult>().AsNoTracking()
+                                 join r in db.Set<PayRun>().AsNoTracking() on x.PayRunId equals r.Id
+                                 join e in db.Set<PayRunEmployee>().AsNoTracking() on new { Run = r.Id, Employment = x.EmploymentId } equals new { Run = e.PayRunId, Employment = e.EmploymentId }
+                                 where x.EmploymentId == employmentId && x.PayPeriodId == period.Id && r.Kind == PayRunKinds.Correction && Final.Contains(r.Status) && x.CorrectsResultId != null
+                                       && !db.Set<PayResultReversal>().Any(v => v.ResultId == x.Id)
+                                 orderby x.CreatedAt descending
+                                 select new { Run = r, Employee = e }).ToListAsync(ct).ConfigureAwait(false);
+        foreach (var c in corrections)
+        {
+            // A correction of a bonus only gives back its inputs; the one that pays the month has a full snapshot.
+            if (c.Employee.Snapshot.RootElement.ValueKind == JsonValueKind.Object && !PaySnapshotCodec.Read(PaySnapshotCodec.Unpack(c.Employee.Snapshot)).InputsOnly)
+            {
+                return (c.Run, c.Employee);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>A reversed period no run has paid again yet: whatever earlier adjustments of it carry (pending or applied) is taken back; its correction run pays the whole month.</summary>
+    private async Task<RetroPeriodOutcome> UnpaidAsync(Guid employmentId, PayPeriod period, PayRun regular, CancellationToken ct)
+    {
+        var carried = await (from a in db.Set<RetroAdjustment>().AsNoTracking()
+                             join c in db.Set<PayComponent>().AsNoTracking() on a.ComponentId equals c.Id
+                             where a.EmploymentId == employmentId && a.OriginalPayPeriodId == period.Id && (a.Status == "pending" || a.Status == "applied")
+                             group a.Amount by new { c.Id, c.Code, c.Kind } into g
+                             select new { g.Key.Id, g.Key.Code, g.Key.Kind, Amount = g.Sum() }).ToListAsync(ct).ConfigureAwait(false);
+        return new RetroPeriodOutcome(period.Id, regular.Id, regular.RunNo, period.StartDate, period.EndDate,
+            [.. carried.Where(c => c.Amount != 0m).OrderBy(c => c.Code, StringComparer.Ordinal).Select(c => new RetroDifference(c.Id, c.Code, c.Kind, 0m, 0m, c.Amount, -c.Amount))], [], []);
     }
 
     private async Task<RetroPeriodOutcome> PeriodAsync(Guid employmentId, PayPeriod period, PayRun run, PayRunEmployee employee, Func<PayPeriod, RetroFacts, RetroFacts>? adjust, CancellationToken ct)

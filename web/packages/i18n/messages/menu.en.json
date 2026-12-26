@@ -96,6 +96,8 @@
   "nav.publications": "Policy publications",
   "nav.expenses": "Expense claims",
   "nav.expenseFinance": "Expense payments",
+  "nav.trips": "Travel requests",
+  "nav.cardStatements": "Card statements",
   "nav.expenseCategories": "Expense categories",
   "nav.exchangeRates": "Exchange rates",
   "nav.learningCatalogue": "Course catalogue",
@@ -172,5 +174,7 @@
   "nav.announcements": "Announcements",
   "nav.polls": "Polls",
   "nav.directory": "Staff directory",
-  "nav.surveys": "Surveys"
+  "nav.surveys": "Surveys",
+  "nav.trails": "Work trails",
+  "nav.myTrails": "My work trail"
 }

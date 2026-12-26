@@ -2,13 +2,13 @@
 // what the controller and the server say: punch buttons and today's punches with their state, the location notice, the month as a calendar, one day, the exceptions and the
 // correction form. All text from the catalogues (English and Urdu), logical layout only, status as text plus a mark (never colour alone), large touch targets.
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { EXCEPTION_OWNER_TYPE, REGULARIZATION_OWNER_TYPE, dayChip, reasonCode, shiftMonth } from '@erp/mobile-api-client';
 import type { DayView, ExceptionRow, MonthDay, MonthView, NoFix, NoticeView, PunchDirection, PunchView, RequestRow, ReturnedReview, Tone } from '@erp/mobile-api-client';
 import { formatDay, formatMonth, formatNumber, formatTime, hasMessage } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
-import { Body, Button, Card, Chip, Row, colours, touchTarget, useLook } from '../shell/ui';
+import { Body, Button, Card, Chip, Row, colours, touchTarget, useLook, Text, TextInput } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import type { AttendanceController, Loaded } from './controller';
 import { ProofSection } from '../files/ProofSection';

@@ -766,6 +766,12 @@
       "sensitive": true
     },
     {
+      "code": "hrm.card_statements.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.card_statements.manage",
+      "sensitive": true
+    },
+    {
       "code": "hrm.loan_reports.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.loan_reports.read",
@@ -776,6 +782,24 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.expense_claims.create",
       "sensitive": false
+    },
+    {
+      "code": "hrm.travel_requests.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.travel_requests.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.travel_requests.decide",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.travel_requests.decide",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.travel_requests.settle",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.travel_requests.settle",
+      "sensitive": true
     },
     {
       "code": "hrm.expense_claims.decide",
@@ -1753,6 +1777,30 @@
       "code": "hrm.location_purposes.manage",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.location_purposes.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.trails.read_person",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.trails.read_person",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.trails.read_team",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.trails.read_team",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.trails.assign",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.trails.assign",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.trails.configure",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.trails.configure",
       "sensitive": true
     },
     {

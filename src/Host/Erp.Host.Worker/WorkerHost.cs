@@ -18,6 +18,8 @@ using Erp.Kernel.Api.Generated;
 using Erp.Kernel.Infrastructure.Itg;
 using Erp.Kernel.Infrastructure.Itg.Journal;
 using Erp.Kernel.Infrastructure.Itg.Portable;
+using Erp.Kernel.Infrastructure.Itg.Connectors;
+using Erp.Kernel.Infrastructure.Itg.FileExchange;
 using Erp.Kernel.Infrastructure.Itg.ReportSchedules;
 using Erp.Kernel.Infrastructure.Itg.Webhooks;
 using Erp.Hrm.Infrastructure.Payroll.Journal;
@@ -86,6 +88,8 @@ public static class WorkerHost
         services.AddSingleton<Erp.Kernel.Contracts.Jobs.IEventConsumer, Erp.Kernel.Infrastructure.Workflow.WorkflowActionConsumer>(); // S1.74c: module actions of approval routes
         services.AddKernelReportSchedules(); // S1.74b2: scheduled report delivery
         services.AddKernelPortableExport(); // S1.74b2 (FR-ADM-DAT-09)
+        services.AddKernelFileExchange(config).AddKernelConnectors(); // S1.74d (FR-KRN-INT-06, FR-ADM-INT-03)
+        services.AddScoped<Erp.Kernel.Application.Org.ICurrencyService, Erp.Kernel.Infrastructure.Org.CurrencyService>(); // S1.74d: a rates file of the exchange (FR-ADM-LOC-03)
         services.AddScoped<Erp.Kernel.Application.Audit.IAuditQueryService, Erp.Kernel.Infrastructure.Audit.AuditQueryService>(); // the audit export reader
         services.AddScoped<Erp.BuildingBlocks.Application.Audit.IRecordValueGate, Erp.Kernel.Infrastructure.Metadata.CustomRecordValueGate>(); // the export applies a custom object's roles too
         services.AddScoped<Erp.Kernel.Application.Access.IUserConsoleService, Erp.Kernel.Infrastructure.Access.UserConsoleService>(); // the user list export reader
@@ -151,6 +155,7 @@ public static class WorkerHost
         Erp.Hrm.Infrastructure.Recruitment.RecruitmentServices.AddHrmRecruitmentWorker(services); // S1.66a the requisition approval's end and the application file owner
         Erp.Hrm.Infrastructure.Attendance.Sites.SiteServices.AddHrmSitesWorker(services); // S1.64a the temporary-site approval's end, the expiry job, site imports and export
         Erp.Hrm.Infrastructure.Tasks.TaskServices.AddHrmTasksWorker(services); // S1.67a the task review's end, the auto-close job, the separation consumer, mode D field duty
+        Erp.Hrm.Infrastructure.Trails.TrailServices.AddHrmTrailsWorker(services); // S1.81b trails: forgotten sessions, the purge, the phone's ends, held changes and the export
         Erp.Hrm.Infrastructure.Relations.CaseServices.AddHrmCasesWorker(services); // S1.72a the case decision's end, the chain check and the deadline notices
         Erp.Hrm.Infrastructure.Relations.Helpdesk.HelpdeskServices.AddHrmHelpdeskWorker(services); // S1.72c the helpdesk deadline job
         Erp.Hrm.Infrastructure.Relations.Assets.AssetServices.AddHrmAssets(services); // S1.72d the clearance source of unreturned assets

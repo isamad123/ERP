@@ -34,6 +34,8 @@ using Erp.Kernel.Api.Itg;
 using Erp.Kernel.Infrastructure.Itg;
 using Erp.Kernel.Infrastructure.Itg.Journal;
 using Erp.Kernel.Infrastructure.Itg.Portable;
+using Erp.Kernel.Infrastructure.Itg.Connectors;
+using Erp.Kernel.Infrastructure.Itg.FileExchange;
 using Erp.Kernel.Infrastructure.Itg.ReportSchedules;
 using Erp.Kernel.Infrastructure.Itg.Webhooks;
 using Erp.Kernel.Api.Access;
@@ -133,6 +135,7 @@ public static partial class ApiHost
         services.AddKernelWebhooks(); // S1.74b: the webhook manager
         services.AddKernelReportSchedules(); // S1.74b2: scheduled report delivery
         services.AddKernelPortableExport(); // S1.74b2 (FR-ADM-DAT-09)
+        services.AddKernelFileExchange(config).AddKernelConnectors(); // S1.74d (FR-KRN-INT-06, FR-ADM-INT-03)
         services.AddKernelApiClients(); // S1.27c: API clients, key authentication, rate limits and usage
         services.AddScoped<Erp.Kernel.Contracts.Access.ApiClientContext>();
         services.AddHostedService<ApiUsageFlushService>();
@@ -169,6 +172,7 @@ public static partial class ApiHost
         Erp.Hrm.Infrastructure.Recruitment.RecruitmentServices.AddHrmRecruitment(services); // S1.66a requisitions, postings, candidates, the public careers page
         Erp.Hrm.Infrastructure.Attendance.Sites.SiteServices.AddHrmSites(services); // S1.64a attendance sites, geo-fences, applicability, the temporary-site approval
         Erp.Hrm.Infrastructure.Tasks.TaskServices.AddHrmTasks(services); // S1.67a field tasks, their review, files and field-duty assignments (mode D)
+        Erp.Hrm.Infrastructure.Trails.TrailServices.AddHrmTrails(services); // S1.81b work-time trails: assignments, notice, points, views, export, the switch's guards
         Erp.Hrm.Infrastructure.Relations.CaseServices.AddHrmCases(services); // S1.72a employee-relations cases, their decision's end and files
         Erp.Hrm.Infrastructure.Relations.Helpdesk.HelpdeskServices.AddHrmHelpdesk(services); // S1.72c the HR helpdesk and the knowledge base
         Erp.Hrm.Infrastructure.Relations.Assets.AssetServices.AddHrmAssets(services); // S1.72d assets, resources and consumables
@@ -469,6 +473,8 @@ public static partial class ApiHost
         api.MapApiClientEndpoints(); // S1.27c
         api.MapWebhookEndpoints(); // S1.74b
         api.MapReportScheduleEndpoints(); // S1.74b2
+        api.MapFileExchangeEndpoints(); // S1.74d
+        api.MapConnectorEndpoints(); // S1.74d
         api.MapPortableExportEndpoints(); // S1.74b2 (FR-ADM-DAT-09)
         api.MapDeviceEndpoints(); // S1.61a
         Erp.Kernel.Api.Sync.SyncEndpoints.MapSyncEndpoints(api); // S1.61b
@@ -545,6 +551,7 @@ public static partial class ApiHost
         Erp.Hrm.Api.Attendance.SiteEndpoints.MapHrmSiteEndpoints(api); // S1.64a attendance sites, geo-fences and applicability
         Erp.Hrm.Api.Attendance.LocationEndpoints.MapHrmLocationEndpoints(api); // S1.64b phone punches with location, notices, exceptions, simulator
         Erp.Hrm.Api.Tasks.TaskEndpoints.MapHrmTaskEndpoints(api); // S1.67a field tasks, task types and templates, field-duty assignments
+        Erp.Hrm.Api.Trails.TrailEndpoints.MapHrmTrailEndpoints(api); // S1.81b work-time trails
         Erp.Hrm.Api.Relations.CaseEndpoints.MapHrmCaseEndpoints(api); // S1.72a case types and cases
         Erp.Hrm.Api.Relations.HelpdeskEndpoints.MapHrmHelpdeskEndpoints(api); // S1.72c the HR helpdesk and the knowledge base
         Erp.Hrm.Api.Relations.EngagementEndpoints.MapHrmEngagementEndpoints(api); // S1.72c instalment 2: announcements, polls, surveys, directory

@@ -112,6 +112,7 @@
   "stl.source.clearance": "Handover task",
   "stl.source.compliance": "Compliance task",
   "stl.source.expenses": "Expense claim",
+  "stl.source.travel_advances": "Travel advance",
   "stl.source.loans": "Loan or advance",
   "stl.source.tasks": "Task to hand over",
   "stl.status.any": "Any status",

@@ -315,7 +315,14 @@ public sealed class AccessControlTests(TenancyFixture fx) : IAsyncLifetime
         var refused = await _h.PutAsync(actor, $"/api/iam/roles/{target}/permissions", new { permissions = new[] { "org.branches.read" }, reason = "test" }, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, refused.Status);
         Assert.Equal("errors.access.cannot_grant_unheld", refused.Text("title"));
-        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(actor, $"/api/iam/roles/{target}/permissions", new { permissions = new[] { "org.companies.read" }, reason = "test" }, Ct)).Status);
+
+        // A role may be given for any company, so holding the permission for one company is not enough to add it (review CR-210 N2); for all companies it is.
+        var oneCompany = await _h.PutAsync(actor, $"/api/iam/roles/{target}/permissions", new { permissions = new[] { "org.companies.read" }, reason = "test" }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, oneCompany.Status);
+        Assert.Equal("errors.access.cannot_grant_unheld", oneCompany.Text("title"));
+        var everywhere = await _h.UserAsync(Ct);
+        await _h.AssignAsync(everywhere, await _h.RoleAsync(Ct, ["iam.roles.manage", "org.companies.read"], [("*", "all")]), null, _h.Today, null, Ct);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(everywhere, $"/api/iam/roles/{target}/permissions", new { permissions = new[] { "org.companies.read" }, reason = "test" }, Ct)).Status);
 
         var other = await _h.UserAsync(Ct);
         var bigger = await _h.RoleAsync(Ct, ["org.branches.read"]);

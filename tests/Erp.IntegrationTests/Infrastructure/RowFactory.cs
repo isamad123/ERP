@@ -96,13 +96,21 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
     /// <summary>Optional columns a database check needs filled (S1.64a: a circle has its radius, ck_geo_fences_shape_parts; a row names a rule when it names no employment, ck_site_applicability_target).</summary>
     private static readonly Dictionary<string, object> KnownOptional = new(StringComparer.Ordinal)
     {
+        ["itg.file_exchanges.source"] = "org.branches", // S1.74d (ck_file_exchanges_content_fields)
+        ["itg.file_exchanges.format"] = "csv",
+        ["itg.file_exchanges.definition"] = new Json("{}"),
+        ["itg.file_exchanges.file_name"] = "branches",
         ["hrm.geo_fences.radius_m"] = 100m,
+        ["hrm.travel_advance_entries.reference"] = "PROBE", // S1.75d: a payout names its payment
         ["hrm.site_applicability.rule"] = new Json("{\"conditions\": []}"),
         // S1.67a: a task event's evidence names its task (a plain uuid, no key) and the event (ck_location_evidence_subject).
         ["hrm.location_evidence.task_id"] = Guid.Parse("01930000-0000-7000-8000-000000000067"),
         ["hrm.location_evidence.task_event_kind"] = "start",
         // S1.72a: a case opened by HR names who opened it (ck_cases_source_opener: only an anonymous report has none).
         ["hrm.cases.opened_by"] = Guid.Parse("01930000-0000-7000-8000-000000000072"),
+        // S1.81b: a trail assignment always has a last day (ck_trail_assignments_last_day); a point is stored with its position (tg_trail_points_rules).
+        ["hrm.trail_assignments.valid_to"] = new DateOnly(2090, 1, 1),
+        ["hrm.trail_points.position"] = new byte[] { 1 },
     };
 
     private static readonly Dictionary<string, Func<int, object>> KnownFormats = new(StringComparer.Ordinal)
@@ -177,6 +185,16 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.location_use_acknowledgements.language"] = _ => "en",
         // S1.62a: a mapping of a component code names net pay or a component (ck_parallel_run_mappings_target); a difference is written for the comparison number its run has (tg_parallel_run_differences_rules).
         ["hrm.parallel_run_mappings.is_net"] = _ => true,
+        // S1.75d: nothing is set against a claim that is not approved (ck_expense_claims_payable); a trip starts as a draft; a ledger entry is a payout of its approved parent's advance.
+        ["hrm.expense_claims.company_paid_total"] = _ => 0m,
+        ["hrm.expense_claims.advance_applied_total"] = _ => 0m,
+        ["hrm.expense_claim_lines.company_paid"] = _ => false,
+        ["hrm.card_statement_lines.already_reimbursed"] = _ => false,
+        ["hrm.travel_requests.status"] = _ => "draft",
+        ["hrm.travel_requests.estimated_cost"] = _ => 1000m,
+        ["hrm.travel_request_legs.seq"] = n => n,
+        ["hrm.travel_advance_entries.kind"] = _ => "paid",
+        ["hrm.travel_advance_entries.amount"] = _ => 1m,
         ["hrm.parallel_run_differences.compare_no"] = _ => 0,
         // S1.61b: an idempotency key has 8 to 100 characters and the first answer a real HTTP status (ck_client_actions_*); an upload names its chunks as an array
         // and never counts more bytes than declared (ck_upload_sessions_*).
@@ -189,6 +207,11 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["itg.report_schedules.recipients"] = _ => new[] { Guid.NewGuid() },
         ["itg.report_schedules.run_time"] = _ => "08:00",
         ["itg.report_schedules.frequency"] = _ => "daily",
+        // S1.74d: an outgoing exchange over a shared folder names its list, format, definition and file name, and no template or server (ck_file_exchanges_*).
+        ["itg.file_exchanges.direction"] = _ => "outbound",
+        ["itg.file_exchanges.transport"] = _ => "folder",
+        ["itg.file_exchanges.content"] = _ => "export",
+        ["itg.file_exchanges.auto_commit"] = _ => false,
         ["itg.client_actions.idempotency_key"] = n => "probe-key-" + n.ToString(CultureInfo.InvariantCulture),
         ["itg.client_actions.response_status"] = _ => 201,
         ["itg.upload_sessions.chunk_hashes"] = _ => new Json("[null]"),
@@ -209,6 +232,26 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.location_notices.status"] = _ => "draft",
         // S1.64b: the policy mode of an evidence row is one of the capital letters A to D (ck_location_evidence_mode).
         ["hrm.location_evidence.mode"] = _ => "B",
+        // S1.81b: a version of the trail rules within the checked ranges and without pauses (ck_trail_policies_*); a notice and an acknowledgement name a language code; a session ends after
+        // it opened (ck_trail_sessions_latest_end).
+        ["hrm.trail_policies.version_no"] = n => n,
+        ["hrm.trail_policies.sample_interval_minutes"] = _ => 5,
+        ["hrm.trail_policies.min_movement_m"] = _ => 20,
+        ["hrm.trail_policies.accuracy_ceiling_m"] = _ => 100,
+        ["hrm.trail_policies.max_points_per_day"] = _ => 60,
+        ["hrm.trail_policies.max_minutes_per_day"] = _ => 600,
+        ["hrm.trail_policies.grace_minutes"] = _ => 30,
+        ["hrm.trail_policies.retention_days"] = _ => 30,
+        ["hrm.trail_policies.display_delay_minutes"] = _ => 15,
+        ["hrm.trail_policies.pause_allowed"] = _ => false,
+        ["hrm.trail_policies.viewers"] = _ => new Json("[]"),
+        ["hrm.trail_assignments.include_sub_units"] = _ => false,
+        ["hrm.trail_assignments.valid_from"] = _ => new DateOnly(2088, 1, 1), // not begun, so it may still be withdrawn (tg_trail_assignments_rules)
+        ["hrm.trail_notices.language"] = _ => "en",
+        ["hrm.trail_notices.status"] = _ => "draft",
+        ["hrm.trail_acknowledgements.language"] = _ => "en",
+        ["hrm.trail_use_acknowledgements.language"] = _ => "en",
+        ["hrm.trail_sessions.must_close_at"] = _ => new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero),
         // S1.66b: an interview has a round of at least one and ends after it starts (tg_interviews_rules); a rating is for a competency of its card's template and inside its scale
         // (tg_scorecard_scores_rules); a template lists at least one competency.
         ["hrm.interviews.round"] = _ => 1,
@@ -279,6 +322,8 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.talent_pool_members.consent_id"] = new Dictionary<string, object?> { ["kind"] = "talent_pool", ["action"] = "given" },
         // S1.62a: differences are written only for an imported or compared comparison (tg_parallel_run_differences_rules).
         ["hrm.parallel_run_differences.parallel_run_id"] = new Dictionary<string, object?> { ["status"] = "imported", ["compare_no"] = 0 },
+        // S1.75d: money is advanced only for an approved trip and within what was allowed (tg_travel_advance_entries_balance).
+        ["hrm.travel_advance_entries.request_id"] = new Dictionary<string, object?> { ["status"] = "approved", ["advance_requested"] = 500m, ["advance_approved"] = 500m },
         // S1.38b: a payment line is made only for a finalized run (tg_payment_lines_final_run).
         ["hrm.payment_lines.source_run_id"] = new Dictionary<string, object?> { ["status"] = "locked" },
         // S1.40b: a payslip is made only for a finalized run (tg_payslips_rules).
@@ -347,6 +392,19 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
 
     private async Task InsertRowAsync(ExpectedTable table, Dictionary<string, object?> values, CancellationToken ct)
     {
+        if (table.FullName == "hrm.trail_points")
+        {
+            // S1.81b: a point is its session's person's, on its session's day, inside the session (tg_trail_points_rules).
+            await using var session = new NpgsqlCommand("select employment_id, session_date, opened_at from hrm.trail_sessions where id = $1", connection, transaction);
+            session.Parameters.Add(new NpgsqlParameter { Value = values["session_id"]! });
+            await using var reader = await session.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                (values["employment_id"], values["session_date"], values["retention_until"]) = (reader.GetGuid(0), reader.GetFieldValue<DateOnly>(1), reader.GetFieldValue<DateOnly>(1));
+                values["captured_at"] = reader.GetFieldValue<DateTimeOffset>(2);
+            }
+        }
+
         if (table.FullName == "hrm.case_notes")
         {
             // S1.72a: a note continues its case's hash chain (tg_case_notes_chain): its hash covers the previous hash and the note's canonical text.

@@ -81,11 +81,22 @@ internal sealed partial class SettlementService
                 {
                     ["ruleCode"] = outcome.RuleCode, ["ruleVersionId"] = outcome.RuleVersionId, ["currencyCode"] = outcome.CurrencyCode, ["lastWorkingDay"] = lastDay,
                 };
-                if (calculator is LeaveEncashmentCalculator leave && outcome.Status == SettlementLineOutcome.Calculated)
+                if (calculator is LeaveEncashmentCalculator leave && outcome.Status is SettlementLineOutcome.Calculated or SettlementLineOutcome.NotApplicable)
                 {
                     var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == row.EmploymentId, ct).ConfigureAwait(false);
-                    basis["payouts"] = (await leave.PayoutsAsync(employment, lastDay, ct).ConfigureAwait(false)).Where(p => p.Units > 0m)
-                        .Select(p => new { leaveTypeId = p.LeaveTypeId, code = p.LeaveTypeCode, unit = p.Unit, leaveYear = p.LeaveYear, units = p.Units }).ToList();
+                    var payouts = await leave.PayoutsAsync(employment, lastDay, ct).ConfigureAwait(false);
+                    if (outcome.Status == SettlementLineOutcome.Calculated)
+                    {
+                        basis["payouts"] = payouts.Where(p => p.Units > 0m).Select(p => new
+                        {
+                            leaveTypeId = p.LeaveTypeId, code = p.LeaveTypeCode, unit = p.Unit, leaveYear = p.LeaveYear, units = p.Units, ledgerYear = p.LedgerYear, ledgerUnits = p.LedgerUnits,
+                        }).ToList();
+                    }
+
+                    if (outcome.Status == SettlementLineOutcome.NotApplicable && payouts.Any(p => p.Undecided))
+                    {
+                        basis[Compensation.LiabilityRows.UndecidedLeave] = payouts.Where(p => p.Undecided).Select(p => p.LeaveTypeCode).ToList();
+                    }
                 }
 
                 await AddComputedLineAsync(row, outcome.Kind, LineCalculator, outcome.Status, outcome.ReasonKey, outcome.Amount, outcome.CurrencyCode, policy, periodEnd, basis, outcome.Steps,
@@ -409,6 +420,13 @@ internal sealed partial class SettlementService
                     break;
                 default:
                     var amount = item.Source == "loans" && outstanding.TryGetValue(item.ItemKey, out var owed) ? owed.PrincipalOutstanding : item.Amount;
+                    if (item.Source == TravelAdvanceOpenItemSource.SourceCode && Guid.TryParse(item.ItemKey, out var tripId))
+                    {
+                        // Review S1.75d M3: the approvers see what is really given up, in the trip's own currency.
+                        amount = await Expenses.ExpenseSettlement.OpenAdvanceAsync(db, tripId, ct2).ConfigureAwait(false);
+                        item.CurrencyCode = await db.Set<TravelRequest>().AsNoTracking().Where(r => r.Id == tripId).Select(r => r.CurrencyCode).FirstOrDefaultAsync(ct2).ConfigureAwait(false);
+                    }
+
                     item.Amount = amount;
                     item.CurrencyCode ??= row.CurrencyCode;
                     item.Status = "pending";
@@ -422,7 +440,7 @@ internal sealed partial class SettlementService
                         ["detail"] = Json(item.Detail ?? item.Title?.RootElement.GetPropertyOrNull("en") ?? item.ItemKey),
                         ["amount"] = Json(amount ?? 0m),
                         ["currency"] = Json(item.CurrencyCode),
-                        ["above_threshold"] = Json(threshold > 0m && (amount ?? 0m) >= threshold),
+                        ["above_threshold"] = Json(threshold > 0m && ((amount ?? 0m) >= threshold || !string.Equals(item.CurrencyCode?.Trim(), row.CurrencyCode?.Trim(), StringComparison.Ordinal))), // another currency is never compared: the second approver looks
                     };
                     if (employment.UserRef is { } leaver)
                     {

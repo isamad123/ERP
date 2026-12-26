@@ -140,6 +140,7 @@ internal sealed class LeaveRequestHandler(IServiceProvider services, IClock cloc
         try
         {
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await Trails.TrailEnding.OnLeaveAsync(db, r.EmploymentId, days, now, by, cancellationToken).ConfigureAwait(false); // S1.81b (R-2154)
         }
         catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException pg)
         {

@@ -523,6 +523,41 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_ADM_INT_03_S174d_the_connector_manager_counts_the_devices_of_a_make_and_its_check_asks_them_through_their_driver()
+    {
+        const string Catalogue = "/api/itg/connector-catalogue";
+        var w = await WorldAsync();
+        await _h.ExecAsync("update hrm.attendance_devices set status = 'retired' where $1::uuid is not null", Ct, w.Company); // devices other tests of this customer left behind
+        await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        var worker = rig.Worker();
+        var zk = new FakeZkDevice(null, []);
+        var device = await PullDeviceAsync(w, zk, "SN-CC-" + Guid.NewGuid().ToString("N")[..8]);
+        var connector = await _h.ScalarAsync<Guid>("select connector_id from hrm.attendance_devices where id = $1", Ct, device);
+        async Task<string> CheckAsync()
+        {
+            _h.Clock.Advance(TimeSpan.FromSeconds(1));
+            var asked = await _h.PostAsync(w.Admin, $"{Catalogue}/biometric_device/check?connectorId={connector}", new { }, Ct);
+            Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+            await rig.RunUntilIdleAsync(worker, Ct);
+            return (await _h.GetAsync(w.Admin, $"{Catalogue}/biometric_device/events?connectorId={connector}", Ct)).Json.EnumerateArray().First().GetProperty("outcome").GetString()!;
+        }
+
+        Assert.Equal("ok", await CheckAsync());
+        var listed = await _h.GetAsync(w.Admin, Catalogue, Ct);
+        var shown = listed.Json.EnumerateArray().SelectMany(g => g.GetProperty("connectors").EnumerateArray()).Single(c => c.GetProperty("code").GetString() == "biometric_device")
+            .GetProperty("instances").EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == connector);
+        Assert.Equal("1", shown.GetProperty("values").GetProperty("devices").GetString());
+        Assert.DoesNotContain("127.0.0.1", listed.Body, StringComparison.Ordinal); // a device's address is on the devices screen, for those who may see it
+        lock (zk.Commands)
+        {
+            Assert.DoesNotContain((ushort)13, zk.Commands); // no attendance record is read by a check
+        }
+
+        await zk.DisposeAsync();
+        Assert.Equal("failed", await CheckAsync());
+    }
+
+    [Fact]
     public async Task FR_HRM_ATT_03_the_sync_job_reads_a_zkteco_device_with_its_key_keeps_original_times_removes_repeats_and_asks_for_no_user_or_template_data()
     {
         var w = await WorldAsync();
