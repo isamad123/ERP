@@ -121,7 +121,7 @@ function rig() {
     secrets.delete(StoreKeys.owner);
   };
   const signIn = (person: string) => { secrets.set(StoreKeys.owner, person); return open(); };
-  return { phone, server, open, keeper, unlock, signOut, signIn, disk, full };
+  return { secrets, phone, server, open, keeper, unlock, signOut, signIn, disk, full };
 }
 
 const queue = async (runtime: ShellRuntime) => (await runtime.items()).filter((i) => i.command === 'hrm.trail.points');
@@ -474,6 +474,65 @@ describe('review H1, R-2275: whoever checked out on this phone is not recorded, 
     await again.attendance.punch('in');
     await turns();
     expect([r.phone.s.begun.length, r.phone.s.open]).toEqual([begun + 1, true]);
+  });
+
+  it.each(['errors.sync.online_only', 'errors.sync.outside_backdating_window', 'errors.hrm.location.offline_not_allowed'])('review M4: a check-out refused only because it came late (%s) stands, until the server takes a check-in', async (code) => {
+    const { r, app, begun } = await gone();
+    Object.assign(r.server, { minutes: 30, refuse: code });
+    await r.unlock(app);
+    expect((await app.runtime.items()).map((i) => [i.state, i.reason])).toContainEqual(['rejected', code]);
+    await app.trails.open();
+    await app.runtime.syncNow(true);
+    await turns();
+    expect([r.server.session, r.phone.s.begun.length, r.phone.s.open, app.trails.mood]).toEqual(['s1', begun, false, 'none']);
+    await app.runtime.stop();
+    const again = await r.open(); // killed and opened again
+    expect([r.phone.s.begun.length, r.phone.s.open]).toEqual([begun, false]);
+    r.server.refuse = null;
+    await again.attendance.punch('in');
+    await turns();
+    expect([r.phone.s.begun.length, r.phone.s.open]).toEqual([begun + 1, true]);
+  });
+
+  it('review M4: a later check-out that is refused on its own merits does not undo the earlier one', async () => {
+    const { r, app, begun } = await gone();
+    Object.assign(r.server, { minutes: 30, refuse: 'errors.sync.online_only' });
+    await r.unlock(app);
+    Object.assign(r.server, { minutes: 31, refuse: 'errors.hrm.location.outside_fence' });
+    await app.attendance.punch('out');
+    await turns();
+    expect([r.phone.s.begun.length, r.phone.s.open]).toEqual([begun, false]);
+  });
+
+  it('review L7: the encrypted store does not open: the server\'s word that no session is open still stops the service', async () => {
+    const r = rig();
+    const app = await r.open();
+    await app.attendance.punch('in');
+    await turns();
+    await app.runtime.stop();
+    r.disk.full = true;
+    await r.unlock(app);
+    await app.trails.open();
+    expect(r.phone.s.open).toBe(true); // the server still says so, and nothing new is begun
+    expect(r.phone.s.begun).toHaveLength(1);
+    r.server.session = null;
+    await app.trails.open();
+    expect(r.phone.s.open).toBe(false);
+  });
+
+  it('review L8: what is remembered of a check-out goes as soon as the server holds no session, and no empty entry of a person stays', async () => {
+    const { r, app } = await gone();
+    expect(r.secrets.get('erp.trail.notes')).toMatch(/^\{"ayesha":\{"out":"key-[^"]+"\}\}$/); // no place, time or name
+    Object.assign(r.server, { minutes: 1 });
+    await r.unlock(app);
+    expect(r.server.session).toBeNull();
+    expect(r.secrets.get('erp.trail.notes')).toBe('{}');
+    await r.signOut(app);
+    const other = await r.signIn('bilal');
+    await other.attendance.punch('in');
+    await other.attendance.punch('out');
+    await turns();
+    expect(r.secrets.get('erp.trail.notes')).toBe('{}');
   });
 
   it('review L1: a check-in made without a connection, the app killed, then sent: the trail starts', async () => {

@@ -50,6 +50,10 @@ One line per role: {role, reach, periods, route, times}. The role also needs the
 - **What the phone cannot know:** while the app is locked it hears nothing from the server. A check-out at a gate reader or your switch reaches it when the person next opens the app; what it took meanwhile is refused and deleted.
 - **What to ask of people:** allow the precise location and notifications for the app, open the app once after restarting the phone, and check out on the phone.
 
+**Before you switch trails on, set `itg.mobile.max_offline_hours`.** Until it is set, a check-out made where there is no signal is refused once it is five minutes old. The phone does not record on (the person's tap stands), but the check-out is missing from the attendance and the person must ask for a correction (R-2275, R-2279).
+
+**A withdrawal told late takes back a newer yes too.** Somebody who withdraws on the phone without a connection and then accepts on the web is withdrawn again as soon as the phone tells the company. That errs on the safe side: they accept once more.
+
 ## Questions people ask
 | Question | Answer |
 |---|---|

@@ -4,27 +4,19 @@
 import { ApiError, OfflineError, PUNCH_COMMAND, TRAIL_BATCH, TRAIL_COMMAND, decideTrail, fetchMyTrail, fetchMyTrailDay, customerShut, notJudged, trailBatch, trailOver, trailRefused } from '@erp/mobile-api-client';
 import type { ApiClient, KeyValueStore, MyTrail, Outbox, OutboxItem, TrailDay, TrailDecision } from '@erp/mobile-api-client';
 import type { TrailNative, TrailStatus } from '../../modules/erp-trail/src';
+import { NOTES } from '../offline/trail';
+import type { TrailNote as Note } from '../offline/trail';
 import { Guarded } from '../work/base';
 import type { Acted, Loaded } from '../work/base';
 
 /** The server's last answer, in the encrypted store: without a connection the person still finds the pause and the way to take their yes back (R-2277). No position is in it. */
 const SAID = 'hrm.trail.said';
-/** What must outlive a sign-out, a wipe and somebody else's sign-in, in the phone's secure store by person (R-2275, R-2276). No position, place or time is in it. */
-const NOTES = 'erp.trail.notes';
-
-interface Note {
-  /** They took their yes back and the server has not heard it. */
-  withdrawn?: { companyId: string; versionNo: number };
-  /** They checked out on this phone and no later check-in of theirs was taken by the server. */
-  out?: true;
-}
-
 /** The server rounds the difference of the clocks to a second for each batch: a point at exactly the interval could count as too soon (review L4). */
 const SLACK = 2_000;
 
 const directionOf = (i: OutboxItem) => (i.body as { direction?: string } | null)?.direction;
-/** The server has taken it. A refused punch never happened. */
-const taken = (i: OutboxItem) => i.state === 'accepted' || i.state === 'in_review';
+/** Refused without a look at it, only because it came late: by the phone's settings (`errors.sync.*`), which are off in a new installation, or by the location policy. The tap stands (review M4). */
+const late = (i: OutboxItem) => /^errors\.(sync\.|hrm\.location\.offline_not_allowed)/.test(i.reason ?? '');
 
 export interface TrailsDeps {
   api(): ApiClient | null;
@@ -135,8 +127,11 @@ export class TrailsController extends Guarded {
       await this.follow();
       if (!this.due) return;
       const opening = this.d.outbox();
-      if (!(await this.look())) return;
       this.due = false;
+      if (!(await this.look())) {
+        this.due = true;
+        return;
+      }
       this.asked = opening;
       await this.send();
     });
@@ -156,12 +151,12 @@ export class TrailsController extends Guarded {
   // ------------------------------------------------------------------ what is remembered
   private async note(change?: (note: Note) => void): Promise<Note> {
     const owner = (await this.d.owner()) ?? '-';
-    const all = JSON.parse((await this.d.secure.get(NOTES)) ?? '{}') as Record<string, Note>;
-    const note = all[owner] ?? {};
+    const raw = (await this.d.secure.get(NOTES)) ?? '{}';
+    const { [owner]: note = {}, ...others } = JSON.parse(raw) as Record<string, Note>;
     if (change) {
-      const before = JSON.stringify(note);
       change(note);
-      if (JSON.stringify(note) !== before) await this.d.secure.set(NOTES, JSON.stringify({ ...all, [owner]: note }));
+      const all = JSON.stringify(Object.keys(note).length > 0 ? { ...others, [owner]: note } : others);
+      if (all !== raw) await this.d.secure.set(NOTES, all);
     }
     return note;
   }
@@ -183,17 +178,6 @@ export class TrailsController extends Guarded {
     await this.note((n) => { delete n.withdrawn; });
     this.owed = null;
     return true;
-  }
-
-  /**
-   * Whether the person has checked out on this phone, as far as the phone knows: a check-out the server has not taken yet, or no check-in since the last one (R-2275). The server may still
-   * hold the session open then, and the phone knows better.
-   */
-  private async left(outbox: Outbox): Promise<boolean> {
-    const punches = (await outbox.list()).filter((i) => i.command === PUNCH_COMMAND && i.state !== 'rejected');
-    if (punches.some((i) => directionOf(i) === 'out' && !taken(i))) return true;
-    const last = punches.filter(taken).pop();
-    return last ? directionOf(last) === 'out' : (await this.note()).out === true;
   }
 
   private async recall(): Promise<void> {
@@ -242,26 +226,27 @@ export class TrailsController extends Guarded {
         return false;
       }
     }
+    // What the person tapped meanwhile. Their own check-out stands against an answer that may be older (R-2275); once the server holds no session and nothing waits, it has no use any more.
+    await this.follow();
     const outbox = this.d.outbox();
-    const left = outbox === null || (await this.left(outbox));
+    const over = !my?.session && !/ (captured|uploading)$/.test(this.punch ?? '');
+    const { out } = await this.note((n) => { if (over) delete n.out; });
     if (person !== this.person) return false;
     await this.keep(my);
     const held = native.status();
     if (my === null || ['off', 'declined', 'withdrawn'].includes(my.why ?? '')) {
       if (held.session) await this.drop();
-    } else if (outbox === null) {
-      return false; // locked meanwhile, or a store that does not open: a check-out could not be seen, so nothing starts; what runs goes on
-    } else if (my.session?.thisPhone && my.session.remainingMs > 0 && my.rules && !left) {
+    } else if (!my.session?.thisPhone || my.session.remainingMs <= 0 || !my.rules || out) {
+      if (held.open) await native.finish(); // ended here or elsewhere, or it belongs to another phone; what was taken before stays and is judged
+    } else if (outbox) { // without the queue (locked meanwhile, or a store that does not open) a check-out could not be seen: nothing starts; what runs goes on
       const { rules, session } = my;
       await native.begin({
         session: session.id, intervalMs: rules.intervalMinutes * 60_000 + SLACK, movementM: rules.movementM, ceilingM: rules.accuracyM, maxPoints: rules.maxPoints, batteryFloor: rules.batteryFloor,
         pauseMs: rules.pauseMinutes * 60_000, pausesPerDay: rules.pausesPerDay, remainingMs: session.remainingMs, agoMs: session.agoMs, ...this.d.words(),
       }).catch(() => undefined); // a full phone: not running, and the bar says so
-    } else if (held.open) {
-      await native.finish(); // ended here or elsewhere, or it belongs to another phone; what was taken before stays and is judged
     }
     this.refresh();
-    return true;
+    return outbox !== null;
   }
 
   // ------------------------------------------------------------------ the queue
@@ -302,16 +287,15 @@ export class TrailsController extends Guarded {
     const now = last ? `${last.key} ${last.state}` : '';
     if (last && now !== this.punch) {
       const direction = directionOf(last);
-      // The person's own tap counts at once, before any answer (R-2264). Only when the server refuses it, or for a check-in, is the server asked what holds.
-      if (last.state !== 'rejected' && direction === 'out') {
+      const waits = last.state === 'captured' || last.state === 'uploading';
+      this.due ||= !waits;
+      // The person's own tap counts at once, before any answer (R-2264), and is undone only by a refusal that judged it.
+      if (direction === 'out' && (last.state !== 'rejected' || late(last))) {
         await native.finish();
-        await this.note((n) => { n.out = true; });
+        await this.note((n) => { n.out ??= last.key; });
       } else if (last.state !== 'rejected' && direction === 'break_out') await native.rest('break');
       else if (last.state !== 'rejected' && direction === 'break_in') await (native.status().quiet === 'break' && native.rest(null));
-      else if (last.state !== 'captured' && last.state !== 'uploading') {
-        if (direction === (last.state === 'rejected' ? 'out' : 'in')) await this.note((n) => { delete n.out; });
-        this.due = true;
-      }
+      else if (!waits) await this.note((n) => { if (last.state === 'rejected' ? n.out === last.key : direction === 'in') delete n.out; });
     }
     this.punch = now; // only now: a step that failed is done again
     this.refresh();

@@ -53,7 +53,7 @@ alone; the person's own phone (a changed app sending false or extra points); som
 - Several small assignments by one person are not added up. They are all in the change log and on the assignment list.
 - Two people who agree can approve anything between them. The access log and the change log are the record.
 - **A locked app hears nothing from the server** (R-2265): after a check-out at a gate reader, a withdrawal on the web or the switch, the phone may go on until the app is opened or the session's latest end. What it holds is sealed, refused and deleted; nobody ever sees it.
-- What outlives a sign-out and a wipe on the phone: under a person's id, that they checked out, and a withdrawal not yet told (company id and notice number), in the phone's secure store and never in a backup. No position, place, time or name (R-2275, R-2276).
+- What outlives a sign-out on the phone: under a person's id, the random number of their check-out until the server holds no session for them, and a withdrawal not yet told (company id and notice number), in the phone's secure store and never in a backup. A wipe keeps only the withdrawal. No position, place, time or name (R-2275, R-2276).
 - The phone's maker may stop a foreground service to save battery; the person sees the notification go, and the time is a gap "app stopped". The app never starts the service again by itself.
 - On a phone taken over by malware or by its owner (rooted), what the service sees can be read or falsified. The server flags the risk signals.
 - A false position the phone does not notice is stored as a true one. A trail is no proof, and the acceptable-use text says so.
