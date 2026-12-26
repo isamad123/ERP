@@ -30,7 +30,11 @@ public abstract class FileExchangeTestBase(TenancyFixture fx, string prefix) : I
         Directory.CreateDirectory(Path.Combine(Own, "in"));
         Directory.CreateDirectory(Path.Combine(Own, "out"));
         Worker();
+        await PauseLeftAsync();
     }
+
+    /// <summary>The tests of a class share one customer, and an exchange is due at ten past every hour: one that an earlier test left active would take this test's files when it runs at that minute (R-2469).</summary>
+    protected Task PauseLeftAsync() => Rig.ExecAsync("update itg.file_exchanges set status = 'paused' where status = 'active'", Ct);
 
     /// <summary>The worker with the shared folder of this test, and what else a test puts in the place of the real thing.</summary>
     protected void Worker(Action<IServiceCollection>? extra = null) => Rig.NewWorker(extra: s =>
@@ -137,7 +141,7 @@ public abstract class FileExchangeTestBase(TenancyFixture fx, string prefix) : I
 
     protected Task<long> UsersAsync(string prefix) => Rig.ScalarAsync<long>("select count(*) from iam.users where username like $1 || '%'", Ct, prefix);
 
-    /// <summary>One file taken by an exchange of its own. The folder is the test's own too: after a jump of 90 days the other tests' exchanges are due as well, and theirs take every file of "in".</summary>
+    /// <summary>One file taken by an exchange of its own. The folder is its own too: after a jump of 90 days every exchange of the test is due, and one over "in" takes every file there.</summary>
     protected async Task<JsonElement> TakeAsync(string prefix)
     {
         await File.WriteAllBytesAsync(Path.Combine(Directory.CreateDirectory(Path.Combine(Own, "kept")).FullName, prefix + ".csv"), ImportRig.UsersCsv(prefix, 1), Ct);
