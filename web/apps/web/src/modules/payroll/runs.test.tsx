@@ -321,11 +321,12 @@ describe('the run list', () => {
   });
 
   it('S1.87 FR-HRM-PAY-10 R-2428 the first payroll of a pay group can be started: a period that has not opened yet is offered, a closed one is not', async () => {
+    let runs: Record<string, unknown>[] = [];
     const calendar = (statuses: string[]) => serve((_m, url) => {
       if (url.includes('/api/hrm/pay-groups')) return json({ items: [{ id: 'g1', code: 'MONTHLY', nameI18n: {}, frequency: 'monthly', isActive: true }] });
       if (url.includes('/api/hrm/pay-calendar')) return json({ items: statuses.map((status, i) => ({ id: `p${i}`, periodNo: i + 1, startDate: '2026-07-01', endDate: '2026-07-31', status })), more: false });
       if (url.includes('/api/cfg/saved-views')) return json([]);
-      return json({ items: [], next: null });
+      return json({ items: url.includes('/api/hrm/pay-runs') ? runs : [], next: null });
     });
     const start = async () => {
       show(<RunsScreen />, shell(['hrm.pay_runs.read', 'hrm.pay.run']), '/');
@@ -338,6 +339,18 @@ describe('the run list', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Pay period/ }));
     expect((await screen.findAllByRole('option')).map((o) => o.textContent!.slice(0, 1))).toEqual(['2', '3', '4']);
     cleanup();
+    runs = [{ id: 'r1', kind: 'regular', status: 'locked', payPeriodId: 'p1' }, { id: 'r2', kind: 'regular', status: 'cancelled', payPeriodId: 'p2' }, { id: 'r3', kind: 'correction', status: 'locked', payPeriodId: 'p3' }];
+    calendar(['closed', 'processing', 'open', 'future']);
+    await start(); // review L1: a month that has its regular run is not offered for a second one, but for a correction
+    await userEvent.click(await screen.findByRole('button', { name: /Pay period/ }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent!.slice(0, 1))).toEqual(['3', '4']);
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: /Kind/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Correction/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Pay period/ }));
+    expect(await screen.findAllByRole('option')).toHaveLength(3);
+    cleanup();
+    runs = [];
     calendar(['closed']);
     await start();
     expect(await screen.findByText(/No period is left to pay/)).toBeTruthy();

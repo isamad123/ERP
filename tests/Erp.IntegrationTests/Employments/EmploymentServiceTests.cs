@@ -638,6 +638,24 @@ public sealed class EmploymentServiceTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal("errors.access.field_not_editable", guessed.Json.GetProperty("errors").GetProperty("cost_allocation")[0].GetString());
         }
 
+        // Nor by a change that reaches rows of another unit (R-2466): this user sees one unit, and the person moved on to another one later. Every guess about the split is refused alike.
+        var local = await _h.UserAsync(Ct);
+        var oneUnit = await _h.ScopeAsync("org_units", new { org_unit_ids = new[] { place.OrgUnit } }, Ct);
+        await _h.AssignAsync(local, await _h.RoleAsync(Ct, ["hrm.employments.read", "hrm.employment_assignments.read", "hrm.employment_events.create"],
+            [("hrm.employments", "all"), ("hrm.employment_assignments", oneUnit), ("hrm.employment_events", "all")], [("hrm.employment_assignments", "cost_allocation", "hidden")]), null, _h.Today.AddDays(-1), null, Ct);
+        var early = joining.AddDays(20);
+        var (watched, _, _) = await HireAsync(hr, company, place, Iso(joining), "Clerk");
+        Assert.True((await MoveAsync(hr, watched, joining.AddDays(5), new { costAllocation = new[] { new { department = place.OrgUnit, percent = 75 }, new { department = second, percent = 25 } } })).Status == HttpStatusCode.Created);
+        Assert.True((await MoveAsync(hr, watched, moved, new { orgUnitId = second })).Status == HttpStatusCode.Created);
+        var answers = new List<string>();
+        foreach (var guess in new[] { 75, 60 })
+        {
+            var guessed = await MoveAsync(local, watched, early, new { costAllocation = new[] { new { department = place.OrgUnit, percent = guess }, new { department = second, percent = 100 - guess } } });
+            answers.Add($"{(int)guessed.Status} {guessed.Json.GetProperty("title").GetString()}");
+        }
+
+        Assert.Equal(["400 errors.access.field_not_editable", "400 errors.access.field_not_editable"], answers);
+
         // The same user hires somebody and moves them to another company, where the first split is filled in for them; naming one is refused there too (review L1).
         var (hired, _, _) = await HireAsync(mover, company, place, Iso(joining));
         Assert.Equal($"{Iso(joining)} {place.OrgUnit}=1", await CostsAsync(hired));

@@ -57,4 +57,33 @@ public sealed class FieldAccessRowsWhereTests
         var actual = Rows.AsQueryable().Where(p.RowsWhere("net", FieldAccessLevel.ReadOnly)).Select(r => r.Id).ToHashSet();
         Assert.Equal(expected.OrderBy(x => x), actual.OrderBy(x => x));
     }
+
+    /// <summary>
+    /// S1.84a (R-2280, R-2285; R-614 N2): a reader that shows something on the strength of a field rule alone closes a row no role covers. One role with the right that covers its holder's own unit gives a
+    /// uniform plan: without <c>coveredOnly</c> it answers for every row, which is what opened other people's dates of birth.
+    /// </summary>
+    [Fact]
+    public void R614_N2_S184a_a_row_no_part_covers_is_closed_when_only_covered_rows_count()
+    {
+        FieldAccessPlan<Row>[] plans =
+        [
+            new(Net(FieldAccessLevel.Editable), [new(InUnits(2), Net(FieldAccessLevel.Editable))]), // one role, own unit: uniform, but not every row is covered
+            .. Plans.Select(name => PlanOf(name.Data)),
+        ];
+        foreach (var plan in plans)
+        {
+            var actual = Rows.AsQueryable().Where(plan.RowsWhere("net", FieldAccessLevel.ReadOnly, coveredOnly: true)).Select(r => r.Id).ToHashSet();
+            foreach (var row in Rows)
+            {
+                var covering = plan.Parts.Where(p => p.Covers is null || p.Covers.Compile()(row)).ToList();
+                var expected = plan is { Uniform: { } uniform, CoversEveryRow: true } ? uniform.Of("net") : covering.Count == 0 ? FieldAccessLevel.Hidden : covering.Max(p => p.Map.Of("net"));
+                Assert.Equal(expected, plan.OfCovered(row).Of("net"));
+                Assert.Equal(expected >= FieldAccessLevel.ReadOnly, actual.Contains(row.Id));
+            }
+        }
+
+        Assert.Equal(12, Rows.AsQueryable().Count(plans[0].RowsWhere("net", FieldAccessLevel.ReadOnly)));
+        Assert.Equal(3, Rows.AsQueryable().Count(plans[0].RowsWhere("net", FieldAccessLevel.ReadOnly, coveredOnly: true)));
+        Assert.Equal(FieldAccessLevel.Hidden, new FieldAccessPlan<Row>(Net(FieldAccessLevel.Editable), []).OfCovered(Rows[0]).Of("net")); // the caller's scopes open no row at all
+    }
 }

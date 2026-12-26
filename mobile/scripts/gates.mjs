@@ -4,14 +4,14 @@
 //  2. the native dependency list names every library with a permissive licence (D-09);
 //  3. no hard-coded host of a customer or the vendor in app source (the host is set at setup, R-622);
 //  4. no build output (a `build/` or `.gradle/` folder) in the repository (S1.65b review M4);
-//  5. background location is never asked for (S1.68a, R-1015; scripts/permissions.mjs).
+//  5. background location is never asked for, and only the trail's own service takes positions in the foreground (S1.68a, R-1015; S1.81e, R-2260; scripts/permissions.mjs).
 // `--self-test` proves each gate fails on a planted problem. The secret scan itself is gitleaks (CI).
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDownloadFailure } from './downloads.mjs';
-import { BACKGROUND, mergedManifestProblems, permissionSourceProblems, transferProblems } from './permissions.mjs';
+import { BACKGROUND, TRAIL_SERVICE, mergedManifestProblems, permissionSourceProblems, transferProblems } from './permissions.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = join(root, '..');
@@ -67,8 +67,21 @@ if (process.argv[2] === '--self-test') {
   if (buildOutputProblems(['mobile/apps/app/modules/erp-security/android/build/outputs/aar/x.aar', 'mobile/scripts/build-android.mjs']).length !== 1) failures.push('a build output folder was not caught');
   if (permissionSourceProblems({ android: { blockedPermissions: [] } }, {}).length !== 1) failures.push('an app.json that does not block background location was not caught');
   if (permissionSourceProblems({ android: { blockedPermissions: [BACKGROUND] } }, { 'x/AndroidManifest.xml': `<uses-permission android:name="${BACKGROUND}" />` }).length !== 1) failures.push('a manifest asking for background location was not caught');
-  if (mergedManifestProblems(`<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /><uses-permission android:name="${BACKGROUND}" />`).length !== 1) failures.push('a merged manifest with background location was not caught');
-  if (mergedManifestProblems(`<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /><uses-permission android:name="${BACKGROUND}" tools:node="remove" />`).length !== 0) failures.push('a removed background permission was refused');
+  const fine = '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />';
+  const trail = `<uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" /><service android:name="${TRAIL_SERVICE}" android:exported="false" android:foregroundServiceType="location" />`;
+  if (mergedManifestProblems(`${fine}${trail}<uses-permission android:name="${BACKGROUND}" />`).length !== 1) failures.push('a merged manifest with background location was not caught');
+  if (mergedManifestProblems(`${fine}${trail}<uses-permission android:name="${BACKGROUND}" tools:node="remove" />`).length !== 0) failures.push('a removed background permission was refused');
+  // S1.81e, R-2260 and R-2272: the trail's service, and nobody else's
+  for (const [text, trails, what] of [
+    [`${fine}${trail.replace('"false"', '"true"')}`, true, 'a trail service other apps can start'],
+    [`${fine}${trail.replace('Type="location"', 'Type="location|camera"')}`, true, 'a trail service of another type too'],
+    [`${fine}${trail}<service android:name="some.library.Tracker" android:foregroundServiceType="location" />`, true, 'a library that takes positions'],
+    [fine, true, 'a package that lost the trail service'], [`${fine}${trail}`, false, 'a trail service in a package without trails'],
+  ]) if (mergedManifestProblems(text, trails).length !== 1) failures.push(`${what} was not caught`);
+  if (mergedManifestProblems(fine, false).length !== 0) failures.push('a package without trails was refused');
+  const own = { android: { blockedPermissions: [BACKGROUND] } };
+  if (permissionSourceProblems(own, { 'apps/app/modules/erp-trail/AndroidManifest.xml': trail }).length !== 0) failures.push('the trail module was refused');
+  if (permissionSourceProblems(own, { 'apps/app/modules/other/AndroidManifest.xml': trail }).length !== 1) failures.push('another module with a foreground location service was not caught');
   // R-1803: the backup and transfer rules of the release package (checked after the build by scripts/build-android.mjs)
   const places = ['root', 'file', 'database', 'sharedpref', 'external', 'device_root', 'device_file', 'device_database', 'device_sharedpref'].map((d) => `<exclude domain="${d}" path="." />`).join('');
   const rules = `<data-extraction-rules><cloud-backup>${places}</cloud-backup><device-transfer>${places}</device-transfer></data-extraction-rules>`;

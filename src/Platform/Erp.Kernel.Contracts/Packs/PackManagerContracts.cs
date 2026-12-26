@@ -41,8 +41,12 @@ public sealed record AvailablePackView(
     bool Compatible,
     IReadOnlyList<PackContentCount> Contents);
 
-/// <summary>An install, upgrade or "take the pack value" that waits for a second person.</summary>
-public sealed record PendingPackChange(Guid RequestId, string Action, string PackId, string? Version, Guid? ItemId, DateTimeOffset RequestedAt, bool Mine);
+/// <summary>
+/// An install, an upgrade or the settling of one object that waits for a second person. For an object (S1.74d3, additive): its type, key and company, and how it would be settled (<c>keep</c>, <c>take_pack</c>,
+/// <c>merge</c>); <paramref name="Outdated"/>: the pack offers another value since, so this request can only be refused and the object can be settled anew.
+/// </summary>
+public sealed record PendingPackChange(Guid RequestId, string Action, string PackId, string? Version, Guid? ItemId, DateTimeOffset RequestedAt, bool Mine, string? Type = null, string? Key = null,
+    Guid? CompanyId = null, string? Resolution = null, bool Outdated = false);
 
 /// <summary>The pack manager (FR-ADM-PKG-01): installed packs, packs available to install, and changes waiting for approval.</summary>
 public sealed record PackManagerView(

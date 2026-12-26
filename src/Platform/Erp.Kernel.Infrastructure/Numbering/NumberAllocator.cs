@@ -139,18 +139,8 @@ public sealed class NumberAllocator(ITenantConnectionProvider tenant, IClock clo
         var branch = type.HasBranch ? request.BranchId : null;
         if (await NumberingDb.ActiveAsync(connection, tx, type.Code, request.CompanyId, branch, cancellationToken).ConfigureAwait(false) is null)
         {
-            // R-2330: the series and its change-log entry stay together or go together. The entry goes first: whoever makes a series waits for the change log before anybody can wait for the series.
-            var (id, now) = (Guid.CreateVersion7(clock.UtcNow), clock.UtcNow);
-            await tx.SaveAsync("erp_numbering_default", cancellationToken).ConfigureAwait(false);
-            await NumberingDb.LogDefaultAsync(connection, tx, type, request.CompanyId, id, now, cancellationToken).ConfigureAwait(false);
-            if (await NumberingDb.InsertDefaultAsync(connection, tx, type, request.CompanyId, id, now, cancellationToken).ConfigureAwait(false))
-            {
-                await tx.ReleaseAsync("erp_numbering_default", cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                await tx.RollbackAsync("erp_numbering_default", cancellationToken).ConfigureAwait(false); // somebody else made it meanwhile, with an entry of its own
-            }
+            // R-2330: the series and its change-log entry stay together or go together.
+            await NumberingDb.EnsureDefaultAsync(connection, tx, type, request.CompanyId, clock.UtcNow, audited: true, cancellationToken).ConfigureAwait(false);
         }
     }
 

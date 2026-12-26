@@ -30,6 +30,16 @@ public sealed record ChangeEntry(
 /// <summary>Parameterized calls of the audit functions (slice S1.07, migration V…0334__kernel__functions_s1_07.sql).</summary>
 public static class AuditDb
 {
+    /// <summary>
+    /// Takes the change log's lock now instead of at the first entry, until the transaction ends (the same lock as the append function <c>aud.append_changes</c>): for a transaction that saves a row others may
+    /// wait for before its entry is written. Everybody else's audited changes wait meanwhile, so only for short work.
+    /// </summary>
+    public static async Task HoldChangeLogAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("select pg_advisory_xact_lock(hashtext('aud.change_log.chain'))", connection, transaction);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Appends entries to the hash chain in the caller's transaction; returns the number written.</summary>
     public static async Task<int> AppendChangesAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, IReadOnlyList<ChangeEntry> entries, CancellationToken cancellationToken)
     {

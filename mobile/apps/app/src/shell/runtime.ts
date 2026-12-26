@@ -10,6 +10,18 @@ import type { Branding } from './branding';
 import { ScreenRegistry } from './navigation';
 import { WidgetRegistry, builtInWidgets, readCached, refreshWidgets, visibleWidgets, widgetOrderOf } from './widgets';
 import type { MobileWidget, WidgetState } from './widgets';
+import type { ReactNode } from 'react';
+
+/** What a function that works beside the queue asks the shell to call (S1.81e, the work-time trail): before a synchronisation, after one or after any function's action, and when the session is over. */
+export interface Companion {
+  before(): Promise<void>;
+  after(): Promise<void>;
+  over(): void;
+  /** How much of its own waits for the server: counted with the queue before a sign-out. */
+  waiting(): number;
+  /** Shown on every screen, under the status bar; null when there is nothing to say. */
+  bar(): ReactNode;
+}
 
 export interface RuntimeState {
   active: boolean;
@@ -67,6 +79,7 @@ export class ShellRuntime {
   /** What the functions remember while the app runs (`onForget`), and a count that a slow answer meant for the person before can be told by (R-1802). */
   private readonly forgetters: (() => void)[] = [];
   private person = 0;
+  readonly companions: Companion[] = [];
 
   constructor(private readonly d: RuntimeDeps) {
     d.keeper.onErased(() => this.forget());
@@ -78,6 +91,16 @@ export class ShellRuntime {
    */
   onForget(forget: () => void): void {
     this.forgetters.push(forget);
+  }
+
+  /** One companion's failure stops neither the others nor the synchronisation. */
+  private async beside(step: 'before' | 'after'): Promise<void> {
+    for (const c of this.companions) await c[step]().catch(() => undefined);
+  }
+
+  /** No session is open on this phone any more, however it ended (S1.81e). */
+  sessionOver(): void {
+    for (const c of this.companions) c.over();
   }
 
   private forget(): void {
@@ -134,8 +157,9 @@ export class ShellRuntime {
   }
 
   /** A function screen queued or sent an action: the status bar and the Sync status screen show it at once. */
-  actionsChanged(): Promise<void> {
-    return this.refreshStatus();
+  async actionsChanged(): Promise<void> {
+    await this.beside('after');
+    await this.refreshStatus();
   }
 
   /** A function whose actions carry files registers how they are uploaded before the action is sent (S1.70b: the field tasks' evidence); one per command prefix. */
@@ -258,7 +282,9 @@ export class ShellRuntime {
     const person = this.person;
     this.set({ syncing: true });
     try {
+      await this.beside('before');
       const outcome = await coordinator.sync(force);
+      await this.beside('after');
       if (person !== this.person) return outcome.result;
       if (outcome.result === 'done') await this.d.controller.recordContact();
       const online = outcome.result === 'done';
@@ -332,7 +358,7 @@ export class ShellRuntime {
 
   /** Sign-out with unsent actions: the count to warn with (OFF-12); null when the store is not open (locked, or a file that could not be opened), so nobody can count them (review M1). */
   async unsent(): Promise<number | null> {
-    return this.d.keeper.isOpen ? this.d.keeper.unsynced() : null;
+    return this.d.keeper.isOpen ? this.companions.reduce((n, c) => n + c.waiting(), await this.d.keeper.unsynced()) : null;
   }
 
   /** The person confirmed sign-out: the store closes, then the controller erases the database, key and files, ends the push address and tells the server, which ends the session's push address too. */

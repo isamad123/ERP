@@ -17,7 +17,9 @@
   "effectiveDated": false,
   "softDelete": false,
   "appendOnly": false,
-  "scope": {},
+  "scope": {
+    "via": "scheduleId"
+  },
   "listFields": [
     "scheduleId",
     "recipientUserId",

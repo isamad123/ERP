@@ -3,6 +3,13 @@
 import { setSecureWindow } from '../../modules/erp-security/src';
 
 let holders = 0;
+/** The session's own wish: the app hides everything from sign-in to sign-out, so the last screen to give the flag back must not switch it off for the rest (S1.81e, R-2274). */
+let always = false;
+
+export function secureSession(on: boolean): Promise<boolean> {
+  always = on;
+  return setSecureWindow(on || holders > 0);
+}
 
 /** Turns the flag on for one holder; returns the function that gives it back (safe to call twice). */
 export function holdSecureWindow(): () => void {
@@ -13,7 +20,7 @@ export function holdSecureWindow(): () => void {
     if (released) return;
     released = true;
     holders -= 1;
-    if (holders === 0) void setSecureWindow(false);
+    if (holders === 0) void setSecureWindow(always);
   };
 }
 

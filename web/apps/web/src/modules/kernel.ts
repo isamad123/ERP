@@ -37,6 +37,10 @@ const LabelsScreen = lazy(() => import('./admin/labels'));
 const OptionListsScreen = lazy(() => import('./admin/option-lists'));
 const CustomFieldsScreen = lazy(() => import('./admin/custom-fields'));
 const ConnectorsScreen = lazy(() => import('./admin/connectors'));
+// S1.74d3: keys, scheduled reports and the copy of all data.
+const KeysScreen = lazy(() => import('./admin/access-keys'));
+const SchedulesScreen = lazy(() => import('./admin/exports-schedules'));
+const PortableScreen = lazy(() => import('./admin/exports-portable'));
 const AdminHelpScreen = lazy(() => import('./admin/admin-help'));
 const CurrenciesScreen = lazy(() => import('./admin/currencies'));
 // S1.15c: numbering schemes and the approval route editor.
@@ -106,6 +110,9 @@ export const kernelComponents: ScreenComponents = {
   // S1.74d2 (FR-ADM-INT-03, FR-ADM-LOC-03).
   connectors: ConnectorsScreen,
   currencies: CurrenciesScreen,
+  keys: KeysScreen,
+  'scheduled-reports': SchedulesScreen,
+  'portable-export': PortableScreen,
   'admin-help': AdminHelpScreen,
   // S1.15c (ruling Q1): "Numbering" and "Approval routes" after "Custom fields".
   numbering: NumberingScreen,

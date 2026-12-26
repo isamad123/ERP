@@ -86,7 +86,7 @@ export default function ExceptionsScreen() {
                   <td><bdi>{formatDate(`${r.workDate}T12:00:00Z`, lang, timeZone, numbers)}</bdi></td>
                   <td>{t(`exc.kind.${r.kind}` as MessageKey)}</td>
                   <td>{t('exc.age', { days: r.ageDays })}</td>
-                  {hasLocation && <td>{r.eventId ? f.metres(r.distanceM) : ''}</td>}
+                  {hasLocation && <td>{!r.eventId ? '' : r.distanceM != null || !r.distanceBand ? f.metres(r.distanceM) : t(`loc.band.${r.distanceBand}` as MessageKey)}</td>}
                   {hasLocation && <td>{r.eventId && r.severity ? t(`loc.severity.${r.severity}` as MessageKey) : ''}</td>}
                   {hasLocation && <td>{r.eventId ? (<>
                     {r.review ? t(`loc.review.${r.review}` as MessageKey) : t('loc.review.none')}

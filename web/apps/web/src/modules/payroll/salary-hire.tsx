@@ -24,7 +24,7 @@ export default function SalaryAfterHire() {
   return (
     <div className="erp-page erp-stack">
       <PageHeader title={t('sal.hire.title')} description={t('sal.hire.help')} actions={<Button variant="secondary" onPress={done}>{t('sal.hire.later')}</Button>} />
-      <SalaryPanel employmentId={id} companyId={employment.data.companyId} startOn={employment.data.joiningDate} onSaved={done} />
+      <SalaryPanel employmentId={id} companyId={employment.data.companyId} startOn={employment.data.joiningDate} onSaved={done} otherwise={profile} />
     </div>
   );
 }

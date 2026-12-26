@@ -22,6 +22,7 @@ public static class HrReportServices
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton(new ReportCatalogue(CatalogueManifest));
         services.AddSingleton(Erp.Kernel.Contracts.Itg.PortableExportMasking.Load(typeof(HrReportServices).Assembly, "Erp.Hrm.Infrastructure.Access.masking-profile.json"));
+        services.AddSingleton(new Erp.Kernel.Contracts.Itg.PortableExportAreas(Generated.HrmDataAreas.All)); // S1.74d3: a copy of all data names areas
         services.TryAddScoped<VaultAccess>(); // the document expiry report asks the vault which papers the caller may see (the API host registers it with the vault; the worker needs it for exports)
         services.AddScoped<HrReportService>();
         services.AddScoped<IHrReportService>(sp => sp.GetRequiredService<HrReportService>());

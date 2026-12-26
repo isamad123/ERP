@@ -13,8 +13,9 @@ namespace Erp.IntegrationTests.YearCycle;
 /// Carries the script out on the company, month after month (slice S1.83, CR-202 part 1): what people do on their dates, then on the payroll day of the next month every run of the
 /// month through every stage, payment, journal and close. Everything goes through the API and the real worker; <c>afterMonth</c> is called once a month is finished.
 /// </summary>
-internal sealed class YearSimulation(YearCompany y, Action<string>? log = null)
+internal sealed partial class YearSimulation(YearCompany y, Action<string>? log = null, YearSimulation? second = null)
 {
+    private bool _earlyAllowed;
     private const string PayRuns = PayRunRig.Runs;
 
     private readonly List<(DateOnly On, int Order, string What, Func<Task> Do)> _agenda = [];
@@ -34,24 +35,38 @@ internal sealed class YearSimulation(YearCompany y, Action<string>? log = null)
     public async Task RunAsync(Func<DateOnly, Task> afterMonth)
     {
         ArgumentNullException.ThrowIfNull(afterMonth);
-        Plan();
-        foreach (var (part, component) in y.Components)
+        YearSimulation[] companies = second is null ? [this] : [this, second];
+        foreach (var company in companies)
         {
-            Files.Codes[component.Code] = part;
+            company.Prepare();
         }
 
         foreach (var month in y.Script.Months)
         {
             var payroll = YearScript.PayrollOn(month);
-            foreach (var item in _agenda.Where(a => a.On < payroll && a.On >= (month == YearScript.First ? month : YearScript.PayrollOn(month.AddMonths(-1)))).OrderBy(a => a.On).ThenBy(a => a.Order))
+            var due = companies.SelectMany((c, n) => c._agenda.Where(a => a.On < payroll && a.On >= (month == YearScript.First ? month : YearScript.PayrollOn(month.AddMonths(-1)))).Select(a => (Company: c, No: n, Item: a)));
+            foreach (var (company, _, item) in due.OrderBy(a => a.Item.On).ThenBy(a => a.No).ThenBy(a => a.Item.Order).ToList())
             {
                 y.At(item.On);
-                await DoAsync(item.What, item.Do);
+                await company.DoAsync(item.What, item.Do);
             }
 
             y.At(payroll);
-            await PayrollAsync(month);
+            foreach (var company in companies)
+            {
+                await company.PayrollAsync(month);
+            }
+
             await afterMonth(month);
+        }
+    }
+
+    private void Prepare()
+    {
+        Plan();
+        foreach (var (part, component) in y.Components)
+        {
+            Files.Codes[component.Code] = part;
         }
     }
 
@@ -78,14 +93,15 @@ internal sealed class YearSimulation(YearCompany y, Action<string>? log = null)
     {
         foreach (var s in y.Script.People)
         {
-            if (s.Joined >= YearScript.First)
+            PlanPartTwo(s);
+            if (s.Joined >= YearScript.First && s.From is null)
             {
                 On(s.Joined, s.Key + " joins", () => y.HireAsync(s));
             }
 
             foreach (var raise in s.Pay.Skip(1))
             {
-                On(raise.EnteredOn, $"{s.Key}: basic {raise.Basic:0} from {Iso(raise.From)} is entered", () => y.Pay.PayAsync(Of(s).Employment, y.Structure, raise.From, (y.Components[Parts.Basic].Id, raise.Basic)));
+                On(raise.EnteredOn, $"{s.Key}: basic {raise.Basic:0} from {Iso(raise.From)} is entered", () => y.SalaryAsync(s, raise));
             }
 
             foreach (var ask in s.Leave)
@@ -93,7 +109,7 @@ internal sealed class YearSimulation(YearCompany y, Action<string>? log = null)
                 On(ask.AskedOn, $"{s.Key} asks for {ask.Type} from {Iso(ask.First)}", () => LeaveAsync(s, ask));
             }
 
-            if (s.Loan is { } loan)
+            if (s.Loan is { } loan && s.From is null)
             {
                 On(loan.AskedOn, $"{s.Key} asks for {(loan.Type == "advance" ? "an advance" : "a loan")} of {loan.Principal:0}", () => LoanAsync(s, loan));
                 if (loan.SkipAskedOn is { } skip)
@@ -122,7 +138,7 @@ internal sealed class YearSimulation(YearCompany y, Action<string>? log = null)
                 On(w.On, $"{s.Key} withdraws {w.Amount:0} from the fund", () => WithdrawAsync(s, w.On, w.Amount));
             }
 
-            if (s.Leaves is { } leaves)
+            if (s.Leaves is { ToSecondCompany: false } leaves)
             {
                 On(leaves.HandedIn, s.Key + " resigns", () => ResignAsync(s, leaves));
                 On(leaves.LastDay.AddDays(1), s.Key + " has left", () => y.JobAsync("hrm.separation_complete", new { }));
@@ -188,13 +204,14 @@ internal sealed class YearSimulation(YearCompany y, Action<string>? log = null)
         var made = await y.PostAsync(Of(s).User, "/api/hrm/expense-claims", new
         {
             title = "TEST claim", reimburseVia = claim.ThroughPayroll ? "payroll" : "payment_batch", submit = true,
-            lines = new[] { new { categoryId = y.ExpenseCategory, expenseDate = Iso(claim.MadeOn), amount = claim.Amount, currencyCode = y.Currency, description = "TEST travel" } },
+            travelRequestId = claim.Trip is { } trip ? _trips[$"{s.Key}/{trip}"] : (Guid?)null,
+            lines = LinesOf(claim).Select(amount => new { categoryId = y.ExpenseCategory, expenseDate = Iso(claim.MadeOn), amount, currencyCode = y.Currency, description = "TEST travel" }).ToArray(),
         }, Ct);
         Assert.True(made.Status is HttpStatusCode.Accepted or HttpStatusCode.Created, made.Body);
         var id = made.Json.GetProperty("id").GetGuid();
         _claims[$"{s.Key}/{Iso(claim.MadeOn)}"] = id;
         await y.ApproveAsync(id);
-        Assert.Equal("approved", await y.Harness.ScalarAsync<string>("select status from hrm.expense_claims where id = $1", Ct, id));
+        Assert.True(await y.Harness.ScalarAsync<string>("select status from hrm.expense_claims where id = $1", Ct, id) is "approved" or "reimbursed"); // finished at once when the advance covers it
     }
 
     private async Task MoveAsync(Story s, DateOnly on)
@@ -247,7 +264,7 @@ internal sealed class YearSimulation(YearCompany y, Action<string>? log = null)
 
         await DoAsync($"{name}: retroactive causes and other events", y.DispatchAsync);
         await OffCycleAsync(month, name);
-        foreach (var s in y.Script.People.Where(p => p.Leaves is { } l && l.LastDay >= month && l.LastDay <= YearScript.MonthEnd(month)))
+        foreach (var s in y.Script.People.Where(p => p.Leaves is { ToSecondCompany: false } l && l.LastDay >= month && l.LastDay <= YearScript.MonthEnd(month)))
         {
             await DoAsync($"{name}: final settlement of {s.Key}", () => SettleAsync(s, month));
         }
@@ -294,6 +311,11 @@ internal sealed class YearSimulation(YearCompany y, Action<string>? log = null)
 
         foreach (var (s, claim) in y.Script.People.SelectMany(s => s.Claims.Where(c => !c.ThroughPayroll && c.MadeOn >= month && c.MadeOn <= YearScript.MonthEnd(month)).Select(c => (s, c))))
         {
+            if (await y.Harness.ScalarAsync<string>("select status from hrm.expense_claims where id = $1", Ct, _claims[$"{s.Key}/{Iso(claim.MadeOn)}"]) == "reimbursed")
+            {
+                continue; // nothing is left to pay: it is not among the claims that wait for a payment run
+            }
+
             await DoAsync($"{name}: expense payment run", async () =>
                 await FinishAsync(await MakeAsync(month, Runs.Expense, new { kind = PayRunKinds.ExpensePayment, claimIds = new[] { _claims[$"{s.Key}/{Iso(claim.MadeOn)}"] } }, y.Asker)));
         }

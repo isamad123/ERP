@@ -79,7 +79,8 @@ public sealed class LicenceService(
             licence.State,
             licence.NextState,
             licence.NextChange,
-            scheduled?.EffectiveFrom);
+            scheduled?.EffectiveFrom,
+            controlPlane.DeploymentMode == DeploymentModes.OnPrem); // the installation's own mode: a licence that no longer verifies says nothing (review S1.74d3 M1)
     }
 
     public async Task<IReadOnlyList<UsageStatement>> UsageAsync(string? fromPeriod, string? toPeriod, CancellationToken cancellationToken)
