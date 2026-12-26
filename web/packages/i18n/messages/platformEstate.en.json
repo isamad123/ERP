@@ -1,7 +1,6 @@
 {
   "pco.licences": "Licences",
   "pco.capacity": "Capacity",
-  "pco.loadError": "This could not be loaded.",
   "pco.more": "Only the first 100 are shown. Name a customer to see the rest.",
   "pco.issued": "Issued",
   "pco.pack": "Pack",
@@ -28,6 +27,5 @@
   "pco.database_in_maintenance": "in maintenance",
   "pco.queue_backlog": "{count, plural, one {# job waits too long} other {# jobs wait too long}}",
   "pco.jobs_failed": "{count, plural, one {# job failed} other {# jobs failed}} in 24 hours",
-  "pco.figures_stale": "figures older than 3 hours",
-  "pco.revoked": "Revoked"
+  "pco.figures_stale": "figures older than 3 hours"
 }

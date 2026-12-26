@@ -18,6 +18,7 @@ import './configure.css';
 
 type Pending = { kind: 'install'; pack: AvailablePack } | { kind: 'upgrade'; pack: InstalledPack; version: string } | { kind: 'take'; item: PackItem; name: string };
 
+const SETTLE = { keep: 'packs.resolve.keep', take_pack: 'packs.resolve.take', merge: 'packs.resolve.merge' } as const;
 const OVERVIEW = ['cfg', 'packs'] as const;
 
 export default function PacksScreen() {
@@ -49,8 +50,9 @@ export default function PacksScreen() {
               <ul className="erp-stack">
                 {overview.data.pending.map((p) => (
                   <li key={p.requestId}>
-                    <StatusChip status="pending" label={t('packs.pending.item', { action: t(`packs.action.${p.action === 'take_value' ? 'take' : p.action}` as MessageKey), pack: p.packId, version: p.version ?? '' })} />
+                    <StatusChip status="pending" label={p.key && p.resolution ? t('packs.pending.object', { how: t(SETTLE[p.resolution]), key: p.key, pack: p.packId }) : t('packs.pending.item', { action: t(`packs.action.${p.action === 'take_value' ? 'take' : p.action}` as MessageKey), pack: p.packId, version: p.version ?? '' })} />
                     {p.mine && <span className="erp-small erp-muted"> · {t('packs.pending.mine')}</span>}
+                    {p.outdated && <span className="erp-small erp-muted"> · {t('packs.pending.outdated')}</span>}
                   </li>
                 ))}
               </ul>
@@ -61,7 +63,7 @@ export default function PacksScreen() {
             {overview.data.installed.length === 0
               ? <EmptyState title={t('packs.installed.empty')}>{t('packs.installed.empty.body')}</EmptyState>
               : overview.data.installed.map((p) => (
-                <InstalledCard key={p.packId} pack={p} mayUpgrade={mayUpgrade}
+                <InstalledCard key={p.packId} pack={p} mayUpgrade={mayUpgrade} waiting={overview.data.pending.flatMap((w) => (w.itemId && !w.outdated ? [w.itemId] : []))}
                   onUpgrade={(version) => setPending({ kind: 'upgrade', pack: p, version })}
                   onTake={(item, name) => setPending({ kind: 'take', item, name })} onResolve={setResolving} />
               ))}
@@ -94,11 +96,12 @@ function Compatibility({ from, to }: { from: string; to: string | null }) {
 const TAX_PREVIEW = '/payroll/tax?tab=preview';
 const touchesTax = (pack: InstalledPack) => pack.updates.length > 0 && pack.contents.some((c) => c.type === 'statutory_table' || c.type === 'policy');
 
-function InstalledCard({ pack, mayUpgrade, onUpgrade, onTake, onResolve }: { pack: InstalledPack; mayUpgrade: boolean; onUpgrade: (version: string) => void; onTake: (item: PackItem, name: string) => void; onResolve: (item: PackItem) => void }) {
+function InstalledCard({ pack, mayUpgrade, waiting, onUpgrade, onTake, onResolve }: { pack: InstalledPack; mayUpgrade: boolean; waiting: string[]; onUpgrade: (version: string) => void; onTake: (item: PackItem, name: string) => void; onResolve: (item: PackItem) => void }) {
   const { t } = useText();
   const { can } = useShell();
   const { locale, formatDate } = useDates();
-  const [shown, setShown] = useState<'changed' | 'all' | null>(pack.conflicts > 0 ? 'changed' : null);
+  const [chosen, setShown] = useState<'changed' | 'all' | null | undefined>(); // until somebody chooses, the list is open while there is something to settle
+  const shown = chosen === undefined ? (pack.conflicts > 0 ? 'changed' : null) : chosen;
   const name = textOf(pack.title, locale) || pack.packId;
   return (
     <article className="erp-card erp-config-card erp-stack" aria-labelledby={`pack-${pack.packId}`}>
@@ -137,12 +140,12 @@ function InstalledCard({ pack, mayUpgrade, onUpgrade, onTake, onResolve }: { pac
         <Button variant={shown === 'changed' ? 'primary' : 'secondary'} aria-pressed={shown === 'changed'} onPress={() => setShown(shown === 'changed' ? null : 'changed')}>{t('packs.action.items')}</Button>
         <Button variant={shown === 'all' ? 'primary' : 'secondary'} aria-pressed={shown === 'all'} onPress={() => setShown(shown === 'all' ? null : 'all')}>{t('packs.action.items.all')}</Button>
       </div>
-      {shown && <ItemsTable pack={pack} name={name} changedOnly={shown === 'changed'} mayTake={mayUpgrade} onTake={(item) => onTake(item, name)} onResolve={onResolve} />}
+      {shown && <ItemsTable pack={pack} name={name} changedOnly={shown === 'changed'} mayTake={mayUpgrade} waiting={waiting} onTake={(item) => onTake(item, name)} onResolve={onResolve} />}
     </article>
   );
 }
 
-function ItemsTable({ pack, name, changedOnly, mayTake, onTake, onResolve }: { pack: InstalledPack; name: string; changedOnly: boolean; mayTake: boolean; onTake: (item: PackItem) => void; onResolve: (item: PackItem) => void }) {
+function ItemsTable({ pack, name, changedOnly, mayTake, waiting, onTake, onResolve }: { pack: InstalledPack; name: string; changedOnly: boolean; mayTake: boolean; waiting: string[]; onTake: (item: PackItem) => void; onResolve: (item: PackItem) => void }) {
   const { t } = useText();
   const { locale } = useLocaleSettings();
   const items = useQuery({ queryKey: ['cfg', 'packs', pack.packId, 'items', changedOnly], queryFn: () => packsApi.items(pack.packId, changedOnly) });
@@ -181,9 +184,11 @@ function ItemsTable({ pack, name, changedOnly, mayTake, onTake, onResolve }: { p
                     : <StatusChip status="inactive" label={t('packs.items.unvalidated')} />}
                 </td>
                 <td>
-                  {mayTake && !item.retiredIn && item.conflictVersion && <Button variant="secondary" aria-label={t('packs.resolve.aria', { key: item.key })} onPress={() => onResolve(item)}>{t('packs.resolve')}</Button>}
-                  {mayTake && !item.retiredIn && (item.conflictVersion || item.changed) && (
-                    <Button variant="secondary" aria-label={t('packs.action.take.aria', { key: item.key })} onPress={() => onTake(item)}>{t('packs.action.take')}</Button>
+                  {waiting.includes(item.id) ? <StatusChip status="pending" label={t('packs.pending.title')} /> : mayTake && !item.retiredIn && (
+                    <>
+                      {item.conflictVersion && <Button variant="secondary" aria-label={t('packs.resolve.aria', { key: item.key })} onPress={() => onResolve(item)}>{t('packs.resolve')}</Button>}
+                      {(item.conflictVersion || item.changed) && <Button variant="secondary" aria-label={t('packs.action.take.aria', { key: item.key })} onPress={() => onTake(item)}>{t('packs.action.take')}</Button>}
+                    </>
                   )}
                 </td>
               </tr>
@@ -237,6 +242,7 @@ function ConfirmDialog({ pending, onClose }: { pending: Pending; onClose: () => 
   const toast = useToast();
   const queries = useQueryClient();
   const [reason, setReason] = useState('');
+  const [sent, setSent] = useState(false); // set at once, so that a second press finds the button busy
   const mutation = useMutation({
     mutationFn: (why: string): Promise<PackActionAnswer> => pending.kind === 'install'
       ? packsApi.install(pending.pack.packId, pending.pack.version, why)
@@ -262,7 +268,7 @@ function ConfirmDialog({ pending, onClose }: { pending: Pending; onClose: () => 
       actions={(close) => (
         <>
           <Button variant="secondary" onPress={close}>{t('common.cancel')}</Button>
-          <Button variant="primary" isDisabled={mutation.isPending} onPress={() => mutation.mutate(reason)}>{t('packs.confirm.go')}</Button>
+          <Button variant="primary" isPending={sent} onPress={() => { setSent(true); mutation.mutate(reason, { onSettled: () => setSent(false) }); }}>{t('packs.confirm.go')}</Button>
         </>
       )}>
       <div className="erp-stack">

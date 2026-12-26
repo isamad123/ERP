@@ -5,6 +5,8 @@ export interface KeyStatus { purpose: string; version: string; since: string | n
 export interface KeyRotation {
   requestId: string; requestStatus: string; requestedAt: string; jobStatus: string | null; progressPct: number | null; fromVersion: number | null; toVersion: number | null;
   reencrypted: number | null; keptLocked: number | null; keptUnreadable: number | null; columnsNotCovered: string[];
+  /** Why the last attempt stopped, and when the next one starts (null: none is planned). */
+  errorKey: string | null; nextTryAt: string | null;
 }
 export interface KeysPage { at: string; rotationDays: number; keys: KeyStatus[]; fieldKeyRotationAllowed: boolean; fieldKeyRotation: KeyRotation | null }
 

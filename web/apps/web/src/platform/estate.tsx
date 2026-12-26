@@ -18,7 +18,7 @@ function useFormats() {
   const lang = locale === 'ur' ? 'ur' : 'en';
   return {
     day: (v: string | null) => (v ? formatDate(`${v.slice(0, 10)}T12:00:00Z`, lang, 'UTC', numbers) : '–'),
-    when: (v: string | null) => (v ? formatDateTime(v, lang, 'UTC', numbers) : '–'),
+    when: (v: string | null) => (v ? `${formatDateTime(v, lang, 'UTC', numbers)} UTC` : '–'),
     int: (n: number | null) => (n === null ? '–' : formatInteger(n, numbers)),
     gb: (n: number | null) => (n === null ? '–' : formatDecimal((n / GB).toFixed(1), numbers)),
   };
@@ -37,7 +37,7 @@ export default function EstatePage() {
 
 function Loaded<T>({ query, children }: { query: { data: T | undefined; isError: boolean; refetch: () => unknown }; children: (data: T) => ReactNode }) {
   const { t } = useText();
-  if (query.isError) return <ErrorPanel message={t('pco.loadError')} action={<Button variant="primary" onPress={() => { void query.refetch(); }}>{t('pcc.retry')}</Button>} />;
+  if (query.isError) return <ErrorPanel message={t('org.loadError')} action={<Button variant="primary" onPress={() => { void query.refetch(); }}>{t('pcc.retry')}</Button>} />;
   return query.data === undefined ? <Skeleton lines={4} /> : <>{children(query.data)}</>;
 }
 
@@ -71,7 +71,7 @@ function Licences() {
           const state = l.revoked ? 'revoked' : l.status;
           return { key: `${l.customer}/${l.version}`, cells: [
             l.customer, f.int(l.version), l.edition,
-            <span key="s"><StatusChip status={LICENCE_CHIP[state] ?? 'info'} label={state === 'revoked' ? t('pco.revoked') : t(`pcc.entStatus.${state}` as MessageKey)} />{l.revokedReason && <div className="erp-small"><bdi>{l.revokedReason}</bdi></div>}</span>,
+            <span key="s"><StatusChip status={LICENCE_CHIP[state] ?? 'info'} label={state === 'revoked' ? t('dlg.status.revoked') : t(`pcc.entStatus.${state}` as MessageKey)} />{l.revokedReason && <div className="erp-small"><bdi>{l.revokedReason}</bdi></div>}</span>,
             f.day(l.effectiveFrom), l.expiresAt ? f.day(l.expiresAt) : t('pcc.ent.perpetual'), f.when(l.issuedAt)] };
         })} />
       )}</Loaded>
@@ -84,21 +84,37 @@ function Packs() {
   const f = useFormats();
   const query = useQuery({ queryKey: ['platform', 'packs'], queryFn: ({ signal }) => estateApi.packs(signal) });
   return (
-    <Loaded query={query}>{(packs) => (
+    <Loaded query={query}>{(packs) => (<><Measured />
       <Table label={t('pcc.run.step.packs')} heads={['pco.pack', 'pcc.col.version', 'pco.issued', 'pco.needs', 'pcc.customers.title']} rows={packs.flatMap((p) => p.versions.map((v) => ({ key: `${p.packId}/${v.version}`, cells: [
         <bdi key="p" className="erp-code">{p.packId}</bdi>, <span key="v"><bdi className="erp-code">{v.version}</bdi>{!v.published && <> <StatusChip status="pending" label={t('pco.unpublished')} /></>}{v.version === p.latestVersion && <> <StatusChip status="active" label={t('pco.latest')} /></>}</span>,
         f.day(v.releasedAt), <bdi key="n" className="erp-code">{v.compatibleFrom ?? '–'}</bdi>, v.customers.length === 0 ? '–' : <span key="r">{f.int(v.customers.length)}: <bdi>{v.customers.join(', ')}</bdi></span>] })))} />
-    )}</Loaded>
+    </>)}</Loaded>
   );
 }
 
-function Capacity() {
+/** When the figures of both tabs were taken, and taking them again; a customer that could not be measured is then named. */
+function Measured() {
   const { t } = useText();
   const f = useFormats();
   const client = useQueryClient();
   const problem = useProblem();
-  const query = useQuery({ queryKey: ['platform', 'capacity'], queryFn: ({ signal }) => estateApi.capacity(signal) });
-  const measure = useMutation({ mutationFn: estateApi.measure, onSuccess: () => client.invalidateQueries({ queryKey: ['platform', 'capacity'] }) });
+  const { data: c } = useCapacity();
+  const measure = useMutation({ mutationFn: estateApi.measure, onSuccess: () => client.invalidateQueries({ queryKey: ['platform'] }) });
+  const missing = measure.data?.filter((r) => !r.ok).map((r) => r.customer).join(', ');
+  return (
+    <>
+      <span className="erp-row erp-wrap">{c && <span className="erp-small erp-muted">{t('pco.measured', { when: f.when(c.measuredAt), missing: missing || f.int(c.unmeasured) })}</span>}<Button variant="secondary" isPending={measure.isPending} onPress={() => measure.mutate()}>{t('pco.measure')}</Button></span>
+      {measure.isError && <Banner tone="danger">{problem(measure.error)}</Banner>}
+    </>
+  );
+}
+
+const useCapacity = () => useQuery({ queryKey: ['platform', 'capacity'], queryFn: ({ signal }) => estateApi.capacity(signal) });
+
+function Capacity() {
+  const { t } = useText();
+  const f = useFormats();
+  const query = useCapacity();
   const tenants = (rows: TenantStat[], label: MessageKey) => (
     <><h2 className="erp-h3">{t(label)}</h2><Table label={t(label)} heads={['pcc.col.name', 'pcc.col.cluster', 'pco.size', 'pco.queued', 'pco.failed', 'pco.oldest']}
       rows={rows.map((r) => ({ key: r.customer, cells: [r.customer, r.cluster, f.gb(r.sizeBytes), f.int(r.jobsQueued), f.int(r.jobsFailed24h), f.int(r.oldestQueuedMinutes)] }))} /></>
@@ -106,8 +122,7 @@ function Capacity() {
   return (
     <Loaded query={query}>{(c) => (
       <div className="erp-stack">
-        <span className="erp-row erp-wrap"><span className="erp-small erp-muted">{t('pco.measured', { when: f.when(c.measuredAt), missing: f.int(c.unmeasured) })}</span><Button variant="secondary" isPending={measure.isPending} onPress={() => measure.mutate()}>{t('pco.measure')}</Button></span>
-        {measure.isError && <Banner tone="danger">{problem(measure.error)}</Banner>}
+        <Measured />
         {c.alerts.length > 0 && <Banner tone="warning" title={t('pcc.health.attention')}><ul>{c.alerts.map((a, i) => <li key={i}><bdi>{a.subject}</bdi>: {t(`pco.${a.code}` as MessageKey, { count: a.count })}</li>)}</ul></Banner>}
         <h2 className="erp-h3">{t('pco.servers')}</h2>
         <Table label={t('pco.servers')} heads={['pcc.col.cluster', 'pcc.col.region', 'pco.databases', 'pco.size', 'pco.queued', 'pco.failed']} rows={c.clusters.map((s) => ({ key: s.name, cells: [

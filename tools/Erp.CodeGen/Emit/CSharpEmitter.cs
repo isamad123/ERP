@@ -1450,7 +1450,9 @@ public static class CSharpEmitter
         w.Line("{");
         foreach (var t in tables)
         {
-            w.Line($"    [{CodeWriter.CSharpString(t.FullName)}] = {CodeWriter.CSharpString(Path.GetFileNameWithoutExtension(t.SourceFile).Replace('-', '.'))},");
+            // A table every module has (its message tables) comes from no part of the design: it belongs to the module as a whole.
+            var part = Path.GetFileNameWithoutExtension(t.SourceFile);
+            w.Line($"    [{CodeWriter.CSharpString(t.FullName)}] = {CodeWriter.CSharpString(part.StartsWith(t.Schema + "-", StringComparison.Ordinal) ? part.Replace('-', '.') : t.Schema)},");
         }
 
         w.Line("};");

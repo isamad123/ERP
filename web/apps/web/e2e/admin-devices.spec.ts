@@ -139,3 +139,52 @@ test('FR-ADM-NAV-01 FR-ADM-UXA-07 FR-ADM-LOC-03 FR-ADM-LOC-06 FR-ADM-INT-03 FR-A
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
   noProblems(page);
 });
+
+test('FR-ADM-DAT-09 FR-KRN-TEN-09 under a locked licence the copy of all data is reached, asked, approved by a second person, made and downloaded', async ({ browser }) => {
+  const asker = await person(browser, { permissions: ['itg.portable_exports.manage', 'cfg.licence.read'], displayName: 'Ayesha Admin' });
+  const second = await person(browser, { permissions: ['itg.portable_exports.manage'], displayName: 'Bilal Aziz' });
+  const { claims } = await server.licence({ daysAfterEnd: 60 });
+  try {
+    for (const { page } of [asker, second]) {
+      await page.goto('/');
+      await expect(page.getByRole('heading', { name: 'The licence is locked', level: 1 })).toBeVisible();
+      await page.getByRole('link', { name: 'Copy of all company data' }).click();
+      await expect(page.getByRole('heading', { name: 'Copy of all company data', level: 1 })).toBeVisible();
+    }
+    await expect(asker.page.getByText(/HR and payroll roles for all companies/)).toBeVisible();
+    await asker.page.getByRole('button', { name: 'Ask for a copy' }).click();
+    await asker.page.getByRole('alertdialog').getByRole('textbox').fill('We leave');
+    await asker.page.getByRole('button', { name: 'Send for approval' }).click();
+    await expect(asker.page.getByText('Your request is waiting for a second person.')).toBeVisible();
+
+    await second.page.reload();
+    await expect(second.page.getByText('Ayesha Admin asks for a copy of all company data.')).toBeVisible();
+    await second.page.getByRole('button', { name: 'Approve' }).click();
+    await second.page.getByRole('alertdialog').getByRole('textbox').fill('Agreed');
+    await second.page.getByRole('alertdialog').getByRole('button', { name: 'Approve' }).click();
+    await expect(second.page.getByText('Only the person who asked can start it.')).toBeVisible();
+
+    await asker.page.reload();
+    await asker.page.getByRole('button', { name: 'Make the copy' }).click();
+    await expect(asker.page.getByRole('button', { name: 'Make the copy' })).toHaveCount(0);
+    await server.runJobs();
+    // This person has no HR role: the page says so before it offers the files.
+    await expect(asker.page.getByText('This copy is not complete. The person who asked may not read:')).toBeVisible({ timeout: 30_000 });
+    await expect(asker.page.getByText('Pay and payroll (nothing of it is here)')).toBeVisible();
+    await asker.page.getByText('What is not in this copy, and why').click();
+    await expect(asker.page.getByText('Passwords, sessions and keys')).toBeVisible();
+    await fitsWidth(asker.page);
+    await accessible(asker.page, 'copy under a locked licence');
+    await shot(asker.page, 'admin-portable-export-done-en-light-1280');
+    const saved = asker.page.waitForEvent('download');
+    await asker.page.getByRole('button', { name: /^Download / }).first().click();
+    expect((await saved).suggestedFilename()).toMatch(/\.zip$/);
+    noProblems(asker.page);
+    noProblems(second.page);
+  } finally {
+    await server.restoreClaims(claims);
+    await server.licence({ daysAfterEnd: null });
+  }
+  await asker.context.close();
+  await second.context.close();
+});

@@ -23,6 +23,7 @@ function open(status = 200) {
     if (status !== 200) return json({ title: 'errors.unexpected' }, status);
     if (url.includes('/licences')) return json([licence, { ...licence, version: 1, status: 'superseded', revoked: true, revokedReason: 'Key lost' }]);
     if (url.includes('/packs')) return json([{ packId: 'country-pk', kind: 'country', latestVersion: '1.0.1', customers: 1, versions: [{ version: '1.0.1', releasedAt: null, compatibleFrom: '1.0', published: true, customers: ['ACME'] }] }]);
+    if (url.includes('/refresh')) return json([{ customer: 'ACME', ok: true }, { customer: 'BETA', ok: false }]);
     return json(capacity);
   }));
   render(<I18nRoot locale="en"><ToastProvider><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><EstatePage /></QueryClientProvider></ToastProvider></I18nRoot>);
@@ -48,6 +49,7 @@ describe('the overview over all customers', () => {
     const row = (await screen.findByText('country-pk')).closest('tr')!;
     expect(row.textContent).toContain('1: ACME');
     expect(within(row).getByText('Latest')).toBeTruthy();
+    expect(await screen.findByText(/^Measured .* UTC\. Customers not measured: 1$/)).toBeTruthy(); // L4, N2: when the figures were taken
   });
 
   it('FR-ADM-PLT-08 shows servers, what needs attention and where a customer could go, and measures again', async () => {
@@ -59,10 +61,11 @@ describe('the overview over all customers', () => {
     expect(within(screen.getByRole('table', { name: 'Customers worth moving' })).getByText('pk-2')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Measure now' }));
     await waitFor(() => expect(asked).toContain('POST /api/platform/capacity/refresh'));
+    expect(await screen.findByText(/Customers not measured: BETA$/)).toBeTruthy(); // L3: a customer that could not be measured is named
   });
 
   it('says that it could not be loaded', async () => {
     open(500);
-    expect(await screen.findByText('This could not be loaded.')).toBeTruthy();
+    expect(await screen.findByText('This could not be loaded. Try again.')).toBeTruthy();
   });
 });

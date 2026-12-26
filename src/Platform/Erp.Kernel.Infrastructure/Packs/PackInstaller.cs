@@ -347,7 +347,7 @@ public sealed class PackInstaller(IEnumerable<IPackObjectHandler> handlers)
 
         var after = await handler.ReadAsync(context, key, ct).ConfigureAwait(false);
         // A merge that differs from the pack's value is the customer's own work (review S1.74d3 H3): no hash of ours stands beside it, so the next version that changes the object asks again, as after "keep".
-        var own = resolution == PackManager.ResolveMerge && (after is null || PackArchive.Hash(value) != PackArchive.Hash(offered));
+        var own = resolution == PackManager.ResolveMerge && (after is null || (PackArchive.Hash(value) != PackArchive.Hash(offered) && PackArchive.Hash(after.Value) != PackArchive.Hash(offered)));
         await Sql.ExecuteAsync(c, tx, """
             update cfg.pack_items set version = coalesce(conflict_version, version), content_hash = $2, applied_hash = $3, pack_value = $4::jsonb,
                 is_overridden = $7, conflict_version = null, conflict_value = null, updated_at = $5, updated_by = $6, row_version = row_version + 1

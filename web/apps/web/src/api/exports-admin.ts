@@ -22,12 +22,16 @@ export const schedulesApi = {
 export interface PortableExport {
   id: string; status: 'approved' | 'queued' | 'running' | 'done' | 'failed' | 'expired'; requestedBy: string; reason: string; createdAt: string; finishedAt: string | null; expiresAt: string | null;
   manifestSha256: string | null; errorKey: string | null; parts: { number: number; name: string; size: number; sha256: string }[];
+  /** What a finished copy does not hold, by area (`hrm.pay`, `cfg`) and reason; `whole`: nothing of the area is in it. */
+  leftOut: { area: string; reason: string; whole: boolean }[];
 }
+/** A copy that waits for a second person, read at the copy's own address, which is open when the licence is locked. */
+export interface PortableWaiting { requestId: string; requestedByName: string | null; reason: string | null; mine: boolean; canApprove: boolean; approveProblem: string | null }
 
 const portable = '/api/itg/portable-exports';
-export const PORTABLE_KIND = 'itg.portable_export';
 export const portableApi = {
   list: () => requestJson<PortableExport[]>('GET', portable),
+  waiting: () => requestJson<PortableWaiting[]>('GET', `${portable}/waiting`),
   ask: (reason: string) => requestJson<{ requestId: string }>('POST', portable, { body: { reason } }),
   /** Its own approval: it stays open when the licence is read-only or locked, as an exit must. */
   approve: (requestId: string, reason: string) => requestJson<unknown>('POST', `${portable}/approvals/${enc(requestId)}/approve`, { body: { reason } }),

@@ -487,7 +487,9 @@ public sealed class PackManager(
     {
         var result = new List<PendingPackChange>();
         await using var command = Sql.Command(c, tx, """
-            select id, payload::text, created_at, requested_by from iam.maker_checker_requests where action_type = $1 and status = 'pending' order by created_at, id
+            select r.id, r.payload::text, r.created_at, r.requested_by, coalesce(i.conflict_value, i.pack_value)::text from iam.maker_checker_requests r
+            left join cfg.pack_items i on i.id = (r.payload ->> 'itemId')::uuid
+            where r.action_type = $1 and r.status = 'pending' order by r.created_at, r.id
             """, [HeldKind]);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -495,7 +497,8 @@ public sealed class PackManager(
             if (ReadPlan(reader.GetString(1)) is { } plan)
             {
                 result.Add(new PendingPackChange(reader.GetGuid(0), plan.Action, plan.PackId, plan.Version, plan.ItemId, reader.GetFieldValue<DateTimeOffset>(2), reader.GetGuid(3) == actor.UserId,
-                    plan.Type, plan.Key, plan.CompanyId, plan.Action == ActionTake ? plan.Resolution ?? ResolveTake : null));
+                    plan.Type, plan.Key, plan.CompanyId, plan.Action == ActionTake ? plan.Resolution ?? ResolveTake : null,
+                    plan.Action == ActionTake && plan.ValueHash != (reader.IsDBNull(4) ? null : PackArchive.Hash(JsonNode.Parse(reader.GetString(4))))));
             }
         }
 

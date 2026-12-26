@@ -46,10 +46,12 @@ function Schedule({ schedule: s }: { schedule: ReportSchedule }) {
   const problemText = useProblemText();
   const [failure, setFailure] = useState<string | null>(null);
   const [open, setOpen] = useState<'runs' | 'end' | null>(null);
+  const [busy, setBusy] = useState(false);
   const reload = () => client.invalidateQueries({ queryKey: KEY });
   const act = async (action: 'pause' | 'resume') => {
+    setBusy(true);
     setFailure(null);
-    try { await schedulesApi.act(s.id, action); await reload(); toast.success(t(`sched.${action}.done`)); } catch (error) { setFailure(problemText(error)); }
+    try { await schedulesApi.act(s.id, action); await reload(); toast.success(t(`sched.${action}.done`)); } catch (error) { setFailure(problemText(error)); } finally { setBusy(false); }
   };
   const when = s.frequency === 'weekly' ? t('sched.weekly', { day: t(`sched.day.${s.weekday ?? 1}` as MessageKey), time: s.runTime })
     : s.frequency === 'monthly' ? t('sched.monthly', { day: f.int(s.monthDay ?? 1), time: s.runTime }) : t('sched.daily', { time: s.runTime });
@@ -72,7 +74,7 @@ function Schedule({ schedule: s }: { schedule: ReportSchedule }) {
       <p><span className="erp-small erp-muted">{t('sched.recipients', { count: s.recipients.length })}</span> {s.recipients.map((r, i) => <span key={r.userId}>{i > 0 && ', '}<bdi>{r.name ?? '–'}</bdi></span>)}</p>
       <div className="erp-config-actions">
         <Button variant="secondary" onPress={() => setOpen('runs')}>{t('sched.runs')}</Button>
-        {writable && <Button variant="secondary" onPress={() => { void act(s.status === 'active' ? 'pause' : 'resume'); }}>{t(s.status === 'active' ? 'sched.pause' : 'sched.resume')}</Button>}
+        {writable && <Button variant="secondary" isPending={busy} onPress={() => { void act(s.status === 'active' ? 'pause' : 'resume'); }}>{t(s.status === 'active' ? 'sched.pause' : 'sched.resume')}</Button>}
         {writable && <Button variant="quiet" onPress={() => setOpen('end')}>{t('sched.end')}</Button>}
       </div>
       {open === 'runs' && <RunsDialog schedule={s} onClose={() => setOpen(null)} />}

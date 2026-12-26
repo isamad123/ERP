@@ -14,6 +14,8 @@
   "packs.available.empty.body": "وینڈر آپ کے پروڈکٹ ورژن کے لیے جو پیک شائع کرے وہ یہاں نظر آتے ہیں۔",
   "packs.pending.title": "منظوری کے منتظر",
   "packs.pending.item": "{action}: {pack} {version}",
+  "packs.pending.object": "{how}: {key} ({pack})",
+  "packs.pending.outdated": "اس کے بعد پیک نے دوسری قدر دی ہے؛ یہ درخواست صرف رد کی جا سکتی ہے۔",
   "packs.pending.mine": "آپ کی درخواست",
   "packs.kind.country": "ملکی پیک",
   "packs.kind.industry": "صنعتی پیک",
@@ -103,6 +105,9 @@
   "packs.resolve.merge": "ہر خانے کے لیے چنیں",
   "packs.resolve.confirm": "طے کریں",
   "packs.resolve.done": "اختلاف طے ہو گیا۔",
+  "packs.resolve.choose": "پہلے ہر خانے کے لیے اپنی یا پیک کی قدر چنیں۔",
+  "packs.lang.en": "انگریزی",
+  "packs.lang.ur": "اردو",
   "packs.impact": "یہ {added} شامل کرتا ہے، {updated} بدلتا ہے، {same} ویسے ہی چھوڑتا ہے اور {retired} ختم کرتا ہے۔ {conflicts, plural, =0 {آپ کی بدلی ہوئی کوئی چیز متاثر نہیں ہوتی۔} one {آپ کی بدلی ہوئی # چیز اپنی قدر پر رہتی ہے، آپ اسے طے کریں۔} other {آپ کی بدلی ہوئی # چیزیں اپنی قدروں پر رہتی ہیں، آپ انہیں طے کریں۔}}",
   "packs.impact.failed": "یہ کیا بدلے گا، لوڈ نہیں ہو سکا۔",
   "packs.impact.second": "اس کا کچھ مواد تصدیق شدہ نہیں، اس لیے دوسرے فرد کی منظوری ضروری ہے۔"

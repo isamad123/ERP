@@ -41,7 +41,7 @@ export default function LicenceScreen() {
               <Plan licence={licence} />
               <Limits limits={licence.limits} />
               <Usage />
-              {licence.deployment === 'on_prem' && (can('cfg.licence.upload') || can('cfg.diagnostics.export')) ? <LicenceFile /> : <p className="erp-small erp-muted">{t('lic.upload')}</p>}
+              {licence.onPremises && (can('cfg.licence.upload') || can('cfg.diagnostics.export')) ? <LicenceFile /> : <p className="erp-small erp-muted">{t('lic.upload')}</p>}
             </>
           )}
         </Loaded>
@@ -64,6 +64,7 @@ function State({ licence }: { licence: Licence }) {
       <p className="erp-muted">{licence.nextState && licence.nextStateOn ? t('lic.next', { state: state(licence.nextState), date: f.day(licence.nextStateOn) }) : t('lic.next.none')}</p>
       {licence.scheduledFrom && <Banner tone="info" title={t('lic.title')}>{t('lic.scheduled', { date: f.day(licence.scheduledFrom) })}</Banner>}
       {(licence.state === 'read_only' || licence.state === 'locked') && can('aud.export') && <div><Link href="/admin/exports">{t('lic.exports')}</Link></div>}
+      {(licence.state === 'read_only' || licence.state === 'locked') && can('itg.portable_exports.manage') && <div><Link href="/admin/portable-export">{t('licence.locked.copy')}</Link></div>}
     </section>
   );
 }

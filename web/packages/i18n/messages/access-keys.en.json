@@ -27,11 +27,14 @@
   "keys.progress": "{percent}% done",
   "keys.reencrypted": "{count, plural, one {# value has the new key.} other {# values have the new key.}}",
   "keys.kept": "{count, plural, one {# value keeps the older key.} other {# values keep the older key.}}",
+  "keys.unreadable": "{count, plural, one {# value} other {# values}} could not be opened, with the older key or the new one. Ask your support to look at them.",
+  "keys.nextTry": "Next try: {when}.",
   "keys.notCovered": "Columns left under the older key:",
   "keys.state.pending": "Waiting for approval",
   "keys.state.refused": "Not approved",
   "keys.state.approved": "Approved, about to start",
   "keys.state.running": "Running",
+  "keys.state.retry": "Waiting to try again",
   "keys.state.done": "Finished",
   "keys.state.failed": "Failed"
 }

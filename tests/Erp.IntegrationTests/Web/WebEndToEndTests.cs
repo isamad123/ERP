@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Documents;
 using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
@@ -79,13 +80,14 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
         }
 
         var clock = new TestClock();
+        var files = Path.Combine(Path.GetTempPath(), "erp-e2e-files-" + Guid.NewGuid().ToString("N"));
         using var certificate = SelfSigned(host);
         var api = await fx.StartAppAsync(WorkflowRig.MapModule, Ct,
             services =>
             {
                 WorkflowRig.RegisterTestModule(services);
                 // S1.15a: the login logo is a stored file; the browser tests use a folder store and a scanner that finds nothing.
-                DocumentTestServices.Register(services, Path.Combine(Path.GetTempPath(), "erp-e2e-files-" + Guid.NewGuid().ToString("N")));
+                DocumentTestServices.Register(services, files);
                 services.RemoveAll<IClock>();
                 services.AddSingleton<IClock>(clock);
                 // Access tokens are checked against the same test clock (the real time is also accepted, for the
@@ -97,7 +99,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
             // S1.17a: the vendor console answers on a host name of its own (a loopback name like the customer's), never on the customer's.
             settings: new Dictionary<string, string?> { ["Web:Root"] = webRoot, ["Platform:HostNames"] = $"{TenancyFixture.ConsoleHost},{ConsoleHostOf(code)}" },
             realServer: web => web.UseKestrel(o => o.Listen(IPAddress.Loopback, 0, l => l.UseHttps(certificate))));
-        var control = await StartControlAsync(code, host, api, clock);
+        var control = await StartControlAsync(code, host, api, clock, files);
         try
         {
             var apiPort = new Uri(api.Urls.Single()).Port;
@@ -124,7 +126,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
         (notBefore is null || notBefore.Value <= now.UtcDateTime) && expires is { } e && e > now.UtcDateTime;
 
     /// <summary>The control server of the browser tests (loopback only, test process only).</summary>
-    private async Task<WebApplication> StartControlAsync(string code, string host, WebApplication api, TestClock clock)
+    private async Task<WebApplication> StartControlAsync(string code, string host, WebApplication api, TestClock clock, string files)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseKestrel(o => o.Listen(IPAddress.Loopback, 0));
@@ -517,6 +519,13 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
             return held.StatusCode == HttpStatusCode.Accepted
                 ? Results.Ok(new { key, requestId = System.Text.Json.JsonDocument.Parse(text).RootElement.GetProperty("requestId").GetGuid() })
                 : Results.Problem($"setting {(int)held.StatusCode} {text}");
+        });
+        // S1.74d3: runs what the screens queued, as the worker would (the browser tests have no worker of their own), over the same files.
+        app.MapPost("/jobs/run", async () =>
+        {
+            await using var jobs = await JobRig.ForExistingAsync(fx, code, clock, Ct);
+            await jobs.RunUntilIdleAsync(jobs.Worker(extra: s => DocumentTestServices.Register(s, files)), Ct);
+            return Results.NoContent();
         });
         // Removes the customer-level value of a setting (back to the inherited or standard value); scenarios call it to restore what they changed.
         app.MapDelete("/settings", async (string key) =>
