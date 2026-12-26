@@ -223,6 +223,11 @@ public sealed class PortableExportJob : IJobHandler
                 mayRead = PortableExportRules.IsOpen(table) || (governing is not null && await HoldsAsync(governing, ResourceOf(governing)).ConfigureAwait(false));
             }
 
+            if (mayRead && PortableExportRules.SalaryAlsoOf(table) is { } salaryOf)
+            {
+                mayRead = await ReadsSalaryAsync(salaryOf).ConfigureAwait(false);
+            }
+
             if (!mayRead)
             {
                 // A table no role can open says so, else even the fullest copy would look as if its requester lacked a right (review S1.74d3 L9).

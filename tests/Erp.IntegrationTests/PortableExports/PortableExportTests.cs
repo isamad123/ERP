@@ -193,7 +193,7 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         var manifest = JsonDocument.Parse(files["manifest.json"]).RootElement;
         var omitted = manifest.GetProperty("omittedTables").EnumerateArray().Where(t => t.GetProperty("reason").GetString() == "not_readable_by_requester").Select(t => t.GetProperty("table").GetString()!).ToList();
         TestContext.Current.TestOutputHelper?.WriteLine("not readable: " + string.Join(", ", omitted));
-        foreach (var table in new[] { "hrm.persons", "hrm.employments", "hrm.person_identifiers", "hrm.employee_bank_accounts", "hrm.pay_runs", "hrm.pay_results", "hrm.pay_traces", "hrm.payslips", "hrm.leave_requests", "hrm.separations", "hrm.task_activity", "hrm.offer_lines", "hrm.assets", "ref.currencies", "iam.role_permissions", "cfg.numbering_counters" })
+        foreach (var table in new[] { "hrm.persons", "hrm.employments", "hrm.person_identifiers", "hrm.employee_bank_accounts", "hrm.pay_runs", "hrm.pay_results", "hrm.pay_traces", "hrm.payslips", "hrm.early_salary_releases", "hrm.early_salary_transactions", "hrm.leave_requests", "hrm.separations", "hrm.task_activity", "hrm.offer_lines", "hrm.assets", "ref.currencies", "iam.role_permissions", "cfg.numbering_counters" })
         {
             Assert.True(files.Keys.Any(n => n.Contains($"/{table}.", StringComparison.Ordinal)), $"{table} missing; not readable: {string.Join(", ", omitted)}");
         }
@@ -383,6 +383,28 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         var files = await RunAndReadAsync(request, checker);
         var columns = JsonDocument.Parse(files["manifest.json"]).RootElement.GetProperty("omittedColumns").EnumerateArray().Select(c => c.GetProperty("column").GetString()).ToList();
         Assert.Contains("hrm.person_identifiers.value", columns);
+    }
+
+    [Theory]
+    [InlineData("permission")]
+    [InlineData("salary")]
+    public async Task FR_ADM_DAT_09_GHR_06_R_2620_early_salary_stays_out_without_the_pay_results_right_and_salary_class(string missing)
+    {
+        await GiveAsync("hr_admin", "payroll_manager");
+        if (missing == "permission")
+        {
+            await TakeAwayAsync("hrm.pay.results.read");
+        }
+        else
+        {
+            // The salary class of pay results is hidden; the early salary tables' own rules still allow it.
+            await _rig.ExecAsync("delete from iam.field_policies where resource_type = 'hrm.pay_results' and role_id in (select id from iam.roles where code in ('hr_admin', 'payroll_manager'))", Ct);
+            await _rig.ExecAsync("insert into iam.field_policies (id, role_id, resource_type, field_key, access, created_at, created_by, updated_at, updated_by) select gen_random_uuid(), id, 'hrm.pay_results', 'class:salary', 'hidden', now(), $1, now(), $1 from iam.roles where code in ('hr_admin', 'payroll_manager')", Ct, BaselineSeed.SystemUserId);
+        }
+
+        var (_, tables, _) = await ExportAsync();
+        Assert.Contains("hrm.early_salary_releases", tables);
+        Assert.Contains("hrm.early_salary_transactions", tables);
     }
 
     private Task TakeAwayAsync(params string[] permissions) =>
