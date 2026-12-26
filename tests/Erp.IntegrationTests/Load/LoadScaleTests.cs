@@ -235,6 +235,7 @@ public sealed class LoadScaleTests(TenancyFixture fx)
                 pages.Add(("payroll report " + code, $"/api/hrm/payroll-reports/{code}?runId={r}&limit=100", w.Hr));
             }
 
+            pages.Add(("monthly tie-out of the company (S1.83f)", $"/api/hrm/payroll-tie-out?companyId={c}&month={w.Pay.Period.End:yyyy-MM}", w.Hr));
             pages.Add(("payroll run results, a page of 200 (the run page since S1.52b)", $"/api/hrm/pay-runs/{r}/results?limit=200&offset=0", w.Pay.Manager));
             pages.Add(("payroll run results (the whole run, unpaged; no screen asks for it since S1.52b)", $"/api/hrm/pay-runs/{r}/results", w.Pay.Manager));
             pages.Add(("payroll run summary", $"/api/hrm/pay-runs/{r}/summary", w.Pay.Manager));
