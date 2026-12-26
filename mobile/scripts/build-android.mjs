@@ -6,15 +6,26 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDownloadFailure } from './downloads.mjs';
 import { mergedManifestProblems, transferProblems } from './permissions.mjs';
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'app');
 const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
 if (!sdk) { console.error('ANDROID_HOME is not set'); process.exit(2); }
-const run = (command, args, cwd, capture = false) => {
-  const r = spawnSync(command, args, { cwd, stdio: capture ? ['ignore', 'pipe', 'inherit'] : 'inherit', env: { ...process.env, ANDROID_HOME: sdk, ANDROID_SDK_ROOT: sdk }, encoding: 'utf8' });
+const run = (command, args, cwd) => {
+  const r = spawnSync(command, args, { cwd, stdio: 'inherit', env: { ...process.env, ANDROID_HOME: sdk, ANDROID_SDK_ROOT: sdk } });
   if (r.status !== 0) process.exit(r.status ?? 1);
-  return r.stdout;
+};
+// R-2204: Gradle is tried again, at most twice, only when a library or plugin could not be downloaded. A compile or build error ends at once.
+const gradle = (args, cwd, capture = false) => {
+  for (let attempt = 1; ; attempt++) {
+    const r = spawnSync('./gradlew', args, { cwd, stdio: ['ignore', capture ? 'pipe' : 'inherit', 'pipe'], env: { ...process.env, ANDROID_HOME: sdk, ANDROID_SDK_ROOT: sdk }, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    process.stderr.write(r.stderr ?? '');
+    if (r.status === 0) return r.stdout;
+    if (attempt === 3 || !isDownloadFailure(r.stderr ?? '')) process.exit(r.status ?? 1);
+    console.error(`a download failed (attempt ${attempt} of 3); trying again in ${attempt * 30} seconds`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, attempt * 30_000);
+  }
 };
 
 // The theme and catalogues are generated from committed sources and are not in git.
@@ -22,7 +33,7 @@ run('pnpm', ['run', 'prepare-sources'], join(app, '..', '..'));
 run('pnpm', ['exec', 'expo', 'prebuild', '--platform', 'android', '--no-install', '--clean'], app);
 const android = join(app, 'android');
 writeFileSync(join(android, 'local.properties'), `sdk.dir=${sdk}\n`);
-run('./gradlew', ['assembleRelease', '--no-daemon', '--console=plain', '-PreactNativeArchitectures=arm64-v8a'], android);
+gradle(['assembleRelease', '--no-daemon', '--console=plain', '-PreactNativeArchitectures=arm64-v8a'], android);
 // S1.68a (R-1015): the merged manifest of the release package never declares background location.
 const merged = (function find(dir) {
   for (const name of readdirSync(dir)) {
@@ -39,6 +50,6 @@ if (permissionProblems.length) { console.error('location permissions FAILED:\n  
 // R-1803: nothing of the app is copied to a cloud backup or to a new phone.
 const copied = transferProblems(manifest, readFileSync(join(android, 'app', 'src', 'main', 'res', 'xml', 'erp_no_transfer.xml'), 'utf8'));
 if (copied.length) { console.error('backup and transfer rules FAILED:\n  ' + copied.join('\n  ')); process.exit(1); }
-const list = run('./gradlew', [':app:dependencies', '--configuration', 'releaseRuntimeClasspath', '--no-daemon', '--console=plain', '-q'], android, true);
+const list = gradle([':app:dependencies', '--configuration', 'releaseRuntimeClasspath', '--no-daemon', '--console=plain', '-q'], android, true);
 writeFileSync(join(android, 'native-dependencies.txt'), list);
 console.log('release package built: android/app/build/outputs/apk/release/app-release.apk');
