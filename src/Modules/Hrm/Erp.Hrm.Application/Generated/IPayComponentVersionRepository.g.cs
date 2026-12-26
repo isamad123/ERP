@@ -26,7 +26,8 @@ public static class PayComponentVersionAccess
     public static global::Erp.BuildingBlocks.Application.Security.ScopeTarget<global::Erp.Hrm.Domain.Generated.PayComponentVersion> Scope { get; } = new(
         "hrm.pay_component_versions",
         new global::System.Collections.Generic.Dictionary<global::Erp.BuildingBlocks.Application.Security.ScopeDimension, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.PayComponentVersion, global::System.Guid?>>>(),
-        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.PayComponentVersion, string?>>>());
+        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.PayComponentVersion, string?>>>(),
+        new global::Erp.BuildingBlocks.Application.Security.ScopeVia<global::Erp.Hrm.Domain.Generated.PayComponentVersion, global::Erp.Hrm.Domain.Generated.PayComponent>(e => e.ComponentId, global::Erp.Hrm.Application.Generated.PayComponentAccess.Scope));
 
     public static global::Erp.BuildingBlocks.Application.Security.FieldCatalog Fields { get; } = new("hrm.pay_component_versions",
     [

@@ -365,7 +365,7 @@ internal sealed class TaxDeclarationService(
             return PeopleResult.NotFound;
         }
 
-        var amounts = await AmountsVisibleAsync(declaration.CompanyId, "read", ct).ConfigureAwait(false);
+        var amounts = await AmountsVisibleAsync(declaration, "read", ct).ConfigureAwait(false);
         var canDecide = !own && declaration.Status == TaxDeclarationRules.Submitted && await permissions.HasPermissionAsync(TaxPermissions.Verify, ct).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: await ViewAsync(declaration, amounts, canDecide, ct).ConfigureAwait(false));
     }
@@ -399,7 +399,7 @@ internal sealed class TaxDeclarationService(
         }
 
         // The verifier decides an amount, so they must be able to change the salary-class verified amount (GHR-06).
-        if (!await AmountsVisibleAsync(peek.CompanyId, "update", ct).ConfigureAwait(false))
+        if (!await AmountsVisibleAsync(peek, "update", ct).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(TaxDeclarationRules.AmountsHidden);
         }
@@ -493,11 +493,12 @@ internal sealed class TaxDeclarationService(
         }
     }
 
-    private async Task<bool> AmountsVisibleAsync(Guid companyId, string action, CancellationToken ct)
+    private async Task<bool> AmountsVisibleAsync(TaxDeclaration declaration, string action, CancellationToken ct)
     {
         // The lines' generated writes are closed (no update permission exists to judge by), so both are read from the roles that read lines: the verifier needs the
         // salary class editable there (payroll officers and managers by their baseline roles).
-        var map = await fields.ForAsync(TaxDeclarationLineAccess.Fields, "read", companyId, ct).ConfigureAwait(false);
+        var plan = await fields.PlanAsync(TaxDeclarationLineAccess.Fields, TaxDeclarationAccess.Scope, "read", Source, ct).ConfigureAwait(false); // for this person's declaration (S1.84b, R-2297)
+        var map = (await plan.ResolveAsync([declaration], Source, ct).ConfigureAwait(false))[0];
         return action == "read" ? map.Of("declared_amount") >= FieldAccessLevel.ReadOnly : map.Of("verified_amount") >= FieldAccessLevel.Editable;
     }
 

@@ -104,8 +104,17 @@ public sealed class FieldAccessMap
 /// One role assignment's part in a field-access decision: the rows its data scope covers (null: every row) and the
 /// fields as that role alone sees them.
 /// </summary>
-public sealed record FieldAccessPart<T>(Expression<Func<T, bool>>? Covers, FieldAccessMap Map)
-    where T : class;
+/// <param name="Covers">The rows the assignment's data scope covers; null: every row.</param>
+/// <param name="Map">The fields as that role alone sees them.</param>
+/// <param name="ThroughParent">Whether the rows are placed by a parent row, so that judging one in memory asks the database (S1.84b).</param>
+public sealed record FieldAccessPart<T>(Expression<Func<T, bool>>? Covers, FieldAccessMap Map, bool ThroughParent = false)
+    where T : class
+{
+    private Func<T, bool>? _covers;
+
+    /// <summary>Whether the part covers this row, judged in memory; the rule is compiled once for the plan (review S1.84 L3).</summary>
+    public bool CoversRow(T row) => Covers is null || (_covers ??= Covers.Compile())(row);
+}
 
 /// <summary>
 /// Field access per row (review S1.06 finding 3, CR-025): a row's fields are the most open access among the roles that
@@ -113,12 +122,25 @@ public sealed record FieldAccessPart<T>(Expression<Func<T, bool>>? Covers, Field
 /// role's salary rule) never opens the fields of rows seen through another role. <see cref="Uniform"/> is set when the
 /// answer is the same for every row, which needs no query.
 /// </summary>
-public sealed class FieldAccessPlan<T>(FieldAccessMap? uniform, IReadOnlyList<FieldAccessPart<T>> parts)
+/// <remarks>
+/// <see cref="CoversEveryRow"/> (S1.84a, R-2285): whether the roles together cover every row. False: a row outside every part exists, and a reader that must close it asks
+/// <see cref="FieldAccessPlans.OfCovered{T}"/> or passes <c>coveredOnly</c>; the uniform answer alone does not say it.
+/// </remarks>
+public sealed class FieldAccessPlan<T>(FieldAccessMap? uniform, IReadOnlyList<FieldAccessPart<T>> parts, bool? coversEveryRow = null, FieldAccessMap? uncovered = null)
     where T : class
 {
+    /// <summary>
+    /// The access to a row no part covers, in a plan for reading: every field with a class hidden (S1.84b, R-2297). Null: all the parts answer for it together, because the scope check
+    /// answers for a change. Until then they did for reading too, on the assumption that the reader had asked the data scope of this very table: a page that asks the employment instead
+    /// showed a salary through a payroll right for another company.
+    /// </summary>
+    public FieldAccessMap? Uncovered { get; } = uncovered;
+
     public FieldAccessMap? Uniform { get; } = uniform;
 
     public IReadOnlyList<FieldAccessPart<T>> Parts { get; } = parts;
+
+    public bool CoversEveryRow { get; } = coversEveryRow ?? parts.Any(p => p.Covers is null);
 }
 
 /// <summary>Resolves a <see cref="FieldAccessPlan{T}"/> for stored rows.</summary>
@@ -126,11 +148,27 @@ public static class FieldAccessPlans
 {
     /// <summary>A plan with the same answer for every row.</summary>
     public static FieldAccessPlan<T> Same<T>(FieldAccessMap map)
-        where T : class => new(map, []);
+        where T : class => new(map, [], coversEveryRow: true);
+
+    /// <summary>
+    /// The access to the fields of one row through the roles whose data scope covers that row, every field hidden when none does (S1.84a, R-2280, R-2285): for a reader that shows
+    /// something on the strength of a field rule alone, so an uncovered row must stay closed. The row may be one that is not stored (a probe with the locating columns). Only for a
+    /// table located by its own columns: the scope is judged in memory, as the scope check of one row does.
+    /// </summary>
+    public static FieldAccessMap OfCovered<T>(this FieldAccessPlan<T> plan, T row)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(row);
+        return plan is { Uniform: { } uniform, CoversEveryRow: true }
+            ? uniform
+            : FieldAccessMap.Merge([.. plan.Parts.Where(p => p.CoversRow(row)).Select(p => p.Map)]);
+    }
 
     /// <summary>
     /// The field access of each stored row: one id query per part whose scope is not "every row". A row no part covers
-    /// (outside the caller's scope, so the scope check answers for it) is judged by all parts together.
+    /// shows no field with a class when the plan is for reading (<see cref="FieldAccessPlan{T}.Uncovered"/>); else all parts judge it together, because the scope check answers for a change. A row that
+    /// is not stored (a new one before it is saved, a probe with the locating columns) is judged in memory by those columns, as the scope check does.
     /// </summary>
     public static async Task<IReadOnlyList<FieldAccessMap>> ResolveAsync<T>(this FieldAccessPlan<T> plan, IReadOnlyList<T> rows, IScopeQuerySource source, CancellationToken cancellationToken)
         where T : class, IEntity
@@ -138,7 +176,7 @@ public static class FieldAccessPlans
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(source);
-        if (plan.Uniform is { } uniform)
+        if (plan.Uniform is { } uniform && (plan.CoversEveryRow || plan.Uncovered is null))
         {
             return rows.Select(_ => uniform).ToList();
         }
@@ -152,12 +190,12 @@ public static class FieldAccessPlans
                 : (await source.IdsAsync(source.Rows<T>().Where(part.Covers).Where(e => ids.Contains(e.Id)), cancellationToken).ConfigureAwait(false)).ToHashSet());
         }
 
-        var all = FieldAccessMap.Merge(plan.Parts.Select(p => p.Map).ToList());
+        var all = plan.Uncovered ?? FieldAccessMap.Merge(plan.Parts.Select(p => p.Map).ToList());
         var cache = new Dictionary<string, FieldAccessMap>(StringComparer.Ordinal);
         var result = new List<FieldAccessMap>(rows.Count);
         foreach (var row in rows)
         {
-            var hits = Enumerable.Range(0, plan.Parts.Count).Where(i => covered[i] is null || covered[i]!.Contains(row.Id)).ToList();
+            var hits = Enumerable.Range(0, plan.Parts.Count).Where(i => covered[i] is null || covered[i]!.Contains(row.Id) || (NotStored(row, plan.Parts[i]) && plan.Parts[i].CoversRow(row))).ToList();
             if (hits.Count == 0)
             {
                 result.Add(all);
@@ -177,18 +215,39 @@ public static class FieldAccessPlans
         return result;
     }
 
+    /// <summary>A row the id query did not find may be new: its own columns place it. One placed by a parent is judged so only when it has no id (then it is a probe), never row by row over a list.</summary>
+    private static bool NotStored<T>(T row, FieldAccessPart<T> part)
+        where T : class, IEntity => !part.ThroughParent || row.Id == Guid.Empty;
+
+    /// <summary>
+    /// Whether the caller sees a field for one row, stored or a probe with the locating columns: through a role that reads <paramref name="catalog"/>'s resource and whose data scope covers
+    /// the row (S1.84b, R-2297). The row may be of another table than the field, when that table places it: the amount of a fund entry is judged by the person's account.
+    /// </summary>
+    public static async Task<FieldAccessLevel> LevelAsync<T>(this IFieldAccess fields, FieldCatalog catalog, ScopeTarget<T> target, T row, string field, IScopeQuerySource source, CancellationToken cancellationToken)
+        where T : class, IEntity
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        var plan = await fields.PlanAsync(catalog, target, "read", source, cancellationToken).ConfigureAwait(false);
+        return (await plan.ResolveAsync([row], source, cancellationToken).ConfigureAwait(false))[0].Of(field);
+    }
+
     /// <summary>
     /// The stored rows whose field access gives <paramref name="field"/> at least <paramref name="level"/>, as a predicate the database can apply (S1.52b, CR-130 b:
     /// a report adds up and pages the rows a caller may read in SQL instead of resolving every row in memory). It answers exactly as <see cref="ResolveAsync"/> does
-    /// row by row: a row gets the most open level of the parts that cover it (<see cref="FieldAccessMap.Merge"/>), and a row no part covers gets the most open
-    /// level of all parts; so a row reaches the level when a part that covers it does, or when no part covers it and some part does.
+    /// row by row: a row gets the most open level of the parts that cover it (<see cref="FieldAccessMap.Merge"/>), and a row no part covers gets <see cref="FieldAccessPlan{T}.Uncovered"/> in a plan for reading, else the
+    /// most open level of all parts.
     /// </summary>
-    public static Expression<Func<T, bool>> RowsWhere<T>(this FieldAccessPlan<T> plan, string field, FieldAccessLevel level)
+    /// <remarks>
+    /// <paramref name="coveredOnly"/> (S1.84a, R-2285): a row no part covers never reaches the level. For a list whose rows are located by another resource's scope than the one
+    /// whose field rules are asked (a report over employments that shows a person's date of birth): there the scope check does not answer for the uncovered row.
+    /// </remarks>
+    public static Expression<Func<T, bool>> RowsWhere<T>(this FieldAccessPlan<T> plan, string field, FieldAccessLevel level, bool coveredOnly = false)
         where T : class
     {
         ArgumentNullException.ThrowIfNull(plan);
+        coveredOnly |= plan.Uncovered is { } uncovered && uncovered.Of(field) < level;
         var row = Expression.Parameter(typeof(T), "row");
-        if (plan.Uniform is { } uniform)
+        if (plan.Uniform is { } uniform && (!coveredOnly || plan.CoversEveryRow))
         {
             return Expression.Lambda<Func<T, bool>>(Expression.Constant(uniform.Of(field) >= level), row);
         }
@@ -207,9 +266,9 @@ public static class FieldAccessPlans
         Expression Covers(FieldAccessPart<T> part) =>
             part.Covers is null ? Expression.Constant(true) : new Rebind(part.Covers.Parameters[0], row).Visit(part.Covers.Body)!;
         var reached = opening.Select(Covers).Aggregate(Expression.OrElse);
-        if (plan.Parts.Any(p => p.Covers is null))
+        if (coveredOnly || plan.Parts.Any(p => p.Covers is null))
         {
-            return Expression.Lambda<Func<T, bool>>(reached, row); // every row is covered by some part: only the covering parts count
+            return Expression.Lambda<Func<T, bool>>(reached, row); // every row that counts is covered by some part: only the covering parts count
         }
 
         // A row none of the parts covers gets the merge of all, which an opening part reaches.
@@ -442,13 +501,34 @@ public sealed record ResourceAccess(
     Func<IServiceProvider, Guid, CancellationToken, Task<FieldAccessMap?>>? ReadAccess = null);
 
 /// <summary>Every resource of the modules the host loads (registered by the host from each module's generated catalogue).</summary>
-public sealed class ResourceCatalog(IEnumerable<ResourceAccess> resources)
+/// <param name="resources">The resources with their generated fields.</param>
+/// <param name="handWritten">Fields a service made by hand and asks field rules about (the files of a record that has no file column, a sealed position): they join the fields of their resource,
+/// so a rule may name them, the role console shows them, and "a rule opens a field only as far as one's own access" covers them (S1.84a, review M2).</param>
+public sealed class ResourceCatalog(IEnumerable<ResourceAccess> resources, IEnumerable<FieldCatalog>? handWritten = null)
 {
-    private readonly Dictionary<string, ResourceAccess> _byName = resources.ToDictionary(r => r.Resource, StringComparer.Ordinal);
+    private readonly Dictionary<string, ResourceAccess> _byName = Join(resources, handWritten ?? []).ToDictionary(r => r.Resource, StringComparer.Ordinal);
+
+    private static IEnumerable<ResourceAccess> Join(IEnumerable<ResourceAccess> resources, IEnumerable<FieldCatalog> handWritten)
+    {
+        var extra = handWritten.ToLookup(c => c.Resource, StringComparer.Ordinal);
+        var known = resources.ToList();
+        var unknown = extra.Select(e => e.Key).Except(known.Select(r => r.Resource), StringComparer.Ordinal).ToList();
+        if (unknown.Count > 0)
+        {
+            throw new InvalidOperationException("Fields made by hand for a resource the catalogue does not know would be dropped unseen: " + string.Join(", ", unknown));
+        }
+
+        return known.Select(r => extra[r.Resource].SelectMany(c => c.DesignFields).Where(f => !r.Fields.DesignFields.Any(d => d.Key == f.Key)).DistinctBy(f => f.Key).ToList() is { Count: > 0 } added
+            ? r with { Fields = new FieldCatalog(r.Resource, [.. r.Fields.DesignFields, .. added]) }
+            : r);
+    }
 
     public IReadOnlyCollection<ResourceAccess> All => _byName.Values;
 
     public ResourceAccess? Find(string resource) => _byName.GetValueOrDefault(resource);
+
+    /// <summary>Every field some reader asks field rules about, generated and hand-written; none for a resource the host does not know.</summary>
+    public IEnumerable<FieldInfo> FieldsOf(string resource) => Find(resource)?.Fields.Fields ?? [];
 }
 
 /// <summary>

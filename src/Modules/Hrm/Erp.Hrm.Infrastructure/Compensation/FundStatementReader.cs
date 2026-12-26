@@ -80,8 +80,7 @@ internal sealed class FundStatementReader(
                          join p in db.Set<Person>().AsNoTracking() on e.PersonId equals p.Id
                          where e.Id == account.EmploymentId
                          select new { e.EmployeeNo, Person = p }).FirstAsync(ct).ConfigureAwait(false);
-        var plan = await fields.PlanAsync(ProvidentFundLedgerAccess.Fields, ProvidentFundLedgerAccess.Scope, "read", source, ct).ConfigureAwait(false);
-        var level = (await plan.ResolveAsync([new ProvidentFundLedger { CompanyId = account.CompanyId }], source, ct).ConfigureAwait(false))[0].Of("amount");
+        var level = await fields.LevelAsync(ProvidentFundLedgerAccess.Fields, ProvidentFundAccountAccess.Scope, account, "amount", source, ct).ConfigureAwait(false); // by the person's account (S1.84b, R-2297)
         var visible = level != FieldAccessLevel.Hidden;
         FundStatement? statement = null;
         if (visible)

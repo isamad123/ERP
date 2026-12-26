@@ -18,7 +18,9 @@
   "effectiveDated": false,
   "softDelete": false,
   "appendOnly": true,
-  "scope": {},
+  "scope": {
+    "via": "instanceId"
+  },
   "listFields": [
     "instanceId",
     "taskId",
@@ -104,7 +106,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.wf.workflow_history.details"
+      "labelKey": "fields.wf.workflow_history.details",
+      "fieldClass": "personal"
     },
     {
       "column": "created_at",

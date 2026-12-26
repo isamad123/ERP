@@ -515,7 +515,7 @@ internal sealed class BonusBatchHandler(IServiceProvider services, IDataScopeFil
         // HR reviews the batch: it is theirs to see when every employee it pays is in their data scope (they need not read pay runs).
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var ids = plan.Lines.Select(l => l.EmploymentId).Distinct().ToList();
-        var visible = await scope.ApplyAsync(db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id) && e.CompanyId == plan.CompanyId), EmploymentAccess.Scope, "read",
+        var visible = await scope.ApplyActionAsync(db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id) && e.CompanyId == plan.CompanyId), EmploymentAccess.Scope, ApprovePermission,
             new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
         return ids.Count > 0 && await visible.CountAsync(cancellationToken).ConfigureAwait(false) == ids.Count;
     }

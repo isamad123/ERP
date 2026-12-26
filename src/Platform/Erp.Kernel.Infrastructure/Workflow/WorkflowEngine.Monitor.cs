@@ -1,8 +1,11 @@
 using System.Data.Common;
 using System.Text;
 using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
+using Erp.Kernel.Application.Generated.Wf;
 using Erp.Kernel.Application.Workflow;
 using Erp.Kernel.Contracts.Workflow;
+using Erp.Kernel.Domain.Generated.Wf;
 using Erp.Kernel.Infrastructure.Identity;
 using Npgsql;
 
@@ -131,8 +134,61 @@ public sealed partial class WorkflowEngine
                 [.. history.Select(h => h with { ActorId = null, ActingForUserId = null, Details = empty, ActorName = null, ActingForName = null })]);
         }
 
-        return new RequestDetail(InstanceView(request), tasks, history);
+        var withheld = await WithheldAsync(work, request, tasks, cancellationToken).ConfigureAwait(false);
+        var view = InstanceView(request);
+        return withheld.Count == 0
+            ? new RequestDetail(view, tasks, history)
+            : new RequestDetail(view with { Values = Without(view.Values, withheld) }, tasks, [.. history.Select(h => h with { Details = WithoutValues(h.Details, withheld) })]);
     }
+
+    /// <summary>
+    /// The classed fields of the request the reader does not see (S1.84a, R-2283; R-614): none for its requester, the people it is about, whoever had a task of it, and a reader with a role that covers the
+    /// request and shows its values (field <c>context</c>, class personal). Judged request by request: the employee role, which covers one's own requests, opens nothing else.
+    /// </summary>
+    private async Task<HashSet<string>> WithheldAsync(WorkflowWork work, Request request, IReadOnlyList<WorkflowTaskView> tasks, CancellationToken ct)
+    {
+        var classed = request.Type.Fields.Where(f => f.FieldClass is not null).Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
+        var me = work.Actor;
+        if (classed.Count == 0 || request.Instance.RequesterUserId == me || request.Instance.SubjectUserIds.Contains(me)
+            || tasks.Any(t => t.AssigneeUserId == me || t.ActedBy == me || t.ActingForUserId == me)
+            || await InMyInboxAsync(work, request.Instance.Id, ct).ConfigureAwait(false))
+        {
+            return [];
+        }
+
+        if (fieldAccess is not null)
+        {
+            var plan = await fieldAccess.PlanAsync(WorkflowInstanceAccess.Fields, WorkflowInstanceAccess.Scope, "read", null, ct).ConfigureAwait(false);
+            var row = new WorkflowInstance { Id = request.Instance.Id, CompanyId = request.Instance.CompanyId, RequesterUserId = request.Instance.RequesterUserId };
+            if (plan.OfCovered(row).Of("context") >= FieldAccessLevel.ReadOnly)
+            {
+                if (accessLog is not null)
+                {
+                    await accessLog.RecordAsync("wf.workflow_instances", request.Instance.Id, ["context"], "view", 1, ct).ConfigureAwait(false); // somebody outside the request reads its personal values (review S1.84 L4)
+                }
+
+                return [];
+            }
+        }
+
+        return classed;
+    }
+
+    /// <summary>Whether the request waits for me: a task of mine, of a role I hold, or of somebody I stand in for (review S1.84 N1).</summary>
+    private async Task<bool> InMyInboxAsync(WorkflowWork work, Guid instanceId, CancellationToken ct)
+    {
+        var types = (await LicensedTypesAsync(ct).ConfigureAwait(false)).Select(t => t.Code).ToArray();
+        return await work.ScalarAsync<bool>(Access.AccessSnapshot.AssignmentsCte + "select exists (select 1 from (" + InboxSql
+            + ") q(id, step_key, assignee_user_id, assignee_role_id, created_at, due_at, waiting, instance_id, escalation_level, document_type) where q.instance_id = $6)",
+            ct, work.Actor, ApproverResolution.Today(work), types, work.Now, ConfidentialTypes(), instanceId).ConfigureAwait(false);
+    }
+
+    private static JsonElement Without(JsonElement values, HashSet<string> withheld) => values.ValueKind != JsonValueKind.Object ? values
+        : JsonSerializer.SerializeToElement(values.EnumerateObject().Where(v => !withheld.Contains(v.Name)).ToDictionary(v => v.Name, v => v.Value, StringComparer.Ordinal));
+
+    /// <summary>The entries "started" and "resubmitted" repeat the request's values.</summary>
+    private static JsonElement WithoutValues(JsonElement details, HashSet<string> withheld) => details.ValueKind != JsonValueKind.Object || !details.TryGetProperty("values", out _) ? details
+        : JsonSerializer.SerializeToElement(details.EnumerateObject().ToDictionary(d => d.Name, d => d.Name == "values" ? Without(d.Value, withheld) : d.Value, StringComparer.Ordinal));
 
     /// <summary>
     /// An administrator ends a running or returned request with a reason (ruling Q13): its open tasks close and the module

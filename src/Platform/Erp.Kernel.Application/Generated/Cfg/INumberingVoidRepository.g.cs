@@ -29,7 +29,8 @@ public static class NumberingVoidAccess
     public static global::Erp.BuildingBlocks.Application.Security.ScopeTarget<global::Erp.Kernel.Domain.Generated.Cfg.NumberingVoid> Scope { get; } = new(
         "cfg.numbering_voids",
         new global::System.Collections.Generic.Dictionary<global::Erp.BuildingBlocks.Application.Security.ScopeDimension, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Kernel.Domain.Generated.Cfg.NumberingVoid, global::System.Guid?>>>(),
-        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Kernel.Domain.Generated.Cfg.NumberingVoid, string?>>>());
+        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Kernel.Domain.Generated.Cfg.NumberingVoid, string?>>>(),
+        new global::Erp.BuildingBlocks.Application.Security.ScopeVia<global::Erp.Kernel.Domain.Generated.Cfg.NumberingVoid, global::Erp.Kernel.Domain.Generated.Cfg.NumberingScheme>(e => e.SchemeId, global::Erp.Kernel.Application.Generated.Cfg.NumberingSchemeAccess.Scope));
 
     public static global::Erp.BuildingBlocks.Application.Security.FieldCatalog Fields { get; } = new("cfg.numbering_voids",
     [

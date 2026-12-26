@@ -76,6 +76,11 @@ internal sealed class PayrollReportService(
             await accessLog.RecordAsync("hrm.pay_results", run.Id, [.. report.Body.Columns.Where(c => c.FieldClass == "salary").Select(c => c.Key)], "view", page.Count, cancellationToken).ConfigureAwait(false); // before the answer leaves (GHR-06)
         }
 
+        if (report.AccountTitles > 0)
+        {
+            await accessLog.RecordAsync("hrm.payment_lines", run.Id, PaymentBatchService.TitleField, "view", report.AccountTitles, cancellationToken).ConfigureAwait(false); // the bank advice names account holders (review S1.84 L4)
+        }
+
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             code, runId = run.Id, runNo = run.RunNo, runStatus = run.Status, currencyCode = run.CurrencyCode, columns = report.Body.Columns.Select(c => new { c.JsonName, c.FieldClass }),
@@ -104,11 +109,16 @@ internal sealed class PayrollReportService(
             await accessLog.RecordAsync("hrm.pay_results", run.Id, [.. report.Body.Columns.Where(c => c.FieldClass == "salary").Select(c => c.Key)], "export", page.Count, ct).ConfigureAwait(false);
         }
 
+        if (report.AccountTitles > 0)
+        {
+            await accessLog.RecordAsync("hrm.payment_lines", run.Id, PaymentBatchService.TitleField, "export", report.AccountTitles, ct).ConfigureAwait(false); // the bank advice names account holders (review S1.84 L4)
+        }
+
         return (page, offset + page.Count < report.Total ? offset + page.Count : null);
     }
 
     /// <summary>A report's page of rows, the number of rows of the whole report, its totals and the results the salary class hides.</summary>
-    private sealed record Built(PayrollReportBody Body, int Total, int Hidden);
+    private sealed record Built(PayrollReportBody Body, int Total, int Hidden, int AccountTitles = 0);
 
     /// <summary>
     /// One page of a report and its totals (S1.52b, CR-130 b; R-525: the reports built the whole run in memory for every page, 11 to 15 s at 50,000 employees). The results a
@@ -366,9 +376,13 @@ internal sealed class PayrollReportService(
 
         var bankIds = page.Select(r => r.Line.BankId).OfType<Guid>().Distinct().ToArray();
         var banks = bankIds.Length == 0 ? [] : (await db.Database.SqlQuery<BankName>($"select id as \"Id\", coalesce(name_i18n ->> 'en', code) as \"Name\" from ref.banks where id = any({bankIds})").ToListAsync(ct).ConfigureAwait(false)).ToDictionary(b => b.Id, b => b.Name);
-        var payments = page.Select(x => new ReportPayment(x.Line.ResultId, x.BatchNo ?? string.Empty, x.Line.LineNo, x.Line.PaymentReference, x.EmployeeNo, x.Line.AccountTitle, Masked(x.Line.Iban, x.Line.AccountNumber),
+        // The account is a copy of the employee's bank account: its title and masked number follow the caller's field rules on payment lines, line by line (S1.84a, R-2281).
+        var lineFields = await fields.PlanAsync(PaymentLineAccess.Fields, PaymentLineAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var payments = page.Select(x => (x.Line, x.BatchNo, x.EmployeeNo, Account: lineFields.OfCovered(x.Line))).Select(x => new ReportPayment(x.Line.ResultId, x.BatchNo ?? string.Empty, x.Line.LineNo, x.Line.PaymentReference, x.EmployeeNo,
+            PaymentBatchService.Title(x.Line, x.Account),
+            Masked(x.Account.Of("iban") == FieldAccessLevel.Hidden ? null : x.Line.Iban, x.Account.Of("account_number") == FieldAccessLevel.Hidden ? null : x.Line.AccountNumber),
             x.Line.BankId is { } b ? banks.GetValueOrDefault(b) : null, x.Line.PaymentMode ?? string.Empty, x.Line.Status, x.Line.Amount)).ToList();
-        return new Built(PayrollReportRules.BankAdvice(payments, totals), totals.Lines, hidden);
+        return new Built(PayrollReportRules.BankAdvice(payments, totals), totals.Lines, hidden, page.Count(x => x.Line.AccountTitle is not null && lineFields.OfCovered(x.Line).Of("account_title") >= FieldAccessLevel.ReadOnly));
     }
 
     private static string Name(JsonDocument names) =>

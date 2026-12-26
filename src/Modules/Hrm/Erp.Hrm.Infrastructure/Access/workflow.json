@@ -888,6 +888,7 @@
         {
           "name": "summary",
           "type": "text",
+          "class": "personal",
           "label": {
             "en": "New values",
             "ur": "نئی قدریں"
@@ -896,6 +897,7 @@
         {
           "name": "current",
           "type": "text",
+          "class": "personal",
           "label": {
             "en": "Current values",
             "ur": "موجودہ قدریں"
@@ -1543,8 +1545,8 @@
         {"name": "kind", "type": "choice", "choices": ["outside_fence", "accuracy_insufficient", "location_unavailable", "services_disabled", "mock_suspected", "unrecognized_location", "field_duty_outside", "clock_skew", "late_sync"], "label": {"en": "Kind of exception", "ur": "استثنا کی قسم"}},
         {"name": "severity", "type": "text", "label": {"en": "Severity", "ur": "سنگینی"}},
         {"name": "route", "type": "choice", "choices": ["supervisor", "manager", "hr"], "label": {"en": "Reviewed by", "ur": "جائزہ لینے والا"}},
-        {"name": "distance_m", "type": "number", "label": {"en": "Metres outside the site", "ur": "جگہ سے باہر میٹر"}},
-        {"name": "reason", "type": "text", "label": {"en": "Employee's reason", "ur": "ملازم کی وجہ"}},
+        {"name": "distance_m", "type": "number", "class": "personal", "label": {"en": "Metres outside the site", "ur": "جگہ سے باہر میٹر"}},
+        {"name": "reason", "type": "text", "class": "personal", "label": {"en": "Employee's reason", "ur": "ملازم کی وجہ"}},
         {"name": "reviewer", "type": "user", "label": {"en": "Reviewer", "ur": "جائزہ لینے والا"}}
       ],
       "company_field": "company",

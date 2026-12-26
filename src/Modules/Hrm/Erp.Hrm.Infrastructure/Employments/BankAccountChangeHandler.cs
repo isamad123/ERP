@@ -42,7 +42,7 @@ internal sealed class BankAccountChangeHandler(IServiceProvider services, IDataS
         await using var db = await OnAsync(transaction, cancellationToken).ConfigureAwait(false);
         var source = new DbContextScopeSource(db);
         var probe = new EmployeeBankAccount { CompanyId = plan.CompanyId, EmploymentId = plan.EmploymentId, PaymentMode = string.Empty, SplitKind = string.Empty };
-        return await scope.AllowsAsync(probe, EmployeeBankAccountAccess.Scope, "read", source, cancellationToken).ConfigureAwait(false)
+        return await scope.AllowsActionAsync(probe, EmployeeBankAccountAccess.Scope, ApprovePermission, source, cancellationToken).ConfigureAwait(false)
             && await scope.AllowsAsync(probe, EmployeeBankAccountAccess.Scope, "update", source, cancellationToken).ConfigureAwait(false);
     }
 

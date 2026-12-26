@@ -31,7 +31,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 7. No official return layout is shipped (and Excel returns cannot be produced), so statutory returns are filed outside the product. (FR-HRM-CPL-02; payroll and tax professional)
 8. No outside penetration test or mobile security review has been done, and known security items are accepted. (NFR-05; outside security tester)
 9. Sign-in attempts are not limited per network address by the product; the web server in front must do it. (FR-HRM-MSEC-08; hosting)
-10. An administrator can unmask personal fields for themselves, and an auditor can open some files that field rules should hide. (FR-KRN-IAM-13; build session)
+10. For a customer with several companies: a right held for one company can still act on, and in places read, a record of another company that a second role of the same person shows. (FR-KRN-IAM-12; build session S1.84c)
 11. There is no screen to claim overtime or ask for it in advance. (FR-HRM-ATT-12; build session)
 12. There is no screen for an approver to waive a lateness deduction. (FR-HRM-ATT-13; build session)
 13. The web has no screen that shows a day's attendance result and why. (FR-HRM-ATT-10; build session)
@@ -185,7 +185,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-KRN-DOC-05 (must) | Documents cannot be produced as Word files. | build session | docs/slices/S1.11-jobs-notifications-documents.md Q19 |
 | FR-KRN-ENT-08 (must) | A new licence file cannot be uploaded from a screen. | build session | docs/slices/S1.74d-moved-kernel-items.md d3; admin/licence.tsx |
 | FR-KRN-IAM-02 (must) | SMS codes and hardware security keys are not available as a second sign-in step. | product owner | CR-009 |
-| FR-KRN-IAM-13 (must) | An administrator can unmask personal fields for themselves, and an auditor can open some files that field rules should hide. | build session | R-2140; R-2002; PR #423 |
+| FR-KRN-IAM-12 (must) | For a customer with several companies: a right held for one company can still act on, and in places read, a record of another company that a second role of the same person shows. | build session S1.84c | R-2296 |
 | FR-KRN-IAM-15 (must) | Separation of duties is checked when roles are given and on approvals, not on other actions. | build session | R-847 |
 | FR-KRN-INT-03 (must) | Imports accept CSV and Excel only, not XML or JSON files. | build session | CR-072; docs/slices/S1.16-import-export-and-operations.md |
 | FR-KRN-INT-05 (must) | No connectors exist for banks, tax portals, e-invoicing or SMS. | product owner | R-2077; R-1650 |

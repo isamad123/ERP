@@ -1,5 +1,5 @@
 {
-  "_comment": "Baseline kernel roles of spec 02 section 23 and spec 06a HRM-ROL-06 (slice S1.06 ruling Q2). Seeded into every customer by provisioning and the migrator's migrate command, then editable by the customer (FR-ADM-ROL-03). Permission entries are codes or patterns where * stands for any text. Scopes name a baseline data scope per resource (* = every resource of the role). Urdu names to be reviewed by a native speaker.",
+  "_comment": "S1.84a (R-2283): the auditor sees that a request was made, by whom and how it was decided; the values it carried are hidden (context, the details of the history, the payload of a held change), because they repeat people's details. Baseline kernel roles of spec 02 section 23 and spec 06a HRM-ROL-06 (slice S1.06 ruling Q2). Seeded into every customer by provisioning and the migrator's migrate command, then editable by the customer (FR-ADM-ROL-03). Permission entries are codes or patterns where * stands for any text. Scopes name a baseline data scope per resource (* = every resource of the role). Urdu names to be reviewed by a native speaker.",
   "module": "kernel",
   "data_scopes": [
     {
@@ -210,6 +210,21 @@
         {
           "resource": "*",
           "field": "class:restricted",
+          "access": "hidden"
+        },
+        {
+          "resource": "wf.workflow_instances",
+          "field": "context",
+          "access": "hidden"
+        },
+        {
+          "resource": "wf.workflow_history",
+          "field": "details",
+          "access": "hidden"
+        },
+        {
+          "resource": "iam.maker_checker_requests",
+          "field": "payload",
           "access": "hidden"
         }
       ]

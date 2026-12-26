@@ -216,6 +216,12 @@ internal sealed partial class TaxPreviewService(
             return PeopleResult.Forbidden(SalaryClass);
         }
 
+        // The trace is a restricted field of its own (S1.84a, R-2282): a role that hides restricted fields shows it only by a rule that names it.
+        if ((await fields.PlanAsync(Access.HrmFieldResources.PayTrace, PayResultAccess.Scope, "read", Source, ct).ConfigureAwait(false)).OfCovered(result).Of(Access.HrmFieldResources.PayTraceField) < FieldAccessLevel.ReadOnly)
+        {
+            return PeopleResult.Forbidden();
+        }
+
         var stored = await db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == result.PayRunId && e.EmploymentId == result.EmploymentId).Select(e => e.Snapshot).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         await accessLog.RecordAsync("hrm.pay_traces", resultId, ["trace"], "view", 1, ct).ConfigureAwait(false); // the same salary figures as the trace (FR-KRN-AUD-02)
         var snapshot = stored is null ? null : PaySnapshotCodec.Read(PaySnapshotCodec.Unpack(stored));

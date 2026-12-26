@@ -478,7 +478,7 @@ internal sealed class YearEndConfirmHandler(IServiceProvider services, IDataScop
         ArgumentNullException.ThrowIfNull(change);
         await using var db = await LeaveOnTransaction.OpenAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var run = Read(change) is { } h ? await db.Set<LeaveYearEndRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == h.RunId, cancellationToken).ConfigureAwait(false) : null;
-        return run is not null && await scope.AllowsAsync(run, LeaveYearEndRunAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        return run is not null && await scope.AllowsActionAsync(run, LeaveYearEndRunAccess.Scope, ApprovePermission, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)

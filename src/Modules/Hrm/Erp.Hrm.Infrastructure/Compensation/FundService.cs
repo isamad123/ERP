@@ -435,9 +435,9 @@ internal sealed class FundService(
                             join p in db.Set<Person>().AsNoTracking() on e.PersonId equals p.Id
                             where empIds.Contains(e.Id)
                             select new { e.Id, e.EmployeeNo, Person = p }).ToDictionaryAsync(x => x.Id, ct).ConfigureAwait(false);
-        var plan = await fields.PlanAsync(ProvidentFundLedgerAccess.Fields, ProvidentFundLedgerAccess.Scope, "read", Source, ct).ConfigureAwait(false);
-        var seeMoney = await permissions.HasPermissionAsync(FundPermissions.LedgerRead, ct).ConfigureAwait(false)
-            && (await plan.ResolveAsync([new ProvidentFundLedger { CompanyId = rows.Count == 0 ? Guid.Empty : rows[0].CompanyId }], Source, ct).ConfigureAwait(false))[0].Of("amount") != FieldAccessLevel.Hidden;
+        // A balance is judged by the person's account: the ledger itself has only a company (S1.84b, R-2297).
+        var maps = await (await fields.PlanAsync(ProvidentFundLedgerAccess.Fields, ProvidentFundAccountAccess.Scope, "read", Source, ct).ConfigureAwait(false)).ResolveAsync(rows, Source, ct).ConfigureAwait(false);
+        var money = rows.Where((_, i) => maps[i].Of("amount") != FieldAccessLevel.Hidden).Select(r => r.Id).ToHashSet();
         var list = new List<Dictionary<string, object?>>();
         foreach (var r in rows)
         {
@@ -447,13 +447,13 @@ internal sealed class FundService(
                 ["id"] = r.Id, ["companyId"] = r.CompanyId, ["employmentId"] = r.EmploymentId, ["employeeNo"] = who?.EmployeeNo, ["name"] = who is null ? null : PersonService.DisplayName(who.Person),
                 ["schemeCode"] = r.SchemeCode, ["openedOn"] = r.OpenedOn, ["closedOn"] = r.ClosedOn, ["currencyCode"] = r.CurrencyCode, ["status"] = r.Status, ["rowVersion"] = r.RowVersion,
             };
-            if (seeMoney) { row["balance"] = balances.GetValueOrDefault(r.Id); }
+            if (money.Contains(r.Id)) { row["balance"] = balances.GetValueOrDefault(r.Id); }
             list.Add(row);
         }
 
-        if (seeMoney && list.Count > 0)
+        if (money.Count > 0)
         {
-            await accessLog.RecordAsync("hrm.provident_fund_ledger", rows[0].CompanyId, AmountFields, "view", list.Count, ct).ConfigureAwait(false);
+            await accessLog.RecordAsync("hrm.provident_fund_ledger", rows[0].CompanyId, AmountFields, "view", money.Count, ct).ConfigureAwait(false);
         }
 
         return list;

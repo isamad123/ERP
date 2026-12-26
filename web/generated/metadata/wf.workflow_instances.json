@@ -133,7 +133,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.wf.workflow_instances.context"
+      "labelKey": "fields.wf.workflow_instances.context",
+      "fieldClass": "personal"
     },
     {
       "column": "subject_user_ids",

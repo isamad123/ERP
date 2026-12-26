@@ -47,7 +47,9 @@ Owner: the coordinator keeps this file current; the product owner reads it. Basi
 | Year-cycle assurance (simulation suite, monthly tie-out) | CR-202 | queued |
 | Administrator gives standard HR and payroll roles | CR-210 | in CI |
 | Items moved back from "later" releases: expense travel requests, card statements, loan changes and low-interest loan facts, multi-currency payroll and transfers, rate sources, connector screens | S1.74d, S1.75d, R-1650 reversed by R-1990 | building |
-| Known limits kept for follow-up | R-1798, R-1873, R-1981, R-2002, R-2140 | recorded in the register |
+| Files and copies of personal details follow the field rules | S1.84a, R-2280 to R-2286 | in CI |
+| Nobody opens hidden or masked fields for themselves | S1.84b, R-2290 to R-2293 | in CI |
+| Known limits kept for follow-up | R-1798, R-1873, R-1981, R-2286 | recorded in the register |
 
 ## Rules that bind Release 1 (for the specification and for clients)
 Statutory values (tax slabs, contribution rates) are pack data validated by a payroll and tax professional, never code. Location capture is event-based by default; trails are opt-in, licensed, consented and role-limited. Nobody approves their own request. Finalized documents never change; corrections are by reversal. One database per customer.

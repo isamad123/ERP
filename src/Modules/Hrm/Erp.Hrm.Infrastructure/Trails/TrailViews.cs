@@ -53,7 +53,7 @@ internal sealed class TrailViews(
     /// The position as a field: class restricted, as the data design gives it (R-1929, R-1948). The resource is the permission's own, so the field rules asked are those of the roles that grant
     /// <c>hrm.trails.read_person</c>.
     /// </summary>
-    private static readonly FieldCatalog PositionFields = new("hrm.trails", [new FieldInfo("position", "Position", "restricted")]);
+    internal static readonly FieldCatalog PositionFields = new("hrm.trails", [new FieldInfo("position", "Position", "restricted")]);
 
     private DbContextScopeSource Source => new(db);
 

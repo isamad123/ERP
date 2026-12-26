@@ -33,7 +33,8 @@ public static class TemplateVersionAccess
     public static global::Erp.BuildingBlocks.Application.Security.ScopeTarget<global::Erp.Kernel.Domain.Generated.Doc.TemplateVersion> Scope { get; } = new(
         "doc.template_versions",
         new global::System.Collections.Generic.Dictionary<global::Erp.BuildingBlocks.Application.Security.ScopeDimension, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Kernel.Domain.Generated.Doc.TemplateVersion, global::System.Guid?>>>(),
-        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Kernel.Domain.Generated.Doc.TemplateVersion, string?>>>());
+        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Kernel.Domain.Generated.Doc.TemplateVersion, string?>>>(),
+        new global::Erp.BuildingBlocks.Application.Security.ScopeVia<global::Erp.Kernel.Domain.Generated.Doc.TemplateVersion, global::Erp.Kernel.Domain.Generated.Doc.Template>(e => e.TemplateId, global::Erp.Kernel.Application.Generated.Doc.TemplateAccess.Scope));
 
     public static global::Erp.BuildingBlocks.Application.Security.FieldCatalog Fields { get; } = new("doc.template_versions",
     [

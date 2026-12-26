@@ -122,7 +122,7 @@ internal sealed class LoanReceiptHandler(IServiceProvider services, IDataScopeFi
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var loan = await db.Set<Loan>().AsNoTracking().FirstOrDefaultAsync(l => l.Id == plan.LoanId, cancellationToken).ConfigureAwait(false);
-        return loan is not null && await scope.AllowsAsync(loan, LoanAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        return loan is not null && await scope.AllowsActionAsync(loan, LoanAccess.Scope, ApprovePermission, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
     }
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => RunAsync(change, transaction, apply: false, cancellationToken);

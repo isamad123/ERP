@@ -470,6 +470,9 @@
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {user: requested_by}
   api_actions: [read]
+  # S1.84a (R-2281): a held change repeats what it would write (the account title of a bank account); amounts and numbers are sealed by the module that holds it.
+  field_class: {payload: personal}
+  field_class_no_subject: [payload]
   reqs: [KRN-IAM-14, ADM-SET-04, HRM-PAY-13]
 
 - table: iam.api_clients
@@ -635,6 +638,9 @@
 - table: org.org_unit_links
   purpose: "Parent of each unit per hierarchy, effective-dated"
   traits: [std, eff]
+  # S1.84b (R-2294): a place in a hierarchy belongs to the company of its unit; without this a company administrator of one company changed another company's hierarchy by the generated writes
+  # (the move of a unit has always asked for the company).
+  scope: {via: unit_id}
   eff_key: [hierarchy_id, unit_id]
   columns:
     - [hierarchy_id, uuid, req, fk org.org_hierarchies]
@@ -647,6 +653,8 @@
 - table: org.fiscal_calendars
   purpose: "A legal entity's fiscal calendar: pattern, first month and adjustment periods (FR-KRN-ORG-05; slice S1.74c-r1)"
   traits: [std, co, name]
+  # S1.84b (R-2294): a role limited to one company reads that company's calendars and periods.
+  scope: {company: company_id}
   added_in: S1.74c-r1
   columns:
     - [pattern, "enum(monthly,four_four_five,four_five_four,five_four_four,thirteen_periods)", req]
@@ -660,6 +668,7 @@
 - table: org.fiscal_periods
   purpose: "One period of a fiscal year with its status (FR-KRN-ORG-05; slice S1.74c-r1)"
   traits: [std, co]
+  scope: {company: company_id}
   added_in: S1.74c-r1
   status: [future, open, soft_closed, closed]
   columns:
@@ -1099,6 +1108,8 @@
 
 - table: cfg.numbering_voids
   traits: [app]
+  # S1.84b (R-2294): the rows belong to the company of their parent; without this a role limited to one company read every company's rows by id and in the history.
+  scope: {via: scheme_id}
   columns:
     - [scheme_id, uuid, req, fk cfg.numbering_schemes]
     - [number, text, req]
@@ -1224,6 +1235,9 @@
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   # S1.10b (CR-043, ruling P1): the company locator, so a role limited to companies reads only their requests.
   scope: {user: requester_user_id, company: company_id}
+  # S1.84a (R-2281, R-2283, R-614): the values repeat what the request asks for (an address, a reason in a person's words).
+  field_class: {context: personal}
+  field_class_no_subject: [context]
   reqs: [KRN-WFL-01, KRN-WFL-10]
 
 - table: wf.workflow_tasks
@@ -1257,6 +1271,8 @@
 
 - table: wf.workflow_history
   traits: [app]
+  # S1.84b (R-2294): the rows belong to the company of their parent; without this a role limited to one company read every company's rows by id and in the history.
+  scope: {via: instance_id}
   columns:
     - [instance_id, uuid, req, fk wf.workflow_instances]
     - [task_id, uuid, opt, fk wf.workflow_tasks]
@@ -1270,6 +1286,8 @@
   audit_reason: "append-only: the row itself is the record and is never changed (S1.07 Q4)"
   # S1.10a (CR-041 item 4, Q14): written only by the engine.
   api_actions: [read]
+  # S1.84a (R-2281, R-2283): the entries "started" and "resubmitted" repeat the request's values.
+  field_class: {details: personal}
   reqs: [KRN-WFL-05, KRN-WFL-07]
 
 - table: aud.change_log
@@ -1477,6 +1495,8 @@
 
 - table: doc.template_versions
   traits: [std]
+  # S1.84b (R-2294): the rows belong to the company of their parent; without this a role limited to one company read every company's rows by id and in the history.
+  scope: {via: template_id}
   status: [draft, active, retired]
   columns:
     - [template_id, uuid, req, fk doc.templates]
@@ -1719,6 +1739,8 @@
 
 - table: itg.import_batch_errors
   traits: [app]
+  # S1.84b (R-2294): the rows belong to the company of their parent; without this a role limited to one company read every company's rows by id and in the history.
+  scope: {via: batch_id}
   columns:
     - [batch_id, uuid, req, fk itg.import_batches]
     - [row_no, int, req]
@@ -1739,6 +1761,8 @@
 - table: itg.import_batch_rows
   purpose: Records created or updated by each row of an import batch (rollback check, FR-KRN-INT-03)
   traits: [app]
+  # S1.84b (R-2294): the rows belong to the company of their parent; without this a role limited to one company read every company's rows by id and in the history.
+  scope: {via: batch_id}
   columns:
     - [batch_id, uuid, req, fk itg.import_batches]
     - [row_no, int, req]
@@ -1888,6 +1912,8 @@
 - table: itg.report_schedules
   purpose: "Scheduled delivery of an export to named people (S1.74b2, FR-ADM-OPS-10)"
   traits: [std, co]
+  # S1.84b (R-2294): a role limited to one company reads that company's schedules and runs.
+  scope: {company: company_id}
   added_in: S1.74b-r1
   status: [active, paused]
   columns:
@@ -1914,6 +1940,8 @@
 - table: itg.report_schedule_runs
   purpose: "One scheduled export for one recipient: the export made, the notice sent, or why it failed (S1.74b2)"
   traits: [std]
+  # S1.84b (R-2294): a role limited to one company reads that company's schedules and runs.
+  scope: {via: schedule_id}
   added_in: S1.74b-r1
   status: [queued, delivered, failed]
   columns:

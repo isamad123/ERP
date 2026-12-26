@@ -34,7 +34,7 @@
   # S1.07 (CR-026, Q5): personal fields; the audit log encrypts their values with the person's key (R-21).
   # R-533 (product owner's ruling of 2026-12-08, R-600, R-601): the names are personal too, so the change log keeps them under the person's
   # key and an erasure makes them unreadable; key names: a list that shows only them is access-logged once per user and day.
-  field_class: {date_of_birth: personal, religion: personal, first_name: personal, middle_name: personal, last_name: personal, name_local: personal, father_or_spouse_name: personal}
+  field_class: {date_of_birth: personal, religion: personal, first_name: personal, middle_name: personal, last_name: personal, name_local: personal, father_or_spouse_name: personal, photo_file_id: personal}
   names: [first_name, middle_name, last_name, name_local, father_or_spouse_name]
   # S1.08 numbering key (CR-033, Q1, Q7): the number comes from the kernel numbering service.
   numbering: {column: person_no, type: hrm.person_no, assign: create, tenant_wide: yes, default: "P-{seq:6}", reset: never}
@@ -533,6 +533,8 @@
 - table: hrm.id_cards
   purpose: "An ID card issued for an employment: its number, the opaque reference its QR code holds, its dates, status and PDF file (FR-HRM-EMP-14)"
   traits: [std, co]
+  # S1.84a (R-2280): the files of the record are one field of it.
+  field_class: {file_id: personal}
   added_in: S1.73a
   never_deleted: true
   status: [issued, replaced, lost, revoked]
@@ -751,6 +753,8 @@
 
 - table: hrm.policy_versions
   traits: [std, eff]
+  # S1.84b (R-2294): the rows belong to the company of their parent; without this a role limited to one company read every company's rows by id and in the history.
+  scope: {via: policy_id}
   status: [draft, active, retired]
   eff_key: [policy_id]
   columns:
@@ -914,6 +918,8 @@
 
 - table: hrm.checklist_template_items
   traits: [std]
+  # S1.84b (R-2294): the rows belong to the company of their parent; without this a role limited to one company read every company's rows by id and in the history.
+  scope: {via: template_id}
   columns:
     - [template_id, uuid, req, fk hrm.checklist_templates]
     - [seq, int, req]

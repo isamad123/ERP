@@ -213,6 +213,7 @@
       "system": false,
       "filter": true,
       "labelKey": "fields.hrm.statutory_returns.file_id",
+      "fieldClass": "personal",
       "references": "doc.files"
     },
     {
