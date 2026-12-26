@@ -1,4 +1,4 @@
-// Hand-written client of the monthly tie-out page (slice S1.83f, FR-KRN-QAS-02). Amounts are exact decimal text; nothing is worked out in the browser.
+// Hand-written client of the monthly tie-out page (slice S1.83g, FR-KRN-QAS-02). Amounts are exact decimal text; nothing is worked out in the browser.
 import { requestJson } from './client';
 
 export type TieOutWord = 'agrees' | 'not_finished' | 'differs';

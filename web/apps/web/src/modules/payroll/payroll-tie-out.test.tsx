@@ -1,4 +1,4 @@
-// Slice S1.83f: the monthly tie-out page (FR-KRN-QAS-02): the word of the month and of each line, the exact figures of each book, where to look, and every state. Fictional figures.
+// Slice S1.83g: the monthly tie-out page (FR-KRN-QAS-02): the word of the month and of each line, the exact figures of each book, where to look, and every state. Fictional figures.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';

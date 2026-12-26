@@ -21,7 +21,7 @@ namespace Erp.Hrm.Infrastructure.Payroll.TieOut;
 internal sealed record TieOutMonth(IReadOnlyList<TieOutLine> Lines, IReadOnlyDictionary<Guid, string> Labels, IReadOnlyDictionary<string, JsonElement> Names, IReadOnlyList<object> OpenRuns, int Payslips);
 
 /// <summary>
-/// The monthly tie-out page (slice S1.83f, FR-KRN-QAS-02, CR-202 part 2; R-2382 to R-2388): for a company and a month what the payslips, the payments, the journal and the ledgers say about the same money,
+/// The monthly tie-out page (slice S1.83g, FR-KRN-QAS-02, CR-202 part 2; R-2382 to R-2388): for a company and a month what the payslips, the payments, the journal and the ledgers say about the same money,
 /// and whether they agree. It reads stored rows only, works no pay out again and writes nothing but the access log. The permission is that of the payroll reports; the figures are made only for somebody
 /// whose roles show the net of every payslip of the company (<see cref="IFieldAccess.ForEveryRowAsync"/>), because the totals of a part would differ from the journal with nothing being wrong (R-2383).
 /// The journal is read through the kernel's contract (<see cref="IJournalExports.FactSumsAsync"/>): it names no account and no person.

@@ -119,7 +119,7 @@ internal sealed class YearRun : IAsyncDisposable
         return run;
     }
 
-    /// <summary>What the product's own tie-out page says of the month (S1.83f, FR-KRN-QAS-02), kept with every line that is not "agrees".</summary>
+    /// <summary>What the product's own tie-out page says of the month (S1.83g, FR-KRN-QAS-02), kept with every line that is not "agrees".</summary>
     private async Task AskPageAsync(YearCompany company, DateOnly month, Action<string>? log)
     {
         var name = ReferenceEquals(company, Company) ? "first company" : "second company";

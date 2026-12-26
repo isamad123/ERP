@@ -35,7 +35,7 @@ internal sealed class YearOutcome
     /// <summary>Findings that are exactly an open defect, still wrong and still shown.</summary>
     public List<(ReportedDefect Defect, Finding Finding)> Reported { get; } = [];
 
-    /// <summary>What the product's own tie-out page said after each month (S1.83f).</summary>
+    /// <summary>What the product's own tie-out page said after each month (S1.83g).</summary>
     public List<TieOutPageAnswer> Pages { get; } = [];
 
     public string? Hash { get; set; }

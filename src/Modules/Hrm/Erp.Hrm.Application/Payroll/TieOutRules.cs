@@ -2,7 +2,7 @@ using Erp.Hrm.Application.People;
 
 namespace Erp.Hrm.Application.Payroll;
 
-/// <summary>The books a line of the tie-out compares (slice S1.83f, R-2384).</summary>
+/// <summary>The books a line of the tie-out compares (slice S1.83g, R-2384).</summary>
 public static class TieOutSources
 {
     public const string Payslips = "payslips";
@@ -51,7 +51,7 @@ public sealed record TieOutQuestion(string Code, string? Key, string PlaceKind, 
     Func<Guid, IReadOnlyDictionary<string, decimal>, bool>? Unfinished = null, IReadOnlyList<TieOutEntry>? HeldBack = null);
 
 /// <summary>
-/// The monthly tie-out (slice S1.83f, FR-KRN-QAS-02, CR-202 part 2): the totals that must agree, compared place by place and exactly. Pure: the service hands in what each book says. No tolerance and
+/// The monthly tie-out (slice S1.83g, FR-KRN-QAS-02, CR-202 part 2): the totals that must agree, compared place by place and exactly. Pure: the service hands in what each book says. No tolerance and
 /// no rounding: every figure is stored with its own places.
 /// </summary>
 public static class TieOutRules
@@ -115,7 +115,7 @@ public static class TieOutCodes
         DateOnly.TryParseExact(text + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var first) ? first : null;
 }
 
-/// <summary>The monthly tie-out page for payroll and finance (slice S1.83f, FR-KRN-QAS-02). Read only.</summary>
+/// <summary>The monthly tie-out page for payroll and finance (slice S1.83g, FR-KRN-QAS-02). Read only.</summary>
 public interface IPayTieOutService
 {
     /// <summary>The tie-out of a company's month (<c>yyyy-MM</c>), or the refusal; without the right to read every payslip of the company the answer says so and holds no figure (R-2383).</summary>

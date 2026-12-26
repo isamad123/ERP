@@ -1,4 +1,4 @@
-// The monthly tie-out page for payroll and finance (slice S1.83f, FR-KRN-QAS-02, R-2382 to R-2388): for a company and a month what the payslips, the payments, the journal and the ledgers say about
+// The monthly tie-out page for payroll and finance (slice S1.83g, FR-KRN-QAS-02, R-2382 to R-2388): for a company and a month what the payslips, the payments, the journal and the ledgers say about
 // the same money, the word of each line and where to look when they differ. Read only; every figure and word is the server's.
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';

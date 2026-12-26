@@ -63,7 +63,7 @@ public interface IAccountingEvents
 public sealed record JournalSourceState(Guid CompanyId, Guid SourceId, int Waiting, int Exported);
 
 /// <summary>
-/// What the accounting events of one source say about one kind of money (S1.83f, R-2387): the sum of the facts of a kind and key in the latest version of the source's event. No account, no cost
+/// What the accounting events of one source say about one kind of money (S1.83g, R-2387): the sum of the facts of a kind and key in the latest version of the source's event. No account, no cost
 /// centre and no person.
 /// </summary>
 public sealed record JournalFactSum(string SourceType, Guid SourceId, string Reference, string CurrencyCode, string Kind, string Key, decimal Amount);
@@ -87,7 +87,7 @@ public interface IJournalExports
     Task<IReadOnlyList<JournalSourceState>> StatesAsync(IReadOnlyCollection<Guid> companyIds, string sourceModule, IReadOnlyCollection<Guid> sourceIds, CancellationToken cancellationToken);
 
     /// <summary>
-    /// S1.83f (additive, R-2387): what the journal says, for a comparison with the books it came from. The events of the named sources, whatever their date, and those of the named source types dated
+    /// S1.83g (additive, R-2387): what the journal says, for a comparison with the books it came from. The events of the named sources, whatever their date, and those of the named source types dated
     /// from <paramref name="firstDay"/> to <paramref name="lastDay"/>, both days included; only the latest version of each, exported or not. An event that was voided has no fact and is left out.
     /// </summary>
     Task<IReadOnlyList<JournalFactSum>> FactSumsAsync(Guid companyId, string sourceModule, IReadOnlyCollection<Guid> sourceIds, IReadOnlyCollection<string> sourceTypes, DateOnly firstDay, DateOnly lastDay,

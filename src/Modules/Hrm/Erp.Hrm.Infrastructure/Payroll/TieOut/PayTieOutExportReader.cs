@@ -9,7 +9,7 @@ using Erp.Kernel.Contracts.Itg;
 namespace Erp.Hrm.Infrastructure.Payroll.TieOut;
 
 /// <summary>
-/// The tie-out of a month as a file (slice S1.83f, R-2388): a row for each line and book, with the line's difference and word on each. The export engine asks as the person who wanted the file, so the
+/// The tie-out of a month as a file (slice S1.83g, R-2388): a row for each line and book, with the line's difference and word on each. The export engine asks as the person who wanted the file, so the
 /// page's permission, company and every-payslip rule apply again; without them the file is empty.
 /// </summary>
 internal sealed class PayTieOutExportReader(PayTieOutService service, IPermissionChecker permissions) : IExportRowReader

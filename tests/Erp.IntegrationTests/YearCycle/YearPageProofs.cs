@@ -12,7 +12,7 @@ namespace Erp.IntegrationTests.YearCycle;
 internal sealed record PageProof(string Name, string Line, string? Key, string Status, decimal Difference, string? Place, string Break, string Undo, params object[] Values);
 
 /// <summary>
-/// Slice S1.83f (FR-KRN-QAS-02): each book the tie-out page reads is made wrong once on the simulated company, and the page names it. The change is committed (the page reads through the product's own
+/// Slice S1.83g (FR-KRN-QAS-02): each book the tie-out page reads is made wrong once on the simulated company, and the page names it. The change is committed (the page reads through the product's own
 /// connections) with the database's own rules switched off for that connection only, and taken back before the next one.
 /// </summary>
 internal static class YearPageProofs
