@@ -74,7 +74,7 @@ public sealed class FileExchangeTests(TenancyFixture fx) : FileExchangeTestBase(
             await Rig.PostJsonAsync("/api/ref/currencies", new { code = currency, name = new { en = currency }, symbol = currency, decimals = 2, isActive = true }, Ct);
         }
 
-        object Body(bool? autoCommit, Guid? template = null) => new { name = "Rates " + Guid.NewGuid().ToString("N")[..8], companyId = Company, direction = "inbound", content = "exchange_rates", transport = "folder", folder = "in", filePattern = "rates*.csv", templateId = template, autoCommit, frequency = "daily", runTime = "18:00", timeZone = "Asia/Karachi" };
+        object Body(bool? autoCommit, Guid? template = null) => new { name = "Rates " + Guid.NewGuid().ToString("N")[..8], companyId = Company, direction = "inbound", content = "exchange_rates", transport = "folder", folder = "in", filePattern = "rates*.csv", templateId = template, autoCommit, frequency = "daily", runTime = AwayFromNow, timeZone = "Asia/Karachi" };
         await ExpectAsync(HttpStatusCode.BadRequest, "errors.file_exchange.rates_need_commit", Rig.PostJsonAsync(Base, Body(null), Ct));
         await ExpectAsync(HttpStatusCode.BadRequest, "errors.file_exchange.template_invalid", Rig.PostJsonAsync(Base, Body(true, await Rig.TemplateAsync("users", Ct)), Ct));
         await ExpectAsync(HttpStatusCode.Forbidden, "errors.file_exchange.rates_forbidden", Rig.PostJsonAsync(Base, Body(true), Ct, await PersonAsync(null, "itg.file_exchanges.manage", "itg.imports.manage")));
