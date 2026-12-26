@@ -26,7 +26,33 @@ public sealed class LetterTests(TenancyFixture fx) : IAsyncLifetime
         ReportOrg.AvoidMidnight(_h);
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    /// <summary>The user and the fields the salary certificate had before a test made it state the salary.</summary>
+    private (Guid User, string[] Fields)? _certificateBefore;
+
+    /// <summary>The letter types are the whole class's: a changed one is put back, else a later test is refused its letter (the order of the tests is not ours).</summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (_certificateBefore is { } before)
+        {
+            await SetCertificateFieldsAsync(before.User, before.Fields);
+        }
+    }
+
+    /// <summary>Lets the salary certificate state the salary until the test ends.</summary>
+    private async Task StateSalaryAsync(Guid hr)
+    {
+        var types = await _h.GetAsync(hr, "/api/hrm/letter-types", Ct);
+        var type = types.Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("code").GetString() == "salary_certificate");
+        _certificateBefore = (hr, [.. type.GetProperty("fields").EnumerateArray().Select(x => x.GetString()!)]);
+        Assert.DoesNotContain(TestLetterSalarySource.Path, _certificateBefore.Value.Fields);
+        await SetCertificateFieldsAsync(hr, ["company.name", "employee.full_name", "employee.employee_no", "employee.designation", TestLetterSalarySource.Path]);
+    }
+
+    private async Task SetCertificateFieldsAsync(Guid hr, string[] fields)
+    {
+        var set = await _h.PutAsync(hr, "/api/hrm/letter-types/salary_certificate", new { fields, rowVersion = await TypeVersionAsync(hr, "salary_certificate") }, Ct);
+        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+    }
 
     private sealed record Rig(ReportOrg Org, Guid Hr, Guid Approver, Guid Employment, Guid User);
 
@@ -162,9 +188,7 @@ public sealed class LetterTests(TenancyFixture fx) : IAsyncLifetime
     {
         var r = await SetUpAsync();
         var payroll = await _h.UserAsync(Ct, null, "payroll_manager");
-        var admin = r.Hr;
-        var set = await _h.PutAsync(admin, "/api/hrm/letter-types/salary_certificate", new { fields = new[] { "company.name", "employee.full_name", "employee.employee_no", "employee.designation", TestLetterSalarySource.Path }, rowVersion = await TypeVersionAsync(admin, "salary_certificate") }, Ct);
-        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+        await StateSalaryAsync(r.Hr);
 
         // HR without the salary right is refused; the type is not offered to an employee, and payroll sees it.
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(r.Hr, Letters, new { employmentId = r.Employment, letterType = "salary_certificate" }, Ct)).Status);
@@ -193,8 +217,7 @@ public sealed class LetterTests(TenancyFixture fx) : IAsyncLifetime
         await Location.LocationRig.LicenseAsync(fx, _h.Code); // the add-on mobile.apps
         var r = await SetUpAsync();
         var payroll = await _h.UserAsync(Ct, null, "payroll_manager");
-        var set = await _h.PutAsync(r.Hr, "/api/hrm/letter-types/salary_certificate", new { fields = new[] { "company.name", "employee.full_name", "employee.employee_no", "employee.designation", TestLetterSalarySource.Path }, rowVersion = await TypeVersionAsync(r.Hr, "salary_certificate") }, Ct);
-        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+        await StateSalaryAsync(r.Hr);
         var salary = (await IssueAsync(payroll, await DraftAsync(r, "salary_certificate", as_: payroll))).GetProperty("id").GetGuid();
         var plain = (await _h.PostAsync(r.User, $"{Letters}/requests", new { letterType = "experience", language = "en" }, Ct)).Json.GetProperty("id").GetGuid();
 
