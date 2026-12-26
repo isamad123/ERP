@@ -13,25 +13,13 @@ namespace Erp.Hrm.Infrastructure.Expenses;
 
 internal sealed partial class ExpenseClaimService
 {
-    /// <summary>The claim currency: that of the pay group the employee is in on the day (reimbursement is paid in it), else the company's base currency.</summary>
-    private async Task<string?> ClaimCurrencyAsync(Employment employment, DateOnly today, CancellationToken ct)
-    {
-        var group = await db.Set<EmploymentAssignment>().AsNoTracking()
-            .Where(a => a.EmploymentId == employment.Id && a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today) && a.PayGroupId != null)
-            .Select(a => a.PayGroupId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        if (group is { } id)
-        {
-            var code = await db.Set<PayGroup>().AsNoTracking().Where(g => g.Id == id).Select(g => g.CurrencyCode).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(code))
-            {
-                return code.Trim();
-            }
-        }
-
-        var company = employment.CompanyId;
-        var baseCode = (await db.Database.SqlQuery<string>($"select base_currency_code::text as \"Value\" from org.companies where id = {company}").ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault();
-        return string.IsNullOrWhiteSpace(baseCode) ? null : baseCode.Trim();
-    }
+    /// <summary>
+    /// The trip a claim settles (S1.75d, FR-HRM-EXP-04): an approved travel request of the same person in the claim's currency, or none. Null when it can be used; else the refusal.
+    /// </summary>
+    private async Task<PeopleResult?> CheckTripAsync(Guid? tripId, Guid employmentId, string currency, CancellationToken ct) =>
+        tripId is not { } id || await db.Set<TravelRequest>().AsNoTracking().AnyAsync(r => r.Id == id && r.EmploymentId == employmentId && r.Status == "approved" && r.CurrencyCode == currency, ct).ConfigureAwait(false)
+            ? null
+            : PeopleResult.Fields(new Dictionary<string, string[]> { ["travelRequestId"] = [TravelRules.NotUsable] });
 
     /// <summary>
     /// Brings the lines of a draft to the lines sent (new ones added, named ones changed, the rest removed), converts them into the claim currency at the

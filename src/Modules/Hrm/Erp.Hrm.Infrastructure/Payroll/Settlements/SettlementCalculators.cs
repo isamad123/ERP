@@ -165,24 +165,30 @@ internal sealed class LeaveEncashmentCalculator(SettlementFacts facts, HrmDbCont
         var plan = await planner.PlanAsync(employment, [.. types.Where(t => t.IsActive)], today, ct).ConfigureAwait(false);
         await AccrualPoster.PostAsync(db, employment, plan, clock.UtcNow, actor.UserId, ct).ConfigureAwait(false);
 
-        var leave = await leavePolicies.AtAsync(employment.Id, lastDay, ct).ConfigureAwait(false);
-        var entries = await db.Set<LeaveLedger>().AsNoTracking().Where(x => x.EmploymentId == employment.Id && x.EntryDate <= lastDay)
-            .Select(x => new { x.LeaveTypeId, x.LeaveYear, x.Quantity, x.SourceType }).ToListAsync(ct).ConfigureAwait(false);
+        return await LeaverPayouts.ForAsync(db, leavePolicies, years, employment, types, lastDay, ct).ConfigureAwait(false);
+    }
+}
+
+/// <summary>What a leaver is owed for each leave type on the last working day (<see cref="LeaverLeave"/>), read from the leave ledger; the settlement's own entries never count.</summary>
+internal static class LeaverPayouts
+{
+    public static async Task<IReadOnlyList<LeavePayout>> ForAsync(HrmDbContext db, LeavePolicyReader policies, LeaveYearSetting years, Employment employment, IReadOnlyList<LeaveType> types, DateOnly lastDay, CancellationToken ct)
+    {
+        var leave = await policies.AtAsync(employment.Id, lastDay, ct).ConfigureAwait(false);
+        // An entry of the year end that was reversed by hand, and its reversal, are as if never made.
+        var entries = await db.Set<LeaveLedger>().AsNoTracking()
+            .Where(x => x.EmploymentId == employment.Id && x.SourceType != SettlementEvents.SourceType
+                        && !(x.SourceType == LeaveYearEndPosting.Source && db.Set<LeaveLedger>().Any(r => r.ReversesEntryId == x.Id))
+                        && !db.Set<LeaveLedger>().Any(o => o.Id == x.ReversesEntryId && o.SourceType == LeaveYearEndPosting.Source))
+            .Select(x => new { x.LeaveTypeId, Entry = new LeaverEntry(x.LeaveYear, x.EntryDate, x.Kind, x.Quantity, x.SourceType == LeaveYearEndPosting.Source && x.Reason != LeaveYearEndPosting.CarriedIn) })
+            .ToListAsync(ct).ConfigureAwait(false);
+        var closed = (await db.Set<LeaveYearEndRun>().AsNoTracking().Where(r => r.CompanyId == employment.CompanyId && r.Status == "applied").Select(r => r.LeaveYear).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
         var payouts = new List<LeavePayout>();
         foreach (var type in types)
         {
             var rules = leave?.For(type.Code);
             var year = await years.YearAsync(employment.CompanyId, rules, lastDay, ct).ConfigureAwait(false);
-            var made = entries.Where(x => x.LeaveTypeId == type.Id && x.LeaveYear == year.Year && x.SourceType != SettlementEvents.SourceType).ToList();
-            if (made.Count == 0)
-            {
-                continue;
-            }
-
-            var balance = made.Sum(x => x.Quantity);
-            var decision = LeaveEncashmentRules.Decide(rules, balance);
-            var (units, why) = (decision.Units, decision.Why);
-            payouts.Add(new LeavePayout(type.Id, type.Code, type.Unit, year.Year, balance, units, why));
+            payouts.AddRange(LeaverLeave.Payouts(type.Id, type.Code, type.Unit, rules, year.Year, lastDay, [.. entries.Where(e => e.LeaveTypeId == type.Id).Select(e => e.Entry)], closed));
         }
 
         return payouts;

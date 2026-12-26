@@ -588,7 +588,8 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
             var duty = (Guid)(await Row("hrm.duty_requests", ("company_id", company), ("employment_id", me), ("kind", "official_visit"), ("status", "submitted"), ("purpose", "Seeded visit"),
                 ("start_at", now.AddDays(2)), ("end_at", now.AddDays(2).AddHours(8)), ("workflow_instance_id", null), ("created_by", user)))["id"]!;
             await tx.CommitAsync(Ct);
-            return Results.Ok(new { company, unit, me, punched, onLeave, silent, exception, correction, duty });
+            var meNo = await TenancyFixture.ScalarTextAsync(c, "select employee_no from hrm.employments where id = $1", Ct, me); // S1.81d: the trail scenario names the person by number
+            return Results.Ok(new { company, unit, me, meNo, punched, onLeave, silent, exception, correction, duty });
             }
             catch (Exception ex)
             {

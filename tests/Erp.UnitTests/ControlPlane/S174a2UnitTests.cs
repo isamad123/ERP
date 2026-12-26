@@ -80,6 +80,14 @@ public sealed class S174a2UnitTests
     }
 
     [Fact]
+    public void FR_KRN_TEN_08_S179d_a_new_colour_is_judged_against_the_page_and_a_saved_one_is_still_served()
+    {
+        // #767676 reaches 4.5 to 1 on a white card, not on the redesign's page colour.
+        Assert.Equal(BrandingColours.TooLight, BrandingColours.Problem("#767676", "#ffffff"));
+        Assert.Null(BrandingColours.Problem("#767676", "#ffffff", BrandingColours.CardSurface));
+    }
+
+    [Fact]
     public void FR_KRN_ENT_02_the_repository_builds_no_vendor_key_into_the_release_and_a_key_is_trusted_only_for_its_purpose()
     {
         Assert.Equal(0, EntitlementTrust.Embedded.Count);

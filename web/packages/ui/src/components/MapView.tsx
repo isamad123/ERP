@@ -9,10 +9,10 @@ import '../styles/map.css';
 /** A point in decimal degrees. */
 export interface MapPoint { latitude: number; longitude: number }
 
-/** A boundary: a circle (centre and radius in metres) or a polygon (its corners in order). */
+/** A boundary: a circle (centre and radius in metres) or a polygon (its corners in order); or a line: an open route through its points in order (S1.81d). */
 export interface MapShape {
   id: string;
-  kind: 'circle' | 'polygon';
+  kind: 'circle' | 'polygon' | 'line';
   center?: MapPoint | null;
   radiusM?: number | null;
   vertices?: MapPoint[];
@@ -35,7 +35,10 @@ export interface MapTexts {
   circle: string;
   polygon: string;
   marker: string;
-  /** "{n} points" of a cluster. */
+  /** The kind word of a line, and the words in its size column (a line's length is never said); needed only by a screen that draws one. */
+  line?: string;
+  lineNote?: string;
+  /** "{n} points" of a cluster or a line. */
   cluster: (count: number) => string;
   /** "radius {m} m". */
   radius: (metres: number) => string;
@@ -169,6 +172,10 @@ export function MapView({ label, shapes = [], markers = [], tileUrl, attribution
   };
 
   const where = (s: MapShape) => {
+    if (s.kind === 'line') {
+      const ends = [s.vertices?.[0], s.vertices?.[s.vertices.length - 1]];
+      return ends.flatMap((v) => (v ? [v] : [])).map((v) => `${six(v.latitude)}, ${six(v.longitude)}`).join(' → ');
+    }
     const c = s.kind === 'circle' ? s.center : s.vertices && s.vertices.length > 0
       ? { latitude: s.vertices.reduce((a, v) => a + v.latitude, 0) / s.vertices.length, longitude: s.vertices.reduce((a, v) => a + v.longitude, 0) / s.vertices.length } : null;
     return c ? `${six(c.latitude)}, ${six(c.longitude)}` : '';
@@ -198,6 +205,13 @@ export function MapView({ label, shapes = [], markers = [], tileUrl, attribution
               );
             }
             const pts = (s.vertices ?? []).map(at);
+            if (s.kind === 'line') {
+              return (
+                <g key={s.id} data-tone={tone} className="erp-map-line">
+                  {pts.length > 1 ? <polyline points={pts.map((p) => `${p.x},${p.y}`).join(' ')} /> : pts.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={3} />)}
+                </g>
+              );
+            }
             return (
               <g key={s.id} data-tone={tone} className="erp-map-shape">
                 {tone === 'draft' && pts.length < 3 ? <polyline points={pts.map((p) => `${p.x},${p.y}`).join(' ')} /> : <polygon points={pts.map((p) => `${p.x},${p.y}`).join(' ')} />}
@@ -229,9 +243,9 @@ export function MapView({ label, shapes = [], markers = [], tileUrl, attribution
           {shapes.map((s) => (
             <tr key={s.id}>
               <th scope="row">{s.label}</th>
-              <td>{s.kind === 'circle' ? texts.circle : texts.polygon}</td>
+              <td>{s.kind === 'circle' ? texts.circle : s.kind === 'line' ? texts.line : texts.polygon}</td>
               <td dir="ltr">{where(s)}</td>
-              <td>{s.kind === 'circle' ? texts.radius(s.radiusM ?? 0) : texts.corners(s.vertices?.length ?? 0)}</td>
+              <td>{s.kind === 'circle' ? texts.radius(s.radiusM ?? 0) : s.kind === 'line' ? texts.lineNote ?? '' : texts.corners(s.vertices?.length ?? 0)}</td>
             </tr>
           ))}
           {groups.filter((g) => g.members.length > 1).map((g) => (

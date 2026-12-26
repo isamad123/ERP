@@ -171,7 +171,7 @@ internal sealed class TrailPolicyService(HrmDbContext db, IClock clock, ICurrent
         var viewers = write.Viewers is null
             ? await TrailRows.PolicyAsync(db, company, ct).ConfigureAwait(false) is { } inForce ? TrailWhoSees.Of(inForce) : TrailViewerRules.Start
             : TrailViewerRules.Of(write.Viewers);
-        if (write.Viewers is not null && await _who.ProblemsAsync(viewers, ct).ConfigureAwait(false) is { Count: > 0 } roleProblems)
+        if (write.Viewers is not null && await _who.ProblemsAsync([.. write.Viewers.Select(v => v!.Role!.Trim())], ct).ConfigureAwait(false) is { Count: > 0 } roleProblems)
         {
             return PeopleResult.Fields(roleProblems);
         }
@@ -305,7 +305,7 @@ internal sealed class TrailPolicyChangeHandler(IServiceProvider services, ICalle
         }
 
         if (TrailPolicyWriter.ShowsMore(plan, before)
-            && (await new TrailWhoSees(services.GetRequiredService<IRoleDirectory>()).ProblemsAsync(plan.Viewers, ct).ConfigureAwait(false)).Values.FirstOrDefault() is { } roleProblem)
+            && (await new TrailWhoSees(services.GetRequiredService<IRoleDirectory>()).ProblemsAsync([.. plan.Viewers.Select(v => v.Role)], ct).ConfigureAwait(false)).Values.FirstOrDefault() is { } roleProblem)
         {
             return new HeldChangeProblem(roleProblem[0]);
         }

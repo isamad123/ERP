@@ -2,13 +2,13 @@
 // certificates and records, and the course catalogue with enrolment. They show what the controller and the server say; text from the catalogues (English and Urdu), logical layout only,
 // status as a word plus a mark, a refusal in plain words. Without a connection the last answer is shown with its time; enrolling needs the server.
 import { useState } from 'react';
-import { Linking, StyleSheet, TextInput, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { learningChip, learningReasonCode } from '@erp/mobile-api-client';
 import type { CatalogueCourse, Certification, EnrolmentCheck, LearningSessionSummary, MyEnrolment, TrainingRequirement } from '@erp/mobile-api-client';
 import { formatDay, formatNumber, hasMessage } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
-import { Body, Button, Card, Chip, colours, useLook } from '../shell/ui';
+import { Body, Button, Card, Chip, colours, useLook, TextInput } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import type { LearningController, LearningView } from './controller';
 import { useLoaded } from '../work/useLoaded';

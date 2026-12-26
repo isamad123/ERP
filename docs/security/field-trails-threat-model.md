@@ -1,8 +1,8 @@
-# Work-time trails threat model (slice S1.81b, CR-199 Part B, server)
+# Work-time trails threat model (slices S1.81b server and S1.81d web, CR-199 Part B)
 
 Scope: everything on the server that decides about, stores, shows or removes the positions a phone records between a person's check-in and check-out (`/api/hrm/trails*`, the mobile command
-`hrm.trail.points`, the jobs `hrm.trail_sessions_close` and `hrm.trail_purge`, the consumer `hrm.trail_device_ends`, the export `hrm.trail_day`). The phone service (Part B2) and the web screens (B3) extend this
-document when they are built. Rulings R-1910 to R-1914, R-1930 to R-1949 and R-2150 to R-2157 (`docs/registers/risks-and-changes.md`). Fresh review: `docs/reviews/S1.81b-review.md`.
+`hrm.trail.points`, the jobs `hrm.trail_sessions_close` and `hrm.trail_purge`, the consumer `hrm.trail_device_ends`, the export `hrm.trail_day`). The web screens (`/time/trails`, `/me/trails`, S1.81d) have their own rows below; the phone service (Part B2) extends this
+document when it is built. Rulings R-1910 to R-1914, R-1930 to R-1949 and R-2150 to R-2157 (`docs/registers/risks-and-changes.md`). Fresh review: `docs/reviews/S1.81b-review.md`.
 
 ## What is protected
 Where a named person was, minute by minute, during work. That can show a doctor, a union office, a place of worship or a second job, and it invites control beyond its purpose. The person is the one to protect most;
@@ -33,13 +33,17 @@ alone; the person's own phone (a changed app sending false or extra points); som
 | **Leaks through logs, errors, events, receipts, the change log** | Positions are sealed with the customer's key (`hrm.trail_points.position`) and stand in no other column; refusals name no value; the receipt holds counts. The test captures every log line of the host at every level and searches every table that could hold a copy. | `CR_199_PRV_02_no_position_of_a_trail_reaches_…` |
 | **Backups, test copies, portable export** | Sealed in backups; test copies clear the trail tables (masking profile); the portable export leaves points, sessions and gaps out. | `MaskingProfile` and `PortableExportRules` tests |
 | **Keeping too long** | Each point carries its last day. The daily purge clears positions after it, and earlier when the company shortens its period, batch after batch until none is left (at most 20 minutes a night; the log warns of what is left). **Until it has, nobody but the person is shown them** (HR while a legal hold keeps them; R-2153). A person on legal hold keeps theirs; an erasure clears them; the person's copy includes them. A longer period later never lengthens the life of a stored point (R-1940). | `TrailRecordingTests` |
+| **Positions left in the browser** (S1.81d) | Held in memory only while on show: never in browser storage, the address, the title or the console; dropped when a choice changes, the screen is left, a tab is changed or somebody signs out in any tab. Requests are `no-store`. | `trails.test.tsx`, `my-trails.test.tsx`, review S1.81d |
+| **A look nobody chose** (S1.81d) | A look is asked only on a press of the button (R-2212); a person the list in force no longer names is not chosen (review M2); no export button on any screen. The supervisor's screen draws only the parts the answer holds, never a reason for a gap, a line across a gap or any figure worked out from positions. | `trails.test.tsx` |
+| **A safeguard silently lost on a screen** (S1.81d) | The protected list and assignments are saved only when every typed number and held id has been looked up; what the viewer may not read is kept and said (review M1). | `trails.test.tsx` |
 | **Another customer** | One database per customer; every route is probed across customers. | `HrmProbe.Trails` (19 routes) |
 
 ## Known limits, accepted or for the review
+- When the company has set a map address (`cfg.map.tile_url`), the browser loads the map squares around the route from that host and may keep the pictures in its cache, as for the punch map (S1.64c).
 - **The direct manager sees where the person was and when.** Decided openly by the product owner (R-1949); a company that wants less sets less, per role.
 - The route alone still shows the order of the places and where the way turned; somebody who also knows how often the phone records could guess the pace between two turns.
-- A licence that lapses and comes back on the same working day: what the phone held in between is stored if it arrives after (the customer's database keeps no history of the licence; the routes are closed meanwhile) (R-2150).
-- A rotation of the field key does not seal stored positions again, as for punch positions; the old key version stays until they are cleared (R-2157).
+- A licence that lapses while a trail runs: what the phone held is stored whenever the licence returns, also days later (the customer's database keeps no history of the licence; the routes answer 404 meanwhile). The switch, the assignment and the person's consent all still stood. The phone is to stop and delete what it holds on 404 (R-2150).
+- A rotation of the field key does not seal stored positions again, as for punch positions; the old key version stays readable. The rotation counts them last, in one step, so they never hold it up (R-2157, R-2158).
 - People who join an assigned unit, or come to match a rule, after it was approved are covered without a new approval; the second-person number counts the first day (as S1.81a, R-1918). Protected people are the exception.
 - Several small assignments by one person are not added up. They are all in the change log and on the assignment list.
 - Two people who agree can approve anything between them. The access log and the change log are the record.

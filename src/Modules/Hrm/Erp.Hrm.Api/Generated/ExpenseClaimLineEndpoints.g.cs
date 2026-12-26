@@ -33,6 +33,7 @@ public sealed class ExpenseClaimLineResponse
     public string? DecisionReason { get; init; }
     public global::System.Guid? DecidedBy { get; init; }
     public global::System.DateTimeOffset? DecidedAt { get; init; }
+    public bool CompanyPaid { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
@@ -106,6 +107,7 @@ internal static class ExpenseClaimLineEndpoints
         DecisionReason = row.DecisionReason,
         DecidedBy = row.DecidedBy,
         DecidedAt = row.DecidedAt,
+        CompanyPaid = row.CompanyPaid,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
         UpdatedAt = row.UpdatedAt,

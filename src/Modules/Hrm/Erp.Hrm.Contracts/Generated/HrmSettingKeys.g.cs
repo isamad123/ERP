@@ -101,6 +101,9 @@ public static class HrmSettingKeys
     /// <summary>A payroll run closes only after its journal was exported for accounting.</summary>
     public const string HrmPayJournalRequired = "hrm.pay.journal_required";
 
+    /// <summary>The code of the rate table shown next to each loan on the loan facts report; empty means none.</summary>
+    public const string HrmLoanBenchmarkTable = "hrm.loan.benchmark_table";
+
     /// <summary>The most, in percent of an employee's pay for a period, that loan installments may take; 0 means not set.</summary>
     public const string HrmLoanMaxRecoveryPercent = "hrm.loan.max_recovery_percent";
 
@@ -286,6 +289,9 @@ public static class HrmSettingKeys
 
     /// <summary>A claim whose total reaches this amount, in the claim currency, goes to the finance step after the manager; 0 means no finance step.</summary>
     public const string HrmExpFinanceThreshold = "hrm.exp.finance_threshold";
+
+    /// <summary>How many days apart a card transaction and an expense line may be and still match by amount and date; 0 means the same day.</summary>
+    public const string HrmExpCardMatchDays = "hrm.exp.card_match_days";
 
     /// <summary>When the amount of an open item written off in a final settlement reaches this amount, a second approval step is added after payroll's; 0 means no second step.</summary>
     public const string HrmSettlementWriteoffThreshold = "hrm.settlement.writeoff_threshold";

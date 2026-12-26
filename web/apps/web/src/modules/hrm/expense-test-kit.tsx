@@ -48,12 +48,12 @@ function Where() {
   return <span data-testid="where">{pathname}</span>;
 }
 
-export function show(element: React.ReactNode, value: ShellValue, path = '/', locale: 'en' | 'ur' = 'en') {
+export function show(element: React.ReactNode, value: ShellValue, path = '/', locale: 'en' | 'ur' = 'en', client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <I18nRoot locale={locale}>
         <ToastProvider>
-          <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <QueryClientProvider client={client}>
             <ShellValueProvider value={value}>{element}<Where /></ShellValueProvider>
           </QueryClientProvider>
         </ToastProvider>

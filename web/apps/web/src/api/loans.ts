@@ -57,6 +57,15 @@ const body = (b: LoanRequestBody) => {
   return JSON.stringify(rest).replace(/}$/, `,"principal":${money}}`);
 };
 
+export interface LoanFactRow {
+  loanId: string; loanNo: string; employeeNo: string; typeCode: string; currencyCode: string; interestMethod: string | null; annualInterestPercent: number;
+  openingBalance?: number; closingBalance?: number; interestCharged?: number;
+}
+export interface LoanFacts {
+  from: string; to: string; items: LoanFactRow[];
+  benchmark: { tableCode: string | null; versions: { versionId: string; validFrom: string; rows: { seq: number; rate: number | null; key: string | null }[] }[] };
+}
+
 export const loansApi = {
   types: (companyId: string, signal?: AbortSignal) =>
     requestJson<{ items: LoanTypeRow[] }>('GET', `/api/hrm/loan-types?companyId=${enc(companyId)}&limit=200`, { signal }).then((r) => r.items.filter((x) => x.isActive)),
@@ -77,4 +86,7 @@ export const loansApi = {
     requestJson<{ total: number; items: OutstandingRow[] }>('GET', `/api/hrm/loan-reports/outstanding?companyId=${enc(companyId)}&limit=${paging.limit}&offset=${paging.offset}`, { signal }),
   reconciliation: (companyId: string, signal?: AbortSignal) =>
     requestJson<{ companies: ReconciliationCompany[] }>('GET', `/api/hrm/loan-reports/reconciliation?companyId=${enc(companyId)}`, { signal }),
+  /** S1.75d (FR-HRM-LON-06): facts for a tax professional; nothing is worked out from them. */
+  benefitFacts: (companyId: string, from: string, to: string, signal?: AbortSignal) =>
+    requestJson<LoanFacts>('GET', `/api/hrm/loan-reports/benefit-facts?companyId=${encodeURIComponent(companyId)}&from=${from}&to=${to}`, { signal }),
 };

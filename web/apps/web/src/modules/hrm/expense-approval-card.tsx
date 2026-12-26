@@ -60,6 +60,10 @@ function Card({ view }: { view: ClaimView }) {
         <dt>{t('expc.facts.total')}</dt><dd><Money value={view.totalAmount} currency={view.currencyCode} /></dd>
       </dl>
       {view.amountsHidden && <p className="erp-muted" role="note">{t('expc.hidden.note')}</p>}
+      {!!view.openAdvances?.length && (
+        <Banner tone="warning" title={t('expc.card.advances')}>
+          <ul>{view.openAdvances.map((a) => <li key={a.requestId}><Link href={`/travel-requests/${a.requestId}`}><bdi>{a.requestNo}</bdi></Link> · <Money value={a.open} currency={a.currencyCode} /></li>)}</ul>
+        </Banner>)}
       {view.lines.some((l) => l.flags.length > 0) && <Banner tone="warning" title={t('expc.card.flagged')}>{t('expc.card.flagged.body')}</Banner>}
       <ul className="erp-stack" aria-label={t('expc.lines')}>
         {view.lines.map((l, i) => {
