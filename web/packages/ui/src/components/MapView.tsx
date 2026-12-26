@@ -35,8 +35,9 @@ export interface MapTexts {
   circle: string;
   polygon: string;
   marker: string;
-  /** The kind word of a line; needed only by a screen that draws one. */
+  /** The kind word of a line, and the words in its size column (a line's length is never said); needed only by a screen that draws one. */
   line?: string;
+  lineNote?: string;
   /** "{n} points" of a cluster or a line. */
   cluster: (count: number) => string;
   /** "radius {m} m". */
@@ -244,7 +245,7 @@ export function MapView({ label, shapes = [], markers = [], tileUrl, attribution
               <th scope="row">{s.label}</th>
               <td>{s.kind === 'circle' ? texts.circle : s.kind === 'line' ? texts.line : texts.polygon}</td>
               <td dir="ltr">{where(s)}</td>
-              <td>{s.kind === 'circle' ? texts.radius(s.radiusM ?? 0) : s.kind === 'line' ? texts.cluster(s.vertices?.length ?? 0) : texts.corners(s.vertices?.length ?? 0)}</td>
+              <td>{s.kind === 'circle' ? texts.radius(s.radiusM ?? 0) : s.kind === 'line' ? texts.lineNote ?? '' : texts.corners(s.vertices?.length ?? 0)}</td>
             </tr>
           ))}
           {groups.filter((g) => g.members.length > 1).map((g) => (

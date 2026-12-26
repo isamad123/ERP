@@ -4,7 +4,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, focusManager } from '@tanstack/react-query';
 import TrailsScreen from './trails';
+import menu from '../../../../../../src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/menu.json';
 import type { TeamTrail, TrailAssignment, TrailPolicy } from '../../api/trails';
 import { COMPANY, json, posts, problem, sent, serve, shell, show } from './expense-test-kit';
 
@@ -29,9 +31,11 @@ const RULES: TrailPolicy = {
     pauseAllowed: false, pausesPerDay: null, pauseMaxMinutes: null, approvalAbove: 5, protectedEmploymentIds: [], viewers: [{ role: 'line_manager', reach: 'direct', periods: true, route: true, times: true, text: { en: 'Your direct manager can see where you were and when.' } }] },
 };
 
-function server(answers: { team?: () => Response; person?: (url: string) => Response; assignments?: TrailAssignment[]; preview?: object; save?: Response; policy?: TrailPolicy; setting?: string } = {}) {
+const STAFF = [{ id: 'e1', employeeNo: 'E-101' }, { id: 'e2', employeeNo: 'E-102' }, { id: 'e250', employeeNo: 'E-0250' }];
+
+function server(answers: { staff?: { id: string; employeeNo: string }[]; people?: (url: string) => Response; team?: () => Response; person?: (url: string) => Response; assignments?: TrailAssignment[]; preview?: object; save?: Response; policy?: TrailPolicy; setting?: string } = {}) {
   serve((method, url) => {
-    if (url.includes('/trails/people')) return json({ date: '2027-03-10', total: 1, people: [PERSON] });
+    if (url.includes('/trails/people')) return answers.people?.(url) ?? json({ date: '2027-03-10', total: 1, people: [PERSON] });
     if (url.includes('/trails/team')) return answers.team?.() ?? json(team());
     if (url.includes('/trails/person')) return answers.person?.(url) ?? json({ employmentId: 'e1', employeeNo: 'E-101', date: '2027-03-10', map: MAP, sessions: [] });
     if (url.includes('/trails/use/acknowledge')) return json({ version: 1, acknowledged: true }, 201);
@@ -43,7 +47,14 @@ function server(answers: { team?: () => Response; person?: (url: string) => Resp
     if (url.includes('/trails/policy')) return json(answers.policy ?? RULES);
     if (url.includes('/trails/notices')) return method === 'GET' ? json({ noticeAfter: null, versions: [{ versionNo: 1, status: 'draft', publishedAt: null, whoSees: null, accepted: 0, declined: 0, withdrawn: 0, texts: [{ language: 'en', title: 'Work trail', body: 'What we record' }] }] }) : json({ versionNo: 1 });
     if (url.includes('/api/cfg/settings/')) return method === 'PUT' ? json({ outcome: url.includes('enabled') ? 'pending' : 'done', id: null, requestId: null }) : json({ setting: { value: answers.setting ?? '' }, layers: [] });
-    if (url.includes('/api/hrm/employments')) return json({ items: [{ id: 'e1', employeeNo: 'E-101' }, { id: 'e2', employeeNo: 'E-102' }] });
+    if (url.includes('/api/hrm/employee-list')) {
+      const wanted = new URL(url, 'http://x').searchParams.get('employeeNo')!.toLowerCase();
+      return json({ items: (answers.staff ?? STAFF).filter((r) => r.employeeNo.toLowerCase().includes(wanted)), next: null, asOf: '2027-03-10' });
+    }
+    if (url.includes('/api/hrm/employments/')) {
+      const row = (answers.staff ?? STAFF).find((r) => url.endsWith(`/${r.id}`));
+      return row ? json(row) : problem('errors.not_found', 404);
+    }
     return json({ items: [] });
   });
 }
@@ -201,3 +212,147 @@ describe('Work trails: setting up', () => {
     expect(await screen.findByRole('button', { name: 'دکھائیں' })).toBeTruthy();
   });
 });
+
+// The fresh review of the privacy-bearing views (docs/reviews/S1.81d-review.md): the findings and the protections it found no test for.
+describe('Work trails: review findings', () => {
+  const ROW = (employmentId: string, employeeNo: string) => ({ employmentId, employeeNo, name: null, state: 'accepted' });
+
+  it('CR_199_M2 never asks for a person the list no longer names after the day changes', async () => {
+    server({ people: (url) => json({ date: '2027-03-10', total: 1, people: [url.includes('date=2027') ? ROW('e9', 'E-900') : PERSON] }) });
+    const user = userEvent.setup();
+    for (const [tab, permission] of [['team', 'hrm.trails.read_team'], ['hr', 'hrm.trails.read_person']] as const) {
+      show(<TrailsScreen />, shell([permission]), '/time/trails');
+      await choose(user);
+      if (tab === 'hr') await user.type(screen.getByRole('textbox', { name: 'Why are you looking?' }), 'x');
+      expect(screen.getByRole('button', { name: 'Show' }).hasAttribute('disabled')).toBe(false);
+      await typeDate(user, screen.getByRole('group', { name: tab === 'team' ? 'From' : 'Day' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: /Employee/ }).textContent).toContain('Choose'));
+      expect(screen.getByRole('button', { name: 'Show' }).hasAttribute('disabled')).toBe(true);
+      expect(looks()).toHaveLength(0);
+      cleanup();
+    }
+  });
+
+  it('CR_199_M1 finds somebody beyond the first list by their number, and says the list is not complete', async () => {
+    server({ people: () => json({ date: '2027-03-10', total: 250, people: [PERSON] }) });
+    const user = userEvent.setup();
+    show(<TrailsScreen />, shell(['hrm.trails.read_team']), '/time/trails');
+    expect(await screen.findByText(/Only the first 1 of 250 people/)).toBeTruthy();
+    await user.type(screen.getByRole('textbox', { name: 'Employee number of somebody not listed' }), 'E-0250');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Show' }).hasAttribute('disabled')).toBe(false));
+    await user.click(screen.getByRole('button', { name: 'Show' }));
+    await waitFor(() => expect(looks()).toHaveLength(1));
+    expect(looks()[0]!.url).toContain('employmentId=e250');
+  });
+
+  const guarded = (ids: string[]): TrailPolicy => ({ ...RULES, rules: { ...RULES.rules!, protectedEmploymentIds: ids } });
+
+  it('CR_199_M1 protects the 250th employee and keeps a protected person the viewer may not read, saying so', async () => {
+    server({ policy: guarded(['e250', 'hidden-1']) });
+    const user = userEvent.setup();
+    show(<TrailsScreen />, shell(['hrm.trails.configure']), '/time/trails');
+    const field = await screen.findByRole('textbox', { name: 'Protected employees (numbers)' });
+    await waitFor(() => expect((field as HTMLInputElement).value).toBe('E-0250'));
+    expect(screen.getByText('1 protected person you may not see stays on the list.')).toBeTruthy();
+    await user.type(field, ' E-102');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save the rules' }).hasAttribute('disabled')).toBe(false));
+    await user.click(screen.getByRole('button', { name: 'Save the rules' }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect((posts()[0]!.body as { protectedEmploymentIds: string[] }).protectedEmploymentIds).toEqual(['e250', 'e2', 'hidden-1']);
+  });
+
+  it('CR_199_M1 does not save while the numbers are not looked up, and says what is unknown', async () => {
+    server({ policy: guarded([]) });
+    const user = userEvent.setup();
+    show(<TrailsScreen />, shell(['hrm.trails.configure']), '/time/trails');
+    await user.type(await screen.findByRole('textbox', { name: 'Protected employees (numbers)' }), 'E-102');
+    // typed, not yet answered: the button is off
+    expect(screen.getByRole('button', { name: 'Save the rules' }).hasAttribute('disabled')).toBe(true);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save the rules' }).hasAttribute('disabled')).toBe(false));
+    await user.type(screen.getByRole('textbox', { name: 'Protected employees (numbers)' }), ' Z-1');
+    expect(await screen.findByText('Unknown employee number: Z-1')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save the rules' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('CR_199_M1 keeps a named person the viewer may not read in an assignment, and asks the check again when its people change', async () => {
+    server({ assignments: [assignment({ employmentIds: ['e1', 'hidden-9'] })] });
+    const user = userEvent.setup();
+    show(<TrailsScreen />, shell(['hrm.trails.assign']), '/time/trails');
+    await user.click(await screen.findByRole('button', { name: 'Change' }));
+    const dialog = await screen.findByRole('dialog');
+    const save = () => within(dialog).getByRole('button', { name: 'Save' });
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Check who this covers' }).hasAttribute('disabled')).toBe(false));
+    await user.click(within(dialog).getByRole('button', { name: 'Check who this covers' }));
+    await waitFor(() => expect(save().hasAttribute('disabled')).toBe(false));
+    await user.type(within(dialog).getByRole('textbox', { name: 'Employee numbers' }), ' E-102');
+    expect(save().hasAttribute('disabled')).toBe(true);
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Check who this covers' }).hasAttribute('disabled')).toBe(false));
+    await user.click(within(dialog).getByRole('button', { name: 'Check who this covers' }));
+    await waitFor(() => expect(save().hasAttribute('disabled')).toBe(false));
+    await user.click(save());
+    await waitFor(() => expect(posts().at(-1)!.url).toContain('/a1/change'));
+    expect((posts().at(-1)!.body as { employmentIds: string[] }).employmentIds).toEqual(['e1', 'e2', 'hidden-9']);
+  });
+
+  it('CR_199_L6 drops HR’s answer when the person or day changes, keeps nothing after leaving, and asks nothing when the window gets the focus', async () => {
+    const day = () => json({ employmentId: 'e1', employeeNo: 'E-101', date: '2027-03-10', map: MAP, sessions: [{ sessionId: 's1', openedAt: '2027-03-10T04:00:00Z', closedAt: '2027-03-10T12:00:00Z', closeReason: 'check_out', forgotten: false,
+      pointsCount: 1, refusedCount: 0, gaps: [], points: [{ capturedAt: '2027-03-10T05:00:00Z', latitude: 24.86, longitude: 67.0, accuracyM: 8, mock: false, deviceRisk: false }] }] });
+    server({ person: day });
+    const user = userEvent.setup();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const page = show(<TrailsScreen />, shell(['hrm.trails.read_person']), '/time/trails', 'en', client);
+    await choose(user);
+    await user.type(screen.getByRole('textbox', { name: 'Why are you looking?' }), 'Case');
+    await user.click(screen.getByRole('button', { name: 'Show' }));
+    expect(await screen.findByRole('table', { name: 'Points of recording 1' })).toBeTruthy();
+    const asked = sent.length;
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(sent).toHaveLength(asked);
+    await user.type(screen.getByRole('textbox', { name: 'Why are you looking?' }), '2');
+    expect(screen.queryByRole('table', { name: 'Points of recording 1' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Show' }));
+    expect(await screen.findByRole('table', { name: 'Points of recording 1' })).toBeTruthy();
+    page.unmount();
+    await waitFor(() => expect(client.getMutationCache().getAll()).toHaveLength(0));
+    focusManager.setFocused(undefined);
+  });
+
+  it('CR_199_L3 says that wider rules stop recording, hides the sentence of a changed line and goes back to the rules in force after they were sent', async () => {
+    server();
+    const user = userEvent.setup();
+    show(<TrailsScreen />, shell(['hrm.trails.configure']), '/time/trails');
+    expect(await screen.findByText(/stop recording for everybody until a new notice/)).toBeTruthy();
+    expect(screen.getByText('Your direct manager can see where you were and when.')).toBeTruthy();
+    await user.click(screen.getByRole('checkbox', { name: 'The time at each place' }));
+    expect(screen.queryByText('Your direct manager can see where you were and when.')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save the rules' }));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'The time at each place' })).toHaveProperty('checked', true));
+  });
+
+  it('CR_199_L6 buttons are off while the system is read-only', async () => {
+    server({ assignments: [assignment()] });
+    const user = userEvent.setup();
+    show(<TrailsScreen />, shell(['hrm.trails.assign', 'hrm.trails.configure'], false), '/time/trails');
+    for (const name of ['New assignment', 'Change', 'End now']) expect((await screen.findByRole('button', { name })).hasAttribute('disabled')).toBe(true);
+    await user.click(screen.getByRole('tab', { name: 'Rules' }));
+    expect((await screen.findByRole('button', { name: 'Save the rules' })).hasAttribute('disabled')).toBe(true);
+    await user.click(screen.getByRole('tab', { name: 'Notice' }));
+    expect((await screen.findByRole('button', { name: 'Publish' })).hasAttribute('disabled')).toBe(true);
+    await user.click(screen.getByRole('tab', { name: 'Switch' }));
+    expect((await screen.findByRole('button', { name: 'Switch on' })).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('CR_199_L6 both menu entries of the trails need the licence', () => {
+    const entries = (menu as { screens: { id: string; feature?: string }[] }).screens.filter((s) => s.id === 'trails' || s.id === 'my-trails');
+    expect(entries.map((s) => s.feature)).toEqual(['hrm.field_trails', 'hrm.field_trails']);
+  });
+});
+
+async function typeDate(user: ReturnType<typeof userEvent.setup>, group: HTMLElement) {
+  for (const [name, text] of [['month', '04'], ['day', '30'], ['year', '2027']] as const) {
+    await user.click(within(group).getByRole('spinbutton', { name: new RegExp(`^${name},`, 'i') }));
+    await user.keyboard(text);
+  }
+}

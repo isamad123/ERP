@@ -5,11 +5,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast, type Status } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { policiesApi } from '../../api/policies';
 import { settingsApi } from '../../api/settings';
 import { trailsApi, type TrailNoticeVersion, type TrailPolicy, type TrailRulesWrite, type TrailViewer } from '../../api/trails';
 import { useShell } from '../../shell/context';
 import { useCompanyChoice } from './live-parts';
+import { useEmployeeNumbers } from './trail-numbers';
 import { TRAILS_KEY, useTrailFormat, useTrailRefusal } from './trail-parts';
 
 const STATUS: Record<TrailNoticeVersion['status'], Status> = { draft: 'draft', published: 'active', superseded: 'inactive' };
@@ -18,6 +18,8 @@ const REVIEW_BY = 'hrm.trail.legal_review_by';
 const REVIEW_ON = 'hrm.trail.legal_review_on';
 const NUMBERS = ['sampleIntervalMinutes', 'minMovementM', 'accuracyCeilingM', 'maxPointsPerDay', 'maxMinutesPerDay', 'graceMinutes', 'retentionDays', 'displayDelayMinutes', 'batteryFloorPercent', 'approvalAbove'] as const;
 const PAUSE_NUMBERS = ['pausesPerDay', 'pauseMaxMinutes'] as const;
+/** The fields whose limit or second person the label does not say. */
+const EXPLAINED: readonly string[] = ['retentionDays', 'displayDelayMinutes', 'approvalAbove'];
 type NumberName = (typeof NUMBERS)[number] | (typeof PAUSE_NUMBERS)[number];
 
 function CompanyField({ company, setCompany, options }: ReturnType<typeof useCompanyChoice>) {
@@ -34,17 +36,26 @@ export function TrailRulesPanel() {
   const refusal = useTrailRefusal();
   const choice = useCompanyChoice();
   const policy = usePolicy(choice.company);
+  // What waits for a second person is not in force: the form goes back to the rules that are (review L3).
+  const [sent, setSent] = useState(0);
   return (
     <div className="erp-stack">
       <CompanyField {...choice} />
       {policy.isLoading && <Skeleton lines={6} />}
       {policy.isError && <ErrorPanel title={t('trail.error.title')} message={refusal(policy.error)} />}
-      {policy.data && <RulesForm key={`${choice.company}:${policy.data.rules?.versionNo ?? 0}`} company={choice.company} data={policy.data} />}
+      {policy.data?.missing && <Missing missing={policy.data.missing} />}
+      {policy.data && <RulesForm key={`${choice.company}:${policy.data.rules?.versionNo ?? 0}:${sent}`} company={choice.company} data={policy.data} onSent={() => setSent((n) => n + 1)} />}
     </div>
   );
 }
 
-function RulesForm({ company, data }: { company: string; data: TrailPolicy }) {
+/** What still keeps trails from being recorded, in the server's words. */
+function Missing({ missing }: { missing: string }) {
+  const { t, server } = useText();
+  return <Banner tone="warning" title={server(missing) ?? t('trail.error.generic')}>{null}</Banner>;
+}
+
+function RulesForm({ company, data, onSent }: { company: string; data: TrailPolicy; onSent: () => void }) {
   const { t } = useText();
   const f = useTrailFormat();
   const refusal = useTrailRefusal();
@@ -56,23 +67,26 @@ function RulesForm({ company, data }: { company: string; data: TrailPolicy }) {
   const [pause, setPause] = useState(rules?.pauseAllowed ?? false);
   const [viewers, setViewers] = useState<TrailViewer[]>(() => rules?.viewers.map(({ role, reach, periods, route, times }) => ({ role, reach, periods, route, times })) ?? [{ role: 'line_manager', reach: 'direct', periods: true, route: true, times: true }]);
   const [reason, setReason] = useState('');
-  const employments = useQuery({ queryKey: ['hrm', 'policy-employments', company], queryFn: () => policiesApi.employments(company), staleTime: 60_000 });
-  const byNo = new Map((employments.data ?? []).map((e) => [e.employeeNo.toLowerCase(), e.id] as const));
-  const byId = new Map((employments.data ?? []).map((e) => [e.id, e.employeeNo] as const));
+  const held = rules?.protectedEmploymentIds ?? [];
   const [guardedText, setGuarded] = useState<string | null>(null);
-  const kept = (rules?.protectedEmploymentIds ?? []).filter((id) => !byId.has(id));
-  const guarded = guardedText ?? (rules?.protectedEmploymentIds ?? []).flatMap((id) => byId.get(id) ?? []).join(', ');
-  const typed = guarded.split(/[,،\s]+/).filter(Boolean);
-  const unknown = employments.isPending ? [] : typed.filter((n) => !byNo.has(n.toLowerCase()));
+  const [shown, setShown] = useState<ReadonlyMap<string, string>>(new Map());
+  const guarded = guardedText ?? held.flatMap((id) => shown.get(id) ?? []).join(', ');
+  const lookup = useEmployeeNumbers(company, guarded, held, new Map());
+  if (lookup.numberById.size !== shown.size) setShown(lookup.numberById);
+  const unknown = lookup.unknown;
   const save = useMutation({
     mutationFn: () => {
       const numbers = Object.fromEntries([...NUMBERS, ...(pause ? PAUSE_NUMBERS : [])].flatMap((n) => (values[n].trim() === '' ? [] : [[n, Number(values[n])]])));
       return trailsApi.savePolicy({
         companyId: company, ...numbers, pauseAllowed: pause, viewers, reason: reason.trim() || null, basedOn: rules?.versionNo ?? 0,
-        protectedEmploymentIds: [...typed.flatMap((n) => byNo.get(n.toLowerCase()) ?? []), ...kept],
+        protectedEmploymentIds: [...lookup.found, ...lookup.hidden],
       } as TrailRulesWrite);
     },
-    onSuccess: async (answer) => { toast.success(t(answer.status === 'pending' ? 'trail.sent' : 'trail.saved')); await client.invalidateQueries({ queryKey: [...TRAILS_KEY, 'policy'] }); },
+    onSuccess: async (answer) => {
+      toast.success(t(answer.status === 'pending' ? 'trail.sent' : 'trail.saved'));
+      await client.invalidateQueries({ queryKey: [...TRAILS_KEY, 'policy'] });
+      if (answer.status === 'pending') onSent();
+    },
   });
   const { server } = useText();
   const errors = save.error instanceof ApiProblem ? save.error.fieldErrors : {};
@@ -80,7 +94,7 @@ function RulesForm({ company, data }: { company: string; data: TrailPolicy }) {
     const key = errors[name]?.[0];
     return key ? server(key) ?? t('trail.error.generic') : null;
   };
-  const number = (n: NumberName) => <TextField key={n} label={t(`trail.rules.${n}` as MessageKey)} help={t(`trail.rules.${n}.help` as MessageKey)} inputMode="numeric" value={values[n]}
+  const number = (n: NumberName) => <TextField key={n} label={t(`trail.rules.${n}` as MessageKey)} {...(EXPLAINED.includes(n) ? { help: t(`trail.rules.${n}.help` as MessageKey) } : {})} inputMode="numeric" value={values[n]}
     onChange={(v) => setValues({ ...values, [n]: v.replace(/\D/g, '') })} error={errorOf(n)} />;
   const viewer = (i: number, patch: Partial<TrailViewer>) => setViewers(viewers.map((v, j) => (j === i ? { ...v, ...patch } : v)));
   return (
@@ -91,8 +105,9 @@ function RulesForm({ company, data }: { company: string; data: TrailPolicy }) {
       {NUMBERS.map(number)}
       <CheckboxField label={t('trail.rules.pauseAllowed')} isSelected={pause} onChange={setPause} />
       {pause && PAUSE_NUMBERS.map(number)}
-      <TextField label={t('trail.rules.protected')} help={t('trail.rules.protected.help')} value={guarded} onChange={setGuarded}
-        error={unknown.length > 0 ? t('trail.numbers.unknown', { list: unknown.join(', ') }) : errorOf('protectedEmploymentIds')} />
+      <TextField label={t('trail.rules.protected')} help={t('trail.rules.protected.help')} value={guarded} onChange={setGuarded} isDisabled={lookup.idsPending}
+        error={unknown.length > 0 ? t('trail.numbers.unknown', { list: unknown.join(', ') }) : lookup.error ? refusal(lookup.error) : errorOf('protectedEmploymentIds')} />
+      {lookup.hidden.length > 0 && <p className="erp-small">{t('trail.protected.hidden', { count: lookup.hidden.length })}</p>}
       <fieldset className="erp-stack">
         <legend>{t('trail.viewers.title')}</legend>
         <p className="erp-small erp-muted">{t('trail.viewers.help')}</p>
@@ -108,14 +123,15 @@ function RulesForm({ company, data }: { company: string; data: TrailPolicy }) {
                 onChange={(on) => viewer(i, { [p]: on, ...(p === 'times' && on ? { route: true } : {}), ...(p === 'route' && !on ? { times: false } : {}) })} />)}
               <Button variant="quiet" onPress={() => setViewers(viewers.filter((_, j) => j !== i))}>{t('trail.viewers.remove')}</Button>
             </div>
-            <p className="erp-small">{rules?.viewers.find((r) => r.role === v.role)?.text?.[f.lang]}</p>
+            <p className="erp-small">{rules?.viewers.find((r) => r.role === v.role && r.reach === v.reach && r.periods === v.periods && r.route === v.route && r.times === v.times)?.text?.[f.lang]}</p>
           </div>
         ))}
         {viewers.length === 0 && <p className="erp-small">{t('trail.viewers.none')}</p>}
         <div><Button variant="secondary" onPress={() => setViewers([...viewers, { role: '', reach: 'direct', periods: true, route: false, times: false }])}>{t('trail.viewers.add')}</Button></div>
       </fieldset>
       <TextAreaField label={t('trail.rules.reason')} value={reason} onChange={setReason} maxLength={500} />
-      <div><Button variant="primary" type="submit" isDisabled={!writable || unknown.length > 0} isPending={save.isPending}>{t('trail.rules.save')}</Button></div>
+      <p className="erp-small">{t('trail.rules.stops')}</p>
+      <div><Button variant="primary" type="submit" isDisabled={!writable || unknown.length > 0 || lookup.pending || lookup.error !== null} isPending={save.isPending}>{t('trail.rules.save')}</Button></div>
     </form>
   );
 }
@@ -166,7 +182,8 @@ function LegalReview({ company }: { company: string }) {
       if (values.who !== current.who) await settingsApi.set(REVIEW_BY, target, values.who.trim(), reason.trim());
       if (values.date !== current.date) await settingsApi.set(REVIEW_ON, target, values.date.trim(), reason.trim());
     },
-    onSuccess: async () => { toast.success(t('trail.saved')); setReason(''); await client.invalidateQueries({ queryKey: TRAILS_KEY }); },
+    onSuccess: () => { toast.success(t('trail.saved')); setReason(''); },
+    onSettled: () => client.invalidateQueries({ queryKey: TRAILS_KEY }),
   });
   return (
     <form className="erp-card erp-stack erp-trail-card" aria-labelledby="trail-legal" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
@@ -199,7 +216,7 @@ function SwitchButton({ company, enabled }: { company: string; enabled: boolean 
       {asking && (
         <Dialog title={t(enabled ? 'trail.switch.turnOff' : 'trail.switch.turnOn')} role="alertdialog" isOpen onOpenChange={(open) => { if (!open) setAsking(false); }}
           actions={(close) => (<>
-            <Button variant="quiet" onPress={close}>{t('trail.cancel')}</Button>
+            <Button variant="quiet" onPress={close}>{t('common.cancel')}</Button>
             <Button variant="primary" isDisabled={reason.trim() === ''} isPending={change.isPending} onPress={() => change.mutate()}>{t(enabled ? 'trail.switch.turnOff' : 'trail.switch.turnOn')}</Button>
           </>)}>
           {change.isError && <Banner tone="danger" title={refusal(change.error)}>{null}</Banner>}
@@ -219,11 +236,13 @@ export function TrailNotices() {
   const choice = useCompanyChoice();
   const [drafting, setDrafting] = useState(false);
   const [publishing, setPublishing] = useState<TrailNoticeVersion | null>(null);
+  const policy = usePolicy(choice.company);
   const notices = useQuery({ queryKey: [...TRAILS_KEY, 'notices', choice.company], queryFn: ({ signal }) => trailsApi.notices(choice.company, signal), enabled: !!choice.company });
   const versions = notices.data?.versions ?? [];
   return (
     <div className="erp-stack">
       <CompanyField {...choice} />
+      {policy.data?.missing && <Missing missing={policy.data.missing} />}
       {notices.data && <div><Button variant="primary" isDisabled={!writable} onPress={() => setDrafting(true)}>{t('trail.notice.new')}</Button></div>}
       {notices.isLoading && <Skeleton lines={4} />}
       {notices.isError && <ErrorPanel title={t('trail.error.title')} message={refusal(notices.error)} />}
@@ -268,7 +287,7 @@ function DraftDialog({ company, from, onClose }: { company: string; from: TrailN
   return (
     <Dialog title={t('trail.notice.new')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
       actions={(close) => (<>
-        <Button variant="quiet" onPress={close}>{t('trail.cancel')}</Button>
+        <Button variant="quiet" onPress={close}>{t('common.cancel')}</Button>
         <Button variant="primary" isPending={save.isPending} isDisabled={!ready} onPress={() => save.mutate()}>{t('trail.save')}</Button>
       </>)}>
       {save.isError && <Banner tone="danger" title={refusal(save.error)}>{null}</Banner>}
@@ -293,7 +312,7 @@ function PublishDialog({ company, version, onClose }: { company: string; version
   return (
     <Dialog title={t('trail.notice.publish')} role="alertdialog" isOpen onOpenChange={(open) => { if (!open) onClose(); }}
       actions={(close) => (<>
-        <Button variant="quiet" onPress={close}>{t('trail.cancel')}</Button>
+        <Button variant="quiet" onPress={close}>{t('common.cancel')}</Button>
         <Button variant="primary" isPending={publish.isPending} onPress={() => publish.mutate()}>{t('trail.notice.publish')}</Button>
       </>)}>
       {publish.isError && <Banner tone="danger" title={refusal(publish.error)}>{null}</Banner>}

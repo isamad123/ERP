@@ -25,7 +25,7 @@ export default function TrailsScreen() {
   ];
   return (
     <div className="erp-page">
-      <PageHeader title={t('trail.title')} description={t('trail.description')} />
+      <PageHeader title={t('trail.title')} />
       {tabs.length === 0 ? <EmptyState title={t('trail.denied')} /> : <Tabs label={t('trail.title')} tabs={tabs} />}
     </div>
   );

@@ -6,6 +6,7 @@ import { parseDate, type CalendarDate } from '@internationalized/date';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, useToast } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
+import { ApiProblem } from '../../api/client';
 import { trailsApi, type MyTrail, type TrailDecision } from '../../api/trails';
 import { useShell } from '../../shell/context';
 import { useCompanyChoice } from './live-parts';
@@ -24,7 +25,7 @@ export default function MyTrailsScreen() {
   if (!allowed) return <div className="erp-page"><PageHeader title={t('trail.my.title')} /><EmptyState title={t('trail.denied')} /></div>;
   return (
     <div className="erp-page">
-      <PageHeader title={t('trail.my.title')} description={t('trail.my.description')} />
+      <PageHeader title={t('trail.my.title')} />
       <div className="erp-stack">
         {options.length > 1 && <SelectField label={t('trail.company')} options={options} value={company} onChange={setCompany} />}
         {mine.isLoading && <Skeleton lines={6} />}
@@ -61,6 +62,8 @@ function Notice({ data }: { data: MyTrail }) {
   const decide = useMutation({
     mutationFn: (decision: TrailDecision) => trailsApi.decide({ companyId: data.companyId, versionNo: notice?.versionNo ?? 0, language: notice?.language ?? f.lang, decision }),
     onSuccess: async () => { toast.success(t('trail.saved')); setWithdrawing(false); await client.invalidateQueries({ queryKey: [...TRAILS_KEY, 'my'] }); },
+    // The notice changed while the page was open (review L1): read the new one, and keep the server's words on show.
+    onError: async (error) => { if (error instanceof ApiProblem && error.key === 'errors.hrm.trail.notice.not_current') await client.invalidateQueries({ queryKey: [...TRAILS_KEY, 'my'] }); },
   });
   if (!notice) return <EmptyState title={t('trail.my.noNotice')} />;
   const accepted = data.decision === 'accepted';
@@ -76,6 +79,7 @@ function Notice({ data }: { data: MyTrail }) {
       )}
       {data.decision && data.decidedAt && <p role="status">{t(`trail.decided.${data.decision}` as MessageKey, { at: f.instant(data.decidedAt) })}</p>}
       {decide.isError && <Banner tone="danger" title={refusal(decide.error)}>{null}</Banner>}
+      <p className="erp-small">{t('trail.my.answerSeen')}</p>
       <div className="erp-row erp-wrap">
         {!accepted && <Button variant="primary" isDisabled={!writable} isPending={decide.isPending} onPress={() => decide.mutate('accepted')}>{t('trail.accept')}</Button>}
         {!accepted && data.decision !== 'declined' && data.decision !== 'withdrawn' && <Button variant="secondary" isDisabled={!writable} isPending={decide.isPending} onPress={() => decide.mutate('declined')}>{t('trail.decline')}</Button>}
@@ -84,7 +88,7 @@ function Notice({ data }: { data: MyTrail }) {
       {withdrawing && (
         <Dialog title={t('trail.withdraw')} role="alertdialog" isOpen onOpenChange={(open) => { if (!open) setWithdrawing(false); }}
           actions={(close) => (<>
-            <Button variant="quiet" onPress={close}>{t('trail.cancel')}</Button>
+            <Button variant="quiet" onPress={close}>{t('common.cancel')}</Button>
             <Button variant="primary" isPending={decide.isPending} onPress={() => decide.mutate('withdrawn')}>{t('trail.withdraw')}</Button>
           </>)}>
           <p>{t('trail.withdraw.body')}</p>

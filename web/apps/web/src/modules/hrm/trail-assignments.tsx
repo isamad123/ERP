@@ -6,7 +6,6 @@ import { parseDate, type CalendarDate } from '@internationalized/date';
 import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast, type Status } from '@erp/ui';
 import { useText } from '@erp/i18n';
 import type { AssignmentRow, PolicyType } from '../../api/policies';
-import { policiesApi } from '../../api/policies';
 import type { RuleCondition } from '../../api/sites';
 import { trailsApi, type TrailAssignment, type TrailPreview, type TrailTarget, type TrailAssignmentWrite } from '../../api/trails';
 import { useShell } from '../../shell/context';
@@ -14,6 +13,7 @@ import { RuleEditor } from '../hr/policy-assignments';
 import { useTypes } from '../hr/policies-common';
 import { draftOf, toInputs, type DraftCondition } from '../hr/policies-model';
 import { useCompanyChoice, useOrgNames } from './live-parts';
+import { numbersIn, useEmployeeNumbers } from './trail-numbers';
 import { TRAILS_KEY, useTrailFormat, useTrailRefusal } from './trail-parts';
 
 const ATTRIBUTES: PolicyType['attributes'] = ['unit', 'location', 'branch', 'grade', 'employee_type'];
@@ -81,7 +81,7 @@ export function TrailAssignments() {
       {ending && (
         <Dialog title={t('trail.who.end')} role="alertdialog" isOpen onOpenChange={(open) => { if (!open) setEnding(null); }}
           actions={(close) => (<>
-            <Button variant="quiet" onPress={close}>{t('trail.cancel')}</Button>
+            <Button variant="quiet" onPress={close}>{t('common.cancel')}</Button>
             <Button variant="primary" isPending={end.isPending} onPress={() => end.mutate(ending)}>{t('trail.who.end')}</Button>
           </>)}>
           {end.isError && <Banner tone="danger" title={refusal(end.error)}>{null}</Banner>}
@@ -102,23 +102,27 @@ function AssignmentDialog({ company, earliest, row, known, onClose }: { company:
   const names = useOrgNames(company);
   const types = useTypes();
   const [kind, setKind] = useState<TrailTarget>(row?.targetKind ?? 'employees');
-  const [numbers, setNumbers] = useState(() => (row?.employmentIds ?? []).map((id) => known.find((p) => p.employmentId === id)?.employeeNo).filter(Boolean).join(', '));
+  const [typedText, setNumbers] = useState<string | null>(null);
   const [unit, setUnit] = useState(row?.orgUnitId ?? '');
   const [below, setBelow] = useState(row?.includeSubUnits ?? false);
-  /** People the list did not name (beyond its limit, or not readable): they stay, never dropped without a word. */
-  const kept = (row?.employmentIds ?? []).filter((id) => !known.some((p) => p.employmentId === id));
   const [conditions, setConditions] = useState<DraftCondition[]>(() => (row?.rule ? draftOf([{ policyId: '', precedence: 1, rule: row.rule } as AssignmentRow])[0]?.conditions ?? [] : []));
   const [from, setFrom] = useState<CalendarDate | null>(parseDate(earliest));
   const [last, setLast] = useState<CalendarDate | null>(row ? parseDate(row.validTo).subtract({ days: 1 }) : null);
   const [reason, setReason] = useState(row?.reason ?? '');
   const [preview, setPreview] = useState<TrailPreview | null>(null);
-  const employments = useQuery({ queryKey: ['hrm', 'policy-employments', company], queryFn: () => policiesApi.employments(company), enabled: kind === 'employees', staleTime: 60_000 });
-  const typed = numbers.split(/[,،\s]+/).filter(Boolean);
-  const byNo = new Map([...(employments.data ?? []).map((e) => [e.employeeNo.toLowerCase(), e.id] as const), ...known.map((p) => [p.employeeNo.toLowerCase(), p.employmentId] as const)]);
-  const unknown = employments.isPending ? [] : typed.filter((n) => !byNo.has(n.toLowerCase()));
+  const held = row?.employmentIds ?? [];
+  const named = new Map(known.map((p) => [p.employmentId, p.employeeNo] as const));
+  const [shown, setShown] = useState<ReadonlyMap<string, string>>(named);
+  const numbers = typedText ?? held.flatMap((id) => shown.get(id) ?? []).join(', ');
+  const lookup = useEmployeeNumbers(company, numbers, held, named);
+  if (lookup.numberById.size !== shown.size) setShown(lookup.numberById);
+  const typed = numbersIn(numbers);
+  const unknown = lookup.unknown;
+  /** People the list may not name to this viewer: they stay, never dropped without a word. */
+  const kept = lookup.hidden;
   const body = (): TrailAssignmentWrite => ({
     companyId: company, targetKind: kind, validFrom: from?.toString() ?? null, validTo: last?.add({ days: 1 }).toString() ?? null, reason: reason.trim(), ...(row ? { rowVersion: row.rowVersion } : {}),
-    ...(kind === 'employees' ? { employmentIds: [...typed.map((n) => byNo.get(n.toLowerCase())).filter((id): id is string => !!id), ...kept] }
+    ...(kind === 'employees' ? { employmentIds: [...lookup.found, ...kept] }
       : kind === 'unit' ? { ...(unit ? { orgUnitId: unit } : {}), includeSubUnits: below }
         : { rule: { conditions: (toInputs([{ key: 'rule', policyId: '', precedence: 1, conditions }])[0]?.rule.conditions ?? []) as RuleCondition[] } }),
   });
@@ -129,11 +133,11 @@ function AssignmentDialog({ company, earliest, row, known, onClose }: { company:
   });
   const changed = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPreview(null); };
   const failed = save.error ?? look.error;
-  const incomplete = !from || !last || reason.trim() === '' || (kind === 'employees' ? typed.length + kept.length === 0 || unknown.length > 0 : kind === 'unit' ? unit === '' : conditions.length === 0);
+  const incomplete = !from || !last || reason.trim() === '' || (kind === 'employees' ? typed.length + kept.length === 0 || unknown.length > 0 || lookup.pending || lookup.error !== null : kind === 'unit' ? unit === '' : conditions.length === 0);
   return (
     <Dialog title={t(row ? 'trail.who.change' : 'trail.who.new')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
       actions={(close) => (<>
-        <Button variant="quiet" onPress={close}>{t('trail.cancel')}</Button>
+        <Button variant="quiet" onPress={close}>{t('common.cancel')}</Button>
         <Button variant="secondary" isDisabled={incomplete} isPending={look.isPending} onPress={() => look.mutate()}>{t('trail.who.preview')}</Button>
         <Button variant="primary" isDisabled={incomplete || preview === null || preview.includesYou || preview.total === 0} isPending={save.isPending} onPress={() => save.mutate()}>{t(preview?.needsSecondPerson ? 'trail.send' : 'trail.save')}</Button>
       </>)}>
@@ -141,8 +145,8 @@ function AssignmentDialog({ company, earliest, row, known, onClose }: { company:
         {failed && <Banner tone="danger" title={refusal(failed)}>{null}</Banner>}
         <SelectField label={t('trail.target')} value={kind} onChange={changed((v: string) => setKind(v as TrailTarget))}
           options={(['employees', 'rule', 'unit'] as const).map((k) => ({ id: k, label: t(`trail.target.${k}`) }))} />
-        {kind === 'employees' && <TextField label={t('trail.numbers')} help={t('trail.numbers.help')} value={numbers} onChange={changed(setNumbers)} isRequired={kept.length === 0}
-          error={unknown.length > 0 ? t('trail.numbers.unknown', { list: unknown.join(', ') }) : null} />}
+        {kind === 'employees' && <TextField label={t('trail.numbers')} help={t('trail.numbers.help')} value={numbers} onChange={changed(setNumbers)} isRequired={kept.length === 0} isDisabled={lookup.idsPending}
+          error={unknown.length > 0 ? t('trail.numbers.unknown', { list: unknown.join(', ') }) : lookup.error ? refusal(lookup.error) : null} />}
         {kind === 'employees' && kept.length > 0 && <p className="erp-small">{t('trail.kept', { count: kept.length })}</p>}
         {kind === 'unit' && <SelectField label={t('trail.target.unit')} options={[{ id: '', label: t('trail.pick') }, ...names.units]} value={unit} onChange={changed(setUnit)} />}
         {kind === 'unit' && <CheckboxField label={t('trail.who.below')} isSelected={below} onChange={changed(setBelow)} />}
@@ -157,6 +161,7 @@ function AssignmentDialog({ company, earliest, row, known, onClose }: { company:
             {preview.includesProtected && <p>{t('trail.includesProtected')}</p>}
             {preview.needsSecondPerson && <p>{t('trail.needsSecond')}</p>}
             <ul>{preview.people.slice(0, 20).map((p) => <li key={p.employmentId} data-customer-data><bdi>{p.employeeNo}{p.name ? ` · ${p.name}` : ''}</bdi></li>)}</ul>
+            {preview.total > Math.min(preview.people.length, 20) && <p>{t('trail.more.people', { count: preview.total - Math.min(preview.people.length, 20) })}</p>}
           </Banner>
         )}
       </div>

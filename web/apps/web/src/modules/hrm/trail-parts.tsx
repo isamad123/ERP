@@ -33,7 +33,7 @@ export function useTrailFormat() {
     count: (n: number) => formatInteger(n, numbers),
     day: (iso: string) => formatDate(`${iso}T12:00:00Z`, lang, timeZone, numbers),
     instant: (iso: string) => formatDateTime(iso, lang, timeZone, numbers),
-    coordinate: (v: number) => formatDecimal(v.toFixed(6), { ...numbers, digits: 'western' }),
+    coordinate: (v: number, places = 6) => formatDecimal(v.toFixed(places), { ...numbers, digits: 'western' }),
   };
 }
 
@@ -41,7 +41,7 @@ function useTrailMapTexts(): MapTexts {
   const { t } = useText();
   return {
     table: t('trail.map.table'), name: t('trail.map.name'), kind: t('trail.map.kind'), where: t('trail.map.where'), size: t('trail.map.size'), circle: '', polygon: '', line: t('trail.map.line'),
-    marker: t('trail.map.point'), cluster: (count) => t('trail.map.points', { count }), radius: () => '', corners: () => '', grid: t('trail.map.grid'), empty: t('trail.map.empty'),
+    marker: t('trail.map.point'), lineNote: t('trail.map.onMap'), cluster: (count) => t('trail.map.points', { count }), radius: () => '', corners: () => '', grid: t('trail.map.grid'), empty: t('trail.map.empty'),
   };
 }
 
@@ -55,7 +55,7 @@ export function stretchesOf(points: readonly TrailPoint[], gaps: readonly TrailG
   for (const p of points) {
     const at = Date.parse(p.capturedAt);
     const after = last;
-    if (after === null || gaps.some((g) => Date.parse(g.from) <= at && Date.parse(g.to) >= after)) {
+    if (after === null || gaps.some((g) => Date.parse(g.from) < at && Date.parse(g.to) > after)) {
       current = [];
       out.push(current);
     }

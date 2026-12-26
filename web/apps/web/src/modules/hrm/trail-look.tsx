@@ -4,19 +4,51 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate, type CalendarDate } from '@internationalized/date';
-import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, SelectField, Skeleton, TextAreaField } from '@erp/ui';
+import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, SelectField, Skeleton, TextAreaField, TextField } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { trailsApi, type PersonTrailDay, type TeamSession, type TeamTrail } from '../../api/trails';
 import { useCompanyChoice } from './live-parts';
 import { DaySessions } from './trail-day';
+import { useEmployeeNumbers } from './trail-numbers';
 import { CONFIDENTIAL, Gaps, LongTable, TRAILS_KEY, TrailMapView, useTrailFormat, useTrailRefusal } from './trail-parts';
 
 const toDay = (v: unknown): CalendarDate | null => (v ? parseDate(String(v)) : null);
 const MAX_PURPOSE = 500;
 
+/** A day only once its year is typed in full (N2). */
+const whole = (d: CalendarDate | null) => (d && d.year >= 1900 ? d.toString() : undefined);
+
 function usePeople(company: string, date: string | undefined) {
   return useQuery({ queryKey: [...TRAILS_KEY, 'people', company, date], queryFn: ({ signal }) => trailsApi.people(company, date, signal), enabled: !!company, ...CONFIDENTIAL });
+}
+
+/**
+ * Who is looked at: a choice only while the list in force holds it (review M2), else the employee number typed for somebody beyond the list's first ones (review M1).
+ * Never a person the page no longer names.
+ */
+function useChoice(company: string, people: ReturnType<typeof usePeople>) {
+  const [person, setPerson] = useState('');
+  const [number, setNumber] = useState('');
+  const listed = people.data?.people ?? [];
+  const truncated = (people.data?.total ?? 0) > listed.length;
+  const lookup = useEmployeeNumbers(company, truncated ? number : '', [], new Map());
+  const chosen = listed.some((p) => p.employmentId === person) ? person : '';
+  return { setPerson, setNumber, number, truncated, lookup, chosen, person: truncated && number.trim() ? (lookup.pending ? '' : lookup.found[0] ?? '') : chosen };
+}
+
+function BeyondList({ choice, people, onChange }: { choice: ReturnType<typeof useChoice>; people: ReturnType<typeof usePeople>; onChange: () => void }) {
+  const { t } = useText();
+  const f = useTrailFormat();
+  const refusal = useTrailRefusal();
+  if (!choice.truncated || !people.data) return null;
+  return (
+    <>
+      <p className="erp-small">{t('trail.people.first', { shown: f.count(people.data.people.length), total: f.count(people.data.total) })}</p>
+      <TextField label={t('trail.number.other')} value={choice.number} onChange={(v) => { choice.setNumber(v); onChange(); }}
+        error={choice.lookup.unknown.length > 0 ? t('trail.numbers.unknown', { list: choice.lookup.unknown.join(', ') }) : choice.lookup.error ? refusal(choice.lookup.error) : null} />
+    </>
+  );
 }
 
 function usePersonOptions(people: ReturnType<typeof usePeople>) {
@@ -33,11 +65,12 @@ export function TeamLook() {
   const { company, setCompany, options } = useCompanyChoice();
   const [from, setFrom] = useState<CalendarDate | null>(null);
   const [to, setTo] = useState<CalendarDate | null>(null);
-  const [person, setPerson] = useState('');
   const [purpose, setPurpose] = useState('');
-  const day = (to ?? from)?.toString();
+  const day = whole(to ?? from);
   const people = usePeople(company, day);
   const persons = usePersonOptions(people);
+  const choice = useChoice(company, people);
+  const person = choice.person;
   const today = people.data?.date ?? '';
   const look = useMutation({
     mutationFn: () => trailsApi.team({ employmentId: person, from: (from ?? to)?.toString() ?? today, to: day ?? today, purpose: purpose.trim() || undefined }),
@@ -47,10 +80,11 @@ export function TeamLook() {
   return (
     <div className="erp-stack">
       <form className="erp-row erp-loc-controls" onSubmit={(e) => { e.preventDefault(); if (person) look.mutate(); }}>
-        {options.length > 1 && <SelectField label={t('trail.company')} options={options} value={company} onChange={changed((v: string) => { setCompany(v); setPerson(''); })} />}
+        {options.length > 1 && <SelectField label={t('trail.company')} options={options} value={company} onChange={changed((v: string) => { setCompany(v); choice.setPerson(''); choice.setNumber(''); })} />}
         <DateField label={t('trail.from')} value={from} onChange={changed((v: unknown) => setFrom(toDay(v)))} />
         <DateField label={t('trail.to')} help={t('trail.team.days')} value={to} onChange={changed((v: unknown) => setTo(toDay(v)))} />
-        <SelectField label={t('trail.employee')} options={persons} value={person} onChange={changed(setPerson)} />
+        <SelectField label={t('trail.employee')} options={persons} value={choice.chosen} onChange={changed(choice.setPerson)} />
+        <BeyondList choice={choice} people={people} onChange={() => look.reset()} />
         <TextAreaField label={t('trail.purpose.optional')} value={purpose} onChange={changed(setPurpose)} maxLength={MAX_PURPOSE} />
         <Button variant="primary" type="submit" isDisabled={!person} isPending={look.isPending}>{t('trail.show')}</Button>
       </form>
@@ -61,7 +95,7 @@ export function TeamLook() {
         ? <EmptyState title={t('trail.team.notShown')} />
         : <ErrorPanel title={t('trail.error.title')} message={refusal(look.error)} />)}
       {look.data && <TeamAnswer data={look.data} />}
-      <p className="erp-small erp-muted">{t('trail.logged', { day: day ? f.day(day) : t('trail.today') })}</p>
+      <p className="erp-small erp-muted">{t('trail.logged', { day: from && to && from.compare(to) !== 0 ? `${f.day(from.toString())} – ${f.day(to.toString())}` : day ? f.day(day) : t('trail.today') })}</p>
     </div>
   );
 }
@@ -97,7 +131,7 @@ function TeamSessionCard({ s, no, data, label }: { s: TeamSession; no: number; d
       )}
       {places.length > 0 && (
         <LongTable caption={t('trail.places', { no })} head={[t('trail.time'), t('trail.place')]} rows={places} row={(p, i) => (
-          <tr key={i}><th scope="row">{f.instant(p.at)}</th><td><span dir="ltr">{`${f.coordinate(p.place[0])}, ${f.coordinate(p.place[1])}`}</span></td></tr>
+          <tr key={i}><th scope="row">{f.instant(p.at)}</th><td><span dir="ltr">{`${f.coordinate(p.place[0], 4)}, ${f.coordinate(p.place[1], 4)}`}</span></td></tr>
         )} />
       )}
       {s.gaps && <Gaps gaps={s.gaps} />}
@@ -111,20 +145,22 @@ export function HrLook() {
   const refusal = useTrailRefusal();
   const { company, setCompany, options } = useCompanyChoice();
   const [day, setDay] = useState<CalendarDate | null>(null);
-  const [person, setPerson] = useState('');
   const [purpose, setPurpose] = useState('');
-  const date = day?.toString();
+  const date = whole(day);
   const people = usePeople(company, date);
   const persons = usePersonOptions(people);
+  const choice = useChoice(company, people);
+  const person = choice.person;
   const look = useMutation({ mutationFn: () => trailsApi.person({ employmentId: person, date: date ?? people.data?.date ?? '', purpose: purpose.trim() }), gcTime: 0 });
   const changed = <T,>(set: (v: T) => void) => (v: T) => { set(v); look.reset(); };
   const gate = look.error instanceof ApiProblem && look.error.status === 409 && look.error.key === 'errors.hrm.trail.use_not_acknowledged';
   return (
     <div className="erp-stack">
       <form className="erp-row erp-loc-controls" onSubmit={(e) => { e.preventDefault(); if (person && purpose.trim()) look.mutate(); }}>
-        {options.length > 1 && <SelectField label={t('trail.company')} options={options} value={company} onChange={changed((v: string) => { setCompany(v); setPerson(''); })} />}
+        {options.length > 1 && <SelectField label={t('trail.company')} options={options} value={company} onChange={changed((v: string) => { setCompany(v); choice.setPerson(''); choice.setNumber(''); })} />}
         <DateField label={t('trail.day')} value={day} onChange={changed((v: unknown) => setDay(toDay(v)))} />
-        <SelectField label={t('trail.employee')} options={persons} value={person} onChange={changed(setPerson)} />
+        <SelectField label={t('trail.employee')} options={persons} value={choice.chosen} onChange={changed(choice.setPerson)} />
+        <BeyondList choice={choice} people={people} onChange={() => look.reset()} />
         <TextAreaField label={t('trail.purpose')} help={t('trail.purpose.help')} isRequired value={purpose} onChange={changed(setPurpose)} maxLength={MAX_PURPOSE} />
         <Button variant="primary" type="submit" isDisabled={!person || !purpose.trim()} isPending={look.isPending}>{t('trail.show')}</Button>
       </form>
@@ -160,7 +196,7 @@ function UseGate({ onAcknowledged, onClose }: { onAcknowledged: () => void; onCl
   return (
     <Dialog title={server('hrm.trail.use.title') ?? t('trail.use')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
       actions={(close) => (<>
-        <Button variant="quiet" onPress={close}>{t('trail.cancel')}</Button>
+        <Button variant="quiet" onPress={close}>{t('common.cancel')}</Button>
         <Button variant="primary" isDisabled={!use.data} isPending={accept.isPending} onPress={() => { if (use.data) accept.mutate(use.data.version); }}>{t('trail.use.accept')}</Button>
       </>)}>
       {use.isPending && <Skeleton lines={4} />}
