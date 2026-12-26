@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 400 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 403 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ Release 1.0. Customer database: 400 tables. Control-plane database: 34 tables. E
 | customer | doc | 9 |
 | customer | hrm | 259 |
 | customer | iam | 32 |
-| customer | itg | 20 |
+| customer | itg | 23 |
 | customer | job | 5 |
 | customer | meta | 4 |
 | customer | ntf | 8 |
@@ -13434,6 +13434,41 @@ Triggers:
 
 - `tg_client_actions_rules` CREATE TRIGGER tg_client_actions_rules BEFORE UPDATE ON itg.client_actions FOR EACH ROW EXECUTE FUNCTION itg.tg_client_actions_rules()
 
+### itg.connector_events
+
+Health checks of connectors: when, who asked and the result (S1.74d, FR-ADM-INT-03). Requirements: ADM-INT-03. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| catalogue_code | text | no |  | the connector's code in the shipped catalogue |
+| connector_id | uuid | yes |  | fk itg.connectors; null for a connector the operator configures for the installation |
+| occurred_at | timestamp with time zone | no |  |  |
+| outcome | text | no |  |  |
+| error_key | text | yes |  |  |
+| requested_by | uuid | no |  | fk iam.users |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_connector_events_catalogue_code_code` CHECK ((((length(catalogue_code) >= 1) AND (length(catalogue_code) <= 40)) AND (catalogue_code = btrim(catalogue_code))))
+- `ck_connector_events_outcome` CHECK ((outcome = ANY (ARRAY['ok'::text, 'failed'::text, 'not_configured'::text, 'paused'::text, 'blocked'::text])))
+- `fk_connector_events_connector_id` FOREIGN KEY (connector_id) REFERENCES itg.connectors(id)
+- `fk_connector_events_requested_by` FOREIGN KEY (requested_by) REFERENCES iam.users(id)
+- `pk_connector_events` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_connector_events_catalogue_code_occurred_at` CREATE INDEX ix_connector_events_catalogue_code_occurred_at ON itg.connector_events USING btree (catalogue_code, occurred_at)
+- `ix_connector_events_connector_id` CREATE INDEX ix_connector_events_connector_id ON itg.connector_events USING btree (connector_id)
+- `ix_connector_events_requested_by` CREATE INDEX ix_connector_events_requested_by ON itg.connector_events USING btree (requested_by)
+
+Triggers:
+
+- `tg_connector_events_append_only` CREATE TRIGGER tg_connector_events_append_only BEFORE DELETE OR UPDATE ON itg.connector_events FOR EACH ROW EXECUTE FUNCTION itg.tg_refuse_change()
+- `tg_connector_events_no_truncate` CREATE TRIGGER tg_connector_events_no_truncate BEFORE TRUNCATE ON itg.connector_events FOR EACH STATEMENT EXECUTE FUNCTION itg.tg_refuse_change()
+
 ### itg.connectors
 
 Configured connectors (biometric devices, email gateway) in 1.0. Requirements: KRN-INT-05, HRM-ATT-03. Source: kernel.yaml.
@@ -13459,7 +13494,7 @@ Configured connectors (biometric devices, email gateway) in 1.0. Requirements: K
 Constraints:
 
 - `ck_connectors_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
-- `ck_connectors_kind` CHECK ((kind = ANY (ARRAY['biometric'::text, 'email'::text, 'sms'::text])))
+- `ck_connectors_kind` CHECK ((kind = ANY (ARRAY['biometric'::text, 'email'::text, 'sms'::text, 'sftp'::text])))
 - `ck_connectors_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
 - `ck_connectors_provider_code` CHECK ((((length(provider) >= 1) AND (length(provider) <= 40)) AND (provider = btrim(provider))))
 - `ck_connectors_status` CHECK ((status = ANY (ARRAY['active'::text, 'disabled'::text, 'error'::text])))
@@ -13513,6 +13548,116 @@ Indexes:
 - `ix_export_jobs_company_id` CREATE INDEX ix_export_jobs_company_id ON itg.export_jobs USING btree (company_id)
 - `ix_export_jobs_company_id_file_id` CREATE INDEX ix_export_jobs_company_id_file_id ON itg.export_jobs USING btree (company_id, file_id)
 - `ix_export_jobs_job_run_id` CREATE INDEX ix_export_jobs_job_run_id ON itg.export_jobs USING btree (job_run_id)
+
+### itg.file_exchange_runs
+
+One file of a file exchange, or a run that failed before a file: its state, its archive copy and the import or export it became (S1.74d). Requirements: KRN-INT-06. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| exchange_id | uuid | no |  | fk itg.file_exchanges |
+| owner_user_id | uuid | no |  | fk iam.users; the person this run acted as |
+| due_at | timestamp with time zone | no |  | the run time this row is for |
+| file_name | text | yes |  | the name in the folder |
+| size_bytes | bigint | yes |  |  |
+| sha256 | text | yes |  | hex SHA-256 of the content |
+| archive_file_id | uuid | yes |  | fk doc.files; the encrypted copy |
+| import_batch_id | uuid | yes |  | fk itg.import_batches |
+| export_id | uuid | yes |  | fk itg.export_jobs |
+| attempts | integer | no | 0 | default 0; deliveries tried when the server could not be reached |
+| next_attempt_at | timestamp with time zone | yes |  |  |
+| error_key | text | yes |  |  |
+| finished_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_file_exchange_runs_status` CHECK ((status = ANY (ARRAY['checking'::text, 'committing'::text, 'attention'::text, 'exporting'::text, 'done'::text, 'duplicate'::text, 'failed'::text])))
+- `fk_file_exchange_runs_archive_file_id` FOREIGN KEY (archive_file_id) REFERENCES doc.files(id)
+- `fk_file_exchange_runs_exchange_id` FOREIGN KEY (exchange_id) REFERENCES itg.file_exchanges(id)
+- `fk_file_exchange_runs_export_id` FOREIGN KEY (export_id) REFERENCES itg.export_jobs(id)
+- `fk_file_exchange_runs_import_batch_id` FOREIGN KEY (import_batch_id) REFERENCES itg.import_batches(id)
+- `fk_file_exchange_runs_owner_user_id` FOREIGN KEY (owner_user_id) REFERENCES iam.users(id)
+- `pk_file_exchange_runs` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_file_exchange_runs_archive_file_id` CREATE INDEX ix_file_exchange_runs_archive_file_id ON itg.file_exchange_runs USING btree (archive_file_id)
+- `ix_file_exchange_runs_exchange_id_due_at` CREATE INDEX ix_file_exchange_runs_exchange_id_due_at ON itg.file_exchange_runs USING btree (exchange_id, due_at)
+- `ix_file_exchange_runs_exchange_id_sha256` CREATE INDEX ix_file_exchange_runs_exchange_id_sha256 ON itg.file_exchange_runs USING btree (exchange_id, sha256)
+- `ix_file_exchange_runs_export_id` CREATE INDEX ix_file_exchange_runs_export_id ON itg.file_exchange_runs USING btree (export_id)
+- `ix_file_exchange_runs_import_batch_id` CREATE INDEX ix_file_exchange_runs_import_batch_id ON itg.file_exchange_runs USING btree (import_batch_id)
+- `ix_file_exchange_runs_owner_user_id` CREATE INDEX ix_file_exchange_runs_owner_user_id ON itg.file_exchange_runs USING btree (owner_user_id)
+- `ix_file_exchange_runs_status_next_attempt_at` CREATE INDEX ix_file_exchange_runs_status_next_attempt_at ON itg.file_exchange_runs USING btree (status, next_attempt_at)
+
+### itg.file_exchanges
+
+Scheduled inbound and outbound file jobs over a shared folder or SFTP (S1.74d, FR-KRN-INT-06). Requirements: KRN-INT-06. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| name | text | no |  |  |
+| direction | text | no |  |  |
+| content | text | no |  | what the files hold: rows for an import template, exchange rates (FR-ADM-LOC-03), or an export |
+| transport | text | no |  |  |
+| connector_id | uuid | yes |  | fk itg.connectors; the SFTP server; null for a shared folder |
+| folder | text | no |  | relative to the customer's own folder or the SFTP sign-in folder; empty means that folder itself |
+| owner_user_id | uuid | no |  | fk iam.users; the person the runs act as |
+| file_pattern | text | yes |  | inbound: which file names are taken, with * and ? |
+| template_id | uuid | yes |  | fk itg.import_templates; content import |
+| auto_commit | boolean | no | false | default false; inbound: commit without a person when no row has an error |
+| file_name | text | yes |  | outbound: the start of the file name; date and time follow |
+| source | text | yes |  | outbound: the export type (an IExportRowReader code) |
+| format | text | yes |  | outbound |
+| definition | jsonb | yes |  | outbound: the list's query, search, sort, columns and language as the export centre takes them |
+| frequency | text | no |  |  |
+| run_time | text | no |  | HH:mm in time_zone; hourly uses the minutes |
+| time_zone | text | no |  |  |
+| weekday | integer | yes |  | 1 (Monday) to 7 (Sunday) for weekly |
+| month_day | integer | yes |  | 1 to 28 for monthly |
+| next_run_at | timestamp with time zone | no |  |  |
+| last_run_at | timestamp with time zone | yes |  |  |
+| consecutive_failures | integer | no | 0 | default 0 |
+| paused_reason | text | yes |  | localization key of why the exchange was paused |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_file_exchanges_connector` CHECK (((transport = 'sftp'::text) = (connector_id IS NOT NULL)))
+- `ck_file_exchanges_content` CHECK ((content = ANY (ARRAY['import'::text, 'exchange_rates'::text, 'export'::text])))
+- `ck_file_exchanges_content_fields` CHECK ( CASE content     WHEN 'import'::text THEN ((direction = 'inbound'::text) AND (template_id IS NOT NULL) AND (file_pattern IS NOT NULL) AND (source IS NULL))     WHEN 'exchange_rates'::text THEN ((direction = 'inbound'::text) AND (template_id IS NULL) AND (file_pattern IS NOT NULL) AND (source IS NULL) AND auto_commit)     ELSE ((direction = 'outbound'::text) AND (source IS NOT NULL) AND (format IS NOT NULL) AND (definition IS NOT NULL) AND (file_name IS NOT NULL) AND (template_id IS NULL) AND (NOT auto_commit)) END)
+- `ck_file_exchanges_direction` CHECK ((direction = ANY (ARRAY['inbound'::text, 'outbound'::text])))
+- `ck_file_exchanges_format` CHECK ((format = ANY (ARRAY['csv'::text, 'xlsx'::text])))
+- `ck_file_exchanges_frequency` CHECK ((frequency = ANY (ARRAY['hourly'::text, 'daily'::text, 'weekly'::text, 'monthly'::text])))
+- `ck_file_exchanges_name_length` CHECK (((length(name) >= 1) AND (length(name) <= 100)))
+- `ck_file_exchanges_status` CHECK ((status = ANY (ARRAY['active'::text, 'paused'::text])))
+- `ck_file_exchanges_transport` CHECK ((transport = ANY (ARRAY['folder'::text, 'sftp'::text])))
+- `fk_file_exchanges_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_file_exchanges_connector_id` FOREIGN KEY (connector_id) REFERENCES itg.connectors(id)
+- `fk_file_exchanges_owner_user_id` FOREIGN KEY (owner_user_id) REFERENCES iam.users(id)
+- `fk_file_exchanges_template_id` FOREIGN KEY (template_id) REFERENCES itg.import_templates(id)
+- `pk_file_exchanges` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_file_exchanges_connector_id` CREATE INDEX ix_file_exchanges_connector_id ON itg.file_exchanges USING btree (connector_id)
+- `ix_file_exchanges_owner_user_id` CREATE INDEX ix_file_exchanges_owner_user_id ON itg.file_exchanges USING btree (owner_user_id)
+- `ix_file_exchanges_status_next_run_at` CREATE INDEX ix_file_exchanges_status_next_run_at ON itg.file_exchanges USING btree (status, next_run_at)
+- `ix_file_exchanges_template_id` CREATE INDEX ix_file_exchanges_template_id ON itg.file_exchanges USING btree (template_id)
+- `uq_file_exchanges_company_id_name` CREATE UNIQUE INDEX uq_file_exchanges_company_id_name ON itg.file_exchanges USING btree (company_id, lower(name))
 
 ### itg.import_batch_errors
 
@@ -15067,10 +15212,15 @@ Kinds of exchange rate, for example daily, average, budget (FR-KRN-LOC-04; slice
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| expected_interval | text | yes |  | how often a rate is expected; empty means the gap report does not check the type |
+| expected_weekdays | text | yes |  | working_day: the weekdays a rate is expected on, as digits in order, 1 (Monday) to 7 (Sunday), for example 12345 |
+| calendar_id | uuid | yes |  | plain uuid of ref.calendars, checked by the service (a foreign key cannot be added to a table of an earlier slice); working_day: public and religious holidays of this calendar expect no rate |
 
 Constraints:
 
 - `ck_exchange_rate_types_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_exchange_rate_types_expected` CHECK ( CASE     WHEN (expected_interval = 'working_day'::text) THEN ((calendar_id IS NOT NULL) AND (expected_weekdays IS NOT NULL) AND (expected_weekdays ~ '^1?2?3?4?5?6?7?$'::text) AND (expected_weekdays <> ''::text))     ELSE ((calendar_id IS NULL) AND (expected_weekdays IS NULL)) END)
+- `ck_exchange_rate_types_expected_interval` CHECK ((expected_interval = ANY (ARRAY['day'::text, 'working_day'::text, 'month'::text])))
 - `ck_exchange_rate_types_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
 - `pk_exchange_rate_types` PRIMARY KEY (id)
 

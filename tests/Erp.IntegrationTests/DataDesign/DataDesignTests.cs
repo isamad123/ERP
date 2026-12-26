@@ -72,13 +72,14 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.74c-r2: exchange rate types and rates.
         // S1.74c (387, and 389 with doc.printers and doc.print_jobs) and S1.74b2 (CR-182): itg.portable_exports.
         // S1.81a (CR-199 Part A): field journey assignments, the employees they name, and who was covered on each day (review M1).
+        // S1.74d (CR-200): itg.file_exchanges, itg.file_exchange_runs and itg.connector_events.
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "field_journeys");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "field_journey_members");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "field_journey_days");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "field_journey_day_people");
         // S1.75d: card statements and their lines, travel requests, their legs and the advance ledger.
         // S1.75b: the approved rate of a pay period.
-        Assert.Equal(410, design.Count);
+        Assert.Equal(413, design.Count);
         // S1.81b (CR-199 Part B): the ten tables of work-time trails (hrm-trails.yaml).
         Assert.Equal(10, design.Count(t => t.Schema == "hrm" && t.Name.StartsWith("trail_", StringComparison.Ordinal)));
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "field_key_hosts");
