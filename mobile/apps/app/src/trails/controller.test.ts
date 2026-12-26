@@ -1,0 +1,336 @@
+// The trail on the running app (slice S1.81e, CR-199 Part B2; R-2260 to R-2272; FR-HRM-ATT-72, -79, FR-HRM-OFF-03, FR-HRM-PRV-02, -06): the real runtime, keeper, queue, attendance and trail
+// functions over a server and a phone service that are played here. The rules of the service itself are checked on the JVM (modules/erp-trail/checks).
+import { ApiClient } from '@erp/mobile-api-client';
+import type { ClientEnvironment, HttpResponse } from '@erp/mobile-api-client';
+import { sqlitePort } from '../../../../tests/support/sqlPort';
+import type { TrailBegin, TrailNative, TrailRecord } from '../../modules/erp-trail/src';
+import { registerAttendance } from '../attendance/register';
+import type { SessionController } from '../auth/controller';
+import { DatabaseKeeper } from '../offline/keeper';
+import { ShellRuntime } from '../shell/runtime';
+import { registerTrails } from './register';
+
+const T0 = Date.parse('2026-12-28T03:00:00Z');
+const json = (status: number, body: unknown): HttpResponse => ({ status, headers: {}, body: new TextEncoder().encode(JSON.stringify(body)) });
+const turns = async (n = 60) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+const RULES = { sampleIntervalMinutes: 5, minMovementM: 20, accuracyCeilingM: 100, maxPointsPerDay: 60, retentionDays: 30, batteryFloorPercent: 15, pauseAllowed: true, pausesPerDay: 2, pauseMaxMinutes: 30 };
+
+/** The phone's service as the module shows it: what it was told, and what it holds. */
+function service() {
+  const s = { session: null as string | null, open: false, quiet: null as string | null, held: [] as TrailRecord[], erased: 0, begun: [] as TrailBegin[], permitted: true, visible: true, failErase: false };
+  const native: TrailNative = {
+    status: () => ({ session: s.session, open: s.open, running: s.open, quiet: s.quiet, since: null, pauses: 0, held: s.held.length, visible: s.visible, permitted: s.permitted, precise: s.permitted }),
+    begin: async (c) => { s.begun.push(c); s.session = c.session; s.open = s.permitted; },
+    rest: async (kind) => { if (!s.open) return false; s.quiet = kind; return true; },
+    finish: async () => { s.open = false; s.quiet = null; },
+    first: async (n) => s.held.slice(0, n),
+    drop: async (n) => { s.held.splice(0, n); },
+    erase: async () => { s.erased += 1; if (s.failErase) throw new Error('still there'); Object.assign(s, { session: null, open: false, quiet: null, held: [] }); },
+    addListener: () => ({ remove: () => undefined }),
+  };
+  return { s, native, walk: (minute: number) => s.held.push({ session: s.session as string, at: T0 + minute * 60_000, latitude: 24.86, longitude: 67.01, accuracyM: 8, mock: false }) };
+}
+
+function rig() {
+  const phone = service();
+  const server = {
+    offline: false, licensed: true, why: null as string | null, session: null as string | null, thisPhone: true, opens: 's1', refuse: null as string | null, batch: null as string | null, over: false,
+    batches: [] as { sessionId: string; points: unknown[] }[], decisions: [] as string[], asked: 0,
+  };
+  const receipt = (command: string, extra: object = {}) => ({ key: 'k', command, outcome: 'accepted', receivedAt: '2026-12-28T04:00:00Z', ...extra });
+  const env: ClientEnvironment = {
+    transport: async (request) => {
+      if (server.offline) throw new Error('network');
+      const path = request.path.split('?')[0] as string;
+      const body = request.body ? JSON.parse(typeof request.body === 'string' ? request.body : new TextDecoder().decode(request.body)) as Record<string, never> : {};
+      if (path.startsWith('/api/hrm/trails') && !server.licensed) return { status: 404, headers: {}, body: new Uint8Array() };
+      if (path === '/api/hrm/trails/my') {
+        server.asked += 1;
+        return json(200, {
+          companyId: 'c1', asOf: '2026-12-28T04:00:00Z', why: server.why, recorded: !server.why, notice: { versionNo: 1, title: 'Way', body: 'B', whoSees: { en: 'Manager' } }, viewers: [], decision: null, rules: RULES,
+          session: server.session && !server.why ? { sessionId: server.session, openedAt: '2026-12-28T03:00:00Z', mustCloseAt: '2026-12-28T12:30:00Z', thisPhone: server.thisPhone } : null,
+        });
+      }
+      if (path === '/api/hrm/trails/my/decision') {
+        const { decision } = body as unknown as { decision: string };
+        server.decisions.push(decision);
+        server.why = decision === 'accepted' ? null : decision;
+        return json(201, {});
+      }
+      if (path === '/api/hrm/trails/points') {
+        if (server.batch) return json(409, { title: server.batch, receipt: receipt('hrm.trail.points', { outcome: 'rejected', errorCode: server.batch }) });
+        const batch = body as unknown as { sessionId: string; points: unknown[] };
+        server.batches.push(batch);
+        return json(200, { ...receipt('hrm.trail.points'), trail: { sessionId: batch.sessionId, stored: batch.points.length, refused: {}, open: !server.over } });
+      }
+      if (path === '/api/hrm/attendance/mobile-punches') {
+        if (server.refuse) return json(400, { title: server.refuse, receipt: receipt('hrm.attendance.mobile_punch', { outcome: 'rejected', errorCode: server.refuse }) });
+        const { direction } = body as unknown as { direction: string };
+        if (direction === 'in') server.session = server.opens;
+        if (direction === 'out') server.session = null;
+        return json(201, { ...receipt('hrm.attendance.mobile_punch'), punch: { result: 'inside' } });
+      }
+      if (path === '/api/hrm/attendance/location-notice') return json(200, { companyId: 'c1', locationEnabled: false });
+      if (path === '/api/kernel/me') return json(200, { displayName: 'Ayesha', permissions: [], timeZone: 'Asia/Karachi' });
+      if (path === '/api/sync/entities') return json(200, []);
+      return json(404, { title: 'errors.http.404' });
+    },
+    clock: { now: () => new Date(T0) },
+    tokens: { read: async () => ({ accessToken: 'a', refreshToken: 'r', sessionId: 's' }), write: async () => undefined, clear: async () => undefined },
+    device: { installId: 'i', platform: 'android', appVersion: '1.1.0', osVersion: '14', model: 'T' },
+    sha256: async () => 'x',
+  };
+  const secrets = new Map<string, string>();
+  const keys = { get: async (k: string) => secrets.get(k) ?? null, set: async (k: string, v: string) => { secrets.set(k, v); }, remove: async (k: string) => { secrets.delete(k); } };
+  let file: ReturnType<typeof sqlitePort> | null = null;
+  const keeper = new DatabaseKeeper({ keys, randomBytes: (n) => new Uint8Array(n).fill(7), open: async () => ({ ...(file ??= sqlitePort()), close: async () => undefined }), deleteFiles: async () => { file = null; } }, 'erp.db');
+  const session = { shellApi: new ApiClient(env), rawPolicy: async () => null, lastContactAt: async () => env.clock.now(), recordContact: async () => undefined } as unknown as SessionController;
+  const location = { permission: async () => 'granted' as const, request: jest.fn(async () => 'granted' as const), servicesEnabled: async () => true, fix: async () => null, openSettings: () => undefined };
+  /** The app opened (again): the server, the phone's service and the file are the same, nothing else is remembered. */
+  const open = async () => {
+    let n = 0;
+    const run = Math.floor(Math.random() * 1e9);
+    const runtime = new ShellRuntime({ controller: session, keeper, clock: env.clock, newKey: () => `key-${run}-${String(++n).padStart(6, '0')}`, requestPushToken: async () => ({ kind: 'unavailable' }), syncEveryMs: 1, schedule: () => () => undefined });
+    const attendance = registerAttendance(runtime, { clock: env.clock, language: () => 'en', location });
+    const trails = registerTrails(runtime, { location, language: () => 'en', native: phone.native });
+    await runtime.start({ ...runtime.policyView, features: new Set(['hrm.core', 'hrm.field_trails']) });
+    await turns();
+    return { runtime, attendance, trails };
+  };
+  return { phone, server, open, keeper };
+}
+
+const queue = async (runtime: ShellRuntime) => (await runtime.items()).filter((i) => i.command === 'hrm.trail.points');
+
+describe('starting and stopping (R-2264, R-2270)', () => {
+  it('starts only when the server says that a session is open for this phone, with the server\'s rules and time', async () => {
+    const r = rig();
+    const app = await r.open();
+    expect(r.phone.s.begun).toEqual([]);
+    expect(app.trails.mood).toBe('none');
+    await app.attendance.punch('in');
+    await turns();
+    expect(r.phone.s.begun).toEqual([{
+      session: 's1', intervalMs: 300_000, movementM: 20, ceilingM: 100, maxPoints: 60, batteryFloor: 15, pauseMs: 1_800_000, pausesPerDay: 2, remainingMs: 8.5 * 3_600_000, agoMs: 3_600_000,
+      channel: 'My work trail', title: 'Work trail on', on: 'Your way is recorded until you check out.', quiet: 'Nothing is recorded at the moment.',
+    }]);
+    expect(app.trails.mood).toBe('on');
+  });
+
+  it.each([['off', null], ['not_assigned', null], ['not_answered', null], ['declined', null], [null, false]] as const)('does not start: why %s, this phone %s', async (why, thisPhone) => {
+    const r = rig();
+    Object.assign(r.server, { why, thisPhone: thisPhone ?? true });
+    const app = await r.open();
+    await app.attendance.punch('in');
+    await turns();
+    expect(r.phone.s.begun).toEqual([]);
+    expect(app.trails.mood).toBe(why === 'not_answered' ? 'ask' : 'none');
+  });
+
+  it('a check-in without a connection starts nothing until the server has answered it', async () => {
+    const r = rig();
+    const app = await r.open();
+    r.server.offline = true;
+    await app.attendance.punch('in');
+    await turns();
+    expect(r.phone.s.begun).toEqual([]);
+    r.server.offline = false;
+    await app.runtime.syncNow(true);
+    await turns();
+    expect(r.phone.s.begun).toHaveLength(1);
+  });
+
+  it('a check-out and a break count at the tap, also without a connection; back from the break it goes on', async () => {
+    const r = rig();
+    const app = await r.open();
+    await app.attendance.punch('in');
+    await turns();
+    r.server.offline = true;
+    await app.attendance.punch('break_out');
+    await turns();
+    expect([r.phone.s.quiet, app.trails.mood]).toEqual(['break', 'break']);
+    await app.attendance.punch('break_in');
+    await turns();
+    expect(app.trails.mood).toBe('on');
+    await app.attendance.punch('out');
+    await turns();
+    expect([r.phone.s.open, app.trails.mood]).toEqual([false, 'none']);
+  });
+
+  it('a check-out the server refuses is asked about, and recording goes on only because the server says so', async () => {
+    const r = rig();
+    const app = await r.open();
+    await app.attendance.punch('in');
+    await turns();
+    r.server.refuse = 'errors.hrm.location.outside_fence';
+    await app.attendance.punch('out');
+    await turns();
+    expect(r.phone.s.begun).toHaveLength(2);
+    expect(r.phone.s.open).toBe(true);
+    r.server.session = null;
+    await app.attendance.punch('out');
+    await turns();
+    expect(r.phone.s.open).toBe(false);
+  });
+
+  it('an end the server learnt elsewhere, in the answer to a batch or when asked, stops the service', async () => {
+    const r = rig();
+    const app = await r.open();
+    await app.attendance.punch('in');
+    await turns();
+    r.phone.walk(5);
+    r.server.over = true;
+    await app.runtime.syncNow(true);
+    await turns();
+    expect(r.server.batches.map((b) => [b.sessionId, b.points.length])).toEqual([['s1', 1]]);
+    expect(r.phone.s.open).toBe(false);
+    r.phone.s.open = true; r.server.session = null;
+    await app.runtime.syncNow(true);
+    await turns();
+    expect(r.phone.s.open).toBe(false);
+  });
+
+  it('the app opened again goes on with a session the server still knows, and with a break', async () => {
+    const r = rig();
+    const app = await r.open();
+    await app.attendance.punch('in');
+    await app.attendance.punch('break_out');
+    await turns();
+    await app.runtime.stop();
+    const again = await r.open();
+    expect(r.phone.s.begun.length).toBeGreaterThan(1);
+    expect(again.trails.mood).toBe('break');
+  });
+
+  it('no session of the app, no trail: however the session ended, the service stops and keeps what it holds for the same person', async () => {
+    const r = rig();
+    const app = await r.open();
+    await app.attendance.punch('in');
+    await turns();
+    r.phone.walk(5);
+    await app.runtime.stop(); // locked: recording goes on, the store is closed
+    expect(r.phone.s.open).toBe(true);
+    app.runtime.sessionOver();
+    await turns();
+    expect([r.phone.s.open, r.phone.s.held.length, r.phone.s.erased]).toEqual([false, 1, 0]);
+  });
+
+  it('R-2263: with the notifications off, or the location not allowed, the person is told that nothing is recorded', async () => {
+    const r = rig();
+    const app = await r.open();
+    await app.attendance.punch('in');
+    await turns();
+    r.phone.s.visible = false;
+    await app.runtime.syncNow(true);
+    expect(app.trails.mood).toBe('hidden');
+    Object.assign(r.phone.s, { visible: true, permitted: false });
+    await app.runtime.syncNow(true);
+    expect(app.trails.mood).toBe('blocked');
+  });
+});
+
+describe('sending and forgetting (R-2262, R-2269)', () => {
+  it('hands over in the encrypted store first and drops the service\'s copy then; after the answer nothing is left', async () => {
+    const r = rig();
+    const app = await r.open();
+    await app.attendance.punch('in');
+    await turns();
+    for (let m = 5; m < 40; m += 5) r.phone.walk(m);
+    r.server.offline = true;
+    await app.runtime.syncNow(true);
+    expect([r.phone.s.held.length, (await queue(app.runtime)).length]).toEqual([0, 1]);
+    r.server.offline = false;
+    await app.runtime.syncNow(true);
+    await turns();
+    expect(r.server.batches[0]?.points).toHaveLength(7);
+    expect(await queue(app.runtime)).toEqual([]);
+  });
+
+  it.each(['errors.hrm.trail.off', 'errors.hrm.trail.no_consent', 'errors.hrm.trail.session_unknown'])('the answer %s: stopped, and nothing is left on the phone', async (code) => {
+    const r = rig();
+    const app = await r.open();
+    await app.attendance.punch('in');
+    await turns();
+    r.phone.walk(5);
+    r.server.batch = code;
+    await app.runtime.syncNow(true);
+    await turns();
+    expect([r.phone.s.session, r.phone.s.held, await queue(app.runtime)]).toEqual([null, [], []]);
+  });
+
+  it('a refusal about an earlier session leaves the running one alone', async () => {
+    const r = rig();
+    const app = await r.open();
+    await app.attendance.punch('in');
+    await turns();
+    r.phone.s.held.push({ session: 'old', at: T0, latitude: 1, longitude: 1, accuracyM: 1, mock: false });
+    r.server.batch = 'errors.hrm.trail.session_unknown';
+    await app.runtime.syncNow(true);
+    await turns();
+    expect([r.phone.s.open, r.phone.s.erased, await queue(app.runtime)]).toEqual([true, 0, []]);
+  });
+
+  it('the licence is gone (404): stopped and deleted, also what waited; a failing or shut server says nothing', async () => {
+    const r = rig();
+    const app = await r.open();
+    await app.attendance.punch('in');
+    await turns();
+    r.phone.walk(5);
+    r.server.offline = true;
+    await app.runtime.syncNow(true);
+    expect([r.phone.s.open, r.phone.s.erased]).toEqual([true, 0]);
+    Object.assign(r.server, { offline: false, licensed: false });
+    await app.runtime.syncNow(true);
+    await turns();
+    expect([r.phone.s.session, r.phone.s.open, await queue(app.runtime)]).toEqual([null, false, []]);
+  });
+
+  it('FR-HRM-PRV-06: taking the yes back works at once and without a connection; the server is told later and recording never starts again in between', async () => {
+    const r = rig();
+    const app = await r.open();
+    await app.attendance.punch('in');
+    await turns();
+    r.phone.walk(5);
+    r.server.offline = true;
+    expect(await app.trails.answer('withdrawn')).toEqual({ kind: 'refused', code: 'withdraw_waiting' });
+    expect([r.phone.s.session, r.phone.s.held, await queue(app.runtime), r.server.decisions]).toEqual([null, [], [], []]);
+    await app.runtime.stop();
+    const begun = r.phone.s.begun.length;
+    r.server.offline = false;
+    await r.open(); // killed and opened again: the server still thinks that recording runs
+    expect(r.server.decisions).toEqual(['withdrawn']);
+    expect(r.phone.s.begun).toHaveLength(begun);
+  });
+
+  it('declining deletes too, and accepting asks for the notification and the location but starts nothing by itself', async () => {
+    const r = rig();
+    r.server.why = 'not_answered';
+    const app = await r.open();
+    expect(app.trails.mood).toBe('ask');
+    expect(await app.trails.answer('declined')).toMatchObject({ kind: 'done' });
+    r.server.why = 'not_answered';
+    expect(await app.trails.answer('accepted')).toMatchObject({ kind: 'done' });
+    expect(r.server.decisions).toEqual(['declined', 'accepted']);
+    expect(r.phone.s.begun).toEqual([]);
+  });
+
+  it('R-1802: another person on the phone starts with nothing of the one before', async () => {
+    const r = rig();
+    r.server.why = 'not_answered';
+    const app = await r.open();
+    await app.runtime.stop();
+    await r.keeper.erase();
+    expect([app.trails.my, app.trails.mood]).toEqual([null, 'none']);
+  });
+
+  it('a customer without trails is never asked anything', async () => {
+    const r = rig();
+    const app = await r.open();
+    const asked = r.server.asked;
+    await app.runtime.start({ ...app.runtime.policyView, features: new Set(['hrm.core']) });
+    app.trails.forget();
+    await app.runtime.syncNow(true);
+    await turns();
+    expect(r.server.asked).toBe(asked);
+  });
+});

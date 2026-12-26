@@ -1,8 +1,8 @@
-# Work-time trails threat model (slices S1.81b server and S1.81d web, CR-199 Part B)
+# Work-time trails threat model (slices S1.81b server, S1.81d web and S1.81e phone, CR-199 Part B)
 
 Scope: everything on the server that decides about, stores, shows or removes the positions a phone records between a person's check-in and check-out (`/api/hrm/trails*`, the mobile command
-`hrm.trail.points`, the jobs `hrm.trail_sessions_close` and `hrm.trail_purge`, the consumer `hrm.trail_device_ends`, the export `hrm.trail_day`). The web screens (`/time/trails`, `/me/trails`, S1.81d) have their own rows below; the phone service (Part B2) extends this
-document when it is built. Rulings R-1910 to R-1914, R-1930 to R-1949 and R-2150 to R-2157 (`docs/registers/risks-and-changes.md`). Fresh review: `docs/reviews/S1.81b-review.md`.
+`hrm.trail.points`, the jobs `hrm.trail_sessions_close` and `hrm.trail_purge`, the consumer `hrm.trail_device_ends`, the export `hrm.trail_day`). The web screens (`/time/trails`, `/me/trails`, S1.81d) have their own rows below, and so has the phone
+(S1.81e, the app's module `erp-trail` and its function `trails`). Rulings R-1910 to R-1914, R-1930 to R-1949, R-2150 to R-2157 and R-2260 to R-2272 (`docs/registers/risks-and-changes.md`). Fresh review: `docs/reviews/S1.81b-review.md`.
 
 ## What is protected
 Where a named person was, minute by minute, during work. That can show a doctor, a union office, a place of worship or a second job, and it invites control beyond its purpose. The person is the one to protect most;
@@ -36,6 +36,11 @@ alone; the person's own phone (a changed app sending false or extra points); som
 | **Positions left in the browser** (S1.81d) | Held in memory only while on show: never in browser storage, the address, the title or the console; dropped when a choice changes, the screen is left, a tab is changed or somebody signs out in any tab. Requests are `no-store`. | `trails.test.tsx`, `my-trails.test.tsx`, review S1.81d |
 | **A look nobody chose** (S1.81d) | A look is asked only on a press of the button (R-2212); a person the list in force no longer names is not chosen (review M2); no export button on any screen. The supervisor's screen draws only the parts the answer holds, never a reason for a gap, a line across a gap or any figure worked out from positions. | `trails.test.tsx` |
 | **A safeguard silently lost on a screen** (S1.81d) | The protected list and assignments are saved only when every typed number and held id has been looked up; what the viewer may not read is kept and said (review M1). | `trails.test.tsx` |
+| **The phone records when nobody said so** (S1.81e) | The service starts only from the server's answer that a session is open for this person on this phone, for the time the server leaves it, counted on a clock that cannot be set (R-2264). It never starts at boot, by itself or from another app; no background location permission exists in the package (R-2260). | `controller.test.ts`, `service.test.ts`, `TrailRecorderChecks`, `gates.mjs`, `build-android.mjs`, `TrailContractTests` |
+| **Recording nobody can see** (S1.81e) | A standing notification that comes back when it is swiped away, and a bar on every screen. Without the notification nothing is recorded (R-2263). | `service.test.ts`, `controller.test.ts`, `screens.test.tsx` |
+| **A lost or stolen phone, a backup, a copy to a new phone** (S1.81e) | Positions wait only sealed under a Keystore key or in the encrypted store, outside every backup and transfer, and leave the phone's store when the server has answered (R-2262). | `TrailRecorderChecks`, `trails.test.ts`, `transferProblems` |
+| **The next person on the phone, or one who changed their mind** (S1.81e) | Everything goes with the encrypted store at sign-out, wipe and another person's sign-in; at declining, withdrawing (at once, also offline) and when the company's right is gone (R-2269). | `controller.test.ts`, `TrailContractTests` |
+| **More kept than the rules ask for** (S1.81e) | The phone leaves out what is too soon, too near, not accurate enough or beyond the day's number, and does not listen during a pause, a break, below the battery level (R-2266 to R-2268). | `TrailRecorderChecks` (also with 300 random days) |
 | **Another customer** | One database per customer; every route is probed across customers. | `HrmProbe.Trails` (19 routes) |
 
 ## Known limits, accepted or for the review
@@ -47,6 +52,9 @@ alone; the person's own phone (a changed app sending false or extra points); som
 - People who join an assigned unit, or come to match a rule, after it was approved are covered without a new approval; the second-person number counts the first day (as S1.81a, R-1918). Protected people are the exception.
 - Several small assignments by one person are not added up. They are all in the change log and on the assignment list.
 - Two people who agree can approve anything between them. The access log and the change log are the record.
+- **A locked app hears nothing from the server** (R-2265): after a check-out at a gate reader, a withdrawal on the web or the switch, the phone may go on until the app is opened or the session's latest end. What it holds is sealed, refused and deleted; nobody ever sees it.
+- The phone's maker may stop a foreground service to save battery; the person sees the notification go, and the time is a gap "app stopped". The app never starts the service again by itself.
+- On a phone taken over by malware or by its owner (rooted), what the service sees can be read or falsified. The server flags the risk signals.
 - A false position the phone does not notice is stored as a true one. A trail is no proof, and the acceptable-use text says so.
 - An ended sign-in is learnt from an event, a few seconds later; the end is set to the time it happened and what lies after it is cleared.
 - Whether recording is lawful for a customer is their counsel's view. The product records who confirmed it and when; it does not judge it (R-1914).

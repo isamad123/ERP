@@ -161,6 +161,9 @@ class TrailRecorder(private val box: TrailBox, private val distanceM: (Double, D
   /** How long without a position counts as "no signal": three intervals (R-2267). */
   private fun silent(s: TrailState, now: Moment): Boolean = s.heard.until(now) > 3 * s.rules.intervalMs
 
+  /** Why nothing could be heard while the service was not running. */
+  private fun missed(s: TrailState, now: Moment) = if (s.heard.boot != now.boot) DEVICE_OFF else STOPPED
+
   private fun over(s: TrailState, now: Moment): Boolean = s.end.until(now) >= 0
 
   /** Ends whatever kept the phone quiet and writes it down; a break is written nowhere, the server knows it from the punches. */
@@ -182,6 +185,7 @@ class TrailRecorder(private val box: TrailBox, private val distanceM: (Double, D
    * up to date. Otherwise the time since the phone last heard a position is a gap: the phone was restarted, the permission was gone or the app was stopped.
    */
   fun begin(rules: TrailRules, remainingMs: Long, agoMs: Long, day: String, now: Moment, live: Boolean, permitted: Boolean) {
+    if (remainingMs <= 0) return finish(now, live)
     val before = state
     val end = now.plus(remainingMs)
     var s: TrailState
@@ -189,7 +193,7 @@ class TrailRecorder(private val box: TrailBox, private val distanceM: (Double, D
       s = before.copy(rules = rules, end = end, open = true)
       if (!live || !before.open) {
         // The app was stopped, the phone restarted, or the phone had ended the session itself (a check-out the server then refused).
-        val cause = if (before.heard.boot != now.boot) DEVICE_OFF else STOPPED
+        val cause = missed(before, now)
         if (s.quiet == null) {
           if (permitted) {
             gap(s, cause, s.heard, now)
@@ -200,7 +204,7 @@ class TrailRecorder(private val box: TrailBox, private val distanceM: (Double, D
         }
       }
     } else {
-      if (before != null) finish(now)
+      if (before != null) finish(now, live)
       val sameDay = before?.day == day
       s = TrailState(rules, end, now.plus(-agoMs), day, points = if (sameDay) before.points else 0, pauses = if (sameDay) before.pauses else 0)
       if (agoMs > rules.intervalMs) {
@@ -281,12 +285,15 @@ class TrailRecorder(private val box: TrailBox, private val distanceM: (Double, D
     box.put(if (kind == null) wake(s, now) else hush(s, kind, now))
   }
 
-  /** The session is over for this phone. */
-  fun finish(now: Moment) {
+  /** The session is over for this phone, at its latest end at the most. [live]: the service has been running until now; otherwise the time since it was last heard is a gap. */
+  fun finish(now: Moment, live: Boolean = true) {
     val s = state ?: return
     if (!s.open) return
-    if (s.quiet != null) wake(s, now) else if (silent(s, now)) gap(s, NO_SIGNAL, s.heard, now)
-    box.put(closed(s).copy(heard = now))
+    val at = if (over(s, now)) s.end else now
+    if (s.quiet != null) wake(s, at)
+    else if (!live) gap(s, missed(s, now), s.heard, at)
+    else if (silent(s, at)) gap(s, NO_SIGNAL, s.heard, at)
+    box.put(closed(s).copy(heard = at))
   }
 
   /** When time alone will change something next: the latest end, or the end of a pause. */

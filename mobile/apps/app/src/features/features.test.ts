@@ -21,6 +21,7 @@ import { profileOfflineFeatures } from '../profile/register';
 import { requestsOfflineFeatures } from '../requests/register';
 import { searchOfflineFeatures } from '../search/register';
 import { tasksOfflineFeatures } from '../tasks/register';
+import { trailsOfflineFeatures } from '../trails/register';
 import { workspaceOfflineFeatures } from '../workspace/register';
 import { SERVICES, ScreenRegistry, TABS } from '../shell/navigation';
 import type { ShellRuntime } from '../shell/runtime';
@@ -31,13 +32,13 @@ const script = join(__dirname, '..', '..', '..', '..', 'scripts', 'features.mjs'
 
 function registered(): string[] {
   const screens = new ScreenRegistry();
-  const shell = { screens, registerPreparer: () => undefined, onForget: () => undefined } as unknown as ShellRuntime;
+  const shell = { screens, registerPreparer: () => undefined, onForget: () => undefined, companions: [] } as unknown as ShellRuntime;
   const ports = { clock: { now: () => new Date(0) }, location: {}, files: {}, language: () => 'en', newId: () => 'id', proof: {} } as unknown as FeaturePorts;
   for (const feature of FEATURES) feature.register(shell, ports);
   return [...TABS, ...SERVICES].map((d) => d.code).concat(['leave.decision', 'documents.letters']).filter((code) => screens.has(code));
 }
 
-function generate(env: Partial<Record<'ERP_DISTRIBUTION' | 'ERP_FEATURES', string>>): { status: number | null; text: string; error: string } {
+function generate(env: Partial<Record<'ERP_DISTRIBUTION' | 'ERP_FEATURES' | 'ERP_WITHOUT_TRAILS', string>>): { status: number | null; text: string; error: string } {
   const out = join(mkdtempSync(join(tmpdir(), 'features-')), 'chosen.g.ts');
   const childEnv: Record<string, string> = { PATH: process.env.PATH ?? '' };
   for (const [key, value] of Object.entries(env)) if (value !== undefined) childEnv[key] = value;
@@ -48,20 +49,20 @@ function generate(env: Partial<Record<'ERP_DISTRIBUTION' | 'ERP_FEATURES', strin
 }
 
 describe('S1.78c functions of a build (CR-171)', () => {
-  it('the store build carries all eighteen functions and every screen (S1.71c adds assets, exit and own grievances)', () => {
-    expect(FEATURES.map((f) => f.code)).toEqual(['attendance', 'leave', 'tasks', 'profile', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'requests', 'announcements', 'directory', 'search', 'workspace', 'assets', 'exit', 'cases']);
+  it('the store build carries all nineteen functions and every screen (S1.71c adds assets, exit and own grievances, S1.81e the work-time trail)', () => {
+    expect(FEATURES.map((f) => f.code)).toEqual(['attendance', 'leave', 'tasks', 'profile', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'requests', 'announcements', 'directory', 'search', 'workspace', 'assets', 'exit', 'cases', 'trails']);
     expect(LEFT_OUT).toEqual([]);
-    expect(registered()).toEqual(['attendance', 'tasks', 'leave', 'profile', 'payslips', 'documents', 'requests', 'learning', 'performance', 'announcements', 'directory', 'search', 'jobs', 'benefits', 'tax', 'assets', 'exit', 'cases', 'leave.decision', 'documents.letters']);
+    expect(registered()).toEqual(['attendance', 'tasks', 'leave', 'profile', 'payslips', 'documents', 'requests', 'learning', 'performance', 'announcements', 'directory', 'search', 'jobs', 'benefits', 'tax', 'assets', 'exit', 'cases', 'trails', 'leave.decision', 'documents.letters']);
   });
 
-  it('R-1802: the functions that remember an accepted location notice (attendance, field tasks) register how they forget it when another person takes the phone', () => {
+  it('R-1802: the functions that remember an accepted location notice (attendance, field tasks) register how they forget it when another person takes the phone (S1.81e: the trail too)', () => {
     const forgets = (code: string): number => {
       let n = 0;
-      const shell = { screens: new ScreenRegistry(), registerPreparer: () => undefined, onForget: () => { n += 1; } } as unknown as ShellRuntime;
+      const shell = { screens: new ScreenRegistry(), registerPreparer: () => undefined, onForget: () => { n += 1; }, companions: [] } as unknown as ShellRuntime;
       FEATURES.find((f) => f.code === code)?.register(shell, { clock: { now: () => new Date(0) }, location: {}, files: {}, language: () => 'en', newId: () => 'id', proof: {} } as unknown as FeaturePorts);
       return n;
     };
-    expect([forgets('attendance'), forgets('tasks')]).toEqual([1, 1]);
+    expect([forgets('attendance'), forgets('tasks'), forgets('trails')]).toEqual([1, 1, 1]);
   });
 
   it('the offline matrix is the same list in the same order as before', () => {
@@ -69,7 +70,7 @@ describe('S1.78c functions of a build (CR-171)', () => {
       ...attendanceOfflineFeatures, ...tasksOfflineFeatures, ...leaveOfflineFeatures, ...profileOfflineFeatures, ...documentsOfflineFeatures,
       ...payOfflineFeatures, ...learningOfflineFeatures, ...performanceOfflineFeatures, ...jobsOfflineFeatures, ...benefitsOfflineFeatures,
       ...requestsOfflineFeatures, ...newsOfflineFeatures, ...directoryOfflineFeatures, ...searchOfflineFeatures, ...workspaceOfflineFeatures,
-      ...assetsOfflineFeatures, ...exitOfflineFeatures, ...casesOfflineFeatures,
+      ...assetsOfflineFeatures, ...exitOfflineFeatures, ...casesOfflineFeatures, ...trailsOfflineFeatures,
     ]);
   });
 
@@ -79,9 +80,9 @@ describe('S1.78c functions of a build (CR-171)', () => {
     expect(text).toContain("import { feature as attendance } from './attendance';");
     expect(text).toContain("import { feature as leave } from './leave';");
     expect(text).toContain("import { feature as profile } from './profile';");
-    for (const code of ['tasks', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'requests', 'announcements', 'directory', 'search', 'workspace', 'assets', 'exit', 'cases']) expect(text).not.toContain(`from './${code}'`);
+    for (const code of ['tasks', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'requests', 'announcements', 'directory', 'search', 'workspace', 'assets', 'exit', 'cases', 'trails']) expect(text).not.toContain(`from './${code}'`);
     expect(text).toContain('export const FEATURES: readonly AppFeature[] = [attendance, leave, profile];');
-    expect(text).toContain('export const LEFT_OUT: readonly string[] = ["tasks", "documents", "pay", "learning", "performance", "jobs", "benefits", "requests", "announcements", "directory", "search", "workspace", "assets", "exit", "cases"];');
+    expect(text).toContain('export const LEFT_OUT: readonly string[] = ["tasks", "documents", "pay", "learning", "performance", "jobs", "benefits", "requests", "announcements", "directory", "search", "workspace", "assets", "exit", "cases", "trails"];');
   });
 
   it('without a list, or in the store build, every function is carried', () => {
@@ -90,6 +91,19 @@ describe('S1.78c functions of a build (CR-171)', () => {
       const { status, text } = generate(env);
       expect(status).toBe(0);
       expect(text).toContain('export const LEFT_OUT: readonly string[] = [];');
+    }
+  });
+
+  it('S1.81e, CR-199 section 5 item 10: either distribution can be built without the trail, and its service and permissions follow the same choice', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- the config plugin is plain JavaScript
+    const { withoutTrails } = require('../../plugins/erp-trail.js') as { withoutTrails: (env: object) => boolean };
+    for (const [env, without] of [
+      [{}, false], [{ ERP_WITHOUT_TRAILS: '1' }, true], [{ ERP_DISTRIBUTION: 'private' }, false], [{ ERP_DISTRIBUTION: 'private', ERP_FEATURES: 'leave, trails' }, false],
+      [{ ERP_DISTRIBUTION: 'private', ERP_FEATURES: 'leave' }, true], [{ ERP_DISTRIBUTION: 'private', ERP_FEATURES: 'leave,trails', ERP_WITHOUT_TRAILS: '1' }, true],
+    ] as const) {
+      expect(withoutTrails(env)).toBe(without);
+      const { status, text } = generate(env);
+      expect([status, text.includes("from './trails'")]).toEqual([0, !without]);
     }
   });
 

@@ -207,6 +207,18 @@ fun main() {
     same(false, p.recorder.state!!.open)
   }
 
+  case("R_2267_a_session_that_ended_while_the_app_was_stopped_tells_the_time_lost_and_is_never_opened_again") {
+    val p = Phone()
+    p.begin(0, end = 200)
+    p.fix(195, 0)
+    p.recorder.finish(p.at(230), live = false)
+    same(listOf(Triple("no_signal", 0.0, 195.0), Triple("app_stopped", 195.0, 200.0)), p.gaps())
+    p.begin(240, end = 200)
+    p.fix(241, 500)
+    same(false, p.recorder.state!!.open)
+    same(3, p.box.held())
+  }
+
   case("R_2264_the_servers_later_words_change_the_end_and_the_rules_of_a_running_session_without_a_gap") {
     val p = Phone()
     p.begin(0)

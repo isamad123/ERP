@@ -113,7 +113,7 @@ export function trailBatch(held: readonly HeldRecord[]): { request: EnqueueReque
   }
   if (points.length + gaps.length === 0) return { request: null, used };
   // R-2262: the phone's copy loses the positions and times as soon as the server has answered.
-  return { request: { command: TRAIL_COMMAND, path: `${ROOT}/points`, body: { sessionId, points, gaps }, orderGroup: 'trail', redactOnSettle: ['points', 'gaps'] }, used };
+  return { request: { command: TRAIL_COMMAND, path: `${ROOT}/points`, body: { sessionId, points, gaps }, orderGroup: `trail:${sessionId}`, redactOnSettle: ['points', 'gaps'] }, used };
 }
 
 /** Whether the server's answer to a batch says that its session is over. */

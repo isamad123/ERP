@@ -69,7 +69,7 @@ class ErpTrailModule : Module() {
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("finish") {
-      synchronized(Trail) { Trail.recorder(context).finish(Trail.now(context)) }
+      synchronized(Trail) { Trail.recorder(context).finish(Trail.now(context), Trail.service != null) }
       Trail.service?.look()
       Unit
     }.runOnQueue(Queues.MAIN)

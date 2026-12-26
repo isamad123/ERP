@@ -37,4 +37,27 @@ describe('modules a release leaves out', () => {
     expect(app.filter((f) => used.test(readFileSync(f, 'utf8')))).toEqual([]);
     expect(readdirSync(build).filter((f) => f.endsWith('.js') && f !== 'index.js' && readFileSync(join(build, f), 'utf8').includes("'./hooks'"))).toEqual([]);
   });
+
+  it('S1.81e, R-2261: React Native\'s front door loses the lists, touchables and the iOS push module, and only in a release; what Modal needs of the lists stays', () => {
+    const door = join(root, 'node_modules/react-native/index.js');
+    const { REACT_NATIVE } = from('./left-out.js') as { REACT_NATIVE: Record<string, string> };
+    const text = readFileSync(door, 'utf8');
+    for (const [name, module] of Object.entries(REACT_NATIVE)) {
+      expect(text).toMatch(new RegExp(`(get ${name}\\(\\)|'${name}', \\{\\s*configurable: true,\\s*get\\(\\))[^}]*require\\('${module.replace(/[.]/g, '\\.')}'\\)`)); // still the way the library brings it along
+      expect([name, resolve(false, door, module), resolve(true, door, module)]).toEqual([name, 'empty', 'sourceFile']);
+    }
+    for (const kept of ['./Libraries/Components/ScrollView/ScrollView', './Libraries/Modal/Modal', './Libraries/Components/Pressable/Pressable']) expect(resolve(false, door, kept)).toBe('sourceFile');
+    const lists = join(root, 'node_modules/@react-native/virtualized-lists/index.js');
+    expect([resolve(false, lists, './Lists/VirtualizedList'), resolve(false, lists, './Lists/VirtualizedListContext')]).toEqual(['empty', 'sourceFile']);
+  });
+
+  it('S1.81e, R-2261: neither the app nor a module that asks for react-native names one of them; the check of the finished bundle finds each way of asking', async () => {
+    const { bundleProblems, leftOutProblems } = (await import(join(root, 'scripts/left-out-check.mjs'))) as { bundleProblems: (paths: string[], read?: (p: string) => string) => string[]; leftOutProblems: (path: string, text: string) => string[] };
+    expect(bundleProblems([...sources(join(root, 'apps/app')), ...sources(join(root, 'packages'))])).toEqual([]);
+    for (const bad of ["import { View, FlatList } from 'react-native';", "import { TouchableOpacity as T } from 'react-native';", "const L = require('react-native').SectionList;", "import * as RN from 'react-native';", "const { X } = require('react-native');"]) {
+      expect(leftOutProblems('x.js', bad)).toHaveLength(1);
+    }
+    for (const good of ["import type { FlatList } from 'react-native';", "import { View, type FlatListProps } from 'react-native';", "// import { FlatList } from 'react-native';", "import { ScrollView } from 'react-native';"]) expect(leftOutProblems('x.js', good)).toEqual([]);
+    expect(bundleProblems(['/m/node_modules/react-native/Libraries/Lists/FlatList.js'], () => '')).toHaveLength(1);
+  });
 });
