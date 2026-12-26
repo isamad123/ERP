@@ -105,7 +105,13 @@ public sealed class FieldAccessMap
 /// fields as that role alone sees them.
 /// </summary>
 public sealed record FieldAccessPart<T>(Expression<Func<T, bool>>? Covers, FieldAccessMap Map)
-    where T : class;
+    where T : class
+{
+    private Func<T, bool>? _covers;
+
+    /// <summary>Whether the part covers this row, judged in memory; the rule is compiled once for the plan (review S1.84 L3).</summary>
+    public bool CoversRow(T row) => Covers is null || (_covers ??= Covers.Compile())(row);
+}
 
 /// <summary>
 /// Field access per row (review S1.06 finding 3, CR-025): a row's fields are the most open access among the roles that
@@ -146,7 +152,7 @@ public static class FieldAccessPlans
         ArgumentNullException.ThrowIfNull(row);
         return plan is { Uniform: { } uniform, CoversEveryRow: true }
             ? uniform
-            : FieldAccessMap.Merge([.. plan.Parts.Where(p => p.Covers is null || p.Covers.Compile()(row)).Select(p => p.Map)]);
+            : FieldAccessMap.Merge([.. plan.Parts.Where(p => p.CoversRow(row)).Select(p => p.Map)]);
     }
 
     /// <summary>
@@ -468,12 +474,21 @@ public sealed record ResourceAccess(
 
 /// <summary>Every resource of the modules the host loads (registered by the host from each module's generated catalogue).</summary>
 /// <param name="resources">The resources with their generated fields.</param>
-/// <param name="handWritten">Fields a service made by hand beside them and asks field rules about (the files of a record, a sealed position); S1.84b, R-2291.</param>
+/// <param name="handWritten">Fields a service made by hand and asks field rules about (the files of a record that has no file column, a sealed position): they join the fields of their resource,
+/// so a rule may name them, the role console shows them, and "a rule opens a field only as far as one's own access" covers them (S1.84a, review M2).</param>
 public sealed class ResourceCatalog(IEnumerable<ResourceAccess> resources, IEnumerable<FieldCatalog>? handWritten = null)
 {
     private readonly ILookup<string, FieldCatalog> _handWritten = (handWritten ?? []).ToLookup(c => c.Resource, StringComparer.Ordinal);
 
-    private readonly Dictionary<string, ResourceAccess> _byName = resources.ToDictionary(r => r.Resource, StringComparer.Ordinal);
+    private readonly Dictionary<string, ResourceAccess> _byName = Join(resources, handWritten ?? []).ToDictionary(r => r.Resource, StringComparer.Ordinal);
+
+    private static IEnumerable<ResourceAccess> Join(IEnumerable<ResourceAccess> resources, IEnumerable<FieldCatalog> handWritten)
+    {
+        var extra = handWritten.ToLookup(c => c.Resource, StringComparer.Ordinal);
+        return resources.Select(r => extra[r.Resource].SelectMany(c => c.DesignFields).Where(f => !r.Fields.DesignFields.Any(d => d.Key == f.Key)).DistinctBy(f => f.Key).ToList() is { Count: > 0 } added
+            ? r with { Fields = new FieldCatalog(r.Resource, [.. r.Fields.DesignFields, .. added]) }
+            : r);
+    }
 
     public IReadOnlyCollection<ResourceAccess> All => _byName.Values;
 
@@ -481,7 +496,7 @@ public sealed class ResourceCatalog(IEnumerable<ResourceAccess> resources, IEnum
 
     /// <summary>Every field some reader asks field rules about, generated and hand-written, for a resource the host may not know (then the hand-written ones only).</summary>
     public IEnumerable<FieldInfo> FieldsOf(string resource) =>
-        (Find(resource)?.Fields.Fields ?? []).Concat(_handWritten[resource].SelectMany(c => c.Fields)).Distinct();
+        Find(resource)?.Fields.Fields ?? _handWritten[resource].SelectMany(c => c.Fields).DistinctBy(f => f.Key);
 }
 
 /// <summary>

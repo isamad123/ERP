@@ -150,7 +150,8 @@ public sealed partial class WorkflowEngine
         var classed = request.Type.Fields.Where(f => f.FieldClass is not null).Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
         var me = work.Actor;
         if (classed.Count == 0 || request.Instance.RequesterUserId == me || request.Instance.SubjectUserIds.Contains(me)
-            || tasks.Any(t => t.AssigneeUserId == me || t.ActedBy == me || t.ActingForUserId == me))
+            || tasks.Any(t => t.AssigneeUserId == me || t.ActedBy == me || t.ActingForUserId == me)
+            || await InMyInboxAsync(work, request.Instance.Id, ct).ConfigureAwait(false))
         {
             return [];
         }
@@ -161,11 +162,25 @@ public sealed partial class WorkflowEngine
             var row = new WorkflowInstance { Id = request.Instance.Id, CompanyId = request.Instance.CompanyId, RequesterUserId = request.Instance.RequesterUserId };
             if (plan.OfCovered(row).Of("context") >= FieldAccessLevel.ReadOnly)
             {
+                if (accessLog is not null)
+                {
+                    await accessLog.RecordAsync("wf.workflow_instances", request.Instance.Id, ["context"], "view", 1, ct).ConfigureAwait(false); // somebody outside the request reads its personal values (review S1.84 L4)
+                }
+
                 return [];
             }
         }
 
         return classed;
+    }
+
+    /// <summary>Whether the request waits for me: a task of mine, of a role I hold, or of somebody I stand in for (review S1.84 N1).</summary>
+    private async Task<bool> InMyInboxAsync(WorkflowWork work, Guid instanceId, CancellationToken ct)
+    {
+        var types = (await LicensedTypesAsync(ct).ConfigureAwait(false)).Select(t => t.Code).ToArray();
+        return await work.ScalarAsync<bool>(Access.AccessSnapshot.AssignmentsCte + "select exists (select 1 from (" + InboxSql
+            + ") q(id, step_key, assignee_user_id, assignee_role_id, created_at, due_at, waiting, instance_id, escalation_level, document_type) where q.instance_id = $6)",
+            ct, work.Actor, ApproverResolution.Today(work), types, work.Now, ConfidentialTypes(), instanceId).ConfigureAwait(false);
     }
 
     private static JsonElement Without(JsonElement values, HashSet<string> withheld) => values.ValueKind != JsonValueKind.Object ? values

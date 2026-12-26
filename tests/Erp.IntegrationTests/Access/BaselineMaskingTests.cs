@@ -39,7 +39,10 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
     /// <summary>The fields each role keeps open (resource, column) and their level: everything else personal is masked and restricted hidden.</summary>
     private static readonly Dictionary<string, Dictionary<(string, string), string>> Kept = new(StringComparer.Ordinal)
     {
-        ["payroll_approver"] = new(Names),
+        ["payroll_approver"] = new(Names)
+        {
+            [("hrm.parallel_runs", "file_id")] = "read_only", // S1.84a (R-2280): they sign the comparison off
+        },
         ["finance_approver"] = new(Names),
         ["auditor"] = new(Names),
         ["executive"] = [], // S1.69c: aggregates only (R-1390); no name, no contact, no salary
@@ -52,6 +55,10 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
             [("hrm.form_responses", "score")] = "read_only",
             [("hrm.review_assignments", "reviewer_employment_id")] = "read_only",
             [("hrm.increment_proposals", "rating")] = "read_only", // S1.84a (R-2281): the rating of the review they wrote, on the raise they recommend
+            [("hrm.leave_requests", "file_ids")] = "read_only", // S1.84a (R-2280): the files the manager opens for the team
+            [("hrm.regularization_requests", "file_ids")] = "read_only",
+            [("hrm.duty_requests", "file_ids")] = "read_only",
+            [("hrm.learning_records", "certificate_file_id")] = "read_only",
         },
     };
 
@@ -61,6 +68,9 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         ("hrm.persons", "date_of_birth"), ("hrm.persons", "religion"), ("hrm.person_relations", "date_of_birth"), ("hrm.person_relations", "gender"),
         ("hrm.review_participants", "final_rating"), ("hrm.review_participants", "final_score"), ("hrm.form_responses", "score"),
         ("hrm.increment_proposals", "rating"), ("hrm.attendance_exceptions", "distance_m"), ("wf.workflow_instances", "context"), ("wf.workflow_history", "details"), ("iam.maker_checker_requests", "payload"), // S1.84a (R-2281)
+        // Which files a record has: half an id says there is one, so it is hidden, not masked (S1.84a, review M2).
+        ("hrm.leave_requests", "file_ids"), ("hrm.attendance_exceptions", "file_ids"), ("hrm.regularization_requests", "file_ids"), ("hrm.duty_requests", "file_ids"), ("hrm.tax_elections", "file_ids"),
+        ("hrm.previous_employer_income", "file_id"), ("hrm.statutory_returns", "file_id"), ("hrm.learning_records", "certificate_file_id"), ("hrm.id_cards", "file_id"), ("hrm.parallel_runs", "file_id"),
     ];
 
     /// <summary>Resources whose whole <c>class:personal</c> the four roles hide (a resource rule), so a personal column of theirs no role keeps is hidden, not masked.</summary>
@@ -115,6 +125,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         var admin = await _h.UserAsync(Ct, null, "tenant_admin");
         var columns = ClassedColumns();
         var checkedCount = 0;
+        var wrong = new List<string>();
         foreach (var role in Roles)
         {
             var roleId = await _h.RoleIdAsync(role, Ct);
@@ -133,12 +144,17 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
                 {
                     var actual = preview.Json.GetProperty("fields").EnumerateArray().Single(f => f.GetProperty("field").GetString() == column).GetProperty("access").GetString();
                     var expected = reads ? Expected(role, table, column, cls) : "hidden"; // no read permission: no field at all
-                    Assert.True(expected == actual, $"{role} {table}.{column} ({cls}): expected {expected}, got {actual}");
+                    if (expected != actual)
+                    {
+                        wrong.Add($"{role} {table}.{column} ({cls}): expected {expected}, got {actual}");
+                    }
+
                     checkedCount++;
                 }
             }
         }
 
+        Assert.True(wrong.Count == 0, string.Join(Environment.NewLine, wrong));
         Assert.True(checkedCount > 40, $"{checkedCount} role and field pairs checked");
 
         // Salary keeps its own rules (unchanged): the approvers and the auditor read it, the line manager does not, except on increment proposals.

@@ -28,7 +28,7 @@ public sealed partial class TrailTests
     [Fact]
     public void CR_199_only_the_reviewed_places_of_hr_name_a_trail()
     {
-        // The trails' own folders, what starts and ends a session (the punch, the event store), the privacy tools, the field-key list and the registration, and the list of hand-written fields a role comparison reads (S1.84b, R-2291: the name of the position field, never a trail); anything new here is a decision, not an accident.
+        // The trails' own folders, what starts and ends a session (the punch, the event store), the privacy tools, the field-key list and the registration, and the list of hand-written fields that role rules are judged by (S1.84a: the name of the position field, never a trail); anything new here is a decision, not an accident.
         string[] reviewed =
         [
             "AttendanceEventStore.cs", "LocationCaptureService.cs", "LocationServices.cs", "LocationPurposeService.cs", "HrmPersonalData.cs", "PrivacyPlanner.cs", "WorkforceDirectory.cs", "LeaveRequestHandlers.cs", "HrmFieldResources.cs",

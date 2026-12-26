@@ -276,7 +276,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.attendance_exceptions.file_ids"
+      "labelKey": "fields.hrm.attendance_exceptions.file_ids",
+      "fieldClass": "personal"
     },
     {
       "column": "workflow_instance_id",

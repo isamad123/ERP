@@ -46,7 +46,7 @@ public static class RegularizationRequestAccess
         new("requested_in", "RequestedIn", null),
         new("requested_out", "RequestedOut", null),
         new("reason", "Reason", null),
-        new("file_ids", "FileIds", null),
+        new("file_ids", "FileIds", "personal"),
         new("workflow_instance_id", "WorkflowInstanceId", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),

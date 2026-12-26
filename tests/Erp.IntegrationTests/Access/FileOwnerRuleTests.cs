@@ -186,4 +186,123 @@ public sealed class FileOwnerRuleTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal([bill], (await FilesAsync(await _h.UserAsync(Ct, null, role), "hrm.benefit_claims", claim)).Files);
         }
     }
+
+    [Theory]
+    [InlineData("hr_admin", "hrm.attendance_exceptions")]
+    [InlineData("hr_admin", "hrm.benefit_claims")]
+    [InlineData("payroll_officer", "hrm.tax_declarations")]
+    [InlineData("payroll_manager", "hrm.tax_elections")]
+    [InlineData("payroll_officer", "hrm.previous_employer_income")]
+    [InlineData("payroll_manager", "hrm.previous_employer_income")]
+    [InlineData("payroll_approver", "hrm.parallel_runs")]
+    public async Task Review_S184_M1_FR_KRN_IAM_12_a_right_to_decide_or_record_in_one_company_opens_no_file_of_another(string role, string type)
+    {
+        var o = Owners.Single(x => x.Type == type);
+        var (mine, other) = (await ReportOrg.CreateAsync(_h, withPolicy: false), await ReportOrg.CreateAsync(_h, withPolicy: false));
+        var user = await _h.UserAsync(Ct, null, "auditor");
+        await _h.AssignAsync(user, await _h.RoleIdAsync(role, Ct), mine.Company, _h.Today.AddDays(-1), null, Ct);
+        foreach (var (org, opens) in new[] { (mine, true), (other, false) })
+        {
+            var values = new Dictionary<string, object?>(o.Values ?? []);
+            if (o.OwnerColumn == "employment_id")
+            {
+                values["employment_id"] = (await org.HireAsync()).Employment;
+            }
+
+            var owner = (Guid)(await _h.RowAsync(o.Table, org.Company, values, Ct))[o.OwnerColumn]!;
+            var file = await FileAsync(type, owner, org.Company, sensitive: true);
+            var answer = await FilesAsync(user, type, owner);
+            Assert.Equal(opens ? HttpStatusCode.OK : HttpStatusCode.NotFound, answer.Status);
+            Assert.Equal(opens ? [file] : [], answer.Files);
+        }
+    }
+
+    [Fact]
+    public async Task Review_S184_O1_FR_KRN_IAM_12_nobody_decides_or_pays_a_benefit_claim_of_a_company_where_they_hold_no_such_right()
+    {
+        var (mine, other) = (await _h.CompanyAsync(Ct), await _h.CompanyAsync(Ct));
+        var user = await _h.UserAsync(Ct, null, "auditor");
+        await _h.AssignAsync(user, await _h.RoleIdAsync("hr_admin", Ct), mine, _h.Today.AddDays(-1), null, Ct);
+        async Task<Guid> ClaimAsync(Guid company, string status) =>
+            (Guid)(await _h.RowAsync("hrm.benefit_claims", company, new Dictionary<string, object?> { ["status"] = status, ["amount_approved"] = status == "submitted" ? null : 1m }, Ct))["id"]!;
+        var (theirs, approved, own) = (await ClaimAsync(other, "submitted"), await ClaimAsync(other, "approved"), await ClaimAsync(mine, "submitted"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, $"/api/hrm/comp/benefit-claims/{theirs}/decide", new { decision = "reject" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, $"/api/hrm/comp/benefit-claims/{approved}/paid", new { }, Ct)).Status);
+        Assert.Equal("submitted", await _h.ScalarAsync<string>("select status from hrm.benefit_claims where id = $1", Ct, theirs));
+        Assert.Equal("approved", await _h.ScalarAsync<string>("select status from hrm.benefit_claims where id = $1", Ct, approved));
+        var decided = await _h.PostAsync(user, $"/api/hrm/comp/benefit-claims/{own}/decide", new { decision = "reject" }, Ct);
+        Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
+    }
+
+    [Fact]
+    public async Task Review_S184_M2_FR_ADM_ROL_03_nobody_opens_the_files_of_a_record_for_others_when_they_are_closed_to_them()
+    {
+        string[] rights = ["hrm.benefit_claims.read", "hrm.tax_declarations.read", "hrm.persons.read"];
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        await _h.AssignAsync(admin, await _h.RoleAsync(Ct, rights, [("*", "all")], Masks), null, _h.Today.AddDays(-1), null, Ct);
+        var role = await _h.RoleAsync(Ct, rights, [("*", "all")], Masks);
+        foreach (var (resource, field) in new[]
+                 {
+                     ("hrm.benefit_claims", "file_ids"), ("hrm.benefit_claims", "class:restricted"), ("hrm.tax_declarations", "class:personal"), ("hrm.tax_declarations", "files"),
+                     ("hrm.persons", "photo_file_id"), ("hrm.persons", "date_of_birth"),
+                 })
+        {
+            var answer = await _h.PutAsync(admin, $"/api/iam/roles/{role}/field-policies", new { fields = new[] { new { resource, field, access = "read_only" } }, reason = "x" }, Ct);
+            Assert.True(answer.Status == HttpStatusCode.Forbidden && answer.Text("title") == "errors.access.cannot_grant_unheld", $"{resource}.{field}: {(int)answer.Status} {answer.Body}");
+        }
+
+        // The console says what happens: the auditor's file fields are closed.
+        var auditor = await _h.RoleIdAsync("auditor", Ct);
+        foreach (var (resource, field) in new[] { ("hrm.benefit_claims", "file_ids"), ("hrm.id_cards", "file_id"), ("hrm.persons", "photo_file_id") })
+        {
+            var preview = await _h.GetAsync(admin, $"/api/iam/roles/{auditor}/field-preview?resource={resource}", Ct);
+            Assert.Equal("hidden", preview.Json.GetProperty("fields").EnumerateArray().Single(f => f.GetProperty("field").GetString() == field).GetProperty("access").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task Review_S184_M2_GHR_02_an_auditor_is_not_told_that_a_claim_has_a_medical_paper()
+    {
+        var company = await _h.CompanyAsync(Ct);
+        var paper = Guid.CreateVersion7();
+        var claim = (Guid)(await _h.RowAsync("hrm.benefit_claims", company, new Dictionary<string, object?> { ["file_ids"] = new[] { paper } }, Ct))["id"]!;
+        foreach (var (user, told) in new[] { (await _h.UserAsync(Ct, null, "auditor"), false), (await _h.UserAsync(Ct, null, "hr_admin"), true) })
+        {
+            foreach (var path in new[] { $"/api/hrm/benefit-claims/{claim}", $"/api/hrm/comp/benefit-claims?companyId={company}" })
+            {
+                var answer = await _h.GetAsync(user, path, Ct);
+                Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+                Assert.Contains(claim.ToString(), answer.Body, StringComparison.Ordinal);
+                Assert.Equal(told, answer.Body.Contains(paper.ToString(), StringComparison.Ordinal));
+                Assert.Equal(told, answer.Body.Contains("fileIds", StringComparison.Ordinal));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Review_S184_L5_an_auditor_checks_ordinary_filings_and_does_not_get_one_marked_sensitive()
+    {
+        var company = await _h.CompanyAsync(Ct);
+        var task = (Guid)(await _h.RowAsync("hrm.compliance_tasks", company, null, Ct))["id"]!;
+        var ordinary = await FileAsync("hrm.compliance_tasks", task, company, sensitive: false);
+        var people = await FileAsync("hrm.compliance_tasks", task, company, sensitive: true);
+        Assert.Equal([ordinary], (await FilesAsync(await _h.UserAsync(Ct, null, "auditor"), "hrm.compliance_tasks", task)).Files);
+        foreach (var role in new[] { "payroll_officer", "payroll_manager", "hr_admin" })
+        {
+            Assert.Equal(new[] { ordinary, people }.Order(), (await FilesAsync(await _h.UserAsync(Ct, null, role), "hrm.compliance_tasks", task)).Files.Order());
+        }
+    }
+
+    [Fact]
+    public async Task Review_S184_L1_a_refused_file_of_a_return_reads_like_an_unknown_one()
+    {
+        var company = await _h.CompanyAsync(Ct);
+        var row = Guid.CreateVersion7();
+        var file = await FileAsync("hrm.statutory_returns", row, company, sensitive: true);
+        await _h.RowAsync("hrm.statutory_returns", company, new Dictionary<string, object?> { ["id"] = row, ["employment_id"] = null, ["kind"] = "return", ["file_id"] = file }, Ct);
+        var auditor = await _h.UserAsync(Ct, null, "auditor");
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(auditor, $"/api/hrm/compliance/returns/{row}", Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(auditor, $"/api/hrm/compliance/returns/{row}/file", Ct)).Status);
+    }
 }

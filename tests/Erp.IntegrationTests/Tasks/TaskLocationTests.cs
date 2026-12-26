@@ -171,6 +171,22 @@ public sealed class TaskLocationTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(missing.Json.GetProperty("location").GetProperty("flagged").GetBoolean());
     }
 
+    [Fact]
+    public async Task Review_S184_M3_FR_HRM_ATT_72_the_history_of_a_task_gives_the_metres_only_to_the_assignee_and_readers_of_the_evidence()
+    {
+        var point = new { latitude = LocationRig.Centre.Lat, longitude = LocationRig.Centre.Lon, radiusM = 50m };
+        var (geo, task) = await TaskAtSiteAsync(new { events = new[] { "start" }, outOfArea = "flag" }, place: point);
+        var started = await PhoneAsync(geo, task, "start", new { location = At(LocationRig.North(200m), "The gate moved to the back street") });
+        Assert.True(started.Status == HttpStatusCode.OK, started.Body);
+        foreach (var (user, metres) in new[] { (geo.User, true), (geo.Org.Hr, true), (geo.ManagerUser, false), (await _h.UserAsync(Ct, null, "auditor"), false) })
+        {
+            var history = await _h.GetAsync(user, $"{TaskRig.Tasks}/{task}/history", Ct);
+            Assert.True(history.Status == HttpStatusCode.OK, history.Body);
+            Assert.Contains("\"location\":\"outside\"", history.Body, StringComparison.Ordinal); // the verdict stays for everybody
+            Assert.Equal(metres, history.Body.Contains("distance_m", StringComparison.Ordinal));
+        }
+    }
+
     [Trait("Requirement", "FR-HRM-MOB-92")]
     [Trait("Requirement", "FR-HRM-ATT-79")]
     [Trait("Requirement", "FR-HRM-TFA-43")]

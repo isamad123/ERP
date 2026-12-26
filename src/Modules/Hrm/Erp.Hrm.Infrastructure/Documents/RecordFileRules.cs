@@ -17,34 +17,34 @@ internal static class RecordFileRules
     private const string Restricted = "restricted";
 
     /// <summary>Bills and prescriptions: health data.</summary>
-    public static FieldCatalog BenefitClaims { get; } = Of(BenefitClaimAccess.Fields, "file_ids", Restricted);
+    public static FieldCatalog BenefitClaims { get; } = Column(BenefitClaimAccess.Fields, "file_ids");
 
-    public static FieldCatalog LeaveRequests { get; } = Of(LeaveRequestAccess.Fields, "file_ids", Personal);
+    public static FieldCatalog LeaveRequests { get; } = Column(LeaveRequestAccess.Fields, "file_ids");
 
-    public static FieldCatalog AttendanceExceptions { get; } = Of(AttendanceExceptionAccess.Fields, "file_ids", Personal);
+    public static FieldCatalog AttendanceExceptions { get; } = Column(AttendanceExceptionAccess.Fields, "file_ids");
 
-    public static FieldCatalog RegularizationRequests { get; } = Of(RegularizationRequestAccess.Fields, "file_ids", Personal);
+    public static FieldCatalog RegularizationRequests { get; } = Column(RegularizationRequestAccess.Fields, "file_ids");
 
-    public static FieldCatalog DutyRequests { get; } = Of(DutyRequestAccess.Fields, "file_ids", Personal);
+    public static FieldCatalog DutyRequests { get; } = Column(DutyRequestAccess.Fields, "file_ids");
 
     public static FieldCatalog TaxDeclarations { get; } = Of(TaxDeclarationAccess.Fields, Files, Personal);
 
-    public static FieldCatalog TaxElections { get; } = Of(TaxElectionAccess.Fields, "file_ids", Personal);
+    public static FieldCatalog TaxElections { get; } = Column(TaxElectionAccess.Fields, "file_ids");
 
-    public static FieldCatalog PreviousEmployerIncome { get; } = Of(PreviousEmployerIncomeAccess.Fields, "file_id", Personal);
+    public static FieldCatalog PreviousEmployerIncome { get; } = Column(PreviousEmployerIncomeAccess.Fields, "file_id");
 
-    public static FieldCatalog StatutoryReturns { get; } = Of(StatutoryReturnAccess.Fields, "file_id", Personal);
+    public static FieldCatalog StatutoryReturns { get; } = Column(StatutoryReturnAccess.Fields, "file_id");
 
     /// <summary>Evidence on the items of a checklist: judged on the checklist, whose scope says who may read it.</summary>
     public static FieldCatalog Checklists { get; } = Of(ChecklistAccess.Fields, Files, Personal);
 
     public static FieldCatalog Goals { get; } = Of(GoalAccess.Fields, Files, Personal);
 
-    public static FieldCatalog LearningRecords { get; } = Of(LearningRecordAccess.Fields, "certificate_file_id", Personal);
+    public static FieldCatalog LearningRecords { get; } = Column(LearningRecordAccess.Fields, "certificate_file_id");
 
-    public static FieldCatalog IdCards { get; } = Of(IdCardAccess.Fields, "file_id", Personal);
+    public static FieldCatalog IdCards { get; } = Column(IdCardAccess.Fields, "file_id");
 
-    public static FieldCatalog PersonPhotos { get; } = Of(PersonAccess.Fields, "photo_file_id", Personal);
+    public static FieldCatalog PersonPhotos { get; } = Column(PersonAccess.Fields, "photo_file_id");
 
     public static FieldCatalog Applications { get; } = Of(ApplicationAccess.Fields, Files, Personal);
 
@@ -52,19 +52,16 @@ internal static class RecordFileRules
 
     public static FieldCatalog ReferenceChecks { get; } = Of(ReferenceCheckAccess.Fields, Files, Restricted);
 
-    public static FieldCatalog ParallelRuns { get; } = Of(ParallelRunAccess.Fields, "file_id", Personal);
+    public static FieldCatalog ParallelRuns { get; } = Column(ParallelRunAccess.Fields, "file_id");
 
     /// <summary>Receipts somebody marked sensitive; an ordinary receipt is a paper of the company's spending.</summary>
     public static FieldCatalog ExpenseClaims { get; } = Of(ExpenseClaimAccess.Fields, Files, Personal);
 
-    /// <summary>Every record above, for the comparison of roles (S1.84b, R-2291). After the entries: static members are made in their order.</summary>
-    public static IReadOnlyList<FieldCatalog> All { get; } =
-    [
-        BenefitClaims, LeaveRequests, AttendanceExceptions, RegularizationRequests, DutyRequests, TaxDeclarations,
-        TaxElections, PreviousEmployerIncome, StatutoryReturns, Checklists, Goals, LearningRecords,
-        IdCards, PersonPhotos, Applications, Assessments, ReferenceChecks, ParallelRuns,
-        ExpenseClaims,
-    ];
+    /// <summary>Compliance filings somebody marked sensitive; an ordinary filing is a paper of the company (review L5).</summary>
+    public static FieldCatalog ComplianceTasks { get; } = Of(ComplianceTaskAccess.Fields, Files, Personal);
+
+    /// <summary>The records whose file field is no column. After the entries: static members are made in their order.</summary>
+    public static IReadOnlyList<FieldCatalog> HandWritten { get; } = [TaxDeclarations, Checklists, Goals, Applications, Assessments, ReferenceChecks, ExpenseClaims, ComplianceTasks];
 
     /// <summary>
     /// Whether the roles granting <c>resource.action</c> whose data scope (<paramref name="scope"/>) covers the row show the record's files. The caller has checked the permission and
@@ -79,5 +76,9 @@ internal static class RecordFileRules
         return plan.OfCovered(row).Of(files.DesignFields[0].Key) >= FieldAccessLevel.ReadOnly;
     }
 
+    /// <summary>The record's own file column, with the class the data design gives it.</summary>
+    private static FieldCatalog Column(FieldCatalog record, string key) => new(record.Resource, [record.DesignFields.Single(f => f.Key == key && f.FieldClass is Personal or Restricted)]);
+
+    /// <summary>A record without a file column: the field exists only here (<see cref="HandWritten"/>).</summary>
     private static FieldCatalog Of(FieldCatalog record, string key, string fieldClass) => new(record.Resource, [new FieldInfo(key, "RecordFiles", fieldClass)]);
 }

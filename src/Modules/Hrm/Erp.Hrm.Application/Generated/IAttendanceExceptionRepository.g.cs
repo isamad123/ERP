@@ -59,7 +59,7 @@ public static class AttendanceExceptionAccess
         new("route", "Route", null),
         new("distance_m", "DistanceM", "personal"),
         new("reason", "Reason", "personal"),
-        new("file_ids", "FileIds", null),
+        new("file_ids", "FileIds", "personal"),
         new("workflow_instance_id", "WorkflowInstanceId", null),
         new("decided_at", "DecidedAt", null),
         new("status", "Status", null),

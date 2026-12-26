@@ -26,9 +26,9 @@ public static class HrmFieldResources
     ];
 
     /// <summary>
-    /// Every other field a service made by hand and asks field rules about (slice S1.84b, R-2291): giving or changing a role compares these too, so a role that shows the files of a
-    /// record, a sealed paper or a position is given only by somebody who sees them. A new one is added here (architecture test <c>HandWrittenFieldTests</c>).
+    /// Every other field a service made by hand and asks field rules about (review S1.84 M2): both hosts join them to their resource's fields, so a rule may name them and
+    /// nobody opens for others what is closed to them. A new one is added here (architecture test <c>HandWrittenFieldTests</c>).
     /// </summary>
     public static IReadOnlyList<FieldCatalog> HandWritten { get; } =
-        [.. Documents.RecordFileRules.All, Documents.VaultAccess.PaperFields, Attendance.Location.LocationMapService.PositionFields, Tasks.TaskService.PointFields, Trails.TrailViews.PositionFields];
+        [.. Documents.RecordFileRules.HandWritten, Documents.VaultAccess.PaperFields, Attendance.Location.LocationMapService.PositionFields, Tasks.TaskService.PointFields, Trails.TrailViews.PositionFields];
 }
