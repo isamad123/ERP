@@ -27,14 +27,14 @@ public sealed partial class FundTests
         return moved.Json.GetProperty("id").GetGuid();
     }
 
-    /// <summary>The daily job through the real worker; its log's last line.</summary>
-    private async Task<string> DailyAsync()
+    /// <summary>The daily job through the real worker; no move failed. The customer is shared by the tests of this class, so its counts are not asserted.</summary>
+    private async Task DailyAsync()
     {
         await using var jobs = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
         var run = await jobs.QueueAsync(Job, ct: Ct);
         await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
         Assert.Equal("succeeded", await jobs.StatusAsync(run, Ct));
-        return await _h.ScalarAsync<string>("select message from job.logs where run_id = $1 and message like 'fund accounts moved%'", Ct, run);
+        Assert.EndsWith("moves that failed 0", await _h.ScalarAsync<string>("select message from job.run_logs where run_id = $1 and message like 'fund accounts moved%'", Ct, run), StringComparison.Ordinal);
     }
 
     private async Task DispatchAsync()
@@ -57,7 +57,7 @@ public sealed partial class FundTests
     }
 
     private Task<string> EntriesAsync(Guid employment) => _h.ScalarAsync<string>(
-        "select coalesce(string_agg(l.kind || ':' || trim_scale(l.amount), ',' order by l.entry_date, l.id), '') from hrm.provident_fund_ledger l join hrm.provident_fund_accounts a on a.id = l.account_id where a.employment_id = $1", Ct, employment);
+        "select coalesce(string_agg(l.kind || ':' || trim_scale(l.amount), ',' order by l.entry_date, l.kind), '') from hrm.provident_fund_ledger l join hrm.provident_fund_accounts a on a.id = l.account_id where a.employment_id = $1", Ct, employment);
 
     private Task SameCurrencyAsync(Stage of, Stage stage) => _h.ExecAsync("update hrm.pay_groups set currency_code = (select currency_code from hrm.pay_groups where id = $1) where id = $2", Ct, of.Rig.Group, stage.Rig.Group);
 
@@ -73,13 +73,13 @@ public sealed partial class FundTests
         Assert.Equal("employee_contribution:10000,employer_contribution:10000", await EntriesAsync(employment));
 
         // Locked is not enough: until the payroll is paid its payslip can be taken back, and the contribution with it.
-        Assert.Contains("moved 0, staying 1", await DailyAsync(), StringComparison.Ordinal);
+        await DailyAsync();
         Assert.Equal(("active", "waiting_payroll"), await ShownAsync(first, employment));
         Assert.Equal(("active", null), await ShownAsync(first, stays)); // nobody else's account says anything
         var paid = await InCustomerScopeAsync(sp => sp.GetRequiredService<IPayRunStages>().MarkPaidAsync(run, first.Rig.Admin, null, Ct));
         Assert.True(paid.Changed);
 
-        Assert.Contains("moved 1, staying 0", await DailyAsync(), StringComparison.Ordinal);
+        await DailyAsync();
         Assert.Equal("employee_contribution:10000,employer_contribution:10000,transfer_out:-20000", await EntriesAsync(employment));
         Assert.Equal("transfer_in:20000", await EntriesAsync(next));
         Assert.Equal(("closed", null), await ShownAsync(first, employment));
@@ -92,7 +92,7 @@ public sealed partial class FundTests
             """, Ct, employment, next, second.Rig.Company, first.Rig.Period.End.AddDays(1)));
 
         // The job again, and the database itself, move nothing a second time.
-        Assert.Contains("moved 0, staying 0", await DailyAsync(), StringComparison.Ordinal);
+        await DailyAsync();
         await RefusedAsync(Kernel.Infrastructure.ControlPlane.TenantLogins.Owner, "ck_provident_fund_ledger_balance", """
             insert into hrm.provident_fund_ledger (id, company_id, account_id, entry_date, kind, amount, source_type, source_id, created_at, created_by)
             select gen_random_uuid(), company_id, account_id, entry_date, kind, amount, source_type, source_id, now(), created_by from hrm.provident_fund_ledger where kind = 'transfer_in' and account_id = $1
@@ -138,7 +138,7 @@ public sealed partial class FundTests
         var askedThere = await MoveAsync(first, second.Rig.Company, second.Rig.Group, people["asked"]);
         await _h.ExecAsync("update hrm.pay_periods set status = 'closed' where id = $1", Ct, first.Rig.Period.Id); // nobody was paid in it: nothing to wait for
 
-        Assert.Contains("moved 0, staying 4", await DailyAsync(), StringComparison.Ordinal);
+        await DailyAsync();
         await DailyAsync();
         async Task<string?> WhyAsync(string who) => (await ShownAsync(first, people[who])).Transfer;
         Assert.Equal(["service_restarted", "no_scheme", "other_currency", "waiting_request"], new[] { await WhyAsync("restarted"), await WhyAsync("nofund"), await WhyAsync("abroad"), await WhyAsync("asked") });
@@ -154,7 +154,7 @@ public sealed partial class FundTests
         await _h.ExecAsync("update org.companies set base_currency_code = (select currency_code from hrm.pay_groups where id = $1) where id = $2", Ct, first.Rig.Group, without);
         var account = await _h.PostAsync(first.Rig.Hr, "/api/hrm/pf/accounts", new { employmentId = there, schemeCode = "test_pf" }, Ct);
         Assert.True(account.Status == HttpStatusCode.Created, account.Body);
-        Assert.Contains("moved 2, staying 2", await DailyAsync(), StringComparison.Ordinal);
+        await DailyAsync();
         Assert.Equal(("transfer_in:600", "transfer_in:1000"), (await EntriesAsync(askedThere), await EntriesAsync(there)));
 
         // The two that still wait keep their money, and the old account can still pay it out.
