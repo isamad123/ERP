@@ -16,9 +16,6 @@ import { CONFIDENTIAL, Gaps, LongTable, TRAILS_KEY, TrailMapView, useTrailFormat
 const toDay = (v: unknown): CalendarDate | null => (v ? parseDate(String(v)) : null);
 const MAX_PURPOSE = 500;
 
-/** A day typed, but its year not yet in full (M3): then nothing is asked, neither the list nor a look. Only an empty field means today. */
-const unfinished = (d: CalendarDate | null) => d !== null && d.year < 1900;
-
 function usePeople(company: string, date: string | undefined, ready: boolean) {
   return useQuery({ queryKey: [...TRAILS_KEY, 'people', company, date], queryFn: ({ signal }) => trailsApi.people(company, date, signal), enabled: !!company && ready, ...CONFIDENTIAL });
 }
@@ -73,7 +70,10 @@ export function TeamLook() {
   const [from, setFrom] = useState<CalendarDate | null>(null);
   const [to, setTo] = useState<CalendarDate | null>(null);
   const [purpose, setPurpose] = useState('');
-  const typing = unfinished(from) || unfinished(to);
+  // A day typed only in part (M3, L11): then nothing is asked, neither the list nor a look. Only an empty field means today.
+  const [fromTyping, setFromTyping] = useState(false);
+  const [toTyping, setToTyping] = useState(false);
+  const typing = fromTyping || toTyping;
   const day = (to ?? from)?.toString();
   const people = usePeople(company, day, !typing);
   const persons = usePersonOptions(people);
@@ -89,8 +89,8 @@ export function TeamLook() {
     <div className="erp-stack">
       <form className="erp-row erp-loc-controls" onSubmit={(e) => { e.preventDefault(); if (person && !typing) look.mutate(); }}>
         {options.length > 1 && <SelectField label={t('trail.company')} options={options} value={company} onChange={changed((v: string) => { setCompany(v); choice.setPerson(''); choice.setNumber(''); })} />}
-        <DateField label={t('trail.from')} value={from} onChange={changed((v: unknown) => setFrom(toDay(v)))} />
-        <DateField label={t('trail.to')} help={t('trail.team.days')} value={to} onChange={changed((v: unknown) => setTo(toDay(v)))} />
+        <DateField label={t('trail.from')} value={from} onChange={changed((v: unknown) => setFrom(toDay(v)))} onUnfinished={changed(setFromTyping)} />
+        <DateField label={t('trail.to')} help={t('trail.team.days')} value={to} onChange={changed((v: unknown) => setTo(toDay(v)))} onUnfinished={changed(setToTyping)} />
         <SelectField label={t('trail.employee')} options={persons} value={choice.chosen} onChange={changed(choice.setPerson)} />
         <BeyondList choice={choice} people={people} onChange={() => look.reset()} />
         <TextAreaField label={t('trail.purpose.optional')} value={purpose} onChange={changed(setPurpose)} maxLength={MAX_PURPOSE} />
@@ -103,7 +103,7 @@ export function TeamLook() {
         ? <EmptyState title={t('trail.team.notShown')} />
         : <ErrorPanel title={t('trail.error.title')} message={refusal(look.error)} />)}
       {look.data && <TeamAnswer data={look.data} />}
-      <p className="erp-small erp-muted">{t('trail.logged', { day: from && to && from.compare(to) !== 0 ? `${f.day(from.toString())} – ${f.day(to.toString())}` : day ? f.day(day) : t('trail.today') })}</p>
+      {!typing && <p className="erp-small erp-muted">{t('trail.logged', { day: from && to && from.compare(to) !== 0 ? `${f.day(from.toString())} – ${f.day(to.toString())}` : day ? f.day(day) : t('trail.today') })}</p>}
     </div>
   );
 }
@@ -154,7 +154,7 @@ export function HrLook() {
   const { company, setCompany, options } = useCompanyChoice();
   const [day, setDay] = useState<CalendarDate | null>(null);
   const [purpose, setPurpose] = useState('');
-  const typing = unfinished(day);
+  const [typing, setTyping] = useState(false);
   const date = day?.toString();
   const people = usePeople(company, date, !typing);
   const persons = usePersonOptions(people);
@@ -167,7 +167,7 @@ export function HrLook() {
     <div className="erp-stack">
       <form className="erp-row erp-loc-controls" onSubmit={(e) => { e.preventDefault(); if (person && !typing && purpose.trim()) look.mutate(); }}>
         {options.length > 1 && <SelectField label={t('trail.company')} options={options} value={company} onChange={changed((v: string) => { setCompany(v); choice.setPerson(''); choice.setNumber(''); })} />}
-        <DateField label={t('trail.day')} value={day} onChange={changed((v: unknown) => setDay(toDay(v)))} />
+        <DateField label={t('trail.day')} value={day} onChange={changed((v: unknown) => setDay(toDay(v)))} onUnfinished={changed(setTyping)} />
         <SelectField label={t('trail.employee')} options={persons} value={choice.chosen} onChange={changed(choice.setPerson)} />
         <BeyondList choice={choice} people={people} onChange={() => look.reset()} />
         <TextAreaField label={t('trail.purpose')} help={t('trail.purpose.help')} isRequired value={purpose} onChange={changed(setPurpose)} maxLength={MAX_PURPOSE} />
@@ -179,7 +179,7 @@ export function HrLook() {
       {gate && <UseGate onAcknowledged={() => look.mutate()} onClose={() => look.reset()} />}
       {look.isError && !gate && <ErrorPanel title={t('trail.error.title')} message={refusal(look.error)} />}
       {look.data && <HrAnswer data={look.data} />}
-      <p className="erp-small erp-muted">{t('trail.logged', { day: date ? f.day(date) : t('trail.today') })}</p>
+      {!typing && <p className="erp-small erp-muted">{t('trail.logged', { day: date ? f.day(date) : t('trail.today') })}</p>}
     </div>
   );
 }
