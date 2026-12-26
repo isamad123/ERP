@@ -120,7 +120,7 @@ describe('FR-HRM-CPL-05 tax certificates', () => {
     await userEvent.click(await screen.findByRole('tab', { name: 'Tax certificates' }));
     expect(await screen.findByText('1 employee has no certificate for this year')).toBeTruthy();
     expect(screen.getByText('Chanda Test')).toBeTruthy();
-    expect(screen.getByText(/not the income tax deducted/)).toBeTruthy();
+    expect(screen.getByText(/do not match the payslips of the year/)).toBeTruthy();
     expect(within(screen.getByRole('region', { name: 'Tax certificates' })).getByText('Amna Test')).toBeTruthy(); // everybody else has one
   });
 
