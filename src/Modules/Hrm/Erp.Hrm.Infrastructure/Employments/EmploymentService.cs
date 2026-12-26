@@ -524,7 +524,7 @@ internal sealed partial class EmploymentService(
         }
         else if (hire && a.OrgUnitId is { } unit)
         {
-            d[AssignmentKeys.CostAllocation] = new JsonArray(new JsonObject { ["department"] = unit.ToString(), ["pct"] = 1m });
+            d[AssignmentKeys.CostAllocation] = EmploymentTimeline.WholeUnit(unit.ToString());
         }
 
         return d;

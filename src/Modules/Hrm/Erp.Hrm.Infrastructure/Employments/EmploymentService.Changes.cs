@@ -245,7 +245,7 @@ internal sealed partial class EmploymentService
 
         // A correction carries the changes of the event it replaces, overridden by its own (FR-XM-05: never edited in place).
         var targetAssignment = target is null ? null : EmploymentApplier.Section(target.Changes, "assignment");
-        var assignment = targetAssignment is null ? delta : EmploymentTimeline.Apply(targetAssignment, delta);
+        var assignment = targetAssignment is null ? delta : EmploymentTimeline.Corrected(targetAssignment, delta);
         var changes = new JsonObject();
         if (assignment.Count > 0)
         {
@@ -316,12 +316,30 @@ internal sealed partial class EmploymentService
             return openRun;
         }
 
+        // A cost split that only follows the unit is nobody's change of the split: whoever may move the person need not hold the right to edit it. Whether it follows is part of the split: naming one, also the
+        // one in force, or taking one away is a change of it (R-2207).
+        var before = EmploymentTimeline.Plan([.. events.Select(EmploymentApplier.ToTimeline)], out _);
+        List<string> Changed(EmploymentAssignment row, PlannedRow plan)
+        {
+            var keys = EmploymentApplier.Differences(row, plan.Values);
+            if (EmploymentTimeline.On(before, row.ValidFrom) is { } was && (was.CostFollowsUnit || plan.CostFollowsUnit))
+            {
+                keys.Remove(AssignmentKeys.CostAllocation);
+                if (was.CostFollowsUnit != plan.CostFollowsUnit)
+                {
+                    keys.Add(AssignmentKeys.CostAllocation);
+                }
+            }
+
+            return keys;
+        }
+
         var denied = new List<string>();
         foreach (var row in stored)
         {
             var plan = planned.FirstOrDefault(p => p.ValidFrom == row.ValidFrom) ?? EmploymentTimeline.On(planned, row.ValidFrom);
-            var changedKeys = plan is null ? [.. AssignmentKeys.All] : EmploymentApplier.Differences(row, plan.Values);
-            var touched = plan is null || plan.ValidFrom != row.ValidFrom || plan.ValidTo != row.ValidTo || changedKeys.Count > 0;
+            var changedKeys = plan is null ? [.. AssignmentKeys.All] : Changed(row, plan);
+            var touched = plan is null || plan.ValidFrom != row.ValidFrom || plan.ValidTo != row.ValidTo || EmploymentApplier.Differences(row, plan.Values).Count > 0;
             if (!touched)
             {
                 continue;
@@ -347,7 +365,7 @@ internal sealed partial class EmploymentService
             // A new row splits the stored row in force on its date: the fields it changes there must be editable on that row.
             if (row is null && stored.LastOrDefault(a => a.ValidFrom <= plan.ValidFrom && (a.ValidTo == null || a.ValidTo > plan.ValidFrom)) is { } covering)
             {
-                denied.AddRange(await NotEditableAsync(EmploymentAssignmentAccess.Fields, EmploymentAssignmentAccess.Scope, covering, EmploymentApplier.Differences(covering, plan.Values), ct).ConfigureAwait(false));
+                denied.AddRange(await NotEditableAsync(EmploymentAssignmentAccess.Fields, EmploymentAssignmentAccess.Scope, covering, Changed(covering, plan), ct).ConfigureAwait(false));
             }
         }
 

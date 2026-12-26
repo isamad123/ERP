@@ -588,6 +588,56 @@ public sealed class EmploymentServiceTests(TenancyFixture fx) : IAsyncLifetime
         }
     }
 
+    private Task<string> CostsAsync(Guid employment) => _h.ScalarAsync<string>("""
+        select string_agg(a.valid_from::text || ' ' || (select string_agg(coalesce(s ->> 'department', s ->> 'cost_center_ref') || '=' || trim_scale((s ->> 'pct')::numeric), '+') from jsonb_array_elements(a.cost_allocation) s), '; ' order by a.valid_from)
+        from hrm.employment_assignments a where a.employment_id = $1
+        """, Ct, employment);
+
+    /// <summary>
+    /// R-2207 (D6 of the year simulation): somebody who moves is charged to the new unit from the day of the move unless a split was entered. Whoever may move people but not edit the cost split moves them
+    /// too; the split itself stays closed to them.
+    /// </summary>
+    [Fact]
+    public async Task FR_HRM_EMP_03_FR_HRM_PAY_30_FR_KRN_IAM_13_S183d_a_move_takes_the_cost_split_made_at_the_hire_along_and_leaves_one_somebody_entered()
+    {
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var (company, place) = await CompanyAsync();
+        await ApprovalKindsAsync(company);
+        var (first, second) = ((Guid)(await _h.RowAsync("org.org_units", company, null, Ct))["id"]!, (Guid)(await _h.RowAsync("org.org_units", company, null, Ct))["id"]!);
+        var (joining, moved, again) = (Today.AddDays(-300), Today.AddDays(-100), Today.AddDays(-50));
+        var (id, _, _) = await HireAsync(hr, company, place, Iso(joining));
+
+        // A user who edits every job detail except the cost split.
+        var mover = await _h.UserAsync(Ct);
+        var role = await _h.RoleAsync(Ct, ["hrm.employments.read", "hrm.employment_assignments.read", "hrm.employment_events.create"],
+            [("hrm.employments", "all"), ("hrm.employment_assignments", "all"), ("hrm.employment_events", "all")], [("hrm.employment_assignments", "cost_allocation", "read_only")]);
+        await _h.AssignAsync(mover, role, null, _h.Today.AddDays(-1), null, Ct);
+
+        async Task<Answer> MoveAsync(Guid user, Guid employment, DateOnly on, object assignment) =>
+            await ChangeAsync(user, employment, new { kind = "transfer", reasonCode = "business_need", effectiveDate = Iso(on), assignment, rowVersion = await VersionAsync(employment) });
+        var second_ = await MoveAsync(mover, id, again, new { orgUnitId = second });
+        Assert.True(second_.Status == HttpStatusCode.Created, second_.Body);
+        var first_ = await MoveAsync(mover, id, moved, new { orgUnitId = first }); // recorded last, dated between
+        Assert.True(first_.Status == HttpStatusCode.Created, first_.Body);
+        Assert.Equal($"{Iso(joining)} {place.OrgUnit}=1; {Iso(moved)} {first}=1; {Iso(again)} {second}=1", await CostsAsync(id));
+        var closed = await MoveAsync(mover, id, Today, new { orgUnitId = first, costAllocation = new[] { new { department = second, percent = 100 } } });
+        Assert.True(closed.Status == HttpStatusCode.BadRequest, closed.Body);
+        Assert.Equal("errors.access.field_not_editable", closed.Json.GetProperty("errors").GetProperty("cost_allocation")[0].GetString());
+
+        // HR enters a split: it stays when the person moves, and the mover cannot take it away by moving them.
+        var split = await MoveAsync(hr, id, Today.AddDays(-20), new { costAllocation = new[] { new { department = place.OrgUnit, percent = 75 }, new { department = second, percent = 25 } } });
+        Assert.True(split.Status == HttpStatusCode.Created, split.Body);
+        Assert.True((await MoveAsync(mover, id, Today.AddDays(-10), new { orgUnitId = first })).Status == HttpStatusCode.Created);
+        Assert.EndsWith($"; {Iso(Today.AddDays(-20))} {place.OrgUnit}=0.75+{second}=0.25; {Iso(Today.AddDays(-10))} {place.OrgUnit}=0.75+{second}=0.25", await CostsAsync(id), StringComparison.Ordinal);
+
+        // A hire put right: the person was in the other unit from the first day, the cost too.
+        var (wrong, _, _) = await HireAsync(hr, company, place, Iso(joining));
+        var hire = await _h.ScalarAsync<Guid>("select id from hrm.employment_events where employment_id = $1", Ct, wrong);
+        var corrected = await ChangeAsync(hr, wrong, new { kind = "data_correction", reasonCode = "entry_error", effectiveDate = Iso(joining), correctsEventId = hire, assignment = new { orgUnitId = first }, rowVersion = await VersionAsync(wrong) });
+        Assert.True(corrected.Status == HttpStatusCode.Created, corrected.Body);
+        Assert.Equal($"{Iso(joining)} {first}=1", await CostsAsync(wrong));
+    }
+
     [Fact]
     public async Task FR_KRN_IAM_13_a_field_hidden_by_the_role_is_left_out_of_the_as_of_read_and_cannot_be_changed()
     {
