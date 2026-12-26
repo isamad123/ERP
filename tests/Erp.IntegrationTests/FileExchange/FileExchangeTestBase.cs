@@ -27,12 +27,14 @@ public abstract class FileExchangeTestBase(TenancyFixture fx, string prefix) : I
     public async ValueTask InitializeAsync()
     {
         Rig = await ImportRig.StartAsync(fx, Ct, prefix);
-        // The tests of a class share one customer. What an earlier test left stays off: an exchange that takes every file of "in" came due at ten past the hour and took the next test's (R-2469).
-        await Rig.ExecAsync("update itg.file_exchanges set status = 'paused' where status = 'active'", Ct);
         Directory.CreateDirectory(Path.Combine(Own, "in"));
         Directory.CreateDirectory(Path.Combine(Own, "out"));
         Worker();
+        await PauseLeftAsync();
     }
+
+    /// <summary>The tests of a class share one customer: an exchange that an earlier test left active would take this test's files at the minute it is due (R-2469).</summary>
+    protected Task PauseLeftAsync() => Rig.ExecAsync("update itg.file_exchanges set status = 'paused' where status = 'active'", Ct);
 
     /// <summary>The worker with the shared folder of this test, and what else a test puts in the place of the real thing.</summary>
     protected void Worker(Action<IServiceCollection>? extra = null) => Rig.NewWorker(extra: s =>
@@ -145,7 +147,7 @@ public abstract class FileExchangeTestBase(TenancyFixture fx, string prefix) : I
 
     protected Task<long> UsersAsync(string prefix) => Rig.ScalarAsync<long>("select count(*) from iam.users where username like $1 || '%'", Ct, prefix);
 
-    /// <summary>One file taken by an exchange of its own, from a folder of its own: after a jump of 90 days every exchange of the test is due, and another one could take the files of "in".</summary>
+    /// <summary>One file taken by an exchange of its own. The folder is its own too: after a jump of 90 days every exchange of the test is due, and one over "in" takes every file there.</summary>
     protected async Task<JsonElement> TakeAsync(string prefix)
     {
         await File.WriteAllBytesAsync(Path.Combine(Directory.CreateDirectory(Path.Combine(Own, "kept")).FullName, prefix + ".csv"), ImportRig.UsersCsv(prefix, 1), Ct);

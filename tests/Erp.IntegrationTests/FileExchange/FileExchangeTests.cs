@@ -152,6 +152,25 @@ public sealed class FileExchangeTests(TenancyFixture fx) : FileExchangeTestBase(
     }
 
     [Fact]
+    public async Task FR_KRN_INT_06_R_2469_an_exchange_left_by_an_earlier_test_takes_no_file_when_it_is_due()
+    {
+        var left = await CreateAsync(await InboundAsync(autoCommit: true));
+        await PauseLeftAsync(); // as at the start of every test
+        var file = Path.Combine(Own, "in", "ten-past.csv");
+        await File.WriteAllBytesAsync(file, ImportRig.UsersCsv("fxt", 1), Ct);
+        Rig.Docs.Clock.Advance(TimeSpan.FromMinutes(31)); // it runs every hour, half an hour away from now
+        await TickAsync();
+        Assert.True(File.Exists(file));
+        Assert.Empty(await RunsAsync(left));
+
+        // The next hour does take it once the exchange is active: this is what happened before.
+        await ExpectAsync(HttpStatusCode.OK, "active", Rig.PostJsonAsync($"{Base}/{left}/resume", null, Ct));
+        Rig.Docs.Clock.Advance(TimeSpan.FromMinutes(60));
+        await TickAsync();
+        Assert.False(File.Exists(file));
+    }
+
+    [Fact]
     public async Task FR_KRN_INT_06_no_path_and_no_link_leads_out_of_the_customers_folder()
     {
         foreach (var folder in new[] { "../other", "/etc", "in/../../x", "in\\..\\x", "archive" })

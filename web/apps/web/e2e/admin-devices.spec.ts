@@ -116,6 +116,9 @@ test('FR-ADM-NAV-01 FR-ADM-UXA-07 FR-ADM-LOC-03 FR-ADM-LOC-06 FR-ADM-INT-03 FR-A
   await expect(box).toBeVisible();
   await page.keyboard.type('option');
   await expect(box.getByText(/Option lists/).first()).toBeVisible();
+  // The lists arrive one by one: the check waits for the settings, which come last.
+  await expect(box.getByRole('region', { name: 'Settings' }).getByRole('link').first()).toBeVisible();
+  expect((await box.getByRole('link').evaluateAll((links) => links.map((a) => a.getBoundingClientRect().height))).filter((h) => h < 43.5), 'results lower than a finger needs').toEqual([]);
   await accessible(page, 'search');
   await shot(page, 'admin-search-en-light-1280');
   await page.keyboard.press('Escape');
