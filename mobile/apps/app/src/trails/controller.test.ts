@@ -1,5 +1,6 @@
 // The trail on the running app (slice S1.81e, CR-199 Part B2; R-2260 to R-2272; FR-HRM-ATT-72, -79, FR-HRM-OFF-03, FR-HRM-PRV-02, -06): the real runtime, keeper, queue, attendance and trail
 // functions over a server and a phone service that are played here. The rules of the service itself are checked on the JVM (modules/erp-trail/checks).
+import { AppState } from 'react-native';
 import { ApiClient } from '@erp/mobile-api-client';
 import type { ClientEnvironment, HttpResponse } from '@erp/mobile-api-client';
 import { sqlitePort } from '../../../../tests/support/sqlPort';
@@ -17,10 +18,10 @@ const RULES = { sampleIntervalMinutes: 5, minMovementM: 20, accuracyCeilingM: 10
 
 /** The phone's service as the module shows it: what it was told, and what it holds. */
 function service() {
-  const s = { session: null as string | null, open: false, quiet: null as string | null, held: [] as TrailRecord[], erased: 0, begun: [] as TrailBegin[], permitted: true, visible: true, failErase: false };
+  const s = { session: null as string | null, open: false, killed: false, quiet: null as string | null, held: [] as TrailRecord[], erased: 0, begun: [] as TrailBegin[], permitted: true, visible: true, failErase: false };
   const native: TrailNative = {
-    status: () => ({ session: s.session, open: s.open, running: s.open, quiet: s.quiet, since: null, pauses: 0, held: s.held.length, visible: s.visible, permitted: s.permitted, precise: s.permitted }),
-    begin: async (c) => { s.begun.push(c); s.session = c.session; s.open = s.permitted; },
+    status: () => ({ session: s.session, open: s.open, running: s.open && !s.killed, quiet: s.quiet, since: null, pauses: 0, held: s.held.length, visible: s.visible, permitted: s.permitted, precise: s.permitted }),
+    begin: async (c) => { s.begun.push(c); s.session = c.session; s.open = s.permitted; s.killed = false; },
     rest: async (kind) => { if (!s.open) return false; s.quiet = kind; return true; },
     finish: async () => { s.open = false; s.quiet = null; },
     first: async (n) => s.held.slice(0, n),
@@ -227,6 +228,48 @@ describe('starting and stopping (R-2264, R-2270)', () => {
     await app.runtime.start({ ...app.runtime.policyView, features: new Set(['hrm.core', 'hrm.field_trails']) });
     await turns();
     expect(app.trails.mood).toBe('ask');
+  });
+
+  it('back on the screen, a service that was stopped or could not start is asked for at once; one that runs, or was ended by a check-out, is not', async () => {
+    const back = jest.spyOn(AppState, 'addEventListener');
+    const r = rig();
+    const app = await r.open();
+    const change = back.mock.calls.filter(([name]) => name === 'change').pop()![1] as (state: string) => void;
+    back.mockRestore();
+    await app.attendance.punch('in');
+    await turns();
+    const { asked } = r.server;
+    change('active');
+    await turns();
+    expect([r.server.asked, r.phone.s.begun.length]).toEqual([asked, 1]);
+
+    r.phone.s.killed = true;
+    change('background');
+    await turns();
+    expect(r.phone.s.begun).toHaveLength(1);
+    change('active');
+    await turns();
+    expect(r.phone.s.begun).toHaveLength(2);
+    expect(app.trails.mood).toBe('on');
+
+    Object.assign(r.phone.s, { open: false, permitted: false }); // the location was taken away, and is allowed again in the phone's settings
+    change('active');
+    await turns();
+    expect(app.trails.mood).toBe('blocked');
+    r.phone.s.permitted = true;
+    change('active');
+    await turns();
+    expect(app.trails.mood).toBe('on');
+
+    r.server.offline = true;
+    await app.attendance.punch('out');
+    await turns();
+    r.server.offline = false;
+    const { length } = r.phone.s.begun;
+    change('active');
+    await turns();
+    expect(r.phone.s.begun).toHaveLength(length);
+    expect(app.trails.mood).toBe('none');
   });
 
   it('an answer that arrives when the session of the app has just ended starts nothing', async () => {

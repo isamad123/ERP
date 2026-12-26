@@ -58,8 +58,10 @@ class TrailDeviceCheck : Instrumentation() {
 
   private fun state() = synchronized(Trail) { Trail.box(app).state() }
   private fun held() = synchronized(Trail) { Trail.box(app).held() }
-  private fun points() = synchronized(Trail) { Trail.box(app).first(1000).filterNotNull().map { TrailBox.read(it, Trail.now(app))!! }.filter { "latitude" in it } }
-  private fun gaps() = synchronized(Trail) { Trail.box(app).first(1000).filterNotNull().map { TrailBox.read(it, Trail.now(app))!! }.mapNotNull { it["kind"] as String? } }
+  /** As the app's module reads them: taken under the lock, opened without it. */
+  private fun records() = synchronized(Trail) { Trail.box(app).oldest(1000) }.map { TrailBox.read(Trail.box(app).open(it)!!, Trail.now(app))!! }
+  private fun points() = records().filter { "latitude" in it }
+  private fun gaps() = records().mapNotNull { it["kind"] as String? }
 
   private fun shown(): Notification? = app.getSystemService(NotificationManager::class.java).activeNotifications.map { it.notification }.firstOrNull { it.channelId == Trail.CHANNEL }
 

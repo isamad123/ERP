@@ -1,6 +1,6 @@
 // Registers the work-time trail with the shell (slice S1.81e): its screen, its bar on every screen, and what it does around a synchronisation. The screen loads when first opened.
 import { createElement } from 'react';
-import { Linking, PermissionsAndroid, Platform } from 'react-native';
+import { AppState, Linking, PermissionsAndroid, Platform } from 'react-native';
 import { offers } from '@erp/mobile-api-client';
 import { translate } from '@erp/mobile-i18n';
 import type { MessageKey } from '@erp/mobile-i18n';
@@ -40,6 +40,9 @@ export function registerTrails(runtime: ShellRuntime, deps: { location: Location
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded when first opened
     const { TrailsScreen } = require('./screens') as { TrailsScreen: typeof TrailsScreenType };
     return createElement(TrailsScreen, { controller, timeZone: () => runtime.state.timeZone });
+  });
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') void controller.back();
   });
   runtime.onForget(() => controller.forget());
   runtime.companions.push({

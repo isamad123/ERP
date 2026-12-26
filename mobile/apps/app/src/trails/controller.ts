@@ -94,6 +94,15 @@ export class TrailsController extends Guarded {
     });
   }
 
+  /** The person has the app before them again, perhaps from the phone's settings: a service that could not start, or was stopped, is asked for at once and not at the next synchronisation. */
+  back(): Promise<void> {
+    return this.inTurn(async () => {
+      const blocked = this.mood === 'blocked';
+      this.refresh();
+      if (blocked || (this.status?.open && !this.status.running)) await this.look();
+    });
+  }
+
   /** After a synchronisation or an action: what the person tapped, and what the server answered to a batch. */
   after(): Promise<void> {
     return this.inTurn(() => this.follow());

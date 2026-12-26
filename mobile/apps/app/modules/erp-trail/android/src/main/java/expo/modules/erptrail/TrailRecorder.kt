@@ -52,11 +52,14 @@ class TrailBox(private val folder: File, private val sealer: Sealer) {
   private val records get() = File(folder, "records")
   private val stateFile get() = File(folder, "state")
 
-  fun state(): TrailState? = try {
+  /** The state as last read or written: every fix asks for it several times, and the key store of a phone is slow. */
+  private var known: TrailState? = null
+
+  fun state(): TrailState? = known ?: try {
     if (stateFile.exists()) open(stateFile.readText())?.let { stateOf(it) } else null
   } catch (e: Exception) {
     null
-  }
+  }.also { known = it }
 
   fun put(state: TrailState) {
     folder.mkdirs()
@@ -66,6 +69,7 @@ class TrailBox(private val folder: File, private val sealer: Sealer) {
       stateFile.delete()
       next.renameTo(stateFile)
     }
+    known = state
   }
 
   fun add(record: String) {
@@ -77,8 +81,11 @@ class TrailBox(private val folder: File, private val sealer: Sealer) {
 
   fun held(): Int = lines().size
 
+  /** The oldest [count] records, still held and still sealed: they are opened with [open] without holding up the service, which may want to write the next one. */
+  fun oldest(count: Int): List<String> = lines().take(count)
+
   /** The oldest [count] records, still held; null for a line that cannot be read. */
-  fun first(count: Int): List<String?> = lines().take(count).map { open(it) }
+  fun first(count: Int): List<String?> = oldest(count).map { open(it) }
 
   /** The app has the oldest [count] records in its own encrypted store now. */
   fun drop(count: Int) {
@@ -97,6 +104,7 @@ class TrailBox(private val folder: File, private val sealer: Sealer) {
 
   /** Everything goes: the key first, so what cannot be deleted cannot be read either. Fails loudly when a file is still there. */
   fun erase() {
+    known = null
     sealer.forget()
     for (file in folder.listFiles().orEmpty()) file.delete()
     folder.delete()
@@ -105,7 +113,8 @@ class TrailBox(private val folder: File, private val sealer: Sealer) {
 
   private fun seal(text: String): String = Base64.getEncoder().encodeToString(sealer.seal(text.toByteArray()))
 
-  private fun open(line: String): String? = try {
+  /** What a sealed line says; null when it cannot be read. */
+  fun open(line: String): String? = try {
     sealer.open(Base64.getDecoder().decode(line))?.let { String(it) }
   } catch (e: IllegalArgumentException) {
     null // a line cut short when the phone died

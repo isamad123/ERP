@@ -14,8 +14,9 @@ private const val MIN = 60_000L
 /** Not a real cipher: turns every byte round, so a readable text in a file is found; without the key nothing opens. */
 private class TestSealer : Sealer {
   var key = true
+  var opened = 0
   override fun seal(plain: ByteArray): ByteArray { key = true; return ByteArray(plain.size) { (plain[it].toInt() xor 0x5A).toByte() } }
-  override fun open(sealed: ByteArray): ByteArray? = if (key) ByteArray(sealed.size) { (sealed[it].toInt() xor 0x5A).toByte() } else null
+  override fun open(sealed: ByteArray): ByteArray? { opened++; return if (key) ByteArray(sealed.size) { (sealed[it].toInt() xor 0x5A).toByte() } else null }
   override fun forget() { key = false }
 }
 
@@ -322,6 +323,33 @@ fun main() {
       for (g in gaps) check(points.none { it > g.first + 0.001 && it < g.second - 0.001 }) { "round $round: a point inside the gap $g: $points" }
       check(gaps.sortedBy { it.first }.zipWithNext().all { (a, b) -> b.first > a.second - 0.001 || abs(b.first - a.first) < 0.001 }) { "round $round: gaps over each other $gaps" }
     }
+  }
+
+  // The service keeps one box for its whole life; what it remembers must be what the files say, and a position must not cost a read of them.
+  case("R_2262_what_the_service_remembers_is_what_the_files_say_and_a_position_reads_nothing") {
+    val random = Random(2262)
+    val p = Phone()
+    val box = TrailBox(p.folder, p.sealer)
+    val service = TrailRecorder(box) { a, b, c, d -> hypot((c - a) * 111_320, (d - b) * 111_320 * cos(Math.toRadians(a))) }
+    p.begin(0, end = 500)
+    box.state()
+    var minute = 0.0
+    repeat(200) {
+      minute += random.nextDouble(0.1, 3.0)
+      val opened = p.sealer.opened
+      when (random.nextInt(8)) {
+        0 -> service.rest("pause", p.at(minute))
+        1 -> service.goOn(p.at(minute))
+        2 -> service.notice(listOf("location_off", null).random(random), p.at(minute))
+        else -> service.fix(p.at(minute), 24.86 + random.nextInt(0, 2000) / 111_320.0, 67.01, 8.0, false)
+      }
+      same(opened, p.sealer.opened)
+      same(TrailBox(p.folder, p.sealer).state(), box.state())
+    }
+    service.finish(p.at(minute))
+    same(false, TrailBox(p.folder, p.sealer).state()!!.open)
+    box.erase()
+    same(null, box.state())
   }
 
   println("trail recorder: $passed checks passed")

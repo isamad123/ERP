@@ -1,6 +1,7 @@
 package expo.modules.erptrail
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -29,6 +30,7 @@ import android.security.keystore.KeyProperties
 import java.io.File
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.security.ProviderException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -38,7 +40,12 @@ import javax.crypto.spec.GCMParameterSpec
 internal class KeystoreSealer : Sealer {
   private fun store() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
-  private fun key(make: Boolean): SecretKey? {
+  /** The key's handle, never the key: asking the key store for it again at every line costs as much as the work itself. */
+  private var handle: SecretKey? = null
+
+  @Synchronized private fun key(make: Boolean): SecretKey? = handle ?: found(make).also { handle = it }
+
+  private fun found(make: Boolean): SecretKey? {
     (store().getKey(ALIAS, null) as? SecretKey)?.let { return it }
     if (!make) return null
     val spec = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
@@ -57,9 +64,14 @@ internal class KeystoreSealer : Sealer {
     }
   } catch (e: GeneralSecurityException) {
     null
+  } catch (e: ProviderException) {
+    null // the key was deleted while this line was being opened
   }
 
-  override fun forget() = store().deleteEntry(ALIAS)
+  @Synchronized override fun forget() {
+    handle = null
+    store().deleteEntry(ALIAS)
+  }
 
   private companion object {
     const val ALIAS = "erp.trail"
@@ -81,7 +93,8 @@ internal object Trail {
   var words = TrailWords("", "", "", "")
   private var box: TrailBox? = null
 
-  fun box(context: Context): TrailBox = box ?: TrailBox(File(context.applicationContext.noBackupFilesDir, "trail"), KeystoreSealer()).also { box = it }
+  /** One box for the whole process: it remembers the state. */
+  @Synchronized fun box(context: Context): TrailBox = box ?: TrailBox(File(context.applicationContext.noBackupFilesDir, "trail"), KeystoreSealer()).also { box = it }
 
   fun recorder(context: Context) = TrailRecorder(box(context)) { a, b, c, d -> FloatArray(1).also { Location.distanceBetween(a, b, c, d, it) }[0].toDouble() }
 
@@ -99,6 +112,9 @@ internal object Trail {
     return manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
   }
 
+  /** Whether the person has the app before them now; a service that runs already does not count. Android has rules of its own here, with exceptions: a trail starts only in sight, so we ask ourselves. */
+  fun onScreen() = ActivityManager.RunningAppProcessInfo().also { ActivityManager.getMyMemoryState(it) }.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+
   fun providers(context: Context): List<String> {
     val manager = context.getSystemService(LocationManager::class.java)
     return PROVIDERS.filter { it in manager.allProviders && manager.isProviderEnabled(it) }
@@ -115,6 +131,8 @@ class TrailService : Service(), LocationListener {
   private var listening = false
   private var running = false
   private var lastTold: Pair<String?, Int>? = null
+  private var lastShown: Pair<TrailWords, Boolean>? = null
+  private var wakes: Moment? = null
   private val watcher = object : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) = look()
   }
@@ -123,11 +141,13 @@ class TrailService : Service(), LocationListener {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == BEGIN && !running) start()
+    wakes = null // the alarm that may have brought us here is used up
     if (!running) stopSelf() else { show(); look() } // an alarm or a swiped notification that reaches a service nobody started ends it again
     return START_NOT_STICKY
   }
 
   private fun start() {
+    if (!Trail.onScreen()) return
     try {
       show()
     } catch (e: RuntimeException) {
@@ -165,7 +185,7 @@ class TrailService : Service(), LocationListener {
       return
     }
     listen(state.quiet == null, state.rules.intervalMs)
-    show()
+    if (lastShown != Trail.words to (state.quiet != null)) show()
     wakeAt()
     val told = state.quiet to state.points
     if (told != lastTold) Trail.changed?.invoke()
@@ -217,11 +237,13 @@ class TrailService : Service(), LocationListener {
 
   /** The latest end and the end of a pause also come when nothing else happens; an alarm for a sleeping phone, a timer for one that is awake. */
   private fun wakeAt() {
-    handler.removeCallbacksAndMessages(null)
     val now = Trail.now(this)
     val next = synchronized(Trail) { Trail.recorder(this).next(now) } ?: return
+    if (next == wakes) return
+    wakes = next
     val wait = now.until(next).coerceAtLeast(0)
-    handler.postDelayed({ look() }, wait)
+    handler.removeCallbacksAndMessages(null)
+    handler.postDelayed({ wakes = null; look() }, wait)
     getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, now.elapsed + wait, intent(LOOK))
   }
 
@@ -237,6 +259,7 @@ class TrailService : Service(), LocationListener {
       .setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_SERVICE).setContentIntent(open).setDeleteIntent(intent(LOOK)) // swiped away: shown again (R-2263)
       .apply { if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }.build()
     if (Build.VERSION.SDK_INT >= 29) startForeground(NUMBER, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) else startForeground(NUMBER, notification)
+    lastShown = words to quiet
   }
 
   override fun onDestroy() {

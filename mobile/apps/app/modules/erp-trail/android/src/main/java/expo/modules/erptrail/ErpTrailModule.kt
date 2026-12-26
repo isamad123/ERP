@@ -76,10 +76,10 @@ class ErpTrailModule : Module() {
 
     /** The oldest records, still held; a record that cannot be read is null, and counts. */
     AsyncFunction("first") { count: Int ->
-      synchronized(Trail) {
-        val now = Trail.now(context)
-        Trail.box(context).first(count).map { record -> record?.let { TrailBox.read(it, now) } }
-      }
+      val box = Trail.box(context)
+      val sealed = synchronized(Trail) { box.oldest(count) }
+      val now = Trail.now(context)
+      sealed.map { line -> box.open(line)?.let { TrailBox.read(it, now) } } // opened without the lock: the service on the main thread never waits for a whole batch
     }
 
     AsyncFunction("drop") { count: Int -> synchronized(Trail) { Trail.box(context).drop(count) } }
