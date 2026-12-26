@@ -20,11 +20,15 @@ namespace Erp.Kernel.Infrastructure.Itg.Portable;
 internal sealed record PortablePart(Guid FileId, string Name, long Size, string Sha256);
 
 /// <summary>The request, the list and the download of portable tenant exports (S1.74b2, FR-ADM-DAT-09, R-1518).</summary>
-public sealed class PortableExportService(ITenantConnectionProvider tenant, ICurrentActor actor, IClock clock, IPermissionChecker permissions, ICallerAccess access, IHeldChanges held, ExportFiles files, IJobRequests jobs, ISettings settings)
+public sealed class PortableExportService(ITenantConnectionProvider tenant, ICurrentActor actor, IClock clock, IPermissionChecker permissions, ICallerAccess access, IHeldChanges held, ExportFiles files, IJobRequests jobs, ISettings settings,
+    IEnumerable<PortableExportAreas> areas)
     : IPortableExportService
 {
     private const string Select = """
-        select id, status, requested_by, approved_by, reason, created_at, finished_at, expires_at, manifest_sha256, error_key, parts::text from itg.portable_exports
+        select id, status, requested_by, approved_by, reason, created_at, finished_at, expires_at, manifest_sha256, error_key, parts::text,
+               case when status = 'done' then manifest -> 'omittedTables' end::text, case when status = 'done' then manifest -> 'omittedColumns' end::text,
+               case when status = 'done' then jsonb_path_query_array(manifest, '$.files[*].table') end::text
+        from itg.portable_exports
         """;
 
     public async Task<PortableExportRequested> RequestAsync(string? reason, CancellationToken cancellationToken)
@@ -56,6 +60,8 @@ public sealed class PortableExportService(ITenantConnectionProvider tenant, ICur
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new PortableExportRequested(request);
     }
+
+    public Task RequireReaderAsync(CancellationToken cancellationToken) => RequireAsync(cancellationToken);
 
     public async Task RequireRequestAsync(Guid requestId, CancellationToken cancellationToken)
     {
@@ -145,12 +151,27 @@ public sealed class PortableExportService(ITenantConnectionProvider tenant, ICur
         return new PortableExportFile(content, parts[part - 1].Name);
     }
 
-    private static PortableExportView Map(NpgsqlDataReader r)
+    private PortableExportView Map(NpgsqlDataReader r)
     {
         var parts = r.IsDBNull(10) ? [] : JsonSerializer.Deserialize<List<PortablePart>>(r.GetString(10))!;
         return new PortableExportView(r.GetGuid(0), r.GetString(1), r.GetGuid(2), r.GetGuid(3), r.GetString(4), r.GetFieldValue<DateTimeOffset>(5),
             r.IsDBNull(6) ? null : r.GetFieldValue<DateTimeOffset>(6), r.IsDBNull(7) ? null : r.GetFieldValue<DateTimeOffset>(7), r.IsDBNull(8) ? null : r.GetString(8), r.IsDBNull(9) ? null : r.GetString(9),
-            [.. parts.Select((p, i) => new PortableExportPartView(i + 1, p.Name, p.Size, p.Sha256))]);
+            [.. parts.Select((p, i) => new PortableExportPartView(i + 1, p.Name, p.Size, p.Sha256))])
+        {
+            LeftOut = r.IsDBNull(11) ? [] : LeftOut(r.GetString(11), r.IsDBNull(12) ? "[]" : r.GetString(12), r.IsDBNull(13) ? "[]" : r.GetString(13)),
+        };
+    }
+
+    /// <summary>The manifest's lists of what is missing, counted by area and reason. A table that is in the copy without some of its rows counts too: something of it is missing.</summary>
+    private List<PortableExportLeftOut> LeftOut(string omittedTables, string omittedColumns, string writtenTables)
+    {
+        string AreaOf(string table) => areas.Select(a => a.Tables.GetValueOrDefault(table)).FirstOrDefault(a => a is not null) ?? table[..table.IndexOf('.', StringComparison.Ordinal)];
+        static IEnumerable<JsonObject> Rows(string json) => (JsonNode.Parse(json) as JsonArray ?? []).OfType<JsonObject>();
+        var held = (JsonNode.Parse(writtenTables) as JsonArray ?? []).Select(t => AreaOf((string)t!)).ToHashSet(StringComparer.Ordinal);
+        var tables = Rows(omittedTables).Select(t => (Area: AreaOf((string)t["table"]!), Reason: (string)t["reason"]!)).ToLookup(t => t);
+        var columns = Rows(omittedColumns).Select(c => (Column: (string)c["column"]!, Reason: (string)c["reason"]!)).Select(c => (Area: AreaOf(c.Column[..c.Column.LastIndexOf('.')]), c.Reason)).ToLookup(c => c);
+        return [.. tables.Select(t => t.Key).Union(columns.Select(c => c.Key)).OrderBy(k => k.Area, StringComparer.Ordinal).ThenBy(k => k.Reason, StringComparer.Ordinal)
+            .Select(k => new PortableExportLeftOut(k.Area, k.Reason, tables[k].Count(), columns[k].Count(), !held.Contains(k.Area)))];
     }
 
     private async Task RequireAsync(CancellationToken ct)

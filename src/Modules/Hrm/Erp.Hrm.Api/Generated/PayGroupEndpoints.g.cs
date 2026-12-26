@@ -24,6 +24,8 @@ public sealed class PayGroupResponse
     public int? PaymentDay { get; init; }
     public global::System.Guid? CompanyBankAccountId { get; init; }
     public decimal? ApprovalThreshold { get; init; }
+    public string? RoundingMode { get; init; }
+    public bool EarlyReleaseEnabled { get; init; }
     public bool IsActive { get; init; }
     public bool IsDeleted { get; init; }
     public global::System.DateTimeOffset? DeletedAt { get; init; }
@@ -98,6 +100,8 @@ internal static class PayGroupEndpoints
         PaymentDay = row.PaymentDay,
         CompanyBankAccountId = row.CompanyBankAccountId,
         ApprovalThreshold = row.ApprovalThreshold,
+        RoundingMode = row.RoundingMode,
+        EarlyReleaseEnabled = row.EarlyReleaseEnabled,
         IsActive = row.IsActive,
         IsDeleted = row.IsDeleted,
         DeletedAt = row.DeletedAt,

@@ -108,6 +108,8 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.location_evidence.task_event_kind"] = "start",
         // S1.72a: a case opened by HR names who opened it (ck_cases_source_opener: only an anonymous report has none).
         ["hrm.cases.opened_by"] = Guid.Parse("01930000-0000-7000-8000-000000000072"),
+        // S1.82a: an early salary release has exactly one of a share and a cap (ck_early_salary_releases_*).
+        ["hrm.early_salary_releases.share_percent"] = 50m,
         // S1.81b: a trail assignment always has a last day (ck_trail_assignments_last_day); a point is stored with its position (tg_trail_points_rules).
         ["hrm.trail_assignments.valid_to"] = new DateOnly(2090, 1, 1),
         ["hrm.trail_points.position"] = new byte[] { 1 },
@@ -164,6 +166,9 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         // S1.44b: a fund entry has the sign of its kind (a contribution is positive) and a liability accrual starts a period's numbering at 1 with a balance equal to its movement
         // (tg_provident_fund_ledger_balance, tg_liability_accruals_rules); the generated amounts are 1.
         ["hrm.provident_fund_ledger.kind"] = _ => "employee_contribution",
+        // S1.82a: an early salary release is made reserved, and its ledger opens with the amount paid (tg_early_salary_releases_rules, tg_early_salary_transactions_rules).
+        ["hrm.early_salary_releases.status"] = _ => "reserved",
+        ["hrm.early_salary_transactions.kind"] = _ => "paid",
         ["hrm.liability_accruals.seq"] = _ => 1,
         ["hrm.liability_accruals.kind"] = _ => "gratuity",
         // S1.53a: only a retention run has no data subject (ck_privacy_requests_subject); the generated row may leave the person empty.
@@ -328,6 +333,8 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.payment_lines.source_run_id"] = new Dictionary<string, object?> { ["status"] = "locked" },
         // S1.40b: a payslip is made only for a finalized run (tg_payslips_rules).
         ["hrm.payslips.pay_run_id"] = new Dictionary<string, object?> { ["status"] = "locked" },
+        // S1.82a: a release is reserved for an early_salary run that is not yet in review (tg_early_salary_releases_rules).
+        ["hrm.early_salary_releases.pay_run_id"] = new Dictionary<string, object?> { ["kind"] = "early_salary", ["status"] = "created" },
         // S1.54d: the shares and workers of a company fund's year are written only while it is approved (tg_company_contribution_lines_frozen), by someone other than
         // who entered the base (tg_company_contributions_rules).
         ["hrm.company_contribution_shares.contribution_id"] = new Dictionary<string, object?> { ["status"] = "approved", ["approved_by"] = Guid.Parse("00000000-0000-7000-8000-0000000054d0") },
@@ -482,6 +489,50 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
             prepare.Parameters.Add(new NpgsqlParameter("run", NpgsqlDbType.Uuid) { Value = run });
             prepare.Parameters.Add(new NpgsqlParameter("employment", NpgsqlDbType.Uuid) { Value = employment });
             values["original_pay_period_id"] = await prepare.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        }
+
+        if (table.FullName == "hrm.early_salary_releases" && values.TryGetValue("pay_run_id", out var earlyRun))
+        {
+            // S1.82a: the release is of its run's own period and currency.
+            await using var terms = new NpgsqlCommand("select r.pay_period_id, r.currency_code::text, p.start_date, p.end_date from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id where r.id = @run", connection, transaction);
+            terms.Parameters.Add(new NpgsqlParameter("run", NpgsqlDbType.Uuid) { Value = earlyRun });
+            await using var reader = await terms.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                values["pay_period_id"] = reader.GetGuid(0);
+                values["currency_code"] = reader.GetString(1);
+                values["period_start"] = DateOnly.FromDateTime(reader.GetDateTime(2));
+                values["period_end"] = DateOnly.FromDateTime(reader.GetDateTime(3));
+            }
+        }
+
+        if (table.FullName == "hrm.early_salary_transactions" && values.TryGetValue("release_id", out var release))
+        {
+            // S1.82a: the first entry of a released release is its payment: the generated release is worked out (an amount of 1, a result with that net), its run locked and the
+            // release released, in the order the lock does it.
+            await using var pay = new NpgsqlCommand("""
+                insert into hrm.pay_results (id, company_id, pay_run_id, employment_id, tax_year, pay_period_id, gross, deductions, net, employer_cost, taxable_income_ytd, tax_ytd,
+                    worked_days, paid_days, created_at, created_by, updated_at, updated_by, row_version)
+                select gen_random_uuid(), e.company_id, e.pay_run_id, e.employment_id, p.tax_year, p.id, 1, 0, 1, 0, 0, 0, 0, 0, now(), e.created_by, now(), e.created_by, 1
+                from hrm.early_salary_releases e join hrm.pay_periods p on p.id = e.pay_period_id where e.id = @release;
+                update hrm.early_salary_releases set paid_amount = 1 where id = @release;
+                update hrm.pay_runs set status = 'locked' where id = (select pay_run_id from hrm.early_salary_releases where id = @release);
+                update hrm.early_salary_releases set status = 'released' where id = @release;
+                select pay_run_id from hrm.early_salary_releases where id = @release;
+                """, connection, transaction);
+            pay.Parameters.Add(new NpgsqlParameter("release", NpgsqlDbType.Uuid) { Value = release });
+            values["pay_run_id"] = await pay.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        }
+
+        if (table.FullName == "hrm.pay_period_rates" && values.TryGetValue("pay_period_id", out var ratePeriod))
+        {
+            // S1.75b: a rate is approved by a second person and converts into the currency of the period's pay group, of the same company (tg_pay_period_rates_rules).
+            await using var into = new NpgsqlCommand("select g.currency_code::text from hrm.pay_periods p join hrm.pay_groups g on g.id = p.pay_group_id where p.id = @period", connection, transaction);
+            into.Parameters.Add(new NpgsqlParameter("period", NpgsqlDbType.Uuid) { Value = ratePeriod });
+            values["to_currency"] = await into.ExecuteScalarAsync(ct).ConfigureAwait(false);
+            values["approved_by"] = Guid.Parse("01930000-0000-7000-8000-00000000075b");
+            values["reference_rate_id"] = values["source_kind"] is "reference" ? Guid.CreateVersion7() : null;
+            values["source_text"] = "TEST";
         }
 
         if (table.FullName == "hrm.pay_result_reversals" && values.TryGetValue("result_id", out var reversed))

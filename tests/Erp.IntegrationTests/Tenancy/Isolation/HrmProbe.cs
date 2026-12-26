@@ -285,6 +285,17 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             await PayRunStageAsync(a, "locked", ct);
             body = Json(new { payPeriodId = a.PayRunPeriod, preview = true });
         }
+        else if (endpoint.Pattern == "/api/hrm/pay-periods/{id:guid}/rates" && endpoint.Method == "POST")
+        {
+            // S1.75b: a rate is asked for in a currency the customer keeps; A gets one of its own for the probe.
+            await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+            await using var insert = new NpgsqlCommand("""
+                insert into ref.currencies select (jsonb_populate_record(null::ref.currencies, to_jsonb(x) || jsonb_build_object('id', $1, 'code', 'QZX'))).* from (select * from ref.currencies where is_active limit 1) x
+                on conflict do nothing
+                """, c);
+            insert.Parameters.Add(new NpgsqlParameter { Value = Guid.CreateVersion7() });
+            await insert.ExecuteNonQueryAsync(ct);
+        }
         else if (endpoint.Pattern.StartsWith("/api/hrm/comp/increment-", StringComparison.Ordinal) && endpoint.Pattern.Contains('{', StringComparison.Ordinal))
         {
             // S1.44a: A's increment cycle (made by the system user, so the token user may record an exception on it) and, where the action works on one, a proposal of the unlinked employment.
@@ -2422,6 +2433,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         "GET /api/hrm/pay-result-reversal-views", "POST /api/hrm/bonus-batches/preview", "POST /api/hrm/bonus-batches", "GET /api/hrm/bonus-batches", "GET /api/hrm/retro-adjustment-views",
         "POST /api/hrm/retro-adjustments/{id:guid}/defer", "POST /api/hrm/retro-adjustments/{id:guid}/cancel", "POST /api/hrm/pay-runs/{id:guid}/cancel",
         "GET /api/hrm/expense-payments/waiting", "GET /api/hrm/held-releases/waiting", // S1.62b
+        "GET /api/hrm/pay-runs/{id:guid}/early-releases", // S1.82a
     };
 
     /// <summary>
@@ -2500,6 +2512,31 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id where r.id = $1
                     """, m.PayRun, m.LockedEmployment);
                 return ($"/api/hrm/pay-runs/{m.PayRun}/holds", Json(new { employmentId = m.LockedEmployment, reason = "probe" }), markers);
+            case "GET /api/hrm/pay-runs/{id:guid}/early-releases":
+            {
+                // An early salary run of A's own (TEST amounts) with a result and the release it reserved.
+                var (run, result, release) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+                await ExecAsync("""
+                    insert into hrm.pay_runs (id, company_id, run_no, pay_group_id, pay_period_id, kind, currency_code, stage_log, status, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, r.company_id, 'EARLY-' || $1::text, r.pay_group_id, r.pay_period_id, 'early_salary', r.currency_code, '[]'::jsonb, 'created', now(), r.created_by, now(), r.created_by, 1
+                    from hrm.pay_runs r where r.id = $2
+                    """, run, m.PayRun);
+                await ExecAsync("""
+                    insert into hrm.pay_results (id, company_id, pay_run_id, employment_id, tax_year, pay_period_id, gross, deductions, net, employer_cost, taxable_income_ytd, tax_ytd,
+                        worked_days, paid_days, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, r.company_id, r.id, $2, p.tax_year, p.id, 1, 0, 1, 0, 0, 0, 0, 0, now(), r.created_by, now(), r.created_by, 1
+                    from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id where r.id = $3
+                    """, result, m.LockedEmployment, run);
+                await ExecAsync("""
+                    insert into hrm.early_salary_releases (id, company_id, employment_id, pay_run_id, pay_period_id, period_start, period_end, release_date, share_percent, payment_component_id, recovery_component_id, currency_code,
+                        status, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, r.company_id, $2, r.id, r.pay_period_id, p.start_date, p.end_date, p.start_date, 50, $3, $3, r.currency_code, 'reserved', now(), r.created_by, now(), r.created_by, 1
+                    from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id where r.id = $4
+                    """, release, m.LockedEmployment, m.OneTime, run);
+                markers.AddRange([run.ToString(), result.ToString(), release.ToString()]);
+                return ($"/api/hrm/pay-runs/{run}/early-releases", null, markers);
+            }
+
             case "POST /api/hrm/salary-holds/{id:guid}/release":
                 return ($"/api/hrm/salary-holds/{await HoldAsync()}/release", Json(new { reason = "probe" }), markers);
             case "GET /api/hrm/salary-hold-views":
@@ -3050,6 +3087,12 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/comp/allowance-report" => ($"/api/hrm/comp/allowance-report?companyId={m.Org.Company}", null),
             "GET /api/hrm/comp/band-report" => ($"/api/hrm/comp/band-report?companyId={m.Org.Company}&basisComponentId={m.Component}", null),
             "GET /api/hrm/pay-calendar" => ("/api/hrm/pay-calendar", null),
+            "GET /api/hrm/pay/companies" => ("/api/hrm/pay/companies", null),
+            "GET /api/hrm/pay-periods/{id:guid}/rates" => ($"/api/hrm/pay-periods/{m.Period}/rates", null),
+            "GET /api/hrm/pay-periods/{id:guid}/reference-rates" => ($"/api/hrm/pay-periods/{m.Period}/reference-rates?currency=USD", null),
+            "POST /api/hrm/pay-periods/{id:guid}/rates" => ($"/api/hrm/pay-periods/{m.Period}/rates", Json(new { fromCurrency = "QZX", rate = 2.5m, rateDate = "2024-07-31", source = "TEST probe" })),
+            "GET /api/hrm/employments/{id:guid}/loan-transfer" => ($"/api/hrm/employments/{m.Mover}/loan-transfer", null),
+            "POST /api/hrm/employments/{id:guid}/loan-transfer" => ($"/api/hrm/employments/{m.Mover}/loan-transfer", Json(new { })),
             "GET /api/hrm/pay-periods/{id:guid}/readiness" => ($"/api/hrm/pay-periods/{m.Period}/readiness", null),
             // S1.34b: components with versions, formula check, salary structures, and the compensation of A's employment.
             "POST /api/hrm/pay-components" => ("/api/hrm/pay-components", Json(new { companyId = m.Org.Company, code = "C" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe component" }, kind = "earning", payslipOrder = 1 })),

@@ -37,6 +37,8 @@ export const server = {
   /** Changes the licence in force; answers the claims before, for `restoreClaims` (S1.12b). */
   licence: (change: { daysAfterEnd?: number | null; features?: string[]; companiesLimit?: number; usersLimit?: number }) =>
     call<{ claims: string }>('POST', '/licence', { setEnd: 'daysAfterEnd' in change, daysAfterEnd: change.daysAfterEnd ?? null, features: change.features ?? null, companiesLimit: change.companiesLimit ?? null, usersLimit: change.usersLimit ?? null }),
+  /** S1.74d3: runs the jobs that wait, as the worker would. */
+  runJobs: () => call<undefined>('POST', '/jobs/run', {}),
   restoreClaims: (claims: string) => call<undefined>('POST', '/licence/claims', { claims }),
   notify: (username: string, items: NotificationSeed[]) => call<undefined>('POST', '/notifications', { username, items }),
   mail: (event: string, username: string) => call<Record<string, string>>('GET', `/mail/${event}?username=${encodeURIComponent(username)}`),
@@ -73,7 +75,7 @@ export const server = {
   locationSeed: () => call<{ company: string; employeeNo: string; site: string }>('POST', '/location/seed', {}),
   /** S1.72e: every named person becomes an employee of the customer's company; the opener (who may set up case types) makes a disciplinary kind and a complaint the public report page offers. */
   casesSeed: (opener: string, usernames: string[]) => call<{ numbers: Record<string, string>; discipline: string; complaint: string }>('POST', '/cases/seed', { opener, usernames }),
-  payrollSeed: () => call<{ company: string; group: string; period: string; run: string }>('POST', '/payroll/seed', {}),
+  payrollSeed: (foreign = false) => call<{ company: string; group: string; period: string; run: string }>('POST', `/payroll/seed?foreign=${foreign}`, {}),
   /** S1.17a: a platform user of the role with a one-time activation link on the console host (`/activate?token=...`). */
   platformInvite: (role: string, displayName?: string) => call<{ email: string; link: string }>('POST', '/platform/invite', { role, displayName: displayName ?? null }),
   facts: (username: string) => call<{ liveSessions: number; reusedSessions: number; trustedDevices: number }>('GET', `/facts?username=${encodeURIComponent(username)}`),

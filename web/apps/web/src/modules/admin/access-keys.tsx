@@ -71,19 +71,20 @@ function Keys({ page, reload }: { page: KeysPage; reload: () => Promise<void> })
 }
 
 function Rotation({ rotation: r }: { rotation: KeyRotation }) {
-  const { t } = useText();
+  const { t, server } = useText();
   const f = useFormats();
-  const state = r.requestStatus === 'pending' ? 'pending' : r.requestStatus !== 'approved' ? 'refused' : RUNNING.includes(r.jobStatus ?? '') ? 'running' : r.jobStatus === 'succeeded' ? 'done' : r.jobStatus === null ? 'approved' : 'failed';
-  const kept = (r.keptLocked ?? 0) + (r.keptUnreadable ?? 0);
+  const state = r.requestStatus === 'pending' ? 'pending' : r.requestStatus !== 'approved' ? 'refused' : r.jobStatus === 'queued' && r.errorKey ? 'retry' : RUNNING.includes(r.jobStatus ?? '') ? 'running' : r.jobStatus === 'succeeded' ? 'done' : r.jobStatus === null ? 'approved' : 'failed';
   return (
     <div className="erp-card erp-config-card" role="status">
       <span className="erp-row erp-wrap">
         <StatusChip status={state === 'done' ? 'approved' : state === 'refused' || state === 'failed' ? 'rejected' : 'pending'} label={t(`keys.state.${state}` as MessageKey)} />
         <span>{t('keys.asked', { when: f.when(r.requestedAt) })}</span>
       </span>
+      {r.errorKey && <Banner tone={state === 'failed' ? 'danger' : 'warning'}>{server(r.errorKey) ?? t('ops.error.generic')}{state === 'retry' && r.nextTryAt && <> {t('keys.nextTry', { when: f.when(r.nextTryAt) })}</>}</Banner>}
       {r.toVersion !== null && <p>{t('keys.versions', { from: `v${r.fromVersion ?? 1}`, to: `v${r.toVersion}` })}</p>}
       {state === 'running' && r.progressPct !== null && <p>{t('keys.progress', { percent: f.int(Math.floor(r.progressPct)) })}</p>}
-      {r.reencrypted !== null && <p>{t('keys.reencrypted', { count: r.reencrypted })}{kept > 0 && <> {t('keys.kept', { count: kept })}</>}</p>}
+      {r.reencrypted !== null && <p>{t('keys.reencrypted', { count: r.reencrypted })}{(r.keptLocked ?? 0) > 0 && <> {t('keys.kept', { count: r.keptLocked ?? 0 })}</>}</p>}
+      {(r.keptUnreadable ?? 0) > 0 && <Banner tone="warning">{t('keys.unreadable', { count: r.keptUnreadable ?? 0 })}</Banner>}
       {r.columnsNotCovered.length > 0 && <p className="erp-small erp-muted">{t('keys.notCovered')} <bdi className="erp-code">{r.columnsNotCovered.join(', ')}</bdi></p>}
     </div>
   );

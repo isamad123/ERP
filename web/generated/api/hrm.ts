@@ -1825,7 +1825,7 @@ export interface FinalSettlementLine
     id: string;
     companyId: string;
     settlementId: string;
-    kind: 'pending_salary' | 'leave_encashment' | 'gratuity' | 'notice_pay' | 'notice_recovery' | 'loan_recovery' | 'advance_recovery' | 'bond_recovery' | 'bonus' | 'tax_adjustment' | 'pf_payout' | 'other' | 'asset_recovery';
+    kind: 'pending_salary' | 'leave_encashment' | 'gratuity' | 'notice_pay' | 'notice_recovery' | 'loan_recovery' | 'advance_recovery' | 'bond_recovery' | 'bonus' | 'tax_adjustment' | 'pf_payout' | 'other' | 'asset_recovery' | 'early_salary_recovery';
     componentId: string | null;
     amount?: number | string;
     basis: unknown;
@@ -2990,7 +2990,7 @@ export interface LoanTransaction
     id: string;
     companyId: string;
     loanId: string;
-    kind: 'disbursement' | 'recovery' | 'early_settlement' | 'adjustment' | 'write_off' | 'settlement_recovery';
+    kind: 'disbursement' | 'recovery' | 'early_settlement' | 'adjustment' | 'write_off' | 'settlement_recovery' | 'transfer_out' | 'transfer_in';
     amount?: number | string;
     txnDate: string;
     sourceType: string | null;
@@ -3074,7 +3074,9 @@ export interface Loan
     workflowInstanceId: string | null;
     reason: string | null;
     interestMethod: 'none' | 'flat' | 'reducing' | null;
-    status: 'applied' | 'approved' | 'rejected' | 'disbursed' | 'active' | 'settled' | 'written_off' | 'cancelled';
+    transferredFromLoanId: string | null;
+    transferWaiting: string | null;
+    status: 'applied' | 'approved' | 'rejected' | 'disbursed' | 'active' | 'settled' | 'written_off' | 'cancelled' | 'transferred';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
@@ -3092,7 +3094,7 @@ export interface LoanListQuery
     startPeriodId?: string;
     guarantorEmploymentId?: string;
     workflowInstanceId?: string;
-    status?: 'applied' | 'approved' | 'rejected' | 'disbursed' | 'active' | 'settled' | 'written_off' | 'cancelled';
+    status?: 'applied' | 'approved' | 'rejected' | 'disbursed' | 'active' | 'settled' | 'written_off' | 'cancelled' | 'transferred';
     /** loanNo; a leading minus sorts descending. */
     sort?: 'loanNo' | '-loanNo';
 }
@@ -3451,6 +3453,8 @@ export interface PayGroup
     paymentDay: number | null;
     companyBankAccountId: string | null;
     approvalThreshold?: number | string | null;
+    roundingMode: 'half_away_from_zero' | 'half_even' | null;
+    earlyReleaseEnabled: boolean;
     isActive: boolean;
     isDeleted: boolean;
     deletedAt: string | null;
@@ -3526,6 +3530,46 @@ export const payInputs =
 {
     list: (query: PayInputListQuery = {}) => request<PagedResult<PayInput>>('GET', '/api/hrm/pay-inputs', { query }),
     get: (id: string) => request<PayInput>('GET', `/api/hrm/pay-inputs/${id}`),
+};
+
+/** hrm.pay_period_rates: The approved rate of a pay period for pay agreed in another currency. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface PayPeriodRate
+{
+    id: string;
+    companyId: string;
+    payPeriodId: string;
+    fromCurrency: string;
+    toCurrency: string;
+    rate: number;
+    rateDate: string;
+    sourceKind: 'reference' | 'manual';
+    referenceRateId: string | null;
+    sourceText: string | null;
+    approvedBy: string;
+    supersededAt: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface PayPeriodRateListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    payPeriodId?: string;
+    fromCurrency?: string;
+    toCurrency?: string;
+    /** fromCurrency, toCurrency; a leading minus sorts descending. */
+    sort?: 'fromCurrency' | '-fromCurrency' | 'toCurrency' | '-toCurrency';
+}
+
+export const payPeriodRates =
+{
+    list: (query: PayPeriodRateListQuery = {}) => request<PagedResult<PayPeriodRate>>('GET', '/api/hrm/pay-period-rates', { query }),
+    get: (id: string) => request<PayPeriodRate>('GET', `/api/hrm/pay-period-rates/${id}`),
 };
 
 /** hrm.pay_periods: Payroll calendar per pay group. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -3733,7 +3777,7 @@ export interface PayRun
     runNo: string;
     payGroupId: string;
     payPeriodId: string;
-    kind: 'regular' | 'bonus' | 'correction' | 'final_settlement' | 'advance' | 'expense_payment' | 'held_release';
+    kind: 'regular' | 'bonus' | 'correction' | 'final_settlement' | 'advance' | 'expense_payment' | 'held_release' | 'early_salary';
     currencyCode: string;
     snapshotTakenAt: string | null;
     calcJobRunId: string | null;

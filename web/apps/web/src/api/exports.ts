@@ -50,14 +50,14 @@ export const exportsApi = {
   },
 };
 
-/** Fetches a file with the person's session and hands it to the browser to keep. */
-export async function saveFile(path: string, name: string): Promise<void> {
+/** Fetches a file with the person's session and hands it to the browser to keep; without a name, under the name the server gives it. */
+export async function saveFile(path: string, name?: string): Promise<void> {
   const response = await send('GET', path);
   if (!response.ok) throw await problemOf(response);
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement('a');
   link.href = url;
-  link.download = name;
+  link.download = name ?? /filename="?([^";]+)"?/.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? 'file';
   document.body.appendChild(link);
   link.click();
   link.remove();

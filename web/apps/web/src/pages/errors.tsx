@@ -55,15 +55,16 @@ export function NotYetPage({ titleKey }: { titleKey: MessageKey }) {
 }
 
 /** Licence locked (FR-KRN-ENT-04, FR-KRN-TEN-09, ruling Q17): everyone sees why; licence readers and exporters get their way out. */
-export function LockedPage({ canReadLicence, canExport }: { canReadLicence: boolean; canExport: boolean }) {
+export function LockedPage({ canReadLicence, canExport, canCopy }: { canReadLicence: boolean; canExport: boolean; canCopy: boolean }) {
   const { t } = useText();
   usePageTitle(t('licence.locked.title'));
   return (
     <ErrorPanel level={1} title={t('licence.locked.title')} message={canReadLicence ? t('licence.locked.admin') : t('licence.locked.body')}
-      action={canReadLicence || canExport ? (
-        <div className="erp-row">
+      action={canReadLicence || canExport || canCopy ? (
+        <div className="erp-row erp-wrap">
           {canReadLicence && <Link href="/settings/licence">{t('licence.locked.open')}</Link>}
           {canExport && <Link href="/admin/exports">{t('licence.locked.export')}</Link>}
+          {canCopy && <Link href="/admin/portable-export">{t('licence.locked.copy')}</Link>}
         </div>
       ) : undefined} />
   );

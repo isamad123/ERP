@@ -33,7 +33,11 @@ public static class PayServices
         services.AddScoped<ICompensationService, CompensationService>();
         services.AddScoped<IHeldChangeHandler, StructureChangeHandler>();
         services.AddScoped<IHeldChangeHandler, CompensationChangeHandler>();
+        services.AddScoped<IHeldChangeHandler, PayGroupEarlyReleaseHandler>(); // S1.82a: early salary release is switched on or off by two people
         services.AddScoped<IHeldChangeHandler, PayGroupThresholdHandler>(); // S1.38a review finding 1: the approval threshold waits for a second person
+        services.AddScoped<IPayPeriodRateService, PayPeriodRateService>(); // S1.75b: the exchange rate of a pay period, always approved by a second person
+        services.AddScoped<IHeldChangeHandler, PayPeriodRateHandler>();
+        services.AddScoped<IPayCompaniesService, PayCompaniesService>(); // S1.75b: every company's payroll on one screen
         services.AddScoped<IPayReadinessCheck, BankDataCompleteCheck>();
         services.AddScoped<IPayReadinessCheck, StructuresAssignedCheck>();
         services.AddScoped<IPayReadinessCheck, Attendance.AttendanceLockedCheck>(); // S1.31 (FR-XM-26)
@@ -130,6 +134,8 @@ public static class PayServices
         services.AddScoped<IWorkflowOutcomeHandler, LoanApplicationHandler>();
         services.AddScoped<ILoanChangeService, LoanChangeService>(); // S1.75c loan changes: the employee's request and HR's hold, release and move
         services.AddScoped<IWorkflowOutcomeHandler, LoanChangeHandler>();
+        services.AddScoped<ILoanTransferService, LoanTransfer.LoanTransferService>(); // S1.75b (FR-XM-30): a loan moves with its borrower to another company
+        services.AddScoped<IEventConsumer, LoanTransfer.LoanTransferConsumer>();
         services.AddScoped<IHeldChangeHandler, LoanReceiptHandler>();
         services.AddScoped<IOutstandingLoans, OutstandingLoans>();
         return services;
@@ -139,6 +145,7 @@ public static class PayServices
     public static IServiceCollection AddHrmPayrollWorker(this IServiceCollection services)
     {
         services.AddSingleton<IJobHandler, PayCutoffReminderJob>();
+        services.AddSingleton<IJobHandler, LoanTransfer.LoanTransferJob>(); // S1.75b (R-2181) the loans of people who moved to another company
         services.AddHrmPayslips(); // S1.40b the generator and its template data and file owner
         services.AddSingleton<IJobHandler, Payslips.PayslipGenerateJob>(); // S1.40b payslip PDFs of a locked run
         services.AddSingleton<IJobHandler, Payslips.PayslipEmailJob>(); // S1.40b notices

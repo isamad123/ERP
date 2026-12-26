@@ -60,11 +60,13 @@ public static class BonusRules
     public const string ServiceShort = P + "service_short";
     public const string NoCompensation = P + "no_compensation";
     public const string BasisNotFixed = P + "basis_not_fixed";
+    /// <summary>S1.75b (R-2066): the basis component is agreed in another currency than the pay group's; a bonus never converts it.</summary>
+    public const string BasisCurrency = P + "basis_currency";
     public const string OwnPay = P + "own_pay";
     public const string Excluded = P + "excluded";
 
     /// <summary>Every key a batch line can carry (kept in step with the localization files by a unit test).</summary>
-    public static IReadOnlyList<string> LineProblems { get; } = [NotCovered, ServiceShort, NoCompensation, BasisNotFixed, OwnPay, Excluded];
+    public static IReadOnlyList<string> LineProblems { get; } = [NotCovered, ServiceShort, NoCompensation, BasisNotFixed, BasisCurrency, OwnPay, Excluded];
 
     /// <summary>Whole months of service from the joining date to the day (a month counts once the same day of the month is reached).</summary>
     public static int ServiceMonths(DateOnly joined, DateOnly on)

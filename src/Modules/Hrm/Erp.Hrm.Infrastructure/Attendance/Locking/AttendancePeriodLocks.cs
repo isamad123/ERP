@@ -79,7 +79,8 @@ internal sealed class PayRunTableStates : IPayRunStates
     public Task<bool> FinalizedRunUsesAsync(HrmDbContext db, Guid payPeriodId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(db);
-        return db.Set<PayRun>().AsNoTracking().AnyAsync(r => r.PayPeriodId == payPeriodId && (Final.Contains(r.Status) || (r.ReopenedReason != null && r.Status != "cancelled")), cancellationToken);
+        return db.Set<PayRun>().AsNoTracking().AnyAsync(r => r.PayPeriodId == payPeriodId && r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary // S1.82a: an early run reads no locked attendance
+            && (Final.Contains(r.Status) || (r.ReopenedReason != null && r.Status != "cancelled")), cancellationToken);
     }
 
     public async Task<bool> CancelBeforeLockAsync(HrmDbContext db, Guid runId, string reason, Guid actor, DateTimeOffset now, CancellationToken cancellationToken)

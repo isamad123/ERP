@@ -150,6 +150,7 @@ internal sealed class SettlementWriteOffHandler(IServiceProvider services, ICloc
             return;
         }
 
+        var rest = false;
         if (item.Source == "loans" && Guid.TryParse(item.ItemKey, out var loanId))
         {
             await LoanLedger.LockAsync(db, loanId, ct).ConfigureAwait(false);
@@ -180,9 +181,29 @@ internal sealed class SettlementWriteOffHandler(IServiceProvider services, ICloc
             }
         }
 
+        // S1.82a (R-2106): what is left of a salary paid early is written off in its ledger.
+        if (item.Source == EarlySalary.EarlySalaryCodes.OpenItemSource && Guid.TryParse(item.ItemKey, out var releaseId))
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.early_salary_releases where id = {releaseId} for update", ct).ConfigureAwait(false);
+            var balance = await EarlySalary.EarlySalaryLedger.BalanceAsync(db, releaseId, ct).ConfigureAwait(false);
+            if (balance > (item.Amount ?? 0m))
+            {
+                // R-2174: the balance can grow again (the month's run was reopened, its result reversed); only the amount that was asked for and shown is approved, and the route was chosen by it.
+                throw new WorkflowException(SettlementService.WriteOffGrew);
+            }
+
+            if (balance > 0m)
+            {
+                var today = await ActivatorUtilities.CreateInstance<EmploymentApplier>(services, db).TodayAsync(settlement.CompanyId, now, ct).ConfigureAwait(false);
+                db.Add(EarlySalary.EarlySalaryLedger.Entry(settlement.CompanyId, releaseId, EarlySalary.EarlySalaryCodes.WriteOff, -balance, today, null, null, item.Id, now, by));
+            }
+
+            item.Amount = balance;
+        }
+
         if (item.Source == TravelAdvanceOpenItemSource.SourceCode && Guid.TryParse(item.ItemKey, out var tripId))
         {
-            // Review S1.75d M3 (R-2132): the ledger closes with the approved write-off and the journal gets the loss; never more than was approved, so money paid out since stays open.
+            // Review S1.75d M3 (R-2132): the ledger closes with the approved write-off and the journal gets the loss; never more than was approved: money paid out since stays open, and so does the item.
             var trip = (await db.Set<TravelRequest>().FromSqlInterpolated($"select * from hrm.travel_requests where id = {tripId} for update").AsNoTracking().ToListAsync(ct).ConfigureAwait(false)).SingleOrDefault();
             var open = trip is null ? 0m : Math.Min(await Expenses.ExpenseSettlement.OpenAdvanceAsync(db, tripId, ct).ConfigureAwait(false), item.Amount ?? 0m);
             if (open > 0m)
@@ -192,9 +213,22 @@ internal sealed class SettlementWriteOffHandler(IServiceProvider services, ICloc
             }
 
             item.Amount = open;
+            if (trip is not null && await Expenses.ExpenseSettlement.OpenAdvanceAsync(db, tripId, ct).ConfigureAwait(false) - open > 0m)
+            {
+                rest = true; // re-review N3: money was paid out after the write-off was asked for; it was not part of the decision, so the item is open again for the rest
+            }
         }
 
-        item.Status = "resolved";
+        if (rest)
+        {
+            (item.Status, item.Resolution, item.Reason, item.Amount) = ("open", null, null, null);
+            (item.ResolvedAt, item.ResolvedBy, item.WorkflowInstanceId) = (null, null, null);
+        }
+        else
+        {
+            item.Status = "resolved";
+        }
+
         EmploymentApplier.Bump(item, now, by);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
 

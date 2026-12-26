@@ -1,7 +1,6 @@
 {
   "pco.licences": "لائسنس",
   "pco.capacity": "گنجائش",
-  "pco.loadError": "یہ لوڈ نہیں ہو سکا۔",
   "pco.more": "صرف پہلے 100 دکھائے گئے ہیں۔ باقی دیکھنے کے لیے گاہک کا نام دیں۔",
   "pco.issued": "جاری ہوا",
   "pco.pack": "پیک",
@@ -28,6 +27,5 @@
   "pco.database_in_maintenance": "دیکھ بھال میں",
   "pco.queue_backlog": "{count, plural, one {# کام بہت دیر سے منتظر ہے} other {# کام بہت دیر سے منتظر ہیں}}",
   "pco.jobs_failed": "24 گھنٹوں میں {count, plural, one {# کام ناکام ہوا} other {# کام ناکام ہوئے}}",
-  "pco.figures_stale": "اعداد 3 گھنٹے سے پرانے ہیں",
-  "pco.revoked": "منسوخ"
+  "pco.figures_stale": "اعداد 3 گھنٹے سے پرانے ہیں"
 }

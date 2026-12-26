@@ -28,12 +28,14 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
 
     private static readonly Dictionary<string, string> NeverDeletedRetire = new(StringComparer.Ordinal)
     {
+        ["hrm.pay_period_rates"] = "update hrm.pay_period_rates set superseded_at = now() where id = $1", // S1.75b: one live rate per period and currency
         // S1.74c: one current rate per type, pair and date, so the original is superseded first (the one change of a rate).
         ["ref.exchange_rates"] = "update ref.exchange_rates set superseded_at = now() where id = $1",
         ["hrm.payment_batches"] = "update hrm.payment_batches set status = 'cancelled' where id = $1",
         ["hrm.payment_lines"] = "update hrm.payment_lines set status = 'failed' where id = $1",
         ["hrm.payslips"] = "update hrm.payslips set status = 'superseded', superseded_at = now() where id = $1", // S1.40b: one current payslip per result
         ["hrm.final_settlements"] = "update hrm.final_settlements set status = 'cancelled', cancelled_at = now(), cancel_reason = 'TEST' where id = $1", // S1.43: one live settlement per employment
+        ["hrm.early_salary_releases"] = "update hrm.early_salary_releases set status = 'cancelled' where id = $1", // S1.82a: one live release per employment and period
         ["hrm.tax_elections"] = "update hrm.tax_elections set status = 'withdrawn' where id = $1", // S1.54d: one live election per employment, tax year and kind
         ["hrm.parallel_runs"] = "update hrm.parallel_runs set status = 'superseded', superseded_at = now() where id = $1", // S1.62a: a copy is the next version of the pay run's comparison
         // S1.64a: one version in force per site and boundary where not withdrawn, so the original is withdrawn first (the one change its rules allow).
@@ -101,6 +103,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         ["hrm.case_members"] = [("declared_no_conflict_at", _ => new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero))],
         ["hrm.case_types"] = [("status", _ => "retired")],
         ["ref.exchange_rates"] = [("superseded_at", _ => new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero))],
+        // S1.75b (R-2064): the approved rate of a pay period is only ever superseded.
+        ["hrm.pay_period_rates"] = [("superseded_at", _ => new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero))],
         // S1.74a (FR-ADM-SEC-05): an administrator's field class only ever changes by being ended, both columns together (rules.yaml cfg.tg_field_classifications_rules).
         ["cfg.field_classifications"] = [("ended_at", _ => new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero)), ("ended_by", _ => Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId)],
     };

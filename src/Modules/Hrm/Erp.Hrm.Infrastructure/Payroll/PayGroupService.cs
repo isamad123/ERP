@@ -50,6 +50,7 @@ internal sealed partial class PayGroupService(
     public const string StartMonth = "errors.hrm.pay.start_month";
     public const string OffsetRange = "errors.hrm.pay.offset_range";
     public const string ThresholdNegative = "errors.hrm.pay.threshold_negative";
+    public const string RoundingUnknown = "errors.hrm.pay.rounding_unknown";
     public const string BankAccountUnknown = "errors.hrm.pay.bank_account_unknown";
     public const string InUse = "errors.hrm.pay.group_in_use";
 
@@ -120,8 +121,24 @@ internal sealed partial class PayGroupService(
             return NotEditable(denied);
         }
 
+        // S1.82a (R-2099): a group is made with early salary release off; asking for it on waits for a second person.
+        var early = row.EarlyReleaseEnabled;
+        row.EarlyReleaseEnabled = false;
         db.Add(row);
-        return await SaveAsync(row, cancellationToken).ConfigureAwait(false);
+        if (!early)
+        {
+            return await SaveAsync(row, cancellationToken).ConfigureAwait(false);
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var made = await SaveAsync(row, cancellationToken).ConfigureAwait(false);
+        if (made is { Outcome: PeopleOutcome.Created, Body: Dictionary<string, object?> body })
+        {
+            body["earlyReleaseChange"] = await HoldAsync(PayHeldChanges.EarlyReleaseKind, row.Id, new PayGroupEarlyReleasePlan(row.Id, row.CompanyId, true), tx, cancellationToken).ConfigureAwait(false);
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return made;
     }
 
     public async Task<PeopleResult> UpdateAsync(Guid groupId, PayGroupRequest request, CancellationToken cancellationToken)
@@ -193,11 +210,23 @@ internal sealed partial class PayGroupService(
 
         // S1.38a (review finding 1, FR-HRM-PAY-13, FR-XM-32): the approval threshold decides whether a run needs a second approver, so while
         // hrm.pay.change_approval is on a change of it waits for a second person (kind hrm.pay_group.threshold_change); the other fields apply now.
-        if (set.Contains("approval_threshold")
-            && (await settings.GetAsync(HrmSettingKeys.HrmPayChangeApproval, (Guid?)row.CompanyId, cancellationToken).ConfigureAwait(false)).Value.ValueKind != JsonValueKind.False)
+        // S1.82a (R-2099): switching early salary release on or off always waits, whatever that setting says.
+        var thresholdHeld = set.Contains("approval_threshold")
+            && (await settings.GetAsync(HrmSettingKeys.HrmPayChangeApproval, (Guid?)row.CompanyId, cancellationToken).ConfigureAwait(false)).Value.ValueKind != JsonValueKind.False;
+        var earlyHeld = set.Contains("early_release_enabled");
+        if (thresholdHeld || earlyHeld)
         {
-            var wanted = row.ApprovalThreshold;
-            row.ApprovalThreshold = before["approval_threshold"] is { } old ? decimal.Parse(old, System.Globalization.CultureInfo.InvariantCulture) : null;
+            var (wanted, early) = (row.ApprovalThreshold, row.EarlyReleaseEnabled);
+            if (thresholdHeld)
+            {
+                row.ApprovalThreshold = before["approval_threshold"] is { } old ? decimal.Parse(old, System.Globalization.CultureInfo.InvariantCulture) : null;
+            }
+
+            if (earlyHeld)
+            {
+                row.EarlyReleaseEnabled = !early;
+            }
+
             await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);
             try
@@ -210,17 +239,30 @@ internal sealed partial class PayGroupService(
                 return PeopleResult.Conflict(PersonService.Concurrency);
             }
 
-            var payload = PayHeldChanges.Seal(await keys.GetAsync(cancellationToken).ConfigureAwait(false), new PayGroupThresholdPlan(row.Id, row.CompanyId, row.ApprovalThreshold, wanted));
-            var requestId = await held.SubmitAsync(new HeldChangeRequest(PayHeldChanges.ThresholdKind, PayGroupAccess.Scope.Resource, row.Id, payload, null), tx.GetDbTransaction(), cancellationToken)
-                .ConfigureAwait(false);
-            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             var view = await ViewAsync(row, cancellationToken).ConfigureAwait(false);
-            view["approvalThresholdChange"] = new Dictionary<string, object?> { ["status"] = "pending", ["requestId"] = requestId };
+            if (thresholdHeld)
+            {
+                view["approvalThresholdChange"] = await HoldAsync(PayHeldChanges.ThresholdKind, row.Id, new PayGroupThresholdPlan(row.Id, row.CompanyId, row.ApprovalThreshold, wanted), tx, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (earlyHeld)
+            {
+                view["earlyReleaseChange"] = await HoldAsync(PayHeldChanges.EarlyReleaseKind, row.Id, new PayGroupEarlyReleasePlan(row.Id, row.CompanyId, early), tx, cancellationToken).ConfigureAwait(false);
+            }
+
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             return new PeopleResult(PeopleOutcome.Pending, Body: view);
         }
 
         EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);
         return await SaveAsync(row, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<Dictionary<string, object?>> HoldAsync<T>(string kind, Guid groupId, T plan, IDbContextTransaction tx, CancellationToken ct)
+    {
+        var payload = PayHeldChanges.Seal(await keys.GetAsync(ct).ConfigureAwait(false), plan);
+        var requestId = await held.SubmitAsync(new HeldChangeRequest(kind, PayGroupAccess.Scope.Resource, groupId, payload, null), tx.GetDbTransaction(), ct).ConfigureAwait(false);
+        return new Dictionary<string, object?> { ["status"] = "pending", ["requestId"] = requestId };
     }
 
     private static Dictionary<string, string?> Snapshot(PayGroup r) => new(StringComparer.Ordinal)
@@ -234,7 +276,9 @@ internal sealed partial class PayGroupService(
         ["payment_day"] = r.PaymentDay?.ToString(System.Globalization.CultureInfo.InvariantCulture),
         ["company_bank_account_id"] = r.CompanyBankAccountId?.ToString(),
         ["approval_threshold"] = r.ApprovalThreshold?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ["rounding_mode"] = r.RoundingMode,
         ["is_active"] = r.IsActive ? "1" : "0",
+        ["early_release_enabled"] = r.EarlyReleaseEnabled ? "1" : "0",
     };
 
     /// <summary>True when a current employee's assignment today is in the group (a group with people cannot be switched off).</summary>
@@ -372,10 +416,34 @@ internal sealed partial class PayGroupService(
             set.Add("approval_threshold");
         }
 
+        if (!string.IsNullOrWhiteSpace(r.RoundingMode))
+        {
+            if (r.RoundingMode is PayRounding.HalfAwayFromZero or PayRounding.HalfEven)
+            {
+                row.RoundingMode = r.RoundingMode;
+                set.Add("rounding_mode");
+            }
+            else
+            {
+                Fail("roundingMode", RoundingUnknown);
+            }
+        }
+        else if (clear.Contains("roundingMode"))
+        {
+            row.RoundingMode = null;
+            set.Add("rounding_mode");
+        }
+
         if (r.IsActive is { } active)
         {
             row.IsActive = active;
             set.Add("is_active");
+        }
+
+        if (r.EarlyReleaseEnabled is { } early)
+        {
+            row.EarlyReleaseEnabled = early;
+            set.Add("early_release_enabled");
         }
 
         void Offset(int? value, bool clearIt, string field, string key, Action<int?> assign)
@@ -442,7 +510,9 @@ internal sealed partial class PayGroupService(
             ["paymentDay"] = r.PaymentDay,
             ["companyBankAccountId"] = r.CompanyBankAccountId,
             ["approvalThreshold"] = r.ApprovalThreshold,
+            ["roundingMode"] = r.RoundingMode,
             ["isActive"] = r.IsActive,
+            ["earlyReleaseEnabled"] = r.EarlyReleaseEnabled,
             ["isDeleted"] = r.IsDeleted,
             ["createdAt"] = r.CreatedAt,
             ["createdBy"] = r.CreatedBy,

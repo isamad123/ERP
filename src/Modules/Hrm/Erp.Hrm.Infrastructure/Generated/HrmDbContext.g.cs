@@ -77,6 +77,8 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CriticalRoleConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.DeviceUserMapConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.DutyRequestConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.EarlySalaryReleaseConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.EarlySalaryTransactionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.EmployeeBankAccountConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.EmployeeDocumentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.EmployeeLetterConfiguration());
@@ -165,6 +167,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayComponentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayGroupConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayInputConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayPeriodRateConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayPeriodConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayResultLineConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayResultReversalConfiguration());
@@ -343,6 +346,8 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICriticalRoleRepository, global::Erp.Hrm.Infrastructure.Generated.CriticalRoleRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IDeviceUserMapRepository, global::Erp.Hrm.Infrastructure.Generated.DeviceUserMapRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IDutyRequestRepository, global::Erp.Hrm.Infrastructure.Generated.DutyRequestRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IEarlySalaryReleaseRepository, global::Erp.Hrm.Infrastructure.Generated.EarlySalaryReleaseRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IEarlySalaryTransactionRepository, global::Erp.Hrm.Infrastructure.Generated.EarlySalaryTransactionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IEmployeeBankAccountRepository, global::Erp.Hrm.Infrastructure.Generated.EmployeeBankAccountRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IEmployeeDocumentRepository, global::Erp.Hrm.Infrastructure.Generated.EmployeeDocumentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IEmployeeLetterRepository, global::Erp.Hrm.Infrastructure.Generated.EmployeeLetterRepository>();
@@ -429,6 +434,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPayComponentRepository, global::Erp.Hrm.Infrastructure.Generated.PayComponentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPayGroupRepository, global::Erp.Hrm.Infrastructure.Generated.PayGroupRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPayInputRepository, global::Erp.Hrm.Infrastructure.Generated.PayInputRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IPayPeriodRateRepository, global::Erp.Hrm.Infrastructure.Generated.PayPeriodRateRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPayPeriodRepository, global::Erp.Hrm.Infrastructure.Generated.PayPeriodRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPayResultLineRepository, global::Erp.Hrm.Infrastructure.Generated.PayResultLineRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPayResultReversalRepository, global::Erp.Hrm.Infrastructure.Generated.PayResultReversalRepository>();

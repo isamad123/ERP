@@ -38,6 +38,10 @@ public static class OffCycleEndpoints
         Tag(app.MapGet("/api/hrm/pay-result-reversal-views", async ([FromQuery] Guid? runId, IResultReversalService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ListAsync(runId, ct).ConfigureAwait(false))), "catalog", "hrm.pay_result_reversals", PayRunPermissions.ResultsRead);
 
+        // S1.82a (CR-201): the early salary releases of an early_salary run; the run itself is made by POST /api/hrm/pay-runs with its terms.
+        Tag(app.MapGet("/api/hrm/pay-runs/{id:guid}/early-releases", async (Guid id, [FromQuery] int? limit, [FromQuery] int? offset, IEarlySalaryService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ListAsync(id, limit, offset, ct).ConfigureAwait(false))), "record_action", "hrm.pay_runs", PayRunPermissions.ResultsRead);
+
         // Build item 7: bonus batches (FR-HRM-PAY-08).
         Tag(app.MapPost("/api/hrm/bonus-batches/preview", async (BonusBatchInput body, IBonusBatchService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.PreviewAsync(body, ct).ConfigureAwait(false))), "create", "hrm.pay_inputs", OffCyclePermissions.BonusManage);

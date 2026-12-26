@@ -1,12 +1,13 @@
 // A complete copy of the customer's data to leave or move with (S1.74d3; FR-ADM-DAT-09, R-1518, R-1604): asked with a reason, approved by a second person, started by the person who asked and
-// downloaded by nobody else. The page also works while the licence is read-only or locked, as an exit must. Each part has its checksum, so a damaged copy is noticed.
+// downloaded by nobody else. The page also works while the licence is read-only or locked, as an exit must: it reads the waiting request at the copy's own address. The copy holds what the asker may
+// read (R-1604), so a finished one says what it does not hold before the files are offered. Each part has its checksum, so a damaged copy is noticed.
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, EmptyState, PageHeader, ScrollRegion, StatusChip, useToast } from '@erp/ui';
-import { useText } from '@erp/i18n';
-import { PORTABLE_KIND, portableApi, type PortableExport } from '../../api/exports-admin';
-import { changes, type ChangeRequest } from '../../api/workflow';
+import { useText, type MessageKey } from '@erp/i18n';
+import en from '@erp/i18n/messages/exports-admin.en.json';
+import { portableApi, type PortableExport, type PortableWaiting } from '../../api/exports-admin';
 import { useShell } from '../../shell/context';
 import { KB, Loaded, useFormats, useProblemText } from './ops-parts';
 import { ReasonDialog } from './users-parts';
@@ -15,35 +16,35 @@ import './configure.css';
 
 const KEY = ['itg', 'portable-exports'];
 const CHIP = { approved: 'info', queued: 'pending', running: 'pending', done: 'approved', failed: 'rejected', expired: 'inactive' } as const;
+const UNREADABLE = 'not_readable_by_requester';
+/** An area or reason of a later release may have no text yet: its code is shown. */
+const hasText = (key: string): key is MessageKey => key in en;
 const working = (rows: PortableExport[] | undefined) => rows?.some((r) => r.status === 'queued' || r.status === 'running') ?? false;
 
 export default function PortableScreen() {
-  const { t } = useText();
+  const { t, server } = useText();
   const { can } = useShell();
   const toast = useToast();
   const client = useQueryClient();
   useDocumentTitle(t('port.title'));
   const allowed = can('itg.portable_exports.manage');
-  const [open, setOpen] = useState<'ask' | ChangeRequest | null>(null);
+  const [open, setOpen] = useState<'ask' | PortableWaiting | null>(null);
   const list = useQuery({ queryKey: KEY, queryFn: portableApi.list, refetchOnMount: 'always', enabled: allowed, refetchInterval: (q) => (working(q.state.data) ? 5_000 : false) });
-  const waiting = useQuery({ queryKey: [...KEY, 'waiting'], queryFn: changes.pending, refetchOnMount: 'always', enabled: allowed });
+  const waiting = useQuery({ queryKey: [...KEY, 'waiting'], queryFn: portableApi.waiting, refetchOnMount: 'always', enabled: allowed });
   const reload = () => client.invalidateQueries({ queryKey: KEY });
-  const mine = waiting.data?.mine.filter((c) => c.kind === PORTABLE_KIND) ?? [];
-  const toDecide = waiting.data?.toDecide.filter((c) => c.kind === PORTABLE_KIND) ?? [];
   return (
     <div className="erp-page">
-      <PageHeader title={t('port.title')} description={t('port.description')} actions={allowed && mine.length === 0 ? <Button variant="primary" onPress={() => setOpen('ask')}>{t('port.ask')}</Button> : undefined} />
+      <PageHeader title={t('port.title')} description={t('port.description')} actions={allowed && waiting.data?.length === 0 ? <Button variant="primary" onPress={() => setOpen('ask')}>{t('port.ask')}</Button> : undefined} />
       {!allowed ? <Banner tone="danger">{t('ops.denied')}</Banner> : (
         <div className="erp-stack">
           <Banner tone="warning">{t('port.warning')}</Banner>
-          {mine.length > 0 && <Banner tone="info">{t('port.waiting')}</Banner>}
-          {toDecide.map((c) => (
-            <div key={c.id} className="erp-card erp-config-card">
+          <Loaded query={waiting}>{(rows) => <>{rows.map((c) => (c.mine ? <Banner key={c.requestId} tone="info">{t('port.waiting')}</Banner> : (
+            <div key={c.requestId} className="erp-card erp-config-card">
               <p>{t('port.decide', { name: c.requestedByName ?? '–' })}</p>
               {c.reason && <p><bdi>{c.reason}</bdi></p>}
-              {c.canApprove && <div><Button variant="primary" onPress={() => setOpen(c)}>{t('port.approve')}</Button></div>}
+              {c.canApprove ? <div><Button variant="primary" onPress={() => setOpen(c)}>{t('port.approve')}</Button></div> : c.approveProblem && <p className="erp-muted">{server(c.approveProblem) ?? t('ops.error.generic')}</p>}
             </div>
-          ))}
+          )))}</>}</Loaded>
           <Loaded query={list}>{(rows) => (rows.length === 0 ? <EmptyState title={t('port.empty')}>{t('port.empty.body')}</EmptyState> : <>{rows.map((r) => <Copy key={r.id} copy={r} reload={reload} />)}</>)}</Loaded>
         </div>
       )}
@@ -53,7 +54,7 @@ export default function PortableScreen() {
       )}
       {open !== null && open !== 'ask' && (
         <ReasonDialog isOpen title={t('port.approve')} effect={t('port.approve.effect', { name: open.requestedByName ?? '–' })} confirmLabel={t('port.approve')} onClose={() => setOpen(null)}
-          onConfirm={async (reason) => { await portableApi.approve(open.id, reason); await reload(); toast.success(t('port.approved')); }} />
+          onConfirm={async (reason) => { await portableApi.approve(open.requestId, reason); await reload(); toast.success(t('port.approved')); }} />
       )}
     </div>
   );
@@ -82,6 +83,7 @@ function Copy({ copy: c, reload }: { copy: PortableExport; reload: () => Promise
       {c.status === 'done' && (
         <>
           <p>{t('port.until', { when: f.when(c.expiresAt) })}{!own && <> {t('port.download.other')}</>}</p>
+          <LeftOut rows={c.leftOut} />
           <ScrollRegion className="erp-table-scroll" label={t('port.parts')}>
             <table className="erp-table erp-table-stack" aria-label={t('port.parts')}>
               <thead><tr><th scope="col">{t('port.file')}</th><th scope="col">{t('port.size')}</th><th scope="col">{t('port.checksum')}</th><th scope="col"><span className="erp-visually-hidden">{t('port.download')}</span></th></tr></thead>
@@ -99,5 +101,20 @@ function Copy({ copy: c, reload }: { copy: PortableExport; reload: () => Promise
         </>
       )}
     </article>
+  );
+}
+
+/** What the copy does not hold: first what the asker had no right to read, as a warning; then what stays out of every copy. */
+function LeftOut({ rows }: { rows: PortableExport['leftOut'] }) {
+  const { t } = useText();
+  const name = (area: string) => { const key = `port.area.${area}`; return hasText(key) ? t(key) : area; };
+  const why = (reason: string) => { const key = `port.reason.${reason}`; return hasText(key) ? t(key) : reason; };
+  const of = (reason: string) => rows.filter((r) => r.reason === reason);
+  const others = [...new Set(rows.map((r) => r.reason))].filter((r) => r !== UNREADABLE);
+  return (
+    <>
+      {rows.some((r) => r.reason === UNREADABLE) && <Banner tone="warning" title={t('port.left.warning')}><ul>{of(UNREADABLE).map((r) => <li key={r.area}>{t(r.whole ? 'port.left.whole' : 'port.left.part', { area: name(r.area) })}</li>)}</ul></Banner>}
+      {others.length > 0 && <details><summary>{t('port.left')}</summary><dl className="erp-num-facts">{others.map((r) => <div key={r}><dt>{why(r)}</dt><dd>{of(r).map((x) => name(x.area)).join(' · ')}</dd></div>)}</dl></details>}
+    </>
   );
 }

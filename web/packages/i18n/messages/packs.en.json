@@ -14,6 +14,8 @@
   "packs.available.empty.body": "Packs the vendor publishes for your product version appear here.",
   "packs.pending.title": "Waiting for approval",
   "packs.pending.item": "{action}: {pack} {version}",
+  "packs.pending.object": "{how}: {key} ({pack})",
+  "packs.pending.outdated": "The pack offers another value since; this request can only be refused.",
   "packs.pending.mine": "asked by you",
   "packs.kind.country": "Country pack",
   "packs.kind.industry": "Industry pack",
@@ -103,6 +105,9 @@
   "packs.resolve.merge": "Choose field by field",
   "packs.resolve.confirm": "Settle",
   "packs.resolve.done": "The conflict is settled.",
+  "packs.resolve.choose": "Choose yours or the pack's for every field first.",
+  "packs.lang.en": "English",
+  "packs.lang.ur": "Urdu",
   "packs.impact": "It adds {added}, changes {updated}, leaves {same} as they are and retires {retired}. {conflicts, plural, =0 {Nothing you changed is affected.} one {# object you changed keeps your value, for you to settle.} other {# objects you changed keep your values, for you to settle.}}",
   "packs.impact.failed": "What it would change could not be loaded.",
   "packs.impact.second": "Some of its content is not validated, so a second person must approve."

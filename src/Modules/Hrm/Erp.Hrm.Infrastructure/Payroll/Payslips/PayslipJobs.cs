@@ -80,7 +80,7 @@ internal sealed class PayslipGenerateJob : IJobHandler
             throw new JobFailedException(PayslipErrors.RunNotFinal);
         }
 
-        var template = await generator.TemplateAsync(run.CompanyId, cancellationToken).ConfigureAwait(false) ?? throw new JobFailedException(PayslipErrors.NoTemplate);
+        var template = await generator.TemplateAsync(run.CompanyId, run.Kind, cancellationToken).ConfigureAwait(false) ?? throw new JobFailedException(PayslipErrors.NoTemplate);
         var total = await db.Set<PayResult>().CountAsync(x => x.PayRunId == runId, cancellationToken).ConfigureAwait(false);
         while (true)
         {

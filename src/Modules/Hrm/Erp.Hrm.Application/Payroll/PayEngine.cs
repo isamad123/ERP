@@ -38,6 +38,12 @@ public sealed record PayCalculation(
 {
     /// <summary>S1.54b G8: the input items the recovery cap carried forward (left out of the lines; their providers must not mark them as used).</summary>
     public IReadOnlyList<PayInputItem> Deferred { get; init; } = [];
+
+    /// <summary>S1.82a (CR-201): for an early salary release, the projected month as a regular run would work it out from the assumed days; provisional, never part of the result's lines or totals.</summary>
+    public PayCalculation? Projection { get; init; }
+
+    /// <summary>S1.82a: what the result took off for early payments and what it carries forward, one entry per release (this month's first).</summary>
+    public IReadOnlyList<EarlyTaken> EarlyReleases { get; init; } = [];
 }
 
 /// <summary>
@@ -59,6 +65,8 @@ public sealed record PayCalculation(
 /// component and period, never merged with this period's pay; every amount is rounded to the currency's minor unit by the run's mode.</item>
 /// <item>Statutory components, in order, are asked of the one calculator that handles each; with none the employee is incomplete (never zero).</item>
 /// </list>
+/// S1.82a (version unchanged, R-2102): step 6 takes early payments off the net (<see cref="PayCalculation.EarlyReleases"/>), and an early salary release pays a share of a projected month
+/// (<see cref="PayCalculation.Projection"/>); a snapshot without either is worked out exactly as before.
 /// S1.54b (version <c>S1.54b.1</c>, CR-126): the named inputs <c>unpaid_absent_days</c> and <c>absent_day_divisor</c> (gap G1) and the loan recovery cap (gap G8:
 /// <see cref="PaySnapshot.RecoveryCapPercent"/>, installments taken whole and oldest first while they fit, the rest in <see cref="PayCalculation.Deferred"/>).
 /// S1.39b (version <c>S1.39b.1</c>): an employee of an off-cycle run paid only the run's own inputs (<see cref="PaySnapshot.InputsOnly"/>: a bonus, an advance, a
@@ -78,6 +86,12 @@ public static class PayEngine
     public const string NotEmployed = P + "not_employed";
     public const string NoCompensation = P + "no_compensation";
     public const string CurrencyRateMissing = P + "currency_rate_missing";
+
+    /// <summary>S1.75b (R-2057, R-2066): a converted amount of a component that carries a statutory flag or a tax label: never guessed, the employee is incomplete.</summary>
+    public const string ConvertedStatutory = P + "converted_statutory";
+
+    /// <summary>S1.75b (R-2065): a component read from a table of amounts inside a compensation in another currency (the table is in the company's currency).</summary>
+    public const string ConvertedTable = P + "converted_table";
     public const string ComponentMissing = P + "component_missing";
     public const string ComponentIncomplete = P + "component_incomplete";
     public const string FormulaInvalid = P + "formula_invalid";
@@ -96,12 +110,18 @@ public static class PayEngine
     public const string StatutoryNegative = P + "statutory_negative";
     public const string ProRataNotApplicable = P + "pro_rata_not_applicable";
 
+    /// <summary>S1.82a: a component of an early salary release is missing, of the wrong kind, statutory, flagged, or carries another line of the same result.</summary>
+    public const string EarlyComponent = P + "early_component";
+
+    /// <summary>S1.82a: the projected net leaves nothing to pay early.</summary>
+    public const string EarlyNothing = P + "early_nothing";
+
     /// <summary>Every problem key (kept in step with the localization files by a unit test).</summary>
     public static IReadOnlyList<string> ProblemKeys { get; } =
     [
-        EngineVersionDiffers, NotEmployed, NoCompensation, CurrencyRateMissing, ComponentMissing, ComponentIncomplete, FormulaInvalid, UsesStatutory, InputUnknown,
+        EngineVersionDiffers, NotEmployed, NoCompensation, CurrencyRateMissing, ConvertedStatutory, ConvertedTable, ComponentMissing, ComponentIncomplete, FormulaInvalid, UsesStatutory, InputUnknown,
         TableMissing, TableNeedsCalculator, TableRowMissing, PlanMissing, NoCountedDays, InputRateMissing, InputOnStatutory, StatutoryCalculatorMissing,
-        StatutoryCalculatorAmbiguous, StatutoryNegative, ProRataNotApplicable,
+        StatutoryCalculatorAmbiguous, StatutoryNegative, ProRataNotApplicable, EarlyComponent, EarlyNothing,
     ];
 
     /// <summary>Whether any of the versions counts working days (so the snapshot must hold the plan).</summary>
@@ -129,10 +149,16 @@ public static class PayEngine
     private static PayCalculation CalculateEmployee(PaySnapshot s, IReadOnlyList<IStatutoryCalculator> calculators)
     {
         ArgumentNullException.ThrowIfNull(calculators);
+        if (s.EarlySalary is { } release && s.Scope == PayMemberScopes.EarlySalary)
+        {
+            return CalculateEarlySalary(s, release, calculators);
+        }
+
         var problems = new List<PayProblem>();
         var trace = new List<PayTraceStep>();
         var lines = new List<PayLine>();
         var deferred = new List<PayInputItem>();
+        var earlyTaken = new List<EarlyTaken>();
         var facts = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
         var mode = PayRounding.Mode(s.Run.RoundingMode);
         var run = s.Run;
@@ -247,10 +273,12 @@ public static class PayEngine
         var lastWithPay = segments.LastOrDefault(g => g.Compensation is not null);
         var statutoryRows = new List<(SnapshotStructureRow Row, SnapshotComponent Component, SnapshotVersion Version)>();
         var rateOf = new Dictionary<Guid, (decimal? Rate, decimal? Units)>();
+        var converted = new HashSet<Guid>(); // S1.75b: the components that hold an amount converted from another currency
         foreach (var seg in segments.Where(g => g.Compensation is not null))
         {
             var comp = seg.Compensation!;
-            if (comp.CurrencyCode != run.CurrencyCode && !inputsOnly)
+            var fx = FxOf(comp);
+            if (comp.CurrencyCode != run.CurrencyCode && !inputsOnly && fx is null)
             {
                 Add(new PayProblem(CurrencyRateMissing, comp.CurrencyCode));
             }
@@ -288,11 +316,22 @@ public static class PayEngine
                 }
 
                 var line = comp.Lines.FirstOrDefault(l => l.ComponentId == c.ComponentId);
+                if (fx is not null && version.Method == "table_lookup")
+                {
+                    Add(new PayProblem(ConvertedTable, c.Code));
+                    continue;
+                }
+
                 var value = Method(seg, c, version, row, line);
                 if (value is { } v)
                 {
                     seg.Full[c.ComponentId] = v;
                 }
+            }
+
+            if (fx is not null && !inputsOnly)
+            {
+                Convert(seg, fx);
             }
         }
 
@@ -308,7 +347,8 @@ public static class PayEngine
         // 4. Amounts from inputs (one-time inputs, provider amounts), then rounding to the currency's minor unit. An item for an earlier period (arrears, S1.39a)
         // keeps its own line per component and period: it is never added to this period's amount of the component.
         var arrears = new Dictionary<(Guid Id, DateOnly Period), decimal>();
-        var componentInputs = s.Inputs.Where(i => i.ComponentId is not null).OrderBy(i => i.Provider, StringComparer.Ordinal).ThenBy(i => i.SourceId).ToList();
+        var componentInputs = s.Inputs.Where(i => i.ComponentId is not null && i.Provider != EarlySalaryRules.Provider).OrderBy(i => i.Provider, StringComparer.Ordinal).ThenBy(i => i.SourceId).ToList();
+        var loansTaken = 0m;
 
         // S1.54b G8 (CR-126): with a recovery cap, loan installments are taken after every other amount, whole and oldest first, while they fit in the cap's share of
         // gross earnings; the rest are carried forward (left out of the result, so their installments stay due for the next run).
@@ -332,6 +372,7 @@ public static class PayEngine
                 if (!stopped && taken + item.Amount!.Value <= room)
                 {
                     taken += item.Amount.Value;
+                    loansTaken = taken;
                     AddInput(item);
                     continue;
                 }
@@ -373,6 +414,11 @@ public static class PayEngine
                 return;
             }
 
+            if (item.Converted == true)
+            {
+                converted.Add(id); // R-2185: arrears of a month that was paid at an exchange rate are converted money too
+            }
+
             if (item.PeriodStart is { } earlier)
             {
                 arrears[(id, earlier)] = arrears.GetValueOrDefault((id, earlier)) + amount;
@@ -382,6 +428,14 @@ public static class PayEngine
 
             amounts[id] = amounts.GetValueOrDefault(id) + amount;
             trace.Add(new PayTraceStep(c.Code, "input", Invariant($"{item.Provider}/{item.Source}: {amount}")));
+        }
+
+        // S1.75b (R-2057, R-2066): what a tax or contribution base may hold of converted money is a question for the payroll and tax professional, so a converted amount of a
+        // component that belongs to any such base (a statutory flag or a tax label in any of its versions) stops the employee, with or without a statutory component to work out:
+        // no final result ever carries one into a later year to date.
+        foreach (var id in converted.Where(id => components[id].Versions.Any(v => v.TaxTreatment is { Length: > 0 } || v.Flags.Values.Any(on => on))).OrderBy(id => components[id].Code, StringComparer.Ordinal))
+        {
+            Add(new PayProblem(ConvertedStatutory, components[id].Code));
         }
 
         foreach (var (id, amount) in amounts)
@@ -465,6 +519,8 @@ public static class PayEngine
             }
         }
 
+        // 6. S1.82a (CR-201): what was paid early comes off last, from the net that is left, so it never touches a tax or contribution base.
+        TakeEarlyReleases();
         return Finish();
 
         PayCalculation Finish()
@@ -481,10 +537,80 @@ public static class PayEngine
                 offCycle ? 0m : inputs.GetValueOrDefault(PayInputNames.WorkedDays), offCycle ? 0m : inputs.GetValueOrDefault(PayInputNames.PaidDays), inputs, facts, trace, s.EngineVersion)
             {
                 Deferred = deferred,
+                EarlyReleases = earlyTaken,
             };
         }
 
         void Add(PayProblem p) => problems.Add(p);
+
+        // This month's release and the balances carried from earlier months, each as a deduction line of its own (a carried one names the month it was paid early).
+        void TakeEarlyReleases()
+        {
+            var due = s.Inputs.Where(i => i.Provider == EarlySalaryRules.Provider && i.ComponentId is not null && i.Amount is > 0m)
+                .OrderBy(i => i.PeriodStart is not null).ThenBy(i => i.PeriodStart).ThenBy(i => i.SourceId).ToList();
+            if (due.Count == 0 || inputsOnly)
+            {
+                return;
+            }
+
+            foreach (var id in due.Select(i => i.ComponentId!.Value).Distinct())
+            {
+                if (!PlainComponent(s, id, last, "deduction") || lines.Any(l => l.ComponentId == id))
+                {
+                    Add(new PayProblem(EarlyComponent, components.GetValueOrDefault(id)?.Code ?? id.ToString()));
+                }
+            }
+
+            if (problems.Count > 0)
+            {
+                return; // the net is not known: the employee is incomplete
+            }
+
+            var net = lines.Sum(l => l.Kind switch { "earning" or "reimbursement" => l.Amount, "deduction" => -l.Amount, _ => 0m });
+            var gross = lines.Where(l => l.Kind == "earning").Sum(l => l.Amount);
+            var amounts = EarlySalaryRules.Take([.. due.Select(i => new EarlyDue(i.SourceId ?? Guid.Empty, i.Amount!.Value, i.PeriodStart is not null))], net, gross, loansTaken,
+                s.RecoveryCapPercent, run.CurrencyDecimals);
+            for (var i = 0; i < due.Count; i++)
+            {
+                var item = due[i];
+                var c = components[item.ComponentId!.Value];
+                var entry = new EarlyTaken(item.SourceId ?? Guid.Empty, item.PeriodStart, item.Amount!.Value, amounts[i]);
+                earlyTaken.Add(entry);
+                trace.Add(new PayTraceStep(c.Code, "early_release", Invariant(
+                    $"already paid early{(item.PeriodStart is { } of ? $" for the period from {of:yyyy-MM-dd}" : string.Empty)}: balance {entry.Balance}, taken {entry.Taken}, carried forward {entry.CarriedForward} (net before {net}, cap {(item.PeriodStart is null || s.RecoveryCapPercent is null ? "none" : Invariant($"{s.RecoveryCapPercent}% of {gross} less loans {loansTaken}"))})")));
+                if (entry.Taken > 0m)
+                {
+                    lines.Add(new PayLine(c.ComponentId, c.Code, c.Kind, c.PayslipOrder, entry.Taken, null, null, false, item.PeriodStart));
+                }
+            }
+        }
+
+        // S1.75b (R-2065): the frozen rate of a compensation row in another currency; null for the run's own currency and when no rate was frozen.
+        SnapshotRate? FxOf(SnapshotCompensation comp) =>
+            comp.CurrencyCode == run.CurrencyCode ? null : s.Rates?.FirstOrDefault(r => r.FromCurrency == comp.CurrencyCode);
+
+        // The values of the segment, worked out in the compensation's own currency, become values in the run's currency (four places); pro-rata, inputs and the rounding to
+        // the currency's unit follow as for everybody.
+        void Convert(Segment seg, SnapshotRate fx)
+        {
+            foreach (var (id, value) in seg.Full.OrderBy(f => components[f.Key].Code, StringComparer.Ordinal).ToList())
+            {
+                if (seg.Versions[id].Method is "per_day" or "per_hour" && rateOf.TryGetValue(id, out var shown) && shown.Rate is { } unitRate)
+                {
+                    rateOf[id] = (PayRounding.Internal(unitRate * fx.Rate), shown.Units);
+                }
+
+                if (value == 0m)
+                {
+                    continue;
+                }
+
+                var inRun = PayRounding.Internal(value * fx.Rate);
+                seg.Full[id] = inRun;
+                converted.Add(id);
+                trace.Add(new PayTraceStep(components[id].Code, "conversion", Invariant($"{fx.FromCurrency} {value} x {fx.Rate} ({fx.RateDate:yyyy-MM-dd}, rate {fx.RateId}) = {run.CurrencyCode} {inRun}")));
+            }
+        }
 
         // S1.62b: a pass-through employee (a held_release run) is paid each input as it stands, one line per input: an amount a locked run worked out, never recalculated,
         // never rounded again (a held net is already in the currency's unit), and never given to a statutory calculator.
@@ -543,7 +669,21 @@ public static class PayEngine
             var comp = lastWithPay.Compensation!;
             var line = comp.Lines.FirstOrDefault(l => l.ComponentId == id);
             var row = s.StructureRows.FirstOrDefault(r => r.StructureId == comp.StructureId && r.ComponentId == id && InForce(r.ValidFrom, r.ValidTo, lastWithPay.Ref));
-            return line?.Amount ?? row?.DefaultAmount;
+            var own = line?.Amount ?? row?.DefaultAmount;
+            if (own is null || comp.CurrencyCode == run.CurrencyCode)
+            {
+                return own;
+            }
+
+            // S1.75b: the rate per unit is agreed in another currency; without a frozen rate the units are never paid as if it were the run's.
+            if (FxOf(comp) is not { } fx)
+            {
+                Add(new PayProblem(CurrencyRateMissing, comp.CurrencyCode));
+                return null;
+            }
+
+            converted.Add(id);
+            return PayRounding.Internal(own.Value * fx.Rate);
         }
 
         decimal? Method(Segment seg, SnapshotComponent c, SnapshotVersion v, SnapshotStructureRow row, SnapshotCompensationLine? line)
@@ -766,6 +906,58 @@ public static class PayEngine
             return total;
         }
     }
+
+    /// <summary>
+    /// S1.82a (CR-201, R-2102): an early salary release. The whole period is worked out as a regular run would, by the same steps and the same calculators, from the projected inputs; the agreed share
+    /// of its net is the only line of the result. A projection that cannot be worked out makes the employee incomplete with the same reasons.
+    /// </summary>
+    private static PayCalculation CalculateEarlySalary(PaySnapshot s, SnapshotEarlySalary release, IReadOnlyList<IStatutoryCalculator> calculators)
+    {
+        var projection = CalculateEmployee(s with { Scope = null, EarlySalary = null }, calculators);
+        var problems = projection.Problems.ToList();
+        var trace = new List<PayTraceStep>
+        {
+            new(null, "scope", Invariant(
+                $"early salary: facts up to {release.ReleaseDate:yyyy-MM-dd}; projected from {release.ProjectedFrom:yyyy-MM-dd}, {release.AssumedDays.Count} days assumed as the shift plan says; the projected pay, tax and contributions are provisional")),
+        };
+        trace.AddRange(projection.Trace);
+        var lines = new List<PayLine>();
+        if (projection.Complete)
+        {
+            if (!PlainComponent(s, release.PaymentComponentId, s.Run.PeriodEnd, "earning", "reimbursement"))
+            {
+                problems.Add(new PayProblem(EarlyComponent, s.Components.FirstOrDefault(c => c.ComponentId == release.PaymentComponentId)?.Code ?? release.PaymentComponentId.ToString()));
+            }
+            else
+            {
+                var c = s.Components.First(x => x.ComponentId == release.PaymentComponentId);
+                var amount = EarlySalaryRules.Share(projection.Net, release.SharePercent, release.CapAmount, s.Run.CurrencyDecimals, PayRounding.Mode(s.Run.RoundingMode));
+                trace.Add(new PayTraceStep(c.Code, "early_salary", release.SharePercent is { } share
+                    ? Invariant($"{share}% of the projected net {projection.Net} = {amount}")
+                    : Invariant($"the projected net {projection.Net} up to {release.CapAmount} = {amount}")));
+                if (amount <= 0m)
+                {
+                    problems.Add(new PayProblem(EarlyNothing, c.Code));
+                }
+                else
+                {
+                    lines.Add(new PayLine(c.ComponentId, c.Code, c.Kind, c.PayslipOrder, amount, null, null, false));
+                }
+            }
+        }
+
+        decimal Sum(string kind) => lines.Where(l => l.Kind == kind).Sum(l => l.Amount);
+        return new PayCalculation(problems.Count == 0, problems, lines, Sum("earning"), Sum("reimbursement"), 0m, lines.Sum(l => l.Amount), 0m, 0m, 0m, projection.Inputs,
+            new SortedDictionary<string, decimal>(StringComparer.Ordinal), trace, s.EngineVersion)
+        {
+            Projection = projection,
+        };
+    }
+
+    /// <summary>Whether a component of the snapshot is of one of the kinds, with a version on the day that sets no flag at all, so its line enters no tax, contribution or other base (R-2101).</summary>
+    private static bool PlainComponent(PaySnapshot s, Guid id, DateOnly day, params string[] kinds) =>
+        s.Components.FirstOrDefault(c => c.ComponentId == id) is { } c && kinds.Contains(c.Kind, StringComparer.Ordinal)
+        && c.Versions.LastOrDefault(v => InForce(v.ValidFrom, v.ValidTo, day)) is { } version && !version.Flags.Values.Any(on => on);
 
     private static bool InForce(DateOnly from, DateOnly? to, DateOnly day) => from <= day && (to is null || to > day);
 

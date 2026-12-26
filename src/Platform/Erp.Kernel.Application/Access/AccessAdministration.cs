@@ -155,6 +155,9 @@ public interface IMakerCheckerService
     /// would pass the checks of <see cref="ApproveAsync"/> now, and the caller's own requests (never decided by them).
     /// </summary>
     Task<PendingChanges> PendingAsync(CancellationToken cancellationToken);
+
+    /// <summary>The same for one kind of change, for a page that shows and decides only that kind (S1.74d3).</summary>
+    Task<PendingChanges> PendingAsync(string kind, CancellationToken cancellationToken);
 }
 
 /// <summary>

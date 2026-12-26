@@ -1,19 +1,22 @@
 // Scheduled reports (S1.74d3; FR-ADM-OPS-10) and the copy of all company data (FR-ADM-DAT-09): owners, recipients and failures; ask, second person, start and download, each only by whom it is for.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import en from '@erp/i18n/messages/exports-admin.en.json';
 import SchedulesScreen from './exports-schedules';
 import PortableScreen from './exports-portable';
-import type { PortableExport, ReportSchedule } from '../../api/exports-admin';
+import type { PortableExport, PortableWaiting, ReportSchedule } from '../../api/exports-admin';
 import { json, shell, show } from './access-test-support';
 
 interface Sent { method: string; url: string; body: unknown }
 const sent: Sent[] = [];
-function serve(get: (url: string) => unknown, write: () => Response = () => json({})) {
+function serve(get: (url: string) => unknown, write: () => Response | Promise<Response> = () => json({})) {
   sent.length = 0;
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
-    if (method === 'GET') return json(get(url));
+    if (method === 'GET') { const answer = get(url); return answer instanceof Response ? answer : json(answer); }
     sent.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : null });
     return write();
   }));
@@ -56,6 +59,15 @@ describe('FR-ADM-OPS-10 scheduled report delivery', () => {
     await waitFor(() => expect(sent.map((s) => `${s.method} ${s.url}`)).toEqual(['DELETE /api/itg/scheduled-reports/s1']));
   });
 
+  it('L2: a double press sends one request', async () => {
+    serve((url) => (url.includes('/failures') ? [] : [schedule()]), () => new Promise((resolve) => { setTimeout(() => resolve(json({})), 50); }));
+    show('/', '/', <SchedulesScreen />, shell(['itg.report_schedules.manage']));
+    const card = await screen.findByRole('article', { name: 'Weekly headcount' });
+    await userEvent.dblClick(within(card).getByRole('button', { name: 'Pause' }));
+    await waitFor(() => expect(sent.length).toBeGreaterThan(0));
+    expect(sent).toHaveLength(1);
+  });
+
   it('is refused without the permission', () => {
     open([schedule()], []);
     expect(screen.queryByRole('article')).toBeNull();
@@ -65,34 +77,70 @@ describe('FR-ADM-OPS-10 scheduled report delivery', () => {
 describe('FR-ADM-DAT-09 the copy of all company data', () => {
   const copy = (extra: Partial<PortableExport> = {}): PortableExport => ({
     id: 'p1', status: 'done', requestedBy: 'u-me', reason: 'We move', createdAt: '2026-12-26T00:00:00Z', finishedAt: '2026-12-26T01:00:00Z', expiresAt: '2026-12-29T01:00:00Z', manifestSha256: 'feed', errorKey: null,
-    parts: [{ number: 1, name: 'export-1.zip', size: 3 * 1024 * 1024, sha256: 'abc123' }], ...extra,
+    parts: [{ number: 1, name: 'export-1.zip', size: 3 * 1024 * 1024, sha256: 'abc123' }], leftOut: [], ...extra,
   });
-  const change = (id: string, kind: string, canApprove = true) => ({ id, kind, requestedBy: 'u9', requestedByName: 'Sara Khan', requestedAt: '2026-12-26T00:00:00Z', expiresAt: '2027-01-02T00:00:00Z', reason: 'We move', subject: null, details: [], canApprove, approveProblem: null });
-  const open = (rows: PortableExport[], pending: { toDecide: unknown[]; mine: unknown[] } = { toDecide: [], mine: [] }) => {
-    serve((url) => (url.includes('maker-checker') ? pending : rows));
+  const waiting = (extra: Partial<PortableWaiting> = {}): PortableWaiting => ({ requestId: 'c1', requestedByName: 'Sara Khan', reason: 'We move', mine: false, canApprove: true, approveProblem: null, ...extra });
+  const open = (rows: PortableExport[], waits: PortableWaiting[] | Response = []) => {
+    serve((url) => (url.endsWith('/waiting') ? waits : rows));
     show('/', '/', <PortableScreen />, shell(['itg.portable_exports.manage']));
   };
 
-  it('is asked with a reason and warns what it holds', async () => {
+  it('is asked with a reason, and says before that it holds only what the asker may read and what a full copy needs', async () => {
     open([]);
     const user = userEvent.setup();
-    expect(await screen.findByText(/holds everybody's personal and pay data/)).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Ask for a copy' }));
+    expect(await screen.findByText(/holds only what the person who asks may read.*HR and payroll roles.*Attached files/)).toBeTruthy();
+    await user.click(await screen.findByRole('button', { name: 'Ask for a copy' }));
     const dialog = screen.getByRole('alertdialog');
     await user.type(within(dialog).getByRole('textbox'), 'We move');
     await user.click(within(dialog).getByRole('button', { name: 'Send for approval' }));
     await waitFor(() => expect(sent).toEqual([{ method: 'POST', url: '/api/itg/portable-exports', body: { reason: 'We move' } }]));
   });
 
-  it('lets a second person approve it here, by the way that stays open under a locked licence, and shows no other change', async () => {
-    open([], { toDecide: [change('c1', 'itg.portable_export'), change('c2', 'cfg.setting.change')], mine: [] });
+  it('H2: lets a second person approve it here, by the address that stays open under a locked licence', async () => {
+    open([], [waiting()]);
     const user = userEvent.setup();
-    expect(await screen.findAllByText(/asks for a copy of all company data/)).toHaveLength(1);
+    expect(await screen.findByText(/Sara Khan asks for a copy of all company data/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ask for a copy' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Approve' }));
     const dialog = screen.getByRole('alertdialog');
+    expect(within(dialog).getByText(/everything Sara Khan may read/)).toBeTruthy();
     await user.type(within(dialog).getByRole('textbox'), 'Agreed');
     await user.click(within(dialog).getByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(sent).toEqual([{ method: 'POST', url: '/api/itg/portable-exports/approvals/c1/approve', body: { reason: 'Agreed' } }]));
+  });
+
+  it('H2: tells the asker that the request waits, and says when the waiting requests could not be read', async () => {
+    open([], [waiting({ mine: true, canApprove: false })]);
+    expect(await screen.findByText('Your request is waiting for a second person.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ask for a copy' })).toBeNull();
+    cleanup();
+    open([], json({ title: 'errors.unexpected' }, 500));
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ask for a copy' })).toBeNull();
+  });
+
+  it('H1: has a text for every part of the HR data design and every reason the server can name', () => {
+    const src = '../../../../../../src/';
+    const areas = [...readFileSync(resolve(import.meta.dirname, src, 'Modules/Hrm/Erp.Hrm.Infrastructure/Generated/HrmDataAreas.g.cs'), 'utf8').matchAll(/\] = "([^"]+)"/g)].map((m) => `port.area.${m[1]}`);
+    const reasons = [...readFileSync(resolve(import.meta.dirname, src, 'Platform/Erp.Kernel.Application/Itg/PortableExportRules.cs'), 'utf8').matchAll(/public const string \w+ = "([a-z_]+)"/g)].map((m) => `port.reason.${m[1]}`).filter((r) => !r.endsWith('not_readable_by_requester'));
+    expect(areas.length).toBeGreaterThan(200);
+    expect(reasons.length).toBeGreaterThan(6);
+    expect([...new Set([...areas, ...reasons])].filter((key) => !(key in en))).toEqual([]);
+  });
+
+  it('H1: a finished copy says by area what the asker may not read, and what stays out of every copy', async () => {
+    open([copy({ leftOut: [{ area: 'hrm.pay', reason: 'not_readable_by_requester', whole: true }, { area: 'hrm.people', reason: 'not_readable_by_requester', whole: false }, { area: 'iam', reason: 'security', whole: false }, { area: 'new', reason: 'new_reason', whole: true }] })]);
+    const warning = (await screen.findByText(/This copy is not complete/)).closest('.erp-banner')! as HTMLElement;
+    expect(within(warning).getByText('Pay and payroll (nothing of it is here)')).toBeTruthy();
+    expect(within(warning).getByText('Employees (in part)')).toBeTruthy();
+    expect(warning.textContent).not.toContain('Users and access');
+    expect(warning.compareDocumentPosition(screen.getByRole('button', { name: 'Download export-1.zip' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('Passwords, sessions and keys')).toBeTruthy();
+    expect(screen.getByText('new_reason')).toBeTruthy();
+    cleanup();
+    open([copy()]);
+    await screen.findByText('abc123');
+    expect(screen.queryByText(/This copy is not complete/)).toBeNull();
   });
 
   it('gives the files with their checksums to the person who asked, and to nobody else', async () => {

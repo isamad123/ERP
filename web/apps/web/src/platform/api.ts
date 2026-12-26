@@ -398,5 +398,5 @@ export const estateApi = {
   licences: (customer: string, signal?: AbortSignal) => call<IssuedLicence[]>(`/api/platform/licences${customer ? `?customer=${encodeURIComponent(customer)}` : ''}`, { signal }),
   packs: (signal?: AbortSignal) => call<CataloguePack[]>('/api/platform/packs', { signal }),
   capacity: (signal?: AbortSignal) => call<CapacityView>('/api/platform/capacity', { signal }),
-  measure: () => post<unknown>('/api/platform/capacity/refresh'),
+  measure: () => post<{ customer: string; ok: boolean }[]>('/api/platform/capacity/refresh'),
 };

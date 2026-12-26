@@ -411,6 +411,116 @@ public sealed partial class ExpenseClaimTests
     }
 
     [Fact]
+    public async Task S175d_review_M1_FR_HRM_EXP_08_taking_the_employee_out_of_a_run_takes_the_company_paid_line_off_too()
+    {
+        var o = await OrgAsync();
+        var category = await CategoryAsync(o, Code("PB"));
+        var day = Today.AddDays(-5);
+        var (payer, period) = await PayerAsync(o);
+        var (employment, user) = await HireAsync(o);
+        var claim = await BatchClaimAsync(o, user!.Value, category, day, 600m, 40m);
+        var made = await _h.PostAsync(payer, "/api/hrm/pay-runs", new { payGroupId = o.PayGroup, payPeriodId = period, kind = "expense_payment", claimIds = new[] { claim } }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        var run = made.Json.GetProperty("id").GetGuid();
+        var statement = await StatementAsync(o.Hr, o.Company, o.Currency, "company", new { date = Iso(day), amount = 600m, employeeNo = await NumberAsync(user.Value) });
+        Assert.Equal((1, 1), (statement.Json.GetProperty("matched").GetInt32(), statement.Json.GetProperty("alreadyReimbursed").GetInt32())); // the run has the money
+        await using (var jobs = await Jobs.JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+        {
+            Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(payer, $"/api/hrm/pay-runs/{run}/calculate", new { acceptOpenItems = true }, Ct)).Status);
+            await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
+        }
+
+        var excluded = await _h.PostAsync(payer, $"/api/hrm/pay-runs/{run}/flags/resolve", new { action = "exclude", employmentIds = new[] { employment }, reason = "Not this month" }, Ct);
+        Assert.True(excluded.Status == HttpStatusCode.OK, excluded.Body);
+        Assert.False(await _h.ScalarAsync<bool>("select already_reimbursed from hrm.card_statement_lines where statement_id = $1", Ct, statement.Json.GetProperty("id").GetGuid()));
+        Assert.Equal(("approved/pending", 600m), (await StatusAsync(claim), await _h.ScalarAsync<decimal>("select company_paid_total from hrm.expense_claims where id = $1", Ct, claim)));
+        var again = await _h.PostAsync(payer, "/api/hrm/pay-runs", new { payGroupId = o.PayGroup, payPeriodId = period, kind = "expense_payment", claimIds = new[] { claim } }, Ct);
+        Assert.True(again.Status == HttpStatusCode.Created, again.Body);
+        Assert.Equal(40m, await PendingAsync(claim));
+    }
+
+    /// <summary>Another session holds what the decision on a claim and the card matching take first; the calls stand there with nothing else in hand, then go on.</summary>
+    private async Task<T> BehindAsync<T>(Guid company, int calls, Func<Task<T>> start, Func<Npgsql.NpgsqlConnection, Task>? meanwhile = null)
+    {
+        Task<T> running;
+        await using (var holder = await _h.OwnerAsync(null, Ct))
+        {
+            await using var tx = await holder.BeginTransactionAsync(Ct);
+            await AccessHarness.ExecAsync(holder, "select pg_advisory_xact_lock(hashtextextended('hrm.expense_settlement:' || $1::uuid::text, 0))", Ct, company);
+            running = start();
+            while (await _h.ScalarAsync<long>("select count(*) from pg_locks l join pg_stat_activity a on a.pid = l.pid where not l.granted and l.locktype = 'advisory' and a.datname = current_database()", Ct) < calls)
+            {
+                Assert.False(running.IsCompleted); // the rendezvous: every call waits before the holder goes on
+            }
+
+            if (meanwhile is not null)
+            {
+                await meanwhile(holder);
+            }
+
+            await tx.CommitAsync(Ct);
+        }
+
+        return await running;
+    }
+
+    [Fact]
+    public async Task S175d_review_N1_FR_HRM_EXP_08_a_decision_on_a_claim_and_an_import_that_names_it_wait_for_each_other_with_nothing_in_hand()
+    {
+        var o = await OrgAsync();
+        var (_, user) = await HireAsync(o);
+        var day = Today.AddDays(-5);
+        var submitted = await _h.PostAsync(user!.Value, Claims, new { title = "Card", reimburseVia = "payment_batch", submit = true, lines = new[] { Line(await CategoryAsync(o, Code("PB")), day, 600m, o.Currency) } }, Ct);
+        Assert.True(submitted.Status == HttpStatusCode.Accepted, submitted.Body);
+        var claim = submitted.Json.GetProperty("id").GetGuid();
+
+        // Neither the claim nor the change log is taken yet by the one that waits, so the other can finish: this is what ended in a deadlock.
+        async Task FreeAsync(Npgsql.NpgsqlConnection other)
+        {
+            await AccessHarness.ExecAsync(other, "select 1 from hrm.expense_claims where id = $1 for update nowait", Ct, claim);
+            Assert.True(await AccessHarness.ScalarAsync<bool>(other, "select pg_try_advisory_xact_lock(hashtext('aud.change_log.chain'))", Ct));
+        }
+
+        await BehindAsync(o.Company, 1, async () => { await ApproveAsync(o, submitted); return true; }, FreeAsync);
+        Assert.Equal("approved/pending", await StatusAsync(claim));
+        var number = await NumberAsync(user.Value);
+        var imported = await BehindAsync(o.Company, 1, () => StatementAsync(o.Hr, o.Company, o.Currency, "company", new { date = Iso(day), amount = 600m, employeeNo = number }), FreeAsync);
+        Assert.True(imported.Status == HttpStatusCode.Created, imported.Body);
+        Assert.Equal(1, imported.Json.GetProperty("matched").GetInt32());
+        Assert.Equal("reimbursed/none", await StatusAsync(claim)); // the company paid all of it
+    }
+
+    [Fact]
+    public async Task S175d_review_N2_N4_FR_HRM_EXP_08_an_earlier_copy_without_a_cardholder_leaves_the_choice_to_a_person_and_a_match_undone_twice_is_a_plain_conflict()
+    {
+        var o = await OrgAsync();
+        var category = await CategoryAsync(o, Code("PB"));
+        var (_, user) = await HireAsync(o);
+        var day = Today.AddDays(-5);
+        var first = await BatchClaimAsync(o, user!.Value, category, day, 260m);
+        var number = await NumberAsync(user.Value);
+
+        // The first statement names nobody; a person matches its transaction to the first claim. The second claim is another purchase of the same amount on the same day, paid in cash.
+        var plain = await StatementAsync(o.Hr, o.Company, o.Currency, "company", new { date = Iso(day), amount = 260m });
+        Assert.Equal(0, plain.Json.GetProperty("matched").GetInt32());
+        var card = await _h.ScalarAsync<Guid>("select id from hrm.card_statement_lines where statement_id = $1", Ct, plain.Json.GetProperty("id").GetGuid());
+        var line = await _h.ScalarAsync<Guid>("select id from hrm.expense_claim_lines where claim_id = $1", Ct, first);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(o.Hr, $"/api/hrm/card-statement-lines/{card}/match", new { claimLineId = line }, Ct)).Status);
+        var second = await BatchClaimAsync(o, user.Value, category, day, 260m);
+
+        // A later statement lists the same purchase again, now with the cardholder: it must not take the second claim by itself (N2).
+        var later = await StatementAsync(o.Hr, o.Company, o.Currency, "company", new { date = Iso(day), amount = 260m, employeeNo = number });
+        Assert.Equal(0, later.Json.GetProperty("matched").GetInt32());
+        Assert.Equal("approved/pending", await StatusAsync(second));
+
+        // Two people undo the same match at once: one does, the other is told it is not matched any more (N4), and the claim pays again once.
+        var answers = await BehindAsync(o.Company, 2, () => Task.WhenAll(Enumerable.Range(0, 2).Select(_ => _h.PostAsync(o.Hr, $"/api/hrm/card-statement-lines/{card}/unmatch", null, Ct))));
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], answers.Select(a => a.Status).Order());
+        Assert.Contains("errors.hrm.card.not_matched", answers.Single(a => a.Status == HttpStatusCode.Conflict).Body, StringComparison.Ordinal);
+        Assert.Equal(("approved/pending", 0m), (await StatusAsync(first), await _h.ScalarAsync<decimal>("select company_paid_total from hrm.expense_claims where id = $1", Ct, first)));
+    }
+
+    [Fact]
     public async Task S175d_review_M2_M4_GHR_02_GHR_06_the_itinerary_is_not_for_every_reader_and_amounts_shown_are_in_the_access_log()
     {
         var o = await OrgAsync();

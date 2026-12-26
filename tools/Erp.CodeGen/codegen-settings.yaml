@@ -12,7 +12,7 @@ migration_date_1_1_from_slice: "60"
 # A name takes its own revisions along. A forgotten one is refused by build/migrations-frozen-check.py once a 1.2 file is on main.
 migration_date_1_2: "20261224"
 migration_date_1_2_from_slice: "79"
-migration_date_1_2_slices: ["S1.74d", "S1.75d"]
+migration_date_1_2_slices: ["S1.74d", "S1.75d", "S1.75b"]
 # Slices of 1.1 whose files were merged with the 1.0 date before this rule existed keep it: a merged migration is never renamed (S1.62a, merged as
 # V202611150359 and V202611150429 while S1.61a was in review).
 migration_date_1_0_kept: ["S1.62a"]
@@ -32,6 +32,9 @@ control_plane_schemas: [cp]
 # keys and internal machinery get purpose-built code in their own slices. Outbox and inbox tables, control-plane
 # tables (cp.*) and tables without a single `id` key are excluded automatically.
 api_excluded:
+  # S1.82a (CR-201): early salary releases and their ledger are read only through the early release service (GET /api/hrm/pay-runs/{id}/early-releases), with the run's scope and the salary class.
+  - hrm.early_salary_releases
+  - hrm.early_salary_transactions
   # S1.74c (FR-KRN-DOC-09, -11): printers and print jobs are read through the print service (an agent sees only its own printers).
   - doc.printers
   - doc.print_jobs

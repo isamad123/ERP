@@ -12,7 +12,7 @@ const page = (extra: Partial<KeysPage> = {}): KeysPage => ({
     { purpose: 'audit_person_keys', version: 'per person', since: null, rotationDue: null, overdue: false, rotatedBy: 'not_rotated', count: 12 }], ...extra,
 });
 const rotation = (extra: Partial<KeyRotation> = {}): KeyRotation => ({ requestId: 'r1', requestStatus: 'approved', requestedAt: '2026-12-26T00:00:00Z', jobStatus: 'running', progressPct: 41.7, fromVersion: 1, toVersion: 2,
-  reencrypted: null, keptLocked: null, keptUnreadable: null, columnsNotCovered: [], ...extra });
+  reencrypted: null, keptLocked: null, keptUnreadable: null, columnsNotCovered: [], errorKey: null, nextTryAt: null, ...extra });
 
 const sent: { url: string; body: unknown }[] = [];
 function serve(answer: KeysPage) {
@@ -51,7 +51,20 @@ describe('FR-ADM-SEC-04 encryption and keys', () => {
     cleanup();
     serve(page({ fieldKeyRotation: rotation({ jobStatus: 'succeeded', reencrypted: 900, keptLocked: 2, keptUnreadable: 1 }) }));
     open();
-    expect(await screen.findByText(/900 values have the new key. 3 values keep the older key./)).toBeTruthy();
+    expect(await screen.findByText(/900 values have the new key. 2 values keep the older key./)).toBeTruthy();
+    expect(screen.getByText(/1 value could not be opened/)).toBeTruthy();
+  });
+
+  it('M6: says that it waits to try again and why, and why it failed', async () => {
+    serve(page({ fieldKeyRotation: rotation({ jobStatus: 'queued', errorKey: 'errors.keys.hosts_not_ready', nextTryAt: '2026-12-26T05:00:00Z' }) }));
+    open();
+    expect(await screen.findByText('Waiting to try again')).toBeTruthy();
+    expect(screen.getByText(/Not every server holds the new key version yet.*Next try:/)).toBeTruthy();
+    cleanup();
+    serve(page({ fieldKeyRotation: rotation({ jobStatus: 'failed', errorKey: 'errors.keys.rotation_stopped' }) }));
+    open();
+    expect(await screen.findByText('Failed')).toBeTruthy();
+    expect(document.querySelector('.erp-banner')!.textContent).not.toContain('errors.');
   });
 
   it('offers nothing where the provider hosts, without the right to change, and shows nothing without the right to read', async () => {

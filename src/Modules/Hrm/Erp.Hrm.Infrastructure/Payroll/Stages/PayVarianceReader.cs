@@ -8,10 +8,17 @@ namespace Erp.Hrm.Infrastructure.Payroll.Stages;
 /// <summary>One component of one employee in the two runs: the sum of its result lines in each (zero when the run has none).</summary>
 internal sealed record VarianceComponent(Guid ComponentId, string Code, string Kind, decimal Current, decimal Previous);
 
-/// <summary>One employee in the two runs: the result ids, gross and net of each (zero when not in that run) and the components of either.</summary>
+/// <summary>
+/// One employee in the two runs: the result ids, gross and net of each (zero when not in that run) and the components of either. S1.82a (R-2177): the nets are those before "already paid", and its
+/// components are left out, so an early payment alone is no change; <see cref="AlreadyPaid"/> and <see cref="PreviousAlreadyPaid"/> say how much that was.
+/// </summary>
 internal sealed record VarianceEmployee(
     Guid EmploymentId, Guid? ResultId, Guid? PreviousResultId, decimal Gross, decimal PreviousGross, decimal Net, decimal PreviousNet, IReadOnlyList<VarianceComponent> Components)
 {
+    public decimal AlreadyPaid { get; init; }
+
+    public decimal PreviousAlreadyPaid { get; init; }
+
     public bool InCurrent => ResultId is not null;
 
     public bool InPrevious => PreviousResultId is not null;
@@ -62,6 +69,8 @@ internal sealed class PayVarianceReader(HrmDbContext db)
             .ToDictionaryAsync(c => c.Id, c => (c.Code, c.Kind, c.PayslipOrder), ct).ConfigureAwait(false);
         var linesOf = sums.GroupBy(s => s.ResultId).ToDictionary(g => g.Key, g => g.ToDictionary(x => x.ComponentId, x => x.Amount));
 
+        var early = await EarlySalary.EarlySalaryLedger.LinesByRunsAsync(db, [runId, baselineId], ct).ConfigureAwait(false);
+        (Guid ComponentId, decimal Amount)[] EarlyOf(Guid? result) => result is { } id && early.TryGetValue(id, out var own) ? own : [];
         var list = new List<VarianceEmployee>();
         foreach (var employee in rows.GroupBy(r => r.EmploymentId))
         {
@@ -69,10 +78,16 @@ internal sealed class PayVarianceReader(HrmDbContext db)
             var previous = employee.FirstOrDefault(r => r.PayRunId == baselineId);
             var now = current is null ? [] : linesOf.GetValueOrDefault(current.Id) ?? [];
             var before = previous is null ? [] : linesOf.GetValueOrDefault(previous.Id) ?? [];
-            var lines = now.Keys.Union(before.Keys)
+            var (mine, earlier) = (EarlyOf(current?.Id), EarlyOf(previous?.Id));
+            var apart = mine.Concat(earlier).Select(e => e.ComponentId).ToHashSet();
+            var (paid, paidBefore) = (mine.Sum(e => e.Amount), earlier.Sum(e => e.Amount));
+            var lines = now.Keys.Union(before.Keys).Where(id => !apart.Contains(id))
                 .Select(id => new VarianceComponent(id, components[id].Code, components[id].Kind, now.GetValueOrDefault(id), before.GetValueOrDefault(id)))
                 .OrderBy(c => components[c.ComponentId].PayslipOrder).ThenBy(c => c.Code, StringComparer.Ordinal).ToList();
-            list.Add(new VarianceEmployee(employee.Key, current?.Id, previous?.Id, current?.Gross ?? 0m, previous?.Gross ?? 0m, current?.Net ?? 0m, previous?.Net ?? 0m, lines));
+            list.Add(new VarianceEmployee(employee.Key, current?.Id, previous?.Id, current?.Gross ?? 0m, previous?.Gross ?? 0m, (current?.Net ?? 0m) + paid, (previous?.Net ?? 0m) + paidBefore, lines)
+            {
+                AlreadyPaid = paid, PreviousAlreadyPaid = paidBefore,
+            });
         }
 
         return list;

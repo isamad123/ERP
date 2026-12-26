@@ -54,9 +54,9 @@ internal sealed class PayslipRig
     ];
 
     /// <summary>Two employees (50,000 and 40,000 basic, one bank account each) with linked users, and a payslip officer; the run is made but not locked yet.</summary>
-    public static async Task<PayslipRig> CreateAsync(AccessHarness h, TenancyFixture fx, bool lockRun = true)
+    public static async Task<PayslipRig> CreateAsync(AccessHarness h, TenancyFixture fx, bool lockRun = true, bool thisMonth = false)
     {
-        var pay = await PaymentRig.CreateAsync(h, fx);
+        var pay = await PaymentRig.CreateAsync(h, fx, thisMonth);
         var rig = new PayslipRig(h, fx, pay);
         rig.A = await pay.EmployeeAsync(50_000m, pay.Bank_(1, "remainder"));
         rig.B = await pay.EmployeeAsync(40_000m, pay.Bank_(1, "remainder"));

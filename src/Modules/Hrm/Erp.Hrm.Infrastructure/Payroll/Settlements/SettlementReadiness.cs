@@ -29,6 +29,7 @@ internal static class SettlementReadiness
     public const string NetNegative = P + "net_negative";
     public const string NetChanged = P + "net_changed";
     public const string BondMissing = P + "bond_missing";
+    public const string EarlySalaryChanged = P + "early_salary_changed";
 
     /// <summary>
     /// Review S1.43 finding 20 (LND-06, FR-XM-29): true when the leaver has an active training bond whose obligation runs past the last working day and the settlement has no
@@ -64,6 +65,14 @@ internal static class SettlementReadiness
         if (changed.Count > 0)
         {
             return (LoanChanged, new Dictionary<string, object?> { ["loanIds"] = changed });
+        }
+
+        // S1.82a (FR-XM-29, R-2106): the lines recover exactly what the leaver was paid early and has not balanced; nothing left out, nothing taken twice.
+        var recovered = lines.Where(l => l.Kind == EarlySalary.EarlySalaryCodes.SettlementLine && l.SourceId is not null && l.Amount > 0m).Select(l => (l.SourceId!.Value, l.Amount)).ToHashSet();
+        var open = (await EarlySalary.EarlySalaryLedger.OpenAsync(db, settlement.EmploymentId, ct).ConfigureAwait(false)).Select(o => (o.Release.Id, o.Balance)).ToHashSet();
+        if (!recovered.SetEquals(open))
+        {
+            return (EarlySalaryChanged, new Dictionary<string, object?> { ["releaseIds"] = recovered.Concat(open).Select(x => x.Item1).Distinct().ToList() });
         }
 
         var claims = await db.Set<FinalSettlementItem>().AsNoTracking()

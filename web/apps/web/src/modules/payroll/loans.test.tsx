@@ -200,6 +200,16 @@ describe('FR-HRM-LON-05 LON-07 the reports', () => {
     expect(await screen.findByText('You may not see the loan reports.')).toBeTruthy();
   });
 
+  it('S1.75b FR-XM-30 names why a loan of a person who moved stays behind, and lists only those when asked', async () => {
+    const asked: string[] = [];
+    serve((_m, url) => { if (url.includes('/outstanding')) asked.push(url); return json({ total: 1, items: [{ ...OUT.items[0], transferWaiting: 'left' }] }); });
+    show(<LoanReportsScreen />, shell(['hrm.loan_reports.read']));
+    expect(await screen.findByText('Stays with the first company, as chosen: repaid outside payroll.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Only people who moved to another company' }));
+    await vi.waitFor(() => expect(asked.at(-1)).toContain('stayedBehind=true'));
+    expect(asked[0]).toContain('stayedBehind=false');
+  });
+
   it('lists a difference by loan when the ledger and the schedule disagree', async () => {
     serve((_m, url) => (url.includes('/reconciliation') ? json({ companies: [{ ...REC.companies[0], reconciles: false, differenceCount: 1, differences: [{ loanId: 'l1', loanNo: 'LN-2026-00001', ledgerBalance: 8000, scheduledPrincipal: 7000, difference: 1000 }] }] }) : json(OUT)));
     show(<LoanReportsScreen />, shell(['hrm.loan_reports.read']));

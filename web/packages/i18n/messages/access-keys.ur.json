@@ -27,11 +27,14 @@
   "keys.progress": "{percent}% مکمل",
   "keys.reencrypted": "{count, plural, one {# قدر نئی کلید پر ہے۔} other {# قدریں نئی کلید پر ہیں۔}}",
   "keys.kept": "{count, plural, one {# قدر پرانی کلید پر ہے۔} other {# قدریں پرانی کلید پر ہیں۔}}",
+  "keys.unreadable": "{count, plural, one {# قدر} other {# قدریں}} نہ پرانی کلید سے کھل سکیں نہ نئی سے۔ اپنی سپورٹ سے انہیں دیکھنے کو کہیں۔",
+  "keys.nextTry": "اگلی کوشش: {when}۔",
   "keys.notCovered": "پرانی کلید پر رہنے والے کالم:",
   "keys.state.pending": "منظوری کا انتظار",
   "keys.state.refused": "منظور نہیں ہوا",
   "keys.state.approved": "منظور، شروع ہونے والا ہے",
   "keys.state.running": "جاری",
+  "keys.state.retry": "دوبارہ کوشش کا انتظار",
   "keys.state.done": "مکمل",
   "keys.state.failed": "ناکام"
 }

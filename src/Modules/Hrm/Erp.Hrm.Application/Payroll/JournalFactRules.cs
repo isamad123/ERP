@@ -26,6 +26,9 @@ public static class JournalFactRules
     /// <summary>S1.62b: a fact of a <c>held_release</c> run (the salary was booked when the held run locked; this is its payment after the release).</summary>
     public const string KindHeldSalaryRelease = "held_salary_release";
 
+    /// <summary>S1.82a (CR-201, R-2102): a fact of an <c>early_salary</c> run: the payment only; the month's pay is booked once, by the regular run, whose "already paid" line nets against it.</summary>
+    public const string KindEarlySalaryPayment = "early_salary_payment";
+
     /// <summary>
     /// The fact kind of a run's component totals by the run's kind (S1.62b, slice S1.62 Build item 12): an expense payment run's and a held-salary release run's facts have kinds of their
     /// own, so the customer maps them apart from pay (a payment of an amount booked earlier, never a second expense); every other kind books pay components.
@@ -34,11 +37,16 @@ public static class JournalFactRules
     {
         "expense_payment" => KindExpenseReimbursement,
         "held_release" => KindHeldSalaryRelease,
+        "early_salary" => KindEarlySalaryPayment,
         _ => KindComponent,
     };
     public const string LoanDisbursement = "disbursement";
     public const string LoanReceipt = "receipt";
     public const string LoanInterest = "interest";
+
+    /// <summary>S1.75b (R-2068): the rest of a loan leaving one company of the group and entering another; the customer maps each side.</summary>
+    public const string LoanTransferOut = "transfer_out";
+    public const string LoanTransferIn = "transfer_in";
 
     /// <summary>S1.75d (R-2059): keys of the kind <c>expense</c> next to the expense category codes.</summary>
     public const string CompanyCard = "company_card";
@@ -116,7 +124,8 @@ public static class JournalFactRules
             }
         }
 
-        var date = Date(p, "period_end") ?? Date(p, "payment_date");
+        // S1.82a: an early payment is booked on the day it is paid, not at the end of the month it belongs to.
+        var date = (factKind == KindEarlySalaryPayment ? Date(p, "release_date") : null) ?? Date(p, "period_end") ?? Date(p, "payment_date");
         var currency = Text(p, "currency_code");
         if (date is null || currency is null)
         {
@@ -225,6 +234,22 @@ public static class JournalFactRules
         }
 
         return new JournalEventDraft("hrm.loan.receipt", eventId, "LOANRCPT-" + no + (reference is null ? string.Empty : "-" + reference), date.Value, currency, company.Value, facts);
+    }
+
+    /// <summary>One company's side of a loan that moved with a person to another company (S1.75b, FR-XM-30): the balance that left, or the same balance that came in.</summary>
+    public static JournalEventDraft? FromLoanTransferred(JsonElement p, Guid eventId)
+    {
+        var company = Guid(p, "companyId");
+        var date = Date(p, "txnDate");
+        var currency = Text(p, "currencyCode");
+        if (company is null || date is null || currency is null || Text(p, "direction") is not ("out" or "in"))
+        {
+            return null;
+        }
+
+        var no = Text(p, "loanNo") ?? eventId.ToString("N")[..8];
+        var key = Text(p, "direction") == "out" ? LoanTransferOut : LoanTransferIn;
+        return new JournalEventDraft("hrm.loan.transfer", eventId, "LOANMOVE-" + no, date.Value, currency, company.Value, [new JournalFact(KindLoan, key, null, null, Amount(p, "amount"), no)]);
     }
 
     /// <summary>

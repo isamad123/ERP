@@ -27,12 +27,14 @@ const assignment = (extra: Partial<TrailAssignment> = {}): TrailAssignment => ({
   validFrom: '2027-03-01', validTo: '2027-04-01', state: 'active', current: true, changeWaiting: false, rowVersion: 3, ...extra,
 });
 const RULES: TrailPolicy = {
-  companyId: COMPANY, enabled: false, missing: 'errors.hrm.trail.switch.notice_missing', changeWaiting: false,
+  companyId: COMPANY, enabled: false, missing: 'errors.hrm.trail.switch.notice_missing', changeWaiting: false, protectedPeople: [],
   rules: { id: 'p1', versionNo: 2, sampleIntervalMinutes: 5, minMovementM: 50, accuracyCeilingM: 40, maxPointsPerDay: 200, maxMinutesPerDay: 600, graceMinutes: 30, retentionDays: 60, displayDelayMinutes: 15, batteryFloorPercent: null,
     pauseAllowed: false, pausesPerDay: null, pauseMaxMinutes: null, approvalAbove: 5, protectedEmploymentIds: [], viewers: [{ role: 'line_manager', reach: 'direct', periods: true, route: true, times: true, text: { en: 'Your direct manager can see where you were and when.' } }] },
 };
 
 const STAFF = [{ id: 'e1', employeeNo: 'E-101' }, { id: 'e2', employeeNo: 'E-102' }, { id: 'e250', employeeNo: 'E-0250' }];
+/** The people of an answer as the server names them: those the viewer may read. */
+const named = (ids: readonly string[], staff = STAFF) => staff.filter((r) => ids.includes(r.id)).map((r) => ({ employmentId: r.id, employeeNo: r.employeeNo }));
 
 function server(answers: { staff?: { id: string; employeeNo: string }[]; people?: (url: string) => Response; team?: () => Response; person?: (url: string) => Response; assignments?: TrailAssignment[]; preview?: object; save?: Response; policy?: TrailPolicy; setting?: string } = {}) {
   serve((method, url) => {
@@ -43,7 +45,7 @@ function server(answers: { staff?: { id: string; employeeNo: string }[]; people?
     if (url.includes('/trails/use')) return json({ version: 1, acknowledged: false, acknowledgedAt: null });
     if (url.endsWith('/assignments/preview')) return json({ total: 1, notShown: 0, includesYou: false, includesProtected: false, needsSecondPerson: false, people: [PERSON], ...answers.preview });
     if (method === 'POST' && url.includes('/trails/assignments')) return answers.save ?? json({ id: 'a2' }, 201);
-    if (url.includes('/trails/assignments')) return json({ today: '2027-03-10', earliest: '2027-03-11', approvalAbove: null, truncated: false, items: answers.assignments ?? [], people: [PERSON] });
+    if (url.includes('/trails/assignments')) return json({ today: '2027-03-10', earliest: '2027-03-11', approvalAbove: null, truncated: false, items: answers.assignments ?? [], people: [PERSON], numbers: named((answers.assignments ?? []).flatMap((a) => a.employmentIds), answers.staff) });
     if (method === 'POST' && url.endsWith('/trails/policy')) return json({ status: 'pending', requestId: 'r1' }, 202);
     if (url.includes('/trails/policy')) return json(answers.policy ?? RULES);
     if (url.includes('/trails/notices')) return method === 'GET' ? json({ noticeAfter: null, versions: [{ versionNo: 1, status: 'draft', publishedAt: null, whoSees: null, accepted: 0, declined: 0, withdrawn: 0, texts: [{ language: 'en', title: 'Work trail', body: 'What we record' }] }] }) : json({ versionNo: 1 });
@@ -64,6 +66,8 @@ async function choose(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: /Employee/ }));
   await user.click(await screen.findByRole('option', { name: 'E-101 · Sana Stop (accepted)' }));
 }
+/** Requests for one person's own record. */
+const perPerson = () => sent.filter((c) => c.url.includes('/api/hrm/employments/'));
 const looks = () => sent.filter((c) => c.url.includes('/trails/team') || c.url.includes('/trails/person?'));
 
 describe('Work trails: looking', () => {
@@ -247,7 +251,7 @@ describe('Work trails: review findings', () => {
     expect(looks()[0]!.url).toContain('employmentId=e250');
   });
 
-  const guarded = (ids: string[]): TrailPolicy => ({ ...RULES, rules: { ...RULES.rules!, protectedEmploymentIds: ids } });
+  const guarded = (ids: string[]): TrailPolicy => ({ ...RULES, rules: { ...RULES.rules!, protectedEmploymentIds: ids }, protectedPeople: named(ids) });
 
   it('CR_199_M1 protects the 250th employee and keeps a protected person the viewer may not read, saying so', async () => {
     server({ policy: guarded(['e250', 'hidden-1']) });
@@ -255,6 +259,7 @@ describe('Work trails: review findings', () => {
     show(<TrailsScreen />, shell(['hrm.trails.configure']), '/time/trails');
     const field = await screen.findByRole('textbox', { name: 'Protected employees (numbers)' });
     await waitFor(() => expect((field as HTMLInputElement).value).toBe('E-0250'));
+    expect(perPerson()).toHaveLength(0); // R-2332: the answer names them, nobody is asked for one by one
     expect(screen.getByText('1 protected person you may not see stays on the list.')).toBeTruthy();
     await user.type(field, ' E-102');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save the rules' }).hasAttribute('disabled')).toBe(false));
@@ -294,6 +299,7 @@ describe('Work trails: review findings', () => {
     await user.click(save());
     await waitFor(() => expect(posts().at(-1)!.url).toContain('/a1/change'));
     expect((posts().at(-1)!.body as { employmentIds: string[] }).employmentIds).toEqual(['e1', 'e2', 'hidden-9']);
+    expect(perPerson()).toHaveLength(0); // R-2332
   });
 
   it('CR_199_L6 drops HR’s answer when the person or day changes, keeps nothing after leaving, and asks nothing when the window gets the focus', async () => {
@@ -406,25 +412,43 @@ describe('Work trails: re-check findings', () => {
     expect(looks()).toHaveLength(1);
   });
 
-  const guarded: TrailPolicy = { ...RULES, rules: { ...RULES.rules!, protectedEmploymentIds: ['e250'] } };
+  const guarded: TrailPolicy = { ...RULES, rules: { ...RULES.rules!, protectedEmploymentIds: ['e250'] }, protectedPeople: named(['e250']) };
 
-  it('CR_199_L10 keeps the protected field off while ids are looked up, and does not save after a failed look-up', async () => {
+  it('CR_199_L10 R_2332 has every protected number there from the first moment, and does not save after a failed look-up', async () => {
     serve((method, url) => {
       if (url.includes('/trails/policy')) return method === 'GET' ? json(guarded) : json({ status: 'done' });
-      if (url.includes('/api/hrm/employments/')) return json({ employeeNo: 'E-0250' });
       if (url.includes('/api/hrm/employee-list')) return problem('errors.access.forbidden', 500);
       return json({ items: [] });
     });
     const user = userEvent.setup();
     show_('hrm.trails.configure');
     const field = await screen.findByRole('textbox', { name: 'Protected employees (numbers)' });
-    expect((field as HTMLInputElement).disabled).toBe(true);
-    await waitFor(() => expect((field as HTMLInputElement).disabled).toBe(false));
+    expect((field as HTMLInputElement).value).toBe('E-0250');
+    expect(disabled('Save the rules')).toBe(false);
+    expect(sent.filter((c) => c.url.includes('/api/hrm/employ'))).toHaveLength(0);
     await user.type(field, ' E-777');
     await waitFor(() => expect(disabled('Save the rules')).toBe(true));
     await new Promise((r) => setTimeout(r, 400));
     expect(disabled('Save the rules')).toBe(true);
     expect(posts()).toHaveLength(0);
+  });
+
+  it('S185_R_2216_R_2333 says whose number is in the way when the server refuses somebody newly protected', async () => {
+    serve((method, url) => {
+      if (url.includes('/trails/policy')) {
+        return method === 'GET' ? json(guarded)
+          : json({ title: 'errors.data.invalid_request', status: 400, errors: { protectedEmploymentIds: ['errors.hrm.trail.employee_unknown'] }, employees: ['E-102'] }, 400);
+      }
+      if (url.includes('/api/hrm/employee-list')) return json({ items: [STAFF[1]], next: null, asOf: '2027-03-10' });
+      return json({ items: [] });
+    });
+    const user = userEvent.setup();
+    show_('hrm.trails.configure');
+    await user.type(await screen.findByRole('textbox', { name: 'Protected employees (numbers)' }), ' E-102');
+    await waitFor(() => expect(disabled('Save the rules')).toBe(false));
+    await user.click(screen.getByRole('button', { name: 'Save the rules' }));
+    expect(await screen.findByText(/ E-102$/)).toBeTruthy();
+    expect((screen.getByRole('textbox', { name: 'Protected employees (numbers)' }) as HTMLInputElement).value).toBe('E-0250 E-102');
   });
 
   it('CR_199_L10 wants the check of an assignment again after the new numbers are found', async () => {

@@ -120,6 +120,7 @@ internal sealed class CardStatementService(HrmDbContext db, IClock clock, ICurre
             {
                 db.ChangeTracker.Clear();
                 await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                await ExpenseSettlement.LockAsync(db, company, cancellationToken).ConfigureAwait(false);
                 var existing = await db.Set<CardStatement>().AsNoTracking().Where(s => s.CompanyId == company).Select(s => s.StatementRef).ToListAsync(cancellationToken).ConfigureAwait(false);
                 if (existing.Exists(r => string.Equals(r, reference, StringComparison.OrdinalIgnoreCase)))
                 {
@@ -247,6 +248,7 @@ internal sealed class CardStatementService(HrmDbContext db, IClock clock, ICurre
             {
                 db.ChangeTracker.Clear();
                 await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                await ExpenseSettlement.LockAsync(db, statement.CompanyId, cancellationToken).ConfigureAwait(false);
                 var now = clock.UtcNow;
                 var people = await (from l in db.Set<CardStatementLine>().AsNoTracking()
                                     join c in db.Set<ExpenseClaimLine>().AsNoTracking() on l.ClaimLineId equals c.Id
@@ -395,6 +397,11 @@ internal sealed class CardStatementService(HrmDbContext db, IClock clock, ICurre
             {
                 db.ChangeTracker.Clear();
                 await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                if (await db.Set<CardStatementLine>().AsNoTracking().Where(l => l.Id == lineId).Select(l => (Guid?)l.CompanyId).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false) is { } company)
+                {
+                    await ExpenseSettlement.LockAsync(db, company, cancellationToken).ConfigureAwait(false); // the line is read after it: a second person sees what the first one did (N4)
+                }
+
                 var line = await LineAsync(lineId, track: true, cancellationToken).ConfigureAwait(false);
                 if (line is null)
                 {
@@ -422,6 +429,11 @@ internal sealed class CardStatementService(HrmDbContext db, IClock clock, ICurre
                 result = new PeopleResult(PeopleOutcome.Done, Body: new { id = line.Id, status = line.MatchStatus, method = line.MatchMethod, claimLineId = line.ClaimLineId, alreadyReimbursed = line.AlreadyReimbursed });
             }).ConfigureAwait(false);
             return result!;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(PersonService.Concurrency); // a run that let the claim go changed the transaction at the same moment
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg)
         {
@@ -460,13 +472,18 @@ internal sealed class CardStatementService(HrmDbContext db, IClock clock, ICurre
         return (matched, lines.Count - matched, made.Count(l => l.AlreadyReimbursed));
     }
 
-    /// <summary>Marks the transactions whose twin (person, day, amount and currency) is on another statement of the company: overlapping statements list one purchase twice.</summary>
+    /// <summary>
+    /// Marks the transactions whose twin (person, day, amount and currency) is on another statement of the company: overlapping statements list one purchase twice. An earlier copy that names nobody
+    /// counts once a person has matched or ignored it: it may have been this very purchase, so a person decides again (re-review of S1.75d, N2).
+    /// </summary>
     private async Task<List<CardTransaction>> TwinsAsync(CardStatement statement, List<CardTransaction> transactions, CancellationToken ct)
     {
         var people = transactions.Select(t => t.EmploymentId).OfType<Guid>().Distinct().ToList();
-        var elsewhere = (await db.Set<CardStatementLine>().AsNoTracking().Where(l => l.CompanyId == statement.CompanyId && l.StatementId != statement.Id && l.EmploymentId != null && people.Contains(l.EmploymentId.Value))
+        var days = transactions.Select(t => t.Date).Distinct().ToList();
+        var elsewhere = (await db.Set<CardStatementLine>().AsNoTracking()
+            .Where(l => l.CompanyId == statement.CompanyId && l.StatementId != statement.Id && days.Contains(l.TxnDate) && ((l.EmploymentId == null && l.MatchStatus != "unmatched") || (l.EmploymentId != null && people.Contains(l.EmploymentId.Value))))
             .Select(l => new { l.EmploymentId, l.TxnDate, l.Amount, l.CurrencyCode }).ToListAsync(ct).ConfigureAwait(false)).Select(l => (l.EmploymentId, l.TxnDate, l.Amount, l.CurrencyCode.Trim())).ToHashSet();
-        return [.. transactions.Select(t => t with { OnAnotherStatement = elsewhere.Contains((t.EmploymentId, t.Date, t.Amount, t.CurrencyCode)) })];
+        return [.. transactions.Select(t => t with { OnAnotherStatement = elsewhere.Contains((t.EmploymentId, t.Date, t.Amount, t.CurrencyCode)) || elsewhere.Contains((null, t.Date, t.Amount, t.CurrencyCode)) })];
     }
 
     private static CardTransaction Transaction(CardStatementLine l) => new(l.Id, l.EmploymentId, l.TxnDate, l.Amount, l.CurrencyCode.Trim(), l.Reference);

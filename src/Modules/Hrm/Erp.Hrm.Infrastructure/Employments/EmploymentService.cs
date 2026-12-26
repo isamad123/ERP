@@ -236,7 +236,7 @@ internal sealed partial class EmploymentService(
         }
 
         var denied = await NotEditableInCompanyAsync(EmploymentAccess.Fields, "create", company, ["employee_no", "employee_type", "joining_date", "service_start_date", "expected_end_date"], cancellationToken).ConfigureAwait(false);
-        denied.AddRange(await NotEditableInCompanyAsync(EmploymentAssignmentAccess.Fields, "read", company, [.. delta.Select(d => d.Key)], cancellationToken).ConfigureAwait(false));
+        denied.AddRange(await NotEditableInCompanyAsync(EmploymentAssignmentAccess.Fields, "read", company, Named(delta, request.Assignment), cancellationToken).ConfigureAwait(false));
         if (denied.Count > 0)
         {
             return NotEditable(denied);
@@ -418,6 +418,12 @@ internal sealed partial class EmploymentService(
         });
     }
 
+    /// <summary>
+    /// The job details a hire or a move to another company sets by the caller's own doing. A cost split nobody named is filled in with the whole of the unit, so it asks for no right to edit it (R-2207).
+    /// </summary>
+    private static List<string> Named(JsonObject delta, AssignmentInput? asked) =>
+        [.. delta.Select(d => d.Key).Where(k => k != AssignmentKeys.CostAllocation || asked?.CostAllocation is not null)];
+
     /// <summary>The first assignment row of a hire, for the data-scope check before anything is saved.</summary>
     private static EmploymentAssignment FirstRow(Employment employment, EmploymentEvent hire, JsonObject delta) => new()
     {
@@ -524,7 +530,7 @@ internal sealed partial class EmploymentService(
         }
         else if (hire && a.OrgUnitId is { } unit)
         {
-            d[AssignmentKeys.CostAllocation] = new JsonArray(new JsonObject { ["department"] = unit.ToString(), ["pct"] = 1m });
+            d[AssignmentKeys.CostAllocation] = EmploymentTimeline.WholeUnit(unit.ToString());
         }
 
         return d;

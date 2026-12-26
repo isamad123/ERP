@@ -200,6 +200,14 @@ public sealed class PackReviewTests(TenancyFixture fx) : IAsyncLifetime
             """, Guid.CreateVersion7(), BaselineSeed.SystemUserId);
         var take = await _h.PostAsync(admin, $"{Packs}/items/{item}/take-pack-value", new { }, Ct, code);
         Assert.True(take.Status == HttpStatusCode.Accepted, take.Body);
+
+        // Review S1.74d3 M5: the waiting decision names the object and how it would be settled, and a second one for the same object is refused, whatever it asks for.
+        var overview = (await _h.GetAsync(admin, Packs, Ct, code)).Json.GetProperty("pending").EnumerateArray().Single();
+        Assert.Equal(("option_list_item", Code(id) + ":spouse", "take_pack"), (overview.GetProperty("type").GetString(), overview.GetProperty("key").GetString(), overview.GetProperty("resolution").GetString()));
+        Assert.False(overview.GetProperty("outdated").GetBoolean());
+        var opposite = await _h.PostAsync(second, $"{Packs}/items/{item}/resolve", new { resolution = "keep" }, Ct, code);
+        Assert.Equal((HttpStatusCode.Conflict, "errors.packs.waiting"), (opposite.Status, opposite.Text("title")));
+
         await PublishAsync(fx, id, "1.0.2", Content(id, itemLabel: "Spouse two"));
         var upgrade = await _h.PostAsync(admin, $"{Packs}/{id}/upgrade", new { }, Ct, code); // no version named: the newest, 1.0.2, is fixed now
         Assert.True(upgrade.Status == HttpStatusCode.Accepted, upgrade.Body);
@@ -214,6 +222,16 @@ public sealed class PackReviewTests(TenancyFixture fx) : IAsyncLifetime
         var stale = await _h.PostAsync(second, $"/api/iam/maker-checker-requests/{take.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct, code);
         Assert.NotEqual(HttpStatusCode.OK, stale.Status);
         Assert.Contains("errors.packs.changed_since_request", stale.Body, StringComparison.Ordinal);
+
+        Assert.True((await _h.GetAsync(admin, Packs, Ct, code)).Json.GetProperty("pending").EnumerateArray().Single().GetProperty("outdated").GetBoolean());
+
+        // That request can only be refused, so it blocks nobody. The approver of a merge reads the choice of every field (review S1.74d3 M5).
+        var merge = await _h.PostAsync(admin, $"{Packs}/items/{item}/resolve", new { resolution = "merge", fields = new { label = "tenant", seq = "pack" } }, Ct, code);
+        Assert.True(merge.Status == HttpStatusCode.Accepted, merge.Body);
+        var details = (await _h.GetAsync(second, "/api/iam/maker-checker-requests/pending", Ct, code)).Json.GetProperty("toDecide").EnumerateArray()
+            .Single(r => r.GetProperty("id").GetGuid() == merge.Json.GetProperty("requestId").GetGuid()).GetProperty("details").EnumerateArray().ToDictionary(d => d.GetProperty("label").GetString()!, d => d.GetProperty("text").GetString());
+        Assert.Equal(("packs.held.action.settle", "packs.held.resolution.merge", "label", "seq"),
+            (details["packs.held.detail.action"], details["packs.held.detail.resolution"], details["packs.held.detail.fields_tenant"], details["packs.held.detail.fields_pack"]));
         Assert.Equal("Partner", await ScalarAsync<string>(code, "select i.label_i18n->>'en' from cfg.option_list_items i join cfg.option_lists l on l.id = i.list_id where l.code = $1 and i.code = 'spouse'", Code(id)));
     }
 

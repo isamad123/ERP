@@ -16,7 +16,7 @@ namespace Erp.Hrm.Infrastructure.Payroll.OffCycle;
 
 /// <summary>
 /// Cancelling an off-cycle run made by mistake (slice S1.39b Build item 6): a <c>bonus</c>, <c>advance</c> or <c>correction</c> run (S1.62b: an <c>expense_payment</c> or
-/// <c>held_release</c> run too, whose claims and holds then wait for another run) (they lock no attendance) that is not yet
+/// <c>held_release</c> run too, whose claims and holds then wait for another run; S1.82a: an <c>early_salary</c> run, whose reservations are cancelled) (they lock no attendance) that is not yet
 /// in review and not calculating, with nobody held in it. Its results are removed (the change log keeps them), the one-time inputs they used are given back, the inputs
 /// reserved for it are cancelled (a bonus batch is made again), and the run keeps its number as cancelled (FR-XM-06: never reused). A final-settlement run follows the
 /// regular run's rules (S1.43).
@@ -61,7 +61,7 @@ internal sealed class OffCycleRunService(
             return PeopleResult.NotFound;
         }
 
-        if (probe.Kind is not (PayRunKinds.Bonus or PayRunKinds.Advance or PayRunKinds.Correction or PayRunKinds.ExpensePayment or PayRunKinds.HeldRelease) || !Cancellable.Contains(probe.Status))
+        if (probe.Kind is not (PayRunKinds.Bonus or PayRunKinds.Advance or PayRunKinds.Correction or PayRunKinds.ExpensePayment or PayRunKinds.HeldRelease or PayRunKinds.EarlySalary) || !Cancellable.Contains(probe.Status))
         {
             return PeopleResult.Conflict(NotCancellable, new Dictionary<string, object?> { ["kind"] = probe.Kind, ["status"] = probe.Status });
         }
@@ -90,6 +90,7 @@ internal sealed class OffCycleRunService(
 
         await Engine.PayCalculator.RemoveResultsAsync(db, providers, runId, [.. rows.Where(r => r.Status != "excluded")], PayFlags.Excluded, now, user, cancellationToken).ConfigureAwait(false);
         await PaymentRunSources.ReleaseAsync(db, run, null, now, user, cancellationToken).ConfigureAwait(false); // S1.62b: the claims and holds wait for another run
+        await EarlySalary.EarlySalaryLedger.CancelAsync(db, run, null, now, user, cancellationToken).ConfigureAwait(false); // S1.82a: its people may get another early release of the period
         await Expenses.ExpenseSettlement.RetryLateAsync(db, [.. rows.Select(r => r.EmploymentId)], await applier.TodayAsync(run.CompanyId, now, cancellationToken).ConfigureAwait(false), now, user, cancellationToken).ConfigureAwait(false);
         foreach (var input in await db.Set<PayInput>().Where(i => i.ForRunId == runId && i.Status == "pending").ToListAsync(cancellationToken).ConfigureAwait(false))
         {

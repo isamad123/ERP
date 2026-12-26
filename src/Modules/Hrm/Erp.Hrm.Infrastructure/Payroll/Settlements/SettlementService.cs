@@ -66,6 +66,9 @@ internal sealed partial class SettlementService(
     public const string NoteRequired = P + "note_required";
     public const string TooLong = P + "too_long";
     public const string ItemResolved = P + "item_resolved";
+
+    /// <summary>S1.82a (R-2174): more is owed now than the write-off that was asked for; it is rejected or withdrawn and asked again with the right amount and route.</summary>
+    public const string WriteOffGrew = P + "writeoff_grew";
     public const string ResolutionUnknown = P + "resolution_unknown";
     public const string ReasonRequired = P + "reason_required";
     public const string PersonRequired = P + "person_required";
