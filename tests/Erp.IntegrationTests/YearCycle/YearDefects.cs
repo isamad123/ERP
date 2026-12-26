@@ -46,5 +46,15 @@ internal static class YearDefects
             "When a move names no split and the split so far is the one made at the hire, let it follow the new department from that date (EmploymentService; asked of the coordinator on pull request #397).",
             null,
             f => f.Figure.StartsWith("journal by department", StringComparison.Ordinal)),
+        new("D7", "The leave of somebody who moves to another company is moved before the last month's leave is worked out",
+            "The move takes the leave along at 20 past midnight on the first day in the new company. At half past one the same night the old company adds the last month's leave and corrects the yearly days to the months worked there: both stay behind. The person loses a day and a half of annual leave and gets 8.33 days of casual leave too many.",
+            "Work out what is due up to the last day before the leave is moved, as the final settlement does before it pays leave out (LeaveTransfers.PostDueAsync; asked of the coordinator).",
+            null,
+            f => f.Invariant == "4" && f.Person.StartsWith(YearScript.Mover, StringComparison.Ordinal)),
+        new("D8", "Money set aside for somebody who moves to another company stays in the old company's books for good",
+            "The new company sets the whole gratuity and the leave aside from the first month on, because the service goes on there. The old company leaves the person out of its monthly calculation from the last day on and writes no closing entry: the cost stands in the journals of both companies.",
+            "Write the closing movement when the person's move is in force, as the final settlement does since R-2145 (LiabilityRows; asked of the coordinator).",
+            null,
+            f => f.Invariant == "6" && f.Person == YearScript.Mover && f.Figure.StartsWith("set aside for", StringComparison.Ordinal)),
     ];
 }

@@ -27,6 +27,26 @@ internal sealed class MonthCheck(string id, DateOnly month)
     /// <summary>The month's main figures in words, for the report ("net pay 1,234.00").</summary>
     public List<string> Figures { get; } = [];
 
+    /// <summary>The month's tie-out table (check 11 only).</summary>
+    public List<TieOutRow> TieOut { get; } = [];
+
+    /// <summary>The same check of the second company, taken into this one: its people and its figures carry the company's name (R-2371).</summary>
+    public void TakeIn(MonthCheck second)
+    {
+        ArgumentNullException.ThrowIfNull(second);
+        static string Named(string person) => person + Second;
+        Compared += second.Compared;
+        Findings.AddRange(second.Findings.Select(f => f with { Person = Named(f.Person) }));
+        Looked.UnionWith(second.Looked.Select(l => (Named(l.Person), l.Figure)));
+        Figures.AddRange(second.Figures.Select(x => "second company: " + x));
+        SecondTieOut.AddRange(second.TieOut);
+    }
+
+    /// <summary>What stands after the name of everybody and everything of the second company.</summary>
+    public const string Second = " (second company)";
+
+    public List<TieOutRow> SecondTieOut { get; } = [];
+
     public static string Text(decimal v) => v.ToString("#,##0.00##", CultureInfo.InvariantCulture);
 
     /// <summary>Compares two amounts exactly, to the last stored place.</summary>
@@ -70,7 +90,7 @@ internal sealed record WorkedAgain(bool SnapshotIntact, decimal Gross, decimal D
 /// and the independent book (<see cref="YearBook"/>). Each says how many figures it compared; one that compared nothing in a month where the script expects something is itself a finding (R-2113).
 /// What each can and cannot catch is written in the slice file and printed in the report (<see cref="All"/>).
 /// </summary>
-internal sealed class YearInvariants(YearScript script, YearBook book, Func<StoredResult, WorkedAgain> engine)
+internal sealed partial class YearInvariants(YearScript script, YearBook book, Func<StoredResult, WorkedAgain> engine)
 {
     /// <summary>An invariant in plain words for the report: the question, where the expected figure comes from, and what the check can and cannot catch.</summary>
     internal sealed record About(string Id, string Question, string Oracle, string Catches, string Misses);
@@ -87,6 +107,8 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
         new("6", "Do contributions, the fund's accounts, the company fund and the money set aside for leavers agree?", "The book's rate times base, and the fund ledger added up", "A contribution not posted or posted twice, a wrong profit share, a wrong amount set aside", "Real contribution rates: the numbers are invented"),
         new("7", "Does the journal of the month equal the payslips, component by component and department by department, does each claim stand in it once, and does the exported file balance?", "The stored payslip lines added up, the book's departments and claims, and the exported file read as text", "A component or claim missing or doubled, a cost in the wrong department, a reopened run posted twice, a file that differs from what was recorded", "The accounts the customer chooses"),
         new("8", "Has anything changed that was final: payslips, attendance, ledgers, payments, journals, certificates?", "A fingerprint (SHA-256) of every final row, taken when it became final", "Any later change or removal, by any path", "A change made before the first fingerprint; something added later (for that the closed months are asked again at the end)"),
+        new("10", "Do travel advances and the company's card agree: what was paid out, used and given back, and what each claim still paid?", "The independent book, from the trips and card purchases of the script", "An advance forgotten or used twice, a card purchase paid to the person as well, an entry missing in the journal", "What the card issuer or the bank does"),
+        new("11", "Do payslips, journal, bank files and ledgers say the same about the same money (the tie-out table)?", "The stored figures only, one against the other", "One of the books apart from the others", "A wrong figure that stands in all of them (the other checks do that)"),
         new("9", "Does the same start give the same results, to the last figure?", "Two whole years run separately and compared", "Something that depends on the hour, the order or chance", "A mistake both runs make"),
     ];
 
@@ -101,12 +123,13 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
         [
             Run("1a", month, c => Additions(c, f)), Run("1b", month, c => Snapshots(c, f)), Run("1c", month, c => Payslips(c, f)), Run("2", month, c => Payments(c, f, files, month)), Run("3", month, c => Loans(c, f)),
             Run("4", month, c => Leave(c, f)), Run("5", month, c => Tax(c, f)), Run("6", month, c => Contributions(c, f)), Run("7", month, c => Journal(c, f, files)), Run("8", month, c => Final(c, f, remember)),
+            Run("10", month, c => TripsAndCards(c, f)), Run("11", month, c => TieOut(c, f, files)),
         ];
-        return checks;
+        return [.. checks.Where(c => Asks(c.Id))];
     }
 
     /// <summary>The checks that are asked again for every closed month at the end: all but 3, which reads what a loan owes today, and 8, which looks at every month each time.</summary>
-    public static IReadOnlyList<string> AskedAgain { get; } = ["1a", "1b", "1c", "2", "4", "5", "6", "7"];
+    public static IReadOnlyList<string> AskedAgain { get; } = ["1a", "1b", "1c", "2", "4", "5", "6", "7", "10", "11"];
 
     /// <summary>
     /// The closed months once more with the rows as they are after the last month: what somebody added to a month after it was finished (a second payment, another line, a second journal
@@ -118,11 +141,12 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
         ArgumentNullException.ThrowIfNull(files);
         return
         [
-            .. script.Months.SkipLast(1).SelectMany(month => new[]
+            .. script.Months.SkipLast(1).SelectMany(month => new[] // the checks the script has a story for
             {
                 Run("1a", month, c => Additions(c, f)), Run("1b", month, c => Snapshots(c, f)), Run("1c", month, c => Payslips(c, f)), Run("2", month, c => Payments(c, f, files, script.Months[^1])),
                 Run("4", month, c => Leave(c, f)), Run("5", month, c => Tax(c, f)), Run("6", month, c => Contributions(c, f)), Run("7", month, c => Journal(c, f, files)),
-            }),
+                Run("10", month, c => TripsAndCards(c, f)), Run("11", month, c => TieOut(c, f, files)),
+            }).Where(c => Asks(c.Id)),
         ];
     }
 
@@ -309,6 +333,10 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
             c.Same(s.Key, "still owed on the loan", book.OwedAfter(s.Key, c.Month), owed);
             owedByAll += owed;
 
+            // The rest of a loan that moves with its person leaves one company and enters the other on the day of the move, once.
+            c.Same(s.Key, "rest of the loan that moved with the person", book.OffsetsOf(c.Month).Concat(book.OffsetsOf(c.Month.AddMonths(1)).Where(o => o.On <= day)).Where(o => o.Person == s.Key && o.Key is Offsets.LoanIn or Offsets.LoanOut).Sum(o => o.Amount),
+                f.LoanEntries.Where(e => e.Person == s.Key && e.Kind is Offsets.LoanIn or Offsets.LoanOut && e.On >= c.Month && e.On <= day).Sum(e => Math.Abs(e.Amount)));
+
             // The schedule: the installments this month's payroll took are the book's, and those still open are what the ledger says is owed.
             var taken = f.Installments.Where(i => i.Person == s.Key && i.TakenIn == c.Month).ToList();
             var planned = book.Loans[s.Key].Where(i => i.Month == c.Month).ToList();
@@ -340,7 +368,7 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
         // Carried leave keeps its date of expiry.
         foreach (var carried in book.Leave.Where(e => e.Expires is not null && In(e.On, c.Month)))
         {
-            var have = f.Leave.Where(e => e.Person == carried.Person && e.Type == carried.Type && e.On == carried.On && e.Kind == carried.Kind && e.Quantity > 0m).ToList();
+            var have = f.Leave.Where(e => e.Person == carried.Person && e.Type == carried.Type && e.On == carried.On && e.Kind == carried.Kind && e.Quantity > 0m && e.Quantity == carried.Quantity).ToList();
             c.Same(carried.Person, $"{carried.Type} leave carried into {carried.Year}: last day to use it", $"{carried.Expires:yyyy-MM-dd}", have.Count == 1 ? $"{have[0].Expires:yyyy-MM-dd}" : "no single entry");
         }
 
@@ -411,7 +439,8 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
         var separateTax = counted.Sum(r => r.SeparateTax);
         var (income, tax) = book.Certificate(s.Key, year);
         c.Same(s.Key, $"tax certificate {year}: gross pay", counted.Sum(r => r.Gross), Of("gross"));
-        c.Same(s.Key, $"tax certificate {year}: deductions", counted.Sum(r => r.Deductions), Of("deductions"));
+        var early = counted.SelectMany(r => r.Lines).Where(l => l.Part == Parts.EarlyTaken).Sum(l => l.Amount); // salary received early is pay of the year, not a deduction of it (R-2105)
+        c.Same(s.Key, $"tax certificate {year}: deductions", counted.Sum(r => r.Deductions) - early, Of("deductions"));
         c.Same(s.Key, $"tax certificate {year}: net pay", counted.Sum(r => r.Net), Of("net"));
         c.Same(s.Key, $"tax certificate {year}: tax deducted", tax, Of("taxDeducted"));
         c.Same(s.Key, $"tax certificate {year}: tax at a rate of its own", separateTax, Of("separateTax"));
@@ -591,6 +620,7 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
             .. f.Payments.Select(p => $"{D(p.PaidIn)}|{p.Person}|paid by {p.PaidByRun} for {D(p.ResultMonth)} {p.ResultRun} {p.Mode} {p.Status}|{N(p.Amount)}"),
             .. f.Batches.Select(b => $"{D(b.Month)}|the company|batch {b.Mode} of the {b.Run} run|{N(b.Total)}|{b.Lines}"),
             .. f.Batches.SelectMany(b => files.BankLines(b.Id).Select(l => $"{D(b.Month)}|the company|bank file of the {b.Run} run, account {l.Iban}|{N(l.Amount)}")),
+            .. PartTwoFigures(f),
             .. f.LoanEntries.Select(e => $"{D(e.On)}|{e.Person}|loan {e.Kind}|{N(e.Amount)}"),
             .. f.Installments.Select(i => $"{D(i.Month)}|{i.Person}|installment {i.Seq} {i.Status}|{N(i.Principal)}|{N(i.Interest)}"),
             .. f.Leave.Select(e => $"{D(e.On)}|{e.Person}|leave {e.Type} {e.Year} {e.Kind} {(e.Expires is { } x ? D(x) : "-")}|{N(e.Quantity)}"),

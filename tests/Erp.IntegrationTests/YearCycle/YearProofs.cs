@@ -7,16 +7,20 @@ namespace Erp.IntegrationTests.YearCycle;
 /// <summary>
 /// One stored figure broken on purpose (R-2114): the invariant that must notice, whose figure, the month asked about and what the finding must name. <paramref name="Break"/> gives the
 /// statements that forge the rows; <paramref name="BreakFile"/> forges a file instead; <paramref name="Silent"/> is an invariant that must not notice it, which shows why another is needed;
-/// <paramref name="AtTheEnd"/>: added to a month long closed, found when the closed months are asked again.
+/// <paramref name="AtTheEnd"/>: added to a month long closed, found when the closed months are asked again. A person named "(second company)" is broken and looked for there.
 /// </summary>
 internal sealed record Proof(
-    string Invariant, string Name, string Person, DateOnly Month, string Figure, Func<YearCompany, IEnumerable<(string Sql, object[] Values)>>? Break = null, Func<YearFiles, YearFiles>? BreakFile = null, string? Silent = null, bool AtTheEnd = false);
+    string Invariant, string Name, string Person, DateOnly Month, string Figure, Func<YearCompany, IEnumerable<(string Sql, object[] Values)>>? Break = null, Func<YearFiles, YearFiles>? BreakFile = null, string? Silent = null, bool AtTheEnd = false)
+{
+    /// <summary>Whether the figure is one of the second company (R-2371).</summary>
+    public bool InSecond => Person.EndsWith(MonthCheck.Second, StringComparison.Ordinal);
+}
 
 /// <summary>
 /// The proofs that every invariant can fail (R-2114). Each breaks rows as the server's administrator with the database's own rules switched off, inside a transaction that is rolled back,
 /// reads the facts on that connection and asks the same invariants the simulation is judged by. What counts is a finding that was not there before the break.
 /// </summary>
-internal static class YearProofs
+internal static partial class YearProofs
 {
     private static readonly DateOnly August = YearScript.Day(2031, 8, 1);
     private static readonly DateOnly December = YearScript.Day(2031, 12, 1);
@@ -78,6 +82,13 @@ internal static class YearProofs
              """, []),
         ]),
         new("7", "a journal file that does not balance", "the company", August, "debit equals credit", BreakFile: f => f.With(journal: text => string.Join('\n', text.Split('\n').Where((_, n) => n != 1)))),
+        new("11", "a journal that names another tax than the payslips", "the company", August, "tie-out, income tax: payslips and journal", y =>
+        [
+            ("""
+             update itg.accounting_events e set lines = jsonb_set(e.lines, '{facts}', (select jsonb_agg(case when f->>'key' = $1 then jsonb_set(f, '{amount}', to_jsonb(((f->>'amount')::numeric + 1)::text)) else f end) from jsonb_array_elements(e.lines->'facts') f))
+             where e.source_type = 'hrm.pay_run' and e.event_date = '2031-08-31'
+             """, [y.Components[Parts.Tax].Code]),
+        ]),
         new("8", "a closed payslip changed by one paisa", "STEADY", August, "payslip line of Jul 2031",
             y => [($"update hrm.pay_result_lines set amount = amount + 0.01 where result_id = {Result} and component_id = $3", [Id(y, "STEADY"), YearScript.First, y.Components[Parts.House].Id])]),
         new("8", "an old leave entry removed", "UNPAID", August, "leave ledger entry of Jul 2031", y => [("delete from hrm.leave_ledger where employment_id = $1 and kind = 'opening'", [Id(y, "UNPAID")])]),
@@ -132,14 +143,14 @@ internal static class YearProofs
             y => [("update doc.files d set checksum = 'other' from hrm.statutory_returns s where d.id = s.file_id and s.employment_id = $1", [Id(y, "RAISE")])]),
     ];
 
-    public static Proof Find(string invariant, string name) => OfTwoMonths.Concat(OfTheYear).Single(p => p.Invariant == invariant && p.Name == name);
+    public static Proof Find(string invariant, string name) => OfTwoMonths.Concat(OfTheYear).Concat(OfPartTwo).Single(p => p.Invariant == invariant && p.Name == name);
 
     private static Guid Id(YearCompany y, string person) => y.People[person].Employment;
 
     /// <summary>Ten more on the basic, on the payslip's totals and on the run's: every addition still agrees.</summary>
-    private static IEnumerable<(string, object[])> Forged(YearCompany y, string person, DateOnly month) =>
+    private static IEnumerable<(string, object[])> Forged(YearCompany y, string person, DateOnly month, string part = Parts.Basic) =>
     [
-        ($"update hrm.pay_result_lines set amount = amount + 10 where result_id = {Result} and component_id = $3 and period_start is null", [Id(y, person), month, y.Components[Parts.Basic].Id]),
+        ($"update hrm.pay_result_lines set amount = amount + 10 where result_id = {Result} and component_id = $3 and period_start is null", [Id(y, person), month, y.Components[part].Id]),
         ($"update hrm.pay_runs set total_gross = total_gross + 10, total_net = total_net + 10 where id = (select pay_run_id from hrm.pay_results where id = {Result})", [Id(y, person), month]),
         ($"update hrm.pay_results set gross = gross + 10, net = net + 10 where id = {Result}", [Id(y, person), month]),
     ];
