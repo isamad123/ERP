@@ -9,7 +9,8 @@ import { SERVICES, TABS, availability, openLink, parseDeepLink, servicesMenu, wo
 import type { Destination, WorkspaceCode } from './navigation';
 import type { OfflineFeature } from './offlineMatrix';
 import type { ShellRuntime } from './runtime';
-import { Home, MatrixScreen, NotAvailable, SettingsScreen, StatusBar, SyncScreen } from './screens';
+import { Home } from './home';
+import { MatrixScreen, NotAvailable, SettingsScreen, StatusBar, SyncScreen } from './screens';
 import type { SettingsProps } from './screens';
 import { Body, Button, Card, Page, Text, colours, touchTarget, useLook } from './ui';
 
@@ -48,7 +49,13 @@ export function Shell(props: ShellProps) {
   useEffect(() => {
     props.runtime.onOpen((l) => {
       const parsed = parseDeepLink(l);
-      if (parsed) setRoute({ kind: 'dest', code: openLink(props.policy, props.runtime.screens, parsed).destination, id: parsed.id });
+      if (!parsed) return;
+      // S1.79e: the home's "approve" goes to the person's workspace, which holds the approvals (MUX-03).
+      const workspace = parsed.destination.startsWith('workspace.') ? (parsed.destination.slice('workspace.'.length) as WorkspaceCode) : null;
+      if (workspace && workspaces(props.policy, props.runtime.screens, [workspace]).length > 0) {
+        setView(workspace);
+        setRoute({ kind: 'dest', code: 'home' });
+      } else setRoute({ kind: 'dest', code: openLink(props.policy, props.runtime.screens, parsed).destination, id: parsed.id });
     });
     return () => props.runtime.onOpen(null);
   }, [props.runtime, props.policy]);

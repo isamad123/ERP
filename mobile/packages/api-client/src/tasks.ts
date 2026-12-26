@@ -37,6 +37,9 @@ export type TaskStatus = (typeof TASK_STATUSES)[number];
 /** The statuses in which the assignee still has work to do or to wait for (the server's `open` list plus the waiting-for-review ones). */
 const ACTIVE: readonly string[] = ['assigned', 'acknowledged', 'in_progress', 'on_hold', 'returned', 'submitted'];
 
+/** A task still with the person to do (a submitted one waits for somebody else). */
+export const taskIsOpen = (status: string): boolean => status !== 'submitted' && ACTIVE.includes(status);
+
 /** The chip of a task: its word and tone (text and a mark on the screen, never colour alone). Overdue is the server's derived flag, never a status. */
 export function taskChip(status: string, overdue: boolean): { code: string; tone: Tone } {
   if (overdue && ACTIVE.includes(status) && status !== 'submitted') return { code: 'overdue', tone: 'bad' };
