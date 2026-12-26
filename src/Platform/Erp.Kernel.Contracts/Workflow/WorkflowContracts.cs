@@ -17,7 +17,17 @@ public sealed record WorkflowStartRequest(
     IReadOnlyDictionary<string, JsonElement> Values);
 
 /// <summary>The request the engine opened (or resumed): its id, status and the first open tasks.</summary>
-public sealed record WorkflowStarted(Guid InstanceId, string Status, IReadOnlyList<Guid> OpenTaskIds);
+public sealed record WorkflowStarted(Guid InstanceId, string Status, IReadOnlyList<Guid> OpenTaskIds)
+{
+    /// <summary>Everybody the first step names is the requester or a person the document is about (<see cref="CannotAssign"/>).</summary>
+    public const string OnlyExcluded = "only_excluded";
+
+    /// <summary>
+    /// Why the first step has nobody who may decide it (its task waits for an administrator), or null when it was given to somebody (S1.82a, additive): a module that would rather refuse than let
+    /// the request wait rolls its transaction back and says so.
+    /// </summary>
+    public string? CannotAssign { get; init; }
+}
 
 /// <summary>
 /// The kernel workflow engine as modules use it (FR-KRN-WFL-01, FR-HRM-LVE-05; slice S1.10 ruling Q11). In-process only.

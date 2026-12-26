@@ -422,6 +422,61 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains(",-120000:0:", await r.LiabilityAsync(leaver, "gratuity"), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Review of S1.83b, L7: one settlement pays the days of one leave type and leaves those of another, which no policy decides on any more. What was set aside goes down by what was paid; the rest
+    /// stays for the undecided days, and no later accrual touches it.
+    /// </summary>
+    [Fact]
+    public async Task FR_HRM_CMP_07_FR_HRM_LVE_13_S183d_days_no_policy_decided_on_keep_their_set_aside_when_another_leave_type_is_paid()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        await r.GratuityPolicyAsync();
+        var (m0, m1) = (r.LastMonth.AddMonths(-2), r.LastMonth.AddMonths(-1));
+        var types = new List<(Guid Id, string Code)>();
+        for (var i = 0; i < 2; i++)
+        {
+            var code = SettlementRig.Code("TL");
+            var type = await _h.PostAsync(r.Hr, "/api/hrm/leave-types", new
+            {
+                companyId = r.Company, code, nameI18n = new { en = "TEST leave", ur = "ٹیسٹ رخصت" }, isPaid = true, counting = "working_days", unit = "day", requiresDocument = false, isCompOff = false, isUnpaidDeduction = false,
+            }, Ct);
+            Assert.True(type.Status == HttpStatusCode.Created, type.Body);
+            types.Add((type.Json.GetProperty("id").GetGuid(), code));
+        }
+
+        async Task PolicyAsync(DateOnly from, params string[] codes)
+        {
+            var rules = codes.Select(c => new { leaveType = c, entitlement = new { model = "manual" }, encashment = new { cap = 10 } }).ToArray();
+            var (policy, _) = await _h.ActivePolicyAsync(r.Hr, r.Company, "leave", new { types = rules }, from, Ct);
+            var set = await _h.ActivateSetAsync(r.Hr, r.Company, "leave", from, Ct, (policy, 1, [new { attribute = "employee_type", @operator = "in", values = Permanent }]));
+            Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+        }
+
+        await PolicyAsync(r.Today.AddYears(-10), types[0].Code, types[1].Code);
+        var leaver = (await r.HireAsync(m1.AddYears(-3).AddDays(4), 60_000m)).Employment;
+        await LeaveEntryAsync(r, leaver, types[0].Id, 13m, m0);
+        await LeaveEntryAsync(r, leaver, types[1].Id, 5m, m0);
+        await r.AccrueAsync(await r.RegularMonthAsync(m0));
+        Assert.StartsWith("30000:30000", await r.LiabilityAsync(leaver, "leave_encashment"), StringComparison.Ordinal); // by hand: (10 of 13 + 5) days x 60,000 / 30 (TEST ONLY)
+
+        // From the next month the policy names the first type only. The settlement pays its 10 days, 20,000; nothing says what happens to the other 5.
+        await PolicyAsync(m1, types[0].Code);
+        var id = await r.OpenAsync(await r.SeparationAsync(leaver, "retirement", m1, 0, m1.AddDays(19), completed: true));
+        Assert.Equal(20_000m, SettlementRig.Line(await r.CalculateAsync(id), "leave_encashment").GetProperty("amount").GetDecimal());
+        await SettledAsync(r, id);
+        var currency = (await _h.ScalarAsync<string>("select currency_code from hrm.pay_groups where id = $1", Ct, r.O.PayGroup)).Trim();
+        Assert.Equal($"30000:30000:{currency},-20000:10000:{currency}", await r.LiabilityAsync(leaver, "leave_encashment"));
+        Assert.Contains(",-120000:0:", await r.LiabilityAsync(leaver, "gratuity"), StringComparison.Ordinal);
+
+        // Finance hears of the 20,000 only, and the month's own accrual leaves the rest as it is.
+        var own = await r.RegularMonthAsync(m1);
+        Assert.Equal(-20_000m, await _h.ScalarAsync<decimal>(
+            "select sum((k->>'movement')::numeric) from hrm.outbox_messages o, jsonb_array_elements(o.payload->'byKind') k where o.event_type = 'hrm.liability.accrued' and o.aggregate_id = $1 and k->>'kind' = 'leave_encashment'", Ct, own));
+        await r.AccrueAsync(own);
+        Assert.Equal($"30000:30000:{currency},-20000:10000:{currency}", await r.LiabilityAsync(leaver, "leave_encashment"));
+    }
+
     /// <summary>A TEST leave type of the company and, from the day, the one leave policy, which names only this type.</summary>
     private async Task<Guid> PayableLeaveAsync(SettlementRig r, object encashment, object? carryForward, DateOnly? from = null)
     {

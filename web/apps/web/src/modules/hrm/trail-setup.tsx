@@ -67,12 +67,8 @@ function RulesForm({ company, data, onSent }: { company: string; data: TrailPoli
   const [pause, setPause] = useState(rules?.pauseAllowed ?? false);
   const [viewers, setViewers] = useState<TrailViewer[]>(() => rules?.viewers.map(({ role, reach, periods, route, times }) => ({ role, reach, periods, route, times })) ?? [{ role: 'line_manager', reach: 'direct', periods: true, route: true, times: true }]);
   const [reason, setReason] = useState('');
-  const held = rules?.protectedEmploymentIds ?? [];
-  const [guardedText, setGuarded] = useState<string | null>(null);
-  const [shown, setShown] = useState<ReadonlyMap<string, string>>(new Map());
-  const guarded = guardedText ?? held.flatMap((id) => shown.get(id) ?? []).join(', ');
-  const lookup = useEmployeeNumbers(company, guarded, held, new Map());
-  if (lookup.numberById.size !== shown.size) setShown(lookup.numberById);
+  const [guarded, setGuarded] = useState(() => data.protectedPeople.map((p) => p.employeeNo).join(', '));
+  const lookup = useEmployeeNumbers(company, guarded, rules?.protectedEmploymentIds ?? [], data.protectedPeople);
   const unknown = lookup.unknown;
   const save = useMutation({
     mutationFn: () => {
@@ -90,6 +86,8 @@ function RulesForm({ company, data, onSent }: { company: string; data: TrailPoli
   });
   const { server } = useText();
   const errors = save.error instanceof ApiProblem ? save.error.fieldErrors : {};
+  // Whose number is in the way, as far as the viewer may read them (R-2333).
+  const refused = (save.error instanceof ApiProblem ? save.error.extensions.employees ?? [] : []) as string[];
   const errorOf = (name: string) => {
     const key = errors[name]?.[0];
     return key ? server(key) ?? t('trail.error.generic') : null;
@@ -105,8 +103,8 @@ function RulesForm({ company, data, onSent }: { company: string; data: TrailPoli
       {NUMBERS.map(number)}
       <CheckboxField label={t('trail.rules.pauseAllowed')} isSelected={pause} onChange={setPause} />
       {pause && PAUSE_NUMBERS.map(number)}
-      <TextField label={t('trail.rules.protected')} help={t('trail.rules.protected.help')} value={guarded} onChange={setGuarded} isDisabled={lookup.idsPending}
-        error={unknown.length > 0 ? t('trail.numbers.unknown', { list: unknown.join(', ') }) : lookup.error ? refusal(lookup.error) : errorOf('protectedEmploymentIds')} />
+      <TextField label={t('trail.rules.protected')} help={t('trail.rules.protected.help')} value={guarded} onChange={setGuarded}
+        error={unknown.length > 0 ? t('trail.numbers.unknown', { list: unknown.join(', ') }) : lookup.error ? refusal(lookup.error) : [errorOf('protectedEmploymentIds'), refused.join(', ')].filter(Boolean).join(' ') || null} />
       {lookup.hidden.length > 0 && <p className="erp-small">{t('trail.protected.hidden', { count: lookup.hidden.length })}</p>}
       <fieldset className="erp-stack">
         <legend>{t('trail.viewers.title')}</legend>

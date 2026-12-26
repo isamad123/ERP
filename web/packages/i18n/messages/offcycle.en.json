@@ -152,6 +152,7 @@
   "ofc.retro.explain.changed": "Facts changed since this adjustment was written, so today's figure differs. The difference is worked out again when the change is processed.",
   "ofc.kind.expense_payment": "Expense payment",
   "ofc.kind.held_release": "Held salary release",
+  "ofc.kind.early_salary": "Early salary release",
   "ofc.tab.claims": "Claims to pay",
   "ofc.claims.help": "Approved expense claims to be paid by bank transfer that no run pays yet. An expense payment run pays the claims you choose; it is reviewed, approved, locked and paid through a payment batch like any run, and each claim is marked paid or failed with its payment.",
   "ofc.claims.period": "Pay period",

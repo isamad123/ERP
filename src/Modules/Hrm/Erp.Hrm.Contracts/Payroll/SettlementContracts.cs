@@ -84,5 +84,5 @@ public static class SettlementStatuses
     public static IReadOnlyList<string> ManualKinds { get; } = ["asset_recovery", "bonus", "tax_adjustment", "pf_payout", "other"];
 
     /// <summary>The line kinds that take money from the leaver (recoveries); the others pay them.</summary>
-    public static IReadOnlyList<string> RecoveryKinds { get; } = ["notice_recovery", "loan_recovery", "advance_recovery", "asset_recovery", "bond_recovery"];
+    public static IReadOnlyList<string> RecoveryKinds { get; } = ["notice_recovery", "loan_recovery", "advance_recovery", "asset_recovery", "bond_recovery", "early_salary_recovery"];
 }

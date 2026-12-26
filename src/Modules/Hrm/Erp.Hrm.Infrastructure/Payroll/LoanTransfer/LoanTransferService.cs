@@ -12,6 +12,7 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Jobs;
+using Erp.Kernel.Contracts.Numbering;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Payroll.LoanTransfer;
@@ -106,6 +107,19 @@ internal sealed class LoanTransferService(HrmDbContext db, IServiceProvider serv
             }
         }
 
+        try
+        {
+            return await MoveAsync((from, to, separation), chosen, cancellationToken).ConfigureAwait(false);
+        }
+        catch (NumberingException ex)
+        {
+            return PeopleResult.Conflict(ex.ErrorKey); // R-2331: no number for the new loan (a gap-free counter somebody holds): nothing moved, and the person is told to try again
+        }
+    }
+
+    private async Task<PeopleResult> MoveAsync((Employment From, Employment To, EmploymentEvent Separation) transfer, Dictionary<Guid, Guid> chosen, CancellationToken cancellationToken)
+    {
+        var (from, to, separation) = transfer;
         PeopleResult result = PeopleResult.NotFound;
         await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {

@@ -34,7 +34,8 @@
         "tax_adjustment",
         "pf_payout",
         "other",
-        "asset_recovery"
+        "asset_recovery",
+        "early_salary_recovery"
       ]
     },
     "componentId": {

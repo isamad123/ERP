@@ -21,9 +21,9 @@ export const SETTLEMENTS_PATH = '/payroll/settlements';
 const MONEY = /^\d{1,15}(\.\d{1,4})?$/;
 const CHIP: Record<string, Status> = { draft: 'draft', calculated: 'info', blocked: 'blocked', submitted: 'pending', approved: 'approved', paid: 'active', cancelled: 'inactive' };
 const STATUSES = ['draft', 'calculated', 'blocked', 'submitted', 'approved', 'paid', 'cancelled'];
-const KINDS = ['pending_salary', 'leave_encashment', 'gratuity', 'notice_pay', 'notice_recovery', 'loan_recovery', 'advance_recovery', 'bond_recovery', 'bonus', 'tax_adjustment', 'pf_payout', 'other', 'asset_recovery'];
+const KINDS = ['pending_salary', 'leave_encashment', 'gratuity', 'notice_pay', 'notice_recovery', 'loan_recovery', 'advance_recovery', 'bond_recovery', 'bonus', 'tax_adjustment', 'pf_payout', 'other', 'asset_recovery', 'early_salary_recovery'];
 const MANUAL = ['asset_recovery', 'bonus', 'tax_adjustment', 'pf_payout', 'other'];
-const SOURCES = ['clearance', 'approval', 'loans', 'expenses', 'assets', 'tasks', 'compliance', 'travel_advances'];
+const SOURCES = ['clearance', 'approval', 'loans', 'expenses', 'assets', 'tasks', 'compliance', 'travel_advances', 'early_salary'];
 
 export default function SettlementsScreen() {
   return (
@@ -326,7 +326,7 @@ function CancelDialog({ id, onClose, onDone }: { id: string; onClose: () => void
 /** The ways an item of a source may be closed (the server decides; this only offers what it accepts, CR-099 S1.43 detail b). */
 function waysOf(item: SettlementItem): string[] {
   switch (item.source) {
-    case 'loans': case 'assets': case 'expenses': return ['recovered', 'written_off'];
+    case 'loans': case 'assets': case 'expenses': case 'early_salary': return ['recovered', 'written_off'];
     case 'clearance': case 'tasks': case 'compliance': return ['reassigned', 'written_off'];
     case 'approval': return item.titleKey === 'hrm.separation.open.approval_request' ? ['written_off'] : ['reassigned', 'written_off'];
     default: return ['written_off'];

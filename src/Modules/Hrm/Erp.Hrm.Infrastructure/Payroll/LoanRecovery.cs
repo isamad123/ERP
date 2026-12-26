@@ -26,7 +26,7 @@ internal sealed class LoanInputProvider(HrmDbContext db, IClock clock, ICurrentA
     public async Task<IReadOnlyList<PayInputItem>> ForAsync(PayInputRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (await db.Set<PayRun>().AsNoTracking().Where(r => r.Id == request.PayRunId).Select(r => r.Kind).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false) != "regular")
+        if (request.RunKind != PayRunKinds.Regular) // S1.82a: the kind asked for, so the projection of an early salary release counts the installments its month will recover
         {
             return [];
         }

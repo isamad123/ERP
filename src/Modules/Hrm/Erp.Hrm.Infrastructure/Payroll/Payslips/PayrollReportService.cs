@@ -237,7 +237,7 @@ internal sealed class PayrollReportService(
         from r in db.Set<PayResult>().AsNoTracking()
         join run2 in db.Set<PayRun>().AsNoTracking() on r.PayRunId equals run2.Id
         join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
-        where p.StartDate < period.StartDate && Final.Contains(run2.Status) && run2.Kind != PayRunKinds.HeldRelease // S1.62b: a held-salary release passes on a result already counted
+        where p.StartDate < period.StartDate && Final.Contains(run2.Status) && !PayRunKinds.NotIncome.Contains(run2.Kind) // S1.62b: a held-salary release passes on a result already counted; S1.82a: an early payment is no tax result
               && !db.Set<PayResultReversal>().Any(v => v.ResultId == r.Id)
         select new PreviousTax { LockOrder = order.IndexOf(r.PayRunId), EmploymentId = r.EmploymentId, TaxYear = r.TaxYear, StartDate = p.StartDate, TaxYtd = r.TaxYtd };
 

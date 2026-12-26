@@ -43,8 +43,8 @@ internal static class YearDefects
             f => f.Figure.StartsWith("tax certificate", StringComparison.Ordinal) && f.Person == "BONUS"),
         new("D6", "Somebody who changes department keeps being charged to the old one",
             "The cost split written at the hire (everything to the department of that day) is carried on when a person moves, so the payroll journal books their pay to the old department in every later month. The journal's totals are right; only the department is wrong.",
-            "When a move names no split and the split so far is the one made at the hire, let it follow the new department from that date (EmploymentService; asked of the coordinator on pull request #397).",
-            null,
+            "When a move names no split and the split so far is the one made at the hire, let it follow the new department from that date (EmploymentTimeline.Plan).",
+            "R-2207",
             f => f.Figure.StartsWith("journal by department", StringComparison.Ordinal)),
     ];
 }

@@ -111,7 +111,9 @@ public static class RetroRules
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         // S1.54b G8: the recovery cap is left out on both sides of a what-if, so a loan installment never becomes a retroactive difference (installments follow the run, R-490).
-        return snapshot with { EngineVersion = PayEngine.Version, RecoveryCapPercent = null };
+        // S1.82a (CR-201): so is what was paid early: the early payment ledger carries its own balance, so a difference here would take the same money twice.
+        return snapshot with { EngineVersion = PayEngine.Version, RecoveryCapPercent = null, Inputs = snapshot.Inputs.Any(i => i.Provider == EarlySalaryRules.Provider)
+            ? [.. snapshot.Inputs.Where(i => i.Provider != EarlySalaryRules.Provider)] : snapshot.Inputs };
     }
 
     /// <summary>The what-if snapshot: the original's frozen facts with <paramref name="facts"/> put in place, read by today's engine; problems a fact cannot be put in place with.</summary>

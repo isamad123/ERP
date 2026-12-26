@@ -34,7 +34,8 @@
         "final_settlement",
         "advance",
         "expense_payment",
-        "held_release"
+        "held_release",
+        "early_salary"
       ]
     },
     "currencyCode": {
