@@ -39,6 +39,8 @@ public static class PayEngineServices
         services.TryAddScoped<IOffCycleRuns>(sp => sp.GetRequiredService<OffCycle.OffCycleRunCreator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, OffCycle.AdvanceInputProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, OffCycle.HeldReleaseInputProvider>()); // S1.62b: held salaries of a held_release run
+        // S1.34b names and cycles; S1.35a the grammar and the named inputs of every registered provider (R-282). In both hosts since S1.86: the worker imports pay inputs, whose service asks for it.
+        services.TryAddSingleton<IFormulaValidator>(sp => new FormulaValidator(sp.GetServices<PayInputNameSet>()));
         services.TryAddScoped<IPayInputService, PayInputService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Itg.IModuleImportWriter, PayInputImportWriter>()); // S1.86: one-time inputs from a file (FR-HRM-PAY-07)
         services.TryAddScoped<IContributionLines, Contributions.ContributionLines>(); // S1.37a: a run's contribution shares (summary, S1.44b, S1.46b)
