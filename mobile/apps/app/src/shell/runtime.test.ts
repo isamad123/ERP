@@ -66,6 +66,16 @@ describe('a store that cannot be opened (S1.76a R-1797, review M1; FR-HRM-OFF-12
   });
 });
 
+describe('what the attendance screen may promise (R-2279 c; FR-HRM-OFF-01)', () => {
+  it.each([[null, false], [48, true]])('the policy the phone holds decides whether a punch is "sent later" (offline hours: %s)', async (maxOfflineHours, later) => {
+    const r = rig();
+    await r.runtime.start({ ...r.runtime.policyView, maxOfflineHours });
+    const screen = r.runtime.screens.render('attendance') as { props: { sendsLater(): boolean } };
+    expect(screen.props.sendsLater()).toBe(later);
+    await r.runtime.stop();
+  });
+});
+
 describe('one running app, two people (R-1802; FR-HRM-MSEC-03, FR-HRM-OFF-12)', () => {
   it('erasing the data also clears what the app holds in memory: cards, permissions, file names, the client and the store', async () => {
     const r = rig();
