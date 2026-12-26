@@ -10,7 +10,8 @@ internal sealed record ReportedDefect(string Id, string Title, string What, stri
 /// The reported defects of the product. <b>Nothing here makes a check pass.</b> The right figure is always the book's (R-2128).
 /// <para>A corrected defect stays in the list: its case asks after every run that its figures were looked at and that none is wrong. If one is wrong again it is a new difference.</para>
 /// <para>An open defect counts a finding as "already reported" only when the stored figure is, to the last place, what a second book gives that repeats the defect on
-/// purpose (<c>new YearBook(script, asBuilt: true)</c>). Any other difference is new. When it is corrected, its line here gets the ruling and the book loses the repetition.</para>
+/// purpose (a switch <c>asBuilt</c> of the book, passed to <see cref="YearOutcome.Add"/> in <see cref="YearRun"/>). Any other difference is new. When it is corrected, its line here gets the ruling and the
+/// book loses the repetition. None is open now, so there is no second book; the workflow then runs everything in one part.</para>
 /// </summary>
 internal static class YearDefects
 {
@@ -43,8 +44,8 @@ internal static class YearDefects
             f => f.Figure.StartsWith("tax certificate", StringComparison.Ordinal) && f.Person == "BONUS"),
         new("D6", "Somebody who changes department keeps being charged to the old one",
             "The cost split written at the hire (everything to the department of that day) is carried on when a person moves, so the payroll journal books their pay to the old department in every later month. The journal's totals are right; only the department is wrong.",
-            "When a move names no split and the split so far is the one made at the hire, let it follow the new department from that date (EmploymentService; asked of the coordinator on pull request #397).",
-            null,
+            "When a move names no split and the split so far is the one made at the hire, let it follow the new department from that date (EmploymentTimeline.Plan).",
+            "R-2207",
             f => f.Figure.StartsWith("journal by department", StringComparison.Ordinal)),
     ];
 }

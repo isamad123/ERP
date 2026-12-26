@@ -159,8 +159,8 @@ public sealed partial class YearCycleSmallTests(TenancyFixture fx)
         Assert.Equal(5_600m, Of("STEADY", 2031, 8).Of(Parts.Loan));
         Assert.Equal(55_000m, book.OwedAfter("STEADY", YearScript.Day(2031, 8, 1)));
 
-        // JOINER, 16 September: 15 of 30 days. UNPAID, August: three of 31 days not paid.
-        Assert.Equal(35_000m, Of("JOINER", 2031, 9).Of(Parts.Basic));
+        // JOINER, 16 September: 15 of 30 days of 70,000.05 are 35,000.025, an exact half on a line of the payslip itself: 35,000.03 by the TEST rule (R-2249). UNPAID, August: three of 31 days not paid.
+        Assert.Equal(35_000.03m, Of("JOINER", 2031, 9).Of(Parts.Basic));
         Assert.Equal(67_741.94m, Of("UNPAID", 2031, 8).Of(Parts.Basic));
 
         // RAISE: 6,000 more from November, entered in January: December's payslip was made on 6 January and the raise entered on the 12th, so two months of 6,000 and 2,400 house are arrears of January's.
