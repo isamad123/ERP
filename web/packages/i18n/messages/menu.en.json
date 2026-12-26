@@ -178,5 +178,6 @@
   "nav.surveys": "Surveys",
   "nav.keys": "Encryption and keys",
   "nav.scheduledReports": "Scheduled reports",
-  "nav.portableExport": "Copy of all data"
+  "nav.portableExport": "Copy of all data",
+  "nav.fileExchanges": "File exchange"
 }

@@ -11,7 +11,7 @@ const ADMIN = ['iam.users.read', 'iam.roles.read', 'iam.roles.manage', 'iam.user
   'cfg.setting_values.read', 'cfg.setting_values.update', 'cfg.feature_flag_overrides.read', 'cfg.labels.read', 'cfg.option_lists.read', 'cfg.option_list_items.read', 'cfg.custom_field_defs.read', 'cfg.custom_field_defs.create',
   'cfg.custom_field_defs.update', 'cfg.numbering_schemes.read', 'cfg.installed_packs.read', 'cfg.licence.read', 'cfg.translations.read', 'cfg.text_overrides.read', 'cfg.setup_tasks.read', 'ref.currencies.read', 'ref.exchange_rate_types.read',
   'ref.exchange_rates.read', 'itg.connectors.read', 'itg.imports.manage', 'itg.exports.run', 'wf.workflow_definitions.read', 'wf.workflow_versions.read', 'wf.workflow_versions.create', 'wf.workflow_versions.update', 'ntf.templates.read',
-  'ntf.subscriptions.read', 'ntf.outbound_messages.read', 'doc.templates.read', 'doc.template_versions.read', 'job.definitions.read', 'job.runs.read', 'aud.changes.view', 'iam.keys.read', 'iam.keys.rotate', 'itg.report_schedules.manage', 'itg.portable_exports.manage'];
+  'ntf.subscriptions.read', 'ntf.outbound_messages.read', 'doc.templates.read', 'doc.template_versions.read', 'job.definitions.read', 'job.runs.read', 'aud.changes.view', 'iam.keys.read', 'iam.keys.rotate', 'itg.report_schedules.manage', 'itg.portable_exports.manage', 'itg.file_exchanges.manage', 'ref.holidays.create'];
 
 const TABLETS = [{ name: 'upright', width: 768, height: 1024 }, { name: 'on its side', width: 1024, height: 768 }] as const;
 
@@ -103,13 +103,33 @@ test('FR-ADM-NAV-01 FR-ADM-UXA-07 FR-ADM-LOC-03 FR-ADM-LOC-06 FR-ADM-INT-03 FR-A
   await page.goto('/admin/connectors');
   await settled(page);
   for (const [href, name] of [['/admin/connectors', 'connectors'], ['/settings/currencies', 'currencies'], ['/admin/help', 'help'], ['/settings', 'settings'], ['/settings/languages', 'languages'], ['/admin/keys', 'keys'],
-    ['/admin/scheduled-reports', 'scheduled-reports'], ['/admin/portable-export', 'portable-export']] as const) {
+    ['/admin/scheduled-reports', 'scheduled-reports'], ['/admin/portable-export', 'portable-export'], ['/admin/file-exchanges', 'file-exchanges']] as const) {
     await page.goto(href);
     await settled(page);
     await fitsWidth(page);
     await accessible(page, name);
     await shot(page, `admin-${name}-en-light-1280`);
   }
+
+  // S1.74d4 (FR-ADM-INT-05): a file exchange is set up, paused and resumed against the real server.
+  await page.getByRole('button', { name: 'New incoming exchange' }).click();
+  const form = page.getByRole('dialog', { name: 'New incoming exchange' });
+  await form.getByRole('textbox', { name: /^Name/ }).fill('Staff from the old system');
+  await form.getByRole('button', { name: /Import template/ }).click();
+  await page.getByRole('option').first().click();
+  await form.getByRole('textbox', { name: /^Files to take/ }).fill('*.csv');
+  await form.getByRole('textbox', { name: /^Folder/ }).fill('hr/in');
+  await form.getByRole('textbox', { name: /^Time/ }).fill('06:30');
+  await accessible(page, 'file exchange form');
+  await shot(page, 'admin-file-exchange-form-en-light-1280');
+  await form.getByRole('button', { name: 'Save' }).click();
+  const card = page.getByRole('article', { name: 'Staff from the old system' });
+  await expect(card.getByText(/Every day at 06:30/)).toBeVisible();
+  await card.getByRole('button', { name: 'Pause' }).click();
+  await expect(card.getByText('Paused', { exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'Resume' }).click();
+  await expect(card.getByText('Active', { exact: true })).toBeVisible();
+  await shot(page, 'admin-file-exchange-en-light-1280');
 
   // Search from anywhere, and the page it leads to.
   await page.keyboard.press('Control+k');

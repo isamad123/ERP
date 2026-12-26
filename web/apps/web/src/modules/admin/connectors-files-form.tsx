@@ -1,0 +1,91 @@
+// Setting up or changing one file exchange (S1.74d4; FR-ADM-INT-05). The choices are what the server offers this person: import templates of types they may import, SFTP servers the operator has set up.
+// Saving takes the exchange over: from then on it runs with the rights of the person who saved it, and the form says so.
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Banner, Button, CheckboxField, Dialog, RadioGroupField, SelectField, TextField, useToast } from '@erp/ui';
+import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { connectorsApi } from '../../api/connectors';
+import { fileExchangesApi, type ExchangeContent, type ExchangeWrite, type FileExchange, type Frequency } from '../../api/connectors-files';
+import { importsApi } from '../../api/imports';
+import { nameOf } from '../../api/workflow';
+import { companyName, useShell } from '../../shell/context';
+import { useProblemText } from './ops-parts';
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function FileExchangeForm({ exchange: x, onClose }: { exchange: FileExchange | null; onClose: () => void }) {
+  const { t } = useText();
+  const { locale, timeZone } = useLocaleSettings();
+  const { me, can, activeCompany } = useShell();
+  const toast = useToast();
+  const client = useQueryClient();
+  const problemText = useProblemText();
+  const [v, setV] = useState({
+    name: x?.name ?? '', companyId: x?.companyId ?? activeCompany?.id ?? (me.companies.length === 1 ? me.companies[0]?.id : null) ?? '', content: x?.content ?? ('import' as ExchangeContent), templateId: x?.templateId ?? '', filePattern: x?.filePattern ?? '', autoCommit: x?.autoCommit ?? false,
+    fileName: x?.fileName ?? '', transport: x?.transport ?? ('folder' as 'folder' | 'sftp'), connectorId: x?.connectorId ?? '', folder: x?.folder ?? '',
+    frequency: x?.frequency ?? ('daily' as Frequency), runTime: x?.runTime ?? '', timeZone: x?.timeZone ?? timeZone, weekday: String(x?.weekday ?? 1), monthDay: String(x?.monthDay ?? 1),
+  });
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const set = (change: Partial<typeof v>) => setV((old) => ({ ...old, ...change }));
+  const outgoing = v.content === 'export';
+  const servers = useQuery({ queryKey: ['itg', 'connectors'], queryFn: connectorsApi.catalogue, enabled: can('itg.connectors.read') });
+  const templates = useQuery({ queryKey: ['itg', 'imports', 'templates', 'all'], queryFn: () => importsApi.templates(), enabled: can('itg.imports.manage') });
+  const types = useQuery({ queryKey: ['itg', 'imports', 'types'], queryFn: importsApi.types, enabled: can('itg.imports.manage') });
+  const mayRun = new Set(types.data?.filter((x2) => x2.canRun).map((x2) => x2.code));
+  const sftp = servers.data?.flatMap((g) => g.connectors).find((c) => c.code === 'sftp')?.instances.filter((i) => i.id !== null) ?? [];
+  const problem = (): MessageKey | null => (v.name.trim() === '' || v.companyId === '' ? 'fex.need.name' : v.content === 'import' && v.templateId === '' ? 'fex.need.template' : !outgoing && v.filePattern.trim() === '' ? 'fex.need.pattern'
+    : v.content === 'exchange_rates' && !v.autoCommit ? 'fex.need.rates' : outgoing && v.fileName.trim() === '' ? 'fex.need.fileName' : v.transport === 'sftp' && v.connectorId === '' ? 'fex.need.server' : !TIME.test(v.runTime) ? 'fex.need.time' : null);
+  const save = async () => {
+    const missing = problem();
+    setFailure(missing ? t(missing) : null);
+    if (missing) return;
+    const list = x?.definition ?? {};
+    const body: ExchangeWrite = {
+      name: v.name.trim(), companyId: v.companyId, content: v.content, direction: outgoing ? 'outbound' : 'inbound', transport: v.transport, connectorId: v.transport === 'sftp' ? v.connectorId : null, folder: v.folder.trim(),
+      frequency: v.frequency, runTime: v.runTime, timeZone: v.timeZone, weekday: v.frequency === 'weekly' ? Number(v.weekday) : null, monthDay: v.frequency === 'monthly' ? Number(v.monthDay) : null, rowVersion: x?.rowVersion ?? null,
+      ...(outgoing ? { fileName: v.fileName.trim(), source: x?.source ?? null, format: x?.format ?? null, query: list.query, search: list.search ?? null, sort: list.sort ?? null, language: list.language ?? null, columns: list.columns ?? [] }
+        : { filePattern: v.filePattern.trim(), templateId: v.content === 'import' ? v.templateId : null, autoCommit: v.autoCommit }),
+    };
+    setBusy(true);
+    try {
+      await fileExchangesApi.save(x?.id ?? null, body);
+      await client.invalidateQueries({ queryKey: ['itg', 'file-exchanges'] });
+      toast.success(t('fex.saved'));
+      onClose();
+    } catch (error) { setFailure(problemText(error)); setBusy(false); }
+  };
+  const days = Array.from({ length: 28 }, (_, i) => ({ id: String(i + 1), label: String(i + 1) }));
+  return (
+    <Dialog drawer title={x ? t('fex.change.title', { name: x.name }) : t('fex.new')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
+      actions={() => (<><Button variant="secondary" onPress={onClose}>{t('common.cancel')}</Button><Button variant="primary" isPending={busy} onPress={() => { void save(); }}>{t('fex.save')}</Button></>)}>
+      <div className="erp-stack">
+        <Banner tone="info">{t('fex.takeover')}</Banner>
+        <TextField label={t('fex.name')} isRequired maxLength={100} value={v.name} onChange={(name) => set({ name })} />
+        {me.companies.length > 1 && <SelectField label={t('fex.company')} isRequired value={v.companyId || null} onChange={(companyId) => set({ companyId })} options={me.companies.map((c) => ({ id: c.id, label: companyName(c, locale) }))} />}
+        {x === null
+          ? <RadioGroupField label={t('fex.what')} value={v.content} onChange={(c) => set({ content: c as ExchangeContent, autoCommit: false })} options={(['import', 'exchange_rates'] as const).map((id) => ({ id, label: t(`fex.content.${id}`) }))} />
+          : <p>{t(`fex.content.${v.content}`)}{outgoing && <>: <bdi dir="ltr" className="erp-code">{x.source}</bdi></>}</p>}
+        {v.content === 'import' && (
+          <SelectField label={t('fex.template')} help={t('fex.template.help')} isRequired value={v.templateId || null} onChange={(templateId) => set({ templateId })}
+            options={(templates.data ?? []).filter((x2) => (x2.isActive && mayRun.has(x2.entityType)) || x2.id === v.templateId).map((x2) => ({ id: x2.id, label: `${nameOf(x2.name, locale)} (${x2.code})` }))} />
+        )}
+        {outgoing
+          ? <TextField label={t('fex.fileName')} help={t('fex.fileName.help')} isRequired isCode maxLength={80} value={v.fileName} onChange={(fileName) => set({ fileName })} />
+          : <TextField label={t('fex.pattern')} help={t('fex.pattern.help')} isRequired isCode maxLength={80} value={v.filePattern} onChange={(filePattern) => set({ filePattern })} />}
+        {!outgoing && <CheckboxField label={t(v.content === 'import' ? 'fex.auto' : 'fex.auto.rates')} isSelected={v.autoCommit} onChange={(autoCommit) => set({ autoCommit })} />}
+        {v.content === 'import' && <p className="erp-small erp-muted">{t('fex.auto.help')}</p>}
+        <RadioGroupField label={t('fex.place')} value={v.transport} onChange={(c) => set({ transport: c === 'sftp' ? 'sftp' : 'folder' })} options={(['folder', 'sftp'] as const).map((id) => ({ id, label: t(`fex.transport.${id}`) }))} />
+        {v.transport === 'sftp' && (sftp.length > 0
+          ? <SelectField label={t('fex.server')} isRequired value={v.connectorId || null} onChange={(connectorId) => set({ connectorId })} options={sftp.map((i) => ({ id: i.id ?? '', label: i.name ?? '–', isDisabled: i.status !== 'active' }))} />
+          : <Banner tone="warning">{t('fex.server.none')}</Banner>)}
+        <TextField label={t('fex.folder')} help={t('fex.folder.help')} isCode maxLength={200} value={v.folder} onChange={(folder) => set({ folder })} />
+        <SelectField label={t('fex.often')} value={v.frequency} onChange={(c) => set({ frequency: c as Frequency })} options={(['hourly', 'daily', 'weekly', 'monthly'] as const).map((id) => ({ id, label: t(`fex.often.${id}`) }))} />
+        {v.frequency === 'weekly' && <SelectField label={t('fex.weekday')} value={v.weekday} onChange={(weekday) => set({ weekday })} options={['1', '2', '3', '4', '5', '6', '7'].map((id) => ({ id, label: t(`sched.day.${id}` as MessageKey) }))} />}
+        {v.frequency === 'monthly' && <SelectField label={t('fex.monthDay')} value={v.monthDay} onChange={(monthDay) => set({ monthDay })} options={days} />}
+        <TextField label={t('fex.time')} help={t(v.frequency === 'hourly' ? 'fex.time.hourly' : 'fex.time.help', { zone: v.timeZone })} isRequired isCode maxLength={5} value={v.runTime} onChange={(runTime) => set({ runTime })} />
+        {failure && <Banner tone="danger">{failure}</Banner>}
+      </div>
+    </Dialog>
+  );
+}

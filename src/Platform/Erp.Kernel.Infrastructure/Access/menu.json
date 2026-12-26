@@ -26,6 +26,7 @@
     {"id": "custom-fields", "path": "/settings/custom-fields", "labelKey": "nav.customFields", "icon": "Filter", "group": "administration", "permission": "cfg.custom_field_defs.read"},
     {"id": "currencies", "path": "/settings/currencies", "labelKey": "nav.currencies", "icon": "Banknote", "group": "administration", "permission": "ref.currencies.read"},
     {"id": "connectors", "path": "/admin/connectors", "labelKey": "nav.connectors", "icon": "Plug", "group": "administration", "permission": "itg.connectors.read"},
+    {"id": "file-exchanges", "path": "/admin/file-exchanges", "labelKey": "nav.fileExchanges", "icon": "ArrowLeftRight", "group": "administration", "permission": "itg.file_exchanges.manage"},
     {"id": "numbering", "path": "/settings/numbering", "labelKey": "nav.numbering", "icon": "ClipboardCheck", "group": "administration", "permission": "cfg.numbering_schemes.read"},
     {"id": "approval-routes", "path": "/settings/approval-routes", "labelKey": "nav.approvalRoutes", "icon": "Workflow", "group": "administration", "permission": "wf.workflow_definitions.read"},
     {"id": "imports", "path": "/admin/imports/*", "labelKey": "nav.imports", "icon": "Upload", "group": "administration", "permission": "itg.imports.manage"},
