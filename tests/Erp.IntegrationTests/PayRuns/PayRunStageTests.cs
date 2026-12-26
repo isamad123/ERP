@@ -464,7 +464,78 @@ public sealed class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("approved", await RunStatusAsync(run));
     }
 
+    // ------------------------------------------------------------------ a month locked without the employee (S1.87, R-2421, R-2547)
+
+    [Fact]
+    public async Task S187_FR_HRM_PAY_11_a_regular_run_names_who_was_not_paid_for_a_locked_month_and_which_one_until_somebody_accepts_it()
+    {
+        var s = await StageAsync();
+        await EmployeeAsync(s, 50_000m); // paid every month
+        var (first, month) = await PeriodAsync(s, 2);
+        var (second, _) = await PeriodAsync(s, 1);
+        var locked = await CalculatedAsync(s, first);
+        await LockAsync(locked, 40);
+
+        // Hired after the lock into the locked month; one with the salary from the next month only; one who joined later.
+        var late = await EmployeeAsync(s, 40_000m, joining: month.AddDays(9));
+        var unsalaried = await s.Rig.HireAsync(month.AddDays(9));
+        await s.Rig.PayAsync(unsalaried, s.Structure, month.AddMonths(1), (s.Basic.Id, 30_000m));
+        await AccountAsync(s, unsalaried, NewIban(), from: month.AddDays(9));
+        var later = await EmployeeAsync(s, 30_000m, joining: month.AddMonths(1));
+
+        async Task<List<(Guid Employee, string Months)>> NamedAsync(Guid run)
+        {
+            var validated = await _h.PostAsync(s.Rig.Manager, $"{Runs}/{run}/validate", null, Ct);
+            Assert.True(validated.Json.GetProperty("passed").GetBoolean(), validated.Body); // a warning: it stops nobody's pay
+            var flags = await _h.GetAsync(s.Rig.Manager, $"{Runs}/{run}/flags?flag=locked_month_unpaid", Ct);
+            Assert.True(flags.Status == HttpStatusCode.OK, flags.Body);
+            return [.. flags.Json.GetProperty("items").EnumerateArray().Select(i => (i.GetProperty("employmentId").GetGuid(),
+                string.Join(',', i.GetProperty("lockedMonths").EnumerateArray().Select(m => m.GetProperty("start").GetString() + "/" + m.GetProperty("end").GetString()))))];
+        }
+
+        var named = $"{PayRunRig.Iso(month)}/{PayRunRig.Iso(month.AddMonths(1).AddDays(-1))}";
+        var next = await CalculatedAsync(s, second);
+        Assert.Equal([(late, named)], await NamedAsync(next));
+        Assert.DoesNotContain(later, (await FlagsAsync(s, next)).Where(f => f.Value.Contains("locked_month_unpaid")).Select(f => f.Key));
+
+        // Accepted with a reason, and that run locked: the months after it do not ask again. A month locked again since does.
+        var accepted = await ResolveAsync(await _h.UserAsync(Ct, null, "payroll_manager"), next, "accept", [late], PayFlags.LockedMonthUnpaid, "Paid with a one-time input");
+        Assert.True(accepted.Status == HttpStatusCode.OK, accepted.Body);
+        await LockAsync(next, 20);
+        var last = await CalculatedAsync(s);
+        Assert.Empty(await NamedAsync(last));
+        await LockAsync(locked, 10);
+        Assert.Equal([(late, named)], await NamedAsync(last));
+
+        // A run that is not a month's payroll asks nothing.
+        await _h.ExecAsync("update hrm.pay_runs set kind = 'bonus' where id = $1", Ct, last);
+        await _h.ExecAsync("update hrm.pay_run_employees set run_kind = 'bonus' where pay_run_id = $1", Ct, last);
+        Assert.Empty(await NamedAsync(last));
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    /// <summary>The group's period so many months before the rig's.</summary>
+    private async Task<(Guid Id, DateOnly Start)> PeriodAsync(Stage s, int monthsBack)
+    {
+        var start = s.Rig.Period.Start.AddMonths(-monthsBack);
+        var taxYear = start.Month >= 7 ? start.Year : start.Year - 1;
+        if (await _h.ScalarAsync<long>("select count(*) from hrm.pay_periods where pay_group_id = $1 and tax_year = $2", Ct, s.Rig.Group, taxYear) == 0)
+        {
+            Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(s.Rig.Manager, $"/api/hrm/pay-groups/{s.Rig.Group}/periods/generate", new { taxYear }, Ct)).Status);
+        }
+
+        return (await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, s.Rig.Group, start), start);
+    }
+
+    /// <summary>Marks a run locked so many minutes ago, as the lock leaves it (the newest entry of the stage log counts).</summary>
+    private async Task LockAsync(Guid run, int minutesAgo)
+    {
+        await _h.ExecAsync("""
+            update hrm.pay_runs set status = 'locked', stage_log = stage_log || jsonb_build_array(jsonb_build_object('stage', 'locked', 'at', now() - make_interval(mins => $2))) where id = $1
+            """, Ct, run, minutesAgo);
+        await _h.ExecAsync("update hrm.pay_run_employees set run_status = 'locked' where pay_run_id = $1 and status <> 'excluded'", Ct, run);
+    }
 
     private sealed record Stage(PayRunRig Rig, (Guid Id, string Code) Basic, (Guid Id, string Code) Deduction, (Guid Id, string Code) Bonus, Guid Structure);
 
@@ -525,14 +596,7 @@ public sealed class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
     /// <summary>The run of the period before, calculated and locked by SQL as S1.38b's lock will leave it: the comparison run (ruling Q8).</summary>
     private async Task<Guid> BaselineAsync(Stage s)
     {
-        var start = s.Rig.Period.Start.AddMonths(-1);
-        var taxYear = start.Month >= 7 ? start.Year : start.Year - 1;
-        if (await _h.ScalarAsync<long>("select count(*) from hrm.pay_periods where pay_group_id = $1 and tax_year = $2", Ct, s.Rig.Group, taxYear) == 0)
-        {
-            Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(s.Rig.Manager, $"/api/hrm/pay-groups/{s.Rig.Group}/periods/generate", new { taxYear }, Ct)).Status);
-        }
-
-        var period = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date <= $2 and end_date >= $2", Ct, s.Rig.Group, start);
+        var (period, _) = await PeriodAsync(s, 1);
         var run = await s.Rig.RunAsync(period);
         await s.Rig.AskAsync(run);
         await s.Rig.RunJobsAsync();
@@ -542,9 +606,9 @@ public sealed class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
         return run;
     }
 
-    private static async Task<Guid> CalculatedAsync(Stage s)
+    private static async Task<Guid> CalculatedAsync(Stage s, Guid? period = null)
     {
-        var run = await s.Rig.RunAsync();
+        var run = await s.Rig.RunAsync(period);
         await s.Rig.AskAsync(run);
         await s.Rig.RunJobsAsync();
         Assert.Equal("calculated", (await s.Rig.SummaryAsync(run)).GetProperty("status").GetString());

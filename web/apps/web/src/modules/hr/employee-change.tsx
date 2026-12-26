@@ -16,7 +16,9 @@ import './employee-changes-messages';
 export const CHANGE_KINDS = ['promotion', 'demotion', 'transfer', 'grade_change', 'acting', 'secondment', 'confirmation', 'data_correction'] as const;
 const NO_JOB_DETAILS = ['confirmation'];
 
-const CAMEL: Record<string, keyof AssignmentDraft> = { org_unit_id: 'orgUnitId', branch_id: 'branchId', title: 'title', grade_id: 'gradeId', position_id: 'positionId', fte: 'fte' };
+/** Kinds that start an employment: a correction of one that has no pay group says so, as the hire form does. */
+const STARTS = ['hire', 'rehire'];
+const CAMEL: Record<string, keyof AssignmentDraft> = { org_unit_id: 'orgUnitId', branch_id: 'branchId', title: 'title', grade_id: 'gradeId', position_id: 'positionId', pay_group_id: 'payGroupId', fte: 'fte' };
 
 /** The values of the event being corrected, as the form holds them. */
 export function draftOf(event: TimelineEvent | null): { draft: AssignmentDraft; managerId: string | null } {
@@ -57,7 +59,8 @@ export default function ChangeDialog({ employment, today, correcting, onClose }:
   const kinds = (catalogue.data?.kinds ?? []).filter((k) => (correcting ? k.code === 'data_correction' : (CHANGE_KINDS as readonly string[]).includes(k.code)));
   const reasons = kinds.find((k) => k.code === kind)?.reasons ?? [];
   const body: ChangeBody = useMemo(() => {
-    const assignment = toAssignment(draft);
+    // The server keeps what the corrected change recorded: its pay group is sent only when another one is chosen, so one switched off since stops no other correction.
+    const assignment = toAssignment(correcting && draft.payGroupId === original.draft.payGroupId ? { ...draft, payGroupId: '' } : draft);
     return {
       kind, reasonCode: reason, effectiveDate: date,
       ...(notes.trim() ? { notes: notes.trim() } : {}), ...(correcting ? { correctsEventId: correcting.id } : {}),
@@ -65,7 +68,7 @@ export default function ChangeDialog({ employment, today, correcting, onClose }:
       ...(kind === 'data_correction' && employeeType ? { employment: { employeeType } } : {}),
       rowVersion: employment.rowVersion,
     };
-  }, [kind, reason, date, notes, draft, employeeType, correcting, employment.rowVersion]);
+  }, [kind, reason, date, notes, draft, original, employeeType, correcting, employment.rowVersion]);
   const key = JSON.stringify(body);
   const current = checked && checked.body === key ? checked.result : null;
 
@@ -113,7 +116,8 @@ export default function ChangeDialog({ employment, today, correcting, onClose }:
         {kind !== '' && !NO_JOB_DETAILS.includes(kind) && (
           <fieldset className="erp-stack"><legend className="erp-emp-h3">{t('chg.jobDetails')}</legend>
             <p className="erp-muted">{correcting ? t('chg.jobDetails.correcting') : t('chg.jobDetails.help')}</p>
-            <AssignmentFields companyId={employment.companyId} draft={draft} onChange={(d) => setDraft(d)} problem={problem} asOf={date || today} />
+            <AssignmentFields companyId={employment.companyId} draft={draft} onChange={(d) => setDraft(d)} problem={problem} asOf={date || today} recorded={correcting ? original.draft.payGroupId : undefined}
+              {...(correcting && STARTS.includes(correcting.kind) ? {} : { present: employment.assignment ?? {} })} />
             {kind === 'data_correction' && <CatalogueSelect label={t('emp.field.employeeType')} items={catalogue.data?.employeeTypes ?? []} value={employeeType} onChange={setEmployeeType} error={fieldError(problem, 'employeeType', server)} />}
           </fieldset>
         )}

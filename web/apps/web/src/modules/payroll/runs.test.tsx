@@ -54,6 +54,44 @@ const button = (name: RegExp | string) => screen.getByRole('button', { name });
 beforeAll(async () => { await serverTextsReady; });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+describe('S1.86b FR-HRM-PAY-10 FR-XM-26 R-2420 a calculation while the attendance is not finished', () => {
+  const refuse = (path: string) => (method: string, url: string, body: unknown) => {
+    if (method !== 'POST' || !url.endsWith(path)) return undefined;
+    return (body as { acceptOpenItems?: boolean }).acceptOpenItems ? json({ id: 'r1' }, 202)
+      : problem(409, 'errors.hrm.attendance.lock.open_items', { lock: { outcome: 'Refused', unprocessedDays: 1240, openExceptions: 3 } });
+  };
+
+  it('names both numbers, asks for the reason and calculates with it; nothing is accepted without one', async () => {
+    await open('created', {}, HR, refuse('/calculate'));
+    await userEvent.click(button('Calculate'));
+    const dialog = await screen.findByRole('dialog', { name: 'The attendance of this period is not finished' });
+    expect(within(dialog).getByText('Employee days not processed: 1,240')).toBeTruthy();
+    expect(within(dialog).getByText('Open attendance exceptions: 3')).toBeTruthy();
+    expect(screen.queryByText(/unprocessedDays|openExceptions/)).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Accept and calculate' }));
+    expect(within(dialog).getByText('Give the reason.')).toBeTruthy();
+    expect(sent.filter((x) => x.url.endsWith('/calculate'))).toHaveLength(1);
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Reason/ }), ' First month, no clock yet ');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Accept and calculate' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sent.filter((x) => x.url.endsWith('/calculate')).map((x) => x.body)).toEqual([{}, { acceptOpenItems: true, reason: 'First month, no clock yet' }]);
+  });
+
+  it('a recalculation asks the same and keeps the choice of fresh data; cancelling sends nothing', async () => {
+    await open('calculated', {}, HR, refuse('/recalculate'));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Recalculate with fresh data' }));
+    await userEvent.click(button('Recalculate with fresh data'));
+    let dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(sent.filter((x) => x.url.endsWith('/recalculate'))).toHaveLength(1);
+    await userEvent.click(button('Recalculate with fresh data'));
+    dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'Checked by HR');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Accept and calculate' }));
+    await vi.waitFor(() => expect(sent.filter((x) => x.url.endsWith('/recalculate')).at(-1)?.body).toEqual({ freshSnapshot: true, acceptOpenItems: true, reason: 'Checked by HR' }));
+  });
+});
+
 describe('FR-HRM-PAY-10 the run page and its stage bar', () => {
   it('shows the stage bar with the current stage marked in words, the totals in exact money and the counts', async () => {
     await open('validated');
@@ -62,6 +100,18 @@ describe('FR-HRM-PAY-10 the run page and its stage bar', () => {
     expect(within(bar).getAllByRole('listitem')).toHaveLength(8);
     expect(screen.getByText(/300,000\.50/)).toBeTruthy();
     expect(screen.getByText('3 in the run')).toBeTruthy();
+  });
+
+  it('S1.87 FR-HRM-PAY-10 R-2427 a calculated run that pays nobody says why; one with people, or not calculated yet, does not', async () => {
+    const nobody = /Nobody is in this run/;
+    await open('calculated', { employeeCount: 0 });
+    expect(await screen.findByText(nobody)).toBeTruthy();
+    cleanup();
+    await open('calculated', { employeeCount: 3 });
+    expect(screen.queryByText(nobody)).toBeNull();
+    cleanup();
+    await open('created', { employeeCount: 0 });
+    expect(screen.queryByText(nobody)).toBeNull();
   });
 
   it('GHR-06 says amounts are hidden, and shows none, when the server left them out', async () => {
@@ -115,6 +165,15 @@ describe('FR-HRM-PAY-11 flags and their resolution', () => {
     await userEvent.click(button('Confirm'));
     await vi.waitFor(() => expect(sent.some((c) => c.url.endsWith('/flags/resolve'))).toBe(true));
     expect(sent.find((c) => c.url.endsWith('/flags/resolve'))!.body).toMatchObject({ action: 'exclude', employmentIds: ['e1'], reason: 'On long leave' });
+  });
+
+  it('S1.87 R-2547 names the month payroll locked without the employee and what to do; the warning can be accepted', async () => {
+    const item = { ...FLAGS.items[1]!, employeeNo: 'E-7', flags: ['locked_month_unpaid'], open: ['locked_month_unpaid'], lockedMonths: [{ start: '2026-10-01', end: '2026-10-31' }] };
+    await open('calculated', {}, HR, (m, url) => (url.includes('/flags') && m === 'GET' ? json({ ...FLAGS, counts: {}, items: [item] }) : undefined));
+    const row = (await screen.findByText('E-7')).closest('tr')!;
+    expect(within(row).getByText(/Not paid for a locked month/)).toBeTruthy();
+    expect(within(row).getByText(/2026 – .*2026 was locked without this employee/)).toBeTruthy();
+    expect(within(row).getByRole('button', { name: /Accept/ })).toBeTruthy();
   });
 
   it('accepts a warning with its flag and reason, only with the accept permission', async () => {
@@ -259,6 +318,29 @@ describe('the run list', () => {
     await userEvent.click(button('Start run'));
     await vi.waitFor(() => expect(sent.some((c) => c.method === 'POST' && c.url.endsWith('/api/hrm/pay-runs'))).toBe(true));
     expect(sent.find((c) => c.method === 'POST')!.body).toEqual({ payGroupId: 'g1', payPeriodId: 'p1' });
+  });
+
+  it('S1.87 FR-HRM-PAY-10 R-2428 the first payroll of a pay group can be started: a period that has not opened yet is offered, a closed one is not', async () => {
+    const calendar = (statuses: string[]) => serve((_m, url) => {
+      if (url.includes('/api/hrm/pay-groups')) return json({ items: [{ id: 'g1', code: 'MONTHLY', nameI18n: {}, frequency: 'monthly', isActive: true }] });
+      if (url.includes('/api/hrm/pay-calendar')) return json({ items: statuses.map((status, i) => ({ id: `p${i}`, periodNo: i + 1, startDate: '2026-07-01', endDate: '2026-07-31', status })), more: false });
+      if (url.includes('/api/cfg/saved-views')) return json([]);
+      return json({ items: [], next: null });
+    });
+    const start = async () => {
+      show(<RunsScreen />, shell(['hrm.pay_runs.read', 'hrm.pay.run']), '/');
+      await userEvent.click(await screen.findByRole('button', { name: /^New/ }));
+      await userEvent.click(await screen.findByRole('button', { name: /Pay group/ }));
+      await userEvent.click(await screen.findByRole('option', { name: 'MONTHLY' }));
+    };
+    calendar(['closed', 'processing', 'open', 'future']);
+    await start();
+    await userEvent.click(await screen.findByRole('button', { name: /Pay period/ }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent!.slice(0, 1))).toEqual(['2', '3', '4']);
+    cleanup();
+    calendar(['closed']);
+    await start();
+    expect(await screen.findByText(/No period is left to pay/)).toBeTruthy();
   });
 });
 

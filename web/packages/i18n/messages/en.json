@@ -1358,5 +1358,7 @@
   "chart.compare.wasUnder": "was under {parent}",
   "chart.compare.fromTo": "from {from} to {to}",
   "approvals.changes.kind.hrm.policy.version_activation": "Put a new version of the policy {subject} in force",
-  "approvals.changes.kind.hrm.policy.assignment_activation": "Put new assignments of {subject} policies in force"
+  "approvals.changes.kind.hrm.policy.assignment_activation": "Put new assignments of {subject} policies in force",
+  "units.type.none": "There is no unit type yet.",
+  "units.type.none.link": "Make the first one"
 }

@@ -78,7 +78,8 @@ function StartDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (
   const components = useQuery({ queryKey: ['hrm', 'pay', 'components', companyId], queryFn: () => offCycleApi.components(companyId ?? ''), enabled: kind === 'advance' && companyId !== null });
   const componentOptions: Option[] = (components.data?.items ?? []).filter((c) => c.isActive !== false && (c.kind === 'earning' || c.kind === 'reimbursement')).map((c) => ({ id: c.id, label: c.code }));
   const kindOptions: Option[] = ['regular', 'correction', 'advance'].map((k) => ({ id: k, label: kinds.kind(k) }));
-  const periods = (calendar.data?.items ?? []).filter((p) => p.status === 'open' || p.status === 'processing');
+  // What the server accepts: every period that is not closed. The first period of a pay group is never "open": only closing the one before opens the next (R-2428, R-2544).
+  const periods = (calendar.data?.items ?? []).filter((p) => p.status !== 'closed');
   const periodOptions: Option[] = periods.map((p) => ({ id: p.id, label: `${p.periodNo} · ${day(p.startDate)} – ${day(p.endDate)}` }));
   const start = async () => {
     if (!group || !period || (kind === 'advance' && !component)) return;
@@ -105,7 +106,7 @@ function StartDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (
         {problem && <Banner tone="danger">{problem}</Banner>}
         <SelectField label={t('ofc.new.kind')} options={kindOptions} value={kind} onChange={(v) => { setKind(v); setComponent(null); }} />
         {kind !== 'regular' && <p className="erp-muted">{t(`ofc.new.kind.help.${kind}` as 'ofc.new.kind.help.correction')}</p>}
-        <SelectField label={t('run.new.group')} options={groupOptions} {...(group ? { value: group } : {})} onChange={(v) => { setGroup(v); setPeriod(null); }} />
+        <SelectField label={t('run.new.group')} isDisabled={groups.isPending} options={groupOptions} {...(group ? { value: group } : {})} onChange={(v) => { setGroup(v); setPeriod(null); }} />
         {group && !calendar.isPending && periodOptions.length === 0 && <p className="erp-muted" role="status">{t('run.new.period.none')}</p>}
         {group && periodOptions.length > 0 && <SelectField label={t('run.new.period')} options={periodOptions} {...(period ? { value: period } : {})} onChange={setPeriod} />}
         {kind === 'advance' && group && components.isSuccess && componentOptions.length === 0 && <p className="erp-muted" role="status">{t('ofc.new.component.none')}</p>}

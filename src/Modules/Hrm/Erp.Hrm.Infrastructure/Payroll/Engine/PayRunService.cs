@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
+using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Application.People;
@@ -251,7 +252,7 @@ internal sealed class PayRunService(
     public async Task<PeopleResult> CalculateAsync(Guid runId, PayRunCalculateRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var (run, refusal, lockView) = await PrepareAsync(runId, request.AcceptOpenItems, Calculable, cancellationToken).ConfigureAwait(false);
+        var (run, refusal, lockView) = await PrepareAsync(runId, request.AcceptOpenItems, request.Reason, Calculable, cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
         {
             return refusal;
@@ -264,7 +265,7 @@ internal sealed class PayRunService(
     public async Task<PeopleResult> RecalculateAsync(Guid runId, PayRunRecalculateRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var (run, refusal, lockView) = await PrepareAsync(runId, request.AcceptOpenItems, Recalculable, cancellationToken).ConfigureAwait(false);
+        var (run, refusal, lockView) = await PrepareAsync(runId, request.AcceptOpenItems, request.Reason, Recalculable, cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
         {
             return refusal;
@@ -317,7 +318,7 @@ internal sealed class PayRunService(
     }
 
     /// <summary>Permission, scope, stage, cut-off and the attendance lock (FR-XM-26) before a calculation or a recalculation is queued.</summary>
-    private async Task<(PayRun? Run, PeopleResult? Refusal, Dictionary<string, object?>? Lock)> PrepareAsync(Guid runId, bool acceptOpenItems, string[] statuses, CancellationToken ct)
+    private async Task<(PayRun? Run, PeopleResult? Refusal, Dictionary<string, object?>? Lock)> PrepareAsync(Guid runId, bool acceptOpenItems, string? reason, string[] statuses, CancellationToken ct)
     {
         if (!await permissions.HasPermissionAsync(PayRunPermissions.Run, ct).ConfigureAwait(false))
         {
@@ -335,6 +336,12 @@ internal sealed class PayRunService(
             return (null, PeopleResult.Conflict(NotCalculable, new Dictionary<string, object?> { ["status"] = run.Status }), null);
         }
 
+        reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        if (reason?.Length > 1000)
+        {
+            return (null, PeopleResult.Fields(new Dictionary<string, string[]> { ["reason"] = [AttendanceLockRules.ReasonTooLong] }), null);
+        }
+
         // S1.39b ruling Q4: bonus, advance and correction runs pay no attendance: no cut-off wait and no lock (the period's regular run is untouched).
         if (!PayRunKinds.LocksAttendance(run.Kind))
         {
@@ -349,7 +356,7 @@ internal sealed class PayRunService(
         }
 
         // FR-XM-26: the period's attendance and leave lock first; nothing is queued when they cannot (a recalculation finds them locked already).
-        var locked = await locks.LockAsync(new PeriodLockRequest(run.PayPeriodId, run.Id, acceptOpenItems, actor.UserId), null, ct).ConfigureAwait(false);
+        var locked = await locks.LockAsync(new PeriodLockRequest(run.PayPeriodId, run.Id, acceptOpenItems, actor.UserId, reason), null, ct).ConfigureAwait(false);
         var lockView = new Dictionary<string, object?>
         {
             ["outcome"] = locked.Outcome.ToString(),

@@ -27,7 +27,7 @@ public sealed class PayRunStageUnitTests
         Assert.Equal(
             [PayFlags.VarianceAboveThreshold, PayFlags.NoAttendance, PayFlags.MissingTaxId, PayFlags.MissingStatutoryId, PayFlags.ContributionComponentMissing, PayFlags.ContributionNotRegistered, PayFlags.RetroWaiting,
                 PayFlags.DeductionAboveLimit, PayFlags.BelowMinimumWage, PayFlags.MinimumWageUnknown,
-                PayFlags.EarlyOtherCurrency, PayFlags.EarlyMonthOpen], // S1.82a (R-2171, R-2172)
+                PayFlags.EarlyOtherCurrency, PayFlags.EarlyMonthOpen, PayFlags.LockedMonthUnpaid], // S1.82a (R-2171, R-2172), S1.87 (R-2547)
             PayFlags.Warnings); // S1.39b: retro_waiting; S1.54b: the limits' warnings
         Assert.Equal([PayFlags.AbsentDeduction], PayFlags.Approvals); // S1.54b G1
         Assert.Empty(PayFlags.Approvals.Intersect(PayFlags.Blocking.Concat(PayFlags.Warnings)));

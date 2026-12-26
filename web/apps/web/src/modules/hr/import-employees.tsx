@@ -35,6 +35,7 @@ export default function ImportEmployeesScreen() {
           <li>{t('imp.emp.rule.exact')}</li>
           <li>{t('imp.emp.rule.possible')}</li>
           <li>{t('imp.emp.rule.noRollback')}</li>
+          <li>{t('imp.emp.rule.payGroup')}</li>
         </ul>
       </Banner>
       <p><Link href="/people/duplicates">{t('imp.emp.queue')}</Link></p>

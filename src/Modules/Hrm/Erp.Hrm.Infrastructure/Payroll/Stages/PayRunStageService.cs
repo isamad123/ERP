@@ -395,6 +395,12 @@ internal sealed class PayRunStageService(
             }
         }
 
+        // S1.87 (R-2547): a month payroll locked without the employee is paid by nobody; somebody enters it as a one-time input, or accepts that nothing is owed.
+        foreach (var id in (await LockedMonths.ToNameAsync(db, run, ids, ct).ConfigureAwait(false)).Select(m => m.EmploymentId).Distinct())
+        {
+            flags[id].Add(PayFlags.LockedMonthUnpaid);
+        }
+
         // S1.39b: the contribution checks compare a scheme with the period's pay; an off-cycle employee is paid none.
         foreach (var (id, snapshot) in snapshots.Where(x => x.Value.InputsOnly))
         {
@@ -543,6 +549,8 @@ internal sealed class PayRunStageService(
         var listed = rows.Where(r => flag is null || r.ValidationFlags.Contains(flag)).OrderBy(r => r.EmploymentId).ToList();
         var shownIds = listed.Take(FlagsShown).Select(r => r.EmploymentId).ToList();
         var numbers = await db.Set<Employment>().AsNoTracking().Where(e => shownIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.EmployeeNo, cancellationToken).ConfigureAwait(false);
+        var unpaid = (await LockedMonths.ToNameAsync(db, run!, [.. listed.Take(FlagsShown).Where(r => r.ValidationFlags.Contains(PayFlags.LockedMonthUnpaid)).Select(r => r.EmploymentId)], cancellationToken).ConfigureAwait(false))
+            .ToLookup(m => m.EmploymentId);
         return new PeopleResult(PeopleOutcome.Done, Body: new Dictionary<string, object?>
         {
             ["runId"] = run!.Id,
@@ -562,6 +570,7 @@ internal sealed class PayRunStageService(
                 ["accepted"] = PayFlags.AcceptedOf(r.ValidationFlags),
                 ["approved"] = PayFlags.ApprovedOf(r.ValidationFlags),
                 ["blocking"] = PayFlags.Open(r.ValidationFlags).Any(PayFlags.Stops),
+                ["lockedMonths"] = unpaid[r.EmploymentId].Select(m => new { start = m.Start, end = m.End }).ToList(), // S1.87: the months behind the flag locked_month_unpaid
                 ["excludedAs"] = r.Status == "excluded" ? r.ValidationFlags.FirstOrDefault(f => f is PayFlags.Excluded or PayFlags.NotEligible) : null,
             }).ToList(),
         });

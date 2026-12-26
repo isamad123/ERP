@@ -640,7 +640,7 @@ jobs:
           - name: 5
             files: "rtl-sweep"
           - name: 6
-            files: "admin-devices journeys parallel periods-width careers sites location cases engagement talent salary"
+            files: "admin-devices first-payroll journeys parallel periods-width careers sites location cases engagement talent salary"
     name: web-e2e (shard ${{ matrix.shard.name }})
 
     services:

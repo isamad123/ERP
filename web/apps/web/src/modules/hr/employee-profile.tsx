@@ -7,7 +7,7 @@ import { useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CustomSection, HistoryPanel, customBody, customDefaults, customOf, customProblems, useCustomFields, useDocumentTitle, type FormValues, type TableMetadata } from '@erp/engine';
 import { Banner, Button, EmptyState, ErrorPanel, PageHeader, ScrollRegion, Skeleton, Tabs, useToast } from '@erp/ui';
-import { IsoDateField } from './employee-pickers';
+import { IsoDateField, usePayGroups } from './employee-pickers';
 import TimelineTab, { useToday } from './employee-timeline';
 import { EmployeeUserLink } from './employee-userlink';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
@@ -139,9 +139,13 @@ function EmploymentTab({ employmentId, companyId, asOf }: { employmentId: string
   const refusal = useRefusal();
   const view = useQuery({ queryKey: ['hrm', 'as-of', employmentId, asOf], queryFn: ({ signal }) => employeesApi.asOf(employmentId, asOf || undefined, signal) });
   const catalogue = useQuery({ queryKey: ['hrm', 'employment-catalogue'], queryFn: ({ signal }) => employeesApi.employmentCatalogue(signal), staleTime: 300_000 });
+  const groups = usePayGroups(companyId);
   if (view.isPending) return <Skeleton />;
   if (view.isError) return <ErrorPanel title={t('emp.error.load')} message={refusal(view.error)} />;
   const e = view.data;
+  // The answer leaves a field out that the role may not read; only an empty one means "no pay group" (R-2541).
+  const group = e.assignment && groups.may && 'payGroupId' in e.assignment ? e.assignment.payGroupId ?? '' : null;
+  const live = ['pre_joining', 'active', 'on_notice'].includes(e.status);
   const date = (d: string | null | undefined) => (d ? formatDate(`${d}T12:00:00Z`, lang, timeZone, numbers) : '');
   const rows: [string, string][] = [
     [t('emp.field.employeeType'), nameOf(catalogue.data?.employeeTypes?.find((x) => x.code === e.employeeType)?.name, lang, e.employeeType)],
@@ -152,11 +156,13 @@ function EmploymentTab({ employmentId, companyId, asOf }: { employmentId: string
       [t('emp.field.title'), String(e.assignment.title ?? '')] as [string, string],
       [t('emp.field.fte'), e.assignment.fte === null || e.assignment.fte === undefined ? '' : String(e.assignment.fte)] as [string, string],
     ] : []),
+    ...(group === null ? [] : [[t('emp.field.payGroup'), group ? groups.nameOfGroup(group) : t('emp.payGroup.none')] as [string, string]]),
   ];
   return (
     <div className="erp-stack">
       <h2 className="erp-emp-h3">{t('emp.tab.employment')}</h2>
       {!e.assignment && <Banner tone="info" title={t('emp.employment.noAssignment')}>{null}</Banner>}
+      {group === '' && live && <Banner tone="warning">{t('emp.payGroup.warning')}</Banner>}
       <dl className="erp-emp-review">{rows.map(([k, v]) => (<div key={k}><dt>{k}</dt><dd><bdi>{v}</bdi></dd></div>))}</dl>
       {asOf === '' && <EmployeeUserLink employmentId={employmentId} companyId={companyId} />}
     </div>

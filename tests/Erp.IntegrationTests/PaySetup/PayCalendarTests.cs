@@ -369,6 +369,96 @@ public sealed class PayCalendarTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task S187_FR_HRM_PAY_01_FR_XM_30_BR_01_a_transfer_and_a_rehire_never_keep_the_old_pay_group_and_take_only_one_of_their_own_company()
+    {
+        var admin = await PayAdminAsync();
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var (first, place) = await CompanyAsync();
+        var (second, there) = await CompanyAsync();
+        var (old, _, _) = await GroupAsync(admin, first);
+        var (its, _, _) = await GroupAsync(admin, second);
+        Task<string> GroupOf(Guid employment) => _h.ScalarAsync<string>("select coalesce(pay_group_id::text, 'none') from hrm.employment_assignments where employment_id = $1 and valid_to is null", Ct, employment);
+        async Task<Answer> Transfer(Guid employment, Guid? group) => await _h.PostAsync(hr, $"{Employments}/{employment}/transfer", new
+        {
+            toCompanyId = second,
+            effectiveDate = Iso(Today),
+            assignment = new { orgUnitId = there.OrgUnit, branchId = there.Branch, title = "Officer", payGroupId = group },
+            rowVersion = await EmploymentVersionAsync(employment),
+        }, Ct);
+
+        // The old company's group is refused by name, never taken over; without one the new employment has none, and the first one keeps its history.
+        var one = await HireAsync(hr, first, place, old);
+        var refused = await Transfer(one, old);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
+        Assert.Equal("errors.hrm.pay.group_not_found", FieldError(refused, "assignment.payGroupId"));
+        var bare = await Transfer(one, null);
+        Assert.True(bare.Status == HttpStatusCode.Created, bare.Body);
+        Assert.Equal("none", await GroupOf(bare.Json.GetProperty("id").GetGuid()));
+        Assert.Equal(old, await _h.ScalarAsync<Guid>("select pay_group_id from hrm.employment_assignments where employment_id = $1", Ct, one));
+
+        var two = await HireAsync(hr, first, place, old);
+        var chosen = await Transfer(two, its);
+        Assert.True(chosen.Status == HttpStatusCode.Created, chosen.Body);
+        Assert.Equal(its.ToString(), await GroupOf(chosen.Json.GetProperty("id").GetGuid()));
+
+        // The same for a rehire.
+        var former = await HireAsync(hr, first, place, old, daysAgo: 400);
+        await _h.ExecAsync("update hrm.employments set status = 'separated', separation_date = $2 where id = $1", Ct, former, Today.AddDays(-300));
+        async Task<Answer> Rehire(Guid? group) => await _h.PostAsync(hr, $"{Employments}/{former}/rehire", new
+        {
+            joiningDate = Iso(Today.AddDays(-10)),
+            employeeType = "permanent",
+            assignment = new { orgUnitId = place.OrgUnit, branchId = place.Branch, title = "Officer", payGroupId = group },
+        }, Ct);
+        Assert.Equal("errors.hrm.pay.group_not_found", FieldError(await Rehire(its), "assignment.payGroupId"));
+        var again = await Rehire(null);
+        Assert.True(again.Status == HttpStatusCode.Created, again.Body);
+        Assert.Equal("none", await GroupOf(again.Json.GetProperty("id").GetGuid()));
+    }
+
+    [Fact]
+    public async Task S187_FR_HRM_PAY_01_FR_XM_05_a_correction_that_names_no_pay_group_keeps_the_recorded_one_and_another_one_replaces_it()
+    {
+        var admin = await PayAdminAsync();
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var (company, place) = await CompanyAsync();
+        var (recorded, _, _) = await GroupAsync(admin, company);
+        var (another, _, _) = await GroupAsync(admin, company);
+        var employment = await HireAsync(hr, company, place, recorded);
+        Task<string> Now() => _h.ScalarAsync<string>("select title || '|' || coalesce(pay_group_id::text, 'none') from hrm.employment_assignments where employment_id = $1 and valid_to is null", Ct, employment);
+        async Task CorrectAsync(object assignment)
+        {
+            var last = await _h.ScalarAsync<Guid>("select id from hrm.employment_events where employment_id = $1 order by created_at desc, id desc limit 1", Ct, employment);
+            var done = await _h.PostAsync(hr, $"{Employments}/{employment}/events", new
+            {
+                kind = "data_correction", reasonCode = "entry_error", effectiveDate = Iso(Today.AddDays(-60)), correctsEventId = last, assignment, rowVersion = await EmploymentVersionAsync(employment),
+            }, Ct);
+            Assert.True(done.Status == HttpStatusCode.Created, done.Body);
+        }
+
+        await CorrectAsync(new { title = "Senior officer" });
+        Assert.Equal($"Senior officer|{recorded}", await Now());
+        await CorrectAsync(new { payGroupId = another });
+        Assert.Equal($"Senior officer|{another}", await Now());
+    }
+
+    [Fact]
+    public async Task S187_FR_HRM_PAY_01_GHR_06_the_shipped_HR_administrator_reads_the_pay_groups_to_choose_one_but_neither_changes_them_nor_sees_the_approval_threshold()
+    {
+        var admin = await PayAdminAsync();
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var (company, _) = await CompanyAsync();
+        var (id, code, version) = await GroupAsync(admin, company, threshold: 7654321m);
+        var list = await _h.GetAsync(hr, $"{Groups}?companyId={company}&limit=200&sort=code", Ct);
+        Assert.True(list.Status == HttpStatusCode.OK, list.Body);
+        Assert.Contains(code, list.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("7654321", list.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("7654321", (await _h.GetAsync(hr, $"{Groups}/{id}", Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PutAsync(hr, $"{Groups}/{id}", new { nameI18n = new { en = "Mine" }, rowVersion = version }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(hr, Groups, new { companyId = company, code = Code(), nameI18n = new { en = "Mine" }, frequency = "monthly", taxYearStartMonth = 7 }, Ct)).Status);
+    }
+
+    [Fact]
     public async Task FR_HRM_PAY_01_a_move_out_of_a_group_with_an_unfinished_run_is_refused_until_the_run_is_closed()
     {
         var admin = await PayAdminAsync();

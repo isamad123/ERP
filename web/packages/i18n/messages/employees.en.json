@@ -244,5 +244,13 @@
   "emp.bank.end.title": "End this payment account?",
   "emp.bank.end.body": "Pay stops going to this account from the date you choose. The change waits for a second person to approve it.",
   "emp.bank.end.date": "Ends on",
-  "emp.act.import": "Import"
+  "emp.act.import": "Import",
+  "emp.field.payGroup": "Pay group",
+  "emp.payGroup.none": "No pay group",
+  "emp.payGroup.keep": "Leave as it is",
+  "emp.payGroup.now": "Now: {group}",
+  "emp.payGroup.nowNone": "Now: no pay group. Payroll pays nobody without one.",
+  "emp.payGroup.warning": "No pay group: payroll will not pay this employee until one is chosen.",
+  "emp.payGroup.noGroups": "This company has no pay group yet. Payroll makes one first; until then payroll will not pay this employee.",
+  "emp.payGroup.denied": "You may not see the pay groups. Payroll will not pay this employee until somebody chooses one."
 }

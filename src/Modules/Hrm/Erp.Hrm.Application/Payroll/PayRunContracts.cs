@@ -16,15 +16,15 @@ public sealed record PayRunCreateRequest(Guid? PayGroupId, Guid? PayPeriodId, st
 
 /// <summary>
 /// Body of <c>POST /api/hrm/pay-runs/{id}/calculate</c>: whether the attendance lock may accept days not processed and open exceptions (FR-XM-26; the
-/// counts are recorded on the attendance period).
+/// counts are recorded on the attendance period), and why (<paramref name="Reason"/>, S1.86b: optional, at most 1,000 characters; kept with the lock).
 /// </summary>
-public sealed record PayRunCalculateRequest(bool AcceptOpenItems = false);
+public sealed record PayRunCalculateRequest(bool AcceptOpenItems = false, string? Reason = null);
 
 /// <summary>
 /// Body of <c>POST /api/hrm/pay-runs/{id}/recalculate</c> (slice S1.35b Build item 11): the employments to calculate again (all the run's employees
-/// when empty), whether from a fresh snapshot (else each employee's stored one), and the lock's flag as for a calculation.
+/// when empty), whether from a fresh snapshot (else each employee's stored one), and the lock's flag and reason as for a calculation.
 /// </summary>
-public sealed record PayRunRecalculateRequest(IReadOnlyList<Guid>? EmploymentIds = null, bool FreshSnapshot = false, bool AcceptOpenItems = false);
+public sealed record PayRunRecalculateRequest(IReadOnlyList<Guid>? EmploymentIds = null, bool FreshSnapshot = false, bool AcceptOpenItems = false, string? Reason = null);
 
 /// <summary>
 /// Payroll runs (slice S1.35a Build items 2 to 7, S1.35b items 8 to 11): create a regular run of a pay group and period, calculate it (lock the period's

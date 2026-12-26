@@ -1359,5 +1359,7 @@
   "chart.compare.wasUnder": "{parent} کے نیچے تھا",
   "chart.compare.fromTo": "{from} سے {to} میں",
   "approvals.changes.kind.hrm.policy.version_activation": "پالیسی {subject} کا نیا ورژن نافذ کریں",
-  "approvals.changes.kind.hrm.policy.assignment_activation": "{subject} پالیسیوں کی نئی تفویضات نافذ کریں"
+  "approvals.changes.kind.hrm.policy.assignment_activation": "{subject} پالیسیوں کی نئی تفویضات نافذ کریں",
+  "units.type.none": "ابھی کوئی یونٹ کی قسم نہیں۔",
+  "units.type.none.link": "پہلی قسم بنائیں"
 }

@@ -12,6 +12,7 @@ using Erp.IntegrationTests.Workflow;
 using Erp.Kernel.Domain.Identity;
 using Erp.Kernel.Infrastructure.ControlPlane;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
+using Erp.Kernel.Infrastructure.Documents.Templates;
 using Erp.Kernel.Infrastructure.Identity;
 using Erp.Kernel.Infrastructure.Workflow;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -39,6 +40,9 @@ namespace Erp.IntegrationTests.Web;
 [Trait("Suite", "WebE2E")]
 public sealed class WebEndToEndTests(TenancyFixture fx)
 {
+    /// <summary>The file store of the API host and of the worker passes.</summary>
+    private readonly string _files = Path.Combine(Path.GetTempPath(), "erp-e2e-files-" + Guid.NewGuid().ToString("N"));
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static int _seedBase = 700_000;
@@ -85,7 +89,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
             {
                 WorkflowRig.RegisterTestModule(services);
                 // S1.15a: the login logo is a stored file; the browser tests use a folder store and a scanner that finds nothing.
-                DocumentTestServices.Register(services, Path.Combine(Path.GetTempPath(), "erp-e2e-files-" + Guid.NewGuid().ToString("N")));
+                DocumentTestServices.Register(services, _files);
                 services.RemoveAll<IClock>();
                 services.AddSingleton<IClock>(clock);
                 // Access tokens are checked against the same test clock (the real time is also accepted, for the
@@ -883,7 +887,13 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
                 var enabled = (string[])(await new NpgsqlCommand("select coalesce(array_agg(code), '{}') from job.definitions where is_enabled", c).ExecuteScalarAsync(Ct))!;
                 await using var jobs = await Erp.IntegrationTests.Jobs.JobRig.ForExistingAsync(fx, code, clock, Ct);
-                await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
+                await jobs.RunUntilIdleAsync(jobs.Worker(extra: s =>
+                {
+                    // S1.86b: the same files as the API host and a printing browser, so a pass also checks an uploaded file and makes payslips.
+                    DocumentTestServices.Register(s, _files);
+                    s.RemoveAll<PdfRendererOptions>();
+                    s.AddSingleton(new PdfRendererOptions(null, NoSandbox: true, TimeoutSeconds: 90, Parallel: 2));
+                }), Ct);
                 await TenancyFixture.ExecAsync(c, "update job.definitions set is_enabled = true where code = any($1)", Ct, (object)enabled);
                 return Results.NoContent();
             }

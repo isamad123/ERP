@@ -1,0 +1,57 @@
+using System.Net;
+using System.Text;
+using Erp.IntegrationTests.Tenancy;
+
+namespace Erp.IntegrationTests.ImportCentre;
+
+/// <summary>The shipped roles <c>payroll_manager</c> and <c>hr_admin</c> use the import centre (product owner, 2026-12-26, R-2429): only for the types they may create records of, and they see nothing of the others.</summary>
+[Collection(TenancyGroup.Name)]
+public sealed class ImportRoleTests(TenancyFixture fx) : IAsyncLifetime
+{
+    private ImportRig _rig = null!;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync() => _rig = await ImportRig.StartAsync(fx, Ct, "irl");
+
+    public async ValueTask DisposeAsync() => await _rig.DisposeAsync();
+
+    [Theory]
+    [InlineData("payroll_manager", new[] { "hrm.pay_inputs" })]
+    [InlineData("hr_admin", new[] { "hrm.employees", "hrm.site_applicability", "hrm.sites", "hrm.tasks" })]
+    public async Task S187_FR_KRN_INT_03_FR_KRN_IAM_13_a_shipped_role_imports_its_own_types_and_neither_loads_nor_reads_another(string role, string[] own)
+    {
+        var user = await _rig.Docs.UserAsync(Ct, role);
+        var types = await _rig.GetAsync("/api/itg/imports/types", Ct, user);
+        Assert.True(types.Status == HttpStatusCode.OK, types.Text);
+        var all = types.Json.EnumerateArray().ToDictionary(t => t.GetProperty("code").GetString()!, t => t.GetProperty("canRun").GetBoolean());
+        Assert.Equal(own, all.Where(t => t.Value).Select(t => t.Key).Order(StringComparer.Ordinal));
+
+        foreach (var type in all.Where(t => !t.Value).Select(t => t.Key))
+        {
+            var template = await _rig.TemplateAsync(type, Ct);
+            var loaded = await _rig.UploadAsync(template, "rows.csv", Encoding.UTF8.GetBytes("code\r\nSECRETROW\r\n"), Ct, user);
+            Assert.True(loaded.Status == HttpStatusCode.Forbidden, $"{type}: {loaded.Status} {loaded.Text}");
+            Assert.Contains("errors.import.type_forbidden", loaded.Text, StringComparison.Ordinal);
+        }
+
+        // Somebody else's file of a type the role has no right for: not in the list, and its address answers "not found" to every reading and every step.
+        var (id, batch) = await _rig.UploadAndValidateAsync("org_units", "units.csv", Encoding.UTF8.GetBytes("company,code,name_en,name_ur,unit_type,hierarchy,parent,valid_from\r\nSECRETROW,U1,People,,DEPT,REPORTING,,2026-01-01\r\n"), Ct);
+        Assert.Equal(1, batch.GetProperty("errorRows").GetInt32());
+        var list = await _rig.GetAsync("/api/itg/imports/batches?limit=100", Ct, user);
+        Assert.True(list.Status == HttpStatusCode.OK, list.Text);
+        Assert.Empty(list.Json.GetProperty("items").EnumerateArray());
+        foreach (var path in new[] { "", "/errors", "/errors.csv" })
+        {
+            var read = await _rig.GetAsync($"/api/itg/imports/batches/{id}{path}", Ct, user);
+            Assert.True(read.Status is HttpStatusCode.NotFound, $"{path}: {read.Status}");
+            Assert.DoesNotContain("SECRETROW", read.Text, StringComparison.Ordinal);
+        }
+
+        foreach (var step in new[] { "validate", "commit", "rollback" })
+        {
+            var done = await _rig.PostJsonAsync($"/api/itg/imports/batches/{id}/{step}", new { skipErrors = true, reason = "try" }, Ct, user);
+            Assert.True(done.Status is HttpStatusCode.NotFound or HttpStatusCode.Forbidden, $"{step}: {done.Status} {done.Text}");
+        }
+    }
+}

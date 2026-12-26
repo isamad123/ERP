@@ -19,7 +19,7 @@ export interface RunSummary {
   employees: Record<string, number>; incomplete?: IncompleteEmployee[]; notEligible?: { employmentId: string }[]; calculation?: Calculation;
 }
 
-export interface FlagItem { employmentId: string; employeeNo: string | null; status: string; flags: string[]; open: string[]; accepted: string[]; approved?: string[]; blocking: boolean; excludedAs: string | null }
+export interface FlagItem { employmentId: string; employeeNo: string | null; status: string; flags: string[]; open: string[]; accepted: string[]; approved?: string[]; blocking: boolean; excludedAs: string | null; /** Months payroll locked without the employee (S1.87). */ lockedMonths?: { start: string; end: string }[] }
 export interface FlagsAnswer { runId: string; runNo: string; status: RunStatus; counts: Record<string, { raised: number; accepted: number }>; blocking: number; excluded: number; total: number; items: FlagItem[] }
 export interface ValidateAnswer { id: string; status: RunStatus; passed: boolean; employees: number; blocking: number; warningsOpen: number; accepted: number; flags: Record<string, { raised: number; accepted: number }> }
 
@@ -49,8 +49,9 @@ export const payRunApi = {
     return { ...run, stageLog: Array.isArray(run.stageLog) ? run.stageLog : [], employees: run.employees ?? {} };
   },
   create: (payGroupId: string, payPeriodId: string) => requestJson<{ id: string; runNo?: string }>('POST', '/api/hrm/pay-runs', { body: { payGroupId, payPeriodId } }),
-  calculate: (id: string, acceptOpenItems: boolean) => requestJson<unknown>('POST', runUrl(id, '/calculate'), { body: { acceptOpenItems } }),
-  recalculate: (id: string, freshSnapshot: boolean) => requestJson<unknown>('POST', runUrl(id, '/recalculate'), { body: { freshSnapshot } }),
+  /** `accept`: the reason for locking the attendance with days not processed or exceptions open (S1.86b, R-2420); without it the server refuses such a period. */
+  calculate: (id: string, accept: string | null) => requestJson<unknown>('POST', runUrl(id, '/calculate'), { body: accept === null ? {} : { acceptOpenItems: true, reason: accept } }),
+  recalculate: (id: string, freshSnapshot: boolean, accept: string | null) => requestJson<unknown>('POST', runUrl(id, '/recalculate'), { body: { freshSnapshot, ...(accept === null ? {} : { acceptOpenItems: true, reason: accept }) } }),
   cancelCalculation: (id: string) => requestJson<unknown>('POST', runUrl(id, '/cancel-calculation')),
   validate: (id: string) => requestJson<ValidateAnswer>('POST', runUrl(id, '/validate')),
   flags: (id: string, flag: string | null, signal?: AbortSignal) => requestJson<FlagsAnswer>('GET', runUrl(id, `/flags${flag ? `?flag=${enc(flag)}` : ''}`), { signal }),
