@@ -13,11 +13,11 @@ const ROWS = [
   { key: 'iam.a', value: 30, other: 12, canCopy: true, blocked: null }, { key: 'iam.b', value: 7, other: 3, canCopy: true, blocked: null },
   { key: 'iam.c', value: 1, other: 2, canCopy: false, blocked: 'stays' }, { key: 'hrm.new', value: null, other: true, canCopy: false, blocked: 'unknown' },
 ];
-interface Sent { method: string; url: string; body: Record<string, unknown> }
+interface Sent { method: string; url: string; body: Record<string, unknown>; raw: string }
 function serve(answer: (url: string) => Response) {
   const sent: Sent[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-    sent.push({ method: init?.method ?? 'GET', url, body: init?.body ? JSON.parse(String(init.body)) : {} });
+    sent.push({ method: init?.method ?? 'GET', url, body: init?.body ? JSON.parse(String(init.body)) : {}, raw: String(init?.body ?? '') });
     return answer(url);
   }));
   return sent;
@@ -65,5 +65,39 @@ describe('FR-ADM-SET-05 FR-ADM-SET-09 comparing and copying settings', () => {
     await user.upload(screen.getByLabelText('A settings file'), file('{}'));
     const table = await screen.findByRole('table', { name: 'Settings that differ' });
     expect(within(table).queryByRole('checkbox')).toBeNull();
+  });
+
+  it('keeps the server\'s text of a file, both ways: 7.50 stays 7.50, or the file would be refused as changed (review M4)', async () => {
+    const TEXT = '{"format":"erp.settings/1","madeAt":"2026-12-20T05:00:00Z","environment":"uat","settings":[{"key":"hrm.leave.hours_per_day","value":7.50}],"checksum":"c"}';
+    const saved: Blob[] = [];
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: (b: Blob) => { saved.push(b); return 'blob:x'; }, revokeObjectURL: () => undefined }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const sent = serve((url) => (url.includes('/file') ? new Response(TEXT, { status: 200, headers: { 'Content-Type': 'application/json' } }) : json([])));
+    open();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Save these settings as a file' }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(await saved[0]!.text()).toBe(TEXT);
+    expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('settings-2026-12-20.json');
+    await user.upload(screen.getByLabelText('A settings file'), file(TEXT));
+    expect(await screen.findByText(/This file comes from a UAT copy and was made on /)).toBeTruthy(); // where a file is from is said before anything is copied (L4)
+    expect(sent.at(-1)?.raw).toBe(`{"companyId":null,"file":${TEXT}}`);
+    click.mockRestore();
+  });
+
+  it('says when the file could not be made, and shows where two long texts part (review L3, L5)', async () => {
+    const [mine, theirs] = [`${'Same words. '.repeat(20)}We keep it for one year.`, `${'Same words. '.repeat(20)}We keep it for ten years.`];
+    serve((url) => (url.includes('/file') ? json({ title: 'errors.access.forbidden' }, 403) : json([{ key: 'iam.a', value: mine, other: theirs, canCopy: true, blocked: null }])));
+    open();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Save these settings as a file' }));
+    expect(await screen.findByText(/You are not allowed|permission/i)).toBeTruthy();
+    await user.upload(screen.getByLabelText('A settings file'), file('{}'));
+    const table = await screen.findByRole('table', { name: 'Settings that differ' });
+    const short = [...table.querySelectorAll('summary')].map((s) => s.textContent);
+    expect(short).toHaveLength(2);
+    expect(short[0]).toMatch(/one year\.$/);
+    expect(short[1]).toMatch(/ten years\.$/);
+    expect(within(table).getByText(theirs)).toBeTruthy();
   });
 });

@@ -22,8 +22,9 @@ describe('FR-ADM-NAV-07 the summary before something is published', () => {
   it('lists where, what is in force and what is new', async () => {
     const asked = show({ against: 1, changes: [{ path: 'days', before: '20', after: '25' }, { path: 'line 3', before: null, after: 'Dear' }], more: true });
     const table = await screen.findByRole('table', { name: 'What this changes' });
-    expect(within(table).getAllByRole('row').map((r) => r.textContent)).toEqual(['WhereIn forceNew', 'days2025', 'Line 3(nothing)Dear']);
+    expect(within(table).getAllByRole('row').map((r) => r.textContent)).toEqual(['WhereBeforeNew', 'days2025', 'Line 3(nothing)Dear']);
     expect(screen.getByText('There are more changes than are listed here.')).toBeTruthy();
+    expect(screen.getByText('Compared with version 1, the latest version:')).toBeTruthy(); // a policy's latest version need not be the one in force
     expect(asked).toEqual(['/api/hrm/policy-versions/v2/changes']);
   });
 

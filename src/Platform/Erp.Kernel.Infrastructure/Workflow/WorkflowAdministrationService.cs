@@ -333,7 +333,7 @@ public sealed class WorkflowAdministrationService(
         await work.ExecuteAsync("""
             update wf.workflow_versions set status = 'active', activated_at = $2, activated_by = $3, updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1
             """, ct, version.Id, work.Now, work.Actor).ConfigureAwait(false);
-        work.Change("wf.workflow_versions", version.Id, null, "status", ("status", "draft", "active"), ("activated_by", null, work.Actor), ("changes", null, summary));
+        work.Change("wf.workflow_versions", version.Id, null, "status", ("status", "draft", "active"), ("activated_by", null, work.Actor), ("definition", null, summary));
         await work.ExecuteAsync("""
             update wf.workflow_definitions set active_version_id = $2, status = 'active', updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1
             """, ct, definition.Id, version.Id, work.Now, work.Actor).ConfigureAwait(false);

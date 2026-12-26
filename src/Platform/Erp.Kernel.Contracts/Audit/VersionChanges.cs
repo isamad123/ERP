@@ -96,6 +96,8 @@ public static class VersionChanges
             {
                 Compare(path.Length == 0 ? name : path + "." + name, x?[name], y?[name], list);
             }
+
+            Emptied(path, before, x?.Count, after, y?.Count, "{}", "{…}", list);
         }
         else if (before is null or JsonArray && after is null or JsonArray && IsStructured(before as JsonArray, after as JsonArray))
         {
@@ -109,10 +111,24 @@ public static class VersionChanges
             {
                 list.Add(new VersionChange(path, string.Join(", ", x.Keys), string.Join(", ", y.Keys))); // the order counts: it is the order of the steps
             }
+
+            Emptied(path, before, x.Count, after, y.Count, "[]", "[…]", list);
         }
         else
         {
             list.Add(new VersionChange(path, Text(before), Text(after)));
+        }
+    }
+
+    /// <summary>
+    /// A part without values is a value of its own: in a leave policy <c>"encashment": {}</c> means "yes, without a limit" and a missing one means "no" (review S1.74d2 M1). So it is listed when it comes, goes, is
+    /// emptied or is filled; the values inside are listed as well.
+    /// </summary>
+    private static void Emptied(string path, JsonNode? before, int? countBefore, JsonNode? after, int? countAfter, string empty, string filled, List<VersionChange> list)
+    {
+        if (path.Length > 0 && ((before is not null && countBefore == 0) || (after is not null && countAfter == 0)))
+        {
+            list.Add(new VersionChange(path, before is null ? null : countBefore == 0 ? empty : filled, after is null ? null : countAfter == 0 ? empty : filled));
         }
     }
 

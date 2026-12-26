@@ -160,7 +160,10 @@ internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOr
         tracked.ValidTo = null;
         Bump(tracked, now, actor);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        await events.RecordAsync("hrm.policy_version_activated", "hrm.policy_version", version.Id, new { effective_from = from, changes = Changes(latest, version) }, db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
+        var transaction = db.Database.CurrentTransaction!.GetDbTransaction();
+        await events.RecordAsync("hrm.policy_version_activated", "hrm.policy_version", version.Id, new { effective_from = from, version = version.Version, against = latest?.Version }, transaction, ct).ConfigureAwait(false);
+        // The summary holds policy values: it stands under the column it is about, so whoever may not read policies does not read it in the change log either (review M2).
+        await events.RecordChangeAsync("hrm.policy_versions", version.Id, null, "parameters", Changes(latest, version), transaction, ct).ConfigureAwait(false);
     }
 
     /// <summary>What activating this version changes against the latest one that was in force (S1.74d2, FR-ADM-NAV-07).</summary>
