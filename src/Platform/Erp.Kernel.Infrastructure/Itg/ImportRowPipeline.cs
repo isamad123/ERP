@@ -77,6 +77,20 @@ public sealed class ImportRowPipeline
         return missing;
     }
 
+    /// <summary>
+    /// The headers that name a column of the import type but are not read by the template, so their values would be dropped without a word (review S1.87 M2): the template does not know the column, or it reads
+    /// it from another header the file does not have.
+    /// </summary>
+    public static IReadOnlyList<string> UnreadHeaders(ImportTypeDefinition type, TemplateMapping mapping, IReadOnlyList<string> headers)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(mapping);
+        ArgumentNullException.ThrowIfNull(headers);
+        return [.. headers.Where(h => TemplateMapping.Column(type, h) is { } column
+            && !mapping.Columns.Any(m => string.Equals(m.Source.Trim(), h, StringComparison.OrdinalIgnoreCase))
+            && !(MappedTo(mapping, column) is { } read && !string.IsNullOrWhiteSpace(read.Source) && IndexOf(headers, read.Source) >= 0)).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
     /// <summary>The cell texts of a row by the type's column names, after the template's transformations; nothing is looked up or checked (the problem file asks who may read the row, review S1.86 M2).</summary>
     public static Func<string?[], IReadOnlyDictionary<string, string?>> Texts(ImportTypeDefinition type, TemplateMapping mapping, IReadOnlyList<string> headers)
     {
@@ -91,7 +105,7 @@ public sealed class ImportRowPipeline
         }, StringComparer.Ordinal);
     }
 
-    private static TemplateColumn? MappedTo(TemplateMapping mapping, ImportColumnDefinition column) =>
+    internal static TemplateColumn? MappedTo(TemplateMapping mapping, ImportColumnDefinition column) =>
         mapping.Columns.FirstOrDefault(m => string.Equals(m.Field, column.Name, StringComparison.OrdinalIgnoreCase) || string.Equals(m.Field, column.Field, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Runs one row. With <paramref name="mapOnly"/> the writer is not called (the template test's mapped sample).</summary>

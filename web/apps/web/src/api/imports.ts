@@ -73,6 +73,8 @@ export interface ImportBatch {
   canCommit: boolean;
   canRollback: boolean;
   rollbackBlockedKey: string | null;
+  /** Columns of the file the import type knows and the template does not read (S1.87). */
+  unreadColumns?: string[];
 }
 
 export interface BatchError { rowNo: number; field: string | null; message: string; phase: 'validate' | 'commit' }

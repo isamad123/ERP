@@ -11,6 +11,7 @@
   "errors.import.unsupported_file": "Use a CSV or Excel (.xlsx) file.",
   "errors.import.empty_file": "The file is empty.",
   "errors.import.header_missing": "A column the template needs is missing from the file.",
+  "errors.import.column_not_read": "The template does not read this column, so its values are not taken over. Add the column to the template, or remove it from the file.",
   "errors.import.template_invalid": "The template is not valid.",
   "errors.import.template_exists": "A template with this code already exists.",
   "errors.import.wrong_state": "This import is not in a state where that can be done.",

@@ -42,9 +42,13 @@ public sealed class ImportService(
 {
     private const int MaxTestRows = 200;
     private const int MaxTestRead = 1000;
-    private const string BatchSelect = """
+    /// <summary>The notice of the check run about a column of the file the import type knows and the template does not read (review S1.87 M2); it stands beside the problems and is no wrong row.</summary>
+    public const string ColumnNotRead = "errors.import.column_not_read";
+
+    private const string BatchSelect = $"""
         select b.id, b.template_id, t.name_i18n::text, t.entity_type, coalesce(b.file_name, ''), b.status, b.mode, b.total_rows, b.ok_rows, b.error_rows, b.created_rows, b.updated_rows,
-               r.progress_pct, b.job_run_id, b.created_at, b.created_by, b.validated_at, b.committed_at, b.rolled_back_at, b.company_id, b.updated_at
+               r.progress_pct, b.job_run_id, b.created_at, b.created_by, b.validated_at, b.committed_at, b.rolled_back_at, b.company_id, b.updated_at,
+               array(select distinct e.field from itg.import_batch_errors e where e.batch_id = b.id and e.row_no = 1 and e.message = '{ColumnNotRead}' order by e.field)
         from itg.import_batches b
         join itg.import_templates t on t.id = b.template_id
         left join job.runs r on r.id = b.job_run_id
@@ -254,6 +258,8 @@ public sealed class ImportService(
             {
                 return new ImportTestResult(0, 0, errors, []);
             }
+
+            errors.AddRange(ImportRowPipeline.UnreadHeaders(type, mapping, sheet.Headers).Select(h => new ImportErrorView(1, h, ColumnNotRead, "validate")));
 
             var db = services.GetRequiredService<KernelDbContext>();
             await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -860,7 +866,7 @@ public sealed class ImportService(
         }
 
         return new ImportBatchView(b.Id, b.TemplateId, b.TemplateName, b.EntityType, b.FileName, b.Status, b.Mode, b.TotalRows, b.OkRows, b.ErrorRows, b.CreatedRows, b.UpdatedRows, b.Progress, b.JobRunId,
-            b.CreatedAt, b.CreatedBy, b.ValidatedAt, b.CommittedAt, b.RolledBackAt, b.Status == "validated" && (b.OkRows ?? 0) > 0, canRollback, blocked);
+            b.CreatedAt, b.CreatedBy, b.ValidatedAt, b.CommittedAt, b.RolledBackAt, b.Status == "validated" && (b.OkRows ?? 0) > 0, canRollback, blocked, b.UnreadColumns);
     }
 
     private static async Task<int> RollbackDaysAsync(NpgsqlConnection c, DateTimeOffset now, CancellationToken ct)
@@ -951,11 +957,11 @@ public sealed class ImportService(
     private static ImportTemplateView ReadTemplate(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), JsonSerializer.Deserialize<Dictionary<string, string>>(r.GetString(2)) ?? [], r.GetString(3), r.GetString(4), r.GetString(5), r.GetBoolean(6), r.GetInt32(7), r.GetBoolean(8), r.GetInt64(9), JsonNode.Parse(r.GetString(10)));
 
     internal sealed record BatchRead(Guid Id, Guid TemplateId, IReadOnlyDictionary<string, string> TemplateName, string EntityType, string FileName, string Status, string Mode, int? TotalRows, int? OkRows, int? ErrorRows, int? CreatedRows,
-        int? UpdatedRows, decimal? Progress, Guid? JobRunId, DateTimeOffset CreatedAt, Guid CreatedBy, DateTimeOffset? ValidatedAt, DateTimeOffset? CommittedAt, DateTimeOffset? RolledBackAt, Guid CompanyId, DateTimeOffset UpdatedAt);
+        int? UpdatedRows, decimal? Progress, Guid? JobRunId, DateTimeOffset CreatedAt, Guid CreatedBy, DateTimeOffset? ValidatedAt, DateTimeOffset? CommittedAt, DateTimeOffset? RolledBackAt, Guid CompanyId, DateTimeOffset UpdatedAt, IReadOnlyList<string> UnreadColumns);
 
     private static BatchRead ReadBatch(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetGuid(1), JsonSerializer.Deserialize<Dictionary<string, string>>(r.GetString(2)) ?? [], r.GetString(3), r.GetString(4), r.GetString(5), r.GetString(6),
         Int(r, 7), Int(r, 8), Int(r, 9), Int(r, 10), Int(r, 11), r.IsDBNull(12) ? null : r.GetDecimal(12), r.IsDBNull(13) ? null : r.GetGuid(13), r.GetFieldValue<DateTimeOffset>(14), r.GetGuid(15),
-        Time(r, 16), Time(r, 17), Time(r, 18), r.GetGuid(19), r.GetFieldValue<DateTimeOffset>(20));
+        Time(r, 16), Time(r, 17), Time(r, 18), r.GetGuid(19), r.GetFieldValue<DateTimeOffset>(20), r.GetFieldValue<string[]>(21));
 
     private static int? Int(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetInt32(i);
 
