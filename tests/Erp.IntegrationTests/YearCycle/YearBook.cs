@@ -127,17 +127,11 @@ internal sealed class YearBook
     private readonly List<Payment> _payments = [];
     private readonly List<FundEntry> _fund = [];
     private readonly Dictionary<string, decimal> _paidOutOnLeaving = new(StringComparer.Ordinal);
-    private readonly bool _asBuilt;
 
     /// <param name="script">The people and dates.</param>
-    /// <param name="asBuilt">
-    /// False: the right book, the one every figure is held against. True: the same book with the reported product defects of <see cref="YearOpenDefects"/> repeated on purpose. It is
-    /// used only to tell a difference that is exactly one of those from any other: it never makes a figure right.
-    /// </param>
-    public YearBook(YearScript script, bool asBuilt = false)
+    public YearBook(YearScript script)
     {
         _script = script;
-        _asBuilt = asBuilt;
         foreach (var s in script.People)
         {
             if (s.Loan is { } loan)
@@ -263,13 +257,8 @@ internal sealed class YearBook
             if (s.Corrected is { } c && c.Month == month)
             {
                 mine[^1].Reversed = true;
-                var reversed = paid[month];
                 paid.Remove(month);
                 mine.Add(Full(s, month, Runs.Correction, Known(s, YearScript.PayrollOn(month), afterTheRun: true), paid, mine));
-                if (_asBuilt)
-                {
-                    paid[month] = reversed; // defect D1: later differences are worked out against the reversed payslip, as if the correction run had not paid
-                }
             }
         }
 
@@ -606,7 +595,7 @@ internal sealed class YearBook
 
         if (s.Leaves is { } gone && gone.LastDay <= end)
         {
-            return _asBuilt ? SetAside(person, kind, MonthOf(gone.LastDay).AddMonths(-1)) : 0m; // defect D4: the amount of the month before stays for good
+            return 0m;
         }
 
         var basic = Known(s, YearScript.PayrollOn(month), afterTheRun: true).Where(p => p.From <= end).OrderBy(p => p.From).Last().Basic;
@@ -617,32 +606,18 @@ internal sealed class YearBook
     private decimal DaysSetAside(Story s, DateOnly end)
     {
         var mine = _leave.Where(e => e.Person == s.Key && e.Type == "ANNUAL").ToList();
-        if (_asBuilt)
-        {
-            // Defect D3: the entries are read by their dates alone, so the carried days are missing on 31 December.
-            return mine.Where(e => e.On <= end).GroupBy(e => e.Year).Sum(g => Math.Min(Math.Max(0m, g.Sum(e => e.Quantity)), TestRules.PayOutCap));
-        }
-
         var days = mine.Where(e => e.On <= end).Sum(e => e.Quantity) + mine.Where(e => e.Kind == "carry_forward" && e.Quantity > 0m && e.On == end.AddDays(1)).Sum(e => e.Quantity);
         return Math.Min(Math.Max(0m, days), TestRules.PayOutCap);
     }
 
-    /// <summary>The currency word of an amount set aside for leave: the company's own, always. As built (defect D2) it is "XXX" when nothing would be paid out.</summary>
-    public string SetAsideCurrency(string person, string kind, DateOnly month) =>
-        _asBuilt && kind != "gratuity" && DaysSetAside(_script.People.Single(p => p.Key == person), YearScript.MonthEnd(month)) == 0m ? "XXX" : CompanyCurrency;
-
-    /// <summary>The currency word of the journal entry of the leave set aside: as built (defect D2) that of the first person written, so "XXX" when nobody has a day to be paid out.</summary>
-    public string LeaveJournalCurrency(DateOnly month) =>
-        _script.People.Where(p => p.Joined <= YearScript.MonthEnd(month)).All(p => SetAsideCurrency(p.Key, "leave_encashment", month) == "XXX") ? "XXX" : CompanyCurrency;
-
+    /// <summary>The currency word of every amount set aside and of its journal entry: the company's own, also when nothing would be paid out.</summary>
     public const string CompanyCurrency = "the company's currency";
 
-    /// <summary>The certificate's taxed income and tax deducted: what the payslips add up to. As built (defect D5) income and tax at a rate of its own are counted twice.</summary>
+    /// <summary>The certificate's taxed income and tax deducted: what the payslips add up to. Income and tax at a rate of its own count once.</summary>
     public (decimal Income, decimal Tax) Certificate(string person, int taxYear)
     {
         var mine = _slips.Where(x => x.Person == person && !x.Reversed && YearScript.TaxYear(x.Month) == taxYear).ToList();
-        var apart = _asBuilt ? mine.Where(x => x.Run == Runs.Bonus).ToList() : [];
-        return (mine.Sum(x => x.Taxable) + apart.Sum(x => x.Taxable), mine.Sum(x => x.Of(Parts.Tax)) + apart.Sum(x => x.Of(Parts.Tax)));
+        return (mine.Sum(x => x.Taxable), mine.Sum(x => x.Of(Parts.Tax)));
     }
 
     // ------------------------------------------------------------------ payments

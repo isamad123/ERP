@@ -21,6 +21,9 @@ internal sealed class MonthCheck(string id, DateOnly month)
 
     public List<Finding> Findings { get; } = [];
 
+    /// <summary>Every figure looked at, right or wrong: a corrected defect counts as gone only when its figures were looked at.</summary>
+    public HashSet<(string Person, string Figure)> Looked { get; } = [];
+
     /// <summary>The month's main figures in words, for the report ("net pay 1,234.00").</summary>
     public List<string> Figures { get; } = [];
 
@@ -30,6 +33,7 @@ internal sealed class MonthCheck(string id, DateOnly month)
     public void Same(string person, string figure, decimal expected, decimal actual)
     {
         Compared++;
+        Looked.Add((person, figure));
         if (expected != actual)
         {
             Findings.Add(new Finding(Id, Month, person, figure, Text(expected), Text(actual)));
@@ -39,6 +43,7 @@ internal sealed class MonthCheck(string id, DateOnly month)
     public void Same(string person, string figure, string expected, string actual)
     {
         Compared++;
+        Looked.Add((person, figure));
         if (!string.Equals(expected, actual, StringComparison.Ordinal))
         {
             Findings.Add(new Finding(Id, Month, person, figure, expected, actual));
@@ -433,7 +438,7 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
                 c.Same(s.Key, name + ": movements added up", mine.Count == 0 ? 0m : mine[^1].Balance, mine.Sum(a => a.Movement));
                 foreach (var row in mine.Where(a => a.Month == c.Month))
                 {
-                    c.Same(s.Key, name + ": currency", book.SetAsideCurrency(s.Key, kind, c.Month), row.Currency == f.Currency ? YearBook.CompanyCurrency : row.Currency);
+                    c.Same(s.Key, name + ": currency", YearBook.CompanyCurrency, row.Currency == f.Currency ? YearBook.CompanyCurrency : row.Currency);
                 }
             }
         }
@@ -477,7 +482,7 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
         foreach (var e in ofMonth.Where(e => e.Facts.Count > 0))
         {
             var ofLeave = e.Source == "hrm.liability_accrual" && e.Facts[0].Key == "leave_encashment";
-            c.Same("the company", ofLeave ? "currency of the journal entry of the leave set aside" : $"currency of the journal entry {e.Source}", ofLeave ? book.LeaveJournalCurrency(c.Month) : YearBook.CompanyCurrency,
+            c.Same("the company", ofLeave ? "currency of the journal entry of the leave set aside" : $"currency of the journal entry {e.Source}", YearBook.CompanyCurrency,
                 e.Currency == f.Currency ? YearBook.CompanyCurrency : e.Currency);
         }
 

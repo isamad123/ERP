@@ -13,7 +13,7 @@ public sealed class YearCycleTests(TenancyFixture fx, YearCycleFixture year) : I
 {
     public static TheoryData<string> Invariants => [.. YearInvariants.All.Select(a => a.Id)];
 
-    public static TheoryData<string> Defects => [.. YearOpenDefects.All.Select(d => d.Id)];
+    public static TheoryData<string> Defects => [.. YearDefects.All.Select(d => d.Id)];
 
     public static TheoryData<string, string> Proofs
     {
@@ -43,14 +43,16 @@ public sealed class YearCycleTests(TenancyFixture fx, YearCycleFixture year) : I
         Assert.True(fresh.Count == 0, $"{fresh.Count} new differences:{Environment.NewLine}{string.Join(Environment.NewLine, fresh.Take(60))}");
     }
 
-    /// <summary>One failing case for each reported product defect, red until the product is corrected (R-2120).</summary>
+    /// <summary>One case for each reported product defect: red until the product is corrected (R-2120), and red again if its figures are ever wrong again or no longer looked at.</summary>
     [Theory]
     [MemberData(nameof(Defects))]
     public void FR_KRN_QAS_01_reported_defect_is_corrected(string defect)
     {
         ReachedTheEnd();
-        var open = year.Run.Outcome.Reported.Where(r => r.Defect.Id == defect).Select(r => r.Finding).ToList();
-        Assert.True(open.Count == 0, $"{YearOpenDefects.All.Single(d => d.Id == defect).Title}: still {open.Count} wrong figures:{Environment.NewLine}{string.Join(Environment.NewLine, open.Take(12))}");
+        var reported = YearDefects.All.Single(d => d.Id == defect);
+        Assert.True(year.Run.Outcome.LookedAt(reported), "none of its figures was looked at");
+        var wrong = year.Run.Outcome.Wrong(reported);
+        Assert.True(wrong.Count == 0, $"{reported.Title}: {wrong.Count} wrong figures:{Environment.NewLine}{string.Join(Environment.NewLine, wrong.Take(12))}");
     }
 
     [Theory]

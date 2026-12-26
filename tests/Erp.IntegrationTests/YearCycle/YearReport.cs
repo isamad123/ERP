@@ -14,8 +14,11 @@ internal sealed class YearOutcome
     /// <summary>Findings no reported defect explains to the last figure: each is a failure somebody must look at.</summary>
     public List<Finding> New { get; } = [];
 
-    /// <summary>Findings that are exactly a reported defect (<see cref="YearOpenDefects"/>), still wrong and still shown.</summary>
-    public List<(OpenDefect Defect, Finding Finding)> Reported { get; } = [];
+    /// <summary>The reported defects that are still open; a test puts its own here.</summary>
+    public IReadOnlyList<ReportedDefect> Open { get; init; } = [.. YearDefects.All.Where(d => d.Corrected is null)];
+
+    /// <summary>Findings that are exactly an open defect, still wrong and still shown.</summary>
+    public List<(ReportedDefect Defect, Finding Finding)> Reported { get; } = [];
 
     public string? Hash { get; set; }
 
@@ -25,6 +28,12 @@ internal sealed class YearOutcome
     public string? Stopped { get; set; }
 
     public TimeSpan Took { get; set; }
+
+    /// <summary>Whether figures a defect made wrong were looked at in this run.</summary>
+    public bool LookedAt(ReportedDefect defect) => Checks.Any(c => c.Looked.Any(l => defect.Covers(new Finding(c.Id, c.Month, l.Person, l.Figure, string.Empty, string.Empty))));
+
+    /// <summary>The figures of a defect that are wrong in this run, whichever way they are counted.</summary>
+    public IReadOnlyList<Finding> Wrong(ReportedDefect defect) => [.. New.Concat(Reported.Select(r => r.Finding)).Where(defect.Covers)];
 
     /// <summary>
     /// The checks of one month: every difference from the right book, told apart as reported or new. A difference is "reported" only when the as-built checks, whose book repeats the
@@ -38,7 +47,7 @@ internal sealed class YearOutcome
         Checks.AddRange(right);
         foreach (var finding in right.SelectMany(c => c.Findings))
         {
-            if (!unexplained.Contains((finding.Invariant, finding.Month, finding.Person, finding.Figure)) && YearOpenDefects.Of(finding) is { } defect)
+            if (!unexplained.Contains((finding.Invariant, finding.Month, finding.Person, finding.Figure)) && Open.FirstOrDefault(d => d.Covers(finding)) is { } defect)
             {
                 Reported.Add((defect, finding));
             }
@@ -123,6 +132,17 @@ internal static class YearReport
             }
         }
 
+        if (YearDefects.All.Where(d => d.Corrected is not null).ToList() is { Count: > 0 } corrected)
+        {
+            b.Add(new("h2", "Found by this suite and corrected since"));
+            b.Add(new("p", "The figures of these are checked in every run. If one is wrong again, it stands above as a new difference."));
+            b.Add(new("table", string.Empty,
+            [
+                ["Id", "What was wrong", "Ruling", "Now"],
+                .. corrected.Select(d => (IReadOnlyList<string>)[d.Id, d.Title, d.Corrected!, o.Wrong(d).Count > 0 ? Fail : o.LookedAt(d) ? Pass : "NOT CHECKED"]),
+            ]));
+        }
+
         b.Add(new("h2", "Every month and every check"));
         b.Add(new("p", $"{Pass}: every figure agrees. {Known}: some figures are wrong, all of them because of the reported defects above. {Fail}: a new difference. {Start}: the first fingerprints were taken, there is nothing to compare them with yet. The number is how many figures were compared."));
         var ids = YearInvariants.All.Select(a => a.Id).Where(id => id != "9").ToList();
@@ -159,7 +179,7 @@ internal static class YearReport
         b.Add(new("h2", "Who is in the simulation"));
         b.Add(new("table", string.Empty, [["Person", "Story"], .. o.Script.People.Select(p => (IReadOnlyList<string>)[p.Key, p.Says])]));
         b.Add(new("h2", "Not covered"));
-        b.Add(new("p", "Waiting for work that is not finished yet:"));
+        b.Add(new("p", "Not in the simulation yet:"));
         b.Add(new("list", string.Empty, [.. YearScript.Later.Select(l => (IReadOnlyList<string>)[$"{l.What} ({l.WaitsFor})"])]));
         b.Add(new("p", "Not looked at by this suite:"));
         b.Add(new("list", string.Empty, [.. YearScript.NotCovered.Select(l => (IReadOnlyList<string>)[l])]));

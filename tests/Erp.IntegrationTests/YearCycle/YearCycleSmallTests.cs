@@ -43,11 +43,12 @@ public sealed partial class YearCycleSmallTests(TenancyFixture fx)
         var script = YearScript.Full("s183");
         var june = YearScript.Day(2032, 6, 1);
         const string figure = "tax certificate 2031: tax deducted";
-        var (right, wrong) = (new YearBook(script).Certificate("BONUS", 2031).Tax, new YearBook(script, asBuilt: true).Certificate("BONUS", 2031).Tax);
-        Assert.Equal(right + 6_000m, wrong);
+        var right = new YearBook(script).Certificate("BONUS", 2031).Tax;
+        var wrong = right + 6_000m; // the tax of the bonus run counted twice, as D5 did before it was corrected
+        var open = YearDefects.All.Single(d => d.Id == "D5") with { Corrected = null };
         YearOutcome With(string person, decimal stored)
         {
-            var outcome = new YearOutcome { Script = script };
+            var outcome = new YearOutcome { Script = script, Open = [open] };
             MonthCheck Against(decimal expected)
             {
                 var check = new MonthCheck("5", june);
@@ -65,7 +66,23 @@ public sealed partial class YearCycleSmallTests(TenancyFixture fx)
         Assert.Empty(With("BONUS", wrong + 1m).Reported);
         Assert.Single(With("BONUS", wrong + 1m).New);
         Assert.Single(With("STEADY", wrong).New); // no reported defect is about this person
-        Assert.Empty(With("BONUS", right).New.Concat(With("BONUS", right).Reported.Select(r => r.Finding))); // corrected: nothing left
+        Assert.Empty(With("BONUS", right).Wrong(open)); // corrected: nothing left
+        Assert.True(With("BONUS", right).LookedAt(open));
+        Assert.False(With("STEADY", right).LookedAt(open));
+    }
+
+    /// <summary>A corrected defect that comes back is a new difference, and its own case names it.</summary>
+    [Fact]
+    public void FR_KRN_QAS_01_a_corrected_defect_that_comes_back_is_a_new_difference()
+    {
+        var outcome = new YearOutcome { Script = YearScript.Full("s183") };
+        Assert.Empty(outcome.Open);
+        var check = new MonthCheck("5", YearScript.Day(2032, 6, 1));
+        check.Same("BONUS", "tax certificate 2031: tax deducted", 1m, 2m);
+        outcome.Add([check], [check]);
+        Assert.Empty(outcome.Reported);
+        Assert.Single(outcome.New);
+        Assert.Single(outcome.Wrong(YearDefects.All.Single(d => d.Id == "D5")));
     }
 
     /// <summary>R-2118: a simulation that stopped still leaves a report, and its first line says so.</summary>
