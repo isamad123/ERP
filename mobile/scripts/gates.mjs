@@ -4,7 +4,7 @@
 //  2. the native dependency list names every library with a permissive licence (D-09);
 //  3. no hard-coded host of a customer or the vendor in app source (the host is set at setup, R-622);
 //  4. no build output (a `build/` or `.gradle/` folder) in the repository (S1.65b review M4);
-//  5. background location is never asked for (S1.68a, R-1015; scripts/permissions.mjs);
+//  5. background location is never asked for, and only the trail's own service takes positions in the foreground (S1.68a, R-1015; S1.81e, R-2260; scripts/permissions.mjs);
 //  6. the security rules of the app's own code, configuration and lockfile (S1.76b, R-2310; scripts/security.mjs).
 // `--self-test` proves each gate fails on a planted problem. The secret scan itself is gitleaks (CI).
 import { execFileSync } from 'node:child_process';
@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDownloadFailure } from './downloads.mjs';
-import { BACKGROUND, mergedManifestProblems, mergedSecurityProblems, permissionSourceProblems, transferProblems } from './permissions.mjs';
+import { BACKGROUND, TRAIL_SERVICE, mergedManifestProblems, mergedSecurityProblems, permissionSourceProblems, transferProblems } from './permissions.mjs';
 import { configProblems, packageProblems, sourceProblems } from './security.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -69,8 +69,21 @@ if (process.argv[2] === '--self-test') {
   if (buildOutputProblems(['mobile/apps/app/modules/erp-security/android/build/outputs/aar/x.aar', 'mobile/scripts/build-android.mjs']).length !== 1) failures.push('a build output folder was not caught');
   if (permissionSourceProblems({ android: { blockedPermissions: [] } }, {}).length !== 1) failures.push('an app.json that does not block background location was not caught');
   if (permissionSourceProblems({ android: { blockedPermissions: [BACKGROUND] } }, { 'x/AndroidManifest.xml': `<uses-permission android:name="${BACKGROUND}" />` }).length !== 1) failures.push('a manifest asking for background location was not caught');
-  if (mergedManifestProblems(`<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /><uses-permission android:name="${BACKGROUND}" />`).length !== 1) failures.push('a merged manifest with background location was not caught');
-  if (mergedManifestProblems(`<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /><uses-permission android:name="${BACKGROUND}" tools:node="remove" />`).length !== 0) failures.push('a removed background permission was refused');
+  const fine = '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />';
+  const trail = `<uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" /><service android:name="${TRAIL_SERVICE}" android:exported="false" android:foregroundServiceType="location" />`;
+  if (mergedManifestProblems(`${fine}${trail}<uses-permission android:name="${BACKGROUND}" />`).length !== 1) failures.push('a merged manifest with background location was not caught');
+  if (mergedManifestProblems(`${fine}${trail}<uses-permission android:name="${BACKGROUND}" tools:node="remove" />`).length !== 0) failures.push('a removed background permission was refused');
+  // S1.81e, R-2260 and R-2272: the trail's service, and nobody else's
+  for (const [text, trails, what] of [
+    [`${fine}${trail.replace('"false"', '"true"')}`, true, 'a trail service other apps can start'],
+    [`${fine}${trail.replace('Type="location"', 'Type="location|camera"')}`, true, 'a trail service of another type too'],
+    [`${fine}${trail}<service android:name="some.library.Tracker" android:foregroundServiceType="location" />`, true, 'a library that takes positions'],
+    [fine, true, 'a package that lost the trail service'], [`${fine}${trail}`, false, 'a trail service in a package without trails'],
+  ]) if (mergedManifestProblems(text, trails).length !== 1) failures.push(`${what} was not caught`);
+  if (mergedManifestProblems(fine, false).length !== 0) failures.push('a package without trails was refused');
+  const own = { android: { blockedPermissions: [BACKGROUND] } };
+  if (permissionSourceProblems(own, { 'apps/app/modules/erp-trail/AndroidManifest.xml': trail }).length !== 0) failures.push('the trail module was refused');
+  if (permissionSourceProblems(own, { 'apps/app/modules/other/AndroidManifest.xml': trail }).length !== 1) failures.push('another module with a foreground location service was not caught');
   // R-1803: the backup and transfer rules of the release package (checked after the build by scripts/build-android.mjs)
   const places = ['root', 'file', 'database', 'sharedpref', 'external', 'device_root', 'device_file', 'device_database', 'device_sharedpref'].map((d) => `<exclude domain="${d}" path="." />`).join('');
   const rules = `<data-extraction-rules><cloud-backup>${places}</cloud-backup><device-transfer>${places}</device-transfer></data-extraction-rules>`;
@@ -99,6 +112,8 @@ if (process.argv[2] === '--self-test') {
   };
   for (const [what, files] of Object.entries(planted)) if (sourceProblems(files).length !== 1) failures.push(`${what} was not caught`);
   if (sourceProblems({ [src]: "// console.log is not used, see 'erp.session.x'\nconst url = 'https://x';", 'mobile/apps/app/src/leave/x.test.ts': 'console.log(1)' }).length !== 0) failures.push('a comment or a test was refused');
+  // A module's `checks/` program runs on the build machine only (S1.81e); the same line in the module itself is caught.
+  for (const [folder, n] of [['checks/src', 0], ['android/src/main/java', 1]]) if (sourceProblems({ [`mobile/apps/app/modules/erp-trail/${folder}/A.kt`]: 'println("x")' }).length !== n) failures.push(`log output in ${folder} was judged wrongly`);
   const goodExpo = { android: { allowBackup: false }, plugins: [['expo-sqlite', { useSQLCipher: true }], './plugins/erp-security.js'] };
   const goodNet = '<network-security-config><base-config cleartextTrafficPermitted="false"><trust-anchors><certificates src="system" /></trust-anchors></base-config></network-security-config>';
   const goodHttp = '.followRedirects(false).followSslRedirects(false)';
@@ -121,7 +136,7 @@ if (process.argv[2] === '--self-test') {
   // a line inside an XML comment is not there: it is neither refused nor taken for the permission it names
   if (mergedSecurityProblems(`${goodManifest}<!-- <uses-permission android:name="android.permission.READ_CONTACTS" />\n<service android:name="x.Y" android:exported="true"> -->`).length !== 0) failures.push('a commented-out line of a merged manifest was refused');
   if (mergedSecurityProblems(`<!-- a --><uses-permission android:name="android.permission.READ_CONTACTS" /><!-- b -->${goodManifest}`).length !== 1) failures.push('a permission between two comments was not caught');
-  if (mergedManifestProblems('<!-- <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /> -->').length !== 1) failures.push('a commented-out location permission was taken for a real one');
+  if (mergedManifestProblems('<!-- <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /> -->', false).length !== 1) failures.push('a commented-out location permission was taken for a real one');
   // R-2204: the phone build is tried again after a failed download only
   for (const text of ["Plugin [id: 'x', version: '1.0.0'] was not found in any of the following sources:", "Could not GET 'https://repo.example/x.pom'. Received status code 503 from server", 'Could not resolve com.example:x:1.0'])
     if (!isDownloadFailure(text)) failures.push(`a failed download was not recognised: ${text}`);

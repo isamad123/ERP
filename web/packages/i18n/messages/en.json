@@ -209,6 +209,7 @@
   "licence.locked.admin": "Your data is kept safe, but it cannot be used until the licence is renewed. You can open the licence page and export data.",
   "licence.locked.open": "Open the licence page",
   "licence.locked.export": "Export data",
+  "licence.locked.copy": "Copy of all company data",
   "licence.limit.title": "A licence limit is almost reached",
   "licence.limit.body": "{name}: {used} of {max} in use ({percent} percent).",
   "licence.limit.usersNamed": "Named users",

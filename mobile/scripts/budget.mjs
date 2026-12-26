@@ -6,7 +6,8 @@ import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeF
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { attribute, check } from '../../build/feature-budget.mjs';
-import { sources } from './feature-sizes.mjs';
+import { REPORT, sources } from './feature-sizes.mjs';
+import { bundleProblems } from './left-out-check.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const budget = JSON.parse(readFileSync(join(root, 'budget.json'), 'utf8'));
@@ -52,6 +53,11 @@ if (process.argv.includes('--features')) {
     { key: 'texts', allowance: 'allowanceTexts', measured: 'measuredTexts', unit: 'B', round: 0 },
   ], result, base?.features);
   failures.push(...features.failures);
+  // S1.81e (R-2261): nothing in the bundle asks for a component of React Native that a release leaves out.
+  const modules = Object.keys(JSON.parse(readFileSync(REPORT, 'utf8')).sources).map((p) => join(root, p.replace(/^.*?\/(?=(node_modules|apps|packages)\/)/, ''))).filter(existsSync);
+  const missing = bundleProblems(modules);
+  failures.push(...missing);
+  if (!missing.length) console.log(`components left out of React Native: none is asked for by the ${modules.length} modules of the bundle`);
   writeFileSync(join(root, 'apps', 'app', 'dist', 'size-features.json'), JSON.stringify({ hermesBytes: hermes, features: result.sizes }, null, 2) + '\n');
   const change = base ? ` (${hermes - base.hermesBytes >= 0 ? '+' : ''}${hermes - base.hermesBytes} B against the base build)` : '';
   const report = [...features.lines, `Hermes bundle: ${hermes} B of ${budget.hermesBundleBytes}${change}, ceiling ${budget.ceilingBytes}`].join('\n');

@@ -46,15 +46,20 @@ export const exportsApi = {
     requestJson<ExportPage>('GET', `${base}${query({ all: filters.all, status: filters.status, cursor: filters.cursor })}`, signal ? { signal } : {}),
   /** Saves the file the browser keeps (never shown in the page); the name is the server's. */
   download: async (view: ExportView): Promise<void> => {
-    const response = await send('GET', `${base}/${encodeURIComponent(view.id)}/download`);
-    if (!response.ok) throw await problemOf(response);
-    const url = URL.createObjectURL(await response.blob());
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = view.fileName ?? `export.${view.format}`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    await saveFile(`${base}/${encodeURIComponent(view.id)}/download`, view.fileName ?? `export.${view.format}`);
   },
 };
+
+/** Fetches a file with the person's session and hands it to the browser to keep; without a name, under the name the server gives it. */
+export async function saveFile(path: string, name?: string): Promise<void> {
+  const response = await send('GET', path);
+  if (!response.ok) throw await problemOf(response);
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name ?? /filename="?([^";]+)"?/.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? 'file';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}

@@ -195,6 +195,10 @@ public static class CSharpEmitter
             {
                 output.Add($"{infraRoot}/{N.ModuleProject(sample)}ResourceCatalog.g.cs", ResourceCatalog(module.Key, tables.Where(HasRepository).ToList()));
                 output.Add($"{infraRoot}/{N.ModuleProject(sample)}AuditCatalog.g.cs", AuditCatalog(module.Key, tables));
+                if (module.Key == "hrm")
+                {
+                    output.Add($"{infraRoot}/{N.ModuleProject(sample)}DataAreas.g.cs", DataAreas(N.ModuleProject(sample), tables));
+                }
             }
             if (module.Key == "controlplane")
             {
@@ -1439,6 +1443,27 @@ public static class CSharpEmitter
         }
 
         w.Line("];");
+        w.Close();
+        return w.ToString();
+    }
+
+    /// <summary>The part of the data design each table comes from (S1.74d3, FR-ADM-DAT-09): how a copy of all data names what it left out, instead of naming every table.</summary>
+    private static string DataAreas(string project, List<Table> tables)
+    {
+        var w = new CodeWriter();
+        w.Line(Header).Line($"namespace Erp.{project}.Infrastructure.Generated;").Line();
+        w.Line("/// <summary>The part of the data design each table comes from, for example <c>hrm.pay</c> (slice S1.74d3).</summary>");
+        w.Open($"public static class {project}DataAreas");
+        w.Line("public static global::System.Collections.Generic.IReadOnlyDictionary<string, string> All { get; } = new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal)");
+        w.Line("{");
+        foreach (var t in tables)
+        {
+            // A table every module has (its message tables) comes from no part of the design: it belongs to the module as a whole.
+            var part = Path.GetFileNameWithoutExtension(t.SourceFile);
+            w.Line($"    [{CodeWriter.CSharpString(t.FullName)}] = {CodeWriter.CSharpString(part.StartsWith(t.Schema + "-", StringComparison.Ordinal) ? part.Replace('-', '.') : t.Schema)},");
+        }
+
+        w.Line("};");
         w.Close();
         return w.ToString();
     }

@@ -7,6 +7,7 @@ using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Attendance;
 using Erp.IntegrationTests.Location;
 using Erp.IntegrationTests.Tenancy;
+using Erp.IntegrationTests.Trails;
 using Erp.Kernel.Contracts.Attendance;
 using Erp.Kernel.Infrastructure.ControlPlane.Platform;
 using Erp.Kernel.Infrastructure.Identity;
@@ -22,6 +23,7 @@ namespace Erp.IntegrationTests.OfflineMatrix;
 internal sealed class OfflineMatrixRig
 {
     public const int ChunkBytes = 65536;
+    private const string TrailKind = "hrm.trail.points";
 
     private readonly TenancyFixture _fx;
     private readonly AccessHarness _h;
@@ -32,6 +34,7 @@ internal sealed class OfflineMatrixRig
     private string _category = string.Empty;
     private string _serviceKind = string.Empty;
     private string? _claims;
+    private Guid _trailAssignment;
 
     private OfflineMatrixRig(TenancyFixture fx, AccessHarness h, LocationRig geo) => (_fx, _h, _geo) = (fx, h, geo);
 
@@ -62,9 +65,37 @@ internal sealed class OfflineMatrixRig
 
         // A punch made hours ago is judged by the notice in force then (review S1.64b M2): four days pass, so every capture of the matrix comes after the notice was published and accepted.
         await rig.RowAsync("hrm.attendance.mobile_punch");
+        await rig.TrailsAsync();
         h.Clock.Advance(TimeSpan.FromDays(4));
         return rig;
     }
+
+    /// <summary>
+    /// The company records work-time trails (S1.81e, CR-199): rules, notice, legal review, the switch, and the row's employee assigned from the next working day on, who said yes. The four days
+    /// that pass afterwards put every session of the matrix inside the assignment.
+    /// </summary>
+    private async Task TrailsAsync()
+    {
+        var row = await RowAsync(TrailKind);
+        var trails = await TrailRig.OnAsync(_h, _geo);
+        var rules = TrailRig.Rules(_geo.Org.Company);
+        rules["maxPointsPerDay"] = 1000; // the row sends more points in one day than a person would
+        await trails.RulesAsync(rules);
+        await trails.NoticeAsync();
+        await trails.LegalReviewAsync();
+        await trails.SwitchOnAsync();
+        _trailAssignment = (await trails.AssignAsync(trails.Named(await trails.EarliestAsync(), null, row.Employment))).GetProperty("id").GetGuid();
+        await trails.DecideAsync("accepted", row.User);
+    }
+
+    /// <summary>A session of the row's phone as a check-in ten hours ago and a check-out now leave it.</summary>
+    private Task TrailSessionAsync(Row row, JsonObject subject) => _h.ExecAsync("""
+        insert into hrm.trail_sessions (id, company_id, employment_id, device_id, assignment_id, policy_id, notice_version, session_date, check_in_event_id, opened_at, must_close_at, must_close_reason,
+            closed_at, close_reason, forgotten, points_count, refused_count, created_at, created_by, updated_at, updated_by)
+        select $1::uuid, $2, $3, $4, $5, p.id, 1, $6, gen_random_uuid(), $7, $8, 'shift_end', $9, 'check_out', false, 0, 0, $9, $10, $9, $10
+        from hrm.trail_policies p where p.company_id = $2 order by p.version_no desc limit 1
+        """, Ct, Guid.Parse((string)subject["id"]!), _geo.Org.Company, row.Employment, row.Device, _trailAssignment, _geo.Org.Today, _h.Clock.UtcNow.AddHours(-10), _h.Clock.UtcNow.AddHours(1),
+        _h.Clock.UtcNow, row.User);
 
     /// <summary>One read of each part a phone uses, so a host that takes over in the middle of a row is ready.</summary>
     public async Task WarmAsync(int port)
@@ -275,6 +306,11 @@ internal sealed class OfflineMatrixRig
                 case "hrm.helpdesk.ticket":
                     subject["category"] = _category;
                     break;
+                case TrailKind:
+                    subject["latitude"] = LocationRig.Centre.Lat;
+                    subject["longitude"] = LocationRig.Centre.Lon;
+                    await TrailSessionAsync(row, subject);
+                    break;
                 default:
                     await TaskAsync(kind, row, subject);
                     break;
@@ -344,6 +380,7 @@ internal sealed class OfflineMatrixRig
             "hrm.attendance.regularization" => await Count("select count(*) from hrm.regularization_requests where employment_id = $1 and work_date = $2::date", row.Employment, (string)subject["workDate"]!),
             "hrm.service.request" => await Count("select count(*) from hrm.service_requests where employment_id = $1 and details::text like '%' || $2 || '%'", row.Employment, id),
             "hrm.helpdesk.ticket" => await Count("select count(*) from hrm.helpdesk_tickets where requester_employment_id = $1 and subject like '%' || $2 || '%'", row.Employment, id),
+            TrailKind => await Count("select count(*) from hrm.trail_points where session_id = $1::uuid", id),
             "hrm.task.acknowledge" => await ActivityAsync(id, "to_status = 'acknowledged'"),
             "hrm.task.start" => await ActivityAsync(id, "from_status = 'acknowledged' and to_status = 'in_progress'"),
             "hrm.task.checkpoint" => await ActivityAsync(id, "kind = 'checkpoint'"),

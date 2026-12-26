@@ -1,5 +1,5 @@
 // The administration on tablets and phones, and the screens of slice S1.74d2 in a real browser (FR-ADM-UXA-06, FR-ADM-NAV-01, -06, -07, FR-ADM-LOC-03,
-// -06, FR-ADM-SET-05, -09, FR-ADM-INT-03, FR-ADM-UXA-07): real API host, real access engine and real PostgreSQL. Every administration screen of the menu
+// -06, FR-ADM-SET-05, -09, FR-ADM-INT-03, FR-ADM-UXA-07) and S1.74d3 (FR-ADM-SEC-04, FR-ADM-OPS-10, FR-ADM-DAT-09): real API host, real access engine and real PostgreSQL. Every administration screen of the menu
 // is opened by touch on a tablet, upright and on its side: no sideways scroll and every button large enough for a finger (FR-UX-A11Y-12: 44 pixels).
 // On a phone an administrator approves a change that waits for a second person, and reads the health of the system.
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
@@ -11,7 +11,7 @@ const ADMIN = ['iam.users.read', 'iam.roles.read', 'iam.roles.manage', 'iam.user
   'cfg.setting_values.read', 'cfg.setting_values.update', 'cfg.feature_flag_overrides.read', 'cfg.labels.read', 'cfg.option_lists.read', 'cfg.option_list_items.read', 'cfg.custom_field_defs.read', 'cfg.custom_field_defs.create',
   'cfg.custom_field_defs.update', 'cfg.numbering_schemes.read', 'cfg.installed_packs.read', 'cfg.licence.read', 'cfg.translations.read', 'cfg.text_overrides.read', 'cfg.setup_tasks.read', 'ref.currencies.read', 'ref.exchange_rate_types.read',
   'ref.exchange_rates.read', 'itg.connectors.read', 'itg.imports.manage', 'itg.exports.run', 'wf.workflow_definitions.read', 'wf.workflow_versions.read', 'wf.workflow_versions.create', 'wf.workflow_versions.update', 'ntf.templates.read',
-  'ntf.subscriptions.read', 'ntf.outbound_messages.read', 'doc.templates.read', 'doc.template_versions.read', 'job.definitions.read', 'job.runs.read', 'aud.changes.view'];
+  'ntf.subscriptions.read', 'ntf.outbound_messages.read', 'doc.templates.read', 'doc.template_versions.read', 'job.definitions.read', 'job.runs.read', 'aud.changes.view', 'iam.keys.read', 'iam.keys.rotate', 'itg.report_schedules.manage', 'itg.portable_exports.manage'];
 
 const TABLETS = [{ name: 'upright', width: 768, height: 1024 }, { name: 'on its side', width: 1024, height: 768 }] as const;
 
@@ -98,11 +98,12 @@ test('FR-ADM-UXA-06 on a phone an administrator approves a waiting change and re
   await context.close();
 });
 
-test('FR-ADM-NAV-01 FR-ADM-UXA-07 FR-ADM-LOC-03 FR-ADM-LOC-06 FR-ADM-INT-03 FR-ADM-SET-05 the new administration screens work in English and Urdu', async ({ browser }) => {
+test('FR-ADM-NAV-01 FR-ADM-UXA-07 FR-ADM-LOC-03 FR-ADM-LOC-06 FR-ADM-INT-03 FR-ADM-SET-05 FR-ADM-SEC-04 FR-ADM-OPS-10 FR-ADM-DAT-09 the new administration screens work in English and Urdu', async ({ browser }) => {
   const { page } = await administrator(browser);
   await page.goto('/admin/connectors');
   await settled(page);
-  for (const [href, name] of [['/admin/connectors', 'connectors'], ['/settings/currencies', 'currencies'], ['/admin/help', 'help'], ['/settings', 'settings'], ['/settings/languages', 'languages']] as const) {
+  for (const [href, name] of [['/admin/connectors', 'connectors'], ['/settings/currencies', 'currencies'], ['/admin/help', 'help'], ['/settings', 'settings'], ['/settings/languages', 'languages'], ['/admin/keys', 'keys'],
+    ['/admin/scheduled-reports', 'scheduled-reports'], ['/admin/portable-export', 'portable-export']] as const) {
     await page.goto(href);
     await settled(page);
     await fitsWidth(page);
@@ -137,4 +138,53 @@ test('FR-ADM-NAV-01 FR-ADM-UXA-07 FR-ADM-LOC-03 FR-ADM-LOC-06 FR-ADM-INT-03 FR-A
   await banner.getByRole('button', { name: 'End the preview' }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
   noProblems(page);
+});
+
+test('FR-ADM-DAT-09 FR-KRN-TEN-09 under a locked licence the copy of all data is reached, asked, approved by a second person, made and downloaded', async ({ browser }) => {
+  const asker = await person(browser, { permissions: ['itg.portable_exports.manage', 'cfg.licence.read'], displayName: 'Ayesha Admin' });
+  const second = await person(browser, { permissions: ['itg.portable_exports.manage'], displayName: 'Bilal Aziz' });
+  const { claims } = await server.licence({ daysAfterEnd: 60 });
+  try {
+    for (const { page } of [asker, second]) {
+      await page.goto('/');
+      await expect(page.getByRole('heading', { name: 'The licence is locked', level: 1 })).toBeVisible();
+      await page.getByRole('link', { name: 'Copy of all company data' }).click();
+      await expect(page.getByRole('heading', { name: 'Copy of all company data', level: 1 })).toBeVisible();
+    }
+    await expect(asker.page.getByText(/HR and payroll roles for all companies/)).toBeVisible();
+    await asker.page.getByRole('button', { name: 'Ask for a copy' }).click();
+    await asker.page.getByRole('alertdialog').getByRole('textbox').fill('We leave');
+    await asker.page.getByRole('button', { name: 'Send for approval' }).click();
+    await expect(asker.page.getByText('Your request is waiting for a second person.')).toBeVisible();
+
+    await second.page.reload();
+    await expect(second.page.getByText('Ayesha Admin asks for a copy of all company data.')).toBeVisible();
+    await second.page.getByRole('button', { name: 'Approve' }).click();
+    await second.page.getByRole('alertdialog').getByRole('textbox').fill('Agreed');
+    await second.page.getByRole('alertdialog').getByRole('button', { name: 'Approve' }).click();
+    await expect(second.page.getByText('Only the person who asked can start it.')).toBeVisible();
+
+    await asker.page.reload();
+    await asker.page.getByRole('button', { name: 'Make the copy' }).click();
+    await expect(asker.page.getByRole('button', { name: 'Make the copy' })).toHaveCount(0);
+    await server.runJobs();
+    // This person has no HR role: the page says so before it offers the files.
+    await expect(asker.page.getByText('This copy is not complete. The person who asked may not read:')).toBeVisible({ timeout: 30_000 });
+    await expect(asker.page.getByText('Pay and payroll (nothing of it is here)')).toBeVisible();
+    await asker.page.getByText('What is not in this copy, and why').click();
+    await expect(asker.page.getByText('Passwords, sessions and keys')).toBeVisible();
+    await fitsWidth(asker.page);
+    await accessible(asker.page, 'copy under a locked licence');
+    await shot(asker.page, 'admin-portable-export-done-en-light-1280');
+    const saved = asker.page.waitForEvent('download');
+    await asker.page.getByRole('button', { name: /^Download / }).first().click();
+    expect((await saved).suggestedFilename()).toMatch(/\.zip$/);
+    noProblems(asker.page);
+    noProblems(second.page);
+  } finally {
+    await server.restoreClaims(claims);
+    await server.licence({ daysAfterEnd: null });
+  }
+  await asker.context.close();
+  await second.context.close();
 });

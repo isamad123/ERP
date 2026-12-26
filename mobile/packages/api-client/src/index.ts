@@ -47,3 +47,4 @@ export * from './directory.ts';
 export * from './exit.ts';
 export * from './cases.ts';
 export * from './assets.ts';
+export * from './trails.ts';

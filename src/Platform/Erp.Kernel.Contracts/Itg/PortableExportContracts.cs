@@ -31,8 +31,23 @@ public static class PortableExportCodes
 
 public sealed record PortableExportPartView(int Number, string Name, long Size, string Sha256);
 
+/// <summary>
+/// What a finished copy does not hold, by area and reason (S1.74d3, review H1; additive): <paramref name="Area"/> is a schema of the kernel (<c>iam</c>) or a part of a module's data design (<c>hrm.pay</c>),
+/// <paramref name="Reason"/> the manifest's (<c>not_readable_by_requester</c>: the person who asked holds no right to read it), <paramref name="Whole"/> says that nothing of the area is in the copy.
+/// </summary>
+public sealed record PortableExportLeftOut(string Area, string Reason, int Tables, int Columns, bool Whole);
+
+/// <summary>The part of the data design each table of a module comes from (generated), so that a copy names areas and not hundreds of tables.</summary>
+public sealed record PortableExportAreas(IReadOnlyDictionary<string, string> Tables);
+
+/// <summary>A copy that waits for a second person, at the copy's own address, which is open when the licence is locked (S1.74d3, review H2).</summary>
+public sealed record PortableExportWaiting(Guid RequestId, string? RequestedByName, string? Reason, DateTimeOffset RequestedAt, bool Mine, bool CanApprove, string? ApproveProblem);
+
 public sealed record PortableExportView(Guid Id, string Status, Guid RequestedBy, Guid ApprovedBy, string Reason, DateTimeOffset CreatedAt, DateTimeOffset? FinishedAt, DateTimeOffset? ExpiresAt,
-    string? ManifestSha256, string? ErrorKey, IReadOnlyList<PortableExportPartView> Parts);
+    string? ManifestSha256, string? ErrorKey, IReadOnlyList<PortableExportPartView> Parts)
+{
+    public IReadOnlyList<PortableExportLeftOut> LeftOut { get; init; } = [];
+}
 
 /// <summary>The answer to a request: it waits for a second person as this held request.</summary>
 public sealed record PortableExportRequested(Guid RequestId);
@@ -45,6 +60,9 @@ public interface IPortableExportService
 
     /// <summary>404 unless the held request is a portable export one and the caller holds the export permission for all companies.</summary>
     Task RequireRequestAsync(Guid requestId, CancellationToken cancellationToken);
+
+    /// <summary>403 unless the caller holds the export permission for all companies.</summary>
+    Task RequireReaderAsync(CancellationToken cancellationToken);
 
     Task<IReadOnlyList<PortableExportView>> ListAsync(CancellationToken cancellationToken);
 

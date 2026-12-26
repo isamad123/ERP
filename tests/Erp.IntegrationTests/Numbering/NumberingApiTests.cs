@@ -2,6 +2,7 @@
 using System.Net;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Employments;
+using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Contracts.Numbering;
 using Erp.Kernel.Infrastructure.Numbering;
@@ -126,6 +127,45 @@ public sealed class NumberingApiTests(TenancyFixture fx) : IAsyncLifetime
         // Scheme changes are in the change log (S1.07).
         var entries = await _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'cfg.numbering_schemes' and entity_id = $1 and actor_user_id = $2", Ct, id, admin);
         Assert.Equal(3L, entries); // create, edit, retire
+    }
+
+    /// <summary>
+    /// R-2468: an administrator makes a series at the moment somebody asks for the company's first number of the kind, while a third person is saving something audited. Both stand in one line behind the change
+    /// log, so nobody is ended by the database: the number is given and the administrator is told that a series is there.
+    /// </summary>
+    [Fact]
+    public async Task S185_R_2468_FR_KRN_NUM_01_a_series_made_by_an_administrator_at_the_moment_of_the_first_number_is_refused_with_the_reason()
+    {
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var (company, other) = (await _h.CompanyAsync(Ct), await _h.CompanyAsync(Ct));
+        await _h.ExecAsync("delete from cfg.numbering_schemes where document_type = 'hrm.contract_no' and company_id = any($1)", Ct, new[] { company, other });
+        var request = new NumberRequest("hrm.contract_no", company, null, new DateOnly(2026, 3, 10));
+        Task<string> first;
+        Task<Answer> made;
+        await using (var connection = await _rig.App.OpenConnectionAsync(Ct))
+        {
+            await using var tx = await connection.BeginTransactionAsync(Ct);
+            await _rig.Allocator.PrepareAsync(request with { CompanyId = other }, tx, Ct); // the third person holds the change log
+            async Task InLineAsync(int count, Task one)
+            {
+                while (!one.IsCompleted
+                    && await _h.ScalarAsync<long>("select count(*) from pg_stat_activity where datname = current_database() and cardinality(pg_blocking_pids(pid)) > 0 and $1 = any(pg_blocking_pids(pid))", Ct, connection.ProcessID) < count)
+                {
+                    await Task.Delay(20, Ct);
+                }
+            }
+
+            first = Task.Run(() => _rig.Allocator.AssignOnCreateAsync(request, Ct), Ct);
+            await InLineAsync(1, first);
+            made = _h.PostAsync(admin, Schemes, NewScheme(company, "hrm.contract_no", "CT-{yyyy}-{seq:5}", "yearly"), Ct);
+            await InLineAsync(2, made);
+            await tx.CommitAsync(Ct);
+        }
+
+        Assert.EndsWith("00001", await first, StringComparison.Ordinal);
+        var refused = await made;
+        Assert.True(refused.Status == HttpStatusCode.BadRequest, refused.Body);
+        Assert.Equal("errors.numbering.active_scheme_exists", refused.Json.GetProperty("title").GetString());
     }
 
     [Fact]

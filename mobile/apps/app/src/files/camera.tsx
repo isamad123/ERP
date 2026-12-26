@@ -42,6 +42,13 @@ export function dropCacheFile(uri: string): void {
   }
 }
 
+/** One picture as base64 text; the file the camera wrote for it is deleted at once (R-2310). */
+export async function takePicture(camera: CameraViewType | null, options: { quality: number; skipProcessing?: boolean }): Promise<string | null> {
+  const photo = await camera?.takePictureAsync({ base64: true, shutterSound: false, ...options });
+  if (photo) dropCacheFile(photo.uri);
+  return photo?.base64 ?? null;
+}
+
 export function CaptureHost() {
   const { t } = useLook();
   const [, force] = useState(0);

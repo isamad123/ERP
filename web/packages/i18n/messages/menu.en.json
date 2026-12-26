@@ -179,6 +179,9 @@
   "nav.polls": "Polls",
   "nav.directory": "Staff directory",
   "nav.surveys": "Surveys",
+  "nav.keys": "Encryption and keys",
+  "nav.scheduledReports": "Scheduled reports",
+  "nav.portableExport": "Copy of all data",
   "nav.trails": "Work trails",
   "nav.myTrails": "My work trail"
 }

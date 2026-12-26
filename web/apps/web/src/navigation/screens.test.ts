@@ -69,6 +69,7 @@ describe('FR-KRN-ENT-04 FR-KRN-TEN-09 locked licence', () => {
     expect(decide(byId('notifications'), reader)).toBe('locked');
     expect(decide(byId('licence'), reader)).toBe('show'); // S1.16c: the licence page exists and answers when locked
     expect(decide(byId('exports'), reader)).toBe('denied');
+    expect(decide(byId('portable-export'), accessFacts(everything, [grant('itg.portable_exports.manage')], 'locked'))).toBe('show'); // S1.74d3: a way out must stay open
     const other = accessFacts(everything, [], 'locked');
     expect(decide(byId('licence'), other)).toBe('denied');
   });

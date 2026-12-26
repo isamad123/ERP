@@ -125,6 +125,15 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         }
 
         Assert.Contains("hrm.outbox_messages", omitted);
+        // Review S1.74d3 H1: the finished copy itself says what is missing, by area, before anybody downloads it. A tenant administrator's copy holds nothing of people or pay.
+        var left = (await _rig.GetAsync(Base, Ct)).Json.EnumerateArray().Single(e => e.GetProperty("status").GetString() == "done").GetProperty("leftOut").EnumerateArray()
+            .Where(l => l.GetProperty("reason").GetString() == "not_readable_by_requester").ToDictionary(l => l.GetProperty("area").GetString()!);
+        foreach (var area in new[] { "hrm.pay", "hrm.people", "hrm.time", "hrm.talent" })
+        {
+            Assert.True(left[area].GetProperty("whole").GetBoolean() && left[area].GetProperty("tables").GetInt32() > 5, area);
+        }
+
+        Assert.Equal(omitted.Count(t => t is not null), (await _rig.GetAsync(Base, Ct)).Json.EnumerateArray().Single(e => e.GetProperty("status").GetString() == "done").GetProperty("leftOut").EnumerateArray().Sum(l => l.GetProperty("tables").GetInt32()));
         Assert.DoesNotContain(names, n => n.StartsWith("data/hrm.persons", StringComparison.Ordinal) || n.StartsWith("data/hrm.pay_", StringComparison.Ordinal));
         Assert.Contains("wf.workflow_instances.context", manifest.GetProperty("omittedColumns").EnumerateArray().Select(c => c.GetProperty("column").GetString()));
         Assert.Contains(names, n => n == "WATERMARK.txt");
@@ -194,6 +203,8 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("hrm.id_cards.verify_code", columns);
         Assert.DoesNotContain("hrm.persons.first_name", columns);
         Assert.DoesNotContain("hrm.person_identifiers.value", columns);
+        var left = (await _rig.GetAsync(Base, Ct)).Json.EnumerateArray().Single().GetProperty("leftOut").EnumerateArray().Where(l => l.GetProperty("reason").GetString() == "not_readable_by_requester").ToList();
+        Assert.DoesNotContain(left, l => l.GetProperty("whole").GetBoolean() && l.GetProperty("area").GetString() is "hrm.pay" or "hrm.people");
     }
 
     [Fact]
@@ -208,6 +219,13 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         await fx.SetDaysAfterEndAsync(_rig.Code, 80, Ct);
         try
         {
+            // Review S1.74d3 H2: the general list of waiting changes is closed now; the copy's own list shows this request, and only to whoever may see it.
+            Assert.Equal(HttpStatusCode.Forbidden, (await _rig.GetAsync("/api/iam/maker-checker-requests/pending", Ct, checker)).Status);
+            var waiting = (await _rig.GetAsync($"{Base}/waiting", Ct, checker)).Json.EnumerateArray().Single();
+            Assert.Equal((request, false, true, "leaving"), (waiting.GetProperty("requestId").GetGuid(), waiting.GetProperty("mine").GetBoolean(), waiting.GetProperty("canApprove").GetBoolean(), waiting.GetProperty("reason").GetString()));
+            var own = (await _rig.GetAsync($"{Base}/waiting", Ct)).Json.EnumerateArray().Single();
+            Assert.Equal((true, false), (own.GetProperty("mine").GetBoolean(), own.GetProperty("canApprove").GetBoolean()));
+            Assert.Equal(HttpStatusCode.Forbidden, (await _rig.GetAsync($"{Base}/waiting", Ct, narrow)).Status);
             var files = await RunAndReadAsync(request, checker);
             Assert.Contains("manifest.json", files.Keys);
         }

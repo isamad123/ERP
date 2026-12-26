@@ -55,7 +55,8 @@ export function sourceProblems(files) {
       for (const [pattern, homes, what] of SINGLE_HOME) if (pattern.test(code) && !homes.includes(app)) problems.push(`${path}: names ${what}, which only ${homes.join(', ')} may`);
       for (const [pattern, what] of FORBIDDEN_TS) if (pattern.test(what.startsWith('the plain') ? text : code)) problems.push(`${path}: ${what}`);
     }
-    if (/\.(kt|java)$/.test(path) && path.startsWith('mobile/apps/')) {
+    // `checks/` of a module is a program of its own for the build machine (S1.81e: the trail recorder's rules on the JVM); nothing of it is in the app.
+    if (/\.(kt|java)$/.test(path) && path.startsWith('mobile/apps/') && !/^mobile\/apps\/app\/modules\/[^/]+\/checks\//.test(path)) {
       const code = stripComments(text);
       for (const [pattern, what] of FORBIDDEN_NATIVE) if (pattern.test(code)) problems.push(`${path}: ${what}`);
     }

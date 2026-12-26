@@ -80,6 +80,7 @@
       "expo-background-task",
       "./plugins/no-google-scanners.js",
       "./plugins/erp-security.js",
+      "./plugins/erp-trail.js",
       "./plugins/no-install-referrer.js",
       "./plugins/fixed-libraries.js"
     ],

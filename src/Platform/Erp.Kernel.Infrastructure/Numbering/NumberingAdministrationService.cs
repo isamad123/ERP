@@ -5,6 +5,7 @@ using Erp.Kernel.Application.Numbering;
 using Erp.Kernel.Contracts.Numbering;
 using Erp.Kernel.Domain.Generated.Cfg;
 using Erp.Kernel.Domain.Numbering;
+using Erp.Kernel.Infrastructure.Audit;
 using Erp.Kernel.Infrastructure.ControlPlane.Platform;
 using Erp.Kernel.Infrastructure.Generated;
 using Microsoft.EntityFrameworkCore;
@@ -47,6 +48,9 @@ public sealed class NumberingAdministrationService(KernelDbContext context, INum
         // (S1.08 review finding 6). AddAsync checks again with the final values.
         await schemes.EnsureCanCreateAsync(row, cancellationToken).ConfigureAwait(false);
         await ApplyAsync(connection, npgsqlTx, type, row, request.BranchId, request.Pattern, request.ResetRule, request.GapFree, request.StartValue, cancellationToken).ConfigureAwait(false);
+
+        // The change log first, like everybody who makes a series (NumberingDb.EnsureDefaultAsync; R-2468): saving writes the series before its entry, so two at the same moment would wait for each other.
+        await AuditDb.HoldChangeLogAsync(connection, npgsqlTx, cancellationToken).ConfigureAwait(false);
         if (await NumberingDb.ActiveAsync(connection, npgsqlTx, type.Code, row.CompanyId, row.BranchId, cancellationToken).ConfigureAwait(false) is { } active && active.BranchId == row.BranchId)
         {
             throw Invalid("errors.numbering.active_scheme_exists");
