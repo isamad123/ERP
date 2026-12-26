@@ -1,8 +1,11 @@
 using System.Data.Common;
 using System.Text;
 using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
+using Erp.Kernel.Application.Generated.Wf;
 using Erp.Kernel.Application.Workflow;
 using Erp.Kernel.Contracts.Workflow;
+using Erp.Kernel.Domain.Generated.Wf;
 using Erp.Kernel.Infrastructure.Identity;
 using Npgsql;
 
@@ -131,8 +134,46 @@ public sealed partial class WorkflowEngine
                 [.. history.Select(h => h with { ActorId = null, ActingForUserId = null, Details = empty, ActorName = null, ActingForName = null })]);
         }
 
-        return new RequestDetail(InstanceView(request), tasks, history);
+        var withheld = await WithheldAsync(work, request, tasks, cancellationToken).ConfigureAwait(false);
+        var view = InstanceView(request);
+        return withheld.Count == 0
+            ? new RequestDetail(view, tasks, history)
+            : new RequestDetail(view with { Values = Without(view.Values, withheld) }, tasks, [.. history.Select(h => h with { Details = WithoutValues(h.Details, withheld) })]);
     }
+
+    /// <summary>
+    /// The classed fields of the request the reader does not see (S1.84a, R-2283; R-614): none for its requester, the people it is about, whoever had a task of it, and a reader with a role that covers the
+    /// request and shows its values (field <c>context</c>, class personal). Judged request by request: the employee role, which covers one's own requests, opens nothing else.
+    /// </summary>
+    private async Task<HashSet<string>> WithheldAsync(WorkflowWork work, Request request, IReadOnlyList<WorkflowTaskView> tasks, CancellationToken ct)
+    {
+        var classed = request.Type.Fields.Where(f => f.FieldClass is not null).Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
+        var me = work.Actor;
+        if (classed.Count == 0 || request.Instance.RequesterUserId == me || request.Instance.SubjectUserIds.Contains(me)
+            || tasks.Any(t => t.AssigneeUserId == me || t.ActedBy == me || t.ActingForUserId == me))
+        {
+            return [];
+        }
+
+        if (fieldAccess is not null)
+        {
+            var plan = await fieldAccess.PlanAsync(WorkflowInstanceAccess.Fields, WorkflowInstanceAccess.Scope, "read", null, ct).ConfigureAwait(false);
+            var row = new WorkflowInstance { Id = request.Instance.Id, CompanyId = request.Instance.CompanyId, RequesterUserId = request.Instance.RequesterUserId };
+            if (plan.OfCovered(row).Of("context") >= FieldAccessLevel.ReadOnly)
+            {
+                return [];
+            }
+        }
+
+        return classed;
+    }
+
+    private static JsonElement Without(JsonElement values, HashSet<string> withheld) => values.ValueKind != JsonValueKind.Object ? values
+        : JsonSerializer.SerializeToElement(values.EnumerateObject().Where(v => !withheld.Contains(v.Name)).ToDictionary(v => v.Name, v => v.Value, StringComparer.Ordinal));
+
+    /// <summary>The entries "started" and "resubmitted" repeat the request's values.</summary>
+    private static JsonElement WithoutValues(JsonElement details, HashSet<string> withheld) => details.ValueKind != JsonValueKind.Object || !details.TryGetProperty("values", out _) ? details
+        : JsonSerializer.SerializeToElement(details.EnumerateObject().ToDictionary(d => d.Name, d => d.Name == "values" ? Without(d.Value, withheld) : d.Value, StringComparer.Ordinal));
 
     /// <summary>
     /// An administrator ends a running or returned request with a reason (ruling Q13): its open tasks close and the module

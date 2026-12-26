@@ -150,7 +150,12 @@ public static class WorkflowFieldTypes
 }
 
 /// <summary>One field a document type offers to route conditions and approver resolution.</summary>
-public sealed record WorkflowField(string Name, string Type, IReadOnlyDictionary<string, string> Label, IReadOnlyList<string> Choices);
+/// <remarks>
+/// <paramref name="FieldClass"/> (S1.84a, R-2283; additive): <c>personal</c> or <c>restricted</c> when the value repeats a person's details (an address, a reason in their own words). The requester,
+/// the people the request is about and its approvers read it; somebody else who may read requests does so only with a role that shows the values of a request (field <c>context</c> of
+/// <c>wf.workflow_instances</c>). Such a field never stands in the title or the link, which everybody who sees the request reads.
+/// </remarks>
+public sealed record WorkflowField(string Name, string Type, IReadOnlyDictionary<string, string> Label, IReadOnlyList<string> Choices, string? FieldClass = null);
 
 /// <summary>
 /// A document type a module sends for approval (slice S1.10 build item 1, ruling Q11), from the module's manifest
