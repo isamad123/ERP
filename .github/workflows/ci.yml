@@ -17,6 +17,7 @@ on:
       - "docs/handoff/**"
       - "docs/adr/**"
       - "docs/runbooks/**"
+      - "docs/reviews/**"
       - "docs/setup/**"
   pull_request:
     branches: [main]
@@ -72,7 +73,7 @@ jobs:
               mobile/*|tests/Mobile/*|tests/Contracts/mobile/*|web/packages/ui/tokens/*|web/packages/i18n/messages/*|build/i18n*|build/licence*|build/feature-budget*|.github/workflows/ci.yml) mobile=true ;;
             esac
             case "$f" in
-              docs/specs/*|docs/decisions/*|docs/slices/*|docs/handoff/*|docs/adr/*|docs/runbooks/*|docs/setup/*) ;; # DOC_ONLY
+              docs/specs/*|docs/decisions/*|docs/slices/*|docs/handoff/*|docs/adr/*|docs/runbooks/*|docs/reviews/*|docs/setup/*) ;; # DOC_ONLY
               *) code=true ;;
             esac
           done <<< "$changed"

@@ -54,3 +54,34 @@ Integration shard 8 failed with two tests of S1.06, both caused by this change:
   Fixed in `CheckGivenRolesAsync`: only the reason of a refusal changes, never the refusal. Test unchanged.
 - `Spec02_BR_FR_KRN_IAM_11_...`: it expected that somebody holding a permission for one company may add it to a role. That is what N2 closed and L9 confirmed as refused on purpose. The test now asserts the refusal,
   and that somebody holding it for all companies may add it; every other assertion is unchanged.
+
+## Fourth look: the two changes after the third look (another fresh reviewer, `1076912a`, merged with `main` as `26c38d90`)
+
+**Verdict: merge, once the three required checks are green on `26c38d90`. No finding of any severity to fix; two notes.** Only these two changes were judged, not the whole pull request again. The merge
+`26c38d90` brings documents only.
+
+**(a) The reason `company_not_covered` again: correct.**
+
+- The new lines stand where the refusal is already decided (`CoversAsync` false and `AdministratorMayGiveAsync` false) and both outcomes are `Forbidden`. They choose a text and can never allow anything.
+- Order of refusals: the check of the requester's own access (H1, N1) still comes first and keeps `cannot_grant_unheld`. When a role is asked for, `CheckAssignmentAsync` has already refused an uncovered company, so the new text can only appear at an approval and in the approvals inbox.
+- Nothing leaks. The text tells the approver about their own access only (their permissions, their right to give roles for that company), and the same words were given before CR-210. The inbox already shows them the role and the company.
+- Joining a group is left out on purpose and rightly: it names no company of its own.
+- *Note 1 (no action):* not every old case gets its old reason back. An approver who may give roles for the company, but may approve only for another one, and holds the role's permissions only there, is now told `cannot_grant_unheld`. That is true as well, and the refusal is the same.
+
+**(b) The changed S1.06 test: a legitimate update, not a weakening.**
+
+- One assertion was replaced by four: the refusal with status 403 **and** its reason, and 200 for a second person. That person's role has the same permission and the same data scope and differs in the company of the assignment (and lacks `iam.roles.assign`, which the change does not need), so the pair tests the company rule and nothing else. Every other line of the test is unchanged, and the later steps start from the same role as before.
+- The old line was no approved rule. S1.06 (Build item 2 and its acceptance line) says only that nobody adds a permission they do not hold; it never says that holding it for one company is enough to put it in a role, which can be given for any company.
+- The rule matches the CR-210 text in `CLAUDE.md` ("a change of a role itself needs access for all companies"), the register, the runbook, and N2 and L9 above. No shipped role for one company loses anything: `company_admin` does not hold `iam.roles.manage`.
+- *Note 2:* the product owner's "Yes, with safeguards" (read here as the register records it) is about the exception for administrators. This rule is not part of that exception: it is a tightening of the older spec 02 rule, found by the review and recorded in the CR-210 row. It contradicts neither the ruling nor a decision.
+
+**Run by this reviewer** (`26c38d90`, local PostgreSQL 16, real access engine): both tests pass; all of `Access` with `Sod` and `SupportAccess`, 106 tests, 0 failed, 0 skipped.
+**Would the tests notice?** Three faults put into a scratch copy, one at a time, each run against both tests:
+
+| Fault | Result |
+| --- | --- |
+| N2 check taken out | the S1.06 test fails (`OK` instead of `Forbidden`); the approver test passes |
+| Every change of a role's permissions or scopes refused | the S1.06 test fails (`Forbidden` instead of `OK`); the approver test passes |
+| New reason taken out | the approver test fails (`cannot_grant_unheld` instead of `company_not_covered`); the S1.06 test passes |
+
+**Not verified:** the full CI run of `26c38d90` was still going (`dotnet-checks` and `web-checks` were green, the integration and tenant-isolation shards were waiting). R-2140 stays open as recorded.
