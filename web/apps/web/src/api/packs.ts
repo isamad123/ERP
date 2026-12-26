@@ -98,10 +98,14 @@ export const textOf = (texts: Texts | null | undefined, locale: string): string 
  * A pack object's value in plain words for the diff view: names per language become the person's language, other values are shown as they are
  * stored. Field names are the pack format's own (pack data, not screen text).
  */
-export function describeValue(value: Record<string, JsonValue> | null, locale: string): string {
+export function describeValue(value: Record<string, JsonValue> | null, locale: string, other: Record<string, JsonValue> | null = null, language: (code: string) => string = (code) => code): string {
   if (!value) return '';
-  return Object.entries(value).map(([field, v]) => `${field}: ${show(v, locale)}`).join(' · ');
+  return Object.entries(value).map(([field, v]) => `${field}: ${tell(v, other?.[field], locale, language)}`).join(' · ');
 }
+
+/** A value beside the one it is compared with: when the two would read the same and are not, what differs is named. */
+const tell = (v: JsonValue, other: JsonValue | undefined, locale: string, language: (code: string) => string): string =>
+  other !== undefined && JSON.stringify(v) !== JSON.stringify(other) && show(v, locale) === show(other, locale) ? describeField(v, other, locale, language)[0] : show(v, locale);
 
 /** One field of the two values of a conflict, told apart: a text in every language that differs, anything else as it is stored. */
 export function describeField(a: JsonValue | undefined, b: JsonValue | undefined, locale: string, language: (code: string) => string): [string, string] {

@@ -84,6 +84,7 @@ function Copy({ copy: c, reload }: { copy: PortableExport; reload: () => Promise
         <>
           <p>{t('port.until', { when: f.when(c.expiresAt) })}{!own && <> {t('port.download.other')}</>}</p>
           <LeftOut rows={c.leftOut} />
+          {own && <Banner tone="info">{t('port.keep')}</Banner>}
           <ScrollRegion className="erp-table-scroll" label={t('port.parts')}>
             <table className="erp-table erp-table-stack" aria-label={t('port.parts')}>
               <thead><tr><th scope="col">{t('port.file')}</th><th scope="col">{t('port.size')}</th><th scope="col">{t('port.checksum')}</th><th scope="col"><span className="erp-visually-hidden">{t('port.download')}</span></th></tr></thead>

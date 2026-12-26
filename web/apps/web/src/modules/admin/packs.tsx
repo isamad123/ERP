@@ -148,6 +148,7 @@ function InstalledCard({ pack, mayUpgrade, waiting, onUpgrade, onTake, onResolve
 function ItemsTable({ pack, name, changedOnly, mayTake, waiting, onTake, onResolve }: { pack: InstalledPack; name: string; changedOnly: boolean; mayTake: boolean; waiting: string[]; onTake: (item: PackItem) => void; onResolve: (item: PackItem) => void }) {
   const { t } = useText();
   const { locale } = useLocaleSettings();
+  const language = (code: string) => t(`packs.lang.${code}` as MessageKey);
   const items = useQuery({ queryKey: ['cfg', 'packs', pack.packId, 'items', changedOnly], queryFn: () => packsApi.items(pack.packId, changedOnly) });
   if (items.isPending) return <Skeleton lines={4} />;
   if (items.isError) return <ErrorPanel message={t('packs.items.loadError')} action={<Button variant="primary" onPress={() => void items.refetch()}>{t('common.retry')}</Button>} />;
@@ -170,14 +171,14 @@ function ItemsTable({ pack, name, changedOnly, mayTake, waiting, onTake, onResol
                   <span className="erp-code erp-small"><bdi>{item.key}</bdi></span>
                 </th>
                 <td><bdi>{item.companyCode ?? ''}</bdi></td>
-                <td><bdi>{describeValue(item.packValue, locale)}</bdi></td>
+                <td><bdi>{describeValue(item.packValue, locale, item.customerValue, language)}</bdi></td>
                 <td>
                   {item.retiredIn
                     ? <StatusChip status="inactive" label={t('packs.items.retired', { version: item.retiredIn })} />
                     : <StatusChip status={item.changed ? 'info' : 'active'} label={t(item.customerValue === null ? 'packs.items.missing' : item.changed ? 'packs.items.changed' : 'packs.items.same')} />}
-                  {item.changed && item.customerValue && <div><bdi>{describeValue(item.customerValue, locale)}</bdi></div>}
+                  {item.changed && item.customerValue && <div><bdi>{describeValue(item.customerValue, locale, item.conflictValue ?? item.packValue, language)}</bdi></div>}
                 </td>
-                <td>{item.conflictVersion && <bdi>{t('packs.items.newer', { version: item.conflictVersion, value: describeValue(item.conflictValue, locale) })}</bdi>}</td>
+                <td>{item.conflictVersion && <bdi>{t('packs.items.newer', { version: item.conflictVersion, value: describeValue(item.conflictValue, locale, item.customerValue, language) })}</bdi>}</td>
                 <td>
                   {item.validation
                     ? <><StatusChip status="active" label={t('packs.items.validated')} /><div className="erp-small"><bdi>{[item.validation.reviewer, item.validation.qualification, item.validation.date, item.validation.source].filter(Boolean).join(' · ')}</bdi></div></>

@@ -189,7 +189,7 @@ public sealed class PackReviewTests(TenancyFixture fx) : IAsyncLifetime
         var (code, admin, _) = await CustomerAsync("h");
         var second = await _h.UserAsync(Ct, code, "tenant_admin");
         await InstallAsync(code, admin, id);
-        await ExecAsync(code, "update cfg.option_list_items i set label_i18n = '{\"en\": \"Partner\"}' from cfg.option_lists l where l.id = i.list_id and l.code = $1 and i.code = 'spouse'", Code(id));
+        await ExecAsync(code, "update cfg.option_list_items i set label_i18n = '{\"en\": \"Partner\", \"ur\": \"ساتھی\"}' from cfg.option_lists l where l.id = i.list_id and l.code = $1 and i.code = 'spouse'", Code(id));
         await PublishAsync(fx, id, "1.0.1", Content(id, itemLabel: "Spouse one"));
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, $"{Packs}/{id}/upgrade", new { version = "1.0.1" }, Ct, code)).Status);
         var item = await ScalarAsync<Guid>(code, "select id from cfg.pack_items where pack_id = $1 and object_type = 'option_list_item' and object_key like '%:spouse'", id);
@@ -232,6 +232,7 @@ public sealed class PackReviewTests(TenancyFixture fx) : IAsyncLifetime
             .Single(r => r.GetProperty("id").GetGuid() == merge.Json.GetProperty("requestId").GetGuid()).GetProperty("details").EnumerateArray().ToDictionary(d => d.GetProperty("label").GetString()!, d => d.GetProperty("text").GetString());
         Assert.Equal(("packs.held.action.settle", "packs.held.resolution.merge", "label", "seq"),
             (details["packs.held.detail.action"], details["packs.held.detail.resolution"], details["packs.held.detail.fields_tenant"], details["packs.held.detail.fields_pack"]));
+        Assert.Contains("ساتھی", details["packs.held.detail.customer_value"], StringComparison.Ordinal); // N5: Urdu as letters, not as codes
         Assert.Equal("Partner", await ScalarAsync<string>(code, "select i.label_i18n->>'en' from cfg.option_list_items i join cfg.option_lists l on l.id = i.list_id where l.code = $1 and i.code = 'spouse'", Code(id)));
     }
 

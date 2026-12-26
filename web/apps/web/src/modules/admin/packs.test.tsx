@@ -215,6 +215,14 @@ describe('FR-ADM-PKG-02 settling a conflict', () => {
     expect(describeField([{ en: 'A', ur: 'ا' }], [{ en: 'A', ur: 'ب' }], 'en', (c) => c)).toEqual(['[{"en":"A","ur":"ا"}]', '[{"en":"A","ur":"ب"}]']);
   });
 
+  it('N4: the table too tells apart two values that differ in Urdu only', async () => {
+    const urdu: PackItem = { ...conflict, packValue: { label: { en: 'Parent', ur: 'والدین' } }, customerValue: { label: { en: 'Parent', ur: 'والد' } }, conflictVersion: null, conflictValue: null };
+    serve({ sent: [], overview: view({ installed: [installed({ conflicts: 1 })] }), items: [urdu] });
+    open();
+    expect(await screen.findByText('label: Urdu: والدین')).toBeTruthy();
+    expect(screen.getByText('label: Urdu: والد')).toBeTruthy();
+  });
+
   it('L7: the server\'s own marks of a changed object are not offered as fields', async () => {
     const { user, dialog } = await settle({ ...two, customerValue: { ...two.customerValue, customerVersion: 2, active: false, source: 'manual' } });
     await user.click(within(dialog).getByRole('radio', { name: 'Choose field by field' }));
