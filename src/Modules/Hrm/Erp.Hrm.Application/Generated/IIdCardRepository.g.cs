@@ -59,7 +59,7 @@ public static class IdCardAccess
         new("issued_on", "IssuedOn", null),
         new("valid_to", "ValidTo", null),
         new("language", "Language", null),
-        new("file_id", "FileId", null),
+        new("file_id", "FileId", "personal"),
         new("replaces_card_id", "ReplacesCardId", null),
         new("ended_at", "EndedAt", null),
         new("ended_by", "EndedBy", null),

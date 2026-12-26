@@ -29,6 +29,7 @@ internal sealed class ChecklistService(
     IPermissionChecker permissions,
     IDataScopeFilter scope,
     IRoleDirectory roles,
+    IFieldAccess fields,
     ChecklistLauncher launcher,
     EmploymentApplier applier) : IChecklistService
 {
@@ -478,7 +479,8 @@ internal sealed class ChecklistService(
 
         var mine = await IsMineAsync(item, checklist, employment, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         var reader = await permissions.HasPermissionAsync(ChecklistPermissions.ChecklistsRead, cancellationToken).ConfigureAwait(false)
-            && await scope.AllowsAsync(checklist, ChecklistAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+            && await scope.AllowsAsync(checklist, ChecklistAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false)
+            && await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.Checklists, ChecklistAccess.Scope, "read", checklist, cancellationToken).ConfigureAwait(false); // S1.84a, R-2280
         var open = checklist.Status == ChecklistStatuses.Open && item.Status == ChecklistStatuses.Pending;
         var writer = mine && open && await permissions.HasPermissionAsync(ChecklistPermissions.ItemsUpdate, cancellationToken).ConfigureAwait(false);
         return new(checklist.CompanyId, mine || reader, writer, mine || reader);

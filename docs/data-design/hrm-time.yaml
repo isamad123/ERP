@@ -348,7 +348,8 @@
   added_in: {S1.64b: [event_id, event_date, severity, route, distance_m, reason, file_ids, workflow_instance_id, decided_at]}
   optional_added_in: {S1.64b: [attendance_day_id]}
   indexes_added_in: {S1.64b: [[event_id]]}
-  field_class: {reason: personal}
+  # S1.84a (R-2281, R-2284): the distance follows the grid cell of the evidence (R-973, R-1929), whose copy it is.
+  field_class: {reason: personal, distance_m: personal, file_ids: personal}
   api_actions: [read]
 
 - table: hrm.regularization_requests
@@ -364,6 +365,8 @@
     - [file_ids, "uuid[]", req]
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
+  # S1.84a (R-2280): the files of the record are one field of it.
+  field_class: {file_ids: personal}
   scope: {company: company_id, employment: employment_id}
   # S1.30a (CR-090; slice S1.30 Build items 1 and 3, FR-HRM-ATT-11, GHR-09): requests are made, approved and cancelled by the HR attendance
   # request service (the acting user is created_by, the person it is for is the employment); generated writes closed.
@@ -383,6 +386,8 @@
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
     - [file_ids, "uuid[]", opt, "proof files of the request, kept when it is decided (S1.30b, R-161; the files are owned through IAttachmentOwner, type hrm.duty_requests)"]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
+  # S1.84a (R-2280): the files of the record are one field of it.
+  field_class: {file_ids: personal}
   scope: {company: company_id, employment: employment_id}
   # S1.30a (CR-090; slice S1.30 Build items 2 and 3, FR-HRM-ATT-14, GHR-09): field duty is a fourth kind; requests are made, approved and
   # cancelled by the HR attendance request service (the acting user is created_by); generated writes closed.
@@ -559,6 +564,8 @@
     - [file_ids, "uuid[]", req]
     - [modifies_request_id, uuid, opt, fk hrm.leave_requests]
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+  # S1.84a (R-2280): the files of the record are one field of it.
+  field_class: {file_ids: personal}
   unique: [[company_id, request_no]]
   indexes: [[employment_id, start_date], [company_id, status]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).

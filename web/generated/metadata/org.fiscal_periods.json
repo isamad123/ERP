@@ -17,7 +17,9 @@
   "effectiveDated": false,
   "softDelete": false,
   "appendOnly": false,
-  "scope": {},
+  "scope": {
+    "company": "companyId"
+  },
   "listFields": [
     "companyId",
     "calendarId",

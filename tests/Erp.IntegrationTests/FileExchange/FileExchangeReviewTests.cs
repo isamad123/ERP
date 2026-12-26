@@ -89,7 +89,7 @@ public sealed class FileExchangeReviewTests(TenancyFixture fx) : FileExchangeTes
         Worker(s => s.Replace(ServiceDescriptor.Singleton<IVirusScanner>(new HookedScanner { Down = true })));
         var folder = Folder("rates");
         await PutAsync(folder, "r.csv", Encoding.UTF8.GetBytes("rate_type,from,to,date,rate\n"));
-        var exchange = await CreateAsync(new { name = "Rates down", companyId = Company, direction = "inbound", content = "exchange_rates", transport = "folder", folder = "rates", filePattern = "*.csv", autoCommit = true, frequency = "daily", runTime = "18:00", timeZone = "Asia/Karachi" });
+        var exchange = await CreateAsync(new { name = "Rates down", companyId = Company, direction = "inbound", content = "exchange_rates", transport = "folder", folder = "rates", filePattern = "*.csv", autoCommit = true, frequency = "daily", runTime = AwayFromNow, timeZone = "Asia/Karachi" });
         await RunAsync(exchange, ticks: 1);
         Assert.Equal(("failed", "errors.import.not_scanned"), End(Assert.Single(await RunsAsync(exchange))));
         Assert.Equal(["r.csv"], Names(folder));
@@ -154,6 +154,27 @@ public sealed class FileExchangeReviewTests(TenancyFixture fx) : FileExchangeTes
         await PutAsync(folder, "y.csv", ImportRig.UsersCsv("frf", 1));
         await RunAsync(exchange);
         Assert.Equal((0, "active"), await ExchangeAsync(exchange));
+    }
+
+    [Fact]
+    public async Task S187_FR_KRN_INT_06_FR_KRN_INT_03_a_file_with_a_column_the_template_leaves_out_waits_for_a_person_instead_of_losing_it()
+    {
+        // The customer's own template reads every column of the users file but one.
+        var own = Guid.CreateVersion7();
+        await Rig.ExecAsync("""
+            insert into itg.import_templates (id, code, name_i18n, entity_type, format, mapping, version, mode, is_default, is_active, created_at, created_by, updated_at, updated_by, row_version)
+            select $1, 'less' || left(replace($1::text, '-', ''), 20), name_i18n, entity_type, format,
+                   jsonb_set(mapping, '{columns}', (select jsonb_agg(c) from jsonb_array_elements(mapping->'columns') c where c->>'field' <> 'access_valid_to')), 1, mode, false, true, now(), created_by, now(), created_by, 1
+            from itg.import_templates where code = 'default.users'
+            """, Ct, own);
+        var folder = Folder("less");
+        await PutAsync(folder, "l.csv", ImportRig.UsersCsv("frl", 1));
+        var body = JsonSerializer.SerializeToNode(await InboundAsync(autoCommit: true, folder: "less"))!;
+        body["templateId"] = own;
+        var exchange = await CreateAsync(body);
+        await RunAsync(exchange);
+        Assert.Equal("attention", Text(Assert.Single(await RunsAsync(exchange)), "status"));
+        Assert.Equal(0, await UsersAsync("frl"));
     }
 
     [Fact]

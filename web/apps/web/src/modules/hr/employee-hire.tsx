@@ -16,6 +16,9 @@ import { DRAFTS_KEY, EMPLOYEES_PATH } from './employees-common';
 import './employees-messages';
 import './employees.css';
 
+// S1.86 (FR-HRM-PAY-04): after the hire is saved, a person who may give salaries goes to the salary step, an address of its own (it survives a reload and needs no draft, review M1).
+const SALARY_RIGHTS = ['hrm.pay.compensation.read', 'hrm.compensation_assignments.create', 'hrm.compensation_lines.create', 'hrm.salary_structures.read'];
+
 const AUTOSAVE_MS = 4000;
 const POSSIBLE = 'errors.hrm.person.possible_duplicates';
 const IDENTIFIER = 'errors.hrm.identifier.duplicate';
@@ -40,6 +43,7 @@ function HireWizard({ initial, recordId, draftRow, writable }: { initial: HireFo
   const navigate = useNavigate();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const { can, capabilities } = useShell();
   const [form, setForm] = useState<HireForm>(initial);
   const [own, setOwn] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<ApiProblem | null>(null);
@@ -102,9 +106,13 @@ function HireWizard({ initial, recordId, draftRow, writable }: { initial: HireFo
       dirty.current = false;
       toast.success(t('emp.hire.done'));
       if (bankFailed) toast.error(t('emp.hire.bankFailed'));
-      await queryClient.invalidateQueries({ queryKey: ['hrm', 'employees'] });
-      await queryClient.invalidateQueries({ queryKey: DRAFTS_KEY });
-      void navigate(id ? `${EMPLOYEES_PATH}/${id}` : EMPLOYEES_PATH);
+      const payroll = id !== '' && capabilities.features.includes('hrm.payroll');
+      const salary = payroll && SALARY_RIGHTS.every((p) => can(p, form.companyId));
+      if (payroll && !salary) toast.info(t('emp.hire.salaryLater'));
+      // Away from the form first: the draft is gone, and the form of a draft that is gone says so.
+      await navigate(salary ? `${EMPLOYEES_PATH}/new/salary/${id}` : id ? `${EMPLOYEES_PATH}/${id}` : EMPLOYEES_PATH, { replace: true });
+      void queryClient.invalidateQueries({ queryKey: ['hrm', 'employees'] });
+      void queryClient.invalidateQueries({ queryKey: DRAFTS_KEY });
     },
     onError: (e) => {
       const refused = e instanceof ApiProblem ? e : null;

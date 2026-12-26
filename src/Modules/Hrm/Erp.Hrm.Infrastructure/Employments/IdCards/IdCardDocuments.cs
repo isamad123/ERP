@@ -66,10 +66,10 @@ internal sealed class IdCardDataProvider(HrmDbContext db, IdCardIssuing issuing,
 }
 
 /// <summary>
-/// The files of an ID card (owner type <c>hrm.id_cards</c>): whoever may read the card (permission and data scope) may read its file, every download of a sensitive file is in
+/// The files of an ID card (owner type <c>hrm.id_cards</c>): whoever may read the card (permission and data scope) and whose role shows personal fields of a card (S1.84a, R-2280) may read its file, every download of a sensitive file is in
 /// the access log; a file is added only by the card service for the card it is printing.
 /// </summary>
-internal sealed class IdCardAttachmentOwner(HrmDbContext db, IdCardIssuing issuing, IDataScopeFilter scope, IPermissionChecker permissions) : IAttachmentOwner
+internal sealed class IdCardAttachmentOwner(HrmDbContext db, IdCardIssuing issuing, IDataScopeFilter scope, IPermissionChecker permissions, IFieldAccess fields) : IAttachmentOwner
 {
     public string OwnerType => IdCardDocuments.OwnerType;
 
@@ -87,7 +87,8 @@ internal sealed class IdCardAttachmentOwner(HrmDbContext db, IdCardIssuing issui
         }
 
         var canRead = await permissions.HasPermissionAsync(EmploymentPermissions.IdCardsRead, cancellationToken).ConfigureAwait(false)
-            && await scope.AllowsAsync(card, IdCardAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+            && await scope.AllowsAsync(card, IdCardAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false)
+            && await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.IdCards, IdCardAccess.Scope, "read", card, cancellationToken).ConfigureAwait(false);
         return new AttachmentOwnerAccess(card.CompanyId, canRead, false, canRead);
     }
 }

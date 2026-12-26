@@ -15,6 +15,7 @@ import { useShell } from '../../shell/context';
 import { RunJournal, JOURNAL_STATUSES } from './run-journal';
 import { FlagsPart, LogPart, ReviewPart, VariancePart } from './run-parts';
 import { CancelRunButton, HoldsReversalsPart } from './run-offcycle';
+import { EarlyReleasesPart } from './payroll-early';
 import { useOffCycleCodes } from './offcycle-support';
 import { RUNS_PATH, RUN_CHIP, STAGES, useCodeText, useMoney, useRefusal } from './run-support';
 import './pay-messages';
@@ -62,8 +63,10 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
   const { can, writable } = useShell();
   const [dialogue, setDialogue] = useState<Dialogue>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const [tab, setTab] = useState('flags');
+  const early = run.kind === 'early_salary';
+  const [tab, setTab] = useState(early ? 'early' : 'flags');
   const [fresh, setFresh] = useState(false);
+  const [openItems, setOpenItems] = useState<OpenItems | null>(null);
   const canRun = writable && can('hrm.pay.run');
   const groups = useQuery({ queryKey: ['hrm', 'pay', 'groups'], queryFn: () => payApi.groups() });
   const calendar = useQuery({ queryKey: ['hrm', 'pay', 'calendar', run.payGroupId, null], queryFn: () => payApi.calendar(run.payGroupId, null) });
@@ -78,8 +81,8 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
   const act = useMutation({
     mutationFn: async (what: 'calculate' | 'recalculate' | 'cancelCalc' | 'validate' | 'lock') => {
       switch (what) {
-        case 'calculate': return payRunApi.calculate(run.id, false);
-        case 'recalculate': return payRunApi.recalculate(run.id, fresh);
+        case 'calculate': return payRunApi.calculate(run.id, null);
+        case 'recalculate': return payRunApi.recalculate(run.id, fresh, null);
         case 'cancelCalc': return payRunApi.cancelCalculation(run.id);
         case 'validate': return payRunApi.validate(run.id);
         default: return payRunApi.lock(run.id);
@@ -98,6 +101,8 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
       await refresh();
     },
     onError: async (error, what) => {
+      const open = what === 'calculate' || what === 'recalculate' ? openItemsOf(error, what) : null;
+      if (open) { setOutcome(null); setOpenItems(open); return; }
       setOutcome(what === 'lock' ? lockRefusal(error) : { tone: 'danger', text: refusal(error) });
       await refresh();
     },
@@ -133,7 +138,7 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
     if (status === 'approved') actions.push(press('lock', t('run.action.lock')));
   }
   if (run.kind !== 'regular') actions.push(<CancelRunButton key="cancelRun" run={run} onDone={refresh} />);
-  if (writable && can('hrm.pay.run.reopen') && ['locked'].includes(status)) actions.push(<Button key="reopen" variant="secondary" onPress={() => setDialogue('reopen')}>{t('run.action.reopen')}</Button>);
+  if (writable && can('hrm.pay.run.reopen') && !early && status === 'locked') actions.push(<Button key="reopen" variant="secondary" onPress={() => setDialogue('reopen')}>{t('run.action.reopen')}</Button>);
   if (writable && can('hrm.pay.run.close') && ['locked', 'paid', 'posted'].includes(status)) actions.push(<Button key="close" variant="secondary" onPress={() => setDialogue('close')}>{t('run.action.close')}</Button>);
 
   const lastLog = run.stageLog.at(-1);
@@ -203,6 +208,7 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
           </dl>
         ) : <p className="erp-muted" role="status">{t('run.amounts.hidden')}</p>}
         <p>{t('run.employees.count', { count: count(run.employeeCount ?? 0) })}</p>
+        {status === 'calculated' && run.employeeCount === 0 && !run.calculation?.running && <Banner tone="warning">{t('run.employees.nobody')}</Banner>}
         <ul className="erp-row erp-wrap">
           {Object.entries(run.employees).map(([s, n]) => <li key={s}>{t('run.employees.status', { status: statusText(t, s), count: count(n) })}</li>)}
         </ul>
@@ -218,14 +224,19 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
 
       {JOURNAL_STATUSES.includes(status) && can('hrm.pay.journal.read') && <RunJournal runId={run.id} currency={run.currencyCode} refresh={refresh} />}
 
+      {early && <Banner tone="info">{t('early.run.note')}</Banner>}
+
       <Tabs label={t('run.tab.label')} selectedKey={tab} onSelectionChange={setTab} tabs={[
+        ...(early ? [{ id: 'early', title: t('early.tab'), content: <EarlyReleasesPart run={run} /> }] : []),
         { id: 'flags', title: t('run.tab.flags'), content: <FlagsPart run={run} onChanged={refresh} /> },
         { id: 'variance', title: t('run.tab.variance'), content: <VariancePart run={run} /> },
         { id: 'review', title: t('run.tab.review'), content: <ReviewPart run={run} /> },
-        { id: 'holds', title: t('ofc.run.tab'), content: <HoldsReversalsPart run={run} onChanged={refresh} /> },
+        { id: 'holds', title: t(early ? 'ofc.run.reversals' : 'ofc.run.tab'), content: <HoldsReversalsPart run={run} onChanged={refresh} /> },
         { id: 'log', title: t('run.tab.log'), content: <LogPart run={run} /> },
       ]} />
 
+      {openItems && <OpenItemsDialog open={openItems} send={(reason) => (openItems.what === 'calculate' ? payRunApi.calculate(run.id, reason) : payRunApi.recalculate(run.id, fresh, reason))} onClose={() => setOpenItems(null)}
+        onDone={async () => { toast.success(t(`run.action.done.${openItems.what}`)); setOpenItems(null); setOutcome(null); await refresh(); }} />}
       {dialogue === 'review' && <ReviewDialog run={run} onClose={() => setDialogue(null)} onDone={async () => { setDialogue(null); toast.success(t('run.action.done.review')); setTab('review'); await refresh(); }} />}
       {dialogue === 'reopen' && <ReopenDialog run={run} onClose={() => setDialogue(null)} onOutcome={async (o) => { setDialogue(null); setOutcome(o); await refresh(); }} />}
       {dialogue === 'close' && <CloseDialog run={run} onClose={() => setDialogue(null)} onOutcome={async (o) => { setDialogue(null); setOutcome(o); await refresh(); }} />}
@@ -235,6 +246,48 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
 
 function statusText(t: ReturnType<typeof useText>['t'], status: string): string {
   return ['calculated', 'error', 'excluded', 'held', 'pending', 'included', 'cancelled'].includes(status) ? t(`run.employee.status.${status}` as MessageKey) : status;
+}
+
+interface OpenItems { what: 'calculate' | 'recalculate'; days: number; exceptions: number }
+
+/** A calculation the server refused because the attendance of the period is not finished (FR-XM-26), with the two numbers it sent. */
+function openItemsOf(error: unknown, what: OpenItems['what']): OpenItems | null {
+  if (!(error instanceof ApiProblem) || error.key !== 'errors.hrm.attendance.lock.open_items') return null;
+  const lock = error.extensions.lock as { unprocessedDays?: number; openExceptions?: number } | undefined;
+  return { what, days: lock?.unprocessedDays ?? 0, exceptions: lock?.openExceptions ?? 0 };
+}
+
+/** The calculation locks the attendance and leave of the period: with something open there, the person says why it is locked all the same, or finishes the attendance first (R-2420). */
+function OpenItemsDialog({ open, send, onClose, onDone }: { open: OpenItems; send: (reason: string) => Promise<unknown>; onClose: () => void; onDone: () => Promise<void> }) {
+  const { t } = useText();
+  const refusal = useRefusal();
+  const { numbers } = useLocaleSettings();
+  const { can } = useShell();
+  const [reason, setReason] = useState('');
+  const [missing, setMissing] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const act = useMutation({ mutationFn: () => send(reason.trim()), onSuccess: onDone, onError: (e) => setProblem(refusal(e)) });
+  const submit = () => { setMissing(!reason.trim()); if (reason.trim()) act.mutate(); };
+  return (
+    <Dialog title={t('run.open.title')} isOpen onOpenChange={(o) => { if (!o) onClose(); }}
+      actions={() => (
+        <>
+          <Button variant="secondary" onPress={onClose}>{t('run.cancel')}</Button>
+          <Button variant="primary" isPending={act.isPending} onPress={submit}>{t('run.open.accept')}</Button>
+        </>
+      )}>
+      <div className="erp-stack">
+        {problem && <Banner tone="danger">{problem}</Banner>}
+        <ul>
+          {open.days > 0 && <li>{t('run.open.days', { count: formatInteger(open.days, numbers) })}</li>}
+          {open.exceptions > 0 && <li>{t('run.open.exceptions', { count: formatInteger(open.exceptions, numbers) })}</li>}
+        </ul>
+        <p>{t('run.open.explain')}</p>
+        {can('hrm.attendance_periods.read') && <Link className="erp-link" to="/time/periods">{t('run.open.link')}</Link>}
+        <TextAreaField label={t('run.flags.reason')} help={t('run.open.reason.help')} isRequired value={reason} onChange={setReason} maxLength={1000} error={missing ? t('run.open.reason.missing') : null} />
+      </div>
+    </Dialog>
+  );
 }
 
 function ReviewDialog({ run, onClose, onDone }: { run: RunSummary; onClose: () => void; onDone: () => Promise<void> }) {

@@ -4,6 +4,7 @@
 // - res/xml/app_restrictions.xml and its manifest entry: the keys a company's device management may push (tenant_host, tenant_code).
 // - res/xml/erp_no_transfer.xml (R-1803, MSEC-03): nothing of the app goes to a cloud backup or to a new phone. On Android 12 and later `allowBackup` false alone no longer stops
 //   the copy from phone to phone on every make, and expo-secure-store's own rules leave out only its own values. A section that is missing means "copy everything", so both are there.
+// - an empty task affinity of the first screen (S1.76b, R-2310): on Android 8 to 10 another app could otherwise place its own look-alike screen inside this app's task.
 // Texts of the restriction titles come from res/values strings so the device management console can show them.
 const { withAndroidManifest, withDangerousMod, AndroidConfig } = require('expo/config-plugins');
 const { mkdirSync, writeFileSync } = require('node:fs');
@@ -68,6 +69,7 @@ module.exports = function erpSecurity(config) {
     application.$['android:usesCleartextTraffic'] = 'false';
     application.$['android:allowBackup'] = 'false';
     application.$['android:dataExtractionRules'] = '@xml/erp_no_transfer';
+    AndroidConfig.Manifest.getMainActivityOrThrow(c.modResults).$['android:taskAffinity'] = '';
     application['meta-data'] = (application['meta-data'] ?? []).filter((m) => m.$['android:name'] !== 'android.content.APP_RESTRICTIONS');
     application['meta-data'].push({ $: { 'android:name': 'android.content.APP_RESTRICTIONS', 'android:resource': '@xml/app_restrictions' } });
     return c;

@@ -12,6 +12,8 @@
   "errors.file_exchange.template_invalid": "Choose an active import template of a type you may import.",
   "errors.file_exchange.needs_approval": "This export needs a second person's approval, so it cannot be sent by a file exchange.",
   "errors.file_exchange.needs_reason": "This export holds sensitive fields, so it cannot be sent by a file exchange. Leave those columns out.",
+  "errors.file_exchange.kept_in": "This list, or one of its columns, never leaves by itself. Leave the column out, or choose another list.",
+  "errors.file_exchange.company_filter": "This list cannot be limited to that company. Choose the company of the exchange, or a list that has a company.",
   "errors.file_exchange.not_paused": "The file exchange is not paused.",
   "errors.file_exchange.not_active": "The file exchange is paused. Resume it first.",
   "errors.file_exchange.not_yours": "Only the person this run worked for can open its file.",

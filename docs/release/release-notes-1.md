@@ -32,16 +32,39 @@ What a customer will notice first (the full list is `release-1-missing.md`):
 - No web screens yet for overtime claims, waiving a lateness deduction, one's own attendance days, company assets, privacy requests, the security overview and alerts, scheduled reports and the full data export.
 - No iPhone app, no Arabic, no SMS or WhatsApp, no sign-in through the company's own identity provider, no direct link to banks or tax offices.
 - Pay in another currency cannot be calculated when it counts for tax or contributions (the person is stopped, never guessed).
-- The program limits wrong passwords per account, not per network address; the web server in front must do that.
-- An administrator can open masked personal fields for themselves (R-2140), and an auditor can open some attached files (R-2002). Everything is logged.
+- Wrong sign-ins are limited per account and per network address (60 a minute, R-1801). While somebody behind an address goes on failing on purpose, a **new** phone or browser there has to wait; one the person has used before gets in (R-2321).
+- For a customer with several companies: somebody who sees all companies in one role and may act for one company in another role can still act on records of the other companies, for example check their pay run (R-2296). Approvals are closed already (R-2288); the rest follows as S1.84c. With one company, or the same roles for every company, this does not happen.
 - At 50,000 people some screens are slower than two seconds, and a large payroll slows a neighbour customer on the same machine.
 - The phone app checks the server's certificate as Android does, against the authorities Android trusts. It cannot be tied to one certificate ("pinning"); the product owner accepted this for Release 1 (R-2313).
-- **Old parts inside the phone app** (R-1804): four ready-made pieces the app is built with (`commons-io`, `gson`, `guava`, and the OpenSSL inside the encrypted store on the phone) are versions with published security warnings. Newer versions of the first three are in #420. For the fourth there is no newer version to take yet; its warnings are about functions the store does not use.
-- **Location on the phone** (R-1805): if a company switches location on before it has published its notice, a phone can take a position and send it before anybody has read the notice. The server refuses it and keeps nothing. The company publishes the notice first (checklist I6).
+- **An old part inside the phone app** (R-1804): one library the app brings in is no longer maintained. Its published warnings are about functions the app does not use, and there is no newer version to take yet. The other old parts are raised.
 - Phone: a wrong phone clock shifts the counted time (flagged); a photograph taken before a permission was lost stays on the phone; a firewall that answers "forbidden" in the server's place makes a waiting action final (R-1798, R-1981).
 
 ## Still being built on 2026-12-26
-**The salary pages (S1.86, #426)**; the screens of early salary release (the server part is in); the remaining administration screens: keys, licence file, scheduled reports, full data export (#432), file exchange; recording a trail on the phone (#419); the monthly tie-out report (#424); attached files that follow the field rules, so that an auditor no longer opens them (#423); the security review and test brief (#420); the load test on the final code.
+**The salary pages (S1.86, #426)**; the screens of early salary release (the server part is in); the remaining administration screens: keys, licence file, scheduled reports, full data export (#432), file exchange; recording a trail on the phone (#419); a page that shows each month whether payroll's totals agree (today only inside the test simulation, no slice yet: R-2370); rights that count only in the company they were given for (S1.84c); the security review and test brief (#420); the load test on the final code.
+
+## Changes to what the shipped roles see (S1.84a)
+Files attached to a record now follow the same field rules as the record. Four roles that hide or mask personal details no longer open such files, and a few copies of the same details are closed too.
+HR Admin, Payroll Officer, Payroll Manager, Recruiter and Employee see what they saw. Everybody still opens their own files, and an approver opens the files of what they decide.
+
+| Role | No longer sees | Still sees |
+| --- | --- | --- |
+| Auditor | attached files about a person: benefit claims, leave, location exceptions, attendance and duty requests, tax declarations and elections, previous-employer certificates, statutory returns, handover evidence, goal evidence, learning certificates, ID cards, photos, a parallel run's payroll file, receipts of expense claims, compliance filings marked sensitive, and on a benefit claim also that a paper is attached; the account title on payment lines and the bank advice; ratings on increment proposals; the metres of a flagged punch (small, medium or large instead); the wording of change requests and location exceptions in the approval monitor; the content of a change held for a second person | the records themselves, amounts, salaries, the pay trace and tax explanation, account numbers by their last four digits, ordinary compliance filings, company fund proofs, policies |
+| Line Manager | proof files of a location exception that is not theirs to decide; photo files; the metres of a flagged punch in the queue (size instead) and in the history of a team member's task; the wording of change requests they are no part of | leave files while deciding the request, handover evidence, ratings on increment proposals, proofs of attendance requests, goals, learning, receipts, tasks |
+| Payroll Approver, Finance Approver | photo files; the wording of change requests they are no part of | everything else, the pay trace included for the payroll approver |
+
+**Before the upgrade, look at the roles you changed or copied.** `migrate` updates untouched shipped roles only. A changed role that masks or hides personal fields closes these files and copies as well. To give them back, add a field rule to the role:
+`hrm.checklists` `class:personal`, `hrm.increment_proposals` `rating` (line manager) and `hrm.pay.trace` `trace` (payroll approver, auditor), each "read only". Leave papers have no such rule: they are for the employee, whoever decides the request and HR.
+A person who holds one role for all companies and another for one company no longer uses the second outside its company: no files, no decision or payment mark on benefit claims there.
+A role of your own without field rules loses two things: the metres of a flagged punch need the right to read location evidence, and the bank advice shows account titles only with the right to read payment lines.
+
+## Giving and changing roles (S1.84b)
+An administrator gives, copies or changes a role only as far as their own roles show the same fields, for the same company and people. What they see of their own record no longer counts for other people's.
+No shipped role changes. A tenant administrator still gives the standard roles to other people, a sensitive one with a second person. A change of a role that waits for approval is refused if the person who asked has lost the access meanwhile.
+If "You cannot give access that you do not have yourself" appears where it did not before, one of your own roles hides or masks something the role shows: let an administrator who sees it make the change, or set the role's field rules before its permissions.
+A role given for one company reads only that company's versions, lines, approval history, import rows, report schedules and fiscal periods, no longer those of other companies, and changes only that company's hierarchy places.
+**Approvals:** a right to approve held for one company approves nothing in another. Give approvers their role for every company they decide for.
+**Papers:** receipts, medical and leave papers and proofs of corrections always count as sensitive, also those uploaded before; each opening is in the access log. To let auditors see receipts, add to their role the field rule `hrm.expense_claims` `class:personal` "read only".
+**Pay:** a line manager no longer opens the total rewards statement of a team member, and a payroll right for one company shows no pay of another.
 
 ## For operators
 - **First installation:** `docs/runbooks/release-and-install.md`. No customer uses an earlier version, so there is nothing to upgrade on day one.
@@ -49,6 +72,8 @@ What a customer will notice first (the full list is `release-1-missing.md`):
 - **Going back to a backup:** `docs/runbooks/tenant-backup-restore.md`, with `deploy/put-in-service.sh`. It works after an upgrade that failed and after one that succeeded, and the next upgrade takes the customer again (R-2404).
 - **The Pakistan pack's rules start on the day it is installed.** For a month before that day, copy the tax rule into a policy of the company (R-2400).
 - **The staff directory** is off for a customer whose database is older than the directory; new customers start with it on (R-1651).
+- **Wrong sign-ins per address** (R-1801, R-2311, R-2320): name every proxy or load balancer on another machine in `ERP_TRUSTED_PROXIES`; the one on the same machine is trusted by itself. The outermost one must write `X-Forwarded-For` itself, else everybody shares one address (`docs/runbooks/release-and-install.md`). Host settings `SignIn__FailuresPerAddressPerMinute` (60) and `SignIn__PasswordLinksPerAddressPerMinute` (20); 0 only when the proxy limits instead. Browsers keep the cookie `__Secure-erp_kb` for this.
+- **Own pay on a phone** (R-2318): everything that shows a salary asks for the password first, letters included. Browsers and other systems notice nothing.
 - **Early salary release:** the shipped month-end payslip now also shows what was paid early and what is carried to later months. An upgrade does not change a payslip layout that exists already: for a customer made before this version an administrator adds the new shipped text as a new version of the template `payslip`, in English and Urdu, before the first early payment (R-2178; `docs/runbooks/payslips.md`).
 - **Journal file:** claims paid by payroll and released salaries need accounts of their own before the file can be made (R-741).
 - A development or test database migrated between #316 and the restore of `V202612121411__kernel__design_s1_74b.sql` refuses to upgrade (`checksum_changed`): make it again (R-1607).

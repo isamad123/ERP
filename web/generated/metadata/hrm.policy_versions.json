@@ -18,7 +18,9 @@
   "effectiveDated": true,
   "softDelete": false,
   "appendOnly": false,
-  "scope": {},
+  "scope": {
+    "via": "policyId"
+  },
   "listFields": [
     "policyId",
     "version",
