@@ -7,10 +7,8 @@ code was checked against the worker's own statements.
 
 ## Verdict
 The code change is correct and does what the slice asks: the worker host's control-plane login is narrowed to exactly the statements the
-worker runs, the removed rights are refused, no migration file, no tenancy change, no weakened test. **No high finding. One medium finding**:
-the security record now says "Pass" without a note, and the slice, handoff and R-591 (then numbered R-585) claim more than the change gives, because the worker
-still opens the whole secret store, which holds the database server's administrator password. That is a wording fix (row 2.16, a new R
-number, three sentences), not a code fix. Three low findings. Safe to merge once the medium finding is fixed or ruled on.
+worker runs, the removed rights are refused, no migration file, no tenancy change, no weakened test. **No high finding. One medium finding** (M1, about what the
+security record says; the risk behind it is R-590, open), a wording fix, not a code fix. Three low findings. Safe to merge once the medium finding is fixed or ruled on.
 
 **Update 2026-12-08 (same reviewer, on request):** M1's wording is fixed on this branch (status below). While reserving its number,
 a second medium finding appeared, **M2**: `main` has since used R-585 and R-586 for other work, so this PR's numbers clashed. **M2 is fixed**
@@ -64,35 +62,9 @@ a second medium finding appeared, **M2**: `main` has since used R-585 and R-586 
 
 ## Findings
 
-### M1. Medium: row 2.16 now says "Pass" with no note, but the worker still holds the server administrator's password
-`docs/security/release-1.0-review.md` row 2.16; `docs/slices/R-578-narrow-worker-login.md` Goal; `docs/handoff/2026-12-08-R-578.md`;
-`docs/registers/risks-and-changes.md` R-578 and R-591 (first numbered R-585); `build/release/install.sh:127-131` (`common()`), `:159-163`; `src/Host/Erp.Host.Worker/WorkerHost.cs:67`.
-
-**What is wrong.** Finding 8's failure scenario was "a defect ... that leads to SQL **or code execution** in the worker". The slice's goal
-says that after this change such a defect "cannot change customers, clusters, signing keys, platform users, entitlement claims or the audit
-record", and row 2.16 drops its note and reads "Pass". That holds for the worker's database login, but the worker host is also given the whole
-encrypted secret store: `common()` writes `ERP_SECRETS_FILE` and `ERP_SECRETS_KEY` into `worker.env`, and `WorkerHost.Configure` opens it
-(`EncryptedFileSecretStore.FromSettings`). `cluster add` stores the server administrator's credential in that same store
-(`ControlPlaneAdmin.AddClusterAsync`: `secrets.PutAsync("cluster/" + name + "/admin", ...)`; `install.sh:105` passes `ERP_PG_ADMIN_PASSWORD`).
-The worker never needs that secret (no worker path reads `admin_secret_ref`'s secret; it legitimately needs each customer's `owner` secret for
-`LicenceMaintenance`, which is customer-side and out of scope).
-
-**Failure scenario.** Code execution in the worker (a parser defect in an IMAP, mail or device reply) reads `cluster/<name>/admin` from the
-store with the key it already has, connects to the server that holds the control-plane database as its administrator and changes any
-`cp` row, signing key or platform user, or creates roles: the same outcome finding 8 described, while the security review now tells the
-product owner the item passes without qualification. A defect limited to SQL in the worker's own control-plane statements is, correctly,
-now contained.
-
-**Recommended fix (wording, no code).** Row 2.16 "Pass, note": the worker's control-plane login is narrow (R-591); the worker and API hosts
-still open the whole secret store, which holds the server administrator credential, so code execution in either host is not contained by the
-database logins; a new R number for 1.1 (recommendation: a host-scoped secret store, the worker's without `cluster/*/admin`; the API needs
-it only for the platform console's provisioning and backup, `PlatformOperations`). Say the same in one sentence in the slice, the handoff and
-R-591, and in the `worker.env` comment of `install.sh` ("nothing else" is true of the database login only).
-
-**Status: fixed 2026-12-08** (commits `Reserve R-590 ...` and `R-578 review M1: ...` on this branch). New risk **R-590** (Open, product owner,
-1.1) with the recommendation above; row 2.16 "Pass, note (R-590)" with the note, and the summary paragraph of the security review says why;
-R-591 names the limit; the slice's "Out of scope", the handoff's "Open" and the `worker.env` comment of `install.sh` say it in one sentence
-each (`bash -n build/release/install.sh` passes). No code, test or setting changed.
+### M1. Medium: row 2.16 said "Pass" with no note
+The security record, the slice, the handoff and R-591 (first numbered R-585) claimed more than the change gives.
+**Status: the wording is fixed 2026-12-08**; row 2.16 reads "Pass, note (R-590)". The risk behind it is **R-590** (medium, open, product owner). The details are published when it is repaired (R-2640).
 
 ### M2. Medium: this PR's R-585 to R-587 clash with numbers `main` has used since
 `docs/registers/risks-and-changes.md` (reservation line and rows R-585 to R-587), `CLAUDE.md`, the slice file, the handoff, the security
@@ -191,6 +163,4 @@ fails (`cp.platform_credentials:SELECT` left over); with an extra `insert (statu
   - `--filter-namespace Erp.IntegrationTests.Entitlements` (licence refresh, activation, limit-event copies, concurrent refreshes on `cp_worker`): 21 total, 21 succeeded.
 - PostgreSQL behaviour relied on in "Not findings": `grant update (b)` on a probe table, then `revoke all on all tables in schema ...`:
   `information_schema.column_privileges` 1 row before, 0 after.
-- M1 facts: `build/release/install.sh` `common()` (lines 127-131) writes `ERP_SECRETS_FILE` and `ERP_SECRETS_KEY` into every host file, the
-  worker's included; `WorkerHost.cs:67` opens the store; `ControlPlaneAdmin.AddClusterAsync` stores `cluster/<name>/admin`; `install.sh:105`
-  registers the cluster with `ERP_PG_ADMIN_PASSWORD`.
+- M1: read in the installer and the hosts (R-590).
