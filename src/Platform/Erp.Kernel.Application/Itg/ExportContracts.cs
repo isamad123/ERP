@@ -51,3 +51,20 @@ public interface IExportService
     /// <summary>The file of one's own finished export; checked again against the person's right to read the list.</summary>
     Task<ExportFile> DownloadAsync(Guid id, CancellationToken cancellationToken);
 }
+
+/// <summary>A list the person may export (S1.74d4, R-2208). <paramref name="AlwaysHeld"/>: every export of it waits for a second person, so nothing scheduled can use it. Its name is the label <c>entities.{code}</c>.</summary>
+public sealed record ExportSourceView(string Code, bool AlwaysHeld);
+
+/// <summary>
+/// One column of such a list, as the person would get it: <paramref name="Field"/> is what an export names, <paramref name="Key"/> the column's key (its name is the label <c>fields.{code}.{key}</c>) and
+/// <paramref name="Names"/> the name of a custom field, which has no label. Hidden columns are not listed; <paramref name="Access"/> is <c>visible</c> or <c>masked</c>.
+/// </summary>
+public sealed record ExportSourceColumn(string Field, string Key, string? FieldClass, string Access, Erp.Kernel.Contracts.Metadata.Names? Names);
+
+/// <summary>What can be exported, for a form that sets up an export (slice S1.74d4, FR-ADM-INT-05, R-2208). It only reads.</summary>
+public interface IExportSources
+{
+    Task<IReadOnlyList<ExportSourceView>> SourcesAsync(CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ExportSourceColumn>> ColumnsAsync(string code, Guid? companyId, CancellationToken cancellationToken);
+}

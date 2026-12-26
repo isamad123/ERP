@@ -21,6 +21,9 @@ public static partial class PortableExportRules
     /// <summary>The requester's own field security or data scope does not let them read it (R-1604).</summary>
     public const string NotReadable = "not_readable_by_requester";
 
+    /// <summary>No permission of the product opens this table, so it is in nobody's copy, whatever roles the requester holds (S1.74d4, review S1.74d3 L9).</summary>
+    public const string NoPermission = "no_permission";
+
     /// <summary>A sealed value with no reviewed reveal right: nobody takes it out in this copy.</summary>
     public const string Sealed = "sealed";
 

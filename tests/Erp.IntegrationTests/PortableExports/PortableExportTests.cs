@@ -205,6 +205,12 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.DoesNotContain("hrm.person_identifiers.value", columns);
         var left = (await _rig.GetAsync(Base, Ct)).Json.EnumerateArray().Single().GetProperty("leftOut").EnumerateArray().Where(l => l.GetProperty("reason").GetString() == "not_readable_by_requester").ToList();
         Assert.DoesNotContain(left, l => l.GetProperty("whole").GetBoolean() && l.GetProperty("area").GetString() is "hrm.pay" or "hrm.people");
+
+        // Review S1.74d3 L9: a table no permission opens is in nobody's copy and never reads as a right this person lacks.
+        var nobodys = manifest.GetProperty("omittedTables").EnumerateArray().Where(t => t.GetProperty("reason").GetString() == "no_permission").Select(t => t.GetProperty("table").GetString()!).ToList();
+        TestContext.Current.TestOutputHelper?.WriteLine("no permission: " + string.Join(", ", nobodys));
+        Assert.Contains("hrm.helpdesk_tickets", nobodys);
+        Assert.DoesNotContain("hrm.helpdesk_tickets", omitted);
     }
 
     [Fact]

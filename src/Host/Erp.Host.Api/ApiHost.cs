@@ -290,6 +290,7 @@ public static partial class ApiHost
         services.AddSingleton<Erp.Kernel.Contracts.Metadata.IDependencySource, Erp.Kernel.Infrastructure.Metadata.KernelDependencies>(); // S1.74d2 (FR-ADM-NAV-06)
         services.AddScoped<Erp.Kernel.Contracts.Metadata.IDependencies, Erp.Kernel.Infrastructure.Metadata.DependencyService>();
         services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomFieldAdministration, Erp.Kernel.Infrastructure.Metadata.CustomFieldAdministration>();
+        services.AddScoped<Erp.Kernel.Application.Itg.IExportSources, Erp.Kernel.Infrastructure.Itg.ExportSources>(); // S1.74d4 (FR-ADM-INT-05, R-2208)
         services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomFieldValidator, Erp.Kernel.Infrastructure.Metadata.CustomFieldValidator>();
         // Per-customer text overrides (S1.19c, CR-127): the service behind the Languages screen's texts tab and the served catalogues.
         services.AddKernelTexts();
