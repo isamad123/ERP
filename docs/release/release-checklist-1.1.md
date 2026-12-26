@@ -8,7 +8,7 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
 - [ ] Previous-version contract test green (`MobileContractTests`, ROA-02); the pinned client in `tests/Mobile/previous` replaced by this release's client layer afterwards.
 - [ ] `docs/performance/S1.65-mobile.md` has the release package size, start time, memory and idle battery on the reference low-end phone, within the budgets of `mobile/budget.json`.
 - [ ] Emulator workflow (`mobile-device-test.yml`) green on the lowest supported and the newest Android version: sign-in, lock, wipe, offline capture and sync, wrong-key database refusal.
-- [ ] No open severity-1 or severity-2 defect and no open privacy or security review finding (ROA-04); the penetration test and mobile security review of S1.76 are not part of 1.1: ruled by the product owner on 2026-12-24 (R-1870), they move to 1.2 and are a known limit of this release.
+- [ ] No open severity-1 or severity-2 defect and no open privacy or security review finding (ROA-04). The mobile security review and the penetration test are part of Release 1 again (R-1990, which replaces R-1870 here): see "Security" below.
 - [ ] **Owner: run on a real phone (R-1802; open since the re-check of 2026-12-24).** The change of person was tested without a phone, and every first sign-in now runs the whole erase with the phone's own file and database functions: if a step fails, nobody gets in. On at least one phone, better also the oldest supported Android version, with the release package:
   - first sign-in on a new installation: the app opens;
   - sign-out from the lock screen: the sign-in page appears and no alert of that person arrives afterwards;
@@ -25,16 +25,6 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
 - [ ] Minimum-version rollout plan agreed (section 6 of the runbook).
 - [ ] The server's mobile policy carries branding, widget order and the help link if the owner wants them (R-912).
 
-## Known items, not in 1.1 (product owner, 2026-12-24: the rest of the S1.76b security review waits for Release 1.2)
-- [ ] **R-1801, failed sign-ins are not limited per caller address by the product.** An account locks after wrong passwords and phones have call limits, but a few common passwords tried on many accounts from one address are not slowed (R-574). **What the operator does for 1.1, before go-live:** the reverse proxy limits the calls per caller address and answers 429 above the limit.
-  - Limit the addresses that check a password, a code or a link: `/api/iam/auth/sign-in`, `/mfa`, `/mfa/email-code`, `/mfa-enrolment`, `/mfa-enrolment/confirm`, `/password-change`, `/password/forgot`, `/password/reset`, `/activate` (all under `/api/iam/auth`), and on the console host `/api/platform/auth/sign-in`, `/mfa`, `/activation`, `/activation/complete`.
-  - Leave `/refresh`, `/sign-out` and `/device-wipe` out of this limit, or give them a much higher one: every phone and browser in use renews its sign-in every few minutes, and a whole office often shares one address.
-  - The customer chooses the number from the most people who sign in from one address at the start of a shift. The proxy must see the real caller address, not another proxy's.
-  - Evidence for the go-live record: the proxy's setting; from one address, wrong sign-ins above the limit answered 429; at the same time a right sign-in from another address works.
-  - Fix in the product ready on branch `claude/s176b-security-review` (Release 1.2).
-- [ ] **R-1804, four Android libraries with published advisories:** `commons-io` 2.6, `gson` 2.8.6 and `guava` 33.3.1, brought in by other libraries (raising them is ready on the same branch), and OpenSSL 3.3.2 inside the encrypted database, out of support (its six advisories concern functions the database does not use). The owner accepts them by name for 1.1 here.
-- [ ] **R-1805, the phone can take a position before any notice exists.** If a company switches location on without having published its location notice, the app asks for the position at a punch or a task step and sends it; the server refuses the punch, and the phone then removes the position from its copy. **For 1.1:** publish the notice before `hrm.att.location_enabled` is switched on (go-live checklist 1.0, item 23), with a screenshot of the notice. The app waits for a notice from Release 1.2.
-
 ## Executive workspace (S1.69c)
 - [ ] Each customer told that the executive dashboard hides groups of fewer than 5 people while `hrm.exec.min_group_size` is not set (the suggested floor, R-1393), and either keeps it or sets its own (2 at the least).
 - [ ] The baseline role `executive` reviewed with the customer: scope all companies, no salary class, no map; narrowed to a region's units for regional managers, salary class or `hrm.location_map.executive` given only by the customer's choice (R-1390, R-1395, R-1396).
@@ -44,6 +34,17 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
 ## Staff directory (S1.71a, R-1651)
 - [ ] Release note to existing customers: the staff directory for all employees **arrives switched off**. HR switches it on (`hrm.directory.staff_enabled`); every employee then sees the colleagues of their own company with name, job title, unit, work telephone and work e-mail. A new customer starts with it on.
 - [ ] Before switching it on, HR checks the work telephones and work e-mail addresses on file. HR records both; an address the employee last typed themself is not shown.
+
+## Security (S1.76b)
+- [ ] `docs/security/release-1.1-mobile-review.md` signed; its section 4 (ROA-04) has no line "not met".
+- [ ] Certificate pinning ruled on by the product owner (R-2313).
+- [ ] Outside penetration test done from `docs/security/release-1.1-pentest-brief.md`; every critical, high and medium finding closed or ruled on in writing (R-2316, ROA-04).
+- [ ] **The caller's address reaches the product** (R-1801, R-2311): the proxy adds `X-Forwarded-For`, and `ERP_TRUSTED_PROXIES` names it when it runs on another machine. Check: one wrong sign-in from outside; the sign-in log (Audit) shows
+  the caller's address, not the proxy's. Otherwise one attacker can stop everybody's sign-in for the rest of a minute.
+- [ ] The store's privacy answers entered from the tables in `docs/runbooks/mobile-release.md` section 4 (R-1808).
+- [ ] Device workflow `mobile-device-test.yml` green on the release commit, its report kept (it reads the app's files as root).
+- [ ] The location notice is published before `hrm.att.location_enabled` is switched on (go-live checklist 1.0, item 23): without one the app takes no position and the server refuses the punch (R-1805).
+- [ ] The six accepted advisories of OpenSSL inside the encrypted database end on 2027-03-31 (R-1804): the phone build fails after that day until the library is raised or the decision renewed.
 
 ## Exit records and access requests (S1.71c, R-1754)
 - [ ] The customer's counsel confirms whether an access request must include what HR wrote about a person's exit (note, reason, waiver) or an exit that waits for a decision. The person's data copy names these as withheld; if the law asks for them, HR hands them over outside the product until a change is ruled.

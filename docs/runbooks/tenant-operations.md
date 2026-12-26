@@ -386,3 +386,10 @@ restart or remove them, then the job resumes where it stopped. The re-encryption
 events carry the counts. Values it must leave (rows a table refuses
 to change, case notes, values sealed inside documents, push tokens, upload chunks) are counted and stay readable: **never remove an older `field-key-v<n>` entry from the
 secret store**. Back up the secret store after a rotation. In SaaS the vendor's operators rotate keys; the page shows status only.
+
+## Failed sign-ins per address (S1.76b, R-1801)
+- An address (an IPv6 /64) that gets 60 refused answers on one sign-in step within a minute is answered 429 "too many attempts" until the next minute. Successful sign-ins, refreshes and open sessions are not touched. It covers
+  customers, the vendor console and `/api/iam/oauth/token`. Counted per API host.
+- Host setting `SignIn__FailuresPerAddressPerMinute` (default 60; 0 = off, only when the front proxy limits these paths itself).
+- **The host must see the caller's address, not the proxy's** (R-2311): see "The proxy in front" in `docs/runbooks/release-and-install.md`. Without it one attacker stops everybody's sign-in.
+- The host logs one warning per address and minute (event 6111, without the address). Who it was: the customer's sign-in log (`iam.login_attempts`, page Audit) keeps every attempt with its address.

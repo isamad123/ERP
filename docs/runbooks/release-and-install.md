@@ -72,6 +72,14 @@ browsers HTTPS in front (`docs/runbooks/tenant-operations.md`). Then:
 5. `deploy/smoke.sh --url http://127.0.0.1:5080 --console <console host> --customer <customer host>` must report `0 check(s) failed`.
 6. Work through `docs/release/go-live-checklist-1.0.md`.
 
+## The proxy in front (S1.76b, R-2311)
+The product counts failed sign-ins, careers and report calls and phone set-ups **per caller address**, and tests API keys against their allowed addresses. Behind a proxy it learns the caller's address from the header
+`X-Forwarded-For`, and only from a proxy it was told to trust.
+- The API listens only on its own machine (`ERP_API_URLS=http://127.0.0.1:…`, the default): the installer trusts the proxy on that machine by itself. Nothing to fill in.
+- The proxy runs on another machine: name it in `ERP_TRUSTED_PROXIES`, addresses or ranges with commas. The installer warns when this is empty. Name only your own proxies: anything named can claim any address.
+- The proxy must **set** `X-Forwarded-For` to the address it sees, not pass on what the caller sent. With two proxies in a row the product reads the last address only, so the nearer one must hand on the caller's.
+- **Check it:** one wrong sign-in from outside; the sign-in log (Audit) shows the caller's address. If it shows the proxy's, one attacker can stop everybody's sign-in for the rest of each minute.
+
 ## The install test
 `build/release/test/install-test.sh --archive <archive> --profile onprem|saas --pg-host ... --pg-port ... --pg-admin-user ... --pg-admin-password ...`
 on a **new** PostgreSQL server: checks `SHA256SUMS`, unpacks, plays the vendor (a test entitlement key and signed entitlement) and the first platform admin

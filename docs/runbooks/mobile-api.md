@@ -14,7 +14,8 @@ This page is the contract between the server and the mobile app (S1.65 and later
 - **Errors**: problem details (`application/problem+json`) whose `title` is a stable localization key (section 7); validation errors list field keys in `errors`.
 - **Rate limits** (FR-HRM-API-07, MSEC-08): per phone `itg.mobile.rate_per_minute.device` (300), per person `itg.mobile.rate_per_minute.user` (600), per customer
   `itg.mobile.tenant_rate_per_minute` (30000), fixed one-minute windows counted on each API host (R-715). Over a limit: 429 `errors.api.rate_limited` with
-  `Retry-After` (seconds) and `limit` (`device`, `user`, `tenant` or `busy`). The app waits and retries.
+  `Retry-After` (seconds) and `limit` (`device`, `user`, `tenant` or `busy`). The app waits and retries. **Failed sign-ins** (S1.76b, R-1801): after 60 refused answers of one
+  sign-in step from one address in a minute (host setting), that address gets the same 429 with `limit` `address` until the next minute.
 - **Phone writes take turns** (S1.76c, R-1812): on each API host a customer's phones run a quarter of its connection pool (`Tenancy:MaxPoolSizePerTenant`, 20: five) commands and upload
   completions at a time; the others wait up to 30 seconds without holding a connection, then get the same 429 with `limit` = `busy`. The action was not looked at: the same key is sent again.
   The end of an upload takes at most three of the five. The wait does not count as a difference of the phone's clock: `receivedAt` is the arrival.
@@ -50,8 +51,8 @@ Rules:
 - **A request turned away before the server looked at the action** has no receipt and says nothing about the action: `errors.tenant.*` and `errors.licence.*` (customer suspended, licence locked, read-only, not found; R-1970),
   426 `errors.iam.device.update_required`, 403 `errors.iam.device.blocked` and `errors.iam.device.not_licensed` (R-1977). Keep the action and the files it carries, and send it later with the same key. Any other 4xx without a
   receipt, except 401, 408, 409 and 429, is final. A plain 403 or 404 to an upload (no problem body: a firewall, or a company without a licence for the app, for whom the address does not exist) is no word about the record: try again later, never send the action without its files (R-1978).
-- **`errors.tenant.*` and `errors.licence.*` never end a session** (R-1976): keep the tokens and go on as when offline, within the policy's offline limit. A password cannot be checked meanwhile, so that lock stays closed. One
-  exception: a read-only customer refuses the step-up of a password unlock (`errors.tenant.read_only`) but takes a sign-in, so the app asks for a new sign-in; the queue stays for the same person (R-1979).
+- **`errors.tenant.*` and `errors.licence.*` never end a session** (R-1976): keep the tokens and go on as when offline, within the policy's offline limit. A password cannot be checked meanwhile, so that lock stays closed.
+  **A read-only customer takes the step-up** as it takes a sign-in (since S1.76b, R-1979), so a password unlock works; a locked or suspended one refuses it. A server from before answers `errors.tenant.read_only`: the app then asks for a new sign-in, and the queue stays for the same person.
 - Lost answer: `GET /api/sync/receipts?key=…&key=…` (up to 100) gives the receipts of the phone's own keys.
 - Receipts are kept for the backdating window plus `itg.sync.receipt_margin_hours` (24), then purged (job `kernel.client_action_purge`, R-712). An action captured
   earlier than that is rejected even where late actions go to review (R-727).
