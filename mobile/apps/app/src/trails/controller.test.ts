@@ -34,7 +34,7 @@ function service() {
 function rig() {
   const phone = service();
   const server = {
-    offline: false, licensed: true, why: null as string | null, session: null as string | null, thisPhone: true, opens: 's1', refuse: null as string | null, batch: null as string | null, over: false,
+    offline: false, hold: null as Promise<void> | null, licensed: true, why: null as string | null, session: null as string | null, thisPhone: true, opens: 's1', refuse: null as string | null, batch: null as string | null, over: false,
     batches: [] as { sessionId: string; points: unknown[] }[], decisions: [] as string[], asked: 0,
   };
   const receipt = (command: string, extra: object = {}) => ({ key: 'k', command, outcome: 'accepted', receivedAt: '2026-12-28T04:00:00Z', ...extra });
@@ -46,6 +46,7 @@ function rig() {
       if (path.startsWith('/api/hrm/trails') && !server.licensed) return { status: 404, headers: {}, body: new Uint8Array() };
       if (path === '/api/hrm/trails/my') {
         server.asked += 1;
+        await server.hold;
         return json(200, {
           companyId: 'c1', asOf: '2026-12-28T04:00:00Z', why: server.why, recorded: !server.why, notice: { versionNo: 1, title: 'Way', body: 'B', whoSees: { en: 'Manager' } }, viewers: [], decision: null, rules: RULES,
           session: server.session && !server.why ? { sessionId: server.session, openedAt: '2026-12-28T03:00:00Z', mustCloseAt: '2026-12-28T12:30:00Z', thisPhone: server.thisPhone } : null,
@@ -213,6 +214,33 @@ describe('starting and stopping (R-2264, R-2270)', () => {
     app.runtime.sessionOver();
     await turns();
     expect([r.phone.s.open, r.phone.s.held.length, r.phone.s.erased]).toEqual([false, 1, 0]);
+  });
+
+  it('asks the server at every opening of the app, also when it was only locked', async () => {
+    const r = rig();
+    const app = await r.open();
+    const { asked } = r.server;
+    await app.runtime.syncNow(true);
+    expect(r.server.asked).toBe(asked); // nothing runs: a synchronisation asks nothing
+    await app.runtime.stop();
+    r.server.why = 'not_answered'; // a new notice was published meanwhile
+    await app.runtime.start({ ...app.runtime.policyView, features: new Set(['hrm.core', 'hrm.field_trails']) });
+    await turns();
+    expect(app.trails.mood).toBe('ask');
+  });
+
+  it('an answer that arrives when the session of the app has just ended starts nothing', async () => {
+    const r = rig();
+    const app = await r.open();
+    r.server.session = 's1';
+    let answer: () => void = () => undefined;
+    r.server.hold = new Promise((resolve) => { answer = resolve; });
+    const opening = app.trails.open();
+    await turns();
+    app.runtime.sessionOver();
+    answer();
+    await opening;
+    expect([r.phone.s.begun, r.phone.s.open]).toEqual([[], false]);
   });
 
   it('R-2263: with the notifications off, or the location not allowed, the person is told that nothing is recorded', async () => {

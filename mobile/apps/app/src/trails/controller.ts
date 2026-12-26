@@ -37,6 +37,8 @@ export class TrailsController extends Guarded {
   /** The server has not heard yet that the person took their yes back. */
   private owing = false;
   private work: Promise<unknown> = Promise.resolve();
+  /** The queue of the opening of the app in which the server was last asked: every unlock opens a new one. */
+  private asked: Outbox | null = null;
 
   constructor(private readonly d: TrailsDeps) {
     super(d.api);
@@ -85,7 +87,9 @@ export class TrailsController extends Guarded {
   before(): Promise<void> {
     return this.inTurn(async () => {
       this.refresh();
-      if (this.my === null || this.status?.open || this.owing) await this.look();
+      const opening = this.d.outbox();
+      if (this.asked !== opening || this.my === null || this.status?.open || this.owing) await this.look();
+      this.asked = opening;
       await this.drain();
     });
   }
@@ -97,6 +101,7 @@ export class TrailsController extends Guarded {
 
   /** The session of the app is over: so is the trail on this phone. What it holds stays sealed for the same person's next sign-in, or is erased with their data. */
   over(): void {
+    this.person += 1; // an answer still under way starts nothing any more
     void this.d.native?.finish().then(() => this.refresh()).catch(() => undefined);
   }
 
