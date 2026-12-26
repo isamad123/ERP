@@ -54,6 +54,12 @@ public static class FundEvents
 
     public const string AccountAggregate = "hrm.provident_fund_account";
 
+    /// <summary>S1.83f (FR-XM-30): one per company when an account moved with a person to another company; the journal's fact of that company. No person is named.</summary>
+    public const string Transferred = "hrm.provident_fund.transferred";
+
+    /// <summary>S1.83f: an account of somebody who moved stays behind and a person has to decide; raised once for each reason.</summary>
+    public const string TransferWaiting = "hrm.provident_fund.transfer_waiting";
+
     public const string PostedSource = "hrm.pay_run";
 
     public const string WithdrawalSource = "hrm.pf_request";

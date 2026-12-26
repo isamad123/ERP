@@ -438,6 +438,7 @@ internal sealed class FundService(
         var plan = await fields.PlanAsync(ProvidentFundLedgerAccess.Fields, ProvidentFundLedgerAccess.Scope, "read", Source, ct).ConfigureAwait(false);
         var seeMoney = await permissions.HasPermissionAsync(FundPermissions.LedgerRead, ct).ConfigureAwait(false)
             && (await plan.ResolveAsync([new ProvidentFundLedger { CompanyId = rows.Count == 0 ? Guid.Empty : rows[0].CompanyId }], Source, ct).ConfigureAwait(false))[0].Of("amount") != FieldAccessLevel.Hidden;
+        var moved = (await FundTransfers.Waiting(db).AsNoTracking().Where(a => ids.Contains(a.Id)).Select(a => a.Id).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
         var list = new List<Dictionary<string, object?>>();
         foreach (var r in rows)
         {
@@ -447,6 +448,8 @@ internal sealed class FundService(
                 ["id"] = r.Id, ["companyId"] = r.CompanyId, ["employmentId"] = r.EmploymentId, ["employeeNo"] = who?.EmployeeNo, ["name"] = who is null ? null : PersonService.DisplayName(who.Person),
                 ["schemeCode"] = r.SchemeCode, ["openedOn"] = r.OpenedOn, ["closedOn"] = r.ClosedOn, ["currencyCode"] = r.CurrencyCode, ["status"] = r.Status, ["rowVersion"] = r.RowVersion,
             };
+            // S1.83f (R-2562): why the account of somebody who moved to another company is still open.
+            if (r.Status == "active" && moved.Contains(r.Id)) { row["transfer"] = (await FundTransfers.PlanAsync(db, held, r, ct).ConfigureAwait(false))?.State; }
             if (seeMoney) { row["balance"] = balances.GetValueOrDefault(r.Id); }
             list.Add(row);
         }
