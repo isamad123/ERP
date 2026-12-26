@@ -181,5 +181,7 @@
   "ofc.release.make": "Make a held-salary release run ({count} salaries)",
   "ofc.release.later": "{count} of these salaries were held in a later period; a release run of that period or later pays them.",
   "ofc.release.made": "Held-salary release run {run} made for {count} people. Calculate it on the run page.",
-  "ofc.new.kind.help.early_salary": "Pays part of a month before it ends; the regular run of the month takes it off."
+  "ofc.new.kind.help.early_salary": "Pays part of a month before it ends; the regular run of the month takes it off.",
+  "ofc.run.help.early": "A wrong early payment is reversed before it is paid. The regular run of the month then pays the month.",
+  "ofc.run.reverse.help.early": "Reverses the early payment of {employee}; a second person approves. No correction run pays it again: the month’s regular run pays the month."
 }

@@ -41,7 +41,8 @@ export function HoldsReversalsPart({ run, onChanged }: { run: RunSummary; onChan
   const items = useMemo<RunResult[]>(() => results.data?.pages.flatMap((p) => p.items) ?? [], [results.data]);
   const holds = useQuery({ queryKey: ['hrm', 'payrun', run.id, 'holds'], queryFn: ({ signal }) => offCycleApi.holds(null, run.payGroupId, signal), enabled: can('hrm.salary_holds.read') });
   const reversals = useQuery({ queryKey: ['hrm', 'payrun', run.id, 'reversals'], queryFn: ({ signal }) => offCycleApi.reversals(run.id, signal) });
-  const mayHold = writable && run.kind !== 'early_salary' && can('hrm.pay.hold.manage'); // an early run takes no salary hold (S1.82a)
+  const early = run.kind === 'early_salary'; // no salary hold, and a reversed early payment is not paid again by a correction run (R-2103)
+  const mayHold = writable && !early && can('hrm.pay.hold.manage');
   const mayReverse = writable && can('hrm.pay.result.reverse');
   const refreshed = async () => { await queryClient.invalidateQueries({ queryKey: ['hrm', 'payrun', run.id] }); await onChanged(); };
 
@@ -59,7 +60,7 @@ export function HoldsReversalsPart({ run, onChanged }: { run: RunSummary; onChan
   const otherHolds = runHolds.filter((h) => h.status === 'active' && !shown.has(h.employmentId));
   return (
     <div className="erp-stack">
-      <p className="erp-muted">{t('ofc.run.help')}</p>
+      <p className="erp-muted">{t(early ? 'ofc.run.help.early' : 'ofc.run.help')}</p>
       <div className="erp-filters" role="search" aria-label={t('ofc.run.search')}>
         <TextField label={t('ofc.run.search')} value={search} onChange={setSearch} />
       </div>
@@ -125,14 +126,14 @@ export function HoldsReversalsPart({ run, onChanged }: { run: RunSummary; onChan
           <ScrollRegion label={t('ofc.run.reversals')}>
             <table className="erp-table erp-run-table">
               <caption className="erp-visually-hidden">{t('ofc.run.reversals')}</caption>
-              <thead><tr><th scope="col">{t('ofc.col.employee')}</th><th scope="col">{t('ofc.reason')}</th><th scope="col">{t('ofc.run.reversedAt')}</th><th scope="col">{t('ofc.run.correctedBy')}</th></tr></thead>
+              <thead><tr><th scope="col">{t('ofc.col.employee')}</th><th scope="col">{t('ofc.reason')}</th><th scope="col">{t('ofc.run.reversedAt')}</th>{!early && <th scope="col">{t('ofc.run.correctedBy')}</th>}</tr></thead>
               <tbody>
                 {reversals.data.items.map((v) => (
                   <tr key={v.id}>
                     <td><bdi>{v.employeeNo}</bdi></td>
                     <td><bdi>{v.reason}</bdi></td>
                     <td>{formatDateTime(v.reversedAt, locale === 'ur' ? 'ur' : 'en', timeZone, numbers)}</td>
-                    <td>{v.correctedBy ? <Link className="erp-link" to={`${RUNS_PATH}/${v.correctedBy}`}>{t('ofc.run.correctedBy.link')}</Link> : <span className="erp-muted">{t('ofc.run.correctedBy.none')}</span>}</td>
+                    {!early && <td>{v.correctedBy ? <Link className="erp-link" to={`${RUNS_PATH}/${v.correctedBy}`}>{t('ofc.run.correctedBy.link')}</Link> : <span className="erp-muted">{t('ofc.run.correctedBy.none')}</span>}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -152,7 +153,7 @@ export function HoldsReversalsPart({ run, onChanged }: { run: RunSummary; onChan
           onDone={async () => { setActing(null); toast.success(t('ofc.sentForApproval')); await refreshed(); }} />
       )}
       {acting?.kind === 'reverse' && (
-        <ReasonDialog title={t('ofc.run.reverse.title')} help={t('ofc.run.reverse.help', { employee: acting.result.employeeNo ?? '' })} action={t('ofc.send')} onClose={() => setActing(null)}
+        <ReasonDialog title={t('ofc.run.reverse.title')} help={t(early ? 'ofc.run.reverse.help.early' : 'ofc.run.reverse.help', { employee: acting.result.employeeNo ?? '' })} action={t('ofc.send')} onClose={() => setActing(null)}
           send={(reason) => offCycleApi.reverse(acting.result.id, reason)}
           onDone={async () => { setActing(null); toast.success(t('ofc.sentForApproval')); await refreshed(); }} />
       )}

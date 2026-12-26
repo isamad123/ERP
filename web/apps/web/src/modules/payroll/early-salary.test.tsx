@@ -95,6 +95,26 @@ describe('FR-HRM-PAY-15 the terms of an early salary run', () => {
   });
 });
 
+describe('FR-HRM-PAY-15 a refused start (R-2520)', () => {
+  it('says why directly above the actions, after the last term', async () => {
+    api({}, (method, url) => {
+      if (url.includes('/saved-views')) return json([]);
+      return method === 'POST' && url.endsWith('/api/hrm/pay-runs') ? problem(409, 'errors.hrm.pay.early.already_paid') : undefined;
+    });
+    const user = userEvent.setup();
+    show(<RunsScreen />, shell(HR), '/');
+    await user.click(await screen.findByRole('button', { name: /^New/ }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: /Pay group/ }));
+    await user.click(await screen.findByRole('option', { name: 'MONTHLY' }));
+    await user.click(within(dialog).getByRole('button', { name: /Pay period/ }));
+    await user.click(await screen.findByRole('option', { name: /12 ·/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Start run' }));
+    const banner = await within(dialog).findByRole('alert');
+    expect(within(dialog).getByRole('button', { name: /Pay period/ }).compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
 describe('FR-HRM-PAY-15 the people of an early run', () => {
   it('shows each person with exact money, the share, the provisional figures and how many were left out', async () => {
     await openRun();
@@ -135,6 +155,19 @@ describe('FR-HRM-PAY-15 the people of an early run', () => {
   });
 });
 
+describe('FR-XM-05 reversing an early payment (R-2521)', () => {
+  it('promises no correction run and speaks of no hold', async () => {
+    const user = userEvent.setup();
+    await openRun({ status: 'locked' }, [...HR, 'hrm.pay.result.reverse'], (_m, url) => (url.includes('/results') ? json({ items: [{ id: 'res1', employmentId: 'e1', employeeNo: 'E-1', net: 75000.38 }] })
+      : url.includes('reversal') ? json({ items: [{ id: 'v1', resultId: 'res2', employeeNo: 'E-2', reason: 'wrong', reversedAt: '2026-12-18T05:00:00Z', correctedBy: null }] }) : undefined));
+    await user.click(screen.getByRole('tab', { name: 'Reversed results' }));
+    expect(await screen.findByText(/reversed before it is paid/)).toBeTruthy();
+    expect(screen.queryByText(/Not corrected yet/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: /E-1/ }));
+    expect(within(screen.getByRole('dialog')).getByText(/No correction run pays it again/)).toBeTruthy();
+  });
+});
+
 describe('FR-HRM-PAY-13 what the month-end run takes off', () => {
   it('shows the total and each person’s amount already paid early in the variance', async () => {
     const variance = {
@@ -144,7 +177,7 @@ describe('FR-HRM-PAY-13 what the month-end run takes off', () => {
     const user = userEvent.setup();
     await openRun({ kind: 'regular' }, HR, (_m, url) => (url.includes('/variance') ? json(variance) : undefined));
     await user.click(screen.getByRole('tab', { name: /Variance/ }));
-    expect(await screen.findByText(/Already paid early and taken off in this run: .*75,000\.38/)).toBeTruthy();
+    expect(await screen.findByText(/taken off in this run, for the people you may see: .*75,000\.38/)).toBeTruthy();
     expect(screen.getByRole('columnheader', { name: 'Already paid early' })).toBeTruthy();
   });
 });

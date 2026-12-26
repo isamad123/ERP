@@ -227,7 +227,7 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
         { id: 'flags', title: t('run.tab.flags'), content: <FlagsPart run={run} onChanged={refresh} /> },
         { id: 'variance', title: t('run.tab.variance'), content: <VariancePart run={run} /> },
         { id: 'review', title: t('run.tab.review'), content: <ReviewPart run={run} /> },
-        { id: 'holds', title: t('ofc.run.tab'), content: <HoldsReversalsPart run={run} onChanged={refresh} /> },
+        { id: 'holds', title: t(early ? 'ofc.run.reversals' : 'ofc.run.tab'), content: <HoldsReversalsPart run={run} onChanged={refresh} /> },
         { id: 'log', title: t('run.tab.log'), content: <LogPart run={run} /> },
       ]} />
 

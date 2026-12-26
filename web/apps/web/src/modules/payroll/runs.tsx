@@ -105,7 +105,6 @@ function StartDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (
         </>
       )}>
       <div className="erp-stack">
-        {problem && <Banner tone="danger">{problem}</Banner>}
         <SelectField label={t('ofc.new.kind')} options={kindOptions} value={kind} onChange={(v) => { setKind(v); setComponent(null); }} />
         {kind !== 'regular' && <p className="erp-muted">{t(`ofc.new.kind.help.${kind}` as 'ofc.new.kind.help.correction')}</p>}
         <SelectField label={t('run.new.group')} options={groupOptions} {...(group ? { value: group } : {})} onChange={(v) => { setGroup(v); setPeriod(null); setComponent(null); early.reset(); }} />
@@ -119,6 +118,8 @@ function StartDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (
             <EarlyStartFields state={early} components={components.data?.items ?? []} />
           </>
         )}
+        {/* R-2520: last, beside the button that was pressed; the early terms make the dialog longer than the window. */}
+        {problem && <Banner tone="danger">{problem}</Banner>}
       </div>
     </Dialog>
   );

@@ -250,6 +250,15 @@ public sealed class EarlySalaryUnitTests
     }
 
     [Fact]
+    public void CR_201_R_2528_a_cap_larger_than_an_amount_column_holds_is_refused_in_words()
+    {
+        var day = new DateOnly(2031, 3, 10);
+        var input = new EarlySalaryInput(day, null, 10_000_000_000_000_000m, "TEST", Guid.NewGuid(), Guid.NewGuid());
+        var errors = EarlySalaryRules.Validate(input, true, day, new DateOnly(2031, 3, 1), new DateOnly(2031, 3, 31), 2);
+        Assert.Equal(EarlySalaryRules.CapPositive, Assert.Single(errors["earlySalary.capAmount"]));
+    }
+
+    [Fact]
     [Trait("Requirement", "FR-HRM-PAY-13")]
     public void R_2177_comparisons_are_made_before_already_paid_and_an_early_payment_is_no_cause_of_a_change()
     {

@@ -38,6 +38,7 @@ public static class EarlySalaryRules
     public const string ShareOrCap = P + "share_or_cap";
     public const string ShareRange = P + "share_range";
     public const string CapPositive = P + "cap_positive";
+    private const decimal MaxAmount = 999_999_999_999_999.9999m; // numeric(19,4)
     public const string ReasonLong = P + "reason_long";
     public const string PaymentComponent = P + "payment_component";
     public const string RecoveryComponent = P + "recovery_component";
@@ -74,7 +75,7 @@ public static class EarlySalaryRules
         {
             Fail("sharePercent", ShareRange);
         }
-        else if (input.CapAmount is { } cap && (cap <= 0m || decimal.Round(cap, decimals) != cap))
+        else if (input.CapAmount is { } cap && (cap <= 0m || cap > MaxAmount || decimal.Round(cap, decimals) != cap))
         {
             Fail("capAmount", CapPositive);
         }

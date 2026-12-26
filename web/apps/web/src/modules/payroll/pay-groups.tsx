@@ -84,8 +84,8 @@ function GroupForm() {
         // S1.38a: a changed approval threshold waits for a second person (the answer is 202 with `approvalThresholdChange`); the form says so instead of "saved".
         // S1.82b: every change of the early release switch waits for a second person too (R-2099).
         if (row.earlyReleaseChange) toast.success(t('pay.groups.earlyPending', { group: title(row) }));
-        else if (!created && row.approvalThresholdChange) toast.success(t('pay.groups.thresholdPending', { group: title(row) }));
-        else toast.success(created ? t('pay.groups.created', { group: title(row) }) : how === 'activation'
+        if (!created && row.approvalThresholdChange) toast.success(t('pay.groups.thresholdPending', { group: title(row) }));
+        else if (!row.earlyReleaseChange) toast.success(created ? t('pay.groups.created', { group: title(row) }) : how === 'activation'
           ? t(row.isActive ? 'pay.groups.activated' : 'pay.groups.deactivated', { group: title(row) }) : t('pay.groups.saved', { group: title(row) }));
         if (how === 'form') void navigate(created ? `${PAY_GROUPS_PATH}/${row.id}` : PAY_GROUPS_PATH, { replace: created });
       }}

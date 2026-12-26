@@ -52,7 +52,7 @@ function SlipList({ items, password }: { items: MySlip[]; password: PasswordStat
   const named = (s: MySlip) => (s.provisional ? `${period(s)} (${t('psl.early')})` : period(s));
   const download = useMutation({
     mutationFn: async ({ slip, protectedCopy }: { slip: MySlip; protectedCopy: boolean }) => {
-      saveFile(await payslipsApi.file(slip.id, protectedCopy), `payslip-${slip.taxYear}-${String(slip.periodNo).padStart(2, '0')}${protectedCopy ? '-protected' : ''}.pdf`);
+      saveFile(await payslipsApi.file(slip.id, protectedCopy), `payslip-${slip.taxYear}-${String(slip.periodNo).padStart(2, '0')}${slip.provisional ? '-early' : ''}${protectedCopy ? '-protected' : ''}.pdf`);
     },
     onSuccess: async () => { setProblem(null); toast.success(t('psl.download.done')); await queryClient.invalidateQueries({ queryKey: KEY }); },
     onError: (e) => setProblem(refusal(e)),

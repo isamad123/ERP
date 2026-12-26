@@ -89,7 +89,7 @@ export function EarlyStartFields({ state: s, components }: { state: ReturnType<t
         </fieldset>
       )}
       {s.who === 'rule' && <RuleEditor type={{ attributes: ATTRIBUTES } as PolicyType} companyId={s.companyId} names={{ records: {}, customFields: [], employeeTypes: types.data?.employeeTypes ?? [] }}
-        conditions={s.conditions} error={null} onChange={s.setConditions} />}
+        conditions={s.conditions} error={s.conditions.length === 0 ? t('early.rule.need') : null} onChange={s.setConditions} />}
       <TextAreaField label={t('early.reason')} value={s.reason} onChange={s.setReason} maxLength={500} isRequired />
     </>
   );
