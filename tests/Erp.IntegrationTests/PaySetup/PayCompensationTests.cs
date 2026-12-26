@@ -906,6 +906,16 @@ public sealed class PayCompensationTests(TenancyFixture fx) : IAsyncLifetime
         await RunAsync("regular", "locked");
         Assert.Equal(Iso(end), await UntilAsync());
 
+        // A leaver's month is paid by the final settlement: nothing is missing then.
+        await RunAsync("final_settlement", "calculated");
+        await _h.ExecAsync("""
+            insert into hrm.pay_results (id, company_id, pay_run_id, employment_id, tax_year, pay_period_id, gross, deductions, net, employer_cost, taxable_income_ytd, tax_ytd, worked_days, paid_days, created_at, created_by, updated_at, updated_by)
+            select gen_random_uuid(), r.company_id, r.id, $1, 2026, r.pay_period_id, 1, 0, 1, 1, 0, 0, 1, 1, now(), r.created_by, now(), r.created_by from hrm.pay_runs r where r.pay_period_id = $2 and r.kind = 'final_settlement'
+            """, Ct, employment, period);
+        Assert.Equal(Iso(end), await UntilAsync());
+        await _h.ExecAsync("update hrm.pay_runs set status = 'locked' where pay_period_id = $1 and kind = 'final_settlement'", Ct, period);
+        Assert.Null(await UntilAsync());
+
         // An employee who was not in the pay group is not concerned.
         Assert.Null((await _h.GetAsync(rig.Admin, $"{Employments}/{await HireAsync(rig)}/compensation", Ct)).Json.GetProperty("lockedUntil").GetString());
     }
