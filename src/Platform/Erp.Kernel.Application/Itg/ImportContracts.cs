@@ -130,7 +130,8 @@ public sealed record ImportBatchView(
     DateTimeOffset? RolledBackAt,
     bool CanCommit,
     bool CanRollback,
-    string? RollbackBlockedKey);
+    string? RollbackBlockedKey,
+    IReadOnlyList<string> UnreadColumns);
 
 public sealed record ImportErrorView(int RowNo, string? Field, string Message, string Phase);
 

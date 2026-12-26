@@ -60,7 +60,7 @@ public static class StatutoryReturnAccess
         new("version_no", "VersionNo", null),
         new("tax_year", "TaxYear", null),
         new("provisional", "Provisional", null),
-        new("file_id", "FileId", null),
+        new("file_id", "FileId", "personal"),
         new("row_count", "RowCount", null),
         new("figures", "Figures", "salary"),
         new("reason", "Reason", null),

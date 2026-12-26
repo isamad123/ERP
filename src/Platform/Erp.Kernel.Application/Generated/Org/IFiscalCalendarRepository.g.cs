@@ -33,7 +33,10 @@ public static class FiscalCalendarAccess
 {
     public static global::Erp.BuildingBlocks.Application.Security.ScopeTarget<global::Erp.Kernel.Domain.Generated.Org.FiscalCalendar> Scope { get; } = new(
         "org.fiscal_calendars",
-        new global::System.Collections.Generic.Dictionary<global::Erp.BuildingBlocks.Application.Security.ScopeDimension, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Kernel.Domain.Generated.Org.FiscalCalendar, global::System.Guid?>>>(),
+        new global::System.Collections.Generic.Dictionary<global::Erp.BuildingBlocks.Application.Security.ScopeDimension, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Kernel.Domain.Generated.Org.FiscalCalendar, global::System.Guid?>>>
+        {
+            [global::Erp.BuildingBlocks.Application.Security.ScopeDimension.Company] = e => e.CompanyId,
+        },
         new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Kernel.Domain.Generated.Org.FiscalCalendar, string?>>>());
 
     public static global::Erp.BuildingBlocks.Application.Security.FieldCatalog Fields { get; } = new("org.fiscal_calendars",

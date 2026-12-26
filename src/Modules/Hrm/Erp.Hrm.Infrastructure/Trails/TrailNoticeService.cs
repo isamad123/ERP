@@ -196,6 +196,8 @@ internal sealed class TrailNoticeService(
             session = null; // nothing is taken now, so no page says that recording runs (R-2150)
         }
 
+        var thisPhone = session is not null && (await device.FactsAsync(ct).ConfigureAwait(false))?.DeviceId == session.DeviceId; // the one phone that may record it (R-1937, R-2270)
+
         // While a session runs the phone keeps to the rules it was opened under (R-1936).
         var rules = session is null ? policy : await db.Set<TrailPolicy>().AsNoTracking().FirstAsync(p => p.Id == session.PolicyId, ct).ConfigureAwait(false);
         var why = !company.Records ? "off" : covering.Count == 0 ? "not_assigned" : consents ? null : answered is null or TrailDecisions.Accepted ? "not_answered" : answered;
@@ -203,6 +205,7 @@ internal sealed class TrailNoticeService(
         {
             employmentId = person.Id,
             companyId = person.CompanyId,
+            asOf = now, // the phone reckons a session's latest end from the server's time, never from its own clock (R-2270)
             recorded = why is null, // the next check-in on this person's phone starts a trail
             why,
             assigned = covering.Count > 0,
@@ -224,7 +227,7 @@ internal sealed class TrailNoticeService(
                 pausesPerDay = rules.PausesPerDay,
                 pauseMaxMinutes = rules.PauseMaxMinutes,
             },
-            session = session is null ? null : new { sessionId = session.Id, openedAt = session.OpenedAt, mustCloseAt = session.MustCloseAt },
+            session = session is null ? null : new { sessionId = session.Id, openedAt = session.OpenedAt, mustCloseAt = session.MustCloseAt, thisPhone },
         });
     }
 

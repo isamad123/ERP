@@ -96,6 +96,9 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
     public async ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition, CancellationToken cancellationToken) =>
         (await SnapshotAsync(cancellationToken).ConfigureAwait(false)).CoversReach(permission, companyId, scopeKind, scopeDefinition);
 
+    public async ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition, IReadOnlyCollection<FieldReach> fields, CancellationToken cancellationToken) =>
+        (await SnapshotAsync(cancellationToken).ConfigureAwait(false)).CoversReach(permission, companyId, scopeKind, scopeDefinition, fields);
+
     /// <summary>Every permission the user holds today (for "cannot grant what you do not hold").</summary>
     public async Task<IReadOnlySet<string>> PermissionsAsync(CancellationToken cancellationToken)
     {
@@ -198,7 +201,7 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
                 return false;
             }
 
-            var parent = await via.ParentPredicateAsync(new ParentPredicates(this, target.Resource, grants, cancellationToken)).ConfigureAwait(false);
+            var parent = await via.ParentPredicateAsync(new ParentPredicates(this, target.ScopeResource, grants, cancellationToken)).ConfigureAwait(false);
             return await via.AllowsAsync(row, parent, SourceOf(source), cancellationToken).ConfigureAwait(false);
         }
 
@@ -235,7 +238,7 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         {
             // Located through the parent (scope: {via: column}): the child's resource and action pick the grants and their
             // scopes; the parent's locators place the rows (review S1.06 finding 1).
-            var parent = await via.ParentPredicateAsync(new ParentPredicates(this, target.Resource, grants, cancellationToken)).ConfigureAwait(false);
+            var parent = await via.ParentPredicateAsync(new ParentPredicates(this, target.ScopeResource, grants, cancellationToken)).ConfigureAwait(false);
             if (parent is { Body: ConstantExpression { Value: false } })
             {
                 return Expression.Lambda<Func<T, bool>>(Expression.Constant(false), e);
@@ -244,7 +247,7 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
             return via.Compose(parent, SourceOf(source));
         }
 
-        var clause = await ClauseAsync(target, target.Resource, grants, e, cancellationToken).ConfigureAwait(false);
+        var clause = await ClauseAsync(target, target.ScopeResource, grants, e, cancellationToken).ConfigureAwait(false);
         return clause is null ? null : Expression.Lambda<Func<T, bool>>(clause, e);
     }
 
@@ -319,7 +322,9 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
 
         // No role covers that company: the row is outside the caller's scope and the data-scope check refuses the write
         // (403 out of scope); judging its fields by the caller's other roles keeps that the answer, not a field error.
-        return Merge(catalog, roles.Count > 0 ? roles : granting.Select(g => g.Role).Distinct().ToList());
+        // Reading is different: no scope check follows in a reader that judges a whole company, so what has a class stays closed (S1.84b, R-2297).
+        return roles.Count > 0 ? Merge(catalog, roles)
+            : Merge(catalog, granting.Select(g => g.Role).Distinct().ToList()) is var others && IsRead(action) ? Closed(catalog, others) : others;
     }
 
     public async ValueTask<FieldAccessMap> ForEveryRowAsync(FieldCatalog catalog, bool isScoped, string action, Guid? companyId, CancellationToken cancellationToken)
@@ -367,9 +372,10 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         var grants = snapshot.Granting(catalog.Resource + "." + action).DistinctBy(g => (g.Assignment.RoleId, g.Assignment.CompanyId)).ToList();
         if (grants.Count == 0)
         {
-            return FieldAccessPlans.Same<T>(Merge(catalog, []));
+            return new FieldAccessPlan<T>(Merge(catalog, []), []);
         }
 
+        var reading = IsRead(action); // a change is refused by its own scope check, with its own words
         var parts = new List<FieldAccessPart<T>>();
         foreach (var grant in grants)
         {
@@ -386,13 +392,14 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
                 continue; // this assignment opens no row
             }
 
-            parts.Add(new FieldAccessPart<T>(covers, map));
+            parts.Add(new FieldAccessPart<T>(covers, map, ThroughParent: target.Via is not null));
         }
 
         if (parts.Count == 0)
         {
             // No assignment opens a row: the scope check answers for the row (403 or not found), not the field rules.
-            return FieldAccessPlans.Same<T>(Merge(catalog, grants.Select(g => g.Role).Distinct().ToList()));
+            var all = Merge(catalog, grants.Select(g => g.Role).Distinct().ToList());
+            return new FieldAccessPlan<T>(reading ? Closed(catalog, all) : all, []);
         }
 
         if (parts.TrueForAll(p => p.Covers is null))
@@ -400,7 +407,17 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
             return FieldAccessPlans.Same<T>(FieldAccessMap.Merge(parts.Select(p => p.Map).ToList()));
         }
 
-        return parts.TrueForAll(p => p.Map.SameAs(parts[0].Map)) ? FieldAccessPlans.Same<T>(parts[0].Map) : new FieldAccessPlan<T>(null, parts);
+        // The parts stay with a uniform answer: a reader that closes uncovered rows still needs to know which rows they cover (S1.84a, R-2285).
+        return new FieldAccessPlan<T>(parts.TrueForAll(p => p.Map.SameAs(parts[0].Map)) ? parts[0].Map : null, parts, uncovered: reading ? Closed(catalog, FieldAccessMap.Merge(parts.Select(p => p.Map).ToList())) : null);
+    }
+
+    private static bool IsRead(string action) => action == "read" || action.StartsWith("read_", StringComparison.Ordinal);
+
+    /// <summary>The access with every field that has a class hidden, for a row outside every reading role (S1.84b, R-2297).</summary>
+    private static FieldAccessMap Closed(FieldCatalog catalog, FieldAccessMap access)
+    {
+        var classed = catalog.Fields.Where(f => f.FieldClass is not null).Select(f => f.Key).Concat(FieldClassOverlay.Current?.CustomKeys(catalog.Resource) ?? []).ToHashSet(StringComparer.Ordinal);
+        return new FieldAccessMap(access.Levels.ToDictionary(l => l.Key, l => classed.Contains(l.Key) ? FieldAccessLevel.Hidden : l.Value, StringComparer.Ordinal));
     }
 
     /// <summary>The fields of a resource as the given roles see them together (most open wins, Q4).</summary>

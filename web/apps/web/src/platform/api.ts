@@ -382,3 +382,21 @@ export const pushRelayApi = {
   openWindow: (input: PushRelayWindowInput) => post<PushRelayAnswer>('/api/platform/push-relay/windows', input),
   closeWindow: (id: string, reason: string) => post<{ window: PushRelayWindow }>(`/api/platform/push-relay/windows/${encodeURIComponent(id)}/close`, { reason }),
 };
+
+/** The overview over all customers (S1.74b, screen S1.74d3): issued licences, pack catalogue, capacity. Counts, sizes and codes only. */
+export interface IssuedLicence {
+  customer: string; version: number; edition: string; status: string; effectiveFrom: string; expiresAt: string | null; issuedAt: string; revoked: boolean; revokedReason: string | null;
+}
+export interface CataloguePack { packId: string; latestVersion: string; versions: { version: string; releasedAt: string | null; compatibleFrom: string | null; published: boolean; customers: string[] }[] }
+export interface TenantStat { customer: string; cluster: string; sizeBytes: number | null; jobsQueued: number | null; jobsFailed24h: number | null; oldestQueuedMinutes: number | null }
+export interface CapacityView {
+  measuredAt: string | null; unmeasured: number; clusters: { name: string; region: string; databases: number; maxDatabases: number; sizeBytes: number; jobsQueued: number; jobsFailed24h: number }[];
+  largest: TenantStat[]; slow: TenantStat[]; moveCandidates: { customer: string; fromCluster: string; reason: string; sizeBytes: number | null; targets: string[] }[]; alerts: { code: string; subject: string; count: number }[];
+}
+
+export const estateApi = {
+  licences: (customer: string, signal?: AbortSignal) => call<IssuedLicence[]>(`/api/platform/licences${customer ? `?customer=${encodeURIComponent(customer)}` : ''}`, { signal }),
+  packs: (signal?: AbortSignal) => call<CataloguePack[]>('/api/platform/packs', { signal }),
+  capacity: (signal?: AbortSignal) => call<CapacityView>('/api/platform/capacity', { signal }),
+  measure: () => post<{ customer: string; ok: boolean }[]>('/api/platform/capacity/refresh'),
+};

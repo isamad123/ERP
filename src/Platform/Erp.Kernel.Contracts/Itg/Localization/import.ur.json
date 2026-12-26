@@ -11,6 +11,7 @@
   "errors.import.unsupported_file": "CSV یا ایکسل (.xlsx) فائل استعمال کریں۔",
   "errors.import.empty_file": "فائل خالی ہے۔",
   "errors.import.header_missing": "سانچے کو درکار ایک کالم فائل میں نہیں ہے۔",
+  "errors.import.column_not_read": "سانچہ یہ کالم نہیں پڑھتا، اس لیے اس کی قدریں شامل نہیں ہوتیں۔ کالم کو سانچے میں شامل کریں یا فائل سے ہٹا دیں۔",
   "errors.import.template_invalid": "سانچہ درست نہیں۔",
   "errors.import.template_exists": "اس کوڈ کا سانچہ پہلے سے موجود ہے۔",
   "errors.import.wrong_state": "اس درآمد کی موجودہ حالت میں یہ کارروائی نہیں ہو سکتی۔",

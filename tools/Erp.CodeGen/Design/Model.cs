@@ -99,6 +99,11 @@ public sealed class Column
     /// </summary>
     public bool IsName { get; set; }
 
+    /// <summary>
+    /// A classed copy of a person's details on a table that names no person (design key <c>field_class_no_subject</c>, S1.84a, R-2281): the change log keeps that it changed, never its value.
+    /// </summary>
+    public bool HasNoSubject { get; set; }
+
     /// <summary>An encrypted column that a hand-written view shows, so field security can mask or hide it (design key field_view, S1.14a).</summary>
     public bool InFieldCatalogue { get; set; }
 

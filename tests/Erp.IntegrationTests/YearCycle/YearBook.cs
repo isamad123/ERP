@@ -10,6 +10,7 @@ internal static class Runs
     public const string Advance = "advance";
     public const string Expense = "expense payment";
     public const string Release = "held release";
+    public const string Early = "early salary";
 }
 
 /// <summary>The components of the TEST pay structure by their script codes, and what each does to the net.</summary>
@@ -34,13 +35,16 @@ internal static class Parts
     public const string SocialEmployee = "SOCIAL-EE";
     public const string SocialEmployer = "SOCIAL-ER";
     public const string Tax = "TAX";
+    public const string Abroad = "PAY-ABROAD";
+    public const string EarlyPaid = "EARLY-PAID";
+    public const string EarlyTaken = "EARLY-TAKEN-BACK";
     public const string Gratuity = "GRATUITY";
     public const string LeaverLeave = "LEAVER-LEAVE";
     public const string NoticeRecovery = "NOTICE-RECOVERY";
     public const string LeaverLoan = "LEAVER-LOAN";
 
-    private static readonly HashSet<string> Earnings = [Basic, House, Fuel, Overtime, PaidOutLeave, Forgotten, Award, Spot, Gratuity, LeaverLeave];
-    private static readonly HashSet<string> Reimbursements = [AdvancePaid, Claim, Released];
+    private static readonly HashSet<string> Earnings = [Basic, House, Fuel, Overtime, PaidOutLeave, Forgotten, Award, Spot, Abroad, Gratuity, LeaverLeave];
+    private static readonly HashSet<string> Reimbursements = [AdvancePaid, Claim, Released, EarlyPaid];
     private static readonly HashSet<string> EmployerCost = [FundEmployer, SocialEmployer];
 
     public static bool IsEarning(string part) => Earnings.Contains(part);
@@ -121,7 +125,7 @@ internal sealed record FundEntry(string Person, DateOnly Month, string Kind, dec
 /// balance, tax and fund movement with its own arithmetic. <b>It never reads the database and uses no type of the product</b> (a unit test checks this file), so a wrong
 /// formula in the product does not repeat here.
 /// </summary>
-internal sealed class YearBook
+internal sealed partial class YearBook
 {
     private readonly YearScript _script;
     private readonly bool _asBuilt;
@@ -145,7 +149,7 @@ internal sealed class YearBook
         {
             if (s.Loan is { } loan)
             {
-                _loans[s.Key] = Schedule(loan, s.Leaves);
+                _loans[s.Key] = Schedule(s, loan);
             }
 
             _leave.AddRange(LeaveOf(s));
@@ -204,18 +208,21 @@ internal sealed class YearBook
     private static decimal UnpaidOn(Story s, DateOnly day) =>
         s.Leave.Where(a => a.Type == "LWP" && day >= a.First && day <= a.Last && !YearScript.IsWeekend(day)).Sum(a => a.LastIsHalf && day == a.Last ? 0.5m : 1m);
 
-    /// <summary>Basic and house rent of a month, day by day: each day earns its day's salary divided by the days of the month, less what is unpaid.</summary>
+    /// <summary>
+    /// Basic and house rent of a month, day by day: each day earns its day's salary divided by the days of the month, less what is unpaid. Pay agreed in the second currency is first turned
+    /// into the company's at the month's own rate, to four places (R-2065); it has no house rent.
+    /// </summary>
     private static (decimal Basic, decimal House) Earned(Story s, DateOnly month, List<PayFrom> known)
     {
         decimal basicDays = 0m;
         foreach (var day in Days(month).Where(d => Employed(s, d)))
         {
             var salary = known.Where(p => p.From <= day).OrderBy(p => p.From).Last().Basic;
-            basicDays += salary * (1m - UnpaidOn(s, day));
+            basicDays += (s.Abroad ? Math.Round(salary * YearScript.RateOf(month), 4, MidpointRounding.AwayFromZero) : salary) * (1m - UnpaidOn(s, day));
         }
 
         var n = DaysIn(month);
-        return (Money(basicDays / n), Money(basicDays * TestRules.HousePercent / 100m / n));
+        return (Money(basicDays / n), s.Abroad ? 0m : Money(basicDays * TestRules.HousePercent / 100m / n));
     }
 
     private List<Slip> SlipsOf(Story s)
@@ -247,10 +254,10 @@ internal sealed class YearBook
                 mine.Add(slip);
             }
 
-            foreach (var claim in s.Claims.Where(c => !c.ThroughPayroll && MonthOf(c.MadeOn) == month))
+            foreach (var claim in s.Claims.Where(c => !c.ThroughPayroll && MonthOf(c.MadeOn) == month && StillPays(s, c) != 0m))
             {
                 var slip = new Slip(s.Key, month, Runs.Expense);
-                slip.Add(Parts.Claim, claim.Amount);
+                slip.Add(Parts.Claim, StillPays(s, claim));
                 mine.Add(slip);
             }
 
@@ -261,7 +268,8 @@ internal sealed class YearBook
                 mine.Add(slip);
             }
 
-            var settles = s.Leaves is { } leaving && leaving.LastDay <= YearScript.MonthEnd(month);
+            PayEarly(s, month, paid, mine);
+            var settles = s.Leaves is { ToSecondCompany: false } leaving && leaving.LastDay <= YearScript.MonthEnd(month);
             mine.Add(Full(s, month, settles ? Runs.Settlement : Runs.Regular, Known(s, YearScript.PayrollOn(month)), paid, mine));
             if (s.Corrected is { } c && c.Month == month)
             {
@@ -269,6 +277,8 @@ internal sealed class YearBook
                 paid.Remove(month);
                 mine.Add(Full(s, month, Runs.Correction, Known(s, YearScript.PayrollOn(month), afterTheRun: true), paid, mine));
             }
+
+            TakeEarlyBack(mine[^1]);
         }
 
         return mine;
@@ -279,10 +289,14 @@ internal sealed class YearBook
     {
         var slip = new Slip(s.Key, month, run);
         var own = Earned(s, month, known);
-        slip.Add(Parts.Basic, own.Basic);
+        var main = s.Abroad ? Parts.Abroad : Parts.Basic;
+        slip.Add(main, own.Basic);
         slip.Add(Parts.House, own.House);
-        slip.Add(Parts.Fuel, TestRules.FuelFixed);
-        slip.Add(Parts.Welfare, TestRules.WelfareFixed);
+        if (!s.Abroad)
+        {
+            slip.Add(Parts.Fuel, TestRules.FuelFixed);
+            slip.Add(Parts.Welfare, TestRules.WelfareFixed);
+        }
 
         // Arrears: what each earlier month should have paid, as known now, less what it has been paid.
         decimal arrears = 0m;
@@ -290,7 +304,7 @@ internal sealed class YearBook
         {
             var should = Earned(s, earlier, known);
             var had = paid[earlier];
-            slip.Add(Parts.Basic, should.Basic - had.Basic, earlier);
+            slip.Add(main, should.Basic - had.Basic, earlier);
             slip.Add(Parts.House, should.House - had.House, earlier);
             arrears += should.Basic - had.Basic + should.House - had.House;
             paid[earlier] = should;
@@ -327,7 +341,7 @@ internal sealed class YearBook
 
             foreach (var claim in s.Claims.Where(c => c.ThroughPayroll && MonthOf(c.MadeOn) == month))
             {
-                slip.Add(Parts.Claim, claim.Amount);
+                slip.Add(Parts.Claim, StillPays(s, claim));
             }
         }
 
@@ -347,6 +361,11 @@ internal sealed class YearBook
         else if (_loans.TryGetValue(s.Key, out var schedule) && run != Runs.Correction)
         {
             slip.Add(Parts.Loan, schedule.Where(i => i.Month == month).Sum(i => i.Principal + i.Interest));
+        }
+
+        if (s.Abroad)
+        {
+            return slip; // pay in another currency counts for no tax (R-2066)
         }
 
         slip.Taxable = regular + arrears + averaged;
@@ -390,8 +409,13 @@ internal sealed class YearBook
     // ------------------------------------------------------------------ loans
 
     /// <summary>The installments that payroll takes, after a skip or an early settlement.</summary>
-    private static List<Installment> Schedule(Borrowing loan, Leaving? leaves)
+    private static List<Installment> Schedule(Story s, Borrowing loan)
     {
+        if (s.From is { } from)
+        {
+            return [.. from.Installments]; // the rest of a loan brought along: nothing is worked out again
+        }
+
         var plan = new List<Installment>();
         var rate = loan.Type is "plain" or "advance" ? 0m : TestRules.LoanInterestPercent / 100m;
         if (loan.Type == "reducing")
@@ -442,9 +466,13 @@ internal sealed class YearBook
             plan.Add(new Installment(MonthOf(settle).AddMonths(1), open.Sum(i => i.Principal), 0m));
         }
 
-        if (leaves is { } gone)
+        if (s.Leaves is { ToSecondCompany: false } gone)
         {
             plan.RemoveAll(i => i.Month >= MonthOf(gone.LastDay)); // the final settlement takes the rest
+        }
+        else if (s.Leaves is { } moved)
+        {
+            plan.RemoveAll(i => i.Month > MonthOf(moved.LastDay)); // the last payroll here takes its own; the rest goes along
         }
 
         return plan;
@@ -511,10 +539,11 @@ internal sealed class YearBook
         }
         else
         {
-            entries.Add(new LeaveEntry(s.Key, "CASUAL", 2031, s.Joined, "grant", Math.Round(TestRules.CasualPerYear * (13 - s.Joined.Month) / 12m, 4)));
+            entries.Add(new LeaveEntry(s.Key, "CASUAL", s.Joined.Year, s.Joined, "grant", Math.Round(TestRules.CasualPerYear * (13 - s.Joined.Month) / 12m, 4)));
+            entries.AddRange((s.From?.Leave ?? []).Select(b => new LeaveEntry(s.Key, b.Type, s.Joined.Year, s.Joined, "transfer_in", b.Days, b.Expires)));
         }
 
-        if (new DateOnly(2032, 1, 1) <= until)
+        if (new DateOnly(2032, 1, 1) <= until && s.Joined.Year < 2032)
         {
             entries.Add(new LeaveEntry(s.Key, "CASUAL", 2032, new DateOnly(2032, 1, 1), "grant", TestRules.CasualPerYear));
             if (last is { } d)
@@ -558,15 +587,19 @@ internal sealed class YearBook
             }
 
             var expires = new DateOnly(2032, 3, 31);
-            if (expires < until)
+            if (expires < until && s.Leaves is not { ToSecondCompany: true })
             {
-                var carried = entries.Where(e => e.Kind == "carry_forward" && e.Year == 2032).Sum(e => e.Quantity);
+                var carried = entries.Where(e => e.Expires is not null && e.Year == 2032).Sum(e => e.Quantity);
                 var used = -entries.Where(e => e.Type == "ANNUAL" && e.Kind == "usage" && e.Year == 2032 && e.On <= expires).Sum(e => e.Quantity);
                 Add("ANNUAL", 2032, expires.AddDays(1), "lapse", -Math.Max(0m, carried - used));
             }
         }
 
-        if (last is { } leftOn)
+        if (s.Leaves is { ToSecondCompany: true } moves)
+        {
+            GoAlong(s, moves.LastDay, entries);
+        }
+        else if (last is { } leftOn)
         {
             // Annual leave left on the last day is paid out by the settlement up to the same cap; casual leave is not. The settlement's run has locked the month, so the entry stands on
             // the first day of the next one (rule R-304: nothing is posted inside a locked month).
@@ -597,18 +630,19 @@ internal sealed class YearBook
     {
         var s = _script.People.Single(p => p.Key == person);
         var end = YearScript.MonthEnd(month);
-        if (s.Joined > end)
+        if (s.Joined > end || s.Abroad)
         {
-            return 0m;
+            return 0m; // of pay in another currency the wage is unknown: nothing is set aside, and HR is told so (R-2183)
         }
 
         if (s.Leaves is { } gone && gone.LastDay <= end)
         {
-            return 0m;
+            // Settled, or gone to the second company, which owes it all from then on (R-2376). Defect D8: the last amount before the move stays.
+            return _asBuilt && gone.ToSecondCompany ? SetAside(person, kind, MonthOf(gone.LastDay).AddMonths(-1)) : 0m;
         }
 
         var basic = Known(s, YearScript.PayrollOn(month), afterTheRun: true).Where(p => p.From <= end).OrderBy(p => p.From).Last().Basic;
-        return kind == "gratuity" ? Whole(basic * WholeYears(s.Joined, end)) : Whole(basic / 30m * DaysSetAside(s, end));
+        return kind == "gratuity" ? Whole(basic * WholeYears(s.ServiceFrom, end)) : Whole(basic / 30m * DaysSetAside(s, end));
     }
 
     /// <summary>The annual leave that would be paid out on a month's last day.</summary>

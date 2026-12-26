@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using Erp.IntegrationTests.Tenancy;
+using Erp.Kernel.Infrastructure.ControlPlane;
+using Erp.Kernel.Infrastructure.Itg;
 
 namespace Erp.IntegrationTests.ImportCentre;
 
@@ -72,5 +74,47 @@ public sealed class EmployeePayGroupImportTests(TenancyFixture fx) : IAsyncLifet
         Task<string> GroupOf(string name) => _rig.ScalarAsync<string>("select coalesce(a.pay_group_id::text, 'none') from hrm.employment_assignments a join hrm.employments e on e.id = a.employment_id join hrm.persons p on p.id = e.person_id where p.first_name = $1", Ct, name);
         Assert.Equal(mine.ToString(), await GroupOf("Paid"));
         Assert.Equal("none", await GroupOf("Unpaid"));
+    }
+
+    [Fact]
+    public async Task S187_FR_KRN_INT_03_FR_ADM_INT_04_a_customer_from_before_the_column_gets_it_with_migrate_and_a_template_that_leaves_it_out_says_so()
+    {
+        const string Default = "default.hrm.employees";
+        const string Without = "jsonb_set(mapping, '{columns}', (select jsonb_agg(c) from jsonb_array_elements(mapping->'columns') c where c->>'field' <> 'pay_group'))";
+        Task<bool> ReadsAsync() => _rig.ScalarAsync<bool>("select mapping::text like '%pay_group%' from itg.import_templates where code = $1", Ct, Default);
+        async Task<ImportSetupResult> MigrateAsync()
+        {
+            await using var owner = await fx.OpenTenantAsync(_rig.Code, TenantLogins.Owner, Ct);
+            return await ImportSetup.EnsureAsync(owner, null, fx.Migrations.AccessFolders(["hrm"]), _rig.Docs.Clock.UtcNow, Ct);
+        }
+
+        // The template as provisioning wrote it before the column existed: a file with the column is taken without a wrong row, and the check says what is left out.
+        await _rig.ExecAsync($"update itg.import_templates set mapping = {Without} where code = $1", Ct, Default);
+        var file = Encoding.UTF8.GetBytes(Header + ",pay_group\r\n" + Line("Older", "1993-06-01", 9011, "NOSUCH") + "\r\n");
+        var (id, batch) = await _rig.UploadAndValidateAsync("hrm.employees", "older.csv", file, Ct, _hr);
+        Assert.Equal((1, 0), (batch.GetProperty("okRows").GetInt32(), batch.GetProperty("errorRows").GetInt32()));
+        Assert.Equal(["pay_group"], batch.GetProperty("unreadColumns").EnumerateArray().Select(c => c.GetString()));
+        var notice = (await _rig.GetAsync($"/api/itg/imports/batches/{id}/errors?limit=100", Ct, _hr)).Json.GetProperty("items").EnumerateArray().Single();
+        Assert.Equal((1, "pay_group", "errors.import.column_not_read"), (notice.GetProperty("rowNo").GetInt32(), notice.GetProperty("field").GetString(), notice.GetProperty("message").GetString()));
+        var sample = await _rig.TestAsync(await _rig.TemplateAsync("hrm.employees", Ct), "older.csv", file, Ct, _hr);
+        Assert.True(sample.Status == HttpStatusCode.OK, sample.Text);
+        Assert.Contains("errors.import.column_not_read", sample.Text, StringComparison.Ordinal);
+        Assert.Equal(0, sample.Json.GetProperty("errorRows").GetInt32());
+
+        // migrate brings the untouched template up to date; the same file is then refused next to its column.
+        var upgraded = await MigrateAsync();
+        Assert.Equal((0, 1, 0), (upgraded.Created, upgraded.Updated, upgraded.LeavingOut.Count));
+        Assert.True(await ReadsAsync());
+        var (_, again) = await _rig.UploadAndValidateAsync("hrm.employees", "again.csv", file, Ct, _hr);
+        Assert.Equal((0, 1, 0), (again.GetProperty("okRows").GetInt32(), again.GetProperty("errorRows").GetInt32(), again.GetProperty("unreadColumns").GetArrayLength()));
+        Assert.Equal(0, (await MigrateAsync()).Updated);
+
+        // One the customer changed stays as it is and is named.
+        await _rig.ExecAsync($"update itg.import_templates set mapping = {Without}, version = 2, updated_by = $2 where code = $1", Ct, Default, _hr);
+        var named = await MigrateAsync();
+        Assert.Equal((0, "default.hrm.employees does not read pay_group"), (named.Updated, Assert.Single(named.LeavingOut)));
+        Assert.False(await ReadsAsync());
+        await _rig.ExecAsync("update itg.import_templates set version = 1, updated_by = created_by where code = $1", Ct, Default);
+        Assert.Equal(1, (await MigrateAsync()).Updated); // as it was for the other test of this customer
     }
 }

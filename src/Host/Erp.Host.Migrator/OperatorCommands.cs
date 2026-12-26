@@ -380,6 +380,11 @@ public static class OperatorCommands
             {
                 await c.Output.WriteLineAsync($"{o.Code}: REVIEW role {role}: no shipped role of this kind includes them; the role is the customer's own, so its administrator decides").ConfigureAwait(false);
             }
+
+            foreach (var template in o.ImportTemplatesLeavingOut)
+            {
+                await c.Output.WriteLineAsync($"{o.Code}: REVIEW import template {template}: the customer changed this template, so it was not updated; its administrator adds the columns in the template designer").ConfigureAwait(false);
+            }
         }
 
         await c.Output.WriteLineAsync($"customers: {outcomes.Count(o => o.Succeeded)} migrated, {outcomes.Count(o => !o.Succeeded)} failed").ConfigureAwait(false);

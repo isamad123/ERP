@@ -37,6 +37,8 @@ export const server = {
   /** Changes the licence in force; answers the claims before, for `restoreClaims` (S1.12b). */
   licence: (change: { daysAfterEnd?: number | null; features?: string[]; companiesLimit?: number; usersLimit?: number }) =>
     call<{ claims: string }>('POST', '/licence', { setEnd: 'daysAfterEnd' in change, daysAfterEnd: change.daysAfterEnd ?? null, features: change.features ?? null, companiesLimit: change.companiesLimit ?? null, usersLimit: change.usersLimit ?? null }),
+  /** S1.74d3: runs the jobs that wait, as the worker would. */
+  runJobs: () => call<undefined>('POST', '/jobs/run', {}),
   restoreClaims: (claims: string) => call<undefined>('POST', '/licence/claims', { claims }),
   notify: (username: string, items: NotificationSeed[]) => call<undefined>('POST', '/notifications', { username, items }),
   mail: (event: string, username: string) => call<Record<string, string>>('GET', `/mail/${event}?username=${encodeURIComponent(username)}`),
@@ -73,7 +75,7 @@ export const server = {
   locationSeed: () => call<{ company: string; employeeNo: string; site: string }>('POST', '/location/seed', {}),
   /** S1.72e: every named person becomes an employee of the customer's company; the opener (who may set up case types) makes a disciplinary kind and a complaint the public report page offers. */
   casesSeed: (opener: string, usernames: string[]) => call<{ numbers: Record<string, string>; discipline: string; complaint: string }>('POST', '/cases/seed', { opener, usernames }),
-  payrollSeed: (foreign = false) => call<{ company: string; group: string; period: string; run: string }>('POST', `/payroll/seed?foreign=${foreign}`, {}),
+  payrollSeed: (foreign = false, kind?: 'early_salary') => call<{ company: string; group: string; period: string; run: string }>('POST', `/payroll/seed?foreign=${foreign}${kind ? `&kind=${kind}` : ''}`, {}),
   /** S1.86: a monthly pay group with this month's open period and one employee in it, without a salary; `worker` runs what the screens queued (the host runs no worker). */
   salarySeed: () => call<{ employment: string; name: string; group: string; start: string; today: string }>('POST', '/salary/seed', {}),
   worker: () => call<undefined>('POST', '/worker/pass', {}),

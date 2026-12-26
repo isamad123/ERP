@@ -90,6 +90,7 @@ public sealed class PortableExportProbe(IsolationFixture fx, WebApplication app)
         const HttpStatusCode None = HttpStatusCode.NotFound;
         return key switch
         {
+            "GET /api/itg/portable-exports/waiting" => new Plan(Base + "/waiting", () => null, Ok, Ok),
             "GET /api/itg/portable-exports" => new Plan(Base, () => null, Ok, Ok),
             // A blank reason reaches the handler in either customer and asks for nothing.
             "POST /api/itg/portable-exports" => new Plan(Base, () => Json(new { reason = " " }), HttpStatusCode.BadRequest, HttpStatusCode.BadRequest),

@@ -396,9 +396,9 @@ internal sealed class PayRunStageService(
         }
 
         // S1.87 (R-2547): a month payroll locked without the employee is paid by nobody; somebody enters it as a one-time input, or accepts that nothing is owed.
-        foreach (var id in (await LockedMonths.ToNameAsync(db, run, ids, ct).ConfigureAwait(false)).Select(m => m.EmploymentId).Distinct())
+        foreach (var month in await LockedMonths.ToNameAsync(db, run, ids, ct).ConfigureAwait(false))
         {
-            flags[id].Add(PayFlags.LockedMonthUnpaid);
+            flags[month.EmploymentId].AddRange([PayFlags.LockedMonthUnpaid, PayFlags.LockedMonth(month.RunId)]);
         }
 
         // S1.39b: the contribution checks compare a scheme with the period's pay; an off-cycle employee is paid none.
@@ -549,8 +549,8 @@ internal sealed class PayRunStageService(
         var listed = rows.Where(r => flag is null || r.ValidationFlags.Contains(flag)).OrderBy(r => r.EmploymentId).ToList();
         var shownIds = listed.Take(FlagsShown).Select(r => r.EmploymentId).ToList();
         var numbers = await db.Set<Employment>().AsNoTracking().Where(e => shownIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.EmployeeNo, cancellationToken).ConfigureAwait(false);
-        var unpaid = (await LockedMonths.ToNameAsync(db, run!, [.. listed.Take(FlagsShown).Where(r => r.ValidationFlags.Contains(PayFlags.LockedMonthUnpaid)).Select(r => r.EmploymentId)], cancellationToken).ConfigureAwait(false))
-            .ToLookup(m => m.EmploymentId);
+        // The months the last validation named: exactly what an acceptance covers (review S1.87 M1).
+        var months = await LockedMonths.DaysAsync(db, [.. listed.Take(FlagsShown).SelectMany(r => PayFlags.LockedMonthsOf(r.ValidationFlags)).Distinct()], cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new Dictionary<string, object?>
         {
             ["runId"] = run!.Id,
@@ -570,7 +570,7 @@ internal sealed class PayRunStageService(
                 ["accepted"] = PayFlags.AcceptedOf(r.ValidationFlags),
                 ["approved"] = PayFlags.ApprovedOf(r.ValidationFlags),
                 ["blocking"] = PayFlags.Open(r.ValidationFlags).Any(PayFlags.Stops),
-                ["lockedMonths"] = unpaid[r.EmploymentId].Select(m => new { start = m.Start, end = m.End }).ToList(), // S1.87: the months behind the flag locked_month_unpaid
+                ["lockedMonths"] = PayFlags.LockedMonthsOf(r.ValidationFlags).Select(m => months[m]).OrderBy(m => m.End).Select(m => new { start = m.Start, end = m.End }).ToList(), // S1.87: the months behind the flag locked_month_unpaid
                 ["excludedAs"] = r.Status == "excluded" ? r.ValidationFlags.FirstOrDefault(f => f is PayFlags.Excluded or PayFlags.NotEligible) : null,
             }).ToList(),
         });
@@ -860,6 +860,7 @@ internal sealed class PayRunStageService(
         {
             view["employees"] = Array.Empty<object>();
             view["total"] = 0;
+            await AddEarlyPaidAsync(view, run, employmentId, take, cancellationToken).ConfigureAwait(false);
             return new PeopleResult(PeopleOutcome.Done, Body: view);
         }
 
@@ -935,6 +936,45 @@ internal sealed class PayRunStageService(
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: view);
+    }
+
+    /// <summary>
+    /// S1.82b (R-2302): with no earlier run to compare with, the report still says per person what the run takes off for early payments. The same rows and fields as the report itself: the caller's
+    /// data scope, the salary class on each result, and an access log entry. Nothing is added when the run takes nothing off, or the caller may read the amounts of nobody.
+    /// </summary>
+    private async Task AddEarlyPaidAsync(Dictionary<string, object?> view, PayRun run, Guid? employmentId, int take, CancellationToken ct)
+    {
+        var taken = await EarlySalary.EarlySalaryLedger.LinesByRunsAsync(db, [run.Id], ct).ConfigureAwait(false);
+        if (taken.Count == 0)
+        {
+            return;
+        }
+
+        var ids = taken.Keys.ToList();
+        var visible = await (await scope.ApplyAsync(db.Set<PayResult>().AsNoTracking().Where(r => ids.Contains(r.Id)), PayResultAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+            .ToListAsync(ct).ConfigureAwait(false);
+        var plan = await fields.PlanAsync(PayResultAccess.Fields, PayResultAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var access = await plan.ResolveAsync(visible, Source, ct).ConfigureAwait(false);
+        var readable = visible.Where((r, i) => access[i].Of("net") >= FieldAccessLevel.ReadOnly && (employmentId is null || r.EmploymentId == employmentId))
+            .Select(r => (Result: r, Paid: taken[r.Id].Sum(l => l.Amount))).OrderByDescending(x => x.Paid).ThenBy(x => x.Result.EmploymentId).ToList();
+        if (readable.Count == 0)
+        {
+            return;
+        }
+
+        var page = readable.Take(take).ToList();
+        var pageIds = page.Select(x => x.Result.EmploymentId).ToList();
+        var numbers = await db.Set<Employment>().AsNoTracking().Where(e => pageIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.EmployeeNo, ct).ConfigureAwait(false);
+        view["earlyPaid"] = new Dictionary<string, object?>
+        {
+            ["total"] = readable.Count,
+            ["alreadyPaid"] = readable.Sum(x => x.Paid),
+            ["employees"] = page.Select(x => new Dictionary<string, object?>
+            {
+                ["employmentId"] = x.Result.EmploymentId, ["employeeNo"] = numbers.GetValueOrDefault(x.Result.EmploymentId), ["resultId"] = x.Result.Id, ["alreadyPaid"] = x.Paid,
+            }).ToList(),
+        };
+        await accessLog.RecordAsync("hrm.pay_results", employmentId is null ? null : page[0].Result.Id, ["lines.amount"], "view", page.Count, ct).ConfigureAwait(false); // before the answer (FR-KRN-AUD-02)
     }
 
     // ================================================================== review and the approval request (Build items 4 and 5)

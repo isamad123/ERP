@@ -463,9 +463,10 @@ internal sealed class IncrementService(
             var row = new Dictionary<string, object?>(StringComparer.Ordinal)
             {
                 ["id"] = r.Id, ["cycleId"] = r.CycleId, ["employmentId"] = r.EmploymentId, ["employeeNo"] = who?.EmployeeNo, ["name"] = who is null ? null : PersonService.DisplayName(who.Person),
-                ["status"] = r.Status, ["rating"] = r.Rating, ["promotionGradeId"] = r.PromotionGradeId, ["notes"] = r.Notes, ["recommendedBy"] = r.RecommendedBy, ["hrReviewedBy"] = r.HrReviewedBy,
+                ["status"] = r.Status, ["promotionGradeId"] = r.PromotionGradeId, ["notes"] = r.Notes, ["recommendedBy"] = r.RecommendedBy, ["hrReviewedBy"] = r.HrReviewedBy,
                 ["hrReviewedAt"] = r.HrReviewedAt, ["appliedAssignmentId"] = r.AppliedAssignmentId, ["appliedAt"] = r.AppliedAt, ["rowVersion"] = r.RowVersion,
             };
+            row["rating"] = access[i].Of("rating") >= FieldAccessLevel.ReadOnly ? r.Rating : null; // a copy of the review's final rating (S1.84a, R-2281): masking would give it away
             if (access[i].Of("current_amount") != FieldAccessLevel.Hidden) { row["currentAmount"] = r.CurrentAmount; }
             if (access[i].Of("proposed_amount") != FieldAccessLevel.Hidden) { row["proposedAmount"] = r.ProposedAmount; row["raise"] = IncrementRules.Raise(r.CurrentAmount, r.ProposedAmount); }
             if (access[i].Of("proposed_percent") != FieldAccessLevel.Hidden) { row["proposedPercent"] = r.ProposedPercent; }

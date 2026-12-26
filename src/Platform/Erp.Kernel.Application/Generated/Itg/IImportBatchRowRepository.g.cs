@@ -35,7 +35,8 @@ public static class ImportBatchRowAccess
     public static global::Erp.BuildingBlocks.Application.Security.ScopeTarget<global::Erp.Kernel.Domain.Generated.Itg.ImportBatchRow> Scope { get; } = new(
         "itg.import_batch_rows",
         new global::System.Collections.Generic.Dictionary<global::Erp.BuildingBlocks.Application.Security.ScopeDimension, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Kernel.Domain.Generated.Itg.ImportBatchRow, global::System.Guid?>>>(),
-        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Kernel.Domain.Generated.Itg.ImportBatchRow, string?>>>());
+        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Kernel.Domain.Generated.Itg.ImportBatchRow, string?>>>(),
+        new global::Erp.BuildingBlocks.Application.Security.ScopeVia<global::Erp.Kernel.Domain.Generated.Itg.ImportBatchRow, global::Erp.Kernel.Domain.Generated.Itg.ImportBatch>(e => e.BatchId, global::Erp.Kernel.Application.Generated.Itg.ImportBatchAccess.Scope));
 
     public static global::Erp.BuildingBlocks.Application.Security.FieldCatalog Fields { get; } = new("itg.import_batch_rows",
     [

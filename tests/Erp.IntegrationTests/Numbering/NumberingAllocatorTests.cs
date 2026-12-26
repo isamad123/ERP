@@ -166,6 +166,43 @@ public sealed class NumberingAllocatorTests(TenancyFixture fx, ITestOutputHelper
         Assert.Equal((1L, 1L), await SeriesAsync());
     }
 
+    /// <summary>
+    /// Review of S1.85, L1 (R-2430): a transaction that has written an audited row needs a company's first series while somebody else is making it for an ordinary document. The other one waits for the change
+    /// log and holds nothing the first one needs, so neither is ended by the database and nobody waits for a time limit.
+    /// </summary>
+    [Fact]
+    public async Task S185_R_2430_FR_KRN_NUM_02_FR_KRN_AUD_01_an_ordinary_first_number_and_one_in_a_transaction_that_holds_the_change_log_both_succeed()
+    {
+        var (company, other) = (await _h.CompanyAsync(Ct), await _h.CompanyAsync(Ct));
+        await _h.ExecAsync("delete from cfg.numbering_schemes where document_type = 'hrm.contract_no' and company_id = any($1)", Ct, new[] { company, other });
+        var request = new NumberRequest("hrm.contract_no", company, null, new DateOnly(2026, 5, 1));
+        string moved;
+        Task<string> ordinary;
+        await using (var connection = await _rig.App.OpenConnectionAsync(Ct))
+        {
+            await using var tx = await connection.BeginTransactionAsync(Ct);
+            await _rig.Allocator.PrepareAsync(request with { CompanyId = other }, tx, Ct); // an audited row of something else: this transaction holds the change log
+            ordinary = Task.Run(() => _rig.Allocator.AssignOnCreateAsync(request, Ct), Ct);
+            while (!ordinary.IsCompleted
+                && await _h.ScalarAsync<long>("select count(*) from pg_stat_activity where datname = current_database() and $1 = any(pg_blocking_pids(pid))", Ct, connection.ProcessID) == 0)
+            {
+                await Task.Delay(20, Ct); // until the other one stands in line behind this transaction
+            }
+
+            await _rig.Allocator.PrepareAsync(request, tx, Ct);
+            moved = await _rig.Allocator.AssignAsync(request, tx, Ct);
+            Assert.False(ordinary.IsCompleted);
+            await tx.CommitAsync(Ct);
+        }
+
+        Assert.Equal(["00001", "00002"], new[] { moved, await ordinary }.Select(n => n[^5..]));
+        Assert.Equal("1|1", await _h.ScalarAsync<string>("""
+            select count(distinct s.id) || '|' || count(c.id) from cfg.numbering_schemes s
+            left join aud.change_log c on c.entity_type = 'cfg.numbering_schemes' and c.action = 'create' and c.company_id = s.company_id and c.changes::text like '%hrm.contract_no%'
+            where s.document_type = 'hrm.contract_no' and s.company_id = $1
+            """, Ct, company)); // one series and one entry: the entry of the one who came second went back
+    }
+
     [Fact]
     public async Task FR_KRN_NUM_06_cost_per_allocation_is_measured_for_both_kinds_in_database_commands_and_time()
     {

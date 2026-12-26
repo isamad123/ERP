@@ -1,0 +1,40 @@
+// Scheduled reports (S1.74b2; FR-ADM-OPS-10, R-1523) and the portable export of the whole customer (FR-ADM-DAT-09, R-1518); screens S1.74d3.
+import { requestJson } from './client';
+import { saveFile } from './exports';
+
+const enc = encodeURIComponent;
+
+export interface ReportSchedule {
+  id: string; name: string; source: string; format: string; status: 'active' | 'paused'; ownerName: string | null; recipients: { userId: string; name: string | null }[]; frequency: 'daily' | 'weekly' | 'monthly'; runTime: string;
+  timeZone: string; weekday: number | null; monthDay: number | null; nextRunAt: string; lastRunAt: string | null; consecutiveFailures: number; pausedReason: string | null; failedRunsLast30Days: number;
+}
+export interface ScheduleRun { id: string; scheduleId: string; recipientName: string | null; dueAt: string; status: 'queued' | 'delivered' | 'failed'; errorKey: string | null }
+
+const schedules = '/api/itg/scheduled-reports';
+export const schedulesApi = {
+  list: () => requestJson<ReportSchedule[]>('GET', schedules),
+  failures: () => requestJson<ScheduleRun[]>('GET', `${schedules}/failures`),
+  runs: (id: string) => requestJson<ScheduleRun[]>('GET', `${schedules}/${enc(id)}/runs`),
+  act: (id: string, action: 'pause' | 'resume') => requestJson<ReportSchedule>('POST', `${schedules}/${enc(id)}/${action}`),
+  end: (id: string) => requestJson<unknown>('DELETE', `${schedules}/${enc(id)}`),
+};
+
+export interface PortableExport {
+  id: string; status: 'approved' | 'queued' | 'running' | 'done' | 'failed' | 'expired'; requestedBy: string; reason: string; createdAt: string; finishedAt: string | null; expiresAt: string | null;
+  manifestSha256: string | null; errorKey: string | null; parts: { number: number; name: string; size: number; sha256: string }[];
+  /** What a finished copy does not hold, by area (`hrm.pay`, `cfg`) and reason; `whole`: nothing of the area is in it. */
+  leftOut: { area: string; reason: string; whole: boolean }[];
+}
+/** A copy that waits for a second person, read at the copy's own address, which is open when the licence is locked. */
+export interface PortableWaiting { requestId: string; requestedByName: string | null; reason: string | null; mine: boolean; canApprove: boolean; approveProblem: string | null }
+
+const portable = '/api/itg/portable-exports';
+export const portableApi = {
+  list: () => requestJson<PortableExport[]>('GET', portable),
+  waiting: () => requestJson<PortableWaiting[]>('GET', `${portable}/waiting`),
+  ask: (reason: string) => requestJson<{ requestId: string }>('POST', portable, { body: { reason } }),
+  /** Its own approval: it stays open when the licence is read-only or locked, as an exit must. */
+  approve: (requestId: string, reason: string) => requestJson<unknown>('POST', `${portable}/approvals/${enc(requestId)}/approve`, { body: { reason } }),
+  start: (id: string) => requestJson<PortableExport>('POST', `${portable}/${enc(id)}/start`),
+  download: (id: string, part: { number: number; name: string }) => saveFile(`${portable}/${enc(id)}/parts/${part.number}`, part.name),
+};

@@ -6,6 +6,7 @@ import {
   offlineLocked, parseSetupQr, readManagedConfig, readPolicy, approvalPollDelayMs, subjectOf, unreachable, wipeDevice,
 } from '@erp/mobile-api-client';
 import type { Clock, DeviceInfo, PolicyView, SetupTarget, SignInStep, StoredSession } from '@erp/mobile-api-client';
+import { wipeNotes } from '../offline/trail';
 import type { NetworkPorts, PhonePlatform, SecureKeyStore } from './ports';
 import type { SessionVault } from './vault';
 
@@ -410,13 +411,12 @@ export class SessionController {
    */
   private async erase(names: string[], owner: string | null = null): Promise<string[]> {
     const { store, vault, platform } = this.d;
-    const forget = (keys: string[]) => Promise.all(keys.map((key) => store.remove(key)));
     const steps: Record<string, () => Promise<unknown>> = {
       session: () => vault.clear(),
       database: () => platform.eraseDatabase(),
       files: () => platform.eraseFiles(),
-      choices: () => forget([StoreKeys.owner, StoreKeys.policy, StoreKeys.lastContact, StoreKeys.biometricAsked]),
-      keys: () => vault.clear().then(() => forget(Object.values(StoreKeys).filter((key) => key !== StoreKeys.erasePending && key !== StoreKeys.pendingWipe))),
+      choices: () => Promise.all([StoreKeys.owner, StoreKeys.policy, StoreKeys.lastContact, StoreKeys.biometricAsked].map((key) => store.remove(key))),
+      keys: () => this.eraseKeys([StoreKeys.erasePending, StoreKeys.pendingWipe]),
     };
     const note = (left: string[]) => store.set(StoreKeys.erasePending, JSON.stringify(left));
     await note(names).catch(() => undefined); // a phone that cannot write it down still erases
@@ -747,6 +747,14 @@ export class SessionController {
     return after.name === 'wiped' ? after : this.showSetup();
   }
 
+  /** The keys, the whole setup and what the trail remembered (but a withdrawal still owed): a wipe only. */
+  private async eraseKeys(keep: string[] = []): Promise<void> {
+    const { store, vault } = this.d;
+    await vault.clear();
+    for (const key of Object.values(StoreKeys)) if (!keep.includes(key)) await store.remove(key);
+    await wipeNotes(store);
+  }
+
   async wipe(cause: 'revoked' | 'host_change'): Promise<Screen> {
     if (this.wiping) return this.screen;
     this.wiping = true;
@@ -760,10 +768,7 @@ export class SessionController {
         refreshToken: () => this.d.vault.refreshTokenForWipe(),
         eraseDatabase: () => this.d.platform.eraseDatabase(),
         eraseFiles: () => this.d.platform.eraseFiles(),
-        eraseKeys: async () => {
-          await this.d.vault.clear();
-          for (const key of Object.values(StoreKeys)) await this.d.store.remove(key);
-        },
+        eraseKeys: () => this.eraseKeys(),
         confirm: (token) => (api ? api.confirmWipeAnswer(token) : Promise.resolve('offline' as const)),
         keepPendingConfirmation: async (token) => {
           if (token === null) await this.d.store.remove(StoreKeys.pendingWipe);

@@ -203,6 +203,8 @@ public sealed class ImportValidateJob : IJobHandler
             int ok = 0, bad = 0, done = 0;
             if (errors.Count == 0 && sheet is not null)
             {
+                // Not a wrong row, so nothing is counted: the file may be taken over all the same, but the person is told first (review S1.87 M2).
+                errors.AddRange(ImportRowPipeline.UnreadHeaders(data.Type, data.Mapping, sheet.Headers).Select(h => (1, new ImportRowError(h, ImportService.ColumnNotRead))));
                 await using var run = ImportRunScope.Create(job.Services);
                 var db = run.Db;
                 await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);

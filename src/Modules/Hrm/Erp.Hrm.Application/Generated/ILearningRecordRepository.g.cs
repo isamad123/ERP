@@ -56,7 +56,7 @@ public static class LearningRecordAccess
         new("completed_on", "CompletedOn", null),
         new("hours", "Hours", null),
         new("result", "Result", null),
-        new("certificate_file_id", "CertificateFileId", null),
+        new("certificate_file_id", "CertificateFileId", "personal"),
         new("expires_on", "ExpiresOn", null),
         new("source", "Source", null),
         new("outcome", "Outcome", null),

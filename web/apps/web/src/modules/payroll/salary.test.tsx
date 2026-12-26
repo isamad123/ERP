@@ -2,7 +2,7 @@
 // server's words, nothing kept in the browser, and both languages complete.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { createMemoryRouter, Route, RouterProvider, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { I18nRoot } from '@erp/i18n';
@@ -175,6 +175,20 @@ describe('FR-HRM-PAY-04 FR-XM-32 salary structures', () => {
     expect(screen.queryByRole('button', { name: 'Change the components' })).toBeNull();
   });
 
+  it('review L8: a component whose default changes on a later day is listed once, with the default that starts last', async () => {
+    const [now, next] = [line('house', { evaluationOrder: 20, defaultPercent: 40, validTo: '2099-01-01' }), line('house', { evaluationOrder: 20, defaultPercent: 50, validFrom: '2099-01-01' })];
+    const list = { ...STRUCTURE, components: [STRUCTURE.components[0], now], history: [STRUCTURE.history[0], now, next] };
+    api((m, u) => (m === 'PUT' || u.includes('/salary-structures/s1/detail') ? json(list) : null));
+    open(<StructuresScreen />, shell(ALL), '/s1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Change the components' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getAllByRole('group', { name: 'HOUSE' })).toHaveLength(1);
+    await typeDate(dialog, /Applies from/, '2099-02-01');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(sent.some((c) => c.method === 'PUT')).toBe(true));
+    expect(sent.find((c) => c.method === 'PUT')!.body).toMatchObject({ components: { items: [{ componentId: 'basic' }, { componentId: 'house', defaultPercent: 50 }] } });
+  });
+
   it('review M5: another day can be typed: the field stays, and the server is asked for whole years only', async () => {
     api();
     open(<StructuresScreen />, shell(ALL), '/s1');
@@ -251,6 +265,13 @@ describe('FR-HRM-PAY-06 GHR-06 the salary of an employee', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Later' }));
     expect(await screen.findByText('the profile')).toBeTruthy();
     expect(posts()).toEqual([]);
+  });
+
+  it('review N3: who may not give this salary is taken to the employee instead of a step with nothing to do', async () => {
+    api((_m, u) => (u.endsWith('/employments/emp1') ? json({ id: 'emp1', companyId: COMPANY, personId: 'p', joiningDate: '2026-12-15' }) : u.includes('/compensation') ? json(answerOf({ mayChange: false })) : null));
+    show(<Routes><Route path="/people/employees/new/salary/:id" element={<SalaryAfterHire />} /><Route path="/people/employees/:id" element={<p>the profile</p>} /></Routes>, shell(ALL), '/people/employees/new/salary/emp1');
+    expect(await screen.findByText('the profile')).toBeTruthy();
+    expect(sent.filter((c) => c.url.includes('/compensation'))).toHaveLength(1); // one read, one entry in the access log
   });
 
   it('review M7: warns that a month payroll has locked without the employee will not be paid, for a first salary too', async () => {

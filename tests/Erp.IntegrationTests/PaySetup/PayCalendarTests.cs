@@ -426,14 +426,16 @@ public sealed class PayCalendarTests(TenancyFixture fx) : IAsyncLifetime
         var (another, _, _) = await GroupAsync(admin, company);
         var employment = await HireAsync(hr, company, place, recorded);
         Task<string> Now() => _h.ScalarAsync<string>("select title || '|' || coalesce(pay_group_id::text, 'none') from hrm.employment_assignments where employment_id = $1 and valid_to is null", Ct, employment);
+        // The change each correction replaces comes from the answer that made it: the test clock stands still, so the time does not tell which one is the newest (review S1.87 M3).
+        var last = await _h.ScalarAsync<Guid>("select id from hrm.employment_events where employment_id = $1", Ct, employment);
         async Task CorrectAsync(object assignment)
         {
-            var last = await _h.ScalarAsync<Guid>("select id from hrm.employment_events where employment_id = $1 order by created_at desc, id desc limit 1", Ct, employment);
             var done = await _h.PostAsync(hr, $"{Employments}/{employment}/events", new
             {
                 kind = "data_correction", reasonCode = "entry_error", effectiveDate = Iso(Today.AddDays(-60)), correctsEventId = last, assignment, rowVersion = await EmploymentVersionAsync(employment),
             }, Ct);
             Assert.True(done.Status == HttpStatusCode.Created, done.Body);
+            last = done.Json.GetProperty("eventId").GetGuid();
         }
 
         await CorrectAsync(new { title = "Senior officer" });

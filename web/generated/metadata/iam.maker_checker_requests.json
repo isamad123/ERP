@@ -89,7 +89,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.iam.maker_checker_requests.payload"
+      "labelKey": "fields.iam.maker_checker_requests.payload",
+      "fieldClass": "personal"
     },
     {
       "column": "requested_by",

@@ -335,6 +335,38 @@ public sealed class IncrementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("hr_reviewed", await StatusAsync(mine));
     }
 
+    /// <summary>R-614, R-2281 (S1.84a): the rating on a proposal is a copy of the review's final rating and as private: the line manager who wrote the review keeps it, the auditor does not see it, on the list and in the generated read.</summary>
+    [Fact]
+    public async Task R614_FR_HRM_PRF_FR_KRN_IAM_13_S184a_the_rating_on_a_proposal_follows_the_class_of_the_final_rating()
+    {
+        var rig = await RigAsync(secondPersonOnPay: false);
+        var managerUser = await _h.UserAsync(Ct, null, "line_manager");
+        var manager = await HireAsync(rig, 90_000m, managerUser);
+        var employee = await HireAsync(rig, 50_000m);
+        await _h.ExecAsync("update hrm.employment_assignments set manager_employment_id = $1 where employment_id = $2", Ct, manager, employee);
+        var cycle = await CycleAsync(rig, null);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(rig.Officer, $"{Cycles}/{cycle}/generate", new { }, Ct)).Status);
+        var proposal = await ProposalOfAsync(cycle, employee);
+        await _h.ExecAsync("update hrm.increment_proposals set rating = 'Outstanding' where id = $1", Ct, proposal);
+
+        async Task<string?> RatingAsync(Guid user)
+        {
+            var list = await _h.GetAsync(user, $"{Cycles}/{cycle}/proposals", Ct);
+            Assert.True(list.Status == HttpStatusCode.OK, list.Body);
+            return list.Json.GetProperty("proposals").EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == proposal).GetProperty("rating").GetString();
+        }
+
+        var auditor = await _h.UserAsync(Ct, null, "auditor");
+        Assert.Equal("Outstanding", await RatingAsync(rig.Hr));
+        Assert.Null(await RatingAsync(auditor));
+        var managers = await _h.GetAsync(managerUser, $"/api/hrm/increment-proposals/{proposal}", Ct); // the manager reads the team's proposals, not the cycle's list
+        Assert.True(managers.Status == HttpStatusCode.OK, managers.Body);
+        Assert.Equal("Outstanding", managers.Json.GetProperty("rating").GetString());
+        var generated = await _h.GetAsync(auditor, $"/api/hrm/increment-proposals/{proposal}", Ct);
+        Assert.True(generated.Status == HttpStatusCode.OK, generated.Body);
+        Assert.False(generated.Json.TryGetProperty("rating", out _), generated.Body);
+    }
+
     [Fact]
     public async Task GHR_06_without_the_salary_class_no_amount_is_shown_and_without_the_permission_nothing_is_reached()
     {

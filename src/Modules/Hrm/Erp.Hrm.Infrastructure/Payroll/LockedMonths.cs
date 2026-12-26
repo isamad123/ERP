@@ -28,7 +28,7 @@ internal static class LockedMonths
 
     /// <summary>
     /// The months the validation of a regular run names (R-2547): a salary covered a day of the month on which the employee was in its pay group, and no run paid them. A month somebody accepted with a reason in a
-    /// regular run locked after it is settled and is not named again; one that was locked again since is.
+    /// regular run locked after it is settled and is not named again; one that was locked again since is, and so is every month that acceptance did not name (review S1.87 M1).
     /// </summary>
     public static async Task<List<Month>> ToNameAsync(HrmDbContext db, PayRun run, IReadOnlyCollection<Guid> employmentIds, CancellationToken ct)
     {
@@ -44,20 +44,27 @@ internal static class LockedMonths
         }
 
         var people = months.Select(m => m.EmploymentId).Distinct().ToList();
-        var accepted = await (from e in db.Set<PayRunEmployee>().AsNoTracking()
-                              join r in db.Set<PayRun>().AsNoTracking() on e.PayRunId equals r.Id
-                              where people.Contains(e.EmploymentId) && e.PayRunId != run.Id && r.Kind == PayRunKinds.Regular && Final.Contains(r.Status)
-                                  && e.ValidationFlags.Contains(PayFlags.AcceptedPrefix + PayFlags.LockedMonthUnpaid)
-                              select new { e.EmploymentId, e.PayRunId }).ToListAsync(ct).ConfigureAwait(false);
+        var accepted = (await (from e in db.Set<PayRunEmployee>().AsNoTracking()
+                               join r in db.Set<PayRun>().AsNoTracking() on e.PayRunId equals r.Id
+                               where people.Contains(e.EmploymentId) && e.PayRunId != run.Id && r.Kind == PayRunKinds.Regular && Final.Contains(r.Status)
+                                   && e.ValidationFlags.Contains(PayFlags.AcceptedPrefix + PayFlags.LockedMonthUnpaid)
+                               select new { e.EmploymentId, e.PayRunId, e.ValidationFlags }).ToListAsync(ct).ConfigureAwait(false))
+            .SelectMany(e => PayFlags.LockedMonthsOf(e.ValidationFlags), (e, month) => (Key: (e.EmploymentId, Month: month), e.PayRunId)).ToLookup(x => x.Key, x => x.PayRunId);
         if (accepted.Count == 0)
         {
             return months;
         }
 
-        var locks = await RunLocks.AtAsync(db, [.. months.Select(m => m.RunId), .. accepted.Select(a => a.PayRunId)], ct).ConfigureAwait(false);
-        var settled = accepted.GroupBy(a => a.EmploymentId).ToDictionary(g => g.Key, g => g.Max(a => locks.GetValueOrDefault(a.PayRunId)));
-        return [.. months.Where(m => settled.GetValueOrDefault(m.EmploymentId) is not { } at || locks.GetValueOrDefault(m.RunId) is not { } locked || locked >= at)];
+        var locks = await RunLocks.AtAsync(db, [.. months.Select(m => m.RunId), .. accepted.SelectMany(a => a).Distinct()], ct).ConfigureAwait(false);
+        return [.. months.Where(m => accepted[(m.EmploymentId, m.RunId)].Max(r => locks.GetValueOrDefault(r)) is not { } at || locks.GetValueOrDefault(m.RunId) is not { } locked || locked >= at)];
     }
+
+    /// <summary>First and last day of the months named by the last validation (<see cref="PayFlags.LockedMonthsOf"/>), by the id of the month's run.</summary>
+    public static async Task<Dictionary<Guid, (DateOnly Start, DateOnly End)>> DaysAsync(HrmDbContext db, IReadOnlyCollection<Guid> monthRunIds, CancellationToken ct) =>
+        monthRunIds.Count == 0 ? [] : await (from r in db.Set<PayRun>().AsNoTracking()
+                                             join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
+                                             where monthRunIds.Contains(r.Id)
+                                             select new { r.Id, p.StartDate, p.EndDate }).ToDictionaryAsync(x => x.Id, x => (x.StartDate, x.EndDate), ct).ConfigureAwait(false);
 
     /// <summary>The months of the people named, oldest first. Three spans that overlap in pairs have a day in common.</summary>
     private static async Task<List<Month>> UnpaidAsync(HrmDbContext db, Guid[] employmentIds, bool salaried, CancellationToken ct) =>

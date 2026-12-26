@@ -124,7 +124,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.tax_elections.file_ids"
+      "labelKey": "fields.hrm.tax_elections.file_ids",
+      "fieldClass": "personal"
     },
     {
       "column": "note",

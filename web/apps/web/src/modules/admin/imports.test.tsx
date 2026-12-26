@@ -177,6 +177,14 @@ describe('FR-KRN-INT-03 validation summary, problems and commit', () => {
     expect(await screen.findByText('Saving the records: 0%')).toBeTruthy();
   });
 
+  it('S1.87 FR-KRN-INT-03 says which columns of the file the template does not read, also when every row is good', async () => {
+    serve((path) => (path === '/api/itg/imports/batches/b1' ? json(batch({ errorRows: 0, okRows: 50, canCommit: true, unreadColumns: ['pay_group'] })) : undefined));
+    show('/admin/imports/batches/b1');
+    expect(await screen.findByText('Some columns of the file are not read')).toBeTruthy();
+    expect(screen.getByText(/The template does not read pay_group/)).toBeTruthy();
+    expect(screen.getByText('The file is ready')).toBeTruthy();
+  });
+
   it('does not offer commit for an uploaded file that was never checked', async () => {
     serve((path) => (path === '/api/itg/imports/batches/b1' ? json(batch({ status: 'uploaded', totalRows: null, okRows: null, errorRows: null })) : undefined));
     show('/admin/imports/batches/b1');
