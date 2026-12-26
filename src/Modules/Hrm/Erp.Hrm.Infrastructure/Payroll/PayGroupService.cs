@@ -50,6 +50,7 @@ internal sealed partial class PayGroupService(
     public const string StartMonth = "errors.hrm.pay.start_month";
     public const string OffsetRange = "errors.hrm.pay.offset_range";
     public const string ThresholdNegative = "errors.hrm.pay.threshold_negative";
+    public const string RoundingUnknown = "errors.hrm.pay.rounding_unknown";
     public const string BankAccountUnknown = "errors.hrm.pay.bank_account_unknown";
     public const string InUse = "errors.hrm.pay.group_in_use";
 
@@ -275,6 +276,7 @@ internal sealed partial class PayGroupService(
         ["payment_day"] = r.PaymentDay?.ToString(System.Globalization.CultureInfo.InvariantCulture),
         ["company_bank_account_id"] = r.CompanyBankAccountId?.ToString(),
         ["approval_threshold"] = r.ApprovalThreshold?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ["rounding_mode"] = r.RoundingMode,
         ["is_active"] = r.IsActive ? "1" : "0",
         ["early_release_enabled"] = r.EarlyReleaseEnabled ? "1" : "0",
     };
@@ -414,6 +416,24 @@ internal sealed partial class PayGroupService(
             set.Add("approval_threshold");
         }
 
+        if (!string.IsNullOrWhiteSpace(r.RoundingMode))
+        {
+            if (r.RoundingMode is PayRounding.HalfAwayFromZero or PayRounding.HalfEven)
+            {
+                row.RoundingMode = r.RoundingMode;
+                set.Add("rounding_mode");
+            }
+            else
+            {
+                Fail("roundingMode", RoundingUnknown);
+            }
+        }
+        else if (clear.Contains("roundingMode"))
+        {
+            row.RoundingMode = null;
+            set.Add("rounding_mode");
+        }
+
         if (r.IsActive is { } active)
         {
             row.IsActive = active;
@@ -490,6 +510,7 @@ internal sealed partial class PayGroupService(
             ["paymentDay"] = r.PaymentDay,
             ["companyBankAccountId"] = r.CompanyBankAccountId,
             ["approvalThreshold"] = r.ApprovalThreshold,
+            ["roundingMode"] = r.RoundingMode,
             ["isActive"] = r.IsActive,
             ["earlyReleaseEnabled"] = r.EarlyReleaseEnabled,
             ["isDeleted"] = r.IsDeleted,

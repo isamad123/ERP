@@ -117,6 +117,7 @@ public static class HrmPermissions
         new("hrm.pay_components.read", "hrm", "permissions.hrm.pay_components.read", false),
         new("hrm.pay_groups.read", "hrm", "permissions.hrm.pay_groups.read", true),
         new("hrm.pay_inputs.read", "hrm", "permissions.hrm.pay_inputs.read", true),
+        new("hrm.pay_period_rates.read", "hrm", "permissions.hrm.pay_period_rates.read", false),
         new("hrm.pay_periods.read", "hrm", "permissions.hrm.pay_periods.read", false),
         new("hrm.pay_result_lines.read", "hrm", "permissions.hrm.pay_result_lines.read", true),
         new("hrm.pay_result_reversals.read", "hrm", "permissions.hrm.pay_result_reversals.read", false),

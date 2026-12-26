@@ -119,6 +119,13 @@
   text-decoration: underline;
 }
 
+/* On touch devices the button is as high as its row (FR-UX-A11Y-12, S1.74d2). */
+@media (pointer: coarse) {
+  .erp-grid-open {
+    min-block-size: var(--row-height);
+  }
+}
+
 .erp-grid-resizer {
   flex: none;
   inline-size: var(--space-2);

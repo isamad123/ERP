@@ -66,4 +66,11 @@
     padding-block: var(--space-1);
     padding-inline: var(--space-3);
   }
+
+  /* The column's name before its value (stacked-tables.ts). */
+  .erp-table-stack td[data-column]::before {
+    content: attr(data-column) ": ";
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+  }
 }

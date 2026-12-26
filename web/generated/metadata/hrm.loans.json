@@ -45,7 +45,8 @@
     "fk_loans_start_period_id": "startPeriodId",
     "fk_loans_workflow_instance_id": "workflowInstanceId",
     "uq_loans_company_id_id": "id",
-    "uq_loans_company_id_loan_no": "loanNo"
+    "uq_loans_company_id_loan_no": "loanNo",
+    "uq_loans_transferred_from_loan_id": "transferredFromLoanId"
   },
   "fields": [
     {
@@ -221,6 +222,26 @@
       ]
     },
     {
+      "column": "transferred_from_loan_id",
+      "field": "transferredFromLoanId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.loans.transferred_from_loan_id"
+    },
+    {
+      "column": "transfer_waiting",
+      "field": "transferWaiting",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.loans.transfer_waiting"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",
@@ -261,6 +282,10 @@
         {
           "value": "cancelled",
           "labelKey": "options.hrm.loans.status.cancelled"
+        },
+        {
+          "value": "transferred",
+          "labelKey": "options.hrm.loans.status.transferred"
         }
       ]
     },

@@ -80,3 +80,54 @@ test('FR-HRM-PAY-10 a read-only person sees the run but is offered no action', a
   noProblems(nobody.page);
   await nobody.context.close();
 });
+
+test('FR-HRM-PAY-37 FR-XM-32 all companies on one screen, and a rate asked for in English and Urdu that waits for another person', async ({ browser }) => {
+  await server.payrollSeed(true);
+  const user = await person(browser, { permissions: [...PERMISSIONS, 'hrm.pay_period_rates.read', 'hrm.pay_period_rates.manage'], displayName: 'Hira Payroll Rates' });
+  await user.context.close();
+  for (const language of ['en', 'ur'] as const) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await display(context, { language });
+    const page = await openPage(context);
+    await page.goto('/sign-in');
+    await page.locator('input[name="username"]').fill(user.username);
+    await page.locator('input[name="password"]').fill(PASSWORD);
+    await page.locator('button[type="submit"]').click();
+    await expect(page.locator('.erp-shell main h1')).toBeVisible();
+    for (const width of [360, 768, 1280] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/payroll/companies');
+      await expect(page.locator('main table').first()).toBeVisible();
+      await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.dir)).toBe(language === 'ur' ? 'rtl' : 'ltr');
+      await fitsWidth(page);
+      if (width !== 768) await shot(page, `pay-companies-${language}-light-${width}`);
+    }
+    await accessible(page, `pay companies ${language}`);
+    // The row with the missing rate opens the window of its period.
+    const row = page.locator('main tbody tr').filter({ hasText: 'USD' }).last();
+    await row.getByRole('button').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: 'USD' })).toBeVisible();
+    await accessible(page, `pay period rates ${language}`);
+    await shot(page, `pay-period-rates-${language}-light-1280`);
+    if (language === 'en') {
+      await dialog.getByRole('button', { name: 'Ask for a rate' }).click();
+      const ask = page.getByRole('dialog', { name: 'Ask for a rate' });
+      await expect(ask.getByRole('button', { name: 'Send for approval' })).toBeDisabled();
+      await ask.getByRole('button', { name: /Where the rate comes from/ }).click();
+      await page.getByRole('option', { name: /rate list/ }).click();
+      await ask.getByRole('button', { name: /rate/i }).last().click();
+      await page.getByRole('option', { name: /278\.45/ }).click();
+      await accessible(page, 'ask for a rate');
+      await shot(page, 'pay-rate-ask-en-light-1280');
+      await ask.getByRole('button', { name: 'Send for approval' }).click();
+      await expect(page.getByText('A rate for USD waits for approval.')).toBeVisible();
+      await expect(page.getByRole('button', { name: /^(Approve|Ask for)/ })).toHaveCount(0);
+    } else {
+      await expect(dialog.getByRole('button')).toHaveCount(2); // the cross and "close" only: the rate waits for another person
+    }
+    noProblems(page);
+    await context.close();
+  }
+});

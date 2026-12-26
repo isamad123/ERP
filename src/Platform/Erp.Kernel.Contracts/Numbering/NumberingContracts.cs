@@ -66,6 +66,13 @@ public interface INumberAllocator
     Task<string> AssignAsync(NumberRequest request, DbTransaction transaction, CancellationToken cancellationToken);
 
     /// <summary>
+    /// S1.75b (additive): makes the default scheme of the type for the company when it has none yet; takes no number. The scheme and its change-log entry are written in the caller's
+    /// transaction and stay or go with it (R-2330). <see cref="AssignAsync"/> writes that entry on a connection of its own, which waits for the change log's lock when the caller's transaction has written an audited row before
+    /// (an event consumer, a job that moves several documents), until it times out. Such a caller calls this right before <see cref="AssignAsync"/>.
+    /// </summary>
+    Task PrepareAsync(NumberRequest request, DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Whether a typed-in number is safe (Q9): allowed only for override types on gap-allowed schemes, and refused when the
     /// scheme could still produce it later. Duplicates are left to the document table's unique key.
     /// </summary>

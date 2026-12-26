@@ -140,6 +140,24 @@ export function VariancePart({ run }: { run: RunSummary }) {
     <div className="erp-stack">
       <h2 className="erp-h3">{t('run.variance.title')}</h2>
       {!v.compareTo ? <p className="erp-muted" role="status">{t('run.variance.none')}</p> : <p>{t('run.variance.compare', { run: v.compareTo.runNo })}</p>}
+      {v.earlyPaid && (
+        <>
+          <p>{t('early.variance.total', { amount: money(v.earlyPaid.alreadyPaid) })}</p>
+          <ScrollRegion label={t('early.variance.col')}>
+            <table className="erp-table erp-run-table">
+              <caption className="erp-visually-hidden">{t('early.variance.col')}</caption>
+              <thead><tr><th scope="col">{t('run.variance.col.employee')}</th><th scope="col" className="erp-run-num">{t('early.variance.col')}</th></tr></thead>
+              <tbody>{v.earlyPaid.employees.map((e) => <tr key={e.employmentId}><th scope="row"><bdi>{e.employeeNo ?? e.employmentId}</bdi></th><td className="erp-run-num">{money(e.alreadyPaid)}</td></tr>)}</tbody>
+            </table>
+          </ScrollRegion>
+          {v.earlyPaid.total > v.earlyPaid.employees.length && (
+            <div className="erp-row erp-wrap">
+              <span className="erp-muted">{t('run.variance.showing', { shown: formatInteger(v.earlyPaid.employees.length, numbers), total: formatInteger(v.earlyPaid.total, numbers) })}</span>
+              <Button variant="secondary" onPress={() => setLimit(limit + PAGE)}>{t('run.variance.more')}</Button>
+            </div>
+          )}
+        </>
+      )}
       {v.totals && <p role="status">{t('run.variance.totals', { net: money(v.totals.net), previous: money(v.totals.previousNet), difference: money(v.totals.difference), percent: pct(v.totals.percent) })}</p>}
       {v.totals?.alreadyPaid ? <p>{t('early.variance.total', { amount: money(v.totals.alreadyPaid) })}</p> : null}
       {v.compareTo && changed.length === 0 ? <EmptyState title={t('run.variance.empty')} /> : changed.length > 0 && (

@@ -19,7 +19,7 @@ internal sealed record TaxRig(PayRunRig Rig, int TaxYear, IReadOnlyList<Period> 
 internal static class TaxTestSupport
 {
     private static readonly string[] Taxable = ["taxable"];
-    private static readonly string[] Permanent = ["permanent"];
+    private static readonly string[] Types = ["permanent", "consultant"];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -126,7 +126,7 @@ internal static class TaxTestSupport
             refundAtTrueUp = true,
             irregularPayments = irregular ?? new { kinds = Array.Empty<object>(), arrearsOfEarlierYear = new { treatment = "in_month" } },
         }, from, Ct, "test_tax_rule_" + Guid.NewGuid().ToString("N")[..6]);
-        var set = await h.ActivateSetAsync(rig.Hr, rig.Company, "tax_rule", from, Ct, (policy, 1, [new { attribute = "employee_type", @operator = "in", values = Permanent }]));
+        var set = await h.ActivateSetAsync(rig.Hr, rig.Company, "tax_rule", from, Ct, (policy, 1, [new { attribute = "employee_type", @operator = "in", values = Types }]));
         Assert.True(set.Status == HttpStatusCode.OK, set.Body);
         return policy;
     }

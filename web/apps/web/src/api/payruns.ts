@@ -31,6 +31,8 @@ export interface VarianceEmployee {
 export interface VarianceAnswer {
   runId: string; runNo: string; status: RunStatus; currencyCode: string; compareTo: { id: string; runNo: string; payPeriodId: string; status: string } | null;
   totals?: { net: number; previousNet: number; difference: number; percent: number | null; gross: number; previousGross: number; alreadyPaid?: number }; total: number; changed?: number; employees: VarianceEmployee[];
+  /** S1.82b (R-2302): what the run takes off per person, when there is no earlier run to compare with. */
+  earlyPaid?: { total: number; alreadyPaid: number; employees: { employmentId: string; employeeNo: string | null; resultId: string; alreadyPaid: number }[] };
 }
 
 export interface ReviewAnswer { runId: string; status: RunStatus; instanceId: string | null; reviewedAt: string | null; reviewedBy: string | null; dualApproval: boolean | null; documentHash: string | null; document: Record<string, unknown> | null }

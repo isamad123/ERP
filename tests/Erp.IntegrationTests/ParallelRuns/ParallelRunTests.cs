@@ -1,8 +1,12 @@
 #pragma warning disable CA1861 // literal test data arrays, each used once
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
+using Erp.Hrm.Domain.Generated;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Tenancy;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 
 namespace Erp.IntegrationTests.ParallelRuns;
@@ -91,6 +95,74 @@ public sealed class ParallelRunTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(2, head.GetProperty("differing").GetInt32()); // B (net off, unmapped code) and the ghost
         Assert.Equal(-500m, head.GetProperty("totalNetDifference").GetDecimal());
         Assert.Equal(3, head.GetProperty("unexplained").GetInt32()); // B net, B XTRA, the ghost
+    }
+
+    [Fact]
+    public async Task S185_R_1892_R_2334_FR_HRM_PAY_35_a_large_comparison_lets_go_of_the_differences_it_has_saved()
+    {
+        const int Ghosts = 2_100; // more than one batch of 2,000
+        var r = await ParallelRig.CreateAsync(_h, fx);
+        await r.MapAsync("component", "BASIC_OLD", r.Pay.Basic.Code);
+        var id = await r.CreateRunAsync();
+        await r.ImportAsync(id, ParallelRig.Csv([.. Enumerable.Range(1, Ghosts).Select(i => ($"GHOST-{i}", "BASIC_OLD", "1"))]));
+
+        // Not the clock but the work: how many saved differences the next save still has to go through.
+        using var watcher = new SavedDifferences();
+        var compared = await r.CompareAsync(id);
+        Assert.True(compared.Status == HttpStatusCode.OK, compared.Body);
+        Assert.True(watcher.Saves >= 2, $"{watcher.Saves} saves of differences");
+        Assert.Equal(0, watcher.MostKept);
+
+        // Every difference is there, and each is in the change log.
+        var rows = compared.Json.GetProperty("differences").GetInt64();
+        Assert.True(rows > Ghosts, compared.Body);
+        Assert.Equal(rows, await _h.ScalarAsync<long>("select count(*) from hrm.parallel_run_differences where parallel_run_id = $1", Ct, id));
+        Assert.Equal(rows, await _h.ScalarAsync<long>("select count(*) from hrm.parallel_run_differences d join aud.change_log c on c.entity_id = d.id and c.entity_type = 'hrm.parallel_run_differences' and c.action = 'create' where d.parallel_run_id = $1", Ct, id));
+    }
+
+    /// <summary>Counts, at each save that adds differences, the saved ones the context still tracks (from Entity Framework's own trace events; only this test saves differences meanwhile).</summary>
+    private sealed class SavedDifferences : IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
+    {
+        private readonly List<IDisposable> _subscriptions = [];
+
+        public SavedDifferences() => _subscriptions.Add(DiagnosticListener.AllListeners.Subscribe(this));
+
+        public int Saves { get; private set; }
+
+        public int MostKept { get; private set; }
+
+        public void OnNext(DiagnosticListener value)
+        {
+            if (value.Name == DbLoggerCategory.Name)
+            {
+                _subscriptions.Add(value.Subscribe(this));
+            }
+        }
+
+        public void OnNext(KeyValuePair<string, object?> value)
+        {
+            if (value.Key != CoreEventId.SaveChangesStarting.Name || value.Value is not DbContextEventData { Context: { } context })
+            {
+                return;
+            }
+
+            var states = context.ChangeTracker.Entries<ParallelRunDifference>().Select(e => e.State).ToList();
+            if (states.Contains(EntityState.Added))
+            {
+                Saves++;
+                MostKept = Math.Max(MostKept, states.Count(s => s == EntityState.Unchanged));
+            }
+        }
+
+        public void OnCompleted()
+        {
+        }
+
+        public void OnError(Exception error)
+        {
+        }
+
+        public void Dispose() => _subscriptions.ForEach(s => s.Dispose());
     }
 
     [Fact]

@@ -78,6 +78,14 @@
       "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$",
       "nullable": true
     },
+    "roundingMode": {
+      "type": "string",
+      "enum": [
+        "half_away_from_zero",
+        "half_even"
+      ],
+      "nullable": true
+    },
     "earlyReleaseEnabled": {
       "type": "boolean"
     },

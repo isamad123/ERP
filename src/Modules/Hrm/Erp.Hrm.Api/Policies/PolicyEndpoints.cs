@@ -1,8 +1,11 @@
+using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Hrm.Api.People;
+using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Policies;
 using Erp.Hrm.Contracts;
 using Erp.Hrm.Contracts.Policies;
+using Erp.Kernel.Contracts.Metadata;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -34,6 +37,10 @@ public static class PolicyEndpoints
             PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))), "create", Policies, PolicyPermissions.Manage);
         Tag(app.MapGet("/api/hrm/policies/{id:guid}/detail", async (Guid id, IPolicyService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.DetailAsync(id, ct).ConfigureAwait(false))), "record_action", Policies, PolicyPermissions.Read);
+        Tag(app.MapGet("/api/hrm/policies/{id:guid}/uses", async (Guid id, IDependencies s, IPermissionChecker p, CancellationToken ct) =>
+            PersonEndpoints.Answer(!await p.HasPermissionAsync(PolicyPermissions.Read, ct).ConfigureAwait(false) ? PeopleResult.Forbidden()
+                : await s.UsesAsync(DependencyKinds.Policy, id, ct).ConfigureAwait(false) is { } uses ? new PeopleResult(PeopleOutcome.Done, Body: uses) : PeopleResult.NotFound)),
+            "record_action", Policies, PolicyPermissions.Read); // S1.74d2 (FR-ADM-NAV-06)
         Tag(app.MapPut("/api/hrm/policies/{id:guid}/name", async (Guid id, PolicyEditRequest body, IPolicyService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.EditAsync(id, body, ct).ConfigureAwait(false))), "record_action", Policies, PolicyPermissions.Manage);
         Tag(app.MapPost("/api/hrm/policies/{id:guid}/versions", async (Guid id, PolicyDraftRequest body, IPolicyService s, CancellationToken ct) =>
@@ -44,6 +51,8 @@ public static class PolicyEndpoints
             PersonEndpoints.Answer(await s.EditDraftAsync(id, body, ct).ConfigureAwait(false))), "record_action", Versions, PolicyPermissions.Manage);
         Tag(app.MapDelete("/api/hrm/policy-versions/{id:guid}/draft", async (Guid id, [FromQuery] long? rowVersion, IPolicyService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.DeleteDraftAsync(id, rowVersion, ct).ConfigureAwait(false))), "record_action", Versions, PolicyPermissions.Manage);
+        Tag(app.MapGet("/api/hrm/policy-versions/{id:guid}/changes", async (Guid id, IPolicyService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ChangesAsync(id, ct).ConfigureAwait(false))), "record_action", Versions, PolicyPermissions.Read); // S1.74d2 (FR-ADM-NAV-07)
         Tag(app.MapPost("/api/hrm/policy-versions/{id:guid}/activate", async (Guid id, PolicyDateRequest body, IPolicyService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ActivateAsync(id, body, ct).ConfigureAwait(false))), "record_action", Versions, PolicyPermissions.Manage);
         Tag(app.MapGet("/api/hrm/policy-assignment-sets", async ([FromQuery] Guid? companyId, [FromQuery] string? policyType, [FromQuery] DateOnly? asOf, IPolicyService s, CancellationToken ct) =>

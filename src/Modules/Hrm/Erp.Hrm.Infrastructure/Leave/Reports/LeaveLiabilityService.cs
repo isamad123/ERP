@@ -145,7 +145,7 @@ internal sealed class LeaveLiabilityService(
 
     public const string Code = LeaveLiabilityReport.Code;
 
-    private static async Task<LeaveEmployeeValue> ValueAsync(Person person, DateOnly day, SettlementFacts facts, LeavePolicyReader leavePolicies, CancellationToken ct)
+    private async Task<LeaveEmployeeValue> ValueAsync(Person person, DateOnly day, SettlementFacts facts, LeavePolicyReader leavePolicies, CancellationToken ct)
     {
         var leave = await leavePolicies.AtAsync(person.EmploymentId, day, ct).ConfigureAwait(false);
         var payouts = new List<LeavePayout>();
@@ -163,7 +163,8 @@ internal sealed class LeaveLiabilityService(
 
         var policy = await facts.PolicyAsync(person.EmploymentId, day, ct).ConfigureAwait(false);
         var (currency, parts) = payouts.Any(p => p.Units > 0m) ? await facts.WageAsync(person.EmploymentId, day, ct).ConfigureAwait(false) : (null, []);
-        return LeaveValuation.Value(new LeaveEncashmentFrozen(policy.Code, policy.VersionId, policy.Rule, policy.Problem, payouts, null, currency, parts), noPolicy);
+        var other = await Payroll.Engine.PeriodRates.OtherCurrencyAsync(db, person.EmploymentId, day, currency, ct).ConfigureAwait(false) is not null;
+        return LeaveValuation.Value(new LeaveEncashmentFrozen(policy.Code, policy.VersionId, policy.Rule, policy.Problem, payouts, null, currency, parts), noPolicy, other);
     }
 
     /// <summary>The employments whose compensation row in force the caller may read with <c>gross_amount</c> readable (the salary class; GHR-06).</summary>

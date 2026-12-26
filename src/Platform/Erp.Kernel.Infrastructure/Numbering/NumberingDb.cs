@@ -67,9 +67,21 @@ public static class NumberingDb
     /// </summary>
     public static async Task<bool> EnsureDefaultAsync(NpgsqlConnection c, NpgsqlTransaction tx, DocumentType type, Guid? companyId, DateTimeOffset now, bool audited, CancellationToken ct)
     {
+        var id = Guid.CreateVersion7(now);
+        var made = await InsertDefaultAsync(c, tx, type, companyId, id, now, ct).ConfigureAwait(false);
+        if (made && audited)
+        {
+            await LogDefaultAsync(c, tx, type, companyId, id, now, ct).ConfigureAwait(false);
+        }
+
+        return made;
+    }
+
+    /// <summary>The default scheme without its change-log entry (<see cref="LogDefaultAsync"/>); false when the company has a scheme of the type already.</summary>
+    public static async Task<bool> InsertDefaultAsync(NpgsqlConnection c, NpgsqlTransaction tx, DocumentType type, Guid? companyId, Guid id, DateTimeOffset now, CancellationToken ct)
+    {
         ArgumentNullException.ThrowIfNull(type);
         var system = BaselineSeed.SystemUserId;
-        var id = Guid.CreateVersion7(now);
         await using var command = Sql.Command(c, tx, """
             insert into cfg.numbering_schemes (id, company_id, branch_id, document_type, pattern, reset_rule, gap_free, start_value, status, created_at, created_by, updated_at, updated_by, row_version)
             select $1, $2::uuid, null, $3, $4, $5, false, 1, 'active', $6, $7, $6, $7, 1
@@ -77,16 +89,13 @@ public static class NumberingDb
             on conflict do nothing
             """, [id, companyId, type.Code, type.DefaultPattern, type.DefaultReset, now, system]);
         command.Parameters[1].NpgsqlDbType = NpgsqlDbType.Uuid;
-        if (await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 0)
-        {
-            return false;
-        }
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) > 0;
+    }
 
-        if (!audited)
-        {
-            return true;
-        }
-
+    /// <summary>The change-log entry of a default scheme the system made.</summary>
+    public static async Task LogDefaultAsync(NpgsqlConnection c, NpgsqlTransaction tx, DocumentType type, Guid? companyId, Guid id, DateTimeOffset now, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(type);
         var after = new JsonObject
         {
             ["company_id"] = companyId,
@@ -106,8 +115,7 @@ public static class NumberingDb
         var request = AuditAmbient.Current;
         await AuditDb.AppendChangesAsync(c, tx,
             [new ChangeEntry(Guid.CreateVersion7(now), now, null, ActorKinds.System, "cfg.numbering_schemes", id, companyId, "create", changes, null,
-                request?.CorrelationId, request?.IpAddress, AuditSources.System, system)], ct).ConfigureAwait(false);
-        return true;
+                request?.CorrelationId, request?.IpAddress, AuditSources.System, BaselineSeed.SystemUserId)], ct).ConfigureAwait(false);
     }
 
     /// <summary>The next running value (function <c>cfg.numbering_next</c>): on the caller's transaction for gap-free schemes.</summary>

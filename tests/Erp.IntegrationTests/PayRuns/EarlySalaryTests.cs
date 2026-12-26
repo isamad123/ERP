@@ -27,6 +27,7 @@ public sealed partial class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Runs = PayRunRig.Runs;
     private static readonly string[] Logins = [TenantLogins.Owner, TenantLogins.ReadWrite];
+    private static readonly string[] MovesWait = ["transfer"];
     private AccessHarness _h = null!;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -126,6 +127,21 @@ public sealed partial class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(basic, await BalanceAsync(early)); // nothing is posted before the lock
         await LockAsync(p.Rig, regular);
         Assert.Equal(6_000m, await BalanceAsync(early));
+
+        // R-2302 (S1.82b): there is no earlier month to compare with, and the report still says per person what was taken off; without the salary class it says no amount (GHR-06), and each view is logged.
+        const string Views = "select count(*) from aud.access_log where entity_type = 'hrm.pay_results' and actor_user_id = $1";
+        var before = await _h.ScalarAsync<long>(Views, Ct, p.Rig.Manager);
+        var report = await _h.GetAsync(p.Rig.Manager, $"{Runs}/{regular}/variance", Ct);
+        Assert.True(report.Status == HttpStatusCode.OK, report.Body);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, report.Json.GetProperty("compareTo").ValueKind);
+        var taken = report.Json.GetProperty("earlyPaid");
+        var person = Assert.Single(taken.GetProperty("employees").EnumerateArray());
+        Assert.Equal((employee, basic - 6_000m, basic - 6_000m, 1), (person.GetProperty("employmentId").GetGuid(), person.GetProperty("alreadyPaid").GetDecimal(), taken.GetProperty("alreadyPaid").GetDecimal(),
+            taken.GetProperty("total").GetInt32()));
+        Assert.Equal(before + 1, await _h.ScalarAsync<long>(Views, Ct, p.Rig.Manager));
+        var masked = await _h.GetAsync(plain, $"{Runs}/{regular}/variance", Ct);
+        Assert.True(masked.Status == HttpStatusCode.OK, masked.Body);
+        Assert.DoesNotContain("alreadyPaid", masked.Body, StringComparison.Ordinal);
 
         // Nothing is left to pay for anybody: asking for the batches makes none and marks the run paid, so the period can close (R-2109).
         var nothing = await p.BatchesAsync(regular);

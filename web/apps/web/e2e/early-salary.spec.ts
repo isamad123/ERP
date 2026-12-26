@@ -34,7 +34,7 @@ test('FR-HRM-PAY-15 the early salary terms of the start dialog have nothing pres
 });
 
 test('FR-HRM-PAY-15 an early run shows its early payments tab and offers no reopen, in English and Urdu', async ({ browser }) => {
-  const seed = await server.payrollSeed('early_salary');
+  const seed = await server.payrollSeed(false, 'early_salary');
   const user = await person(browser, { permissions: PERMISSIONS, displayName: 'Hira Early Two' });
   await user.context.close();
   for (const language of ['en', 'ur'] as const) {

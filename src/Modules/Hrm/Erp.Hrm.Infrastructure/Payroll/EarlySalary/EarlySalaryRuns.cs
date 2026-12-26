@@ -31,6 +31,7 @@ internal sealed class EarlySalaryRuns(HrmDbContext db, OffCycleRunCreator creato
     public const string AlreadyReleased = P + "already_released";
     public const string AlreadyPaid = P + "already_paid";
     public const string InSettlement = P + "in_settlement";
+    public const string Moving = P + "moving";
     public const string Changed = P + "release_changed";
     public const string NoReopen = P + "no_reopen";
     public const string Recovered = P + "recovered";
@@ -123,7 +124,7 @@ internal sealed class EarlySalaryRuns(HrmDbContext db, OffCycleRunCreator creato
             members = [.. matched!.Where(inGroup.Contains).Order()];
         }
 
-        // A person with a live release of the same days, in a final-settlement run of them, or already paid for them by a final run is refused when named and left out (and counted) when matched.
+        // A person with a live release of the same days, in a final-settlement run of them, already paid for them by a final run or about to move to another company is refused when named and left out (and counted) when matched.
         // Compared by dates (R-2171): the person may have moved here from a pay group with a period row of its own for the same month.
         var released = (await db.Set<EarlySalaryRelease>().AsNoTracking()
             .Where(r => r.CompanyId == group.CompanyId && r.PeriodStart <= period.EndDate && r.PeriodEnd >= period.StartDate && (r.Status == EarlySalaryCodes.Reserved || r.Status == EarlySalaryCodes.Released)).Select(r => r.EmploymentId).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
@@ -133,9 +134,16 @@ internal sealed class EarlySalaryRuns(HrmDbContext db, OffCycleRunCreator creato
                                where r.CompanyId == period.CompanyId && p.StartDate <= period.EndDate && p.EndDate >= period.StartDate && r.Kind == PayRunKinds.FinalSettlement && r.Status != "cancelled" && e.Status != "excluded"
                                select e.EmploymentId).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
         var paid = (await EarlySalaryLedger.PaidForDaysOf(db, period.StartDate, period.EndDate).Where(id => members.Contains(id)).Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+
+        // R-2179c: what is left of an early payment could never be taken back once the person is in another company. The people are held before anything is written, as a move holds them: a move
+        // that was first is seen here, a later one waits and then sees the reservation.
+        await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        var ids = members.ToArray();
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.employments where id = any({ids}) order by id for key share", ct).ConfigureAwait(false);
+        var moving = await EarlySalaryLedger.MovingAsync(db, members, ct).ConfigureAwait(false);
         if (named.Count > 0)
         {
-            foreach (var (set, key) in new[] { (released, AlreadyReleased), (settling, InSettlement), (paid, AlreadyPaid) })
+            foreach (var (set, key) in new[] { (released, AlreadyReleased), (settling, InSettlement), (paid, AlreadyPaid), (moving, Moving) })
             {
                 if (named.Where(set.Contains).Take(50).ToList() is { Count: > 0 } refused)
                 {
@@ -144,7 +152,7 @@ internal sealed class EarlySalaryRuns(HrmDbContext db, OffCycleRunCreator creato
             }
         }
 
-        var leftOut = members.RemoveAll(id => released.Contains(id) || settling.Contains(id) || paid.Contains(id));
+        var leftOut = members.RemoveAll(id => released.Contains(id) || settling.Contains(id) || paid.Contains(id) || moving.Contains(id));
         if (members.Count == 0)
         {
             return PeopleResult.Conflict(OffCycleRunCreator.NoMembers, new Dictionary<string, object?> { ["kind"] = PayRunKinds.EarlySalary, ["leftOut"] = leftOut });
@@ -162,9 +170,13 @@ internal sealed class EarlySalaryRuns(HrmDbContext db, OffCycleRunCreator creato
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             return null;
         }, ct).ConfigureAwait(false);
-        return made.ErrorKey is { } problem
-            ? PeopleResult.Conflict(problem, made.Facts)
-            : new PeopleResult(PeopleOutcome.Created, Body: made.RunId);
+        if (made.ErrorKey is { } problem)
+        {
+            return PeopleResult.Conflict(problem, made.Facts);
+        }
+
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Created, Body: made.RunId);
     }
 
     /// <summary>The company's people an S1.23 rule matches on the release date, or whose unit is one of the named units or below it.</summary>

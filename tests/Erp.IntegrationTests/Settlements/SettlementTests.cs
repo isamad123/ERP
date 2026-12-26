@@ -5,6 +5,7 @@ using Erp.Hrm.Contracts.Leave;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Contracts.Separations;
 using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Policies;
 using Erp.IntegrationTests.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
@@ -113,9 +114,9 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(early.Status == HttpStatusCode.Conflict && early.Body.Contains("errors.hrm.settlement.run_not_calculated", StringComparison.Ordinal), early.Body);
         await r.CalculateRunAsync(run);
 
-        // The net (TEST ONLY): basic for 1 to 20 of the month by calendar days, plus the settlement lines.
+        // The net (TEST ONLY): basic for 1 to 20 of the month by calendar days, plus the settlement lines (the test currency keeps four decimals).
         var days = DateTime.DaysInMonth(r.LastMonth.Year, r.LastMonth.Month);
-        var basic = decimal.Round(60_000m * 20m / days, 2, MidpointRounding.AwayFromZero);
+        var basic = decimal.Round(60_000m * 20m / days, 4, MidpointRounding.AwayFromZero);
         var expected = basic + 180_000m + 20_000m + 10_000m - 22_000m - 30_000m - 5_000m;
         var ready = await r.DetailAsync(id);
         Assert.Equal(expected, ready.GetProperty("result").GetProperty("net").GetDecimal());
@@ -419,6 +420,61 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
 
         Assert.Equal(60_000m, await _h.ScalarAsync<decimal>("select sum(movement) from hrm.liability_accruals where employment_id = $1 and kind = 'gratuity' and pay_period_id = $2", Ct, stays, p1));
         Assert.Contains(",-120000:0:", await r.LiabilityAsync(leaver, "gratuity"), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Review of S1.83b, L7: one settlement pays the days of one leave type and leaves those of another, which no policy decides on any more. What was set aside goes down by what was paid; the rest
+    /// stays for the undecided days, and no later accrual touches it.
+    /// </summary>
+    [Fact]
+    public async Task FR_HRM_CMP_07_FR_HRM_LVE_13_S183d_days_no_policy_decided_on_keep_their_set_aside_when_another_leave_type_is_paid()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        await r.GratuityPolicyAsync();
+        var (m0, m1) = (r.LastMonth.AddMonths(-2), r.LastMonth.AddMonths(-1));
+        var types = new List<(Guid Id, string Code)>();
+        for (var i = 0; i < 2; i++)
+        {
+            var code = SettlementRig.Code("TL");
+            var type = await _h.PostAsync(r.Hr, "/api/hrm/leave-types", new
+            {
+                companyId = r.Company, code, nameI18n = new { en = "TEST leave", ur = "ٹیسٹ رخصت" }, isPaid = true, counting = "working_days", unit = "day", requiresDocument = false, isCompOff = false, isUnpaidDeduction = false,
+            }, Ct);
+            Assert.True(type.Status == HttpStatusCode.Created, type.Body);
+            types.Add((type.Json.GetProperty("id").GetGuid(), code));
+        }
+
+        async Task PolicyAsync(DateOnly from, params string[] codes)
+        {
+            var rules = codes.Select(c => new { leaveType = c, entitlement = new { model = "manual" }, encashment = new { cap = 10 } }).ToArray();
+            var (policy, _) = await _h.ActivePolicyAsync(r.Hr, r.Company, "leave", new { types = rules }, from, Ct);
+            var set = await _h.ActivateSetAsync(r.Hr, r.Company, "leave", from, Ct, (policy, 1, [new { attribute = "employee_type", @operator = "in", values = Permanent }]));
+            Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+        }
+
+        await PolicyAsync(r.Today.AddYears(-10), types[0].Code, types[1].Code);
+        var leaver = (await r.HireAsync(m1.AddYears(-3).AddDays(4), 60_000m)).Employment;
+        await LeaveEntryAsync(r, leaver, types[0].Id, 13m, m0);
+        await LeaveEntryAsync(r, leaver, types[1].Id, 5m, m0);
+        await r.AccrueAsync(await r.RegularMonthAsync(m0));
+        Assert.StartsWith("30000:30000", await r.LiabilityAsync(leaver, "leave_encashment"), StringComparison.Ordinal); // by hand: (10 of 13 + 5) days x 60,000 / 30 (TEST ONLY)
+
+        // From the next month the policy names the first type only. The settlement pays its 10 days, 20,000; nothing says what happens to the other 5.
+        await PolicyAsync(m1, types[0].Code);
+        var id = await r.OpenAsync(await r.SeparationAsync(leaver, "retirement", m1, 0, m1.AddDays(19), completed: true));
+        Assert.Equal(20_000m, SettlementRig.Line(await r.CalculateAsync(id), "leave_encashment").GetProperty("amount").GetDecimal());
+        await SettledAsync(r, id);
+        var currency = (await _h.ScalarAsync<string>("select currency_code from hrm.pay_groups where id = $1", Ct, r.O.PayGroup)).Trim();
+        Assert.Equal($"30000:30000:{currency},-20000:10000:{currency}", await r.LiabilityAsync(leaver, "leave_encashment"));
+        Assert.Contains(",-120000:0:", await r.LiabilityAsync(leaver, "gratuity"), StringComparison.Ordinal);
+
+        // Finance hears of the 20,000 only, and the month's own accrual leaves the rest as it is.
+        var own = await r.RegularMonthAsync(m1);
+        Assert.Equal(-20_000m, await _h.ScalarAsync<decimal>(
+            "select sum((k->>'movement')::numeric) from hrm.outbox_messages o, jsonb_array_elements(o.payload->'byKind') k where o.event_type = 'hrm.liability.accrued' and o.aggregate_id = $1 and k->>'kind' = 'leave_encashment'", Ct, own));
+        await r.AccrueAsync(own);
+        Assert.Equal($"30000:30000:{currency},-20000:10000:{currency}", await r.LiabilityAsync(leaver, "leave_encashment"));
     }
 
     /// <summary>A TEST leave type of the company and, from the day, the one leave policy, which names only this type.</summary>
@@ -776,6 +832,44 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         var redo = await r.OpenAsync(separation);
         var carried = (await r.DetailAsync(redo)).GetProperty("items").EnumerateArray().Where(i => i.GetProperty("source").GetString() == "assets").ToList();
         Assert.Equal(("open", 1_000m), (Assert.Single(carried).GetProperty("status").GetString(), carried[0].GetProperty("amount").GetDecimal()));
+    }
+
+    [Fact]
+    public async Task S175d_review_N3_FR_XM_29_FR_HRM_EXP_04_money_paid_out_after_a_write_off_was_asked_for_keeps_the_item_open_and_an_advance_given_up_takes_no_payout()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        await r.SettingAsync("hrm.sep.recorded_exit_needs_approval", false);
+        var (leaver, _) = await r.HireAsync(r.Today.AddYears(-2), 150_000m);
+        var currency = await _h.ScalarAsync<string>("select g.currency_code::text from hrm.pay_groups g where g.id = $1", Ct, r.O.PayGroup);
+        var trip = (Guid)(await _h.RowAsync("hrm.travel_requests", r.Company, new Dictionary<string, object?>
+        {
+            ["employment_id"] = leaver, ["currency_code"] = currency, ["status"] = "approved", ["estimated_cost"] = 1_000m, ["advance_requested"] = 1_000m, ["advance_approved"] = 1_000m, ["approved_at"] = null,
+        }, Ct))["id"]!;
+        await _h.RowAsync("hrm.travel_advance_entries", r.Company, new Dictionary<string, object?> { ["request_id"] = trip, ["kind"] = "paid", ["amount"] = 900m, ["claim_id"] = null }, Ct);
+        var exit = await _h.PostAsync(r.Hr, "/api/hrm/separations", new { employmentId = leaver, kind = "termination", lastWorkingDay = Iso(r.Today.AddDays(6)), note = "TEST leaver" }, Ct);
+        Assert.True(exit.Status is HttpStatusCode.Accepted or HttpStatusCode.Created, exit.Body);
+        var id = await r.OpenAsync(exit.Json.GetProperty("id").GetGuid());
+        var item = SettlementRig.Item(await r.CalculateAsync(id), "travel_advances");
+        Task<Answer> PayAsync(decimal amount) => _h.PostAsync(r.Hr, $"/api/hrm/travel-requests/{trip}/advance-entries", new { kind = "paid", amount, date = Iso(r.Today), reference = "BANK-1" }, Ct);
+        Task<string> StateAsync() => _h.ScalarAsync<string>("select status || '|' || coalesce(resolution, '') from hrm.final_settlement_items where id = $1", Ct, item);
+
+        // 900 is to be given up; 60 more are paid out while the approver still thinks. The approval covers the 900 it was asked for, and the 60 block the settlement.
+        Assert.Equal(HttpStatusCode.Accepted, (await r.ResolveAsync(id, item, "written_off", "TEST advance forgiven")).Status);
+        var paid = await PayAsync(60m);
+        Assert.True(paid.Status == HttpStatusCode.OK, paid.Body);
+        var decided = await r.DecideAsync(SettlementEvents.WriteOffDocumentType, item, r.Approver);
+        Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
+        Assert.Equal(900m, await _h.ScalarAsync<decimal>("select amount from hrm.travel_advance_entries where request_id = $1 and kind = 'written_off'", Ct, trip));
+        Assert.Equal("open|", await StateAsync());
+        Assert.Contains("errors.hrm.settlement.items_open", (await r.DetailAsync(id)).GetProperty("problems").EnumerateArray().Select(p => p.GetString()));
+
+        // An advance that was given up takes no more payout, so a decided item never becomes untrue. The rest is decided like the first.
+        Assert.Equal(HttpStatusCode.Conflict, (await PayAsync(10m)).Status);
+        Assert.Equal(HttpStatusCode.Accepted, (await r.ResolveAsync(id, item, "written_off", "TEST the rest too")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync(SettlementEvents.WriteOffDocumentType, item, r.Approver)).Status);
+        Assert.Equal("resolved|written_off", await StateAsync());
+        Assert.Equal(0m, await _h.ScalarAsync<decimal>("select sum(case kind when 'paid' then amount else -amount end) from hrm.travel_advance_entries where request_id = $1", Ct, trip));
     }
 
     [Fact]

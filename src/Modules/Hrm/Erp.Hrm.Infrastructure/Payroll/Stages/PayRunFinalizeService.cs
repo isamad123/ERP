@@ -60,6 +60,9 @@ internal sealed class PayRunFinalizeService(
     /// <summary>S1.39b: an advance the run's results pay was paid out or cancelled since the calculation; the run is calculated again to leave it out.</summary>
     public const string AdvanceChanged = "errors.hrm.pay.run.advance_changed";
 
+    /// <summary>S1.75b (review H1, R-2180): a loan installment the results deducted moved with its borrower, or was changed, since the calculation; the run goes back to calculated.</summary>
+    public const string LoanChanged = "errors.hrm.pay.run.loan_changed";
+
     /// <summary>S1.83b (R-2129): another run was locked, reopened, worked out again or reversed since the calculation, so the tax year to date of the results is not the one that stands; the run is calculated again.</summary>
     public const string YearToDateChanged = "errors.hrm.pay.run.year_to_date_changed";
 
@@ -182,14 +185,16 @@ internal sealed class PayRunFinalizeService(
         var paidPeriod = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == run.PayPeriodId, cancellationToken).ConfigureAwait(false);
         var earlyProblem = run.Kind == PayRunKinds.EarlySalary ? await EarlySalary.EarlySalaryLedger.LockProblemAsync(db, run, paidPeriod, cancellationToken).ConfigureAwait(false)
             : await EarlySalary.EarlySalaryLedger.ChangedAsync(db, run, paidPeriod, cancellationToken).ConfigureAwait(false) > 0 ? EarlySalary.EarlySalaryRuns.Changed : null;
+        // S1.75b (review H1): every loan installment the results deducted must still be open and name its line, else the salary loses an amount no loan gets.
+        var loansChanged = await LoanLocking.ChangedAsync(db, run, [.. calculators.OrderBy(c => c.Code, StringComparer.Ordinal)], cancellationToken).ConfigureAwait(false);
         // S1.83b (R-2129): the tax year to date the results used must still stand; an early salary run is in nobody's year to date and its own tax is provisional.
         var yearChanged = await YearToDateAtLock.ChangedAsync(db, run, rows, cancellationToken).ConfigureAwait(false);
-        if (approved is null || approved != fingerprint || pending > 0 || retroChanged > 0 || advanceChanged > 0 || yearChanged.Count > 0 || earlyProblem is not null || blocked.Count > 0)
+        if (approved is null || approved != fingerprint || pending > 0 || retroChanged > 0 || advanceChanged > 0 || loansChanged > 0 || yearChanged.Count > 0 || earlyProblem is not null || blocked.Count > 0)
         {
             // The run cannot be finalized as approved: it goes back to calculated with the new flags and its approval let go, so it is fixed (or recalculated),
             // validated and approved again (nothing is approved by itself, FR-XM-32). The refusal is recorded in the stage log.
             var cause = approved is null || approved != fingerprint ? ChangedSinceApproval : pending > 0 ? InputsSinceCalculation : retroChanged > 0 ? RetroChanged
-                : advanceChanged > 0 ? AdvanceChanged : yearChanged.Count > 0 ? YearToDateChanged : earlyProblem ?? BlockingAtLock;
+                : advanceChanged > 0 ? AdvanceChanged : loansChanged > 0 ? LoanChanged : yearChanged.Count > 0 ? YearToDateChanged : earlyProblem ?? BlockingAtLock;
             var concerned = yearChanged.Take(100).ToList();
             var numbers = await db.Set<Employment>().AsNoTracking().Where(e => concerned.Contains(e.Id)).OrderBy(e => e.EmployeeNo).Select(e => e.EmployeeNo).ToListAsync(cancellationToken).ConfigureAwait(false);
             foreach (var (row, merged) in blocked)
@@ -206,6 +211,7 @@ internal sealed class PayRunFinalizeService(
                 ["cause"] = cause,
                 ["pendingInputs"] = pending,
                 ["retroChanged"] = retroChanged,
+                ["loansChanged"] = loansChanged,
                 ["yearToDateChanged"] = yearChanged.Count,
                 ["blocking"] = blocked.Count,
                 ["flags"] = counts,
@@ -220,6 +226,7 @@ internal sealed class PayRunFinalizeService(
                 ["status"] = run.Status,
                 ["pendingInputs"] = pending,
                 ["retroChanged"] = retroChanged,
+                ["loansChanged"] = loansChanged,
                 ["blocking"] = blocked.Count,
                 ["flags"] = counts,
                 ["yearToDateChanged"] = yearChanged.Count,

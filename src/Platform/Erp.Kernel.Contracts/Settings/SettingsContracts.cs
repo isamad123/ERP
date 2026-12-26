@@ -146,9 +146,36 @@ public static class SettingsErrors
     public const string NothingToReset = "errors.settings.nothing_to_reset";
     public const string HistoryNotFound = "errors.settings.history_not_found";
     public const string CompanyNotCovered = "errors.settings.company_not_covered";
+    public const string CompareInvalid = "errors.settings.compare_invalid";
+    public const string FileInvalid = "errors.settings.file_invalid";
+    public const string FileChanged = "errors.settings.file_changed";
     public const string FlagUnknown = "errors.flags.unknown_key";
     public const string FlagLayerInvalid = "errors.flags.layer_invalid";
     public const string FlagValueInvalid = "errors.flags.value_invalid";
+}
+
+/// <summary>
+/// The settings of the customer, or of one company, as a file (FR-ADM-SET-09, R-2083): settings only, never a secret or what a person chose for themselves. The checksum says whether it is whole and unedited.
+/// </summary>
+public sealed record SettingsFile(string Format, DateTimeOffset MadeAt, string Environment, IReadOnlyList<SettingsFileValue> Settings, string Checksum)
+{
+    public const string Name = "erp.settings/1";
+}
+
+public sealed record SettingsFileValue(string Key, JsonElement Value);
+
+/// <summary>What to put beside the settings of the customer, or of <see cref="CompanyId"/>: another company, or a file. Exactly one of the two.</summary>
+public sealed record SettingsCompareRequest(Guid? CompanyId, Guid? OtherCompanyId, SettingsFile? File);
+
+/// <summary>
+/// One setting that differs. <see cref="CanCopy"/> says whether it can be written here; if not, <see cref="Blocked"/> says why: <c>unknown</c> (this installation has no such setting), <c>stays</c> (the value means
+/// something only where it was given) or <c>layer</c> (it is not set per company, or not for the whole customer).
+/// </summary>
+public sealed record SettingComparison(string Key, JsonElement? Value, JsonElement Other, bool CanCopy, string? Blocked);
+
+public sealed class SettingsFileException(string errorKey) : Exception(errorKey)
+{
+    public string ErrorKey { get; } = errorKey;
 }
 
 /// <summary>Body of <c>PUT /api/cfg/settings/{key}</c>: the layer (default tenant), its company, role or user, the value and a reason.</summary>

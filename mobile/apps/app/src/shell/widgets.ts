@@ -1,7 +1,7 @@
 // The home widget host (S1.65c item 13; FR-HRM-MOB-30 to -33, SSP-06, SSP-11). A widget declares its permission, feature and offline behaviour; the home shows what is in the
 // encrypted cache at once and refreshes in the background with a freshness line (MOB-33). Widget content that belongs to a function is registered by the slice that owns it
-// (S1.68, S1.70, S1.71): this file holds the host and the four widgets that need no new server endpoint. No widget shows an amount.
-import { offers } from '@erp/mobile-api-client';
+// (S1.68, S1.70, S1.71): this file holds the host and the widgets of the home (S1.65c, S1.79e, R-2203). They read existing endpoints only; no widget shows an amount of pay.
+import { fetchInboxSummary, fetchLeaveHistory, fetchLeaveSummary, fetchMonth, fetchMyTasks, offers, taskIsOpen } from '@erp/mobile-api-client';
 import type { ApiClient, Clock, KeyValueStore, PolicyView, SyncStatus } from '@erp/mobile-api-client';
 import type { MessageKey } from '@erp/mobile-i18n';
 
@@ -9,6 +9,8 @@ export interface WidgetContext {
   api: ApiClient;
   clock: Clock;
   syncStatus(): Promise<SyncStatus>;
+  /** What the person may do, and which screens this build has: a card reads only what it may show. */
+  may(permission: string, feature?: string, screen?: string): boolean;
 }
 
 export interface MobileWidget {
@@ -22,6 +24,10 @@ export interface MobileWidget {
   offline: 'cache' | 'local' | 'online_only';
   /** The function code of `iam.device.trusted_functions` when the content is a gated function. */
   trustedFunction?: string;
+  /** The screen the card opens: without it in this build the card is not shown. */
+  screen?: string;
+  /** A card made of several sources says whether any of them applies to this person. */
+  applies?(may: WidgetContext['may']): boolean;
   load(context: WidgetContext): Promise<Record<string, unknown>>;
 }
 
@@ -42,8 +48,9 @@ export class WidgetRegistry {
  * The widgets this person sees, in order: licensed, permitted, trusted where the function needs it. The tenant's per-role order is the policy answer's optional `widgetOrder`
  * (MOB-32); widgets it does not name follow in registration order. Without that key the registration order stands.
  */
-export function visibleWidgets(registry: WidgetRegistry, policy: PolicyView, permissions: ReadonlySet<string>, order: readonly string[] = []): MobileWidget[] {
-  const shown = registry.all().filter((w) => offers(policy, w.feature, w.trustedFunction) && (w.permission === null || permissions.has(w.permission)));
+export function visibleWidgets(registry: WidgetRegistry, policy: PolicyView, permissions: ReadonlySet<string>, order: readonly string[] = [], may: WidgetContext['may'] = (p) => permissions.has(p)): MobileWidget[] {
+  const shown = registry.all().filter((w) => offers(policy, w.feature, w.trustedFunction) && (w.permission === null || permissions.has(w.permission))
+    && (w.screen === undefined || may('', undefined, w.screen)) && (w.applies === undefined || w.applies(may)));
   const rank = (code: string) => {
     const i = order.indexOf(code);
     return i < 0 ? Number.MAX_SAFE_INTEGER : i;
@@ -74,7 +81,7 @@ export async function readCached(cache: KeyValueStore, widgets: readonly MobileW
     let data: Record<string, unknown> | null = null;
     let fetchedAt: string | null = null;
     try {
-      const raw = await cache.get(cacheKey(w.code));
+      const raw = w.offline === 'cache' ? await cache.get(cacheKey(w.code)) : null;
       if (raw) {
         const parsed = JSON.parse(raw) as { at?: string; data?: Record<string, unknown> };
         if (typeof parsed.at === 'string' && typeof parsed.data === 'object') {
@@ -174,7 +181,80 @@ export const lastSyncedWidget: MobileWidget = {
   },
 };
 
+// ------------------------------------------------------------------ the home of S1.79e (R-2203; FR-HRM-MOB-30, -31): existing reads only, no rule of its own
+export const checkInWidget: MobileWidget = {
+  code: 'check_in',
+  title: 'home.check_in',
+  permission: 'hrm.attendance_days.read',
+  feature: 'hrm.core',
+  screen: 'attendance',
+  offline: 'cache',
+  async load({ api }) {
+    const month = await fetchMonth(api);
+    const day = month.days.find((d) => d.date === month.today) ?? null;
+    return { day, open: month.exceptions?.filter((e) => e.status === 'open').length ?? 0 };
+  },
+};
+
+/** The quick actions: button text, the screen it opens, its licence and the permission the function needs ('' = licence and build decide, as in the menu). */
+const QUICK: readonly (readonly [MessageKey, string, string, string])[] = [
+  ['home.apply', 'leave', 'hrm.core', 'hrm.leave_requests.read'],
+  ['nav.tasks', 'tasks', 'hrm.tasks', 'hrm.tasks.update'],
+  ['nav.payslips', 'payslips', 'hrm.payroll', ''],
+  ['nav.requests', 'requests', 'hrm.core', ''],
+];
+
+export const quickActions = (may: WidgetContext['may']) => QUICK.filter(([, screen, feature, permission]) => may(permission, feature, screen));
+
+/** Worked out when drawn, from the licence and the permissions of this moment: nothing to fetch or keep. */
+export const quickActionsWidget: MobileWidget = {
+  code: 'quick_actions', title: 'home.quick', permission: null, feature: 'platform.base', offline: 'local', applies: (may) => quickActions(may).length > 0, load: async () => ({}),
+};
+
+const APPROVE = 'wf.workflow_tasks.read';
+const MINE = 'wf.workflow_instances.read';
+const TASKS = 'hrm.tasks.update';
+
+export const waitingWidget: MobileWidget = {
+  code: 'waiting',
+  title: 'home.waiting',
+  permission: null,
+  feature: 'platform.base',
+  offline: 'cache',
+  applies: (may) => may(APPROVE) || may(MINE) || may(TASKS, 'hrm.tasks', 'tasks'),
+  async load({ api, may }) {
+    const approvals = may(APPROVE) ? (await fetchInboxSummary(api)).total : 0;
+    const returned = may(MINE) ? list((await api.json('GET', '/api/wf/my-requests?status=returned')).body) as { title?: Record<string, string>; link?: string }[] : [];
+    const tasks = may(TASKS, 'hrm.tasks', 'tasks') ? (await fetchMyTasks(api)).items.filter((x) => taskIsOpen(x.status)) : [];
+    const next = [...tasks].sort((a, b) => (a.dueDate ?? '9').localeCompare(b.dueDate ?? '9')).slice(0, 3);
+    return {
+      approvals,
+      returned: returned.length,
+      requests: returned.slice(0, 3).map((r) => ({ title: r.title ?? {}, link: r.link ?? '' })),
+      tasks: tasks.length,
+      overdue: tasks.filter((x) => x.overdue).length,
+      next: next.map((x) => ({ id: x.id, title: x.title, dueDate: x.dueDate })),
+    };
+  },
+};
+
+/** Never kept on the phone (R-1078): `online_only`, so nothing is written and offline it says it needs a connection. */
+export const leaveBalanceWidget: MobileWidget = {
+  code: 'leave_balance',
+  title: 'home.leave',
+  permission: 'hrm.leave_ledger.read',
+  feature: 'hrm.core',
+  screen: 'leave',
+  offline: 'online_only',
+  async load({ api, may }) {
+    const summary = await fetchLeaveSummary(api);
+    const pending = may('hrm.leave_requests.read') ? (await fetchLeaveHistory(api, { status: 'submitted', limit: 1 })).total : 0;
+    const holidays = (summary.holidays ?? []).filter((h) => h.date >= (summary.today ?? '')).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 2);
+    return { balances: summary.balances.map((b) => ({ name: b.name, unit: b.unit, balance: b.balance })), pending, holidays };
+  },
+};
+
 export function builtInWidgets(registry: WidgetRegistry): WidgetRegistry {
-  for (const w of [notificationsWidget, payslipNoticeWidget, pendingSyncWidget, lastSyncedWidget]) registry.registerMobileWidget(w);
+  for (const w of [checkInWidget, quickActionsWidget, waitingWidget, leaveBalanceWidget, notificationsWidget, payslipNoticeWidget, pendingSyncWidget, lastSyncedWidget]) registry.registerMobileWidget(w);
   return registry;
 }

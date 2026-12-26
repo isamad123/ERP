@@ -167,6 +167,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayComponentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayGroupConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayInputConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayPeriodRateConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayPeriodConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayResultLineConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayResultReversalConfiguration());
@@ -433,6 +434,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPayComponentRepository, global::Erp.Hrm.Infrastructure.Generated.PayComponentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPayGroupRepository, global::Erp.Hrm.Infrastructure.Generated.PayGroupRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPayInputRepository, global::Erp.Hrm.Infrastructure.Generated.PayInputRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IPayPeriodRateRepository, global::Erp.Hrm.Infrastructure.Generated.PayPeriodRateRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPayPeriodRepository, global::Erp.Hrm.Infrastructure.Generated.PayPeriodRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPayResultLineRepository, global::Erp.Hrm.Infrastructure.Generated.PayResultLineRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPayResultReversalRepository, global::Erp.Hrm.Infrastructure.Generated.PayResultReversalRepository>();

@@ -93,7 +93,7 @@ internal sealed partial class SettlementService
                         }).ToList();
                     }
 
-                    if (outcome.Status == SettlementLineOutcome.NotApplicable && payouts.Any(p => p.Undecided))
+                    if (payouts.Any(p => p.Undecided))
                     {
                         basis[Compensation.LiabilityRows.UndecidedLeave] = payouts.Where(p => p.Undecided).Select(p => p.LeaveTypeCode).ToList();
                     }

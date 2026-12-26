@@ -74,15 +74,20 @@ public sealed class NumberAllocator(ITenantConnectionProvider tenant, IClock clo
                     }
                     catch (PostgresException ex) when (ex.SqlState == NumberingDb.SchemeChangedState)
                     {
-                        SchemeChangedAgain(attempt);
-                        continue;
+                        if (await NumberingDb.ByIdAsync(connection, null, scheme.Id, forUpdate: false, cancellationToken).ConfigureAwait(false) is not null)
+                        {
+                            SchemeChangedAgain(attempt);
+                            continue;
+                        }
+
+                        // The caller's own transaction made the scheme (PrepareAsync) and has not committed: nobody else sees it, so its number is taken there too (R-2330).
                     }
                 }
             }
 
             // Gap-free: in the caller's transaction, its last step. The transaction must be READ COMMITTED: at a stricter
             // level concurrent posts fail with a serialization error instead of taking turns (S1.08 review finding 5).
-            if (!await NumberingDb.IsReadCommittedAsync(callerConnection, tx, cancellationToken).ConfigureAwait(false))
+            if (scheme.GapFree && !await NumberingDb.IsReadCommittedAsync(callerConnection, tx, cancellationToken).ConfigureAwait(false))
             {
                 throw new ArgumentException("A gap-free number needs a READ COMMITTED transaction.", nameof(transaction));
             }
@@ -119,6 +124,33 @@ public sealed class NumberAllocator(ITenantConnectionProvider tenant, IClock clo
         if (attempt > 0)
         {
             throw new NumberingException("errors.numbering.scheme_changed");
+        }
+    }
+
+    public async Task PrepareAsync(NumberRequest request, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        var type = Check(request);
+        if (transaction is not NpgsqlTransaction tx || tx.Connection is not { } connection)
+        {
+            throw new ArgumentException("The change-log entry of the scheme needs the caller's open PostgreSQL transaction.", nameof(transaction));
+        }
+
+        var branch = type.HasBranch ? request.BranchId : null;
+        if (await NumberingDb.ActiveAsync(connection, tx, type.Code, request.CompanyId, branch, cancellationToken).ConfigureAwait(false) is null)
+        {
+            // R-2330: the series and its change-log entry stay together or go together. The entry goes first: whoever makes a series waits for the change log before anybody can wait for the series.
+            var (id, now) = (Guid.CreateVersion7(clock.UtcNow), clock.UtcNow);
+            await tx.SaveAsync("erp_numbering_default", cancellationToken).ConfigureAwait(false);
+            await NumberingDb.LogDefaultAsync(connection, tx, type, request.CompanyId, id, now, cancellationToken).ConfigureAwait(false);
+            if (await NumberingDb.InsertDefaultAsync(connection, tx, type, request.CompanyId, id, now, cancellationToken).ConfigureAwait(false))
+            {
+                await tx.ReleaseAsync("erp_numbering_default", cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await tx.RollbackAsync("erp_numbering_default", cancellationToken).ConfigureAwait(false); // somebody else made it meanwhile, with an entry of its own
+            }
         }
     }
 

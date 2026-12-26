@@ -149,6 +149,18 @@ describe('FR-HRM-PAY-13 what the month-end run takes off', () => {
   });
 });
 
+describe('FR-HRM-PAY-13 the month with nothing to compare with (R-2302)', () => {
+  it('lists per person what was already paid early', async () => {
+    const variance = { currencyCode: 'PKR', compareTo: null, total: 0, employees: [], earlyPaid: { total: 1, alreadyPaid: 54000, employees: [{ employmentId: 'e1', employeeNo: 'E-1', resultId: 'x', alreadyPaid: 54000 }] } };
+    const user = userEvent.setup();
+    await openRun({ kind: 'regular' }, HR, (_m, url) => (url.includes('/variance') ? json(variance) : undefined));
+    await user.click(screen.getByRole('tab', { name: /Variance/ }));
+    const table = await screen.findByRole('table', { name: 'Already paid early' });
+    expect(within(table).getByText('E-1')).toBeTruthy();
+    expect(within(table).getByText(/54,000\.00/)).toBeTruthy();
+  });
+});
+
 describe('FR-HRM-PAY-28 the early slip', () => {
   it('marks an early payslip as provisional and names its download apart from the month’s slip', async () => {
     const slip = { id: 's1', employmentId: 'e', version: 1, runNo: 'PR-E-1', taxYear: 2027, periodNo: 6, startDate: '2026-12-01', endDate: '2026-12-31', paymentDate: '2026-12-17', currencyCode: 'PKR', generatedAt: '', readAt: null, net: 75000.38 };

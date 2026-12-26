@@ -285,6 +285,17 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             await PayRunStageAsync(a, "locked", ct);
             body = Json(new { payPeriodId = a.PayRunPeriod, preview = true });
         }
+        else if (endpoint.Pattern == "/api/hrm/pay-periods/{id:guid}/rates" && endpoint.Method == "POST")
+        {
+            // S1.75b: a rate is asked for in a currency the customer keeps; A gets one of its own for the probe.
+            await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+            await using var insert = new NpgsqlCommand("""
+                insert into ref.currencies select (jsonb_populate_record(null::ref.currencies, to_jsonb(x) || jsonb_build_object('id', $1, 'code', 'QZX'))).* from (select * from ref.currencies where is_active limit 1) x
+                on conflict do nothing
+                """, c);
+            insert.Parameters.Add(new NpgsqlParameter { Value = Guid.CreateVersion7() });
+            await insert.ExecuteNonQueryAsync(ct);
+        }
         else if (endpoint.Pattern.StartsWith("/api/hrm/comp/increment-", StringComparison.Ordinal) && endpoint.Pattern.Contains('{', StringComparison.Ordinal))
         {
             // S1.44a: A's increment cycle (made by the system user, so the token user may record an exception on it) and, where the action works on one, a proposal of the unlinked employment.
@@ -2978,12 +2989,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             // S1.23a: the policy framework (A's policy, draft, company and employment).
             "GET /api/hrm/policy-types" => ("/api/hrm/policy-types", null),
             "POST /api/hrm/policies" => ("/api/hrm/policies", Json(new { companyId = m.Org.Company, policyType = "probation", code = "PB" + Guid.NewGuid().ToString("N")[..8], name = new { en = "Probe" }, parameters = new { months = 2 } })),
+            "GET /api/hrm/policies/{id:guid}/uses" => ($"/api/hrm/policies/{m.Policy}/uses", null), // S1.74d2
             "GET /api/hrm/policies/{id:guid}/detail" => ($"/api/hrm/policies/{m.Policy}/detail", null),
             "PUT /api/hrm/policies/{id:guid}/name" => ($"/api/hrm/policies/{m.Policy}/name", Json(new { name = new { en = "Renamed" }, rowVersion = m.PolicyVersion })),
             "POST /api/hrm/policies/{id:guid}/versions" => ($"/api/hrm/policies/{m.Policy}/versions", Json(new { parameters = new { months = 4 } })),
             "POST /api/hrm/policies/{id:guid}/retire" => ($"/api/hrm/policies/{m.DraftPolicy}/retire", Json(new { effectiveFrom = "2025-01-01", rowVersion = m.DraftPolicyVersion })),
             "PUT /api/hrm/policy-versions/{id:guid}/parameters" => ($"/api/hrm/policy-versions/{m.Draft}/parameters", Json(new { parameters = new { bands = new[] { new { serviceMonthsFrom = 0, days = 60 } } }, rowVersion = m.DraftVersion })),
             "DELETE /api/hrm/policy-versions/{id:guid}/draft" => ($"/api/hrm/policy-versions/{m.Draft}/draft?rowVersion={m.DraftVersion}", null),
+            "GET /api/hrm/policy-versions/{id:guid}/changes" => ($"/api/hrm/policy-versions/{m.Draft}/changes", null), // S1.74d2
             "POST /api/hrm/policy-versions/{id:guid}/activate" => ($"/api/hrm/policy-versions/{m.Draft}/activate", Json(new { effectiveFrom = "2024-01-01", rowVersion = m.DraftVersion })),
             "GET /api/hrm/policy-assignment-sets" => ($"/api/hrm/policy-assignment-sets?companyId={m.Org.Company}&policyType=probation", null),
             "POST /api/hrm/policy-assignment-sets/check" => ("/api/hrm/policy-assignment-sets/check", Json(SetBody(m))),
@@ -3074,6 +3087,12 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/comp/allowance-report" => ($"/api/hrm/comp/allowance-report?companyId={m.Org.Company}", null),
             "GET /api/hrm/comp/band-report" => ($"/api/hrm/comp/band-report?companyId={m.Org.Company}&basisComponentId={m.Component}", null),
             "GET /api/hrm/pay-calendar" => ("/api/hrm/pay-calendar", null),
+            "GET /api/hrm/pay/companies" => ("/api/hrm/pay/companies", null),
+            "GET /api/hrm/pay-periods/{id:guid}/rates" => ($"/api/hrm/pay-periods/{m.Period}/rates", null),
+            "GET /api/hrm/pay-periods/{id:guid}/reference-rates" => ($"/api/hrm/pay-periods/{m.Period}/reference-rates?currency=USD", null),
+            "POST /api/hrm/pay-periods/{id:guid}/rates" => ($"/api/hrm/pay-periods/{m.Period}/rates", Json(new { fromCurrency = "QZX", rate = 2.5m, rateDate = "2024-07-31", source = "TEST probe" })),
+            "GET /api/hrm/employments/{id:guid}/loan-transfer" => ($"/api/hrm/employments/{m.Mover}/loan-transfer", null),
+            "POST /api/hrm/employments/{id:guid}/loan-transfer" => ($"/api/hrm/employments/{m.Mover}/loan-transfer", Json(new { })),
             "GET /api/hrm/pay-periods/{id:guid}/readiness" => ($"/api/hrm/pay-periods/{m.Period}/readiness", null),
             // S1.34b: components with versions, formula check, salary structures, and the compensation of A's employment.
             "POST /api/hrm/pay-components" => ("/api/hrm/pay-components", Json(new { companyId = m.Org.Company, code = "C" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe component" }, kind = "earning", payslipOrder = 1 })),

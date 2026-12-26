@@ -204,4 +204,29 @@ public sealed class CurrencyTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(good.StatusCode == HttpStatusCode.OK, await good.Content.ReadAsStringAsync(Ct));
         Assert.Equal(2L, await Rows());
     }
+
+    [Fact]
+    public async Task FR_ADM_LOC_03_N4_the_gap_report_ends_with_the_customers_own_day()
+    {
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var (from, to) = (await NewCodeAsync(), await NewCodeAsync());
+        await _h.PostAsync(admin, "/api/ref/currencies", Currency(from, "J", 2, null), Ct);
+        await _h.PostAsync(admin, "/api/ref/currencies", Currency(to, "K", 2, null), Ct);
+        var type = (await _h.PostAsync(admin, "/api/ref/exchange-rate-types", new { code = "day_" + Guid.NewGuid().ToString("N")[..6], name = new { en = "Daily" } }, Ct)).Json.GetProperty("id").GetGuid();
+        Expect(HttpStatusCode.OK, await _h.PutAsync(admin, "/api/ref/exchange-rate-types/" + type, new { name = new { en = "Daily" }, isActive = true, expectedInterval = "day" }, Ct));
+        var midnight = new DateTimeOffset(_h.Clock.UtcNow.UtcDateTime.Date.AddDays(1), TimeSpan.Zero);
+        var day = DateOnly.FromDateTime(midnight.UtcDateTime);
+        Expect(HttpStatusCode.Created, await _h.PostAsync(admin, "/api/ref/exchange-rates", new { rateTypeId = type, fromCurrency = from, toCurrency = to, rateDate = day.AddDays(-1), rate = 2 }, Ct));
+        async Task<int> ExpectedAsync(TimeSpan utcTime)
+        {
+            _h.Clock.Advance(midnight + utcTime - _h.Clock.UtcNow);
+            var admin2 = await _h.UserAsync(Ct, null, "tenant_admin");
+            var report = await _h.GetAsync(admin2, $"/api/ref/exchange-rate-gaps?rateTypeId={type}&from={day:yyyy-MM-dd}&to={day.AddDays(5):yyyy-MM-dd}", Ct);
+            Expect(HttpStatusCode.OK, report);
+            return report.Json.GetProperty("types")[0].GetProperty("pairs")[0].GetProperty("expected").GetInt32();
+        }
+
+        Assert.Equal(1, await ExpectedAsync(TimeSpan.FromHours(18.5))); // 23:30 in Karachi: still that day
+        Assert.Equal(2, await ExpectedAsync(TimeSpan.FromHours(19.5))); // 00:30 there: the next day has begun, five hours before it does in UTC
+    }
 }

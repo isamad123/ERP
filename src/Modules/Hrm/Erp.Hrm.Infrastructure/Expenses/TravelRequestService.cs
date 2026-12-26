@@ -261,7 +261,8 @@ internal sealed class TravelRequestService(
             var entries = await db.Set<TravelAdvanceEntry>().AsNoTracking().Where(e => e.RequestId == id).ToListAsync(cancellationToken).ConfigureAwait(false);
             var paid = entries.Where(e => e.Kind == "paid").Sum(e => e.Amount);
             var open = paid - entries.Where(e => e.Kind != "paid").Sum(e => e.Amount);
-            if (input.Kind == "paid" ? paid + input.Amount > (request.AdvanceApproved ?? 0m) : input.Amount > open)
+            // Once a final settlement gave the advance up, nothing more is paid out on it: the decision on the settlement item is never replaced (re-review of S1.75d, N3).
+            if (input.Kind == "paid" ? paid + input.Amount > (request.AdvanceApproved ?? 0m) || entries.Exists(e => e.Kind == "written_off") : input.Amount > open)
             {
                 return PeopleResult.Conflict(TravelRules.AdvanceBalance);
             }

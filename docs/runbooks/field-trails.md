@@ -49,6 +49,7 @@ One line per role: {role, reach, periods, route, times}. The role also needs the
 | Why is there no trail for a day? | `GET /api/hrm/trails/people` shows the person's answer. Otherwise: no check-in on their own phone, a day off, a holiday or leave, or the phone had no permission. |
 | A session ended before the check-out | It ends at the shift's end plus your grace, at your most minutes a day, when the assignment ended, or when leave for that day was approved. "Forgotten" means no check-out ever came. |
 | Someone joined an assigned unit | They are covered from that day, but only recorded after they accepted. A protected person is not covered unless a second person approved the assignment. |
+| Somebody on the protected list has left | They stay on the list and stop nothing: the rules can still be changed. Take their number out when you like; that needs no second person. |
 | The switch is on, nothing is recorded | `GET /api/hrm/trails/policy` answers `missing`: most often a notice newer than the last wider rules. |
 
 ## Jobs

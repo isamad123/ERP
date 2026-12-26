@@ -42,9 +42,16 @@ internal sealed class TrailPolicyWriter(HrmDbContext db)
     public static Task<int> HoldAsync(HrmDbContext db, Guid companyId, CancellationToken ct) =>
         db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({"hrm.trail_policies:" + companyId.ToString("D")}, 0))", ct);
 
-    /// <summary>Whether everybody protected is a current employee of the company.</summary>
-    public async Task<bool> KnownAsync(TrailPolicyPlan plan, CancellationToken ct) =>
-        await db.Set<Employment>().CountAsync(e => plan.Protected.Contains(e.Id) && e.CompanyId == plan.CompanyId && TrailRows.Current.Contains(e.Status), ct).ConfigureAwait(false) == plan.Protected.Count;
+    /// <summary>
+    /// The people of the plan who may stand on the protected list: current employees of the company, and whoever the version in force protects already (R-2333). Somebody who left since stays
+    /// protected: nobody has to take them off before the rules can change, and they are still protected when the leaving is cancelled.
+    /// </summary>
+    public async Task<List<Guid>> MayProtectAsync(TrailPolicyPlan plan, TrailPolicy? before, CancellationToken ct)
+    {
+        var guarded = await TrailRows.ProtectedAsync(db, before?.Id, ct).ConfigureAwait(false);
+        var current = await db.Set<Employment>().Where(e => plan.Protected.Contains(e.Id) && e.CompanyId == plan.CompanyId && TrailRows.Current.Contains(e.Status)).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false);
+        return [.. plan.Protected.Where(id => guarded.Contains(id) || current.Contains(id))];
+    }
 
     /// <summary>Whether some role sees more than before; a company starts from <see cref="TrailViewerRules.Start"/> (R-1949).</summary>
     public static bool ShowsMore(TrailPolicyPlan plan, TrailPolicy? before) => TrailViewerRules.ShowsMore(before is null ? TrailViewerRules.Start : TrailWhoSees.Of(before), plan.Viewers);
@@ -109,7 +116,7 @@ internal sealed class TrailPolicyWriter(HrmDbContext db)
 /// longer than a year, lets one person alone assign more people, takes somebody off the protected list or shows a supervisory role more (R-1949) waits for a second person (kind <c>hrm.trail.policy_change</c>).
 /// </summary>
 internal sealed class TrailPolicyService(HrmDbContext db, IClock clock, ICurrentActor actor, IPermissionChecker permissions, ICallerAccess caller, IHeldChanges held, TrailGate gate, AttendanceSettingReader settings,
-    IRoleDirectory roles) : ITrailPolicyService
+    IRoleDirectory roles, IDataScopeFilter scope) : ITrailPolicyService
 {
     private readonly TrailPolicyWriter _writer = new(db);
     private readonly TrailWhoSees _who = new(roles);
@@ -125,13 +132,15 @@ internal sealed class TrailPolicyService(HrmDbContext db, IClock clock, ICurrent
         var company = companyId!.Value;
         var row = await TrailRows.PolicyAsync(db, company, ct).ConfigureAwait(false);
         var ready = await gate.ReadyAsync(company, ct).ConfigureAwait(false);
+        var guarded = await TrailRows.ProtectedAsync(db, row?.Id, ct).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             companyId = company,
             enabled = await settings.BoolAsync(HrmSettingKeys.HrmTrailEnabled, company, ct).ConfigureAwait(false),
             missing = ready.Refusal, // what still keeps the switch from being turned on, or trails from being recorded
             changeWaiting = (await held.PendingAsync(TrailNames.PolicyKind, company, ct).ConfigureAwait(false)).Count > 0,
-            rules = row is null ? null : await BodyAsync(row, await TrailRows.ProtectedAsync(db, row.Id, ct).ConfigureAwait(false), ct).ConfigureAwait(false),
+            rules = row is null ? null : await BodyAsync(row, guarded, ct).ConfigureAwait(false),
+            protectedPeople = await TrailPeople.NumbersAsync(db, scope, guarded, permissions, ct).ConfigureAwait(false), // those the caller may read; the others stay on the list and are only counted
         });
     }
 
@@ -186,9 +195,12 @@ internal sealed class TrailPolicyService(HrmDbContext db, IClock clock, ICurrent
                 return conflict;
             }
 
-            if (!await _writer.KnownAsync(plan, ct).ConfigureAwait(false))
+            if (plan.Protected.Except(await _writer.MayProtectAsync(plan, before, ct).ConfigureAwait(false)).ToList() is { Count: > 0 } refusedPeople)
             {
-                return PeopleResult.Fields(new Dictionary<string, string[]> { ["protectedEmploymentIds"] = [TrailErrors.EmployeeUnknown] });
+                // Whose number is in the way, as far as the caller may read them; the rest is only "one of the employees".
+                var numbers = await TrailPeople.NumbersAsync(db, scope, refusedPeople, permissions, ct).ConfigureAwait(false);
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["protectedEmploymentIds"] = [TrailErrors.EmployeeUnknown] })
+                    with { Extensions = new Dictionary<string, object?> { ["employees"] = numbers.Select(n => n.EmployeeNo) } };
             }
 
             if (await _writer.NeedsSecondPersonAsync(plan, before, ct).ConfigureAwait(false))
@@ -310,14 +322,14 @@ internal sealed class TrailPolicyChangeHandler(IServiceProvider services, ICalle
             return new HeldChangeProblem(roleProblem[0]);
         }
 
-        // Somebody protected may have left since the request: they are left out, never a reason to lose the change.
-        var current = await db.Set<Employment>().AsNoTracking().Where(e => plan.Protected.Contains(e.Id) && e.CompanyId == plan.CompanyId && TrailRows.Current.Contains(e.Status)).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false);
+        // Somebody newly protected may have left since the request: they are left out, never a reason to lose the change.
+        var kept = await writer.MayProtectAsync(plan, before, ct).ConfigureAwait(false);
         if (!apply)
         {
             return null;
         }
 
-        await writer.AddAsync(plan with { Protected = current }, before, change.RequestedBy, actor.UserId, clock.UtcNow, ct).ConfigureAwait(false);
+        await writer.AddAsync(plan with { Protected = kept }, before, change.RequestedBy, actor.UserId, clock.UtcNow, ct).ConfigureAwait(false);
         return null;
     }
 }

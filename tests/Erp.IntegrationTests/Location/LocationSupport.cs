@@ -5,6 +5,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Attendance;
 using Erp.IntegrationTests.Identity;
@@ -23,7 +24,7 @@ namespace Erp.IntegrationTests.Location;
 /// Every log line the location tests' host writes, at every level (R-806, slice S1.64a/b: a boundary, its coordinates and a person's position never go to a log).
 /// Added to the host of the "geo" customer, which only the location tests use.
 /// </summary>
-internal sealed class LocationLogs : ILoggerProvider
+internal sealed partial class LocationLogs : ILoggerProvider
 {
     public static readonly LocationLogs Instance = new();
 
@@ -46,6 +47,10 @@ internal sealed class LocationLogs : ILoggerProvider
     {
     }
 
+    /// <summary>How long a request took ("24.8629ms") has as many decimals as a position and matched one by chance (R-2206); only a number followed by ms goes.</summary>
+    [GeneratedRegex(@"\b\d+\.\d+ ?ms\b", RegexOptions.CultureInvariant)]
+    private static partial Regex Elapsed();
+
     private sealed class Logger(LocationLogs owner, string category) : ILogger
     {
         public IDisposable? BeginScope<TState>(TState state)
@@ -54,7 +59,7 @@ internal sealed class LocationLogs : ILoggerProvider
         public bool IsEnabled(LogLevel logLevel) => true;
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            owner.Lines.Enqueue($"{category}: {formatter(state, exception)} {exception}");
+            owner.Lines.Enqueue($"{category}: {Elapsed().Replace(formatter(state, exception), "(elapsed)")} {exception}");
     }
 }
 
