@@ -116,6 +116,8 @@ administrator retired is never re-created.
 **Who maintains roles needs the business role for all companies (CR-210).** Adding permissions to a role, setting its data scopes or copying it is refused ("You cannot give access that you do not have yourself.")
 to somebody who holds those permissions company by company, even for every company: give them the role once, for all companies.
 
+**The same fields too (S1.84b).** An administrator whose own role hides or masks a field cannot make, copy, give or open a role that shows it for the same people. To make a masked role, set its field rules first, then its permissions, or copy a masked role.
+
 **Then: two administrators, then the HR and payroll people (CR-210).** The first administrator invites a second person, who activates their account; the
 vendor then runs `tenant admin-grant` (below) to make them an administrator. From then on one administrator gives a standard role (HR Admin, Payroll Manager,
 Employee and so on) to somebody else and the other approves it in Approvals. Administrators never give such a role to themselves; an administrator who is also an

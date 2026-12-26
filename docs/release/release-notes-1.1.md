@@ -17,3 +17,8 @@ HR Admin, Payroll Officer, Payroll Manager, Recruiter and Employee see what they
 **Before the upgrade, look at the roles you changed or copied.** `migrate` updates untouched shipped roles only. A changed role that masks or hides personal fields closes these files and copies as well. To give them back, add a field rule to the role:
 `hrm.leave_requests` `file_ids`, `hrm.checklists` `class:personal`, `hrm.increment_proposals` `rating` (line manager) and `hrm.pay.trace` `trace` (payroll approver, auditor), each "read only".
 A role of your own without field rules loses two things: the metres of a flagged punch need the right to read location evidence, and the bank advice shows account titles only with the right to read payment lines.
+
+## Giving and changing roles (S1.84b)
+An administrator gives, copies or changes a role only as far as their own roles show the same fields, for the same company and people. What they see of their own record no longer counts for other people's.
+No shipped role changes. A tenant administrator still gives the standard roles to other people, a sensitive one with a second person. A change of a role that waits for approval is refused if the person who asked has lost the access meanwhile.
+If "You cannot give access that you do not have yourself" appears where it did not before, one of your own roles hides or masks something the role shows: let an administrator who sees it make the change, or set the role's field rules before its permissions.
