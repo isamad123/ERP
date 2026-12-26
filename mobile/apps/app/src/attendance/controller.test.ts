@@ -122,6 +122,22 @@ describe('attendance controller (S1.68a; FR-HRM-MOB-40, MOB-43 to -47, ATT-43, A
     expect(unknown.asked).toEqual([]);
   });
 
+  it('ATT-43, PRV-06 (S1.76b, R-1805): location is on but the company has published no notice yet: nothing is asked of the phone and no position is taken, online and from the kept copy; the first punch after the notice shows it', async () => {
+    const r = rig({ notice: { companyId: 'c1', locationEnabled: true, notice: null, acknowledged: false } });
+    await r.store.open();
+    expect(await r.controller.punch('in')).toMatchObject({ kind: 'sent', location: 'not_asked' });
+    r.state.offline = true;
+    expect(await r.controller.punch('out')).toMatchObject({ kind: 'sent', location: 'not_asked', view: { state: 'captured' } });
+    expect(r.asked).toEqual([]);
+    for (const item of await r.outbox.list()) expect(item.body).not.toHaveProperty('latitude');
+    expect(punchBodies(r.sent)).toHaveLength(1);
+    expect(punchBodies(r.sent)[0]).not.toHaveProperty('latitude');
+    r.state.offline = false;
+    r.state.notice = notice(false);
+    expect((await r.controller.punch('out')).kind).toBe('notice');
+    expect(r.asked).toEqual([]);
+  });
+
   it('OFF-03, OFF-05: without a connection the punch stays on the phone as captured and is sent with the same key later; nothing logs the position', async () => {
     const r = rig();
     await r.store.open();

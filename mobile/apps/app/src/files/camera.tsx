@@ -34,7 +34,7 @@ export function askCapture(limitBytes: number): Promise<PickResult> {
 }
 
 /** Deletes the picture file the camera wrote to the cache (the bytes are already in memory). */
-function dropCacheFile(uri: string): void {
+export function dropCacheFile(uri: string): void {
   try {
     new File(uri).delete();
   } catch {

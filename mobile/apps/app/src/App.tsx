@@ -19,7 +19,6 @@ import { askErase } from './offline/askErase';
 import { DatabaseKeeper } from './offline/keeper';
 import { dropDatabase, openEncrypted } from './offline/sqlite';
 import { linkOfResponse, preparePush, requestToken } from './push/platform';
-import { SpikeScreen } from './SpikeScreen';
 import { systemClock } from './clock';
 import { readBranding } from './shell/branding';
 import { readHelpUrl } from './shell/links';
@@ -28,7 +27,7 @@ import { phoneLocation } from './attendance/location';
 import { CaptureHost } from './files/camera';
 import { phoneFiles } from './files/phone';
 import { makeProof } from './files/makeProof';
-import { FEATURES, OFFLINE } from './features/chosen.g';
+import { FEATURES, OFFLINE, TechnologyCheck } from './features/chosen.g';
 import { Shell } from './shell/Shell';
 import { LookProvider } from './shell/ui';
 import { loadTexts } from './texts';
@@ -185,8 +184,8 @@ function AppBody() {
     if (ready) setBranding(readBranding(runtime.rawPolicyAnswer, themeName));
   }, [themeName, ready, runtime]);
 
-  if (spike) {
-    return <SpikeScreen onClose={() => setSpike(false)} />;
+  if (spike && TechnologyCheck) {
+    return <TechnologyCheck onClose={() => setSpike(false)} />;
   }
   return (
     <LookProvider language={language} themeName={themeName} primary={branding.primary}>
@@ -217,7 +216,7 @@ function AppBody() {
           }}
         />
       ) : (
-        <SessionScreens controller={controller} language={language} themeName={themeName} onTechnologyCheck={() => setSpike(true)} />
+        <SessionScreens controller={controller} language={language} themeName={themeName} onTechnologyCheck={TechnologyCheck ? () => setSpike(true) : undefined} />
       )}
       <CaptureHost />
     </LookProvider>

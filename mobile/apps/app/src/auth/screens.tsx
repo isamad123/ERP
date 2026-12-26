@@ -13,6 +13,7 @@ import { theme } from '@erp/mobile-theme';
 import type { ThemeName } from '@erp/mobile-theme';
 import { Button, FACE, LookProvider, Text, TextInput, colours, useLook } from '../shell/ui';
 import type { Screen, SessionController } from './controller';
+import { dropCacheFile } from '../files/camera';
 import { readQrFromJpeg } from './qr';
 
 export function useScreen(controller: SessionController): Screen {
@@ -172,6 +173,7 @@ function QrScanner({ t, onText, onCancel }: { t: T; onText: (text: string) => vo
   }, [permission, request]);
   const take = async () => {
     const photo = await camera.current?.takePictureAsync({ base64: true, quality: 0.5, skipProcessing: true, shutterSound: false });
+    if (photo) dropCacheFile(photo.uri); // the picture the camera wrote to the cache goes as soon as it is read (S1.76b, R-2310)
     const text = photo?.base64 ? readQrFromJpeg(photo.base64) : null;
     if (text === null) setNone(true);
     else onText(text);
