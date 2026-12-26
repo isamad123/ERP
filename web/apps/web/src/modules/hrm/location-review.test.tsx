@@ -43,6 +43,14 @@ describe('Location exceptions and counts', () => {
     show(<ExceptionsScreen />, shell(['hrm.attendance_exceptions.read']), '/time/exceptions');
     const plain = await screen.findByRole('table');
     expect(within(plain).queryByRole('button', { name: /Evidence/ })).toBeNull();
+    cleanup();
+
+    // R-2284: the server keeps the metres to readers of the evidence; everybody else sees how far in words.
+    serve(() => json({ ...QUEUE, items: [{ ...ROW, distanceM: null, distanceBand: 'high' }] }));
+    show(<ExceptionsScreen />, shell(['hrm.attendance_exceptions.read']), '/time/exceptions');
+    const banded = await screen.findByRole('table');
+    expect(within(banded).getByText('Large')).toBeTruthy();
+    expect(within(banded).queryByText(/ m$/)).toBeNull();
   });
 
   it('FR_HRM_ATT_59 HR accepts an open location exception and sees a refusal in the server words', async () => {

@@ -2,6 +2,7 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Contracts.Compensation;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Documents;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Kernel.Contracts.Documents;
@@ -11,10 +12,11 @@ namespace Erp.Hrm.Infrastructure.Compensation;
 
 /// <summary>
 /// Proof files of a benefit claim (slice S1.44a Build item 3; FR-HRM-CMP-05, FR-KRN-DOC-01; owner type <c>hrm.benefit_claims</c>, CR-100 S1.44a detail f). Medical receipts are personal data, so every file is
-/// sensitive. The employee the claim is for and the person who submitted it may read it and, while the claim waits for a decision, add or delete files; readers of claims whose data scope
-/// covers the employee (HR's company) may read; nobody else, and nothing in another company's scope. The list of files is copied into the claim when it is decided.
+/// sensitive. The employee the claim is for and the person who submitted it may read it and, while the claim waits for a decision, add or delete files; whoever decides
+/// claims and whose data scope covers the employee may read; so may a reader of claims in scope whose role also shows restricted fields of a claim (S1.84a, R-2280: medical bills;
+/// the shipped auditor hides them); nobody else, and nothing in another company's scope. The list of files is copied into the claim when it is decided.
 /// </summary>
-internal sealed class BenefitClaimAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope) : IAttachmentOwner
+internal sealed class BenefitClaimAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields) : IAttachmentOwner
 {
     public string OwnerType => BenefitClaimEvents.OwnerType;
 
@@ -28,8 +30,10 @@ internal sealed class BenefitClaimAttachmentOwner(HrmDbContext db, ICurrentActor
         }
 
         var source = new DbContextScopeSource(db);
-        var reader = await permissions.HasPermissionAsync(CompensationPermissions.ClaimsRead, cancellationToken).ConfigureAwait(false)
-            && await scope.AllowsAsync(enrolment, BenefitEnrollmentAccess.Scope, "read", source, cancellationToken).ConfigureAwait(false);
+        var inScope = await scope.AllowsAsync(enrolment, BenefitEnrollmentAccess.Scope, "read", source, cancellationToken).ConfigureAwait(false);
+        var reader = inScope && await permissions.HasPermissionAsync(CompensationPermissions.ClaimsRead, cancellationToken).ConfigureAwait(false)
+            && (await permissions.HasPermissionAsync(CompensationPermissions.ClaimsDecide, cancellationToken).ConfigureAwait(false)
+                || await RecordFileRules.ShownAsync(fields, RecordFileRules.BenefitClaims, BenefitEnrollmentAccess.Scope, "read", enrolment, cancellationToken).ConfigureAwait(false));
         var employee = await db.Set<Employment>().AsNoTracking().Where(x => x.Id == enrolment.EmploymentId).Select(x => x.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         var party = employee == actor.UserId || claim.CreatedBy == actor.UserId;
         return new AttachmentOwnerAccess(claim.CompanyId, party || reader, party && claim.Status == "submitted", party || reader);

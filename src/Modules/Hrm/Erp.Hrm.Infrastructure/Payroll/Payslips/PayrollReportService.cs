@@ -366,7 +366,11 @@ internal sealed class PayrollReportService(
 
         var bankIds = page.Select(r => r.Line.BankId).OfType<Guid>().Distinct().ToArray();
         var banks = bankIds.Length == 0 ? [] : (await db.Database.SqlQuery<BankName>($"select id as \"Id\", coalesce(name_i18n ->> 'en', code) as \"Name\" from ref.banks where id = any({bankIds})").ToListAsync(ct).ConfigureAwait(false)).ToDictionary(b => b.Id, b => b.Name);
-        var payments = page.Select(x => new ReportPayment(x.Line.ResultId, x.BatchNo ?? string.Empty, x.Line.LineNo, x.Line.PaymentReference, x.EmployeeNo, x.Line.AccountTitle, Masked(x.Line.Iban, x.Line.AccountNumber),
+        // The account is a copy of the employee's bank account: its title and masked number follow the caller's field rules on payment lines, line by line (S1.84a, R-2281).
+        var lineFields = await fields.PlanAsync(PaymentLineAccess.Fields, PaymentLineAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var payments = page.Select(x => (x.Line, x.BatchNo, x.EmployeeNo, Account: lineFields.OfCovered(x.Line))).Select(x => new ReportPayment(x.Line.ResultId, x.BatchNo ?? string.Empty, x.Line.LineNo, x.Line.PaymentReference, x.EmployeeNo,
+            PaymentBatchService.Title(x.Line, x.Account),
+            Masked(x.Account.Of("iban") == FieldAccessLevel.Hidden ? null : x.Line.Iban, x.Account.Of("account_number") == FieldAccessLevel.Hidden ? null : x.Line.AccountNumber),
             x.Line.BankId is { } b ? banks.GetValueOrDefault(b) : null, x.Line.PaymentMode ?? string.Empty, x.Line.Status, x.Line.Amount)).ToList();
         return new Built(PayrollReportRules.BankAdvice(payments, totals), totals.Lines, hidden);
     }

@@ -341,16 +341,19 @@ internal sealed class PaymentBatchService(
                           orderby l.LineNo
                           select new { Line = l, r.EmploymentId, e.EmployeeNo }).Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, 500)).ToListAsync(cancellationToken).ConfigureAwait(false);
         var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
-        var items = rows.Select(x => LineView(x.Line, x.EmploymentId, x.EmployeeNo, amounts, enc)).ToList();
+        var lineFields = await fields.PlanAsync(PaymentLineAccess.Fields, PaymentLineAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var items = rows.Select(x => LineView(x.Line, x.EmploymentId, x.EmployeeNo, amounts, lineFields.OfCovered(x.Line), enc)).ToList();
         return new PeopleResult(PeopleOutcome.Done, Body: new { batch = Summary(batch!, amounts), validation = batch!.Validation?.RootElement, lines = items, total = await lineQuery.CountAsync(cancellationToken).ConfigureAwait(false) });
     }
 
-    private static Dictionary<string, object?> LineView(PaymentLine l, Guid employmentId, string employeeNo, bool amounts, IFieldEncryptor enc)
+    private static Dictionary<string, object?> LineView(PaymentLine l, Guid employmentId, string employeeNo, bool amounts, FieldAccessMap account, IFieldEncryptor enc)
     {
         var row = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["id"] = l.Id, ["lineNo"] = l.LineNo, ["reference"] = l.PaymentReference, ["employmentId"] = employmentId, ["employeeNo"] = employeeNo, ["status"] = l.Status, ["mode"] = l.PaymentMode,
-            ["accountTitle"] = l.AccountTitle, ["bankId"] = l.BankId, ["accountNumber"] = Masked(l.AccountNumber, NumberPurpose, enc), ["iban"] = Masked(l.Iban, IbanPurpose, enc),
+            ["accountTitle"] = Title(l, account), ["bankId"] = l.BankId,
+            ["accountNumber"] = account.Of("account_number") == FieldAccessLevel.Hidden ? null : Masked(l.AccountNumber, NumberPurpose, enc),
+            ["iban"] = account.Of("iban") == FieldAccessLevel.Hidden ? null : Masked(l.Iban, IbanPurpose, enc),
             ["bankReference"] = l.BankReference, ["failureReason"] = l.FailureReason, ["reissuedInLineId"] = l.ReissuedInLineId, ["valueDate"] = l.ValueDate, ["statusAt"] = l.StatusAt, ["splitNote"] = l.SplitNote,
         };
         if (amounts)
@@ -360,6 +363,14 @@ internal sealed class PaymentBatchService(
 
         return row;
     }
+
+    /// <summary>The account title as the caller's roles show it on this line (S1.84a, R-2281): it is a copy of the employee's bank account and follows the same class. The numbers are always masked; hidden, they are left out.</summary>
+    internal static string? Title(PaymentLine l, FieldAccessMap account) => account.Of("account_title") switch
+    {
+        FieldAccessLevel.Hidden => null,
+        FieldAccessLevel.Masked => l.AccountTitle is { } title ? FieldShaping.Mask(System.Text.Json.Nodes.JsonValue.Create(title))?.GetValue<string>() : null,
+        _ => l.AccountTitle,
+    };
 
     internal static string? Masked(byte[]? cipher, string purpose, IFieldEncryptor enc)
     {

@@ -74,9 +74,10 @@ internal sealed class TaxDeclarationHandler(IServiceProvider services, IClock cl
 
 /// <summary>
 /// Proof files of a declaration (owner type <c>hrm.tax_declarations</c>, owner id the declaration): the declarant reads them and adds files while the declaration is not
-/// waiting for verification; a reader of declarations in scope reads them (sensitive: every download is in the access log). Nobody else.
+/// waiting for verification; a reader of declarations in scope reads them when they verify declarations or their role shows personal fields of one (S1.84a, R-2280; sensitive: every download
+/// is in the access log). Nobody else.
 /// </summary>
-internal sealed class TaxDeclarationFileOwner(Infrastructure.Generated.HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope) : IAttachmentOwner
+internal sealed class TaxDeclarationFileOwner(Infrastructure.Generated.HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields) : IAttachmentOwner
 {
     public string OwnerType => TaxNames.DeclarationOwnerType;
 
@@ -91,7 +92,9 @@ internal sealed class TaxDeclarationFileOwner(Infrastructure.Generated.HrmDbCont
         var own = await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == d.EmploymentId && e.UserRef == actor.UserId, cancellationToken).ConfigureAwait(false)
             && await permissions.HasPermissionAsync(TaxPermissions.Declare, cancellationToken).ConfigureAwait(false);
         var reader = !own && await permissions.HasPermissionAsync(TaxPermissions.DeclarationsRead, cancellationToken).ConfigureAwait(false)
-            && await scope.AllowsAsync(d, Application.Generated.TaxDeclarationAccess.Scope, "read", new BuildingBlocks.Infrastructure.Persistence.DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+            && await scope.AllowsAsync(d, Application.Generated.TaxDeclarationAccess.Scope, "read", new BuildingBlocks.Infrastructure.Persistence.DbContextScopeSource(db), cancellationToken).ConfigureAwait(false)
+            && (await permissions.HasPermissionAsync(TaxPermissions.Verify, cancellationToken).ConfigureAwait(false)
+                || await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.TaxDeclarations, Application.Generated.TaxDeclarationAccess.Scope, "read", d, cancellationToken).ConfigureAwait(false));
         var canRead = own || reader;
         return new AttachmentOwnerAccess(d.CompanyId, canRead, own && d.Status != TaxDeclarationRules.Submitted, canRead);
     }

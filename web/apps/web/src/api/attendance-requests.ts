@@ -5,7 +5,7 @@ import { problemOf, requestJson, send } from './client';
 export interface ExceptionRow {
   id: string; companyId: string; employmentId: string; employeeNo: string | null; workDate: string; kind: string; status: string; attendanceDayId: string | null; createdAt: string; ageDays: number; rowVersion: number;
   /** S1.64b: a location exception names its punch, severity, review route, distance from the site and the review's instance. */
-  eventId?: string | null; severity?: string | null; review?: string | null; distanceM?: number | null; instanceId?: string | null;
+  eventId?: string | null; severity?: string | null; review?: string | null; distanceM?: number | null; distanceBand?: string | null; instanceId?: string | null;
 }
 export interface UnmappedItem { id: string; companyId: string; deviceId: string; deviceUserNo: string; punchedAt: string; direction: string; kind: 'unmapped' }
 export interface ExceptionQueue { status: string; items: ExceptionRow[]; more: boolean; unmapped: { count: number; items: UnmappedItem[] } | null }

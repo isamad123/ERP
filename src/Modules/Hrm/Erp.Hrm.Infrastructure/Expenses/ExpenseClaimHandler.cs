@@ -189,10 +189,11 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
 /// <summary>
 /// Receipt files of an expense claim (slice S1.42 Build item 2; FR-HRM-EXP-02, FR-KRN-DOC-01; owner type <c>hrm.expense_claims</c>, CR-114). The files
 /// follow the claim: the person it is for and the person who made it, the people with an open approval task of it, and readers of claims whose data scope
-/// covers it may read; the parties and the people who may make claims for this person (data scope) may add or delete while the claim is a draft; sensitive
-/// files are for the same people. Nobody else, and nothing in another company's scope.
+/// covers it may read; the parties and the people who may make claims for this person (data scope) may add or delete while the claim is a draft; a receipt
+/// marked sensitive is for the same people, of the readers only those whose role shows personal fields of a claim (S1.84a, R-2280; an ordinary receipt is a paper of the
+/// company's spending, which an auditor checks). Nobody else, and nothing in another company's scope.
 /// </summary>
-internal sealed class ExpenseClaimAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals) : IAttachmentOwner
+internal sealed class ExpenseClaimAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner
 {
     public string OwnerType => ExpenseEvents.OwnerType;
 
@@ -212,7 +213,9 @@ internal sealed class ExpenseClaimAttachmentOwner(HrmDbContext db, ICurrentActor
         var employee = await db.Set<Employment>().AsNoTracking().Where(x => x.Id == claim.EmploymentId).Select(x => x.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         var party = employee == actor.UserId || claim.CreatedBy == actor.UserId;
         var approver = !party && await ExpenseApprovers.IsApproverAsync(claim, actor.UserId, permissions, scope, approvals, source, cancellationToken).ConfigureAwait(false);
-        return new AttachmentOwnerAccess(claim.CompanyId, party || reader || approver, (party || maker) && claim.Status == "draft", party || approver || maker || reader);
+        var sensitive = party || approver || maker
+            || (reader && await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.ExpenseClaims, Erp.Hrm.Application.Generated.ExpenseClaimAccess.Scope, "read", claim, cancellationToken).ConfigureAwait(false));
+        return new AttachmentOwnerAccess(claim.CompanyId, party || reader || approver, (party || maker) && claim.Status == "draft", sensitive);
     }
 }
 

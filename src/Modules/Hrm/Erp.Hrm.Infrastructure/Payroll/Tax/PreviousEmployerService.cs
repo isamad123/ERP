@@ -389,9 +389,9 @@ internal sealed class PreviousEmployerChangeHandler(IServiceProvider services, I
 
 /// <summary>
 /// Certificates of previous employers (owner type <c>hrm.previous_employer_income</c>, owner id the employment): read by whoever may read the employment's previous-employer
-/// income in scope, added by whoever may add or change it (sensitive: downloads are in the access log).
+/// income in scope and records it, approves a change of it, or has a role that shows its personal fields (S1.84a, R-2280), added by whoever may add or change it (sensitive: downloads are in the access log).
 /// </summary>
-internal sealed class PreviousEmployerFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope) : IAttachmentOwner
+internal sealed class PreviousEmployerFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields) : IAttachmentOwner
 {
     public string OwnerType => TaxNames.PreviousOwnerType;
 
@@ -405,9 +405,11 @@ internal sealed class PreviousEmployerFileOwner(HrmDbContext db, IPermissionChec
 
         var probe = new PreviousEmployerIncome { CompanyId = e.CompanyId, EmploymentId = e.Id };
         var inScope = await scope.AllowsAsync(probe, PreviousEmployerIncomeAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
-        var read = inScope && await permissions.HasPermissionAsync(TaxPermissions.PreviousRead, cancellationToken).ConfigureAwait(false);
         var write = inScope && (await permissions.HasPermissionAsync(TaxPermissions.PreviousCreate, cancellationToken).ConfigureAwait(false)
             || await permissions.HasPermissionAsync(TaxPermissions.PreviousUpdate, cancellationToken).ConfigureAwait(false));
+        var read = inScope && await permissions.HasPermissionAsync(TaxPermissions.PreviousRead, cancellationToken).ConfigureAwait(false)
+            && (write || await permissions.HasPermissionAsync(PayPermissions.ChangeApprove, cancellationToken).ConfigureAwait(false)
+                || await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.PreviousEmployerIncome, PreviousEmployerIncomeAccess.Scope, "read", probe, cancellationToken).ConfigureAwait(false));
         return new AttachmentOwnerAccess(e.CompanyId, read, write, read);
     }
 }

@@ -181,7 +181,7 @@ public static partial class ApiHost
         services.AddSingleton<Erp.Kernel.Contracts.Workflow.IWorkflowDocumentTypeSource>(new WorkflowManifestSource(EmploymentServices.WorkflowManifest));
         services.AddSingleton(new NotificationManifestSource(EmploymentServices.NotificationManifest)); // S1.20c reminders
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDirectory, Erp.Kernel.Infrastructure.Identity.UserDirectory>();
-        services.AddSingleton(new ResourceCatalog([.. KernelResourceCatalog.All, .. HrmResourceCatalog.All]));
+        services.AddSingleton(new ResourceCatalog([.. KernelResourceCatalog.All, .. HrmResourceCatalog.All, .. Erp.Hrm.Infrastructure.Access.HrmFieldResources.All]));
         services.AddScoped<AccessAdministrationService>();
         services.AddScoped<IRoleService>(sp => sp.GetRequiredService<AccessAdministrationService>());
         services.AddScoped<IAssignmentService>(sp => sp.GetRequiredService<AccessAdministrationService>());

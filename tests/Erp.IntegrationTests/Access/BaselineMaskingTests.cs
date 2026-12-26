@@ -51,6 +51,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
             [("hrm.form_responses", "answers")] = "read_only",
             [("hrm.form_responses", "score")] = "read_only",
             [("hrm.review_assignments", "reviewer_employment_id")] = "read_only",
+            [("hrm.increment_proposals", "rating")] = "read_only", // S1.84a (R-2281): the rating of the review they wrote, on the raise they recommend
         },
     };
 
@@ -59,6 +60,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
     [
         ("hrm.persons", "date_of_birth"), ("hrm.persons", "religion"), ("hrm.person_relations", "date_of_birth"), ("hrm.person_relations", "gender"),
         ("hrm.review_participants", "final_rating"), ("hrm.review_participants", "final_score"), ("hrm.form_responses", "score"),
+        ("hrm.increment_proposals", "rating"), ("hrm.attendance_exceptions", "distance_m"), ("wf.workflow_instances", "context"), ("wf.workflow_history", "details"), ("iam.maker_checker_requests", "payload"), // S1.84a (R-2281)
     ];
 
     /// <summary>Resources whose whole <c>class:personal</c> the four roles hide (a resource rule), so a personal column of theirs no role keeps is hidden, not masked.</summary>
@@ -235,6 +237,60 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         // An age filter needs every date of birth in view: the manager's view holds the team's, so it is refused.
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.GetAsync(t.ManagerUser, $"/api/hrm/hr-reports/employee_master?companyId={t.Org.Company}&ageFrom=18", Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(t.Org.Hr, $"/api/hrm/hr-reports/employee_master?companyId={t.Org.Company}&ageFrom=18", Ct)).Status);
+    }
+
+    /// <summary>
+    /// R-614 N2 (S1.84a, R-2285): a role that reads every employment but no person record, held with the employee role, showed everybody's date of birth: no role with the persons right covered those rows,
+    /// and the engine then answered with the most open of the caller's rules, which are the ones for their own record. Such a row is closed now, on screen, in the birthday list and for the age filter.
+    /// </summary>
+    [Fact]
+    public async Task R614_N2_FR_HRM_RPT_04_S184a_a_date_of_birth_is_shown_only_for_people_a_role_with_the_persons_right_covers()
+    {
+        var t = await TeamAsync();
+        var (reader, user) = await t.Org.HireAsync(); // the employee role: persons read, own record only, no field rule
+        await _h.AssignAsync(user, await _h.RoleAsync(Ct, ["hrm.reports.hr.read", "hrm.employments.read"], [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
+        var own = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, reader);
+        await _h.ExecAsync("update hrm.persons set date_of_birth = $1 where id = $2", Ct, t.Org.Today.AddDays(4).AddYears(-35), own);
+
+        var master = await ReportAsync(user, t.Org, "employee_master", "&limit=500");
+        Assert.Equal(JsonValueKind.Null, master.Single(r => r.GetProperty("employmentId").GetGuid() == t.Member).GetProperty("dateOfBirth").ValueKind);
+        Assert.Equal(JsonValueKind.String, master.Single(r => r.GetProperty("employmentId").GetGuid() == reader).GetProperty("dateOfBirth").ValueKind);
+        var celebrations = await ReportAsync(user, t.Org, "celebrations", "&days=10");
+        Assert.Equal([reader], celebrations.Where(r => r.GetProperty("kind").GetString() == "birthday").Select(r => r.GetProperty("employmentId").GetGuid()));
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.GetAsync(user, $"/api/hrm/hr-reports/employee_master?companyId={t.Org.Company}&ageFrom=18", Ct)).Status);
+    }
+
+    /// <summary>R-614, R-2283 (S1.84a): the text of a change (an address, a contact) stands in the approval request too; the auditor reads that it was asked and decided, not what it says.</summary>
+    [Fact]
+    public async Task R614_FR_KRN_IAM_13_S184a_the_wording_of_a_change_request_is_for_its_people_and_for_roles_that_show_personal_fields()
+    {
+        var t = await TeamAsync();
+        const string Street = "12 Garden Road S184a";
+        var user = await _h.ScalarAsync<Guid>("select user_ref from hrm.employments where id = $1", Ct, t.Member);
+        var asked = await _h.PostAsync(user, "/api/hrm/me/change-requests", new { kind = "address", proposed = new { kind = "current", address = new { line1 = Street, city = "Lahore" } } }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var instance = $"/api/wf/instances/{asked.Json.GetProperty("instanceId").GetGuid()}";
+        Assert.Contains(Street, (await _h.GetAsync(user, instance, Ct)).Body, StringComparison.Ordinal);
+        var open = await _h.UserAsync(Ct); // a customer's role with the same right and no field rules
+        await _h.AssignAsync(open, await _h.RoleAsync(Ct, ["wf.workflow_instances.read"], [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
+        Assert.Contains(Street, (await _h.GetAsync(open, instance, Ct)).Body, StringComparison.Ordinal);
+
+        // The auditor alone, and an auditor who is also an employee: the employee role covers one's own requests only.
+        var (_, both) = await t.Org.HireAsync("auditor");
+        await _h.AssignAsync(both, await _h.RoleIdAsync("employee", Ct), null, _h.Today.AddDays(-1), null, Ct);
+        foreach (var auditor in new[] { await _h.UserAsync(Ct, null, "auditor"), both })
+        {
+            var seen = await _h.GetAsync(auditor, instance, Ct);
+            Assert.True(seen.Status == HttpStatusCode.OK, seen.Body);
+            Assert.DoesNotContain(Street, seen.Body, StringComparison.Ordinal);
+            Assert.Equal("address", seen.Json.GetProperty("request").GetProperty("values").GetProperty("kind").GetString());
+            foreach (var rows in new[] { "workflow-instances", "workflow-history" }) // the generated reads carry the values in one column
+            {
+                var raw = await _h.GetAsync(auditor, $"/api/wf/{rows}?limit=500", Ct);
+                Assert.True(raw.Status == HttpStatusCode.OK, raw.Body);
+                Assert.DoesNotContain(Street, raw.Body, StringComparison.Ordinal);
+            }
+        }
     }
 
     private async Task<long> HeadcountAsync(Guid user, ReportOrg o, string query)

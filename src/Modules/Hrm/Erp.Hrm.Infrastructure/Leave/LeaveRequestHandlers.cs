@@ -202,7 +202,7 @@ internal sealed class LeaveCancellationHandler(IServiceProvider services, IClock
 /// employee or the person who applied while it is a draft, or a writer of leave requests in scope while it is a draft or waiting for approval. Sensitive
 /// files (medical certificates): the employee, the person who applied, the open-task approvers and the writers in scope (HR), not every reader.
 /// </summary>
-internal sealed class LeaveRequestAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals) : IAttachmentOwner
+internal sealed class LeaveRequestAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner
 {
     public string OwnerType => LeaveWorkflowValues.OwnerType;
 
@@ -217,14 +217,15 @@ internal sealed class LeaveRequestAttachmentOwner(HrmDbContext db, ICurrentActor
         var employee = await db.Set<Employment>().AsNoTracking().Where(x => x.Id == r.EmploymentId).Select(x => x.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         var party = employee == actor.UserId || r.CreatedBy == actor.UserId;
         var source = new DbContextScopeSource(db);
-        var reader = await permissions.HasPermissionAsync(LeavePermissions.RequestsRead, cancellationToken).ConfigureAwait(false)
+        var inScope = await permissions.HasPermissionAsync(LeavePermissions.RequestsRead, cancellationToken).ConfigureAwait(false)
             && await scope.AllowsAsync(r, LeaveRequestAccess.Scope, "read", source, cancellationToken).ConfigureAwait(false);
         var open = r.Status is "draft" or "submitted";
         var hr = await permissions.HasPermissionAsync(LeavePermissions.RequestsUpdate, cancellationToken).ConfigureAwait(false)
             && await scope.AllowsAsync(r, LeaveRequestAccess.Scope, "update", source, cancellationToken).ConfigureAwait(false);
         var approver = !party && (await approvals.OpenApprovalsOfAsync(actor.UserId, null, cancellationToken).ConfigureAwait(false)).TasksToDecide
             .Any(t => t.DocumentId == r.Id && t.DocumentType is LeaveWorkflowValues.RequestType or LeaveWorkflowValues.CancellationType);
-        var read = party || reader || approver;
+        var read = party || approver
+            || (inScope && (hr || await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.LeaveRequests, LeaveRequestAccess.Scope, "read", r, cancellationToken).ConfigureAwait(false))); // S1.84a, R-2280
 
         // The parties change files only while the request is a draft (review S1.32b finding 9); HR writers while it is open. Sensitive files (medical
         // certificates) are for the parties, the open-task approvers and HR writers in scope, not every reader of the team (review S1.32b finding 8).

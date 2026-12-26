@@ -28,9 +28,16 @@ internal sealed class AttendanceDayService(
     ICurrentActor actor,
     IPermissionChecker permissions,
     IDataScopeFilter scope,
+    IFieldAccess fields,
     EmploymentApplier applier,
     AttendanceDayProcessor processor) : IAttendanceDayService
 {
+    /// <summary>
+    /// The metres of a flagged punch belong to the location evidence, whose readers see them with the grid cell (R-973, R-1929; S1.84a, R-2284): asked over the exceptions, located by
+    /// company and employment, with the scope each role has on the evidence.
+    /// </summary>
+    private static readonly ScopeTarget<AttendanceException> EvidenceOfExceptions = new(LocationEvidenceAccess.Fields.Resource, AttendanceExceptionAccess.Scope.Locators, AttendanceExceptionAccess.Scope.Attributes);
+
     public const string RangeRequired = "errors.hrm.attendance.process_range_required";
     public const string RangeOrder = "errors.hrm.attendance.process_range_order";
     public const string RangeTooLong = "errors.hrm.attendance.process_range_too_long";
@@ -211,8 +218,15 @@ internal sealed class AttendanceDayService(
         var rows = await (from x in query
                           join e in db.Set<Employment>().AsNoTracking() on x.EmploymentId equals e.Id
                           orderby x.WorkDate descending, x.EmploymentId, x.Kind, x.Id
-                          select new { x.Id, x.CompanyId, x.EmploymentId, e.EmployeeNo, x.WorkDate, x.Kind, x.Status, x.AttendanceDayId, x.CreatedAt, x.RowVersion, x.EventId, x.Severity, x.Route, x.DistanceM, x.WorkflowInstanceId })
+                          select new { Row = x, x.Id, x.CompanyId, x.EmploymentId, e.EmployeeNo, x.WorkDate, x.Kind, x.Status, x.AttendanceDayId, x.CreatedAt, x.RowVersion, x.EventId, x.Severity, x.Route, x.WorkflowInstanceId })
             .Take(take + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var evidence = await fields.PlanAsync(LocationEvidenceAccess.Fields, EvidenceOfExceptions, "read", Source, cancellationToken).ConfigureAwait(false);
+        var own = await fields.PlanAsync(AttendanceExceptionAccess.Fields, AttendanceExceptionAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        bool Metres(AttendanceException x) => x.DistanceM is not null && evidence.OfCovered(x).Of("grid_cell") >= FieldAccessLevel.ReadOnly && own.OfCovered(x).Of("distance_m") >= FieldAccessLevel.ReadOnly;
+        var flagged = rows.Select(r => r.EventId).OfType<Guid>().ToList();
+        var flaggedOn = rows.Select(r => r.Row.EventDate).OfType<DateOnly>().Distinct().ToList(); // the event table is partitioned by month
+        var bands = flagged.Count == 0 ? [] : await db.Set<AttendanceEvent>().AsNoTracking().Where(v => flaggedOn.Contains(v.EventDate) && flagged.Contains(v.Id)).Select(v => new { v.Id, v.DistanceBand })
+            .ToDictionaryAsync(v => v.Id, v => v.DistanceBand, cancellationToken).ConfigureAwait(false);
 
         // Grouping for the reviewers' bulk work (ATT-61): counts of the same filter by kind, and of location exceptions by the site judged.
         var byKind = await query.GroupBy(x => x.Kind).Select(g => new { kind = g.Key, count = g.Count() }).OrderBy(g => g.kind).ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -244,7 +258,7 @@ internal sealed class AttendanceDayService(
             {
                 id = r.Id, companyId = r.CompanyId, employmentId = r.EmploymentId, employeeNo = r.EmployeeNo, workDate = r.WorkDate, kind = r.Kind, status = r.Status,
                 attendanceDayId = r.AttendanceDayId, createdAt = r.CreatedAt, rowVersion = r.RowVersion, ageDays = Math.Max(0, today.DayNumber - r.WorkDate.DayNumber),
-                eventId = r.EventId, severity = r.Severity, review = r.Route, distanceM = r.DistanceM, instanceId = r.WorkflowInstanceId,
+                eventId = r.EventId, severity = r.Severity, review = r.Route, distanceM = Metres(r.Row) ? r.Row.DistanceM : null, distanceBand = r.EventId is { } p ? bands.GetValueOrDefault(p) : null, instanceId = r.WorkflowInstanceId,
             }).ToList(),
             more = rows.Count > take,
             groups = new { byKind, bySite },

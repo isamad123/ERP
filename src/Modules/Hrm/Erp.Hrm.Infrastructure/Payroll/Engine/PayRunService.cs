@@ -589,6 +589,12 @@ internal sealed class PayRunService(
             return PeopleResult.Forbidden(TraceSalaryClass);
         }
 
+        // The trace is a restricted field of its own (S1.84a, R-2282): a role that hides restricted fields shows it only by a rule that names it.
+        if ((await fields.PlanAsync(Access.HrmFieldResources.PayTrace, PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false)).OfCovered(result).Of(Access.HrmFieldResources.PayTraceField) < FieldAccessLevel.ReadOnly)
+        {
+            return PeopleResult.Forbidden();
+        }
+
         var trace = await db.Set<PayTrace>().AsNoTracking().FirstOrDefaultAsync(t => t.ResultId == resultId, cancellationToken).ConfigureAwait(false);
         if (trace is null)
         {
