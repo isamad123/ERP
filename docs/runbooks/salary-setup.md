@@ -1,0 +1,39 @@
+# Setting up salaries (S1.86)
+
+For payroll staff and whoever helps a new customer. Everything here is done on the screen; no programmer is needed.
+
+## Before you start
+- The company, its units, the pay group and its pay periods exist (Payroll, Pay groups and Payroll calendar), and employees are in the pay group.
+- **Two people hold the role Payroll Manager.** While the setting `hrm.pay.change_approval` is on (as shipped), a second one must approve every change of a structure and every salary. Nobody approves their own request, and nobody gives or
+  approves their own salary.
+- A payroll officer sees amounts but cannot enter them; they may enter units on one-time inputs. HR Admin sees no salary. This is how the roles are shipped (R-2418).
+
+## Order of work
+1. **Payroll, Pay components.** Make one component for each line of the payslip. Then add its first version: from which day, how it is calculated, and what happens when somebody works part of a period. "Payroll cannot use this component yet"
+   disappears once a version applies.
+2. **Payroll, Salary structures.** Make a structure, then "Change the components": the whole list from a date, in order. A component that uses another one comes after it. The page says that the change waits. The second payroll manager approves it
+   under Approvals, "Approvals of changes".
+3. **The employee's page, Salary tab:** "Give a salary". Choose the structure, the day and the reason, and fill in the values. An empty optional value means the structure's default. The second payroll manager sees the amounts and approves.
+   Right after a hire the same form is offered to a person who may give salaries; "Later" leaves it for the tab.
+4. **Payroll, One-time pay inputs:** a bonus, an adjustment or a deduction for one period. The component must allow one-time amounts, or be "Entered for each period".
+5. **Payroll, Payroll runs:** start the run and calculate.
+
+## Changing a salary
+"Change the salary" makes a new salary from a day; the earlier one stays as it was. The day must be later than the start of the latest one. For a day in a month that was already paid, payroll works out the difference and brings it into a later run.
+
+## One-time inputs from a file
+"Import from a file" on the inputs page opens the import centre at the right type (it needs the right `itg.imports.manage`, which Tenant Admin has). Columns:
+
+| Column | What it is |
+| --- | --- |
+| `company` | Company code |
+| `employee_no` | Employee number |
+| `pay_group` | Pay group code |
+| `period_start` | First day of the pay period, `2027-07-01` |
+| `component` | Pay component code |
+| `amount` or `units` | An amount, or a number of units paid at the rate in the employee's salary |
+
+The check run stores nothing and names the problem of every bad row. **The same file imported twice makes every input twice:** look at the list first. An import cannot be rolled back; a wrong input is cancelled on the page while no run has used it.
+
+## Who looked
+Every read of an employee's salary that showed an amount is in the access log (`hrm.compensation_assignments`, action `view`).
