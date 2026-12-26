@@ -12,6 +12,7 @@ using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Leave;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Kernel.Contracts.Itg;
+using Erp.Kernel.Contracts.Org;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Payroll.TieOut;
@@ -25,7 +26,8 @@ internal sealed record TieOutMonth(IReadOnlyList<TieOutLine> Lines, IReadOnlyDic
 /// whose roles show the net of every payslip of the company (<see cref="IFieldAccess.ForEveryRowAsync"/>), because the totals of a part would differ from the journal with nothing being wrong (R-2383).
 /// The journal is read through the kernel's contract (<see cref="IJournalExports.FactSumsAsync"/>): it names no account and no person.
 /// </summary>
-internal sealed class PayTieOutService(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, ISensitiveAccessLog accessLog, IJournalExports journals, IContributionLines contributions)
+internal sealed class PayTieOutService(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, ISensitiveAccessLog accessLog, IJournalExports journals, IContributionLines contributions,
+    IOrgStructure org)
     : IPayTieOutService
 {
     private static readonly string[] Final = ["locked", "paid", "posted", "closed"];
@@ -42,7 +44,7 @@ internal sealed class PayTieOutService(HrmDbContext db, IPermissionChecker permi
             return PeopleResult.Forbidden();
         }
 
-        if (!await scope.AllowsAsync(new PayRun { CompanyId = companyId }, PayRunAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (!await KnowsAsync(companyId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -68,11 +70,16 @@ internal sealed class PayTieOutService(HrmDbContext db, IPermissionChecker permi
             lines = made.Lines.Select(l => new
             {
                 code = l.Code, key = l.Key, nameI18n = l.Key is { } k && made.Names.TryGetValue(l.Code + ":" + k, out var name) ? name : (JsonElement?)null, currencyCode = l.Currency, unit = l.Unit,
-                figures = l.Figures.Select(f => new { source = f.Source, amount = f.Amount }), heldBack = l.HeldBack, difference = l.Difference, status = l.Status, placeKind = l.PlaceKind, placeCount = l.PlaceCount,
-                places = l.Places.Where(_ => l.PlaceKind != "total").Select(p => new { label = made.Labels.GetValueOrDefault(p.Id), difference = p.Difference, unfinished = p.Unfinished }),
+                figures = l.Figures.Select(f => new { source = f.Source, amount = Text(f.Amount) }), heldBack = l.HeldBack is { } h ? Text(h) : null, difference = Text(l.Difference), status = l.Status, placeKind = l.PlaceKind, placeCount = l.PlaceCount,
+                places = l.Places.Where(_ => l.PlaceKind != "total").Select(p => new { label = made.Labels.GetValueOrDefault(p.Id), difference = Text(p.Difference), unfinished = p.Unfinished }),
             }),
         });
     }
+
+    /// <summary>Whether the company is one of this customer's and its payroll is in the caller's data scope; any other is "not found".</summary>
+    internal async Task<bool> KnowsAsync(Guid companyId, CancellationToken ct) =>
+        await scope.AllowsAsync(new PayRun { CompanyId = companyId }, PayRunAccess.Scope, "read", Source, ct).ConfigureAwait(false)
+        && (await org.FindAsync(OrgRecordKind.Company, [companyId], ct).ConfigureAwait(false)).Count > 0;
 
     /// <summary>Whether the caller's roles show the net of every payslip of the company (scope and salary class together).</summary>
     internal async Task<bool> SeesEverythingAsync(Guid companyId, CancellationToken ct) =>
@@ -315,6 +322,9 @@ internal sealed class PayTieOutService(HrmDbContext db, IPermissionChecker permi
             ])));
         }
     }
+
+    /// <summary>An exact figure as text (money and leave are never a floating number on their way to the screen).</summary>
+    private static string Text(decimal value) => value.ToString("0.00##", System.Globalization.CultureInfo.InvariantCulture);
 
     private static int KindOrder(string kind) => kind switch { "earning" => 0, "reimbursement" => 1, "deduction" => 2, "employer_contribution" => 3, _ => 4 };
 }

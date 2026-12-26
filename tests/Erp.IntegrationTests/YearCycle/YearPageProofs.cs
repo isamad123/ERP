@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text.Json;
+using Erp.IntegrationTests.Documents;
+using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Load;
 using Erp.IntegrationTests.Tenancy;
 using Npgsql;
@@ -65,7 +67,7 @@ internal static class YearPageProofs
             var said = await AskAsync(y);
             await RunAsync(fx, y, proof.Undo, proof);
             var line = Assert.Single(said.GetProperty("lines").EnumerateArray(), l => l.GetProperty("code").GetString() == proof.Line && l.GetProperty("key").GetString() == proof.Key);
-            Assert.True(line.GetProperty("status").GetString() == proof.Status && (proof.Difference == 0m || line.GetProperty("difference").GetDecimal() == proof.Difference), $"{proof.Name}: {line}");
+            Assert.True(line.GetProperty("status").GetString() == proof.Status && (proof.Difference == 0m || decimal.Parse(line.GetProperty("difference").GetString()!, System.Globalization.CultureInfo.InvariantCulture) == proof.Difference), $"{proof.Name}: {line}");
             Assert.Equal(proof.Status, said.GetProperty("status").GetString());
             var place = line.GetProperty("places").EnumerateArray().Select(p => p.GetProperty("label").GetString()).ToList();
             if (proof.Place is null)
@@ -121,6 +123,43 @@ internal static class YearPageProofs
         Assert.Equal(HttpStatusCode.BadRequest, (await h.GetAsync(reader, address + "2031-13", ct)).Status);
         var none = await h.GetAsync(reader, address + "2029-01", ct); // before anybody was paid
         Assert.Equal("nothing", none.Json.GetProperty("status").GetString());
+    }
+
+    /// <summary>R-2388: the exported file holds every line and book of the page with the same figures.</summary>
+    public static async Task TheFileSaysTheSameAsync(TenancyFixture fx, YearCompany y)
+    {
+        string[] columns = ["line", "key", "source", "amount", "difference", "status"];
+        var page = (await AskAsync(y)).GetProperty("lines").EnumerateArray().SelectMany(l => l.GetProperty("figures").EnumerateArray().Select(f =>
+            (l.GetProperty("code").GetString()!, l.GetProperty("key").GetString() ?? string.Empty, f.GetProperty("source").GetString()!, Number(f.GetProperty("amount").GetString()!), l.GetProperty("status").GetString()!))).ToList();
+        var file = (await FileAsync(fx, y, y.Hr, columns)).Select(l => l.TrimEnd('\r').Split(',')).SkipWhile(c => c[0].Trim('\uFEFF') != "line").Skip(1).Where(c => c.Length == columns.Length) // the watermark stands above or below the rows
+            .Select(c => (c[0], c[1], c[2], Number(c[3]), c[5])).ToList();
+        Assert.Equal(page.Order(), file.Order());
+    }
+
+    private static decimal Number(string text) => decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+
+    private static async Task<string[]> FileAsync(TenancyFixture fx, YearCompany y, Guid user, string[] columns)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var h = y.Harness;
+        var asked = await h.PostAsync(user, "/api/itg/exports", new
+        {
+            source = "hrm.rpt_pay_tie_out", query = new { companyId = y.Company, month = "2031-08" }, format = "csv", companyId = y.Company, language = "en", reason = "TEST month closed",
+            columns = columns.Select(c => new { field = c, label = c }).ToArray(),
+        }, ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var id = asked.Json.GetProperty("id").GetGuid();
+        await using (var jobs = await JobRig.ForExistingAsync(fx, h.Code, h.Clock, ct))
+        {
+            await jobs.RunUntilIdleAsync(jobs.Worker(extra: s => DocumentTestServices.Register(s, h.FilesRoot)), ct);
+        }
+
+        var state = await h.GetAsync(user, $"/api/itg/exports/{id}", ct);
+        Assert.True(state.Json.GetProperty("status").GetString() == "done", state.Body);
+        using var client = TenancyFixture.Client(h.App, TenancyFixture.HostOf(h.Code), h.Token(user));
+        using var file = await client.GetAsync(new Uri($"/api/itg/exports/{id}/download", UriKind.Relative), ct);
+        Assert.Equal(HttpStatusCode.OK, file.StatusCode);
+        return (await file.Content.ReadAsStringAsync(ct)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
     }
 
     private static async Task RunAsync(TenancyFixture fx, YearCompany y, string sql, PageProof proof)

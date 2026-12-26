@@ -3258,6 +3258,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/my/payslip-password" => ("/api/hrm/my/payslip-password", null),
             "PUT /api/hrm/my/payslip-password" => ("/api/hrm/my/payslip-password", Json(new { password = "probe-probe-1" })),
             "GET /api/hrm/payroll-reports" => ("/api/hrm/payroll-reports", null),
+            "GET /api/hrm/payroll-tie-out" => ($"/api/hrm/payroll-tie-out?companyId={m.Org.Company}&month=2026-11", null), // S1.83f
             "GET /api/hrm/payroll-reports/{code}" => ($"/api/hrm/payroll-reports/register?runId={m.PayRun}", null),
             // S1.37a: a run's contribution summary (A's created run: no shares yet, the answer names the run) and who may be missing a registration in A's company.
             "GET /api/hrm/pay/contributions" => ($"/api/hrm/pay/contributions?run={m.PayRun}", null),

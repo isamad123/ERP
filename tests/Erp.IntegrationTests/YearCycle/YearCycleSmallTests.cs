@@ -27,6 +27,7 @@ public sealed partial class YearCycleSmallTests(TenancyFixture fx)
         Assert.All(run.Outcome.Pages, p => Assert.Equal("agrees", p.Status));
         await YearPageProofs.HoldAsync(fx, run.Company);
         await YearPageProofs.OnlyForWhoSeesEverythingAsync(run.Company);
+        await YearPageProofs.TheFileSaysTheSameAsync(fx, run.Company);
 
         Assert.Equal(YearInvariants.All.Select(a => a.Id).Where(id => id != "9" && YearInvariants.Asks(run.Outcome.Script, id)).Order(StringComparer.Ordinal), YearProofs.OfTwoMonths.Select(p => p.Invariant).Distinct().Order(StringComparer.Ordinal));
     }

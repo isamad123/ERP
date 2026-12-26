@@ -49,6 +49,8 @@
   "reports.hr.pay_headcount_reconciliation.description": "ایک رن کی پے رول رپورٹ (رن درکار ہے)۔",
   "reports.hr.pay_tax_summary.name": "ٹیکس کا خلاصہ",
   "reports.hr.pay_tax_summary.description": "ایک رن کی پے رول رپورٹ (رن درکار ہے)۔",
+  "reports.hr.pay_tie_out.name": "ماہانہ میزان",
+  "reports.hr.pay_tie_out.description": "کیا کسی مہینے کی تنخواہ پرچیاں، ادائیگیاں، جرنل اور کھاتے ایک ہی رقمیں بتاتے ہیں (کمپنی اور مہینہ درکار ہیں)؟",
   "reports.hr.pay_statutory_summary.name": "قانونی خلاصہ",
   "reports.hr.pay_statutory_summary.description": "ایک رن کی پے رول رپورٹ (رن درکار ہے)۔",
   "permissions.hrm.reports.hr.read": "رپورٹ کیٹلاگ کھولیں اور معیاری ایچ آر رپورٹیں چلائیں (ملازمین کی فہرست، تعداد، نقل و حرکت، سالگرہ، دستاویزات کی میعاد)",

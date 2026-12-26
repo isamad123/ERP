@@ -2,12 +2,8 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Application.Security;
-using Erp.BuildingBlocks.Infrastructure.Persistence;
-using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts.Payroll;
-using Erp.Hrm.Domain.Generated;
-using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Itg;
 
 namespace Erp.Hrm.Infrastructure.Payroll.TieOut;
@@ -16,7 +12,7 @@ namespace Erp.Hrm.Infrastructure.Payroll.TieOut;
 /// The tie-out of a month as a file (slice S1.83f, R-2388): a row for each line and book, with the line's difference and word on each. The export engine asks as the person who wanted the file, so the
 /// page's permission, company and every-payslip rule apply again; without them the file is empty.
 /// </summary>
-internal sealed class PayTieOutExportReader(PayTieOutService service, HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope) : IExportRowReader
+internal sealed class PayTieOutExportReader(PayTieOutService service, IPermissionChecker permissions) : IExportRowReader
 {
     private const string Salary = "salary";
 
@@ -37,7 +33,7 @@ internal sealed class PayTieOutExportReader(PayTieOutService service, HrmDbConte
         if (query.Filter.ValueKind != JsonValueKind.Object || !query.Filter.TryGetProperty("companyId", out var c) || !Guid.TryParse(c.GetString(), out var company)
             || !query.Filter.TryGetProperty("month", out var m) || TieOutCodes.Month(m.GetString()) is not { } month
             || !await permissions.HasPermissionAsync(PayslipPermissions.ReportsRead, cancellationToken).ConfigureAwait(false)
-            || !await scope.AllowsAsync(new PayRun { CompanyId = company }, PayRunAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false)
+            || !await service.KnowsAsync(company, cancellationToken).ConfigureAwait(false)
             || !await service.SeesEverythingAsync(company, cancellationToken).ConfigureAwait(false))
         {
             return empty;

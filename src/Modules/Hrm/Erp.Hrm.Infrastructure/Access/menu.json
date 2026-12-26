@@ -108,6 +108,7 @@
     {"id": "my-tax", "path": "/me/tax", "labelKey": "nav.myTax", "icon": "FileText", "group": "my", "permission": "hrm.tax_declarations.declare", "feature": "hrm.payroll"},
     {"id": "tax", "path": "/payroll/tax/*", "labelKey": "nav.tax", "icon": "Landmark", "group": "payroll", "permission": "hrm.tax_declarations.read", "feature": "hrm.payroll"},
     {"id": "payroll-reports", "path": "/payroll/reports", "labelKey": "nav.payrollReports", "icon": "BarChart3", "group": "payroll", "permission": "hrm.pay_reports.read", "feature": "hrm.payroll"},
+    {"id": "payroll-tie-out", "path": "/payroll/tie-out", "labelKey": "nav.payrollTieOut", "icon": "ClipboardCheck", "group": "payroll", "permission": "hrm.pay_reports.read", "feature": "hrm.payroll"},
     {"id": "run-payslips", "path": "/payroll/runs/:id/payslips", "labelKey": "nav.payroll", "icon": "Wallet", "permission": "hrm.pay.payslip.read_all", "feature": "hrm.payroll"},
     {"id": "journals", "path": "/payroll/journals/*", "labelKey": "nav.journals", "icon": "BookOpen", "group": "payroll", "permission": "hrm.pay.journal.read", "feature": "hrm.payroll", "tables": ["itg.account_mappings"]},
     {"id": "increments", "path": "/payroll/increments", "labelKey": "nav.increments", "icon": "TrendingUp", "group": "payroll", "permission": "hrm.increment_cycles.read", "feature": "hrm.core"},

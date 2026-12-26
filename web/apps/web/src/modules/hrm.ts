@@ -185,6 +185,7 @@ const FailedPaymentsScreen = lazy(() => import('./payroll/payments-failed'));
 const MyPayslipsScreen = lazy(() => import('./payroll/my-payslips'));
 const RunPayslipsScreen = lazy(() => import('./payroll/run-payslips'));
 const PayrollReportsScreen = lazy(() => import('./payroll/payroll-reports'));
+const PayrollTieOutScreen = lazy(() => import('./payroll/payroll-tie-out')); // S1.83f
 registerHomeWidget({ id: 'my-payslips', permission: 'hrm.pay_results.read', component: lazy(() => import('./payroll/payslip-widget').then((m) => ({ default: m.MyPayslipsWidget }))) });
 // S1.46a: the compliance calendar, obligations, registers and pack release preview (one screen with tabs), loaded with its route.
 const ComplianceScreen = lazy(() => import('./payroll/compliance'));
@@ -368,6 +369,7 @@ export const hrmComponents: ScreenComponents = {
   tax: TaxScreen,
   'my-payslips': MyPayslipsScreen,
   'payroll-reports': PayrollReportsScreen,
+  'payroll-tie-out': PayrollTieOutScreen,
   'run-payslips': RunPayslipsScreen,
   // S1.45 (FR-XM-27): the payroll journal export; the more specific route wins over the placeholder below.
   journals: JournalsScreen,

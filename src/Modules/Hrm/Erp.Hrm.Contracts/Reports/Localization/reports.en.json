@@ -49,6 +49,8 @@
   "reports.hr.pay_headcount_reconciliation.description": "A payroll report of one run (needs the run).",
   "reports.hr.pay_tax_summary.name": "Tax summary",
   "reports.hr.pay_tax_summary.description": "A payroll report of one run (needs the run).",
+  "reports.hr.pay_tie_out.name": "Monthly tie-out",
+  "reports.hr.pay_tie_out.description": "Do payslips, payments, journal and ledgers of a month say the same amounts (needs the company and the month)?",
   "reports.hr.pay_statutory_summary.name": "Statutory summary",
   "reports.hr.pay_statutory_summary.description": "A payroll report of one run (needs the run).",
   "permissions.hrm.reports.hr.read": "Open the report catalogue and run the standard HR reports (employee master, strength, movements, birthdays and anniversaries, document expiry)",
