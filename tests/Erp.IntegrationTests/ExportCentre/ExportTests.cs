@@ -109,6 +109,59 @@ public sealed class ExportTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_ADM_INT_05_the_lists_and_columns_offered_are_those_the_person_may_read()
+    {
+        // S1.74d4 (R-2208): what a form of an outgoing exchange offers. The export itself checks everything again.
+        const string Sources = Exports + "/sources";
+        var zone = "zone_" + Guid.NewGuid().ToString("N")[..8];
+        var secret = "code_" + Guid.NewGuid().ToString("N")[..8];
+        foreach (var (key, status) in new[] { (zone, "active"), (secret, "active"), ("old" + zone, "retired") })
+        {
+            await _rig.ExecAsync("""
+                insert into cfg.custom_field_defs (id, entity_type, field_key, data_type, label_i18n, validation, is_required, is_unique, seq, version, status, created_at, created_by, updated_at, updated_by)
+                values ($1, 'org.org_units', $2, 'text', '{"en":"Zone","ur":"زون"}', '{}', false, false, 10, 1, $3, now(), $4, now(), $4)
+                """, Ct, Guid.CreateVersion7(), key, status, BaselineSeed.SystemUserId);
+        }
+
+        var person = await PersonAsync(["itg.exports.run", "org.org_units.read", "hrm.pay_groups.read"],
+            [("org.org_units", "custom." + secret, "hidden"), ("hrm.pay_groups", "approval_threshold", "hidden"), ("hrm.pay_groups", "frequency", "masked")]);
+        var lists = (await _rig.GetAsync(Sources, Ct, person)).Json.EnumerateArray().ToDictionary(l => l.GetProperty("code").GetString()!, l => l.GetProperty("alwaysHeld").GetBoolean());
+        Assert.Contains("org.org_units", lists.Keys);
+        Assert.Contains("hrm.pay_groups", lists.Keys);
+        Assert.DoesNotContain("org.branches", lists.Keys); // no right to read it
+        Assert.False(lists["org.org_units"]);
+
+        var units = (await _rig.GetAsync($"{Sources}/org.org_units/columns?companyId={Company}", Ct, person)).Json.EnumerateArray().ToDictionary(c => c.GetProperty("field").GetString()!);
+        Assert.Equal(("name_i18n", JsonValueKind.Null), (units["nameI18n"].GetProperty("key").GetString(), units["nameI18n"].GetProperty("names").ValueKind));
+        Assert.Equal("Zone", units["custom." + zone].GetProperty("names").GetProperty("en").GetString());
+        Assert.DoesNotContain("custom", units.Keys);
+        Assert.DoesNotContain("custom." + secret, units.Keys);
+        Assert.DoesNotContain("custom.old" + zone, units.Keys);
+        var groups = (await _rig.GetAsync($"{Sources}/hrm.pay_groups/columns?companyId={Company}", Ct, person)).Json.EnumerateArray().ToDictionary(c => c.GetProperty("field").GetString()!, c => c.GetProperty("access").GetString());
+        Assert.DoesNotContain("approvalThreshold", groups.Keys);
+        Assert.Equal("masked", groups["frequency"]);
+
+        // Every column offered can be exported.
+        var check = await _rig.PostJsonAsync(Exports + "/check", new { source = "org.org_units", query = new { }, format = "csv", companyId = Company, columns = units.Keys.Select(f => new { field = f, label = f }) }, Ct, person);
+        Assert.True(check.Status == HttpStatusCode.OK, check.Text);
+
+        foreach (var (path, status, error) in new[]
+        {
+            ($"{Sources}/org.branches/columns?companyId={Company}", HttpStatusCode.Forbidden, "errors.access.forbidden"), ($"{Sources}/no.such/columns?companyId={Company}", HttpStatusCode.NotFound, "errors.export.source_unknown"),
+            ($"{Sources}/org.org_units/columns", HttpStatusCode.BadRequest, "errors.export.company_required"),
+        })
+        {
+            var refused = await _rig.GetAsync(path, Ct, person);
+            Assert.Equal((status, error), (refused.Status, refused.Json.GetProperty("title").GetString()));
+        }
+
+        var without = await PersonAsync(["org.org_units.read"]);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _rig.GetAsync(Sources, Ct, without)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _rig.GetAsync($"{Sources}/org.org_units/columns?companyId={Company}", Ct, without)).Status);
+        await _rig.ExecAsync("update cfg.custom_field_defs set status = 'retired' where field_key = any($1)", Ct, new[] { zone, secret } as object);
+    }
+
+    [Fact]
     public async Task FR_ADM_SEC_07_review_M4_with_the_watermark_switched_off_a_file_holding_a_sensitive_class_is_still_watermarked()
     {
         await SetAsync("itg.export.watermark", "false");

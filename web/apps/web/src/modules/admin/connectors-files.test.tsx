@@ -16,6 +16,9 @@ const run = (extra: Partial<ExchangeRun> = {}): ExchangeRun => ({ id: 'r1', dueA
 const template = { id: 't1', code: 'staff', name: { en: 'Staff list' }, entityType: 'hrm.employees', format: 'csv', mode: 'create', isDefault: false, version: 1, isActive: true, rowVersion: 1, mapping: { delimiter: ',', sheet: null, headerRow: 1, columns: [] } };
 const catalogue = [{ code: 'files', nameKey: 'x', connectors: [{ code: 'sftp', nameKey: 'x', setBy: 'operator', managePath: null, canCheck: true, fields: [], instances: [{ id: 'c1', name: 'Bank server', status: 'active', values: {}, secretStored: true, lastRunAt: null, lastCheck: null }] }] }];
 
+const column = (field: string, key: string, extra = {}) => ({ field, key, fieldClass: null, access: 'visible', names: null, ...extra });
+const COLUMNS = [column('companyId', 'company_id'), column('code', 'code'), column('nameI18n', 'name_i18n', { access: 'masked' }), column('rowVersion', 'row_version'), column('custom.zone', 'custom.zone', { names: { en: 'Zone', ur: 'زون' } }), column('headUserId', 'head_user_id', { fieldClass: 'personal' })];
+
 const sent: { method: string; url: string; body: Record<string, unknown> | null }[] = [];
 function open(rows: FileExchange[], runs: ExchangeRun[] = [], permissions = ['itg.file_exchanges.manage', 'itg.connectors.read', 'itg.imports.manage'], answer: () => Response = () => json(exchange())) {
   sent.length = 0;
@@ -25,6 +28,8 @@ function open(rows: FileExchange[], runs: ExchangeRun[] = [], permissions = ['it
     if (url.includes('/templates')) return json([template, { ...template, id: 't2', code: 'pay', name: { en: 'Pay list' }, entityType: 'hrm.pay' }]);
     if (url.endsWith('/types')) return json([{ code: 'hrm.employees', canRun: true }, { code: 'hrm.pay', canRun: false }]);
     if (url.includes('connector-catalogue')) return json(catalogue);
+    if (url.endsWith('/exports/sources')) return json([{ code: 'org.org_units', alwaysHeld: false }, { code: 'hrm.employments', alwaysHeld: true }, { code: 'hrm.rpt_x', alwaysHeld: false }]);
+    if (url.includes('/exports/sources/')) return json(COLUMNS);
     return json(url.includes('/runs') ? runs : rows);
   }));
   show('/', '/', <FileExchangesScreen />, shell(permissions));
@@ -57,8 +62,8 @@ describe('FR-ADM-INT-05 the file exchange manager', () => {
     open([]);
     const user = userEvent.setup();
     await screen.findByText('No file exchanges');
-    await user.click(screen.getByRole('button', { name: 'New incoming exchange' }));
-    const dialog = await screen.findByRole('dialog', { name: 'New incoming exchange' });
+    await user.click(screen.getByRole('button', { name: 'New exchange' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New exchange' });
     expect(within(dialog).getByText(/runs with your rights/)).toBeTruthy();
     await user.type(within(dialog).getByRole('textbox', { name: /^Name/ }), 'Staff');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -85,8 +90,8 @@ describe('FR-ADM-INT-05 the file exchange manager', () => {
     open([]);
     const user = userEvent.setup();
     await screen.findByText('No file exchanges');
-    await user.click(screen.getByRole('button', { name: 'New incoming exchange' }));
-    const dialog = await screen.findByRole('dialog', { name: 'New incoming exchange' });
+    await user.click(screen.getByRole('button', { name: 'New exchange' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New exchange' });
     await user.type(within(dialog).getByRole('textbox', { name: /^Name/ }), 'Rates');
     await user.click(within(dialog).getByRole('radio', { name: 'Comes in: exchange rates' }));
     await user.type(within(dialog).getByRole('textbox', { name: /^Files to take/ }), 'rates-*.csv');
@@ -105,7 +110,8 @@ describe('FR-ADM-INT-05 the file exchange manager', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Change' }));
     const dialog = await screen.findByRole('dialog', { name: /^Change/ });
-    expect(within(dialog).getByText('hrm.employments')).toBeTruthy();
+    expect(within(dialog).getByText('Employments')).toBeTruthy(); // the list by its name
+    expect(within(dialog).getByText('You need the right to export lists to change this.')).toBeTruthy(); // this person has no such right, so the list and its columns stay as they are
     const folder = within(dialog).getByRole('textbox', { name: /^Folder/ });
     await user.clear(folder);
     await user.type(folder, '../secret');
@@ -113,6 +119,36 @@ describe('FR-ADM-INT-05 the file exchange manager', () => {
     expect(await within(dialog).findByText(/must lie inside your own exchange folder/)).toBeTruthy();
     expect(sent[0]).toMatchObject({ method: 'PUT', url: '/api/itg/file-exchanges/x1', body: { direction: 'outbound', source: 'hrm.employments', format: 'xlsx', query: { status: 'active' }, sort: 'code', language: 'ur', columns: ['code', 'status'], rowVersion: 4 } });
     expect(sent[0]!.body).not.toHaveProperty('filePattern');
+  });
+
+  it('sets up an outgoing exchange from the lists and columns this person may export (R-2208)', async () => {
+    open([], [], ['itg.file_exchanges.manage', 'itg.exports.run']);
+    const user = userEvent.setup();
+    await screen.findByText('No file exchanges');
+    await user.click(screen.getByRole('button', { name: 'New exchange' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New exchange' });
+    await user.type(within(dialog).getByRole('textbox', { name: /^Name/ }), 'Units for the bank');
+    await user.click(within(dialog).getByRole('radio', { name: 'Goes out: a list' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(within(dialog).getByText('Choose a list.')).toBeTruthy();
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: /^List|List/ })).toBeTruthy());
+    await user.click(within(dialog).getByRole('button', { name: /List/ }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Org units']); // not one that always waits for a person, not a report without a name
+    await user.click(screen.getByRole('option', { name: 'Org units' }));
+    const boxes = await within(dialog).findAllByRole('checkbox');
+    expect(boxes).toHaveLength(4); // not how the system keeps the row, not the personal one
+    expect(within(dialog).getByText(/Not possible here/)).toBeTruthy();
+    await user.type(within(dialog).getByRole('textbox', { name: /^Start of the file name/ }), 'units');
+    await user.type(within(dialog).getByRole('textbox', { name: /^Time/ }), '06:30');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(within(dialog).getByText('Choose at least one column.')).toBeTruthy();
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Zone' }));
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Code' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Excel' }));
+    expect(sent).toEqual([]);
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ method: 'POST', body: { direction: 'outbound', content: 'export', source: 'org.org_units', format: 'xlsx', fileName: 'units', query: { companyId: COMPANY }, columns: ['code', 'custom.zone'], language: 'en' } });
   });
 
   it('shows what happened to each file, why one failed and where one waits', async () => {

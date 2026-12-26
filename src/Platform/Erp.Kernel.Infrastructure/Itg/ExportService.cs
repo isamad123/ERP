@@ -303,9 +303,12 @@ public sealed class ExportService(
     }
 
     /// <summary>The company the export is filed under: the company in hand, which the person must hold the export right in.</summary>
-    private async Task<Guid> CompanyAsync(ExportRequest request, CancellationToken ct)
+    private Task<Guid> CompanyAsync(ExportRequest request, CancellationToken ct) => CompanyAsync(tenant, access, request.CompanyId, ct);
+
+    /// <summary>The company an export is of: one that is there and that the person may export for.</summary>
+    internal static async Task<Guid> CompanyAsync(ITenantConnectionProvider tenant, ICallerAccess access, Guid? companyId, CancellationToken ct)
     {
-        if (request.CompanyId is not { } company || company == Guid.Empty || !await access.CoversCompanyAsync(ExportPermissions.Run, company, ct).ConfigureAwait(false))
+        if (companyId is not { } company || company == Guid.Empty || !await access.CoversCompanyAsync(ExportPermissions.Run, company, ct).ConfigureAwait(false))
         {
             throw new ExportException("errors.export.company_required", 400);
         }

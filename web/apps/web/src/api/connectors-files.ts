@@ -2,6 +2,7 @@
 // runs act with that person's rights.
 import { requestJson } from './client';
 import { saveFile } from './exports';
+import type { Names } from './workflow';
 
 export type ExchangeContent = 'import' | 'exchange_rates' | 'export';
 export type Frequency = 'hourly' | 'daily' | 'weekly' | 'monthly';
@@ -21,6 +22,10 @@ export interface ExchangeRun {
   errorKey: string | null; finishedAt: string | null;
 }
 
+/** What a new outgoing exchange can be made of (R-2208): the lists this person may export, and the columns they may see. A custom field brings its names; the others are labels. */
+export interface ExportSource { code: string; alwaysHeld: boolean }
+export interface ExportSourceColumn { field: string; key: string; fieldClass: string | null; access: 'visible' | 'masked'; names: Names | null }
+
 const base = '/api/itg/file-exchanges';
 const at = (id: string) => `${base}/${encodeURIComponent(id)}`;
 
@@ -28,6 +33,8 @@ export const fileExchangesApi = {
   list: () => requestJson<FileExchange[]>('GET', base),
   save: (id: string | null, body: ExchangeWrite) => requestJson<FileExchange>(id ? 'PUT' : 'POST', id ? at(id) : base, { body }),
   act: (id: string, action: 'pause' | 'resume' | 'run') => requestJson<FileExchange>('POST', `${at(id)}/${action}`),
+  sources: () => requestJson<ExportSource[]>('GET', '/api/itg/exports/sources'),
+  columns: (code: string, companyId: string) => requestJson<ExportSourceColumn[]>('GET', `/api/itg/exports/sources/${encodeURIComponent(code)}/columns?companyId=${encodeURIComponent(companyId)}`),
   runs: (id: string) => requestJson<ExchangeRun[]>('GET', `${at(id)}/runs`),
   copy: (id: string, run: ExchangeRun) => saveFile(`${at(id)}/runs/${encodeURIComponent(run.id)}/file`, run.fileName ?? 'file'),
 };
