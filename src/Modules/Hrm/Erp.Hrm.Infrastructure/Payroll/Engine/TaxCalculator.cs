@@ -220,7 +220,8 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
     /// day (ruling Q2): results of runs not cancelled and not this one, of earlier periods, or of this period once locked (an off-cycle run of the same period);
     /// and the number of earlier periods with a result.
     /// </summary>
-    internal static async Task<Dictionary<Guid, (IReadOnlyList<TaxYearToDateLine> Lines, int Paid, decimal SeparateIncome, decimal SeparateTax)>> YearToDateAsync(HrmDbContext db, StatutoryFreezeRequest r, List<Guid> asked, DateOnly yearStart, HashSet<Guid> arrearsElected, CancellationToken ct)
+    internal static async Task<Dictionary<Guid, (IReadOnlyList<TaxYearToDateLine> Lines, int Paid, decimal SeparateIncome, decimal SeparateTax)>> YearToDateAsync(HrmDbContext db, StatutoryFreezeRequest r, List<Guid> asked, DateOnly yearStart, HashSet<Guid> arrearsElected, CancellationToken ct,
+        bool ownMonthOnly = false)
     {
         // The same employer is the company: a person rehired in the same company and tax year keeps the earlier employment's year to date (review S1.36a
         // finding 2); another company is a previous employer (S1.36b records it).
@@ -262,7 +263,12 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
         var answer = new Dictionary<Guid, (IReadOnlyList<TaxYearToDateLine> Lines, int Paid, decimal SeparateIncome, decimal SeparateTax)>();
         foreach (var p in persons.Where(p => byPerson.ContainsKey(p.PersonId)))
         {
-            var g = byPerson[p.PersonId];
+            var g = ownMonthOnly ? [.. byPerson[p.PersonId].Where(x => x.EmploymentId == p.Id || x.PayPeriodId != r.PayPeriodId)] : byPerson[p.PersonId];
+            if (g.Count == 0)
+            {
+                continue;
+            }
+
             // Lines by kind, flags and irregular kind of the component version then, and whether they are arrears of an earlier tax year (S1.36b).
             var elected = arrearsElected.Contains(p.Id);
             IReadOnlyList<TaxYearToDateLine> lines = [.. g.Select(x => (x.Kind, Version: VersionOn(x.ComponentId, x.EndDate), x.Amount, EarlierYear: x.PeriodStart is { } ps && ps < yearStart, Arrears: x.PeriodStart is { } pa && pa < x.StartDate,

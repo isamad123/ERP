@@ -38,5 +38,8 @@
   "flags.sources.tenant": "Organisation",
   "flags.sources.company": "Company",
   "flags.sources.user_group": "User group",
-  "flags.sources.entitlement": "Not licensed"
+  "flags.sources.entitlement": "Not licensed",
+  "errors.settings.compare_invalid": "Choose another company or a settings file, not both.",
+  "errors.settings.file_invalid": "This is not a settings file of this product.",
+  "errors.settings.file_changed": "The file is damaged or was edited, so it cannot be used. Export it again."
 }

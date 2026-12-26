@@ -62,9 +62,9 @@ public sealed partial class AccessAdministrationService
                     continue; // outside the caller's data scope: not offered (review S1.20a finding 2)
                 }
 
-                var (heldSubject, heldDetails, heldProblem) = held;
+                var (heldSubject, heldDetails, heldProblem, heldVersion) = held;
 
-                (own ? mine : toDecide).Add(new ChangeRequestView(row.Id, row.Kind, row.By, row.ByName, row.At, row.At.AddDays(days), row.Reason, heldSubject, heldDetails, heldProblem is null, heldProblem));
+                (own ? mine : toDecide).Add(new ChangeRequestView(row.Id, row.Kind, row.By, row.ByName, row.At, row.At.AddDays(days), row.Reason, heldSubject, heldDetails, heldProblem is null, heldProblem, heldVersion));
                 continue;
             }
 
@@ -80,7 +80,7 @@ public sealed partial class AccessAdministrationService
 
             var (subject, details) = change is null ? (null, []) : await DescribeAsync(c, tx, change, Today(clock.UtcNow), cancellationToken).ConfigureAwait(false);
             string? problem = own ? OwnRequest : change is null ? InvalidRequest : await ApproveProblemAsync(c, tx, change, me, row.By, row.Id, cancellationToken).ConfigureAwait(false);
-            (own ? mine : toDecide).Add(new ChangeRequestView(row.Id, row.Kind, row.By, row.ByName, row.At, row.At.AddDays(days), row.Reason, subject, details, problem is null, problem));
+            (own ? mine : toDecide).Add(new ChangeRequestView(row.Id, row.Kind, row.By, row.ByName, row.At, row.At.AddDays(days), row.Reason, subject, details, problem is null, problem, change?.WorkflowVersionId));
         }
 
         await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);

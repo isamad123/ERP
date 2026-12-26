@@ -36,6 +36,9 @@ const BrandingScreen = lazy(() => import('./admin/branding'));
 const LabelsScreen = lazy(() => import('./admin/labels'));
 const OptionListsScreen = lazy(() => import('./admin/option-lists'));
 const CustomFieldsScreen = lazy(() => import('./admin/custom-fields'));
+const ConnectorsScreen = lazy(() => import('./admin/connectors'));
+const AdminHelpScreen = lazy(() => import('./admin/admin-help'));
+const CurrenciesScreen = lazy(() => import('./admin/currencies'));
 // S1.15c: numbering schemes and the approval route editor.
 // S1.16a: the import centre and the template designer.
 const ImportsScreen = lazy(() => import('./admin/imports'));
@@ -100,6 +103,10 @@ export const kernelComponents: ScreenComponents = {
   labels: LabelsScreen,
   'option-lists': OptionListsScreen,
   'custom-fields': CustomFieldsScreen,
+  // S1.74d2 (FR-ADM-INT-03, FR-ADM-LOC-03).
+  connectors: ConnectorsScreen,
+  currencies: CurrenciesScreen,
+  'admin-help': AdminHelpScreen,
   // S1.15c (ruling Q1): "Numbering" and "Approval routes" after "Custom fields".
   numbering: NumberingScreen,
   'approval-routes': RoutesScreen,

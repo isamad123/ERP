@@ -13,7 +13,10 @@ import { ApiProblem } from '../../api/client';
 import { FORMATS, templatesApi, type DocPreview, type EntityFields, type Format, type TemplateRow, type TemplateVersion } from '../../api/templates';
 import { nameOf } from '../../api/workflow';
 import { useShell } from '../../shell/context';
+import { UsesFold, UsesPanel } from './configure-uses';
 import { useRefused } from './config-parts';
+import { VersionChangesPanel } from './configure-changes';
+import { DirectionField, directionFor, LanguageField, type Direction } from './configure-preview';
 import { ConfirmDialog, PlaceholderList } from './tpl-parts';
 import { NewTemplate } from './doctemplates-new';
 import './doctemplates-messages';
@@ -107,6 +110,7 @@ function TemplateDetail({ template, all, fields, versionId, onVersion, onVariant
       <p className="erp-small erp-muted">{t('tpl.facts', { kind: t(`tpl.kind.${template.kind}` as MessageKey), language: t(`tpl.language.${template.language}` as MessageKey), source: t(`tpl.source.${template.source}` as MessageKey) })}</p>
       {template.kind !== 'part' && <p className="erp-small">{letterhead ? t('tpl.letterhead.uses', { name: nameOf(letterhead.nameI18n, locale) }) : t('tpl.letterhead.none')}</p>}
       {template.kind === 'part' && template.code === 'letterhead' && <Banner tone="info">{t('tpl.letterhead.part')}</Banner>}
+      <UsesFold kind="template" id={template.id} />
       <TemplateVersions key={shown?.id ?? 'none'} template={template} versions={list} shown={shown} entity={entity ?? null} onVersion={onVersion} onVariant={onVariant} />
     </section>
   );
@@ -127,6 +131,8 @@ function TemplateVersions({ template, versions, shown, entity, onVersion, onVari
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ result: DocPreview; url: string | null } | null>(null);
+  const [seenIn, setSeenIn] = useState(template.language);
+  const [direction, setDirection] = useState<Direction>('auto');
   const [activating, setActivating] = useState(false);
   const [retiring, setRetiring] = useState(false);
   const dirty = shown ? body !== shown.body || format !== shown.outputFormat : false;
@@ -140,7 +146,7 @@ function TemplateVersions({ template, versions, shown, entity, onVersion, onVari
   };
   const items = (entity?.fields ?? []).map((f) => ({ name: f.path, ...(f.fieldClass === 'general' ? {} : { note: t(f.fieldClass === 'salary' ? 'tpl.placeholder.salary' : 'tpl.placeholder.personal') }) }));
   const doPreview = () => act('preview', async () => {
-    const result = await templatesApi.preview({ body, outputFormat: format, language: template.language, entityType: template.entityType, companyId: template.companyId });
+    const result = await templatesApi.preview({ body, outputFormat: format, language: seenIn, direction: directionFor(seenIn, direction), entityType: template.entityType, companyId: template.companyId });
     const url = result.pdf ? URL.createObjectURL(new Blob([Uint8Array.from(atob(result.pdf), (c) => c.charCodeAt(0))], { type: 'application/pdf' })) : null;
     setPreview((old) => { if (old?.url) URL.revokeObjectURL(old.url); return { result, url }; });
   });
@@ -169,6 +175,10 @@ function TemplateVersions({ template, versions, shown, entity, onVersion, onVari
           {editable && <PlaceholderList label={t('tpl.placeholders')} items={items} onPick={(name) => setBody(`${body}{{ ${name} }}`)} />}
           {editable && items.length === 0 && <p className="erp-small erp-muted">{t('tpl.placeholders.none')}</p>}
           {dirty && editable && <p className="erp-small erp-muted">{t('tpl.unsaved')}</p>}
+          <div className="erp-row erp-wrap">
+            <LanguageField value={seenIn} languages={['en', 'ur']} onChange={setSeenIn} />
+            <DirectionField value={direction} onChange={setDirection} />
+          </div>
           <div className="erp-route-actions">
             {editable && <Button variant="primary" isPending={busy === 'save'} isDisabled={!dirty} onPress={() => { void act('save', async () => { await templatesApi.saveDraft(shown.id, { body, outputFormat: format, rowVersion: shown.rowVersion }); await reload(); toast.success(t('tpl.saved')); }); }}>{t('tpl.save')}</Button>}
             <Button variant="secondary" isPending={busy === 'preview'} isDisabled={body.trim() === ''} onPress={() => { void doPreview(); }}>{t('tpl.preview')}</Button>
@@ -188,11 +198,15 @@ function TemplateVersions({ template, versions, shown, entity, onVersion, onVari
       )}
       {shown && activating && (
         <ConfirmDialog title={t('tpl.activate.title', { n: shown.version })} effect={t('tpl.activate.effect')} confirmLabel={t('tpl.activate.confirm', { n: shown.version })} onClose={() => setActivating(false)}
-          onConfirm={async () => { await templatesApi.activate(shown.id, shown.rowVersion); await reload(); toast.success(t('tpl.activated', { n: shown.version })); }} />
+          onConfirm={async () => { await templatesApi.activate(shown.id, shown.rowVersion); await reload(); toast.success(t('tpl.activated', { n: shown.version })); }}>
+          <VersionChangesPanel kind="template" versionId={shown.id} />
+        </ConfirmDialog>
       )}
       {retiring && (
         <ConfirmDialog title={t('tpl.retire.title')} effect={t('tpl.retire.effect')} confirmLabel={t('tpl.retire.confirm')} danger onClose={() => setRetiring(false)}
-          onConfirm={async () => { await templatesApi.retire(template.id, template.rowVersion); await reload(); toast.success(t('tpl.retired')); }} />
+          onConfirm={async () => { await templatesApi.retire(template.id, template.rowVersion); await reload(); toast.success(t('tpl.retired')); }}>
+          <UsesPanel kind="template" id={template.id} />
+        </ConfirmDialog>
       )}
     </>
   );
