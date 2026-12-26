@@ -3,3 +3,17 @@
 ## Upgrade notes
 - Not applicable to customers: a development or test database migrated from `main` between #316 and the restore of `V202612121411__kernel__design_s1_74b.sql`
   refuses to migrate (`checksum_changed`). Recreate it, or have the operator correct its `meta.schema_history` row (R-1607).
+
+## Changes to what the shipped roles see (S1.84a)
+Files attached to a record now follow the same field rules as the record. Four roles that hide or mask personal details no longer open such files, and a few copies of the same details are closed too.
+HR Admin, Payroll Officer, Payroll Manager, Recruiter and Employee see what they saw. Everybody still opens their own files, and an approver opens the files of what they decide.
+
+| Role | No longer sees | Still sees |
+| --- | --- | --- |
+| Auditor | attached files about a person: benefit claims, leave, location exceptions, attendance and duty requests, tax declarations and elections, previous-employer certificates, statutory returns, handover evidence, goal evidence, learning certificates, ID cards, photos, a parallel run's payroll file, receipts marked sensitive; the account title on payment lines and the bank advice; ratings on increment proposals; the metres of a flagged punch (small, medium or large instead); the wording of change requests and location exceptions in the approval monitor; the content of a change held for a second person | the records themselves, amounts, salaries, the pay trace and tax explanation, account numbers by their last four digits, ordinary receipts, compliance filings, company fund proofs, policies |
+| Line Manager | proof files of a location exception that is not theirs to decide; photo files; the metres of a flagged punch in the queue (size instead); the wording of change requests they are no part of | leave files, handover evidence, ratings on increment proposals, proofs of attendance requests, goals, learning, receipts, tasks |
+| Payroll Approver, Finance Approver | photo files; the wording of change requests they are no part of | everything else, the pay trace included for the payroll approver |
+
+**Before the upgrade, look at the roles you changed or copied.** `migrate` updates untouched shipped roles only. A changed role that masks or hides personal fields closes these files and copies as well. To give them back, add a field rule to the role:
+`hrm.leave_requests` `file_ids`, `hrm.checklists` `class:personal`, `hrm.increment_proposals` `rating` (line manager) and `hrm.pay.trace` `trace` (payroll approver, auditor), each "read only".
+A role of your own without field rules loses two things: the metres of a flagged punch need the right to read location evidence, and the bank advice shows account titles only with the right to read payment lines.
