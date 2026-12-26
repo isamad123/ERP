@@ -1,7 +1,12 @@
 using Erp.Hrm.Application.Leave;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Hrm.Infrastructure.Policies;
+using Erp.Kernel.Contracts.Attendance;
+using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Hrm.Infrastructure.Leave;
 
@@ -86,6 +91,25 @@ internal static class AccrualPoster
     private static Task<bool> InsertAsync(HrmDbContext db, Employment e, PlannedPosting p, string key, DateOnly date, decimal quantity, DateTimeOffset now, Guid actor, CancellationToken ct) =>
         LeaveLedgerStore.InsertAutomaticAsync(db, Guid.CreateVersion7(now), e.CompanyId, e.Id, p.LeaveTypeId, p.LeaveYear, date, p.Kind, quantity,
             EntitlementRules.SourceId(e.Id, p.LeaveTypeId, key), p.PolicyVersionId, key, now, actor, ct);
+}
+
+/// <summary>
+/// The monthly job's work done at once for one employment whose end is in force: every accrual its leave policies call for up to the last day and the leaver's correction of a yearly grant (R-146), so whatever
+/// reads the balance for the last time reads all of it: the final settlement before it pays leave out, a move to another company before it takes the leave along (R-2378). What is already posted is not
+/// posted again, and the job finds nothing left to do.
+/// </summary>
+internal static class LeaverAccruals
+{
+    public static async Task<int> PostAsync(HrmDbContext db, IServiceProvider services, Employment employment, DateTimeOffset now, Guid actor, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(employment);
+        var settings = services.GetRequiredService<ISettings>();
+        var resolver = PolicyResolver.For(db, services);
+        var types = await db.Set<LeaveType>().AsNoTracking().Where(t => t.CompanyId == employment.CompanyId && !t.IsDeleted && t.IsActive).OrderBy(t => t.Code).ToListAsync(ct).ConfigureAwait(false);
+        var planner = new EntitlementPlanner(db, new LeavePolicyReader(resolver), new LeaveYearSetting(settings), services.GetRequiredService<IAttendancePeriodLock>(), new WorkedTimeReader(db));
+        var today = await new EmploymentApplier(db, settings, resolver).TodayAsync(employment.CompanyId, now, ct).ConfigureAwait(false);
+        return await AccrualPoster.PostAsync(db, employment, await planner.PlanAsync(employment, types, today, ct).ConfigureAwait(false), now, actor, ct).ConfigureAwait(false);
+    }
 }
 
 /// <summary>One difference the recompute found (FR-HRM-LVE-14), with what explains it.</summary>

@@ -79,7 +79,7 @@ public sealed partial class YearCycleSmallTests
         Assert.Equal((0m, 217_500m), (first.SetAside(YearScript.Mover, "gratuity", february), second.SetAside(YearScript.Mover, "gratuity", march)));
     }
 
-    /// <summary>Early salary, prepared for pull request #392 (R-2377): what is paid early, what the month's payroll takes back and what is carried on.</summary>
+    /// <summary>Early salary (R-2377): what is paid early, what the month's payroll takes back and what is carried on.</summary>
     [Fact]
     public void FR_KRN_QAS_01_early_salary_agrees_with_figures_worked_by_hand()
     {
