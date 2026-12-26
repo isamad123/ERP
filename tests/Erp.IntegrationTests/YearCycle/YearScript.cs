@@ -19,7 +19,14 @@ internal sealed record Borrowing(string Type, decimal Principal, int Installment
 }
 
 /// <summary>An expense claim: when it is made, how much, and whether payroll or a payment run of its own pays it.</summary>
-internal sealed record Claim(DateOnly MadeOn, decimal Amount, bool ThroughPayroll);
+internal sealed record Claim(DateOnly MadeOn, decimal Amount, bool ThroughPayroll)
+{
+    /// <summary>The trip it belongs to: the trip's open advance is set against it.</summary>
+    public string? Trip { get; init; }
+
+    /// <summary>The line of the claim that was paid by card, and what the card statement does to it.</summary>
+    public CardLine? Card { get; init; }
+}
 
 /// <summary>A salary held in a month's run and how it is released: with the next regular run's payment, or by a run of its own in the next month.</summary>
 internal sealed record Hold(DateOnly Month, bool ReleasedByOwnRun);
@@ -40,7 +47,11 @@ internal static class Units
 internal sealed record OneTime(DateOnly Month, string Component, decimal Amount);
 
 /// <summary>A resignation: the day it is handed in and the last working day.</summary>
-internal sealed record Leaving(DateOnly HandedIn, DateOnly LastDay);
+internal sealed record Leaving(DateOnly HandedIn, DateOnly LastDay)
+{
+    /// <summary>Not a resignation: the person goes on in the second company the day after, with service, leave and loan (no final settlement here).</summary>
+    public bool ToSecondCompany { get; init; }
+}
 
 /// <summary>What happened at the employer before this one in the tax year.</summary>
 internal sealed record EarlierEmployer(decimal Income, decimal Tax);
@@ -75,6 +86,20 @@ internal sealed record Story(string Key, string Says, DateOnly Joined, IReadOnly
     public EarlierEmployer? Before { get; init; }
 
     public DateOnly? MovesUnitOn { get; init; }
+
+    public IReadOnlyList<Trip> Trips { get; init; } = [];
+
+    /// <summary>The months in which a part of the salary is paid before the month is over (prepared for CR-201, R-2377).</summary>
+    public IReadOnlyList<EarlyPay> Early { get; init; } = [];
+
+    /// <summary>The whole pay is agreed in the TEST second currency (the amounts of <see cref="Pay"/> are in it): one component, no tax and no contribution.</summary>
+    public bool Abroad { get; init; }
+
+    /// <summary>What comes along from the first company of the group: the first day of the service, the leave and the rest of the loan; null for everybody hired here.</summary>
+    public Brought? From { get; init; }
+
+    /// <summary>The day the years of service count from.</summary>
+    public DateOnly ServiceFrom => From?.ServiceFrom ?? Joined;
 
     /// <summary>The month whose result is reversed before payment and paid again by a correction run, with the basic that should have been paid.</summary>
     public (DateOnly Month, decimal Basic)? Corrected { get; init; }
@@ -161,6 +186,9 @@ internal sealed partial class YearScript
     /// <summary>The month whose run is reopened after its lock, calculated again with a forgotten one-time amount, and locked again; null when none.</summary>
     public (DateOnly Month, string Person, decimal Forgotten)? Reopened { get; private init; }
 
+    /// <summary>The second company of the group (its people's accounts and its report are its own).</summary>
+    public bool IsSecond { get; private init; }
+
     /// <summary>The month whose bonus run pays the TEST bonus policy; null when none.</summary>
     public DateOnly? BonusRunMonth { get; private init; }
 
@@ -177,7 +205,7 @@ internal sealed partial class YearScript
     public static string Name(DateOnly month) => month.ToString("MMM yyyy", CultureInfo.InvariantCulture);
 
     /// <summary>Fourteen months, everybody.</summary>
-    public static YearScript Full(string seed) => new(seed, 14, [.. Stories(), .. Crowd(seed, 6)])
+    public static YearScript Full(string seed) => new(seed, 14, [.. Stories(), .. PartTwo(), .. Crowd(seed, 6)])
     {
         Reopened = (Day(2031, 7, 1), "CROWD-1", 2_500m),
         BonusRunMonth = Day(2032, 4, 1),
@@ -205,7 +233,7 @@ internal sealed partial class YearScript
             new PayFrom(Day(2031, 11, 1), 96_000m, Day(2032, 1, 12)),
             new PayFrom(Day(2032, 3, 16), 104_000m, Day(2032, 4, 12)),
         ]);
-        yield return new Story("JOINER", "Joins on 16 September", Day(2031, 9, 16), [Since(Day(2031, 9, 16), 70_000m)]) { Contributes = true };
+        yield return new Story("JOINER", "Joins on 16 September; half a month's pay falls on an exact half", Day(2031, 9, 16), [Since(Day(2031, 9, 16), 70_000.05m)]) { Contributes = true };
         yield return new Story("SECONDJOB", "Joins in November with an earlier employer's income and tax", Day(2031, 11, 1), [Since(Day(2031, 11, 1), 150_000m)])
         {
             Before = new EarlierEmployer(500_000m, 10_000m),
@@ -294,7 +322,7 @@ internal sealed partial class YearScript
     public IReadOnlyList<PayAccount> AccountsOf(string person)
     {
         var n = People.Select(p => p.Key).ToList().IndexOf(person) + 1;
-        string Account(int part) => Iban((8_300_000_000_000_000L + (n * 10) + part).ToString(CultureInfo.InvariantCulture));
+        string Account(int part) => Iban((8_300_000_000_000_000L + (IsSecond ? 5_000 : 0) + (n * 10) + part).ToString(CultureInfo.InvariantCulture));
         return n % 5 == 0 ? [new(Cash, null)] : n % 3 == 0 ? [new(Account(1), 60m), new(Account(2), null)] : [new(Account(1), null)];
     }
 
