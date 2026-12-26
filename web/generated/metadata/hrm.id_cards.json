@@ -146,7 +146,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.id_cards.file_id"
+      "labelKey": "fields.hrm.id_cards.file_id",
+      "fieldClass": "personal"
     },
     {
       "column": "replaces_card_id",

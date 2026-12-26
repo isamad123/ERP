@@ -22,6 +22,8 @@ public static class NumberingDb
     /// <summary>SQLSTATE of <c>cfg.numbering_next</c> when the scheme was retired or changed after it was read.</summary>
     public const string SchemeChangedState = "ER801";
 
+    private const string DefaultSavepoint = "erp_numbering_default";
+
     private const string Columns = "id, company_id, branch_id, document_type, pattern, reset_rule, gap_free, start_value, status, row_version, created_at";
 
     /// <summary>The active scheme for the document: its branch's first, else the company-wide one (Q6).</summary>
@@ -63,22 +65,27 @@ public static class NumberingDb
     /// company has no scheme of that type at all (Q7): company-wide, gap-allowed, start value 1. A scheme an administrator
     /// retired is never brought back. <paramref name="audited"/>: the allocator's creation on first use is change-logged with
     /// the system as actor (Q7); seeding by provisioning and <c>migrate</c> is baseline data like roles and settings and is not.
-    /// Returns true when it created one.
+    /// <para>The change-log entry goes first, on a savepoint, for everybody who makes a series while others work (R-2330, R-2430): whoever makes one waits for the change log before anybody can wait for the
+    /// series. In the other order a transaction that holds the change log and one that holds the new series wait for each other, and the database ends one of them.</para>
+    /// Returns true when it created one; an entry whose series somebody else made meanwhile, with an entry of its own, is taken back.
     /// </summary>
     public static async Task<bool> EnsureDefaultAsync(NpgsqlConnection c, NpgsqlTransaction tx, DocumentType type, Guid? companyId, DateTimeOffset now, bool audited, CancellationToken ct)
     {
         var id = Guid.CreateVersion7(now);
-        var made = await InsertDefaultAsync(c, tx, type, companyId, id, now, ct).ConfigureAwait(false);
-        if (made && audited)
+        if (!audited)
         {
-            await LogDefaultAsync(c, tx, type, companyId, id, now, ct).ConfigureAwait(false);
+            return await InsertDefaultAsync(c, tx, type, companyId, id, now, ct).ConfigureAwait(false);
         }
 
+        await tx.SaveAsync(DefaultSavepoint, ct).ConfigureAwait(false);
+        await LogDefaultAsync(c, tx, type, companyId, id, now, ct).ConfigureAwait(false);
+        var made = await InsertDefaultAsync(c, tx, type, companyId, id, now, ct).ConfigureAwait(false);
+        await (made ? tx.ReleaseAsync(DefaultSavepoint, ct) : tx.RollbackAsync(DefaultSavepoint, ct)).ConfigureAwait(false);
         return made;
     }
 
     /// <summary>The default scheme without its change-log entry (<see cref="LogDefaultAsync"/>); false when the company has a scheme of the type already.</summary>
-    public static async Task<bool> InsertDefaultAsync(NpgsqlConnection c, NpgsqlTransaction tx, DocumentType type, Guid? companyId, Guid id, DateTimeOffset now, CancellationToken ct)
+    private static async Task<bool> InsertDefaultAsync(NpgsqlConnection c, NpgsqlTransaction tx, DocumentType type, Guid? companyId, Guid id, DateTimeOffset now, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(type);
         var system = BaselineSeed.SystemUserId;
@@ -93,7 +100,7 @@ public static class NumberingDb
     }
 
     /// <summary>The change-log entry of a default scheme the system made.</summary>
-    public static async Task LogDefaultAsync(NpgsqlConnection c, NpgsqlTransaction tx, DocumentType type, Guid? companyId, Guid id, DateTimeOffset now, CancellationToken ct)
+    private static async Task LogDefaultAsync(NpgsqlConnection c, NpgsqlTransaction tx, DocumentType type, Guid? companyId, Guid id, DateTimeOffset now, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(type);
         var after = new JsonObject

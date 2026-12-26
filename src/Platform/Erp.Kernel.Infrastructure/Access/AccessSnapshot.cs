@@ -138,6 +138,9 @@ internal sealed class RoleRules
         return designClass is not null && !string.Equals(designClass, fieldClass, StringComparison.Ordinal) ? Min(byClass, ClassLevel(resource, designClass)) : byClass;
     }
 
+    /// <summary>As above, for a field of a catalogue.</summary>
+    public FieldAccessLevel FieldLevel(string resource, FieldInfo field) => FieldLevel(resource, field.Key, field.FieldClass, field.DesignClass);
+
     private FieldAccessLevel ClassLevel(string resource, string? fieldClass) =>
         fieldClass is not null && (Fields.TryGetValue((resource, ClassPrefix + fieldClass), out var level) || Fields.TryGetValue((AnyResource, ClassPrefix + fieldClass), out level))
             ? level
@@ -194,13 +197,18 @@ internal sealed class AccessSnapshot
     public bool Holds(string permission) => Assignments.Any(a => Roles.TryGetValue(a.RoleId, out var r) && r.Permissions.Contains(permission));
 
     /// <summary>Whether one assignment gives the permission for the company (null: all) over at least the records of the scope (review CR-210; <see cref="ScopeRule.Reaches"/>).</summary>
-    public bool CoversReach(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition)
+    public bool CoversReach(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition) => CoversReach(permission, companyId, scopeKind, scopeDefinition, []);
+
+    /// <summary>As above, and the covering assignments together show every field at least as openly as given (slice S1.84b, R-2290): field by field, because the engine shows a row by the most open of them.</summary>
+    public bool CoversReach(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition, IReadOnlyCollection<FieldReach> fields)
     {
         ArgumentNullException.ThrowIfNull(permission);
+        ArgumentNullException.ThrowIfNull(fields);
         var resource = AccessDb.ResourceOf(permission);
         var wanted = scopeKind is null ? null : ScopeRule.Parse(scopeKind, scopeDefinition ?? "{}");
-        return Granting(permission).Any(g => (g.Assignment.CompanyId is null || (companyId is not null && g.Assignment.CompanyId == companyId))
-            && ScopeRule.Reaches(g.Role.ScopeFor(resource), wanted));
+        var covering = Granting(permission).Where(g => (g.Assignment.CompanyId is null || (companyId is not null && g.Assignment.CompanyId == companyId))
+            && ScopeRule.Reaches(g.Role.ScopeFor(resource), wanted)).Select(g => g.Role).Distinct().ToList();
+        return covering.Count > 0 && fields.All(f => covering.Any(r => r.FieldLevel(resource, f.Field) >= f.Level));
     }
 
     /// <summary>The assignments whose role grants the permission.</summary>

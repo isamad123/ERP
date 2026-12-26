@@ -267,7 +267,7 @@ internal sealed class RetroAdjustmentChangeHandler(IServiceProvider services, ID
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var adjustment = await db.Set<RetroAdjustment>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == plan.AdjustmentId && a.CompanyId == plan.CompanyId, cancellationToken).ConfigureAwait(false);
-        return adjustment is not null && await scope.AllowsAsync(adjustment, RetroAdjustmentAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        return adjustment is not null && await scope.AllowsActionAsync(adjustment, RetroAdjustmentAccess.Scope, ApprovePermission, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
     }
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => RunAsync(change, transaction, false, cancellationToken);

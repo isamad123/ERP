@@ -38,7 +38,7 @@ internal sealed class CompensationChangeHandler(IServiceProvider services, IData
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var source = new DbContextScopeSource(db);
         var probe = new CompensationAssignment { CompanyId = plan.CompanyId, EmploymentId = plan.EmploymentId, CurrencyCode = string.Empty };
-        return await scope.AllowsAsync(probe, CompensationAssignmentAccess.Scope, "read", source, cancellationToken).ConfigureAwait(false);
+        return await scope.AllowsActionAsync(probe, CompensationAssignmentAccess.Scope, ApprovePermission, source, cancellationToken).ConfigureAwait(false);
     }
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>

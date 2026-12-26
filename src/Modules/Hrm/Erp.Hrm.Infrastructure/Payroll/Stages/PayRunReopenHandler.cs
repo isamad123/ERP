@@ -39,7 +39,7 @@ internal sealed class PayRunReopenHandler(IServiceProvider services, IDataScopeF
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == plan.RunId && r.CompanyId == plan.CompanyId, cancellationToken).ConfigureAwait(false);
-        return run is not null && await scope.AllowsAsync(run, PayRunAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        return run is not null && await scope.AllowsActionAsync(run, PayRunAccess.Scope, ApprovePermission, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
     }
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>

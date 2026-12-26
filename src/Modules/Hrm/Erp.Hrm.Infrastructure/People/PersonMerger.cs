@@ -191,7 +191,7 @@ internal sealed class PersonMerger(IClock clock, ICurrentActor actor, IDataScope
         var persons = await db.Set<Person>().AsNoTracking().Where(p => p.Id == personId || p.Id == intoPersonId).ToListAsync(ct).ConfigureAwait(false);
         foreach (var p in persons)
         {
-            if (!await scope.AllowsAsync(p, PersonAccess.Scope, "read", source, ct).ConfigureAwait(false)
+            if (!await scope.AllowsActionAsync(p, PersonAccess.Scope, PeoplePermissions.PersonsMerge, source, ct).ConfigureAwait(false)
                 || !await scope.AllowsAsync(p, PersonAccess.Scope, "update", source, ct).ConfigureAwait(false))
             {
                 return false;

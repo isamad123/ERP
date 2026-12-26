@@ -5,8 +5,8 @@ import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useM
 import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider, useHref, useLocation, useNavigate } from 'react-router';
 import { RouterProvider as AriaRouterProvider } from 'react-aria-components';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BellRing, Building2, ClipboardList, Copy, Home, Inbox, Layers, LifeBuoy, Users } from 'lucide-react';
-import { Banner, Button, ErrorPanel, NavList, Spinner, ToastProvider } from '@erp/ui';
+import { BellRing, Building2, ClipboardList, Copy, Gauge, Home, Inbox, Layers, LifeBuoy, Users } from 'lucide-react';
+import { Banner, Button, ErrorPanel, NavList, Spinner, ToastProvider, useStackedTableLabels } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { DisplayProvider, useDisplay } from '../app/display-context';
 import { systemClock } from '../session/clock';
@@ -24,6 +24,8 @@ const FleetPage = lazy(() => import('./fleet'));
 const EnvironmentsPage = lazy(() => import('./environments'));
 const SupportPage = lazy(() => import('./support'));
 // S1.77a: the push relay of on-premises installations' phone notifications.
+// S1.74d3: issued licences, the pack catalogue and capacity.
+const EstatePage = lazy(() => import('./estate'));
 const PushRelayPage = lazy(() => import('./push-relay'));
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15_000, refetchOnWindowFocus: false } } });
@@ -137,6 +139,7 @@ function Gate({ permission, children }: { permission: string; children: ReactNod
 }
 
 function Layout() {
+  useStackedTableLabels();
   const { t } = useText();
   const { me, can, signOut } = useConsoleSession();
   const { display, setDisplay } = useDisplay();
@@ -146,6 +149,7 @@ function Layout() {
     ...(can('platform.tenants.read') ? [{ id: 'customers', href: '/customers', label: t('pc.nav.customers'), icon: Building2, current: location.pathname.startsWith('/customers') }] : []),
     ...(can('platform.tenants.read') ? [{ id: 'requests', href: '/requests', label: t('pc.nav.requests'), icon: Inbox, current: location.pathname.startsWith('/requests') }] : []),
     ...(can('platform.fleet.read') ? [{ id: 'fleet', href: '/fleet', label: t('pc.nav.fleet'), icon: Layers, current: location.pathname.startsWith('/fleet') }] : []),
+    ...(can('platform.tenants.read') ? [{ id: 'estate', href: '/estate', label: t('pc.nav.estate'), icon: Gauge, current: location.pathname.startsWith('/estate') }] : []),
     ...(can('platform.environments.read') ? [{ id: 'environments', href: '/environments', label: t('pc.nav.environments'), icon: Copy, current: location.pathname.startsWith('/environments') }] : []),
     ...(can('platform.support.read') ? [{ id: 'support', href: '/support', label: t('pc.nav.support'), icon: LifeBuoy, current: location.pathname.startsWith('/support') }] : []),
     ...(can('platform.push_relay.read') ? [{ id: 'push-relay', href: '/push-relay', label: t('pc.nav.pushRelay'), icon: BellRing, current: location.pathname.startsWith('/push-relay') }] : []),
@@ -210,6 +214,7 @@ const routes = createRoutesFromElements(
       <Route path="/customers/:code" element={<Gate permission="platform.tenants.read"><CustomerPage /></Gate>} />
       <Route path="/requests" element={<Gate permission="platform.tenants.read"><RequestsPage /></Gate>} />
       <Route path="/fleet" element={<Gate permission="platform.fleet.read"><FleetPage /></Gate>} />
+      <Route path="/estate" element={<Gate permission="platform.tenants.read"><EstatePage /></Gate>} />
       <Route path="/environments" element={<Gate permission="platform.environments.read"><EnvironmentsPage /></Gate>} />
       <Route path="/support" element={<Gate permission="platform.support.read"><SupportPage /></Gate>} />
       <Route path="/push-relay" element={<Gate permission="platform.push_relay.read"><PushRelayPage /></Gate>} />
