@@ -240,5 +240,14 @@
   "run.error.stale": "کسی اور نے اس رن کو بدل دیا۔ صفحہ تازہ کر دیا گیا ہے۔",
   "run.list.denied": "آپ کو پے رول رنز تک رسائی نہیں۔",
   "run.stage.inputs_imported": "ان پٹس درآمد",
-  "run.payslips.link": "پے سلپس"
+  "run.payslips.link": "پے سلپس",
+  "run.open.title": "اس دور کی حاضری مکمل نہیں",
+  "run.open.days": "پراسیس نہ ہونے والے ملازم دن: {count}",
+  "run.open.exceptions": "کھلی حاضری استثنائیں: {count}",
+  "run.open.explain": "حساب اس دور کی حاضری اور چھٹی کو لاک کر دیتا ہے اور اس کے بعد کوئی انہیں تبدیل نہیں کرتا۔ پہلے انہیں مکمل کریں، یا بتائیں کہ پھر بھی حساب کیوں کرنا ہے۔",
+  "run.open.link": "حاضری کے ادوار",
+  "run.open.reason": "وجہ",
+  "run.open.reason.help": "حاضری کے لاک کے ساتھ محفوظ رہتی ہے۔ یہاں کوئی رقم نہ لکھیں۔",
+  "run.open.reason.missing": "وجہ بتائیں۔",
+  "run.open.accept": "قبول کر کے حساب کریں"
 }

@@ -49,8 +49,9 @@ export const payRunApi = {
     return { ...run, stageLog: Array.isArray(run.stageLog) ? run.stageLog : [], employees: run.employees ?? {} };
   },
   create: (payGroupId: string, payPeriodId: string) => requestJson<{ id: string; runNo?: string }>('POST', '/api/hrm/pay-runs', { body: { payGroupId, payPeriodId } }),
-  calculate: (id: string, acceptOpenItems: boolean) => requestJson<unknown>('POST', runUrl(id, '/calculate'), { body: { acceptOpenItems } }),
-  recalculate: (id: string, freshSnapshot: boolean) => requestJson<unknown>('POST', runUrl(id, '/recalculate'), { body: { freshSnapshot } }),
+  /** `accept`: the reason for locking the attendance with days not processed or exceptions open (S1.86b, R-2420); without it the server refuses such a period. */
+  calculate: (id: string, accept: string | null) => requestJson<unknown>('POST', runUrl(id, '/calculate'), { body: accept === null ? {} : { acceptOpenItems: true, reason: accept } }),
+  recalculate: (id: string, freshSnapshot: boolean, accept: string | null) => requestJson<unknown>('POST', runUrl(id, '/recalculate'), { body: { freshSnapshot, ...(accept === null ? {} : { acceptOpenItems: true, reason: accept }) } }),
   cancelCalculation: (id: string) => requestJson<unknown>('POST', runUrl(id, '/cancel-calculation')),
   validate: (id: string) => requestJson<ValidateAnswer>('POST', runUrl(id, '/validate')),
   flags: (id: string, flag: string | null, signal?: AbortSignal) => requestJson<FlagsAnswer>('GET', runUrl(id, `/flags${flag ? `?flag=${enc(flag)}` : ''}`), { signal }),

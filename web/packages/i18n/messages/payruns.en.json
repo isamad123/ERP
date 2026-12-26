@@ -240,5 +240,14 @@
   "run.error.stale": "Someone else changed this run. The page has been refreshed.",
   "run.list.denied": "You do not have access to payroll runs.",
   "run.stage.inputs_imported": "Inputs imported",
-  "run.payslips.link": "Payslips"
+  "run.payslips.link": "Payslips",
+  "run.open.title": "The attendance of this period is not finished",
+  "run.open.days": "Employee days not processed: {count}",
+  "run.open.exceptions": "Open attendance exceptions: {count}",
+  "run.open.explain": "The calculation locks the attendance and leave of the period, and nobody changes them afterwards. Finish them first, or say why you calculate all the same.",
+  "run.open.link": "Attendance periods",
+  "run.open.reason": "Reason",
+  "run.open.reason.help": "Kept with the attendance lock. Do not write an amount here.",
+  "run.open.reason.missing": "Give the reason.",
+  "run.open.accept": "Accept and calculate"
 }

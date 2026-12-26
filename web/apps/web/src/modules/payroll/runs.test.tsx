@@ -54,6 +54,44 @@ const button = (name: RegExp | string) => screen.getByRole('button', { name });
 beforeAll(async () => { await serverTextsReady; });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+describe('S1.86b FR-HRM-PAY-10 FR-XM-26 R-2420 a calculation while the attendance is not finished', () => {
+  const refuse = (path: string) => (method: string, url: string, body: unknown) => {
+    if (method !== 'POST' || !url.endsWith(path)) return undefined;
+    return (body as { acceptOpenItems?: boolean }).acceptOpenItems ? json({ id: 'r1' }, 202)
+      : problem(409, 'errors.hrm.attendance.lock.open_items', { lock: { outcome: 'Refused', unprocessedDays: 1240, openExceptions: 3 } });
+  };
+
+  it('names both numbers, asks for the reason and calculates with it; nothing is accepted without one', async () => {
+    await open('created', {}, HR, refuse('/calculate'));
+    await userEvent.click(button('Calculate'));
+    const dialog = await screen.findByRole('dialog', { name: 'The attendance of this period is not finished' });
+    expect(within(dialog).getByText('Employee days not processed: 1,240')).toBeTruthy();
+    expect(within(dialog).getByText('Open attendance exceptions: 3')).toBeTruthy();
+    expect(screen.queryByText(/unprocessedDays|openExceptions/)).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Accept and calculate' }));
+    expect(within(dialog).getByText('Give the reason.')).toBeTruthy();
+    expect(sent.filter((x) => x.url.endsWith('/calculate'))).toHaveLength(1);
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Reason/ }), ' First month, no clock yet ');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Accept and calculate' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sent.filter((x) => x.url.endsWith('/calculate')).map((x) => x.body)).toEqual([{}, { acceptOpenItems: true, reason: 'First month, no clock yet' }]);
+  });
+
+  it('a recalculation asks the same and keeps the choice of fresh data; cancelling sends nothing', async () => {
+    await open('calculated', {}, HR, refuse('/recalculate'));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Recalculate with fresh data' }));
+    await userEvent.click(button('Recalculate with fresh data'));
+    let dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(sent.filter((x) => x.url.endsWith('/recalculate'))).toHaveLength(1);
+    await userEvent.click(button('Recalculate with fresh data'));
+    dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'Checked by HR');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Accept and calculate' }));
+    await vi.waitFor(() => expect(sent.filter((x) => x.url.endsWith('/recalculate')).at(-1)?.body).toEqual({ freshSnapshot: true, acceptOpenItems: true, reason: 'Checked by HR' }));
+  });
+});
+
 describe('FR-HRM-PAY-10 the run page and its stage bar', () => {
   it('shows the stage bar with the current stage marked in words, the totals in exact money and the counts', async () => {
     await open('validated');
