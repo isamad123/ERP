@@ -9,6 +9,7 @@ import { salaryApi, type SalaryLine, type SalaryRow } from '../../api/salary';
 import { useShell } from '../../shell/context';
 import { SalaryDialog } from './salary-form';
 import { CONFIDENTIAL, LoadProblem, Loading, SALARY_KEY, useCode, useShown } from './salary-parts';
+import './salary-tab.css';
 
 export default function SalaryPanel({ employmentId, companyId, startOn, onSaved }: { employmentId: string; companyId: string; startOn?: string; onSaved?: () => void }) {
   const { t, server } = useText();
@@ -31,7 +32,7 @@ export default function SalaryPanel({ employmentId, companyId, startOn, onSaved 
       {a.mayChange && writable && can('hrm.salary_structures.read', companyId) && <div><Button variant="primary" onPress={() => setGiving(true)}>{t(latest ? 'sal.give.change' : 'sal.give.first')}</Button></div>}
       {a.history.length === 0 ? <EmptyState title={t('sal.none')} /> : a.current === null && <Banner tone="info">{t('sal.none.now')}</Banner>}
       {[...a.history].reverse().map((r) => (
-        <section key={r.id} className="erp-card erp-stack" aria-labelledby={`erp-sal-${r.id}`}>
+        <section key={r.id} className="erp-card erp-stack erp-sal-card" aria-labelledby={`erp-sal-${r.id}`}>
           <h3 id={`erp-sal-${r.id}`} className="erp-h4">
             {t(r.validTo ? 'sal.fromTo' : 'sal.fromOn', { from: shown.day(r.validFrom), to: shown.day(r.validTo) })}{r.current && <> <StatusChip status="active" label={t('sal.now')} /></>}
           </h3>

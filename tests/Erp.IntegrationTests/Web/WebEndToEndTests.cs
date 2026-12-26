@@ -840,7 +840,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 var company = (Guid)(await new NpgsqlCommand("select id from org.companies where lower(code) = lower($1)", c) { Parameters = { new NpgsqlParameter { Value = code } } }.ExecuteScalarAsync(Ct))!;
                 var branch = (Guid)(await new NpgsqlCommand("select id from org.branches where company_id = $1 order by created_at, id limit 1", c) { Parameters = { new NpgsqlParameter { Value = company } } }.ExecuteScalarAsync(Ct))!;
                 var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime);
-                var start = new DateOnly(today.Year, today.Month, 1);
+                var start = new DateOnly(today.Year, today.Month, 1).AddMonths(-1); // last month: a run is calculated only after the period's cut-off date
                 var end = start.AddMonths(1).AddDays(-1);
                 var joined = start.AddMonths(-6);
                 var mark = Guid.NewGuid().ToString("N")[..6];
@@ -849,7 +849,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 async Task<Guid> Row(string table, params (string Column, object? Value)[] values) =>
                     (Guid)(await factory.InsertAsync(catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == table), values.ToDictionary(v => v.Column, v => v.Value, StringComparer.Ordinal), Ct))["id"]!;
                 var group = await Row("hrm.pay_groups", ("company_id", company), ("code", "PG" + mark.ToUpperInvariant()), ("frequency", "monthly"), ("is_active", true), ("currency_code", "PKR"), ("rounding_mode", "half_even"));
-                await Row("hrm.pay_periods", ("company_id", company), ("pay_group_id", group), ("status", "open"), ("start_date", start), ("end_date", end), ("cut_off_date", end), ("payment_date", end));
+                var payPeriod = await Row("hrm.pay_periods", ("company_id", company), ("pay_group_id", group), ("status", "open"), ("start_date", start), ("end_date", end), ("cut_off_date", end), ("payment_date", end));
                 var unit = await Row("org.org_units");
                 var person = await Row("hrm.persons", ("first_name", "Zara" + mark), ("middle_name", null), ("last_name", "Paid"), ("merged_into_person_id", null), ("anonymised_at", null));
                 var employment = await Row("hrm.employments", ("company_id", company), ("person_id", person), ("user_ref", null), ("status", "active"), ("employee_type", "permanent"), ("is_primary", true),
@@ -857,6 +857,17 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 var change = await Row("hrm.employment_events", ("company_id", company), ("employment_id", employment));
                 await Row("hrm.employment_assignments", ("company_id", company), ("employment_id", employment), ("event_id", change), ("org_unit_id", unit), ("branch_id", branch),
                     ("valid_from", joined), ("valid_to", null), ("location_id", null), ("manager_employment_id", null), ("pay_group_id", group));
+                var month = await Row("hrm.attendance_periods", ("company_id", company), ("pay_group_id", group), ("pay_period_id", payPeriod), ("period_start", start), ("period_end", end), ("status", "open"));
+                await using (var days = new NpgsqlCommand("""
+                    insert into hrm.attendance_days (id, company_id, employment_id, work_date, day_type, result, worked_minutes, late_minutes, early_minutes, overtime_minutes, explanation, period_id, processed_at,
+                                                     created_at, created_by, updated_at, updated_by)
+                    select gen_random_uuid(), $1, $2, d::date, 'working', 'present', 480, 0, 0, 0, '{}'::jsonb, $7, $5, $5, $6, $5, $6 from generate_series($3::date, $4::date, interval '1 day') d
+                    """, c, tx) // every day of the month is worked and processed: the calculation locks the attendance
+                { Parameters = { new() { Value = company }, new() { Value = employment }, new() { Value = start }, new() { Value = end }, new() { Value = clock.UtcNow }, new() { Value = BaselineSeed.SystemUserId }, new() { Value = month } } })
+                {
+                    await days.ExecuteNonQueryAsync(Ct);
+                }
+
                 await tx.CommitAsync(Ct);
                 return Results.Ok(new { employment, name = "Zara" + mark, group = "PG" + mark.ToUpperInvariant(), start, today });
             }

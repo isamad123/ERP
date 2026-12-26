@@ -151,7 +151,7 @@ describe('FR-HRM-PAY-04 FR-XM-32 salary structures', () => {
   });
 
   it('GHR-06 hides defaults the server did not send, and sends nothing for them', async () => {
-    const { defaultAmount: _a, defaultPercent: _p, ...bare } = STRUCTURE.components[0]!;
+    const bare = Object.fromEntries(Object.entries(STRUCTURE.components[0]!).filter(([key]) => key !== 'defaultAmount' && key !== 'defaultPercent'));
     api((m, u) => (m === 'PUT' ? json(STRUCTURE) : u.includes('/salary-structures/s1/detail') ? json({ ...STRUCTURE, components: [bare], history: [bare] }) : null));
     open(<StructuresScreen />, shell(ALL), '/s1');
     expect(await screen.findByText('Not shown to you')).toBeTruthy();
@@ -192,7 +192,7 @@ describe('FR-HRM-PAY-06 GHR-06 the salary of an employee', () => {
   });
 
   it('shows no amount the server left out', async () => {
-    const { grossAmount: _g, ...rest } = SALARY;
+    const rest = Object.fromEntries(Object.entries(SALARY).filter(([key]) => key !== 'grossAmount'));
     api((_m, u) => (u.includes('/compensation') ? json(answerOf({ current: rest, mayChange: false, history: [{ ...rest, lines: [{ id: 'x1', componentId: 'basic', componentCode: 'BASIC', kind: 'earning', units: null }] }] })) : null));
     show(<SalaryPanel employmentId="emp1" companyId={COMPANY} />, shell(ALL));
     expect(await screen.findAllByText('Not shown to you')).toHaveLength(2);

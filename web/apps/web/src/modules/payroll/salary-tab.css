@@ -1,0 +1,4 @@
+/* The salary tab (S1.86): the card of one arrangement keeps its own padding (S1.79c: cards leave it to the screen). */
+.erp-sal-card {
+  padding: var(--space-5);
+}

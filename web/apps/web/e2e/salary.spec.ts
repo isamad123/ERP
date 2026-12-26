@@ -31,7 +31,7 @@ async function component(page: Page, code: string, order: string, version: (dial
   await page.goto('/payroll/components/new');
   await field(page, 'Code').fill(code);
   await page.getByRole('textbox', { name: /English/ }).fill(`Test ${code}`);
-  await page.getByRole('button', { name: /^Kind/ }).click();
+  await page.getByRole('button', { name: /Kind$/ }).click();
   await page.getByRole('option', { name: 'Earning' }).click();
   await field(page, 'Payslip order').fill(order);
   if (oneTime) await page.getByRole('switch', { name: /One time/i }).click({ force: true });
@@ -48,10 +48,11 @@ async function component(page: Page, code: string, order: string, version: (dial
 }
 
 async function approve(page: Page, subject: string, shows: string[]) {
-  await page.goto('/approvals');
-  await page.getByRole('tab', { name: /Approvals of changes/ }).click();
+  await page.goto('/approvals/changes');
   const card = page.getByRole('listitem').filter({ hasText: subject }).first();
   for (const text of shows) await expect(card).toContainText(text);
+  await accessible(page, `approval of ${subject}`);
+  await shot(page, `salary-approval-${shows.length > 0 && shows[0]!.includes(':') ? 'pay' : 'structure'}-en-light-1280`);
   await card.getByRole('button', { name: /^Approve/ }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox').fill('Checked');
@@ -113,8 +114,7 @@ test('FR-HRM-PAY-02 to PAY-07 FR-XM-32 from a component to a calculated run: set
   await give.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText(/Until then nothing changes/)).toBeVisible();
   await expect(page.getByText('No salary has been given yet')).toBeVisible();
-  await page.goto('/approvals');
-  await page.getByRole('tab', { name: /Approvals of changes/ }).click();
+  await page.goto('/approvals/changes');
   await expect(page.getByText('Your changes waiting for someone else')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Approve/ })).toHaveCount(0);
   await approve(second.page, seed.name, [`${BASIC}: 100000.5`, STAFF]);
@@ -137,7 +137,7 @@ test('FR-HRM-PAY-02 to PAY-07 FR-XM-32 from a component to a calculated run: set
   await expect(page.getByRole('table')).toContainText('2,500.25');
   await expect(page.getByRole('table')).toContainText(seed.name);
 
-  // 5. The run holds the salary, the component worked out from it and the input: 100,000.50 + 45,000.23 (45% of it, rounded) + 2,500.25.
+  // 5. The run holds the salary, the component worked out from it and the input: 100,000.50 + 45,000.22 (45% of it is 45,000.225; the pay group rounds a half to the even cent) + 2,500.25.
   await page.goto('/payroll/runs');
   await page.getByRole('button', { name: /^New|Create|Start/ }).first().click();
   const start = page.getByRole('dialog');
@@ -146,15 +146,11 @@ test('FR-HRM-PAY-02 to PAY-07 FR-XM-32 from a component to a calculated run: set
   await page.getByRole('option').first().click();
   await start.getByRole('button', { name: 'Start run' }).click();
   await page.getByRole('button', { name: 'Calculate', exact: true }).click();
-  const calculate = page.getByRole('dialog');
-  const open = calculate.getByRole('checkbox');
-  if (await open.count()) await calculate.locator('.erp-checkbox').first().click();
-  await calculate.getByRole('button', { name: /Calculate/ }).click();
   await expect(page.getByText('The calculation was started.')).toBeVisible();
   await server.worker();
   await page.reload();
   await expect(page.getByRole('navigation', { name: 'Stages of the run' })).toContainText('Calculated (now)');
-  await expect(page.getByRole('main')).toContainText('147,500.98');
+  await expect(page.getByRole('main')).toContainText('147,500.97');
   await shot(page, 'salary-calculated-run-en-light-1280');
   await page.goto('/payroll/inputs');
   await pick(page, page.getByRole('main'), /Pay group/, seed.group);
@@ -186,7 +182,7 @@ test('NFR-11 NFR-12 GHR-06 the salary pages in English and Urdu at three widths;
         await page.goto(screen.path);
         await expect(page.locator('main h1')).toBeVisible();
         if (screen.name === 'tab') await page.getByRole('tab', { name: language === 'ur' ? 'تنخواہ' : 'Salary', exact: true }).click();
-        await expect(page.locator('main table').first()).toBeVisible();
+        await expect(page.locator('main table, main ul').first()).toBeVisible(); // a phone's width shows cards
         await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
         expect(await page.evaluate(() => document.documentElement.dir)).toBe(language === 'ur' ? 'rtl' : 'ltr');
         await fitsWidth(page).catch((e: Error) => { throw new Error(`${screen.name} ${language} ${width}: ${e.message}`); });
