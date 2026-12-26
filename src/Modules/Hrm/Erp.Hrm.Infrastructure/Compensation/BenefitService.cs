@@ -459,9 +459,10 @@ internal sealed class BenefitService(
             return PeopleResult.Fields(errors);
         }
 
-        // A claim has only the company as its own scope: who may act on it is decided by the data scope of the employee's enrolment (its read grant), and the claim's own permission is checked above.
+        // A claim has only the company as its own scope: who may act on it is decided by the data scope of the employee's enrolment, also for the right to submit (S1.84b, R-2288): an employee,
+        // who submits their own, submits nothing for the people another role lets them read.
         var enrolment = await db.Set<BenefitEnrollment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == request.EnrollmentId, cancellationToken).ConfigureAwait(false);
-        if (enrolment is null || !await scope.AllowsAsync(enrolment, BenefitEnrollmentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (enrolment is null || !await scope.AllowsActionAsync(enrolment, BenefitEnrollmentAccess.Scope, CompensationPermissions.ClaimsCreate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound; // another person's enrolment is not described
         }

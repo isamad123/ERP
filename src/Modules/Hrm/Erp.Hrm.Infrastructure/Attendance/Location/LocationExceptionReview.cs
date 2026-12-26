@@ -176,9 +176,12 @@ internal static class LocationExceptionDecision
 /// files while the exception is open; the employee, the people with an open approval task of its review, whoever may decide this exception and readers of attendance exceptions whose data scope covers
 /// it and whose role shows personal fields of an exception (S1.84a, R-2280) may read; sensitive files are for the same people. Only location exceptions carry files.
 /// </summary>
-internal sealed class LocationExceptionAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner
+internal sealed class LocationExceptionAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner, ISensitiveFilesOwner
 {
     public string OwnerType => LocationNames.ExceptionOwnerType;
+
+    /// <summary>A proof may show an illness or a family matter, and nobody marks one when uploading: every one is sensitive (S1.84b, R-2295).</summary>
+    public bool FilesAreSensitive => true;
 
     public async Task<AttachmentOwnerAccess?> AccessAsync(Guid ownerId, CancellationToken cancellationToken)
     {

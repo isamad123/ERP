@@ -306,7 +306,7 @@ internal sealed class TaxTableVersionHandler(IServiceProvider services, IDataSco
         // A tenant-wide version is decided only by an approver whose grant covers all companies (review S1.36b finding 6).
         return plan.CompanyId is null
             ? await caller.CoversCompanyAsync(PayPermissions.ChangeApprove, null, cancellationToken).ConfigureAwait(false)
-            : await scope.AllowsAsync(new StatutoryTable { CompanyId = plan.CompanyId }, StatutoryTableAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+            : await scope.AllowsActionAsync(new StatutoryTable { CompanyId = plan.CompanyId }, StatutoryTableAccess.Scope, ApprovePermission, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
     }
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => RunAsync(change, transaction, false, cancellationToken);

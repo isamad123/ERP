@@ -201,7 +201,7 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
                 return false;
             }
 
-            var parent = await via.ParentPredicateAsync(new ParentPredicates(this, target.Resource, grants, cancellationToken)).ConfigureAwait(false);
+            var parent = await via.ParentPredicateAsync(new ParentPredicates(this, target.ScopeResource, grants, cancellationToken)).ConfigureAwait(false);
             return await via.AllowsAsync(row, parent, SourceOf(source), cancellationToken).ConfigureAwait(false);
         }
 
@@ -238,7 +238,7 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         {
             // Located through the parent (scope: {via: column}): the child's resource and action pick the grants and their
             // scopes; the parent's locators place the rows (review S1.06 finding 1).
-            var parent = await via.ParentPredicateAsync(new ParentPredicates(this, target.Resource, grants, cancellationToken)).ConfigureAwait(false);
+            var parent = await via.ParentPredicateAsync(new ParentPredicates(this, target.ScopeResource, grants, cancellationToken)).ConfigureAwait(false);
             if (parent is { Body: ConstantExpression { Value: false } })
             {
                 return Expression.Lambda<Func<T, bool>>(Expression.Constant(false), e);
@@ -247,7 +247,7 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
             return via.Compose(parent, SourceOf(source));
         }
 
-        var clause = await ClauseAsync(target, target.Resource, grants, e, cancellationToken).ConfigureAwait(false);
+        var clause = await ClauseAsync(target, target.ScopeResource, grants, e, cancellationToken).ConfigureAwait(false);
         return clause is null ? null : Expression.Lambda<Func<T, bool>>(clause, e);
     }
 

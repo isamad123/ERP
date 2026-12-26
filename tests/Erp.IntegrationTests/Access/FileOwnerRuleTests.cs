@@ -91,12 +91,14 @@ public sealed class FileOwnerRuleTests(TenancyFixture fx) : IAsyncLifetime
 
         var row = await _h.RowAsync(o.Table, org.Company, values, Ct);
         var owner = (Guid)row[o.OwnerColumn]!;
-        var file = await FileAsync(type, owner, org.Company, sensitive: type is not ("hrm.person_photos" or "hrm.leave_requests")); // a sensitive leave file is for no mere reader at all (S1.32b), a photo is never one
+        var file = await FileAsync(type, owner, org.Company, sensitive: type is not "hrm.person_photos"); // a photo is never one
+
+        var opened = type == "hrm.leave_requests" ? [] : new[] { file }; // a paper of a leave request is for no mere reader at all (S1.32b; every one is sensitive since S1.84b, R-2295)
 
         // The same rights without the masks open the file: what is refused below is refused by the field rules.
         var open = await FilesAsync(await ReaderAsync(o.Rights, ("*", "class:salary", "read_only")), type, owner);
         Assert.Equal(HttpStatusCode.OK, open.Status);
-        Assert.Contains(file, open.Files);
+        Assert.Equal(opened, open.Files);
 
         Assert.Equal(HttpStatusCode.NotFound, (await FilesAsync(await ReaderAsync(o.Rights, Masks), type, owner)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await FilesAsync(await _h.UserAsync(Ct, null, "auditor"), type, owner)).Status);
@@ -104,7 +106,7 @@ public sealed class FileOwnerRuleTests(TenancyFixture fx) : IAsyncLifetime
         // An administrator gives the files back with one rule that names them.
         var given = await FilesAsync(await ReaderAsync(o.Rights, [.. Masks, (o.Opens.Resource, o.Opens.Field, "read_only")]), type, owner);
         Assert.Equal(HttpStatusCode.OK, given.Status);
-        Assert.Contains(file, given.Files);
+        Assert.Equal(opened, given.Files);
 
         // An auditor who is also an employee: each role is judged by itself, so the employee role, which has no such rule but covers one's own records only, opens nobody else's file.
         var (auditor, auditorUser) = await org.HireAsync("auditor");
@@ -118,17 +120,18 @@ public sealed class FileOwnerRuleTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task R2002_FR_HRM_EXP_02_S184a_an_auditor_checks_ordinary_receipts_and_does_not_get_one_marked_sensitive()
+    public async Task R2295_FR_HRM_EXP_02_GHR_06_a_receipt_counts_as_sensitive_whoever_uploaded_it_and_whenever()
     {
         var org = await ReportOrg.CreateAsync(_h, withPolicy: false);
         var (_, managerUser) = await org.HireAsync("line_manager");
         var manager = await _h.ScalarAsync<Guid>("select id from hrm.employments where user_ref = $1", Ct, managerUser);
         var (member, _) = await org.HireAsync(manager: manager);
         var claim = (Guid)(await _h.RowAsync("hrm.expense_claims", org.Company, new Dictionary<string, object?> { ["employment_id"] = member, ["status"] = "approved" }, Ct))["id"]!;
-        var receipt = await FileAsync("hrm.expense_claims", claim, org.Company, sensitive: false);
+        var receipt = await FileAsync("hrm.expense_claims", claim, org.Company, sensitive: false); // as the browser stored it: nobody marked it
         var medical = await FileAsync("hrm.expense_claims", claim, org.Company, sensitive: true);
 
-        Assert.Equal([receipt], (await FilesAsync(await _h.UserAsync(Ct, null, "auditor"), "hrm.expense_claims", claim)).Files);
+        Assert.Empty((await FilesAsync(await _h.UserAsync(Ct, null, "auditor"), "hrm.expense_claims", claim)).Files);
+        Assert.Equal(2, (await FilesAsync(await ReaderAsync(["hrm.expense_claims.read"], [.. Masks, ("hrm.expense_claims", "class:personal", "read_only")]), "hrm.expense_claims", claim)).Files.Count); // one rule gives them back
         foreach (var user in new[] { managerUser, org.Hr, await _h.UserAsync(Ct, null, "payroll_officer") })
         {
             Assert.Equal(new[] { receipt, medical }.Order(), (await FilesAsync(user, "hrm.expense_claims", claim)).Files.Order());
@@ -142,11 +145,11 @@ public sealed class FileOwnerRuleTests(TenancyFixture fx) : IAsyncLifetime
         var (manager, managerUser) = await org.HireAsync("line_manager");
         var (member, _) = await org.HireAsync(manager: manager);
 
-        // The line manager: ordinary files of the team's leave as before (a sensitive one stays with the parties, the approver and HR, S1.32b), proofs of attendance requests, goals and learning, handover evidence.
+        // The line manager: leave papers while deciding only (they stay with the parties, the approver and HR, S1.32b, R-2295), proofs of attendance requests, goals and learning, handover evidence.
         var leave = (Guid)(await _h.RowAsync("hrm.leave_requests", org.Company, new Dictionary<string, object?> { ["employment_id"] = member, ["status"] = "approved" }, Ct))["id"]!;
         var ordinary = await FileAsync("hrm.leave_requests", leave, org.Company, sensitive: false);
         var certificate = await FileAsync("hrm.leave_requests", leave, org.Company, sensitive: true);
-        Assert.Equal([ordinary], (await FilesAsync(managerUser, "hrm.leave_requests", leave)).Files);
+        Assert.Empty((await FilesAsync(managerUser, "hrm.leave_requests", leave)).Files);
         Assert.Equal(new[] { ordinary, certificate }.Order(), (await FilesAsync(org.Hr, "hrm.leave_requests", leave)).Files.Order());
         foreach (var (type, table, column, ownerColumn) in new[]
                  {

@@ -54,7 +54,7 @@ internal static class RecordFileRules
 
     public static FieldCatalog ParallelRuns { get; } = Column(ParallelRunAccess.Fields, "file_id");
 
-    /// <summary>Receipts somebody marked sensitive; an ordinary receipt is a paper of the company's spending.</summary>
+    /// <summary>Receipts: every one counts as sensitive, because a receipt may show an illness and nobody marks it (S1.84b, R-2295).</summary>
     public static FieldCatalog ExpenseClaims { get; } = Of(ExpenseClaimAccess.Fields, Files, Personal);
 
     /// <summary>Compliance filings somebody marked sensitive; an ordinary filing is a paper of the company (review L5).</summary>

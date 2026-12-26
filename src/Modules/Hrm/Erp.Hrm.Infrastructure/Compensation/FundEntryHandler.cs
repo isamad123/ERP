@@ -64,7 +64,7 @@ internal sealed class FundEntryHandler(IServiceProvider services, IDataScopeFilt
             probe = await db.Set<ProvidentFundAccount>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, cancellationToken).ConfigureAwait(false) ?? probe;
         }
 
-        return await scope.AllowsAsync(probe, ProvidentFundAccountAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        return await scope.AllowsActionAsync(probe, ProvidentFundAccountAccess.Scope, ApprovePermission, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
     }
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => RunAsync(change, transaction, apply: false, cancellationToken);

@@ -466,7 +466,7 @@ internal sealed class SalaryHoldReleaseHandler(IServiceProvider services, IDataS
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var hold = await db.Set<SalaryHold>().AsNoTracking().FirstOrDefaultAsync(h => h.Id == plan.HoldId && h.CompanyId == plan.CompanyId, cancellationToken).ConfigureAwait(false);
-        return hold is not null && await scope.AllowsAsync(hold, SalaryHoldAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        return hold is not null && await scope.AllowsActionAsync(hold, SalaryHoldAccess.Scope, ApprovePermission, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
     }
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => RunAsync(change, transaction, false, cancellationToken);

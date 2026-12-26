@@ -156,9 +156,12 @@ internal sealed class DutyRequestHandler(IServiceProvider services, IClock clock
 /// data scope covers it (HR's company) and whose role shows personal fields of a request (S1.84a, R-2280) may read; the parties and the people who may make requests for this person (data scope) may add or
 /// delete while the request waits for a decision, and read after it (a manager for the team); sensitive files are for the same people. Nobody else, and nothing in another company's scope.
 /// </summary>
-internal sealed class RegularizationAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner
+internal sealed class RegularizationAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner, ISensitiveFilesOwner
 {
     public string OwnerType => AttendanceRequestEvents.RegularizationOwnerType;
+
+    /// <summary>A proof may show an illness or a family matter, and nobody marks one when uploading: every one is sensitive (S1.84b, R-2295).</summary>
+    public bool FilesAreSensitive => true;
 
     public async Task<AttachmentOwnerAccess?> AccessAsync(Guid ownerId, CancellationToken cancellationToken)
     {
@@ -183,9 +186,12 @@ internal sealed class RegularizationAttachmentOwner(HrmDbContext db, ICurrentAct
 }
 
 /// <summary>Proof files of a duty request (slice S1.30b, R-161; owner type <c>hrm.duty_requests</c>): the same rules as <see cref="RegularizationAttachmentOwner"/>.</summary>
-internal sealed class DutyRequestAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner
+internal sealed class DutyRequestAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner, ISensitiveFilesOwner
 {
     public string OwnerType => AttendanceRequestEvents.DutyOwnerType;
+
+    /// <summary>A proof may show an illness or a family matter, and nobody marks one when uploading: every one is sensitive (S1.84b, R-2295).</summary>
+    public bool FilesAreSensitive => true;
 
     public async Task<AttachmentOwnerAccess?> AccessAsync(Guid ownerId, CancellationToken cancellationToken)
     {

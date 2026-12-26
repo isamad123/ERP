@@ -326,7 +326,7 @@ internal sealed class PreviousEmployerChangeHandler(IServiceProvider services, I
         }
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
-        return await scope.AllowsAsync(new PreviousEmployerIncome { CompanyId = plan.CompanyId, EmploymentId = plan.EmploymentId }, PreviousEmployerIncomeAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        return await scope.AllowsActionAsync(new PreviousEmployerIncome { CompanyId = plan.CompanyId, EmploymentId = plan.EmploymentId }, PreviousEmployerIncomeAccess.Scope, ApprovePermission, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
     }
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => RunAsync(change, transaction, apply: false, cancellationToken);

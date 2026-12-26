@@ -89,7 +89,7 @@ internal sealed class SeparationReverseHandler(IServiceProvider services, IDataS
         await using var db = await LeaveOnTransaction.OpenAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var row = await ReadRowAsync(db, change, cancellationToken).ConfigureAwait(false);
         return row is not null && !await IsOwnAsync(db, row, cancellationToken).ConfigureAwait(false)
-            && await scope.AllowsAsync(row, SeparationAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+            && await scope.AllowsActionAsync(row, SeparationAccess.Scope, ApprovePermission, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
     }
 
     private Task<bool> IsOwnAsync(HrmDbContext db, Separation row, CancellationToken cancellationToken)

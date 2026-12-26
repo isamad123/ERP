@@ -76,7 +76,7 @@ public sealed class AttachmentService(
         }
 
         // S1.67a (R-999): an owner whose files are evidence keeps every one sensitive, so each read of it is access-logged whatever the uploader sent.
-        if (uploadOwner is ISensitiveFilesOwner { FilesAreSensitive: true })
+        if (AlwaysSensitive(upload.OwnerType))
         {
             upload = upload with { IsSensitive = true };
         }
@@ -152,10 +152,10 @@ public sealed class AttachmentService(
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
         var rows = await Notifications.NotificationConsumer.ReadAsync(c, null, $"""
             select {FileRows.Columns} from doc.files f
-            where f.owner_type = $1 and f.owner_id = $2 and f.status <> 'deleted' and f.archived_at is null and {FileRows.IsHead} and ($3 or not f.is_sensitive)
+            where f.owner_type = $1 and f.owner_id = $2 and f.status <> 'deleted' and f.archived_at is null and {FileRows.IsHead} and ($3 or not (f.is_sensitive or $4))
             order by f.created_at desc, f.id
-            """, FileRows.Read, cancellationToken, ownerType, ownerId, access.CanReadSensitive).ConfigureAwait(false);
-        return [.. rows.Select(r => r.ToInfo())];
+            """, FileRows.Read, cancellationToken, ownerType, ownerId, access.CanReadSensitive, AlwaysSensitive(ownerType)).ConfigureAwait(false);
+        return [.. rows.Select(r => Marked(r).ToInfo())];
     }
 
     public async Task<AttachmentInfo?> GetAsync(Guid fileId, CancellationToken cancellationToken)
@@ -181,10 +181,10 @@ public sealed class AttachmentService(
                 select id from doc.files where id = $1
                 union all select n.id from doc.files n join newer w on n.previous_file_id = w.id)
             select {FileRows.Columns} from doc.files f where f.id in (select id from older union select id from newer) and f.status <> 'deleted'
-              and (f.id = $1 or (($2 or not f.is_sensitive) and f.archived_at is null))
+              and (f.id = $1 or (($2 or not (f.is_sensitive or $3)) and f.archived_at is null))
             order by f.version_no desc
-            """, FileRows.Read, cancellationToken, fileId, access.CanReadSensitive).ConfigureAwait(false);
-        return [.. rows.Select(r => r.ToInfo())];
+            """, FileRows.Read, cancellationToken, fileId, access.CanReadSensitive, AlwaysSensitive(file.OwnerType)).ConfigureAwait(false);
+        return [.. rows.Select(r => Marked(r).ToInfo())];
     }
 
     public async Task<AttachmentContent> DownloadAsync(Guid fileId, CancellationToken cancellationToken)
@@ -375,9 +375,16 @@ public sealed class AttachmentService(
             return null;
         }
 
+        file = Marked(file);
         var access = await OwnerAccessAsync(file.OwnerType, file.OwnerId, ct, throwUnknown: false).ConfigureAwait(false);
         return access is { CanRead: true } && (!file.IsSensitive || access.CanReadSensitive) ? file : null;
     }
+
+    /// <summary>Whether every file of the owner is sensitive (<see cref="ISensitiveFilesOwner"/>).</summary>
+    private bool AlwaysSensitive(string ownerType) => owners.Any(o => o is ISensitiveFilesOwner { FilesAreSensitive: true } && string.Equals(o.OwnerType, ownerType, StringComparison.Ordinal));
+
+    /// <summary>The file as it is judged and shown: one stored before its owner's files became sensitive counts as sensitive too, so nothing stored has to be rewritten (S1.84b, R-2295).</summary>
+    private FileRow Marked(FileRow file) => !file.IsSensitive && AlwaysSensitive(file.OwnerType) ? file with { IsSensitive = true } : file;
 
     private async Task<AttachmentOwnerAccess> OwnerAccessAsync(string ownerType, Guid ownerId, CancellationToken ct, bool throwUnknown = true)
     {

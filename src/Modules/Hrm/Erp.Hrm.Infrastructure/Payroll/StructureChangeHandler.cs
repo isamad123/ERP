@@ -34,7 +34,7 @@ internal sealed class StructureChangeHandler(IServiceProvider services, IDataSco
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var source = new DbContextScopeSource(db);
         var probe = new SalaryStructure { CompanyId = plan.CompanyId, Code = string.Empty, NameI18n = JsonDocument.Parse("{}") };
-        return await scope.AllowsAsync(probe, SalaryStructureAccess.Scope, "read", source, cancellationToken).ConfigureAwait(false);
+        return await scope.AllowsActionAsync(probe, SalaryStructureAccess.Scope, ApprovePermission, source, cancellationToken).ConfigureAwait(false);
     }
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>

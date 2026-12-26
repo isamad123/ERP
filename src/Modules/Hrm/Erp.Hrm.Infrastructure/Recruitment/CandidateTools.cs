@@ -465,7 +465,14 @@ internal sealed class CandidateMergeHandler(IServiceProvider services, IDataScop
         }
 
         await using var db = await OnAsync(transaction, cancellationToken).ConfigureAwait(false);
-        return (await MergePlanner.PreviewAsync(db, scope, payload.SourceId, payload.TargetId, cancellationToken).ConfigureAwait(false)).Refusal is not { Outcome: PeopleOutcome.NotFound };
+        if ((await MergePlanner.PreviewAsync(db, scope, payload.SourceId, payload.TargetId, cancellationToken).ConfigureAwait(false)).Refusal is { Outcome: PeopleOutcome.NotFound })
+        {
+            return false;
+        }
+
+        // The right to approve counts for applications of its own company only (S1.84b, R-2288).
+        var mine = await scope.ApplyActionAsync(db.Set<JobApplication>().AsNoTracking(), ApplicationAccess.Scope, ApprovePermission, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        return await mine.AnyAsync(a => a.CandidateId == payload.SourceId, cancellationToken).ConfigureAwait(false) && await mine.AnyAsync(a => a.CandidateId == payload.TargetId, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)

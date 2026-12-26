@@ -202,9 +202,12 @@ internal sealed class LeaveCancellationHandler(IServiceProvider services, IClock
 /// employee or the person who applied while it is a draft, or a writer of leave requests in scope while it is a draft or waiting for approval. Sensitive
 /// files (medical certificates): the employee, the person who applied, the open-task approvers and the writers in scope (HR), not every reader.
 /// </summary>
-internal sealed class LeaveRequestAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner
+internal sealed class LeaveRequestAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner, ISensitiveFilesOwner
 {
     public string OwnerType => LeaveWorkflowValues.OwnerType;
+
+    /// <summary>A proof may show an illness or a family matter, and nobody marks one when uploading: every one is sensitive (S1.84b, R-2295).</summary>
+    public bool FilesAreSensitive => true;
 
     public async Task<AttachmentOwnerAccess?> AccessAsync(Guid ownerId, CancellationToken cancellationToken)
     {

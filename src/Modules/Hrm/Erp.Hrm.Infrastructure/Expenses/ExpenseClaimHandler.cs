@@ -193,9 +193,12 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
 /// marked sensitive is for the same people, of the readers only those whose role shows personal fields of a claim (S1.84a, R-2280; an ordinary receipt is a paper of the
 /// company's spending, which an auditor checks). Nobody else, and nothing in another company's scope.
 /// </summary>
-internal sealed class ExpenseClaimAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner
+internal sealed class ExpenseClaimAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner, ISensitiveFilesOwner
 {
     public string OwnerType => ExpenseEvents.OwnerType;
+
+    /// <summary>A proof may show an illness or a family matter, and nobody marks one when uploading: every one is sensitive (S1.84b, R-2295).</summary>
+    public bool FilesAreSensitive => true;
 
     public async Task<AttachmentOwnerAccess?> AccessAsync(Guid ownerId, CancellationToken cancellationToken)
     {
