@@ -37,7 +37,8 @@
       "enum": [
         "biometric",
         "email",
-        "sms"
+        "sms",
+        "sftp"
       ]
     },
     "provider": {

@@ -74,7 +74,11 @@ public sealed class ExportFiles(ITenantConnectionProvider tenant, ITenantContext
     }
 
     /// <summary>Destroys the content of an expired export's file and marks its row purged (as retention does); true when this call did it.</summary>
-    public async Task<bool> PurgeAsync(Guid fileId, Guid by, CancellationToken cancellationToken)
+    /// <remarks>
+    /// With <paramref name="contentFirst"/> the content goes before the commit, while the changed row is locked (so no legal hold can come in between): a content that cannot be removed leaves the row as it was
+    /// and the file is due again at the next run (archive copies of exchanged files, R-2086). Without it the row is committed first and a failed removal leaves an encrypted, unreferenced content (S1.11c1 review finding 8).
+    /// </remarks>
+    public async Task<bool> PurgeAsync(Guid fileId, Guid by, CancellationToken cancellationToken, bool contentFirst = false)
     {
         var now = clock.UtcNow;
         string storageKey;
@@ -96,10 +100,19 @@ public sealed class ExportFiles(ITenantConnectionProvider tenant, ITenantContext
             }
 
             await FileRows.LogAsync(c, tx, file, "delete", [("status", file.Status, FileStatuses.Deleted), ("content", "stored", "destroyed")], by, ActorKinds.Job, AuditSources.Job, audit.CorrelationId, null, now, cancellationToken).ConfigureAwait(false);
+            if (contentFirst)
+            {
+                await store.DeleteAsync(storageKey, cancellationToken).ConfigureAwait(false);
+            }
+
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        await store.DeleteAsync(storageKey, cancellationToken).ConfigureAwait(false);
+        if (!contentFirst)
+        {
+            await store.DeleteAsync(storageKey, cancellationToken).ConfigureAwait(false);
+        }
+
         return true;
     }
 }

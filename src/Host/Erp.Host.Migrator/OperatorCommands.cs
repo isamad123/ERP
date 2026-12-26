@@ -150,6 +150,11 @@ public static class OperatorCommands
                                                          the customer's own mail server (on-premises); password from ERP_MAIL_PASSWORD [as]
           mail clear --tenant <code>                     back to the operator relay and its sender address [as]
           mail show --tenant <code>
+          connector sftp-set --tenant <code> --connector <code> --name <n> --host <h> [--port 22] --username <u> --fingerprint <SHA256:...>
+                             --auth password|key       an SFTP server for file exchange: address, user, host key and credential together;
+                                                         ERP_SFTP_PASSWORD, or ERP_SFTP_KEY_FILE (a key without a passphrase)  [as]
+          connector sftp-clear --tenant <code> --connector <code>   switches it off and forgets its credential [as]
+          connector list --tenant <code>                 the SFTP servers of a customer (docs/runbooks/file-exchange.md)
           fleet plan --limit <percent> --parallel <n> [--batch-size <n>] [--canaries <code,...>] [--flagged yes|no]
                      [--tenants <code,...>] [--backup yes|no] [--continue-after-canary yes|no]                [as]
                                                          plans a release of pending migrations in batches, canaries first (S1.63a)
@@ -260,6 +265,7 @@ public static class OperatorCommands
                     }
                 }).ConfigureAwait(false),
                 "mail show" => await MailShowAsync(context, cancellationToken).ConfigureAwait(false),
+                "connector sftp-set" or "connector sftp-clear" or "connector list" => await SftpAsync(context, command, cancellationToken).ConfigureAwait(false),
                 "fleet plan" or "fleet start" or "fleet status" or "fleet pause" or "fleet resume" or "fleet abort" or "fleet retry" or "fleet hold" or "fleet maintenance" or "fleet rollback"
                     => await FleetCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock, Context.Migrations,
                         (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
@@ -834,6 +840,38 @@ public static class OperatorCommands
         var actor = await c.AuthorizedAsync(PlatformPermissions.TenantsMail, command, CancellationToken.None).ConfigureAwait(false);
         await action(new MailSetup(Context.ControlPlane, c.Secrets, c.Clock, Context.Migrations), actor.Email).ConfigureAwait(false);
         await c.Output.WriteLineAsync($"{c.Option("tenant")}: mail connector saved").ConfigureAwait(false);
+        return 0;
+    }
+
+    /// <summary>Slice S1.74d (FR-KRN-INT-06, FR-ADM-INT-03, R-2070): a customer's SFTP servers. They are connectors like the mail server, so the same operator right sets them; the credential comes from the environment, never from the command line.</summary>
+    private static async Task<int> SftpAsync(Context c, string command, CancellationToken cancellationToken)
+    {
+        var setup = new Erp.Kernel.Infrastructure.Itg.FileExchange.SftpSetup(Context.ControlPlane, c.Secrets, c.Clock, Context.Migrations);
+        var tenant = c.Option("tenant");
+        if (command == "connector list")
+        {
+            await c.ActorAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var s in await setup.ListAsync(tenant, cancellationToken).ConfigureAwait(false))
+            {
+                await c.Output.WriteLineAsync($"{s.Code}\t{(s is { SetByOperator: false, Status: "active" } ? "ignored: changed outside this command, set it again" : s.Status)}\t{s.Username}@{s.Host}:{s.Port}\tSHA256:{s.Fingerprint}\t{s.Auth} {(s.HasCredential ? "stored" : "missing")}").ConfigureAwait(false);
+            }
+
+            return 0;
+        }
+
+        var actor = await c.AuthorizedAsync(PlatformPermissions.TenantsMail, command, cancellationToken).ConfigureAwait(false);
+        if (command == "connector sftp-clear")
+        {
+            var cleared = await setup.ClearAsync(tenant, c.Option("connector"), actor.Email, cancellationToken).ConfigureAwait(false);
+            await c.Output.WriteLineAsync(cleared ? $"{tenant}: SFTP server {c.Option("connector")} switched off" : $"{tenant}: no SFTP server {c.Option("connector")}").ConfigureAwait(false);
+            return cleared ? 0 : 3;
+        }
+
+        var auth = c.OptionalOption("auth") ?? "password";
+        var credential = auth == "key" ? Env("ERP_SFTP_KEY_FILE") is { } file ? await File.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false) : null : Env("ERP_SFTP_PASSWORD");
+        await setup.SetAsync(tenant, c.Option("connector"), c.Option("name"), c.Option("host"), Int(c.OptionalOption("port") ?? "22"), c.Option("username"), c.Option("fingerprint"), auth, credential ?? string.Empty, actor.Email,
+            cancellationToken).ConfigureAwait(false);
+        await c.Output.WriteLineAsync($"{tenant}: SFTP server {c.Option("connector")} saved").ConfigureAwait(false);
         return 0;
     }
 

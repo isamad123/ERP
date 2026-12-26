@@ -261,6 +261,27 @@
       "scan": false,
       "reason": "the product's own texts and the customer's configuration words (names of settings, roles, permissions, templates, routes, lists); no person's record"
     },
+    "itg.file_exchanges": {
+      "columns": {
+        "status": {
+          "strategy": "set",
+          "value": "paused"
+        },
+        "paused_reason": {
+          "strategy": "null"
+        },
+        "definition": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "itg.file_exchange_runs": {
+      "columns": {
+        "file_name": {
+          "strategy": "null"
+        }
+      }
+    },
     "itg.connectors": {
       "columns": {
         "credentials_ref": {

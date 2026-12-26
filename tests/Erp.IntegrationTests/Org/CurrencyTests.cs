@@ -101,6 +101,88 @@ public sealed class CurrencyTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_ADM_LOC_03_S174d_a_rate_type_is_renamed_and_retired_and_a_retired_one_keeps_its_rates_and_takes_no_new_one()
+    {
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var (from, to) = (await NewCodeAsync(), await NewCodeAsync());
+        await _h.PostAsync(admin, "/api/ref/currencies", Currency(from, "G", 2, null), Ct);
+        await _h.PostAsync(admin, "/api/ref/currencies", Currency(to, "H", 2, null), Ct);
+        var code = "bud_" + Guid.NewGuid().ToString("N")[..6];
+        var type = (await _h.PostAsync(admin, "/api/ref/exchange-rate-types", new { code, name = new { en = "Budget" } }, Ct)).Json.GetProperty("id").GetGuid();
+        object Rate(string date) => new { rateTypeId = type, fromCurrency = from, toCurrency = to, rateDate = date, rate = 2 };
+        Expect(HttpStatusCode.Created, await _h.PostAsync(admin, "/api/ref/exchange-rates", Rate("2026-01-01"), Ct));
+
+        var path = "/api/ref/exchange-rate-types/" + type;
+        Expect(HttpStatusCode.OK, await _h.PutAsync(admin, path, new { name = new { en = "Budget 2026", ur = "بجٹ 2026" }, isActive = false }, Ct));
+        var refused = await _h.PostAsync(admin, "/api/ref/exchange-rates", Rate("2026-01-02"), Ct);
+        Expect(HttpStatusCode.BadRequest, refused);
+        Assert.Contains("errors.org.rate_type_retired", refused.Body, StringComparison.Ordinal);
+        using var imported = await ImportAsync(admin, $"rate_type,from,to,date,rate\n{code},{from},{to},2026-02-01,1.5\n");
+        Assert.Equal(HttpStatusCode.BadRequest, imported.StatusCode);
+        await using var owner = await _h.OwnerAsync(null, Ct);
+        Assert.Equal(1L, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from ref.exchange_rates where rate_type_id = $1", Ct, type));
+        Assert.Equal("Budget 2026", await AccessHarness.ScalarAsync<string>(owner, "select name_i18n ->> 'en' from ref.exchange_rate_types where id = $1 and not is_active", Ct, type));
+        Assert.Equal(1L, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from aud.change_log where entity_type = 'ref.exchange_rate_types' and entity_id = $1 and action = 'update'", Ct, type));
+
+        Expect(HttpStatusCode.OK, await _h.PutAsync(admin, path, new { name = new { en = "Budget 2026" }, isActive = true }, Ct));
+        Expect(HttpStatusCode.Created, await _h.PostAsync(admin, "/api/ref/exchange-rates", Rate("2026-01-02"), Ct));
+        Expect(HttpStatusCode.BadRequest, await _h.PutAsync(admin, path, new { name = new { ur = "x" }, isActive = true }, Ct));
+        Expect(HttpStatusCode.NotFound, await _h.PutAsync(admin, "/api/ref/exchange-rate-types/" + Guid.NewGuid(), new { name = new { en = "x" }, isActive = true }, Ct));
+        var clerk = await _h.UserAsync(Ct, null, "business_user");
+        Expect(HttpStatusCode.Forbidden, await _h.PutAsync(clerk, path, new { name = new { en = "x" }, isActive = true }, Ct));
+    }
+
+    private static readonly string[] RateDays = ["2026-03-02", "2026-03-04", "2026-03-10"];
+    private static readonly int[] MondayToFriday = [5, 1, 2, 3, 4];
+
+    [Fact]
+    public async Task FR_ADM_LOC_03_S174d_the_gap_report_lists_the_expected_days_without_a_rate_and_leaves_an_unset_type_unchecked()
+    {
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var (from, to) = (await NewCodeAsync(), await NewCodeAsync());
+        await _h.PostAsync(admin, "/api/ref/currencies", Currency(from, "J", 2, null), Ct);
+        await _h.PostAsync(admin, "/api/ref/currencies", Currency(to, "K", 2, null), Ct);
+        var type = (await _h.PostAsync(admin, "/api/ref/exchange-rate-types", new { code = "gap_" + Guid.NewGuid().ToString("N")[..6], name = new { en = "Daily" } }, Ct)).Json.GetProperty("id").GetGuid();
+        foreach (var day in RateDays)
+        {
+            Expect(HttpStatusCode.Created, await _h.PostAsync(admin, "/api/ref/exchange-rates", new { rateTypeId = type, fromCurrency = from, toCurrency = to, rateDate = day, rate = 2 }, Ct));
+        }
+
+        var report = $"/api/ref/exchange-rate-gaps?rateTypeId={type}&from=2026-03-01&to=2026-03-10";
+        var unset = (await _h.GetAsync(admin, report, Ct)).Json.GetProperty("types")[0];
+        Assert.False(unset.GetProperty("checked").GetBoolean());
+        Assert.Empty(unset.GetProperty("pairs").EnumerateArray());
+
+        // Monday to Friday; Thursday 5 March is a public holiday, Friday 6 March an optional one (an ordinary day for most, so a rate is expected).
+        await using var owner = await _h.OwnerAsync(null, Ct);
+        var calendar = Guid.CreateVersion7();
+        await AccessHarness.ExecAsync(owner, "insert into ref.calendars (id, code, name_i18n, source, is_active, created_at, created_by, updated_at, updated_by) values ($1, $2, '{\"en\":\"Bank days\"}', 'tenant', true, now(), $3, now(), $3)", Ct, calendar, "cal" + calendar.ToString("N")[^8..], admin);
+        await AccessHarness.ExecAsync(owner, "insert into ref.holidays (id, calendar_id, holiday_date, name_i18n, kind, is_tentative, created_at, created_by, updated_at, updated_by) values (gen_random_uuid(), $1, '2026-03-05', '{\"en\":\"A\"}', 'public', false, now(), $2, now(), $2), (gen_random_uuid(), $1, '2026-03-06', '{\"en\":\"B\"}', 'optional', false, now(), $2, now(), $2)", Ct, calendar, admin);
+        var path = "/api/ref/exchange-rate-types/" + type;
+        Expect(HttpStatusCode.OK, await _h.PutAsync(admin, path, new { name = new { en = "Daily" }, isActive = true, expectedInterval = "working_day", expectedWeekdays = MondayToFriday, calendarId = calendar }, Ct));
+        var pair = (await _h.GetAsync(admin, report, Ct)).Json.GetProperty("types")[0].GetProperty("pairs")[0];
+        Assert.Equal((from, to, 6, 3), (pair.GetProperty("fromCurrency").GetString(), pair.GetProperty("toCurrency").GetString(), pair.GetProperty("expected").GetInt32(), pair.GetProperty("missing").GetInt32()));
+        Assert.Equal(["2026-03-03/2026-03-03", "2026-03-06/2026-03-09"], pair.GetProperty("gaps").EnumerateArray().Select(g => g.GetProperty("from").GetString() + "/" + g.GetProperty("to").GetString()));
+
+        foreach (var bad in new object[]
+        {
+            new { name = new { en = "x" }, isActive = true, expectedInterval = "weekly" },
+            new { name = new { en = "x" }, isActive = true, expectedInterval = "working_day" },
+            new { name = new { en = "x" }, isActive = true, expectedInterval = "working_day", expectedWeekdays = new[] { 8 }, calendarId = calendar },
+            new { name = new { en = "x" }, isActive = true, expectedInterval = "working_day", expectedWeekdays = new[] { 1 }, calendarId = Guid.NewGuid() },
+            new { name = new { en = "x" }, isActive = true, expectedInterval = "day", calendarId = calendar },
+        })
+        {
+            Assert.Contains("errors.org.rate_expected_invalid", (await _h.PutAsync(admin, path, bad, Ct)).Body, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("errors.org.rate_gap_period", (await _h.GetAsync(admin, "/api/ref/exchange-rate-gaps?from=2026-03-02&to=2026-03-01", Ct)).Body, StringComparison.Ordinal);
+        Assert.Contains("errors.org.rate_gap_period", (await _h.GetAsync(admin, "/api/ref/exchange-rate-gaps?from=2025-01-01&to=2026-03-01", Ct)).Body, StringComparison.Ordinal);
+        Expect(HttpStatusCode.NotFound, await _h.GetAsync(admin, $"/api/ref/exchange-rate-gaps?rateTypeId={Guid.NewGuid()}&from=2026-03-01&to=2026-03-02", Ct));
+        Expect(HttpStatusCode.Forbidden, await _h.GetAsync(await _h.UserAsync(Ct), report, Ct));
+    }
+
+    [Fact]
     public async Task FR_KRN_LOC_04_S174c_an_import_writes_every_row_or_none()
     {
         var admin = await _h.UserAsync(Ct, null, "tenant_admin");

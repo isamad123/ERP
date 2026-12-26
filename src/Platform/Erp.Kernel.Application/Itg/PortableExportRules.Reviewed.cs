@@ -60,7 +60,7 @@ public static partial class PortableExportRules
         """,
         ["itg"] =
         """
-        account_mappings accounting_event_exports accounting_events connectors export_jobs import_batch_errors import_batch_rows import_batches
+        account_mappings accounting_event_exports accounting_events connectors export_jobs file_exchanges import_batch_errors import_batch_rows import_batches
         import_templates journal_exports report_schedule_runs report_schedules webhook_attempts webhook_deliveries webhook_endpoints
         """,
         ["ntf"] =

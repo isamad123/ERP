@@ -34,6 +34,8 @@ using Erp.Kernel.Api.Itg;
 using Erp.Kernel.Infrastructure.Itg;
 using Erp.Kernel.Infrastructure.Itg.Journal;
 using Erp.Kernel.Infrastructure.Itg.Portable;
+using Erp.Kernel.Infrastructure.Itg.Connectors;
+using Erp.Kernel.Infrastructure.Itg.FileExchange;
 using Erp.Kernel.Infrastructure.Itg.ReportSchedules;
 using Erp.Kernel.Infrastructure.Itg.Webhooks;
 using Erp.Kernel.Api.Access;
@@ -133,6 +135,7 @@ public static partial class ApiHost
         services.AddKernelWebhooks(); // S1.74b: the webhook manager
         services.AddKernelReportSchedules(); // S1.74b2: scheduled report delivery
         services.AddKernelPortableExport(); // S1.74b2 (FR-ADM-DAT-09)
+        services.AddKernelFileExchange(config).AddKernelConnectors(); // S1.74d (FR-KRN-INT-06, FR-ADM-INT-03)
         services.AddKernelApiClients(); // S1.27c: API clients, key authentication, rate limits and usage
         services.AddScoped<Erp.Kernel.Contracts.Access.ApiClientContext>();
         services.AddHostedService<ApiUsageFlushService>();
@@ -470,6 +473,8 @@ public static partial class ApiHost
         api.MapApiClientEndpoints(); // S1.27c
         api.MapWebhookEndpoints(); // S1.74b
         api.MapReportScheduleEndpoints(); // S1.74b2
+        api.MapFileExchangeEndpoints(); // S1.74d
+        api.MapConnectorEndpoints(); // S1.74d
         api.MapPortableExportEndpoints(); // S1.74b2 (FR-ADM-DAT-09)
         api.MapDeviceEndpoints(); // S1.61a
         Erp.Kernel.Api.Sync.SyncEndpoints.MapSyncEndpoints(api); // S1.61b

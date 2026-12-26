@@ -97,6 +97,9 @@ public static class KernelJobs
         services.AddSingleton<IJobHandler, Itg.Webhooks.WebhookSendJob>(); // S1.74b (FR-KRN-INT-02)
         services.AddSingleton<IJobHandler, Itg.ReportSchedules.ReportDeliveryJob>(); // S1.74b2 (FR-ADM-OPS-10)
         services.AddSingleton<IJobHandler, Itg.ReportSchedules.ReportScheduleRunJob>();
+        services.AddSingleton<IJobHandler, Itg.FileExchange.FileExchangeJob>(); // S1.74d (FR-KRN-INT-06)
+        services.AddSingleton<IJobHandler, Itg.FileExchange.FileExchangeRunJob>();
+        services.AddSingleton<IJobHandler, Itg.Connectors.ConnectorCheckJob>(); // S1.74d (FR-ADM-INT-03)
         return services;
     }
 

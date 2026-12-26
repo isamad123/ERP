@@ -21,6 +21,15 @@ public sealed partial class ExchangeRateType : global::Erp.BuildingBlocks.Domain
     /// <summary>name_i18n</summary>
     public global::System.Text.Json.JsonDocument NameI18n { get; set; } = null!;
 
+    /// <summary>expected_interval: how often a rate is expected; empty means the gap report does not check the type</summary>
+    public string? ExpectedInterval { get; set; }
+
+    /// <summary>expected_weekdays: working_day: the weekdays a rate is expected on, as digits in order, 1 (Monday) to 7 (Sunday), for example 12345</summary>
+    public string? ExpectedWeekdays { get; set; }
+
+    /// <summary>calendar_id: plain uuid of ref.calendars, checked by the service (a foreign key cannot be added to a table of an earlier slice); working_day: public and religious holidays of this calendar expect no rate</summary>
+    public global::System.Guid? CalendarId { get; set; }
+
     /// <summary>is_active</summary>
     public bool IsActive { get; set; } = true;
 

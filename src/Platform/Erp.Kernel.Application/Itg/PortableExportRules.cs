@@ -36,7 +36,7 @@ public static partial class PortableExportRules
     /// </summary>
     private static readonly Dictionary<string, string> GovernedBy = new(StringComparer.Ordinal)
     {
-        ["hrm.announcement_audience"] = "hrm.announcements.read", ["hrm.application_answers"] = "hrm.applications.read", ["hrm.application_files"] = "hrm.applications.read",
+        ["itg.file_exchanges"] = "itg.file_exchanges.manage", ["hrm.announcement_audience"] = "hrm.announcements.read", ["hrm.application_answers"] = "hrm.applications.read", ["hrm.application_files"] = "hrm.applications.read",
         ["hrm.application_stage_history"] = "hrm.applications.read", ["hrm.asset_issues"] = "hrm.assets.manage", ["hrm.asset_returns"] = "hrm.assets.manage",
         ["hrm.asset_types"] = "hrm.assets.manage", ["hrm.assets"] = "hrm.assets.manage", ["hrm.consumable_entitlements"] = "hrm.assets.manage", ["hrm.consumable_issues"] = "hrm.assets.manage",
         ["hrm.attendance_month_totals"] = "hrm.attendance_days.read", ["hrm.calibration_adjustments"] = "hrm.calibration_adjustments.manage",
@@ -103,7 +103,7 @@ public static partial class PortableExportRules
         ["iam.login_attempts"] = Security, ["iam.one_time_tokens"] = Security, ["iam.trusted_devices"] = Security, ["iam.field_key_hosts"] = Security,
         ["ntf.push_tokens"] = Security, ["ntf.outbound_messages"] = Security, ["hrm.payslip_passwords"] = Security, ["hrm.candidate_verifications"] = Security, ["hrm.public_rate_windows"] = Machinery,
         ["iam.maker_checker_requests"] = Machinery, ["cfg.form_drafts"] = Machinery, ["ntf.in_app_items"] = Machinery, ["itg.client_actions"] = Machinery, ["itg.upload_sessions"] = Machinery,
-        ["itg.portable_exports"] = Machinery, ["doc.print_jobs"] = Machinery, ["iam.devices"] = Security,
+        ["itg.portable_exports"] = Machinery, ["itg.file_exchange_runs"] = Machinery, ["itg.connector_events"] = Machinery, ["doc.print_jobs"] = Machinery, ["iam.devices"] = Security,
         ["hrm.case_members"] = Confidential, ["hrm.case_notes"] = Confidential, ["hrm.case_stage_log"] = Confidential, ["hrm.case_actions"] = Confidential, ["hrm.case_exports"] = Confidential,
         ["hrm.cases"] = Confidential, ["hrm.case_anonymous_reporters"] = Anonymous, ["hrm.survey_responses"] = Anonymous, ["hrm.poll_votes"] = Anonymous, ["hrm.review_assignments"] = Anonymous, ["hrm.survey_holds"] = Anonymous, ["hrm.poll_holds"] = Anonymous,
     };
@@ -149,7 +149,7 @@ public static partial class PortableExportRules
         ["hrm.form_responses"] = ("context_type not in ('review', 'exit')", Confidential),
         // The same rule for everybody, the requester included: an exit that waits or was refused is nobody's record yet (R-1748, R-1756).
         ["hrm.separations"] = ("status in ('accepted', 'completed')", Confidential),
-        ["doc.files"] = ("owner_type not like 'hrm.case%' and owner_type not in ('itg.portable_exports', 'doc.print_jobs')", Confidential),
+        ["doc.files"] = ("owner_type not like 'hrm.case%' and owner_type not in ('itg.portable_exports', 'doc.print_jobs', 'itg.file_exchange_runs')", Confidential),
         ["wf.workflow_instances"] = ("document_type <> 'hrm.case_decision'", Confidential),
         ["wf.workflow_tasks"] = ("instance_id not in (select id from wf.workflow_instances where document_type = 'hrm.case_decision')", Confidential),
         ["wf.workflow_history"] = ("instance_id not in (select id from wf.workflow_instances where document_type = 'hrm.case_decision')", Confidential),
