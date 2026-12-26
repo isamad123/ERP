@@ -102,7 +102,7 @@ public sealed class WebhookApiTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Accepted, test.Status);
         var delivery = test.Json.GetProperty("id").GetGuid();
         Assert.Equal("webhook.test", test.Text("eventCode"));
-        // R-2577: the copy of the event's values is sent to the receiver and answered by no generated list or record.
+        // R-2625: the copy of the event's values is sent to the receiver and answered by no generated list or record.
         var admin = await _h.UserAsync(Ct, null, "tenant_admin");
         foreach (var path in new[] { "/api/itg/webhook-deliveries", $"/api/itg/webhook-deliveries/{delivery}" })
         {

@@ -244,7 +244,7 @@ public sealed class ChangeAuditInterceptor(AuditCatalog catalog) : SaveChangesIn
             foreach (var (column, redacted, before, after) in fieldsToLog)
             {
                 var fieldClass = row.Table.ClassOf(column);
-                changes.Add(await protector.FieldAsync(row.Table.Table, column, fieldClass, redacted || row.Table.Withheld?.Contains(column) == true, before, after, row.Action == "create", row.Action == "delete" && after is null, IsPersonal(fieldClass) ? subject : null, cancellationToken).ConfigureAwait(false));
+                changes.Add(await protector.FieldAsync(row.Table.Table, column, fieldClass, redacted, before, after, row.Action == "create", row.Action == "delete" && after is null, IsPersonal(fieldClass) ? subject : null, cancellationToken).ConfigureAwait(false));
             }
 
             var usesSubject = fieldsToLog.Exists(f => IsPersonal(row.Table.ClassOf(f.Column))) && subject is not null;

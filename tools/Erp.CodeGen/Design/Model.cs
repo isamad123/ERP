@@ -88,7 +88,7 @@ public sealed class Column
     public bool ApiCreateOnly { get; set; }
 
     /// <summary>
-    /// A readable column the generated API never answers, in no list, record or export, and of which the field rules know nothing (design key <c>api_withheld</c>, CR-213, R-2577): only a hand-written view with rules
+    /// A readable column the generated API never answers, in no list, record or export, and of which the field rules know nothing (design key <c>api_withheld</c>, CR-213, R-2625): only a hand-written view with rules
     /// of its own shows it, for example the message log, which leaves out the text of salary and sign-in e-mails.
     /// </summary>
     public bool ApiWithheld { get; set; }

@@ -165,7 +165,7 @@ public sealed class DeliveryLogApiTests(TenancyFixture fx) : IAsyncLifetime
 
     [Trait("Requirement", "GHR-06")]
     [Fact]
-    public async Task R2577_GHR_06_the_generated_list_record_and_export_never_answer_the_text_of_a_message()
+    public async Task R2625_GHR_06_the_generated_list_record_and_export_never_answer_the_text_of_a_message()
     {
         var admin = await _h.UserAsync(Ct, null, "tenant_admin");
         var employee = await _h.UserAsync(Ct, null, "business_user");

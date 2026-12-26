@@ -291,7 +291,7 @@ public sealed partial class PrivacyTests
     }
 
     /// <summary>
-    /// What the copy of all data keeps in, a second person's approval included, stands in no generated list in plain sight either (R-2577): the column is withheld (<c>api_withheld</c>), or it has a class, so only a
+    /// What the copy of all data keeps in, a second person's approval included, stands in no generated list in plain sight either (R-2625): the column is withheld (<c>api_withheld</c>), or it has a class, so only a
     /// role that shows it does. The rest is listed with why it may be seen.
     /// </summary>
     private static readonly Dictionary<string, string> KeptInAndShown = new(StringComparer.Ordinal)
@@ -308,7 +308,7 @@ public sealed partial class PrivacyTests
     };
 
     [Fact]
-    public void GHR_06_R2577_a_column_the_copy_of_all_data_keeps_in_is_withheld_or_classed_in_every_generated_list()
+    public void GHR_06_R2625_a_column_the_copy_of_all_data_keeps_in_is_withheld_or_classed_in_every_generated_list()
     {
         var shown = Design.Value.DesignTables.Where(t => CodeGen.Emit.CSharpEmitter.HasApi(Design.Value, t) && PortableExportRules.Schemas.Contains(t.Schema))
             .SelectMany(t => CodeGen.Emit.CSharpEmitter.ResponseColumns(t).Where(c => c.FieldClass is null && PortableExportRules.ColumnOmitted(t.FullName, c.Name) is not null).Select(c => $"{t.FullName}.{c.Name}"));
