@@ -20,6 +20,9 @@ public sealed record TenantMigrationOutcome(string Code, bool Succeeded, int App
     /// <summary>The customer's own roles that hold a permission the shipped role excludes or one reserved to other roles: for its administrator to review (R-1928).</summary>
     public IReadOnlyList<string> RolesHoldingExcluded { get; init; } = [];
 
+    /// <summary>Shipped import templates the customer changed that do not read a column of their import type: its values are left out of a file, so its administrator decides (review S1.87 M2).</summary>
+    public IReadOnlyList<string> ImportTemplatesLeavingOut { get; init; } = [];
+
     /// <summary>Slice S1.63a (R-675): the kind of failure (<see cref="MigrationFailure"/>).</summary>
     public string? ErrorCode { get; init; }
 
@@ -79,6 +82,7 @@ public sealed class FleetMigrator(ControlPlaneOptions options, ISecretStore secr
             IEnumerable<string> modules = tenant.InstalledModules.Count == 0 ? [MigrationSet.Kernel] : tenant.InstalledModules;
             SchemaMigrationResult result;
             Access.AccessSetupResult access;
+            Itg.ImportSetupResult imports;
             await using (var owner = await provisioner.OpenTenantAsync(tenant, TenantLogins.Owner, cancellationToken).ConfigureAwait(false))
             {
                 result = await TenantSchemaMigrator.ApplyAsync(owner, migrations.TenantScripts(modules), clock, BaselineSeed.SystemUserId, cancellationToken).ConfigureAwait(false);
@@ -88,7 +92,7 @@ public sealed class FleetMigrator(ControlPlaneOptions options, ISecretStore secr
                 await Workflow.WorkflowSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
                 await Jobs.JobSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
                 await Notifications.NotificationSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
-                await Itg.ImportSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
+                imports = await Itg.ImportSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
                 await Metadata.OptionListSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
                 await Documents.Templates.TemplateSeedSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
                 await Setup.SetupTaskSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
@@ -96,8 +100,8 @@ public sealed class FleetMigrator(ControlPlaneOptions options, ISecretStore secr
 
             await provisioner.RecordVersionsAsync(actor, tenant, result, cancellationToken).ConfigureAwait(false);
             await SetStatusAsync(tenant, "ready", null, actor, cancellationToken).ConfigureAwait(false);
-            await AuditAsync(actor, "tenant.migrate", tenant, new { code = tenant.Code, applied = result.Applied, schema_version = result.SchemaVersion, warnings = access.ProtectedRoleProblems, grants_revoked = access.GrantsRevoked, roles_holding_excluded = access.RolesHoldingExcluded }, cancellationToken).ConfigureAwait(false);
-            return new TenantMigrationOutcome(tenant.Code, true, result.Applied, result.SchemaVersion, null) { Warnings = access.ProtectedRoleProblems, GrantsRevoked = access.GrantsRevoked, RolesHoldingExcluded = access.RolesHoldingExcluded };
+            await AuditAsync(actor, "tenant.migrate", tenant, new { code = tenant.Code, applied = result.Applied, schema_version = result.SchemaVersion, warnings = access.ProtectedRoleProblems, grants_revoked = access.GrantsRevoked, roles_holding_excluded = access.RolesHoldingExcluded, import_templates_leaving_out = imports.LeavingOut }, cancellationToken).ConfigureAwait(false);
+            return new TenantMigrationOutcome(tenant.Code, true, result.Applied, result.SchemaVersion, null) { Warnings = access.ProtectedRoleProblems, GrantsRevoked = access.GrantsRevoked, RolesHoldingExcluded = access.RolesHoldingExcluded, ImportTemplatesLeavingOut = imports.LeavingOut };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

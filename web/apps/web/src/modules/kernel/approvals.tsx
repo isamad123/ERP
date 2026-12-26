@@ -42,7 +42,8 @@ function Approvals({ tab }: { tab: 'tasks' | 'changes' }) {
   const counts = useQuery({ queryKey: ['wf', 'counts'], queryFn: workflow.counts, refetchOnMount: 'always' });
   const tasks = counts.data?.total ?? 0;
   const changeCount = counts.data?.changeApprovals ?? 0;
-  const showChanges = can('iam.maker_checker.approve') || can('iam.maker_checker_requests.read');
+  // S1.86 (R-2419): also whoever approves one kind of change only, a salary for example; the server knows the kinds.
+  const showChanges = can('iam.maker_checker.approve') || can('iam.maker_checker_requests.read') || counts.data?.seesChanges === true;
   const title = (key: MessageKey, count: number) => (count > 0 ? t('approvals.tab.count', { label: t(key), count: formatInteger(count, numbers) }) : t(key));
   return (
     <div className="erp-page erp-approvals">

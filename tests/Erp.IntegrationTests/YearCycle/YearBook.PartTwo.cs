@@ -132,10 +132,6 @@ internal sealed partial class YearBook
         foreach (var type in new[] { "ANNUAL", "CASUAL" })
         {
             var mine = entries.Where(e => e.Type == type && e.Year == lastDay.Year && e.On <= lastDay).ToList();
-            if (_asBuilt)
-            {
-                mine.RemoveAll(e => e.On == lastDay && e.Kind is "accrual" or "grant"); // defect D7: what is worked out for the last day comes after the move
-            }
             var left = mine.Sum(e => e.Quantity);
             var used = -mine.Where(e => e.Kind == "usage").Sum(e => e.Quantity);
             foreach (var carried in mine.Where(e => e.Expires is not null).ToList())

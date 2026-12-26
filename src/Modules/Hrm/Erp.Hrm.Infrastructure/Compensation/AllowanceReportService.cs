@@ -152,6 +152,9 @@ internal sealed class AllowanceExportReader(IServiceProvider services) : Erp.Ker
 
     public string ReadPermission => CompensationPermissions.AllowancesRead;
 
+    /// <summary>The filter knows <c>companyId</c> (S1.74d4, R-2570).</summary>
+    public bool LimitsToCompany => true;
+
     private static readonly (string Key, string Name)[] Columns =
     [
         ("employeeNo", "employeeNo"), ("name", "name"), ("componentCode", "componentCode"), ("componentName", "componentName"), ("kind", "kind"), ("currencyCode", "currencyCode"), ("amount", "amount"), ("percent", "percent"),

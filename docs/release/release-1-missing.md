@@ -13,8 +13,8 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | Built, but no test checks it | 1 |
 | Partly built: something it asks for is missing or untested | 136 |
 | The program can do it, but it waits for data or a check from outside | 18 |
-| In an open pull request | 8 |
-| Not built | 19 |
+| In an open pull request | 7 |
+| Not built | 20 |
 | Only a person can fulfil it | 5 |
 | **All of Release 1** | **869** |
 
@@ -41,7 +41,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 17. Most Urdu texts are machine-prepared and no native reviewer has signed them off. (NFR-13; Urdu reviewer)
 18. The Android app has never been run and measured on a real low-end phone. (FR-HRM-MOB-01; product owner)
 
-## Not built (19)
+## Not built (20)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
@@ -62,10 +62,11 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-PRF-10 (should) | No government confidential report routing. | ruled out so far; product owner may bring it back | R-1475; R-1610 (product owner left it out; no later ruling brings it back) |
 | FR-HRM-REC-13 (should) | No government hiring scoring, quotas or shortlists. | ruled out so far; product owner may bring it back | R-1311 |
 | FR-HRM-SSP-05 (should) | There is no WhatsApp self-service. | product owner (build it, or rule it out) | docs/slices/S1.26, S1.65 and S1.71 leave it out; no ruling found that removes it from the release |
+| FR-KRN-QAS-02 (should) | The page that shows payroll and finance each month whether the totals agree does not exist. The tie-out runs only inside the test simulation. | coordinator: no slice yet | R-2370; CR-202; S1.83c (#424 merged) |
 | FR-HRM-ERL-04 (could) | No union membership or collective agreement records. | ruled out so far; product owner may bring it back | R-1308 |
 | FR-HRM-WSP-34 (could) | No AI summaries of changes. | product owner (build it, or rule it out) | docs/slices/S1.69-workspaces-and-executive-dashboard.md (Could, not built) |
 
-## Being built (open pull requests) (8)
+## Being built (open pull requests) (7)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
@@ -76,7 +77,6 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-PAY-07 (must) | Payroll inputs cannot be imported from a file, and there is no screen to type a one-off adjustment. | build session S1.86 (in review) | R-174; review S1.35a finding 13; imports.json has no pay inputs; no web screen found in web/apps/web/src for /pay-inputs; R-2396; PR #426 |
 | FR-HRM-TRL-01 (must) | The server rules are built and tested; the phone that actually records is in open PR #419. | build session | PR #419 |
 | FR-HRM-TRL-04 (must) | The web screens are built and tested; recording by the phone's visible service is in open PR #419. | build session | PR #419 |
-| FR-KRN-QAS-02 (should) | The monthly tie-out report is in an open pull request. | build session | PR #424; CR-202 |
 
 ## Partly built (136)
 
@@ -253,7 +253,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
 | FR-HRM-MOB-05 (must) | Someone (product owner or tester) must measure the app on a real low-end phone and confirm the supported Android versions; only emulator start times and size limits exist. | tester with a real low-end phone | R-814; docs/performance/S1.65-mobile.md; docs/runbooks/mobile-support.md |
-| FR-HRM-MSEC-16 (must) | An outside tester must run the penetration test before release. The security review and the tester's brief are ready; the product owner holds both. | outside security tester | R-1781; R-2316; docs/security/release-1.1-pentest-brief.md |
+| FR-HRM-MSEC-16 (must) | An outside tester must run the penetration test before release. The security review and the tester's brief are ready. | outside security tester | R-1781; R-2316; R-2640 |
 | FR-HRM-ROA-01 (must) | The release owner confirms at the end that every phone function has its server part on the released version. | product owner | docs/release/go-live-checklist-1.md |
-| FR-HRM-ROA-04 (must) | The release owner must confirm no serious open defect or privacy finding, from the mobile review and the outside test. | product owner | docs/release/go-live-checklist-1.md; docs/security/release-1.1-mobile-review.md |
+| FR-HRM-ROA-04 (must) | The release owner must confirm no serious open defect or privacy finding, from the mobile review and the outside test. | product owner | docs/release/go-live-checklist-1.md; R-2640 |
 | FR-HRM-MUX-13 (should) | The product owner must run the prototype test with real users, or decide in writing to go without it. | product owner | R-921; docs/release/go-live-checklist-1.md |

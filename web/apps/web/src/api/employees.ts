@@ -39,7 +39,7 @@ export interface HirePerson {
 }
 export interface HireBody {
   personId?: string; person?: HirePerson; companyId: string; employeeType: string; joiningDate: string; employeeNo?: string; reasonCode?: string; notes?: string;
-  assignment?: { orgUnitId?: string; branchId?: string; title?: string; managerEmploymentId?: string };
+  assignment?: { orgUnitId?: string; branchId?: string; title?: string; managerEmploymentId?: string; payGroupId?: string };
 }
 export interface HireResult { person?: { id: string; personNo: string }; employment?: { id: string; employeeNo: string }; id?: string; employeeNo?: string }
 
@@ -67,7 +67,7 @@ export interface AffectedPeriod { kind: string; from: string; to: string; locked
 export interface ImpactAnswer { module: string; periods: AffectedPeriod[]; lastAttendanceDate?: string | null; notes: string[]; openItems?: string[] | null }
 export interface ImpactReport { backdated: boolean; earliestDate: string; answers: ImpactAnswer[]; flagged: AffectedPeriod[]; terminationNeedsOverride: boolean; summary: string; openItems?: string[] | null }
 export interface ChangeAssignment {
-  orgUnitId?: string; branchId?: string; locationId?: string; positionId?: string; gradeId?: string; title?: string; managerEmploymentId?: string; fte?: number; workSchedule?: string; isActing?: boolean; clear?: string[];
+  orgUnitId?: string; branchId?: string; locationId?: string; positionId?: string; gradeId?: string; title?: string; managerEmploymentId?: string; payGroupId?: string; fte?: number; workSchedule?: string; isActing?: boolean; clear?: string[];
 }
 export interface ChangeBody { kind: string; reasonCode: string; effectiveDate: string; notes?: string; correctsEventId?: string; assignment?: ChangeAssignment; employment?: { employeeType?: string; expectedEndDate?: string; clear?: string[] }; rowVersion?: number }
 export interface ChangeCheck { valid: boolean; needsApproval: boolean; status: string; impact: ImpactReport }

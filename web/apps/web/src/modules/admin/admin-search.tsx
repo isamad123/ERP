@@ -16,6 +16,7 @@ import { hrefOf, menuFor, type ScreenDeclaration } from '../../navigation/screen
 import { useShell } from '../../shell/context';
 import { findHelp } from './admin-help';
 import './admin-help-messages';
+import './admin-search.css';
 
 type Kind = 'page' | 'setting' | 'user' | 'role' | 'field' | 'route' | 'template' | 'job' | 'help';
 interface Hit { kind: Kind; name: string; href: string; words: string }
@@ -64,7 +65,7 @@ export default function AdminSearch({ screens, onClose }: { screens: readonly Sc
         {kinds.map((kind) => (
           <section key={kind} aria-labelledby={`ads-${kind}`}>
             <h3 id={`ads-${kind}`} className="erp-label">{t(`ads.kind.${kind}` as MessageKey)}</h3>
-            <ul>{found.filter((h) => h.kind === kind).slice(0, MOST).map((h) => <li key={h.href + h.name}><Link href={h.href} onPress={onClose}><bdi>{h.name}</bdi></Link></li>)}</ul>
+            <ul className="erp-search-hits">{found.filter((h) => h.kind === kind).slice(0, MOST).map((h) => <li key={h.href + h.name}><Link href={h.href} onPress={onClose}><bdi>{h.name}</bdi></Link></li>)}</ul>
           </section>
         ))}
       </div>

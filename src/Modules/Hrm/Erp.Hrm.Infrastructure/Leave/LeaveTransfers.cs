@@ -11,9 +11,12 @@ using Erp.Hrm.Application.Leave;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Employments;
 using Erp.Hrm.Contracts.Leave;
+using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Compensation;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Hrm.Infrastructure.Payroll.LoanTransfer;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Hrm.Infrastructure.Policies;
 using Erp.Kernel.Contracts.Jobs;
@@ -23,8 +26,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Hrm.Infrastructure.Leave;
 
-/// <summary>One leave type of the old employment in a transfer: its balance on the last day, the choice and what was or will be posted.</summary>
-internal sealed record LeaveTransferItem(Guid LeaveTypeId, string Code, int LeaveYear, decimal Balance, string Choice, Guid? TargetTypeId, string Status, Guid SourceId);
+/// <summary>One leave type of the old employment in a transfer: its balance on the last day, the choice and what was or will be posted. <c>Worked</c>: earned by the days or hours worked.</summary>
+internal sealed record LeaveTransferItem(Guid LeaveTypeId, string Code, int LeaveYear, decimal Balance, string Choice, Guid? TargetTypeId, string Status, Guid SourceId, bool Worked);
+
+/// <summary>A day after the last one that the old company still holds: leave taken (with its request), or an entry that added or took leave.</summary>
+internal sealed record LeaveAfterLastDay(Guid LeaveTypeId, string Code, DateOnly Date, string Kind, decimal Quantity, string? RequestNo);
 
 /// <summary>
 /// The leave side of a transfer between companies (slice S1.32 Build item 14, FR-XM-30, CR-095; replaces <c>hrm.todo_leave_ledger_transfer()</c>). On the
@@ -37,14 +43,26 @@ internal sealed record LeaveTransferItem(Guid LeaveTypeId, string Code, int Leav
 internal static class LeaveTransfers
 {
     public const string Source = "hrm.leave_transfer";
+    private const int MostDays = 10;
+
+    /// <summary>The entries that say something of a day itself: an expiry, a payout and a carry-over do not.</summary>
+    private static readonly string[] Counted = ["usage", "adjustment", "accrual", "grant", "comp_off_earned"];
+
     public const string Posted = "posted";
     public const string NeedsMapping = "needs_mapping";
     public const string NegativeLeft = "negative_left";
 
     public const string WaitingYearEnd = "waiting_year_end";
 
+    /// <summary>Leave earned by the days or hours worked: the last month counts once its attendance is locked, so the type waits until the old company's last payroll is final (R-2550).</summary>
+    public const string WaitingPayroll = "waiting_payroll";
+
     public static Guid SourceIdOf(Guid eventId, Guid leaveTypeId, Guid? lotId = null) =>
         new(SHA256.HashData(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"hrm.leave_transfer|{eventId:D}|{leaveTypeId:D}{(lotId is { } l ? "|" + l.ToString("D") : string.Empty)}"))).AsSpan(0, 16));
+
+    /// <summary>The source of a further part of the same type (R-2550): the number of entries before it tells the parts apart.</summary>
+    private static Guid FurtherSourceIdOf(Guid sourceId, int entriesBefore) =>
+        new(SHA256.HashData(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"hrm.leave_transfer|{sourceId:D}|further|{entriesBefore}"))).AsSpan(0, 16));
 
     /// <summary>The separation event of a transfer from the employment (in force), or null.</summary>
     public static async Task<EmploymentEvent?> SeparationAsync(HrmDbContext db, Guid fromEmploymentId, CancellationToken ct)
@@ -57,7 +75,8 @@ internal static class LeaveTransfers
     /// <summary>
     /// What the transfer does with each leave type of the old employment (computed, then compared with what the ledger already holds). A type with a
     /// balance in an earlier leave year that its year-end has not closed waits for it (<c>waiting_year_end</c>, review S1.32b finding 5): the year-end
-    /// carries that balance into the last day's year first, then the transfer moves it.
+    /// carries that balance into the last day's year first, then the transfer moves it. A type earned by the days or hours worked moves what is there at once and waits (<c>waiting_payroll</c>)
+    /// for the last month's part until the old company's last payroll is final; what came since is then due again, into the type the first part went to (R-2550).
     /// </summary>
     public static async Task<List<LeaveTransferItem>> PlanAsync(HrmDbContext db, IServiceProvider services, Employment from, Employment to, EmploymentEvent separation, CancellationToken ct)
     {
@@ -68,6 +87,7 @@ internal static class LeaveTransfers
         var types = await db.Set<LeaveType>().AsNoTracking().Where(t => t.CompanyId == from.CompanyId && !t.IsDeleted).OrderBy(t => t.Code).ToListAsync(ct).ConfigureAwait(false);
         var targets = await db.Set<LeaveType>().AsNoTracking().Where(t => t.CompanyId == to.CompanyId && !t.IsDeleted && t.IsActive).ToListAsync(ct).ConfigureAwait(false);
         var marker = Marker(separation);
+        var payrollFinal = await LoanTransfers.PayrollFinalAsync(db, from.Id, lastDay, ct).ConfigureAwait(false);
         var items = new List<LeaveTransferItem>();
         foreach (var type in types)
         {
@@ -76,21 +96,32 @@ internal static class LeaveTransfers
             var lines = await LeaveBalances.LinesAsync(db, from.Id, type.Id, year.Year, ct).ConfigureAwait(false);
             var sourceId = SourceIdOf(separation.Id, type.Id);
             var moved = await db.Set<LeaveLedger>().AsNoTracking().Where(x => x.SourceType == Source && x.EmploymentId == from.Id && x.LeaveTypeId == type.Id && x.Reason == marker)
-                .Select(x => x.Quantity).ToListAsync(ct).ConfigureAwait(false);
+                .Select(x => new { x.Id, x.Quantity, x.SourceId }).ToListAsync(ct).ConfigureAwait(false);
             var posted = moved.Count > 0;
-            var balance = posted ? -moved.Sum() : LeaveLots.Project(lines.Where(l => l.Date <= lastDay), lastDay).Closing;
+            var worked = type.IsActive && rules?.Entitlement.IsWorked == true;
+            var waits = worked && !payrollFinal;
+            var left = posted && !worked ? 0m : LeaveLots.Project(UpTo(lines, lastDay, [.. moved.Select(m => m.Id)]), lastDay).Closing;
             var earlier = posted ? null : await EarlierOpenYearAsync(db, from, type, year.Year, ct).ConfigureAwait(false);
-            if (balance == 0m && !posted && earlier is null)
+            if (left == 0m && !posted && !waits && earlier is null)
             {
                 continue;
             }
 
-            var target = targets.FirstOrDefault(t => string.Equals(t.Code, type.Code, StringComparison.OrdinalIgnoreCase) && t.Counting == type.Counting && t.Unit == type.Unit);
-            var status = posted ? Posted
-                : earlier is not null ? WaitingYearEnd
+            var target = targets.FirstOrDefault(t => string.Equals(t.Code, type.Code, StringComparison.OrdinalIgnoreCase) && t.Counting == type.Counting && t.Unit == type.Unit)?.Id;
+            if (posted && choice == "carry")
+            {
+                var sources = moved.Select(m => m.SourceId).ToList();
+                target = await db.Set<LeaveLedger>().AsNoTracking().Where(x => x.SourceType == Source && x.EmploymentId == to.Id && x.Kind == "transfer_in" && sources.Contains(x.SourceId))
+                    .Select(x => (Guid?)x.LeaveTypeId).FirstOrDefaultAsync(ct).ConfigureAwait(false) ?? target; // also the type HR chose
+            }
+
+            var status = earlier is not null ? WaitingYearEnd
+                : left == 0m ? (waits ? WaitingPayroll : Posted)
                 : choice == "carry" ? (target is null ? NeedsMapping : "due")
-                : balance < 0m ? NegativeLeft : "due";
-            items.Add(new LeaveTransferItem(type.Id, type.Code, year.Year, balance, choice, choice == "carry" ? target?.Id : null, status, sourceId));
+                : left > 0m ? "due"
+                : waits ? WaitingPayroll : NegativeLeft;
+            var balance = left != 0m ? left : -moved.Sum(m => m.Quantity);
+            items.Add(new LeaveTransferItem(type.Id, type.Code, year.Year, balance, choice, choice == "carry" ? target : null, status, sourceId, worked));
         }
 
         return items;
@@ -113,12 +144,17 @@ internal static class LeaveTransfers
         return null;
     }
 
+    /// <summary>The entries up to the last day, and those the transfer has written itself as of that day (a payout may be dated in a later month, R-304).</summary>
+    private static IEnumerable<LotLine> UpTo(IEnumerable<LotLine> lines, DateOnly lastDay, HashSet<Guid> own) =>
+        lines.Where(l => l.Date <= lastDay || own.Contains(l.Id)).Select(l => l.Date <= lastDay ? l : l with { Date = lastDay });
+
     /// <summary>The reason every entry of one transfer carries (its employment event), so a type counts as moved once whatever its pairs.</summary>
     private static string Marker(EmploymentEvent separation) => "transfer:" + separation.Id.ToString("D", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Posts one item (the expiries due by the last day first, so the old year adds up); false when it was already posted. A carry moves each lot still
-    /// usable with its own expiry as a pair of its own, and the rest as one pair (review S1.32b finding 5).
+    /// usable with its own expiry as a pair of its own, and the rest as one pair (review S1.32b finding 5). Only leave earned by the days or hours worked is posted again: what has come since, whole,
+    /// as a further pair (R-2550); worked out under the lock from what is left, so nothing goes twice.
     /// </summary>
     public static async Task<bool> PostAsync(HrmDbContext db, IServiceProvider services, Employment from, Employment to, EmploymentEvent separation, LeaveTransferItem item, Guid? target,
         DateTimeOffset now, Guid actor, CancellationToken ct)
@@ -126,13 +162,17 @@ internal static class LeaveTransfers
         var lastDay = separation.EffectiveDate.AddDays(-1);
         var marker = Marker(separation);
         await LeaveLedgerStore.LockAsync(db, from.Id, item.LeaveTypeId, ct).ConfigureAwait(false);
-        if (await db.Set<LeaveLedger>().AsNoTracking().AnyAsync(x => x.SourceType == Source && x.EmploymentId == from.Id && x.LeaveTypeId == item.LeaveTypeId && x.Reason == marker, ct).ConfigureAwait(false))
+        var earlier = await db.Set<LeaveLedger>().AsNoTracking().Where(x => x.SourceType == Source && x.EmploymentId == from.Id && x.LeaveTypeId == item.LeaveTypeId && x.Reason == marker)
+            .Select(x => x.Id).ToListAsync(ct).ConfigureAwait(false);
+        if (earlier.Count > 0 && !item.Worked)
         {
             return false;
         }
 
+        var sourceId = earlier.Count == 0 ? item.SourceId : FurtherSourceIdOf(item.SourceId, earlier.Count);
+
         var lines = await LeaveBalances.LinesAsync(db, from.Id, item.LeaveTypeId, item.LeaveYear, ct).ConfigureAwait(false);
-        var projection = LeaveLots.Project(lines.Where(l => l.Date <= lastDay), lastDay);
+        var projection = LeaveLots.Project(UpTo(lines, lastDay, [.. earlier]), lastDay);
         foreach (var expiry in projection.Expiries)
         {
             await InsertAsync(db, from.CompanyId, from.Id, item.LeaveTypeId, item.LeaveYear, expiry.On, expiry.Kind, -expiry.Quantity, null, LeaveLots.ExpirySource, LeaveLots.ExpirySourceId(expiry.LotId), "expired", now, actor, ct).ConfigureAwait(false);
@@ -169,25 +209,28 @@ internal static class LeaveTransfers
                 var rest = balance - projection.Open.Sum(l => l.Remaining);
                 if (rest != 0m)
                 {
-                    await InsertAsync(db, from.CompanyId, from.Id, item.LeaveTypeId, item.LeaveYear, lastDay, "transfer_out", -rest, null, Source, item.SourceId, marker, now, actor, ct).ConfigureAwait(false);
-                    await InsertAsync(db, to.CompanyId, to.Id, into, year.Year, separation.EffectiveDate, "transfer_in", rest, null, Source, item.SourceId, marker, now, actor, ct).ConfigureAwait(false);
+                    await InsertAsync(db, from.CompanyId, from.Id, item.LeaveTypeId, item.LeaveYear, lastDay, "transfer_out", -rest, null, Source, sourceId, marker, now, actor, ct).ConfigureAwait(false);
+                    await InsertAsync(db, to.CompanyId, to.Id, into, year.Year, separation.EffectiveDate, "transfer_in", rest, null, Source, sourceId, marker, now, actor, ct).ConfigureAwait(false);
                 }
 
                 return true;
             case "encash" when balance > 0m:
                 // Paid out by payroll: dated in the next open payroll period when the last day is locked (S1.31, R-304).
                 await InsertAsync(db, from.CompanyId, from.Id, item.LeaveTypeId, item.LeaveYear, await Attendance.AttendancePeriodQueries.OpenDateAsync(db, from.Id, lastDay, ct).ConfigureAwait(false),
-                    "encashment", -balance, null, Source, item.SourceId, marker, now, actor, ct).ConfigureAwait(false);
+                    "encashment", -balance, null, Source, sourceId, marker, now, actor, ct).ConfigureAwait(false);
                 return true;
             case "lapse" when balance > 0m:
-                await InsertAsync(db, from.CompanyId, from.Id, item.LeaveTypeId, item.LeaveYear, lastDay, "lapse", -balance, null, Source, item.SourceId, marker, now, actor, ct).ConfigureAwait(false);
+                await InsertAsync(db, from.CompanyId, from.Id, item.LeaveTypeId, item.LeaveYear, lastDay, "lapse", -balance, null, Source, sourceId, marker, now, actor, ct).ConfigureAwait(false);
                 return true;
             default:
                 return false;
         }
     }
 
-    /// <summary>Posts every item of a transfer from the employment that is due now (after the consumer, or once a year-end it waited for applied).</summary>
+    /// <summary>
+    /// Posts every item of a transfer from the employment that is due now (when the move takes effect, once a year-end it waited for applied, when the old company's last payroll is final, and in the monthly job). First the accruals the monthly job has not posted yet: the job runs
+    /// after the move takes effect, and what it adds later would stay behind (R-2378). Last the money the old company set aside for the person (<see cref="ReleaseLiabilityAsync"/>).
+    /// </summary>
     public static async Task<int> PostDueAsync(HrmDbContext db, IServiceProvider services, Guid fromEmploymentId, DateTimeOffset now, Guid actor, CancellationToken ct)
     {
         var separation = await SeparationAsync(db, fromEmploymentId, ct).ConfigureAwait(false);
@@ -203,6 +246,7 @@ internal static class LeaveTransfers
             return 0;
         }
 
+        await LeaverAccruals.PostAsync(db, services, from, now, actor, ct).ConfigureAwait(false);
         var posted = 0;
         foreach (var item in await PlanAsync(db, services, from, to, separation, ct).ConfigureAwait(false))
         {
@@ -212,7 +256,69 @@ internal static class LeaveTransfers
             }
         }
 
+        await ReleaseLiabilityAsync(db, services, from, to, separation, now, actor, ct).ConfigureAwait(false);
         return posted;
+    }
+
+    /// <summary>
+    /// The old company releases what it set aside and does not owe any more (R-2379 as amended). The gratuity goes with the service: carried over, the new company owes it from its first day on. The leave goes
+    /// with the leave: it is released once no type waits any more (R-2380), also when the service did not go along, so HR's mapping and the last payroll ask again.
+    /// </summary>
+    public static async Task ReleaseLiabilityAsync(HrmDbContext db, IServiceProvider services, Employment from, Employment to, EmploymentEvent separation, DateTimeOffset now, Guid actor, CancellationToken ct)
+    {
+        var settled = (await PlanAsync(db, services, from, to, separation, ct).ConfigureAwait(false)).All(i => i.Status is Posted or NegativeLeft);
+        await MovedLiability.ReleaseAsync(db, from, separation.EffectiveDate.AddDays(-1), gratuity: TransferApplier.CarryOver(separation)?.Service == "keep", leave: settled, now, actor, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// What the old company still holds of days after the last one (R-2553): each day of approved leave, and every other entry that adds or takes leave. It never goes along: HR sees it and enters in the new
+    /// company what is right.
+    /// </summary>
+    public static async Task<List<LeaveAfterLastDay>> AfterLastDayAsync(HrmDbContext db, Employment old, EmploymentEvent separation, CancellationToken ct)
+    {
+        var first = separation.EffectiveDate;
+        var days = await (from d in db.Set<LeaveRequestDay>().AsNoTracking()
+                          join r in db.Set<LeaveRequest>().AsNoTracking() on d.LeaveRequestId equals r.Id
+                          join t in db.Set<LeaveType>().AsNoTracking() on r.LeaveTypeId equals t.Id
+                          where d.EmploymentId == old.Id && d.LeaveDate >= first && (r.Status == "approved" || r.Status == "cancel_requested")
+                          select new LeaveAfterLastDay(t.Id, t.Code, d.LeaveDate, "usage", -d.Quantity, r.RequestNo)).ToListAsync(ct).ConfigureAwait(false);
+        var entries = await (from x in db.Set<LeaveLedger>().AsNoTracking()
+                             join t in db.Set<LeaveType>().AsNoTracking() on x.LeaveTypeId equals t.Id
+                             where x.EmploymentId == old.Id && x.EntryDate >= first && Counted.Contains(x.Kind) && x.SourceType != LeaveUsage.Source && x.SourceType != Source
+                                   && x.ReversesEntryId == null && !db.Set<LeaveLedger>().Any(r => r.ReversesEntryId == x.Id)
+                             select new LeaveAfterLastDay(t.Id, t.Code, x.EntryDate, x.Kind, x.Quantity, null)).ToListAsync(ct).ConfigureAwait(false);
+        return [.. days.Concat(entries).OrderBy(x => x.Date).ThenBy(x => x.Code, StringComparer.Ordinal).ThenBy(x => x.Kind, StringComparer.Ordinal)];
+    }
+
+    /// <summary>Tells HR once of the move that days after the last one stay in the old company (R-2553): the days, and no type and no reason of any leave.</summary>
+    public static async Task TellAfterLastDayAsync(HrmDbContext db, Guid fromEmploymentId, DateTimeOffset now, Guid actor, CancellationToken ct)
+    {
+        if (await SeparationAsync(db, fromEmploymentId, ct).ConfigureAwait(false) is not { } separation
+            || await db.Set<OutboxMessage>().AsNoTracking().AnyAsync(m => m.EventType == LeaveEvents.TransferAfterLastDay && m.AggregateId == separation.Id, ct).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        var from = await db.Set<Employment>().AsNoTracking().FirstAsync(x => x.Id == fromEmploymentId, ct).ConfigureAwait(false);
+        var days = (await AfterLastDayAsync(db, from, separation, ct).ConfigureAwait(false)).Select(x => x.Date).Distinct().ToList();
+        if (days.Count == 0)
+        {
+            return;
+        }
+
+        db.Add(new OutboxMessage
+        {
+            Id = Guid.CreateVersion7(now), OccurredAt = now, EventType = LeaveEvents.TransferAfterLastDay, AggregateType = "hrm.employment_events", AggregateId = separation.Id,
+            Payload = JsonSerializer.SerializeToDocument(new Dictionary<string, object?>
+            {
+                ["employment_id"] = from.Id, ["employee_no"] = from.EmployeeNo, ["company_id"] = from.CompanyId, ["last_day"] = Iso(separation.EffectiveDate.AddDays(-1)),
+                ["days"] = string.Join(", ", days.Take(MostDays).Select(Iso)) + (days.Count > MostDays ? ", \u2026" : string.Empty), ["link"] = $"/time/leave-admin/ledger?employment={from.Id:D}",
+            }),
+            Headers = JsonSerializer.SerializeToDocument(new { actor }, JsonSerializerOptions.Web),
+        });
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
     private static Task<int> InsertAsync(HrmDbContext db, Guid company, Guid employment, Guid type, int year, DateOnly date, string kind, decimal quantity, DateOnly? expires, string source, Guid sourceId,
@@ -228,26 +334,44 @@ internal static class LeaveTransfers
 /// <summary>
 /// The transfer's leave carry-over when the first employment ends (consumer of <c>hrm.employee_separated</c> with a next employment; FR-XM-30): every
 /// item that can be posted is posted in the dispatcher's transaction; types waiting for HR's mapping are left for <c>/api/hrm/employments/{id}/leave-transfer</c>.
+/// It asks again for the people of a payroll run that became final (<c>hrm.pay_run.finalized</c>), as the loans do: the leave of the last month worked is known only then (R-2550).
 /// </summary>
 public sealed class LeaveTransferConsumer(IServiceProvider services, IClock clock) : IEventConsumer
 {
     public string Name => "hrm.leave_transfer";
 
-    public bool Accepts(string eventType) => eventType == EmploymentEvents.EmployeeSeparated;
+    public bool Accepts(string eventType) => eventType is EmploymentEvents.EmployeeSeparated or PayRunEvents.Finalized;
 
     public async Task HandleAsync(OutboxEvent message, DbConnection connection, DbTransaction transaction, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(transaction);
         var p = message.Payload;
+        var actor = message.Headers.ValueKind == JsonValueKind.Object && message.Headers.TryGetProperty("actor", out var a) && a.ValueKind == JsonValueKind.String && Guid.TryParse(a.GetString(), out var g) ? g : Guid.Empty;
+        if (message.EventType == PayRunEvents.Finalized)
+        {
+            var run = p.GetProperty("pay_run_id").GetGuid();
+            await using var paid = await LeaveOnTransaction.OpenAsync(services, transaction, cancellationToken).ConfigureAwait(false);
+            var people = await paid.Set<Employment>().AsNoTracking()
+                .Where(e => e.Status == "separated" && paid.Set<PayRunEmployee>().Any(x => x.PayRunId == run && x.EmploymentId == e.Id) && paid.Set<Employment>().Any(next => next.PreviousEmploymentId == e.Id))
+                .OrderBy(e => e.Id).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var id in people)
+            {
+                await LeaveTransfers.PostDueAsync(paid, services, id, clock.UtcNow, actor, cancellationToken).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
         if (!p.TryGetProperty("nextEmploymentId", out var n) || n.ValueKind != JsonValueKind.String || !Guid.TryParse(n.GetString(), out _))
         {
             return; // not a transfer between companies
         }
 
-        var actor = message.Headers.ValueKind == JsonValueKind.Object && message.Headers.TryGetProperty("actor", out var a) && a.ValueKind == JsonValueKind.String && Guid.TryParse(a.GetString(), out var g) ? g : Guid.Empty;
+        var employment = p.GetProperty("employmentId").GetGuid();
         await using var db = await LeaveOnTransaction.OpenAsync(services, transaction, cancellationToken).ConfigureAwait(false);
-        await LeaveTransfers.PostDueAsync(db, services, p.GetProperty("employmentId").GetGuid(), clock.UtcNow, actor, cancellationToken).ConfigureAwait(false);
+        await LeaveTransfers.PostDueAsync(db, services, employment, clock.UtcNow, actor, cancellationToken).ConfigureAwait(false);
+        await LeaveTransfers.TellAfterLastDayAsync(db, employment, clock.UtcNow, actor, cancellationToken).ConfigureAwait(false);
     }
 }
 
@@ -283,6 +407,8 @@ internal sealed class LeaveTransferService(HrmDbContext db, IServiceProvider ser
             lastDay = separation.EffectiveDate.AddDays(-1),
             choice = TransferApplier.CarryOver(separation)?.Leave ?? "carry",
             items = items.Select(i => new { leaveTypeId = i.LeaveTypeId, code = i.Code, leaveYear = i.LeaveYear, balance = i.Balance, choice = i.Choice, targetTypeId = i.TargetTypeId, status = i.Status }).ToList(),
+            afterLastDay = (await LeaveTransfers.AfterLastDayAsync(db, from, separation, cancellationToken).ConfigureAwait(false))
+                .Select(x => new { leaveTypeId = x.LeaveTypeId, code = x.Code, date = x.Date, kind = x.Kind, quantity = x.Quantity, requestNo = x.RequestNo }).ToList(),
             targets,
         });
     }
@@ -331,6 +457,7 @@ internal sealed class LeaveTransferService(HrmDbContext db, IServiceProvider ser
             }
         }
 
+        await LeaveTransfers.ReleaseLiabilityAsync(db, services, from, to, separation, clock.UtcNow, actor.UserId, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new { posted });
     }

@@ -468,6 +468,7 @@
           "name": "latitude",
           "field": "latitude",
           "type": "number",
+          "decimals": 6,
           "required": false,
           "label": {
             "en": "Latitude",
@@ -479,6 +480,7 @@
           "name": "longitude",
           "field": "longitude",
           "type": "number",
+          "decimals": 6,
           "required": false,
           "label": {
             "en": "Longitude",

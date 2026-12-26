@@ -1,4 +1,4 @@
-// The mobile security gate (slice S1.76b, finding 5; FR-HRM-MSEC-01, -02, -03, -17, -18; docs/security/release-1.1-mobile-review.md). Used by scripts/gates.mjs on every
+// The mobile security gate (slice S1.76b, finding 5; FR-HRM-MSEC-01, -02, -03, -17, -18). Used by scripts/gates.mjs on every
 // change of the app's files; `node scripts/gates.mjs --self-test` plants a problem of each kind first. It reads sources, so it proves what the code asks for, not what a phone
 // does: the merged manifest of the release package is checked after the build (permissions.mjs), the files on a phone in the manual device workflow (device-spike.sh).
 
