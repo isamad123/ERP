@@ -10,7 +10,8 @@ fails (500). The other direction works, because migrations only add: **the old h
 over. Rehearsed with data on 2026-12-26: `docs/release/rehearsal-1-round-1.md`.
 
 1. Install the new release beside the old one without starting it: `deploy/install.sh --profile saas --env ... --start no --control-plane-only yes` (keep copies of the old settings files first).
-   It brings the control plane up to date and touches no customer; a plain `migrate` would migrate every customer at once, without canaries. The old hosts keep running.
+   Its settings files and units are in `<ERP_STATE>/release-<version>/`; the files of the old hosts are not touched, so an old host that restarts during the run comes back as it was. **After the run** the hosts change by installing the units
+   of that folder. The step brings the control plane up to date and touches no customer; a plain `migrate` would migrate every customer at once, without canaries. The old hosts keep running.
 2. Start **one API host of the new release for the vendor's console only** (its own address, `ASPNETCORE_URLS`; the proxy sends it the console's host name and no customer's). The run is planned, approved and
    carried out there. Do not start the new worker yet; the old one keeps running (tried on an upgraded database: its jobs succeed).
 3. Mark canaries: `update cp.tenant_databases set is_canary = true where ...` (or name them in the plan). Non-production copies (S1.63b) go first anyway.

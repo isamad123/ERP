@@ -249,7 +249,7 @@ internal sealed class LoanChangeService(
                         var target = await db.Set<PayPeriod>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == request.PayPeriodId, cancellationToken).ConfigureAwait(false);
                         var group = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == from).Select(p => p.PayGroupId).FirstAsync(cancellationToken).ConfigureAwait(false);
                         if (target is null || target.PayGroupId != group || target.Status is not ("future" or "open")
-                            || await db.Set<PayRun>().AsNoTracking().AnyAsync(r => r.PayPeriodId == target.Id && r.Status != "cancelled", cancellationToken).ConfigureAwait(false))
+                            || await db.Set<PayRun>().AsNoTracking().AnyAsync(r => r.PayPeriodId == target.Id && r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary && r.Status != "cancelled", cancellationToken).ConfigureAwait(false))
                         {
                             result = PeopleResult.Conflict(PeriodNotFree);
                             return;

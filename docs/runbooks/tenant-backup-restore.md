@@ -46,18 +46,30 @@ authenticated like the dump. The customer may keep working during the backup.
 The drill compares with the backup as it was taken, not with the live database, so it can run at any time on a busy
 customer. Drop the drill database when done: `drop database erp_r_acme with (force)`.
 
-## When a customer must go back to a backup (S1.76d, R-2394)
-A restore makes a copy; it never replaces the database in service. To put the copy in service:
-1. Tell the customer: **everything entered after the backup was taken is not in it.** Stop the API and worker hosts (all customers of these hosts are then offline).
-2. Restore into a new database as above and wait for `N tables match the source`.
-3. `ERP_PG_ADMIN_PASSWORD=... deploy/put-in-service.sh --code acme --restored erp_r_acme --pg-host <h> --pg-port 5432 --pg-admin-user postgres`. It gives the copy the login rights and the name of the present
-   database, in one step. The present database is kept as `erp_out_acme_<time>`. It refuses while a host is still connected.
-4. Start the hosts: **the release the backup belongs to**, or run the new release's `migrate` first. New hosts do not work on a database of an older release (R-2392).
-5. Check: sign in, open a payslip. `M audit verify` for the days before the backup must say `intact`. Files stored after the backup stay in the file store without a record: harmless.
-6. Go through what was entered after the backup with the customer (it is in `erp_out_acme_<time>`). Drop that database only when they agree.
+## When a customer must go back to a backup (S1.76d, R-2394, R-2404)
+A restore makes a copy; it never replaces the database in service. The same steps serve after an upgrade that **failed**, after one that succeeded, and at any other time.
+1. Tell the customer: **everything entered after the backup was taken is not in it.** Ask at once about two things that have already left the building:
+   - **a bank file made after the backup and sent to the bank.** The restored copy does not know it, so the same people can be paid a second time. Write down its number, run and total; after the switch the payment is marked as paid by hand,
+     never sent again.
+   - **letters, payslips and other numbered documents handed out after the backup.** The restored copy gives their numbers out again. Write down the last number of each kind; the customer withdraws or replaces those documents.
+2. Stop the API and worker hosts (all customers of these hosts are then offline).
+3. Restore into a new database as above and wait for `N tables match the source`. Use the release the settings file in use belongs to: after a failed upgrade that is still the **old** release
+   (`dotnet <old folder>/migrator/Erp.Host.Migrator.dll tenant restore ...`); the new one refuses an older on-premises settings file.
+4. `ERP_PG_ADMIN_PASSWORD=... deploy/put-in-service.sh --code acme --restored erp_r_acme --pg-host <h> --pg-port 5432 --pg-admin-user postgres`, with the script of the **newest** release that touched the control
+   database. `<h>` is the customer's database server as the control database names it. The script reads there which database the customer uses today; it refuses while a host is still connected, when a fleet run is
+   working on the customer, or when the copy belongs to somebody else. It gives the copy the login rights and the name `erp_rb_<code>_<time>`, points the customer at it, ends the maintenance a failed upgrade left behind, and records which
+   scripts the copy has run, so that **the next upgrade takes this customer again**. The replaced database is not touched; its name is printed.
+5. Start the hosts. Which ones?
+   - **Hosts of the release the backup belongs to:** nothing more to do.
+   - **Newer hosts stay in service** (other customers are already on them): add `--maintenance yes` in step 4. The customer then stays closed (503) instead of getting errors, because new hosts do not work on an older
+     database (R-2392). Upgrade the copy with `(set -a; . <settings folder>/migrator.env; set +a; dotnet <release>/migrator/Erp.Host.Migrator.dll migrate --tenant acme)`; it opens the customer when it has succeeded.
+6. Check: sign in, open a payslip. `M audit verify` for the days before the backup must say `intact`. **If a day or more
+   passed between the backup and the switch,** the daily check reports `audit.anchor_mismatch` (critical) from then on, and `audit verify` over those days says they differ: the control database keeps the seals of the days that are no longer in
+   the copy, and they cannot be changed. Compare the days it names with your note of the restore; any other day is a real alarm (R-2404). Files stored after the backup stay in the file store without a record: harmless.
+7. Go through what was entered after the backup with the customer (it is in the replaced database). Drop that database only when they agree.
 
-For a customer whose upgrade in a fleet run failed, use **Roll back** of the run instead (`fleet-releases.md`): two people decide it in the console and it is written into the platform audit. The script above is
-an operator's step outside the console and leaves no audit entry: note who did it, when and why.
+For a customer whose upgrade in a fleet run failed, **Roll back** of the run (`fleet-releases.md`) does the same from the console, with two people. The script is an operator's step: the platform audit gets an entry
+`tenant.put_in_service` without a person, because the script cannot check who runs it. Note who did it, when and why.
 
 ## Evidence from the S1.03 drill (2026-11-15, local PostgreSQL 16)
 ```

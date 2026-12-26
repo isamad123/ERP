@@ -78,6 +78,11 @@ internal sealed class ContributionPreviewService(
             return PeopleResult.NotFound;
         }
 
+        if (run.Kind == Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary)
+        {
+            return PeopleResult.Conflict(EarlySalary.EarlySalaryRuns.Provisional); // S1.82a (R-2108): its figures are provisional
+        }
+
         if (!Calculated.Contains(run.Status))
         {
             return PeopleResult.Conflict(RunNotCalculated);

@@ -100,8 +100,9 @@ refused() { # what, expected exit code, options of put-in-service.sh: it must re
   [ "$code" = "$expected" ] && [ "$before" = "$(cp_sql "select database_name, status, row_version from cp.tenant_databases order by id")" ] || { cat "$WORK/refused.txt" >&2; die "put-in-service.sh did not refuse $what (exit $code)"; }
   echo "   refused, as it must be: $what"
 }
-restore() { # backup file, new database, report file, what it is
-  migrator "$NEW_RELEASE" tenant restore --code acme --file "$1" --target-database "$2" --as support@install.test --otp "$(otp support)" | tee -a "$3"
+restore() { # release whose settings file is in use, backup file, new database, report file, what it is
+  local release="$1"; shift
+  migrator "$release" tenant restore --code acme --file "$1" --target-database "$2" --as support@install.test --otp "$(otp support)" | tee -a "$3"
   [ "${PIPESTATUS[0]}" = 0 ] || die "restore of $4"
 }
 same_people() { # reading before, reading after, what is wrong if they differ [, report file]
@@ -208,7 +209,7 @@ migrator "$OLD_RELEASE" tenant backup --code acme --out "$WORK/acme-before-failu
 made() { find "$1/migrator/migrations" -name '*__hrm__*.sql' | awk -F/ '{ print $NF "\t" $0 }' | sort | cut -f2 | xargs grep -hoE '^create table if not exists hrm\.[a-z_]+' | awk '{ print $NF }'; }
 IN_THE_WAY="$(grep -vxFf <(made "$OLD_RELEASE") <(made "$NEW_RELEASE") | tail -1)"
 [ -n "$IN_THE_WAY" ] || die "the new release makes no new HR table: choose another cause for the failure"
-psql "$DB" -v ON_ERROR_STOP=1 -qc "create view $IN_THE_WAY as select 1 as in_the_way"
+psql "$DB" -v ON_ERROR_STOP=1 -qc "set role erp_t_acme_owner" -c "create view $IN_THE_WAY as select 1 as in_the_way" # the owner's: else the first script that grants rights already fails
 if [ "$PROFILE" = saas ]; then
   beside; wait_api
   sleep 35 # the new API learns the host names within its host cache time
@@ -224,8 +225,10 @@ else
   tail -3 "$OUT/04-install-failed.log"
 fi
 [ "$(row_of acme status)" = maintenance ] || die "after the failure the customer is '$(row_of acme status)', not closed for maintenance"
-echo "   the upgrade stopped at $IN_THE_WAY; the customer is closed: $(row_of acme maintenance_reason)"
-restore "$WORK/acme-before-failure.dump.enc" erp_r_acme_failed "$OUT/04-way-back.txt" "the backup taken before the upgrade that failed"
+ran=$(( $(psql "$DB" -qAtc "select count(*) from meta.schema_history") - $(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["rows"]["meta.schema_history"][0])' "$OUT/before-failure.json") ))
+[ "$ran" -gt 0 ] || die "the upgrade failed before its first script: that is not half way"
+echo "   the upgrade stopped at $IN_THE_WAY after $ran new script(s); the customer is closed: $(row_of acme maintenance_reason)"
+restore "$OLD_RELEASE" "$WORK/acme-before-failure.dump.enc" erp_r_acme_failed "$OUT/04-way-back.txt" "the backup taken before the upgrade that failed"
 snapshot compare --psql "$(database erp_r_acme_failed)" --before "$OUT/before-failure.json" --exact yes > "$OUT/04-restored.txt" || { cat "$OUT/04-restored.txt" >&2; die "the restored database differs from the one written down"; }
 refused "a customer nobody knows" 2 --code nobody --restored erp_r_acme_failed --pg-host "$PGH"
 refused "a server that is not the customer's" 2 --code acme --restored erp_r_acme_failed --pg-host "$( [ "$PGH" = localhost ] && echo 127.0.0.1 || echo localhost )"
@@ -327,7 +330,7 @@ migrator "$NEW_RELEASE" fleet plan --limit 10 --parallel 1 --as provisioning@ins
 grep -q "planned: 1 database(s)" "$OUT/10-plan.txt" || die "the next upgrade does not take the customer who went back"
 
 log "11. the way back while the hosts of $NEW_VERSION stay: closed until the copy is upgraded"
-restore "$WORK/acme-before-upgrade.dump.enc" erp_r_acme_again "$OUT/11-way-back.txt" "the same backup, once more"
+restore "$NEW_RELEASE" "$WORK/acme-before-upgrade.dump.enc" erp_r_acme_again "$OUT/11-way-back.txt" "the same backup, once more"
 put_in_service erp_r_acme_again "$OUT/11-way-back.txt" --maintenance yes
 start_host api "$NEW_RELEASE" "$NEW_SETTINGS"; wait_health
 closed="$(answer "$HOST")"; [ "$closed" = 503 ] || die "the customer should be closed (503) until the copy is upgraded, the new API answers $closed"

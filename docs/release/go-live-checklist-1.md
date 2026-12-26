@@ -9,7 +9,7 @@ There is one Release 1 (product owner, R-1990). This is its only checklist; it t
 
 | Who | Lines |
 | --- | --- |
-| Product owner | A1 to A13 |
+| Product owner | A1 to A14 |
 | Payroll and tax professional | B1 to B7 |
 | Accountant | C1 to C3 |
 | Lawyer | D1 to D7 |
@@ -28,7 +28,7 @@ There is one Release 1 (product owner, R-1990). This is its only checklist; it t
 | A3 | Order the outside security test (part F). The test brief is written by the build team (S1.76b, PR #420). | R | A firm is chosen and has a date | 1.0: 8; R-203 |
 | A4 | Sign the security reviews (`docs/security/`). | R | Name and date in the review | S1.53b |
 | A5 | Confirm three money rules marked "confirm at release": who pays the company card's bill (R-2051), whose card it was (R-2130), and how money paid early is taken back later (R-2096 to R-2098, when early salary release is merged). | R | A ruling per rule | R-2051, R-2130, R-2096 to R-2098 |
-| A6 | Accept or change the known limits in the release notes, section "Known limits". | R | A ruling | R-1798, R-1801, R-1804, R-1805, R-1981, R-2002, R-2140 |
+| A6 | Accept or change the known limits in the release notes, section "Known limits", one by one. Three were accepted on 2026-12-24 for the former 1.1 (R-1872) and are confirmed for Release 1 here **by name**: no limit on sign-in attempts per address (R-1801), the old parts with security warnings inside the phone app (R-1804), a position taken before the notice is published (R-1805). | R | A ruling per limit | R-1798, R-1801, R-1804, R-1805, R-1872, R-1981, R-2002, R-2140, R-2313 |
 | A7 | Test the phone app's screens with a few real employees (script: `docs/runbooks/mobile-prototype-test.md`), or decide in writing to go without. | R | Test notes, or the decision | 1.1; MUX-13 |
 | A8 | Confirm the oldest Android version that is supported (now: Android 8, API 26). | R | Decision in the release notes | 1.1; R-814 |
 | A9 | Go through the acceptance script (`acceptance-script-1.0.md`) on the final package. Steps 5 and 14 need the screens of A1. | R | Pass or fail per step, signed | S1.53 |
@@ -36,6 +36,7 @@ There is one Release 1 (product owner, R-1990). This is its only checklist; it t
 | A11 | Say what happens to data when a customer has been on an older trial version: a trial database that held real people is made new, because its old change log keeps names readable. | C (if trial) | Database made new, or the note accepted in writing | 1.0: 9a; R-603, R-609 |
 | A12 | Confirm that no company has settled leavers on an earlier version. If one has, ask the build team first. | C (if earlier use) | "None", or a plan | R-2148 |
 | A13 | Slow screens at 50,000 employees were accepted (payroll comparison view 5.6 s, attendance dashboard 2.3 s). Look again when a customer of that size signs. | C (if above 10,000 people) | New figures from G15 accepted | 1.0: 10; R-598 |
+| A14 | **No serious defect is open** (severity 1 or 2) **and no finding of a privacy or security review**, or each one is ruled on by name. | R | The list of open findings, empty or with a ruling behind every line | 1.1; ROA-04 |
 
 ## B. Payroll and tax professional
 Nobody qualified has checked a statutory value yet. The build may not decide any of these.
@@ -88,8 +89,8 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | G4 | The proxy does not log the query text of `/api/hrm/attendance/location-*` (it holds the reason somebody looked). | C (if location is used) | Proxy setting | 1.0: 23 |
 | G5 | Programs on the servers: a browser for PDFs, QPDF, ClamAV, the PostgreSQL 16 tools. | C | `install.sh` prints no tool warning; a test payslip prints; an upload is scanned | 1.0: 13 |
 | G6 | **Backups:** the server-level backup with 15-minute logs, the daily encrypted backup per customer, the file store and the key store. The keys are kept away from the backups. | C | First restore drill passes (`deploy/tenant-restore.sh`), its time written down | 1.0: 14; NFR-17 |
-| G7 | **Practise going back to a backup** once with the hosts stopped (`deploy/put-in-service.sh`). | C | The customer opens on the restored copy | R-2394 |
-| G8 | Only the operator command uses the owner login of the control database. | C | `grep -l erp_cp_owner $ERP_STATE/*.env` names `migrator.env` only | 1.0: 19; R-578 |
+| G7 | **Practise going back to a backup** once with the hosts stopped (`deploy/put-in-service.sh`). | C | The customer opens on the restored copy | R-2394, R-2404 |
+| G8 | Only the operator command uses the owner login of the control database, and the running servers do not hold the database administrator's password. | C | `grep -l erp_cp_owner $ERP_STATE/*.env` names `migrator.env` only; `tr '\0' '\n' < /proc/<number of the API or worker process>/environ \| cut -d= -f1` shows no `ERP_PG_ADMIN_PASSWORD` | 1.0: 19; R-578, R-2406 |
 | G9 | At least two platform administrators, each with their own authenticator. | C | Console user list | 1.0: 16; R-037 |
 | G10 | Mail: the relay works and the customer's sender address is checked. | C | A test message arrives; the log says "sent" | 1.0: 17 |
 | G11 | The console says which installation it is (production or test). | C | Banner | 1.0: 22; R-766 |
@@ -135,7 +136,7 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | --- | --- | --- | --- |
 | J1 | Every part of Release 1 merged, each class B part with its fresh review. | Open: `release-1-missing.md`, "Being built" | R-1990 |
 | J2 | Package twice and compare; install test of both profiles; container images (workflow `release`). | First round passed by hand; images and workflow not run | `rehearsal-1-round-1.md` |
-| J3 | Upgrade with data, restore, way back. | First round: see the report | the same |
+| J3 | Upgrade with data, restore, way back. | First round: see the report. The way back from a failed upgrade is part of it | the same; R-2404 |
 | J4 | Previous phone client, frozen calls, offline matrix. | First round: see the report | the same |
 | J5 | Emulator run on Android 8 and 14 (workflow `mobile-device-test`). | Not run in this round | 1.1 |
 | J6 | Record the frozen phone calls once more **on the commit that is released**, then tag. Never after. Replace the pinned client in `tests/Mobile/previous`. | Open | R-1974 |

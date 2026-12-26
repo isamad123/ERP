@@ -36,17 +36,20 @@ What a customer will notice first (the full list is `release-1-missing.md`):
 - An administrator can open masked personal fields for themselves (R-2140), and an auditor can open some attached files (R-2002). Everything is logged.
 - At 50,000 people some screens are slower than two seconds, and a large payroll slows a neighbour customer on the same machine.
 - The phone app checks the server's certificate as Android does, against the authorities Android trusts. It cannot be tied to one certificate ("pinning"); the product owner accepted this for Release 1 (R-2313).
+- **Old parts inside the phone app** (R-1804): four ready-made pieces the app is built with (`commons-io`, `gson`, `guava`, and the OpenSSL inside the encrypted store on the phone) are versions with published security warnings. Newer versions of the first three are in #420. For the fourth there is no newer version to take yet; its warnings are about functions the store does not use.
+- **Location on the phone** (R-1805): if a company switches location on before it has published its notice, a phone can take a position and send it before anybody has read the notice. The server refuses it and keeps nothing. The company publishes the notice first (checklist I6).
 - Phone: a wrong phone clock shifts the counted time (flagged); a photograph taken before a permission was lost stays on the phone; a firewall that answers "forbidden" in the server's place makes a waiting action final (R-1798, R-1981).
 
 ## Still being built on 2026-12-26
-**The salary pages (S1.86)**; early salary release (#392, screens to follow); administration screens for search, comparison of settings, connectors and currencies (#416, more to follow); recording a trail on the phone (#419); the monthly tie-out report; the security review and test brief (#420); the load test on the final code.
+**The salary pages (S1.86, #426)**; the screens of early salary release (the server part is in); the remaining administration screens: keys, licence file, scheduled reports, full data export (#432), file exchange; recording a trail on the phone (#419); the monthly tie-out report (#424); attached files that follow the field rules, so that an auditor no longer opens them (#423); the security review and test brief (#420); the load test on the final code.
 
 ## For operators
 - **First installation:** `docs/runbooks/release-and-install.md`. No customer uses an earlier version, so there is nothing to upgrade on day one.
 - **Upgrades from now on: databases first, servers after.** The old servers work on an upgraded database; the new servers do not work on one that is not upgraded (R-2392). `docs/runbooks/fleet-releases.md` gives the order; `install.sh --control-plane-only yes` prepares it.
-- **Going back to a backup:** `docs/runbooks/tenant-backup-restore.md`, with `deploy/put-in-service.sh`.
+- **Going back to a backup:** `docs/runbooks/tenant-backup-restore.md`, with `deploy/put-in-service.sh`. It works after an upgrade that failed and after one that succeeded, and the next upgrade takes the customer again (R-2404).
 - **The Pakistan pack's rules start on the day it is installed.** For a month before that day, copy the tax rule into a policy of the company (R-2400).
 - **The staff directory** is off for a customer whose database is older than the directory; new customers start with it on (R-1651).
+- **Early salary release:** the shipped month-end payslip now also shows what was paid early and what is carried to later months. An upgrade does not change a payslip layout that exists already: for a customer made before this version an administrator adds the new shipped text as a new version of the template `payslip`, in English and Urdu, before the first early payment (R-2178; `docs/runbooks/payslips.md`).
 - **Journal file:** claims paid by payroll and released salaries need accounts of their own before the file can be made (R-741).
 - A development or test database migrated between #316 and the restore of `V202612121411__kernel__design_s1_74b.sql` refuses to upgrade (`checksum_changed`): make it again (R-1607).
 

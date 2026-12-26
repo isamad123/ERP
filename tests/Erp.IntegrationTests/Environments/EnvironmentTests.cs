@@ -115,7 +115,13 @@ public sealed class EnvironmentTests(TenancyFixture fx)
         var note = Marker("note");
         await TenancyFixture.ExecAsync(owner, "update iam.user_roles set reason = 'granted while ' || $2 || ' is on leave' where user_id = $1", Ct, requester, note);
         Assert.True(await h.ScalarAsync<long>("select count(*) from iam.user_roles where reason like '%' || $1 || '%'", Ct, note) > 0, "the requester holds no role to note");
-        return [custom, routePhone, routeReason, held, note];
+        // S1.82a (review L4): the reasons and comments people write into a pay run's stage log; the stage codes, which the product reads, stay.
+        var why = Marker("early");
+        var remark = Marker("remark");
+        var run = await h.RowAsync("hrm.pay_runs", company, null, Ct);
+        await TenancyFixture.ExecAsync(owner, "update hrm.pay_runs set stage_log = jsonb_build_array(jsonb_build_object('stage', 'created', 'reason', $2::text, 'document', jsonb_build_object('comment', $3::text, 'runNo', 'R-1'))) where id = $1", Ct,
+            run["id"]!, why, remark);
+        return [custom, routePhone, routeReason, held, note, why, remark];
     }
 
     private static async Task<(Guid Id, string Name, byte[] Content)> UploadAsync(AccessHarness h, Guid user, Guid company)
@@ -257,6 +263,9 @@ public sealed class EnvironmentTests(TenancyFixture fx)
                 Assert.Equal("[masked]", route.RootElement.GetProperty("summary").GetString());
             }
 
+            Assert.Equal(1L, await AccessHarness.ScalarAsync<long>(copy, """
+                select count(*) from hrm.pay_runs where stage_log -> 0 = '{"stage": "created", "reason": "[masked]", "document": {"comment": "[masked]", "runNo": "R-1"}}'::jsonb
+                """, Ct));
             Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(copy, "select count(*) from hrm.outbox_messages", Ct));
 
             // The copy's encrypted identifier opens with the copy's key, not production's, and is not the original.

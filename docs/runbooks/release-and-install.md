@@ -31,7 +31,7 @@ Needs the .NET SDK of `global.json`, Node 22 with corepack, python3, openssl. Th
 `openssl ec -in release-private.pem -pubout -out release-public.pem`; the public key is handed to every customer's operator with the first release.
 The manual workflow **release** (Actions, Run workflow) does all of it on a clean runner: package twice and compare, container images, and the install test
 of both profiles on a fresh PostgreSQL 16 server, checking the signature first. With the repository secrets `RELEASE_SIGNING_KEY` and `RELEASE_KEY_ID` it
-signs with the vendor's key; otherwise with a throw-away key (a test build), so the signed path is always exercised.
+signs with the vendor's key; otherwise, and always for a version named `-rehearsal`, with a throw-away key (a test build), so the signed path is always exercised.
 
 Container images (from the release folder): `docker build -f deploy/containers/Dockerfile --build-arg HOST=api|worker|migrator -t erp-<host>:<version> .`
 They add Chromium, QPDF and the PostgreSQL 16 client to the .NET runtime (fonts are embedded in the product); settings come from the environment, secrets are mounted. The images are not reproducible (base images by tag, packages unpinned): their checksums in `SHA256SUMS` identify the images built, they do not prove a rebuild.
@@ -58,7 +58,8 @@ browsers HTTPS in front (`docs/runbooks/tenant-operations.md`). Then:
    entitlement (and pack) keys, creates the hosts' least-privilege control-plane logins (`erp_cp_api` in `cp_api`, `erp_cp_worker` in `cp_worker` (R-578) and `erp_cp_console` in `cp_console`: SaaS for the console's customer actions, on premises for the licence upload and the consented online steps, R-1379), writes `api.env`,
    `worker.env`, `migrator.env` (values single-quoted, mode 600) and the systemd units into the state folder, creates the service user (`ERP_SERVICE_USER`,
    default `erp`) and gives it the state, secret, file and backup folders, and with `--start yes` starts both hosts as that user and waits for `/health`.
-   Passwords never appear on a command line. Only the migrator keeps the control-plane owner login; the worker uses `erp_cp_worker` (R-578).
+   Passwords never appear on a command line. The hosts are started as the systemd units start them, with the settings of their own file and nothing of this script's environment (R-2406). An installation that has a key store never gets a
+   new `ERP_SECRETS_KEY` or `ERP_BACKUP_KEY`: when one is missing in the settings file, the script stops. Only the migrator keeps the control-plane owner login; the worker uses `erp_cp_worker` (R-578).
    Running it again is safe: every step checks what is already there.
    S1.74a2: it writes `Deployment__Mode` from the profile (`DEPLOYMENT_MODE`); on premises it stops unless the release carries the vendor's licence keys (`licence trust`,
    R-1255), and before migrating it stops when a customer's maintenance ended before this release's date (`release maintenance-check`, R-1258).
@@ -87,14 +88,16 @@ Always: **the databases first, the hosts after.** The old hosts work on an upgra
    it upgrades the control plane and the customer, and writes the settings files and units for the new folder. A large customer needs a time window
    (`docs/performance/release-1.0-load-report.md`, upgrade note).
 3. Read the lines `REVIEW role` and `WARNING` it prints, copy the units, start the hosts, run `deploy/smoke.sh`.
-4. If it went wrong: `tenant-backup-restore.md`, "When a customer must go back to a backup", with the old folder and the copied settings files. Keep both until the customer has worked for some days.
+4. If it went wrong, first read the reason `install.sh` printed: with the cause removed, the same command goes on where it stopped. A failed upgrade leaves the customer closed (503, maintenance). To go back instead:
+   `tenant-backup-restore.md`, "When a customer must go back to a backup", with the old folder and the copied settings files; the script comes from the **new** folder. Keep both until the customer has worked for some days.
 
-**Many customers:** `install.sh ... --control-plane-only yes` prepares the new release without touching a customer; then `docs/runbooks/fleet-releases.md`.
+**Many customers:** `install.sh ... --control-plane-only yes` prepares the new release without touching a customer; then `docs/runbooks/fleet-releases.md`. It writes the settings files and units into `<ERP_STATE>/release-<version>/`, so an old host that restarts keeps reading its own.
 
 The API version rule (`docs/runbooks/api-versioning.md`) keeps integrations working across a major version for one release.
 
 ## The upgrade rehearsal
-`build/release/test/upgrade/upgrade-test.sh --old <archive> --new <archive> --profile onprem|saas --packs packs --entitlement-key <test key> --pg-host ... ` on a **new** PostgreSQL server (about 5 minutes): installs the
-old release, fills a fictional customer through its API and worker, upgrades it, compares every table, 19 totals, every payslip PDF and what the people see, lets the customer go on working, restores the
-backup taken before the upgrade and tries the way back. A table may change only when `snapshot.py` names it with the reason: a new release that changes another one adds its line there after somebody has looked.
+`build/release/test/upgrade/upgrade-test.sh --old <archive> --new <archive> --profile onprem|saas --packs packs --entitlement-key <test key> --pg-host ... ` on a **new** PostgreSQL server (about 10 minutes): installs the
+old release, fills a fictional customer through its API and worker, lets an upgrade **fail** and goes back from it, upgrades it, compares every table, every number series, 19 totals, every payslip PDF and what the people see, lets the
+customer go on working, restores both backups, and tries the way back twice more: under the old release and with the new hosts staying. A table may change only when `snapshot.py` names it (`EXPECTED`) with the reason, and only in the rows and
+columns it names; the customer's own roles, lists, texts and layouts never. A new release that changes something else adds its line there after somebody has looked. `snapshot.py prove` damages a copy to check the comparison itself.
 **An old commit is packaged again only with `NuGetAudit=false`** (R-2391): a security warning published after it stops its build; the shipped programs are the same. Better: keep the archive of every release.

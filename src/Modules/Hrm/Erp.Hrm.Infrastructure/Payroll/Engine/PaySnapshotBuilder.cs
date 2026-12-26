@@ -97,7 +97,14 @@ internal sealed class PaySnapshotBuilder(
 
         // Inputs of every provider that serves the run's kind, asked once for the batch per scope (S1.39b: employees paid the period in full, and those paid only the
         // run's own inputs).
-        var full = await FullMembersAsync(run, ids, ct).ConfigureAwait(false);
+        // S1.82a (CR-201): an early salary run is projected: its people are asked for as the period's regular run would ask, and the days still unknown are assumed as the shift plan says.
+        var early = run.Kind == PayRunKinds.EarlySalary
+            ? await db.Set<EarlySalaryRelease>().AsNoTracking().Where(r => r.PayRunId == run.Id && ids.Contains(r.EmploymentId) && r.Status == EarlySalary.EarlySalaryCodes.Reserved)
+                .ToDictionaryAsync(r => r.EmploymentId, ct).ConfigureAwait(false)
+            : [];
+        var asKind = run.Kind == PayRunKinds.EarlySalary ? PayRunKinds.Regular : run.Kind;
+        var leaving = early.Count == 0 ? [] : await LastWorkingDaysAsync(ids, ct).ConfigureAwait(false);
+        var full = run.Kind == PayRunKinds.EarlySalary ? [.. ids] : await FullMembersAsync(run, ids, ct).ConfigureAwait(false);
         var inputs = new List<PayInputItem>();
         foreach (var (scopeIds, isFull) in new[] { (ids.Where(full.Contains).ToList(), true), (ids.Where(id => !full.Contains(id)).ToList(), false) })
         {
@@ -106,15 +113,16 @@ internal sealed class PaySnapshotBuilder(
                 continue;
             }
 
-            var request = new PayInputRequest(run.CompanyId, run.Id, run.PayPeriodId, run.PayGroupId, start, end, scopeIds, run.Kind, isFull);
-            foreach (var provider in providers.Where(p => p.Serves(run.Kind, isFull)).OrderBy(p => p.Code, StringComparer.Ordinal))
+            var request = new PayInputRequest(run.CompanyId, run.Id, run.PayPeriodId, run.PayGroupId, start, end, scopeIds, asKind, isFull);
+            foreach (var provider in providers.Where(p => p.Serves(asKind, isFull)).OrderBy(p => p.Code, StringComparer.Ordinal))
             {
                 inputs.AddRange((await provider.ForAsync(request, ct).ConfigureAwait(false)).Where(i => employments.ContainsKey(i.EmploymentId) && scopeIds.Contains(i.EmploymentId)));
             }
         }
 
         // The components the structures, the lines and the inputs name, with every version in force during the period.
-        var componentIds = structureRows.Select(r => r.ComponentId).Concat(lines.Select(l => l.ComponentId)).Concat(inputs.Where(i => i.ComponentId is not null).Select(i => i.ComponentId!.Value)).Distinct().ToList();
+        var componentIds = structureRows.Select(r => r.ComponentId).Concat(lines.Select(l => l.ComponentId)).Concat(inputs.Where(i => i.ComponentId is not null).Select(i => i.ComponentId!.Value))
+            .Concat(early.Values.Select(r => r.PaymentComponentId)).Distinct().ToList();
         var components = await db.Set<PayComponent>().AsNoTracking().Where(c => componentIds.Contains(c.Id) && c.CompanyId == run.CompanyId).ToListAsync(ct).ConfigureAwait(false);
         var versions = await db.Set<PayComponentVersion>().AsNoTracking()
             .Where(v => componentIds.Contains(v.ComponentId) && v.ValidFrom <= end && (v.ValidTo == null || v.ValidTo > start))
@@ -161,7 +169,13 @@ internal sealed class PaySnapshotBuilder(
             }
 
             var own = assignments.Where(a => a.EmploymentId == id).ToList();
-            var employed = Employed(e, own, ctx.Group.Id, start, end);
+            var release = early.GetValueOrDefault(id);
+            if (run.Kind == PayRunKinds.EarlySalary && release is null)
+            {
+                continue; // no reservation: nothing to pay early
+            }
+
+            var employed = Employed(e, own, ctx.Group.Id, start, release is not null && leaving.TryGetValue(id, out var lastDay) && lastDay < end ? lastDay : end);
             var comp = passThrough ? [] : compensation.Where(c => c.EmploymentId == id).ToList();
             var structures = comp.Select(c => c.StructureId).ToHashSet();
             var rowsOf = structureRows.Where(r => structures.Contains(r.StructureId)).ToList();
@@ -170,9 +184,27 @@ internal sealed class PaySnapshotBuilder(
             var used = rowsOf.Select(r => r.ComponentId).Concat(comp.SelectMany(c => lines.Where(l => l.AssignmentId == c.Id).Select(l => l.ComponentId)))
                 .Concat(mine.Where(i => i.ComponentId is not null).Select(i => i.ComponentId!.Value)).ToHashSet();
             var ownComponents = snapshotComponents.Where(c => used.Contains(c.ComponentId)).ToList();
-            var ownDays = days.Where(d => d.EmploymentId == id).ToList();
+            var ownDays = days.Where(d => d.EmploymentId == id && (release is null || d.WorkDate <= release.ReleaseDate)).ToList();
+            SnapshotEarlySalary? projected = null;
+            IReadOnlyDictionary<DateOnly, EffectiveShift>? planned = null; // S1.82a (R-2179): the days of an early run are all still to come, so its shift plan is read once a person
+            if (release is not null)
+            {
+                used.Add(release.PaymentComponentId);
+                ownComponents = snapshotComponents.Where(c => used.Contains(c.ComponentId)).ToList();
+                var processed = ownDays.Select(d => d.WorkDate).ToHashSet();
+                List<DateOnly> assumed = [.. employed.SelectMany(r => Enumerable.Range(0, r.To.DayNumber - r.From.DayNumber + 1).Select(r.From.AddDays)).Where(d => !processed.Contains(d))];
+                projected = new SnapshotEarlySalary(release.Id, release.ReleaseDate, assumed.Count > 0 ? assumed[0] : release.ReleaseDate.AddDays(1), assumed, release.SharePercent, release.CapAmount, release.PaymentComponentId);
+                mine = [.. mine.Where(i => i.Date is not { } on || on <= release.ReleaseDate)];
+                if (CountsWork(ownComponents) || PayEngine.NeedsPlan(ownComponents.SelectMany(c => c.Versions)))
+                {
+                    planned = await shifts.ReadRangeAsync(id, start, end, ct).ConfigureAwait(false);
+                }
+
+                mine = [.. mine, .. CountsWork(ownComponents) ? AssumedWork(id, assumed, mine, planned!) : []];
+            }
+
             var plan = PayEngine.NeedsPlan(ownComponents.SelectMany(c => c.Versions))
-                ? new SnapshotDays(true, await NonWorkingAsync(id, start, end, ownDays.ToDictionary(d => d.WorkDate, d => d.DayType), ct).ConfigureAwait(false))
+                ? new SnapshotDays(true, await NonWorkingAsync(id, start, end, ownDays.ToDictionary(d => d.WorkDate, d => d.DayType), planned, ct).ConfigureAwait(false))
                 : new SnapshotDays(false, []);
             var frozen = new SortedDictionary<string, JsonElement>(StringComparer.Ordinal);
             foreach (var (code, answers) in statutory)
@@ -196,10 +228,59 @@ internal sealed class PaySnapshotBuilder(
                 [.. tables.Where(t => ownComponents.SelectMany(c => c.Versions).Any(v => v.TableCode == t.Code))],
                 mine,
                 [.. ownDays.Where(d => d.PolicyVersionId is not null).Select(d => d.PolicyVersionId!.Value).Distinct().Order().Select(v => new SnapshotPolicy("attendance", v))],
-                frozen) { Scope = passThrough ? PayMemberScopes.PassThrough : full.Contains(id) ? null : PayMemberScopes.Inputs, RecoveryCapPercent = full.Contains(id) ? ctx.RecoveryCapPercent : null, Rates = PeriodRates.Of(rates, comp) };
+                frozen)
+            {
+                Scope = passThrough ? PayMemberScopes.PassThrough : release is not null ? PayMemberScopes.EarlySalary : full.Contains(id) ? null : PayMemberScopes.Inputs,
+                RecoveryCapPercent = full.Contains(id) ? ctx.RecoveryCapPercent : null,
+                EarlySalary = projected,
+                Rates = PeriodRates.Of(rates, comp),
+            };
         }
 
         return snapshots;
+    }
+
+    /// <summary>
+    /// S1.82a (R-2100): the last working day of each employee whose separation is accepted (the separation job writes the employment's own date only the day after it), so nobody is projected past it.
+    /// </summary>
+    private async Task<Dictionary<Guid, DateOnly>> LastWorkingDaysAsync(List<Guid> ids, CancellationToken ct) =>
+        await db.Set<Separation>().AsNoTracking().Where(x => ids.Contains(x.EmploymentId) && (x.Status == "accepted" || x.Status == "completed") && x.LastWorkingDay != null)
+            .GroupBy(x => x.EmploymentId).Select(g => new { g.Key, Day = g.Min(x => x.LastWorkingDay!.Value) }).ToDictionaryAsync(x => x.Key, x => x.Day, ct).ConfigureAwait(false);
+
+    /// <summary>Whether a component's version counts worked days or hours.</summary>
+    private static bool CountsWork(List<SnapshotComponent> components) => components.SelectMany(c => c.Versions).Any(v => v.Method is "attendance_linked" or "per_hour" || (v.Formula is { } f
+        && (f.Contains("$" + PayInputNames.WorkedDays, StringComparison.Ordinal) || f.Contains("$" + PayInputNames.WorkedHours, StringComparison.Ordinal))));
+
+    /// <summary>
+    /// S1.82a (CR-201, R-2100): each assumed day that the plan makes a working day is one worked day with the shift's planned hours (none when no shift is planned), as if the person were present.
+    /// Read only when a component counts worked days or hours (<see cref="CountsWork"/>); the pay by calendar days needs no plan.
+    /// </summary>
+    private static List<PayInputItem> AssumedWork(Guid employmentId, List<DateOnly> assumed, IReadOnlyList<PayInputItem> known, IReadOnlyDictionary<DateOnly, EffectiveShift> planned)
+    {
+        var items = new List<PayInputItem>();
+
+        // A whole day of unpaid leave already approved up to the release date is a known fact: not a day worked.
+        var away = known.Where(i => i.Name == PayInputNames.UnpaidLeaveDays && i.Value >= 1m && i.Date is not null).Select(i => i.Date!.Value).ToHashSet();
+        foreach (var day in assumed)
+        {
+            var shift = planned.GetValueOrDefault(day);
+            if (shift?.DayType is "weekly_off" or "holiday" || away.Contains(day))
+            {
+                continue;
+            }
+
+            items.Add(new PayInputItem(employmentId, EarlySalaryRules.ProjectionProvider, "hrm.shifts", shift?.ShiftId, PayInputNames.WorkedDays, 1m, day));
+            if (shift is { Start: { } from, End: { } to })
+            {
+                var minutes = (int)(to.ToTimeSpan() - from.ToTimeSpan()).TotalMinutes + (shift.CrossesMidnight ? 1440 : 0) - (shift.BreakMinutes ?? 0);
+                if (minutes > 0)
+                {
+                    items.Add(new PayInputItem(employmentId, EarlySalaryRules.ProjectionProvider, "hrm.shifts", shift.ShiftId, PayInputNames.WorkedHours, PayRounding.Internal(minutes / 60m), day));
+                }
+            }
+        }
+
+        return items;
     }
 
     /// <summary>
@@ -235,6 +316,7 @@ internal sealed class PaySnapshotBuilder(
                           join xr in db.Set<PayRun>().AsNoTracking() on x.PayRunId equals xr.Id
                           join rows2 in db.Set<PayRunEmployee>().AsNoTracking() on new { RunId = xr.Id, x.EmploymentId } equals new { RunId = rows2.PayRunId, rows2.EmploymentId }
                           where x.CompanyId == run.CompanyId && x.PayPeriodId == run.PayPeriodId && list.Contains(x.EmploymentId)
+                                && xr.Kind != PayRunKinds.EarlySalary // S1.82a (R-2103): a reversed early payment is not paid again; the regular run pays the month
                                 && !(from c in db.Set<PayResult>()
                                      join r in db.Set<PayRun>() on c.PayRunId equals r.Id
                                      where c.CorrectsResultId == x.Id && r.Id != run.Id && r.Status != "cancelled"
@@ -333,12 +415,12 @@ internal sealed class PaySnapshotBuilder(
     }
 
     /// <summary>The planned weekly-off and holiday dates of the period: the processed day's type, else the effective shift (a day nothing plans is working).</summary>
-    private async Task<List<DateOnly>> NonWorkingAsync(Guid employmentId, DateOnly start, DateOnly end, Dictionary<DateOnly, string> processed, CancellationToken ct)
+    private async Task<List<DateOnly>> NonWorkingAsync(Guid employmentId, DateOnly start, DateOnly end, Dictionary<DateOnly, string> processed, IReadOnlyDictionary<DateOnly, EffectiveShift>? planned, CancellationToken ct)
     {
         var result = new List<DateOnly>();
         for (var d = start; d <= end; d = d.AddDays(1))
         {
-            var type = processed.TryGetValue(d, out var t) ? t : (await shifts.ReadAsync(employmentId, d, ct).ConfigureAwait(false))?.DayType;
+            var type = processed.TryGetValue(d, out var t) ? t : planned is not null ? planned.GetValueOrDefault(d)?.DayType : (await shifts.ReadAsync(employmentId, d, ct).ConfigureAwait(false))?.DayType;
             if (type is "weekly_off" or "holiday")
             {
                 result.Add(d);

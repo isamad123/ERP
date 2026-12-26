@@ -37,31 +37,31 @@ def adds(reason):
     return {"mode": "adds", "reason": reason}
 
 
-# What a migration, the first `migrate` of a release or a running worker may write, and why.
+# What a migration, the first `migrate` of a release or a running worker may write, and why. As strict as the last rehearsed upgrade allows (1.0 to December 2026):
+# a release that changes more adds the column or the lost key here, after somebody has looked at it.
 EXPECTED = {
     "meta.schema_history": adds("every database script that ran is recorded"),
-    "iam.permissions": changes("the new release's permissions and their texts", "t.code", ("description_i18n", "is_sensitive")),
-    "iam.roles": changes("new shipped roles; shipped roles brought up to date", "t.code", ("name_i18n", "description_i18n"), "t.source = 'tenant'"),
-    "iam.role_permissions": changes("shipped roles gain the new release's permissions; reserved ones are taken away (S1.81c)",
+    "iam.permissions": changes("the new release's permissions; those no address asks for any more are marked retired (kept, never given again)", "t.code", ("retired_at",)),
+    "iam.roles": changes("new shipped roles", "t.code", (), "t.source = 'tenant'"),
+    "iam.role_permissions": changes("shipped roles gain the new release's permissions",
                                     f"{ROLE} || ' ' || (select p.code from iam.permissions p where p.id = t.permission_id)", (), OWN_ROLE),
-    "iam.role_data_scopes": changes("the shipped roles' record scopes", f"{ROLE} || ' ' || t.resource_type", ("data_scope_id",), OWN_ROLE),
-    "iam.field_policies": changes("the shipped roles' field rules", f"{ROLE} || ' ' || t.resource_type || ' ' || t.field_key", ("access",), OWN_ROLE),
-    "cfg.settings": changes("the list of settings the new release knows (not the customer's values)", "t.key",
-                            ("description_i18n", "validation", "allowed_layers", "requires_approval", "default_value", "module_id", "data_type")),
-    "cfg.feature_flags": changes("the list of switches the new release knows (not the customer's choices)", "t.key", ("description_i18n", "default_enabled")),
+    "iam.role_data_scopes": changes("the shipped roles' record scopes", f"{ROLE} || ' ' || t.resource_type", (), OWN_ROLE),
+    "iam.field_policies": changes("the shipped roles' field rules", f"{ROLE} || ' ' || t.resource_type || ' ' || t.field_key", (), OWN_ROLE),
+    "cfg.settings": changes("the list of settings the new release knows (not the customer's values)", "t.key", ()),
+    "cfg.feature_flags": changes("the list of switches the new release knows (not the customer's choices)", "t.key", ()),
     "cfg.config_versions": changes("counters that make the hosts read their settings again", "t.name", ("version", "changed_at")),
-    "cfg.option_lists": changes("the shipped choice lists", "t.code", ("name_i18n",), "not t.is_system"),
-    "cfg.option_list_items": changes("the shipped choice lists", "(select l.code from cfg.option_lists l where l.id = t.list_id) || ' ' || t.code", ("label_i18n", "seq", "attributes")),
+    "cfg.option_lists": changes("the shipped choice lists", "t.code", (), "not t.is_system"),
+    "cfg.option_list_items": changes("the shipped choice lists", "(select l.code from cfg.option_lists l where l.id = t.list_id) || ' ' || t.code", ()),
     "cfg.setting_values": adds("the staff directory arrives switched off for a customer that existed before it (S1.71a, R-1651)"),
     "cfg.setting_value_history": adds("the history line of that one value"),
     "itg.import_templates": adds("import layouts of new kinds of data"),
     "cfg.numbering_schemes": adds("number series of new kinds of document"),
     "wf.workflow_definitions": adds("approval routes of new kinds of document"),
     "wf.workflow_versions": adds("approval routes of new kinds of document"),
-    "job.definitions": changes("the new release's background jobs", "t.code", ("schedule", "parameters", "concurrency_limit", "timeout_seconds", "retry_policy")),
-    "ntf.templates": changes("the new release's messages", "t.event_code || ' ' || t.channel || ' ' || t.language || ' ' || t.version", ("subject", "body")),
-    "ntf.subscriptions": changes("the new release's messages", "t.id::text", ("audience", "channels", "is_mandatory")),
-    "doc.templates": changes("the new release's document layouts", "t.id::text", ("name_i18n", "active_version_id"), "t.source = 'tenant'"),
+    "job.definitions": changes("the new release's background jobs", "t.code", ()),
+    "ntf.templates": changes("the new release's messages", "t.event_code || ' ' || t.channel || ' ' || t.language || ' ' || t.version", ()),
+    "ntf.subscriptions": changes("the new release's messages", "t.id::text", ()),
+    "doc.templates": changes("the new release's document layouts", "t.id::text", (), "t.source = 'tenant'"),
     "doc.template_versions": adds("the new release's document layouts"),
 }
 
@@ -96,7 +96,7 @@ DAMAGE = [
     ("delete from iam.role_permissions where role_id in (select id from iam.roles where source = 'tenant')", "iam.role_permissions: the customer's own row"),
     ("delete from iam.field_policies where role_id in (select id from iam.roles where source = 'tenant')", "iam.field_policies: the customer's own row"),
     ("update iam.roles set name_i18n = '{\"en\": \"x\"}' where source = 'tenant'", "iam.roles: the customer's own row"),
-    ("insert into iam.role_permissions select r.id, p.id, now(), r.created_by from iam.roles r, iam.permissions p where r.source = 'tenant' and p.code = 'iam.users.read'", "iam.role_permissions: added beside the customer's own"),
+    ("insert into iam.role_permissions (role_id, permission_id) select r.id, p.id from iam.roles r, iam.permissions p where r.source = 'tenant' and p.code = 'iam.users.read'", "iam.role_permissions: added beside the customer's own"),
     ("delete from iam.role_permissions where ctid = " + FIRST.format("iam.role_permissions", "role_id in (select id from iam.roles where code = 'payroll_manager')"), "iam.role_permissions: gone: payroll_manager"),
     ("delete from iam.field_policies where role_id in (select id from iam.roles where code = 'auditor')", "iam.field_policies: gone: auditor"),
     ("delete from cfg.option_list_items where code = 'rehearsal_reason'", "cfg.option_list_items: the customer's own row"),
@@ -211,7 +211,7 @@ def look_inside(table, old, new):
     for column, keys in touched.items():
         if column not in may:
             wrong.append(f"{table}: {column} changed: {short(keys)}")
-    told = [f"{len(set(new) - set(old))} added", *(f"{c} of {len(k)}" for c, k in touched.items() if c in may and c not in WRITTEN), *([f"{len(lost)} taken away on purpose"] if lost else [])]
+    told = [f"{len(set(new) - set(old))} added", *(f"{c} of {len(k)}: {short(k)}" for c, k in touched.items() if c in may and c not in WRITTEN), *([f"{len(lost)} taken away on purpose"] if lost else [])]
     return wrong, ", ".join(told)
 
 
