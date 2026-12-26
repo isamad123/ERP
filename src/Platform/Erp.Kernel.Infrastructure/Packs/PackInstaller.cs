@@ -32,6 +32,7 @@ public static class PackErrors
     public const string ObjectRefused = "errors.packs.object_refused";
     public const string Signature = "errors.packs.signature";
     public const string NoConflict = "errors.packs.no_pack_value";
+    public const string Waiting = "errors.packs.waiting";
     public const string ItemNotFound = "errors.packs.item_not_found";
     public const string ChangedSinceRequest = "errors.packs.changed_since_request";
     public const string InvalidResolution = "errors.packs.invalid_resolution";
@@ -283,7 +284,7 @@ public sealed class PackInstaller(IEnumerable<IPackObjectHandler> handlers)
 
     /// <summary>
     /// Settles one conflicting object (S1.74b, FR-ADM-PKG-02, R-1517): <c>keep</c> leaves the customer's object as it is and records the pack's offered value as seen, so the same
-    /// pack value is never offered again; <c>merge</c> writes an object built field by field from the customer's and the pack's value (nothing invented); anything else takes the pack value.
+    /// pack value is never offered again; <c>merge</c> writes an object built field by field from the customer's and the pack's value (nothing invented) and stays the customer's; anything else takes the pack value.
     /// </summary>
     public async Task<Guid> ResolveAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid itemId, string? resolution, IReadOnlyDictionary<string, string>? fields, Guid actor, DateTimeOffset now,
         CancellationToken ct)
@@ -345,11 +346,13 @@ public sealed class PackInstaller(IEnumerable<IPackObjectHandler> handlers)
         }
 
         var after = await handler.ReadAsync(context, key, ct).ConfigureAwait(false);
+        // A merge that differs from the pack's value is the customer's own work (review S1.74d3 H3): no hash of ours stands beside it, so the next version that changes the object asks again, as after "keep".
+        var own = resolution == PackManager.ResolveMerge && (after is null || PackArchive.Hash(value) != PackArchive.Hash(offered));
         await Sql.ExecuteAsync(c, tx, """
             update cfg.pack_items set version = coalesce(conflict_version, version), content_hash = $2, applied_hash = $3, pack_value = $4::jsonb,
-                is_overridden = false, conflict_version = null, conflict_value = null, updated_at = $5, updated_by = $6, row_version = row_version + 1
+                is_overridden = $7, conflict_version = null, conflict_value = null, updated_at = $5, updated_by = $6, row_version = row_version + 1
             where id = $1
-            """, ct, itemId, PackArchive.Hash(offered), after is null ? null : PackArchive.Hash(after.Value), offered.ToJsonString(), now, actor).ConfigureAwait(false);
+            """, ct, itemId, PackArchive.Hash(offered), after is null || own ? null : PackArchive.Hash(after.Value), offered.ToJsonString(), now, actor, own).ConfigureAwait(false);
         changes.Add(new ChangeEntry(Guid.CreateVersion7(now), now, Actor(actor), ActorKind(actor), "cfg.pack_items", itemId, company, "update",
             [new JsonObject { ["field"] = resolution == PackManager.ResolveMerge ? "merged_pack_value" : "taken_pack_value", ["after"] = item.ConflictVersion ?? item.Version }], null, AuditAmbient.Current?.CorrelationId,
             AuditAmbient.Current?.IpAddress, Source(actor), actor));
@@ -386,7 +389,7 @@ public sealed class PackInstaller(IEnumerable<IPackObjectHandler> handlers)
     /// One lock for every pack write of a customer (install, upgrade, take the pack value): two packs may hold the same object (a bank,
     /// a setting), so their installs take turns (S1.23b review finding 9).
     /// </summary>
-    private static Task<int> LockAsync(NpgsqlConnection c, NpgsqlTransaction tx, CancellationToken ct) =>
+    internal static Task<int> LockAsync(NpgsqlConnection c, NpgsqlTransaction tx, CancellationToken ct) =>
         Sql.ExecuteAsync(c, tx, "select pg_advisory_xact_lock(hashtext('cfg.packs'))", ct);
 
     /// <summary>The customer's own date (customer-level <c>org.time_zone</c>), not the UTC date (S1.23b review finding 6).</summary>

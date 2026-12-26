@@ -17,7 +17,11 @@ public sealed partial class AccessAdministrationService
     /// <summary>At most this many requests in each list (oldest first): more waiting is a matter for the administrators.</summary>
     public const int PendingMaxItems = 200;
 
-    public async Task<PendingChanges> PendingAsync(CancellationToken cancellationToken)
+    public Task<PendingChanges> PendingAsync(CancellationToken cancellationToken) => ListPendingAsync(null, cancellationToken);
+
+    public Task<PendingChanges> PendingAsync(string kind, CancellationToken cancellationToken) => ListPendingAsync(kind, cancellationToken);
+
+    private async Task<PendingChanges> ListPendingAsync(string? kind, CancellationToken cancellationToken)
     {
         var mayDecide = await permissions.HasPermissionAsync(AccessControlPermissions.ApproveChanges, cancellationToken).ConfigureAwait(false);
         var now = clock.UtcNow;
@@ -33,9 +37,9 @@ public sealed partial class AccessAdministrationService
             select r.id, r.action_type, r.requested_by, u.display_name, r.created_at, r.reason, r.payload::text
             from iam.maker_checker_requests r left join iam.users u on u.id = r.requested_by
             where r.status = 'pending' and r.created_at > $1
-              and (r.requested_by = $2 or ($3 and not r.action_type = any($4)) or r.action_type = any($5))
+              and (r.requested_by = $2 or ($3 and not r.action_type = any($4)) or r.action_type = any($5)) and ($6::text is null or r.action_type = $6)
             order by r.created_at, r.id
-            """, now.AddDays(-days), me, mayDecide, allHeld, decidableHeld))
+            """, now.AddDays(-days), me, mayDecide, allHeld, decidableHeld, kind))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))

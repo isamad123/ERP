@@ -282,6 +282,18 @@ public sealed class PackManager(
                 || await UnvalidatedNeedsApprovalAsync(plan, cancellationToken).ConfigureAwait(false);
             await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
             await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            if (plan.ItemId is { } waitingFor)
+            {
+                // One decision at a time for an object (review S1.74d3 M5): the installer's own lock, so two requests at the same moment see each other.
+                // A request about a value the pack no longer offers can only be refused, so it stands in nobody's way.
+                await PackInstaller.LockAsync(c, tx, cancellationToken).ConfigureAwait(false);
+                if (await Sql.ScalarAsync<bool>(c, tx, "select exists (select 1 from iam.maker_checker_requests where action_type = $1 and status = 'pending' and payload ->> 'itemId' = $2 and payload ->> 'valueHash' is not distinct from $3)", cancellationToken,
+                        HeldKind, waitingFor.ToString("D"), plan.ValueHash).ConfigureAwait(false))
+                {
+                    return new PackActionResult(409, ErrorKey: PackErrors.Waiting);
+                }
+            }
+
             if (approval)
             {
                 plan = await CheckAsync(c, tx, plan, cancellationToken).ConfigureAwait(false);
@@ -482,7 +494,8 @@ public sealed class PackManager(
         {
             if (ReadPlan(reader.GetString(1)) is { } plan)
             {
-                result.Add(new PendingPackChange(reader.GetGuid(0), plan.Action, plan.PackId, plan.Version, plan.ItemId, reader.GetFieldValue<DateTimeOffset>(2), reader.GetGuid(3) == actor.UserId));
+                result.Add(new PendingPackChange(reader.GetGuid(0), plan.Action, plan.PackId, plan.Version, plan.ItemId, reader.GetFieldValue<DateTimeOffset>(2), reader.GetGuid(3) == actor.UserId,
+                    plan.Type, plan.Key, plan.CompanyId, plan.Action == ActionTake ? plan.Resolution ?? ResolveTake : null));
             }
         }
 
@@ -553,7 +566,7 @@ public sealed class PackChangeHandler(IServiceProvider services, ICurrentActor a
         var plan = PackManager.ReadPlan(change.Payload);
         var details = new List<HeldChangeDetail>
         {
-            new("packs.held.detail.action", "key", Text: "packs.held.action." + (plan?.Action ?? "unknown")),
+            new("packs.held.detail.action", "key", Text: "packs.held.action." + (plan is { Action: PackManager.ActionTake, Resolution: not null } ? "settle" : plan?.Action ?? "unknown")),
             new("packs.held.detail.pack", "text", Text: plan?.PackId),
         };
         if (plan?.Version is { } version)
@@ -565,7 +578,16 @@ public sealed class PackChangeHandler(IServiceProvider services, ICurrentActor a
         if (plan is { Action: PackManager.ActionTake, ItemId: { } itemId } && transaction is NpgsqlTransaction tx && tx.Connection is { } c)
         {
             details.Add(new HeldChangeDetail("packs.held.detail.object", "text", Text: $"{plan.Type} {plan.Key}"));
-            details.Add(new HeldChangeDetail("packs.held.detail.resolution", "text", Text: plan.Resolution ?? PackManager.ResolveTake));
+            details.Add(new HeldChangeDetail("packs.held.detail.resolution", "key", Text: "packs.held.resolution." + (plan.Resolution ?? PackManager.ResolveTake)));
+            foreach (var side in plan.Fields is null ? [] : new[] { "tenant", "pack" })
+            {
+                // The approver decides on the choice of every field, not on the word "merge" (review S1.74d3 M5).
+                if (plan.Fields!.Where(f => f.Value == side).Select(f => f.Key).Order(StringComparer.Ordinal).ToList() is { Count: > 0 } names)
+                {
+                    details.Add(new HeldChangeDetail("packs.held.detail.fields_" + side, "text", Text: string.Join(", ", names)));
+                }
+            }
+
             if (plan.CompanyId is { } company)
             {
                 details.Add(new HeldChangeDetail("packs.held.detail.company", "text",
