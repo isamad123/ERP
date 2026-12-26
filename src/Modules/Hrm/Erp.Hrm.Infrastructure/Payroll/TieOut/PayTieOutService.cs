@@ -188,7 +188,7 @@ internal sealed class PayTieOutService(HrmDbContext db, IPermissionChecker permi
         }
 
         await LoansAsync(companyId, first, last, standing, currencyOf, facts, lines, labels, ct).ConfigureAwait(false);
-        await FundAsync(ids, nets.Select(r => r.Id).ToHashSet(), [.. ids, .. reversals.Select(v => v.ResultId)], currencyOf, lines, ct).ConfigureAwait(false);
+        await FundAsync(companyId, ids, nets.Select(r => r.Id).ToHashSet(), [.. ids, .. reversals.Select(v => v.ResultId)], currencyOf, lines, ct).ConfigureAwait(false);
         await SetAsideAsync(companyId, first, last, facts, lines, ct).ConfigureAwait(false);
         await LeaveAsync(companyId, first, last, lines, names, ct).ConfigureAwait(false);
 
@@ -263,10 +263,16 @@ internal sealed class PayTieOutService(HrmDbContext db, IPermissionChecker permi
         }
     }
 
-    private async Task FundAsync(List<Guid> runs, HashSet<Guid> standing, Guid[] sources, Dictionary<Guid, string> currencyOf, List<TieOutLine> lines, CancellationToken ct)
+    private async Task FundAsync(Guid companyId, List<Guid> runs, HashSet<Guid> standing, Guid[] sources, Dictionary<Guid, string> currencyOf, List<TieOutLine> lines, CancellationToken ct)
     {
+        // The shares are read from every payslip's stored inputs, most of the page's time for thousands of people; a company that never had a fund scheme is spared it.
+        var schemes = await (from v in db.Set<PolicyVersion>().AsNoTracking()
+                             join p in db.Set<Policy>().AsNoTracking() on v.PolicyId equals p.Id
+                             where p.CompanyId == companyId && p.PolicyType == "contribution_scheme"
+                             select v.Parameters).ToListAsync(ct).ConfigureAwait(false);
+        var hasFund = schemes.Any(v => v.RootElement.TryGetProperty("purpose", out var purpose) && purpose.GetString() == "provident_fund");
         var shares = new List<TieOutEntry>();
-        foreach (var run in runs)
+        foreach (var run in hasFund ? runs : [])
         {
             shares.AddRange((await contributions.ForRunAsync(run, null, ct).ConfigureAwait(false)).Where(c => c.Purpose == "provident_fund" && standing.Contains(c.ResultId))
                 .Select(c => new TieOutEntry(TieOutSources.Payslips, c.EmploymentId, currencyOf[run], c.Amount)));
