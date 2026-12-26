@@ -3,7 +3,7 @@
 Owner: the coordinator keeps this file current; the product owner reads it. Basis for the Release 1 functional specification (to be written when Release 1 is complete, for the product owner's client pitches).
 
 ## How to read the names
-**Release 1 is everything built under the earlier names 1.0, 1.1 and 1.2** (CR-200, R-1990, product owner 2026-12-25). `docs/registers/requirements.csv` keeps the old `release` values for history (368 rows `1.0`, 476 `1.1`, 11 `1.2` are all Release 1). Out of Release 1 until the product owner names them: 255 requirements marked `Later` and 9 `Not planned` (R-1991, R-1992), including face matching, continuous real-time tracking, default-on background location and predictions from task or location data.
+**Release 1 is everything built under the earlier names 1.0, 1.1 and 1.2** (CR-200, R-1990, product owner 2026-12-25). `docs/registers/requirements.csv` keeps the old `release` values for history (368 rows `1.0`, 477 `1.1`, 11 `1.2` and 13 `1`: 869 requirements, all Release 1). Out of Release 1 until the product owner names them: 254 requirements marked `Later` today and 9 `Not planned` (R-1991, R-1992), including face matching, continuous real-time tracking, default-on background location and predictions from task or location data.
 
 ## Where each kind of fact lives
 | Fact | File |
@@ -14,7 +14,11 @@ Owner: the coordinator keeps this file current; the product owner reads it. Basi
 | What was built, in plain terms, with tests | `docs/handoff/` (one note per part) |
 | Independent reviews and their findings | `docs/reviews/` |
 | Larger approved change requests with full design | `docs/change-requests/` (CR-199, CR-201, CR-202; may still be on their branches until merged) |
-| Product owner's checklist for shipping | `docs/release/release-checklist-1.1.md` (to be renamed for Release 1 at the end) |
+| Each requirement with its state and proof | `docs/release/release-1-requirements.csv`, made by `python3 build/release/scope-ledger.py` (S1.76d) |
+| What is missing, in plain words | `docs/release/release-1-missing.md` (made by the same command from `release-1-findings.csv`) |
+| Checklist for shipping, with who must do each line | `docs/release/go-live-checklist-1.md` (the only one) |
+| Release notes | `docs/release/release-notes-1.md` (the only ones) |
+| Rehearsals of the release | `docs/release/rehearsal-1-round-1.md` |
 
 ## Scope in modules (what Release 1 contains)
 1. **Platform kernel:** tenancy (one database per customer), identity and sign-in, access control and segregation of duties, workflow and approvals, audit chain, settings and flags, entitlements and licensing, numbering, documents and templates, import and export, jobs and notifications, packs, fleet and operations console, webhooks, scheduled reports, portable export, support access, push relay.
@@ -38,7 +42,8 @@ Owner: the coordinator keeps this file current; the product owner reads it. Basi
 | Field journeys (Part A of CR-199) | CR-199, R-1910 to R-1929 | merged |
 | Work-time trails (Part B of CR-199), per-role visibility | CR-199, R-1949 | server in review fixes; web and phone parts to start |
 | Auditor cannot open exact positions (security fix) | S1.81c, R-1927 to R-1929 | merged |
-| Early salary release | CR-201, R-2090 to R-2109, R-2170 to R-2179 | server building; screens later |
+| Web pages for pay components, salary structures, salaries and one-time payments | S1.86, R-2396 | ruled on 2026-12-26: built, in review (#426) |
+| Early salary release | CR-201, R-2090 to R-2109, R-2170 to R-2179 | server merged; screens later |
 | Year-cycle assurance (simulation suite, monthly tie-out) | CR-202 | queued |
 | Administrator gives standard HR and payroll roles | CR-210 | in CI |
 | Items moved back from "later" releases: expense travel requests, card statements, loan changes and low-interest loan facts, multi-currency payroll and transfers, rate sources, connector screens | S1.74d, S1.75d, R-1650 reversed by R-1990 | building |
@@ -50,6 +55,6 @@ Owner: the coordinator keeps this file current; the product owner reads it. Basi
 Statutory values (tax slabs, contribution rates) are pack data validated by a payroll and tax professional, never code. Location capture is event-based by default; trails are opt-in, licensed, consented and role-limited. Nobody approves their own request. Finalized documents never change; corrections are by reversal. One database per customer.
 
 ## To do at the end
-1. Rename and tick `release-checklist-1.1.md` for Release 1; run the release rehearsal on the final main.
-2. Update this file's state column; regenerate `release-1-change-ledger.md`.
+1. Run the final round of the release rehearsal on the final `main` and go through `go-live-checklist-1.md`, part J first.
+2. Look again at every line of `release-1-findings.csv`, then run `scope-ledger.py`; update this file's state column; regenerate `release-1-change-ledger.md`.
 3. Write the Release 1 functional specification from this file, the slices, handoffs and reviews, in plain language per module (what it does, who uses it, rules and safeguards, what each company can configure, what is not included).

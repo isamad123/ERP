@@ -20,7 +20,7 @@ public sealed class YearCycleTests(TenancyFixture fx, YearCycleFixture year) : I
         get
         {
             var data = new TheoryData<string, string>();
-            foreach (var proof in YearProofs.OfTwoMonths.Concat(YearProofs.OfTheYear))
+            foreach (var proof in YearProofs.OfTwoMonths.Concat(YearProofs.OfTheYear).Concat(YearProofs.OfPartTwo))
             {
                 data.Add(proof.Invariant, proof.Name);
             }
@@ -63,7 +63,15 @@ public sealed class YearCycleTests(TenancyFixture fx, YearCycleFixture year) : I
     public async Task FR_KRN_QAS_01_a_figure_broken_on_purpose_is_named(string invariant, string broken)
     {
         ReachedTheEnd();
-        await YearProofs.HoldsAsync(fx, year.Run.Company, year.Run.Invariants, year.Run.Files, year.Run.Facts, YearProofs.Find(invariant, broken));
+        var proof = YearProofs.Find(invariant, broken);
+        if (!proof.InSecond)
+        {
+            await YearProofs.HoldsAsync(fx, year.Run.Company, year.Run.Invariants, year.Run.Files, year.Run.Facts, proof);
+            return;
+        }
+
+        var there = year.Run.Second!;
+        await YearProofs.HoldsAsync(fx, there.Company, there.Invariants, there.Files, there.Facts, proof with { Person = proof.Person[..^MonthCheck.Second.Length] });
     }
 
     [Fact]
