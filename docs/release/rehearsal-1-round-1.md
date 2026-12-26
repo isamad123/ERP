@@ -96,7 +96,7 @@ What it means: an old app loses nothing because of the new server, but it keeps 
 | R-2399 | The pinned previous client is too old to prove much | Replaced after the tag |
 
 ## 5. The scope
-869 requirements are Release 1. 678 are built and an automated test checks at least part of each; 1 is built without a test; 140 are partly built; 18 wait for data or a check from outside; 8 are in open pull requests; 19 are
+869 requirements are Release 1. 678 are built and an automated test checks at least part of each; 1 is built without a test; 140 are partly built; 18 wait for data or a check from outside; 7 are in open pull requests; 20 are
 not built; 5 can only be done by a person. The list was made by a search, not by trying every function: a gap that nobody wrote down can be missing from it.
 Lists: `release-1-missing.md` (plain words), `release-1-requirements.csv` (each with its proof).
 

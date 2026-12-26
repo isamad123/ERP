@@ -41,7 +41,7 @@ What a customer will notice first (the full list is `release-1-missing.md`):
 - Phone: a wrong phone clock shifts the counted time (flagged); a photograph taken before a permission was lost stays on the phone; a firewall that answers "forbidden" in the server's place makes a waiting action final (R-1798, R-1981).
 
 ## Still being built on 2026-12-26
-**The salary pages (S1.86, #426)**; the screens of early salary release (the server part is in); the remaining administration screens: keys, licence file, scheduled reports, full data export (#432), file exchange; recording a trail on the phone (#419); the monthly tie-out report (#424); attached files that follow the field rules, so that an auditor no longer opens them (#423); the security review and test brief (#420); the load test on the final code.
+**The salary pages (S1.86, #426)**; the screens of early salary release (the server part is in); the remaining administration screens: keys, licence file, scheduled reports, full data export (#432), file exchange; recording a trail on the phone (#419); a page that shows each month whether payroll's totals agree (today only inside the test simulation, no slice yet: R-2370); attached files that follow the field rules, so that an auditor no longer opens them (#423); the security review and test brief (#420); the load test on the final code.
 
 ## For operators
 - **First installation:** `docs/runbooks/release-and-install.md`. No customer uses an earlier version, so there is nothing to upgrade on day one.
