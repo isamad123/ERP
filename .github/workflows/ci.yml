@@ -179,6 +179,9 @@ jobs:
           python3 build/licence-gate.py | tee logs/licence-report.txt
           exit "${PIPESTATUS[0]}"
 
+      - name: The proxies the installer trusts (S1.76b, review M2 and L6)
+        run: bash build/release/test/trusted-proxies-test.sh
+
       - name: Known vulnerabilities of the NuGet packages (S1.53b security review; fails on any advisory, direct or transitive)
         run: |
           set -o pipefail
@@ -744,11 +747,13 @@ jobs:
           python3 build/i18n-gate.py --self-test
           python3 build/i18n-gate.py
 
-      - name: Repository gates (no signing material, native dependency licences, no host in app source)
+      - name: Repository gates (no signing material, native dependency licences, no host in app source, the app's security rules of S1.76b)
         working-directory: mobile
         run: |
           node scripts/gates.mjs --self-test
           node scripts/gates.mjs
+          node scripts/native-check.mjs --self-test
+          node scripts/native-audit.mjs --self-test
 
       - name: Lint
         working-directory: mobile
@@ -842,6 +847,10 @@ jobs:
           pnpm bundle
           node scripts/budget.mjs --package apps/app/android/app/build/outputs/apk/release/app-release.apk
           node scripts/native-check.mjs apps/app/android/native-dependencies.txt
+
+      - name: Known vulnerabilities of the native libraries (S1.76b, MSEC-17; any advisory fails unless accepted with a reason and a last day)
+        working-directory: mobile
+        run: node scripts/native-audit.mjs apps/app/android/native-dependencies.txt
 
       - name: Keep the package for inspection
         uses: actions/upload-artifact@v4

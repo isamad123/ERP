@@ -18,6 +18,7 @@ export function useProblem() {
   return (error: unknown): string => {
     if (error instanceof ConsoleProblem) {
       if (error.status === 0) return t('pc.error.network');
+      if (error.status === 429) return t('error.tooMany'); // S1.76b (R-1801): the customers' own sign-in page says the same
       const keys = [error.key, ...error.errors].filter((k) => k.startsWith('errors.') || k.startsWith('pc.'));
       const known = keys.map((k) => { try { const text = t(k as MessageKey); return text === k ? null : text; } catch { return null; } }).filter((x): x is string => x !== null);
       if (known.length > 0) return known.join(' ');

@@ -86,7 +86,7 @@ public static class ExpenseEndpoints
         Tag(app.MapPost("/api/hrm/travel-requests/{id:guid}/cancel", async (Guid id, ITravelRequestService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CancelAsync(id, ct).ConfigureAwait(false))), "record_action", Trips, TravelPermissions.Create);
         Tag(app.MapGet("/api/hrm/travel-requests/{id:guid}/details", async (Guid id, ITravelRequestService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", Trips, TravelPermissions.Read);
+            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Trips, TravelPermissions.Read);
         Tag(app.MapPost("/api/hrm/travel-requests/{id:guid}/advance-decision", async (Guid id, TravelAdvanceDecision body, ITravelRequestService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.DecideAdvanceAsync(id, body, ct).ConfigureAwait(false))), "record_action", Trips, TravelPermissions.Decide);
         Tag(app.MapPost("/api/hrm/travel-requests/{id:guid}/advance-entries", async (Guid id, TravelAdvanceInput body, ITravelRequestService s, CancellationToken ct) =>

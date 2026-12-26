@@ -55,6 +55,7 @@ jobs:
         working-directory: mobile
         env:
           ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
+          ERP_TECHNOLOGY_CHECK: "1" # S1.76b: the check screen opens only in this workflow's package
         run: |
           sed -i 's/arm64-v8a/x86_64/' scripts/build-android.mjs
           node scripts/build-android.mjs

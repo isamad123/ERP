@@ -30,15 +30,15 @@ public static class TaxEndpoints
         Tag(app.MapPost("/api/hrm/me/tax-declarations/{taxYear:int}/submit", async (int taxYear, Guid? employmentId, ITaxDeclarationService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.SubmitAsync(taxYear, employmentId, ct).ConfigureAwait(false))), "create", Declarations, TaxPermissions.Declare);
         Tag(app.MapGet("/api/hrm/tax-declaration-queue", async (string? status, int? taxYear, int? page, int? pageSize, ITaxDeclarationService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.QueueAsync(status, taxYear, page ?? 1, pageSize ?? 50, ct).ConfigureAwait(false))), "catalog", Declarations, TaxPermissions.DeclarationsRead);
+            PersonEndpoints.Answer(await s.QueueAsync(status, taxYear, page ?? 1, pageSize ?? 50, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Declarations, TaxPermissions.DeclarationsRead);
         Tag(app.MapGet("/api/hrm/tax-declaration-views/{id:guid}", async (Guid id, ITaxDeclarationService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", Declarations, TaxPermissions.DeclarationsRead);
+            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Declarations, TaxPermissions.DeclarationsRead);
         Tag(app.MapPost("/api/hrm/tax-declarations/{id:guid}/lines/{lineId:guid}/decide", async (Guid id, Guid lineId, TaxLineDecision body, ITaxDeclarationService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.DecideLineAsync(id, lineId, body, ct).ConfigureAwait(false))), "record_action", Declarations, TaxPermissions.Verify);
 
         const string Previous = "hrm.previous_employer_income";
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/previous-employer-income", async (Guid id, IPreviousEmployerService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ListAsync(id, ct).ConfigureAwait(false))), "record_action", Previous, TaxPermissions.PreviousRead);
+            PersonEndpoints.Answer(await s.ListAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Previous, TaxPermissions.PreviousRead);
         Tag(app.MapPost("/api/hrm/employments/{id:guid}/previous-employer-income", async (Guid id, PreviousEmployerInput body, IPreviousEmployerService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ChangeAsync(id, body, ct).ConfigureAwait(false))), "record_action", Previous, TaxPermissions.PreviousCreate);
 

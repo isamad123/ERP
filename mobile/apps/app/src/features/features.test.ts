@@ -25,7 +25,7 @@ import { trailsOfflineFeatures } from '../trails/register';
 import { workspaceOfflineFeatures } from '../workspace/register';
 import { SERVICES, ScreenRegistry, TABS } from '../shell/navigation';
 import type { ShellRuntime } from '../shell/runtime';
-import { FEATURES, LEFT_OUT, OFFLINE } from './chosen.g';
+import { FEATURES, LEFT_OUT, OFFLINE, TechnologyCheck } from './chosen.g';
 import type { FeaturePorts } from './types';
 
 const script = join(__dirname, '..', '..', '..', '..', 'scripts', 'features.mjs');
@@ -38,7 +38,7 @@ function registered(): string[] {
   return [...TABS, ...SERVICES].map((d) => d.code).concat(['leave.decision', 'documents.letters']).filter((code) => screens.has(code));
 }
 
-function generate(env: Partial<Record<'ERP_DISTRIBUTION' | 'ERP_FEATURES' | 'ERP_WITHOUT_TRAILS', string>>): { status: number | null; text: string; error: string } {
+function generate(env: Partial<Record<'ERP_DISTRIBUTION' | 'ERP_FEATURES' | 'ERP_TECHNOLOGY_CHECK' | 'ERP_WITHOUT_TRAILS', string>>): { status: number | null; text: string; error: string } {
   const out = join(mkdtempSync(join(tmpdir(), 'features-')), 'chosen.g.ts');
   const childEnv: Record<string, string> = { PATH: process.env.PATH ?? '' };
   for (const [key, value] of Object.entries(env)) if (value !== undefined) childEnv[key] = value;
@@ -92,6 +92,19 @@ describe('S1.78c functions of a build (CR-171)', () => {
       expect(status).toBe(0);
       expect(text).toContain('export const LEFT_OUT: readonly string[] = [];');
     }
+  });
+
+  it('FR-HRM-MSEC-16 (S1.76b, R-2310): a released app does not hold the technology check; only the package of the device workflow does', () => {
+    expect(TechnologyCheck).toBeNull();
+    const released: Partial<Record<'ERP_DISTRIBUTION' | 'ERP_FEATURES' | 'ERP_TECHNOLOGY_CHECK', string>>[] = [{}, { ERP_DISTRIBUTION: 'private' }, { ERP_DISTRIBUTION: 'private', ERP_FEATURES: 'leave' }, { ERP_TECHNOLOGY_CHECK: '0' }];
+    for (const env of released) {
+      const { text } = generate(env);
+      expect(text).toContain('export const TechnologyCheck: TechnologyCheckScreen | null = null;');
+      expect(text).not.toContain('SpikeScreen');
+    }
+    const { text } = generate({ ERP_TECHNOLOGY_CHECK: '1' });
+    expect(text).toContain("import { SpikeScreen } from '../SpikeScreen';");
+    expect(text).toContain('| null = SpikeScreen;');
   });
 
   it('S1.81e, CR-199 section 5 item 10: either distribution can be built without the trail, and its service and permissions follow the same choice', () => {

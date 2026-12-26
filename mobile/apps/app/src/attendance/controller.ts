@@ -121,7 +121,8 @@ export class AttendanceController {
       const notice = await this.loadNotice();
       if (notice && needsNotice(notice)) return { kind: 'notice', notice };
       let location: PunchViewLocation = 'not_asked';
-      if (notice?.locationEnabled) location = await this.position(notice.accuracyThresholdM);
+      // A company that switched location on without a notice (R-1805): no position is taken; the server refuses the punch and says why.
+      if (notice?.locationEnabled && notice.notice) location = await this.position(notice.accuracyThresholdM);
       const capturedAt = this.d.clock.now();
       const item = await outbox.enqueue(punchRequest({
         companyId: notice?.companyId ?? null, direction, location, offline: this.d.seemsOffline(), reason, capturedAt,
