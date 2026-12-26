@@ -49,7 +49,8 @@ internal sealed class LeaveDeductionReader(HrmDbContext db, IAttendancePeriodLoc
 
 /// <summary>
 /// Leave paid out for payroll (contract <see cref="ILeaveEncashments"/>, slice S1.32 Build items 12 and 14): the <c>encashment</c> entries dated in
-/// the range, with the rate basis the policy version of the entry names for its type.
+/// the range, with the rate basis the policy version of the entry names for its type. A year end's payout to a person who had left by its day is not payroll's: the final settlement pays it
+/// (S1.83b, R-2147), so it is never paid twice and never lost.
 /// </summary>
 internal sealed class LeaveEncashmentReader(HrmDbContext db) : ILeaveEncashments
 {
@@ -60,6 +61,9 @@ internal sealed class LeaveEncashmentReader(HrmDbContext db) : ILeaveEncashments
         var rows = await (from x in db.Set<LeaveLedger>().AsNoTracking()
                           join t in db.Set<LeaveType>().AsNoTracking() on x.LeaveTypeId equals t.Id
                           where ids.Contains(x.EmploymentId) && x.Kind == "encashment" && x.ReversesEntryId == null && x.EntryDate >= firstDay && x.EntryDate <= lastDay
+                                && !(x.SourceType == LeaveYearEndPosting.Source
+                                     && db.Set<Employment>().Any(e => e.Id == x.EmploymentId && e.SeparationDate != null && e.SeparationDate <= x.EntryDate)
+                                     && db.Set<Separation>().Any(s => s.EmploymentId == x.EmploymentId && (s.Status == "accepted" || s.Status == "completed")))
                           orderby x.EmploymentId, x.EntryDate, x.Id
                           select new { Entry = x, t.Code, t.Unit })
             .ToListAsync(cancellationToken).ConfigureAwait(false);

@@ -158,7 +158,20 @@ public sealed record LeaveEncashmentFrozen(
     string? PolicyCode, Guid? PolicyVersionId, SettlementRule? Rule, string? RuleProblem, IReadOnlyList<LeavePayout> Payouts, string? Waiting, string? Currency, IReadOnlyList<SettlementWagePart> WageParts);
 
 /// <summary>One leave type's payout at separation: the balance on the last working day, the units the leave policy lets be paid out (its encashment cap) and why.</summary>
-public sealed record LeavePayout(Guid LeaveTypeId, string LeaveTypeCode, string Unit, int LeaveYear, decimal Balance, decimal Units, string Explanation);
+public sealed record LeavePayout(Guid LeaveTypeId, string LeaveTypeCode, string Unit, int LeaveYear, decimal Balance, decimal Units, string Explanation)
+{
+    /// <summary>The leave year the payout is entered in: the one that holds the days (S1.83b, R-2147: the next one once a year end carried them over).</summary>
+    public int LedgerYear { get; init; } = LeaveYear;
+
+    /// <summary>The units the payout takes out of the ledger: less than <see cref="Units"/> when a year end entered its own payout and no pay run pays it to a leaver.</summary>
+    public decimal LedgerUnits { get; init; } = Units;
+
+    /// <summary>Days are left and no leave policy names the type: nothing is paid for want of a rule, and what was set aside for them stays (R-2145).</summary>
+    public bool Undecided { get; init; }
+
+    /// <summary>An earlier leave year still holds these days and no year end has closed it: what becomes of them is not known yet, so the line waits (S1.83b, R-2147).</summary>
+    public bool WaitsForYearEnd { get; init; }
+}
 
 /// <summary>The answer of a pure settlement calculation: the line kind, status, amount, reason and steps (the <see cref="SettlementLineOutcome"/> of the contract).</summary>
 public static class SettlementCalculation
@@ -177,9 +190,10 @@ public static class SettlementCalculation
     public const string LeaveRuleMissing = P + "leave_rule_missing";
     public const string NothingToEncash = P + "nothing_to_encash";
     public const string LeaveWaits = P + "leave_waits_for_separation";
+    public const string LeaveWaitsForYearEnd = P + "leave_waits_for_year_end";
 
     public static IReadOnlyList<string> ProblemKeys { get; } =
-        [NoRule, RuleInvalid, NoticeKindMissing, NoticeRuleMissing, NoShortfall, ShortfallWaived, NoticeNotThisWay, NoWage, WageNotFixed, FormulaFailed, LeaveRuleMissing, NothingToEncash, LeaveWaits];
+        [NoRule, RuleInvalid, NoticeKindMissing, NoticeRuleMissing, NoShortfall, ShortfallWaived, NoticeNotThisWay, NoWage, WageNotFixed, FormulaFailed, LeaveRuleMissing, NothingToEncash, LeaveWaits, LeaveWaitsForYearEnd];
 
     /// <summary>
     /// Notice money for one direction (<paramref name="kind"/> <c>notice_pay</c> or <c>notice_recovery</c>): the days of notice not given (the full notice from the submission,
@@ -238,7 +252,8 @@ public static class SettlementCalculation
 
     /// <summary>
     /// Leave encashment: the sum over the leave types of the formula on <c>$units</c> and <c>$wage</c>. Nothing to pay out is "not applicable" with zero; units to pay out
-    /// without a leave rule are "rule missing"; a separation not yet completed (the balance is not final) is "incomplete" until the day after the last working day.
+    /// without a leave rule are "rule missing"; a separation not yet completed (the balance is not final) is "incomplete" until the day after the last working day, and so is an earlier leave year with days
+    /// left that no year end has closed (S1.83b, R-2147): HR confirms the year end first.
     /// </summary>
     public static SettlementLineOutcome LeaveEncashment(LeaveEncashmentFrozen f)
     {
@@ -254,6 +269,11 @@ public static class SettlementCalculation
         foreach (var p in f.Payouts)
         {
             steps.Add(Invariant($"{p.LeaveTypeCode} ({p.LeaveYear}): balance {p.Balance} {p.Unit} on the last working day; {p.Explanation}: {p.Units} to pay out"));
+        }
+
+        if (f.Payouts.Any(p => p.WaitsForYearEnd))
+        {
+            return new SettlementLineOutcome(kind, SettlementLineOutcome.Incomplete, null, f.Currency, LeaveWaitsForYearEnd, f.PolicyCode, f.PolicyVersionId, steps);
         }
 
         var units = f.Payouts.Where(p => p.Units > 0m).ToList();

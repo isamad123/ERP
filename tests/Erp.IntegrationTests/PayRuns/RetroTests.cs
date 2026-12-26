@@ -115,6 +115,194 @@ public sealed class RetroTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1L, await CountAsync("select count(*) from hrm.outbox_messages where event_type = $1 and aggregate_id = $2", RetroEvents.Calculated, employment));
     }
 
+    // ------------------------------------------------------------------ FR-XM-27, S1.83b (R-2143): a reversed result and its correction run
+
+    [Fact]
+    public async Task FR_XM_27_FR_HRM_PAY_06_S183b_a_raise_before_during_and_after_a_correction_run_is_compared_with_the_payslip_that_stands_never_with_the_reversed_one()
+    {
+        var s = await StageAsync();
+        await GoLiveAsync(s);
+        var month = s.Periods[2];
+        var employment = await EmployeeAsync(s, 100_000m, s.Periods[0].Start.AddDays(-60));
+        var regular = await LockedBySqlAsync(s, month.Id);
+        await DrainAsync(employment);
+        await ReverseAsync(regular, employment);
+
+        // The raise to 110,000 comes while no payslip of the month stands: nothing is owed as a difference, for the correction run pays the month whole.
+        await RaiseAsync(s, employment, s.Periods[0].Start, 110_000m);
+        Assert.Empty(await RetroRowsAsync(employment));
+        var correction = await CorrectionAsync(s, month.Id);
+        Assert.Equal(110_000m, await BasicOfAsync(correction, employment));
+
+        // A second raise, to 112,000, while the correction run is calculated and not yet locked: its lock finds the 2,000.
+        await RaiseAsync(s, employment, s.Periods[1].Start, 112_000m);
+        Assert.Empty(await RetroRowsAsync(employment));
+        await ApprovedAsync(s, correction);
+        await LockAsync(s, correction);
+        Assert.Equal([(correction, 2_000m, "pending", RetroCause("hrm.pay_runs", correction))], (await RetroRowsAsync(employment)).Select(r => (r.OriginalRun, r.Amount, r.Status, r.Cause)).ToList());
+
+        // A third, to 115,000, after the lock: by hand 115,000 - 110,000 paid - 2,000 already carried = 3,000 (compared with the reversed 100,000 it would be 13,000).
+        await RaiseAsync(s, employment, month.Start, 115_000m);
+        Assert.Equal([(correction, 2_000m), (correction, 3_000m)], (await RetroRowsAsync(employment)).OrderBy(r => r.Amount).Select(r => (r.OriginalRun, r.Amount)).ToList());
+
+        // The next month pays 115,000 and 5,000 of arrears: with the correction's 110,000 the month is 115,000.
+        var next = await CalculatedAsync(s, s.Periods[3].Id);
+        Assert.Equal([((DateOnly?)null, 115_000m), (month.Start, 5_000m)], await BasicLinesAsync(s, next, employment));
+    }
+
+    [Fact]
+    public async Task FR_XM_27_FR_HRM_PAY_06_S183b_a_reversal_takes_back_the_differences_already_written_or_paid_so_the_correction_run_pays_the_month_once()
+    {
+        var s = await StageAsync();
+        await GoLiveAsync(s);
+        var (first, second) = (s.Periods[1], s.Periods[2]);
+        var employment = await EmployeeAsync(s, 100_000m, s.Periods[0].Start.AddDays(-60));
+        var firstRun = await LockedBySqlAsync(s, first.Id);
+        await DrainAsync(employment);
+        await RaiseAsync(s, employment, first.Start, 110_000m);
+        Assert.Equal((10_000m, "pending"), (await RetroRowsAsync(employment)).Select(r => (r.Amount, r.Status)).Single());
+
+        // The second month pays 110,000 and the first month's 10,000 (applied at its lock).
+        var secondRun = await CalculatedAsync(s, second.Id);
+        await ApprovedAsync(s, secondRun);
+        await LockAsync(s, secondRun);
+        Assert.Equal([((DateOnly?)null, 110_000m), (first.Start, 10_000m)], await BasicLinesAsync(s, secondRun, employment));
+
+        // The first month's result is reversed: its paid difference is taken back in the reversal, and nothing more is written while no correction run has been made.
+        await ReverseAsync(firstRun, employment);
+        Assert.Equal([(-10_000m, "pending"), (10_000m, "applied")], (await RetroRowsAsync(employment)).OrderBy(r => r.Amount).Select(r => (r.Amount, r.Status)).ToList());
+        await RaiseAsync(s, employment, second.Start, 120_000m); // the second month owes 10,000 more, the first nothing
+        Assert.Equal([(-10_000m, first.Id), (10_000m, first.Id), (10_000m, second.Id)], (await RetroRowsAsync(employment)).OrderBy(r => r.Amount).ThenBy(r => r.Period == second.Id).Select(r => (r.Amount, r.Period)).ToList());
+        var third = await CalculatedAsync(s, s.Periods[3].Id);
+        Assert.Equal([((DateOnly?)null, 120_000m), (first.Start, -10_000m), (second.Start, 10_000m)], await BasicLinesAsync(s, third, employment));
+
+        // The correction run then pays the first month whole, 110,000, and writes no difference: 110,000 + (110,000 + 10,000) + (120,000 - 10,000 + 10,000) = 110,000 + 120,000 + 120,000.
+        var correction = await CorrectionAsync(s, first.Id);
+        Assert.Equal(110_000m, await BasicOfAsync(correction, employment));
+        await ApprovedAsync(s, correction);
+        await LockAsync(s, correction);
+        Assert.Equal(3, (await RetroRowsAsync(employment)).Count);
+    }
+
+    [Fact]
+    public async Task FR_XM_27_FR_HRM_PAY_06_S183b_a_correction_that_is_itself_reversed_stands_for_nothing_and_the_next_correction_run_does()
+    {
+        var s = await StageAsync();
+        await GoLiveAsync(s);
+        var month = s.Periods[2];
+        var employment = await EmployeeAsync(s, 100_000m, s.Periods[0].Start.AddDays(-60));
+        var regular = await LockedBySqlAsync(s, month.Id);
+        await DrainAsync(employment);
+        await ReverseAsync(regular, employment);
+        var correction = await CorrectionAsync(s, month.Id);
+        await ApprovedAsync(s, correction);
+        await LockAsync(s, correction);
+        await RaiseAsync(s, employment, s.Periods[0].Start, 110_000m);
+        Assert.Equal((correction, 10_000m), (await RetroRowsAsync(employment)).Select(r => (r.OriginalRun, r.Amount)).Single());
+
+        // Reversed too: its difference is taken back; a raise now writes nothing for the month.
+        await ReverseAsync(correction, employment);
+        Assert.Equal(0m, (await RetroRowsAsync(employment)).Sum(r => r.Amount));
+        await RaiseAsync(s, employment, s.Periods[1].Start, 112_000m);
+        Assert.Equal(2, (await RetroRowsAsync(employment)).Count);
+
+        // The second correction run pays 112,000; a raise after it is compared with that one.
+        var again = await CorrectionAsync(s, month.Id);
+        Assert.Equal(112_000m, await BasicOfAsync(again, employment));
+        await ApprovedAsync(s, again);
+        await LockAsync(s, again);
+        await RaiseAsync(s, employment, month.Start, 115_000m);
+        var rows = await RetroRowsAsync(employment);
+        Assert.Equal(3_000m, rows.Sum(r => r.Amount));
+        Assert.Equal((again, 3_000m), rows.Where(r => r.OriginalRun == again).Select(r => (r.OriginalRun, r.Amount)).Single());
+    }
+
+    /// <summary>
+    /// Review S1.83b H1, in its order: reversed, then a day of the month corrected, then the correction run. The run pays the attendance as it was locked (FR-XM-26), so the corrected day is owed as a
+    /// difference, whether it was corrected up (one more day worked, +100) or down (a worked day was none, -100).
+    /// </summary>
+    [Theory]
+    [InlineData(false, "present", 480, 100)]
+    [InlineData(true, "absent", 0, -100)]
+    public async Task FR_XM_27_FR_XM_26_FR_HRM_PAY_16_S183b_a_day_corrected_between_the_reversal_and_the_correction_run_is_paid_or_recovered_once(bool worked, string corrected, int minutes, int owed)
+    {
+        var s = await StageAsync();
+        await GoLiveAsync(s);
+        var month = s.Periods[2];
+        var day = month.Start.AddDays(9);
+        var employment = await EmployeeAsync(s, 50_000m, s.Periods[0].Start.AddDays(-60));
+        if (worked)
+        {
+            var attendance = Guid.CreateVersion7();
+            await _h.ExecAsync("""
+                insert into hrm.attendance_periods (id, company_id, pay_group_id, pay_period_id, period_start, period_end, status, created_at, created_by, updated_at, updated_by)
+                select $1, company_id, pay_group_id, id, start_date, end_date, 'open', now(), created_by, now(), created_by from hrm.pay_periods where id = $2
+                """, Ct, attendance, month.Id);
+            await _h.ExecAsync("""
+                insert into hrm.attendance_days (id, company_id, employment_id, work_date, day_type, result, worked_minutes, late_minutes, early_minutes, overtime_minutes, explanation, processed_at,
+                                                 period_id, created_at, created_by, updated_at, updated_by)
+                select $1, company_id, id, $3, 'working', 'present', 480, 0, 0, 0, '{}'::jsonb, now(), $4, now(), created_by, now(), created_by from hrm.employments where id = $2
+                """, Ct, Guid.CreateVersion7(), employment, day, attendance);
+        }
+
+        var regular = await LockedBySqlAsync(s, month.Id);
+        await DrainAsync(employment);
+        await ReverseAsync(regular, employment);
+        await AdjustedDayAsync(employment, day, corrected, minutes);
+        Assert.Empty(await RetroRowsAsync(employment)); // no payslip stands: nothing to compare with yet
+
+        var correction = await CorrectionAsync(s, month.Id);
+        Assert.Equal(50_000m + (worked ? 100m : 0m), await BasicOfAsync(correction, employment)); // the locked days
+        await ApprovedAsync(s, correction);
+        await LockAsync(s, correction);
+        Assert.Equal((correction, s.DayPay.Id, (decimal)owed, "pending"), (await RetroRowsAsync(employment)).Select(r => (r.OriginalRun, r.Component, r.Amount, r.Status)).Single());
+        var next = await CalculatedAsync(s, s.Periods[3].Id);
+        Assert.Equal((s.DayPay.Id, (DateOnly?)month.Start, (decimal)owed), (await LinesAsync(next, employment)).Single(l => l.PeriodStart is not null));
+    }
+
+    /// <summary>
+    /// The two steps of a reversal together (#387's review M1 and S1.83b, R-2143): a payslip that paid a claim, one line of which the company has paid to the card issuer since, is reversed after a backdated
+    /// raise. The claim waits again without that line, and the difference worked out for the raise is taken back: the correction run pays the raise, nothing pays the line twice.
+    /// </summary>
+    [Fact]
+    public async Task FR_XM_27_FR_HRM_EXP_08_FR_HRM_PAY_06_S183b_a_reversed_payslip_lets_go_of_the_line_the_company_paid_on_the_card_and_takes_its_difference_back()
+    {
+        var s = await StageAsync();
+        await GoLiveAsync(s);
+        var month = s.Periods[2];
+        var employment = await EmployeeAsync(s, 50_000m, s.Periods[0].Start.AddDays(-60));
+        var (claim, day) = await ClaimOfTwoLinesAsync(s, employment, month, 120m, 45m);
+        var regular = await LockedBySqlAsync(s, month.Id);
+        await DrainAsync(employment);
+        Assert.Equal(165m, await ReimbursedAsync(regular, employment));
+        await RaiseAsync(s, employment, month.Start, 56_000m);
+        Assert.Equal(6_000m, (await RetroRowsAsync(employment)).Sum(r => r.Amount));
+
+        // The statement comes when the money of both lines is already in the locked run: listed, nothing recovered (R-2051).
+        var statement = await _h.PostAsync(await _h.UserAsync(Ct, null, "hr_admin", "finance_approver", "payroll_manager"), "/api/hrm/card-statements", new
+        {
+            companyId = s.Rig.Company, statementRef = PayRunRig.Code("ST"), currencyCode = await _h.ScalarAsync<string>("select trim(currency_code) from hrm.expense_claims where id = $1", Ct, claim), paidBy = "company",
+            lines = new[] { new { date = PayRunRig.Iso(day), amount = 120m, employeeNo = await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, employment) } },
+        }, Ct);
+        Assert.True(statement.Status == HttpStatusCode.Created, statement.Body);
+        Assert.Equal((1, 1), (statement.Json.GetProperty("matched").GetInt32(), statement.Json.GetProperty("alreadyReimbursed").GetInt32()));
+
+        await ReverseAsync(regular, employment);
+        Assert.Equal("120.0000|false|45.0000", await _h.ScalarAsync<string>("""
+            select c.company_paid_total || '|' || (select bool_or(l.already_reimbursed) from hrm.card_statement_lines l join hrm.expense_claim_lines x on x.id = l.claim_line_id where x.claim_id = c.id)
+                   || '|' || (select sum(i.amount) from hrm.pay_inputs i where i.source_id = c.id and i.status = 'pending') from hrm.expense_claims c where c.id = $1
+            """, Ct, claim));
+        Assert.Equal(0m, (await RetroRowsAsync(employment)).Where(r => r.Status != "cancelled").Sum(r => r.Amount));
+
+        var correction = await CorrectionAsync(s, month.Id);
+        Assert.Equal(56_000m, await BasicOfAsync(correction, employment));
+        await ApprovedAsync(s, correction);
+        await LockAsync(s, correction);
+        Assert.Equal(0m, (await RetroRowsAsync(employment)).Where(r => r.Status != "cancelled").Sum(r => r.Amount));
+        Assert.Equal(45m, await ReimbursedAsync(correction, employment)
+            + await _h.ScalarAsync<decimal>("select coalesce(sum(amount), 0) from hrm.pay_inputs where source_id = $1 and status = 'pending'", Ct, claim)); // paid or still waiting, once
+    }
+
     // ------------------------------------------------------------------ PAY-16, FR-XM-26: an attendance adjustment of a locked day
 
     [Fact]
@@ -474,6 +662,105 @@ public sealed class RetroTests(TenancyFixture fx) : IAsyncLifetime
         }, Ct);
         Assert.True(done.Status == HttpStatusCode.Created, done.Body);
     }
+
+    /// <summary>A locked day corrected by HR and approved by someone else (S1.31), its event handled by the retro consumer.</summary>
+    private async Task AdjustedDayAsync(Guid employment, DateOnly day, string result, int minutes)
+    {
+        _h.Clock.Advance(TimeSpan.FromMinutes(1));
+        var hr = await _h.UserAsync(Ct);
+        var everyHr = await _h.ScalarAsync<string[]>("select array_agg(code order by code) from iam.permissions where code like 'hrm.%'", Ct);
+        await _h.AssignAsync(hr, await _h.RoleAsync(Ct, everyHr, [("*", "all")], [("*", "class:salary", "editable")]), null, _h.Today.AddDays(-1), null, Ct);
+        var asked = await _h.PostAsync(hr, "/api/hrm/attendance/adjustments", new
+        {
+            employmentId = employment, kind = "attendance", reason = "TEST the day was recorded wrong", days = new[] { new { date = PayRunRig.Iso(day), result, workedMinutes = minutes } },
+        }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var approver = await _h.UserAsync(Ct, null, "hr_admin");
+        var task = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' order by created_at limit 1", Ct, asked.Json.GetProperty("instanceId").GetGuid());
+        var approved = await _h.PostAsync(approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+        var adjustment = asked.Json.GetProperty("id").GetGuid();
+        await DispatchAsync(async () => await CountAsync("""
+            select count(*) from hrm.outbox_messages o where o.event_type = 'hrm.attendance.adjustment_approved' and o.payload::text like '%' || $1 || '%'
+              and exists (select 1 from hrm.inbox_messages i where i.message_id = o.id and i.consumer = $2)
+            """, adjustment.ToString(), RetroCodes.Consumer) == 1);
+    }
+
+    /// <summary>An approved claim of two lines paid through payroll, its input waiting for the month (what S1.42's approval leaves); the day of its lines.</summary>
+    private async Task<(Guid Claim, DateOnly Day)> ClaimOfTwoLinesAsync(Stage s, Guid employment, (Guid Id, DateOnly Start, DateOnly End) month, decimal first, decimal second)
+    {
+        var component = await s.Rig.ComponentAsync("reimbursement", 80, new { validFrom = PayRunRig.Iso(s.Periods[0].Start.AddDays(-400)), method = "manual", proRataRule = "none", statutoryFlags = new { } }, oneTime: true);
+        var (category, claim, input, day) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), month.Start.AddDays(4));
+        await _h.ExecAsync("""
+            insert into hrm.expense_categories (id, company_id, code, name_i18n, reimbursement_component_id, created_at, created_by, updated_at, updated_by, row_version)
+            values ($1, $2, $3, '{"en":"TEST travel"}', $4, now(), $5, now(), $5, 1)
+            """, Ct, category, s.Rig.Company, PayRunRig.Code("CAT"), component.Id, BaselineSeed.SystemUserId);
+        await _h.ExecAsync("""
+            insert into hrm.expense_claims (id, company_id, claim_no, employment_id, currency_code, total_amount, reimburse_via, status, approved_total, payment_status, needs_finance, branch_id,
+                                            created_at, created_by, updated_at, updated_by, row_version)
+            select $1, g.company_id, $2, $3, g.currency_code, $4, 'payroll', 'approved', $4, 'pending', false, $5, now(), $6, now(), $6, 1 from hrm.pay_groups g where g.id = $7
+            """, Ct, claim, PayRunRig.Code("EXP"), employment, first + second, s.Rig.Place.Branch, BaselineSeed.SystemUserId, s.Rig.Group);
+        foreach (var amount in new[] { first, second })
+        {
+            await _h.ExecAsync("""
+                insert into hrm.expense_claim_lines (id, company_id, claim_id, category_id, expense_date, amount, approved_amount, cost_allocation, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, $3, $4, $5, $6, $6, '{}', now(), $7, now(), $7, 1)
+                """, Ct, Guid.CreateVersion7(), s.Rig.Company, claim, category, day, amount, BaselineSeed.SystemUserId);
+        }
+
+        await _h.ExecAsync("""
+            insert into hrm.pay_inputs (id, company_id, employment_id, pay_period_id, component_id, amount, currency_code, source_type, source_id, status, created_at, created_by, updated_at, updated_by, row_version)
+            select $1, c.company_id, c.employment_id, $2, $3, c.approved_total, c.currency_code, 'expense_claim', c.id, 'pending', now(), $4, now(), $4, 1 from hrm.expense_claims c where c.id = $5
+            """, Ct, input, month.Id, component.Id, BaselineSeed.SystemUserId, claim);
+        await _h.ExecAsync("update hrm.expense_claims set pay_input_id = $2 where id = $1", Ct, claim, input);
+        return (claim, day);
+    }
+
+    private Task<decimal> ReimbursedAsync(Guid run, Guid employment) => _h.ScalarAsync<decimal>("""
+        select coalesce(sum(l.amount), 0) from hrm.pay_result_lines l join hrm.pay_results r on r.id = l.result_id join hrm.pay_components c on c.id = l.component_id
+        where r.pay_run_id = $1 and r.employment_id = $2 and c.kind = 'reimbursement'
+        """, Ct, run, employment);
+
+    /// <summary>A result reversed before payment: asked by a payroll officer, approved by a payroll manager (FR-XM-32).</summary>
+    private async Task ReverseAsync(Guid run, Guid employment)
+    {
+        _h.Clock.Advance(TimeSpan.FromMinutes(1));
+        var result = await _h.ScalarAsync<Guid>("select id from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, run, employment);
+        var asked = await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_officer"), $"/api/hrm/pay-results/{result}/reverse", new { reason = "TEST keyed wrong" }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var approved = await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_manager"), $"/api/iam/maker-checker-requests/{asked.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "Agreed" }, Ct);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+    }
+
+    /// <summary>The correction run of a period, calculated by the real job: it pays the reversed results of the period again.</summary>
+    private async Task<Guid> CorrectionAsync(Stage s, Guid period)
+    {
+        _h.Clock.Advance(TimeSpan.FromMinutes(1));
+        var created = await _h.PostAsync(s.Rig.Manager, Runs, new { payGroupId = s.Rig.Group, payPeriodId = period, kind = "correction" }, Ct);
+        Assert.True(created.Status == HttpStatusCode.Created, created.Body);
+        var run = created.Json.GetProperty("id").GetGuid();
+        await s.Rig.AskAsync(run);
+        await s.Rig.RunJobsAsync();
+        Assert.Equal("calculated", await RunStatusAsync(run));
+        return run;
+    }
+
+    private async Task LockAsync(Stage s, Guid run)
+    {
+        var locked = await _h.PostAsync(s.Rig.Manager, $"{Runs}/{run}/lock", null, Ct);
+        Assert.True(locked.Status == HttpStatusCode.OK, locked.Body);
+    }
+
+    /// <summary>A pay revision a minute later, with its event handled by the retro consumer (each one starts later than the last: a pay arrangement never replaces a newer one).</summary>
+    private async Task RaiseAsync(Stage s, Guid employment, DateOnly from, decimal basic)
+    {
+        _h.Clock.Advance(TimeSpan.FromMinutes(1));
+        await ReviseAsync(s, employment, from, basic);
+        await DrainAsync(employment);
+    }
+
+    private async Task<List<(DateOnly? PeriodStart, decimal Amount)>> BasicLinesAsync(Stage s, Guid run, Guid employment) =>
+        [.. (await LinesAsync(run, employment)).Where(l => l.Component == s.Basic.Id).OrderBy(l => l.PeriodStart).Select(l => (l.PeriodStart, l.Amount))];
 
     private async Task GoLiveAsync(Stage s)
     {

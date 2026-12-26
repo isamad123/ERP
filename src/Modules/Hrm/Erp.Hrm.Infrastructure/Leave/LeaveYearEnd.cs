@@ -50,7 +50,7 @@ internal sealed record YearEndType(Guid LeaveTypeId, string Code, DateOnly YearS
 /// The year-end of a company and leave year (slice S1.32 Build item 12; FR-HRM-LVE-11, LVE-03): for every employment current on the last day of the
 /// leave year and every leave type with entries in it, the closing balance (expiring leave gone, <see cref="LeaveLots"/>) and what the policy in force
 /// on that day does with it (<see cref="YearEndRules"/>). A type with no policy for the employee is listed and nothing happens to it; an employment that
-/// ended before the year's end is left to its final settlement.
+/// ended before the year's end is left to its final settlement, and so is a leaver whose last day is the year's last (S1.83b, R-2147: a transfer, which has no separation, is carried).
 /// </summary>
 internal static class LeaveYearEndPlanner
 {
@@ -70,6 +70,8 @@ internal static class LeaveYearEndPlanner
             .Select(x => new { x.EmploymentId, x.LeaveTypeId }).Distinct().ToListAsync(ct).ConfigureAwait(false);
         var employmentIds = withEntries.Select(x => x.EmploymentId).Distinct().ToList();
         var employments = await db.Set<Employment>().AsNoTracking().Where(e => employmentIds.Contains(e.Id) && e.Status != "cancelled").OrderBy(e => e.EmployeeNo).ToListAsync(ct).ConfigureAwait(false);
+        var leavers = (await db.Set<Separation>().AsNoTracking().Where(s => employmentIds.Contains(s.EmploymentId) && (s.Status == "accepted" || s.Status == "completed"))
+            .Select(s => s.EmploymentId).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
         var lines = new List<YearEndLine>();
         var spans = new Dictionary<Guid, YearEndType>();
         foreach (var e in employments)
@@ -81,7 +83,7 @@ internal static class LeaveYearEndPlanner
                 spans.TryAdd(type.Id, new YearEndType(type.Id, type.Code, span.Start, span.End));
                 var entries = await LeaveBalances.LinesAsync(db, e.Id, type.Id, leaveYear, ct).ConfigureAwait(false);
                 var closing = LeaveLots.Project(entries, span.End).Closing;
-                if (e.SeparationDate is { } last && last < span.End)
+                if (e.SeparationDate is { } last && (last < span.End || (last == span.End && leavers.Contains(e.Id))))
                 {
                     lines.Add(new YearEndLine(e.Id, e.EmployeeNo, type.Id, type.Code, type.Unit, span.Start, span.End, closing, 0m, 0m, 0m, null, null, null, Separated));
                     continue;
@@ -209,6 +211,9 @@ internal sealed class LeaveYearEndJob(IClock clock) : IJobHandler
 internal static class LeaveYearEndPosting
 {
     public const string Source = "hrm.leave_year_end";
+
+    /// <summary>The <c>reason</c> of the entry that brings the carried days into the next leave year; every other entry of a year end closes its year.</summary>
+    public const string CarriedIn = "year_end_in";
     public const string NotPreview = "errors.hrm.leave.year_end.not_preview";
     public const string Stale = "errors.hrm.leave.year_end.stale";
     public const string NotOver = "errors.hrm.leave.year_end.year_not_over";
@@ -299,7 +304,7 @@ internal static class LeaveYearEndPosting
             {
                 posted += await InsertAsync(db, run.CompanyId, line.EmploymentId, line.LeaveTypeId, run.LeaveYear, line.YearEnd, "carry_forward", -line.CarryForward, null, Source, outId, line.PolicyVersionId, "year_end_out", now, actor, ct).ConfigureAwait(false);
                 posted += await InsertAsync(db, run.CompanyId, line.EmploymentId, line.LeaveTypeId, run.LeaveYear + 1, line.YearEnd.AddDays(1), "carry_forward", line.CarryForward, line.CarryExpiresOn, Source,
-                    YearEndRules.SourceId(run.Id, line.EmploymentId, line.LeaveTypeId, "in"), line.PolicyVersionId, "year_end_in", now, actor, ct).ConfigureAwait(false);
+                    YearEndRules.SourceId(run.Id, line.EmploymentId, line.LeaveTypeId, "in"), line.PolicyVersionId, CarriedIn, now, actor, ct).ConfigureAwait(false);
             }
 
             // Lots usable after the last day go into the next year with their own expiry, one pair per lot (review S1.32b finding 6).
@@ -309,7 +314,7 @@ internal static class LeaveYearEndPosting
                 posted += await InsertAsync(db, run.CompanyId, line.EmploymentId, line.LeaveTypeId, run.LeaveYear, line.YearEnd, "carry_forward", -lot.Quantity, null, Source,
                     YearEndRules.SourceId(run.Id, line.EmploymentId, line.LeaveTypeId, side + ":out"), line.PolicyVersionId, "year_end_out", now, actor, ct).ConfigureAwait(false);
                 posted += await InsertAsync(db, run.CompanyId, line.EmploymentId, line.LeaveTypeId, run.LeaveYear + 1, line.YearEnd.AddDays(1), "carry_forward", lot.Quantity, lot.ExpiresOn, Source,
-                    YearEndRules.SourceId(run.Id, line.EmploymentId, line.LeaveTypeId, side + ":in"), line.PolicyVersionId, "year_end_in", now, actor, ct).ConfigureAwait(false);
+                    YearEndRules.SourceId(run.Id, line.EmploymentId, line.LeaveTypeId, side + ":in"), line.PolicyVersionId, CarriedIn, now, actor, ct).ConfigureAwait(false);
             }
         }
 

@@ -41,9 +41,9 @@ public sealed class PayslipUnitTests
     {
         var results = new List<YtdResult>
         {
-            new(new DateOnly(2026, 7, 1), 100m, 10m, 90m, 5m, 100m, 3m),
-            new(new DateOnly(2026, 8, 1), 110m, 12m, 98m, 6m, 210m, 7m),
-            new(new DateOnly(2026, 9, 1), 120m, 14m, 106m, 7m, 330m, 12m),
+            new(new DateOnly(2026, 7, 1), 100m, 10m, 90m, 5m, 100m, 3m, null, At(7)),
+            new(new DateOnly(2026, 8, 1), 110m, 12m, 98m, 6m, 210m, 7m, null, At(8)),
+            new(new DateOnly(2026, 9, 1), 120m, 14m, 106m, 7m, 330m, 12m, null, At(9)),
         };
         var august = PayslipRules.Ytd(results, new DateOnly(2026, 8, 1));
         Assert.Equal(new YearToDate(210m, 22m, 188m, 11m, 210m, 7m, 2), august); // September is not counted in August's slip
@@ -52,6 +52,22 @@ public sealed class PayslipUnitTests
         Assert.Equal(12m, september.TaxYtd);
         Assert.Equal(3, september.Periods);
         Assert.Equal(new YearToDate(0m, 0m, 0m, 0m, 0m, 0m, 0), PayslipRules.Ytd([], new DateOnly(2026, 8, 1)));
+    }
+
+    /// <summary>When a run of the month was worked out: its 25th, and <paramref name="hours"/> later.</summary>
+    private static DateTimeOffset At(int month, int hours = 0) => new(2026, month, 25, 9 + hours, 0, 0, TimeSpan.Zero);
+
+    /// <summary>S1.83b (R-2149): with a regular and an off-cycle run in the latest month, the year to date is that of the result whose run was locked last, in whatever order the rows come and whichever was worked out last.</summary>
+    [Fact]
+    public void FR_HRM_PAY_28_S183b_with_two_results_in_the_latest_month_the_tax_to_date_is_that_of_the_one_locked_last()
+    {
+        YtdResult july = new(new DateOnly(2026, 7, 1), 1000m, 10m, 990m, 0m, 1000m, 10m, At(7, 5), At(7));
+        YtdResult first = new(new DateOnly(2026, 8, 1), 500m, 50m, 450m, 0m, 0m, 0m, At(8, 4), At(8, 3)); // an untaxed run: worked out last, locked first
+        YtdResult last = new(new DateOnly(2026, 8, 1), 1000m, 10m, 990m, 0m, 2500m, 70m, At(8, 5), At(8));
+        foreach (var results in new[] { new[] { july, first, last }, [last, first, july], [first, last, july] })
+        {
+            Assert.Equal(new YearToDate(2500m, 70m, 2430m, 0m, 2500m, 70m, 3), PayslipRules.Ytd(results, new DateOnly(2026, 8, 1)));
+        }
     }
 
     private static readonly ReportResult A = new(Guid.Parse("00000000-0000-0000-0000-00000000000a"), Guid.CreateVersion7(), "E-1", "Amina Khan", Guid.Parse("00000000-0000-0000-0000-0000000000d1"), 2026, 30m, 1000m, 100m, 900m, 120m, 1000m, 40m, 10m);
