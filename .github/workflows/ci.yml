@@ -17,6 +17,7 @@ on:
       - "docs/handoff/**"
       - "docs/adr/**"
       - "docs/runbooks/**"
+      - "docs/reviews/**"
       - "docs/setup/**"
   pull_request:
     branches: [main]
@@ -72,7 +73,7 @@ jobs:
               mobile/*|tests/Mobile/*|tests/Contracts/mobile/*|web/packages/ui/tokens/*|web/packages/i18n/messages/*|build/i18n*|build/licence*|build/feature-budget*|.github/workflows/ci.yml) mobile=true ;;
             esac
             case "$f" in
-              docs/specs/*|docs/decisions/*|docs/slices/*|docs/handoff/*|docs/adr/*|docs/runbooks/*|docs/setup/*) ;; # DOC_ONLY
+              docs/specs/*|docs/decisions/*|docs/slices/*|docs/handoff/*|docs/adr/*|docs/runbooks/*|docs/reviews/*|docs/setup/*) ;; # DOC_ONLY
               *) code=true ;;
             esac
           done <<< "$changed"
@@ -412,12 +413,16 @@ jobs:
           # (mostly the person's own pages, me and my) and shard 13 keeps l and n to z. Shard 14 took 18 to 28 minutes, so assets moved to shard 12, which took 5 to 7 (R-1699; minutes
           # measured from three green runs of 2026-12-23).
           # The same day shard 1 (employments, persons, leave) took 29 minutes, so persons and leave moved to shard 16, which took 7.
+          # Shard 10 (attendance, 100 cases) took 18 to 29 minutes and was cancelled at the limit on main on 2026-12-25 with no failing test, so shard 17 takes the sites,
+          # fences and location routes, and the trails from shard 13, which took 25 (R-2201; about 15 and 16 minutes of tests each, measured from run 51847473502).
           # A new HR area lands in shard 5, 13 or 16 by its first letter without any change.
           # Every case runs in exactly one shard.
           - name: 1 (HR, employments)
             args: --filter-display-name "*/api/hrm/employments*"
           - name: 10 (HR, attendance)
-            args: --filter-display-name "*/api/hrm/attendance*"
+            args: --filter-display-name "*/api/hrm/attendance*" --filter-not-display-name "*/api/hrm/attendance/sites*" "*/api/hrm/attendance/fences*" "*/api/hrm/attendance/site-applicability*" "*/api/hrm/attendance/location*"
+          - name: 17 (HR, attendance sites and locations; work-time trails)
+            args: --filter-display-name "*/api/hrm/attendance/sites*" "*/api/hrm/attendance/fences*" "*/api/hrm/attendance/site-applicability*" "*/api/hrm/attendance/location*" "*/api/hrm/trail*"
           - name: 2 (HR, pay)
             args: --filter-display-name "*/api/hrm/pay*"
           - name: 8 (HR, policies, rosters, positions, salary, loans)
@@ -429,7 +434,7 @@ jobs:
           - name: 5 (HR, other areas, a to k)
             args: --filter-display-name "*/api/hrm/a*" "*/api/hrm/b*" "*/api/hrm/c*" "*/api/hrm/d*" "*/api/hrm/e*" "*/api/hrm/f*" "*/api/hrm/g*" "*/api/hrm/h*" "*/api/hrm/i*" "*/api/hrm/j*" "*/api/hrm/k*" --filter-not-display-name "*/api/hrm/attendance*" "*/api/hrm/employments*" "*/api/hrm/persons*" "*/api/hrm/leave*" "*/api/hrm/pay*" "*/api/hrm/policy*" "*/api/hrm/policies*" "*/api/hrm/rosters*" "*/api/hrm/shifts*" "*/api/hrm/positions*" "*/api/hrm/salary*" "*/api/hrm/loan*" "*/api/hrm/performance*" "*/api/hrm/learning*" "*/api/hrm/compliance*" "*/api/hrm/form*" "*/api/hrm/checklist*" "*/api/hrm/onboarding*" "*/api/hrm/separation*" "*/api/hrm/probations*" "*/api/hrm/journals*" "*/api/hrm/comp/*" "*/api/hrm/benefit*" "*/api/hrm/fund*" "*/api/hrm/provident*" "*/api/hrm/hr-dashboard*" "*/api/hrm/hr-reports*" "*/api/hrm/report-catalogue*" "*/api/hrm/documents*" "*/api/hrm/document-*" "*/api/hrm/letter*" "*/api/hrm/pf/*" "*/api/hrm/liabilities*" "*/api/hrm/rewards/*" "*/api/hrm/my/provident-fund*" "*/api/hrm/my/rewards*" "*/api/hrm/recruitment*" "*/api/hrm/me/internal-*" "*/api/hrm/settlements*" "*/api/hrm/company-funds*" "*/api/hrm/parallel-*" "*/api/hrm/tax-elections*" "*/api/hrm/tax-election-queue*" "*/api/hrm/tax-certificates*" "*/api/hrm/privacy*" "*/api/hrm/task*" "*/api/hrm/my/tasks*" "*/api/hrm/my/task-activity*" "*/api/hrm/field-duty*" "*/api/hrm/case*" "*/api/hrm/my/case*" "*/api/hrm/helpdesk*" "*/api/hrm/assets*" "*/api/hrm/engagement*" "*/api/hrm/directory*"
           - name: 13 (HR, other areas, l and n to z)
-            args: --filter-display-name "*/api/hrm/l*" "*/api/hrm/n*" "*/api/hrm/o*" "*/api/hrm/p*" "*/api/hrm/q*" "*/api/hrm/r*" "*/api/hrm/s*" "*/api/hrm/t*" "*/api/hrm/u*" "*/api/hrm/v*" "*/api/hrm/w*" "*/api/hrm/x*" "*/api/hrm/y*" "*/api/hrm/z*" --filter-not-display-name "*/api/hrm/attendance*" "*/api/hrm/employments*" "*/api/hrm/persons*" "*/api/hrm/leave*" "*/api/hrm/pay*" "*/api/hrm/policy*" "*/api/hrm/policies*" "*/api/hrm/rosters*" "*/api/hrm/shifts*" "*/api/hrm/positions*" "*/api/hrm/salary*" "*/api/hrm/loan*" "*/api/hrm/performance*" "*/api/hrm/learning*" "*/api/hrm/compliance*" "*/api/hrm/form*" "*/api/hrm/checklist*" "*/api/hrm/onboarding*" "*/api/hrm/separation*" "*/api/hrm/probations*" "*/api/hrm/journals*" "*/api/hrm/comp/*" "*/api/hrm/benefit*" "*/api/hrm/fund*" "*/api/hrm/provident*" "*/api/hrm/hr-dashboard*" "*/api/hrm/hr-reports*" "*/api/hrm/report-catalogue*" "*/api/hrm/documents*" "*/api/hrm/document-*" "*/api/hrm/letter*" "*/api/hrm/pf/*" "*/api/hrm/liabilities*" "*/api/hrm/rewards/*" "*/api/hrm/my/provident-fund*" "*/api/hrm/my/rewards*" "*/api/hrm/recruitment*" "*/api/hrm/me/internal-*" "*/api/hrm/settlements*" "*/api/hrm/company-funds*" "*/api/hrm/parallel-*" "*/api/hrm/tax-elections*" "*/api/hrm/tax-election-queue*" "*/api/hrm/tax-certificates*" "*/api/hrm/privacy*" "*/api/hrm/task*" "*/api/hrm/my/tasks*" "*/api/hrm/my/task-activity*" "*/api/hrm/field-duty*" "*/api/hrm/case*" "*/api/hrm/my/case*" "*/api/hrm/helpdesk*" "*/api/hrm/assets*" "*/api/hrm/engagement*" "*/api/hrm/directory*"
+            args: --filter-display-name "*/api/hrm/l*" "*/api/hrm/n*" "*/api/hrm/o*" "*/api/hrm/p*" "*/api/hrm/q*" "*/api/hrm/r*" "*/api/hrm/s*" "*/api/hrm/t*" "*/api/hrm/u*" "*/api/hrm/v*" "*/api/hrm/w*" "*/api/hrm/x*" "*/api/hrm/y*" "*/api/hrm/z*" --filter-not-display-name "*/api/hrm/trail*" "*/api/hrm/attendance*" "*/api/hrm/employments*" "*/api/hrm/persons*" "*/api/hrm/leave*" "*/api/hrm/pay*" "*/api/hrm/policy*" "*/api/hrm/policies*" "*/api/hrm/rosters*" "*/api/hrm/shifts*" "*/api/hrm/positions*" "*/api/hrm/salary*" "*/api/hrm/loan*" "*/api/hrm/performance*" "*/api/hrm/learning*" "*/api/hrm/compliance*" "*/api/hrm/form*" "*/api/hrm/checklist*" "*/api/hrm/onboarding*" "*/api/hrm/separation*" "*/api/hrm/probations*" "*/api/hrm/journals*" "*/api/hrm/comp/*" "*/api/hrm/benefit*" "*/api/hrm/fund*" "*/api/hrm/provident*" "*/api/hrm/hr-dashboard*" "*/api/hrm/hr-reports*" "*/api/hrm/report-catalogue*" "*/api/hrm/documents*" "*/api/hrm/document-*" "*/api/hrm/letter*" "*/api/hrm/pf/*" "*/api/hrm/liabilities*" "*/api/hrm/rewards/*" "*/api/hrm/my/provident-fund*" "*/api/hrm/my/rewards*" "*/api/hrm/recruitment*" "*/api/hrm/me/internal-*" "*/api/hrm/settlements*" "*/api/hrm/company-funds*" "*/api/hrm/parallel-*" "*/api/hrm/tax-elections*" "*/api/hrm/tax-election-queue*" "*/api/hrm/tax-certificates*" "*/api/hrm/privacy*" "*/api/hrm/task*" "*/api/hrm/my/tasks*" "*/api/hrm/my/task-activity*" "*/api/hrm/field-duty*" "*/api/hrm/case*" "*/api/hrm/my/case*" "*/api/hrm/helpdesk*" "*/api/hrm/assets*" "*/api/hrm/engagement*" "*/api/hrm/directory*"
           - name: 16 (HR, other areas, m; the person's own pages under me and my; persons, leave)
             args: --filter-display-name "*/api/hrm/m*" "*/api/hrm/persons*" "*/api/hrm/leave*" --filter-not-display-name "*/api/hrm/attendance*" "*/api/hrm/employments*" "*/api/hrm/pay*" "*/api/hrm/policy*" "*/api/hrm/policies*" "*/api/hrm/rosters*" "*/api/hrm/shifts*" "*/api/hrm/positions*" "*/api/hrm/salary*" "*/api/hrm/loan*" "*/api/hrm/performance*" "*/api/hrm/learning*" "*/api/hrm/compliance*" "*/api/hrm/form*" "*/api/hrm/checklist*" "*/api/hrm/onboarding*" "*/api/hrm/separation*" "*/api/hrm/probations*" "*/api/hrm/journals*" "*/api/hrm/comp/*" "*/api/hrm/benefit*" "*/api/hrm/fund*" "*/api/hrm/provident*" "*/api/hrm/hr-dashboard*" "*/api/hrm/hr-reports*" "*/api/hrm/report-catalogue*" "*/api/hrm/documents*" "*/api/hrm/document-*" "*/api/hrm/letter*" "*/api/hrm/pf/*" "*/api/hrm/liabilities*" "*/api/hrm/rewards/*" "*/api/hrm/my/provident-fund*" "*/api/hrm/my/rewards*" "*/api/hrm/recruitment*" "*/api/hrm/me/internal-*" "*/api/hrm/settlements*" "*/api/hrm/company-funds*" "*/api/hrm/parallel-*" "*/api/hrm/tax-elections*" "*/api/hrm/tax-election-queue*" "*/api/hrm/tax-certificates*" "*/api/hrm/privacy*" "*/api/hrm/task*" "*/api/hrm/my/tasks*" "*/api/hrm/my/task-activity*" "*/api/hrm/field-duty*" "*/api/hrm/case*" "*/api/hrm/my/case*" "*/api/hrm/helpdesk*" "*/api/hrm/assets*" "*/api/hrm/engagement*" "*/api/hrm/directory*"
           - name: 6 (HR, compensation, benefits, funds, reports, documents, letters)
@@ -613,7 +618,7 @@ jobs:
       matrix:
         shard:
           - name: 1
-            files: "access attendance-periods documents exports letters loans portal publications notify-templates sign-in"
+            files: "access attendance-periods documents exports letters loans portal publications notify-templates sign-in trails"
           - name: 2
             files: "checklists compliance custom-fields employee-changes employees field-tasks hr-dashboard leave-admin separations setup shell users"
           - name: 3

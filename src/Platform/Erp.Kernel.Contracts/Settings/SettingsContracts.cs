@@ -39,6 +39,12 @@ public interface ISettingChanges
 {
     /// <summary>The effective value at <paramref name="at"/>; null when the key is unknown.</summary>
     Task<JsonElement?> ValueAtAsync(string key, Guid? companyId, DateTimeOffset at, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The times after <paramref name="after"/> and up to <paramref name="until"/> at which a stored value that can reach the company changed, in order (S1.81b, additive): between two of them the
+    /// effective value is the same, so <see cref="ValueAtAsync"/> at each gives the whole course.
+    /// </summary>
+    Task<IReadOnlyList<DateTimeOffset>> ChangeTimesAsync(string key, Guid? companyId, DateTimeOffset after, DateTimeOffset until, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -60,6 +66,17 @@ public interface ISettingChangeGuard
 /// settings permission. It changes that key only, within the companies the permission covers.
 /// </summary>
 public sealed record SettingDelegation(string Key, string Permission);
+
+/// <summary>
+/// A module's yes/no setting that needs approval to switch on but never to switch off (slice S1.81b, R-1947, additive; the kernel's own rule for consents, R-1378): a change
+/// to false, or a reset to a default that is off, applies at once. The module registers one per key.
+/// </summary>
+public sealed record SettingWithdrawal(string Key)
+{
+    /// <summary>True when the change only switches the setting off.</summary>
+    public bool Is(string key, JsonElement? value) =>
+        string.Equals(Key, key, StringComparison.Ordinal) && (value is null || value.Value.ValueKind is JsonValueKind.False or JsonValueKind.Null);
+}
 
 /// <summary>
 /// Feature flags (FR-KRN-SET-05, ruling Q14): whether a capability is switched on for the company and the signed-in caller.

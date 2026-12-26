@@ -45,7 +45,7 @@ public sealed class GeneratorTests
         Assert.Equal(204, design.Count(t => t.AddedIn is null));
         Assert.Equal(["iam.mfa_recovery_codes", "iam.one_time_tokens"], design.Where(t => t.AddedIn == "S1.05").Select(t => t.FullName).Order(StringComparer.Ordinal));
         Assert.Equal(6, design.Where(t => t.AddedIn is null).Select(t => t.SourceFile).Distinct().Count()); // the D-50 files
-        Assert.Equal(8, design.Select(t => t.SourceFile).Distinct().Count()); // S1.67a (CR-151): field tasks in a file of their own, hrm-tasks.yaml; S1.72a (CR-161): cases in hrm-relations.yaml
+        Assert.Equal(9, design.Select(t => t.SourceFile).Distinct().Count()); // S1.67a (CR-151): field tasks in a file of their own, hrm-tasks.yaml; S1.72a (CR-161): cases in hrm-relations.yaml; S1.81b (CR-199): hrm-trails.yaml
     }
 
     [Fact]
@@ -111,7 +111,8 @@ public sealed class GeneratorTests
         var m = Model.Value;
         Assert.Equal(["id", "work_date"], m.Table("hrm.attendance_days").PrimaryKey);
         Assert.Null(m.Table("hrm.pay_result_lines").Partition); // "once volume requires" (rules.yaml)
-        Assert.Equal(8, m.Tables.Count(t => t.Partition is not null)); // S1.64b: hrm.location_evidence, monthly like the punches it belongs to (FR-HRM-DAT-04)
+        Assert.Equal(9, m.Tables.Count(t => t.Partition is not null)); // S1.64b: hrm.location_evidence, monthly like the punches it belongs to (FR-HRM-DAT-04); S1.81b: hrm.trail_points, monthly (CR-199)
+        Assert.Equal(["id", "session_date"], m.Table("hrm.trail_points").PrimaryKey);
         Assert.Equal(["id", "event_date"], m.Table("hrm.location_evidence").PrimaryKey);
     }
 
@@ -619,7 +620,7 @@ public sealed class GeneratorTests
         Assert.Contains("numbers.CheckManualAsync(new NumberRequest(\"hrm.employee_no\", company, null, employment.JoiningDate), typed", hire, StringComparison.Ordinal);
 
         var registry = files["src/Modules/Hrm/Erp.Hrm.Infrastructure/Generated/HrmNumberingTypes.g.cs"];
-        Assert.Equal(15, Model.Value.Tables.Sum(t => t.Numbering.Count)); // S1.72c: hrm.ticket_no; S1.53a: hrm.privacy_request_no; S1.66a: hrm.requisition_no; S1.67a: hrm.task_no; S1.72a: hrm.case_no; S1.73a: hrm.id_card_no
+        Assert.Equal(16, Model.Value.Tables.Sum(t => t.Numbering.Count)); // S1.72c: hrm.ticket_no; S1.53a: hrm.privacy_request_no; S1.66a: hrm.requisition_no; S1.67a: hrm.task_no; S1.72a: hrm.case_no; S1.73a: hrm.id_card_no; S1.75d: hrm.travel_request_no
         Assert.Contains("new(\"hrm.requisition_no\", \"hrm\", \"hrm.requisitions\", \"requisition_no\", \"post\", true,", registry, StringComparison.Ordinal);
         Assert.Contains("new(\"hrm.employee_no\", \"hrm\", \"hrm.employments\", \"employee_no\", \"create\", false, true, false, \"EMP-{seq:5}\", \"never\", false),", registry, StringComparison.Ordinal);
         Assert.Contains("\"hrm.person_no\"", files["src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/numbering.g.json"], StringComparison.Ordinal);

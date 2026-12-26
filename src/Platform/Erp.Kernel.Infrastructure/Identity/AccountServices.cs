@@ -67,7 +67,7 @@ public sealed class AccountService(
         var revoked = await IdentityDb.RevokeSessionAsync(connection, tx, sessionId, userId, "self_revoked", now, cancellationToken).ConfigureAwait(false) == 1;
         if (revoked)
         {
-            await IdentityDb.RaiseAsync(connection, tx, IdentityEvents.SessionsRevoked, userId, userId, now, new { reason = "self_revoked", session = sessionId }, cancellationToken).ConfigureAwait(false);
+            await IdentityDb.RaiseAsync(connection, tx, IdentityEvents.SessionsRevoked, userId, userId, now, new { reason = "self_revoked", session = sessionId, device = await IdentityDb.DeviceOfSessionAsync(connection, tx, sessionId, cancellationToken).ConfigureAwait(false) }, cancellationToken).ConfigureAwait(false);
         }
 
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);

@@ -40,6 +40,13 @@ public static class JournalFactRules
     public const string LoanReceipt = "receipt";
     public const string LoanInterest = "interest";
 
+    /// <summary>S1.75d (R-2059): keys of the kind <c>expense</c> next to the expense category codes.</summary>
+    public const string CompanyCard = "company_card";
+    public const string TravelAdvancePaid = "travel_advance_paid";
+    public const string TravelAdvanceApplied = "travel_advance_applied";
+    public const string TravelAdvanceReturned = "travel_advance_returned";
+    public const string TravelAdvanceWrittenOff = "travel_advance_written_off";
+
     /// <summary>The department ids a run's allocation names, so the caller can look their codes up once.</summary>
     public static IReadOnlyList<Guid> DepartmentsOf(JsonElement finalized)
     {
@@ -258,6 +265,33 @@ public static class JournalFactRules
 
         var no = Text(p, "claimNo") ?? claim.Value.ToString("N")[..8];
         return new JournalEventDraft("hrm.expense_claim.approved", claim.Value, "EXP-" + no, DateOnly.FromDateTime(at.Value.UtcDateTime), currency, company.Value, facts);
+    }
+
+    /// <summary>
+    /// S1.75d (R-2059): what moves an approved claim's payable away from the employee, or a travel advance. Facts of the mapping kind <c>expense</c> with keys of their own, so the customer
+    /// maps each to its two accounts (for example employee payable against card issuer payable); an unmapped key blocks the export like any other. An undone match is a negative fact.
+    /// </summary>
+    public static JournalEventDraft? FromExpenseOffset(JsonElement p, Guid eventId, string sourceType)
+    {
+        var company = Guid(p, "companyId");
+        var date = Date(p, "date");
+        var currency = Text(p, "currencyCode");
+        var key = Text(p, "kind") switch
+        {
+            null => CompanyCard,
+            "paid" => TravelAdvancePaid,
+            "applied" => TravelAdvanceApplied,
+            "returned" => TravelAdvanceReturned,
+            "written_off" => TravelAdvanceWrittenOff,
+            _ => null,
+        };
+        if (company is null || date is null || currency is null || key is null || Amount(p, "amount") == 0m)
+        {
+            return null;
+        }
+
+        var no = Text(p, "requestNo") ?? Text(p, "claimNo") ?? eventId.ToString("N")[..8];
+        return new JournalEventDraft(sourceType, eventId, no + "-" + eventId.ToString("N")[^8..], date.Value, currency, company.Value, [new JournalFact(KindExpense, key, null, null, Amount(p, "amount"), no)]);
     }
 
     private static Guid? Guid(JsonElement e, string name) =>

@@ -63,6 +63,29 @@ internal sealed record ScopeRule(string Kind, IReadOnlyList<Guid> Ids, bool Incl
         }
     }
 
+    /// <summary>
+    /// Whether <paramref name="mine"/> surely reaches every record <paramref name="wanted"/> opens: everything without conditions, the same scope, or a list of
+    /// companies, branches or units containing the other's. A person's own records are always theirs to have. Anything not provable is "no".
+    /// </summary>
+    public static bool Reaches(ScopeRule? mine, ScopeRule? wanted)
+    {
+        var lists = wanted?.Kind is Companies or Branches or OrgUnits;
+        if (wanted is null || (lists && wanted.Ids.Count == 0) || wanted.Kind == Own)
+        {
+            return true;
+        }
+
+        if (mine is null)
+        {
+            return false;
+        }
+
+        // Every condition of mine must be one of theirs too, at least as strict; so a scope without conditions covers one with them.
+        var conditions = mine.Conditions.All(m => wanted.Conditions.Any(w => w.Attribute == m.Attribute && w.Values.All(v => m.Values.Contains(v, StringComparer.Ordinal))));
+        return conditions && (mine.Kind == All
+            || (mine.Kind == wanted.Kind && (mine.IncludeChildren || !wanted.IncludeChildren) && (!lists || wanted.Ids.All(mine.Ids.Contains))));
+    }
+
     /// <summary>A scope that matches no row (unreadable definition or unknown kind).</summary>
     public static ScopeRule Nothing { get; } = new(Companies, [], false, []);
 
@@ -169,6 +192,16 @@ internal sealed class AccessSnapshot
     public IReadOnlyDictionary<Guid, RoleRules> Roles { get; }
 
     public bool Holds(string permission) => Assignments.Any(a => Roles.TryGetValue(a.RoleId, out var r) && r.Permissions.Contains(permission));
+
+    /// <summary>Whether one assignment gives the permission for the company (null: all) over at least the records of the scope (review CR-210; <see cref="ScopeRule.Reaches"/>).</summary>
+    public bool CoversReach(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition)
+    {
+        ArgumentNullException.ThrowIfNull(permission);
+        var resource = AccessDb.ResourceOf(permission);
+        var wanted = scopeKind is null ? null : ScopeRule.Parse(scopeKind, scopeDefinition ?? "{}");
+        return Granting(permission).Any(g => (g.Assignment.CompanyId is null || (companyId is not null && g.Assignment.CompanyId == companyId))
+            && ScopeRule.Reaches(g.Role.ScopeFor(resource), wanted));
+    }
 
     /// <summary>The assignments whose role grants the permission.</summary>
     public IEnumerable<(Assignment Assignment, RoleRules Role)> Granting(string permission) =>

@@ -72,6 +72,9 @@ public sealed partial class ExpenseClaimLine : global::Erp.BuildingBlocks.Domain
     /// <summary>decided_at</summary>
     public global::System.DateTimeOffset? DecidedAt { get; set; }
 
+    /// <summary>company_paid: default false; matched to a transaction of a card statement the company pays: approved, but not reimbursed (S1.75d, R-2051)</summary>
+    public bool CompanyPaid { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

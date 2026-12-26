@@ -60,6 +60,13 @@ internal sealed partial class ExpenseClaimService
         var input = claim.PayInputId is { } pid ? await db.Set<PayInput>().AsNoTracking().Where(i => i.Id == pid).Select(i => i.Status).FirstOrDefaultAsync(ct).ConfigureAwait(false) : null;
         var amounts = seat.AmountsOpen;
         var maker = claim.Status == "draft" && (seat.Party || await permissions.HasPermissionAsync(ExpensePermissions.Create, ct).ConfigureAwait(false) && await scope.AllowsAsync(claim, ExpenseClaimAccess.Scope, "create", Source, ct).ConfigureAwait(false));
+        // Review S1.75d L1: whoever decides a claim sees the person's other open advances; a claim that names no trip is paid in full.
+        var advances = !seat.Approver ? [] : await (from r in db.Set<TravelRequest>().AsNoTracking()
+                                                    where r.EmploymentId == claim.EmploymentId && r.Id != claim.TravelRequestId && r.Status == "approved"
+                                                    let left = db.Set<TravelAdvanceEntry>().Where(e => e.RequestId == r.Id).Sum(e => e.Kind == "paid" ? e.Amount : -e.Amount)
+                                                    where left > 0m
+                                                    orderby r.RequestNo
+                                                    select new { r.Id, r.RequestNo, r.CurrencyCode, Open = left }).ToListAsync(ct).ConfigureAwait(false);
         var canDecide = claim.Status == "submitted" && seat.Approver && await permissions.HasPermissionAsync(ExpensePermissions.Decide, ct).ConfigureAwait(false);
         return new
         {
@@ -81,6 +88,10 @@ internal sealed partial class ExpenseClaimService
             returned = claim.Status == "draft" && claim.WorkflowInstanceId is not null,
             totalAmount = amounts ? claim.TotalAmount : (decimal?)null,
             approvedTotal = amounts ? claim.ApprovedTotal : null,
+            companyPaidTotal = amounts ? claim.CompanyPaidTotal : (decimal?)null,
+            advanceAppliedTotal = amounts ? claim.AdvanceAppliedTotal : (decimal?)null,
+            travelRequestId = claim.TravelRequestId,
+            openAdvances = advances.Select(a => new { requestId = a.Id, requestNo = a.RequestNo, currencyCode = a.CurrencyCode.Trim(), open = amounts ? a.Open : (decimal?)null }).ToList(),
             amountsHidden = !amounts,
             canEdit = maker,
             canDecide,
@@ -108,6 +119,7 @@ internal sealed partial class ExpenseClaimService
                 approvedAmount = amounts ? l.ApprovedAmount : null,
                 decisionReason = l.DecisionReason,
                 decidedAt = l.DecidedAt,
+                companyPaid = l.CompanyPaid,
             }).ToList(),
         };
     }
@@ -226,7 +238,7 @@ internal sealed partial class ExpenseClaimService
         }
 
         var today = await applier.TodayAsync(employment.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
-        var currency = await ClaimCurrencyAsync(employment, today, cancellationToken).ConfigureAwait(false);
+        var currency = await ExpenseCurrency.OfAsync(db, employment, today, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             employmentId = employment.Id,

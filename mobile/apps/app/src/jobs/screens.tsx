@@ -2,13 +2,13 @@
 // text and screening questions, the person's consent and application, and their own applications with the status and a withdraw. All text from the catalogues (English and Urdu),
 // logical layout only, status as a word plus a mark, a refusal in plain words. Applying and withdrawing need a connection; no resume file is part of an internal application.
 import { useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { applicationChip, jobsReasonCode, plainLines } from '@erp/mobile-api-client';
 import type { ApplyGap, JobAnswerValue, JobQuestion, MyApplication, PostingDetail, PostingRow } from '@erp/mobile-api-client';
 import { formatDay, hasMessage } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
-import { Body, Button, Card, Chip, colours, useLook } from '../shell/ui';
+import { Body, Button, Card, Chip, colours, useLook, TextInput } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import type { JobsController } from './controller';
 import { useLoaded } from '../work/useLoaded';

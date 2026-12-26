@@ -96,6 +96,8 @@
   "nav.publications": "پالیسی کی اشاعتیں",
   "nav.expenses": "اخراجات کے دعوے",
   "nav.expenseFinance": "اخراجات کی ادائیگیاں",
+  "nav.trips": "سفر کی درخواستیں",
+  "nav.cardStatements": "کارڈ کے گوشوارے",
   "nav.expenseCategories": "اخراجات کے زمرے",
   "nav.exchangeRates": "شرحِ تبادلہ",
   "nav.learningCatalogue": "کورسز کی فہرست",
@@ -172,5 +174,7 @@
   "nav.announcements": "اعلانات",
   "nav.polls": "رائے شماریاں",
   "nav.directory": "عملے کی ڈائریکٹری",
-  "nav.surveys": "سروے"
+  "nav.surveys": "سروے",
+  "nav.trails": "کام کے راستے",
+  "nav.myTrails": "میرا کام کا راستہ"
 }
