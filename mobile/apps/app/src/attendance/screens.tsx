@@ -160,6 +160,12 @@ const STATE_KEY: Record<PunchView['state'], MessageKey> = {
   captured: 'att.state.captured', uploading: 'att.state.uploading', accepted: 'att.state.accepted', flagged: 'att.state.flagged', in_review: 'att.state.in_review', rejected: 'att.state.rejected',
 };
 
+/** Why a punch was refused. One refused only for coming late is lost: the person must know that, and what to do (S1.81e, review M4). */
+const punchReason = (t: Translate, reason: string | null) => {
+  const code = reasonCode(reason);
+  return textOf(t, `att.reason.${['online_only', 'too_old', 'offline_not_allowed'].includes(code) ? 'late_punch' : code}`, 'att.reason.generic');
+};
+
 /** What the server said about the last punch, in plain words, with the next step (MUX-08). */
 function LastPunch({ view, location, timeZone, onSettings }: { view: PunchView; location: NoFix | null; timeZone: string; onSettings: () => void }) {
   const { t, language } = useLook();
@@ -167,7 +173,7 @@ function LastPunch({ view, location, timeZone, onSettings }: { view: PunchView; 
   if (view.result) lines.push(textOf(t, `att.result.${view.result}`, 'att.result.other'));
   if (view.distanceM !== null && view.result !== 'inside') lines.push(t('att.result.distance', { metres: formatNumber(language, Math.round(view.distanceM)) }));
   if (view.accuracyM !== null) lines.push(t('att.result.accuracy', { metres: formatNumber(language, Math.max(1, Math.round(view.accuracyM))) }));
-  if (view.state === 'rejected') lines.push(textOf(t, `att.reason.${reasonCode(view.reason)}`, 'att.reason.generic'));
+  if (view.state === 'rejected') lines.push(punchReason(t, view.reason));
   if (view.exceptionKind) lines.push(textOf(t, `att.flag.${view.exceptionKind}`, 'att.flag.other'));
   if (view.review) lines.push(textOf(t, `att.review.${view.review}`, 'att.review.other'));
   if (view.state === 'captured' || view.state === 'uploading') lines.push(t('att.punch.kept_on_phone'));
@@ -196,7 +202,7 @@ function PunchRow({ view, timeZone, language, onDiscard }: { view: PunchView; ti
         <Body muted>{both}</Body>
         <Chip label={t(STATE_KEY[view.state])} tone={view.tone} />
       </Row>
-      {view.state === 'rejected' ? <Body muted>{textOf(t, `att.reason.${reasonCode(view.reason)}`, 'att.reason.generic')}</Body> : null}
+      {view.state === 'rejected' ? <Body muted>{punchReason(t, view.reason)}</Body> : null}
       {onDiscard ? <Button label={t('att.punches.discard')} secondary onPress={() => void onDiscard()} /> : null}
     </View>
   );
