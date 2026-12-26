@@ -5,6 +5,8 @@
   platform_admin.py code --state <file>      prints a current authenticator code never used before (waits for the next 30-second step)
   platform_admin.py invite --url ... --host ... --state <admin file> --email <e> --role <role>   the admin invites a platform person (console API)
   platform_admin.py link --mails <folder> --to <e>   prints the activation token of the newest e-mail to <e> (from smtp_sink.py)
+  platform_admin.py approve --url ... --host ... --state <admin file> --email <e> --password <p> --kind <kind>   the admin signs in and approves the
+                                                       waiting request of that kind (S1.76d: the start of a fleet run)
 
 The authenticator secret is kept only in the state file of the test (mode 600). Standard library only. Never used on a real installation:
 a real admin activates in the console with their own authenticator app.
@@ -35,6 +37,12 @@ def post(url, host, path, body, token=None):
         return json.loads(response.read() or b"{}")
 
 
+def get(url, host, path, token):
+    request = urllib.request.Request(url + path, headers={"Host": host, "Authorization": "Bearer " + token})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.loads(response.read() or b"{}")
+
+
 def totp(secret_b32, step):
     key = base64.b32decode(secret_b32.upper() + "=" * (-len(secret_b32) % 8))
     digest = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
@@ -60,9 +68,10 @@ def save(path, state):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["activate", "code", "invite", "link"])
+    parser.add_argument("action", choices=["activate", "code", "invite", "link", "approve"])
     parser.add_argument("--email")
     parser.add_argument("--role")
+    parser.add_argument("--kind")
     parser.add_argument("--mails")
     parser.add_argument("--to")
     parser.add_argument("--url")
@@ -105,6 +114,18 @@ def main():
         answer = post(a.url, a.host, "/api/platform/users", {"email": a.email, "displayName": "Install test " + a.role, "role": a.role}, state["accessToken"])
         print("invited: " + json.dumps({k: answer.get(k) for k in ("linkSent", "requestId")}))
         return 0 if answer.get("linkSent") else 1
+    if a.action == "approve":
+        first = post(a.url, a.host, "/api/platform/auth/sign-in", {"email": a.email, "password": a.password})
+        signed = post(a.url, a.host, "/api/platform/auth/mfa", {"challengeToken": first["challengeToken"], "code": totp(state["secret"], fresh_step(state))})
+        save(a.state, state)
+        waiting = get(a.url, a.host, "/api/platform/requests?view=open", signed["accessToken"])
+        found = [r for r in waiting if r.get("kind") == a.kind]
+        if len(found) != 1:
+            print(f"{len(found)} waiting requests of kind {a.kind}, expected 1", file=sys.stderr)
+            return 1
+        post(a.url, a.host, f"/api/platform/requests/{found[0]['id']}/approve", {"note": "rehearsal"}, signed["accessToken"])
+        print("approved: " + a.kind)
+        return 0
     code = totp(state["secret"], fresh_step(state))
     save(a.state, state)
     print(code)

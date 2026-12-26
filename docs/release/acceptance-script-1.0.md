@@ -11,7 +11,7 @@ People you need: **Admin** (first administrator), **HR**, **Manager**, **Employe
 4. Switch the language to Urdu. Expect: right-to-left layout, no overlapping text. Switch back.
 
 ## 2. Hire and attendance (15 min)
-5. As HR hire Employee A and Employee B with a salary each. Expect: employee numbers issued, no gaps.
+5. As HR hire Employee A and Employee B with a salary each. Expect: employee numbers issued, no gaps. (**Not possible on screen today:** no screen takes a salary, R-2396. The pages are being built, S1.86; do this step on the web pages only.)
 6. As HR publish a roster for A for one week. As A punch in and out on the web. Expect: the day shows present.
 7. As B ask for two days of unpaid leave. Expect: B cannot approve their own request; Manager can.
 
@@ -24,7 +24,7 @@ People you need: **Admin** (first administrator), **HR**, **Manager**, **Employe
 13. Open Journals: one summarized entry for the company; export it.
 
 ## 4. Corrections (10 min)
-14. Give A a raise dated in the past. Expect: the locked month does not change; next month shows arrears as a separate line.
+14. Give A a raise dated in the past (needs the same pages, S1.86, R-2396). Expect: the locked month does not change; next month shows arrears as a separate line.
 15. Put a salary hold on B. Expect: the holder cannot release it; another person can.
 
 ## 5. Everyday people features (15 min)

@@ -80,13 +80,14 @@ cp build/licence-allowlist.json "$STAGE/licences/licence-allowlist.json"
 
 # 4. Deployment files and the operator documents.
 mkdir -p "$STAGE/deploy" "$STAGE/docs/runbooks" "$STAGE/docs/release" "$STAGE/docs/security"
-cp build/release/install.sh build/release/smoke.sh "$STAGE/deploy/"
+cp build/release/install.sh build/release/smoke.sh build/release/put-in-service.sh scripts/tenant-backup.sh scripts/tenant-restore.sh "$STAGE/deploy/"
 cp -r build/release/profiles build/release/systemd build/release/containers "$STAGE/deploy/"
 cp docs/runbooks/*.md "$STAGE/docs/runbooks/"
-cp docs/release/*.md "$STAGE/docs/release/"
+# go-live-checklist-1.0.md only points to the one checklist; the security review of 1.0 names it. Only what an operator or a customer needs: the ledgers, change lists and test plans of docs/release are the vendor's own (S1.76d, R-2395).
+cp docs/release/release-notes-1.md docs/release/go-live-checklist-1.md docs/release/go-live-checklist-1.0.md docs/release/acceptance-script-1.0.md "$STAGE/docs/release/"
 cp docs/security/release-1.0-review.md docs/security/release-1.0-restore-drill.md docs/security/data-classification.md "$STAGE/docs/security/"
 printf '%s\n' "$VERSION" > "$STAGE/VERSION"
-chmod 0755 "$STAGE/deploy/install.sh" "$STAGE/deploy/smoke.sh"
+chmod 0755 "$STAGE"/deploy/*.sh
 
 # 5. The manifest of every file (the per-file check after unpacking); it is covered by the signed SHA256SUMS through the archive.
 "$(command -v dotnet)" "$STAGE/migrator/Erp.Host.Migrator.dll" release manifest --folder "$STAGE" --version "$VERSION" --commit "$COMMIT" --built-at "$BUILT_AT"
