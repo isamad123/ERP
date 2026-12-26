@@ -29,6 +29,9 @@ internal sealed class TaxCertificateJob : IJobHandler
         public int Made { get; set; }
 
         public int Skipped { get; set; }
+
+        /// <summary>People whose stored year to date is not the tax deducted (S1.83b, R-2144): no certificate.</summary>
+        public int Differing { get; set; }
     }
 
     public async Task RunAsync(IJobExecution job, CancellationToken cancellationToken)
@@ -64,8 +67,10 @@ internal sealed class TaxCertificateJob : IJobHandler
                 break;
             }
 
+            var differing = await generator.DifferingAsync(companyId, taxYear, ids, cancellationToken).ConfigureAwait(false);
+            state.Differing += differing.Count;
             var made = new List<MadeCertificate>();
-            foreach (var id in ids)
+            foreach (var id in ids.Where(id => !differing.Contains(id)))
             {
                 try
                 {
@@ -87,6 +92,11 @@ internal sealed class TaxCertificateJob : IJobHandler
             state.Made += made.Count;
             state.After = ids[^1];
             await job.CommitChunkAsync((connection, tx, ct) => PayslipJobSupport.OnAsync(services, connection, tx, own => ActivatorUtilities.CreateInstance<TaxCertificateGenerator>(services, own).SaveAsync(made, ct), ct), state, null, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (state.Differing > 0)
+        {
+            await job.LogAsync("warning", string.Create(CultureInfo.InvariantCulture, $"{ReturnErrors.CertificateTaxDiffers}: {state.Differing} employees have no certificate; the list of tax certificates names them"), cancellationToken).ConfigureAwait(false);
         }
 
         await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture, $"{state.Made} tax certificates made, {state.Skipped} left out (not readable by the requester)"), cancellationToken).ConfigureAwait(false);
