@@ -32,6 +32,8 @@
   "tie.line.loans_moved_out": "Loans that moved to another company",
   "tie.line.loans_moved_in": "Loans that came from another company",
   "tie.line.fund_contributions": "Provident fund contributions",
+  "tie.line.fund_moved_out": "Provident fund that went to another company",
+  "tie.line.fund_moved_in": "Provident fund that came from another company",
   "tie.line.set_aside.gratuity": "Set aside for gratuity",
   "tie.line.set_aside.leave_encashment": "Set aside for leave",
   "tie.line.leave_taken": "Leave taken: {name}",

@@ -33,7 +33,7 @@ internal sealed class PayTieOutService(HrmDbContext db, IPermissionChecker permi
     private static readonly string[] Final = ["locked", "paid", "posted", "closed"];
 
     /// <summary>The sources the journal dates by a day of the month instead of naming a run.</summary>
-    private static readonly string[] Dated = ["hrm.loan.disbursed", "hrm.loan.receipt", "hrm.loan.transfer", "hrm.liability_accrual"];
+    private static readonly string[] Dated = ["hrm.loan.disbursed", "hrm.loan.receipt", "hrm.loan.transfer", "hrm.provident_fund.transfer", "hrm.liability_accrual"];
 
     private DbContextScopeSource Source => new(db);
 
@@ -189,6 +189,7 @@ internal sealed class PayTieOutService(HrmDbContext db, IPermissionChecker permi
 
         await LoansAsync(companyId, first, last, standing, currencyOf, facts, lines, labels, ct).ConfigureAwait(false);
         await FundAsync(companyId, ids, nets.Select(r => r.Id).ToHashSet(), [.. ids, .. reversals.Select(v => v.ResultId)], currencyOf, lines, ct).ConfigureAwait(false);
+        await FundMovesAsync(companyId, first, last, facts, lines, ct).ConfigureAwait(false);
         await SetAsideAsync(companyId, first, last, facts, lines, ct).ConfigureAwait(false);
         await LeaveAsync(companyId, first, last, lines, names, ct).ConfigureAwait(false);
 
@@ -285,6 +286,25 @@ internal sealed class PayTieOutService(HrmDbContext db, IPermissionChecker permi
                              select new { g.Key.EmploymentId, g.Key.CurrencyCode, Amount = g.Sum() }).ToListAsync(ct).ConfigureAwait(false);
         lines.AddRange(TieOutRules.Lines(new TieOutQuestion("fund_contributions", null, "employee", TieOutRules.Money, [TieOutSources.Payslips, TieOutSources.FundLedger],
             [.. shares, .. entries.Select(e => new TieOutEntry(TieOutSources.FundLedger, e.EmploymentId, e.CurrencyCode.Trim(), e.Amount))])));
+    }
+
+    /// <summary>The fund balances that went along with people to or from another company (S1.83f) against the journal, which names no person: the month as a whole.</summary>
+    private async Task FundMovesAsync(Guid companyId, DateOnly first, DateOnly last, IReadOnlyList<JournalFactSum> facts, List<TieOutLine> lines, CancellationToken ct)
+    {
+        var moves = await (from t in db.Set<ProvidentFundLedger>().AsNoTracking()
+                           join a in db.Set<ProvidentFundAccount>().AsNoTracking() on t.AccountId equals a.Id
+                           where t.CompanyId == companyId && t.EntryDate >= first && t.EntryDate <= last && (t.Kind == FundRules.KindTransferOut || t.Kind == FundRules.KindTransferIn)
+                           select new { t.Kind, t.Amount, a.CurrencyCode }).ToListAsync(ct).ConfigureAwait(false);
+        foreach (var (code, kind, key) in new[] { ("fund_moved_out", FundRules.KindTransferOut, JournalFactRules.FundTransferOut), ("fund_moved_in", FundRules.KindTransferIn, JournalFactRules.FundTransferIn) })
+        {
+            var here = moves.Where(m => m.Kind == kind).ToList();
+            var said = facts.Where(f => f.SourceType == "hrm.provident_fund.transfer" && f.Key == key).ToList();
+            lines.AddRange(TieOutRules.Lines(new TieOutQuestion(code, null, "total", TieOutRules.Money, [TieOutSources.FundLedger, TieOutSources.Journal],
+            [
+                .. here.Select(m => new TieOutEntry(TieOutSources.FundLedger, Guid.Empty, m.CurrencyCode.Trim(), Math.Abs(m.Amount))),
+                .. said.Select(f => new TieOutEntry(TieOutSources.Journal, Guid.Empty, f.CurrencyCode, f.Amount)),
+            ], (_, says) => said.Count < here.Count && says[TieOutSources.Journal] < says[TieOutSources.FundLedger])));
+        }
     }
 
     /// <summary>What was set aside in the month's periods against the journal; the journal knows the batch and not the person, so only the month is compared.</summary>

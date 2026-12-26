@@ -330,5 +330,5 @@ internal static partial class YearReport
     }
 }
 
-/// <summary>The word of the product's tie-out page for one company and month, how many lines it had, and the lines that do not agree.</summary>
-internal sealed record TieOutPageAnswer(string Company, DateOnly Month, string Status, int Lines, IReadOnlyList<string> Wrong);
+/// <summary>The word of the product's tie-out page for one company and month, how many lines it had, the lines that do not agree, and the codes of all.</summary>
+internal sealed record TieOutPageAnswer(string Company, DateOnly Month, string Status, int Lines, IReadOnlyList<string> Wrong, IReadOnlyList<string> Codes);

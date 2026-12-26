@@ -12,12 +12,12 @@
     "hrm.task.submit": { "title": "Task: submit", "expect": { "permission_missing": "rejected:errors.hrm.task.actor_not_allowed" } },
     "hrm.task.cannot_perform": { "title": "Task: cannot be performed", "expect": { "permission_missing": "rejected:errors.hrm.task.actor_not_allowed" } },
     "hrm.task.rework": { "title": "Task: rework after a return", "expect": { "permission_missing": "rejected:errors.hrm.task.actor_not_allowed" } },
+    "hrm.trail.points": { "title": "Work-time trail: positions and gaps", "expect": {} },
     "sync.upload.open": { "title": "Evidence upload carried by a task's progress", "expect": { "permission_removed": "accepted without files", "permission_missing": "rejected:errors.hrm.task.actor_not_allowed" } }
   },
   "notQueued": {
     "hrm.task.hold": "The manifest says offline false and the app offers no hold button: the server refuses a late one (errors.sync.online_only).",
-    "hrm.task.resume": "The manifest says offline false and the app offers no resume button: the server refuses a late one (errors.sync.online_only).",
-    "hrm.trail.points": "The app has no trail service yet (CR-199 Part B2) and the manifest says offline false until then: B2 sets it to true and adds the row with its own request builder."
+    "hrm.task.resume": "The manifest says offline false and the app offers no resume button: the server refuses a late one (errors.sync.online_only)."
   },
   "faults": {
     "lost_before_send": { "title": "Connection lost before the send", "expect": "accepted" },

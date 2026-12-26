@@ -1,7 +1,7 @@
 // The licence and usage page (slice S1.16c Build item 12; FR-ADM-OPS-07, FR-KRN-ENT-05, FR-KRN-ENT-06): edition, modules, limits with
 // consumption and warnings, term and maintenance dates, the state with what it means and the next state, and the monthly usage
 // statements. Only holders of `cfg.licence.read` see it (the server refuses everyone else, so seat numbers never reach them). It
-// still answers when the licence is locked. Uploading a licence file is part of the on-premises package (1.1, ruling Q10).
+// still answers when the licence is locked. On premises it also takes a new licence file and gives the diagnostic bundle (licence-file.tsx, S1.74d3).
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Banner, Button, EmptyState, Link, PageHeader, StatusChip, TextField, type Status } from '@erp/ui';
@@ -9,6 +9,7 @@ import { useDocumentTitle } from '@erp/engine';
 import { useText, type MessageKey } from '@erp/i18n';
 import { opsApi, type Licence, type LimitUse } from '../../api/ops';
 import { useShell } from '../../shell/context';
+import LicenceFile from './licence-file';
 import { Loaded, useFormats } from './ops-parts';
 
 const STATE_CHIP: Record<string, Status> = { active: 'active', warning: 'pending', grace: 'pending', read_only: 'on_hold', locked: 'blocked' };
@@ -40,7 +41,7 @@ export default function LicenceScreen() {
               <Plan licence={licence} />
               <Limits limits={licence.limits} />
               <Usage />
-              <p className="erp-small erp-muted">{t('lic.upload')}</p>
+              {licence.onPremises && (can('cfg.licence.upload') || can('cfg.diagnostics.export')) ? <LicenceFile /> : <p className="erp-small erp-muted">{t('lic.upload')}</p>}
             </>
           )}
         </Loaded>
@@ -63,6 +64,7 @@ function State({ licence }: { licence: Licence }) {
       <p className="erp-muted">{licence.nextState && licence.nextStateOn ? t('lic.next', { state: state(licence.nextState), date: f.day(licence.nextStateOn) }) : t('lic.next.none')}</p>
       {licence.scheduledFrom && <Banner tone="info" title={t('lic.title')}>{t('lic.scheduled', { date: f.day(licence.scheduledFrom) })}</Banner>}
       {(licence.state === 'read_only' || licence.state === 'locked') && can('aud.export') && <div><Link href="/admin/exports">{t('lic.exports')}</Link></div>}
+      {(licence.state === 'read_only' || licence.state === 'locked') && can('itg.portable_exports.manage') && <div><Link href="/admin/portable-export">{t('licence.locked.copy')}</Link></div>}
     </section>
   );
 }

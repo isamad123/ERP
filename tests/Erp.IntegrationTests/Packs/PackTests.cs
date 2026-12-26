@@ -269,6 +269,30 @@ public sealed class PackTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(later.Status == HttpStatusCode.OK, later.Body);
         Assert.Equal(0, (await _h.GetAsync(admin, $"{Packs}/{id}/items?changed=true", Ct, code)).Json.GetProperty("items").EnumerateArray().Count(i => i.GetProperty("conflictVersion").ValueKind == JsonValueKind.String));
 
+        // Review S1.74d3 H3: a settled object stays the customer's. The next version that changes it asks again and overwrites nothing, and so does the one after that.
+        const string Label = "select i.label_i18n->>'en' from cfg.option_list_items i join cfg.option_lists l on l.id = i.list_id where l.code = $1 and i.code = 'spouse'";
+        foreach (var (version, word) in new[] { ("1.0.3", "Wife or husband"), ("1.0.4", "Married partner") })
+        {
+            await PublishAsync(fx, id, version, Content(id, fiscalMonth: 8, itemLabel: word));
+            var impact = await _h.GetAsync(admin, $"{Packs}/{id}/impact?version={version}", Ct, code);
+            Assert.True(impact.Json.GetProperty("counts").GetProperty("keep").GetInt32() >= 1, impact.Body);
+            var next = await _h.PostAsync(admin, $"{Packs}/{id}/upgrade", new { version }, Ct, code);
+            Assert.True(next.Status == HttpStatusCode.OK, next.Body);
+            Assert.Equal("Husband or wife", await TextAsync(code, Label, Code(id)));
+            var again = (await _h.GetAsync(admin, $"{Packs}/{id}/items?changed=true", Ct, code)).Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("conflictVersion").ValueKind == JsonValueKind.String);
+            Assert.Equal((version, word), (again.GetProperty("conflictVersion").GetString(), again.GetProperty("conflictValue").GetProperty("label").GetProperty("en").GetString()));
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, $"{Packs}/items/{again.GetProperty("id").GetGuid()}/resolve", new { resolution = "merge", fields = new { label = "tenant", seq = "pack" } }, Ct, code)).Status);
+        }
+
+        // A merge that takes every field from the pack is the pack's value again: the next version updates it like any other object.
+        await PublishAsync(fx, id, "1.0.5", Content(id, fiscalMonth: 8, itemLabel: "Spouse five"));
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, $"{Packs}/{id}/upgrade", new { version = "1.0.5" }, Ct, code)).Status);
+        var last = (await _h.GetAsync(admin, $"{Packs}/{id}/items?changed=true", Ct, code)).Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("conflictVersion").ValueKind == JsonValueKind.String);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, $"{Packs}/items/{last.GetProperty("id").GetGuid()}/resolve", new { resolution = "merge", fields = new { label = "pack", seq = "pack" } }, Ct, code)).Status);
+        await PublishAsync(fx, id, "1.0.6", Content(id, fiscalMonth: 8, itemLabel: "Spouse six"));
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, $"{Packs}/{id}/upgrade", new { version = "1.0.6" }, Ct, code)).Status);
+        Assert.Equal("Spouse six", await TextAsync(code, Label, Code(id)));
+
         // Only the holder of the upgrade permission settles a conflict.
         var company = await _h.UserAsync(Ct, code, "company_admin");
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(company, $"{Packs}/items/{Guid.NewGuid()}/resolve", new { resolution = "keep" }, Ct, code)).Status);

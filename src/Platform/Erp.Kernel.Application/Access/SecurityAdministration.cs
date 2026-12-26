@@ -212,10 +212,12 @@ public sealed record KeysPage(DateTimeOffset At, int RotationDays, IReadOnlyList
 /// <summary>
 /// A field-key rotation as the keys page shows it (S1.74a2, R-1380): the held request (pending, approved or rejected), the job's state and progress, the versions
 /// and, when finished, how many values were re-encrypted and how many stay under an older version and why (a locked record refused the change, or the value
-/// did not open with its column's purpose). The older versions stay readable.
+/// did not open with its column's purpose). The older versions stay readable. <paramref name="ErrorKey"/> and <paramref name="NextTryAt"/> (S1.74d3, additive): why the last
+/// attempt stopped, and when the next one starts (null: none is planned).
 /// </summary>
 public sealed record FieldKeyRotationView(Guid RequestId, string RequestStatus, Guid RequestedBy, Guid? DecidedBy, DateTimeOffset RequestedAt, string? JobStatus, decimal? ProgressPct,
-    int? FromVersion, int? ToVersion, long? Reencrypted, long? KeptLocked, long? KeptUnreadable, IReadOnlyList<string> ColumnsNotCovered);
+    int? FromVersion, int? ToVersion, long? Reencrypted, long? KeptLocked, long? KeptUnreadable, IReadOnlyList<string> ColumnsNotCovered,
+    string? ErrorKey = null, DateTimeOffset? NextTryAt = null);
 
 /// <summary>Asks for a field-key rotation (S1.74a2, FR-ADM-SEC-04, R-1380).</summary>
 public interface IFieldKeyRotation

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PacksScreen from './packs';
-import { describeValue, type AvailablePack, type InstalledPack, type PackItem, type PackManagerView } from '../../api/packs';
+import { describeField, describeValue, type AvailablePack, type InstalledPack, type PackItem, type PackManagerView } from '../../api/packs';
 import { json, shell, show } from './access-test-support';
 
 const READ = ['cfg.installed_packs.read'];
@@ -129,6 +129,32 @@ describe('FR-ADM-PKG-01 the pack manager', () => {
     expect(screen.getByText(/asked by you/)).toBeTruthy();
   });
 
+  it('M5: a waiting decision names the object and what was chosen, and stands in place of the buttons of that object', async () => {
+    const waits = { requestId: 'r1', action: 'take_value' as const, packId: 'country-pk', version: null, itemId: conflict.id, requestedAt: '2026-11-24T00:00:00Z', mine: false, key: conflict.key, resolution: 'keep' as const, outdated: false };
+    serve({ sent: [], overview: view({ installed: [installed({ conflicts: 1 })], pending: [waits] }), items: [conflict] });
+    open();
+    expect(await screen.findByText('Keep your value: relations:spouse (country-pk)')).toBeTruthy();
+    expect(within(await screen.findByRole('table', { name: 'Objects of Pakistan' })).getByText('Waiting for approval')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /relations:spouse/ })).toBeNull();
+    cleanup();
+    // The pack offers another value since: that request can only be refused, so the object can be settled.
+    serve({ sent: [], overview: view({ installed: [installed({ conflicts: 1 })], pending: [{ ...waits, outdated: true }] }), items: [conflict] });
+    open();
+    expect(await screen.findByRole('button', { name: 'Settle the conflict of relations:spouse' })).toBeTruthy();
+    expect(screen.getByText(/can only be refused/)).toBeTruthy();
+  });
+
+  it('N3: a double press on "Go ahead" installs once', async () => {
+    const s: Server = { sent: [], overview: view({ available: [available()] }) };
+    serve(s);
+    open();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Install Textiles' }));
+    await user.dblClick(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Go ahead' }));
+    await waitFor(() => expect(s.sent.length).toBeGreaterThan(0));
+    expect(s.sent).toHaveLength(1);
+  });
+
   it('a person who may only read sees the packs without buttons that change them', async () => {
     serve({ sent: [], overview: view({ installed: [installed({ updates: [{ version: '1.0.1', releasedAt: '2026-12-01T00:00:00Z', releaseNotes: {}, compatible: true, licensed: true }] })], available: [available()] }) });
     open(READ);
@@ -153,5 +179,53 @@ describe('FR-ADM-PKG-01 the pack manager', () => {
     expect(describeValue({ name: { en: 'Independence Day', ur: 'یومِ آزادی' }, kind: 'public', tentative: false }, 'ur')).toBe('name: یومِ آزادی · kind: public · tentative: false');
     expect(describeValue({ value: 7 }, 'en')).toBe('value: 7');
     expect(describeValue(null, 'en')).toBe('');
+  });
+});
+
+describe('FR-ADM-PKG-02 settling a conflict', () => {
+  const two: PackItem = { ...conflict, customerValue: { label: { en: 'Husband or wife' }, seq: 5 } };
+  const settle = async (item: PackItem) => {
+    const s: Server = { sent: [], overview: view({ installed: [installed({ conflicts: 1 })] }), items: [item] };
+    serve(s);
+    open();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Settle the conflict of relations:spouse' }));
+    return { s, user, dialog: await screen.findByRole('dialog', { name: 'Settle relations:spouse' }) };
+  };
+
+  it('takes each field from the side that was chosen', async () => {
+    const { s, user, dialog } = await settle(two);
+    expect(within(dialog).getByText('English: Husband or wife')).toBeTruthy();
+    expect(within(dialog).getByText('English: Spouse (married)')).toBeTruthy();
+    await user.click(within(dialog).getByRole('radio', { name: 'Choose field by field' }));
+    await user.click(within(within(dialog).getByRole('radiogroup', { name: 'Value of label' })).getByRole('radio', { name: "The pack's" }));
+    // M3: nothing is sent until every field has a choice.
+    await user.click(within(dialog).getByRole('button', { name: 'Settle' }));
+    expect(within(dialog).getByText(/for every field first/)).toBeTruthy();
+    expect(s.sent).toEqual([]);
+    await user.click(within(within(dialog).getByRole('radiogroup', { name: 'Value of seq' })).getByRole('radio', { name: 'Yours' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Settle' }));
+    await waitFor(() => expect(s.sent).toEqual([{ method: 'POST', url: `/api/cfg/packs/items/${conflict.id}/resolve`, body: { resolution: 'merge', fields: { label: 'pack', seq: 'tenant' }, reason: null } }]));
+  });
+
+  it('M4: a text that differs in another language only is told apart by that language', async () => {
+    const { dialog } = await settle({ ...conflict, customerValue: { label: { en: 'Parent', ur: 'والد' } }, conflictValue: { label: { en: 'Parent', ur: 'والدین' } } });
+    expect(within(dialog).getByText('Urdu: والد')).toBeTruthy();
+    expect(within(dialog).getByText('Urdu: والدین')).toBeTruthy();
+    expect(describeField([{ en: 'A', ur: 'ا' }], [{ en: 'A', ur: 'ب' }], 'en', (c) => c)).toEqual(['[{"en":"A","ur":"ا"}]', '[{"en":"A","ur":"ب"}]']);
+  });
+
+  it('L7: the server\'s own marks of a changed object are not offered as fields', async () => {
+    const { user, dialog } = await settle({ ...two, customerValue: { ...two.customerValue, customerVersion: 2, active: false, source: 'manual' } });
+    await user.click(within(dialog).getByRole('radio', { name: 'Choose field by field' }));
+    expect(within(dialog).getAllByRole('radiogroup', { name: /^Value of/ }).map((g) => g.getAttribute('aria-label') ?? g.textContent)).toHaveLength(2);
+    expect(within(dialog).queryByText('customerVersion')).toBeNull();
+  });
+
+  it('keeps the own value by default, and offers no choice by field when only one differs', async () => {
+    const { s, user, dialog } = await settle(conflict);
+    expect(within(dialog).queryByRole('radio', { name: 'Choose field by field' })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Settle' }));
+    await waitFor(() => expect(s.sent.map((x) => x.body)).toEqual([{ resolution: 'keep', fields: null, reason: null }]));
   });
 });

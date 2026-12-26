@@ -23,7 +23,7 @@ namespace Erp.IntegrationTests.Compensation;
 /// dates come from the harness clock in Asia/Karachi.</para>
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class FundTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class FundTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Runs = PayRunRig.Runs;
     private static readonly string[] BaseFlag = ["test_base"];

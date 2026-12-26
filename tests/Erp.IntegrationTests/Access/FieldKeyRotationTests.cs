@@ -115,6 +115,9 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
         var run = Guid.Parse((await h.ScalarAsync<string>("select r.id::text from job.runs r join job.definitions d on d.id = r.definition_id where d.code = $1", Ct, FieldKeyRotationNames.Job))!);
         Assert.Equal(FieldKeyRotationOptions.HostsNotReady, await h.ScalarAsync<string>("select error from job.runs where id = $1", Ct, run));
         Assert.Contains(await rig.LogsAsync(run, Ct), l => l.Contains("server-2:own-secrets", StringComparison.Ordinal));
+        // Review S1.74d3 M6: the page says why it stopped and when it tries again, not "running".
+        var stuck = (await h.GetAsync(await h.UserAsync(Ct, null, "tenant_admin"), "/api/iam/keys", Ct)).Json.GetProperty("fieldKeyRotation");
+        Assert.Equal(("queued", FieldKeyRotationOptions.HostsNotReady, JsonValueKind.String), (stuck.GetProperty("jobStatus").GetString(), stuck.GetProperty("errorKey").GetString(), stuck.GetProperty("nextTryAt").ValueKind));
         var waiting = await TenantFieldKeys.IndexAsync(fx.Secrets, h.Code, Ct);
         Assert.Equal((1, "1,2"), (waiting.Current, string.Join(',', waiting.Readable))); // version 2 readable everywhere it is shared, used nowhere yet
         Assert.All((await VersionsAsync(h)).Values, v => Assert.Equal(1, v));

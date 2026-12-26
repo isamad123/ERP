@@ -15,7 +15,7 @@ export function Screen({ screen }: { screen: ScreenDeclaration }) {
     case 'notFound':
       return <NotFoundPage />;
     case 'locked':
-      return <LockedPage canReadLicence={can('cfg.licence.read')} canExport={can('aud.export')} />;
+      return <LockedPage canReadLicence={can('cfg.licence.read')} canExport={can('aud.export')} canCopy={can('itg.portable_exports.manage')} />;
     case 'denied':
       return <DeniedPage permission={screen.permission} />;
     case 'notYet':

@@ -131,7 +131,7 @@ internal sealed class YearRun : IAsyncDisposable
 
         var lines = answer.Json.GetProperty("lines").EnumerateArray().ToList();
         var wrong = lines.Where(l => l.GetProperty("status").GetString() != "agrees").Select(l => l.ToString()).ToList();
-        Outcome.Pages.Add(new TieOutPageAnswer(name, month, answer.Json.GetProperty("status").GetString() ?? "hidden", lines.Count, wrong));
+        Outcome.Pages.Add(new TieOutPageAnswer(name, month, answer.Json.GetProperty("status").GetString() ?? "hidden", lines.Count, wrong, [.. lines.Select(l => l.GetProperty("code").GetString()!)]));
         log?.Invoke($"   the product's tie-out page, {name}: {answer.Json.GetProperty("status").GetString()}, {lines.Count} lines{string.Concat(wrong.Select(w => Environment.NewLine + "      " + w))}");
     }
 

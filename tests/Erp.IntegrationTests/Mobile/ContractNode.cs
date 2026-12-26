@@ -10,8 +10,12 @@ namespace Erp.IntegrationTests.Mobile;
 /// </summary>
 internal static class ContractNode
 {
+    /// <summary>S1.76d: <c>CONTRACT_CLIENT_ROOT</c> names the client layer of an app that is already installed (its <c>api-client/src</c>, kept in a folder <c>mobile/packages/api-client</c>);
+    /// the scenarios of the current client then run with it, so every function of that app is tried on today's server (<c>pnpm assurance --client</c>). The pinned previous client stays itself.</summary>
     public static Task RunAsync(string root, string scenario, string clientRoot, int port, IReadOnlyDictionary<string, string> environment, Func<JsonObject, Task<JsonObject>> answer,
-        CancellationToken ct) => RunAsync(root, [Path.Combine("mobile", "tests", "contract", "run.ts"), scenario], clientRoot, port, environment, answer, null, ct);
+        CancellationToken ct) => RunAsync(root, [Path.Combine("mobile", "tests", "contract", "run.ts"), scenario],
+            Environment.GetEnvironmentVariable("CONTRACT_CLIENT_ROOT") is { Length: > 0 } installed && clientRoot == Path.Combine(root, "mobile", "packages", "api-client", "src") ? installed : clientRoot,
+            port, environment, answer, null, ct);
 
     /// <summary>The same for another runner (S1.76a): its script with arguments, and a listener for the lines it prints before the verdict.</summary>
     public static async Task RunAsync(string root, string[] script, string clientRoot, int port, IReadOnlyDictionary<string, string> environment, Func<JsonObject, Task<JsonObject>> answer,

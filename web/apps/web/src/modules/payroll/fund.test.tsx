@@ -54,6 +54,19 @@ beforeAll(async () => { await serverTextsReady; });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('FR-HRM-CMP-04 the provident fund accounts for HR', () => {
+  it('FR-XM-30 says why the account of somebody who moved to another company is still open, and nothing for the others (S1.83f)', async () => {
+    serveFund({ accounts: [ACCOUNT({ transfer: 'no_scheme' }), ACCOUNT({ id: 'ac2', employeeNo: 'E-002', transfer: 'waiting_payroll' }), ACCOUNT({ id: 'ac3', employeeNo: 'E-003' })] });
+    show(<FundScreen />, shell(HR));
+    const rows = within(await screen.findByRole('table', { name: 'Provident fund accounts' })).getAllByRole('row').slice(1);
+    expect(rows[0]!.textContent).toContain('open an account with this code there');
+    expect(rows[1]!.textContent).toContain('when the last payroll here is paid');
+    expect(rows[2]!.textContent).not.toContain('another company');
+    for (const state of ['due', 'waiting_payroll', 'waiting_request', 'service_restarted', 'no_scheme', 'other_currency', 'account_closed']) {
+      expect((en as Record<string, string>)[`fnd.transfer.${state}`]).toBeTruthy();
+      expect((ur as Record<string, string>)[`fnd.transfer.${state}`]).toMatch(/[\u0600-\u06FF]/);
+    }
+  });
+
   it('lists the accounts with their balance and shows the statement the server worked out', async () => {
     serveFund();
     show(<FundScreen />, shell(HR));

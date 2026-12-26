@@ -66,6 +66,12 @@ public sealed class YearCycleTests(TenancyFixture fx, YearCycleFixture year) : I
         var pages = year.Run.Outcome.Pages;
         Assert.Equal(28, pages.Count);
         Assert.All(pages, p => Assert.True(p is { Status: "agrees", Lines: > 0 }, $"{p.Company}, {YearScript.Name(p.Month)}: {p.Status}, {p.Lines} lines{Environment.NewLine}{string.Join(Environment.NewLine, p.Wrong)}"));
+
+        // The month of the move: the loan and the fund leave one company and arrive in the other (S1.83f), and no other month has such a line.
+        foreach (var (company, codes) in new[] { ("first company", new[] { "loans_moved_out", "fund_moved_out" }), ("second company", ["loans_moved_in", "fund_moved_in"]) })
+        {
+            Assert.All(pages.Where(p => p.Company == company), p => Assert.All(codes, c => Assert.Equal(p.Month == YearScript.Day(2032, 3, 1), p.Codes.Contains(c))));
+        }
     }
 
     [Theory]

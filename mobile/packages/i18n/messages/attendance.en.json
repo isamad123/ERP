@@ -93,6 +93,7 @@
   "att.reason.exception_mismatch": "This exception has already been dealt with.",
   "att.reason.employment_closed": "Your employment is closed.",
   "att.reason.too_old": "This was captured too long ago to be sent. Ask HR.",
+  "att.reason.late_punch": "This punch reached your company too late and does not count. Ask for a correction of that day.",
   "att.reason.online_only": "This needs a connection when you do it.",
   "att.reason.clock_ahead": "Your phone's clock is ahead. Correct the time and try again.",
   "att.reason.not_employed": "You were not employed on that day.",
