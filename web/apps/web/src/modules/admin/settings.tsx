@@ -17,6 +17,7 @@ import { companyName, useShell } from '../../shell/context';
 import { ReasonDialog } from './users-parts';
 import { ChangedBy, HistoryList, Layer, LayerTable, problemText, unitText, useChangeText, useWords, ValueEditor } from './settings-parts';
 import { GROUPS, HIDDEN_KEYS, fromDraft, groupOf, matches, sameValue, shortValue, titleOf, toDraft, type Draft } from './settings-model';
+import { SettingsCompare } from './settings-compare';
 import './config-messages';
 import './users.css';
 import './settings.css';
@@ -88,7 +89,7 @@ function SettingsCentre() {
 
   return (
     <div className="erp-page">
-      <PageHeader title={t('settings.title')} description={t('settings.description')} />
+      <PageHeader title={t('settings.title')} description={t('settings.description')} actions={<Button variant="secondary" onPress={() => patch({ compare: '1' })}>{t('settings.compare')}</Button>} />
       <div className="erp-settings-tools" role="search" aria-label={t('settings.search.label')}>
         <TextField label={t('settings.search.label')} value={search} onChange={(v) => { setSearch(v); patch({ q: v.trim() || null }); }} help={t('settings.search.help')} />
         <SelectField label={t('settings.group.label')} options={groupOptions} value={groupOptions.some((o) => o.id === group) ? group : 'all'} onChange={(g) => patch({ group: g === 'all' ? null : g })} />
@@ -128,6 +129,7 @@ function SettingsCentre() {
           </ul>
         </section>
       ))}
+      {params.get('compare') && <SettingsCompare settings={visible} companyId={company || null} onClose={() => patch({ compare: null })} />}
       {selected && <SettingDrawer setting={selected} companyId={company || null} names={names} waiting={waiting.has(selected.key)} onClose={() => patch({ key: null })} />}
     </div>
   );

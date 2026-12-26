@@ -17,3 +17,4 @@ export * from './components/NumberDate';
 export * from './components/QrCode';
 export * from './components/ScrollRegion';
 export * from './components/Avatar';
+export { useStackedTableLabels } from './stacked-tables';

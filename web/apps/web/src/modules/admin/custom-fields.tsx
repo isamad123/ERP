@@ -14,6 +14,7 @@ import { ApiProblem } from '../../api/client';
 import { CUSTOM_TYPES, customFieldsApi, optionListsApi, type CustomDef, type CustomEntity, type CustomType, type CustomValidation } from '../../api/config';
 import { nameOf, type Names } from '../../api/workflow';
 import { useShell } from '../../shell/context';
+import { UsesFold, UsesPanel } from './configure-uses';
 import { cleanNames, NamePair, useRefused } from './config-parts';
 import './config-messages';
 import './users.css';
@@ -160,7 +161,7 @@ function Definitions({ entity, entityName }: { entity: CustomEntity; entityName:
               }}>{t('cf.retire.confirm')}</Button>
             </>
           )}>
-          <p>{t('cf.retire.body')}</p>
+          <div className="erp-stack"><p>{t('cf.retire.body')}</p><UsesPanel kind="field" id={retiring.id} /></div>
         </Dialog>
       )}
     </section>
@@ -287,6 +288,7 @@ function DefinitionDrawer({ entity, entityName, def, canWrite, nextSeq, onClose,
         <form className="erp-stack" noValidate onSubmit={(e) => { e.preventDefault(); void submit(); }} aria-label={creating ? t('cf.new.title', { entity: entityName }) : t('cf.edit.title', { name: nameOf(def.label, locale) })}>
           {summary && <Banner tone="danger">{summary}</Banner>}
           {!canWrite && <Banner tone="info">{t('cf.readOnly')}</Banner>}
+          {def && <UsesFold kind="field" id={def.id} />}
           <TextField label={t('cf.field.key')} help={creating ? t('cf.field.key.help') : t('cf.field.key.fixed')} isCode isRequired={creating} isReadOnly={!creating || !canWrite} value={draft.fieldKey} onChange={(v) => set('fieldKey', v)} maxLength={40} error={errors.fieldKey ?? null} />
           <SelectField label={t('cf.field.type')} help={creating ? t('cf.field.type.help') : t('cf.field.type.fixed')} options={typeOptions} value={draft.dataType} isDisabled={!creating || !canWrite} isRequired
             onChange={(v) => setDraft((d) => ({ ...d, dataType: v as CustomType, validation: {}, defaultValue: '', defaultBool: false, optionListId: '', isUnique: false }))} />

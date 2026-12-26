@@ -62,7 +62,12 @@ internal sealed class PayRunRig
 
     public static string Code(string prefix) => prefix + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
 
-    public static async Task<PayRunRig> CreateAsync(AccessHarness h, TenancyFixture fx, int? chunkSize = null, int? lanes = null)
+    /// <param name="h">The harness.</param>
+    /// <param name="fx">The fixture.</param>
+    /// <param name="chunkSize">The calculation's batch size setting.</param>
+    /// <param name="lanes">The parallel lanes setting.</param>
+    /// <param name="thisMonth">S1.82a: the rig's period is the month of the harness clock's today (an early salary run is made inside the month it pays), else the month before.</param>
+    public static async Task<PayRunRig> CreateAsync(AccessHarness h, TenancyFixture fx, int? chunkSize = null, int? lanes = null, bool thisMonth = false)
     {
         var rig = new PayRunRig(h, fx);
         rig.Company = await h.CompanyAsync(Ct);
@@ -86,7 +91,7 @@ internal sealed class PayRunRig
         var group = await h.PostAsync(rig.Manager, "/api/hrm/pay-groups", new { companyId = rig.Company, code = Code("PG"), nameI18n = new { en = "Engine group", ur = "انجن گروپ" }, frequency = "monthly", taxYearStartMonth = 7 }, Ct);
         Assert.True(group.Status == HttpStatusCode.Created, group.Body);
         rig.Group = group.Json.GetProperty("id").GetGuid();
-        var target = rig.Today.AddMonths(-1);
+        var target = thisMonth ? rig.Today : rig.Today.AddMonths(-1);
         var taxYear = target.Month >= 7 ? target.Year : target.Year - 1;
         foreach (var year in new[] { taxYear, taxYear + 1 })
         {

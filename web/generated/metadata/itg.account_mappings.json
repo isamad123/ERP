@@ -103,6 +103,10 @@
         {
           "value": "held_salary_release",
           "labelKey": "options.itg.account_mappings.source_kind.held_salary_release"
+        },
+        {
+          "value": "early_salary_payment",
+          "labelKey": "options.itg.account_mappings.source_kind.early_salary_payment"
         }
       ],
       "sortable": true

@@ -66,8 +66,8 @@ public interface INumberAllocator
     Task<string> AssignAsync(NumberRequest request, DbTransaction transaction, CancellationToken cancellationToken);
 
     /// <summary>
-    /// S1.75b (additive): makes the default scheme of the type for the company when it has none yet; takes no number. The scheme is saved at once; its change-log entry is written in the caller's
-    /// transaction. <see cref="AssignAsync"/> writes that entry on a connection of its own, which waits for the change log's lock when the caller's transaction has written an audited row before
+    /// S1.75b (additive): makes the default scheme of the type for the company when it has none yet; takes no number. The scheme and its change-log entry are written in the caller's
+    /// transaction and stay or go with it (R-2330). <see cref="AssignAsync"/> writes that entry on a connection of its own, which waits for the change log's lock when the caller's transaction has written an audited row before
     /// (an event consumer, a job that moves several documents), until it times out. Such a caller calls this right before <see cref="AssignAsync"/>.
     /// </summary>
     Task PrepareAsync(NumberRequest request, DbTransaction transaction, CancellationToken cancellationToken);

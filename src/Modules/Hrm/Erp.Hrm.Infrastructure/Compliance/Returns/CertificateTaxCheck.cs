@@ -9,7 +9,7 @@ namespace Erp.Hrm.Infrastructure.Compliance.Returns;
 /// The check before a tax certificate is made (S1.83b, R-2144; FR-HRM-CPL-05): the tax it would show, the year to date stored with the last result of the year, must be the income tax the year's results that
 /// count deducted, elections and separate-rate tax included. It is not when runs were worked out side by side before the lock compared them (R-2129), or when an earlier month was reversed and paid again after
 /// the last one was worked out. The taxable income can be out of date with no tax to show it, so for anybody with a lock or a reversal since then the last result's facts are compared as the lock compares them
-/// (<see cref="YearToDateAtLock"/>). No certificate is made for such a person: nothing here decides which figure is right.
+/// (<see cref="YearToDateAtLock"/>), another employment's results of the same month either way. No certificate is made for such a person: nothing here decides which figure is right.
 /// </summary>
 internal static class CertificateTaxCheck
 {
@@ -36,7 +36,7 @@ internal static class CertificateTaxCheck
                 join runs k on k.id = r.pay_run_id
                 join hrm.pay_periods p on p.id = r.pay_period_id
                 join hrm.employments e on e.id = r.employment_id
-                where r.company_id = {companyId} and r.tax_year = {taxYear} and run.status in ('locked', 'paid', 'posted', 'closed') and run.kind <> 'held_release'
+                where r.company_id = {companyId} and r.tax_year = {taxYear} and run.status in ('locked', 'paid', 'posted', 'closed') and run.kind not in ('held_release', 'early_salary')
                   and not exists (select 1 from hrm.pay_result_reversals v where v.result_id = r.id)
                   and ({ids}::uuid[] is null or e.person_id in (select x.person_id from hrm.employments x where x.id = any({ids})))),
             flagged as (
@@ -78,7 +78,7 @@ internal static class CertificateTaxCheck
             foreach (var batch in group.Select(r => r.EmploymentId).Order().Chunk(Batch))
             {
                 var worked = await db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == group.Key && batch.Contains(e.EmploymentId)).ToListAsync(ct).ConfigureAwait(false);
-                differing.UnionWith(await YearToDateAtLock.ChangedAsync(db, run, worked, ct).ConfigureAwait(false));
+                differing.UnionWith(await YearToDateAtLock.ChangedAsync(db, run, worked, ct, otherEmploymentEitherWay: true).ConfigureAwait(false));
             }
         }
 

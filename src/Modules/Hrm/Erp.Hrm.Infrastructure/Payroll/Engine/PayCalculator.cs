@@ -150,6 +150,10 @@ internal sealed class PayCalculator(
 
         // S1.39b (FR-XM-27): a correction run's result of an employee whose result of the period was reversed names that result.
         var corrects = run.Kind == PayRunKinds.Correction ? await PaySnapshotBuilder.CorrectedResultsAsync(db, run, ids, ct).ConfigureAwait(false) : [];
+        // S1.82a (CR-201): the reservations of an early salary run keep the provisional projection and the amount of the last calculation.
+        var releases = run.Kind == PayRunKinds.EarlySalary
+            ? await db.Set<EarlySalaryRelease>().Where(r => r.PayRunId == run.Id && ids.Contains(r.EmploymentId) && r.Status == EarlySalary.EarlySalaryCodes.Reserved).ToDictionaryAsync(r => r.EmploymentId, ct).ConfigureAwait(false)
+            : [];
         var pendingLines = new List<PayResultLine>();
         var traces = new List<PayTrace>();
         var consumed = new List<(IPayInputProvider Provider, PayInputsConsumed Items)>();
@@ -209,6 +213,19 @@ internal sealed class PayCalculator(
             row.UpdatedAt = now;
             row.UpdatedBy = user;
             results.TryGetValue(id, out var result);
+            if (releases.TryGetValue(id, out var release))
+            {
+                var projection = calc is { Complete: true, Projection: { } worked } ? worked : null;
+                var (tax, contributions) = projection is null ? (0m, 0m) : EarlySalaryRules.Provisional(snapshot, projection);
+                release.ProjectedGross = projection?.Gross;
+                release.ProjectedDeductions = projection?.Deductions;
+                release.ProjectedNet = projection?.Net;
+                release.ProvisionalTax = projection is null ? null : tax;
+                release.ProvisionalContributions = projection is null ? null : contributions;
+                release.PaidAmount = projection is null ? null : calc.Net;
+                EmploymentApplier.Bump(release, now, user);
+            }
+
             if (!calc.Complete)
             {
                 // Never silently zero: no result, and an earlier one of this run is removed (the audit log keeps it).
@@ -289,6 +306,11 @@ internal sealed class PayCalculator(
                 Trace = JsonDocument.Parse(PayTraceDocument.Build(snapshot, calc, hash)),
                 EngineVersion = calc.EngineVersion,
             });
+
+            if (snapshot.EarlySalary is not null)
+            {
+                continue; // S1.82a (R-2102): a projection uses nothing up: the inputs, installments and adjustments stay the regular run's
+            }
 
             // The inputs the result used, handed back to their providers in the same transaction once the lines are saved (one-time inputs become consumed by the run).
             foreach (var group in snapshot.Inputs.GroupBy(i => i.Provider, StringComparer.Ordinal))

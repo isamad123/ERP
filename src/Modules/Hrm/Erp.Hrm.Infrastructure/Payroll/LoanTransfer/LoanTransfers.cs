@@ -24,6 +24,10 @@ internal sealed record LoanTransferItem(Loan Loan, LoanType Type, string State, 
 internal static class LoanTransfers
 {
     public const string Source = "hrm.loan_transfer";
+
+    /// <summary>The kernel's word for a gap-free counter that somebody held for longer than five seconds: nothing is wrong with the move, it is tried again.</summary>
+    public const string NumbersBusy = "errors.numbering.busy";
+
     public static readonly string[] Open = ["scheduled", "skipped", "held"];
     private static readonly string[] Final = ["locked", "paid", "posted", "closed"];
     private static readonly string[] Shown = ["applied", "approved", "active", "transferred"];
@@ -153,7 +157,7 @@ internal static class LoanTransfers
             InterestRate = old.InterestRate, InterestMethod = old.InterestMethod, Installments = rows.Count, StartPeriodId = periods[0].Id, GuarantorEmploymentId = null, DisbursedOn = old.DisbursedOn,
             TransferredFromLoanId = old.Id, LoanNo = string.Empty, Status = "applied", CreatedAt = now, CreatedBy = actor, UpdatedAt = now, UpdatedBy = actor, RowVersion = 1,
         };
-        // The dispatcher and the daily job have written audited rows in this transaction already, so the change-log entry of a company's first series of numbers goes in it too, never on a second connection.
+        // The dispatcher and the daily job have written audited rows in this transaction already, so a company's first series of numbers and its change-log entry go in it too, never on a second connection.
         var (numbers, number, tx) = (services.GetRequiredService<INumberAllocator>(), new NumberRequest(LoanService.NumberType, to.CompanyId, branch, date), db.Database.CurrentTransaction!.GetDbTransaction());
         await numbers.PrepareAsync(number, tx, ct).ConfigureAwait(false);
         loan.LoanNo = await numbers.AssignAsync(number, tx, ct).ConfigureAwait(false);
@@ -256,8 +260,8 @@ internal static class LoanTransfers
         return id is null ? null : await db.Set<PayGroup>().AsNoTracking().FirstOrDefaultAsync(g => g.Id == id, ct).ConfigureAwait(false);
     }
 
-    /// <summary>The periods of the new pay group, from the one that holds the first day, that no run holds yet.</summary>
+    /// <summary>The periods of the new pay group, from the one that holds the first day, that no run holds yet; an early salary run recovers no installment, so it holds none (S1.82a, as in <see cref="LoanFacts"/>).</summary>
     private static IQueryable<PayPeriod> FreePeriods(HrmDbContext db, Guid payGroupId, DateOnly firstDay) =>
         db.Set<PayPeriod>().AsNoTracking().Where(p => p.PayGroupId == payGroupId && p.EndDate >= firstDay && (p.Status == "future" || p.Status == "open")
-                                                       && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Status != "cancelled"));
+                                                       && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Kind != PayRunKinds.EarlySalary && r.Status != "cancelled"));
 }

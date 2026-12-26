@@ -2433,6 +2433,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         "GET /api/hrm/pay-result-reversal-views", "POST /api/hrm/bonus-batches/preview", "POST /api/hrm/bonus-batches", "GET /api/hrm/bonus-batches", "GET /api/hrm/retro-adjustment-views",
         "POST /api/hrm/retro-adjustments/{id:guid}/defer", "POST /api/hrm/retro-adjustments/{id:guid}/cancel", "POST /api/hrm/pay-runs/{id:guid}/cancel",
         "GET /api/hrm/expense-payments/waiting", "GET /api/hrm/held-releases/waiting", // S1.62b
+        "GET /api/hrm/pay-runs/{id:guid}/early-releases", // S1.82a
     };
 
     /// <summary>
@@ -2511,6 +2512,31 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id where r.id = $1
                     """, m.PayRun, m.LockedEmployment);
                 return ($"/api/hrm/pay-runs/{m.PayRun}/holds", Json(new { employmentId = m.LockedEmployment, reason = "probe" }), markers);
+            case "GET /api/hrm/pay-runs/{id:guid}/early-releases":
+            {
+                // An early salary run of A's own (TEST amounts) with a result and the release it reserved.
+                var (run, result, release) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+                await ExecAsync("""
+                    insert into hrm.pay_runs (id, company_id, run_no, pay_group_id, pay_period_id, kind, currency_code, stage_log, status, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, r.company_id, 'EARLY-' || $1::text, r.pay_group_id, r.pay_period_id, 'early_salary', r.currency_code, '[]'::jsonb, 'created', now(), r.created_by, now(), r.created_by, 1
+                    from hrm.pay_runs r where r.id = $2
+                    """, run, m.PayRun);
+                await ExecAsync("""
+                    insert into hrm.pay_results (id, company_id, pay_run_id, employment_id, tax_year, pay_period_id, gross, deductions, net, employer_cost, taxable_income_ytd, tax_ytd,
+                        worked_days, paid_days, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, r.company_id, r.id, $2, p.tax_year, p.id, 1, 0, 1, 0, 0, 0, 0, 0, now(), r.created_by, now(), r.created_by, 1
+                    from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id where r.id = $3
+                    """, result, m.LockedEmployment, run);
+                await ExecAsync("""
+                    insert into hrm.early_salary_releases (id, company_id, employment_id, pay_run_id, pay_period_id, period_start, period_end, release_date, share_percent, payment_component_id, recovery_component_id, currency_code,
+                        status, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, r.company_id, $2, r.id, r.pay_period_id, p.start_date, p.end_date, p.start_date, 50, $3, $3, r.currency_code, 'reserved', now(), r.created_by, now(), r.created_by, 1
+                    from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id where r.id = $4
+                    """, release, m.LockedEmployment, m.OneTime, run);
+                markers.AddRange([run.ToString(), result.ToString(), release.ToString()]);
+                return ($"/api/hrm/pay-runs/{run}/early-releases", null, markers);
+            }
+
             case "POST /api/hrm/salary-holds/{id:guid}/release":
                 return ($"/api/hrm/salary-holds/{await HoldAsync()}/release", Json(new { reason = "probe" }), markers);
             case "GET /api/hrm/salary-hold-views":
@@ -2963,12 +2989,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             // S1.23a: the policy framework (A's policy, draft, company and employment).
             "GET /api/hrm/policy-types" => ("/api/hrm/policy-types", null),
             "POST /api/hrm/policies" => ("/api/hrm/policies", Json(new { companyId = m.Org.Company, policyType = "probation", code = "PB" + Guid.NewGuid().ToString("N")[..8], name = new { en = "Probe" }, parameters = new { months = 2 } })),
+            "GET /api/hrm/policies/{id:guid}/uses" => ($"/api/hrm/policies/{m.Policy}/uses", null), // S1.74d2
             "GET /api/hrm/policies/{id:guid}/detail" => ($"/api/hrm/policies/{m.Policy}/detail", null),
             "PUT /api/hrm/policies/{id:guid}/name" => ($"/api/hrm/policies/{m.Policy}/name", Json(new { name = new { en = "Renamed" }, rowVersion = m.PolicyVersion })),
             "POST /api/hrm/policies/{id:guid}/versions" => ($"/api/hrm/policies/{m.Policy}/versions", Json(new { parameters = new { months = 4 } })),
             "POST /api/hrm/policies/{id:guid}/retire" => ($"/api/hrm/policies/{m.DraftPolicy}/retire", Json(new { effectiveFrom = "2025-01-01", rowVersion = m.DraftPolicyVersion })),
             "PUT /api/hrm/policy-versions/{id:guid}/parameters" => ($"/api/hrm/policy-versions/{m.Draft}/parameters", Json(new { parameters = new { bands = new[] { new { serviceMonthsFrom = 0, days = 60 } } }, rowVersion = m.DraftVersion })),
             "DELETE /api/hrm/policy-versions/{id:guid}/draft" => ($"/api/hrm/policy-versions/{m.Draft}/draft?rowVersion={m.DraftVersion}", null),
+            "GET /api/hrm/policy-versions/{id:guid}/changes" => ($"/api/hrm/policy-versions/{m.Draft}/changes", null), // S1.74d2
             "POST /api/hrm/policy-versions/{id:guid}/activate" => ($"/api/hrm/policy-versions/{m.Draft}/activate", Json(new { effectiveFrom = "2024-01-01", rowVersion = m.DraftVersion })),
             "GET /api/hrm/policy-assignment-sets" => ($"/api/hrm/policy-assignment-sets?companyId={m.Org.Company}&policyType=probation", null),
             "POST /api/hrm/policy-assignment-sets/check" => ("/api/hrm/policy-assignment-sets/check", Json(SetBody(m))),

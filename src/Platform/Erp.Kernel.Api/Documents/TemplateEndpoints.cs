@@ -1,7 +1,10 @@
 using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
+using Erp.Kernel.Api.Metadata;
 using Erp.Kernel.Application.Documents;
 using Erp.Kernel.Contracts.Documents;
+using Erp.Kernel.Contracts.Metadata;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -50,8 +53,12 @@ public static class TemplateEndpoints
             RunAsync(async () => Results.Ok(await s.VersionsAsync(id, ct).ConfigureAwait(false)))), "record_action", TemplatePermissions.VersionsRead);
         Tag(g.MapPost("/{id:guid}/versions", (Guid id, TemplateVersionEdit body, ITemplateService s, CancellationToken ct) =>
             RunAsync(async () => Results.Created("/api/doc/templates/" + id + "/versions", await s.NewVersionAsync(id, body, ct).ConfigureAwait(false)))), "record_action", TemplatePermissions.VersionsCreate);
+        Tag(g.MapGet("/{id:guid}/uses", (Guid id, IDependencies s, IPermissionChecker p, CancellationToken ct) =>
+            DependencyAnswers.UsesAsync(DependencyKinds.Template, TemplatePermissions.TemplatesRead, id, s, p, ct)), "record_action", TemplatePermissions.TemplatesRead); // S1.74d2 (FR-ADM-NAV-06)
         Tag(g.MapPost("/{id:guid}/retire", (Guid id, RowVersionRequest body, ITemplateService s, CancellationToken ct) =>
             RunAsync(async () => Results.Ok(await s.RetireAsync(id, body.RowVersion, ct).ConfigureAwait(false)))), "record_action", TemplatePermissions.TemplatesUpdate);
+        Tag(g.MapGet("/versions/{versionId:guid}/changes", (Guid versionId, ITemplateService s, CancellationToken ct) =>
+            RunAsync(async () => Results.Ok(await s.ChangesAsync(versionId, ct).ConfigureAwait(false)))), "record_action", TemplatePermissions.VersionsRead); // S1.74d2 (FR-ADM-NAV-07)
         Tag(g.MapPut("/versions/{versionId:guid}", (Guid versionId, VersionUpdate body, ITemplateService s, CancellationToken ct) =>
             RunAsync(async () => Results.Ok(await s.UpdateDraftAsync(versionId, new TemplateVersionEdit(body.Body, body.OutputFormat), body.RowVersion, ct).ConfigureAwait(false)))), "record_action", TemplatePermissions.VersionsUpdate);
         Tag(g.MapPost("/versions/{versionId:guid}/activate", (Guid versionId, RowVersionRequest body, ITemplateService s, CancellationToken ct) =>

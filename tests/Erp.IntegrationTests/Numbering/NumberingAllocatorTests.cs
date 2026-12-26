@@ -127,6 +127,46 @@ public sealed class NumberingAllocatorTests(TenancyFixture fx, ITestOutputHelper
     }
 
     [Fact]
+    public async Task S185_R_2330_FR_KRN_NUM_02_FR_KRN_AUD_01_a_prepared_first_series_its_log_entry_and_its_numbers_stay_or_go_with_the_transaction()
+    {
+        var company = await _h.CompanyAsync(Ct);
+        await _h.ExecAsync("delete from cfg.numbering_schemes where document_type = 'hrm.contract_no' and company_id = $1", Ct, company);
+        var request = new NumberRequest("hrm.contract_no", company, null, new DateOnly(2026, 5, 1));
+        async Task<(long Series, long Logged)> SeriesAsync() => (
+            await _h.ScalarAsync<long>("select count(*) from cfg.numbering_schemes where document_type = 'hrm.contract_no' and company_id = $1", Ct, company),
+            await _h.ScalarAsync<long>("select count(*) from cfg.numbering_schemes s join aud.change_log c on c.entity_id = s.id and c.action = 'create' and c.entity_type = 'cfg.numbering_schemes' where s.document_type = 'hrm.contract_no' and s.company_id = $1", Ct, company));
+        async Task<string[]> TwoAsync(bool commit)
+        {
+            await using var connection = await _rig.App.OpenConnectionAsync(Ct);
+            await using var tx = await connection.BeginTransactionAsync(Ct);
+            var numbers = new List<string>();
+            for (var i = 0; i < 2; i++)
+            {
+                await _rig.Allocator.PrepareAsync(request, tx, Ct); // the second time the series is there: made in this very transaction
+                numbers.Add(await _rig.Allocator.AssignAsync(request, tx, Ct));
+            }
+
+            await (commit ? tx.CommitAsync(Ct) : tx.RollbackAsync(Ct));
+            return [.. numbers];
+        }
+
+        var refused = await TwoAsync(commit: false);
+        Assert.Equal((0L, 0L), await SeriesAsync());
+        var kept = await TwoAsync(commit: true);
+        Assert.Equal(refused, kept); // nobody ever had the first two numbers
+        Assert.Equal((1L, 1L), await SeriesAsync());
+        Assert.Equal(["00001", "00002", "00003"], new[] { kept[0], kept[1], await _rig.Allocator.AssignOnCreateAsync(request, Ct) }.Select(n => n[^5..]));
+
+        // Two transactions that both need a company's first series: the second waits for the first one's change-log entry, then uses its series.
+        var next = await _h.CompanyAsync(Ct);
+        await _h.ExecAsync("delete from cfg.numbering_schemes where document_type = 'hrm.contract_no' and company_id = $1", Ct, next);
+        (company, request) = (next, request with { CompanyId = next });
+        var all = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => TwoAsync(commit: true), Ct)));
+        Assert.Equal(Enumerable.Range(1, 8).Select(i => $"{i:00000}"), all.SelectMany(n => n).Select(n => n[^5..]).Order(StringComparer.Ordinal));
+        Assert.Equal((1L, 1L), await SeriesAsync());
+    }
+
+    [Fact]
     public async Task FR_KRN_NUM_06_cost_per_allocation_is_measured_for_both_kinds_in_database_commands_and_time()
     {
         var company = await _h.CompanyAsync(Ct);

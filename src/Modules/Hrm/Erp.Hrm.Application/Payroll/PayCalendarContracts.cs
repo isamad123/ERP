@@ -41,6 +41,9 @@ public sealed class PayGroupRequest
 
     public bool? IsActive { get; init; }
 
+    /// <summary>S1.82a (CR-201, R-2099): whether early salary runs may be made for the group; off by default, and every change waits for a second person.</summary>
+    public bool? EarlyReleaseEnabled { get; init; }
+
     /// <summary>Names of optional fields to empty: cutOffDay, paymentDay, companyBankAccountId, approvalThreshold, roundingMode.</summary>
     public IReadOnlyList<string>? Clear { get; init; }
 
@@ -70,7 +73,7 @@ public sealed class PayGroupRequest
         {
             CompanyId = request.CompanyId, Code = request.Code, NameI18n = request.NameI18n, Frequency = request.Frequency, CurrencyCode = request.CurrencyCode,
             TaxYearStartMonth = request.TaxYearStartMonth, CutOffDay = request.CutOffDay, PaymentDay = request.PaymentDay, CompanyBankAccountId = request.CompanyBankAccountId,
-            ApprovalThreshold = request.ApprovalThreshold, RoundingMode = request.RoundingMode, IsActive = request.IsActive, RowVersion = request.RowVersion,
+            ApprovalThreshold = request.ApprovalThreshold, RoundingMode = request.RoundingMode, IsActive = request.IsActive, EarlyReleaseEnabled = request.EarlyReleaseEnabled, RowVersion = request.RowVersion,
             Clear = [.. (request.Clear ?? []).Concat(nulled).Distinct(StringComparer.Ordinal)],
         };
     }

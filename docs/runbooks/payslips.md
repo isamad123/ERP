@@ -44,7 +44,18 @@ year to date is not the income tax on the year's payslips added up, or the incom
 these people at the top of the list; the job's log gives their number (`errors.hrm.return.certificate_tax_differs`).
 What to do for each: add up the income and the tax on the year's payslips yourself, compare them with the year to date on the last one, and take the difference to the payroll and tax professional. Nothing in the product changes the year to date
 of a month that was paid, so the professional also says how that employee's certificate is given. If the list named somebody who already has a certificate made earlier, do not give that one out.
+
 ## 8. Final settlements in the first weeks of a leave year
 Somebody leaves in January and still has leave of the old leave year. Until HR has confirmed the year end of that leave year, the settlement's leave line says "confirm its leave year-end first" and the settlement cannot be sent: only the
 year end decides how many days are carried over, paid out or lapse. Confirm the year end (menu "Leave year-end"; a second person approves), then calculate the settlement again. Whoever leaves on the last day of the
 leave year or earlier is not concerned.
+
+## 9. Early salary slips (S1.82a)
+An early salary run uses its own template, code `payslip_early` (English and Urdu samples are shipped). Its slip says "early payment, provisional", lists the projected month and the amount paid now.
+With `hrm.pay.early_slip_show_provisional_tax` off, it shows only the amount paid early, its date and that it is provisional: no projected gross, deductions, tax or net, no share and no cap.
+The shipped month-end templates show what was already paid and what is carried to later months, only when there is something to show. **An upgrade never changes a template that already exists**, neither the company's own nor the shipped one (R-2178). A customer made before this version therefore keeps
+the old month-end slip: after the upgrade an administrator adds the new shipped text as a new version of `payslip` (English and Urdu) and activates it. A company with its own `payslip` template can
+show the same with the fields `early.already_paid`, `early.carried_forward` and `early_carried[]`.
+
+**Who approves an early salary run.** Nobody approves a run that pays them, so sending it to review is refused when everybody who may take the **first** approval is paid by it or prepared it. The check looks at the first step only:
+with two approvals the second can still find nobody and then waits for an administrator. Leave at least two approvers out of an early run that needs two approvals, and pay them with a run of their own (R-2175).

@@ -91,12 +91,13 @@ internal sealed class MyPayService(
             .ResolveAsync([.. slips.Select(x => x.Result)], Source, cancellationToken).ConfigureAwait(false);
         bool Sees(int i, string field) => resultAccess[i].Of(field) >= FieldAccessLevel.ReadOnly;
 
+        var early = await EarlySalary.EarlySalaryReads.ReleaseDatesAsync(db, [.. slips.Where(x => x.RunKind == PayRunKinds.EarlySalary).Select(x => x.Slip.PayRunId)], cancellationToken).ConfigureAwait(false);
         var payslips = slips.Select((x, i) =>
         {
             var row = new Dictionary<string, object?>(StringComparer.Ordinal)
             {
                 ["id"] = x.Slip.Id, ["employmentId"] = x.Slip.EmploymentId, ["employeeNo"] = employeeNos.GetValueOrDefault(x.Slip.EmploymentId), ["runNo"] = x.RunNo, ["runKind"] = x.RunKind,
-                ["taxYear"] = x.Result.TaxYear, ["periodNo"] = x.Period.PeriodNo, ["startDate"] = x.Period.StartDate, ["endDate"] = x.Period.EndDate, ["paymentDate"] = x.Period.PaymentDate,
+                ["taxYear"] = x.Result.TaxYear, ["periodNo"] = x.Period.PeriodNo, ["startDate"] = x.Period.StartDate, ["endDate"] = x.Period.EndDate, ["paymentDate"] = early.TryGetValue(x.Slip.PayRunId, out var on) ? on : x.Period.PaymentDate, ["provisional"] = x.RunKind == PayRunKinds.EarlySalary,
                 ["currencyCode"] = x.CurrencyCode, ["generatedAt"] = x.Slip.GeneratedAt, ["readAt"] = x.Slip.ReadAt, ["version"] = x.Slip.Version,
             };
             if (Sees(i, "net"))

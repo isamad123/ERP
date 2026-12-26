@@ -33,6 +33,7 @@ public static class PayServices
         services.AddScoped<ICompensationService, CompensationService>();
         services.AddScoped<IHeldChangeHandler, StructureChangeHandler>();
         services.AddScoped<IHeldChangeHandler, CompensationChangeHandler>();
+        services.AddScoped<IHeldChangeHandler, PayGroupEarlyReleaseHandler>(); // S1.82a: early salary release is switched on or off by two people
         services.AddScoped<IHeldChangeHandler, PayGroupThresholdHandler>(); // S1.38a review finding 1: the approval threshold waits for a second person
         services.AddScoped<IPayPeriodRateService, PayPeriodRateService>(); // S1.75b: the exchange rate of a pay period, always approved by a second person
         services.AddScoped<IHeldChangeHandler, PayPeriodRateHandler>();

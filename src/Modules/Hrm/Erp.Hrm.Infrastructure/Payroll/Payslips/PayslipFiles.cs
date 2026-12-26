@@ -95,6 +95,7 @@ internal sealed class PayslipTemplateData(HrmDbContext db, IOrgStructure org, IS
         new("employer[].name", "text", TemplateFieldClasses.General),
         new("employer[].name_ur", "text", TemplateFieldClasses.General),
         new("employer[].amount", "money", TemplateFieldClasses.Salary),
+        new("employer[].ytd", "money", TemplateFieldClasses.Salary), // the shipped template uses it; missing here, a copy of that template could not be checked or previewed (found in S1.82a)
         new("others[].code", "text", TemplateFieldClasses.General),
         new("others[].name", "text", TemplateFieldClasses.General),
         new("others[].name_ur", "text", TemplateFieldClasses.General),
@@ -106,6 +107,30 @@ internal sealed class PayslipTemplateData(HrmDbContext db, IOrgStructure org, IS
         new("ytd.taxable_income", "money", TemplateFieldClasses.Salary),
         new("ytd.tax", "money", TemplateFieldClasses.Salary),
         new("ytd.periods", "int", TemplateFieldClasses.General),
+
+        // S1.82a (CR-201, R-2107): the early salary slip, and what a month-end slip took off and carries forward for early payments.
+        new("early.provisional", "bool", TemplateFieldClasses.General),
+        new("early.release_date", "date", TemplateFieldClasses.General),
+        new("early.projected_from", "date", TemplateFieldClasses.General),
+        new("early.assumed_days", "int", TemplateFieldClasses.General),
+        new("early.show_tax", "bool", TemplateFieldClasses.General),
+        new("early.share_percent", "qty", TemplateFieldClasses.Salary),
+        new("early.cap_amount", "money", TemplateFieldClasses.Salary),
+        new("early.projected_gross", "money", TemplateFieldClasses.Salary),
+        new("early.projected_deductions", "money", TemplateFieldClasses.Salary),
+        new("early.projected_net", "money", TemplateFieldClasses.Salary),
+        new("early.amount", "money", TemplateFieldClasses.Salary),
+        new("early.already_paid", "money", TemplateFieldClasses.Salary),
+        new("early.carried_forward", "money", TemplateFieldClasses.Salary),
+        new("early_lines[].code", "text", TemplateFieldClasses.General),
+        new("early_lines[].name", "text", TemplateFieldClasses.General),
+        new("early_lines[].name_ur", "text", TemplateFieldClasses.General),
+        new("early_lines[].deduction", "bool", TemplateFieldClasses.General),
+        new("early_lines[].amount", "money", TemplateFieldClasses.Salary),
+        new("early_carried[].period_start", "date", TemplateFieldClasses.General),
+        new("early_carried[].balance", "money", TemplateFieldClasses.Salary),
+        new("early_carried[].taken", "money", TemplateFieldClasses.Salary),
+        new("early_carried[].carried_forward", "money", TemplateFieldClasses.Salary),
     ];
 
     public async Task<TemplateData?> LoadAsync(Guid ownerId, CancellationToken cancellationToken)
@@ -144,6 +169,9 @@ internal sealed class PayslipTemplateData(HrmDbContext db, IOrgStructure org, IS
             ["code"] = l.Code, ["name"] = Name(l.NameI18n, "en", l.Code), ["name_ur"] = Name(l.NameI18n, "ur", l.Code), ["amount"] = l.Amount, ["ytd"] = byComponent.GetValueOrDefault(l.ComponentId),
         })];
         DateTime? Date(DateOnly d) => d.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var trace = await EarlySalary.EarlySalaryReads.TraceAsync(db, result.Id, cancellationToken).ConfigureAwait(false);
+        var showTax = await EarlySalary.EarlySalaryReads.ShowsTaxAsync(settings, result.CompanyId, cancellationToken).ConfigureAwait(false);
+        var (early, earlyLines) = await EarlyAsync(run, result, trace, showTax, Date, cancellationToken).ConfigureAwait(false);
 
         var values = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
@@ -155,7 +183,7 @@ internal sealed class PayslipTemplateData(HrmDbContext db, IOrgStructure org, IS
             },
             ["period"] = new Dictionary<string, object?>(StringComparer.Ordinal)
             {
-                ["run_no"] = run.RunNo, ["no"] = period.PeriodNo, ["tax_year"] = result.TaxYear, ["start_date"] = Date(period.StartDate), ["end_date"] = Date(period.EndDate), ["payment_date"] = Date(period.PaymentDate),
+                ["run_no"] = run.RunNo, ["no"] = period.PeriodNo, ["tax_year"] = result.TaxYear, ["start_date"] = Date(period.StartDate), ["end_date"] = Date(period.EndDate), ["payment_date"] = Date(trace?.Release?.ReleaseDate ?? period.PaymentDate),
             },
             ["slip"] = new Dictionary<string, object?>(StringComparer.Ordinal)
             {
@@ -171,8 +199,45 @@ internal sealed class PayslipTemplateData(HrmDbContext db, IOrgStructure org, IS
                 ["gross"] = totals.Gross, ["deductions"] = totals.Deductions, ["net"] = totals.Net, ["employer_cost"] = showEmployer ? totals.EmployerCost : null,
                 ["taxable_income"] = totals.TaxableIncomeYtd, ["tax"] = totals.TaxYtd, ["periods"] = totals.Periods,
             },
+            ["early"] = early,
+            ["early_lines"] = earlyLines,
+            ["early_carried"] = (trace?.Taken ?? []).Select(t => (object?)new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["period_start"] = Date(t.PeriodStart ?? period.StartDate), ["balance"] = t.Balance, ["taken"] = t.Taken, ["carried_forward"] = t.CarriedForward,
+            }).ToList(),
         };
         return new TemplateData(result.CompanyId, values);
+    }
+
+    /// <summary>S1.82a: the early salary section, from the result's own trace; only the amount, its date and that it is provisional where the company hides the projected month (R-2107, R-2178).</summary>
+    private async Task<(Dictionary<string, object?> Section, List<object?> Lines)> EarlyAsync(PayRun run, PayResult result, EarlySalary.EarlySlip? trace, bool showTax, Func<DateOnly, DateTime?> date, CancellationToken ct)
+    {
+        var release = trace?.Release;
+        var terms = release is null ? null : await db.Set<EarlySalaryRelease>().AsNoTracking()
+            .Where(r => r.PayRunId == run.Id && r.EmploymentId == result.EmploymentId && r.Status != EarlySalary.EarlySalaryCodes.Cancelled).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        // R-2107 as ruled in R-2178: where the company hides the projection, nothing it could be worked out from is given: not a line, a total, the share or the cap.
+        var shown = showTax ? release : null;
+        var section = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["provisional"] = release is not null, ["release_date"] = release is null ? null : date(release.ReleaseDate), ["projected_from"] = shown is null ? null : date(shown.ProjectedFrom),
+            ["assumed_days"] = shown?.AssumedDays, ["show_tax"] = shown is not null, ["share_percent"] = shown is null ? null : terms?.SharePercent, ["cap_amount"] = shown is null ? null : terms?.CapAmount,
+            ["projected_gross"] = shown?.Gross, ["projected_deductions"] = shown?.Deductions, ["projected_net"] = shown?.Net, ["amount"] = release is null ? null : result.Net,
+            ["already_paid"] = trace?.Taken.Sum(t => t.Taken), ["carried_forward"] = trace?.Taken.Sum(t => t.CarriedForward),
+        };
+        if (shown is null)
+        {
+            return (section, []);
+        }
+
+        var ids = shown.Lines.Select(l => l.ComponentId).ToList();
+        var components = await db.Set<PayComponent>().AsNoTracking().Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct).ConfigureAwait(false);
+        return (section, [.. shown.Lines.Where(l => components.ContainsKey(l.ComponentId) && l.Kind is "earning" or "reimbursement" or "deduction")
+            .OrderBy(l => l.Kind == "deduction").ThenBy(l => components[l.ComponentId].PayslipOrder).ThenBy(l => components[l.ComponentId].Code, StringComparer.Ordinal)
+            .Select(l => (object?)new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["code"] = components[l.ComponentId].Code, ["name"] = Name(components[l.ComponentId].NameI18n, "en", components[l.ComponentId].Code),
+                ["name_ur"] = Name(components[l.ComponentId].NameI18n, "ur", components[l.ComponentId].Code), ["deduction"] = l.Kind == "deduction", ["amount"] = l.Amount,
+            })]);
     }
 
     private static string Name(System.Text.Json.JsonDocument names, string language, string fallback) => Name(names.RootElement, language, fallback);

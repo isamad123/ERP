@@ -1,10 +1,16 @@
 #pragma warning disable CA1861 // literal test data arrays, each used once
 using System.Net;
 using System.Text.Json;
+using Erp.BuildingBlocks.Application.Tenancy;
+using Erp.Hrm.Application.Attendance;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Employments;
 using Erp.IntegrationTests.Policies;
 using Erp.IntegrationTests.Tenancy;
+using Erp.Kernel.Application.ControlPlane.Tenancy;
+using Erp.Kernel.Infrastructure.ControlPlane.Tenancy;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace Erp.IntegrationTests.Rosters;
 
@@ -305,6 +311,30 @@ public sealed class HolidayTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(JsonValueKind.Null, other.GetProperty("season").ValueKind);
         Assert.DoesNotContain("hrm.shift.effective.reason.seasonal", Reasons(other));
         Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from hrm.shifts where id = $1 and start_time = '09:00' and end_time = '17:00'", Ct, shift));
+        await RangeAgreesAsync(o.Planner, lahore, new DateOnly(2026, 2, 27), new DateOnly(2026, 3, 17));
+    }
+
+    /// <summary>S1.82a (R-2179): a range read once gives, for every day, exactly the answer of that day asked alone.</summary>
+    private async Task RangeAgreesAsync(Guid user, Guid employment, DateOnly from, DateOnly to)
+    {
+        ResolvedTenant tenant;
+        await using (var cp = new NpgsqlConnection(fx.Options.ConnectionString))
+        {
+            await cp.OpenAsync(Ct);
+            tenant = (await TenantDirectory.FindByCodeAsync(cp, _h.Code, Ct))!;
+        }
+
+        var dataSource = await _h.App.Services.GetRequiredService<ITenantDataSourceFactory>().GetAsync(tenant, Ct);
+        var licence = await _h.App.Services.GetRequiredService<ILicenceResolver>().ResolveAsync(tenant, dataSource, Ct);
+        await using var scope = _h.App.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContext>().Bind(tenant, TenantAccessMode.Full, dataSource, licence);
+        var range = await scope.ServiceProvider.GetRequiredService<IEffectiveShiftReader>().ReadRangeAsync(employment, from, to, Ct);
+        Assert.Equal(to.DayNumber - from.DayNumber + 1, range.Count);
+        foreach (var (day, answer) in range)
+        {
+            var alone = await EffectiveAsync(user, employment, day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+            Assert.True(JsonElement.DeepEquals(alone, JsonSerializer.SerializeToElement(answer, JsonSerializerOptions.Web)), $"{day}: {alone} against {JsonSerializer.Serialize(answer, JsonSerializerOptions.Web)}");
+        }
     }
 
     [Fact]
@@ -351,6 +381,8 @@ public sealed class HolidayTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("none", optional.GetProperty("dayType").GetString());
         Assert.Contains("hrm.shift.effective.reason.no_roster", Reasons(optional));
         Assert.Equal("none", (await EffectiveAsync(o.Planner, person, "2025-12-01")).GetProperty("dayType").GetString());
+
+        await RangeAgreesAsync(o.Planner, person, new DateOnly(2025, 12, 30), new DateOnly(2026, 3, 31)); // before joining, before the policy, weekly offs, both holidays
 
         // A person the caller cannot see is not found; no permission is refused.
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(o.Planner, $"{Shifts}/effective?employment={Guid.NewGuid()}&date=2026-03-22", Ct)).Status);

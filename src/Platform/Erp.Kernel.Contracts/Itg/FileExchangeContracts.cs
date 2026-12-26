@@ -52,10 +52,11 @@ public sealed record FileExchangeView(Guid Id, string Name, Guid CompanyId, stri
 
 /// <summary>
 /// One file of an exchange, or a run that failed before a file. <see cref="Status"/>: <c>checking</c> and <c>committing</c> (the import centre works on it), <c>attention</c> (it waits there for a person),
-/// <c>exporting</c>, <c>done</c>, <c>duplicate</c> (the same content was taken before) or <c>failed</c>.
+/// <c>exporting</c>, <c>done</c>, <c>duplicate</c> (the same content was taken before) or <c>failed</c>. <see cref="ArchiveFileId"/> is the kept copy's file while there is one: a legal hold is set by it
+/// (<c>PUT /api/doc/attachments/{id}/legal-hold</c>); the copy itself is still its owner's only.
 /// </summary>
 public sealed record FileExchangeRunView(Guid Id, Guid ExchangeId, DateTimeOffset DueAt, string Status, string? FileName, long? SizeBytes, string? Sha256, bool Archived, Guid? ImportBatchId, Guid? ExportId,
-    int Attempts, string? ErrorKey, DateTimeOffset CreatedAt, DateTimeOffset? FinishedAt);
+    int Attempts, string? ErrorKey, DateTimeOffset CreatedAt, DateTimeOffset? FinishedAt, Guid? ArchiveFileId);
 
 public sealed record FileExchangeFile(byte[] Content, string FileName);
 

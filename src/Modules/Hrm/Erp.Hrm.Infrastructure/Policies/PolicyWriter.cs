@@ -1,14 +1,17 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Policies;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
+using Erp.Kernel.Contracts.Audit;
 using Erp.Kernel.Contracts.Metadata;
 using Erp.Kernel.Contracts.Org;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Erp.Hrm.Infrastructure.Policies;
 
@@ -53,7 +56,7 @@ internal sealed record UnmatchedEmployee(Guid EmploymentId, string EmployeeNo, s
 /// The checks and writes of policy activations, shared by the policy service and the approval of held activations (so a held change is
 /// checked again exactly as it would be now). Works on the given HR context and its transaction.
 /// </summary>
-internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOrgStructure org, ICustomFieldCatalog customFields)
+internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOrgStructure org, ICustomFieldCatalog customFields, IAuditEvents events)
 {
     public const string EntityType = "hrm.employments";
     public const int MaxAssignments = 200;
@@ -93,7 +96,7 @@ internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOr
             var companyId = policy.CompanyId;
             var calculatedEnd = await (from r in db.Set<PayRun>().AsNoTracking()
                                        join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
-                                       where r.CompanyId == companyId && r.Status != "created" && r.Status != "inputs_imported" && r.Status != "cancelled" && p.EndDate >= @from
+                                       where r.CompanyId == companyId && r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary && r.Status != "created" && r.Status != "inputs_imported" && r.Status != "cancelled" && p.EndDate >= @from
                                        select (DateOnly?)p.EndDate).MaxAsync(ct).ConfigureAwait(false);
             if (calculatedEnd is { } end)
             {
@@ -119,7 +122,7 @@ internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOr
                 var companyId = policy.CompanyId;
                 var lockedEnd = await (from r in db.Set<PayRun>().AsNoTracking()
                                        join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
-                                       where r.CompanyId == companyId && (r.Status == "locked" || r.Status == "paid" || r.Status == "posted" || r.Status == "closed") && p.EndDate >= absentFrom
+                                       where r.CompanyId == companyId && r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary && (r.Status == "locked" || r.Status == "paid" || r.Status == "posted" || r.Status == "closed") && p.EndDate >= absentFrom
                                        select (DateOnly?)p.EndDate).MaxAsync(ct).ConfigureAwait(false);
                 if (lockedEnd is { } end)
                 {
@@ -157,7 +160,15 @@ internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOr
         tracked.ValidTo = null;
         Bump(tracked, now, actor);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        var transaction = db.Database.CurrentTransaction!.GetDbTransaction();
+        await events.RecordAsync("hrm.policy_version_activated", "hrm.policy_version", version.Id, new { effective_from = from, version = version.Version, against = latest?.Version }, transaction, ct).ConfigureAwait(false);
+        // The summary holds policy values: it stands under the column it is about, so whoever may not read policies does not read it in the change log either (review M2).
+        await events.RecordChangeAsync("hrm.policy_versions", version.Id, null, "parameters", Changes(latest, version), transaction, ct).ConfigureAwait(false);
     }
+
+    /// <summary>What activating this version changes against the latest one that was in force (S1.74d2, FR-ADM-NAV-07).</summary>
+    public static VersionChangeSummary Changes(PolicyVersion? latest, PolicyVersion version) =>
+        VersionChanges.Of(latest?.Version, latest is null ? null : JsonNode.Parse(latest.Parameters.RootElement.GetRawText()), JsonNode.Parse(version.Parameters.RootElement.GetRawText()));
 
     /// <summary>The latest version that was ever in force (active or retired), or null.</summary>
     public Task<PolicyVersion?> LatestAsync(Guid policyId, CancellationToken ct) =>

@@ -48,6 +48,29 @@ public static class PayTraceDocument
             ["result"] = ResultNode(calc),
             ["resultHash"] = Convert.ToHexStringLower(ResultHash(calc)),
         };
+
+        // S1.82a (CR-201): the provisional projection of an early salary release, and what a regular run took off for early payments. Left out otherwise, so other traces keep their bytes.
+        if (calc.Projection is { } projection && snapshot.EarlySalary is { } release)
+        {
+            trace["earlySalary"] = new JsonObject
+            {
+                ["provisional"] = true,
+                ["releaseDate"] = Iso(release.ReleaseDate),
+                ["projectedFrom"] = Iso(release.ProjectedFrom),
+                ["assumedDays"] = new JsonArray([.. release.AssumedDays.Select(d => (JsonNode)JsonValue.Create(Iso(d)))]),
+                ["projection"] = ResultNode(projection),
+            };
+        }
+
+        if (calc.EarlyReleases.Count > 0)
+        {
+            trace["earlyReleases"] = new JsonArray([.. calc.EarlyReleases.Select(e => (JsonNode)new JsonObject
+            {
+                ["releaseId"] = e.ReleaseId.ToString(), ["periodStart"] = e.PeriodStart is { } p ? Iso(p) : null, ["balance"] = Dec(e.Balance), ["taken"] = Dec(e.Taken),
+                ["carriedForward"] = Dec(e.CarriedForward),
+            })]);
+        }
+
         return Canonical(trace);
     }
 

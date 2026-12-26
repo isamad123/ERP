@@ -28,6 +28,20 @@ public static class SettingsEndpoints
         var g = app.MapGroup("/api/cfg/settings").WithTags("cfg.settings");
         Tag(app.MapGet("/api/cfg/settings", ([FromQuery] string? search, [FromQuery] string? module, [FromQuery] string? area, [FromQuery] Guid? companyId, ISettingsAdministration s, CancellationToken ct) =>
             Read(async () => Results.Ok(await s.ListAsync(search, module, area, companyId, ct).ConfigureAwait(false)))).WithTags("cfg.settings"), "read", Values, SettingsPermissions.Read);
+        // S1.74d2 (FR-ADM-SET-05, FR-ADM-SET-09): comparing and the settings file. Both only read; a value is copied with the PUT below.
+        Tag(g.MapGet("/file", ([FromQuery] Guid? companyId, ISettingsFileService s, CancellationToken ct) =>
+            Read(async () => Results.Ok(await s.ExportAsync(companyId, ct).ConfigureAwait(false)))), "read", Values, SettingsPermissions.Read);
+        Tag(g.MapPost("/compare", (SettingsCompareRequest body, ISettingsFileService s, CancellationToken ct) => Read(async () =>
+        {
+            try
+            {
+                return Results.Ok(await s.CompareAsync(body, ct).ConfigureAwait(false));
+            }
+            catch (SettingsFileException e)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: e.ErrorKey);
+            }
+        })), "read", Values, SettingsPermissions.Read);
         Tag(g.MapGet("/{key}", (string key, [FromQuery] Guid? companyId, [FromQuery] Guid? roleId, [FromQuery] Guid? userId, ISettingsAdministration s, CancellationToken ct) =>
             Read(async () => await s.DetailAsync(key, companyId, roleId, userId, ct).ConfigureAwait(false) is { } d ? Results.Ok(d) : NotFound())), "read", Values, SettingsPermissions.Read);
         Tag(g.MapPut("/{key}", (string key, SetSettingRequest body, ISettingsAdministration s, CancellationToken ct) =>

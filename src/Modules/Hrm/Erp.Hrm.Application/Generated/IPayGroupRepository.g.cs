@@ -55,6 +55,7 @@ public static class PayGroupAccess
         new("company_bank_account_id", "CompanyBankAccountId", null),
         new("approval_threshold", "ApprovalThreshold", "salary"),
         new("rounding_mode", "RoundingMode", null),
+        new("early_release_enabled", "EarlyReleaseEnabled", null),
         new("is_active", "IsActive", null),
         new("is_deleted", "IsDeleted", null),
         new("deleted_at", "DeletedAt", null),

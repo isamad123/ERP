@@ -56,7 +56,7 @@ internal sealed class SettlementLetterFields(HrmDbContext db) : ILetterFieldSour
         values[Prefix + "notice_recovery"] = Text(Sum("notice_recovery"));
         values[Prefix + "loan_recovery"] = Text(Sum("loan_recovery", "advance_recovery"));
         values[Prefix + "asset_recovery"] = Text(Sum("asset_recovery"));
-        string[] others = ["bonus", "tax_adjustment", "pf_payout", "other", "bond_recovery"];
+        string[] others = ["bonus", "tax_adjustment", "pf_payout", "other", "bond_recovery", EarlySalary.EarlySalaryCodes.SettlementLine];
         values[Prefix + "other_payments"] = Text(lines.Where(l => others.Contains(l.Kind) && !l.Recovers).Sum(l => l.Amount));
         values[Prefix + "other_recoveries"] = Text(lines.Where(l => others.Contains(l.Kind) && l.Recovers).Sum(l => l.Amount));
         return values.Where(v => paths.Contains(v.Key)).ToDictionary(v => v.Key, v => v.Value, StringComparer.Ordinal);

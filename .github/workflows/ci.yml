@@ -231,6 +231,9 @@ jobs:
     # after the new PortableExports namespace (10.9) had landed in it: the new shard 9 takes PortableExports, Workflow and Settings (from shard 1), Reports and Texts (from shard 4).
     # 2026-12-25 (S1.74d): shard 4 took 31 of its 40 minutes and shard 6 took 16, so the FileExchange namespace (a real sshd, many worker runs) runs in shard 6.
     # The new OfflineMatrix namespace (S1.76a, about 6 test minutes) needs no entry: it runs in shard 4, which had about 13 (measured 2026-12-23; in shard 2 it made 25).
+    # 2026-12-26 (R-2209): shard 6 took 32 minutes on main and was stopped at 35 on PR #413 with no failing test, shard 4 took 34 and shard 7 took 29. Measured from the TRX
+    # files of run 51898763529: FileExchange (12.5) and Packs (4.8, both from shard 6) and Tenancy (4.4, from shard 7) form the new shard 10; OfflineMatrix (6.1) moved from
+    # shard 4 to shard 6. By those figures no shard holds more than about 25 test minutes.
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-latest
@@ -248,15 +251,17 @@ jobs:
           - name: 5
             filter: "--filter-namespace Erp.IntegrationTests.Sync --filter-namespace Erp.IntegrationTests.Devices --filter-namespace Erp.IntegrationTests.Location --filter-namespace Erp.IntegrationTests.Leave --filter-namespace Erp.IntegrationTests.PlatformConsole --filter-namespace Erp.IntegrationTests.Fleet"
           - name: 6
-            filter: "--filter-namespace Erp.IntegrationTests.Mobile --filter-namespace Erp.IntegrationTests.Packs --filter-namespace Erp.IntegrationTests.FileExchange"
+            filter: "--filter-namespace Erp.IntegrationTests.Mobile --filter-namespace Erp.IntegrationTests.OfflineMatrix"
           - name: 7
-            filter: "--filter-namespace Erp.IntegrationTests.Documents --filter-namespace Erp.IntegrationTests.Recruitment --filter-namespace Erp.IntegrationTests.Tenancy --filter-namespace Erp.IntegrationTests.ExportCentre"
+            filter: "--filter-namespace Erp.IntegrationTests.Documents --filter-namespace Erp.IntegrationTests.Recruitment --filter-namespace Erp.IntegrationTests.ExportCentre"
           - name: 8
             filter: "--filter-namespace Erp.IntegrationTests.PushRelay --filter-namespace Erp.IntegrationTests.Entitlements --filter-namespace Erp.IntegrationTests.Relations --filter-namespace Erp.IntegrationTests.Access"
           - name: 9
             filter: "--filter-namespace Erp.IntegrationTests.PortableExports --filter-namespace Erp.IntegrationTests.Workflow --filter-namespace Erp.IntegrationTests.Settings --filter-namespace Erp.IntegrationTests.Reports --filter-namespace Erp.IntegrationTests.Texts"
+          - name: 10
+            filter: "--filter-namespace Erp.IntegrationTests.FileExchange --filter-namespace Erp.IntegrationTests.Packs --filter-namespace Erp.IntegrationTests.Tenancy"
           - name: 4 (the rest)
-            filter: "--filter-not-namespace Erp.IntegrationTests.PortableExports --filter-not-namespace Erp.IntegrationTests.Reports --filter-not-namespace Erp.IntegrationTests.Texts --filter-not-namespace Erp.IntegrationTests.Identity --filter-not-namespace Erp.IntegrationTests.Entitlements --filter-not-namespace Erp.IntegrationTests.Settings --filter-not-namespace Erp.IntegrationTests.Access --filter-not-namespace Erp.IntegrationTests.Org --filter-not-namespace Erp.IntegrationTests.Views --filter-not-namespace Erp.IntegrationTests.ImportCentre --filter-not-namespace Erp.IntegrationTests.Numbering --filter-not-namespace Erp.IntegrationTests.Notifications --filter-not-namespace Erp.IntegrationTests.Packs --filter-not-namespace Erp.IntegrationTests.Metadata --filter-not-namespace Erp.IntegrationTests.Setup --filter-not-namespace Erp.IntegrationTests.Documents --filter-not-namespace Erp.IntegrationTests.Attendance --filter-not-namespace Erp.IntegrationTests.Jobs --filter-not-namespace Erp.IntegrationTests.Api --filter-not-namespace Erp.IntegrationTests.Audit --filter-not-namespace Erp.IntegrationTests.Leave --filter-not-namespace Erp.IntegrationTests.PlatformConsole --filter-not-namespace Erp.IntegrationTests.Fleet --filter-not-namespace Erp.IntegrationTests.PayRuns --filter-not-namespace Erp.IntegrationTests.Environments --filter-not-namespace Erp.IntegrationTests.SupportAccess --filter-not-namespace Erp.IntegrationTests.Sites --filter-not-namespace Erp.IntegrationTests.Workflow --filter-not-namespace Erp.IntegrationTests.Employments --filter-not-namespace Erp.IntegrationTests.Performance --filter-not-namespace Erp.IntegrationTests.Sod --filter-not-namespace Erp.IntegrationTests.PaySetup --filter-not-namespace Erp.IntegrationTests.Learning --filter-not-namespace Erp.IntegrationTests.Compensation --filter-not-namespace Erp.IntegrationTests.Sync --filter-not-namespace Erp.IntegrationTests.Devices --filter-not-namespace Erp.IntegrationTests.Mobile --filter-not-namespace Erp.IntegrationTests.Location --filter-not-namespace Erp.IntegrationTests.Tasks --filter-not-namespace Erp.IntegrationTests.PushRelay --filter-not-namespace Erp.IntegrationTests.Recruitment --filter-not-namespace Erp.IntegrationTests.Relations --filter-not-namespace Erp.IntegrationTests.Tenancy --filter-not-namespace Erp.IntegrationTests.ExportCentre --filter-not-namespace Erp.IntegrationTests.FileExchange"
+            filter: "--filter-not-namespace Erp.IntegrationTests.OfflineMatrix --filter-not-namespace Erp.IntegrationTests.PortableExports --filter-not-namespace Erp.IntegrationTests.Reports --filter-not-namespace Erp.IntegrationTests.Texts --filter-not-namespace Erp.IntegrationTests.Identity --filter-not-namespace Erp.IntegrationTests.Entitlements --filter-not-namespace Erp.IntegrationTests.Settings --filter-not-namespace Erp.IntegrationTests.Access --filter-not-namespace Erp.IntegrationTests.Org --filter-not-namespace Erp.IntegrationTests.Views --filter-not-namespace Erp.IntegrationTests.ImportCentre --filter-not-namespace Erp.IntegrationTests.Numbering --filter-not-namespace Erp.IntegrationTests.Notifications --filter-not-namespace Erp.IntegrationTests.Packs --filter-not-namespace Erp.IntegrationTests.Metadata --filter-not-namespace Erp.IntegrationTests.Setup --filter-not-namespace Erp.IntegrationTests.Documents --filter-not-namespace Erp.IntegrationTests.Attendance --filter-not-namespace Erp.IntegrationTests.Jobs --filter-not-namespace Erp.IntegrationTests.Api --filter-not-namespace Erp.IntegrationTests.Audit --filter-not-namespace Erp.IntegrationTests.Leave --filter-not-namespace Erp.IntegrationTests.PlatformConsole --filter-not-namespace Erp.IntegrationTests.Fleet --filter-not-namespace Erp.IntegrationTests.PayRuns --filter-not-namespace Erp.IntegrationTests.Environments --filter-not-namespace Erp.IntegrationTests.SupportAccess --filter-not-namespace Erp.IntegrationTests.Sites --filter-not-namespace Erp.IntegrationTests.Workflow --filter-not-namespace Erp.IntegrationTests.Employments --filter-not-namespace Erp.IntegrationTests.Performance --filter-not-namespace Erp.IntegrationTests.Sod --filter-not-namespace Erp.IntegrationTests.PaySetup --filter-not-namespace Erp.IntegrationTests.Learning --filter-not-namespace Erp.IntegrationTests.Compensation --filter-not-namespace Erp.IntegrationTests.Sync --filter-not-namespace Erp.IntegrationTests.Devices --filter-not-namespace Erp.IntegrationTests.Mobile --filter-not-namespace Erp.IntegrationTests.Location --filter-not-namespace Erp.IntegrationTests.Tasks --filter-not-namespace Erp.IntegrationTests.PushRelay --filter-not-namespace Erp.IntegrationTests.Recruitment --filter-not-namespace Erp.IntegrationTests.Relations --filter-not-namespace Erp.IntegrationTests.Tenancy --filter-not-namespace Erp.IntegrationTests.ExportCentre --filter-not-namespace Erp.IntegrationTests.FileExchange"
     name: dotnet-integration (shard ${{ matrix.shard.name }})
 
     services:
@@ -336,12 +341,12 @@ jobs:
           echo "ERP_TEST_PYTHON=$RUNNER_TEMP/pdfvenv/bin/python" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/pdfvenv/bin/python" -P -c "import pypdf; print('pypdf', pypdf.__version__)"
 
-      - name: Integration tests, shard ${{ matrix.shard.name }} (PostgreSQL 16; the tenant-isolation suite and the browser tests run in their own jobs, the load test only in load-test.yml)
+      - name: Integration tests, shard ${{ matrix.shard.name }} (PostgreSQL 16; the tenant-isolation suite and the browser tests run in their own jobs, the load test only in load-test.yml, the year simulation only in year-cycle.yml)
         # R-1697: no test finishing for 10 minutes (the longest takes under 5) ends the run and names the test in <process>_hang.log beside a small dump of its threads; a shard that
         # is only slow stops after 35 minutes, so the results of the finished tests are written and uploaded before the job's own 40-minute limit, which leaves nothing.
         env:
           SHARD_FILTER: ${{ matrix.shard.filter }}
-        run: dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-not-trait "Suite=TenantIsolation" --filter-not-trait "Suite=WebE2E" --filter-not-trait "Suite=Load" $SHARD_FILTER --timeout 35m --hangdump --hangdump-timeout 10m --hangdump-type Mini --report-xunit-trx --results-directory logs/test-results
+        run: dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-not-trait "Suite=TenantIsolation" --filter-not-trait "Suite=WebE2E" --filter-not-trait "Suite=Load" --filter-not-trait "Suite=YearCycle" $SHARD_FILTER --timeout 35m --hangdump --hangdump-timeout 10m --hangdump-type Mini --report-xunit-trx --results-directory logs/test-results
 
       - name: Name the test that stopped answering, if one did
         if: failure()
@@ -635,7 +640,7 @@ jobs:
           - name: 5
             files: "rtl-sweep"
           - name: 6
-            files: "journeys parallel periods-width careers sites location cases engagement talent"
+            files: "admin-devices journeys parallel periods-width careers sites location cases engagement talent"
     name: web-e2e (shard ${{ matrix.shard.name }})
 
     services:

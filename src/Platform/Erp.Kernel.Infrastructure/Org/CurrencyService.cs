@@ -341,6 +341,10 @@ public sealed class CurrencyService(ITenantConnectionProvider tenant, IClock clo
             return (AccessResult.NotFound, null);
         }
 
+        // The customer's own day, not the UTC one (re-check of S1.74d, N4); rates belong to no company, so it is the customer's time zone.
+        var now = clock.UtcNow;
+        var zone = await Entitlements.CustomerLicence.TimeZoneAsync(c, null, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false);
+        var today = Erp.Kernel.Domain.Entitlements.LicenceStates.Today(now, Erp.Kernel.Domain.Entitlements.LicenceStates.Zone(zone));
         var result = new List<RateGapType>();
         foreach (var type in types)
         {
@@ -352,7 +356,7 @@ public sealed class CurrencyService(ITenantConnectionProvider tenant, IClock clo
 
             var closed = type.Calendar is null ? [] : (await Access.ApiClientService.ReadAsync(c, null, "select holiday_date, kind from ref.holidays where calendar_id = $1 and holiday_date between $2 and $3",
                 r => (Date: r.GetFieldValue<DateOnly>(0), Kind: r.GetString(1)), cancellationToken, type.Calendar, firstDay, lastDay).ConfigureAwait(false)).Where(h => RateGapRules.IsClosed(h.Kind)).Select(h => h.Date).ToHashSet();
-            var expected = RateGapRules.Expected(type.Interval, type.Weekdays, closed, firstDay, lastDay, DateOnly.FromDateTime(clock.UtcNow.UtcDateTime)).ToList();
+            var expected = RateGapRules.Expected(type.Interval, type.Weekdays, closed, firstDay, lastDay, today).ToList();
             var (first, last) = expected.Count == 0 ? (firstDay, lastDay) : (expected[0].From, expected[^1].To); // whole months reach beyond the period
             var pairs = await Access.ApiClientService.ReadAsync(c, null, """
                 select r.from_currency, r.to_currency, min(r.rate_date), coalesce(array_agg(r.rate_date) filter (where r.rate_date between $2 and $3), '{}')

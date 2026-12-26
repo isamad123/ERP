@@ -158,8 +158,10 @@ public sealed record TemplateVersionEdit(string Body, string? OutputFormat);
 /// <summary>
 /// Previews a body against sample values; nothing is stored. Without sample data the declared fields get invented values. <paramref name="LetterheadBody"/> (additive, slice S1.74c,
 /// FR-KRN-DOC-06) is a letterhead not yet saved: the body is printed inside it instead of inside the letterhead in force, so a design can be seen before it is activated.
+/// <paramref name="Direction"/> (additive, S1.74d2, FR-ADM-LOC-06): <c>ltr</c> or <c>rtl</c>; without it the language's own.
 /// </summary>
-public sealed record TemplatePreviewRequest(string Body, string OutputFormat, string Language, string EntityType, Guid? CompanyId, JsonElement? SampleData, string? LetterheadBody = null);
+public sealed record TemplatePreviewRequest(string Body, string OutputFormat, string Language, string EntityType, Guid? CompanyId, JsonElement? SampleData, string? LetterheadBody = null,
+    string? Direction = null);
 
 /// <summary>The rendered HTML of a preview, and the PDF when the format is pdf.</summary>
 public sealed record TemplatePreview(string Html, byte[]? Pdf, IReadOnlyList<string> UsedFields);
