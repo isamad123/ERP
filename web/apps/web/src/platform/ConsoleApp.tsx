@@ -6,7 +6,7 @@ import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route,
 import { RouterProvider as AriaRouterProvider } from 'react-aria-components';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BellRing, Building2, ClipboardList, Copy, Gauge, Home, Inbox, Layers, LifeBuoy, Users } from 'lucide-react';
-import { Banner, Button, ErrorPanel, NavList, Spinner, ToastProvider } from '@erp/ui';
+import { Banner, Button, ErrorPanel, NavList, Spinner, ToastProvider, useStackedTableLabels } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { DisplayProvider, useDisplay } from '../app/display-context';
 import { systemClock } from '../session/clock';
@@ -139,6 +139,7 @@ function Gate({ permission, children }: { permission: string; children: ReactNod
 }
 
 function Layout() {
+  useStackedTableLabels();
   const { t } = useText();
   const { me, can, signOut } = useConsoleSession();
   const { display, setDisplay } = useDisplay();
