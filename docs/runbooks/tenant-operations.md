@@ -388,8 +388,12 @@ to change, case notes, values sealed inside documents, push tokens, upload chunk
 secret store**. Back up the secret store after a rotation. In SaaS the vendor's operators rotate keys; the page shows status only.
 
 ## Failed sign-ins per address (S1.76b, R-1801)
-- An address (an IPv6 /64) that gets 60 refused answers on one sign-in step within a minute is answered 429 "too many attempts" until the next minute. Successful sign-ins, refreshes and open sessions are not touched. It covers
-  customers, the vendor console and `/api/iam/oauth/token`. Counted per API host.
-- Host setting `SignIn__FailuresPerAddressPerMinute` (default 60; 0 = off, only when the front proxy limits these paths itself).
-- **The host must see the caller's address, not the proxy's** (R-2311): see "The proxy in front" in `docs/runbooks/release-and-install.md`. Without it one attacker stops everybody's sign-in.
-- The host logs one warning per address and minute (event 6111, without the address). Who it was: the customer's sign-in log (`iam.login_attempts`, page Audit) keeps every attempt with its address.
+- An address (an IPv6 /64) that gets 60 refused answers on one sign-in step within a minute is answered 429 "too many attempts" until the next minute, **the right password included**. Who is signed in goes on working. It covers
+  customers, the vendor console and `/api/iam/oauth/token`. Counted per API host. Attempts sent at the same moment hold a place each, so the limit is not passed by a burst; more right passwords than places wait a moment.
+- **What it costs (R-2321, a decision of the product owner is asked):** somebody who goes on failing on purpose keeps everybody behind the same address (an office, a hotel, a mobile network) from signing in, for every customer on
+  that host. Find the address (below) and block it at the front proxy; an office's own address: find the machine.
+- Requests for a password link always answer the same, so each one counts: 20 a minute per address.
+- Host settings `SignIn__FailuresPerAddressPerMinute` (default 60) and `SignIn__PasswordLinksPerAddressPerMinute` (default 20); 0 = off, only when the front proxy limits these paths itself.
+- **The host must see the caller's address, not the proxy's** (R-2311, R-2320): see "The proxy in front" in `docs/runbooks/release-and-install.md`. Without it one attacker stops everybody's sign-in.
+- **Who it was:** Audit, security events, `iam.sign_in.limit_reached`: one per address, step and minute, with the address. The sign-in log (`iam.login_attempts`) keeps each checked password with its address, but not wrong second
+  factors, links or codes, and not the requests answered 429. The host's own log has one warning (event 6111) without the address; for the vendor console that is all there is.

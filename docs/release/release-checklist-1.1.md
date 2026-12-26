@@ -39,8 +39,9 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
 - [ ] `docs/security/release-1.1-mobile-review.md` signed; its section 4 (ROA-04) has no line "not met".
 - [x] Certificate pinning ruled on by the product owner on 2026-12-26: Release 1 ships without it, an accepted risk (R-2313).
 - [ ] Outside penetration test done from `docs/security/release-1.1-pentest-brief.md`; every critical, high and medium finding closed or ruled on in writing (R-2316, ROA-04).
-- [ ] **The caller's address reaches the product** (R-1801, R-2311): the proxy adds `X-Forwarded-For`, and `ERP_TRUSTED_PROXIES` names it when it runs on another machine. Check: one wrong sign-in from outside; the sign-in log (Audit) shows
-  the caller's address, not the proxy's. Otherwise one attacker can stop everybody's sign-in for the rest of a minute.
+- [ ] **The caller's address reaches the product** (R-1801, R-2311, R-2320): every proxy on another machine is named in `ERP_TRUSTED_PROXIES`, and the outermost one writes `X-Forwarded-For` itself. Do both checks of "The proxy in front"
+  (`docs/runbooks/release-and-install.md`): a wrong sign-in from outside shows the caller's address in the sign-in log, and the same with a made-up header does not show the made-up one.
+- [ ] R-2321 ruled on by the product owner (one person can close sign-in for everybody behind the same address).
 - [ ] The store's privacy answers entered from the tables in `docs/runbooks/mobile-release.md` section 4 (R-1808).
 - [ ] Device workflow `mobile-device-test.yml` green on the release commit, its report kept (it reads the app's files as root).
 - [ ] The location notice is published before `hrm.att.location_enabled` is switched on (go-live checklist 1.0, item 23): without one the app takes no position and the server refuses the punch (R-1805).

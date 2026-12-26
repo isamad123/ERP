@@ -75,10 +75,14 @@ browsers HTTPS in front (`docs/runbooks/tenant-operations.md`). Then:
 ## The proxy in front (S1.76b, R-2311)
 The product counts failed sign-ins, careers and report calls and phone set-ups **per caller address**, and tests API keys against their allowed addresses. Behind a proxy it learns the caller's address from the header
 `X-Forwarded-For`, and only from a proxy it was told to trust.
-- The API listens only on its own machine (`ERP_API_URLS=http://127.0.0.1:…`, the default): the installer trusts the proxy on that machine by itself. Nothing to fill in.
-- The proxy runs on another machine: name it in `ERP_TRUSTED_PROXIES`, addresses or ranges with commas. The installer warns when this is empty. Name only your own proxies: anything named can claim any address.
-- The proxy must **set** `X-Forwarded-For` to the address it sees, not pass on what the caller sent. With two proxies in a row the product reads the last address only, so the nearer one must hand on the caller's.
-- **Check it:** one wrong sign-in from outside; the sign-in log (Audit) shows the caller's address. If it shows the proxy's, one attacker can stop everybody's sign-in for the rest of each minute.
+- The API listens only on its own machine (`ERP_API_URLS=http://127.0.0.1:…`, the default): the installer trusts the proxy on that machine by itself, also when others are named. The installer prints the list it trusts.
+- **Every** proxy or load balancer on another machine goes in `ERP_TRUSTED_PROXIES`, addresses or ranges with commas. The installer warns when it finds none at all; it cannot see one you forgot, and then all callers count
+  as that proxy's one address. Name exact addresses of your own proxies: anything named can claim any address.
+- Several proxies in a row work when each is named: the product follows `X-Forwarded-For` from its end for as long as the sender is a named proxy, and takes the first address that is not.
+- **The outermost proxy must write the header itself.** nginx passes on what the caller sent unless told otherwise, and then every caller chooses their own address. In nginx, on the outermost proxy:
+  `proxy_set_header X-Forwarded-For $remote_addr;` and on each one behind it `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`
+- **Check it, both parts:** (1) one wrong sign-in from outside; the sign-in log (Audit) shows the caller's address, not a proxy's. (2) the same with a made-up header; the log must show the real address again, never `198.51.100.99`:
+  `curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-For: 198.51.100.99' -H 'Content-Type: application/json' -d '{"login":"go-live-check","password":"wrong"}' https://<customer host>/api/iam/auth/sign-in`
 
 ## The install test
 `build/release/test/install-test.sh --archive <archive> --profile onprem|saas --pg-host ... --pg-port ... --pg-admin-user ... --pg-admin-password ...`
