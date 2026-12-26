@@ -279,7 +279,7 @@ function OpenItemsDialog({ open, send, onClose, onDone }: { open: OpenItems; sen
         </ul>
         <p>{t('run.open.explain')}</p>
         {can('hrm.attendance_periods.read') && <Link className="erp-link" to="/time/periods">{t('run.open.link')}</Link>}
-        <TextAreaField label={t('run.open.reason')} help={t('run.open.reason.help')} isRequired value={reason} onChange={setReason} maxLength={1000} error={missing ? t('run.open.reason.missing') : null} />
+        <TextAreaField label={t('run.flags.reason')} help={t('run.open.reason.help')} isRequired value={reason} onChange={setReason} maxLength={1000} error={missing ? t('run.open.reason.missing') : null} />
       </div>
     </Dialog>
   );

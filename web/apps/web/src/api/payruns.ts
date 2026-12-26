@@ -19,7 +19,7 @@ export interface RunSummary {
   employees: Record<string, number>; incomplete?: IncompleteEmployee[]; notEligible?: { employmentId: string }[]; calculation?: Calculation;
 }
 
-export interface FlagItem { employmentId: string; employeeNo: string | null; status: string; flags: string[]; open: string[]; accepted: string[]; approved?: string[]; blocking: boolean; excludedAs: string | null }
+export interface FlagItem { employmentId: string; employeeNo: string | null; status: string; flags: string[]; open: string[]; accepted: string[]; approved?: string[]; blocking: boolean; excludedAs: string | null; /** Months payroll locked without the employee (S1.87). */ lockedMonths?: { start: string; end: string }[] }
 export interface FlagsAnswer { runId: string; runNo: string; status: RunStatus; counts: Record<string, { raised: number; accepted: number }>; blocking: number; excluded: number; total: number; items: FlagItem[] }
 export interface ValidateAnswer { id: string; status: RunStatus; passed: boolean; employees: number; blocking: number; warningsOpen: number; accepted: number; flags: Record<string, { raised: number; accepted: number }> }
 

@@ -167,6 +167,15 @@ describe('FR-HRM-PAY-11 flags and their resolution', () => {
     expect(sent.find((c) => c.url.endsWith('/flags/resolve'))!.body).toMatchObject({ action: 'exclude', employmentIds: ['e1'], reason: 'On long leave' });
   });
 
+  it('S1.87 R-2547 names the month payroll locked without the employee and what to do; the warning can be accepted', async () => {
+    const item = { ...FLAGS.items[1]!, employeeNo: 'E-7', flags: ['locked_month_unpaid'], open: ['locked_month_unpaid'], lockedMonths: [{ start: '2026-10-01', end: '2026-10-31' }] };
+    await open('calculated', {}, HR, (m, url) => (url.includes('/flags') && m === 'GET' ? json({ ...FLAGS, counts: {}, items: [item] }) : undefined));
+    const row = (await screen.findByText('E-7')).closest('tr')!;
+    expect(within(row).getByText(/Not paid for a locked month/)).toBeTruthy();
+    expect(within(row).getByText(/2026 – .*2026 was locked without this employee/)).toBeTruthy();
+    expect(within(row).getByRole('button', { name: /Accept/ })).toBeTruthy();
+  });
+
   it('accepts a warning with its flag and reason, only with the accept permission', async () => {
     await open('calculated');
     const table = await screen.findByRole('region', { name: 'Employees with flags' });
@@ -331,7 +340,7 @@ describe('the run list', () => {
     cleanup();
     calendar(['closed']);
     await start();
-    expect(await screen.findByText(/no period left to pay/)).toBeTruthy();
+    expect(await screen.findByText(/No period is left to pay/)).toBeTruthy();
   });
 });
 

@@ -4,7 +4,7 @@
   "run.new.title": "Start a payroll run",
   "run.new.group": "Pay group",
   "run.new.period": "Pay period",
-  "run.new.period.none": "This pay group has no period left to pay: none was made yet, or every one is closed. Make its periods on the payroll calendar first.",
+  "run.new.period.none": "No period is left to pay. Make the periods on the payroll calendar first.",
   "run.new.start": "Start run",
   "run.new.done": "Run {run} started.",
   "run.cancel": "Cancel",
@@ -17,8 +17,6 @@
   "run.page.retry": "Try again",
   "run.heading": "Run {run}",
   "run.currency": "Currency",
-  "run.group": "Pay group",
-  "run.period": "Period",
   "run.kind": "Kind",
   "run.stages": "Stages of the run",
   "run.stage.current": "now",
@@ -244,11 +242,12 @@
   "run.open.title": "The attendance of this period is not finished",
   "run.open.days": "Employee days not processed: {count}",
   "run.open.exceptions": "Open attendance exceptions: {count}",
-  "run.open.explain": "The calculation locks the attendance and leave of the period, and nobody changes them afterwards. Finish them first, or say why you calculate all the same.",
+  "run.open.explain": "The calculation locks the attendance and leave of the period. Finish them first, or say why you calculate all the same.",
   "run.open.link": "Attendance periods",
-  "run.open.reason": "Reason",
   "run.open.reason.help": "Kept with the attendance lock. Do not write an amount here.",
   "run.open.reason.missing": "Give the reason.",
   "run.open.accept": "Accept and calculate",
-  "run.employees.nobody": "Nobody is in this run, so it pays nobody. Put employees into the pay group from a day in this period, then recalculate with fresh data."
+  "run.employees.nobody": "Nobody is in this run. Put employees into the pay group, then recalculate with fresh data.",
+  "run.flags.flag.locked_month_unpaid": "Not paid for a locked month",
+  "run.flags.lockedMonth": "{from} – {to} was locked without this employee. Pay it with a one-time input."
 }

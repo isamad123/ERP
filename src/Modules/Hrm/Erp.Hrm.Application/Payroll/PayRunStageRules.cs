@@ -55,6 +55,9 @@ public static class PayFlags
     /// <summary>S1.82a (R-2172): an early payment of an earlier month is left out because that month is not final yet; its own run takes it off first.</summary>
     public const string EarlyMonthOpen = "early_month_open";
 
+    /// <summary>S1.87 (R-2547): payroll locked an earlier month without this employee, although their employment, pay group and salary covered it; nothing pays it by itself (R-2421).</summary>
+    public const string LockedMonthUnpaid = "locked_month_unpaid";
+
     /// <summary>S1.75b (R-2064): the period's approved rate is another than the one the employee was calculated with; blocking: recalculate with a fresh snapshot.</summary>
     public const string ExchangeRateChanged = "exchange_rate_changed";
 
@@ -75,7 +78,7 @@ public static class PayFlags
 
     /// <summary>Warnings, in display order: each may be accepted with a reason.</summary>
     public static IReadOnlyList<string> Warnings { get; } =
-        [VarianceAboveThreshold, NoAttendance, MissingTaxId, MissingStatutoryId, ContributionComponentMissing, ContributionNotRegistered, RetroWaiting, DeductionAboveLimit, BelowMinimumWage, MinimumWageUnknown, EarlyOtherCurrency, EarlyMonthOpen];
+        [VarianceAboveThreshold, NoAttendance, MissingTaxId, MissingStatutoryId, ContributionComponentMissing, ContributionNotRegistered, RetroWaiting, DeductionAboveLimit, BelowMinimumWage, MinimumWageUnknown, EarlyOtherCurrency, EarlyMonthOpen, LockedMonthUnpaid];
 
     /// <summary>Every validation flag, blocking first, then approvals, then warnings.</summary>
     public static IReadOnlyList<string> All { get; } = [.. Blocking, .. Approvals, .. Warnings];
