@@ -13,6 +13,7 @@ import { ApiProblem } from '../../api/client';
 import { optionListsApi, type OptionItem, type OptionListDetail, type OptionListSummary } from '../../api/config';
 import { nameOf, type Names } from '../../api/workflow';
 import { useShell } from '../../shell/context';
+import { UsesFold } from './configure-uses';
 import { cleanNames, NamePair, useRefused } from './config-parts';
 import './config-messages';
 import './users.css';
@@ -188,6 +189,7 @@ function ListDetail({ id }: { id: string }) {
         {canUpdate && <Button variant="secondary" onPress={() => setRenaming(true)}>{t('lists.rename')}</Button>}
       </div>
       {list.isSystem && <Banner tone="info">{t('lists.system.note')}</Banner>}
+      <UsesFold kind="list" id={list.id} />
       {failure && <Banner tone="danger">{failure}</Banner>}
       {canAdd && <div><Button variant="primary" icon={<Plus size={18} aria-hidden="true" />} onPress={() => setAdding(true)}>{t('lists.item.add')}</Button></div>}
       {list.items.length === 0

@@ -106,6 +106,12 @@
   outline: none;
 }
 
+@media (pointer: coarse) {
+  .erp-tab {
+    min-block-size: var(--touch-target); /* FR-UX-A11Y-12, S1.74d2 */
+  }
+}
+
 .erp-tab[data-selected] {
   border-block-end-color: var(--color-primary);
   color: var(--color-text);

@@ -64,6 +64,9 @@ public interface IPolicyService
 
     Task<PeopleResult> DeleteDraftAsync(Guid versionId, long? rowVersion, CancellationToken cancellationToken);
 
+    /// <summary>What activating this draft changes against the latest version that was in force (S1.74d2, FR-ADM-NAV-07).</summary>
+    Task<PeopleResult> ChangesAsync(Guid versionId, CancellationToken cancellationToken);
+
     Task<PeopleResult> ActivateAsync(Guid versionId, PolicyDateRequest request, CancellationToken cancellationToken);
 
     Task<PeopleResult> RetireAsync(Guid policyId, PolicyDateRequest request, CancellationToken cancellationToken);

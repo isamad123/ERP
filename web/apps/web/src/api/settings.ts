@@ -93,7 +93,20 @@ function query(values: Record<string, string | undefined | null>): string {
 
 export interface Target { layer: SettingLayer; scopeId: string | null }
 
+/** Settings as a file of `erp.settings/1` (S1.74d2); the web passes it on as it is, the server checks it. */
+export interface SettingsFile { format: string; madeAt: string; environment: string; settings: { key: string; value: unknown }[]; checksum: string }
+export interface SettingComparison { key: string; value: unknown; other: unknown; canCopy: boolean; blocked: 'unknown' | 'stays' | 'layer' | null }
+
 export const settingsApi = {
+  /** The server's text as it came: read as numbers and written again, 7.50 would become 7.5 (review S1.74d2 M4). */
+  file: async (companyId: string | null): Promise<string> => {
+    const response = await send('GET', `/api/cfg/settings/file${query({ companyId })}`);
+    if (!response.ok) throw await problemOf(response);
+    return response.text();
+  },
+  compare: (body: { companyId: string | null; otherCompanyId: string }) => requestJson<SettingComparison[]>('POST', '/api/cfg/settings/compare', { body }),
+  /** `file` is the text of the chosen file, sent on as it is. */
+  compareFile: (companyId: string | null, file: string) => requestJson<SettingComparison[]>('POST', '/api/cfg/settings/compare', { rawBody: `{"companyId":${JSON.stringify(companyId)},"file":${file}}` }),
   list: (filters: { search?: string | undefined; module?: string | undefined; area?: string | undefined; companyId?: string | undefined }) =>
     requestJson<SettingItem[]>('GET', `/api/cfg/settings${query(filters)}`),
   detail: (key: string, companyId?: string | null) => requestJson<SettingDetail>('GET', `/api/cfg/settings/${enc(key)}${query({ companyId })}`),

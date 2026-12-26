@@ -36,6 +36,7 @@
   "lang.tabs": "Languages",
   "lang.tab.completeness": "Completeness",
   "lang.tab.texts": "Our wording",
+  "lang.tab.preview": "Preview",
   "lang.txt.intro": "Change the wording of any text the product shows, in English or Urdu, for this customer only. The product's own text stays as it shipped and returns when you reset a text. A new release or pack never removes your wording.",
   "lang.txt.search": "Search by key or text",
   "lang.txt.search.help": "Looks in the key, the product's text and your own wording, in both languages.",

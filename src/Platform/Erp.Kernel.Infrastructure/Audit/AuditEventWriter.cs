@@ -14,4 +14,10 @@ internal sealed class AuditEventWriter(IClock clock, ICurrentActor actor) : IAud
         return AuditTrail.RecordEventAsync(tx.Connection ?? throw new InvalidOperationException("The transaction has no connection."), tx, eventType, aggregateType, aggregateId,
             actor.UserId, clock.UtcNow, payload, cancellationToken);
     }
+
+    public Task RecordChangeAsync(string table, Guid id, Guid? companyId, string field, object after, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        var tx = (NpgsqlTransaction)transaction;
+        return AuditTrail.RecordChangeAsync(tx.Connection ?? throw new InvalidOperationException("The transaction has no connection."), tx, table, id, companyId, field, after, actor.UserId, clock.UtcNow, cancellationToken);
+    }
 }

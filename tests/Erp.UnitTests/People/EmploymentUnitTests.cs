@@ -45,6 +45,75 @@ public sealed partial class EmploymentUnitTests
         Assert.Equal(promotion.Id, rows[2].EventId);
     }
 
+    private static JsonObject In(Guid unit, JsonArray? split = null)
+    {
+        var full = Full("Officer");
+        full[AssignmentKeys.OrgUnit] = unit.ToString();
+        full[AssignmentKeys.CostAllocation] = split ?? EmploymentTimeline.WholeUnit(unit.ToString());
+        return full;
+    }
+
+    private static JsonObject To(Guid unit) => new() { [AssignmentKeys.OrgUnit] = unit.ToString() };
+
+    private static string Cost(PlannedRow row) => string.Join(" + ", row.Values[AssignmentKeys.CostAllocation]!.AsArray().Select(s =>
+        $"{(s!["department"] ?? s["cost_center_ref"])!.GetValue<string>()} {s["pct"]!.GetValue<decimal>().ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}"));
+
+    /// <summary>R-2207: the split made at the hire follows every move, whatever order the changes were recorded in, and nobody's earlier months change.</summary>
+    [Fact]
+    public void FR_HRM_EMP_03_FR_HRM_PAY_30_S183d_the_cost_split_made_at_the_hire_follows_the_unit_from_the_day_of_each_move()
+    {
+        var (a, b, c) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var hire = Ev("hire", Jan1, In(a));
+        var june = Ev("transfer", new DateOnly(2026, 6, 1), To(c));
+        var march = Ev("transfer", new DateOnly(2026, 3, 1), To(b)); // recorded last, dated between
+        var title = Ev("promotion", new DateOnly(2026, 4, 1), new JsonObject { [AssignmentKeys.Title] = "Senior officer" });
+
+        var rows = EmploymentTimeline.Plan([hire, june, title, march], out _);
+
+        Assert.Equal([$"{a} 1", $"{b} 1", $"{b} 1", $"{c} 1"], rows.Select(Cost));
+        Assert.All(rows, r => Assert.True(r.CostFollowsUnit));
+        Assert.Equal($"{a} 1", Cost(EmploymentTimeline.Plan([hire], out _)[0])); // the events themselves are not changed by the plan
+    }
+
+    /// <summary>R-2207: a split somebody entered stays: at the hire, later, or with the move, also when it names one department.</summary>
+    [Fact]
+    public void FR_HRM_EMP_03_FR_HRM_PAY_30_S183d_a_cost_split_somebody_entered_stays_when_the_person_moves()
+    {
+        var (a, b, c) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        JsonArray Split(params (Guid Unit, decimal Share)[] shares) => new([.. shares.Select(s => (JsonNode)new JsonObject { ["department"] = s.Unit.ToString(), ["pct"] = s.Share })]);
+        var toB = Ev("transfer", new DateOnly(2026, 3, 1), To(b));
+        var toC = Ev("transfer", new DateOnly(2026, 6, 1), To(c));
+
+        Assert.Equal([$"{a} 0.6 + {c} 0.4", $"{a} 0.6 + {c} 0.4"], EmploymentTimeline.Plan([Ev("hire", Jan1, In(a, Split((a, 0.6m), (c, 0.4m)))), toB], out _).Select(Cost));
+        Assert.Equal([$"{c} 1", $"{c} 1"], EmploymentTimeline.Plan([Ev("hire", Jan1, In(a, Split((c, 1m)))), toB], out _).Select(Cost)); // hired into one department, paid by another
+        var entered = Ev("transfer", new DateOnly(2026, 2, 1), new JsonObject { [AssignmentKeys.CostAllocation] = Split((a, 1m)) });
+        var rows = EmploymentTimeline.Plan([Ev("hire", Jan1, In(a)), toB, toC, entered], out _);
+        Assert.Equal([$"{a} 1", $"{a} 1", $"{a} 1", $"{a} 1"], rows.Select(Cost)); // entered on purpose in February: it stays at both moves
+        Assert.Equal([true, false, false, false], rows.Select(r => r.CostFollowsUnit));
+        var named = To(b);
+        named[AssignmentKeys.CostAllocation] = Split((a, 0.5m), (b, 0.5m));
+        Assert.Equal([$"{a} 1", $"{a} 0.5 + {b} 0.5", $"{a} 0.5 + {b} 0.5"], EmploymentTimeline.Plan([Ev("hire", Jan1, In(a)), Ev("transfer", new DateOnly(2026, 3, 1), named), toC], out _).Select(Cost));
+    }
+
+    /// <summary>R-2207: a hire corrected to another unit was in that unit from the start, its split too; one that names a split keeps it.</summary>
+    [Fact]
+    public void FR_HRM_EMP_03_FR_HRM_PAY_30_S183d_a_corrected_hire_takes_its_cost_split_to_the_corrected_unit()
+    {
+        var (a, b, c) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var hire = Ev("hire", Jan1, In(a));
+        var toC = Ev("transfer", new DateOnly(2026, 6, 1), To(c));
+        var correction = Ev("data_correction", Jan1, EmploymentTimeline.Corrected(hire.Assignment!, To(b)), corrects: hire.Id);
+        Assert.Equal([$"{b} 1", $"{c} 1"], EmploymentTimeline.Plan([hire, toC, correction], out _).Select(Cost));
+
+        var shared = new JsonArray(new JsonObject { ["cost_center_ref"] = "CC", ["pct"] = 1m });
+        Assert.Equal("CC", EmploymentTimeline.Corrected(In(a, shared), To(b))[AssignmentKeys.CostAllocation]![0]!["cost_center_ref"]!.GetValue<string>());
+
+        // A move that named a split of its own is no start: correcting its unit leaves the split it named.
+        var move = To(b);
+        move[AssignmentKeys.CostAllocation] = EmploymentTimeline.WholeUnit(b.ToString());
+        Assert.Equal(b.ToString(), EmploymentTimeline.Corrected(move, To(c))[AssignmentKeys.CostAllocation]![0]!["department"]!.GetValue<string>());
+    }
+
     [Fact]
     public void GHR_04_followup_B_the_earliest_affected_day_follows_the_whole_chain_of_corrections()
     {

@@ -96,6 +96,17 @@ public static class AuditTrail
         await AuditDb.AppendChangesAsync(connection, transaction, [entry], cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>One change-log entry of one field of a record, without a security event (S1.74d2, review M2).</summary>
+    public static Task RecordChangeAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string table, Guid id, Guid? companyId, string field, object after, Guid actor, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var request = AuditAmbient.Current;
+        var system = actor == BaselineSeed.SystemUserId;
+        var changes = new JsonArray(new JsonObject { ["field"] = field, ["after"] = JsonSerializer.SerializeToNode(after, AccessJson) });
+        var entry = new ChangeEntry(Guid.CreateVersion7(now), now, system ? null : actor, system ? ActorKinds.System : ActorKinds.User, table, id, companyId, "update", changes, null, request?.CorrelationId, request?.IpAddress,
+            system && request is null ? AuditSources.System : AuditAmbient.Source, actor);
+        return AuditDb.AppendChangesAsync(connection, transaction, [entry], cancellationToken);
+    }
+
     /// <summary>
     /// One security event per sign-in attempt (ruling Q7: one place to search). <c>iam.login_attempts</c> keeps its row too.
     /// </summary>

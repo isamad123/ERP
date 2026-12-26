@@ -22,7 +22,7 @@ internal static class LiabilityRows
     /// <summary>What rows written before S1.83b carry when nothing named a currency; never written any more and never taken over.</summary>
     private const string NoCurrency = "XXX";
 
-    /// <summary>The property of a settlement's leave line that paid nothing and names the leave types with days left and no policy that says what happens to them.</summary>
+    /// <summary>The property of a settlement's leave line that names the leave types with days left and no policy that says what happens to them.</summary>
     public const string UndecidedLeave = "undecidedLeave";
 
     /// <summary>The <c>basis.status</c> of the rows a final settlement released a balance with.</summary>
@@ -118,8 +118,8 @@ internal static class LiabilityRows
 
     /// <summary>
     /// The closing movement of a leaver (S1.83b, R-2145; the one R-468 left to S1.43), in the transaction of the settlement run's lock: what was set aside for each kind the settlement covers is released to
-    /// zero, once, in the settlement's period (or the newest period of the chain when the leaver was still accrued after it). A kind the settlement has no complete line of keeps its balance. Answers how
-    /// many balances were released.
+    /// zero, once, in the settlement's period (or the newest period of the chain when the leaver was still accrued after it). A kind the settlement has no complete line of keeps its balance. Leave days that no
+    /// policy decided on keep theirs too: the balance goes down by what the line paid for the other days (review of S1.83b, L7). Answers how many balances were released.
     /// </summary>
     public static async Task<int> ReleaseSettledAsync(HrmDbContext db, PayRun run, FinalSettlement settlement, DateTimeOffset now, Guid actor, CancellationToken ct)
     {
@@ -129,11 +129,12 @@ internal static class LiabilityRows
         await LockAsync(db, [settlement.EmploymentId], ct).ConfigureAwait(false);
         var complete = await db.Set<FinalSettlementLine>().AsNoTracking()
             .Where(l => l.SettlementId == settlement.Id && (l.LineStatus == SettlementLineOutcome.Calculated || l.LineStatus == SettlementLineOutcome.NotApplicable))
-            .Select(l => new { l.Kind, l.Basis }).ToListAsync(ct).ConfigureAwait(false);
-        // A leave line that paid nothing because no policy decides on days still there was left unpaid for want of a rule, not because nothing is owed: the balance stays (R-2145).
-        var covered = complete.Where(l => !l.Basis.RootElement.TryGetProperty(UndecidedLeave, out _)).Select(l => l.Kind).Distinct().ToList();
+            .Select(l => new { l.Kind, l.Basis, l.Amount }).ToListAsync(ct).ConfigureAwait(false);
+        // Days still there that no policy decides on are unpaid for want of a rule, not because nothing is owed: what was set aside for them stays (R-2145). The set-aside is one amount for all leave types, so
+        // what the line paid for the other days is taken off and the rest is theirs. Nothing is taken off when the line paid nothing, or in another currency than the set-aside.
+        var undecided = complete.Where(l => l.Basis.RootElement.TryGetProperty(UndecidedLeave, out _)).Select(l => l.Kind).ToHashSet(StringComparer.Ordinal);
         var released = 0;
-        foreach (var kind in LiabilityService.Kinds.Where(covered.Contains))
+        foreach (var kind in LiabilityService.Kinds.Where(k => complete.Any(l => l.Kind == k)))
         {
             var periods = await (from a in db.Set<LiabilityAccrual>().AsNoTracking()
                                  join p in db.Set<PayPeriod>().AsNoTracking() on a.PayPeriodId equals p.Id
@@ -146,8 +147,27 @@ internal static class LiabilityRows
 
             var own = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == run.PayPeriodId, ct).ConfigureAwait(false);
             var period = periods.Append(own).OrderByDescending(p => p.EndDate).ThenByDescending(p => p.Id == own.Id).First();
-            var basis = new { status = SettledStatus, amount = 0m, asOf = period.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), detail = "final settlement " + run.RunNo };
-            var written = await SetAsync(db, period, settlement.EmploymentId, kind, 0m, null, await PayGroupCurrencyAsync(db, period.PayGroupId, ct).ConfigureAwait(false), basis, preview: false, now, actor, ct).ConfigureAwait(false);
+            var groupCurrency = await PayGroupCurrencyAsync(db, period.PayGroupId, ct).ConfigureAwait(false);
+            var stays = 0m;
+            if (undecided.Contains(kind))
+            {
+                var rows = await (from a in db.Set<LiabilityAccrual>().AsNoTracking()
+                                  join p in db.Set<PayPeriod>().AsNoTracking() on a.PayPeriodId equals p.Id
+                                  where a.EmploymentId == settlement.EmploymentId && a.Kind == kind
+                                  orderby p.EndDate, a.Seq
+                                  select new { a.Movement, a.CurrencyCode }).ToListAsync(ct).ConfigureAwait(false);
+                var currency = rows.Select(a => a.CurrencyCode.Trim()).LastOrDefault(c => c != NoCurrency) ?? groupCurrency;
+                var paid = complete.Where(l => l.Kind == kind && Currency(l.Basis) == currency).Sum(l => l.Amount);
+                if (paid <= 0m)
+                {
+                    continue;
+                }
+
+                stays = Math.Max(0m, rows.Sum(a => a.Movement) - paid);
+            }
+
+            var basis = new { status = SettledStatus, amount = stays, asOf = period.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), detail = "final settlement " + run.RunNo };
+            var written = await SetAsync(db, period, settlement.EmploymentId, kind, stays, null, groupCurrency, basis, preview: false, now, actor, ct).ConfigureAwait(false);
             if (written.Step == LiabilityStep.Skip || written.Movement == 0m)
             {
                 continue;
@@ -159,5 +179,7 @@ internal static class LiabilityRows
         }
 
         return released;
+
+        static string? Currency(JsonDocument basis) => basis.RootElement.TryGetProperty("currencyCode", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString()!.Trim() : null;
     }
 }

@@ -41,3 +41,12 @@ public interface ISettingsAdministration
 
     Task<AccessResult> ResetFlagAsync(string key, ResetFlagRequest request, CancellationToken cancellationToken);
 }
+
+/// <summary>Settings of two companies, or of this environment and a file, beside each other (FR-ADM-SET-05, FR-ADM-SET-09). It never writes: a value is copied by <see cref="ISettingsAdministration.SetAsync"/>.</summary>
+public interface ISettingsFileService
+{
+    Task<SettingsFile> ExportAsync(Guid? companyId, CancellationToken cancellationToken);
+
+    /// <summary>The settings that differ. Throws <see cref="SettingsFileException"/> for a request or a file that cannot be used.</summary>
+    Task<IReadOnlyList<SettingComparison>> CompareAsync(SettingsCompareRequest request, CancellationToken cancellationToken);
+}
