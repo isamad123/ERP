@@ -158,7 +158,9 @@ dotnet run --project src/Host/Erp.Host.Migrator -- audit anchors-publish --tenan
 ```
 
 A copy is written once and never changed. Exit code 3 and a line starting `CRITICAL` mean a customer's anchor differs
-from the copy taken earlier: someone with database owner rights rewrote that day. It is also a critical security event
+from the copy taken earlier: someone with database owner rights rewrote that day (or the customer went back to an older
+backup, `tenant-backup-restore.md`). Exit code 4 and a line `NOT DONE` mean that customer's database could not be read; the
+others were still copied. It is also a critical security event
 in the customer's database (`aud.anchor_copy_mismatch`) and an entry in the platform audit. Treat it as a security
 incident: keep the database as it is, take a backup for evidence, and check the PostgreSQL server log.
 

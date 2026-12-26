@@ -10,8 +10,8 @@ using Npgsql;
 
 namespace Erp.Kernel.Infrastructure.ControlPlane.Audit;
 
-/// <summary>What one customer's anchor copy run did (ruling P5).</summary>
-public sealed record AnchorPublishResult(string TenantCode, int Copied, int AlreadyCopied, IReadOnlyList<string> Mismatches);
+/// <summary>What one customer's anchor copy run did (ruling P5); <paramref name="Error"/> is set when a run over every customer could not do this one.</summary>
+public sealed record AnchorPublishResult(string TenantCode, int Copied, int AlreadyCopied, IReadOnlyList<string> Mismatches, string? Error = null);
 
 /// <summary>
 /// Copies the daily audit-chain anchors of finished days (UTC: the chain has moved past the day, or a full day has passed
@@ -25,14 +25,29 @@ public sealed class AnchorPublisher(ControlPlaneOptions options, ISecretStore se
 {
     public const string MismatchEvent = "aud.anchor_copy_mismatch";
 
+    /// <summary>
+    /// One customer (a failure is thrown), or every active or suspended customer with a production database (R-2408): one that fails is named with the reason
+    /// and never keeps the others from being copied.
+    /// </summary>
     public async Task<IReadOnlyList<AnchorPublishResult>> PublishAsync(PlatformActor actor, string? tenantCode, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        var codes = tenantCode is null ? await CodesAsync(cancellationToken).ConfigureAwait(false) : [tenantCode];
-        var results = new List<AnchorPublishResult>();
-        foreach (var code in codes)
+        if (tenantCode is not null)
         {
-            results.Add(await PublishOneAsync(actor, code, cancellationToken).ConfigureAwait(false));
+            return [await PublishOneAsync(actor, tenantCode, cancellationToken).ConfigureAwait(false)];
+        }
+
+        var results = new List<AnchorPublishResult>();
+        foreach (var code in await CodesAsync(cancellationToken).ConfigureAwait(false))
+        {
+            try
+            {
+                results.Add(await PublishOneAsync(actor, code, cancellationToken).ConfigureAwait(false));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                results.Add(new AnchorPublishResult(code, 0, 0, [], MigrationFailure.Describe(ex).Text));
+            }
         }
 
         return results;
@@ -43,8 +58,8 @@ public sealed class AnchorPublisher(ControlPlaneOptions options, ISecretStore se
         await using var cp = new NpgsqlConnection(options.ConnectionString);
         await cp.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var command = new NpgsqlCommand("""
-            select t.code from cp.tenants t
-            where t.status in ('active', 'suspended') and exists (select 1 from cp.tenant_databases d where d.tenant_id = t.id and d.status = 'active')
+            select t.code from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id and d.env_type = 'production'
+            where t.status in ('active', 'suspended') and d.status in ('ready', 'migrating', 'maintenance')
             order by t.code
             """, cp);
         var codes = new List<string>();

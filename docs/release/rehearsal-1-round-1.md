@@ -16,16 +16,17 @@
 the other findings are repaired, and everything in sections 1 and 2 was run again with the repairs.
 
 ## 1. Package and install
-| Check | By hand, second time (`2a9630ac`, `1.0.0-rehearsal.2`) | On GitHub's machines (workflow `release`, run 51927751199, `40ab4c88`, `1.0.0-rehearsal.1`) |
+| Check | By hand, second time (`2a9630ac`, `1.0.0-rehearsal.2`) | On GitHub's machines (workflow `release`, run 51977358080, `24c6eff2`, `1.0.0-rehearsal.2`) |
 | --- | --- | --- |
-| Two packages from two clones | identical; SHA-256 `b040297e…2ff` | identical |
+| Two packages from two clones | identical; SHA-256 `b040297e…2ff` | identical; SHA-256 `d1613442…fb86` (another commit, so another package) |
 | Install test on-premises (test licence key) | passed, 15 smoke checks, `0 check(s) failed` | passed |
 | Install test SaaS (signature made with a throw-away key) | passed, `0 check(s) failed` | passed |
-| Running servers hold no administrator password; a lost key is not replaced | passed | not in that version yet |
+| Running servers hold no administrator password; a lost key is not replaced | passed | passed |
 | Container images | not built | built; the api image was started only to list its tools. **No image has run as a server** |
-| Upgrade with data, both ways of hosting | passed (section 2) | passed, in its first form (without the failed upgrade) |
+| Upgrade with data, both ways of hosting | passed (section 2) | passed, with the failed upgrade and the way back |
 
-The commit after `2a9630ac` changes documents only.
+The commits after `2a9630ac` change documents only. An earlier run (51927751199, `40ab4c88`, `1.0.0-rehearsal.1`) passed with the first form of the rehearsal.
+After the merge of #422 a small follow-up repaired R-2408, R-2409 and R-2500 to R-2502; the final round runs with it.
 
 ## 2. Upgrade with data
 **The old side:** the files of 1.0 (commit `6d591913`, 2026-12-10), packaged and installed as they were. A fictional customer with the Pakistan pack was filled only through the installed program: 9 people signed up from their
@@ -83,7 +84,8 @@ What it means: an old app loses nothing because of the new server, but it keeps 
 | R-2394, R-2404 | No way to put a restored backup in service; the first script for it left the customer offline after a **failed** upgrade | Repaired and rehearsed; a command with two people is proposed |
 | R-2405 | The comparison did not look inside 14 tables, nor at the number series | Repaired; nothing had been lost |
 | R-2406 | The installer: settings of running old servers overwritten, administrator passwords handed to the servers, a lost key silently replaced | Repaired |
-| R-2408 | The command that copies the change log's seals for every customer finds nobody (the nightly job is not affected) | Reported: product |
+| R-2408 | The command that copies the change log's seals for every customer finds nobody (the nightly job is not affected) | Fixed after the merge |
+| R-2409, R-2500 to R-2502 | Small points of the re-check: a connection lost during the way back, two ways back within a second, an apostrophe in a setting, the settings folder in two documents | Fixed after the merge |
 | R-2393 | The backup scripts could not work and were not in the package | Fixed |
 | R-2397 | Requirements that are not built and that nobody ruled out | List for the product owner |
 | R-2400 | The Pakistan pack's rules start on the day of installation | Known (R-962); way round in the checklist |
@@ -94,12 +96,12 @@ What it means: an old app loses nothing because of the new server, but it keeps 
 | R-2399 | The pinned previous client is too old to prove much | Replaced after the tag |
 
 ## 5. The scope
-869 requirements are Release 1. 678 are built and an automated test checks at least part of each; 1 is built without a test; 140 are partly built; 18 wait for data or a check from outside; 8 are in open pull requests; 19 are
+869 requirements are Release 1. 678 are built and an automated test checks at least part of each; 1 is built without a test; 140 are partly built; 18 wait for data or a check from outside; 7 are in open pull requests; 20 are
 not built; 5 can only be done by a person. The list was made by a search, not by trying every function: a gap that nobody wrote down can be missing from it.
 Lists: `release-1-missing.md` (plain words), `release-1-requirements.csv` (each with its proof).
 
 ## 6. What this round did not do
-The repaired rehearsal on GitHub's machines, container images running as servers, emulator and real phone, the load test (S1.76c), the security review (S1.76b), a large customer's upgrade, an upgrade with location data, tasks or recruitment (1.0 had none), a customer with
+Container images running as servers, emulator and real phone, the load test (S1.76c), the security review (S1.76b), a large customer's upgrade, an upgrade with location data, tasks or recruitment (1.0 had none), a customer with
 test copies, going back days after the backup (the daily check of the change log then reports those days: R-2404), a customer whose people write while their database is upgraded (tried by the reviewer, not part of the script).
 
 ## 7. For the final round

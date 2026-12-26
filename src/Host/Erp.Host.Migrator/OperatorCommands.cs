@@ -137,7 +137,8 @@ public static class OperatorCommands
           tenant backup --code <c> --out <file>          (key from ERP_BACKUP_KEY)                  [as]
           tenant restore --code <c> --file <file> --target-database <name>                          [as]
           audit anchors-publish [--tenant <code>]        copies finished days' audit-chain anchors to the control plane (S1.07 P5);
-                                                         exit code 3 when an anchor differs from its earlier copy
+                                                         without --tenant every customer; exit code 3 when an anchor differs
+                                                         from its earlier copy, 4 when a customer could not be done
           audit verify --tenant <code> --from <yyyy-mm-dd> --to <yyyy-mm-dd>
                                                          recomputes the audit hash chain; exit code 3 names the first broken row [as]
           audit archive-drop --tenant <code>             removes from the live log the archived audit months whose archive verifies
@@ -775,14 +776,20 @@ public static class OperatorCommands
     {
         var actor = await c.ActorAsync(cancellationToken).ConfigureAwait(false);
         var results = await new AnchorPublisher(Context.ControlPlane, c.Secrets, c.Clock, Context.Migrations).PublishAsync(actor, c.OptionalOption("tenant"), cancellationToken).ConfigureAwait(false);
+        if (results.Count == 0)
+        {
+            await c.Output.WriteLineAsync("no customer with a database: nothing copied").ConfigureAwait(false);
+        }
+
         foreach (var r in results)
         {
-            await c.Output.WriteLineAsync(r.Mismatches.Count == 0
+            await c.Output.WriteLineAsync(r.Error is not null ? $"{r.TenantCode}: NOT DONE: {r.Error}"
+                : r.Mismatches.Count == 0
                 ? $"{r.TenantCode}: {r.Copied} anchor(s) copied, {r.AlreadyCopied} already copied and unchanged"
                 : $"{r.TenantCode}: CRITICAL: anchor(s) changed since they were copied: {string.Join(", ", r.Mismatches)}").ConfigureAwait(false);
         }
 
-        return results.Any(r => r.Mismatches.Count > 0) ? 3 : 0;
+        return results.Any(r => r.Mismatches.Count > 0) ? 3 : results.Any(r => r.Error is not null) ? 4 : 0;
     }
 
     /// <summary>Slice S1.07 build item 2: the chain check as an operator command.</summary>
