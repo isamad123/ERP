@@ -124,6 +124,11 @@ internal sealed class LeaveAccrualJob(IClock clock) : IJobHandler
             var plan = await planner.PlanAsync(e, [.. types.Where(t => t.IsActive)], today, ct).ConfigureAwait(false);
             posted += await AccrualPoster.PostAsync(db, e, plan, clock.UtcNow, actor, ct).ConfigureAwait(false);
             employments++;
+            if (e.Status == "separated")
+            {
+                // What a move to another company could not take along yet and no event tells of: a last period closed without a payroll, a calendar extended since (R-2550, R-2551).
+                await LeaveTransfers.PostDueAsync(db, job.Services, e.Id, clock.UtcNow, actor, ct).ConfigureAwait(false);
+            }
         }, cancellationToken).ConfigureAwait(false);
         await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture, $"{posted} leave entries posted for {employments} employments."), cancellationToken).ConfigureAwait(false);
     }

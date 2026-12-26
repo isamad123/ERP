@@ -30,7 +30,7 @@ export function registerAttendance(runtime: ShellRuntime, deps: { location: Loca
     seemsOffline: () => runtime.seemsOffline,
     changed: () => runtime.actionsChanged(),
   });
-  runtime.screens.register('attendance', () => createElement(AttendanceScreen, { controller, timeZone: () => runtime.state.timeZone, proof: deps.proof }));
+  runtime.screens.register('attendance', () => createElement(AttendanceScreen, { controller, timeZone: () => runtime.state.timeZone, sendsLater: () => runtime.policyView.maxOfflineHours !== null, proof: deps.proof }));
   runtime.onForget(() => controller.forget());
   return controller;
 }

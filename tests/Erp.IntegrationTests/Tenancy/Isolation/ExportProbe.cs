@@ -94,6 +94,8 @@ public sealed class ExportProbe(IsolationFixture fx, WebApplication app)
             "POST /api/itg/exports/check" => new Plan(Base + "/check", () => Json(Body("probe")), HttpStatusCode.BadRequest, HttpStatusCode.OK),
             "POST /api/itg/exports" => new Plan(Base, () => Json(Body("probe")), HttpStatusCode.BadRequest, HttpStatusCode.Accepted),
             "GET /api/itg/exports" => new Plan(Base, () => null, HttpStatusCode.OK, HttpStatusCode.OK),
+            "GET /api/itg/exports/sources" => new Plan(Base + "/sources", () => null, HttpStatusCode.OK, HttpStatusCode.OK),
+            "GET /api/itg/exports/sources/{code}/columns" => new Plan($"{Base}/sources/org.branches/columns?companyId={m.Company}", () => null, HttpStatusCode.BadRequest, HttpStatusCode.OK),
             "GET /api/itg/exports/{id:guid}" => new Plan($"{Base}/{m.Export}", () => null, HttpStatusCode.NotFound, HttpStatusCode.OK),
             "GET /api/itg/exports/{id:guid}/download" => new Plan($"{Base}/{m.Export}/download", () => null, HttpStatusCode.NotFound, HttpStatusCode.Gone),
             _ => throw new InvalidOperationException($"No probe target for export endpoint {key}; extend ExportProbe."),

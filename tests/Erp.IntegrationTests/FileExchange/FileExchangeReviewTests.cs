@@ -89,7 +89,7 @@ public sealed class FileExchangeReviewTests(TenancyFixture fx) : FileExchangeTes
         Worker(s => s.Replace(ServiceDescriptor.Singleton<IVirusScanner>(new HookedScanner { Down = true })));
         var folder = Folder("rates");
         await PutAsync(folder, "r.csv", Encoding.UTF8.GetBytes("rate_type,from,to,date,rate\n"));
-        var exchange = await CreateAsync(new { name = "Rates down", companyId = Company, direction = "inbound", content = "exchange_rates", transport = "folder", folder = "rates", filePattern = "*.csv", autoCommit = true, frequency = "daily", runTime = "18:00", timeZone = "Asia/Karachi" });
+        var exchange = await CreateAsync(new { name = "Rates down", companyId = Company, direction = "inbound", content = "exchange_rates", transport = "folder", folder = "rates", filePattern = "*.csv", autoCommit = true, frequency = "daily", runTime = AwayFromNow, timeZone = "Asia/Karachi" });
         await RunAsync(exchange, ticks: 1);
         Assert.Equal(("failed", "errors.import.not_scanned"), End(Assert.Single(await RunsAsync(exchange))));
         Assert.Equal(["r.csv"], Names(folder));

@@ -104,14 +104,15 @@ function MyDay({ company }: { company: string }) {
   const f = useTrailFormat();
   const refusal = useTrailRefusal();
   const [day, setDay] = useState<CalendarDate | null>(null);
-  const answer = useQuery({ queryKey: [...TRAILS_KEY, 'my-day', company, day?.toString()], queryFn: ({ signal }) => trailsApi.myDay(company, day?.toString(), signal), ...CONFIDENTIAL });
-  const data = answer.data;
+  const [typing, setTyping] = useState(false);
+  const answer = useQuery({ queryKey: [...TRAILS_KEY, 'my-day', company, day?.toString()], queryFn: ({ signal }) => trailsApi.myDay(company, day?.toString(), signal), enabled: !typing, ...CONFIDENTIAL });
+  const data = typing ? undefined : answer.data;
   return (
     <section className="erp-stack" aria-labelledby="trail-mine">
       <h2 id="trail-mine">{t('trail.my.days')}</h2>
-      <DateField label={t('trail.day')} value={day} onChange={(v) => setDay(v ? parseDate(String(v)) : null)} />
+      <DateField label={t('trail.day')} value={day} onChange={(v) => setDay(v ? parseDate(String(v)) : null)} onUnfinished={setTyping} />
       {answer.isLoading && <Skeleton lines={4} />}
-      {answer.isError && <ErrorPanel title={t('trail.error.title')} message={refusal(answer.error)} />}
+      {answer.isError && !typing && <ErrorPanel title={t('trail.error.title')} message={refusal(answer.error)} />}
       {data && (data.sessions.length === 0 ? <EmptyState title={t('trail.empty')} /> : <DaySessions sessions={data.sessions} map={data.map} label={t('trail.my.caption', { day: f.day(data.date) })} />)}
     </section>
   );

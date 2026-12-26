@@ -18,6 +18,9 @@ internal sealed class TaskReportExportReader(IServiceProvider services, string r
 
     public string ReadPermission => TaskPermissions.ReportsRead;
 
+    /// <summary>The filter knows <c>companyId</c> (S1.74d4, R-2570).</summary>
+    public bool LimitsToCompany => true;
+
     public Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken)
     {
         var columns = services.GetRequiredService<ITaskReportService>().ColumnsOf(reportCode) ?? [];

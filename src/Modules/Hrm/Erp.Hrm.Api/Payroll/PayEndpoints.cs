@@ -77,7 +77,7 @@ public static class PayEndpoints
         Tag(app.MapPost("/api/hrm/employments/{id:guid}/compensation", async (Guid id, JsonElement body, ICompensationService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AssignAsync(id, CompensationRequest.Parse(body), ct).ConfigureAwait(false))), "record_action", Compensation, PayPermissions.CompensationCreate);
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/compensation", async (Guid id, [FromQuery] DateOnly? asOf, ICompensationService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.GetAsync(id, asOf, ct).ConfigureAwait(false))), "record_action", Compensation, PayPermissions.CompensationRead);
+            PersonEndpoints.Answer(await s.GetAsync(id, asOf, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Compensation, PayPermissions.CompensationRead);
 
         // S1.35a: runs, their calculation (lock first, snapshot, results) and one-time inputs. Reads of the rows stay generated.
         Tag(app.MapPost("/api/hrm/pay-runs", async (PayRunCreateRequest body, IPayRunService s, CancellationToken ct) =>
@@ -104,7 +104,7 @@ public static class PayEndpoints
             PersonEndpoints.Answer(await s.PreviewAsync(body, ct).ConfigureAwait(false))), "record_action", "hrm.pay_results", PayRunPermissions.ResultsRead);
         // S1.37b (slice S1.37 Build items 7, 9 and 10): the gratuity a person has earned on a date, optionally under a named policy version (the preview).
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/gratuity", async (Guid id, [FromQuery] DateOnly? asOf, [FromQuery] Guid? policyVersionId, IGratuityService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.AmountAsync(id, asOf, policyVersionId, ct).ConfigureAwait(false))), "record_action", "hrm.employments", GratuityPermissions.Read);
+            PersonEndpoints.Answer(await s.AmountAsync(id, asOf, policyVersionId, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.employments", GratuityPermissions.Read);
         Tag(app.MapPost("/api/hrm/pay-inputs", async (PayInputsRequest body, IPayInputService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AddAsync(body, null, ct).ConfigureAwait(false))), "create", Inputs, PayRunPermissions.InputsCreate);
         Tag(app.MapPost("/api/hrm/pay-inputs/{id:guid}/cancel", async (Guid id, IPayInputService s, CancellationToken ct) =>

@@ -4,8 +4,7 @@ namespace Erp.IntegrationTests.YearCycle;
 internal sealed record EarlyPay(DateOnly Month, DateOnly On, decimal SharePercent);
 
 /// <summary>
-/// Early salary (CR-201, pull request #392; R-2377): the story, the book's figures and the actions are ready. When #392 is in <c>main</c>: add <c>.. EarlySalary()</c> to the people of
-/// <see cref="Full"/> and take the line out of <see cref="Later"/>. Until then only the book's own cases ask for it.
+/// Early salary (CR-201, S1.82a; R-2377): part of a month's salary paid before its payroll and taken back by it, and one time more than the month pays, so that the next month takes back the rest.
 /// </summary>
 internal sealed partial class YearScript
 {
