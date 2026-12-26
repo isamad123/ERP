@@ -53,11 +53,13 @@ internal static class EarlySalaryLedger
     public static bool BalanceChanged(DbUpdateException e) => e.InnerException is Npgsql.PostgresException { ConstraintName: "ck_early_salary_transactions_balance" };
 
     /// <summary>
-    /// The locks that decide a person's month (the early run's, its reversal's and the regular or final-settlement run's) never pass each other (R-2104). An early run or its reversal holds the
-    /// company's early payments alone, every other run shares them, because the person's month may be paid by a run of another pay group (R-2171); then the pay period, as the close takes it.
+    /// The locks that decide a person's month (the early run's, its reversal's and the regular or final-settlement run's) never pass each other (R-2104). The pay period comes first, as the close
+    /// and a reversal take it, and the company's early payments second: every path in this order, so no two wait for each other (R-2176, review S1.82 N5). An early run or its reversal holds
+    /// the early payments alone, every other run shares them, because the person's month may be paid by a run of another pay group (R-2171).
     /// </summary>
     public static async Task HoldPeriodAsync(HrmDbContext db, PayRun run, CancellationToken ct)
     {
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_periods where id = {run.PayPeriodId} for no key update", ct).ConfigureAwait(false);
         var key = "hrm.early_salary:" + run.CompanyId.ToString("D");
         if (run.Kind == PayRunKinds.EarlySalary)
         {
@@ -67,8 +69,6 @@ internal static class EarlySalaryLedger
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock_shared(hashtextextended({key}, 0))", ct).ConfigureAwait(false);
         }
-
-        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_periods where id = {run.PayPeriodId} for no key update", ct).ConfigureAwait(false);
     }
 
     /// <summary>

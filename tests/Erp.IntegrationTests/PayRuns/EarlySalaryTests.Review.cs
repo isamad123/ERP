@@ -315,9 +315,11 @@ public sealed partial class EarlySalaryTests
     // ------------------------------------------------------------------ L1, L7: two actions at once, and a reversed regular result
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task R_2176_FR_XM_27_a_reversal_that_meets_the_month_end_lock_is_answered_in_words_and_a_reversed_month_is_corrected_once(bool lockFirst)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task R_2176_FR_XM_27_a_reversal_that_meets_the_month_end_lock_is_answered_in_words_and_a_reversed_month_is_corrected_once(bool lockFirst, bool atPeriod)
     {
         var p = await PaymentRig.CreateAsync(_h, fx, thisMonth: true);
         var people = new List<Guid>();
@@ -339,13 +341,15 @@ public sealed partial class EarlySalaryTests
         var approver = await _h.UserAsync(Ct, null, "payroll_manager");
 
         // The test holds the person's release, where both write their ledger entry: the first one stands there past all its checks when the second one arrives. Then both go on. The first wins, the
-        // second is refused with its reason (before the fix: a database error, answered as a server error).
+        // second is refused with its reason (before the fix: a database error, answered as a server error). Or it holds the month itself, as a third action on it does: both wait there and neither
+        // holds what the other needs next (review N5; before the fix: a deadlock).
         Task<Answer>? reversing = null;
         Task<Answer>? locking = null;
         await using (var gate = await _h.OwnerAsync(null, Ct))
         {
             await using var hold = await gate.BeginTransactionAsync(Ct);
-            await AccessHarness.ExecAsync(gate, "select 1 from hrm.early_salary_releases where pay_run_id = $1 for update", Ct, early);
+            await AccessHarness.ExecAsync(gate, atPeriod ? "select 1 from hrm.pay_periods where id = (select pay_period_id from hrm.pay_runs where id = $1) for update"
+                : "select 1 from hrm.early_salary_releases where pay_run_id = $1 for update", Ct, early);
             foreach (var step in new[] { 1, 2 })
             {
                 if (lockFirst == (step == 1))
