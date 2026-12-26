@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Erp.ArchitectureTests.Rules;
 using Erp.Kernel.Contracts.Itg;
 
 namespace Erp.ArchitectureTests;
@@ -54,5 +55,24 @@ public sealed class ExportReaderTests
     {
         var own = Readers().Where(t => t.Name != "ExportReader").ToDictionary(t => t.Name, t => Bare(t).LimitsToCompany, StringComparer.Ordinal);
         Assert.Equal(Reviewed.OrderBy(r => r.Key, StringComparer.Ordinal), own.OrderBy(r => r.Key, StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// The lists a module builds itself that hold pay (R-2626): a salary, a net, a deduction, a tax, or what a payslip states. One list of a family can be the only one (the wage register, the worker list of a
+    /// fund); the export centre asks a phone in any case for a list with a column of the class salary.
+    /// </summary>
+    private static readonly string[] BuiltWithPay = ["AllowanceExportReader", "AuditExportReader", "CompanyFundExportReader", "ParallelExportReader", "PayrollReportExportReader", "RegisterExportReader", "WhatIfExportReader"];
+
+    [Fact]
+    public void FR_HRM_MSEC_09_R2626_every_list_says_whether_it_holds_pay()
+    {
+        var salary = CodeGen.Design.DesignLoader.Load(Path.Combine(RepositoryLayout.Root, "docs", "data-design"), Path.Combine(RepositoryLayout.Root, "tools", "Erp.CodeGen")).DesignTables.Where(t => t.Columns.Exists(c => c.FieldClass == "salary")).Select(t => t.FullName).ToHashSet(StringComparer.Ordinal);
+        Assert.True(salary.Count > 20, $"{salary.Count} tables with a salary field");
+        Assert.Empty(Readers().Where(t => t.Name == "ExportReader").Select(Bare).Where(r => r.HoldsPay != salary.Contains(r.Code)).Select(r => r.Code));
+
+        // A reader of a family decides by its kind, which the bare type does not have: here only what is said for all of them.
+        var always = Readers().Where(t => t.Name != "ExportReader" && Bare(t).HoldsPay).Select(t => t.Name).ToList();
+        Assert.Empty(always.Except(BuiltWithPay, StringComparer.Ordinal));
+        Assert.Equal(["CompanyFundExportReader", "RegisterExportReader"], BuiltWithPay.Except(always, StringComparer.Ordinal).Order(StringComparer.Ordinal));
     }
 }

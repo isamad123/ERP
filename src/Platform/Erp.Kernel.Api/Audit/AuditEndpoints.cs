@@ -38,7 +38,8 @@ public static class AuditEndpoints
                 IAuditQueryService s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, AuditPermissions.ViewChanges, async () =>
                 ValidChange(action, source) is { } bad ? bad
-                    : Results.Ok(await s.ChangesAsync(new ChangeQuery(userId, entityType, entityId, from, to, action, source, cursor, limit ?? AuditLimits.DefaultPage), ct).ConfigureAwait(false)), ct)),
+                    : Results.Ok(await s.ChangesAsync(new ChangeQuery(userId, entityType, entityId, from, to, action, source, cursor, limit ?? AuditLimits.DefaultPage), ct).ConfigureAwait(false)), ct))
+            .WithMetadata(new DeviceGateMetadata(PayFunction)).AddEndpointFilter((context, next) => ChangesOfPayAsync(context, next, AuditPermissions.ViewChanges)),
             "query", "aud.change_log", AuditPermissions.ViewChanges);
 
         Tag(aud.MapGet("/history/{entityType}/{id:guid}", (string entityType, Guid id, IAuditQueryService s, IPermissionChecker p, CancellationToken ct) =>
@@ -82,7 +83,7 @@ public static class AuditEndpoints
                 http.Response.Headers["X-Export-Rows"] = export.Rows.ToString(CultureInfo.InvariantCulture);
                 http.Response.Headers["X-Export-Truncated"] = export.Truncated ? "true" : "false";
                 return Results.File(Encoding.UTF8.GetBytes(export.Csv), "text/csv; charset=utf-8", "change-log.csv");
-            }, ct)).WithMetadata(new AllowedWhenLockedMetadata()), // the export the specification allows when locked (slice S1.09 ruling Q5)
+            }, ct)).WithMetadata(new AllowedWhenLockedMetadata(), new DeviceGateMetadata(PayFunction)).AddEndpointFilter((context, next) => ChangesOfPayAsync(context, next, AuditPermissions.Export)), // the export the specification allows when locked (slice S1.09 ruling Q5)
             "query", "aud.change_log", AuditPermissions.Export);
 
         Tag(aud.MapPost("/verify", (VerifyRequest body, IAuditVerifier v, IPermissionChecker p, CancellationToken ct) =>
@@ -136,7 +137,7 @@ public static class AuditEndpoints
     }
 
     /// <summary>The phone gate's function of a person's pay (the default of <c>iam.device.trusted_functions</c> and <c>iam.step_up.actions</c>).</summary>
-    private const string PayFunction = "hrm.payslip.view";
+    private const string PayFunction = MobileCodes.PayFunction;
 
     /// <summary>
     /// S1.76b (FR-HRM-MSEC-09, R-2318): the history of a record whose table has a salary-class field shows the amounts themselves, so a phone is asked for it exactly as for the record; the
@@ -150,14 +151,34 @@ public static class AuditEndpoints
         if (http.Request.RouteValues["entityType"]?.ToString() is { } type
             && await permissions.HasPermissionAsync(AuditPermissions.ViewHistory, http.RequestAborted).ConfigureAwait(false)
             && await permissions.HasPermissionAsync(type + ".read", http.RequestAborted).ConfigureAwait(false)
-            && http.RequestServices.GetRequiredService<ResourceCatalog>().Find(type) is { } resource && resource.Fields.Fields.Any(f => f.FieldClass == "salary")
-            && await http.RequestServices.GetRequiredService<IDeviceSessionGate>().CheckAsync(PayFunction, http.RequestAborted).ConfigureAwait(false) is { Allowed: false } refused)
+            && HoldsPay(http, type) && await RefusalAsync(http).ConfigureAwait(false) is { } refused)
         {
-            return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: refused.ErrorKey, extensions: new Dictionary<string, object?> { ["function"] = PayFunction });
+            return refused;
         }
 
         return await next(context).ConfigureAwait(false);
     }
+
+    /// <summary>The search of the change log and its quick export (R-2626): asked when it may find a record with pay, so when it names such a table or none at all.</summary>
+    private static async ValueTask<object?> ChangesOfPayAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, string permission)
+    {
+        var http = context.HttpContext;
+        var type = http.Request.Query["entityType"].ToString();
+        if (await http.RequestServices.GetRequiredService<IPermissionChecker>().HasPermissionAsync(permission, http.RequestAborted).ConfigureAwait(false)
+            && (type.Length == 0 || HoldsPay(http, type)) && await RefusalAsync(http).ConfigureAwait(false) is { } refused)
+        {
+            return refused;
+        }
+
+        return await next(context).ConfigureAwait(false);
+    }
+
+    private static bool HoldsPay(HttpContext http, string type) =>
+        http.RequestServices.GetRequiredService<ResourceCatalog>().Find(type) is { } resource && resource.Fields.Fields.Any(f => f.FieldClass == "salary");
+
+    private static async Task<IResult?> RefusalAsync(HttpContext http) =>
+        await http.RequestServices.GetRequiredService<IDeviceSessionGate>().CheckAsync(PayFunction, http.RequestAborted).ConfigureAwait(false) is { Allowed: false } refused
+            ? Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: refused.ErrorKey, extensions: new Dictionary<string, object?> { ["function"] = PayFunction }) : null;
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
         endpoint.WithMetadata(new AuditEndpointMetadata(kind, resource, permission));

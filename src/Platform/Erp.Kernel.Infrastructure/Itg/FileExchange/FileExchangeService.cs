@@ -19,7 +19,8 @@ namespace Erp.Kernel.Infrastructure.Itg.FileExchange;
 /// so the right is asked for all companies (R-2087): one company's administrator would otherwise read another company's files.
 /// </summary>
 public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, IAuditContext audit, IPermissionChecker permissions, ICallerAccess caller,
-    OutgoingLists lists, ImportCatalog imports, ExportFiles files, ISensitiveAccessLog accessLog) : IFileExchangeService
+    OutgoingLists lists, ImportCatalog imports, ExportFiles files, ISensitiveAccessLog accessLog,
+    Contracts.Identity.IDeviceSessionGate? deviceGate = null) : IFileExchangeService
 {
     private const string Select = """
         select e.id, e.name, e.company_id, e.direction, e.transport, e.connector_id, e.folder, e.owner_user_id, u.display_name, e.file_pattern, e.template_id, e.auto_commit, e.file_name, e.source, e.format,
@@ -176,6 +177,14 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
         if (!may)
         {
             throw new FileExchangeException(403, "errors.access.forbidden");
+        }
+
+        // A phone is asked as for the export or the problem file with the same rows (R-2626).
+        var function = run.Source is { } list ? await lists.HoldsPayAsync(list, run.Company, cancellationToken).ConfigureAwait(false) ? Contracts.Identity.MobileCodes.PayFunction : null
+            : run.Template is { } used && await ImportRightAsync(c, used, cancellationToken).ConfigureAwait(false) is { } entity ? imports.Find(entity)?.PhoneGate : null;
+        if (await PhoneGate.RefusalAsync(deviceGate, function, cancellationToken).ConfigureAwait(false) is { } refused)
+        {
+            throw new FileExchangeException(403, refused);
         }
 
         try

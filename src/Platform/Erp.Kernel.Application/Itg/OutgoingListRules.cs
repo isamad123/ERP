@@ -35,7 +35,8 @@ public static class OutgoingListRules
             return omitted;
         }
 
-        return PortableExportRules.RowFilter(code)?.Reason ?? (ByFurtherRight.Contains(code) ? PortableExportRules.Confidential : null);
+        // A table whose amounts follow the salary rules of another resource (early salary, R-2620) depends on a further right as well.
+        return PortableExportRules.RowFilter(code)?.Reason ?? (ByFurtherRight.Contains(code) || PortableExportRules.SalaryAlsoOf(code) is not null ? PortableExportRules.Confidential : null);
     }
 
     /// <summary>Whether one column stays in: a secret, a position, a copied value, or a value that needs a right beside the list's own.</summary>

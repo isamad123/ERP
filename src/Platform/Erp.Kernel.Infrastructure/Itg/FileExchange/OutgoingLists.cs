@@ -46,6 +46,10 @@ public sealed class OutgoingLists(IEnumerable<IExportRowReader> readers, IExport
         }
     }
 
+    /// <summary>Whether the list holds pay (R-2626); a list that is gone counts as one that does.</summary>
+    public async Task<bool> HoldsPayAsync(string source, Guid? company, CancellationToken ct) =>
+        readers.FirstOrDefault(r => string.Equals(r.Code, source, StringComparison.Ordinal)) is not { } reader || await PhoneGate.HoldsPayAsync(reader, company, ct).ConfigureAwait(false);
+
     /// <summary>The values of the filter <c>companyId</c>, however its letters are written (the lists read their filter without case); an empty one limits nothing and is not counted.</summary>
     public static IReadOnlyList<JsonElement> CompanyFilters(JsonElement query) => query.ValueKind != JsonValueKind.Object ? []
         : [.. query.EnumerateObject().Where(p => p.Name.Equals("companyId", StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined)).Select(p => p.Value)];

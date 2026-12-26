@@ -1083,6 +1083,8 @@ public static class CSharpEmitter
         w.Line();
         w.Line("public bool IsTable => true;");
         w.Line();
+        w.Line($"public bool HoldsPay => {(HoldsPay(t) ? "true" : "false")};");
+        w.Line();
         if (FilterColumns(t).Any(c => c.Name == "company_id"))
         {
             w.Line("public bool LimitsToCompany => true;");
@@ -1195,9 +1197,11 @@ public static class CSharpEmitter
     /// S1.76b (FR-HRM-MSEC-09, R-2318): the endpoints of a table with a salary-class field ask the phone gate of payslips, so a phone that is not trusted, or a person who has not proven the
     /// password again, reads no pay through the generated API either. A browser passes the gate untouched. A module with such a table has a <c>DeviceGate</c> in its Api project.
     /// </summary>
-    private static string PayGate(Table t) => t.Columns.Exists(c => c.FieldClass == "salary")
+    private static string PayGate(Table t) => HoldsPay(t)
         ? $".RequireDeviceGate(global::Erp.{N.ModuleProject(t)}.Api.DeviceGate.PayslipView)"
         : string.Empty;
+
+    private static bool HoldsPay(Table t) => t.Columns.Exists(c => c.FieldClass == "salary");
 
     private static string ResponseType(Column c)
     {

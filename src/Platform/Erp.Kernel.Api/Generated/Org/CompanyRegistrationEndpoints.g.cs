@@ -91,6 +91,8 @@ internal static class CompanyRegistrationEndpoints
 
         public bool IsTable => true;
 
+        public bool HoldsPay => false;
+
         public bool LimitsToCompany => true;
 
         public global::System.Collections.Generic.IReadOnlyCollection<string> NeverReturned => ["value", "valueHmac"];
