@@ -23,6 +23,8 @@ public static class HrmFieldResources
     public static IReadOnlyList<Erp.BuildingBlocks.Application.Security.ResourceAccess> All { get; } =
     [
         new(PayTraceResource, PayTrace, true, (sp, filter, limit, ct) => ScopePreviewQuery.RunAsync(sp.GetRequiredService<HrmDbContext>(), filter, PayResultAccess.Scope, limit, ct)),
+        // S1.84b (re-check S1.84 N2): the position of a work-time trail, whose resource is the permission's own (hrm.trails.read_person, R-1948) and no table.
+        new(Trails.TrailViews.PositionFields.Resource, Trails.TrailViews.PositionFields, true, (sp, filter, limit, ct) => ScopePreviewQuery.RunAsync(sp.GetRequiredService<HrmDbContext>(), filter, Trails.TrailScopes.People, limit, ct)),
     ];
 
     /// <summary>
@@ -30,5 +32,5 @@ public static class HrmFieldResources
     /// nobody opens for others what is closed to them. A new one is added here (architecture test <c>HandWrittenFieldTests</c>).
     /// </summary>
     public static IReadOnlyList<FieldCatalog> HandWritten { get; } =
-        [.. Documents.RecordFileRules.HandWritten, Documents.VaultAccess.PaperFields, Attendance.Location.LocationMapService.PositionFields, Tasks.TaskService.PointFields, Trails.TrailViews.PositionFields];
+        [.. Documents.RecordFileRules.HandWritten, Documents.VaultAccess.PaperFields, Attendance.Location.LocationMapService.PositionFields, Tasks.TaskService.PointFields];
 }

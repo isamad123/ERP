@@ -156,6 +156,22 @@ public sealed class SelfGrantTests(TenancyFixture fx) : IAsyncLifetime
         Done(await GiveAsync(admin, admin, closed));
     }
 
+    [Fact]
+    public async Task FR_KRN_IAM_13_CR_199_R2291_the_position_of_a_work_time_trail_is_compared_and_the_console_shows_it()
+    {
+        // The permission's own resource, no table (re-check S1.84 N2).
+        const string Trails = "hrm.trails.read_person";
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        await _h.AssignAsync(admin, await _h.RoleAsync(Ct, [Trails], Everybody, [("*", "class:restricted", "hidden")]), null, _h.Today, null, Ct);
+        Refused(await GiveAsync(admin, admin, await _h.RoleAsync(Ct, [Trails], Everybody)));
+        var closed = await _h.RoleAsync(Ct, [Trails], Everybody, [("hrm.trails", "position", "hidden")]);
+        Refused(await FieldAsync(admin, closed, "hrm.trails", "position", "read_only"));
+        Assert.Equal(HttpStatusCode.Accepted, (await GiveAsync(admin, admin, closed)).Status); // a sensitive permission: not refused, it waits for a second person
+        var shown = await _h.GetAsync(admin, $"/api/iam/roles/{closed}/field-preview?resource=hrm.trails", Ct);
+        Assert.True(shown.Status == HttpStatusCode.OK, shown.Body);
+        Assert.Equal("position", Assert.Single(shown.Json.GetProperty("fields").EnumerateArray()).GetProperty("field").GetString());
+    }
+
     [Theory]
     [InlineData("permissions")]
     [InlineData("scope")]

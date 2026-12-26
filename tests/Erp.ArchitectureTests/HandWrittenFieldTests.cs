@@ -25,7 +25,7 @@ public sealed class HandWrittenFieldTests
             .Select(x => x.Name)
             .ToList();
         Assert.True(missing.Count == 0, "Add to HrmFieldResources.HandWritten: " + string.Join(", ", missing));
-        Assert.True(HrmFieldResources.HandWritten.Count >= 12, "the list lost an entry");
+        Assert.True(HrmFieldResources.HandWritten.Count + HrmFieldResources.All.Count >= 13, "the list lost an entry");
     }
 
     /// <summary>A record's own file column is in the generated catalogue with the same class.</summary>

@@ -478,14 +478,19 @@ public sealed record ResourceAccess(
 /// so a rule may name them, the role console shows them, and "a rule opens a field only as far as one's own access" covers them (S1.84a, review M2).</param>
 public sealed class ResourceCatalog(IEnumerable<ResourceAccess> resources, IEnumerable<FieldCatalog>? handWritten = null)
 {
-    private readonly ILookup<string, FieldCatalog> _handWritten = (handWritten ?? []).ToLookup(c => c.Resource, StringComparer.Ordinal);
-
     private readonly Dictionary<string, ResourceAccess> _byName = Join(resources, handWritten ?? []).ToDictionary(r => r.Resource, StringComparer.Ordinal);
 
     private static IEnumerable<ResourceAccess> Join(IEnumerable<ResourceAccess> resources, IEnumerable<FieldCatalog> handWritten)
     {
         var extra = handWritten.ToLookup(c => c.Resource, StringComparer.Ordinal);
-        return resources.Select(r => extra[r.Resource].SelectMany(c => c.DesignFields).Where(f => !r.Fields.DesignFields.Any(d => d.Key == f.Key)).DistinctBy(f => f.Key).ToList() is { Count: > 0 } added
+        var known = resources.ToList();
+        var unknown = extra.Select(e => e.Key).Except(known.Select(r => r.Resource), StringComparer.Ordinal).ToList();
+        if (unknown.Count > 0)
+        {
+            throw new InvalidOperationException("Fields made by hand for a resource the catalogue does not know would be dropped unseen: " + string.Join(", ", unknown));
+        }
+
+        return known.Select(r => extra[r.Resource].SelectMany(c => c.DesignFields).Where(f => !r.Fields.DesignFields.Any(d => d.Key == f.Key)).DistinctBy(f => f.Key).ToList() is { Count: > 0 } added
             ? r with { Fields = new FieldCatalog(r.Resource, [.. r.Fields.DesignFields, .. added]) }
             : r);
     }
@@ -494,9 +499,8 @@ public sealed class ResourceCatalog(IEnumerable<ResourceAccess> resources, IEnum
 
     public ResourceAccess? Find(string resource) => _byName.GetValueOrDefault(resource);
 
-    /// <summary>Every field some reader asks field rules about, generated and hand-written, for a resource the host may not know (then the hand-written ones only).</summary>
-    public IEnumerable<FieldInfo> FieldsOf(string resource) =>
-        Find(resource)?.Fields.Fields ?? _handWritten[resource].SelectMany(c => c.Fields).DistinctBy(f => f.Key);
+    /// <summary>Every field some reader asks field rules about, generated and hand-written; none for a resource the host does not know.</summary>
+    public IEnumerable<FieldInfo> FieldsOf(string resource) => Find(resource)?.Fields.Fields ?? [];
 }
 
 /// <summary>
