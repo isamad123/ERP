@@ -32,7 +32,7 @@ internal static partial class YearProofs
         new("10", "a claim paid a rupee too much with the salary", "CARD", August, "claims: paid to the person",
             y => [("update hrm.pay_result_lines l set amount = amount + 1 from hrm.pay_results x, hrm.pay_periods p where x.id = l.result_id and p.id = x.pay_period_id and x.employment_id = $1 and p.start_date = $2 and l.component_id = $3", [Id(y, "CARD"), August, y.Components[Parts.Claim].Id])]),
         new("10", "a card purchase that lost its claim line", "CARD", October, "card purchase of 2031-10-14",
-            y => [("update hrm.card_statement_lines set match_status = 'unmatched', claim_line_id = null where employment_id = $1 and txn_date = '2031-10-14'", [Id(y, "CARD")])]),
+            y => [("update hrm.card_statement_lines set match_status = 'unmatched', match_method = null, matched_at = null, claim_line_id = null, already_reimbursed = false where employment_id = $1 and txn_date = '2031-10-14'", [Id(y, "CARD")])]),
         new("10", "a late statement that looks as if it had moved money", "CARD", June, "already paid to the person",
             y => [("update hrm.card_statement_lines set already_reimbursed = false where employment_id = $1 and txn_date = '2032-05-11'", [Id(y, "CARD")])]),
         new("10", "an advance booked with another amount", "the company", September, "journal: travel advance paid", y => Booked(y, "hrm.travel_advance.recorded", Offsets.AdvancePaid, September)),
