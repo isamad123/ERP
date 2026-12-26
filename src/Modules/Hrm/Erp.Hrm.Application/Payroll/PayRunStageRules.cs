@@ -49,6 +49,12 @@ public static class PayFlags
     /// <summary>S1.54b G9: the check is on but the minimum of the employee's region cannot be read (no table in force, no row for the region, no work location).</summary>
     public const string MinimumWageUnknown = "minimum_wage_unknown";
 
+    /// <summary>S1.82a (R-2171): an early payment in another currency is still open; this run cannot take it off.</summary>
+    public const string EarlyOtherCurrency = "early_other_currency";
+
+    /// <summary>S1.82a (R-2172): an early payment of an earlier month is left out because that month is not final yet; its own run takes it off first.</summary>
+    public const string EarlyMonthOpen = "early_month_open";
+
     /// <summary>S1.75b (R-2064): the period's approved rate is another than the one the employee was calculated with; blocking: recalculate with a fresh snapshot.</summary>
     public const string ExchangeRateChanged = "exchange_rate_changed";
 
@@ -69,7 +75,7 @@ public static class PayFlags
 
     /// <summary>Warnings, in display order: each may be accepted with a reason.</summary>
     public static IReadOnlyList<string> Warnings { get; } =
-        [VarianceAboveThreshold, NoAttendance, MissingTaxId, MissingStatutoryId, ContributionComponentMissing, ContributionNotRegistered, RetroWaiting, DeductionAboveLimit, BelowMinimumWage, MinimumWageUnknown];
+        [VarianceAboveThreshold, NoAttendance, MissingTaxId, MissingStatutoryId, ContributionComponentMissing, ContributionNotRegistered, RetroWaiting, DeductionAboveLimit, BelowMinimumWage, MinimumWageUnknown, EarlyOtherCurrency, EarlyMonthOpen];
 
     /// <summary>Every validation flag, blocking first, then approvals, then warnings.</summary>
     public static IReadOnlyList<string> All { get; } = [.. Blocking, .. Approvals, .. Warnings];
@@ -175,9 +181,14 @@ public static class PayVarianceRules
     /// Whether a run needs a second approver (FR-HRM-PAY-13, ruling Q2): its total net is above the pay group's approval threshold, or (when the run has a
     /// comparison run and the variance setting is set) its total net changed by more than the setting's percent.
     /// </summary>
-    public static bool DualRequired(decimal totalNet, decimal? approvalThreshold, decimal? previousTotalNet, decimal dualVariancePercent) =>
-        (approvalThreshold is { } threshold && totalNet > threshold)
-        || (previousTotalNet is { } previous && Above(totalNet, previous, dualVariancePercent));
+    /// <param name="totalNet">What the run pays out.</param>
+    /// <param name="approvalThreshold">The pay group's threshold, or null.</param>
+    /// <param name="previousTotalNet">The comparison run's total net, before "already paid".</param>
+    /// <param name="dualVariancePercent">The setting's percent.</param>
+    /// <param name="alreadyPaid">S1.82a (R-2177): what the run takes off for early payments. Threshold and comparison are both made before it: an early payment alone asks for no second approver, and paying part of a month early never takes the month below the threshold.</param>
+    public static bool DualRequired(decimal totalNet, decimal? approvalThreshold, decimal? previousTotalNet, decimal dualVariancePercent, decimal alreadyPaid = 0m) =>
+        (approvalThreshold is { } threshold && totalNet + alreadyPaid > threshold)
+        || (previousTotalNet is { } previous && Above(totalNet + alreadyPaid, previous, dualVariancePercent));
 
     /// <summary>
     /// The causes of an employee's change, from the snapshots of both runs (null when the employee is not in that run): joiner (not in the earlier run, or joined
@@ -285,7 +296,7 @@ public static class PayVarianceRules
 
     /// <summary>The input totals by provider, name and component: the attendance provider's alone, or every other provider's.</summary>
     private static Dictionary<(string Provider, string? Name, Guid? Component), (decimal Amount, decimal Units, decimal Value)> Inputs(PaySnapshot s, bool attendance) =>
-        s.Inputs.Where(i => (i.Provider == AttendanceProvider) == attendance)
+        s.Inputs.Where(i => (i.Provider == AttendanceProvider) == attendance && i.Provider != EarlySalaryRules.Provider) // S1.82a (R-2177): already paid is no change of the month's pay
             .GroupBy(i => (i.Provider, i.Name, i.ComponentId))
             .ToDictionary(g => g.Key, g => (g.Sum(i => i.Amount ?? 0m), g.Sum(i => i.Units ?? 0m), g.Sum(i => i.Value ?? 0m)));
 

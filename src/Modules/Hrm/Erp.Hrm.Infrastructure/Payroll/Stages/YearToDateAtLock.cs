@@ -26,6 +26,11 @@ internal static class YearToDateAtLock
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(rows);
+        if (run.Kind == PayRunKinds.EarlySalary)
+        {
+            return []; // S1.82a (R-2105): its tax is provisional and stored nowhere a year to date is read from; the month's regular run works it out and is checked
+        }
+
         var period = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == run.PayPeriodId, ct).ConfigureAwait(false);
 
         // Who could be concerned: people (a rehired one with the earlier employment, as the tax calculator counts them) with a result of another run of this period, or of an earlier period of the tax year
@@ -36,7 +41,7 @@ internal static class YearToDateAtLock
                                join res in db.Set<PayResult>().AsNoTracking() on e2.Id equals res.EmploymentId
                                join other in db.Set<PayRun>().AsNoTracking() on res.PayRunId equals other.Id
                                join p in db.Set<PayPeriod>().AsNoTracking() on res.PayPeriodId equals p.Id
-                               where m.PayRunId == run.Id && m.Status != "excluded" && other.Id != run.Id && other.Kind != PayRunKinds.HeldRelease && res.TaxYear == period.TaxYear && p.StartDate <= period.StartDate
+                               where m.PayRunId == run.Id && m.Status != "excluded" && other.Id != run.Id && !PayRunKinds.NotIncome.Contains(other.Kind) && res.TaxYear == period.TaxYear && p.StartDate <= period.StartDate
                                      && (p.Id == period.Id || res.UpdatedAt >= run.CreatedAt || (other.Status == "cancelled" && other.UpdatedAt >= run.CreatedAt)
                                          || db.Set<PayResultReversal>().Any(v => v.ResultId == res.Id && v.ReversedAt >= run.CreatedAt))
                                select m.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false);
@@ -47,7 +52,7 @@ internal static class YearToDateAtLock
                           join was in db.Set<PayRunEmployee>().AsNoTracking() on e2.Id equals was.EmploymentId
                           join other in db.Set<PayRun>().AsNoTracking() on was.PayRunId equals other.Id
                           join p in db.Set<PayPeriod>().AsNoTracking() on other.PayPeriodId equals p.Id
-                          where m.PayRunId == run.Id && m.Status != "excluded" && other.Id != run.Id && p.TaxYear == period.TaxYear && p.StartDate < period.StartDate && was.UpdatedAt >= run.CreatedAt
+                          where m.PayRunId == run.Id && m.Status != "excluded" && other.Id != run.Id && !PayRunKinds.NotIncome.Contains(other.Kind) && p.TaxYear == period.TaxYear && p.StartDate < period.StartDate && was.UpdatedAt >= run.CreatedAt
                                 && !db.Set<PayResult>().Any(res => res.PayRunId == was.PayRunId && res.EmploymentId == was.EmploymentId)
                           select m.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false);
         concerned = [.. concerned.Union(gone)];

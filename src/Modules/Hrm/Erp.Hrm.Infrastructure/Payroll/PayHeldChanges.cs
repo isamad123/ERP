@@ -16,6 +16,9 @@ internal static class PayHeldChanges
 
     /// <summary>A change of a pay group's approval threshold, which decides dual approval of its runs (S1.38a review finding 1).</summary>
     public const string ThresholdKind = "hrm.pay_group.threshold_change";
+
+    /// <summary>S1.82a (CR-201, R-2099): switching early salary release on or off for a pay group; always held.</summary>
+    public const string EarlyReleaseKind = "hrm.pay_group.early_release_change";
     public const string ApproverCannotSee = "errors.hrm.pay.approver_cannot_see_amounts";
 
     private const string SealPurpose = "hrm.pay.held_change";

@@ -86,6 +86,9 @@
       ],
       "nullable": true
     },
+    "earlyReleaseEnabled": {
+      "type": "boolean"
+    },
     "isActive": {
       "type": "boolean"
     }

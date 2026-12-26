@@ -21,9 +21,9 @@ internal sealed class PayslipGenerator(HrmDbContext db, IClock clock, ICurrentAc
 {
     public static readonly string[] FinalRunStatuses = ["locked", "paid", "posted", "closed"];
 
-    /// <summary>The company's active payslip template (its own, else the one for every company); null when there is none.</summary>
-    public Task<TemplateView?> TemplateAsync(Guid companyId, CancellationToken ct) =>
-        templates.FindActiveAsync(PayslipEvents.TemplateCode, "en", PayslipEvents.OwnerType, companyId, ct);
+    /// <summary>The company's active payslip template (its own, else the one for every company), the early salary slip's for an early run (S1.82a); null when there is none.</summary>
+    public Task<TemplateView?> TemplateAsync(Guid companyId, string runKind, CancellationToken ct) =>
+        templates.FindActiveAsync(runKind == PayRunKinds.EarlySalary ? PayslipEvents.EarlyTemplateCode : PayslipEvents.TemplateCode, "en", PayslipEvents.OwnerType, companyId, ct);
 
     /// <summary>
     /// The next result ids of a run after the cursor <paramref name="after"/> in id order (at most <paramref name="take"/>): those without a current payslip, or every one when regenerating. Excluded and

@@ -135,6 +135,11 @@ internal sealed class ReturnService(
             return PeopleResult.Conflict(ReturnErrors.RunPassThrough, new Dictionary<string, object?> { ["runNos"] = passing });
         }
 
+        if (found.Where(r => r.Kind == Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary).Select(r => r.RunNo).ToList() is { Count: > 0 } early)
+        {
+            return PeopleResult.Conflict(ReturnErrors.RunEarlySalary, new Dictionary<string, object?> { ["runNos"] = early });
+        }
+
         var documentCode = layout!["documentTemplate"]!.GetValue<string>();
         if (await templates.FindActiveAsync(documentCode, "en", ReturnEvents.OwnerType, template.CompanyId, cancellationToken).ConfigureAwait(false) is not { } document
             || !string.Equals(document.Kind, ReturnEvents.ReturnTemplateKind, StringComparison.Ordinal))

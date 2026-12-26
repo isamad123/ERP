@@ -287,6 +287,7 @@ public sealed class MaskingEngine
         await using var tx = await copy.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await Sql.ExecuteAsync(copy, tx, "set local session_replication_role = replica", cancellationToken).ConfigureAwait(false);
         await Sql.ExecuteAsync(copy, tx, JsonTextFunction, cancellationToken).ConfigureAwait(false);
+        await Sql.ExecuteAsync(copy, tx, JsonKeysFunction, cancellationToken).ConfigureAwait(false);
 
         foreach (var table in rules.Values.Where(t => t.Clears).OrderBy(t => t.Table, StringComparer.Ordinal))
         {
@@ -506,6 +507,19 @@ public sealed class MaskingEngine
         $f$
         """;
 
+    /// <summary>The <see cref="MaskingStrategies.JsonKeys"/> rule: the text under the named keys, at any depth, goes as <see cref="JsonTextFunction"/> does it; the rest of the value stays.</summary>
+    private const string JsonKeysFunction = """
+        create or replace function pg_temp.erp_mask_json_keys(j jsonb, keys text[]) returns jsonb language plpgsql immutable as $f$
+        begin
+            return case jsonb_typeof(j)
+                when 'object' then coalesce((select jsonb_object_agg(e.key, case when e.key = any (keys) then pg_temp.erp_mask_json_text(e.value) else pg_temp.erp_mask_json_keys(e.value, keys) end)
+                                             from jsonb_each(j) as e), '{}'::jsonb)
+                when 'array' then coalesce((select jsonb_agg(pg_temp.erp_mask_json_keys(a.value, keys) order by a.n) from jsonb_array_elements(j) with ordinality as a(value, n)), '[]'::jsonb)
+                else j end;
+        end
+        $f$
+        """;
+
     /// <summary>The strategies done in one statement per column (they need no original): empty, placeholder text, empty json, a fixed value, a random secret.</summary>
     private static async Task<long> MaskSetBasedAsync(NpgsqlConnection c, NpgsqlTransaction tx, TableRule table, IReadOnlyDictionary<string, ColumnInfo> present, CancellationToken ct)
     {
@@ -521,6 +535,7 @@ public sealed class MaskingEngine
                 MaskingStrategies.Text => ($"update {target} set {column} = $1 where {column} is not null and {column} <> ''{except}", MaskingValues.TextPlaceholder),
                 MaskingStrategies.Json => ($"update {target} set {column} = case jsonb_typeof({column}) when 'array' then '[]'::jsonb else '{{}}'::jsonb end where {column} is not null{except}", null),
                 MaskingStrategies.JsonText => ($"update {target} set {column} = pg_temp.erp_mask_json_text({column}) where {column} is not null{except}", null),
+                MaskingStrategies.JsonKeys => ($"update {target} set {column} = pg_temp.erp_mask_json_keys({column}, string_to_array($1, ',')) where {column} is not null{except}", rule.Value),
                 MaskingStrategies.Set => ($"update {target} set {column} = $1::{present[rule.Column].Type} where {column} is distinct from $1::{present[rule.Column].Type}{except}", rule.Value),
                 MaskingStrategies.RandomSecret => ($"update {target} set {column} = 'masked:' || replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '') where {column} is not null{except}", null),
                 _ => (null, null),

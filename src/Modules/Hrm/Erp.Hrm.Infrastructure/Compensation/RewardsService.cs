@@ -99,8 +99,11 @@ internal sealed class RewardsStatementReader(
         var results = await (from r in db.Set<PayResult>().AsNoTracking()
                              join run in db.Set<PayRun>().AsNoTracking() on r.PayRunId equals run.Id
                              join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
-                             where r.EmploymentId == employmentId && r.TaxYear == year && Final.Contains(run.Status) && !reversed.Contains(r.Id) && run.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.HeldRelease
+                             where r.EmploymentId == employmentId && r.TaxYear == year && Final.Contains(run.Status) && !reversed.Contains(r.Id) && !Erp.Hrm.Contracts.Payroll.PayRunKinds.NotIncome.Contains(run.Kind)
                              select new { r.Id, r.Gross, r.Deductions, r.Net, r.EmployerCost, r.PayPeriodId, run.CurrencyCode, run.Kind, p.StartDate, p.EndDate }).ToListAsync(ct).ConfigureAwait(false);
+        // S1.82a (R-2105): "already paid" is pay received early, not a deduction of the year.
+        var early = await Payroll.EarlySalary.EarlySalaryLedger.TakenByResultAsync(db, [.. results.Select(r => r.Id)], ct).ConfigureAwait(false);
+        results = [.. results.Select(r => early.TryGetValue(r.Id, out var taken) ? new { r.Id, r.Gross, Deductions = r.Deductions - taken, Net = r.Net + taken, r.EmployerCost, r.PayPeriodId, r.CurrencyCode, r.Kind, r.StartDate, r.EndDate } : r)];
         var currency = results.Select(r => r.CurrencyCode).FirstOrDefault() ?? string.Empty;
         DateOnly? from = results.Count == 0 ? null : results.Min(r => r.StartDate);
         DateOnly? to = results.Count == 0 ? null : results.Max(r => r.EndDate);
@@ -109,7 +112,10 @@ internal sealed class RewardsStatementReader(
                             join c in db.Set<PayComponent>().AsNoTracking() on l.ComponentId equals c.Id
                             where resultIds.Contains(l.ResultId)
                             group l by new { l.ComponentId, c.Code, c.Kind, c.NameI18n } into g
-                            select new { g.Key.Code, g.Key.Kind, g.Key.NameI18n, Amount = g.Sum(x => x.Amount) }).ToListAsync(ct).ConfigureAwait(false);
+                            select new { g.Key.ComponentId, g.Key.Code, g.Key.Kind, g.Key.NameI18n, Amount = g.Sum(x => x.Amount) }).ToListAsync(ct).ConfigureAwait(false);
+        var earlyLines = await Payroll.EarlySalary.EarlySalaryLedger.TakenByComponentAsync(db, resultIds, ct).ConfigureAwait(false);
+        byKind = [.. byKind.Select(l => earlyLines.TryGetValue(l.ComponentId, out var taken) ? new { l.ComponentId, l.Code, l.Kind, l.NameI18n, Amount = l.Amount - taken } : l)
+            .Where(l => l.Amount != 0m || !earlyLines.ContainsKey(l.ComponentId))];
 
         List<object?> Section(params string[] kinds) => [.. byKind.Where(l => kinds.Contains(l.Kind)).OrderBy(l => l.Code, StringComparer.Ordinal).Select(l => (object?)new Dictionary<string, object?>(StringComparer.Ordinal)
         {

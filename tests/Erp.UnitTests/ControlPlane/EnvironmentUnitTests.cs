@@ -93,6 +93,7 @@ public sealed class EnvironmentUnitTests
     {
         Assert.Throws<FormatException>(() => MaskingProfile.Parse("""{"module":"kernel","version":1,"tables":{"iam.users":{"columns":{"email":{"strategy":"scramble"}}}}}"""));
         Assert.Throws<FormatException>(() => MaskingProfile.Parse("""{"module":"kernel","version":1,"tables":{"iam.sessions":{"action":"clear"}}}"""));
+        Assert.Throws<FormatException>(() => MaskingProfile.Parse("""{"module":"hrm","version":1,"tables":{"hrm.pay_runs":{"columns":{"stage_log":{"strategy":"json_keys"}}}}}""")); // S1.82a: it names its keys
         var ok = MaskingProfile.Parse("""{"module":"kernel","version":2,"tables":{"iam.sessions":{"action":"clear","reason":"sign-in sessions of production"}}}""");
         Assert.True(ok.Tables.Single().Clears);
         Assert.Equal(64, ok.Checksum.Length);
