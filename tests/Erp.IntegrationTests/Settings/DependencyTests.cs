@@ -142,6 +142,30 @@ public sealed class DependencyTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1L, (await UsesAsync(admin, $"/api/doc/templates/{template}"))["bank_account"].Count);
     }
 
+    [Fact]
+    public async Task FR_ADM_NAV_06_N1_a_use_that_has_ended_ends_with_the_customers_own_day()
+    {
+        var role = await _h.RoleAsync(Ct, ["org.org_units.read"]);
+        var midnight = new DateTimeOffset(_h.Clock.UtcNow.UtcDateTime.Date.AddDays(1), TimeSpan.Zero);
+        var day = DateOnly.FromDateTime(midnight.UtcDateTime);
+        await _h.AssignAsync(await _h.UserAsync(Ct), role, null, day.AddDays(-9), day.AddDays(1), Ct); // its last day is that day
+        async Task<bool> UsedAsync(TimeSpan utcTime)
+        {
+            _h.Clock.Advance(midnight + utcTime - _h.Clock.UtcNow);
+            return (await UsesAsync(await _h.UserAsync(Ct, null, "tenant_admin"), $"/api/iam/roles/{role}")).ContainsKey("person");
+        }
+
+        try
+        {
+            Assert.True(await UsedAsync(TimeSpan.FromHours(18.5))); // 23:30 in Karachi: still that day
+            Assert.False(await UsedAsync(TimeSpan.FromHours(19.5))); // 00:30 there: the next day has begun, five hours before it does in UTC
+        }
+        finally
+        {
+            _h.Clock.Reset();
+        }
+    }
+
     private async Task<Guid> BothAsync()
     {
         var user = await _h.UserAsync(Ct, null, "hr_admin");
