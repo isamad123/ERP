@@ -1081,6 +1081,21 @@ public static class CSharpEmitter
         w.Line();
         w.Line($"public string ReadPermission => {CodeWriter.CSharpString(N.Permission(t, "read"))};");
         w.Line();
+        w.Line("public bool IsTable => true;");
+        w.Line();
+        if (FilterColumns(t).Any(c => c.Name == "company_id"))
+        {
+            w.Line("public bool LimitsToCompany => true;");
+            w.Line();
+        }
+
+        if (t.Columns.Where(c => c.IsSensitive).ToList() is { Count: > 0 } sealedColumns)
+        {
+            var names = string.Join(", ", sealedColumns.Select(c => CodeWriter.CSharpString(System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(N.Property(t, c)))));
+            w.Line($"public global::System.Collections.Generic.IReadOnlyCollection<string> NeverReturned => [{names}];");
+            w.Line();
+        }
+
         w.Open($"public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<({itg}.ExportColumn Column, string Access)>> ColumnsAsync(global::System.Guid? companyId, global::System.Threading.CancellationToken {ct})");
         w.Line($"var fields = {svc}.GetRequiredService<{sec}.IFieldAccess>(services);");
         w.Line($"var map = await fields.ForAsync({access}.Fields, \"read\", companyId, {ct}).ConfigureAwait(false);");

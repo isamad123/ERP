@@ -181,6 +181,16 @@ public sealed class PortableExportJob : IJobHandler
             parts.Add(new PortablePart(fileId, name, bytes.LongLength, Convert.ToHexStringLower(SHA256.HashData(bytes))));
         });
 
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        await using (var codes = new NpgsqlCommand("select code from iam.permissions", c, tx))
+        await using (var reader = await codes.ExecuteReaderAsync(ct).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                known.Add(reader.GetString(0));
+            }
+        }
+
         foreach (var (table, columns, key) in tables)
         {
             ct.ThrowIfCancellationRequested();
@@ -215,7 +225,9 @@ public sealed class PortableExportJob : IJobHandler
 
             if (!mayRead)
             {
-                omittedTables.Add(new JsonObject { ["table"] = table, ["reason"] = PortableExportRules.NotReadable });
+                // A table no role can open says so, else even the fullest copy would look as if its requester lacked a right (review S1.74d3 L9).
+                var opens = payTable?.Permission ?? governing ?? (resource is null ? null : table + ".read");
+                omittedTables.Add(new JsonObject { ["table"] = table, ["reason"] = opens is not null && known.Contains(opens) ? PortableExportRules.NotReadable : PortableExportRules.NoPermission });
                 continue;
             }
 

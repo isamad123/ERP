@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json.Nodes;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -350,6 +351,85 @@ public sealed class FileExchangeTests(TenancyFixture fx) : FileExchangeTestBase(
             Assert.Contains("code", Encoding.UTF8.GetString(content), StringComparison.OrdinalIgnoreCase);
             Assert.Equal(1, await Rig.ScalarAsync<long>("select count(*) from itg.export_jobs where id = $1 and created_by = $2", Ct, Guid.Parse(Text(run, "exportId")!), owner));
         }
+    }
+
+    [Fact]
+    public async Task FR_ADM_INT_05_R_2570_a_file_for_one_company_holds_no_row_of_another_and_an_unlimited_one_says_so()
+    {
+        var (other, _, _, _) = await Rig.UnitSetupAsync(Ct);
+        var tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        foreach (var (company, code) in new[] { (Company, "OWN" + tag), (other, "OTH" + tag) })
+        {
+            await Rig.ExecAsync("insert into org.branches (id, company_id, code, name_i18n, is_active, created_at, created_by, updated_at, updated_by) values ($1, $2, $3, '{\"en\":\"Branch\"}', true, now(), $4, now(), $4)", Ct, Guid.CreateVersion7(), company, code, BaselineSeed.SystemUserId);
+        }
+
+        var owner = await SenderAsync();
+        JsonNode Body(string folder, string filter, string source = "org.branches", string[]? columns = null)
+        {
+            Directory.CreateDirectory(Path.Combine(Own, folder));
+            var body = JsonSerializer.SerializeToNode(Outbound(folder, source: source, columns: columns))!;
+            body["query"] = JsonNode.Parse(filter);
+            return body;
+        }
+
+        async Task<string> DeliveredAsync(Guid exchange, string folder)
+        {
+            await RunAsync(exchange, by: owner);
+            Assert.Equal("done", Text((await RunsAsync(exchange, owner))[0], "status"));
+            return await File.ReadAllTextAsync(Assert.Single(Directory.GetFiles(Path.Combine(Own, folder))), Ct);
+        }
+
+        // The file itself is read: that is what a bank or a partner gets.
+        var limited = await CreateAsync(Body("one", $$"""{"companyId":"{{Company}}"}"""), owner);
+        var file = await DeliveredAsync(limited, "one");
+        Assert.Contains("OWN" + tag, file, StringComparison.Ordinal);
+        Assert.DoesNotContain("OTH" + tag, file, StringComparison.Ordinal);
+        Assert.False((await Rig.GetAsync($"{Base}/{limited}", Ct, owner)).Json.GetProperty("allCompanies").GetBoolean());
+
+        // Without the filter, or with an empty one, the file holds both, and the exchange says so.
+        foreach (var (folder, filter) in new[] { ("all", "{}"), ("empty", """{"companyId":null}""") })
+        {
+            var all = await CreateAsync(Body(folder, filter), owner);
+            Assert.True((await Rig.GetAsync($"{Base}/{all}", Ct, owner)).Json.GetProperty("allCompanies").GetBoolean());
+            Assert.Contains("OTH" + tag, await DeliveredAsync(all, folder), StringComparison.Ordinal);
+        }
+
+        // Another company than the exchange's, twice with two spellings, or a list that shows a company and knows no such filter: refused, never dropped in silence.
+        var admin = await PersonAsync(null, "itg.file_exchanges.manage", "itg.exports.run", "org.branches.read", "ntf.subscriptions.read", "org.companies.read");
+        foreach (var body in new[]
+        {
+            Body("x", $$"""{"companyId":"{{other}}"}"""), Body("x", $$"""{"companyId":"{{Company}}","CompanyID":"{{other}}"}"""), Body("x", """{"companyId":["a"]}"""),
+            Body("x", $$"""{"companyId":"{{Company}}"}""", "ntf.subscriptions", ["companyId"]), Body("x", $$"""{"companyId":"{{Company}}"}""", "org.companies", ["code"]),
+        })
+        {
+            var refused = await Rig.PostJsonAsync(Base, body, Ct, admin);
+            Assert.True(refused.Status == HttpStatusCode.BadRequest, $"{body.ToJsonString()}: {refused.Status} {refused.Text}");
+        }
+
+        await ExpectAsync(HttpStatusCode.BadRequest, "errors.file_exchange.company_filter", Rig.PostJsonAsync(Base, Body("x", $$"""{"companyId":"{{Company}}"}""", "ntf.subscriptions", ["companyId"]), Ct, admin));
+        await ExpectAsync(HttpStatusCode.BadRequest, "errors.file_exchange.company_filter", Rig.PostJsonAsync(Base, Body("x", $$"""{"companyId":"{{other}}"}"""), Ct, admin));
+
+        // One that was saved before this rule stops at its next run and delivers nothing.
+        await Rig.ExecAsync("update itg.file_exchanges set definition = jsonb_set(definition, '{query,companyId}', to_jsonb($2::text)) where id = $1", Ct, limited, other.ToString("D"));
+        await RunAsync(limited, by: owner);
+        Assert.Equal(("failed", "errors.file_exchange.company_filter"), (Text((await RunsAsync(limited, owner))[0], "status"), Text((await RunsAsync(limited, owner))[0], "errorKey")));
+        Assert.Single(Directory.GetFiles(Path.Combine(Own, "one")));
+    }
+
+    [Fact]
+    public async Task FR_ADM_INT_05_R_2573_what_the_product_keeps_in_is_refused_at_save_and_at_the_next_run()
+    {
+        var owner = await PersonAsync(null, "itg.file_exchanges.manage", "itg.exports.run", "org.branches.read", "ntf.outbound_messages.read", "wf.workflow_tasks.read", "itg.webhook_deliveries.read", "org.company_bank_accounts.read");
+        foreach (var (source, column) in new[] { ("ntf.outbound_messages", "status"), ("wf.workflow_tasks", "status"), ("itg.webhook_deliveries", "payload"), ("org.company_bank_accounts", "iban") })
+        {
+            await ExpectAsync(HttpStatusCode.BadRequest, "errors.file_exchange.kept_in", Rig.PostJsonAsync(Base, Outbound(source: source, columns: [column]), Ct, owner));
+        }
+
+        var exchange = await CreateAsync(Outbound(), owner);
+        await Rig.ExecAsync("update itg.file_exchanges set source = 'ntf.outbound_messages', definition = jsonb_set(definition, '{columns}', '[\"status\"]') where id = $1", Ct, exchange);
+        await RunAsync(exchange, by: owner);
+        Assert.Equal(("failed", "errors.file_exchange.kept_in"), (Text((await RunsAsync(exchange, owner))[0], "status"), Text((await RunsAsync(exchange, owner))[0], "errorKey")));
+        Assert.Empty(Directory.GetFiles(Path.Combine(Own, "out")));
     }
 
     [Fact]

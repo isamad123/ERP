@@ -21,6 +21,9 @@ public static partial class PortableExportRules
     /// <summary>The requester's own field security or data scope does not let them read it (R-1604).</summary>
     public const string NotReadable = "not_readable_by_requester";
 
+    /// <summary>No permission of the product opens this table, so it is in nobody's copy, whatever roles the requester holds (S1.74d4, review S1.74d3 L9).</summary>
+    public const string NoPermission = "no_permission";
+
     /// <summary>A sealed value with no reviewed reveal right: nobody takes it out in this copy.</summary>
     public const string Sealed = "sealed";
 
@@ -62,6 +65,10 @@ public static partial class PortableExportRules
         ["hrm.headcount_plan_lines"] = "hrm.headcount_plans.read", ["iam.sod_rules"] = "iam.sod.read", ["iam.sod_findings"] = "iam.sod.read", ["iam.support_grant_mirrors"] = "iam.support_grants.read",
         ["iam.user_group_members"] = "iam.user_groups.read", ["iam.role_permissions"] = "iam.roles.read", ["iam.role_data_scopes"] = "iam.roles.read",
         ["cfg.status_model_rules"] = "cfg.status_models.read",
+        // S1.74d4 (review L6): company data the product already shows to the holder of this one right. What a requester wrote after closing a ticket (the comment of a rating) is shown to nobody and stays sealed.
+        ["hrm.helpdesk_tickets"] = "hrm.helpdesk.manage", ["hrm.helpdesk_messages"] = "hrm.helpdesk.manage", ["hrm.helpdesk_ticket_links"] = "hrm.helpdesk.manage", ["hrm.helpdesk_ratings"] = "hrm.helpdesk.manage",
+        ["hrm.resources"] = "hrm.assets.manage", ["hrm.resource_assignments"] = "hrm.assets.manage",
+        ["iam.security_alert_rules"] = "iam.security_alerts.read", ["iam.api_client_usage"] = "iam.api_clients.read", ["itg.accounting_event_exports"] = "itg.accounting_events.read",
     };
 
     /// <summary>Set-up tables with no resource of their own and nothing about a person's life in them: the export permission is enough.</summary>
@@ -85,7 +92,7 @@ public static partial class PortableExportRules
         ["hrm.candidates.national_id"] = "hrm.candidates.reveal_id", ["hrm.employee_bank_accounts.account_number"] = "hrm.employee_bank_accounts.reveal",
         ["hrm.employee_bank_accounts.iban"] = "hrm.employee_bank_accounts.reveal", ["hrm.payment_lines.account_number"] = "hrm.payment_lines.reveal",
         ["hrm.payment_lines.iban"] = "hrm.payment_lines.reveal", ["hrm.employment_statutory_registrations.registration_no"] = "hrm.employment_statutory_registrations.reveal",
-        ["hrm.assets.serial"] = "hrm.assets.read_value",
+        ["hrm.assets.serial"] = "hrm.assets.read_value", ["hrm.helpdesk_messages.body"] = "hrm.helpdesk.manage",
     };
 
     public static string? RevealPermission(string column) => Reveal.GetValueOrDefault(column);
@@ -103,7 +110,7 @@ public static partial class PortableExportRules
         ["iam.login_attempts"] = Security, ["iam.one_time_tokens"] = Security, ["iam.trusted_devices"] = Security, ["iam.field_key_hosts"] = Security,
         ["ntf.push_tokens"] = Security, ["ntf.outbound_messages"] = Security, ["hrm.payslip_passwords"] = Security, ["hrm.candidate_verifications"] = Security, ["hrm.public_rate_windows"] = Machinery,
         ["iam.maker_checker_requests"] = Machinery, ["cfg.form_drafts"] = Machinery, ["ntf.in_app_items"] = Machinery, ["itg.client_actions"] = Machinery, ["itg.upload_sessions"] = Machinery,
-        ["itg.portable_exports"] = Machinery, ["itg.file_exchange_runs"] = Machinery, ["itg.connector_events"] = Machinery, ["doc.print_jobs"] = Machinery, ["iam.devices"] = Security,
+        ["itg.portable_exports"] = Machinery, ["itg.file_exchange_runs"] = Machinery, ["itg.connector_events"] = Machinery, ["iam.api_client_windows"] = Machinery, ["doc.print_jobs"] = Machinery, ["iam.devices"] = Security,
         ["hrm.case_members"] = Confidential, ["hrm.case_notes"] = Confidential, ["hrm.case_stage_log"] = Confidential, ["hrm.case_actions"] = Confidential, ["hrm.case_exports"] = Confidential,
         ["hrm.cases"] = Confidential, ["hrm.case_anonymous_reporters"] = Anonymous, ["hrm.survey_responses"] = Anonymous, ["hrm.poll_votes"] = Anonymous, ["hrm.review_assignments"] = Anonymous, ["hrm.survey_holds"] = Anonymous, ["hrm.poll_holds"] = Anonymous,
     };

@@ -146,6 +146,7 @@ describe('FR-ADM-DAT-09 the copy of all company data', () => {
   it('gives the files with their checksums to the person who asked, and to nobody else', async () => {
     open([copy()]);
     expect(await screen.findByText('abc123')).toBeTruthy();
+    expect(screen.getByText(/delete them when they are no longer needed/)).toBeTruthy(); // L8
     expect(screen.getByRole('button', { name: 'Download export-1.zip' })).toBeTruthy();
     cleanup();
     open([copy({ requestedBy: 'u9' }), copy({ id: 'p2', requestedBy: 'u9', status: 'approved', parts: [] })]);
