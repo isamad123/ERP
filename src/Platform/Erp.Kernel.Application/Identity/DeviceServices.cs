@@ -224,10 +224,10 @@ public interface IKnownDevices
 {
     /// <summary>
     /// The person whose device this provably is, or null. With <paramref name="login"/> only when it is that person's own user name or e-mail; a proof of somebody else's account answers like
-    /// no proof at all.
+    /// no proof at all. A browser's mark ends with a new password, with "sign out everywhere", with a disabled user and when its session was ended as not wanted; an ordinary sign-out keeps it.
     /// </summary>
     Task<Guid?> OwnerAsync(string? browserMark, string? installId, string? login, CancellationToken cancellationToken);
 
-    /// <summary>The browser's mark after a completed sign-in: the person of the session first, then the people the earlier mark named (a shared computer).</summary>
+    /// <summary>The browser's mark after a completed sign-in: this session first, then those of other people the earlier mark named (a shared computer).</summary>
     Task<string?> MarkAsync(string? earlierMark, Guid sessionId, CancellationToken cancellationToken);
 }

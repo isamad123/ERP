@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Attendance;
@@ -224,7 +225,32 @@ public sealed class LetterTests(TenancyFixture fx) : IAsyncLifetime
         Assert.All(await Task.WhenAll(Doors(plain).Select(ReadAsync)), a => Assert.Equal(HttpStatusCode.OK, a.Status));
         Assert.Equal(HttpStatusCode.NotFound, (await ReadAsync($"{Letters}/{Guid.NewGuid()}")).Status); // no gate for what is not there: the answer says nothing
 
+        // The customer's own page template prints into the answer itself: the same letter, the same gate (review N6), also when the template names no salary field.
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var template = await _h.PostAsync(admin, "/api/doc/templates", new
+        {
+            code = "own_page_" + Guid.NewGuid().ToString("N")[..8], name = new { en = "Own page" }, kind = "letter", entityType = "hrm.employee_letters", language = "en", outputFormat = "html",
+            body = "<p>{{ employee.full_name }}</p>",
+        }, Ct);
+        Assert.True(template.Status == HttpStatusCode.Created, template.Body);
+        var templateId = template.Json.GetProperty("id").GetGuid();
+        var version = (await _h.GetAsync(admin, $"/api/doc/templates/{templateId}/versions", Ct)).Json.EnumerateArray().Single();
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, $"/api/doc/templates/versions/{version.GetProperty("id").GetGuid()}/activate", new { rowVersion = version.GetProperty("rowVersion").GetInt64() }, Ct)).Status);
+        async Task<(HttpStatusCode Status, string Body)> PrintAsync(Guid id)
+        {
+            using var response = await phone.PostAsJsonAsync("/api/doc/templates/generate", new { templateId, ownerId = id }, Ct);
+            return (response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
+        }
+
+        var page = await PrintAsync(salary);
+        Assert.True(page.Status == HttpStatusCode.Forbidden && page.Body.Contains("errors.iam.step_up.required", StringComparison.Ordinal), page.Body);
+        page = await PrintAsync(plain);
+        Assert.True(page.Status == HttpStatusCode.Created && page.Body.Contains("content", StringComparison.Ordinal), page.Body);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(r.User, "/api/doc/templates/generate", new { templateId, ownerId = salary }, Ct)).Status); // a browser
+
         await _h.ExecAsync("update iam.sessions set step_up_at = $2 where id = $1", Ct, session, now);
+        page = await PrintAsync(salary);
+        Assert.True(page.Status == HttpStatusCode.Created, page.Body);
         Assert.All(await Task.WhenAll(Doors(salary).Select(ReadAsync)), a => Assert.Equal(HttpStatusCode.OK, a.Status));
     }
 

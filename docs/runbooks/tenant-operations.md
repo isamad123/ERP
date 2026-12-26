@@ -392,7 +392,8 @@ secret store**. Back up the secret store after a rotation. In SaaS the vendor's 
   customers, the vendor console and `/api/iam/oauth/token`. Counted per API host. Attempts sent at the same moment hold a place each, so the limit is not passed by a burst; more right passwords than places wait a moment.
 - **Who still gets in (R-2321, product owner 2026-12-26):** the people of every other customer, and a phone or browser the person has signed in from before, for that person's own account and up to 60 failures a minute of its
   own. So only **new** devices wait, for as long as somebody behind the same address (an office, a hotel, a mobile network) goes on failing. Find the address (below) and block it at the front proxy; an office's own address:
-  find the machine. A phone reported lost is revoked or blocked and is not known any more. The browser's proof is the cookie `__Secure-erp_kb`; clearing the browser's data makes it a new device. The vendor console has its own
+  find the machine. A phone reported lost is revoked or blocked and is not known any more. The browser's proof is the cookie `__Secure-erp_kb`; clearing the browser's data makes it a new device, and so do a new password, "sign out everywhere", a disabled user and
+  ending that session as not wanted: after any of these the person signs in there once from an address that is not stopped, or in the next free minute. The vendor console has its own
   count and no such pass.
 - Requests for a password link always answer the same, so each one counts: 20 a minute per address.
 - Host settings `SignIn__FailuresPerAddressPerMinute` (default 60) and `SignIn__PasswordLinksPerAddressPerMinute` (default 20); 0 = off, only when the front proxy limits these paths itself.

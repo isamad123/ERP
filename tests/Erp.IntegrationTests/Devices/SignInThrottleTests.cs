@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.BuildingBlocks.Domain.Time;
@@ -97,5 +98,80 @@ public sealed class SignInThrottleTests
 
         Assert.Equal(HttpStatusCode.TooManyRequests, (await client.PostAsync(new Uri("/step", UriKind.Relative), null, Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync(new Uri("/other", UriKind.Relative), null, Ct)).StatusCode);
+    }
+
+    /// <summary>A body whose sender never finishes: every read says so and then waits for ever.</summary>
+    private sealed class Trickle(SemaphoreSlim reading) : MemoryStream
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            reading.Release();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return 0;
+        }
+    }
+
+    private sealed record Named(string? Login);
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-08")]
+    public async Task FR_HRM_MSEC_08_S176b_L7_requests_that_never_finish_sending_hold_no_place_and_stop_nobody()
+    {
+        using var reading = new SemaphoreSlim(0);
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        builder.Services.AddSingleton<IStartupFilter, TestRemoteAddressFilter>();
+        builder.Services.AddSingleton<IClock>(new TestClock());
+        builder.Services.AddSingleton(new FailedSignInCounters(TimeProvider.System));
+        builder.Services.AddSingleton(new SignInThrottleOptions { FailuresPerAddressPerMinute = 2, Patience = TimeSpan.FromHours(1) });
+        builder.Services.AddSingleton<ISignInLimitLog>(new Recorded());
+        builder.Services.AddSingleton<ITenantContext, NoCustomer>();
+        await using var app = builder.Build();
+        app.Use((context, next) =>
+        {
+            if (context.Request.Headers.ContainsKey("X-Trickle"))
+            {
+                context.Request.Body = new Trickle(reading);
+            }
+
+            return next(context);
+        });
+        app.UseRouting();
+        app.UseErpSignInThrottle();
+        app.MapPost("/step", (Named body) => Results.Ok(body)).WithMetadata(new IdentityEndpointMetadata("anonymous", null, AllowedWhenReadOnly: true));
+        await app.StartAsync(Ct);
+        using var client = app.GetTestClient();
+        client.DefaultRequestHeaders.Add("X-Test-Remote-Address", "203.0.113.43");
+        using var hangUp = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var unfinished = Enumerable.Range(0, 5).Select(async _ =>
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/step") { Content = JsonContent.Create(new Named("a")) };
+            request.Headers.Add("X-Trickle", "1");
+            using var answer = await client.SendAsync(request, hangUp.Token);
+        }).ToArray();
+        for (var i = 0; i < unfinished.Length; i++)
+        {
+            Assert.True(await reading.WaitAsync(TimeSpan.FromSeconds(60), Ct)); // each is being read now
+        }
+
+        // More of them than there are places, and still the next person is answered; so are more than there are places after the unfinished ones hung up: they are no failed sign-ins.
+        async Task<HttpStatusCode> SignInAsync()
+        {
+            using var answer = await client.PostAsJsonAsync("/step", new Named("b"), Ct).WaitAsync(TimeSpan.FromSeconds(60), Ct);
+            return answer.StatusCode;
+        }
+
+        Assert.Equal(HttpStatusCode.OK, await SignInAsync());
+        await hangUp.CancelAsync();
+        foreach (var request in unfinished)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
+        }
+
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(HttpStatusCode.OK, await SignInAsync());
+        }
     }
 }

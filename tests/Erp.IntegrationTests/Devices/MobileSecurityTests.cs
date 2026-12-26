@@ -315,7 +315,22 @@ public sealed class MobileSecurityTests(TenancyFixture fx) : IAsyncLifetime
             (await BrowserAsync(browserUser, IdentityHarness.Password, foreign, Office)).Reply,
             await RawAsync($$$"""{"login":"{{{phone.Login}}}","Login":"{{{other}}}","password":"{{{IdentityHarness.Password}}}","device":{"installId":"{{{phone.Install}}}","platform":"android","appVersion":"1.4.0"}}""", Office),
         };
+        // A body the server cannot take a name from proves nothing either (review M5): sent in pieces without a stated length, filled up with blanks, no name at all, no JSON, and a request for
+        // a password link in a colleague's name.
+        var pass = $$"""{"login":"{{other}}","password":"{{IdentityHarness.Password}}"}""";
+        refused.AddRange([
+            await RawAsync(pass, Office, mark, pieces: true), await RawAsync(pass + new string(' ', 15_000), Office, mark), await RawAsync("{\"password\":\"x\"}", Office, mark),
+            await RawAsync("{\"login\":\" \",\"password\":\"x\"}", Office, mark), await RawAsync("[", Office, mark),
+        ]);
         Assert.All(refused, r => Assert.Equal(HttpStatusCode.TooManyRequests, r.Status));
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await RawAsync(pass, Office, mark, type: "text/plain")).Status); // no step takes it: refused before any step is chosen
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await RawAsync(pass + new string(' ', 17_000), Office, mark)).Status); // larger than any sign-in: not looked at
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await RawAsync(pass + new string(' ', 17_000), Office, mark, pieces: true)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await RawAsync($$"""{"login":"{{browserUser}}","password":"{{IdentityHarness.Password}}"}""", Office, mark, pieces: true)).Status); // its own person, in pieces too
+        await Task.WhenAll(Enumerable.Range(0, Links).Select(_ => RawAsync("{\"login\":\"nobody\"}", Office, path: "/api/iam/auth/password/forgot")));
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await RawAsync($$"""{"login":"{{other}}"}""", Office, mark, path: "/api/iam/auth/password/forgot")).Status);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await RawAsync("{}", Office, mark, path: "/api/iam/auth/password/forgot")).Status);
+        Assert.Equal(HttpStatusCode.Accepted, (await RawAsync($$"""{"login":"{{browserUser}}"}""", Office, mark, path: "/api/iam/auth/password/forgot")).Status);
         Assert.Single(refused.Select(r => (r.Text("title"), r.Text("limit"), r.RetryAfter)).Distinct());
 
         // A revoked phone is not known any more.
@@ -332,6 +347,83 @@ public sealed class MobileSecurityTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.TooManyRequests, (await SignInAsync(C, phone.Login, phone.Install, address: Office)).Status);
         Assert.Equal(1L, await h.CountAsync(C, "select count(*) from iam.user_credentials where user_id = $1 and locked_until is not null", Ct, phone.User));
         Assert.Equal(HttpStatusCode.OK, (await BrowserAsync(browserUser, IdentityHarness.Password, mark, Office)).Status);
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-08")]
+    public async Task FR_HRM_MSEC_08_S176b_R_2321_the_mark_of_a_browser_ends_with_a_new_password_a_disabled_user_and_sign_out_everywhere_and_outlives_an_ordinary_sign_out()
+    {
+        const string Home = "203.0.113.41";
+        const string Office = "203.0.113.42";
+        const string NewPassword = "Another-Pass-93";
+        h.Clock.Advance(-TimeSpan.FromSeconds(60 + h.Clock.UtcNow.Second)); // the start of the last minute: an access token is checked by the real clock, so it may not begin later
+        await Task.WhenAll(Enumerable.Range(0, Failures).Select(i => BrowserAsync("nobody" + i, "Wrong-Pass-1", null, Office)));
+
+        // Everything below happens in the one minute the office's address is stopped. Each person used their browser at home before.
+        async Task<(Guid User, string Login, string Access, string Mark)> PersonAsync(string? earlierMark = null)
+        {
+            var (user, login, _) = await h.ActiveUserAsync(C, Ct);
+            h.Clock.Advance(TimeSpan.FromSeconds(1));
+            var home = await BrowserAsync(login, IdentityHarness.Password, earlierMark, Home);
+            Assert.Equal(HttpStatusCode.OK, home.Status);
+            h.Clock.Advance(TimeSpan.FromSeconds(1));
+            return (user, login, home.Reply.Text("accessToken")!, home.Mark!);
+        }
+
+        async Task<HttpStatusCode> AtOfficeAsync(string login, string mark, string password = IdentityHarness.Password) => (await BrowserAsync(login, password, mark, Office)).Status;
+
+        // An ordinary sign-out keeps the mark: the same person signs in there again tomorrow.
+        var a = await PersonAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(C, HttpMethod.Post, "/api/iam/auth/sign-out", token: a.Access)).Status);
+        Assert.Equal(HttpStatusCode.OK, await AtOfficeAsync(a.Login, a.Mark));
+
+        // "Sign out everywhere", also when no session was open any more: the mark from before it is worth nothing, a new sign-in earns a new one.
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(C, HttpMethod.Post, $"/api/iam/users/{a.User}/revoke-sessions", new { reason = "lost laptop" }, h.AdminToken(C))).Status);
+        Assert.Equal(HttpStatusCode.TooManyRequests, await AtOfficeAsync(a.Login, a.Mark));
+        var b = await PersonAsync();
+        await SendAsync(C, HttpMethod.Post, "/api/iam/auth/sign-out", token: b.Access);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(C, HttpMethod.Post, $"/api/iam/users/{b.User}/revoke-sessions", new { reason = "lost laptop" }, h.AdminToken(C))).Status);
+        Assert.Equal(HttpStatusCode.TooManyRequests, await AtOfficeAsync(b.Login, b.Mark));
+        h.Clock.Advance(TimeSpan.FromSeconds(1));
+        var again = await BrowserAsync(b.Login, IdentityHarness.Password, b.Mark, Home);
+        Assert.Equal(HttpStatusCode.OK, await AtOfficeAsync(b.Login, again.Mark!));
+
+        // A password reset by e-mail and a password changed by the person.
+        var c = await PersonAsync();
+        Assert.Equal(HttpStatusCode.Accepted, (await SendAsync(C, HttpMethod.Post, "/api/iam/auth/password/forgot", new { login = c.Login }, address: Home)).Status);
+        var link = (await h.EmailedAsync(C, c.User, "identity.password_reset", Ct))!["link"];
+        var token = Uri.UnescapeDataString(link[Erp.Kernel.Infrastructure.Identity.IdentityEmailService.ResetLinkPath.Length..]);
+        Assert.Equal(HttpStatusCode.OK, await AtOfficeAsync(c.Login, c.Mark)); // asking for the link ends nothing
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(C, HttpMethod.Post, "/api/iam/auth/password/reset", new { token, newPassword = NewPassword }, address: Home)).Status);
+        Assert.Equal(HttpStatusCode.TooManyRequests, await AtOfficeAsync(c.Login, c.Mark, NewPassword));
+
+        var d = await PersonAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(C, HttpMethod.Post, "/api/iam/me/password", new { currentPassword = IdentityHarness.Password, newPassword = NewPassword }, d.Access)).Status);
+        Assert.Equal(HttpStatusCode.TooManyRequests, await AtOfficeAsync(d.Login, d.Mark, NewPassword));
+
+        // A disabled user, and the same user enabled again.
+        var e = await PersonAsync();
+        foreach (var status in new[] { "disabled", "active" })
+        {
+            Assert.Equal(status == "disabled" ? HttpStatusCode.OK : HttpStatusCode.NoContent, (await SendAsync(C, HttpMethod.Post, $"/api/iam/users/{e.User}/status", new { status, reason = "test" }, h.AdminToken(C))).Status);
+            Assert.Equal(HttpStatusCode.TooManyRequests, await AtOfficeAsync(e.Login, e.Mark));
+        }
+
+        // One session the person ended themself as not theirs: that browser is not known any more.
+        var f = await PersonAsync();
+        var session = new JsonWebTokenHandler().ReadJsonWebToken(f.Access).GetClaim("sid").Value;
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(C, HttpMethod.Delete, "/api/iam/me/sessions/" + session, token: f.Access)).Status);
+        Assert.Equal(HttpStatusCode.TooManyRequests, await AtOfficeAsync(f.Login, f.Mark));
+
+        // A shared computer: both people are known there, and one of them ending everything takes nothing from the other. A second sign-in of one person does not push the other out.
+        var g = await PersonAsync();
+        var i = await PersonAsync(g.Mark);
+        var shared = (await BrowserAsync(i.Login, IdentityHarness.Password, i.Mark, Home)).Mark!;
+        Assert.Equal(i.Mark.Length, shared.Length);
+        await SendAsync(C, HttpMethod.Post, $"/api/iam/users/{i.User}/revoke-sessions", new { reason = "test" }, h.AdminToken(C));
+        Assert.Equal(HttpStatusCode.OK, await AtOfficeAsync(g.Login, shared));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await AtOfficeAsync(i.Login, shared));
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await BrowserAsync(i.Login, IdentityHarness.Password, null, Office)).Status); // the office is still stopped: every pass above was the mark's
     }
 
     private sealed record BrowserReply(Reply Reply, string? Mark)
@@ -364,13 +456,46 @@ public sealed class MobileSecurityTests(TenancyFixture fx) : IAsyncLifetime
         return new BrowserReply(new Reply(response.StatusCode, await response.Content.ReadAsStringAsync(Ct), null, response.Headers.RetryAfter?.ToString()), cookie?.Split(';')[0][(BrowserCookies.KnownCookie.Length + 1)..]);
     }
 
-    private async Task<Reply> RawAsync(string body, string address)
+    private async Task<Reply> RawAsync(string body, string address, string? mark = null, bool pieces = false, string type = "application/json", string path = "/api/iam/auth/sign-in")
     {
         using var client = TenancyFixture.Client(h.App, TenancyFixture.HostOf(C));
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/iam/auth/sign-in") { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = pieces ? new Pieces(body, type) : new StringContent(body, Encoding.UTF8, type) };
         request.Headers.Add("X-Test-Remote-Address", address);
+        if (mark is not null)
+        {
+            request.Headers.Add(BrowserCookies.ClientHeader, BrowserCookies.WebClient);
+            request.Headers.Add("Cookie", $"{BrowserCookies.KnownCookie}={mark}");
+        }
+
         using var response = await client.SendAsync(request, Ct);
         return new Reply(response.StatusCode, await response.Content.ReadAsStringAsync(Ct), null, response.Headers.RetryAfter?.ToString());
+    }
+
+    /// <summary>A body without a stated length, sent in small pieces.</summary>
+    private sealed class Pieces : HttpContent
+    {
+        private readonly byte[] _body;
+
+        public Pieces(string body, string type)
+        {
+            _body = Encoding.UTF8.GetBytes(body);
+            Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(type);
+        }
+
+        protected override async Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context)
+        {
+            foreach (var piece in _body.Chunk(1000))
+            {
+                await stream.WriteAsync(piece);
+                await stream.FlushAsync();
+            }
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
     }
 
     [Fact]
@@ -463,12 +588,20 @@ public sealed class MobileSecurityTests(TenancyFixture fx) : IAsyncLifetime
             return (policy.GetProperty("inactivityLockMinutes").GetInt32(), policy.GetProperty("sessionIdleMinutes").GetInt32(), policy.GetProperty("sessionAbsoluteMinutes").GetInt32());
         }
 
-        var signIn = await SignInAsync(C, login, "inst-" + Guid.NewGuid().ToString("N"));
+        var install = "inst-" + Guid.NewGuid().ToString("N");
+        var signIn = await SignInAsync(C, login, install);
         Assert.Equal((2, 600, 3000), await PolicyAsync(signIn.Text("accessToken")!));
         Assert.Equal((5, 10080, 43200), await PolicyAsync(other.Access)); // somebody without the roles keeps the customer's values
 
         // The server applies the times itself, not only the app: the session it made ends after them.
         Assert.Equal(1, await h.CountAsync(C, "select count(*) from iam.sessions where user_id = $1 and device_id is not null and expires_at - created_at <= interval '3000 minutes'", Ct, user));
+        Task<Reply> RefreshAsync(string? token, string by) => SendAsync(C, HttpMethod.Post, "/api/iam/auth/refresh", new { refreshToken = token, device = Device(by) });
+        var within = await RefreshAsync(signIn.Text("refreshToken"), install);
+        Assert.Equal(HttpStatusCode.OK, within.Status);
+        h.Clock.Advance(TimeSpan.FromMinutes(601)); // left alone for longer than the role allows: the server ends the session, whatever the app says
+        Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(within.Text("refreshToken"), install)).Status);
+        Assert.Equal(1, await h.CountAsync(C, "select count(*) from iam.sessions where user_id = $1 and revoked_reason = 'idle_timeout'", Ct, user));
+        Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(other.Refresh, other.Install)).Status); // the one without the role goes on
     }
 
     [Fact]

@@ -82,7 +82,7 @@ The phone build of the same commit (CI part `mobile-build`) passed its package r
 
 What these runs do not show: nobody signs in, so "no session value in the preferences" was true of an app that held no session (the vault's unit tests and the source gate prove where a session is kept), and an emulator has
 no hardware-backed key store. **Not proven on any device:** a sign-in against a server that answers a redirect, a biometric key made invalid by a new fingerprint (R-867), the wipe and the change of person from start to
-end. They are proven in unit tests of the same code and are on the tester's list; the owner's own run on a real phone is in `docs/release/release-checklist-1.1.md`.
+end. They are proven in unit tests of the same code and are on the tester's list; the owner's own run on a real phone is line H6 of `docs/release/go-live-checklist-1.md`.
 
 ## 6. Public addresses the phone or its users can reach
 | Surface | Result | Evidence |

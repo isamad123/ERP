@@ -8,6 +8,7 @@ using Erp.Kernel.Domain.ControlPlane;
 using Erp.Kernel.Domain.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -42,8 +43,8 @@ public sealed class SignInThrottleOptions
 /// </summary>
 public static partial class SignInThrottle
 {
-    /// <summary>A sign-in body is far smaller; a larger one is not read for a proof of a known device.</summary>
-    private const int MaxProofBody = 16 * 1024;
+    /// <summary>The body of a sign-in step is far smaller; a larger one is refused before anything is done with it.</summary>
+    private const int MaxBody = 16 * 1024;
 
     /// <summary>Call after <c>UseRouting</c>, the trusted-proxy handling and tenant resolution: each customer has its own count.</summary>
     public static IApplicationBuilder UseErpSignInThrottle(this IApplicationBuilder app)
@@ -63,6 +64,13 @@ public static partial class SignInThrottle
             if (Step(context, options) is not { Limit: > 0 } step || TenantEndpointRules.AddressKey(context.Connection.RemoteIpAddress) is not { } address)
             {
                 await next(context).ConfigureAwait(false);
+                return;
+            }
+
+            // The whole body first: a request that trickles in holds no place while it does (review S1.76b L7), and nothing below can meet a body it cannot read (M5).
+            if (await ReadBodyAsync(context).ConfigureAwait(false) is { } unusable)
+            {
+                context.Response.StatusCode = unusable;
                 return;
             }
 
@@ -113,29 +121,75 @@ public static partial class SignInThrottle
 
     private sealed record ProofDevice(string? InstallId);
 
-    /// <summary>The person whose known device sends this step, or null. Asked only while the address is stopped.</summary>
+    /// <summary>Reads the body into memory and rewinds it; the status to answer when it cannot be used: larger than a sign-in step's can be, broken, or its sender gone.</summary>
+    private static async Task<int?> ReadBodyAsync(HttpContext context)
+    {
+        var request = context.Request;
+        if (request.ContentLength > MaxBody)
+        {
+            return StatusCodes.Status413PayloadTooLarge;
+        }
+
+        request.EnableBuffering();
+        var buffer = new byte[4096];
+        var total = 0;
+        try
+        {
+            int read;
+            while ((read = await request.Body.ReadAsync(buffer, context.RequestAborted).ConfigureAwait(false)) > 0)
+            {
+                if ((total += read) > MaxBody)
+                {
+                    return StatusCodes.Status413PayloadTooLarge;
+                }
+            }
+        }
+        catch (BadHttpRequestException e)
+        {
+            return e.StatusCode;
+        }
+        catch (Exception e) when (e is IOException or OperationCanceledException && context.RequestAborted.IsCancellationRequested)
+        {
+            return StatusCodes.Status400BadRequest; // nobody reads it any more
+        }
+
+        request.Body.Position = 0;
+        return null;
+    }
+
+    /// <summary>
+    /// The person whose known device sends this step, or null. Asked only while the address is stopped. A step whose body names an account needs that name: a body that cannot be read, or
+    /// that has none, proves nothing (review S1.76b M5). The later steps (a second factor, a link) name nobody and carry a secret of their own instead.
+    /// </summary>
     private static async Task<Guid?> KnownOwnerAsync(HttpContext context)
     {
-        Proof? proof = null;
-        if (context.Request.ContentLength is > 0 and <= MaxProofBody && context.Request.HasJsonContentType())
+        // The endpoint's own body type says whether it has a name, so a new step is judged right without a change here.
+        if (context.GetEndpoint()?.Metadata.GetMetadata<IAcceptsMetadata>()?.RequestType is not { } body || !context.Request.HasJsonContentType())
         {
-            context.Request.EnableBuffering();
-            try
-            {
-                proof = await context.Request.ReadFromJsonAsync<Proof>(context.RequestAborted).ConfigureAwait(false);
-            }
-            catch (Exception e) when (e is JsonException or BadHttpRequestException)
-            {
-                return null; // not a sign-in the endpoint would read either
-            }
-            finally
-            {
-                context.Request.Body.Position = 0;
-            }
+            return null;
+        }
+
+        Proof? proof;
+        try
+        {
+            proof = await context.Request.ReadFromJsonAsync<Proof>(context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is JsonException or BadHttpRequestException)
+        {
+            return null; // not a sign-in the endpoint would read either
+        }
+        finally
+        {
+            context.Request.Body.Position = 0;
+        }
+
+        if (proof is null || (string.IsNullOrWhiteSpace(proof.Login) && body.GetProperty(nameof(Proof.Login)) is not null))
+        {
+            return null;
         }
 
         return await context.RequestServices.GetRequiredService<IKnownDevices>()
-            .OwnerAsync(BrowserCookies.KnownMark(context), proof?.Device?.InstallId, proof?.Login, context.RequestAborted).ConfigureAwait(false);
+            .OwnerAsync(BrowserCookies.KnownMark(context), proof.Device?.InstallId, proof.Login, context.RequestAborted).ConfigureAwait(false);
     }
 
     private sealed record CountedStep(string Route, int Limit, bool EveryCall, bool OfCustomer);

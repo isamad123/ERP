@@ -4,6 +4,7 @@ using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Kernel.Api.Metadata;
 using Erp.Kernel.Application.Documents;
 using Erp.Kernel.Contracts.Documents;
+using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Metadata;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -39,12 +40,13 @@ public static class TemplateEndpoints
                 var preview = await s.PreviewAsync(body, ct).ConfigureAwait(false);
                 return Results.Ok(new { preview.Html, Pdf = preview.Pdf is null ? null : Convert.ToBase64String(preview.Pdf), preview.UsedFields });
             })), "catalog", TemplatePermissions.TemplatesRead);
+        // A text document is in the answer itself: the service asks the phone gate for the records whose files ask it and for every template that prints a salary (S1.76b, R-2318).
         Tag(g.MapPost("/generate", (GenerateRequest body, ITemplateService s, CancellationToken ct) =>
             RunAsync(async () =>
             {
                 var made = await s.GenerateAsync(body, ct).ConfigureAwait(false);
                 return Results.Created(made.FileId is { } file ? "/api/doc/attachments/" + file + "/content" : "/api/doc/templates/generated", made);
-            })), "catalog", TemplatePermissions.GeneratedCreate);
+            })).WithMetadata(new DeviceGateMetadata("hrm.payslip.view")), "catalog", TemplatePermissions.GeneratedCreate);
         Tag(g.MapGet("/generated", (string? ownerType, Guid ownerId, ITemplateService s, CancellationToken ct) =>
             RunAsync(async () => Results.Ok(await s.GeneratedAsync(ownerType ?? string.Empty, ownerId, ct).ConfigureAwait(false)))), "catalog", TemplatePermissions.GeneratedRead);
         Tag(g.MapGet("/entity-fields", (ITemplateService s, CancellationToken ct) =>

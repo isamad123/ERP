@@ -8,7 +8,7 @@ namespace Erp.IntegrationTests.Devices;
 
 /// <summary>
 /// The phone gate of a person's own pay, judged by what the endpoints answer and not by their names (review S1.76b M4, R-2318; FR-HRM-MSEC-09, MOB-81): a generated endpoint of a table
-/// with a salary-class field asks the gate, and every other read the shipped employee role reaches either asks it or stands on the reviewed list below with the reason why it shows no pay.
+/// with a salary-class field asks the gate, and every other read or write the shipped employee role reaches either asks it or stands on the reviewed lists below with the reason why it shows no pay.
 /// A browser passes the gate untouched (<c>DeviceTests</c>).
 /// </summary>
 public sealed class PayGateTests
@@ -128,6 +128,85 @@ public sealed class PayGateTests
         ],
     };
 
+    /// <summary>The same for writes (review S1.76b N6): what they <b>answer</b>, a refusal with figures included, shows no pay of the person. The rule for a new entry is the one above.</summary>
+    private static readonly Dictionary<string, string[]> AnswersNoPay = new(StringComparer.Ordinal)
+    {
+        ["Own account, sign-in, phones, delegations, saved views, drafts and settings; push tokens; the pieces of an upload."] =
+        [
+            "DELETE /api/cfg/drafts/{id:guid}", "DELETE /api/cfg/saved-views/{id:guid}", "DELETE /api/iam/me/sessions/{id:guid}",
+            "DELETE /api/iam/me/trusted-devices/{id:guid}", "DELETE /api/ntf/push-tokens/{provider}", "POST /api/cfg/saved-views/",
+            "POST /api/iam/auth/sign-out", "POST /api/iam/delegations/", "POST /api/iam/delegations/{id:guid}/revoke",
+            "POST /api/iam/me/delegations/", "POST /api/iam/me/delegations/{id:guid}/revoke", "POST /api/iam/me/devices/{id:guid}/revoke",
+            "POST /api/iam/me/mfa-devices", "POST /api/iam/me/mfa-devices/{id:guid}/confirm", "POST /api/iam/me/mfa-devices/{id:guid}/remove",
+            "POST /api/iam/me/password", "POST /api/iam/me/recovery-codes", "POST /api/iam/step-up",
+            "POST /api/platform/auth/sign-out", "POST /api/sync/uploads", "POST /api/sync/uploads/{id:guid}/abort",
+            "POST /api/sync/uploads/{id:guid}/complete", "PUT /api/cfg/drafts/", "PUT /api/cfg/me/settings/{key}",
+            "PUT /api/cfg/saved-views/{id:guid}", "PUT /api/ntf/push-tokens/", "PUT /api/sync/uploads/{id:guid}/chunks/{index:int}",
+        ],
+        ["Decisions and answers in a request: the outcome and the state, never the request's figures."] =
+        [
+            "POST /api/wf/instances/{id:guid}/answer", "POST /api/wf/instances/{id:guid}/withdraw", "POST /api/wf/tasks/bulk-approve",
+            "POST /api/wf/tasks/bulk-check", "POST /api/wf/tasks/{id:guid}/approve", "POST /api/wf/tasks/{id:guid}/ask",
+            "POST /api/wf/tasks/{id:guid}/claim", "POST /api/wf/tasks/{id:guid}/reassign", "POST /api/wf/tasks/{id:guid}/reject",
+            "POST /api/wf/tasks/{id:guid}/release", "POST /api/wf/tasks/{id:guid}/return",
+        ],
+        ["Punches, corrections, duty, overtime in minutes, waivers, notices, trails and optional holidays."] =
+        [
+            "POST /api/hrm/attendance/duty-requests", "POST /api/hrm/attendance/location-exceptions/{id:guid}/resubmit", "POST /api/hrm/attendance/location-notice/acknowledge",
+            "POST /api/hrm/attendance/mobile-punches", "POST /api/hrm/attendance/overtime-entries/{id:guid}/claim", "POST /api/hrm/attendance/overtime-requests",
+            "POST /api/hrm/attendance/penalties/{id:guid}/waiver", "POST /api/hrm/attendance/punch", "POST /api/hrm/attendance/qr-punch",
+            "POST /api/hrm/attendance/regularization-requests", "POST /api/hrm/trails/my/decision", "POST /api/hrm/trails/points",
+            "PUT /api/hrm/employments/{id:guid}/optional-holidays",
+        ],
+        ["Leave: days and hours, the preview included; never their value."] =
+        [
+            "POST /api/hrm/leave-requests", "POST /api/hrm/leave-requests/preview", "POST /api/hrm/leave-requests/{id:guid}/cancel",
+            "POST /api/hrm/leave-requests/{id:guid}/change", "POST /api/hrm/leave-requests/{id:guid}/submit", "PUT /api/hrm/leave-requests/{id:guid}/draft",
+        ],
+        ["Goals, reviews, check-ins, feedback, forms, courses and scorecards: ratings and texts."] =
+        [
+            "POST /api/hrm/check-ins", "POST /api/hrm/check-ins/{id:guid}/change", "POST /api/hrm/feedback",
+            "POST /api/hrm/form-responses", "POST /api/hrm/form-responses/{id:guid}/submit", "POST /api/hrm/learning/enrolments",
+            "POST /api/hrm/learning/enrolments/{id:guid}/withdraw", "POST /api/hrm/performance/assignments/{id:guid}/cancel", "POST /api/hrm/performance/assignments/{id:guid}/decide",
+            "POST /api/hrm/performance/assignments/{id:guid}/decline", "POST /api/hrm/performance/assignments/{id:guid}/submit", "POST /api/hrm/performance/cycles/{id:guid}/assignments/generate",
+            "POST /api/hrm/performance/goals", "POST /api/hrm/performance/goals/{id:guid}/cancel", "POST /api/hrm/performance/goals/{id:guid}/cascade",
+            "POST /api/hrm/performance/goals/{id:guid}/progress", "POST /api/hrm/performance/goals/{id:guid}/submit", "POST /api/hrm/performance/goals/{id:guid}/versions",
+            "POST /api/hrm/performance/participants/{id:guid}/acknowledge", "POST /api/hrm/performance/participants/{id:guid}/assignments", "POST /api/hrm/recruitment/interviews/{id:guid}/respond",
+            "POST /api/hrm/recruitment/scorecards/{id:guid}/submit", "PUT /api/hrm/form-responses/{id:guid}/answers", "PUT /api/hrm/performance/assignments/{id:guid}/answers",
+            "PUT /api/hrm/performance/goals/{id:guid}", "PUT /api/hrm/recruitment/scorecards/{id:guid}",
+        ],
+        ["Field work, checklists, assets, documents, policies, announcements, polls, surveys, helpdesk, grievances, exits and internal jobs: states and texts."] =
+        [
+            "DELETE /api/hrm/documents/{id:guid}", "POST /api/hrm/assets/bookings/{id:guid}/cancel", "POST /api/hrm/assets/my/{id:guid}/acknowledge",
+            "POST /api/hrm/assets/my/{id:guid}/return-request", "POST /api/hrm/assets/resources/{id:guid}/bookings", "POST /api/hrm/checklist-tasks/{id:guid}/claim",
+            "POST /api/hrm/checklist-tasks/{id:guid}/done", "POST /api/hrm/checklist-tasks/{id:guid}/not-applicable", "POST /api/hrm/checklist-tasks/{id:guid}/start-form",
+            "POST /api/hrm/documents", "POST /api/hrm/documents/{id:guid}/submit", "POST /api/hrm/engagement/my/announcements/{id:guid}/acknowledge",
+            "POST /api/hrm/engagement/my/polls/{id:guid}/vote", "POST /api/hrm/engagement/my/surveys/{id:guid}/respond", "POST /api/hrm/helpdesk/kb/by-code/{code}/vote",
+            "POST /api/hrm/helpdesk/tickets", "POST /api/hrm/helpdesk/tickets/{id:guid}/messages", "POST /api/hrm/helpdesk/tickets/{id:guid}/rating",
+            "POST /api/hrm/me/change-requests", "POST /api/hrm/me/data-export", "POST /api/hrm/me/internal-applications/{id:guid}/withdraw",
+            "POST /api/hrm/me/internal-jobs/{id:guid}/apply", "POST /api/hrm/me/service-requests", "POST /api/hrm/me/service-requests/{id:guid}/cancel",
+            "POST /api/hrm/my/cases", "POST /api/hrm/policy-publications/{id:guid}/acknowledge", "POST /api/hrm/separations",
+            "POST /api/hrm/separations/{id:guid}/letters/{letterType}", "POST /api/hrm/tasks/{id:guid}/acknowledge", "POST /api/hrm/tasks/{id:guid}/cannot-perform",
+            "POST /api/hrm/tasks/{id:guid}/checkpoints/{checkpointId:guid}/complete", "POST /api/hrm/tasks/{id:guid}/progress", "POST /api/hrm/tasks/{id:guid}/rework",
+            "POST /api/hrm/tasks/{id:guid}/start", "POST /api/hrm/tasks/{id:guid}/submit",
+        ],
+        ["Read line by line (review S1.76b N6): the id, the number and the state of what was sent; the figures of a loan, a claim on a benefit, a tax declaration, a settlement or a letter are read through addresses that ask the gate."] =
+        [
+            "POST /api/hrm/comp/benefit-claims", "POST /api/hrm/letters/requests", "POST /api/hrm/letters/{id:guid}/acknowledge",
+            "POST /api/hrm/loan-change-requests", "POST /api/hrm/me/settlement/{id:guid}/acknowledge", "POST /api/hrm/me/tax-declarations/{taxYear:int}/submit",
+            "PUT /api/hrm/me/tax-declarations/{taxYear:int}", "PUT /api/hrm/my/payslip-password",
+        ],
+        ["Read line by line: what the person has just typed about a bill or a trip comes back, with what is approved of it; costs of the person's work, not pay."] =
+        [
+            "POST /api/hrm/expense-claims", "POST /api/hrm/expense-claims/{id:guid}/cancel", "POST /api/hrm/expense-claims/{id:guid}/submit",
+            "POST /api/hrm/travel-requests", "POST /api/hrm/travel-requests/{id:guid}/cancel", "POST /api/hrm/travel-requests/{id:guid}/submit",
+            "PUT /api/hrm/expense-claims/{id:guid}", "PUT /api/hrm/travel-requests/{id:guid}/draft",
+        ],
+    };
+
+    /// <summary>Writes that answer the document itself, or the largest amount of a loan (a multiple of the salary).</summary>
+    private static readonly string[] PayInAnAnswer = ["POST /api/doc/templates/generate", "POST /api/hrm/loans", "POST /api/hrm/loans/preview"];
+
     private static readonly HashSet<string> NoPay = [.. ShowsNoPay.Values.SelectMany(p => p).Select(p => "GET " + p)];
 
     /// <summary>The files a phone opens without the gate, by their owner: papers people hand in, evidence and company files. An owner whose files state a person's pay asks it.</summary>
@@ -169,6 +248,21 @@ public sealed class PayGateTests
         Assert.True(open.TrueForAll(NoPay.Contains), "These reads neither ask the phone gate nor were judged: ask it (RequireDeviceGate) or say on the list why they show no pay."
             + Environment.NewLine + string.Join(Environment.NewLine, open.Where(k => !NoPay.Contains(k))));
         Assert.Empty(NoPay.Except(open, StringComparer.Ordinal)); // nothing on the list that is gone or asks the gate by now
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-09")]
+    public void FR_HRM_MSEC_09_MOB_81_S176b_every_write_the_employee_role_reaches_asks_the_gate_or_was_judged_to_answer_no_pay()
+    {
+        var role = EmployeePermissions();
+        var writes = EndpointInventory.All.Where(e => e.Method != "GET" && !e.Anonymous && (string.IsNullOrEmpty(e.Permission) || role.Any(p => Matches(p, e.Permission)))).ToList();
+        Assert.True(writes.Count > 100, $"only {writes.Count} writes were found");
+        Assert.All(PayInAnAnswer, k => Assert.NotNull(writes.Single(e => e.Key == k).DeviceGate));
+        var judged = AnswersNoPay.Values.SelectMany(p => p).ToList();
+        var open = writes.Where(e => e.DeviceGate is null).Select(e => e.Key).Distinct().Order(StringComparer.Ordinal).ToList();
+        Assert.True(open.TrueForAll(judged.Contains), "These writes neither ask the phone gate nor were judged: ask it (RequireDeviceGate) or say on the list why their answer, a refusal included, shows no pay."
+            + Environment.NewLine + string.Join(Environment.NewLine, open.Where(k => !judged.Contains(k))));
+        Assert.Empty(judged.Except(open, StringComparer.Ordinal));
     }
 
     [Fact]
