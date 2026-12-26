@@ -50,6 +50,8 @@ export interface InboxCountsFull {
   overdue: number;
   documentTypes: InboxTypeCount[];
   changeApprovals: number;
+  /** Whether this person sees the list of changes waiting for a second person (the server's own check of that list). */
+  seesChanges: boolean;
 }
 
 export interface InboxFilters {

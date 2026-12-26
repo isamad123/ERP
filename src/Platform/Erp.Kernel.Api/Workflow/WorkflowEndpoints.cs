@@ -1,7 +1,9 @@
 using System.Data.Common;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
+using Erp.Kernel.Api.Access;
 using Erp.Kernel.Application.Workflow;
+using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -77,8 +79,11 @@ public static class WorkflowEndpoints
         // Inbox and decisions (build items 5 and 8).
         Tag(g.MapGet("/inbox", ([AsParameters] InboxParameters q, IWorkflowInbox s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, WorkflowPermissions.TasksRead, async () => Results.Ok(await s.InboxAsync(q.ToQuery(), ct).ConfigureAwait(false)), ct)), "catalog", Tasks, WorkflowPermissions.TasksRead);
-        Tag(g.MapGet("/inbox/counts", (IWorkflowInbox s, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, WorkflowPermissions.TasksRead, async () => Results.Ok(await s.CountsAsync(ct).ConfigureAwait(false)), ct)), "catalog", Tasks, WorkflowPermissions.TasksRead);
+        Tag(g.MapGet("/inbox/counts", (IWorkflowInbox s, IPermissionChecker p, IEnumerable<IHeldChangeHandler> held, CancellationToken ct) =>
+            RunAsync(p, WorkflowPermissions.TasksRead, async () => Results.Ok(await s.CountsAsync(ct).ConfigureAwait(false) with
+            {
+                SeesChanges = await AccessEndpoints.MaySeeChangesAsync(p, held, ct).ConfigureAwait(false),
+            }), ct)), "catalog", Tasks, WorkflowPermissions.TasksRead);
         Tag(g.MapGet("/inbox/summary", ([AsParameters] InboxSummaryParameters q, IWorkflowInbox s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, WorkflowPermissions.TasksRead, async () => Results.Ok(await s.SummaryAsync(q.ToQuery(), ct).ConfigureAwait(false)), ct)), "catalog", Tasks, WorkflowPermissions.TasksRead);
         Tag(g.MapPost("/tasks/bulk-check", (BulkCheckRequest body, IWorkflowInbox s, IPermissionChecker p, CancellationToken ct) =>

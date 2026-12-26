@@ -171,7 +171,11 @@ public sealed record InboxTypeCount(string DocumentType, string Module, IReadOnl
 /// Counts for menus and badges (ruling Q12). <see cref="ChangeApprovals"/> is the number of pending maker-checker
 /// requests of other people the caller may be asked to decide (S1.06; decided on their own endpoints).
 /// </summary>
-public sealed record InboxCounts(int Total, int Overdue, IReadOnlyList<InboxTypeCount> DocumentTypes, int ChangeApprovals);
+public sealed record InboxCounts(int Total, int Overdue, IReadOnlyList<InboxTypeCount> DocumentTypes, int ChangeApprovals)
+{
+    /// <summary>Whether the caller sees the list of changes waiting for a second person: the answer of that list's own check (S1.86, R-2419).</summary>
+    public bool SeesChanges { get; init; }
+}
 
 /// <summary>
 /// Approve several tasks at once (ruling Q12): each is checked and decided on its own. <see cref="ConfirmedCount"/> is the number the user was shown and confirmed

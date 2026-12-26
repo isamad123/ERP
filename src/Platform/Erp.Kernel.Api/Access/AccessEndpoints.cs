@@ -118,9 +118,7 @@ public static class AccessEndpoints
         // decide, everyone with access to the requests sees their own (FR-KRN-IAM-14).
         // Holders of a module's approval permission (S1.20a held changes, e.g. hrm.persons.merge) see the list too.
         Tag(decisions.MapGet("/pending", async (IMakerCheckerService s, IPermissionChecker p, IEnumerable<IHeldChangeHandler> held, CancellationToken ct) =>
-            await p.HasPermissionAsync(AccessControlPermissions.ApproveChanges, ct).ConfigureAwait(false)
-            || await p.HasPermissionAsync(MakerCheckerRead, ct).ConfigureAwait(false)
-            || await HoldsAnyAsync(p, held.Select(h => h.ApprovePermission), ct).ConfigureAwait(false)
+            await MaySeeChangesAsync(p, held, ct).ConfigureAwait(false)
                 ? Results.Ok(await s.PendingAsync(ct).ConfigureAwait(false))
                 : ForbiddenResult()), "catalog", requests, AccessControlPermissions.ApproveChanges);
 
@@ -170,6 +168,13 @@ public static class AccessEndpoints
     }
 
     private static IResult Invalid(string error) => Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: error);
+
+    /// <summary>
+    /// Who sees the list of held changes: administrators who approve or read them, and holders of any kind's own approval permission (S1.20a).
+    /// The inbox counts say the same to the web page (<c>seesChanges</c>, S1.86 R-2419), so the page and the list never disagree.
+    /// </summary>
+    internal static async Task<bool> MaySeeChangesAsync(IPermissionChecker p, IEnumerable<IHeldChangeHandler> held, CancellationToken ct) =>
+        await HoldsAnyAsync(p, held.Select(h => h.ApprovePermission).Prepend(MakerCheckerRead).Prepend(AccessControlPermissions.ApproveChanges).Distinct(StringComparer.Ordinal), ct).ConfigureAwait(false);
 
     private static async Task<bool> HoldsAnyAsync(IPermissionChecker p, IEnumerable<string> codes, CancellationToken ct)
     {
