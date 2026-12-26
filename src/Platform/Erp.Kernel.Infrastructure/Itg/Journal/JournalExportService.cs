@@ -92,6 +92,36 @@ public sealed class JournalExportService(
         return states;
     }
 
+    public async Task<IReadOnlyList<JournalFactSum>> FactSumsAsync(Guid companyId, string sourceModule, IReadOnlyCollection<Guid> sourceIds, IReadOnlyCollection<string> sourceTypes, DateOnly firstDay, DateOnly lastDay,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(sourceIds);
+        ArgumentNullException.ThrowIfNull(sourceTypes);
+        await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
+        await using var command = c.CreateCommand();
+        command.CommandText = """
+            select e.source_type, e.source_id, e.lines ->> 'reference', trim(e.currency_code), f ->> 'kind', f ->> 'key', sum((f ->> 'amount')::numeric)
+              from itg.accounting_events e, jsonb_array_elements(e.lines -> 'facts') f
+             where e.company_id = $1 and e.source_module = $2 and (e.source_id = any($3) or (e.source_type = any($4) and e.event_date between $5 and $6))
+               and not exists (select 1 from itg.accounting_events s where s.company_id = e.company_id and s.supersedes_event_id = e.id)
+             group by e.source_type, e.source_id, e.lines ->> 'reference', e.currency_code, f ->> 'kind', f ->> 'key'
+             order by e.source_type, e.lines ->> 'reference', e.source_id, f ->> 'kind', f ->> 'key'
+            """;
+        foreach (var value in new object[] { companyId, sourceModule, sourceIds.ToArray(), sourceTypes.ToArray(), firstDay, lastDay })
+        {
+            command.Parameters.Add(new Npgsql.NpgsqlParameter { Value = value });
+        }
+
+        var sums = new List<JournalFactSum>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            sums.Add(new JournalFactSum(reader.GetString(0), reader.GetGuid(1), reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetString(5), reader.GetDecimal(6)));
+        }
+
+        return sums;
+    }
+
     public async Task<JournalPreview> PreviewAsync(Guid companyId, IReadOnlyList<Guid> eventIds, CancellationToken cancellationToken)
     {
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);

@@ -117,6 +117,11 @@ public static class PayServices
             services.AddScoped<Kernel.Contracts.Itg.IExportRowReader>(sp => new Payslips.PayrollReportExportReader(sp, code));
         }
 
+        // S1.83f (FR-KRN-QAS-02): the monthly tie-out page and its export, in both hosts like the payroll reports.
+        services.AddScoped<TieOut.PayTieOutService>();
+        services.AddScoped<IPayTieOutService>(sp => sp.GetRequiredService<TieOut.PayTieOutService>());
+        services.AddScoped<Kernel.Contracts.Itg.IExportRowReader, TieOut.PayTieOutExportReader>();
+
         return services;
     }
 

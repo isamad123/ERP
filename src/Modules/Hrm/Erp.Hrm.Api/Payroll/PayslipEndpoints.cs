@@ -54,6 +54,9 @@ public static class PayslipEndpoints
             PersonEndpoints.Answer(await s.CatalogueAsync(ct).ConfigureAwait(false))), "catalog", Reports, PayslipPermissions.ReportsRead);
         Tag(app.MapGet("/api/hrm/payroll-reports/{code}", async (string code, [FromQuery] Guid runId, [FromQuery] int? limit, [FromQuery] int? offset, IPayrollReportService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RunAsync(code, runId, limit ?? 200, offset ?? 0, ct).ConfigureAwait(false))), "record_action", Reports, PayslipPermissions.ReportsRead);
+        // S1.83f (FR-KRN-QAS-02): do payslips, payments, journal and ledgers of a month say the same?
+        Tag(app.MapGet("/api/hrm/payroll-tie-out", async ([FromQuery] Guid companyId, [FromQuery] string? month, IPayTieOutService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.MonthAsync(companyId, month, ct).ConfigureAwait(false))), "record_action", Reports, PayslipPermissions.ReportsRead);
         return app;
     }
 

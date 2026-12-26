@@ -88,6 +88,11 @@ internal sealed class YearRun : IAsyncDisposable
 
                 if (check)
                 {
+                    foreach (var company in new[] { run.Company, run.Second?.Company }.OfType<YearCompany>())
+                    {
+                        await run.AskPageAsync(company, month, log);
+                    }
+
                     run.Outcome.Add(Both(run.Invariants.After(month, run.Facts, run.Files), run.Second?.Invariants.After(month, run.Second.Facts, run.Second.Files)),
                         Both(asBuilt.After(month, run.Facts, run.Files), run.Second is { } s ? thereAsBuilt!.After(month, s.Facts, s.Files) : null));
                     foreach (var line in run.Outcome.Checks.Where(c => c.Month == month).Select(c => $"   check {c.Id}: {c.Compared} compared, {c.Findings.Count} different; {string.Join("; ", c.Figures)}"))
@@ -112,6 +117,22 @@ internal sealed class YearRun : IAsyncDisposable
 
         run.Outcome.Took = watch.Elapsed;
         return run;
+    }
+
+    /// <summary>What the product's own tie-out page says of the month (S1.83f, FR-KRN-QAS-02), kept with every line that is not "agrees".</summary>
+    private async Task AskPageAsync(YearCompany company, DateOnly month, Action<string>? log)
+    {
+        var name = ReferenceEquals(company, Company) ? "first company" : "second company";
+        var answer = await company.Harness.GetAsync(company.Hr, $"/api/hrm/payroll-tie-out?companyId={company.Company}&month={month:yyyy-MM}", TestContext.Current.CancellationToken);
+        if (answer.Status != System.Net.HttpStatusCode.OK)
+        {
+            throw new InvalidOperationException($"the tie-out page of {YearScript.Name(month)} answered {answer.Status}: {answer.Body}");
+        }
+
+        var lines = answer.Json.GetProperty("lines").EnumerateArray().ToList();
+        var wrong = lines.Where(l => l.GetProperty("status").GetString() != "agrees").Select(l => l.ToString()).ToList();
+        Outcome.Pages.Add(new TieOutPageAnswer(name, month, answer.Json.GetProperty("status").GetString() ?? "hidden", lines.Count, wrong));
+        log?.Invoke($"   the product's tie-out page, {name}: {answer.Json.GetProperty("status").GetString()}, {lines.Count} lines{string.Concat(wrong.Select(w => Environment.NewLine + "      " + w))}");
     }
 
     /// <summary>Why the simulation stopped, or null.</summary>

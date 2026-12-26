@@ -58,6 +58,16 @@ public sealed class YearCycleTests(TenancyFixture fx, YearCycleFixture year) : I
         Assert.True(wrong.Count == 0, $"{reported.Title}: {wrong.Count} wrong figures:{Environment.NewLine}{string.Join(Environment.NewLine, wrong.Take(12))}");
     }
 
+    /// <summary>S1.83f (FR-KRN-QAS-02): the product's own page, asked after every month of both companies, says what check 11 says: everything agrees.</summary>
+    [Fact]
+    public void FR_KRN_QAS_02_the_tie_out_page_of_the_product_agrees_after_every_month()
+    {
+        ReachedTheEnd();
+        var pages = year.Run.Outcome.Pages;
+        Assert.Equal(28, pages.Count);
+        Assert.All(pages, p => Assert.True(p is { Status: "agrees", Lines: > 0 }, $"{p.Company}, {YearScript.Name(p.Month)}: {p.Status}, {p.Lines} lines{Environment.NewLine}{string.Join(Environment.NewLine, p.Wrong)}"));
+    }
+
     [Theory]
     [MemberData(nameof(Proofs))]
     public async Task FR_KRN_QAS_01_a_figure_broken_on_purpose_is_named(string invariant, string broken)

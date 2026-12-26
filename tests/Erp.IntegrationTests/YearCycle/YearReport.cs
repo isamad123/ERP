@@ -35,6 +35,9 @@ internal sealed class YearOutcome
     /// <summary>Findings that are exactly an open defect, still wrong and still shown.</summary>
     public List<(ReportedDefect Defect, Finding Finding)> Reported { get; } = [];
 
+    /// <summary>What the product's own tie-out page said after each month (S1.83f).</summary>
+    public List<TieOutPageAnswer> Pages { get; } = [];
+
     public string? Hash { get; set; }
 
     public string? SecondHash { get; set; }
@@ -326,3 +329,6 @@ internal static partial class YearReport
         return t.Append("</body></html>\n").ToString();
     }
 }
+
+/// <summary>The word of the product's tie-out page for one company and month, how many lines it had, and the lines that do not agree.</summary>
+internal sealed record TieOutPageAnswer(string Company, DateOnly Month, string Status, int Lines, IReadOnlyList<string> Wrong);
