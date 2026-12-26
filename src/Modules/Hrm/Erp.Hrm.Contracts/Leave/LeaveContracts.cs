@@ -45,4 +45,10 @@ public static class LeaveEvents
     /// engine posts one <c>comp_off_earned</c> entry, expiring after the policy's <c>compOffExpiryDays</c>.
     /// </summary>
     public const string CompOffEarned = "hrm.attendance.comp_off_earned";
+
+    /// <summary>
+    /// Somebody moved to another company and the old one still holds leave of days after the last one (S1.83e, R-2553; for HR's notice, once per move): payload <c>employment_id</c>, <c>employee_no</c>,
+    /// <c>company_id</c>, <c>last_day</c>, <c>days</c> (the dates as text, at most ten) and <c>link</c>.
+    /// </summary>
+    public const string TransferAfterLastDay = "hrm.leave_transfer.after_last_day";
 }

@@ -1,0 +1,25 @@
+// The trail service on a real Android (slice S1.81e): a small app of the recorder and the service alone, without React Native, and one Instrumentation that drives them (`TrailDeviceCheck.kt`).
+// Never shipped. Run by mobile/scripts/device-trail.sh (manual workflow mobile-device-test.yml, or any emulator). No test library: the usual ones are not on the D-09 licence list.
+plugins { id 'com.android.application' version '9.2.1' }
+
+repositories { google(); mavenCentral() }
+
+layout.buildDirectory = file(System.getenv('TRAIL_CHECK_BUILD') ?: '/tmp/erp-trail-device-check')
+
+android {
+  namespace = 'expo.modules.erptrail'
+  compileSdk = 37
+  defaultConfig {
+    applicationId = 'com.miworx.erpplatform.trailcheck'
+    minSdk = 26
+    targetSdk = 36
+  }
+  sourceSets.main {
+    manifest.srcFile 'AndroidManifest.xml'
+    kotlin.directories.add('src')
+    kotlin.directories.add('../../android/src/main/java')
+  }
+}
+
+// The module's own class needs Expo; everything else is what the app ships.
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach { exclude '**/ErpTrailModule.kt' }

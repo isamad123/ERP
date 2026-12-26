@@ -69,6 +69,9 @@ public sealed class KeyStatusService(ITenantConnectionProvider tenant, ITenantCo
         return new KeysPage(now, days, keys) { FieldKeyRotationAllowed = FieldKeyRotationRules.Allowed(services), FieldKeyRotation = rotation.View };
     }
 
+    /// <summary>A run's error is a text key when the job itself stopped, else the words of a fault, which only the job centre shows.</summary>
+    private static string KeyOf(string error) => error.StartsWith("errors.", StringComparison.Ordinal) && !error.Contains(' ', StringComparison.Ordinal) ? error : "errors.keys.rotation_stopped";
+
     /// <summary>The latest rotation: its held request, and the job run that request queued with the run's checkpoint (counts, versions).</summary>
     private static async Task<(FieldKeyRotationView? View, DateTimeOffset? SwitchedAt)> RotationAsync(Npgsql.NpgsqlConnection c, CancellationToken ct)
     {
@@ -82,13 +85,14 @@ public sealed class KeyStatusService(ITenantConnectionProvider tenant, ITenantCo
         }
 
         var run = (await ApiClientService.ReadAsync(c, null, """
-            select r.status, r.progress_pct, r.checkpoint::text from job.runs r join job.definitions d on d.id = r.definition_id
+            select r.status, r.progress_pct, r.checkpoint::text, r.error, r.next_attempt_at from job.runs r join job.definitions d on d.id = r.definition_id
             where d.code = $1 and r.parameters ->> 'request_id' = $2 order by r.created_at desc limit 1
-            """, r => (Status: r.GetString(0), Progress: r.IsDBNull(1) ? (decimal?)null : r.GetDecimal(1), Checkpoint: r.IsDBNull(2) ? null : r.GetString(2)),
-            ct, FieldKeyRotationNames.Job, q.Id.ToString("D")).ConfigureAwait(false)).Cast<(string Status, decimal? Progress, string? Checkpoint)?>().FirstOrDefault();
+            """, r => (Status: r.GetString(0), Progress: r.IsDBNull(1) ? (decimal?)null : r.GetDecimal(1), Checkpoint: r.IsDBNull(2) ? null : r.GetString(2), Error: r.IsDBNull(3) ? null : r.GetString(3),
+                NextTry: r.IsDBNull(4) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(4)),
+            ct, FieldKeyRotationNames.Job, q.Id.ToString("D")).ConfigureAwait(false)).Cast<(string Status, decimal? Progress, string? Checkpoint, string? Error, DateTimeOffset? NextTry)?>().FirstOrDefault();
         var state = run?.Checkpoint is { } text ? System.Text.Json.JsonSerializer.Deserialize<FieldKeyRotationJob.RotationState>(text) : null;
         var view = new FieldKeyRotationView(q.Id, q.Status, q.By, q.DecidedBy, q.At, run?.Status, run?.Progress, state?.From, state?.To, state?.Reencrypted, state?.KeptLocked,
-            state?.KeptUnreadable, state?.NotCovered ?? []);
+            state?.KeptUnreadable, state?.NotCovered ?? [], run is { Status: "queued" or "failed", Error: { } error } ? KeyOf(error) : null, run is { Status: "queued" } ? run.Value.NextTry : null);
         return (view, state?.SwitchedAt);
     }
 }

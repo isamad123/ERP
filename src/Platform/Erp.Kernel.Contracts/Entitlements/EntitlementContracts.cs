@@ -161,7 +161,8 @@ public sealed record LicenceView(
     string State,
     string? NextState,
     DateOnly? NextStateOn,
-    DateOnly? ScheduledFrom);
+    DateOnly? ScheduledFrom,
+    bool OnPremises = false);
 
 /// <summary>
 /// What the web shell may show (FR-KRN-ENT-03; ruling Q9): licensed modules and features, the flags on for the caller, the
