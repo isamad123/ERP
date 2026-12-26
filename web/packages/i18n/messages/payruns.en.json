@@ -168,6 +168,8 @@
   "run.flags.flag.below_minimum_wage": "Below the minimum wage",
   "run.flags.flag.below_minimum_wage_blocking": "Below the minimum wage",
   "run.flags.flag.minimum_wage_unknown": "Minimum wage not found for the region",
+  "run.flags.flag.early_other_currency": "An early payment in another currency is still open; this run does not take it off",
+  "run.flags.flag.early_month_open": "An early payment of an earlier month is left out until that month is final",
   "run.flags.flag.exchange_rate_changed": "The exchange rate of the period changed: calculate again with fresh data",
   "run.flags.flag.excluded": "Excluded",
   "run.flags.flag.not_eligible": "Not eligible",

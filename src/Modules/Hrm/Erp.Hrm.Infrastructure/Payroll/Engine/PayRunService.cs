@@ -46,7 +46,8 @@ internal sealed class PayRunService(
     IJobRequests jobs,
     ISensitiveAccessLog accessLog,
     IEnumerable<IStatutoryCalculator> calculators,
-    OffCycle.OffCycleRunCreator offCycle) : IPayRunService
+    OffCycle.OffCycleRunCreator offCycle,
+    EarlySalary.EarlySalaryRuns earlySalary) : IPayRunService
 {
     public const string NumberType = "hrm.pay_run_no";
     public const string RunExists = "errors.hrm.pay.run.exists";
@@ -144,6 +145,21 @@ internal sealed class PayRunService(
 
         // S1.39b (Build item 6): an off-cycle run; a bonus run is made only by its released bonus batch.
         var kind = string.IsNullOrWhiteSpace(request.Kind) ? PayRunKinds.Regular : request.Kind.Trim();
+        if (kind == PayRunKinds.EarlySalary)
+        {
+            // S1.82a (CR-201): with its terms, for a pay group whose switch is on.
+            var early = await earlySalary.CreateAsync(group, request, cancellationToken).ConfigureAwait(false);
+            if (early is not { Outcome: PeopleOutcome.Created, Body: Guid earlyRun })
+            {
+                return early;
+            }
+
+            var madeEarly = await db.Set<PayRun>().AsNoTracking().FirstAsync(r => r.Id == earlyRun, cancellationToken).ConfigureAwait(false);
+            var earlyBody = RunView(madeEarly, null);
+            earlyBody["members"] = await db.Set<PayRunEmployee>().AsNoTracking().CountAsync(e => e.PayRunId == earlyRun, cancellationToken).ConfigureAwait(false);
+            return new PeopleResult(PeopleOutcome.Created, Body: earlyBody);
+        }
+
         if (kind != PayRunKinds.Regular)
         {
             // S1.62b: paying claims and released salaries needs its own right besides making runs; nobody makes the run that pays their own claim or salary (FR-XM-32).

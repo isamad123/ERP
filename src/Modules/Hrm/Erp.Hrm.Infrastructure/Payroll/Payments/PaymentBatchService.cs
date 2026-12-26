@@ -14,6 +14,7 @@ using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Documents;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Erp.Hrm.Infrastructure.Payroll.Payments;
 
@@ -36,7 +37,8 @@ internal sealed class PaymentBatchService(
     IFieldEncryptorProvider keys,
     IAttachmentUploader uploader,
     ITemplateDocuments templates,
-    PaymentFiles files) : IPaymentBatchService
+    PaymentFiles files,
+    IPayRunStages runStages) : IPaymentBatchService
 {
     public const string RunNotPayable = "errors.hrm.payment.run_not_payable";
     public const string AlreadyBatched = "errors.hrm.payment.already_batched";
@@ -89,6 +91,7 @@ internal sealed class PaymentBatchService(
         }
 
         var period = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == probe.PayPeriodId, cancellationToken).ConfigureAwait(false);
+        var payOn = await EarlySalary.EarlySalaryReads.PaymentDayAsync(db, probe, period, cancellationToken).ConfigureAwait(false); // S1.82a: an early payment is made on its release date
         var decimals = await DecimalsAsync(probe.CurrencyCode, cancellationToken).ConfigureAwait(false);
         // S1.39b: a reversed result is never paid (FR-XM-27, its correction run pays it); a held one waits for its release (FR-HRM-PAY-09), then the next regular run of the
         // pay group pays the original result with its own batches (R-179 ruling of 2026-12-01: through the normal run), never recalculated.
@@ -103,7 +106,7 @@ internal sealed class PaymentBatchService(
         var results = own.Concat(released.Where(x => own.All(o => o.Id != x.Id))).Select(r => new { Result = r, EmployeeNo = numbers.GetValueOrDefault(r.EmploymentId) ?? string.Empty })
             .OrderBy(x => x.EmployeeNo, StringComparer.Ordinal).ThenBy(x => x.Result.Id).ToList();
         var accounts = await db.Set<EmployeeBankAccount>().AsNoTracking()
-            .Where(a => results.Select(x => x.Result.EmploymentId).Contains(a.EmploymentId) && a.ValidFrom <= period.PaymentDate && (a.ValidTo == null || a.ValidTo > period.PaymentDate))
+            .Where(a => results.Select(x => x.Result.EmploymentId).Contains(a.EmploymentId) && a.ValidFrom <= payOn && (a.ValidTo == null || a.ValidTo > payOn))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         var byEmployment = accounts.ToLookup(a => a.EmploymentId);
 
@@ -134,6 +137,20 @@ internal sealed class PaymentBatchService(
 
         if (planned.Count == 0)
         {
+            // S1.82a (R-2109): everybody's month was already paid early, so nothing is left to pay and no batch will ever complete: the run is paid now, or its period could never close.
+            if ((await EarlySalary.EarlySalaryLedger.TakenByResultAsync(db, [.. own.Select(r => r.Id)], cancellationToken).ConfigureAwait(false)).Count > 0
+                && await PayableNetAsync(db, runId, cancellationToken).ConfigureAwait(false) == 0m)
+            {
+                var paid = await runStages.MarkPaidAsync(runId, user, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+                if (paid.ErrorKey is { } refusedPaid)
+                {
+                    return PeopleResult.Conflict(refusedPaid, new Dictionary<string, object?> { ["status"] = paid.Status });
+                }
+
+                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+                return new PeopleResult(PeopleOutcome.Done, Body: new { runId, items = Array.Empty<object>(), nothingToPay = true, runStatus = paid.Status });
+            }
+
             return PeopleResult.Conflict(NothingToPay);
         }
 
@@ -185,7 +202,7 @@ internal sealed class PaymentBatchService(
             var batch = new PaymentBatch
             {
                 Id = Guid.CreateVersion7(now), CompanyId = probe.CompanyId, PayRunId = runId, CompanyBankAccountId = bankAccount, PaymentMode = mode, TemplateId = template,
-                TotalAmount = chosen.Sum(c => c.Line.Amount), LineCount = chosen.Count, ValueDate = request.ValueDate ?? period.PaymentDate, CurrencyCode = probe.CurrencyCode,
+                TotalAmount = chosen.Sum(c => c.Line.Amount), LineCount = chosen.Count, ValueDate = request.ValueDate ?? payOn, CurrencyCode = probe.CurrencyCode,
                 BatchNo = no, BatchKind = "regular", Status = "generated", CreatedAt = now, CreatedBy = user, UpdatedAt = now, UpdatedBy = user,
             };
             batches.Add(batch);
@@ -239,6 +256,22 @@ internal sealed class PaymentBatchService(
 
         var found = await templates.FindActiveAsync(code, "en", PaymentEvents.OwnerType, companyId, ct).ConfigureAwait(false);
         return found?.Id;
+    }
+
+    /// <summary>
+    /// Whether nothing of the run is left to pay: no line waits, is issued or failed, and the lines that are paid add up to the net of its payable results. A reversed result's failed line is
+    /// settled by the reversal (its net is out of the payable net), never left open.
+    /// </summary>
+    internal static async Task<bool> SettledAsync(HrmDbContext db, Guid runId, CancellationToken ct)
+    {
+        var lines = db.Set<PaymentLine>().AsNoTracking().Where(l => l.SourceRunId == runId && l.BatchStatus != "cancelled" && !db.Set<PayResultReversal>().Any(v => v.ResultId == l.ResultId));
+        if (await lines.AnyAsync(l => l.Status == "pending" || l.Status == "issued" || l.Status == "failed", ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        var paid = await lines.Where(l => l.Status == "paid").SumAsync(l => (decimal?)l.Amount, ct).ConfigureAwait(false) ?? 0m;
+        return paid == await PayableNetAsync(db, runId, ct).ConfigureAwait(false);
     }
 
     /// <summary>

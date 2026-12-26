@@ -137,6 +137,10 @@
         {
           "value": "held_release",
           "labelKey": "options.hrm.pay_runs.kind.held_release"
+        },
+        {
+          "value": "early_salary",
+          "labelKey": "options.hrm.pay_runs.kind.early_salary"
         }
       ]
     },

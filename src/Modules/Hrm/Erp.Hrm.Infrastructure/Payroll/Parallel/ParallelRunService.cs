@@ -130,6 +130,11 @@ internal sealed partial class ParallelRunService(
             return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
         }
 
+        if (payRun.Kind == Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary)
+        {
+            return PeopleResult.Conflict(EarlySalary.EarlySalaryRuns.Provisional); // S1.82a (R-2108): its figures are provisional
+        }
+
         if (!FinalRunStatuses.Contains(payRun.Status, StringComparer.Ordinal))
         {
             return PeopleResult.Conflict(PayRunNotFinal, new Dictionary<string, object?> { ["status"] = payRun.Status });
