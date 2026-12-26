@@ -4,8 +4,10 @@
 #   BEFORE unpacking (no code of the release runs for it; review S1.53b finding 1):
 #     openssl dgst -sha256 -verify release-public.pem -signature SHA256SUMS.sig SHA256SUMS && sha256sum -c SHA256SUMS
 #   then:
-#     deploy/install.sh --profile onprem|saas --env /etc/erp/erp.env [--generate-keys yes] [--start yes]
+#     deploy/install.sh --profile onprem|saas --env /etc/erp/erp.env [--generate-keys yes] [--start yes] [--control-plane-only yes]
 #
+# --control-plane-only yes (S1.76d): an upgrade that leaves every customer's database as it is, for a release that goes to the customers in a fleet run
+# with canaries (docs/runbooks/fleet-releases.md). Without it, step 5 migrates every customer at once.
 # Steps: check the tools; check every unpacked file against the release manifest (accidental damage; the signature was checked above); create the
 # control-plane database and its owner login when missing; `migrate` (control plane, platform admin, module catalogue, token signing key); register
 # the database server (cluster) and the entitlement (and pack) signing keys; create the API's and the worker's least-privilege control-plane logins; write the hosts'
@@ -17,13 +19,14 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-PROFILE="" ENV_FILE="" GENERATE="no" START="no"
+PROFILE="" ENV_FILE="" GENERATE="no" START="no" CONTROL_PLANE_ONLY="no"
 while [ $# -gt 0 ]; do
   case "$1" in
     --profile) PROFILE="$2"; shift 2 ;;
     --env) ENV_FILE="$2"; shift 2 ;;
     --generate-keys) GENERATE="$2"; shift 2 ;;
     --start) START="$2"; shift 2 ;;
+    --control-plane-only) CONTROL_PLANE_ONLY="$2"; shift 2 ;;
     *) echo "unknown option $1" >&2; exit 1 ;;
   esac
 done
@@ -129,8 +132,13 @@ chmod 700 "$ERP_STATE"
 step "4. maintenance of each customer's licence against this release (FR-KRN-ENT-09; nothing replaced yet)"
 "${M[@]}" release maintenance-check || fail "a customer's maintenance ended before this release: keep the installed release, or apply a renewed licence first"
 
-step "5. migrate the control plane"
-"${M[@]}" migrate
+case "$CONTROL_PLANE_ONLY" in
+  yes) step "5. migrate the control plane (the customers wait for a fleet run)"
+       "${M[@]}" migrate --control-plane-only yes ;;
+  no) step "5. migrate the control plane and every customer"
+      "${M[@]}" migrate ;;
+  *) fail "--control-plane-only is yes or no" ;;
+esac
 
 step "6. database server, signing keys"
 ERP_CLUSTER_ADMIN_PASSWORD="$ERP_PG_ADMIN_PASSWORD" "${M[@]}" cluster add --name "$ERP_CLUSTER_NAME" --region "$ERP_REGION" --host "$ERP_PG_HOST" \
