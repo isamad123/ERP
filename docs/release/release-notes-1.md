@@ -28,17 +28,18 @@ An HR and payroll system for companies in Pakistan, in English and Urdu, on the 
 **Nobody qualified has checked the Pakistan tax and contribution values yet.** They are drafts. No official bank file, tax return or tax certificate layout is included; each is loaded when a professional or the bank supplies it. Retention periods are empty until the customer's lawyer gives them.
 
 What a customer will notice first (the full list is `release-1-missing.md`):
-- **There is no screen to enter a salary, to set up pay components and salary structures, or to enter a one-time payment** (R-2396; waiting for a decision).
+- **There is no screen to enter a salary, to set up pay components and salary structures, or to enter a one-time payment** (R-2396). The product owner decided on 2026-12-26 that these pages are built for Release 1 (S1.86); this line goes when they are in.
 - No web screens yet for overtime claims, waiving a lateness deduction, one's own attendance days, company assets, privacy requests, the security overview and alerts, scheduled reports and the full data export.
 - No iPhone app, no Arabic, no SMS or WhatsApp, no sign-in through the company's own identity provider, no direct link to banks or tax offices.
 - Pay in another currency cannot be calculated when it counts for tax or contributions (the person is stopped, never guessed).
 - The program limits wrong passwords per account, not per network address; the web server in front must do that.
 - An administrator can open masked personal fields for themselves (R-2140), and an auditor can open some attached files (R-2002). Everything is logged.
 - At 50,000 people some screens are slower than two seconds, and a large payroll slows a neighbour customer on the same machine.
+- The phone app checks the server's certificate as Android does, against the authorities Android trusts. It cannot be tied to one certificate ("pinning"); the product owner accepted this for Release 1 (R-2313).
 - Phone: a wrong phone clock shifts the counted time (flagged); a photograph taken before a permission was lost stays on the phone; a firewall that answers "forbidden" in the server's place makes a waiting action final (R-1798, R-1981).
 
 ## Still being built on 2026-12-26
-Early salary release (#392, screens to follow); administration screens for search, comparison of settings, connectors and currencies (#416, more to follow); recording a trail on the phone (#419); the monthly tie-out report; the security review and test brief (#420); the load test on the final code.
+**The salary pages (S1.86)**; early salary release (#392, screens to follow); administration screens for search, comparison of settings, connectors and currencies (#416, more to follow); recording a trail on the phone (#419); the monthly tie-out report; the security review and test brief (#420); the load test on the final code.
 
 ## For operators
 - **First installation:** `docs/runbooks/release-and-install.md`. No customer uses an earlier version, so there is nothing to upgrade on day one.

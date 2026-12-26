@@ -10,7 +10,7 @@
 | Does a customer survive the upgrade with all data? | **Yes**: every table, 19 totals and all 24 payslips are the same afterwards, and the customer can go on working |
 | Can we go back? | **Yes**: the backup taken before the upgrade was restored and put in service under the old release |
 | Does an installed phone app go on working? | **Yes** for every function; the app of 2026-12-25 keeps faults that were cured in it a day later |
-| Can a customer start with it? | **No.** There is no screen for salaries (R-2396), statutory values are unchecked, and the outside steps of `go-live-checklist-1.md` are open |
+| Can a customer start with it? | **No.** There is no screen for salaries yet (R-2396; being built as S1.86), statutory values are unchecked, and the outside steps of `go-live-checklist-1.md` are open |
 
 ## 1. Package and install
 Code: `64522fb3` (branch of this slice on `main` of 2026-12-26, `c0526711`); version name `1.0.0-rehearsal.1`. By hand on one Linux machine with a new PostgreSQL 16 server for each run.
@@ -63,7 +63,7 @@ What it means: an old app loses nothing because of the new server, but it keeps 
 ## 4. Problems found
 | No. | What | State |
 | --- | --- | --- |
-| R-2396 | **No screen to enter salaries, pay components or one-time payments** | Question to the coordinator |
+| R-2396 | **No screen to enter salaries, pay components or one-time payments** | **Open.** The product owner ruled on 2026-12-26 that they are built for Release 1: slice S1.86, FR-HRM-PAY-02 to -07. The final round checks it (section 7, step 5) |
 | R-2392 | New servers cannot serve a customer that is not upgraded; the runbook said they can; `install.sh` upgraded everybody at once | Runbook and `install.sh` corrected; the friendly page instead of an error is product code, reported |
 | R-2394 | No way to put a restored backup in service | Script and runbook added; a command with two people is proposed |
 | R-2393 | The backup scripts could not work and were not in the package | Fixed |
@@ -89,3 +89,4 @@ test copies, going back after the customer had worked for days on the new releas
 2. Look at every line `upgrade-test.sh` reports as unexpected: either a fault, or a new line in `EXPECTED` with its reason.
 3. `cd mobile && pnpm assurance`, and once with `--client` of the oldest app that may still connect. Then `pnpm contract:record --release 1.1` on the released commit (R-1974), and the tag.
 4. Go through `release-1-findings.csv` line by line, run `scope-ledger.py`, then the checklist, part J first.
+5. **Give a salary through the web pages only** (S1.86): pay components, a structure, an employee's salary, a raise, a one-time payment, then a payroll month with them. In this round `customer.py` entered them through the programming interface, so this round says nothing about the pages.

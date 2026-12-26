@@ -18,12 +18,12 @@ There is one Release 1 (product owner, R-1990). This is its only checklist; it t
 | Hosting and operations | G1 to G16 |
 | Firebase, Google Play, a real phone | H1 to H10 |
 | The customer's own people | I1 to I13 |
-| Build team, final round | J1 to J11 |
+| Build team, final round | J1 to J12 |
 
 ## A. Product owner: decisions
 | # | What | When | Done when | Behind it |
 | --- | --- | --- | --- | --- |
-| A1 | **Decide on the missing salary screens.** There is no screen to set up pay components and salary structures, to give an employee a salary, or to enter a one-time payment. Without them a customer cannot run a first payroll without a programmer. Recommendation: build them before the release. | R | The screens are in the release, or a written decision how salaries get in without them | R-2396, R-285 |
+| A1 | **The missing salary screens: decided on 2026-12-26, they are built now, for Release 1** (slice S1.86). Until they are merged there is no screen to set up pay components and salary structures, to give an employee a salary, or to enter a one-time payment, and a customer cannot run a first payroll without a programmer. | R | S1.86 is merged and line J11 has passed | R-2396, R-285 |
 | A2 | **Decide on what is not built.** `release-1-missing.md`, "Not built": shift swaps, time sheets, WhatsApp, home page set-up per role, single sign-on, reverse address lookup and others have no decision that leaves them out. | R | Each line is either built or ruled out | R-2397 |
 | A3 | Order the outside security test (part F). The test brief is written by the build team (S1.76b, PR #420). | R | A firm is chosen and has a date | 1.0: 8; R-203 |
 | A4 | Sign the security reviews (`docs/security/`). | R | Name and date in the review | S1.53b |
@@ -143,4 +143,5 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | J8 | The release's own line in the program (`release-catalogue.json`): it still says 1.0.0 of 2026-12-08 with the old notes. The date decides whether a customer's maintenance covers the release, so it must be right. | Open | R-2401 |
 | J9 | App version and `versionCode` raised; no key or Firebase file in the repository. | Open | 1.1 |
 | J10 | The scope ledger made again and read: `python3 build/release/scope-ledger.py`. | First round made | R-1990 |
-| J11 | Sign with the vendor's real key, offline. Never in a rehearsal. | Open | `docs/runbooks/release-and-install.md` |
+| J11 | **Give a salary through the web pages only**: pay components, a salary structure, an employee's salary, a raise and a one-time payment, then a payroll month with them. No programming interface and no help from the build team. | Open: waits for S1.86 | R-2396 |
+| J12 | Sign with the vendor's real key, offline. Never in a rehearsal. | Open | `docs/runbooks/release-and-install.md` |

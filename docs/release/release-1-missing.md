@@ -22,9 +22,9 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 
 ## Look at these first
 
-1. Salary structures cannot be created or given to employees on any screen, and hiring on the web records no salary. (FR-HRM-PAY-04; build session)
-2. Pay components can only be created and changed through the programming interface; the web has no screen for it. (FR-HRM-PAY-02; build session)
-3. Payroll inputs cannot be imported from a file, and there is no screen to type a one-off adjustment. (FR-HRM-PAY-07; build session)
+1. Salary structures cannot be created or given to employees on any screen, and hiring on the web records no salary. (FR-HRM-PAY-04; build session S1.86 (being built))
+2. Pay components can only be created and changed through the programming interface; the web has no screen for it. (FR-HRM-PAY-02; build session S1.86 (being built))
+3. Payroll inputs cannot be imported from a file, and there is no screen to type a one-off adjustment. (FR-HRM-PAY-07; build session S1.86 (being built))
 4. Income tax runs on Pakistan values that no professional has checked and that have no worked examples. (FR-HRM-PAY-17; payroll and tax professional)
 5. EOBI, social security and company fund rates are unchecked drafts, and some cells are empty. (FR-HRM-PAY-20; payroll and tax professional)
 6. No real bank payment file layout is loaded; only a neutral example ships. (FR-HRM-PAY-23; customer's bank)
@@ -144,7 +144,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-MOB-29 (must) | Detecting impossible travel is not built. | build session | R-643 |
 | FR-HRM-MOB-30 (must) | The phone home screen lacks several listed cards (shift, holidays, tasks, announcements) and cannot be configured. | build session | R-2203; R-2232; mobile/apps/app/src/shell/widgets.ts |
 | FR-HRM-MOB-62 (must) | Employees cannot ask to change their own bank account. | build session | R-372; ChangeKinds in SelfService |
-| FR-HRM-MSEC-01 (must) | Certificate pinning, meant to be a company option, is not built. | product owner | R-855 |
+| FR-HRM-MSEC-01 (must) | Certificate pinning, meant to be a company option, is not built; the product owner ruled on 2026-12-26 that Release 1 ships without it. | ruled out so far; product owner may bring it back | R-855; R-2313 (#420) |
 | FR-HRM-MSEC-04 (must) | Registration, trust, revoke, remote sign-out and wipe are tested. No test lets a phone session run past its own time limit. | build session | Found by reading the tests (no test uses iam.mobile.session_*) |
 | FR-HRM-MSEC-08 (must) | Sign-in attempts are not limited per network address by the product; the web server in front must do it. | hosting | R-1801; R-574; go-live-checklist-1.md |
 | FR-HRM-MSEC-14 (must) | Most phone policies are per company only, not per role or legal entity; the screenshot rule cannot be changed. Open PR #420 adds per-role lock and session times. | build session | R-635; R-861; PR #420 |
@@ -157,11 +157,11 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-NTF-01 (must) | SMS and WhatsApp messages cannot be sent. | product owner | CR-009; R-858; R-934 |
 | FR-HRM-NTF-02 (must) | There are no attendance reminders and no 'attendance accepted or failed' notices. | build session | code check: jobs.json and notification-events.json |
 | FR-HRM-NTF-04 (must) | A person can only choose e-mail and quiet hours. Phone push alerts cannot be switched per group (the server rejects it, so the app's switches never appear), push ignores quiet hours, and the web has no preferences screen. | build session | Found by reading the code: NotificationContracts.cs (channels = in-app, e-mail), runtime.ts pushTypes; R-717 |
-| FR-HRM-PAY-02 (must) | Pay components can only be created and changed through the programming interface; the web has no screen for it. | build session | R-285; CR-087 k; web menu.json; R-2396 |
-| FR-HRM-PAY-03 (must) | The ways of calculating a component (fixed, percentage, formula, table) work, but there is no screen to set them up. | build session | R-285; CR-087 k; web menu.json; R-2396 |
-| FR-HRM-PAY-04 (must) | Salary structures cannot be created or given to employees on any screen, and hiring on the web records no salary. | build session | R-285; CR-087 k; no web screen found in web/apps/web/src (employee hire and profile); R-2396 |
-| FR-HRM-PAY-06 (must) | A salary cannot be revised for one employee on screen (only increment cycles and the programming interface). | build session | R-285; CR-087 k; R-2396 |
-| FR-HRM-PAY-07 (must) | Payroll inputs cannot be imported from a file, and there is no screen to type a one-off adjustment. | build session | R-174; review S1.35a finding 13; imports.json has no pay inputs; no web screen found in web/apps/web/src for /pay-inputs; R-2396 |
+| FR-HRM-PAY-02 (must) | Pay components can only be created and changed through the programming interface; the web has no screen for it. | build session S1.86 (being built) | R-285; CR-087 k; web menu.json; R-2396; S1.86 |
+| FR-HRM-PAY-03 (must) | The ways of calculating a component (fixed, percentage, formula, table) work, but there is no screen to set them up. | build session S1.86 (being built) | R-285; CR-087 k; web menu.json; R-2396; S1.86 |
+| FR-HRM-PAY-04 (must) | Salary structures cannot be created or given to employees on any screen, and hiring on the web records no salary. | build session S1.86 (being built) | R-285; CR-087 k; no web screen found in web/apps/web/src (employee hire and profile); R-2396; S1.86 |
+| FR-HRM-PAY-06 (must) | A salary cannot be revised for one employee on screen (only increment cycles and the programming interface). | build session S1.86 (being built) | R-285; CR-087 k; R-2396; S1.86 |
+| FR-HRM-PAY-07 (must) | Payroll inputs cannot be imported from a file, and there is no screen to type a one-off adjustment. | build session S1.86 (being built) | R-174; review S1.35a finding 13; imports.json has no pay inputs; no web screen found in web/apps/web/src for /pay-inputs; R-2396; S1.86 |
 | FR-HRM-PAY-28 (must) | Payslips are e-mailed only as a link to sign in, not as a password-protected PDF attachment. | build session | R-381 |
 | FR-HRM-PAY-37 (must) | An employee paid in another currency whose pay counts for tax or contributions cannot be calculated; the run marks them incomplete. | payroll and tax professional | R-2057; R-2066; docs/handoff/2026-12-25-S1.75b.md |
 | FR-HRM-PAY-39 (must) | Pay records are kept, restricted and audited. There is no archiving and no legal keeping period taken from the country pack. | build session | R-1340 |
