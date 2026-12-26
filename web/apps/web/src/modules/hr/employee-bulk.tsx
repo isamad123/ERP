@@ -6,11 +6,11 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { bulkUpdateItems, bulkUpdates, type BulkUpdate } from '@erp/generated/api/hrm';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextField, useToast, type Status } from '@erp/ui';
-import { formatDate, formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { employeesApi, viaGenerated } from '../../api/employees';
 import { companyName, useShell } from '../../shell/context';
 import { IsoDateField, personName, useCompanyOptions, usePayGroups } from './employee-pickers';
-import { BULK_PATH, EMPLOYEES_PATH, useRefusal } from './employees-common';
+import { BULK_PATH, EMPLOYEES_PATH, useDay, useRefusal } from './employees-common';
 import './employee-changes-messages';
 import '../kernel/approvals.css';
 import './employees.css';
@@ -27,9 +27,9 @@ const changed = (b: BulkUpdate): number => b.appliedCount + b.rolledBackCount + 
 
 function useShown() {
   const { t } = useText();
-  const { locale, timeZone, numbers } = useLocaleSettings();
+  const { numbers } = useLocaleSettings();
   return {
-    day: (d: string) => formatDate(`${d}T12:00:00Z`, locale === 'ur' ? 'ur' : 'en', timeZone, numbers),
+    day: useDay(),
     count: (n: number) => formatInteger(n, numbers),
     status: (s: string) => <StatusChip status={CHIP[s] ?? 'info'} label={t(`blk.status.${s}` as MessageKey)} />,
   };
@@ -99,7 +99,7 @@ function BulkStart() {
           <div className="erp-emp-grid">
             {companies.length > 1 && <SelectField label={t('emp.field.company')} options={companies.map((c) => ({ id: c.id, label: companyName(c, lang), detail: c.code }))} value={companyId} onChange={(v) => { setCompanyId(v); setGroup(''); setUnit(ALL); }} />}
             <SelectField label={t('emp.field.payGroup')} isRequired isDisabled={groups.isPending} options={groups.options} value={group || null} onChange={setGroup} error={need(!group)} {...(!groups.isPending && groups.options.length === 0 ? { help: t('emp.payGroup.noGroups') } : {})} />
-            <SelectField label={t('blk.unit')} isDisabled={units.isPending} options={[{ id: ALL, label: t('blk.unit.all') }, ...units.options]} value={unit} onChange={setUnit} help={t('blk.unit.help')} error={missing && nobody ? t('blk.nobody') : null} />
+            <SelectField label={t('emp.col.unit')} isDisabled={units.isPending} options={[{ id: ALL, label: t('blk.unit.all') }, ...units.options]} value={unit} onChange={setUnit} help={t('blk.unit.help')} error={missing && nobody ? t('blk.nobody') : null} />
             <IsoDateField label={t('blk.from')} isRequired value={from} onChange={setFrom} error={need(!from)} />
             <TextField label={t('blk.reason')} value={reason} onChange={setReason} maxLength={500} />
           </div>
@@ -114,7 +114,7 @@ function BulkStart() {
       {batches.data && (batches.data.length === 0 ? <EmptyState title={t('blk.list.empty')} /> : (
         <ScrollRegion label={t('blk.list')}>
           <table className="erp-table erp-table-stack" aria-label={t('blk.list')}>
-            <thead><tr><th scope="col">{t('blk.col.made')}</th><th scope="col">{t('emp.field.payGroup')}</th><th scope="col">{t('blk.from')}</th><th scope="col">{t('blk.col.people')}</th><th scope="col">{t('blk.col.status')}</th></tr></thead>
+            <thead><tr><th scope="col">{t('blk.col.made')}</th><th scope="col">{t('emp.field.payGroup')}</th><th scope="col">{t('blk.from')}</th><th scope="col">{t('blk.col.people')}</th><th scope="col">{t('emp.col.status')}</th></tr></thead>
             <tbody>{batches.data.map((b) => (
               <tr key={b.id}>
                 <th scope="row"><Link href={`${BULK_PATH}/${b.id}`} aria-label={t('blk.open', { day: shown.day(b.createdAt.slice(0, 10)) })}>{shown.day(b.createdAt.slice(0, 10))}</Link></th>
@@ -174,8 +174,8 @@ export function BulkSummary({ id }: { id: string }) {
             <thead><tr><th scope="col">{t('emp.col.name')}</th><th scope="col">{t('emp.col.number')}</th><th scope="col">{t('blk.col.before')}</th><th scope="col">{t('blk.col.result')}</th></tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={r.id}>
-                <th scope="row"><bdi>{r.person ? personName(r.person) || r.person.employeeNo : t('blk.person.hidden')}</bdi></th><td><bdi>{r.person?.employeeNo ?? ''}</bdi></td><td>{value(r.oldValue)}</td>
-                <td>{t(`blk.item.${r.status === 'failed' ? 'blocked' : r.status}` as MessageKey)}{r.message ? <>: {server(r.message) ?? r.message}</> : null}</td>
+                <th scope="row"><bdi>{r.person ? personName(r.person) || r.person.employeeNo : t('blk.person.hidden')}</bdi></th><td><bdi>{r.person?.employeeNo ?? ''}</bdi></td><td>{value(r.replacedAt ? r.replacedValue : r.oldValue)}</td>
+                <td>{t(`blk.item.${r.status === 'failed' ? 'blocked' : r.status === 'applied' && r.message ? 'rollback_failed' : r.status}` as MessageKey)}{r.message ? <>: {server(r.message) ?? r.message}{r.possibleFrom && <> {t('chg.possibleFrom', { day: shown.day(r.possibleFrom) })}</>}</> : null}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -207,19 +207,14 @@ function BulkPage() {
   const act = async (work: () => Promise<unknown>) => {
     setBusy(true);
     setProblem(null);
-    try { await work(); toast.success(t('blk.done')); } catch (e) { setProblem(refusal(e)); } finally {
+    try { await work(); toast.success(t('chg.saved')); } catch (e) { setProblem(refusal(e)); } finally {
       setBusy(false); setLeft(null); setAsking(false);
       await client.invalidateQueries({ queryKey: KEY });
     }
   };
-  // The server changes a part of the people at a time; the page asks until nobody is left. Leaving it loses nothing: the same button goes on.
-  const all = (action: 'apply' | 'rollback') => async () => {
-    for (let last = Infinity; ;) {
-      const remaining = (await employeesApi.bulkAction(b.id, action, { limit: 50 })).remaining ?? 0;
-      setLeft(remaining);
-      if (remaining === 0 || remaining >= last) return; // no progress: the page shows where it stands instead of asking for ever
-      last = remaining;
-    }
+  // The server takes 50 people at a time, those tried longest ago first, so this many calls try everybody once. Leaving the page loses nothing: the same button goes on.
+  const all = (action: 'apply' | 'rollback', people: number) => async () => {
+    for (let calls = Math.ceil(people / 50); calls > 0; calls--) setLeft((await employeesApi.bulkAction(b.id, action, { limit: 50 })).remaining ?? 0);
   };
   const mayMake = writable && can('hrm.bulk_updates.create', b.companyId);
   const mayApply = writable && can('hrm.bulk_updates.apply', b.companyId);
@@ -228,8 +223,8 @@ function BulkPage() {
     <div className="erp-page">
       <PageHeader title={t('blk.title')} breadcrumbs={[{ label: t('emp.title'), href: EMPLOYEES_PATH }, { label: t('blk.title'), href: BULK_PATH }]} actions={<>
         {b.status === 'draft' && mayMake && !nothing && <Button variant="primary" isPending={busy} onPress={() => { void act(() => employeesApi.bulkAction(b.id, 'submit')); }}>{t('blk.submit')}</Button>}
-        {['approved', 'applying'].includes(b.status) && mayApply && <Button variant="primary" isPending={busy} onPress={() => { void act(all('apply')); }}>{t('blk.apply')}</Button>}
-        {['rollback_approved', 'rolling_back'].includes(b.status) && mayApply && <Button variant="primary" isPending={busy} onPress={() => { void act(all('rollback')); }}>{t('blk.rollback.run')}</Button>}
+        {['approved', 'applying'].includes(b.status) && mayApply && <Button variant="primary" isPending={busy} onPress={() => { void act(all('apply', b.plannedCount)); }}>{t('blk.apply')}</Button>}
+        {['rollback_approved', 'rolling_back'].includes(b.status) && mayApply && <Button variant="primary" isPending={busy} onPress={() => { void act(all('rollback', b.appliedCount)); }}>{t('blk.rollback.run')}</Button>}
         {b.status === 'applied' && mayApply && b.appliedCount > 0 && <Button variant="secondary" isDisabled={busy} onPress={() => setAsking(true)}>{t('blk.rollback')}</Button>}
         {['draft', 'approved'].includes(b.status) && mayMake && <Button variant="quiet" isDisabled={busy} onPress={() => { void act(() => employeesApi.bulkAction(b.id, 'cancel')); }}>{t('blk.cancel')}</Button>}
       </>} />
@@ -238,12 +233,11 @@ function BulkPage() {
       {left !== null && left > 0 && <p role="status">{t('blk.left', { count: shown.count(left) })}</p>}
       {nothing && <Banner tone="info">{t('blk.nothing')}</Banner>}
       {['pending_approval', 'rollback_pending'].includes(b.status) && <Banner tone="info">{t('blk.waiting')}</Banner>}
-      {b.status === 'approved' && <Banner tone="info">{t('blk.approved')}</Banner>}
-      {b.failedCount > 0 && <Banner tone="warning">{t('blk.failed')}</Banner>}
+      {!busy && (b.failedCount > 0 || b.status === 'rolling_back') && <Banner tone="warning">{t('blk.failed')}</Banner>}
       <BulkSummary id={b.id} />
       {asking && (
         <Dialog title={t('blk.rollback')} isOpen onOpenChange={(o) => { if (!o) setAsking(false); }} actions={() => <>
-          <Button variant="secondary" onPress={() => setAsking(false)}>{t('blk.back')}</Button>
+          <Button variant="secondary" onPress={() => setAsking(false)}>{t('common.back')}</Button>
           <Button variant="primary" isPending={busy} onPress={() => { void act(() => employeesApi.bulkAction(b.id, 'rollback', { reasonCode: b.reasonCode, ...(day ? { effectiveDate: day } : {}) })); }}>{t('blk.submit')}</Button>
         </>}>
           <div className="erp-stack"><p>{t('blk.rollback.help')}</p><IsoDateField label={t('blk.rollback.from')} value={day} onChange={setDay} /></div>

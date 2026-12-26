@@ -1,6 +1,6 @@
 // What the employee screens share (slice S1.21a): the addresses, the status chip and the readable error of a refusal.
 import { StatusChip, type Status } from '@erp/ui';
-import { useText, type MessageKey } from '@erp/i18n';
+import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import './employees-messages';
 
@@ -15,6 +15,12 @@ const TONE: Record<string, Status> = { pre_joining: 'pending', active: 'active',
 export function EmploymentStatus({ status }: { status: string }) {
   const { t } = useText();
   return <StatusChip status={TONE[status] ?? 'info'} label={t(`emp.status.${status}` as MessageKey)} />;
+}
+
+/** A day (`yyyy-MM-dd`) as the person reads it. */
+export function useDay(): (day: string) => string {
+  const { locale, timeZone, numbers } = useLocaleSettings();
+  return (day) => formatDate(`${day}T12:00:00Z`, locale === 'ur' ? 'ur' : 'en', timeZone, numbers);
 }
 
 /** The words for a refused request: the server's text for its key, or a plain sentence when there is none or the network failed. */

@@ -55,6 +55,7 @@
   "chg.willBeFuture": "This change is approved and will take effect on its date.",
   "chg.willBeSent": "This change will be sent for approval first.",
   "chg.error.fields": "Some entries were not accepted. Check the marked fields.",
+  "chg.possibleFrom": "First possible day: {day}.",
   "chg.impact.title": "Effect of the date",
   "chg.impact.backdated": "This date is in the past (from {date}). Periods already worked on may be recalculated.",
   "chg.impact.periods": "Periods affected",
@@ -171,7 +172,6 @@
   "blk.denied": "You may not see these changes.",
   "blk.noGroups": "You may not see the pay groups of this company, so you cannot choose one.",
   "blk.new": "New change",
-  "blk.unit": "Unit",
   "blk.unit.all": "All units",
   "blk.unit.help": "Only people directly in this unit, not in the units below it.",
   "blk.without": "Only people without a pay group",
@@ -185,7 +185,6 @@
   "blk.open": "Open the change of {day}",
   "blk.col.made": "Made on",
   "blk.col.people": "People",
-  "blk.col.status": "Status",
   "blk.col.before": "Before",
   "blk.col.result": "Result",
   "blk.fact.value": "New value of {field}",
@@ -214,7 +213,6 @@
   "blk.submit": "Send for approval",
   "blk.apply": "Apply the change",
   "blk.cancel": "Cancel the change",
-  "blk.back": "Back",
   "blk.rollback": "Change back",
   "blk.rollback.run": "Change everybody back",
   "blk.rollback.help": "Everybody goes back to the pay group they had before, or to none. Whoever was changed again since is left alone. A second person approves this first.",
@@ -222,9 +220,7 @@
   "blk.left": "{count} people left. Stay on this page.",
   "blk.nothing": "Nobody would change, so there is nothing to send.",
   "blk.waiting": "Another HR administrator decides under Approvals. Whoever made the change, and whoever it is about, cannot.",
-  "blk.approved": "Approved, but nothing has changed yet.",
   "blk.failed": "Some people were not changed; the reason stands next to each.",
   "blk.card": "What would change",
-  "blk.back.explain": "The change below was made and is now to be taken back: everybody returns to what stands under Before.",
-  "blk.done": "Done."
+  "blk.back.explain": "The change below was made and is now to be taken back: everybody returns to what stands under Before."
 }

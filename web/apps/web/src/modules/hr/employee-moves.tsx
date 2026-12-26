@@ -5,13 +5,13 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, Dialog, RadioGroupField, SelectField, TextAreaField, useToast } from '@erp/ui';
-import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { employeesApi, type CarryOver, type EmploymentAsOf, type RehireBody, type TransferBody, type TransferCheck } from '../../api/employees';
 import { companyName, useShell } from '../../shell/context';
 import { AssignmentFields, emptyAssignment, fieldError, ImpactPanel, ProblemBanner, toAssignment, type AssignmentDraft } from './employee-change-parts';
 import { CatalogueSelect, IsoDateField, usePayGroups } from './employee-pickers';
-import { EMPLOYEES_PATH, useRefusal } from './employees-common';
+import { EMPLOYEES_PATH, useDay, useRefusal } from './employees-common';
 import './employee-changes-messages';
 
 const CARRY = {
@@ -25,7 +25,7 @@ type Step = (typeof STEPS)[number];
 export function TransferWizard({ employment, onClose }: { employment: EmploymentAsOf; onClose: () => void }) {
   const { t, server } = useText();
   const { me } = useShell();
-  const { locale, timeZone, numbers } = useLocaleSettings();
+  const { locale } = useLocaleSettings();
   const lang = locale === 'ur' ? 'ur' : 'en';
   const toast = useToast();
   const navigate = useNavigate();
@@ -66,7 +66,7 @@ export function TransferWizard({ employment, onClose }: { employment: Employment
     if (step === 'job' && need({ unit: draft.orgUnitId === '', branch: draft.branchId === '', title: draft.title.trim() === '' })) check.mutate({ withCarry: false, next: 'carry' });
     if (step === 'carry') check.mutate({ withCarry: true, next: 'summary' });
   };
-  const day = (d: string) => formatDate(`${d}T12:00:00Z`, lang, timeZone, numbers);
+  const day = useDay();
   const err = (name: string) => (missing[name] ? t('emp.error.required') : fieldError(problem, name, server));
   const open = (checked?.impact.openItems?.length ?? 0) > 0;
   const groups = usePayGroups(toCompanyId);

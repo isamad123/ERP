@@ -90,15 +90,15 @@ describe('S1.87b FR-HRM-EMP-12 FR-HRM-PAY-01 one pay group for many employees', 
     expect(await screen.findByText(/Another HR administrator decides under Approvals/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Apply the change' })).toBeNull();
     cleanup();
-    state.batch = batch({ status: 'approved' });
+    state.batch = batch({ status: 'approved', plannedCount: 120 });
     open(MAKER, '/bulk/b1');
     await userEvent.click(await screen.findByRole('button', { name: 'Apply the change' }));
     expect(await screen.findByRole('button', { name: 'Change back' })).toBeTruthy();
     expect(sent.filter((c) => c.url.endsWith('/apply'))).toHaveLength(3);
   });
 
-  it('shows a refusal in the server words and stops when nobody more is changed', async () => {
-    const state = { batch: batch({ status: 'approved' }) };
+  it('shows a refusal in the server words and asks only as often as it takes to try everybody once', async () => {
+    const state = { batch: batch({ status: 'approved', plannedCount: 60 }) };
     let refuse = true;
     bulkServer(state, (method, url) => (method === 'POST' && url.endsWith('/apply') ? (refuse ? problem('errors.data.concurrency') : json({ status: 'applying', remaining: 7 })) : null));
     open(MAKER, '/bulk/b1');
@@ -117,6 +117,30 @@ describe('S1.87b FR-HRM-EMP-12 FR-HRM-PAY-01 one pay group for many employees', 
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Send for approval' }));
     expect(await screen.findByText('Change back waits for approval')).toBeTruthy();
     expect(posts()[0]!.body).toEqual({ reasonCode: 'business_need' });
+  });
+
+  it('R-2630 R-2631 R-2632 shows the value a change replaced, the first possible day, and who could not be changed back yet, with the button for another try', async () => {
+    const state = { batch: batch({ status: 'rolling_back', plannedCount: 0, appliedCount: 60 }) };
+    const items = [
+      { id: 'i1', bulkUpdateId: 'b1', employmentId: 'e1', status: 'applied', oldValue: null, replacedAt: '2026-12-21T08:00:00Z', replacedValue: 'g1', message: 'errors.hrm.pay.group_open_run' },
+      { id: 'i2', bulkUpdateId: 'b1', employmentId: 'e2', status: 'blocked', oldValue: null, message: 'errors.hrm.pay.group_paid_elsewhere', possibleFrom: '2027-01-01' },
+      { id: 'i3', bulkUpdateId: 'b1', employmentId: 'e3', status: 'applied', oldValue: null, message: null },
+    ];
+    bulkServer(state, (method, url) => {
+      if (url.startsWith('/api/hrm/bulk-update-items')) return json({ items, next: null });
+      if (method !== 'POST' || !url.endsWith('/rollback')) return null;
+      if (posts().length === 2) state.batch = batch({ status: 'rolled_back', plannedCount: 0, rolledBackCount: 60 });
+      return json({ status: 'rolling_back', remaining: posts().length === 2 ? 0 : 10 });
+    });
+    open(MAKER, '/bulk/b1');
+    expect(await screen.findByRole('row', { name: /Ali Khan.*Monthly staff.*Not changed back: .*not finished/ })).toBeTruthy();
+    expect(screen.getByRole('row', { name: /No pay group.*Not changed: .*First possible day: 1 Jan(uary)? 2027/ })).toBeTruthy();
+    expect(screen.getByRole('row', { name: /No pay group Changed$/ })).toBeTruthy();
+    expect(screen.getByText(/Some people were not changed/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Change everybody back' }));
+    await waitFor(() => expect(screen.queryByText(/Some people were not changed/)).toBeNull());
+    expect(posts()).toHaveLength(2);
+    expect(posts()[0]!.body).toEqual({ limit: 50 });
   });
 
   it('a reader gets no buttons, and without the permission the page says so and asks nothing', async () => {
