@@ -1,5 +1,6 @@
 using Erp.Kernel.Infrastructure.ControlPlane;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
+using Npgsql;
 
 namespace Erp.IntegrationTests.Tenancy;
 
@@ -57,6 +58,33 @@ public sealed class ProvisioningRaceTests(TenancyFixture fx)
 
             return ValueTask.CompletedTask;
         }
+    }
+
+    /// <summary>
+    /// Waits until the run stands in the step where the test holds it. A run that ended before that fails the test with its own error, and one that
+    /// never gets there with what the server's sessions were waiting for, instead of a bare time-out (R-2303).
+    /// </summary>
+    private async Task ReachedAsync(PauseAfter pause, Task<ProvisioningResult> run)
+    {
+        var first = await Task.WhenAny(pause.Reached, run, Task.Delay(Patience, Ct));
+        if (first == pause.Reached)
+        {
+            return;
+        }
+
+        if (first == run)
+        {
+            await run;
+            Assert.Fail("The provisioning run ended without reaching the step where the test holds it.");
+        }
+
+        Ct.ThrowIfCancellationRequested();
+        await using var cp = await fx.OpenControlPlaneAsync(Ct);
+        await using var sessions = new NpgsqlCommand("""
+            select coalesce(string_agg(concat_ws(' ', pid, datname, application_name, state, wait_event_type, wait_event, 'blocked by', pg_blocking_pids(pid)::text, left(query, 160)), E'\n'), '')
+            from pg_stat_activity where backend_type = 'client backend' and pid <> pg_backend_pid() and state <> 'idle'
+            """, cp);
+        Assert.Fail("The provisioning run never reached the step where the test holds it. Sessions:\n" + await sessions.ExecuteScalarAsync(Ct));
     }
 
     private async Task<long> AuditCountAsync(string code, string action)
@@ -123,7 +151,7 @@ public sealed class ProvisioningRaceTests(TenancyFixture fx)
         var first = new PauseAfter("migrate");
         var watcher = new Watcher();
         var runA = fx.ProvisionAsync(code, Ct, first);
-        await first.Reached.WaitAsync(Patience, Ct);
+        await ReachedAsync(first, runA);
 
         var runB = fx.ProvisionAsync(code, Ct, watcher);
         await WaitUntilARunIsBlockedAsync();
@@ -155,7 +183,7 @@ public sealed class ProvisioningRaceTests(TenancyFixture fx)
         var code = "rf" + fx.Suffix;
         var first = new PauseAfter("database", failAfterwards: true);
         var runA = fx.ProvisionAsync(code, Ct, first);
-        await first.Reached.WaitAsync(Patience, Ct);
+        await ReachedAsync(first, runA);
 
         var runB = fx.ProvisionAsync(code, Ct, new Watcher());
         await WaitUntilARunIsBlockedAsync();
@@ -187,7 +215,7 @@ public sealed class ProvisioningRaceTests(TenancyFixture fx)
         var (held, other) = ("rh" + fx.Suffix, "ro" + fx.Suffix);
         var first = new PauseAfter("register");
         var runA = fx.ProvisionAsync(held, Ct, first);
-        await first.Reached.WaitAsync(Patience, Ct);
+        await ReachedAsync(first, runA);
 
         var watcher = new Watcher();
         var result = await fx.ProvisionAsync(other, Ct, watcher).WaitAsync(Patience, Ct);
@@ -204,10 +232,10 @@ public sealed class ProvisioningRaceTests(TenancyFixture fx)
     [Fact]
     public async Task FR_KRN_TEN_02_R031_a_waiting_run_can_be_cancelled_and_writes_nothing()
     {
-        var code = "rc" + fx.Suffix;
+        var code = "ry" + fx.Suffix;
         var first = new PauseAfter("register");
         var runA = fx.ProvisionAsync(code, Ct, first);
-        await first.Reached.WaitAsync(Patience, Ct);
+        await ReachedAsync(first, runA);
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         var runB = fx.ProvisionAsync(code, stop.Token, new Watcher());
@@ -233,7 +261,7 @@ public sealed class ProvisioningRaceTests(TenancyFixture fx)
         var code = "rl" + fx.Suffix;
         var first = new PauseAfter("database");
         var runA = fx.ProvisionAsync(code, Ct, first);
-        await first.Reached.WaitAsync(Patience, Ct);
+        await ReachedAsync(first, runA);
         await using (var cp = await fx.OpenControlPlaneAsync(Ct))
         {
             Assert.Equal(1, await TenancyFixture.CountAsync(cp, """
