@@ -195,11 +195,8 @@ internal sealed class BondService(
                              where ids.Contains(e.Id)
                              select new { e.Id, e.EmployeeNo, p.FirstName, p.LastName }).ToListAsync(ct).ConfigureAwait(false))
             .ToDictionary(x => x.Id, x => (x.EmployeeNo, Name: string.Join(' ', new[] { x.FirstName, x.LastName }.Where(n => !string.IsNullOrWhiteSpace(n)))));
-        var seeAmounts = new Dictionary<Guid, bool>();
-        foreach (var company in rows.Select(r => r.CompanyId).Distinct())
-        {
-            seeAmounts[company] = (await fields.ForAsync(TrainingBondAccess.Fields, "read", company, ct).ConfigureAwait(false)).Of("bond_amount") != FieldAccessLevel.Hidden;
-        }
+        var maps = await (await fields.PlanAsync(TrainingBondAccess.Fields, TrainingBondAccess.Scope, "read", Source, ct).ConfigureAwait(false)).ResolveAsync(rows, Source, ct).ConfigureAwait(false);
+        var seeAmounts = rows.Where((_, i) => maps[i].Of("bond_amount") != FieldAccessLevel.Hidden).Select(b => b.Id).ToHashSet(); // person by person (S1.84b, R-2297)
 
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
@@ -207,7 +204,7 @@ internal sealed class BondService(
             bonds = rows.Select(b =>
             {
                 var person = people.GetValueOrDefault(b.EmploymentId);
-                var amounts = seeAmounts[b.CompanyId];
+                var amounts = seeAmounts.Contains(b.Id);
                 return new
                 {
                     id = b.Id, employmentId = b.EmploymentId, employeeNo = person.EmployeeNo, name = person.Name, status = b.Status, currencyCode = b.CurrencyCode,
@@ -233,8 +230,7 @@ internal sealed class BondService(
             return PeopleResult.NotFound;
         }
 
-        var map = await fields.ForAsync(TrainingBondAccess.Fields, "read", bond.CompanyId, ct).ConfigureAwait(false);
-        if (map.Of("bond_amount") == FieldAccessLevel.Hidden)
+        if (await fields.LevelAsync(TrainingBondAccess.Fields, TrainingBondAccess.Scope, bond, "bond_amount", Source, ct).ConfigureAwait(false) == FieldAccessLevel.Hidden)
         {
             return PeopleResult.Forbidden();
         }

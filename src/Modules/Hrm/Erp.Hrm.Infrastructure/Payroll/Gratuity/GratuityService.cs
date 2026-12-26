@@ -43,7 +43,7 @@ internal sealed class GratuityService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, ct).ConfigureAwait(false);
-        if (employment is null || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (employment is null || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, GratuityPermissions.Read, Source, ct).ConfigureAwait(false)) // the right for this person (S1.84b, R-2297)
         {
             return PeopleResult.NotFound;
         }

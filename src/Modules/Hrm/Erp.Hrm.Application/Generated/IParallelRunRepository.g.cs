@@ -56,7 +56,7 @@ public static class ParallelRunAccess
         new("tolerance_percent", "TolerancePercent", null),
         new("version_no", "VersionNo", null),
         new("compare_no", "CompareNo", null),
-        new("file_id", "FileId", null),
+        new("file_id", "FileId", "personal"),
         new("column_map", "ColumnMap", null),
         new("row_count", "RowCount", null),
         new("imported_by", "ImportedBy", null),

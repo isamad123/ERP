@@ -152,7 +152,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.duty_requests.file_ids"
+      "labelKey": "fields.hrm.duty_requests.file_ids",
+      "fieldClass": "personal"
     },
     {
       "column": "status",

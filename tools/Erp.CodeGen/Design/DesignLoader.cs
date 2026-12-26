@@ -13,7 +13,7 @@ public static partial class DesignLoader
 
     private static readonly string[] KnownKeys =
         ["table", "purpose", "traits", "status", "columns", "unique", "indexes", "eff_key", "key", "checks", "notes", "partition", "reqs",
-         "added_in", "updatable_added_in", "api_read_only", "api_create_only", "scope", "field_class", "field_view", "names", "api_actions", "audit", "audit_reason", "never_deleted", "indexes_added_in",
+         "added_in", "updatable_added_in", "api_read_only", "api_create_only", "scope", "field_class", "field_class_no_subject", "field_view", "names", "api_actions", "audit", "audit_reason", "never_deleted", "indexes_added_in",
          "numbering", "optional_added_in", "enum_added_in", "enum_restated_in", "checks_added_in", "uniques_added_in", "uniques_replaced_in", "entitlement", "fks_replaced_in"];
 
     /// <summary>Keys of a design file's <c>defaults</c> entry (slice S1.09b): values every table of the file takes unless it overrides them.</summary>
@@ -607,6 +607,19 @@ public static partial class DesignLoader
             }
 
             table.Column(name).FieldClass = fieldClass;
+        }
+
+        // S1.84a (R-2281): a copy of somebody's details on a table that names no person. Field rules, the access log and exports follow the class; the change log, which has no person whose key
+        // could protect the value (R-21), keeps that the field changed, without the value.
+        foreach (var name in map.ContainsKey("field_class_no_subject") ? YamlNode.Texts(map["field_class_no_subject"], table.FullName + ".field_class_no_subject") : [])
+        {
+            var column = table.Column(name);
+            if (column.FieldClass is not ("personal" or "restricted") || table.ScopeLocators.ContainsKey("person") || table.ScopeLocators.ContainsKey("employment"))
+            {
+                throw new DesignException(table.FullName, $"field_class_no_subject lists {name}: only a personal or restricted field of a table without a person or employment locator belongs there");
+            }
+
+            column.HasNoSubject = true;
         }
 
         // R-533 (ruling of 2026-12-08, R-600): the columns that name the person. They must be classed personal; the access log

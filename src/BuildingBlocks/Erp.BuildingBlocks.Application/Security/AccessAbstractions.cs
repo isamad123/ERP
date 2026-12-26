@@ -165,6 +165,7 @@ public sealed class ScopeTarget<T>
     public ScopeTarget(string resource, IReadOnlyDictionary<ScopeDimension, Expression<Func<T, Guid?>>> locators, IReadOnlyDictionary<string, Expression<Func<T, string?>>> attributes, ScopeVia<T>? via = null)
     {
         Resource = resource;
+        ScopeResource = resource;
         Locators = locators;
         Attributes = attributes;
         Via = via;
@@ -182,6 +183,46 @@ public sealed class ScopeTarget<T>
     public IReadOnlyDictionary<string, Expression<Func<T, string?>>> Attributes { get; }
 
     public bool IsScoped => Locators.Count > 0 || Via is not null;
+
+    /// <summary>The resource whose data scope of each role places the rows; the target's own unless it was made by <see cref="AskedBy"/>.</summary>
+    public string ScopeResource { get; private init; }
+
+    /// <summary>
+    /// The same rows, asked by a permission of another resource (slice S1.84b, R-2288): the roles granting <paramref name="permission"/> count, each with the data scope it has for these rows.
+    /// So a right to approve held in one company never joins the reading scope of another role.
+    /// </summary>
+    public ScopeTarget<T> AskedBy(string permission)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(permission);
+        return new ScopeTarget<T>(permission[..permission.LastIndexOf('.')], Locators, Attributes, Via) { ScopeResource = ScopeResource };
+    }
+}
+
+/// <summary>Whether the caller may do something to a row, not only read it.</summary>
+public static class DataScopeActions
+{
+    /// <summary>
+    /// True when the caller may read the row and holds <paramref name="permission"/> for this row: through a role whose own company and data scope cover it (slice S1.84b, R-2288).
+    /// <c>HasPermissionAsync</c> beside a reading scope is not enough: the right may come from a role for one company and the reading from a role for all.
+    /// </summary>
+    public static async ValueTask<bool> AllowsActionAsync<T>(this IDataScopeFilter scope, T row, ScopeTarget<T> target, string permission, IScopeQuerySource? source, CancellationToken cancellationToken)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(target);
+        return await scope.AllowsAsync(row, target, "read", source, cancellationToken).ConfigureAwait(false)
+            && await scope.AllowsAsync(row, target.AskedBy(permission), permission[(permission.LastIndexOf('.') + 1)..], source, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The query restricted to the rows <see cref="AllowsActionAsync"/> allows.</summary>
+    public static async ValueTask<IQueryable<T>> ApplyActionAsync<T>(this IDataScopeFilter scope, IQueryable<T> query, ScopeTarget<T> target, string permission, IScopeQuerySource? source, CancellationToken cancellationToken)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(target);
+        var read = await scope.ApplyAsync(query, target, "read", source, cancellationToken).ConfigureAwait(false);
+        return await scope.ApplyAsync(read, target.AskedBy(permission), permission[(permission.LastIndexOf('.') + 1)..], source, cancellationToken).ConfigureAwait(false);
+    }
 }
 
 /// <summary>The signed-in user (or reserved system user) whose id is written to created_by, updated_by and deleted_by.</summary>
@@ -247,7 +288,16 @@ public interface ICallerAccess
     /// records of the scope given (kind and definition as stored in <c>iam.data_scopes</c>; a null kind opens no record).
     /// </summary>
     ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// As the check above, and every field the role would show is shown to the caller at least as openly by an assignment that covers the same company and records
+    /// (slice S1.84b, R-2290, additive): what another role shows of other records, for example the caller's own, does not count.
+    /// </summary>
+    ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition, IReadOnlyCollection<FieldReach> fields, CancellationToken cancellationToken);
 }
+
+/// <summary>A field of the permission's resource and how openly a role would show it (slice S1.84b, R-2290).</summary>
+public sealed record FieldReach(FieldInfo Field, FieldAccessLevel Level);
 
 /// <summary>One role through which the caller holds a permission, and the rows its own data scope covers (null: every row).</summary>
 public sealed record CallerRole<T>(string Code, Expression<Func<T, bool>>? Covers)

@@ -50,7 +50,7 @@ public static class PersonAccess
         new("marital_status", "MaritalStatus", null),
         new("nationality_code", "NationalityCode", null),
         new("religion", "Religion", "personal"),
-        new("photo_file_id", "PhotoFileId", null),
+        new("photo_file_id", "PhotoFileId", "personal"),
         new("party_ref", "PartyRef", null),
         new("merged_into_person_id", "MergedIntoPersonId", null),
         new("anonymised_at", "AnonymisedAt", null),
