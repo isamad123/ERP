@@ -23,7 +23,7 @@ enrolled authenticator app is unreadable (each user then needs an MFA reset) and
 `deploy/tenant-backup.sh acme /backups/acme-2026-11-15.dump.enc --as <platform e-mail> --otp <authenticator code>`
 
 In a release the scripts are in `deploy/` (in the repository: `scripts/`). Load the operator's settings first: `set -a; . <settings folder>/migrator.env; set +a`. The settings folder is the one the running servers read: `$ERP_STATE`, or
-`$ERP_STATE/release-<version>` after an upgrade with `--control-plane-only yes`; the older file still names the older release (R-2409). The person needs the platform role `support`
+`$ERP_STATE/release-<version>` after an upgrade with `--control-plane-only yes`; the older file still names the older release (R-2502). The person needs the platform role `support`
 (the role `provisioning` cannot take a backup). Before S1.76d the scripts were missing from the package and did not pass the two options on, so they were always refused (R-2393).
 
 Runs `pg_dump` as the customer's own backup login (read-only), encrypts the stream into the file, and records
@@ -61,7 +61,7 @@ A restore makes a copy; it never replaces the database in service. The same step
    working on the customer, or when the copy belongs to somebody else. It gives the copy the login rights and the name `erp_rb_<code>_<time>`, points the customer at it, ends the maintenance a failed upgrade left behind, and records which
    scripts the copy has run, so that **the next upgrade takes this customer again**. The replaced database is not touched; its name is printed.
    Exit code 0 = the customer is on the copy; 1, 2 or 3 = it is where it was. **4 = the connection to the control database was lost during the switch and nobody could be asked:** leave the hosts stopped and, when it answers again,
-   run the same command with `--restored` and the name the message gives. It makes the switch, or says that this is the database in service; then the switch was made (R-2409).
+   run the same command with `--restored` and the name the message gives. It makes the switch, or says that this is the database in service; then the switch was made (R-2500).
 5. Start the hosts. Which ones?
    - **Hosts of the release the backup belongs to:** nothing more to do.
    - **Newer hosts stay in service** (other customers are already on them): add `--maintenance yes` in step 4. The customer then stays closed (503) instead of getting errors, because new hosts do not work on an older

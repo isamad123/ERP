@@ -122,7 +122,7 @@ end \$\$;
 commit;
 SQL
 then
-  # The connection may have broken after the change was already made (review of #422, R1): the control database says which. `for update` waits for a
+  # The connection may have broken after the change was already made (R-2500): the control database says which. `for update` waits for a
   # change that is still under way there; only a customer that is where it was gets the copy's old name back.
   present="$(control -c "select database_name from cp.tenant_databases where id = '$DATABASE_ID' for update" || true)"
   if [ "$present" = "$PRESENT" ]; then

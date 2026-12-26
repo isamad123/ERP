@@ -9,7 +9,7 @@ using Npgsql;
 namespace Erp.IntegrationTests.Drill;
 
 /// <summary>
-/// The operator script <c>build/release/put-in-service.sh</c> (slice S1.76d, R-2394, R-2404, R-2409; runbook <c>docs/runbooks/tenant-backup-restore.md</c>): a customer
+/// The operator script <c>build/release/put-in-service.sh</c> (slice S1.76d, R-2394, R-2404, R-2500; runbook <c>docs/runbooks/tenant-backup-restore.md</c>): a customer
 /// goes back to a restored backup. The script is run as an operator runs it, against the fixture's control plane and server. A <c>psql</c> of the test's own, first
 /// on the path, loses the connection to the control database at the moment the switch is made: before it, after it, or for good.
 /// </summary>
@@ -87,7 +87,7 @@ public sealed class PutInServiceTests(TenancyFixture fx)
     }
 
     [Fact]
-    public async Task NFR_17_R_2404_R_2409_a_customer_goes_back_after_a_failed_upgrade_and_a_lost_connection_never_leaves_it_between_two_databases()
+    public async Task NFR_17_R_2404_R_2500_a_customer_goes_back_after_a_failed_upgrade_and_a_lost_connection_never_leaves_it_between_two_databases()
     {
         var code = "pis" + fx.Suffix;
         await fx.ProvisionAsync(code, Ct);
@@ -168,7 +168,7 @@ public sealed class PutInServiceTests(TenancyFixture fx)
                 Assert.True(await TenancyFixture.CountAsync(rw, "select count(*) from iam.users", Ct) > 0);
             }
 
-            // The connection is lost just after the change was made (review of #422, R1): the copy keeps the name the control database serves.
+            // The connection is lost just after the change was made (R-2500): the copy keeps the name the control database serves.
             (exit, said) = await RunAsync(code, copy + "_b", "\"$REAL\" \"$@\"; exit 2");
             Assert.True(exit == 0 && said.Contains("the control database confirms it", StringComparison.Ordinal), $"{exit}: {said}");
             now = await RowAsync(code);

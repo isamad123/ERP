@@ -26,7 +26,7 @@ the other findings are repaired, and everything in sections 1 and 2 was run agai
 | Upgrade with data, both ways of hosting | passed (section 2) | passed, with the failed upgrade and the way back |
 
 The commits after `2a9630ac` change documents only. An earlier run (51927751199, `40ab4c88`, `1.0.0-rehearsal.1`) passed with the first form of the rehearsal.
-After the merge of #422 a small follow-up repaired R-2408 and R-2409; the final round runs with it.
+After the merge of #422 a small follow-up repaired R-2408, R-2409 and R-2500 to R-2502; the final round runs with it.
 
 ## 2. Upgrade with data
 **The old side:** the files of 1.0 (commit `6d591913`, 2026-12-10), packaged and installed as they were. A fictional customer with the Pakistan pack was filled only through the installed program: 9 people signed up from their
@@ -85,7 +85,7 @@ What it means: an old app loses nothing because of the new server, but it keeps 
 | R-2405 | The comparison did not look inside 14 tables, nor at the number series | Repaired; nothing had been lost |
 | R-2406 | The installer: settings of running old servers overwritten, administrator passwords handed to the servers, a lost key silently replaced | Repaired |
 | R-2408 | The command that copies the change log's seals for every customer finds nobody (the nightly job is not affected) | Fixed after the merge |
-| R-2409 | Three small points of the re-check: a connection lost during the way back, an apostrophe in a setting, the settings folder in two documents | Fixed after the merge |
+| R-2409, R-2500 to R-2502 | Small points of the re-check: a connection lost during the way back, two ways back within a second, an apostrophe in a setting, the settings folder in two documents | Fixed after the merge |
 | R-2393 | The backup scripts could not work and were not in the package | Fixed |
 | R-2397 | Requirements that are not built and that nobody ruled out | List for the product owner |
 | R-2400 | The Pakistan pack's rules start on the day of installation | Known (R-962); way round in the checklist |

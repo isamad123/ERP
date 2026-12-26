@@ -66,7 +66,7 @@ ERP_CP_DATABASE="${ERP_CP_DATABASE:-erp_control_plane}"
 [[ "$ERP_ENTITLEMENT_KEY_ID" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || fail "ERP_ENTITLEMENT_KEY_ID: letters, digits, dot, underscore, hyphen"
 [[ -z "${ERP_PACK_KEY_ID:-}" || "$ERP_PACK_KEY_ID" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || fail "ERP_PACK_KEY_ID: letters, digits, dot, underscore, hyphen"
 # A value the hosts' settings files take over must not hold a single quote: systemd and a shell read it differently. Said here, before anything is changed
-# (review of #422, R2). The administrator's name and the owner's password are only in migrator.env, which only a shell reads: they may hold one.
+# (R-2501). The administrator's name and the owner's password are only in migrator.env, which only a shell reads: they may hold one.
 for v in ERP_PG_HOST ERP_PG_PORT ERP_CP_API_PASSWORD ERP_CP_CONSOLE_PASSWORD ERP_CP_WORKER_PASSWORD ERP_SECRETS_FILE ERP_SECRETS_KEY ERP_BACKUP_KEY ERP_STATE ERP_FILES_STORE ERP_FILES_ROOT \
          ERP_SCAN_HOST ERP_SCAN_PORT ERP_SMTP_HOST ERP_SMTP_PORT ERP_SMTP_SECURITY ERP_MAIL_FROM ERP_PDF_NO_SANDBOX ERP_AUTH_ISSUER ERP_AUTH_AUDIENCE ERP_CONSOLE_HOST ERP_TRUSTED_PROXIES \
          ERP_API_URLS ERP_PLATFORM_ADMIN_EMAIL ERP_OPERATOR_EMAIL; do
