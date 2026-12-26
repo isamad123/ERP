@@ -20,6 +20,7 @@
     <PackageVersion Include="NSec.Cryptography" Version="26.4.0" />
     <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.0.1" />
     <PackageVersion Include="MailKit" Version="4.18.2" />
+    <PackageVersion Include="SSH.NET" Version="2026.0.0" />
     <PackageVersion Include="AWSSDK.S3" Version="4.1.0" />
     <PackageVersion Include="Scriban" Version="7.6.1" />
     <PackageVersion Include="PuppeteerSharp" Version="25.18.1" />

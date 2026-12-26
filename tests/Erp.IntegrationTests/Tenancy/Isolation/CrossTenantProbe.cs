@@ -115,6 +115,11 @@ public sealed class CrossTenantProbe(IsolationFixture fx, WebApplication app)
             return await new PortableExportProbe(fx, app).RunAsync(endpoint, ct); // S1.74b2: portable tenant export (FR-ADM-DAT-09)
         }
 
+        if (IntegrationProbe.Covers(endpoint.Pattern))
+        {
+            return await new IntegrationProbe(fx, app).RunAsync(endpoint, ct); // S1.74d: file exchanges and the connector manager (FR-KRN-INT-06, FR-ADM-INT-03)
+        }
+
         if (ReportScheduleProbe.Covers(endpoint.Pattern))
         {
             return await new ReportScheduleProbe(fx, app).RunAsync(endpoint, ct); // S1.74b2: report schedules (FR-ADM-OPS-10)
