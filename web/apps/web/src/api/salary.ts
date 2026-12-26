@@ -1,0 +1,96 @@
+// Hand-written client of the salary pages (slice S1.86; FR-HRM-PAY-02 to -07, GHR-06): pay components with their versions, salary structures, an employee's salary and the one-time pay inputs.
+// Every amount, percentage and number of units travels as the digits the server wrote or the person typed, never through a floating-point number. An amount the person may not read is absent.
+import { fromJson, toJson, type FormValues } from '@erp/engine';
+import { sendText } from './client';
+
+const enc = encodeURIComponent;
+const DECIMALS: ReadonlySet<string> = new Set(['amount', 'percent', 'units', 'grossAmount', 'defaultAmount', 'defaultPercent']);
+
+async function call<T>(method: string, path: string, options: { body?: unknown; signal?: AbortSignal | undefined } = {}): Promise<T> {
+  const text = await sendText(method, path, options.body === undefined ? undefined : toJson(options.body as FormValues, DECIMALS), options.signal);
+  return (text ? fromJson<T>(text, DECIMALS) : undefined) as T;
+}
+
+export type Names = Record<string, string>;
+export const METHODS = ['fixed', 'percent_of', 'formula', 'table_lookup', 'per_day', 'per_hour', 'attendance_linked', 'manual'] as const;
+export type Method = (typeof METHODS)[number];
+export const PRO_RATA = ['none', 'calendar_days', 'working_days', 'fixed_30', 'custom'] as const;
+export type ProRata = (typeof PRO_RATA)[number];
+
+export interface ComponentRow { id: string; companyId: string; code: string; nameI18n: Names; kind: string; isActive: boolean; isOneTimeAllowed: boolean; payslipOrder: number }
+export interface VersionRow {
+  id: string; componentId?: string; validFrom: string; validTo: string | null; method: Method; formula: string | null; baseComponentIds: string[]; statutoryTableCode: string | null;
+  proRataRule: ProRata; proRataParams: { divisor: number; count: string } | null; statutoryFlags: Record<string, boolean>; taxTreatment: string | null;
+}
+export interface ComponentDetail extends ComponentRow { rowVersion: number; source: string; incomplete: string[]; currentVersionId: string | null; versions: VersionRow[] }
+export interface VersionBody {
+  validFrom: string; method: Method; formula?: string; baseComponentIds?: string[]; statutoryTableCode?: string; proRataRule: ProRata; proRataParams?: { divisor: number; count: string };
+  statutoryFlags: Record<string, boolean>; taxTreatment?: string;
+}
+export interface FormulaCheck { valid: boolean; components: string[]; inputs: string[]; problems: { error: string; name: string | null }[] }
+
+export type AssignRule = { by: 'individual' } | { by: 'grade'; gradeIds: string[] } | { by: 'employee_type'; employeeTypes: string[] };
+export interface StructureRow { id: string; companyId: string; code: string; nameI18n: Names; isActive: boolean }
+export interface StructureLine {
+  id: string; componentId: string; componentCode: string; kind: string; evaluationOrder: number; isMandatory: boolean; currencyCode: string; validFrom: string; validTo: string | null;
+  defaultAmount?: string | null; defaultPercent?: string | null;
+}
+export interface StructureDetail extends StructureRow { assignRule: AssignRule | null; rowVersion: number; asOf: string; components: StructureLine[]; history: StructureLine[]; pending: number }
+export interface StructureItem { componentId: string; evaluationOrder: number; defaultAmount: string | null; defaultPercent: string | null; isMandatory: boolean; currencyCode?: string }
+
+export interface SalaryLine { id: string; componentId: string; componentCode: string; kind: string; units: string | null; amount?: string | null; percent?: string | null }
+export interface SalaryRow { id: string; structureId: string; currencyCode: string; validFrom: string; validTo: string | null; current: boolean; reasonCode: string | null; grossAmount?: string | null; lines: SalaryLine[] }
+export interface SalaryAnswer { employmentId: string; asOf: string; current: SalaryRow | null; history: SalaryRow[]; pending: number; mayChange: boolean; /** The last day of a month payroll locked without this employee: a salary from then or before pays nothing for it. */ lockedUntil?: string | null }
+export interface SalaryBody { structureId: string; validFrom: string; reasonCode: string; notes?: string; reason?: string; lines: { componentId: string; amount?: string; percent?: string; units?: string }[] }
+/** A change that waits for a second person (202), or one in force at once. */
+export interface Saved { status?: 'pending' | 'applied'; requestId?: string }
+
+export interface InputRow {
+  id: string; companyId: string; employmentId: string; payPeriodId: string; componentId: string; amount?: string | null; currencyCode: string; units: string | null; sourceType: string; status: string;
+}
+export interface InputBody { employmentId: string; payPeriodId: string; componentId: string; amount?: string; units?: string; sourceType: 'manual' | 'bonus' }
+export interface PersonOf { id: string; employeeNo: string; person?: { firstName?: string; middleName?: string | null; lastName?: string | null } }
+
+interface Page<T> { items: T[]; next: string | null }
+
+/** Every page of a list (200 rows each); these lists are set-up data, not people. */
+async function all<T>(path: string, signal?: AbortSignal): Promise<T[]> {
+  const rows: T[] = [];
+  let after: string | null = null;
+  do {
+    const page: Page<T> = await call<Page<T>>('GET', `${path}${path.includes('?') ? '&' : '?'}limit=200${after ? `&after=${enc(after)}` : ''}`, { signal });
+    rows.push(...page.items);
+    after = page.next;
+  } while (after);
+  return rows;
+}
+
+const components = '/api/hrm/pay-components';
+const structures = '/api/hrm/salary-structures';
+const salary = (employmentId: string) => `/api/hrm/employments/${enc(employmentId)}/compensation`;
+
+export const salaryApi = {
+  components: (companyId: string, signal?: AbortSignal) => all<ComponentRow>(`${components}?companyId=${enc(companyId)}`, signal),
+  component: (id: string, signal?: AbortSignal) => call<ComponentDetail>('GET', `${components}/${enc(id)}/detail`, { signal }),
+  addVersion: (id: string, body: VersionBody) => call<ComponentDetail>('POST', `${components}/${enc(id)}/versions`, { body }),
+  /** The version of every component in force on a day. */
+  versions: (asOf: string, signal?: AbortSignal) => all<VersionRow & { componentId: string }>(`/api/hrm/pay-component-versions?asOf=${enc(asOf)}`, signal),
+  checkFormula: (companyId: string, formula: string) => call<FormulaCheck>('POST', '/api/hrm/pay-formulas/check', { body: { companyId, formula } }),
+  inputNames: (signal?: AbortSignal) => call<{ items: { name: string; formula: string; labelKey: string }[] }>('GET', '/api/hrm/pay-input-names', { signal }),
+
+  structures: (companyId: string, signal?: AbortSignal) => all<StructureRow>(`${structures}?companyId=${enc(companyId)}`, signal),
+  structure: (id: string, asOf?: string, signal?: AbortSignal) => call<StructureDetail>('GET', `${structures}/${enc(id)}/detail${asOf ? `?asOf=${enc(asOf)}` : ''}`, { signal }),
+  changeStructure: (id: string, body: { rowVersion: number; reason?: string; assignRule?: AssignRule; components?: { validFrom: string; items: StructureItem[] } }) =>
+    call<Saved & Partial<StructureDetail>>('PUT', `${structures}/${enc(id)}`, { body }),
+  grades: (companyId: string, signal?: AbortSignal) => all<{ id: string; code: string; nameI18n: Names }>(`/api/hrm/grades?companyId=${enc(companyId)}`, signal),
+
+  salary: (employmentId: string, signal?: AbortSignal) => call<SalaryAnswer>('GET', salary(employmentId), { signal }),
+  giveSalary: (employmentId: string, body: SalaryBody) => call<Saved>('POST', salary(employmentId), { body }),
+
+  inputs: (filter: { payPeriodId: string; status?: string; after?: string }, signal?: AbortSignal) =>
+    call<Page<InputRow>>('GET', `/api/hrm/pay-inputs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(filter).filter(([, v]) => v)), limit: '100' }).toString()}`, { signal }),
+  addInput: (body: InputBody) => call<unknown>('POST', '/api/hrm/pay-inputs', { body: { items: [body] } }),
+  cancelInput: (id: string) => call<unknown>('POST', `/api/hrm/pay-inputs/${enc(id)}/cancel`),
+  /** Who the inputs are about (at most 100 employments a call). */
+  people: (ids: string[], signal?: AbortSignal) => call<Page<PersonOf>>('GET', `/api/hrm/employee-list?limit=100&${ids.map((id) => `ids=${enc(id)}`).join('&')}`, { signal }),
+};

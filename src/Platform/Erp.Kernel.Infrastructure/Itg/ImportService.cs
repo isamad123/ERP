@@ -8,6 +8,7 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Itg;
+using Erp.Kernel.Application.Texts;
 using Erp.Kernel.Contracts.Generated;
 using Erp.Kernel.Contracts.Itg;
 using Erp.Kernel.Contracts.Jobs;
@@ -259,7 +260,7 @@ public sealed class ImportService(
             await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                var pipeline = new ImportRowPipeline(type, mapping, template.Mode, sheet.Headers, ImportWriterFor(type), db, services.GetRequiredService<ICallerAccess>());
+                var pipeline = new ImportRowPipeline(type, mapping, template.Mode, sheet.Headers, ImportWriterFor(type), db, services.GetRequiredService<ICallerAccess>(), commaMayBeDecimal: sheet.CommaMayBeDecimal);
                 foreach (var (rowNo, cells) in sheet.Rows())
                 {
                     total++;
@@ -541,7 +542,7 @@ public sealed class ImportService(
         var mapping = TemplateMapping.Parse(batchMapping is null ? JsonSerializer.SerializeToElement(template.Mapping) : JsonDocument.Parse(batchMapping).RootElement);
         var language = await IdentityDb.ScalarAsync<string?>(c, null, "select language from iam.users where id = $1", cancellationToken, actor.UserId).ConfigureAwait(false) ?? "en";
         var errors = (await OpsAlerts.ReadAsync(c, "select row_no, coalesce(field, ''), message from itg.import_batch_errors where batch_id = $1 order by row_no, created_at, id", r => (Row: r.GetInt32(0), Field: r.GetString(1), Message: r.GetString(2)), cancellationToken, batchId).ConfigureAwait(false))
-            .GroupBy(e => e.Row).ToDictionary(g => g.Key, g => string.Join("; ", g.Select(e => (e.Field.Length > 0 ? e.Field + ": " : string.Empty) + ImportTexts.Text(e.Message, language))));
+            .GroupBy(e => e.Row).ToDictionary(g => g.Key, g => string.Join("; ", g.Select(e => (e.Field.Length > 0 ? e.Field + ": " : string.Empty) + Words(e.Message, language))));
         byte[] content;
         ImportLimits limits;
         try
@@ -558,12 +559,28 @@ public sealed class ImportService(
         var text = new StringBuilder();
         using var sheet = ImportFileReader.Open(content, format, mapping, limits);
         text.Append(string.Join(',', sheet.Headers.Select(h => CsvCell(h, ',')))).Append(",message\r\n");
-        foreach (var (rowNo, cells) in sheet.Rows())
+        var bad = sheet.Rows().Where(r => errors.ContainsKey(r.RowNo)).ToList();
+
+        // Rows with sensitive values (pay): the uploader reads the file back, anybody else only the rows the module's own page would show them, and every reading is logged (review S1.86 M2).
+        var guard = services.GetServices<IModuleImportRowAccess>().FirstOrDefault(g => g.Code == batch.EntityType);
+        IReadOnlyList<bool>? readable = null;
+        if (guard is not null && batch.CreatedBy != actor.UserId && catalog.Find(batch.EntityType) is { } type)
         {
-            if (errors.TryGetValue(rowNo, out var message))
-            {
-                text.Append(string.Join(',', cells.Select(x => CsvCell(x ?? string.Empty, ',')))).Append(',').Append(CsvCell(message, ',')).Append("\r\n");
-            }
+            var texts = ImportRowPipeline.Texts(type, mapping, sheet.Headers);
+            readable = await guard.MayReadAsync([.. bad.Select(r => texts(r.Cells))], cancellationToken).ConfigureAwait(false);
+        }
+
+        for (var i = 0; i < bad.Count; i++)
+        {
+            var shown = readable is null || readable[i];
+            text.Append(string.Join(',', bad[i].Cells.Select(x => shown ? CsvCell(x ?? string.Empty, ',') : string.Empty))).Append(',')
+                .Append(CsvCell(shown ? errors[bad[i].RowNo] : Words("errors.import.row_not_shown", language), ',')).Append("\r\n");
+        }
+
+        var rowsShown = readable?.Count(r => r) ?? bad.Count;
+        if (guard is not null && rowsShown > 0)
+        {
+            await services.GetRequiredService<ISensitiveAccessLog>().RecordAsync(guard.Resource, batchId, guard.Fields, "export", rowsShown, cancellationToken).ConfigureAwait(false);
         }
 
         return new ImportFileContent("errors-" + batch.FileName.Replace('.', '-') + ".csv", "text/csv; charset=utf-8", new UTF8Encoding(true).GetPreamble().Concat(Encoding.UTF8.GetBytes(text.ToString())).ToArray());
@@ -577,6 +594,14 @@ public sealed class ImportService(
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /// <summary>The words of a problem: the import centre's own texts, else the product's server texts (a module's writer answers with its own keys; review S1.86 M6), else the key.</summary>
+    private string Words(string key, string language)
+    {
+        var own = ImportTexts.Text(key, language);
+        return own != key || services.GetService<Texts.ShippedTexts>()?.Catalogue() is not { } shipped ? own
+            : shipped.Text(TextCatalogues.Server, language.StartsWith("ur", StringComparison.OrdinalIgnoreCase) ? "ur" : "en", key) ?? shipped.Text(TextCatalogues.Server, "en", key) ?? key;
+    }
 
     /// <summary>The HTTP status of a refusal the file reader raised: a file that is too big or has too many rows is 413, any other unreadable file 400.</summary>
     private static int FileStatus(string key) => key is "errors.import.too_large" or "errors.import.too_many_rows" ? 413 : 400;

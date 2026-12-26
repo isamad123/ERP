@@ -1,5 +1,5 @@
 {
-  "_comment": "S1.67b (CR-154, R-1058; FR-HRM-TFA-12): hrm.tasks: one row is one task made and assigned to one employee by employee number through the task services, on the import engine's transaction (permission, scope, custom fields, the assignment checks and the numbering are the screens'); a check run takes no number from the series. HR import types (slice S1.21b, Build item 9, CR-077, CR-123). One row is one new employee: the person, one identifier, one contact, the employment and the first assignment, written through the hire service inside the import transaction (FR-HRM-EMP-07). An exact identifier match stops the row; a possible match (same name and date of birth) stops it too and opens a review case in the duplicate queue (FR-HRM-EMP-18). Rows of this type are never deleted by a rollback (FR-XM-05). Urdu texts need a native speaker's review (R-062). S1.64a (CR-141; slice S1.64 Build item 5, FR-HRM-ATT-34): hrm.sites makes attendance sites on existing locations with their first circular fence, and hrm.site_applicability says who they apply to (one employee, or a unit and an employee type), each through the site services in the import transaction; the check run is the preview. Sites are never deleted by a rollback.",
+  "_comment": "S1.86 (CR-212, R-2414; FR-HRM-PAY-07): hrm.pay_inputs: one row is one one-time pay input named by codes and written by the pay-input service on the import engine's transaction, so every rule is the page's; a row is kept with its batch and never deleted by a rollback; another person's batch is read only with the right to read salaries. S1.67b (CR-154, R-1058; FR-HRM-TFA-12): hrm.tasks: one row is one task made and assigned to one employee by employee number through the task services, on the import engine's transaction (permission, scope, custom fields, the assignment checks and the numbering are the screens'); a check run takes no number from the series. HR import types (slice S1.21b, Build item 9, CR-077, CR-123). One row is one new employee: the person, one identifier, one contact, the employment and the first assignment, written through the hire service inside the import transaction (FR-HRM-EMP-07). An exact identifier match stops the row; a possible match (same name and date of birth) stops it too and opens a review case in the duplicate queue (FR-HRM-EMP-18). Rows of this type are never deleted by a rollback (FR-XM-05). Urdu texts need a native speaker's review (R-062). S1.64a (CR-141; slice S1.64 Build item 5, FR-HRM-ATT-34): hrm.sites makes attendance sites on existing locations with their first circular fence, and hrm.site_applicability says who they apply to (one employee, or a unit and an employee type), each through the site services in the import transaction; the check run is the preview. Sites are never deleted by a rollback.",
   "module": "hrm",
   "types": [
     {
@@ -327,6 +327,7 @@
           "name": "latitude",
           "field": "latitude",
           "type": "number",
+          "decimals": 6,
           "required": false,
           "label": {
             "en": "Fence centre latitude",
@@ -338,6 +339,7 @@
           "name": "longitude",
           "field": "longitude",
           "type": "number",
+          "decimals": 6,
           "required": false,
           "label": {
             "en": "Fence centre longitude",
@@ -349,6 +351,7 @@
           "name": "radius_m",
           "field": "radiusM",
           "type": "number",
+          "decimals": 2,
           "required": false,
           "label": {
             "en": "Fence radius (metres)",
@@ -491,6 +494,7 @@
           "name": "precedence",
           "field": "precedence",
           "type": "number",
+          "decimals": 0,
           "required": true,
           "label": {
             "en": "Precedence (1 wins)",
@@ -659,6 +663,104 @@
           "label": {
             "en": "Reviewer's employee number",
             "ur": "جائزہ لینے والے کا ملازم نمبر"
+          },
+          "example": ""
+        }
+      ],
+      "commitReview": []
+    },
+    {
+      "code": "hrm.pay_inputs",
+      "table": "hrm.pay_inputs",
+      "name": {
+        "en": "One-time pay inputs",
+        "ur": "پے رول کے یک وقتی اندراجات"
+      },
+      "permission": "hrm.pay_inputs.create",
+      "readPermission": "hrm.pay.compensation.read",
+      "keyColumns": [],
+      "canUpdate": false,
+      "writer": "hrm.pay_inputs",
+      "columns": [
+        {
+          "name": "company",
+          "field": "companyId",
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "Company code",
+            "ur": "کمپنی کا کوڈ"
+          },
+          "example": "MAIN",
+          "lookup": "org.companies"
+        },
+        {
+          "name": "employee_no",
+          "field": "employeeNo",
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "Employee number",
+            "ur": "ملازم نمبر"
+          },
+          "example": "E-0001"
+        },
+        {
+          "name": "pay_group",
+          "field": "payGroupId",
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "Pay group code",
+            "ur": "پے گروپ کا کوڈ"
+          },
+          "example": "MONTHLY",
+          "lookup": "hrm.pay_groups"
+        },
+        {
+          "name": "period_start",
+          "field": "periodStart",
+          "type": "date",
+          "required": true,
+          "label": {
+            "en": "First day of the pay period",
+            "ur": "تنخواہی دور کا پہلا دن"
+          },
+          "example": "2027-07-01"
+        },
+        {
+          "name": "component",
+          "field": "componentId",
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "Pay component code",
+            "ur": "تنخواہ کے جزو کا کوڈ"
+          },
+          "example": "BONUS",
+          "lookup": "hrm.pay_components"
+        },
+        {
+          "name": "amount",
+          "field": "amount",
+          "type": "number",
+          "decimals": 4,
+          "required": false,
+          "label": {
+            "en": "Amount (or give units)",
+            "ur": "رقم (یا اکائیاں دیں)"
+          },
+          "example": "5000"
+        },
+        {
+          "name": "units",
+          "field": "units",
+          "type": "number",
+          "decimals": 4,
+          "required": false,
+          "label": {
+            "en": "Units paid at the component's rate (or give an amount)",
+            "ur": "اکائیاں جو جزو کی شرح پر ادا ہوں (یا رقم دیں)"
           },
           "example": ""
         }

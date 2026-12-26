@@ -187,4 +187,69 @@ public sealed class ImportUnitTests
         Assert.Equal(KindOnly, ImportRowPipeline.MissingHeaders(type, mapping, ["calendar", "holiday_date", "name_en"]));
         Assert.Empty(ImportRowPipeline.MissingHeaders(type, mapping, ["CALENDAR", " holiday_date ", "name_en", "kind"]));
     }
+
+    // Review S1.86 M3: .NET reads "12,50" as 1250. A number that can be read in two ways, or that holds more than its field keeps, is refused with its reason.
+    [Theory]
+    [InlineData("1250.5", "1250.5")]
+    [InlineData("-5", "-5")]
+    [InlineData("+7.25", "7.25")]
+    [InlineData("1,250", "1250")]
+    [InlineData("1,250,000.75", "1250000.75")]
+    [InlineData("12,50,000", "1250000")]
+    [InlineData("1,50,000", "150000")]
+    [InlineData(".5", "0.5")]
+    [InlineData("999999999999999.9999", "999999999999999.9999")]
+    public void FR_KRN_INT_03_S186_a_number_with_one_reading_is_read(string cell, string expected) =>
+        Assert.Equal(expected, ImportTransforms.ToJson(Column("number"), cell).Value!.ToJsonString());
+
+    [Theory]
+    [InlineData("12,50", "errors.import.number_ambiguous")]
+    [InlineData("1,5", "errors.import.number_ambiguous")]
+    [InlineData("1,2,3", "errors.import.number_ambiguous")]
+    [InlineData("1234,567", "errors.import.number_ambiguous")]
+    [InlineData("123,45,678", "errors.import.number_ambiguous")]
+    [InlineData(",500", "errors.import.number_ambiguous")]
+    [InlineData("1.250,50", "errors.import.number_ambiguous")]
+    [InlineData("1.250.000", "errors.import.number_ambiguous")]
+    [InlineData("1e5", "errors.import.not_a_number")]
+    [InlineData("50 000", "errors.import.not_a_number")]
+    [InlineData(".", "errors.import.not_a_number")]
+    [InlineData("-", "errors.import.not_a_number")]
+    [InlineData("۱۲", "errors.import.not_a_number")]
+    [InlineData("1000000000000000", "errors.import.number_too_large")]
+    public void FR_KRN_INT_03_S186_a_number_with_two_readings_or_none_is_refused_with_the_reason(string cell, string error) =>
+        Assert.Equal((null, error), ImportTransforms.ToJson(Column("number"), cell));
+
+    [Fact]
+    public void FR_KRN_INT_03_S186_one_group_is_ambiguous_in_a_file_with_semicolons_and_a_template_language_settles_it()
+    {
+        Assert.Equal("errors.import.number_ambiguous", ImportTransforms.ToJson(Column("number"), "12,500", commaMayBeDecimal: true).Error);
+        Assert.Equal("12500.5", ImportTransforms.ToJson(Column("number"), "12,500.5", commaMayBeDecimal: true).Value!.ToJsonString());
+        Assert.Equal("1250000", ImportTransforms.ToJson(Column("number"), "1,250,000", commaMayBeDecimal: true).Value!.ToJsonString());
+        Assert.Equal("12.500", ImportTransforms.Apply("12,500", ["number:de-DE"]).Value);
+        Assert.Equal("errors.import.number_ambiguous", ImportTransforms.Apply("12.50", ["number:de-DE"]).Error);
+        Assert.Equal("1234.5", ImportTransforms.Apply("1\u00A0234,5", ["number:fr-FR"]).Value);
+    }
+
+    [Theory]
+    [InlineData("100.12345", 4, false)]
+    [InlineData("0.00004", 4, false)]
+    [InlineData("100.12340000", 4, true)]
+    [InlineData("2.5", 0, false)]
+    [InlineData("2.0", 0, true)]
+    public void FR_KRN_INT_03_S186_more_decimals_than_the_field_keeps_are_refused_never_rounded(string cell, int decimals, bool fits)
+    {
+        var (value, error) = ImportTransforms.ToJson(Column("number") with { Decimals = decimals }, cell);
+        Assert.Equal(fits, value is not null);
+        Assert.Equal(fits ? null : "errors.import.too_many_decimals", error);
+    }
+
+    [Fact]
+    public void FR_KRN_INT_03_S186_a_number_column_says_how_many_decimals_its_field_keeps()
+    {
+        static string Manifest(string column) => $$"""{"module":"t","types":[{"code":"x","table":"t.x","name":{"en":"X"},"permission":"p","columns":[{{column}}]}]}""";
+        Assert.Throws<InvalidDataException>(() => ImportManifest.Parse(Manifest("""{"name":"a","type":"number"}""")));
+        Assert.Throws<InvalidDataException>(() => ImportManifest.Parse(Manifest("""{"name":"a","type":"text","decimals":2}""")));
+        Assert.Equal(4, ImportManifest.Parse(Manifest("""{"name":"a","type":"number","decimals":4}"""))[0].Columns[0].Decimals);
+    }
 }

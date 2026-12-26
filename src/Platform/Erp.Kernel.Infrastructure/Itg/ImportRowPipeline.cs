@@ -30,6 +30,8 @@ public sealed class ImportRowPipeline
     private readonly IImportRowWriter _writer;
     private readonly KernelDbContext _db;
     private readonly ICallerAccess? _access;
+    private readonly Guid? _batchId;
+    private readonly bool _commaMayBeDecimal;
     private readonly int[] _sourceIndex;
     private readonly TemplateColumn?[] _mapped;
     private readonly Dictionary<string, Guid?> _lookups = new(StringComparer.Ordinal);
@@ -39,7 +41,7 @@ public sealed class ImportRowPipeline
     private readonly Dictionary<string, HashSet<string>> _uniqueSeen = new(StringComparer.Ordinal);
     private int _savepoints;
 
-    public ImportRowPipeline(ImportTypeDefinition type, TemplateMapping mapping, string mode, IReadOnlyList<string> headers, IImportRowWriter writer, KernelDbContext db, ICallerAccess? access = null)
+    public ImportRowPipeline(ImportTypeDefinition type, TemplateMapping mapping, string mode, IReadOnlyList<string> headers, IImportRowWriter writer, KernelDbContext db, ICallerAccess? access = null, Guid? batchId = null, bool commaMayBeDecimal = false)
     {
         ArgumentNullException.ThrowIfNull(type);
         ArgumentNullException.ThrowIfNull(mapping);
@@ -50,7 +52,9 @@ public sealed class ImportRowPipeline
         _writer = writer;
         _db = db;
         _access = access;
-        _mapped = [.. type.Columns.Select(c => mapping.Columns.FirstOrDefault(m => string.Equals(m.Field, c.Name, StringComparison.OrdinalIgnoreCase) || string.Equals(m.Field, c.Field, StringComparison.OrdinalIgnoreCase)))];
+        _batchId = batchId;
+        _commaMayBeDecimal = commaMayBeDecimal;
+        _mapped = [.. type.Columns.Select(c => MappedTo(mapping, c))];
         _sourceIndex = [.. _mapped.Select(m => m is null || string.IsNullOrWhiteSpace(m.Source) ? -1 : IndexOf(headers, m.Source))];
     }
 
@@ -63,7 +67,7 @@ public sealed class ImportRowPipeline
         var missing = new List<string>();
         foreach (var column in type.Columns)
         {
-            var m = mapping.Columns.FirstOrDefault(x => string.Equals(x.Field, column.Name, StringComparison.OrdinalIgnoreCase) || string.Equals(x.Field, column.Field, StringComparison.OrdinalIgnoreCase));
+            var m = MappedTo(mapping, column);
             if (column.Required && m is not null && !string.IsNullOrWhiteSpace(m.Source) && m.Default is null && IndexOf(headers, m.Source) < 0)
             {
                 missing.Add(m.Source);
@@ -72,6 +76,23 @@ public sealed class ImportRowPipeline
 
         return missing;
     }
+
+    /// <summary>The cell texts of a row by the type's column names, after the template's transformations; nothing is looked up or checked (the problem file asks who may read the row, review S1.86 M2).</summary>
+    public static Func<string?[], IReadOnlyDictionary<string, string?>> Texts(ImportTypeDefinition type, TemplateMapping mapping, IReadOnlyList<string> headers)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(mapping);
+        ArgumentNullException.ThrowIfNull(headers);
+        var mapped = type.Columns.Select(c => (c.Name, Column: MappedTo(mapping, c))).Select(m => (m.Name, m.Column, Index: string.IsNullOrWhiteSpace(m.Column?.Source) ? -1 : IndexOf(headers, m.Column.Source))).ToList();
+        return cells => mapped.ToDictionary(m => m.Name, m =>
+        {
+            var text = ImportTransforms.Apply(m.Index >= 0 && m.Index < cells.Length ? cells[m.Index] : null, m.Column?.Transform ?? []).Value;
+            return string.IsNullOrWhiteSpace(text) ? m.Column?.Default : text.Trim();
+        }, StringComparer.Ordinal);
+    }
+
+    private static TemplateColumn? MappedTo(TemplateMapping mapping, ImportColumnDefinition column) =>
+        mapping.Columns.FirstOrDefault(m => string.Equals(m.Field, column.Name, StringComparison.OrdinalIgnoreCase) || string.Equals(m.Field, column.Field, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Runs one row. With <paramref name="mapOnly"/> the writer is not called (the template test's mapped sample).</summary>
     public async Task<ImportRowResult> ProcessAsync(int rowNo, string?[] cells, bool dryRun, bool mapOnly, CancellationToken cancellationToken)
@@ -133,7 +154,7 @@ public sealed class ImportRowPipeline
                 continue;
             }
 
-            var (json, error) = ImportTransforms.ToJson(column, text);
+            var (json, error) = ImportTransforms.ToJson(column, text, _commaMayBeDecimal && mapped?.Transform.Any(x => x.StartsWith("number:", StringComparison.Ordinal)) != true);
             if (error is not null)
             {
                 errors.Add(new ImportRowError(column.Name, error));
@@ -201,7 +222,7 @@ public sealed class ImportRowPipeline
         ImportRowOutcome outcome;
         try
         {
-            outcome = await _writer.WriteAsync(new ImportRow(rowNo, values, dryRun, dryRun ? _known : null), existing, ct).ConfigureAwait(false);
+            outcome = await _writer.WriteAsync(new ImportRow(rowNo, values, dryRun, dryRun ? _known : null, _batchId), existing, ct).ConfigureAwait(false);
         }
         catch (Exception e) when (e is not OperationCanceledException and not Erp.Kernel.Contracts.Jobs.JobStoppedException)
         {

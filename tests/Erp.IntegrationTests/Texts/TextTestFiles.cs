@@ -36,7 +36,7 @@ public static class TextTestFiles
             },
             server = new
             {
-                en = new Dictionary<string, string> { [ServerTitle] = "Problem {code}" },
+                en = new Dictionary<string, string> { [ServerTitle] = "Problem {code}", ["errors.hrm.pay.input.own_pay"] = "You cannot enter inputs to your own pay." },
                 ur = new Dictionary<string, string> { [ServerTitle] = "مسئلہ {code}" },
             },
             label = new

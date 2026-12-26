@@ -165,12 +165,13 @@ public static class ImportTransforms
                             return (value, "errors.import.template_invalid");
                         }
 
-                        if (!decimal.TryParse(value.Trim(), NumberStyles.Number | NumberStyles.AllowLeadingSign, culture, out var number))
+                        var (number, problem) = ImportNumbers.Read(value, culture.NumberFormat);
+                        if (problem is not null)
                         {
-                            return (value, "errors.import.not_a_number");
+                            return (value, problem);
                         }
 
-                        value = number.ToString(CultureInfo.InvariantCulture);
+                        value = number!.Value.ToString(CultureInfo.InvariantCulture);
                     }
 
                     break;
@@ -184,7 +185,10 @@ public static class ImportTransforms
     private static readonly string[] No = ["no", "n", "false", "0", "نہیں"];
 
     /// <summary>Turns cell text into the JSON value of a column type. Null means the cell is empty; an error key means it does not fit.</summary>
-    public static (JsonNode? Value, string? Error) ToJson(ImportColumnDefinition column, string? text)
+    /// <param name="column">The column of the import type.</param>
+    /// <param name="text">The cell after the template's transformations.</param>
+    /// <param name="commaMayBeDecimal">The file separates its cells with semicolons, as spreadsheets with a decimal comma do: "12,500" can then be read in two ways.</param>
+    public static (JsonNode? Value, string? Error) ToJson(ImportColumnDefinition column, string? text, bool commaMayBeDecimal = false)
     {
         ArgumentNullException.ThrowIfNull(column);
         if (string.IsNullOrWhiteSpace(text))
@@ -196,8 +200,9 @@ public static class ImportTransforms
         switch (column.Type)
         {
             case "number":
-                return decimal.TryParse(t, NumberStyles.Number | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n)
-                    ? (JsonValue.Create(n), null) : (null, "errors.import.not_a_number");
+                var (n, problem) = ImportNumbers.Read(t, CultureInfo.InvariantCulture.NumberFormat, commaMayBeDecimal);
+                problem ??= ImportNumbers.Fits(n!.Value, column.Decimals);
+                return problem is null ? (JsonValue.Create(n!.Value), null) : (null, problem);
             case "date":
                 return DateOnly.TryParseExact(t, ["yyyy-MM-dd", "yyyy-M-d", "yyyy/MM/dd", "dd/MM/yyyy", "d/M/yyyy"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
                     ? (JsonValue.Create(d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), null) : (null, "errors.import.not_a_date");

@@ -829,6 +829,70 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
             }
         });
 
+        // S1.86: a monthly pay group with this month's open period and one employee in it, so the browser scenario can set up the salary itself; and one pass of the real worker over what the
+        // screens queued (the browser host runs no worker), with every schedule off for its time so nothing else starts. Answers what the scenario looks for on the screens.
+        app.MapPost("/salary/seed", async () =>
+        {
+            try
+            {
+                await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+                var catalog = Erp.IntegrationTests.Infrastructure.MigratedDatabases.Catalog;
+                var company = (Guid)(await new NpgsqlCommand("select id from org.companies where lower(code) = lower($1)", c) { Parameters = { new NpgsqlParameter { Value = code } } }.ExecuteScalarAsync(Ct))!;
+                var branch = (Guid)(await new NpgsqlCommand("select id from org.branches where company_id = $1 order by created_at, id limit 1", c) { Parameters = { new NpgsqlParameter { Value = company } } }.ExecuteScalarAsync(Ct))!;
+                var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime);
+                var start = new DateOnly(today.Year, today.Month, 1).AddMonths(-1); // last month: a run is calculated only after the period's cut-off date
+                var end = start.AddMonths(1).AddDays(-1);
+                var joined = start.AddMonths(-6);
+                var mark = Guid.NewGuid().ToString("N")[..6];
+                await using var tx = await c.BeginTransactionAsync(Ct);
+                var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, NextSeedBase(), company);
+                async Task<Guid> Row(string table, params (string Column, object? Value)[] values) =>
+                    (Guid)(await factory.InsertAsync(catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == table), values.ToDictionary(v => v.Column, v => v.Value, StringComparer.Ordinal), Ct))["id"]!;
+                var group = await Row("hrm.pay_groups", ("company_id", company), ("code", "PG" + mark.ToUpperInvariant()), ("frequency", "monthly"), ("is_active", true), ("currency_code", "PKR"), ("rounding_mode", "half_even"));
+                var payPeriod = await Row("hrm.pay_periods", ("company_id", company), ("pay_group_id", group), ("status", "open"), ("start_date", start), ("end_date", end), ("cut_off_date", end), ("payment_date", end));
+                var unit = await Row("org.org_units");
+                var person = await Row("hrm.persons", ("first_name", "Zara" + mark), ("middle_name", null), ("last_name", "Paid"), ("merged_into_person_id", null), ("anonymised_at", null));
+                var employment = await Row("hrm.employments", ("company_id", company), ("person_id", person), ("user_ref", null), ("status", "active"), ("employee_type", "permanent"), ("is_primary", true),
+                    ("joining_date", joined), ("service_start_date", joined), ("separation_date", null), ("previous_employment_id", null));
+                var change = await Row("hrm.employment_events", ("company_id", company), ("employment_id", employment));
+                await Row("hrm.employment_assignments", ("company_id", company), ("employment_id", employment), ("event_id", change), ("org_unit_id", unit), ("branch_id", branch),
+                    ("valid_from", joined), ("valid_to", null), ("location_id", null), ("manager_employment_id", null), ("pay_group_id", group));
+                var month = await Row("hrm.attendance_periods", ("company_id", company), ("pay_group_id", group), ("pay_period_id", payPeriod), ("period_start", start), ("period_end", end), ("status", "open"));
+                await using (var days = new NpgsqlCommand("""
+                    insert into hrm.attendance_days (id, company_id, employment_id, work_date, day_type, result, worked_minutes, late_minutes, early_minutes, overtime_minutes, explanation, period_id, processed_at,
+                                                     created_at, created_by, updated_at, updated_by)
+                    select gen_random_uuid(), $1, $2, d::date, 'working', 'present', 480, 0, 0, 0, '{}'::jsonb, $7, $5, $5, $6, $5, $6 from generate_series($3::date, $4::date, interval '1 day') d
+                    """, c, tx) // every day of the month is worked and processed: the calculation locks the attendance
+                { Parameters = { new() { Value = company }, new() { Value = employment }, new() { Value = start }, new() { Value = end }, new() { Value = clock.UtcNow }, new() { Value = BaselineSeed.SystemUserId }, new() { Value = month } } })
+                {
+                    await days.ExecuteNonQueryAsync(Ct);
+                }
+
+                await tx.CommitAsync(Ct);
+                return Results.Ok(new { employment, name = "Zara" + mark, group = "PG" + mark.ToUpperInvariant(), start, today });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
+        app.MapPost("/worker/pass", async () =>
+        {
+            try
+            {
+                await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+                var enabled = (string[])(await new NpgsqlCommand("select coalesce(array_agg(code), '{}') from job.definitions where is_enabled", c).ExecuteScalarAsync(Ct))!;
+                await using var jobs = await Erp.IntegrationTests.Jobs.JobRig.ForExistingAsync(fx, code, clock, Ct);
+                await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
+                await TenancyFixture.ExecAsync(c, "update job.definitions set is_enabled = true where code = any($1)", Ct, (object)enabled);
+                return Results.NoContent();
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
+
         // S1.33a: leave for the named person, who is the line manager of four reports (and an employee without a manager of their own). Everything goes through the
         // real HR API as an HR administrator (leave types with design-token colours, leave and shift policies, grants, requests applied on behalf of the reports, a decision
         // by the manager), except the people and the holiday calendar, which are rows. Next week: two reports on approved leave on Tuesday and Wednesday, one report waiting
