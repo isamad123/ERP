@@ -113,6 +113,9 @@ public interface IWorkflowAdministration
 
     Task<RouteCheckView> CheckAsync(Guid versionId, CancellationToken cancellationToken);
 
+    /// <summary>What activating this version changes against the one in force (S1.74d2, FR-ADM-NAV-07).</summary>
+    Task<Contracts.Audit.VersionChangeSummary> ChangesAsync(Guid versionId, CancellationToken cancellationToken);
+
     Task<ActivationResult> ActivateAsync(Guid versionId, ActivateVersionRequest request, CancellationToken cancellationToken);
 
     Task<WorkflowDefinitionView> DeactivateAsync(Guid definitionId, DeactivateDefinitionRequest request, CancellationToken cancellationToken);

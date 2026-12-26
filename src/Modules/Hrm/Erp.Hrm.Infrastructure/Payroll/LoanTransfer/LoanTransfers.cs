@@ -24,6 +24,10 @@ internal sealed record LoanTransferItem(Loan Loan, LoanType Type, string State, 
 internal static class LoanTransfers
 {
     public const string Source = "hrm.loan_transfer";
+
+    /// <summary>The kernel's word for a gap-free counter that somebody held for longer than five seconds: nothing is wrong with the move, it is tried again.</summary>
+    public const string NumbersBusy = "errors.numbering.busy";
+
     public static readonly string[] Open = ["scheduled", "skipped", "held"];
     private static readonly string[] Final = ["locked", "paid", "posted", "closed"];
     private static readonly string[] Shown = ["applied", "approved", "active", "transferred"];
@@ -153,7 +157,7 @@ internal static class LoanTransfers
             InterestRate = old.InterestRate, InterestMethod = old.InterestMethod, Installments = rows.Count, StartPeriodId = periods[0].Id, GuarantorEmploymentId = null, DisbursedOn = old.DisbursedOn,
             TransferredFromLoanId = old.Id, LoanNo = string.Empty, Status = "applied", CreatedAt = now, CreatedBy = actor, UpdatedAt = now, UpdatedBy = actor, RowVersion = 1,
         };
-        // The dispatcher and the daily job have written audited rows in this transaction already, so the change-log entry of a company's first series of numbers goes in it too, never on a second connection.
+        // The dispatcher and the daily job have written audited rows in this transaction already, so a company's first series of numbers and its change-log entry go in it too, never on a second connection.
         var (numbers, number, tx) = (services.GetRequiredService<INumberAllocator>(), new NumberRequest(LoanService.NumberType, to.CompanyId, branch, date), db.Database.CurrentTransaction!.GetDbTransaction());
         await numbers.PrepareAsync(number, tx, ct).ConfigureAwait(false);
         loan.LoanNo = await numbers.AssignAsync(number, tx, ct).ConfigureAwait(false);

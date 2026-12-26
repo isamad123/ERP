@@ -14,6 +14,7 @@ import { ApiProblem } from '../../api/client';
 import { users, type RoleLine } from '../../api/users';
 import { nameOf } from '../../api/workflow';
 import { companyName, useShell } from '../../shell/context';
+import { UsesFold, UsesPanel } from './configure-uses';
 import { FormDialog } from './groups-parts';
 import { GROUPS_PATH, GroupStatus, groupsKey } from './groups-list';
 import { PersonPicker, ReasonDialog } from './users-parts';
@@ -70,6 +71,7 @@ function Record({ group, canManage, canHistory }: { group: GroupDetail; canManag
             <Button variant="secondary" onPress={() => setDialog('archive')}>{t('groups.archive')}</Button>
           </div>
         ) : undefined} />
+      <UsesFold kind="group" id={group.id} />
       <Tabs label={t('groups.tabs')} selectedKey={tab} onSelectionChange={setTab} tabs={tabs} />
       {dialog === 'rename' && <RenameGroup group={group} onClose={() => setDialog(null)} />}
       {dialog === 'archive' && <ArchiveGroup group={group} onClose={() => setDialog(null)} />}
@@ -108,7 +110,9 @@ function ArchiveGroup({ group, onClose }: { group: GroupDetail; onClose: () => v
         await access.archiveGroup(group.id, reason);
         refresh();
         toast.success(t('groups.archived'));
-      }} />
+      }}>
+      <UsesPanel kind="group" id={group.id} />
+    </ReasonDialog>
   );
 }
 

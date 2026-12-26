@@ -74,6 +74,7 @@ function serve(server: Server) {
     if (path === '/api/wf/inbox/summary') return json({ total: server.inbox?.length ?? 0, overdue: 0, escalated: 0, delegated: 0, bulkEnabled: server.bulkEnabled ?? true, documentTypes: [], ages: [{ bucket: '0_1', count: server.inbox?.length ?? 0 }, { bucket: '2_3', count: 0 }, { bucket: '4_7', count: 0 }, { bucket: '8_plus', count: 0 }] });
     if (path === '/api/wf/inbox') return json(server.inbox ?? []);
     if (path?.startsWith('/api/wf/tasks/')) return server.task ? json(server.task) : json({ status: 404, title: 'errors.workflow.task_not_found' }, 404);
+    if (path === '/api/hrm/policy-versions/v2/changes') return json({ against: 1, changes: [{ path: 'days', before: '20', after: '25' }], more: false });
     if (path === '/api/iam/maker-checker-requests/pending') return json(server.changes ?? { toDecide: [], mine: [] });
     return json({ status: 404, title: 'errors.data.not_found' }, 404);
   }));
@@ -230,5 +231,13 @@ describe('FR-KRN-IAM-14 approvals of changes', () => {
     show('/approvals', shell(true, approver));
     expect(await screen.findByText('Nothing is waiting for you')).toBeTruthy();
     expect(screen.queryByRole('tab')).toBeNull();
+  });
+
+  it('shows the second person what a held activation changes, as the first one saw it (FR-ADM-NAV-07, review S1.74d2 L9)', async () => {
+    serve({ changes: { toDecide: [{ ...change('c5', true, null), kind: 'hrm.policy.version_activation', versionId: 'v2' }, change('c6', true, null)], mine: [] }, posted: [] });
+    show('/approvals/changes');
+    const table = await screen.findByRole('table', { name: 'What this changes' });
+    expect(within(table).getAllByRole('row')[1]?.textContent).toBe('days2025');
+    expect(screen.getAllByRole('table')).toHaveLength(1);
   });
 });

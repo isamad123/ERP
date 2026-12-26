@@ -210,7 +210,7 @@ internal sealed class FundService(
         }
 
         var lang = string.Equals(language, "ur", StringComparison.OrdinalIgnoreCase) ? "ur" : "en";
-        var template = await templates.FindActiveAsync("pf_statement", lang, FundStatementReader.EntityType, statement.CompanyId, cancellationToken).ConfigureAwait(false);
+        var template = await templates.FindActiveAsync(FundStatementReader.TemplateCode, lang, FundStatementReader.EntityType, statement.CompanyId, cancellationToken).ConfigureAwait(false);
         if (template is null || template.ActiveVersionId is null)
         {
             return PeopleResult.Conflict(TemplateMissing);

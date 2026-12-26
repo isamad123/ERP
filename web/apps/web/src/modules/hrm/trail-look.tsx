@@ -32,7 +32,7 @@ function useChoice(company: string, people: ReturnType<typeof usePeople>) {
   const [number, setNumber] = useState('');
   const listed = people.data?.people ?? [];
   const truncated = (people.data?.total ?? 0) > listed.length;
-  const lookup = useEmployeeNumbers(company, truncated ? number : '', [], new Map());
+  const lookup = useEmployeeNumbers(company, truncated ? number : '', [], []);
   const chosen = listed.some((p) => p.employmentId === person) ? person : '';
   const many = numbersIn(number).length > 1;
   // Choosing in one field empties the other, and two numbers name nobody (L9): the page never names two people.

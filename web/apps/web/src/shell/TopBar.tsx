@@ -1,10 +1,10 @@
 // The top bar (slice S1.12b Build items 10, 12 and 13; spec 13 FR-UX-SHL-01, FR-UX-IA-06): product name, the company in
 // hand and its switcher (FR-ADM-ORG-06, ruling Q10), the notification bell (FR-HRM-NTF-09, ruling Q16) and the user menu
 // (language, theme, density, sign out).
-import { useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, Building2, ChevronDown, Menu } from 'lucide-react';
+import { Bell, Building2, ChevronDown, Menu, Search } from 'lucide-react';
 import { ActionMenu, Avatar, Badge, Button, ErrorPanel, IconButton, Link, PopoverPanel, SelectField, Skeleton, useToast } from '@erp/ui';
 import { formatDateTime, formatInteger, isolate, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../api/client';
@@ -13,12 +13,15 @@ import { useBranding } from '../app/branding';
 import { useDisplay } from '../app/display-context';
 import type { Density, Theme } from '../app/preferences';
 import { safeReturn, useSignOut } from '../app/session-context';
+import type { ScreenDeclaration } from '../navigation/screens';
 import { companyName, useShell } from './context';
+
+const AdminSearch = lazy(() => import('../modules/admin/admin-search'));
 
 export const unreadKey = ['ntf', 'unread'] as const;
 export const latestKey = ['ntf', 'latest'] as const;
 
-export function TopBar({ onOpenMenu, showMenuButton }: { onOpenMenu: () => void; showMenuButton: boolean }) {
+export function TopBar({ onOpenMenu, showMenuButton, screens = null }: { onOpenMenu: () => void; showMenuButton: boolean; screens?: readonly ScreenDeclaration[] | null }) {
   const { t } = useText();
   const { can } = useShell();
   const brand = useBranding();
@@ -35,9 +38,29 @@ export function TopBar({ onOpenMenu, showMenuButton }: { onOpenMenu: () => void;
       </span>
       <CompanySwitcher />
       <span className="erp-topbar-spacer" />
+      {screens && <SearchButton screens={screens} />}
       {can('ntf.in_app_items.read') && <NotificationBell />}
       <UserMenu />
     </header>
+  );
+}
+
+/** Search over the administration, for people who see something of it (S1.74d2, FR-ADM-NAV-01): the button, or Ctrl+K (on a Mac: Command+K). */
+export function SearchButton({ screens }: { screens: readonly ScreenDeclaration[] }) {
+  const { t } = useText();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen(true); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  return (
+    <>
+      <IconButton label={t('shell.search')} icon={<Search size={20} aria-hidden="true" />} onPress={() => setOpen(true)} />
+      {open && <Suspense fallback={null}><AdminSearch screens={screens} onClose={() => setOpen(false)} /></Suspense>}
+    </>
   );
 }
 

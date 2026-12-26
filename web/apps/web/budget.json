@@ -147,7 +147,7 @@
     },
     "administration": {
       "match": [
-        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(access|admin|api-clients|apiClients|audit|branding|config|configure|custom-fields|delegations|doctemplates|exports|fields|flags|groups|health|imports|jobs|labels|language|languages|licence|notification-log|notify|numbering|ops|option-lists|packs|pagedesign|page-design|phones|roles|routes|scopes|settings|setup|sod|support-access|sync-health|tpl|translations|users|version|devices-admin|approval-cards|approvals|templates|texts|identity|kernel|menu|supportAccess|workflow)(?=[-._A-Z]|$)"
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(access|admin|api-clients|apiClients|audit|branding|config|configure|connectors|currencies|custom-fields|delegations|doctemplates|exports|fields|flags|groups|health|imports|jobs|labels|language|languages|licence|notification-log|notify|numbering|ops|option-lists|packs|pagedesign|page-design|phones|roles|routes|scopes|settings|setup|sod|support-access|sync-health|tpl|translations|users|version|devices-admin|approval-cards|approvals|templates|texts|identity|kernel|menu|supportAccess|workflow)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 209.5,
       "allowanceKb": 270

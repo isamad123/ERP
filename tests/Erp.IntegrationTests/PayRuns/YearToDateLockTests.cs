@@ -25,7 +25,7 @@ public sealed class YearToDateLockTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Runs = PayRunRig.Runs;
     private const string Changed = "errors.hrm.pay.run.year_to_date_changed";
-    private static readonly string[] Permanent = ["permanent"];
+    private static readonly string[] Types = ["permanent", "consultant"];
     private AccessHarness _h = null!;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -210,6 +210,40 @@ public sealed class YearToDateLockTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(2_500m, report.Json.GetProperty("totals").GetProperty("taxThisPeriod").GetDecimal());
     }
 
+    /// <summary>
+    /// Review of S1.83b, L6: two employments of one person in one month, the second paid once more by a run locked later. The figures of the first are exactly its payslips, so it gets its certificate,
+    /// and so does the second, whose last result counts both. A month of the first corrected afterwards still holds its certificate back.
+    /// </summary>
+    [Fact]
+    public async Task FR_HRM_CPL_05_FR_HRM_EMP_13_S183d_a_later_run_of_another_employment_in_the_same_month_does_not_hold_a_right_certificate_back()
+    {
+        var s = await StageAsync();
+        var (month, next) = (s.T.Periods[0], s.T.Periods[1]);
+        var main = await EmployeeAsync(s);
+        var second = await EmployeeAsync(s, besides: main);
+        var regular = await CalculatedAsync(s, month.Id);
+        await ApprovedAsync(s, regular);
+        await LockAsync(s, regular);
+        var bonus = await BonusRunAsync(s, month, second);
+        await ApprovedAsync(s, bonus);
+        await LockAsync(s, bonus);
+
+        Assert.Equal((100_000m, 2_500m), await ToDateAsync(regular, main));
+        Task<HashSet<Guid>> DifferingAsync() =>
+            InCustomerScopeAsync(sp => CertificateTaxCheck.DifferingAsync(sp.GetRequiredService<HrmDbContext>(), s.T.Rig.Company, s.T.TaxYear, null, Ct));
+        Assert.Empty(await DifferingAsync());
+
+        // The next month counts both employments. Then the first one's first month is reversed: that is its own money, so both are named.
+        var after = await CalculatedAsync(s, next.Id);
+        await ApprovedAsync(s, after);
+        await LockAsync(s, after);
+        Assert.Empty(await DifferingAsync());
+        _h.Clock.Advance(TimeSpan.FromMinutes(1));
+        var result = await _h.ScalarAsync<Guid>("select id from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, regular, main);
+        await HeldAsync(await _h.PostAsync(s.Preparer, $"/api/hrm/pay-results/{result}/reverse", new { reason = "TEST paid by mistake" }, Ct));
+        Assert.Equal([main, second], (await DifferingAsync()).OrderBy(e => e == second));
+    }
+
     /// <summary>Review of the lock check, E2: the second month was worked out with somebody's first month in it, which its still open run then left out.</summary>
     [Fact]
     public async Task FR_HRM_PAY_28_S183b_a_run_that_counted_somebody_an_earlier_open_run_left_out_since_is_sent_back()
@@ -313,7 +347,7 @@ public sealed class YearToDateLockTests(TenancyFixture fx) : IAsyncLifetime
         {
             bonusKind = "annual", basis = "percent_of_component", percent = 120, runKind = "off_cycle", componentCode = await CodeOfAsync(bonus), basisComponentCode = await CodeOfAsync(t.Basic),
         }, from, Ct);
-        Assert.Equal(HttpStatusCode.OK, (await _h.ActivateSetAsync(t.Rig.Hr, t.Rig.Company, "bonus", from, Ct, (policy, 1, [new { attribute = "employee_type", @operator = "in", values = Permanent }]))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.ActivateSetAsync(t.Rig.Hr, t.Rig.Company, "bonus", from, Ct, (policy, 1, [new { attribute = "employee_type", @operator = "in", values = Types }]))).Status);
         var live = await _h.PostAsync(t.Rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = t.Rig.Company }, Ct);
         Assert.True(live.Status == HttpStatusCode.OK, live.Body);
         return new Stage(t, policy, await _h.UserAsync(Ct, null, "payroll_manager"));
@@ -324,15 +358,28 @@ public sealed class YearToDateLockTests(TenancyFixture fx) : IAsyncLifetime
     private Task<string> NumberAsync(Guid employment) => _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, employment);
 
     /// <summary>100,000 a month from before the tax year, paid in cash.</summary>
-    private async Task<Guid> EmployeeAsync(Stage s)
+    private async Task<Guid> EmployeeAsync(Stage s, Guid? besides = null)
     {
         var hired = s.T.Periods[0].Start.AddDays(-30);
-        var employment = await s.T.Rig.HireAsync(hired);
+        var employment = besides is { } main ? await SecondEmploymentAsync(s, main, hired) : await s.T.Rig.HireAsync(hired);
         await s.T.Rig.PayAsync(employment, s.T.Structure, hired, (s.T.Basic, 100_000m));
         var cash = new { action = "add", paymentMode = "cash", splitKind = "remainder", priority = 1, validFrom = PayRunRig.Iso(hired) };
         var added = await _h.PostAsync(s.T.Rig.Hr, $"/api/hrm/employments/{employment}/bank-accounts", new { changes = new[] { cash }, reason = "payment", duplicates = "review" }, Ct);
         Assert.True(added.Status is HttpStatusCode.OK or HttpStatusCode.Created, added.Body);
         return employment;
+    }
+
+    /// <summary>A second employment of the same person beside the first, as a consultant of the same company and pay group.</summary>
+    private async Task<Guid> SecondEmploymentAsync(Stage s, Guid main, DateOnly hired)
+    {
+        await s.T.Rig.SettingAsync("hrm.employments.concurrent_allowed", true);
+        var made = await _h.PostAsync(s.T.Rig.Hr, "/api/hrm/employments", new
+        {
+            personId = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, main), companyId = s.T.Rig.Company, employeeType = "consultant", concurrent = true, joiningDate = PayRunRig.Iso(hired),
+            assignment = new { orgUnitId = s.T.Rig.Place.OrgUnit, branchId = s.T.Rig.Place.Branch, title = "Adviser", payGroupId = s.T.Rig.Group },
+        }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        return made.Json.GetProperty("id").GetGuid();
     }
 
     private async Task<Guid> CalculatedAsync(Stage s, Guid period)

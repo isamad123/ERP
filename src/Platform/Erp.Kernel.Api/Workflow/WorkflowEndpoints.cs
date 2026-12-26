@@ -63,6 +63,8 @@ public static class WorkflowEndpoints
             }, ct)), "record_action", Versions, WorkflowPermissions.RoutesUpdate);
         Tag(g.MapPut("/versions/{id:guid}", (Guid id, EditDraftRequest body, IWorkflowAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, WorkflowPermissions.RoutesUpdate, async () => Results.Ok(await s.EditDraftAsync(id, body, ct).ConfigureAwait(false)), ct)), "record_action", Versions, WorkflowPermissions.RoutesUpdate);
+        Tag(g.MapGet("/versions/{id:guid}/changes", (Guid id, IWorkflowAdministration s, IPermissionChecker p, CancellationToken ct) =>
+            RunAsync(p, WorkflowPermissions.RoutesRead, async () => Results.Ok(await s.ChangesAsync(id, ct).ConfigureAwait(false)), ct)), "record_action", Versions, WorkflowPermissions.RoutesRead); // S1.74d2 (FR-ADM-NAV-07)
         Tag(g.MapPost("/versions/{id:guid}/check", (Guid id, IWorkflowAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, WorkflowPermissions.RoutesRead, async () => Results.Ok(await s.CheckAsync(id, ct).ConfigureAwait(false)), ct)), "record_action", Versions, WorkflowPermissions.RoutesRead);
         Tag(g.MapPost("/versions/{id:guid}/simulate", (Guid id, SimulationRequest body, IWorkflowSimulator s, IPermissionChecker p, CancellationToken ct) =>
