@@ -12,20 +12,22 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'apps', 'app', 'src', 'features', 'chosen.g.ts');
 
 /** Every function, in the order the shell registers them (as App.tsx did before S1.78c). */
-export const ALL = ['attendance', 'leave', 'tasks', 'profile', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'requests', 'announcements', 'directory', 'search', 'workspace', 'assets', 'exit', 'cases'];
+export const ALL = ['attendance', 'leave', 'tasks', 'profile', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'requests', 'announcements', 'directory', 'search', 'workspace', 'assets', 'exit', 'cases', 'trails'];
 /** The order of the offline matrix in the settings (unchanged from S1.71b). */
-const OFFLINE_ORDER = ['attendance', 'tasks', 'leave', 'profile', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'requests', 'announcements', 'directory', 'search', 'workspace', 'assets', 'exit', 'cases'];
+const OFFLINE_ORDER = ['attendance', 'tasks', 'leave', 'profile', 'documents', 'pay', 'learning', 'performance', 'jobs', 'benefits', 'requests', 'announcements', 'directory', 'search', 'workspace', 'assets', 'exit', 'cases', 'trails'];
 
 export function choose(env) {
   const distribution = env.ERP_DISTRIBUTION === 'private' ? 'private' : 'store';
   const raw = (env.ERP_FEATURES ?? '').trim();
-  if (!raw) return { distribution, chosen: ALL };
+  // CR-199 section 5 item 10 (R-2272): a package without work-time trails, for either distribution; plugins/erp-trail.js then leaves the service and its permissions out too.
+  const all = env.ERP_WITHOUT_TRAILS === '1' ? ALL.filter((c) => c !== 'trails') : ALL;
+  if (!raw) return { distribution, chosen: all };
   if (distribution !== 'private') throw new Error('ERP_FEATURES is only for ERP_DISTRIBUTION=private: a store build carries every function');
   const named = raw.split(',').map((s) => s.trim()).filter(Boolean);
   const unknown = named.filter((c) => !ALL.includes(c));
   if (unknown.length) throw new Error(`ERP_FEATURES names unknown functions: ${unknown.join(', ')} (known: ${ALL.join(', ')})`);
   if (!named.length) throw new Error('ERP_FEATURES names no function');
-  return { distribution, chosen: ALL.filter((c) => named.includes(c)) };
+  return { distribution, chosen: all.filter((c) => named.includes(c)) };
 }
 
 export function source({ distribution, chosen }) {

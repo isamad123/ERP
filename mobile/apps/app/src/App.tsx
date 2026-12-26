@@ -18,6 +18,7 @@ import { SessionVault } from './auth/vault';
 import { askErase } from './offline/askErase';
 import { DatabaseKeeper } from './offline/keeper';
 import { dropDatabase, openEncrypted } from './offline/sqlite';
+import { eraseTrail } from './offline/trail';
 import { linkOfResponse, preparePush, requestToken } from './push/platform';
 import { SpikeScreen } from './SpikeScreen';
 import { systemClock } from './clock';
@@ -86,7 +87,7 @@ function AppBody() {
     );
     const platform = phonePlatform(version, {
       unsynced: () => keeper.unsynced(),
-      erase: () => keeper.erase(),
+      erase: () => eraseTrail().finally(() => keeper.erase()), // both, whatever happens to the first; a step that failed runs again at the next start
       mayErase: async () => !(await keeper.holdsUnsent()) || askErase(languageRef.current, schedule),
     });
     const vault = new SessionVault(secureKeyStore, gcmCipher((n) => Crypto.getRandomBytes(n)), (n) => Crypto.getRandomBytes(n), () => translate(deviceLanguage(), 'lock.title'));
@@ -163,6 +164,11 @@ function AppBody() {
   const [helpUrl, setHelpUrl] = useState<string | null>(null);
   const [biometricAvailable, setBiometricAvailable] = useState(false);
   const ready = screen.name === 'ready';
+  // S1.81e: a trail is never recorded without a session of the app; a locked one still is one.
+  const over = ['setup', 'sign_in', 'signed_out', 'wiped'].includes(screen.name);
+  useEffect(() => {
+    if (over) runtime.sessionOver();
+  }, [over, runtime]);
 
   useEffect(() => {
     if (!ready) {
