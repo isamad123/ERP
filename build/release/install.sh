@@ -65,6 +65,13 @@ ERP_CP_DATABASE="${ERP_CP_DATABASE:-erp_control_plane}"
 [[ "$ERP_CP_DATABASE" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || fail "ERP_CP_DATABASE must be lower-case letters, digits and underscores"
 [[ "$ERP_ENTITLEMENT_KEY_ID" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || fail "ERP_ENTITLEMENT_KEY_ID: letters, digits, dot, underscore, hyphen"
 [[ -z "${ERP_PACK_KEY_ID:-}" || "$ERP_PACK_KEY_ID" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || fail "ERP_PACK_KEY_ID: letters, digits, dot, underscore, hyphen"
+# A value the hosts' settings files take over must not hold a single quote: systemd and a shell read it differently. Said here, before anything is changed
+# (R-2501). The administrator's name and the owner's password are only in migrator.env, which only a shell reads: they may hold one.
+for v in ERP_PG_HOST ERP_PG_PORT ERP_CP_API_PASSWORD ERP_CP_CONSOLE_PASSWORD ERP_CP_WORKER_PASSWORD ERP_SECRETS_FILE ERP_SECRETS_KEY ERP_BACKUP_KEY ERP_STATE ERP_FILES_STORE ERP_FILES_ROOT \
+         ERP_SCAN_HOST ERP_SCAN_PORT ERP_SMTP_HOST ERP_SMTP_PORT ERP_SMTP_SECURITY ERP_MAIL_FROM ERP_PDF_NO_SANDBOX ERP_AUTH_ISSUER ERP_AUTH_AUDIENCE ERP_CONSOLE_HOST ERP_TRUSTED_PROXIES \
+         ERP_API_URLS ERP_PLATFORM_ADMIN_EMAIL ERP_OPERATOR_EMAIL; do
+  [[ "${!v:-}" != *"'"* ]] || fail "$v in $ENV_FILE holds a single quote; choose another value (nothing was changed)"
+done
 SERVICE_USER="${ERP_SERVICE_USER:-erp}"
 [[ "$SERVICE_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || fail "ERP_SERVICE_USER is not a user name"
 M=(dotnet "$HERE/migrator/Erp.Host.Migrator.dll")
@@ -224,8 +231,10 @@ EOF
   echo "Deployment__Mode=$DEPLOYMENT_MODE"
 } > "$SETTINGS/migrator.env"
 # Values are single-quoted: a connection string holds ';', and a shell that sources the file must read '$' or '`' in a password literally, as systemd
-# does (finding 11). A value holding a single quote is refused.
-for f in api worker migrator; do
+# does (finding 11). A value holding a single quote was refused at the start; migrator.env, which only a shell reads, may hold one ('\'').
+sed -i "s/'/'\\\\''/g" "$SETTINGS/migrator.env"
+sed -i -E "s/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/\\1='\\2'/" "$SETTINGS/migrator.env"
+for f in api worker; do
   if grep -q "^[A-Za-z_][A-Za-z0-9_]*=.*'" "$SETTINGS/$f.env"; then fail "a setting of $f.env holds a single quote; choose another value"; fi
   sed -i -E "s/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/\\1='\\2'/" "$SETTINGS/$f.env"
 done

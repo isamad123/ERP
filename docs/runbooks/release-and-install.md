@@ -56,7 +56,7 @@ browsers HTTPS in front (`docs/runbooks/tenant-operations.md`). Then:
 2. As root: `deploy/install.sh --profile onprem --env /etc/erp/erp.env --generate-keys yes --start yes`
    It checks every file against the manifest, creates the control-plane database and its owner login, runs `migrate`, registers the database server and the vendor's
    entitlement (and pack) keys, creates the hosts' least-privilege control-plane logins (`erp_cp_api` in `cp_api`, `erp_cp_worker` in `cp_worker` (R-578) and `erp_cp_console` in `cp_console`: SaaS for the console's customer actions, on premises for the licence upload and the consented online steps, R-1379), writes `api.env`,
-   `worker.env`, `migrator.env` (values single-quoted, mode 600) and the systemd units into the state folder, creates the service user (`ERP_SERVICE_USER`,
+   `worker.env`, `migrator.env` (values single-quoted, mode 600; a value for the first two that holds a single quote is refused before anything is changed, the administrator's name may hold one, R-2501) and the systemd units into the state folder, creates the service user (`ERP_SERVICE_USER`,
    default `erp`) and gives it the state, secret, file and backup folders, and with `--start yes` starts both hosts as that user and waits for `/health`.
    Passwords never appear on a command line. The hosts are started as the systemd units start them, with the settings of their own file and nothing of this script's environment (R-2406). An installation that has a key store never gets a
    new `ERP_SECRETS_KEY` or `ERP_BACKUP_KEY`: when one is missing in the settings file, the script stops. Only the migrator keeps the control-plane owner login; the worker uses `erp_cp_worker` (R-578).
