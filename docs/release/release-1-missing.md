@@ -253,7 +253,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
 | FR-HRM-MOB-05 (must) | Someone (product owner or tester) must measure the app on a real low-end phone and confirm the supported Android versions; only emulator start times and size limits exist. | tester with a real low-end phone | R-814; docs/performance/S1.65-mobile.md; docs/runbooks/mobile-support.md |
-| FR-HRM-MSEC-16 (must) | An outside tester must run the penetration test before release. The security review and the tester's brief are ready. | outside security tester | R-1781; R-2316; docs/security/release-1.1-pentest-brief.md |
+| FR-HRM-MSEC-16 (must) | An outside tester must run the penetration test before release. The security review and the tester's brief are ready. | outside security tester | R-1781; R-2316; R-2640 |
 | FR-HRM-ROA-01 (must) | The release owner confirms at the end that every phone function has its server part on the released version. | product owner | docs/release/go-live-checklist-1.md |
-| FR-HRM-ROA-04 (must) | The release owner must confirm no serious open defect or privacy finding, from the mobile review and the outside test. | product owner | docs/release/go-live-checklist-1.md; docs/security/release-1.1-mobile-review.md |
+| FR-HRM-ROA-04 (must) | The release owner must confirm no serious open defect or privacy finding, from the mobile review and the outside test. | product owner | docs/release/go-live-checklist-1.md; R-2640 |
 | FR-HRM-MUX-13 (should) | The product owner must run the prototype test with real users, or decide in writing to go without it. | product owner | R-921; docs/release/go-live-checklist-1.md |
