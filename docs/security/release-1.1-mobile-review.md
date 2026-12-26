@@ -63,7 +63,21 @@ right, the check gives false alarms on some phones). MSEC-17: licence and weakne
 | The outside test done, its high and medium findings closed | **Not met**: not commissioned (R-2316) |
 
 ## 5. What ran on a device, and what did not
-@@DEVICE@@
+Workflow `mobile-device-test.yml` on commit 1dd6ff4a, 2026-12-26: the release package (x86_64, technology check switched on, the raised libraries in it) on two emulators. Both runs passed; each keeps its report as the
+artifact `mobile-spike-report` for 14 days.
+
+| What was measured | Android 8.0 (API 26), [run 51921860114](https://github.com/isamad123/ERP/actions/runs/51921860114) | Android 14 (API 34), [run 51921861847](https://github.com/isamad123/ERP/actions/runs/51921861847) |
+| --- | --- | --- |
+| Encrypted database: written, read back, refused with another key | Pass | Pass |
+| The database file read as root | No readable header, table name or text | The same |
+| The app's files read as root | None can be read or written by other apps | The same |
+| Secure store, camera, background task | Pass | Pass |
+| Package flags | No backup, no debugging | The same |
+| Three cold starts (no target is set) | 379, 266, 317 ms | 1,550, 1,703, 1,071 ms |
+| Crashes | None | None |
+
+The phone build of the same commit (CI part `mobile-build`) passed its package rules, and the look-up of 216 library entries found nothing but the six accepted advisories (R-1804).
+
 What these runs do not show: nobody signs in, so "no session value in the preferences" was true of an app that held no session (the vault's unit tests and the source gate prove where a session is kept), and an emulator has
 no hardware-backed key store. **Not proven on any device:** a sign-in against a server that answers a redirect, a biometric key made invalid by a new fingerprint (R-867), the wipe and the change of person from start to
 end. They are proven in unit tests of the same code and are on the tester's list; the owner's own run on a real phone is in `docs/release/release-checklist-1.1.md`.
