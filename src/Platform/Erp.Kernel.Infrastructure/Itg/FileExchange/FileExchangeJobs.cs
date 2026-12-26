@@ -559,7 +559,7 @@ public sealed class FileExchangeRunJob : IJobHandler
     {
         var request = FileExchangeService.ExportOf(s.E.Definition!, s.E.Source!, s.E.Format!, s.E.Company);
         var exports = s.Get<IExportService>();
-        if (await FileExchangeService.ExportProblemAsync(exports, request, ct).ConfigureAwait(false) is { } problem)
+        if (await s.Get<OutgoingLists>().ProblemAsync(request, ct).ConfigureAwait(false) is { } problem)
         {
             await FailAsync(s, null, problem.Key, ct).ConfigureAwait(false);
             return;
@@ -611,7 +611,7 @@ public sealed class FileExchangeRunJob : IJobHandler
             // The export centre asks the owner's rights again at the download; the definition is asked again too, for an approval or reason rule that is new since the export was made.
             var request = FileExchangeService.ExportOf(s.E.Definition ?? "{}", s.E.Source ?? string.Empty, s.E.Format ?? "csv", s.E.Company);
             var exports = s.Get<IExportService>();
-            if (await FileExchangeService.ExportProblemAsync(exports, request, ct).ConfigureAwait(false) is { } problem)
+            if (await s.Get<OutgoingLists>().ProblemAsync(request, ct).ConfigureAwait(false) is { } problem)
             {
                 await FailAsync(s, run, problem.Key, ct).ConfigureAwait(false);
                 return;
@@ -858,6 +858,7 @@ public static class FileExchangeRegistration
         services.AddSingleton<SftpServers>();
         services.AddScoped<SharedFolders>();
         services.AddScoped<FolderOpener>();
+        services.AddScoped<OutgoingLists>();
         services.AddScoped<IFileExchangeService, FileExchangeService>();
         return services;
     }

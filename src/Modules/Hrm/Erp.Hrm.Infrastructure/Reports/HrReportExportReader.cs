@@ -19,6 +19,9 @@ internal sealed class HrReportExportReader(IServiceProvider services, string rep
 
     public string ReadPermission => HrReportPermissions.Read;
 
+    /// <summary>The filter knows <c>companyId</c> (S1.74d4, R-2570).</summary>
+    public bool LimitsToCompany => true;
+
     public async Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken)
     {
         var service = services.GetRequiredService<IHrReportService>();

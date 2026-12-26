@@ -52,8 +52,10 @@ public interface IExportService
     Task<ExportFile> DownloadAsync(Guid id, CancellationToken cancellationToken);
 }
 
-/// <summary>A list the person may export (S1.74d4, R-2208). <paramref name="AlwaysHeld"/>: every export of it waits for a second person, so nothing scheduled can use it. Its name is the label <c>entities.{code}</c>.</summary>
-public sealed record ExportSourceView(string Code, bool AlwaysHeld);
+/// <summary>A list the person may export (S1.74d4, R-2208). <paramref name="AlwaysHeld"/>: every export of it waits for a second person, so nothing scheduled can use it. Its name is the label <c>entities.{code}</c>;
+/// <paramref name="Area"/> (a schema of the kernel or a part of HR, as in a copy of all data) tells two lists of one name apart. <paramref name="LimitedToCompany"/>: it can be limited to one company; any other list goes out with the
+/// rows of every company the person may see (R-2570).</summary>
+public sealed record ExportSourceView(string Code, bool AlwaysHeld, bool LimitedToCompany, string Area);
 
 /// <summary>
 /// One column of such a list, as the person would get it: <paramref name="Field"/> is what an export names, <paramref name="Key"/> the column's key (its name is the label <c>fields.{code}.{key}</c>) and
@@ -61,7 +63,7 @@ public sealed record ExportSourceView(string Code, bool AlwaysHeld);
 /// </summary>
 public sealed record ExportSourceColumn(string Field, string Key, string? FieldClass, string Access, Erp.Kernel.Contracts.Metadata.Names? Names);
 
-/// <summary>What can be exported, for a form that sets up an export (slice S1.74d4, FR-ADM-INT-05, R-2208). It only reads.</summary>
+/// <summary>What can go out through a file exchange, for the form that sets one up (slice S1.74d4, FR-ADM-INT-05, R-2208): what <see cref="OutgoingListRules"/> keeps in is not listed (R-2573). It only reads.</summary>
 public interface IExportSources
 {
     Task<IReadOnlyList<ExportSourceView>> SourcesAsync(CancellationToken cancellationToken);

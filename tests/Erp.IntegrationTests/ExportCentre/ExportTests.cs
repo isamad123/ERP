@@ -131,6 +131,17 @@ public sealed class ExportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.DoesNotContain("org.branches", lists.Keys); // no right to read it
         Assert.False(lists["org.org_units"]);
 
+        // R-2570, R-2573: a list says whether it can be limited to a company and where it belongs; what the product keeps in is neither listed nor described, nor is a column that is never returned.
+        var admin = (await _rig.GetAsync(Sources, Ct)).Json.EnumerateArray().ToDictionary(l => l.GetProperty("code").GetString()!, l => (Limited: l.GetProperty("limitedToCompany").GetBoolean(), Area: l.GetProperty("area").GetString()));
+        Assert.Equal((true, "org"), admin["org.branches"]);
+        Assert.Equal((false, "ntf"), admin["ntf.subscriptions"]);
+        Assert.Empty(admin.Keys.Intersect(["ntf.outbound_messages", "ntf.in_app_items", "iam.maker_checker_requests", "cfg.form_drafts", "wf.workflow_tasks", "job.runs", "aud.changes", "doc.files"]));
+        var kept = await _rig.GetAsync($"{Sources}/ntf.outbound_messages/columns?companyId={Company}", Ct);
+        Assert.Equal((HttpStatusCode.BadRequest, "errors.file_exchange.kept_in"), (kept.Status, kept.Json.GetProperty("title").GetString()));
+        var bank = (await _rig.GetAsync($"{Sources}/org.company_bank_accounts/columns?companyId={Company}", Ct)).Json.EnumerateArray().Select(c => c.GetProperty("field").GetString()).ToList();
+        Assert.Contains("companyId", bank);
+        Assert.Empty(bank.Intersect(["iban", "accountNumber", "ibanHmac"]));
+
         var units = (await _rig.GetAsync($"{Sources}/org.org_units/columns?companyId={Company}", Ct, person)).Json.EnumerateArray().ToDictionary(c => c.GetProperty("field").GetString()!);
         Assert.Equal(("name_i18n", JsonValueKind.Null), (units["nameI18n"].GetProperty("key").GetString(), units["nameI18n"].GetProperty("names").ValueKind));
         Assert.Equal("Zone", units["custom." + zone].GetProperty("names").GetProperty("en").GetString());
