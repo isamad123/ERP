@@ -3,8 +3,10 @@ name: year-cycle
 # Slice S1.83 (CR-202 part 1, R-2117; FR-KRN-QAS-01): the year simulation, every night and by hand ("Run workflow"); never part of the required checks and never run on a push or
 # pull request. A small fictional company goes through fourteen months of payroll, leave, loans, tax and year ends in the real system, twice, and after every month every figure is
 # compared with an independent book. The report for people is the artifact `year-cycle-report` (open year-cycle-report.html in any browser) and the summary of the run.
-# One job: every defect the suite reported is corrected, so anything wrong is new. When one is reported and stays open (R-2120), give it a part of its own again, so that a new
-# difference is still seen: { name: "reported defects", filter: '--filter-method *YearCycleTests*reported_defect*' }, and --filter-not-method *reported_defect* on the first part.
+# Two parts that need nothing of each other: "no new difference" is red when something new is wrong; "reported defects" is red while a defect the suite found is still open (R-2120).
+# The second one does not count as a failed run (continue-on-error), so a new difference is never lost among known ones. When no defect is open, drop its line and the filter
+# --filter-not-method of the first part. The test runner takes an asterisk only at the start and the end of a name.
+# When the first part fails, the job "tell" opens one GitHub issue, or adds a comment to the one still open (R-2244): the coordinator reads it and says who corrects what.
 on:
   schedule:
     - cron: "37 22 * * *" # 03:37 in Karachi
@@ -28,11 +30,13 @@ jobs:
     name: ${{ matrix.part.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    continue-on-error: ${{ matrix.part.known }}
     strategy:
       fail-fast: false
       matrix:
         part:
-          - { name: "no new difference", artifact: "year-cycle-report", filter: '--filter-trait Suite=YearCycle' }
+          - { name: "no new difference", artifact: "year-cycle-report", known: false, filter: '--filter-trait Suite=YearCycle --filter-not-method *reported_defect*' }
+          - { name: "reported defects", artifact: "year-cycle-report-defects", known: true, filter: '--filter-method *reported_defect*' }
     services:
       postgres:
         image: postgres:16
@@ -81,3 +85,31 @@ jobs:
           path: logs/
           if-no-files-found: warn
           retention-days: 90
+
+  tell:
+    name: open an issue when it failed
+    needs: year
+    if: ${{ !cancelled() && needs.year.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write # this job only, and nothing else: it reads no code
+    concurrency:
+      group: year-cycle-issue # two failing runs never open two issues
+    steps:
+      - name: One open issue at a time
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Year simulation failed"
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          HEAD: ${{ github.sha }}
+        run: |
+          text="The year simulation of \`${HEAD}\` failed or did not finish: ${RUN}
+
+          The first lines of the run's summary say what is wrong: whose figure, which month, what it must be and what it is. It may be a wrong payroll figure. The coordinator finds the change that caused it, has the product corrected (never the expected figure) and closes this issue when a run is green again. A later failure is added here as a comment."
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json number,title --jq '[.[] | select(.title == env.TITLE) | .number] | min // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "$text"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$text"
+          fi
