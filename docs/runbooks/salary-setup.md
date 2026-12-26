@@ -5,7 +5,7 @@ For payroll staff and whoever helps a new customer. Everything here is done on t
 ## Before you start
 - The company, its unit types and units, the pay group and its pay periods exist (Organization structure; Payroll, Pay groups and Payroll calendar).
 - **Every employee who is to be paid is in a pay group. Payroll pays nobody without one, and the pages say so wherever it is missing.** HR chooses it in the hire form (step Employment) or in the file "Import employees" (column `pay_group`, the
-  code). For somebody already employed: the employee's page, Timeline, "Change", field "Pay group", from a day in the first month to be paid. A transfer to a sister company and a rehire start without a pay group; choose one of the new company.
+  code). For somebody already employed: the employee's page, Timeline, "Change", kind "Transfer within the company", reason "Business need", field "Pay group", from a day in the first month to be paid. A transfer to a sister company and a rehire start without a pay group; choose one of the new company.
   Moving somebody out of a group waits until that group's open payroll is finished.
 - **Two people hold the role Payroll Manager.** While the setting `hrm.pay.change_approval` is on (as shipped), a second one must approve every change of a structure and every salary. Nobody approves their own request, and nobody gives or
   approves their own salary.
