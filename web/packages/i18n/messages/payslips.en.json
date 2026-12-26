@@ -166,5 +166,6 @@
   "rpt.tot.status_excluded": "Left out",
   "rpt.tot.status_held": "Held",
   "rpt.tot.status_error": "Incomplete",
-  "rpt.tot.status_cancelled": "Cancelled"
+  "rpt.tot.status_cancelled": "Cancelled",
+  "psl.early": "Early payment, provisional"
 }
