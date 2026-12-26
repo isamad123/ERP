@@ -74,7 +74,7 @@ public sealed class FileExchangeTests(TenancyFixture fx) : FileExchangeTestBase(
             await Rig.PostJsonAsync("/api/ref/currencies", new { code = currency, name = new { en = currency }, symbol = currency, decimals = 2, isActive = true }, Ct);
         }
 
-        object Body(bool? autoCommit, Guid? template = null) => new { name = "Rates " + Guid.NewGuid().ToString("N")[..8], companyId = Company, direction = "inbound", content = "exchange_rates", transport = "folder", folder = "in", filePattern = "rates*.csv", templateId = template, autoCommit, frequency = "daily", runTime = "18:00", timeZone = "Asia/Karachi" };
+        object Body(bool? autoCommit, Guid? template = null) => new { name = "Rates " + Guid.NewGuid().ToString("N")[..8], companyId = Company, direction = "inbound", content = "exchange_rates", transport = "folder", folder = "in", filePattern = "rates*.csv", templateId = template, autoCommit, frequency = "daily", runTime = AwayFromNow, timeZone = "Asia/Karachi" };
         await ExpectAsync(HttpStatusCode.BadRequest, "errors.file_exchange.rates_need_commit", Rig.PostJsonAsync(Base, Body(null), Ct));
         await ExpectAsync(HttpStatusCode.BadRequest, "errors.file_exchange.template_invalid", Rig.PostJsonAsync(Base, Body(true, await Rig.TemplateAsync("users", Ct)), Ct));
         await ExpectAsync(HttpStatusCode.Forbidden, "errors.file_exchange.rates_forbidden", Rig.PostJsonAsync(Base, Body(true), Ct, await PersonAsync(null, "itg.file_exchanges.manage", "itg.imports.manage")));
@@ -152,24 +152,22 @@ public sealed class FileExchangeTests(TenancyFixture fx) : FileExchangeTestBase(
     }
 
     [Fact]
-    public async Task FR_KRN_INT_06_R_2469_an_exchange_left_by_an_earlier_test_takes_no_file_at_ten_past_the_hour()
+    public async Task FR_KRN_INT_06_R_2469_an_exchange_left_by_an_earlier_test_takes_no_file_when_it_is_due()
     {
         var left = await CreateAsync(await InboundAsync(autoCommit: true));
         await PauseLeftAsync(); // as at the start of every test
         var file = Path.Combine(Own, "in", "ten-past.csv");
         await File.WriteAllBytesAsync(file, ImportRig.UsersCsv("fxt", 1), Ct);
-        TenPast();
+        Rig.Docs.Clock.Advance(TimeSpan.FromMinutes(31)); // it runs every hour, half an hour away from now
         await TickAsync();
         Assert.True(File.Exists(file));
         Assert.Empty(await RunsAsync(left));
 
-        // The same minute an hour later does take it once the exchange is active: this is what happened before.
+        // The next hour does take it once the exchange is active: this is what happened before.
         await ExpectAsync(HttpStatusCode.OK, "active", Rig.PostJsonAsync($"{Base}/{left}/resume", null, Ct));
-        TenPast();
+        Rig.Docs.Clock.Advance(TimeSpan.FromMinutes(60));
         await TickAsync();
         Assert.False(File.Exists(file));
-
-        void TenPast() => Rig.Docs.Clock.Advance(TimeSpan.FromMinutes(60 + 10 - Rig.Docs.Clock.UtcNow.Minute) - TimeSpan.FromSeconds(Rig.Docs.Clock.UtcNow.Second));
     }
 
     [Fact]

@@ -33,7 +33,7 @@ public abstract class FileExchangeTestBase(TenancyFixture fx, string prefix) : I
         await PauseLeftAsync();
     }
 
-    /// <summary>The tests of a class share one customer, and an exchange is due at ten past every hour: one that an earlier test left active would take this test's files when it runs at that minute (R-2469).</summary>
+    /// <summary>The tests of a class share one customer: an exchange that an earlier test left active would take this test's files at the minute it is due (R-2469).</summary>
     protected Task PauseLeftAsync() => Rig.ExecAsync("update itg.file_exchanges set status = 'paused' where status = 'active'", Ct);
 
     /// <summary>The worker with the shared folder of this test, and what else a test puts in the place of the real thing.</summary>
@@ -65,6 +65,12 @@ public abstract class FileExchangeTestBase(TenancyFixture fx, string prefix) : I
         return user;
     }
 
+    /// <summary>
+    /// A run time half an hour away from now, whatever the time of day (R-2469): the tests start at the real time and move their clock by seconds, so an exchange with a fixed run time came due by itself in a test
+    /// that started just before it, and ran once more than the test asked.
+    /// </summary>
+    protected string AwayFromNow => TimeZoneInfo.ConvertTime(Rig.Docs.Clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).AddMinutes(30).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
     protected Task<Guid> SenderAsync() => PersonAsync(null, "itg.file_exchanges.manage", "itg.exports.run", "org.branches.read");
 
     protected async Task<object> InboundAsync(bool autoCommit, string folder = "in", string pattern = "*.csv", Guid? connector = null, string? name = null, long? rowVersion = null) => new
@@ -79,7 +85,7 @@ public abstract class FileExchangeTestBase(TenancyFixture fx, string prefix) : I
         templateId = await Rig.TemplateAsync("users", Ct),
         autoCommit,
         frequency = "hourly",
-        runTime = "00:10",
+        runTime = AwayFromNow,
         timeZone = "Asia/Karachi",
         rowVersion,
     };
@@ -98,7 +104,7 @@ public abstract class FileExchangeTestBase(TenancyFixture fx, string prefix) : I
         columns = columns ?? ["code", "nameI18n"],
         language = "en",
         frequency = "daily",
-        runTime = "08:00",
+        runTime = AwayFromNow,
         timeZone = "Asia/Karachi",
         rowVersion,
     };
