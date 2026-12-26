@@ -10,7 +10,8 @@ public sealed class TrailMigrationTests
     {
         var files = Generator.Generate(Root()).Files.Keys.Where(f => f.EndsWith(".sql", StringComparison.Ordinal)).Select(f => Path.GetFileName(f)).ToList();
         var mine = files.Where(f => f.Contains("s1_81b", StringComparison.Ordinal)).ToList();
-        Assert.Equal(2, mine.Count);
+        Assert.Equal(3, mine.Count); // S1.81b-r1 (R-2159) changes one rule after the first two were merged
+        Assert.EndsWith("s1_81b_r1.sql", mine.Max(StringComparer.Ordinal), StringComparison.Ordinal);
         Assert.All(mine, f => Assert.StartsWith("V20261224", f, StringComparison.Ordinal));
         var earlier = files.Where(f => !f.StartsWith("V20261224", StringComparison.Ordinal)).Max(StringComparer.Ordinal);
         Assert.All(mine, f => Assert.True(string.CompareOrdinal(f, earlier) > 0, $"{f} sorts before {earlier}"));
