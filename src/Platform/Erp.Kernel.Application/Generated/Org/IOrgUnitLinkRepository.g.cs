@@ -31,7 +31,8 @@ public static class OrgUnitLinkAccess
     public static global::Erp.BuildingBlocks.Application.Security.ScopeTarget<global::Erp.Kernel.Domain.Generated.Org.OrgUnitLink> Scope { get; } = new(
         "org.org_unit_links",
         new global::System.Collections.Generic.Dictionary<global::Erp.BuildingBlocks.Application.Security.ScopeDimension, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Kernel.Domain.Generated.Org.OrgUnitLink, global::System.Guid?>>>(),
-        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Kernel.Domain.Generated.Org.OrgUnitLink, string?>>>());
+        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Kernel.Domain.Generated.Org.OrgUnitLink, string?>>>(),
+        new global::Erp.BuildingBlocks.Application.Security.ScopeVia<global::Erp.Kernel.Domain.Generated.Org.OrgUnitLink, global::Erp.Kernel.Domain.Generated.Org.OrgUnit>(e => e.UnitId, global::Erp.Kernel.Application.Generated.Org.OrgUnitAccess.Scope));
 
     public static global::Erp.BuildingBlocks.Application.Security.FieldCatalog Fields { get; } = new("org.org_unit_links",
     [

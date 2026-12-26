@@ -29,7 +29,8 @@ public static class StatutoryTableRowAccess
     public static global::Erp.BuildingBlocks.Application.Security.ScopeTarget<global::Erp.Hrm.Domain.Generated.StatutoryTableRow> Scope { get; } = new(
         "hrm.statutory_table_rows",
         new global::System.Collections.Generic.Dictionary<global::Erp.BuildingBlocks.Application.Security.ScopeDimension, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.StatutoryTableRow, global::System.Guid?>>>(),
-        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.StatutoryTableRow, string?>>>());
+        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.StatutoryTableRow, string?>>>(),
+        new global::Erp.BuildingBlocks.Application.Security.ScopeVia<global::Erp.Hrm.Domain.Generated.StatutoryTableRow, global::Erp.Hrm.Domain.Generated.StatutoryTable>(e => e.TableId, global::Erp.Hrm.Application.Generated.StatutoryTableAccess.Scope));
 
     public static global::Erp.BuildingBlocks.Application.Security.FieldCatalog Fields { get; } = new("hrm.statutory_table_rows",
     [

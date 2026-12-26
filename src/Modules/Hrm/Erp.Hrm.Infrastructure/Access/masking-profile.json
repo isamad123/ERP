@@ -3,8 +3,12 @@
   "version": 2,
   "about": "S1.72a (CR-161, R-1201): the four case tables are cleared in a test copy (no confidential case reaches a copy); case types are configuration and kept. Masking profile of the HR tables (slice S1.63b, FR-KRN-TEN-05). Strategies: ruling R-759 (docs/registers/risks-and-changes.md); guide docs/runbooks/environments.md. A new personal, restricted or binary column, custom column, event table, or free-text note, reason, comment, description, details or feedback column of a table about a person needs a rule here (integration test FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column). S1.67a (CR-151): the task tables' free text is replaced, a submission's answers and a history row's details are masked as JSON, the recipient's typed name is a masked name, and the sealed task point and field-duty area are re-sealed under the copy's key. S1.66b (CR-148): the stage history, interview, scorecard, assessment and reference check tables and the consent note.",
   "tables": {
+    "hrm.parallel_runs": {"columns": {"file_id": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}}},
+    "hrm.previous_employer_income": {"columns": {"file_id": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}}},
+    "hrm.duty_requests": {"columns": {"file_ids": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}}},
+    "hrm.benefit_claims": {"columns": {"file_ids": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}}},
     "hrm.persons": {
-      "columns": {
+      "columns": {"photo_file_id": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}, 
         "first_name": {
           "strategy": "name"
         },
@@ -380,7 +384,7 @@
       }
     },
     "hrm.leave_requests": {
-      "columns": {
+      "columns": {"file_ids": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}, 
         "reason": {
           "strategy": "text"
         },
@@ -390,7 +394,7 @@
       }
     },
     "hrm.regularization_requests": {
-      "columns": {
+      "columns": {"file_ids": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}, 
         "reason": {
           "strategy": "text"
         }
@@ -510,7 +514,7 @@
       }
     },
     "hrm.tax_elections": {
-      "columns": {
+      "columns": {"file_ids": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}, 
         "note": {
           "strategy": "text"
         },
@@ -620,7 +624,7 @@
       }
     },
     "hrm.learning_records": {
-      "columns": {
+      "columns": {"certificate_file_id": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}, 
         "feedback": {
           "strategy": "json_text"
         }
@@ -684,6 +688,10 @@
     },
     "hrm.increment_proposals": {
       "columns": {
+        "rating": {
+          "strategy": "keep",
+          "reason": "a rating code the increment guideline reads, kept as the final rating it copies"
+        },
         "notes": {
           "strategy": "text"
         }
@@ -745,7 +753,7 @@
       }
     },
     "hrm.statutory_returns": {
-      "columns": {
+      "columns": {"file_id": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}, 
         "reason": {
           "strategy": "text"
         }
@@ -783,7 +791,7 @@
       }
     },
     "hrm.id_cards": {
-      "columns": {
+      "columns": {"file_id": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}, 
         "end_reason": {
           "strategy": "text"
         },
@@ -840,7 +848,7 @@
     "hrm.case_anonymous_reporters": {"action": "clear", "reason": "the keyed codes of anonymous reporters (S1.72b, finding 5)"},
     "hrm.location_evidence": {"action": "clear", "reason": "positions and device facts of people's phone punches (S1.64b); the punches in a copy keep only their verdicts"},
     "hrm.field_journeys": {"columns": {"note": {"strategy": "text"}}},
-    "hrm.attendance_exceptions": {"columns": {"reason": {"strategy": "text"}}},
+    "hrm.attendance_exceptions": {"columns": {"file_ids": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}, "reason": {"strategy": "text"}, "distance_m": {"strategy": "null"}}},
     "hrm.trail_points": {"action": "clear", "reason": "where people were during work (S1.81b, CR-199)"},
     "hrm.trail_gaps": {"action": "clear", "reason": "when and why people were not recorded (S1.81b)"},
     "hrm.trail_sessions": {"action": "clear", "reason": "when people were recorded and by which phone (S1.81b)"},

@@ -53,7 +53,7 @@ public static class WorkflowInstanceAccess
         new("requester_user_id", "RequesterUserId", null),
         new("started_at", "StartedAt", null),
         new("completed_at", "CompletedAt", null),
-        new("context", "Context", null),
+        new("context", "Context", "personal"),
         new("subject_user_ids", "SubjectUserIds", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),

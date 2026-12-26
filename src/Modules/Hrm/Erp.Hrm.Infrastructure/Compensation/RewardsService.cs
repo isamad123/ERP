@@ -60,7 +60,7 @@ internal sealed class RewardsStatementReader(
 
         var source = new DbContextScopeSource(db);
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, ct).ConfigureAwait(false);
-        if (employment is null || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", source, ct).ConfigureAwait(false))
+        if (employment is null || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, FundPermissions.RewardsRead, source, ct).ConfigureAwait(false)) // the right for this person (S1.84b, R-2297)
         {
             return (null, PeopleResult.NotFound);
         }

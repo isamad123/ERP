@@ -120,7 +120,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.benefit_claims.file_ids"
+      "labelKey": "fields.hrm.benefit_claims.file_ids",
+      "fieldClass": "restricted"
     },
     {
       "column": "status",

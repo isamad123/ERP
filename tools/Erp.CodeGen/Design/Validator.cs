@@ -174,9 +174,9 @@ public static class Validator
 
         foreach (var column in table.Columns.Where(c => c.FieldClass is "personal" or "restricted"))
         {
-            if (!table.ScopeLocators.ContainsKey("person") && !table.ScopeLocators.ContainsKey("employment"))
+            if (!column.HasNoSubject && !table.ScopeLocators.ContainsKey("person") && !table.ScopeLocators.ContainsKey("employment"))
             {
-                yield return $"{table}.{column.Name}: field class {column.FieldClass} needs a person or employment scope locator (the data subject whose key encrypts it, R-21)";
+                yield return $"{table}.{column.Name}: field class {column.FieldClass} needs a person or employment scope locator (the data subject whose key encrypts it, R-21), or field_class_no_subject";
             }
         }
     }

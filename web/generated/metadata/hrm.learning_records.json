@@ -149,6 +149,7 @@
       "system": false,
       "filter": true,
       "labelKey": "fields.hrm.learning_records.certificate_file_id",
+      "fieldClass": "personal",
       "references": "doc.files"
     },
     {

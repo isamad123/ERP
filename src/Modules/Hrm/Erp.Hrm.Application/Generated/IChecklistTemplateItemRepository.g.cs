@@ -25,7 +25,8 @@ public static class ChecklistTemplateItemAccess
     public static global::Erp.BuildingBlocks.Application.Security.ScopeTarget<global::Erp.Hrm.Domain.Generated.ChecklistTemplateItem> Scope { get; } = new(
         "hrm.checklist_template_items",
         new global::System.Collections.Generic.Dictionary<global::Erp.BuildingBlocks.Application.Security.ScopeDimension, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.ChecklistTemplateItem, global::System.Guid?>>>(),
-        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.ChecklistTemplateItem, string?>>>());
+        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.ChecklistTemplateItem, string?>>>(),
+        new global::Erp.BuildingBlocks.Application.Security.ScopeVia<global::Erp.Hrm.Domain.Generated.ChecklistTemplateItem, global::Erp.Hrm.Domain.Generated.ChecklistTemplate>(e => e.TemplateId, global::Erp.Hrm.Application.Generated.ChecklistTemplateAccess.Scope));
 
     public static global::Erp.BuildingBlocks.Application.Security.FieldCatalog Fields { get; } = new("hrm.checklist_template_items",
     [

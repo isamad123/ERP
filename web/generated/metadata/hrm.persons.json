@@ -201,6 +201,7 @@
       "system": false,
       "filter": true,
       "labelKey": "fields.hrm.persons.photo_file_id",
+      "fieldClass": "personal",
       "references": "doc.files"
     },
     {

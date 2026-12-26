@@ -50,7 +50,7 @@ public static class TaxElectionAccess
         new("tax_year", "TaxYear", null),
         new("kind", "Kind", null),
         new("currency_code", "CurrencyCode", null),
-        new("file_ids", "FileIds", null),
+        new("file_ids", "FileIds", "personal"),
         new("note", "Note", null),
         new("decided_by", "DecidedBy", null),
         new("decided_at", "DecidedAt", null),

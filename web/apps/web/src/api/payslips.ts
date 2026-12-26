@@ -10,7 +10,7 @@ const qs = (params: Record<string, string | number | null | undefined>) => {
 
 export interface MySlip {
   id: string; employmentId: string; version: number; runNo: string; taxYear: number; periodNo: number; startDate: string; endDate: string; paymentDate: string; currencyCode: string;
-  generatedAt: string; readAt: string | null; net?: number | null;
+  generatedAt: string; readAt: string | null; net?: number | null; provisional?: boolean;
 }
 export interface SlipDetail extends MySlip {
   status: string; language: string; gross: number; deductions: number;

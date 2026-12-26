@@ -43,7 +43,7 @@ public static class BenefitClaimAccess
         new("patient_relation_id", "PatientRelationId", null),
         new("amount_claimed", "AmountClaimed", "salary"),
         new("amount_approved", "AmountApproved", "salary"),
-        new("file_ids", "FileIds", null),
+        new("file_ids", "FileIds", "restricted"),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
