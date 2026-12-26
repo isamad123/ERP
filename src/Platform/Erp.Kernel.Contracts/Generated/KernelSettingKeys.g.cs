@@ -188,6 +188,9 @@ public static class KernelSettingKeys
     /// <summary>Days after which an export file is deleted from the file store.</summary>
     public const string ItgExportKeepDays = "itg.export.keep_days";
 
+    /// <summary>Days after which the archived copy of a file that came in or went out by a file exchange is deleted.</summary>
+    public const string ItgFileExchangeArchiveDays = "itg.file_exchange.archive_days";
+
     /// <summary>An export above the row limit for approval, or with salary, personal or restricted fields, waits for a second person's approval.</summary>
     public const string ItgExportRequiresApproval = "itg.export.requires_approval";
 

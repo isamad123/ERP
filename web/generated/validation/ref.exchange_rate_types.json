@@ -28,6 +28,24 @@
       },
       "minProperties": 1
     },
+    "expectedInterval": {
+      "type": "string",
+      "enum": [
+        "day",
+        "working_day",
+        "month"
+      ],
+      "nullable": true
+    },
+    "expectedWeekdays": {
+      "type": "string",
+      "nullable": true
+    },
+    "calendarId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
     "isActive": {
       "type": "boolean"
     }

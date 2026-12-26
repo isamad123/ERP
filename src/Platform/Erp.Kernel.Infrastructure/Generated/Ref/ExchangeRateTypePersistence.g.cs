@@ -19,6 +19,9 @@ internal sealed class ExchangeRateTypeConfiguration : IEntityTypeConfiguration<g
         builder.Property(e => e.Id).HasColumnName("id").HasColumnType("uuid").ValueGeneratedNever();
         builder.Property(e => e.Code).HasColumnName("code").HasColumnType("text").IsRequired();
         builder.Property(e => e.NameI18n).HasColumnName("name_i18n").HasColumnType("jsonb").IsRequired();
+        builder.Property(e => e.ExpectedInterval).HasColumnName("expected_interval").HasColumnType("text");
+        builder.Property(e => e.ExpectedWeekdays).HasColumnName("expected_weekdays").HasColumnType("text");
+        builder.Property(e => e.CalendarId).HasColumnName("calendar_id").HasColumnType("uuid");
         builder.Property(e => e.IsActive).HasColumnName("is_active").HasColumnType("boolean");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

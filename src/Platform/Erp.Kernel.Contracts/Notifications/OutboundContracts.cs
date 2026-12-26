@@ -22,4 +22,5 @@ public static class OutboundChannels
     public const string Push = "push";
     public const string Device = "device";
     public const string Webhook = "webhook";
+    public const string File = "file";
 }

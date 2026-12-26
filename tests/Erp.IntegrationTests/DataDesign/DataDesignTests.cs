@@ -75,12 +75,13 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.82a (CR-201): the early salary releases and their append-only ledger.
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "early_salary_releases");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "early_salary_transactions");
+        // S1.74d (CR-200): itg.file_exchanges, itg.file_exchange_runs and itg.connector_events.
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "field_journeys");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "field_journey_members");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "field_journey_days");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "field_journey_day_people");
         // S1.75d: card statements and their lines, travel requests, their legs and the advance ledger.
-        Assert.Equal(411, design.Count);
+        Assert.Equal(414, design.Count);
         // S1.81b (CR-199 Part B): the ten tables of work-time trails (hrm-trails.yaml).
         Assert.Equal(10, design.Count(t => t.Schema == "hrm" && t.Name.StartsWith("trail_", StringComparison.Ordinal)));
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "field_key_hosts");

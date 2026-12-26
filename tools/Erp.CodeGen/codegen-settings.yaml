@@ -12,7 +12,7 @@ migration_date_1_1_from_slice: "60"
 # A name takes its own revisions along. A forgotten one is refused by build/migrations-frozen-check.py once a 1.2 file is on main.
 migration_date_1_2: "20261224"
 migration_date_1_2_from_slice: "79"
-migration_date_1_2_slices: ["S1.75d"]
+migration_date_1_2_slices: ["S1.74d", "S1.75d"]
 # Slices of 1.1 whose files were merged with the 1.0 date before this rule existed keep it: a merged migration is never renamed (S1.62a, merged as
 # V202611150359 and V202611150429 while S1.61a was in review).
 migration_date_1_0_kept: ["S1.62a"]
@@ -40,6 +40,11 @@ api_excluded:
   - doc.print_jobs
   # S1.74b2 (R-1518): the portable export is read only through its own service, under /api/itg/portable-exports.
   - itg.portable_exports
+  # S1.74d (FR-KRN-INT-06, FR-ADM-INT-03): file exchanges, their runs and connector checks are read only through their services (/api/itg/file-exchanges, /api/itg/connector-catalogue): a run
+  # names files that belong to its owner.
+  - itg.file_exchanges
+  - itg.file_exchange_runs
+  - itg.connector_events
   # S1.74c (FR-KRN-MET-10): custom objects and records are read only through the custom object service (role lists and company per record).
   - cfg.custom_objects
   - cfg.custom_records

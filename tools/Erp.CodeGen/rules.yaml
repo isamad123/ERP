@@ -494,6 +494,12 @@ tables:
       - text: "ends_on >= starts_on"
         check: { name: ck_fiscal_periods_dates, sql: "ends_on >= starts_on" }
 
+  # S1.74d (R-2080; FR-ADM-LOC-03): only a working-day interval names weekdays and a holiday calendar, and it names both.
+  ref.exchange_rate_types:
+    checks:
+      - text: "case when expected_interval = 'working_day' then calendar_id is not null and expected_weekdays is not null and expected_weekdays ~ '^1?2?3?4?5?6?7?$' and expected_weekdays <> '' else calendar_id is null and expected_weekdays is null end"
+        check: { name: ck_exchange_rate_types_expected, sql: "case when expected_interval = 'working_day' then calendar_id is not null and expected_weekdays is not null and expected_weekdays ~ '^1?2?3?4?5?6?7?$' and expected_weekdays <> '' else calendar_id is null and expected_weekdays is null end" }
+
   # S1.74c (CR-187, R-1708; FR-KRN-LOC-04): a rate is positive and between two different currencies.
   ref.exchange_rates:
     checks:
@@ -523,6 +529,16 @@ tables:
         check: { name: ck_report_schedules_recipients_count, sql: "cardinality(recipients) between 1 and 50" }
       - text: "length(name) between 1 and 100"
         check: { name: ck_report_schedules_name_length, sql: "length(name) between 1 and 100" }
+
+  # S1.74d (R-2070 to R-2074; FR-KRN-INT-06): an exchange over SFTP names its server; an inbound one names a template and a pattern, an outbound one a list and a file name.
+  itg.file_exchanges:
+    checks:
+      - text: "length(name) between 1 and 100"
+        check: { name: ck_file_exchanges_name_length, sql: "length(name) between 1 and 100" }
+      - text: "(transport = 'sftp') = (connector_id is not null)"
+        check: { name: ck_file_exchanges_connector, sql: "(transport = 'sftp') = (connector_id is not null)" }
+      - text: "case content when 'import' then direction = 'inbound' and template_id is not null and file_pattern is not null and source is null when 'exchange_rates' then direction = 'inbound' and template_id is null and file_pattern is not null and source is null and auto_commit else direction = 'outbound' and source is not null and format is not null and definition is not null and file_name is not null and template_id is null and not auto_commit end"
+        check: { name: ck_file_exchanges_content_fields, sql: "case content when 'import' then direction = 'inbound' and template_id is not null and file_pattern is not null and source is null when 'exchange_rates' then direction = 'inbound' and template_id is null and file_pattern is not null and source is null and auto_commit else direction = 'outbound' and source is not null and format is not null and definition is not null and file_name is not null and template_id is null and not auto_commit end" }
 
   itg.webhook_endpoints:
     checks:
