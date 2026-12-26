@@ -3,17 +3,33 @@
 import { setSecureWindow } from '../../modules/erp-security/src';
 
 let holders = 0;
+let session = false;
+let on = false;
+
+function apply(): void {
+  const wanted = session || holders > 0;
+  if (wanted === on) return;
+  on = wanted;
+  void setSecureWindow(wanted);
+}
+
+/** The session's own hold (MSEC-14): on while the app shows company data or its lock screen. A sensitive screen that closes never takes it away (review S1.76b L4: it did). */
+export function secureForSession(wanted: boolean): Promise<boolean> {
+  session = wanted;
+  on = session || holders > 0;
+  return setSecureWindow(on); // told every time, as before: a window the system made anew has no flag
+}
 
 /** Turns the flag on for one holder; returns the function that gives it back (safe to call twice). */
 export function holdSecureWindow(): () => void {
   holders += 1;
-  if (holders === 1) void setSecureWindow(true);
+  apply();
   let released = false;
   return () => {
     if (released) return;
     released = true;
     holders -= 1;
-    if (holders === 0) void setSecureWindow(false);
+    apply();
   };
 }
 

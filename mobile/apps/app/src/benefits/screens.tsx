@@ -10,9 +10,10 @@ import type { BenefitClaim, BenefitEnrolment, MyBenefits, MyDeclarations, TaxDec
 import { formatDay, formatMoney, hasMessage } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
-import { Body, Button, Card, Chip, colours, useLook, TextInput } from '../shell/ui';
+import { Body, Button, Card, Chip, useLook } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import { holdSecureWindow } from '../files/secure';
+import { ProofForm as SharedProofForm } from '../work/proof';
 import type { BenefitsController, Gated } from './controller';
 import { useLoaded } from '../work/useLoaded';
 
@@ -57,33 +58,8 @@ function Gate<T>({ value, reload, onProved, controller, children }: { value: Gat
 }
 
 function ProofForm({ controller, onProved }: { controller: BenefitsController; onProved: () => void }) {
-  const { t, themeName } = useLook();
-  const c = colours(themeName);
-  const [password, setPassword] = useState('');
-  const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const send = async () => {
-    setBusy(true);
-    try {
-      const out = await controller.prove({ password });
-      setPassword('');
-      if (out.kind === 'ok') onProved();
-      else if (out.kind === 'failed') setMessage(t('bn.proof.failed'));
-      else if (out.kind === 'offline') setMessage(t('bn.needs_connection'));
-      else if (out.kind === 'refused') setMessage(reasonText(t, out.code));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Card title={t('bn.proof.title')}>
-      <Body>{t('bn.proof.why')}</Body>
-      <TextInput accessibilityLabel={t('bn.proof.password')} placeholder={t('bn.proof.password')} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false}
-        style={[styles.input, { borderColor: c.colorBorder, color: c.colorText }]} />
-      <Button label={t('bn.proof.confirm')} busy={busy} onPress={() => void send()} />
-      {message ? <Body>{message}</Body> : null}
-    </Card>
-  );
+  const { t } = useLook();
+  return <SharedProofForm words="bn" send={(proof) => controller.prove(proof)} onProved={onProved} reason={(code) => reasonText(t, code)} />;
 }
 
 // ------------------------------------------------------------------ benefits
@@ -194,5 +170,4 @@ const styles = StyleSheet.create({
   gap: { gap: theme.scale.space3 },
   row: { flexDirection: 'row', alignItems: 'center', gap: theme.scale.space2, flexWrap: 'wrap' },
   item: { gap: theme.scale.space1, paddingVertical: theme.scale.space2 },
-  input: { minHeight: theme.density.comfortable.touchTarget, borderWidth: theme.scale.borderWidth, borderRadius: theme.scale.radiusControl, paddingHorizontal: theme.scale.space3, fontSize: theme.scale.fontSizeMd },
 });

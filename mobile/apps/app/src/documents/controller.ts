@@ -12,6 +12,8 @@ import type {
 import type { FilePort, PickedFile } from '../files/port';
 import { refusalCode } from '../leave/controller';
 import type { Loaded } from '../leave/controller';
+import { prove } from '../work/proof';
+import type { ProofOutcome } from '../work/proof';
 
 export interface DocumentsDeps {
   api(): ApiClient | null;
@@ -107,6 +109,11 @@ export class DocumentsController {
       const name = subject.source === 'document' ? `${info.title}` : `${info.title}.pdf`;
       return { bytes: file.bytes, kind: fileKind(file.contentType, name), fileName: name, contentType: file.contentType, secure, fromDevice: false };
     });
+  }
+
+  /** The fresh proof a letter that states the salary asks for on a phone (S1.76b, R-2318). */
+  prove(proof: { password?: string; code?: string }): Promise<ProofOutcome> {
+    return prove(this.d.api(), proof);
   }
 
   // ---------------------------------------------------------------- keep on this device and hand on (item 16, R-1118)
