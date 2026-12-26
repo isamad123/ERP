@@ -508,8 +508,8 @@
    }
   },
   {
-   "code": "hrm.leave.transfer_after_last_day",
-   "source": "hrm.leave.transfer_after_last_day",
+   "code": "hrm.leave_transfer.after_last_day",
+   "source": "hrm.leave_transfer.after_last_day",
    "group": "system",
    "mandatory": false,
    "audited": true,

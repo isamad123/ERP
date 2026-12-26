@@ -214,9 +214,9 @@ public sealed partial class CompanyMoveTests
         Assert.Equal(0, (await _h.GetAsync(r.Hr, $"/api/hrm/employments/{clean}/leave-transfer", Ct)).Json.GetProperty("afterLastDay").GetArrayLength());
 
         // One notice for the move that needs it; it names the days and where to look, and no kind of leave.
-        const string Told = "select count(*) from hrm.outbox_messages where event_type = 'hrm.leave.transfer_after_last_day' and payload ->> 'employment_id' = $1";
+        const string Told = "select count(*) from hrm.outbox_messages where event_type = 'hrm.leave_transfer.after_last_day' and payload ->> 'employment_id' = $1";
         Assert.Equal((1L, 0L), (await _h.ScalarAsync<long>(Told, Ct, late.ToString()), await _h.ScalarAsync<long>(Told, Ct, clean.ToString())));
-        var notice = await _h.ScalarAsync<string>("select payload::text from hrm.outbox_messages where event_type = 'hrm.leave.transfer_after_last_day' and payload ->> 'employment_id' = $1", Ct, late.ToString());
+        var notice = await _h.ScalarAsync<string>("select payload::text from hrm.outbox_messages where event_type = 'hrm.leave_transfer.after_last_day' and payload ->> 'employment_id' = $1", Ct, late.ToString());
         Assert.Contains($"{SettlementRig.Iso(tenth)}, {SettlementRig.Iso(tenth.AddDays(7))}", notice, StringComparison.Ordinal);
         Assert.Contains($"/time/leave-admin/ledger?employment={late}", notice, StringComparison.Ordinal);
         Assert.DoesNotContain(code, notice, StringComparison.Ordinal);

@@ -50,5 +50,5 @@ public static class LeaveEvents
     /// Somebody moved to another company and the old one still holds leave of days after the last one (S1.83e, R-2553; for HR's notice, once per move): payload <c>employment_id</c>, <c>employee_no</c>,
     /// <c>company_id</c>, <c>last_day</c>, <c>days</c> (the dates as text, at most ten) and <c>link</c>.
     /// </summary>
-    public const string TransferAfterLastDay = "hrm.leave.transfer_after_last_day";
+    public const string TransferAfterLastDay = "hrm.leave_transfer.after_last_day";
 }
