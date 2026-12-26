@@ -56,7 +56,7 @@ public static class RetroServices
 /// <summary>
 /// The payroll answer to a backdated employment change (slice S1.39a Build item 5, GHR-04, FR-XM-26; contract <see cref="IEmploymentChangeImpact"/>): the pay periods from
 /// the first affected day that a final regular run paid the employee in are locked, and their difference is paid as arrears in the next open run; periods whose run is
-/// still open are calculated again. The per-component difference of one employee is the preview (<c>POST /api/hrm/pay/retro/preview</c>). Read only.
+/// still open are calculated again. For a move to another company it names an open early salary payment. The per-component difference of one employee is the preview (<c>POST /api/hrm/pay/retro/preview</c>). Read only.
 /// </summary>
 internal sealed class RetroImpact(HrmDbContext db) : IEmploymentChangeImpact
 {
@@ -85,7 +85,9 @@ internal sealed class RetroImpact(HrmDbContext db) : IEmploymentChangeImpact
             notes.Add(RetroService.ImpactRecalculate);
         }
 
-        return new EmploymentImpactAnswer(ModuleCode, periods, null, notes);
+        // S1.82a (review M5, R-2179c): money paid early stays with the employment it was paid in, so nobody moves to another company while it is open (FR-XM-30).
+        List<string>? open = change.CarryOver is not null && await EarlySalary.EarlySalaryLedger.HoldsAsync(db, change.EmploymentId, cancellationToken).ConfigureAwait(false) ? [RetroService.OpenEarlyPayment] : null;
+        return new EmploymentImpactAnswer(ModuleCode, periods, null, notes, open);
     }
 }
 

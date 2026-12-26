@@ -143,6 +143,34 @@ public sealed partial class LoanTests
     }
 
     [Fact]
+    [Trait("ChangeRequest", "CR-201")]
+    public async Task S182a_FR_XM_30_FR_HRM_LON_03_an_early_salary_run_of_the_new_company_recovers_no_loan_so_it_moves_no_installment_to_a_later_month()
+    {
+        var (first, second) = await GroupOfCompaniesAsync();
+        var code = Code("LT");
+        var type = await TypeOfAsync(first, code);
+        await TypeOfAsync(second, code);
+        var staff = await StaffAsync(first, Today.AddYears(-1));
+        var loan = await ApplyAndApproveAsync(first, staff, type, 90_000m, 3);
+        await DisburseAsync(first, loan);
+        await TransferAsync(first, second, staff.Employment, first.Next.Start, "carry");
+        await DispatchAsync();
+        var run = await RunAsync(first, first.Period);
+        await CalculateAsync(first, run, first.Period);
+        Assert.Equal(1, (await LockAndPostAsync(run)).Recovered);
+
+        // Colleagues of the new company are paid early in the month the first copied installment falls in; the month's regular run is still to come and recovers it.
+        await _h.ExecAsync("""
+            insert into hrm.pay_runs select (jsonb_populate_record(r, jsonb_build_object('id', gen_random_uuid(), 'run_no', 'EARLY-' || $4::text, 'company_id', $2::uuid, 'pay_group_id', $3::uuid,
+                'pay_period_id', $4::uuid, 'kind', 'early_salary', 'status', 'created'))).* from hrm.pay_runs r where r.id = $1
+            """, Ct, run, second.Company, second.Group, second.Next.Id);
+        await FinalizedAsync(first, run);
+        await DispatchAsync();
+        var moved = await _h.ScalarAsync<Guid>("select id from hrm.loans where transferred_from_loan_id = $1", Ct, loan);
+        Assert.Equal(second.Next.Start, await _h.ScalarAsync<DateOnly>("select min(p.start_date) from hrm.loan_installments i join hrm.pay_periods p on p.id = i.pay_period_id where i.loan_id = $1", Ct, moved));
+    }
+
+    [Fact]
     public async Task S175b_FR_XM_30_FR_XM_32_what_cannot_move_is_named_HR_chooses_a_type_and_settle_leaves_the_loan()
     {
         var (first, second) = await GroupOfCompaniesAsync();
