@@ -37,7 +37,7 @@ Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named perso
 
 ## Security (S1.76b)
 - [ ] `docs/security/release-1.1-mobile-review.md` signed; its section 4 (ROA-04) has no line "not met".
-- [ ] Certificate pinning ruled on by the product owner (R-2313).
+- [x] Certificate pinning ruled on by the product owner on 2026-12-26: Release 1 ships without it, an accepted risk (R-2313).
 - [ ] Outside penetration test done from `docs/security/release-1.1-pentest-brief.md`; every critical, high and medium finding closed or ruled on in writing (R-2316, ROA-04).
 - [ ] **The caller's address reaches the product** (R-1801, R-2311): the proxy adds `X-Forwarded-For`, and `ERP_TRUSTED_PROXIES` names it when it runs on another machine. Check: one wrong sign-in from outside; the sign-in log (Audit) shows
   the caller's address, not the proxy's. Otherwise one attacker can stop everybody's sign-in for the rest of a minute.

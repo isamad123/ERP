@@ -12,7 +12,7 @@ The phone app and its server side hold up well: customers stay apart, a lost pho
 position is taken only at a punch or a task step. The one serious defect of the first review (two people on one phone) was already repaired on `main` (R-1802) and is still closed.
 This part repaired **two medium and eight low findings**. The medium ones: nothing slowed one address that tries a few passwords on very many accounts, and the installer's setting for the proxy was silently ignored,
 which would have made that new brake stop everybody instead of the attacker.
-**No high or medium finding of the phone app is open.** Three things need people: the outside penetration test, a decision on certificate pinning, and a run on a real phone. Release 1 as a whole is **not** ready under
+**No high or medium finding of the phone app is open.** Two things need people: the outside penetration test and a run on a real phone. One risk is openly accepted by the product owner: no certificate pinning (R-2313). Release 1 as a whole is **not** ready under
 ROA-04 yet; section 4 lists why.
 
 ## 2. Findings
@@ -29,7 +29,7 @@ ROA-04 yet; section 4 lists why.
 | F9 | Low | A new permission or a part opened to other apps, brought in by a library, would have gone unnoticed | Repaired: a reviewed list, checked in the built package, R-2310 |
 | F10 | Low | Lock and session times of phones could be set for the whole customer only, not per role | Repaired for the three times, R-2314; the company level stays open |
 | F11 | Low | OpenSSL 3.3.2 inside the encrypted database library is out of support; six advisories, none reachable | Open, accepted by name until 2027-03-31, R-1804 (dependency refresh) |
-| F12 | Low | Certificate pinning is not built | Open, R-2313 (**product owner**) |
+| F12 | Low | Certificate pinning is not built. A false certificate issued by a recognised authority would be believed | **Accepted by the product owner on 2026-12-26, R-2313.** Reason: a mistake at a certificate renewal locks every phone of that company out. Valid certificates and no unencrypted traffic stay enforced. Built when a customer asks |
 | F13 | Low | Limits that stay: a copied access token works for up to 5 minutes; the phone rules hold for a session that says it is a phone; risk signals are the app's word; limits are counted per API host | Accepted, R-2315 |
 
 Repaired on `main` before this part, checked again here: one person's data met the next person on the phone (high, R-1802), files copied to a new phone (medium, R-1803), the store's location declaration (low, R-1808).
@@ -37,7 +37,7 @@ Repaired on `main` before this part, checked again here: one person's data met t
 ## 3. The requirements
 | Requirement | Result | Control and evidence |
 | --- | --- | --- |
-| **MSEC-01** TLS with certificate validation; pinning as a tenant option | **Met** for TLS; **open for pinning, R-2313** (needs a decision about certificates; the specification marks pinning "should") | HTTPS to one fixed host, the system's authorities only (not ones a person or company adds), no plain text, no redirect: `apps/app/plugins/erp-security.js`, `ErpSecurityPackage.kt`, `CL/fetchTransport.ts`. GATE `security.mjs` refuses a weaker network rule, an own certificate or host check and followed redirects; `permissions.mjs` checks the built package. CL/session.test.ts "FR-HRM-MSEC-01: the transport never follows a redirect and the client refuses a 3xx answer"; IT/Mobile/TenantEndpointLookupTests.cs |
+| **MSEC-01** TLS with certificate validation; pinning as a tenant option | **Met** for TLS; **pinning not built, risk accepted by the product owner on 2026-12-26 (R-2313)**; the specification marks pinning "should" | HTTPS to one fixed host, the system's authorities only (not ones a person or company adds), no plain text, no redirect: `apps/app/plugins/erp-security.js`, `ErpSecurityPackage.kt`, `CL/fetchTransport.ts`. GATE `security.mjs` refuses a weaker network rule, an own certificate or host check and followed redirects; `permissions.mjs` checks the built package. CL/session.test.ts "FR-HRM-MSEC-01: the transport never follows a redirect and the client refuses a 3xx answer"; IT/Mobile/TenantEndpointLookupTests.cs |
 | **MSEC-02** tokens and secrets in secure storage, none in files or logs | **Met** | Access token in memory only; refresh token in the Keystore-backed store, sealed under a biometric key when that is on: APP/auth/vault.test.ts. GATE: only `auth/platform.ts` touches the secure store, session keys stand in one file, plain-storage libraries and native preferences are refused, no log call in TypeScript or Kotlin. CL/session.test.ts "FR-HRM-MSEC-02: no token or password appears in a log line, an error…". Server: IT/Devices/MobileSecurityTests.cs `FR_HRM_API_13_MSEC_02_S176b_…reaches_a_log_line_at_any_level` (every line of every level). Manual: `device-spike.sh` reads the app's folder as root |
 | **MSEC-03** encrypted database and files, keys in hardware where available | **Met**; F7 **repaired here** | SQLCipher with a random 256-bit key in the Keystore-backed store: APP/offline/keeper.test.ts, APP/probes.test.ts. GATE: SQLCipher on, one place opens a database, no backup and no transfer to a new phone in the built package (R-1803). One person's data: APP/auth/controller.test.ts (R-1802). The setup photograph: APP/auth/screens.test.tsx "FR-HRM-MSEC-03, MSEC-12 (S1.76b, R-2310)…". Manual: the real file is unreadable without its key (`device-spike.sh`) |
 | **MSEC-04** registration, trust, expiry, revocation, remote sign-out, wipe, audited | **Met**; F3 **repaired here** | IT/Devices/DeviceTests.cs, among them `FR_HRM_MOB_28_OFF_12_MSEC_04_revoke_refuses_every_request_at_once_sends_the_wipe_and_the_phone_confirms_it_once`; APP/auth/controller.test.ts "FR-HRM-MOB-28, FR-HRM-OFF-12: a revoked phone erases everything…"; IT/Devices/MobileSecurityTests.cs `FR_HRM_MSEC_04_MOB_26_S176b_R_1979_a_read_only_customer_takes_the_step_up_of_a_password_unlock_and_nothing_else_and_a_locked_one_refuses_it` (a wrong password still counts towards the lockout) |
@@ -95,10 +95,9 @@ end. They are proven in unit tests of the same code and are on the tester's list
 
 ## 7. What only people can do
 1. **Commission the outside penetration test** (product owner; brief ready). It also covers the human security review of R-001 and D-46 if the contract says so.
-2. **Decide on certificate pinning** (product owner; R-2313, question and recommendation there).
-3. **Try the app on a real phone** (product owner; five short steps in the checklist, about shared phones).
-4. **Fill in the app store's privacy answers** from `docs/runbooks/mobile-release.md` section 4, and have counsel confirm the marked lines.
-5. **A native reader checks the Urdu texts** (R-062), those about privacy and location first.
+2. **Try the app on a real phone** (product owner; five short steps in the checklist, about shared phones).
+3. **Fill in the app store's privacy answers** from `docs/runbooks/mobile-release.md` section 4, and have counsel confirm the marked lines.
+4. **A native reader checks the Urdu texts** (R-062), those about privacy and location first.
 
 ## 8. Sign-off
 | Role | Name | Date | Decision |
