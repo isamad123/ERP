@@ -135,7 +135,7 @@ public sealed class GeneratedEndpointTests : IAsyncLifetime
             }
 
             using var response = await Client.SendAsync(request, ct);
-            if (response.StatusCode != HttpStatusCode.Forbidden)
+            if (response.StatusCode != HttpStatusCode.Forbidden || (await response.Content.ReadAsStringAsync(ct)).Contains("errors.iam.device", StringComparison.Ordinal))
             {
                 failures.Add($"{method} {path} ({metadata.Permission}) returned {(int)response.StatusCode}");
             }
