@@ -20,6 +20,10 @@ For payroll staff and whoever helps a new customer. Everything here is done on t
 
 ## Changing a salary
 "Change the salary" makes a new salary from a day; the earlier one stays as it was. The day must be later than the start of the latest one. For a day in a month that was already paid, payroll works out the difference and brings it into a later run.
+While a change waits for the second payroll manager, no other change of the same salary or structure is offered.
+
+**A month that was locked before the employee was in it is not paid later.** Payroll works out differences only for people who had a payslip in the locked run. Somebody hired after the lock, with a joining day in the locked month, gets nothing for
+that month from their salary: the form warns. Pay that month with a one-time input in the next open period (R-2421).
 
 ## One-time inputs from a file
 "Import from a file" on the inputs page opens the import centre at the right type (it needs the right `itg.imports.manage`, which Tenant Admin has). Columns:
@@ -33,7 +37,9 @@ For payroll staff and whoever helps a new customer. Everything here is done on t
 | `component` | Pay component code |
 | `amount` or `units` | An amount, or a number of units paid at the rate in the employee's salary |
 
-The check run stores nothing and names the problem of every bad row. **The same file imported twice makes every input twice:** look at the list first. An import cannot be rolled back; a wrong input is cancelled on the page while no run has used it.
+Give an amount or units, not both. Write numbers as `1250.50`. Whole groups are understood (`1,250` or `1,50,000`), but a number that can be read in two ways (`12,50`), or with more than four decimals, is refused.
+
+The check run stores nothing and says in words what is wrong with every bad row, on the page and in the problem file. In the problem file of somebody else's import you see only the rows of employees whose salary amounts you may read. **The same file imported twice makes every input twice:** look at the list first. An import cannot be rolled back; a wrong input is cancelled on the page while no run has used it.
 
 ## Who looked
-Every read of an employee's salary that showed an amount is in the access log (`hrm.compensation_assignments`, action `view`).
+Every read of an employee's salary that showed an amount is in the access log (`hrm.compensation_assignments`, action `view`), and so is every reading of the problem file of an import of inputs (`hrm.pay_inputs`, action `export`).
