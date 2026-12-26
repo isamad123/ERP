@@ -8,10 +8,11 @@ namespace Erp.Hrm.Application.Payroll;
 /// (<paramref name="EmploymentIds"/>, or the kind's rule when empty) and, for an advance run, the component that pays the advances. S1.62b: an <c>expense_payment</c> run
 /// names the approved claims it pays (<paramref name="ClaimIds"/>, every waiting one of the pay group when empty; needs <c>hrm.pay.expense_payment.create</c>), a
 /// <c>held_release</c> run the released holds (<paramref name="HoldIds"/>, every waiting one when empty) and the pass-through component (<paramref name="ReleaseComponentId"/>;
-/// needs <c>hrm.pay.hold.manage</c>).
+/// needs <c>hrm.pay.hold.manage</c>). S1.82a: an <c>early_salary</c> run takes its terms in <paramref name="EarlySalary"/> (CR-201).
 /// </summary>
 public sealed record PayRunCreateRequest(Guid? PayGroupId, Guid? PayPeriodId, string? Kind = null, IReadOnlyList<Guid>? EmploymentIds = null, Guid? AdvanceComponentId = null,
-    IReadOnlyList<Guid>? ClaimIds = null, IReadOnlyList<Guid>? HoldIds = null, Guid? ReleaseComponentId = null);
+    IReadOnlyList<Guid>? ClaimIds = null, IReadOnlyList<Guid>? HoldIds = null, Guid? ReleaseComponentId = null,
+    EarlySalaryInput? EarlySalary = null);
 
 /// <summary>
 /// Body of <c>POST /api/hrm/pay-runs/{id}/calculate</c>: whether the attendance lock may accept days not processed and open exceptions (FR-XM-26; the

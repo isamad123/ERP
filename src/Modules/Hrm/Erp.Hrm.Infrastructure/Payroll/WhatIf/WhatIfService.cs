@@ -224,6 +224,11 @@ internal sealed class WhatIfService(
             return Fail(PeopleResult.NotFound);
         }
 
+        if (run.Kind == Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary)
+        {
+            return Fail(PeopleResult.Conflict(EarlySalary.EarlySalaryRuns.Provisional)); // S1.82a (R-2108): its figures are provisional
+        }
+
         if (!Calculated.Contains(run.Status))
         {
             return Fail(PeopleResult.Conflict(WhatIfRules.RunNotCalculated));

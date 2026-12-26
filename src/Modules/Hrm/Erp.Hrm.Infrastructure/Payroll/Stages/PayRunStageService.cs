@@ -381,6 +381,20 @@ internal sealed class PayRunStageService(
             }
         }
 
+        // S1.82a (R-2171, R-2172): an early payment the run leaves out is never silent: it is in another currency, or its own month is not final yet.
+        if (run.Kind is PayRunKinds.Regular or PayRunKinds.Correction or PayRunKinds.EarlySalary && snapshots.Values.Any(s => !s.InputsOnly))
+        {
+            var span = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == run.PayPeriodId).Select(p => new { p.StartDate, p.EndDate }).FirstAsync(ct).ConfigureAwait(false);
+            var early = await EarlySalary.EarlySalaryLedger.BalancesAsync(db, [.. snapshots.Where(x => !x.Value.InputsOnly).Select(x => x.Key)], span.StartDate, span.EndDate, run.CurrencyCode, ct).ConfigureAwait(false);
+            foreach (var (people, flag) in new[] { (early.OtherCurrency, PayFlags.EarlyOtherCurrency), (early.MonthOpen, PayFlags.EarlyMonthOpen) })
+            {
+                foreach (var id in people)
+                {
+                    flags[id].Add(flag);
+                }
+            }
+        }
+
         // S1.39b: the contribution checks compare a scheme with the period's pay; an off-cycle employee is paid none.
         foreach (var (id, snapshot) in snapshots.Where(x => x.Value.InputsOnly))
         {
@@ -409,7 +423,8 @@ internal sealed class PayRunStageService(
         var snapshots = withResult.ToDictionary(r => r.EmploymentId, r => decoded.TryGetValue(r.EmploymentId, out var s) ? s : PaySnapshotCodec.Read(PaySnapshotCodec.Unpack(r.Snapshot)));
         foreach (var (id, snapshot) in snapshots)
         {
-            if (snapshot.Inputs.Where(i => i.Name == PayInputNames.UnpaidAbsentDays && i.Value is not null).Sum(i => i.Value!.Value) > 0m)
+            // S1.82a: an early release only projects such a deduction; the officer approves it in the regular run that takes it.
+            if (snapshot.EarlySalary is null && snapshot.Inputs.Where(i => i.Name == PayInputNames.UnpaidAbsentDays && i.Value is not null).Sum(i => i.Value!.Value) > 0m)
             {
                 flags[id].Add(PayFlags.AbsentDeduction);
             }
@@ -455,7 +470,10 @@ internal sealed class PayRunStageService(
             var excluded = await ListSettingAsync(HrmSettingKeys.HrmPayMaxDeductionExcludedComponents, run.CompanyId, ct).ConfigureAwait(false);
             foreach (var (id, lines) in linesOf.Where(x => !snapshots[x.Key].InputsOnly))
             {
-                if (PayLimitRules.DeductionLimit(lines, excluded, higher, percent, higherPercent) is { Above: true })
+                // S1.82a (R-2105): this month's "already paid" line is pay received early, not a deduction from it; a balance carried from an earlier month counts.
+                var received = snapshots[id].Inputs.Where(i => i.Provider == EarlySalaryRules.Provider && i.PeriodStart is null && i.ComponentId is not null).Select(i => i.ComponentId!.Value).ToHashSet();
+                var codes = snapshots[id].Components.Where(c => received.Contains(c.ComponentId)).Select(c => c.Code).ToHashSet(StringComparer.Ordinal);
+                if (PayLimitRules.DeductionLimit([.. lines.Where(l => l.Arrears || !codes.Contains(l.Code))], excluded, higher, percent, higherPercent) is { Above: true })
                 {
                     flags[id].Add(deductionCheck == PayLimitRules.Block ? PayFlags.DeductionAboveLimitBlocking : PayFlags.DeductionAboveLimit);
                 }
@@ -693,6 +711,7 @@ internal sealed class PayRunStageService(
 
         await PayCalculator.RemoveResultsAsync(db, providers, run.Id, rows, PayFlags.Excluded, now, user, ct).ConfigureAwait(false);
         await OffCycle.PaymentRunSources.ReleaseAsync(db, run, [.. rows.Select(r => r.EmploymentId)], now, user, ct).ConfigureAwait(false); // S1.62b: their claims and holds wait for another run
+        await EarlySalary.EarlySalaryLedger.CancelAsync(db, run, [.. rows.Select(r => r.EmploymentId)], now, user, ct).ConfigureAwait(false); // S1.82a: their reservations are let go
         await Expenses.ExpenseSettlement.RetryLateAsync(db, [.. rows.Select(r => r.EmploymentId)], await applier.TodayAsync(run.CompanyId, now, ct).ConfigureAwait(false), now, user, ct).ConfigureAwait(false);
         await audit.RecordAsync("hrm.pay_run.employees_excluded", PayRunEvents.AggregateType, run.Id,
             new { pay_run_id = run.Id, run_no = run.RunNo, employment_ids = rows.Select(r => r.EmploymentId).ToList(), reason }, db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
@@ -862,6 +881,8 @@ internal sealed class PayRunStageService(
         {
             ["net"] = current,
             ["previousNet"] = previous,
+            ["alreadyPaid"] = all.Sum(e => e.AlreadyPaid), // S1.82a (R-2177): the nets are compared before it
+            ["previousAlreadyPaid"] = all.Sum(e => e.PreviousAlreadyPaid),
             ["difference"] = current - previous,
             ["percent"] = PayVarianceRules.Percent(current, previous),
             ["gross"] = all.Sum(e => e.Gross),
@@ -881,6 +902,8 @@ internal sealed class PayRunStageService(
             ["previousGross"] = e.PreviousGross,
             ["net"] = e.Net,
             ["previousNet"] = e.PreviousNet,
+            ["alreadyPaid"] = e.AlreadyPaid,
+            ["previousAlreadyPaid"] = e.PreviousAlreadyPaid,
             ["difference"] = e.NetDifference,
             ["percent"] = PayVarianceRules.Percent(e.Net, e.PreviousNet),
             ["causes"] = causes[e.EmploymentId].Causes,
@@ -962,6 +985,13 @@ internal sealed class PayRunStageService(
                     .ConfigureAwait(false);
             }
 
+            // S1.82a (R-2175, FR-XM-32): a request nobody may decide would only wait and escalate. The transaction is dropped, so the run stays validated and no request is left behind.
+            if (run.Kind == PayRunKinds.EarlySalary && started.CannotAssign == WorkflowStarted.OnlyExcluded)
+            {
+                db.ChangeTracker.Clear();
+                return PeopleResult.Conflict(EarlySalary.EarlySalaryRuns.NobodyToApprove);
+            }
+
             run.Status = "in_review";
             run.WorkflowInstanceId = started.InstanceId;
             run.StageLog = PayCalculator.Stage(run.StageLog, "in_review", now, user, new Dictionary<string, object?>
@@ -1016,12 +1046,14 @@ internal sealed class PayRunStageService(
         var totalNet = run.TotalNet ?? 0m;
         decimal? previousNet = null;
         decimal? percent = null;
+        // S1.82a (R-2177): the month's net before "already paid" is what the approval threshold and the comparison look at, with or without a comparison run.
+        var alreadyPaid = (await EarlySalary.EarlySalaryLedger.LinesByRunsAsync(db, [run.Id], ct).ConfigureAwait(false)).Values.Sum(own => own.Sum(l => l.Amount));
         var top = new List<Dictionary<string, object?>>();
         if (baseline is not null)
         {
             var all = await variance.CompareAsync(run.Id, baseline.Id, null, ct).ConfigureAwait(false);
             previousNet = all.Sum(e => e.PreviousNet);
-            percent = PayVarianceRules.Percent(totalNet, previousNet.Value);
+            percent = PayVarianceRules.Percent(totalNet + alreadyPaid, previousNet.Value);
             var largest = all.Where(e => e.NetDifference != 0m).OrderByDescending(e => Math.Abs(e.NetDifference)).ThenBy(e => e.EmploymentId).Take(ReviewTop).ToList();
             var causes = await variance.CausesAsync(run.Id, baseline.Id, largest, ct).ConfigureAwait(false);
             var ids = largest.Select(e => e.EmploymentId).ToList();
@@ -1035,8 +1067,9 @@ internal sealed class PayRunStageService(
         }
 
         var dualPercent = await DecimalSettingAsync(HrmSettingKeys.HrmPayDualApprovalVariancePercent, run.CompanyId, ct).ConfigureAwait(false);
-        var aboveThreshold = group.ApprovalThreshold is { } threshold && totalNet > threshold;
-        var dual = PayVarianceRules.DualRequired(totalNet, group.ApprovalThreshold, previousNet, dualPercent);
+        var aboveThreshold = group.ApprovalThreshold is { } threshold && totalNet + alreadyPaid > threshold;
+        var dual = PayVarianceRules.DualRequired(totalNet, group.ApprovalThreshold, previousNet, dualPercent, alreadyPaid);
+        var paidPreparers = run.Kind == PayRunKinds.EarlySalary ? await PaidPreparersAsync(db, run, user, ct).ConfigureAwait(false) : []; // S1.82a (R-2175)
         var warningsOpen = active.Count(r => PayFlags.Open(r.ValidationFlags).Any(PayFlags.IsWarning));
         var accepted = active.Sum(r => PayFlags.AcceptedOf(r.ValidationFlags).Count);
         var fingerprint = await FingerprintAsync(run.Id, ct).ConfigureAwait(false);
@@ -1069,12 +1102,15 @@ internal sealed class PayRunStageService(
                 ["runNo"] = baseline.RunNo,
                 ["totalNet"] = previousNet,
                 ["percent"] = percent,
+                ["alreadyPaid"] = alreadyPaid,
                 ["largest"] = top,
             },
             ["aboveApprovalThreshold"] = aboveThreshold,
             ["dualApproval"] = dual,
             ["resultsFingerprint"] = fingerprint,
             ["preparedBy"] = preparers,
+            ["preparersPaid"] = paidPreparers,
+            ["alreadyPaid"] = alreadyPaid,
             ["reviewedBy"] = user,
             ["reviewedAt"] = now.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
             ["comment"] = comment,
@@ -1097,6 +1133,16 @@ internal sealed class PayRunStageService(
             ["excluded"] = Json(rows.Count(r => r.Status == "excluded")),
             ["results_fingerprint"] = Json(fingerprint),
         };
+        if (run.Kind == PayRunKinds.EarlySalary)
+        {
+            values["preparer_paid"] = Json(paidPreparers.Count > 0);
+        }
+
+        if (alreadyPaid > 0m)
+        {
+            values["already_paid"] = Json(alreadyPaid);
+        }
+
         if (previousNet is { } before)
         {
             values["previous_total_net"] = Json(before);
@@ -1230,14 +1276,24 @@ internal sealed class PayRunStageService(
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(run);
         var keyedBy = await db.Set<PayInput>().AsNoTracking().Where(i => i.ConsumedByRunId == run.Id && i.Status == "consumed").Select(i => i.CreatedBy).Distinct().ToListAsync(ct).ConfigureAwait(false);
-        // S1.62b (FR-XM-32): nobody approves the run that pays their own claim or released salary.
-        var paid = OffCycle.PaymentRunSources.Reserves(run)
+        // S1.62b (FR-XM-32): nobody approves the run that pays their own claim or released salary; S1.82a: nor their own early salary.
+        var paid = OffCycle.PaymentRunSources.Reserves(run) || run.Kind == PayRunKinds.EarlySalary
             ? await (from e in db.Set<PayRunEmployee>().AsNoTracking()
                      join m in db.Set<Employment>().AsNoTracking() on e.EmploymentId equals m.Id
                      where e.PayRunId == run.Id && e.Status != "excluded" && m.UserRef != null
                      select m.UserRef!.Value).Distinct().ToListAsync(ct).ConfigureAwait(false)
             : [];
         return [.. Preparers(run.StageLog).Concat(keyedBy).Concat(paid).Distinct().Order()];
+    }
+
+    /// <summary>S1.82a (R-2175): the people who prepared or send the early run and are paid by it. They may be (as in a regular run, somebody else approves), but the approver is told.</summary>
+    private static async Task<List<Guid>> PaidPreparersAsync(HrmDbContext db, PayRun run, Guid user, CancellationToken ct)
+    {
+        var makers = Preparers(run.StageLog).Append(user).Distinct().ToList();
+        return await (from e in db.Set<PayRunEmployee>().AsNoTracking()
+                      join m in db.Set<Employment>().AsNoTracking() on e.EmploymentId equals m.Id
+                      where e.PayRunId == run.Id && e.Status != "excluded" && m.UserRef != null && makers.Contains(m.UserRef.Value)
+                      select m.UserRef!.Value).Distinct().OrderBy(id => id).ToListAsync(ct).ConfigureAwait(false);
     }
 
     /// <summary>The last stage-log entry of a stage.</summary>

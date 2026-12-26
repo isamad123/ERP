@@ -37,5 +37,8 @@ public static class RetroService
     public const string ImpactArrears = "hrm.pay.retro.impact.arrears_next_run";
     public const string ImpactRecalculate = "hrm.pay.retro.impact.recalculate";
 
-    public static IReadOnlyList<string> Keys { get; } = [EmploymentRequired, ValidFromRequired, ComponentRequired, StructureUnknown, SalaryClass, ImpactArrears, ImpactRecalculate];
+    /// <summary>The open item of a move to another company (S1.82a, R-2179c): the person was paid early and the payment is not balanced, or an early salary run holds them.</summary>
+    public const string OpenEarlyPayment = "hrm.pay.retro.impact.early_payment_open";
+
+    public static IReadOnlyList<string> Keys { get; } = [EmploymentRequired, ValidFromRequired, ComponentRequired, StructureUnknown, SalaryClass, ImpactArrears, ImpactRecalculate, OpenEarlyPayment];
 }

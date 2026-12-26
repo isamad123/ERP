@@ -57,7 +57,7 @@ internal sealed class TaxCertificateGenerator(HrmDbContext db, IClock clock, ICu
         await db.Database.SqlQuery<Guid>($"""
             select distinct r.employment_id as "Value" from hrm.pay_results r
             join hrm.pay_runs run on run.id = r.pay_run_id
-            where r.company_id = {companyId} and r.tax_year = {taxYear} and run.status in ('locked', 'paid', 'posted', 'closed') and run.kind <> 'held_release'
+            where r.company_id = {companyId} and r.tax_year = {taxYear} and run.status in ('locked', 'paid', 'posted', 'closed') and run.kind not in ('held_release', 'early_salary')
               and not exists (select 1 from hrm.pay_result_reversals v where v.result_id = r.id)
               and ({employmentId}::uuid is null or r.employment_id = {employmentId})
               and r.employment_id > {after}
@@ -78,7 +78,7 @@ internal sealed class TaxCertificateGenerator(HrmDbContext db, IClock clock, ICu
                           join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
                           where r.EmploymentId == employmentId && r.TaxYear == taxYear && r.CompanyId == template.Row.CompanyId && ReturnRules.FinalRunStatuses.Contains(run.Status)
                                 && !db.Set<PayResultReversal>().Any(v => v.ResultId == r.Id)
-                                && run.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.HeldRelease // S1.62b: a held-salary release passes on a result already counted
+                                && !Erp.Hrm.Contracts.Payroll.PayRunKinds.NotIncome.Contains(run.Kind) // S1.62b: a held-salary release passes on a result already counted; S1.82a: an early payment is provisional, the regular run reports it
                           select new { Result = r, Run = run, Period = p }).ToListAsync(ct).ConfigureAwait(false);
         if (rows.Count == 0 || !await permissions.HasPermissionAsync(PayRunPermissions.ResultsRead, ct).ConfigureAwait(false))
         {
@@ -101,18 +101,23 @@ internal sealed class TaxCertificateGenerator(HrmDbContext db, IClock clock, ICu
         var units = assignment is null ? [] : await org.FindAsync(OrgRecordKind.OrgUnit, [assignment.OrgUnitId], ct).ConfigureAwait(false);
 
         var previous = await db.Set<PreviousEmployerIncome>().AsNoTracking().Where(p => p.EmploymentId == employmentId && p.TaxYear == taxYear).ToListAsync(ct).ConfigureAwait(false);
+        // S1.82a (R-2105): "already paid" is pay received early, not a deduction of the year.
+        var early = await Payroll.EarlySalary.EarlySalaryLedger.TakenByResultAsync(db, [.. rows.Select(r => r.Result.Id)], ct).ConfigureAwait(false);
         var locked = await Payroll.Stages.RunLocks.AtAsync(db, [.. rows.Select(r => r.Run.Id)], ct).ConfigureAwait(false);
         var figures = ReturnRules.Figures(
-            [.. rows.Select(r => new CertificateResult(r.Period.StartDate, r.Result.Gross, r.Result.Deductions, r.Result.Net, r.Result.EmployerCost, r.Result.TaxableIncomeYtd, r.Result.TaxYtd, r.Result.SeparateTaxedIncome, r.Result.SeparateTax, locked.GetValueOrDefault(r.Run.Id), r.Result.UpdatedAt))],
+            [.. rows.Select(r => new CertificateResult(r.Period.StartDate, r.Result.Gross, r.Result.Deductions - early.GetValueOrDefault(r.Result.Id), r.Result.Net + early.GetValueOrDefault(r.Result.Id), r.Result.EmployerCost, r.Result.TaxableIncomeYtd, r.Result.TaxYtd, r.Result.SeparateTaxedIncome, r.Result.SeparateTax, locked.GetValueOrDefault(r.Run.Id), r.Result.UpdatedAt))],
             [.. previous.Select(p => new PreviousEmployerLine(p.TaxableIncome, p.TaxDeducted))]);
 
         var resultIds = rows.Select(r => r.Result.Id).ToList();
         var byComponent = await (from l in db.Set<PayResultLine>().AsNoTracking()
                                  join c in db.Set<PayComponent>().AsNoTracking() on l.ComponentId equals c.Id
                                  where resultIds.Contains(l.ResultId) && (c.Kind == "earning" || c.Kind == "deduction")
-                                 group l.Amount by new { c.Code, c.Kind, c.PayslipOrder } into g
+                                 group l.Amount by new { c.Id, c.Code, c.Kind, c.PayslipOrder } into g
                                  orderby g.Key.PayslipOrder, g.Key.Code
-                                 select new { g.Key.Code, g.Key.Kind, Total = g.Sum() }).ToListAsync(ct).ConfigureAwait(false);
+                                 select new { g.Key.Id, g.Key.Code, g.Key.Kind, Total = g.Sum() }).ToListAsync(ct).ConfigureAwait(false);
+        var earlyLines = await Payroll.EarlySalary.EarlySalaryLedger.TakenByComponentAsync(db, resultIds, ct).ConfigureAwait(false);
+        byComponent = [.. byComponent.Select(c => earlyLines.TryGetValue(c.Id, out var taken) ? new { c.Id, c.Code, c.Kind, Total = c.Total - taken } : c)
+            .Where(c => c.Total != 0m || !earlyLines.ContainsKey(c.Id))];
         var componentNames = await db.Set<PayComponent>().AsNoTracking().Where(c => c.CompanyId == template.Row.CompanyId).ToListAsync(ct).ConfigureAwait(false);
         var nameOf = componentNames.GroupBy(c => c.Code, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().NameI18n, StringComparer.Ordinal);
         List<object?> Section(string kind) => [.. byComponent.Where(c => c.Kind == kind).Select(c => (object?)new Dictionary<string, object?>(StringComparer.Ordinal)

@@ -494,17 +494,7 @@ internal sealed class PaymentStatusService(
     /// <summary>Marks a run paid when no line of it is waiting, issued or failed and the lines that are paid add up to the net of its payable results.</summary>
     private async Task<bool> RunPaidAsync(Guid runId, Guid user, CancellationToken ct)
     {
-        // A reversed result's failed line is settled by the reversal (its net is out of the run's payable net), never left open.
-        var lines = db.Set<PaymentLine>().AsNoTracking().Where(l => l.SourceRunId == runId && l.BatchStatus != "cancelled" && !db.Set<PayResultReversal>().Any(v => v.ResultId == l.ResultId));
-        var open = await lines.AnyAsync(l => l.Status == "pending" || l.Status == "issued" || l.Status == "failed", ct).ConfigureAwait(false);
-        if (open)
-        {
-            return false;
-        }
-
-        var paid = await lines.Where(l => l.Status == "paid").SumAsync(l => (decimal?)l.Amount, ct).ConfigureAwait(false) ?? 0m;
-        var net = await PaymentBatchService.PayableNetAsync(db, runId, ct).ConfigureAwait(false);
-        if (paid != net || net == 0m)
+        if (!await PaymentBatchService.SettledAsync(db, runId, ct).ConfigureAwait(false) || await PaymentBatchService.PayableNetAsync(db, runId, ct).ConfigureAwait(false) == 0m)
         {
             return false;
         }

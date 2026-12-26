@@ -34,6 +34,9 @@ public static class PayslipEvents
     /// <summary>The code of the payslip template (kind <c>payslip</c>, entity <c>hrm.pay_results</c>).</summary>
     public const string TemplateCode = "payslip";
 
+    /// <summary>S1.82a (CR-201, R-2107): the code of the early salary slip, "early payment, provisional" (same kind and entity).</summary>
+    public const string EarlyTemplateCode = "payslip_early";
+
     public const string Generated = "hrm.payslips.generated";
 
     /// <summary>The employee is told a payslip is ready (notification catalogue; the event code contains <c>.payslip</c>, so the log withholds its text, GHR-06).</summary>

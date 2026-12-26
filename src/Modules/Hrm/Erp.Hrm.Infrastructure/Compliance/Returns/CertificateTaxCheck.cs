@@ -36,7 +36,7 @@ internal static class CertificateTaxCheck
                 join runs k on k.id = r.pay_run_id
                 join hrm.pay_periods p on p.id = r.pay_period_id
                 join hrm.employments e on e.id = r.employment_id
-                where r.company_id = {companyId} and r.tax_year = {taxYear} and run.status in ('locked', 'paid', 'posted', 'closed') and run.kind <> 'held_release'
+                where r.company_id = {companyId} and r.tax_year = {taxYear} and run.status in ('locked', 'paid', 'posted', 'closed') and run.kind not in ('held_release', 'early_salary')
                   and not exists (select 1 from hrm.pay_result_reversals v where v.result_id = r.id)
                   and ({ids}::uuid[] is null or e.person_id in (select x.person_id from hrm.employments x where x.id = any({ids})))),
             flagged as (

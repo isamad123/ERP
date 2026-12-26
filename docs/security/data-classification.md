@@ -52,6 +52,15 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.compensation_assignments.gross_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.compensation_lines.amount` | salary | plain | customer key | hidden | generated |
 | `hrm.compensation_lines.percent` | salary | plain | customer key | hidden | generated |
+| `hrm.early_salary_releases.cap_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.early_salary_releases.paid_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.early_salary_releases.projected_deductions` | salary | plain | customer key | hidden | generated |
+| `hrm.early_salary_releases.projected_gross` | salary | plain | customer key | hidden | generated |
+| `hrm.early_salary_releases.projected_net` | salary | plain | customer key | hidden | generated |
+| `hrm.early_salary_releases.provisional_contributions` | salary | plain | customer key | hidden | generated |
+| `hrm.early_salary_releases.provisional_tax` | salary | plain | customer key | hidden | generated |
+| `hrm.early_salary_releases.share_percent` | salary | plain | customer key | hidden | generated |
+| `hrm.early_salary_transactions.amount` | salary | plain | not audited | hidden | generated |
 | `hrm.employee_bank_accounts.account_number` | personal | encrypted | changed only | role rules | service |
 | `hrm.employee_bank_accounts.account_title` | personal | plain | per person | role rules | generated |
 | `hrm.employee_bank_accounts.iban` | personal | encrypted | changed only | role rules | service |

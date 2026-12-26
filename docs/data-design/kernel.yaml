@@ -1806,7 +1806,7 @@
   purpose: "Maps payroll components and cost allocations to the customer's external chart of accounts"
   traits: [std, co]
   columns:
-    - [source_kind, "enum(pay_component,liability,payment,loan,expense,expense_reimbursement,held_salary_release)", req]
+    - [source_kind, "enum(pay_component,liability,payment,loan,expense,expense_reimbursement,held_salary_release,early_salary_payment)", req]
     - [source_key, code, req]
     - [allocation_key, code, opt, cost centre or department code; null means any]
     - [debit_account, text, req]
@@ -1814,7 +1814,8 @@
   unique: [[company_id, source_kind, source_key, allocation_key]]
   # S1.62b (CR-138, slice S1.62 Build item 12): the facts of an expense_payment run and of a held_release run have kinds of their own, so a finance export maps them apart
   # from the pay components of a regular run (the claim's expense and the held salary were booked when the claim was approved and when the held run locked). Expand only.
-  enum_added_in: {S1.62b: {source_kind: [expense_reimbursement, held_salary_release]}}
+  # S1.82a (CR-201, R-2102): the payment of an early salary run; the month's pay is booked once, by the regular run.
+  enum_added_in: {S1.62b: {source_kind: [expense_reimbursement, held_salary_release]}, S1.82a: {source_kind: [early_salary_payment]}}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   reqs: [KRN-INT-09, ADM-INT-07]
