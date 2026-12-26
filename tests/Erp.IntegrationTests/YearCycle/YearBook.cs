@@ -128,7 +128,6 @@ internal sealed record FundEntry(string Person, DateOnly Month, string Kind, dec
 internal sealed partial class YearBook
 {
     private readonly YearScript _script;
-    private readonly bool _asBuilt;
     private readonly Dictionary<string, List<Installment>> _loans = new(StringComparer.Ordinal);
     private readonly List<LeaveEntry> _leave = [];
     private readonly List<Slip> _slips = [];
@@ -136,15 +135,18 @@ internal sealed partial class YearBook
     private readonly List<FundEntry> _fund = [];
     private readonly Dictionary<string, decimal> _paidOutOnLeaving = new(StringComparer.Ordinal);
 
+    /// <summary>True for the book that repeats the open defects (see the constructor); a repetition asks this and goes when its defect is corrected.</summary>
+    public bool AsBuilt { get; }
+
     /// <param name="script">The people and dates.</param>
     /// <param name="asBuilt">
     /// False: the right book, the one every figure is held against. True: the same book with the open defects of <see cref="YearDefects"/> repeated on purpose. It only tells a
-    /// difference that is exactly one of those from any other (R-2128): it never makes a figure right.
+    /// difference that is exactly one of those from any other (R-2128): it never makes a figure right. While no defect is open both books are the same.
     /// </param>
     public YearBook(YearScript script, bool asBuilt = false)
     {
         _script = script;
-        _asBuilt = asBuilt;
+        AsBuilt = asBuilt;
         foreach (var s in script.People)
         {
             if (s.Loan is { } loan)
@@ -637,8 +639,7 @@ internal sealed partial class YearBook
 
         if (s.Leaves is { } gone && gone.LastDay <= end)
         {
-            // Settled, or gone to the second company, which owes it all from then on (R-2376). Defect D8: the last amount before the move stays.
-            return _asBuilt && gone.ToSecondCompany ? SetAside(person, kind, MonthOf(gone.LastDay).AddMonths(-1)) : 0m;
+            return 0m; // settled, or gone to the second company, which owes it all from then on (R-2376, R-2379)
         }
 
         var basic = Known(s, YearScript.PayrollOn(month), afterTheRun: true).Where(p => p.From <= end).OrderBy(p => p.From).Last().Basic;

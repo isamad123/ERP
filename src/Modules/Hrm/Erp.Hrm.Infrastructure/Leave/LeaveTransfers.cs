@@ -12,6 +12,7 @@ using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Employments;
 using Erp.Hrm.Contracts.Leave;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Compensation;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
@@ -187,7 +188,10 @@ internal static class LeaveTransfers
         }
     }
 
-    /// <summary>Posts every item of a transfer from the employment that is due now (after the consumer, or once a year-end it waited for applied).</summary>
+    /// <summary>
+    /// Posts every item of a transfer from the employment that is due now (after the consumer, or once a year-end it waited for applied). First the accruals the monthly job has not posted yet: the job runs
+    /// after the move takes effect, and what it adds later would stay behind (R-2378). Last the money the old company set aside for the person (<see cref="ReleaseLiabilityAsync"/>).
+    /// </summary>
     public static async Task<int> PostDueAsync(HrmDbContext db, IServiceProvider services, Guid fromEmploymentId, DateTimeOffset now, Guid actor, CancellationToken ct)
     {
         var separation = await SeparationAsync(db, fromEmploymentId, ct).ConfigureAwait(false);
@@ -203,6 +207,7 @@ internal static class LeaveTransfers
             return 0;
         }
 
+        await LeaverAccruals.PostAsync(db, services, from, now, actor, ct).ConfigureAwait(false);
         var posted = 0;
         foreach (var item in await PlanAsync(db, services, from, to, separation, ct).ConfigureAwait(false))
         {
@@ -212,7 +217,23 @@ internal static class LeaveTransfers
             }
         }
 
+        await ReleaseLiabilityAsync(db, services, from, to, separation, now, actor, ct).ConfigureAwait(false);
         return posted;
+    }
+
+    /// <summary>
+    /// With the service carried over the new company owes gratuity and leave from its first day on, so the old one releases what it set aside (R-2379); without it nothing is released here. The leave is
+    /// released once no type waits any more, so HR's mapping asks again.
+    /// </summary>
+    public static async Task ReleaseLiabilityAsync(HrmDbContext db, IServiceProvider services, Employment from, Employment to, EmploymentEvent separation, DateTimeOffset now, Guid actor, CancellationToken ct)
+    {
+        if (TransferApplier.CarryOver(separation)?.Service != "keep")
+        {
+            return;
+        }
+
+        var waiting = (await PlanAsync(db, services, from, to, separation, ct).ConfigureAwait(false)).Any(i => i.Status is not (Posted or NegativeLeft));
+        await MovedLiability.ReleaseAsync(db, from, separation.EffectiveDate.AddDays(-1), leaveSettled: !waiting, now, actor, ct).ConfigureAwait(false);
     }
 
     private static Task<int> InsertAsync(HrmDbContext db, Guid company, Guid employment, Guid type, int year, DateOnly date, string kind, decimal quantity, DateOnly? expires, string source, Guid sourceId,
@@ -331,6 +352,7 @@ internal sealed class LeaveTransferService(HrmDbContext db, IServiceProvider ser
             }
         }
 
+        await LeaveTransfers.ReleaseLiabilityAsync(db, services, from, to, separation, clock.UtcNow, actor.UserId, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new { posted });
     }
