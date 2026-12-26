@@ -1,0 +1,9 @@
+/* The work-trail screens (slice S1.81d). Tokens and logical properties only. */
+.erp-trail-card {
+  padding-block: var(--space-4);
+  padding-inline: var(--space-4);
+}
+
+.erp-trail-fields {
+  max-inline-size: 32rem;
+}

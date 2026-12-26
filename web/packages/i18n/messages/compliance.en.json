@@ -217,6 +217,7 @@
   "cpl.cert.year.help": "The year the tax year starts in, four digits.",
   "cpl.cert.regenerate": "Make a new version of certificates already made",
   "cpl.cert.queued": "The certificates are being made. Refresh this list in a moment.",
+  "cpl.cert.withheld": "{count, plural, one {# employee has} other {# employees have}} no certificate for this year",
   "cpl.cert.empty": "No certificates yet",
   "cpl.cert.empty.body": "Choose a tax year and make the certificates. Each employee finds their own on their tax page.",
   "cpl.cert.region": "Tax certificates",

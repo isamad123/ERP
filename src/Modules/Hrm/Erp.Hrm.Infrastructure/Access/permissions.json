@@ -766,6 +766,12 @@
       "sensitive": true
     },
     {
+      "code": "hrm.card_statements.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.card_statements.manage",
+      "sensitive": true
+    },
+    {
       "code": "hrm.loan_reports.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.loan_reports.read",
@@ -776,6 +782,24 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.expense_claims.create",
       "sensitive": false
+    },
+    {
+      "code": "hrm.travel_requests.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.travel_requests.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.travel_requests.decide",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.travel_requests.decide",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.travel_requests.settle",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.travel_requests.settle",
+      "sensitive": true
     },
     {
       "code": "hrm.expense_claims.decide",

@@ -498,6 +498,27 @@ public sealed record TaxYearToDateLine(string Kind, IReadOnlyList<string> Flags,
     public int? RelatesTo { get; init; }
 }
 
+/// <summary>Whether two readings of a tax year to date are the same money (S1.83b, R-2129).</summary>
+public static class TaxYearToDate
+{
+    /// <summary>
+    /// True when both hold the same amounts by component kind, flags, irregular kind and arrears. A component without a flag is in no tax base and is no tax (an expense paid back, a loan installment), so it
+    /// makes no difference; nor do lines that add up to nothing. <c>RelatesTo</c> only splits an amount further and is left out.
+    /// </summary>
+    public static bool Same(IReadOnlyList<TaxYearToDateLine> one, IReadOnlyList<TaxYearToDateLine> other)
+    {
+        ArgumentNullException.ThrowIfNull(one);
+        ArgumentNullException.ThrowIfNull(other);
+        var (a, b) = (Sums(one), Sums(other));
+        return a.Count == b.Count && a.All(x => b.TryGetValue(x.Key, out var amount) && amount == x.Value);
+    }
+
+    private static Dictionary<(string Kind, string Flags, string? Irregular, bool EarlierYear, bool Arrears), decimal> Sums(IReadOnlyList<TaxYearToDateLine> lines) =>
+        lines.Where(l => l.Flags.Count > 0)
+            .GroupBy(l => (l.Kind, string.Join(',', l.Flags.Order(StringComparer.Ordinal)), l.IrregularKind, l.EarlierYear, l.Arrears))
+            .Select(g => (g.Key, Amount: g.Sum(l => l.Amount))).Where(x => x.Amount != 0m).ToDictionary(x => x.Key, x => x.Amount);
+}
+
 /// <summary>The verified amount of one declared credit kind for the tax year (only amounts HR verified, ruling of S1.36 Build item 8).</summary>
 public sealed record TaxCreditAmount(string Kind, decimal Verified)
 {

@@ -22,6 +22,8 @@ public static class ExpenseServices
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, ExpenseInputProvider>());
         services.TryAddScoped<IExpensePaymentReturn, ExpensePaymentReturnService>();
         services.TryAddScoped<IExpenseOpenClaims, ExpenseOpenClaimsReader>();
+        services.AddScoped<IWorkflowOutcomeHandler, TravelRequestHandler>(); // S1.75d, FR-HRM-EXP-04
+        services.TryAddScoped<IOpenTravelAdvances, OpenTravelAdvancesReader>();
         return services;
     }
 
@@ -29,6 +31,8 @@ public static class ExpenseServices
     {
         services.TryAddScoped<ExpensePolicyReader>();
         services.TryAddScoped<IExpenseClaimService, ExpenseClaimService>();
+        services.TryAddScoped<ICardStatementService, CardStatementService>(); // S1.75d, FR-HRM-EXP-08
+        services.TryAddScoped<ITravelRequestService, TravelRequestService>(); // S1.75d, FR-HRM-EXP-04
         return services;
     }
 }

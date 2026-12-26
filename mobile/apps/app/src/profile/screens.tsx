@@ -3,13 +3,13 @@
 // the phone, the requests with their status chips, and the profile photo. All text from the catalogues (English and Urdu), logical layout only, status as text plus a mark, large touch
 // targets. A refusal is shown in plain words, never as a code; nothing sensitive is written to a log or copied to the clipboard.
 import { useCallback, useEffect, useState } from 'react';
-import { Image, StyleSheet, TextInput, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import { changeChip, profileReasonCode, toBase64 } from '@erp/mobile-api-client';
 import type { BankAccount, ChangeInput, ChangeKind, ChangeRow, ChangeRules, PhotoProblem, ProfileSummary } from '@erp/mobile-api-client';
 import { formatDay } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
-import { Body, Button, Card, Chip, Row, colours, useLook } from '../shell/ui';
+import { Body, Button, Card, Chip, Row, colours, useLook, TextInput } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import type { PickedFile } from '../files/port';
 import type { Loaded } from '../leave/controller';
