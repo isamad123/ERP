@@ -44,8 +44,8 @@ public sealed partial class TrailTests
     {
         var migrations = Path.Combine(RepositoryLayout.Src, "Modules", "Hrm", "Erp.Hrm.Infrastructure", "Migrations");
         var naming = Directory.GetFiles(migrations, "*.sql").Where(f => Tables().IsMatch(File.ReadAllText(f))).ToList();
-        Assert.Equal(["V202612241418__hrm__design_s1_81b.sql", "V202612241448__hrm__functions_s1_81b.sql"], naming.Select(Path.GetFileName).Order(StringComparer.Ordinal));
-        var functions = File.ReadAllText(naming.Single(f => f.Contains("functions", StringComparison.Ordinal)));
+        Assert.Equal(["V202612241418__hrm__design_s1_81b.sql", "V202612241448__hrm__functions_s1_81b.sql", "V202612241548__hrm__functions_s1_81b_r1.sql"], naming.Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        var functions = string.Join('\n', naming.Where(f => f.Contains("functions", StringComparison.Ordinal)).Select(File.ReadAllText));
         Assert.DoesNotContain("create or replace view", functions, StringComparison.OrdinalIgnoreCase);
         Assert.All(Functions().Matches(functions).Select(m => m.Groups[1].Value), f => Assert.True(f.StartsWith("hrm.tg_trail_", StringComparison.Ordinal) || f == "hrm.drop_expired_trail_point_partitions", f));
     }
