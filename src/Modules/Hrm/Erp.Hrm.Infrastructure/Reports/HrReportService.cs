@@ -417,11 +417,12 @@ internal sealed partial class HrReportService(
 
     /// <summary>
     /// The rows whose date of birth the caller may read, as a predicate the database applies (R-534, R-611): the field plan of <c>hrm.persons</c> read over the
-    /// report rows, located by their employment, so each row gets the level of the roles whose scope covers it (<see cref="FieldAccessPlans.RowsWhere{T}"/>).
+    /// report rows, located by their employment, so each row gets the level of the roles whose scope covers it (<see cref="FieldAccessPlans.RowsWhere{T}"/>). A row the caller sees through employments but no
+    /// persons right covers is not readable (S1.84a, R-2285; R-614 N2): the employee role, which covers one's own record, never answers for somebody else's.
     /// </summary>
     private async Task<Expression<Func<T, bool>>> BirthDateReadableAsync<T>(ScopeTarget<T> target, CancellationToken ct)
         where T : class =>
-        (await fields.PlanAsync(PersonAccess.Fields, target, "read", Source, ct).ConfigureAwait(false)).RowsWhere("date_of_birth", FieldAccessLevel.ReadOnly);
+        (await fields.PlanAsync(PersonAccess.Fields, target, "read", Source, ct).ConfigureAwait(false)).RowsWhere("date_of_birth", FieldAccessLevel.ReadOnly, coveredOnly: true);
 
     private async Task<IQueryable<EmployeeRow>> EmployeesAsync(HrFilters f, CancellationToken ct, string resource = "hrm.employments")
     {

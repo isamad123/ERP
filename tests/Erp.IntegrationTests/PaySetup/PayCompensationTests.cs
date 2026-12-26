@@ -482,6 +482,36 @@ public sealed class PayCompensationTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(70_000m, await _h.ScalarAsync<decimal>("select l.amount from hrm.compensation_lines l join hrm.compensation_assignments a on a.id = l.assignment_id where a.employment_id = $1", Ct, employment));
     }
 
+    [Theory]
+    [InlineData("compensation")]
+    [InlineData("structure")]
+    public async Task R2288_FR_XM_32_FR_KRN_IAM_12_a_right_to_approve_pay_changes_in_one_company_approves_nothing_in_another(string kind)
+    {
+        var rig = await RigAsync(approval: true);
+        var from = Today.AddDays(-100);
+        var s = await BasicStructureAsync(rig, from);
+        var held = kind == "structure"
+            ? await SetComponentsAsync(rig.Admin, s.Structure, Today.AddDays(5), (s.Basic, 1, 60_000m, null, true))
+            : await _h.PostAsync(rig.Admin, $"{Employments}/{await HireAsync(rig)}/compensation", new { structureId = s.Structure, validFrom = Iso(from), reasonCode = "initial_pay", lines = new object[] { new { componentId = s.Basic, amount = 70_000m } } }, Ct);
+        Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
+        var request = held.Json.GetProperty("requestId").GetGuid();
+
+        // Shipped roles: the auditor reads every company, the payroll manager approves in a company of their own only.
+        var elsewhere = await _h.UserAsync(Ct, null, "auditor");
+        await _h.AssignAsync(elsewhere, await _h.RoleIdAsync("payroll_manager", Ct), await _h.CompanyAsync(Ct), Today.AddDays(-1), null, Ct);
+        Assert.DoesNotContain(request.ToString(), (await _h.GetAsync(elsewhere, "/api/iam/maker-checker-requests/pending", Ct)).Body, StringComparison.Ordinal);
+        foreach (var decision in new[] { "approve", "reject" })
+        {
+            var refused = await _h.PostAsync(elsewhere, $"/api/iam/maker-checker-requests/{request}/{decision}", new { reason = "not mine" }, Ct);
+            Assert.True(refused.Status == HttpStatusCode.NotFound, $"{decision}: {refused.Status} {refused.Body}");
+        }
+
+        var here = await _h.UserAsync(Ct);
+        await _h.AssignAsync(here, await _h.RoleIdAsync("payroll_manager", Ct), rig.Company, Today.AddDays(-1), null, Ct);
+        var approved = await _h.PostAsync(here, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "agreed" }, Ct);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+    }
+
     // ------------------------------------------------------------------ security (GHR-06, permissions, scope)
 
     [Fact]

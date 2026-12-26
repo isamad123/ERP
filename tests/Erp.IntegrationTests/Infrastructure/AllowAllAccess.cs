@@ -41,6 +41,8 @@ public static class AllowAllAccess
 
         public ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition, CancellationToken cancellationToken) => ValueTask.FromResult(true);
 
+        public ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition, IReadOnlyCollection<FieldReach> fields, CancellationToken cancellationToken) => ValueTask.FromResult(true);
+
         public ValueTask<bool> CoversCompanyAsync(string permission, Guid? companyId, CancellationToken cancellationToken) => ValueTask.FromResult(true);
     }
 

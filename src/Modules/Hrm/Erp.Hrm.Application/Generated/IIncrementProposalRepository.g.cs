@@ -50,7 +50,7 @@ public static class IncrementProposalAccess
         new("proposed_amount", "ProposedAmount", "salary"),
         new("proposed_percent", "ProposedPercent", "salary"),
         new("promotion_grade_id", "PromotionGradeId", null),
-        new("rating", "Rating", null),
+        new("rating", "Rating", "personal"),
         new("compa_ratio", "CompaRatio", "salary"),
         new("recommended_by", "RecommendedBy", null),
         new("notes", "Notes", null),

@@ -21,7 +21,9 @@
   "effectiveDated": true,
   "softDelete": false,
   "appendOnly": false,
-  "scope": {},
+  "scope": {
+    "via": "componentId"
+  },
   "listFields": [
     "componentId",
     "method",

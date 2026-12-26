@@ -360,8 +360,8 @@ internal sealed class LoanService(
     private async Task<Dictionary<string, object?>> ViewAsync(LoanPlan p, CancellationToken ct)
     {
         // The amounts are salary-class data (GHR-06): shown only to a caller who may read the field class on loans of this company.
-        var map = await fields.ForAsync(LoanAccess.Fields, "read", p.Context.Employment.CompanyId, ct).ConfigureAwait(false);
-        var canSee = map.Of("principal") >= FieldAccessLevel.ReadOnly;
+        var probe = new Loan { CompanyId = p.Context.Employment.CompanyId, EmploymentId = p.Context.Employment.Id, CurrencyCode = p.Context.CurrencyCode ?? string.Empty };
+        var canSee = await fields.LevelAsync(LoanAccess.Fields, LoanAccess.Scope, probe, "principal", Source, ct).ConfigureAwait(false) >= FieldAccessLevel.ReadOnly; // for this person (S1.84b, R-2297)
         var view = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["employmentId"] = p.Context.Employment.Id,

@@ -131,7 +131,8 @@ public interface IImageMetadataStrippingOwner
 
 /// <summary>
 /// An attachment owner every file of which is sensitive whatever the uploader said (slice S1.67a, CR-151; FR-HRM-TFA-29, -46): the attachment service stores the file
-/// with <c>is_sensitive</c> set, so every read of its content is written to the access log and needs the owner's sensitive read. Additive.
+/// with <c>is_sensitive</c> set, so every read of its content is written to the access log and needs the owner's sensitive read. A file stored before its owner became one is judged the same way
+/// (S1.84b, R-2295). Additive.
 /// </summary>
 public interface ISensitiveFilesOwner
 {

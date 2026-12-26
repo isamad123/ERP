@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Erp.BuildingBlocks.Application.Security;
+using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Tasks;
 using Erp.Hrm.Contracts.Tasks;
@@ -81,6 +83,7 @@ internal sealed partial class TaskService
         var assignee = await db.Set<TaskAssignee>().AsNoTracking().AnyAsync(a => a.TaskId == task.Id && mine.Contains(a.EmploymentId), cancellationToken).ConfigureAwait(false);
         var rows = await db.Set<TaskActivity>().AsNoTracking().Where(a => a.TaskId == task.Id && (!assignee || a.Visibility == "all"))
             .OrderBy(a => a.CapturedAt).ThenBy(a => a.Id).Take(2000).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var metres = await MetresShownAsync(task, rows, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             taskId = task.Id,
@@ -97,11 +100,37 @@ internal sealed partial class TaskService
                 comment = a.Comment,
                 visibility = a.Visibility,
                 workMinutes = a.WorkMinutes,
-                details = a.Details?.RootElement,
+                details = metres(a) ? a.Details?.RootElement : WithoutMetres(a.Details),
                 fromPhone = a.DeviceId is not null,
             }),
         });
     }
+
+    private const string Metres = "distance_m";
+
+    /// <summary>
+    /// Whether the reader sees how many metres from the site an entry was made: their own entries, and those of people whose location evidence a role of theirs shows with the grid cell
+    /// (R-973, R-1929, R-2284; review S1.84 M3). Everybody else keeps the verdict (<c>location</c>, <c>flagged</c>).
+    /// </summary>
+    private async Task<Func<TaskActivity, bool>> MetresShownAsync(WorkTask task, List<TaskActivity> rows, CancellationToken ct)
+    {
+        var measured = rows.Where(a => a.Details is { RootElement.ValueKind: System.Text.Json.JsonValueKind.Object } d && d.RootElement.TryGetProperty(Metres, out _)).ToList();
+        if (measured.TrueForAll(a => a.ActorUserId == actor.UserId))
+        {
+            return _ => true;
+        }
+
+        var people = db.Set<TaskAssignee>().AsNoTracking().Where(a => a.TaskId == task.Id).Select(a => a.EmploymentId);
+        var persons = await db.Set<Employment>().AsNoTracking().Where(e => people.Contains(e.Id) && e.UserRef != null).ToListAsync(ct).ConfigureAwait(false);
+        var target = People<LocationEvidence>(v => v.CompanyId, v => v.EmploymentId, LocationEvidenceAccess.Fields.Resource);
+        var plan = await fields.PlanAsync(LocationEvidenceAccess.Fields, target, "read", Source, ct).ConfigureAwait(false);
+        var open = persons.Where(e => plan.OfCovered(new LocationEvidence { CompanyId = e.CompanyId, EmploymentId = e.Id }).Of("grid_cell") >= FieldAccessLevel.ReadOnly).Select(e => e.UserRef!.Value).ToHashSet();
+        return a => a.ActorUserId == actor.UserId || (a.ActorUserId is { } by && open.Contains(by));
+    }
+
+    private static System.Text.Json.JsonElement? WithoutMetres(System.Text.Json.JsonDocument? details) =>
+        details is not { RootElement: { ValueKind: System.Text.Json.JsonValueKind.Object } root } || !root.TryGetProperty(Metres, out _) ? details?.RootElement
+            : System.Text.Json.JsonSerializer.SerializeToElement(root.EnumerateObject().Where(p => p.Name != Metres).ToDictionary(p => p.Name, p => p.Value, StringComparer.Ordinal));
 
     public async Task<PeopleResult> SubmissionsAsync(Guid id, CancellationToken cancellationToken)
     {

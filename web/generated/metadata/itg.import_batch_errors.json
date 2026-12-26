@@ -17,7 +17,9 @@
   "effectiveDated": false,
   "softDelete": false,
   "appendOnly": true,
-  "scope": {},
+  "scope": {
+    "via": "batchId"
+  },
   "listFields": [
     "batchId",
     "rowNo",
