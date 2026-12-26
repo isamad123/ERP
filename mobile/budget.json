@@ -226,9 +226,9 @@
         "^packages/api-client/src/(trails)\\.ts$",
         "^packages/i18n/messages/(trails)\\."
       ],
-      "measuredJs": 16547,
+      "measuredJs": 18619,
       "allowanceJs": 19000,
-      "measuredTexts": 10084,
+      "measuredTexts": 10563,
       "allowanceTexts": 11500
     },
     "shell-offline-and-files": {

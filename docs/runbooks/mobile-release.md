@@ -88,6 +88,18 @@ The signed APK or AAB is hosted by the customer's IT or by the vendor on a link 
 3. Raise `itg.mobile.min_version.android` only after most phones have the new version; a phone below it is refused with the update screen on its next request. Raise the "current version" first to get the soft prompt.
 4. Never raise the minimum past a version not yet published to the customer's channel.
 
+### Before the first customer switches work-time trails on: what only a real phone can prove (S1.81e; review `docs/reviews/S1.81e-review.md`)
+No test here or in CI shows these; the emulator runs only the service in a small test app. One working day on two phones of different makers, with the release package, each line ticked with phone, Android version and result:
+- [ ] The whole app: sign in, check in, record, lock, swipe the app away, open it again, check out. Every screen opened once, because a release leaves out parts of React Native.
+- [ ] Check out without a connection, lock, connect, unlock: the notification does not come back.
+- [ ] Withdraw without a connection after the app was closed and opened again: the notification goes at once, and the company sees the answer once there is a connection.
+- [ ] The maker's battery saver (Samsung, Xiaomi, Oppo, Vivo, Infinix, Tecno) lets the service live through a day; where it does not, the day shows the gap "the app was stopped".
+- [ ] How often a place is really taken, indoors and outdoors (a five-minute rule may give one every seven and a half), and how much battery a day costs.
+- [ ] The notification swiped away on Android 14 and later (it comes back), switched off by its channel (recording stops and the app says so), and on the lock screen.
+- [ ] The location allowed "only this time", and the permission taken back while recording.
+- [ ] The phone asleep at the latest end and at the end of a pause (nothing recorded after either), a restart during a session, and one phone each of Android 8 to 13 where customers have them.
+- [ ] A full phone: recording stops, the app stays open, and the gap is shown later.
+
 ## 7. Release gates (ROA-01 to ROA-04)
 - The **previous-version contract test** passes: the pinned previous client in `tests/Mobile/previous` runs the baseline scenarios against the current server (`MobileContractTests`, ROA-02). At each release the pin is replaced by the released client layer.
 - The **frozen calls** of every released app get the answers they got (`tests/Contracts/mobile`, S1.76a); at each release the new version is frozen with `pnpm contract:record --release <version>`.

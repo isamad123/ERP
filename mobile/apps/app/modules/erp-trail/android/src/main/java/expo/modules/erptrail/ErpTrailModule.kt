@@ -69,8 +69,12 @@ class ErpTrailModule : Module() {
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("finish") {
-      synchronized(Trail) { Trail.recorder(context).finish(Trail.now(context), Trail.service != null) }
-      Trail.service?.look()
+      try {
+        synchronized(Trail) { Trail.recorder(context).finish(Trail.now(context), Trail.service != null) }
+        Trail.service?.look()
+      } catch (e: Exception) {
+        context.stopService(Intent(context, TrailService::class.java)) // a full phone cannot write the end down; it stops all the same
+      }
       Unit
     }.runOnQueue(Queues.MAIN)
 

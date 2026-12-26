@@ -77,7 +77,7 @@ class TrailDeviceCheck : Instrumentation() {
 
   private fun begin(session: String, remainingMs: Long, pauseMs: Long = 60_000) {
     val open = synchronized(Trail) {
-      Trail.words = TrailWords("Trail", "Work trail on", "Your way is recorded until you check out.", "Nothing is recorded at the moment.")
+      Trail.words = TrailWords("Trail", "My work trail", "Your way is recorded until you check out.", "Nothing is recorded at the moment.")
       val recorder = Trail.recorder(app)
       recorder.begin(TrailRules(session, 2_000, 20.0, 100.0, 1000, -1, pauseMs, 5), remainingMs, 0, "2026-12-28", Trail.now(app), Trail.service != null, Trail.permitted(app))
       recorder.state?.open == true
@@ -96,6 +96,15 @@ class TrailDeviceCheck : Instrumentation() {
     locations.addTestProvider(LocationManager.GPS_PROVIDER, ProviderProperties.Builder().setHasAltitudeSupport(true).setAccuracy(ProviderProperties.ACCURACY_FINE).build())
     locations.setTestProviderEnabled(LocationManager.GPS_PROVIDER, true)
     val activity = startActivitySync(Intent(app, CheckActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+    // R-2278: a phone that cannot write must not lose the app: a file stands where the folder should be.
+    begin("s0", 3_600_000)
+    walkUntil("a first position is recorded") { points().isNotEmpty() }
+    val aside = File(app.noBackupFilesDir, "aside")
+    check(folder.renameTo(aside) && folder.createNewFile())
+    walkUntil("a phone that cannot write stops recording, takes the notification away and keeps the app alive") { Trail.service == null && shown() == null }
+    check(folder.delete() && aside.renameTo(folder) && points().isNotEmpty()) { "what was recorded before is gone" }
+    synchronized(Trail) { Trail.box(app).erase() }
 
     begin("s1", 3_600_000)
     until("the service runs") { Trail.service != null }

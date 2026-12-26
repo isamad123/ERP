@@ -17,6 +17,8 @@ export interface Companion {
   before(): Promise<void>;
   after(): Promise<void>;
   over(): void;
+  /** How much of its own waits for the server: counted with the queue before a sign-out. */
+  waiting(): number;
   /** Shown on every screen, under the status bar; null when there is nothing to say. */
   bar(): ReactNode;
 }
@@ -356,8 +358,7 @@ export class ShellRuntime {
 
   /** Sign-out with unsent actions: the count to warn with (OFF-12); null when the store is not open (locked, or a file that could not be opened), so nobody can count them (review M1). */
   async unsent(): Promise<number | null> {
-    if (this.outbox) await this.beside('before');
-    return this.d.keeper.isOpen ? this.d.keeper.unsynced() : null;
+    return this.d.keeper.isOpen ? this.companions.reduce((n, c) => n + c.waiting(), await this.d.keeper.unsynced()) : null;
   }
 
   /** The person confirmed sign-out: the store closes, then the controller erases the database, key and files, ends the push address and tells the server, which ends the session's push address too. */

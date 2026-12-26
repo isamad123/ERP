@@ -54,7 +54,8 @@ describe('modules a release leaves out', () => {
   it('S1.81e, R-2261: neither the app nor a module that asks for react-native names one of them; the check of the finished bundle finds each way of asking', async () => {
     const { bundleProblems, leftOutProblems } = (await import(join(root, 'scripts/left-out-check.mjs'))) as { bundleProblems: (paths: string[], read?: (p: string) => string) => string[]; leftOutProblems: (path: string, text: string) => string[] };
     expect(bundleProblems([...sources(join(root, 'apps/app')), ...sources(join(root, 'packages'))])).toEqual([]);
-    for (const bad of ["import { View, FlatList } from 'react-native';", "import { TouchableOpacity as T } from 'react-native';", "const L = require('react-native').SectionList;", "import * as RN from 'react-native';", "const { X } = require('react-native');"]) {
+    for (const bad of ["import { View, FlatList } from 'react-native';", "import { TouchableOpacity as T } from 'react-native';", "const L = require('react-native').SectionList;", "import * as RN from 'react-native';", "const { X } = require('react-native');",
+      "import RN from 'react-native';", "import RN, { View } from 'react-native';", "const RN = await import('react-native');"]) {
       expect(leftOutProblems('x.js', bad)).toHaveLength(1);
     }
     for (const good of ["import type { FlatList } from 'react-native';", "import { View, type FlatListProps } from 'react-native';", "// import { FlatList } from 'react-native';", "import { ScrollView } from 'react-native';"]) expect(leftOutProblems('x.js', good)).toEqual([]);

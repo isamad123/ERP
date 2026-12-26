@@ -7,6 +7,9 @@ import type { MessageKey } from '@erp/mobile-i18n';
 import { trailNative } from '../../modules/erp-trail/src';
 import type { TrailNative } from '../../modules/erp-trail/src';
 import type { LocationPort } from '../attendance/location';
+import { StoreKeys } from '../auth/controller';
+import { secureKeyStore } from '../auth/platform';
+import type { SecureKeyStore } from '../auth/ports';
 import type { OfflineFeature } from '../shell/offlineMatrix';
 import type { ShellRuntime } from '../shell/runtime';
 import { TrailBar } from './bar';
@@ -16,17 +19,20 @@ import type { TrailsScreen as TrailsScreenType } from './screens';
 /** Recording and the pause work without a connection; the notice, the answer and the day need one. */
 export const trailsOfflineFeatures: readonly OfflineFeature[] = [{ code: 'trails', label: 'nav.trails', feature: 'hrm.field_trails', mode: 'queue' }];
 
-export function registerTrails(runtime: ShellRuntime, deps: { location: LocationPort; language: () => string; native?: TrailNative | null }): TrailsController {
+export function registerTrails(runtime: ShellRuntime, deps: { location: LocationPort; language: () => string; native?: TrailNative | null; secure?: SecureKeyStore }): TrailsController {
   const language = () => (deps.language() === 'ur' ? 'ur' : 'en');
   const say = (key: MessageKey) => translate(language(), key);
   const native = deps.native === undefined ? trailNative : deps.native;
+  const secure = deps.secure ?? secureKeyStore;
   const controller = new TrailsController({
+    secure,
+    owner: () => secure.get(StoreKeys.owner),
     api: () => runtime.client,
     outbox: () => runtime.outboxOrNull,
     store: () => runtime.keyValues,
     native,
     language,
-    words: () => ({ channel: say('nav.trails'), title: say('tr.on'), on: say('tr.note.on'), quiet: say('tr.note.quiet') }),
+    words: () => ({ channel: say('nav.trails'), title: say('nav.trails'), on: say('tr.note.on'), quiet: say('tr.note.quiet') }),
     offered: () => offers(runtime.policyView, 'hrm.field_trails'),
     async allow(settings) {
       const shown = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
@@ -49,6 +55,7 @@ export function registerTrails(runtime: ShellRuntime, deps: { location: Location
     before: () => controller.before(),
     after: () => controller.after(),
     over: () => controller.over(),
+    waiting: () => controller.waiting(),
     bar: () => createElement(TrailBar, { controller, onOpen: () => runtime.open('erpmobile://trails') }),
   });
   return controller;

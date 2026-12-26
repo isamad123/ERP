@@ -15,7 +15,8 @@ private const val MIN = 60_000L
 private class TestSealer : Sealer {
   var key = true
   var opened = 0
-  override fun seal(plain: ByteArray): ByteArray { key = true; return ByteArray(plain.size) { (plain[it].toInt() xor 0x5A).toByte() } }
+  var broken = false
+  override fun seal(plain: ByteArray): ByteArray { if (broken) throw java.io.IOException("full"); key = true; return ByteArray(plain.size) { (plain[it].toInt() xor 0x5A).toByte() } }
   override fun open(sealed: ByteArray): ByteArray? { opened++; return if (key) ByteArray(sealed.size) { (sealed[it].toInt() xor 0x5A).toByte() } else null }
   override fun forget() { key = false }
 }
@@ -350,6 +351,21 @@ fun main() {
     same(false, TrailBox(p.folder, p.sealer).state()!!.open)
     box.erase()
     same(null, box.state())
+  }
+
+  case("R_2278_a_phone_that_cannot_write_loses_nothing_it_had_and_tells_the_gap_afterwards") {
+    val p = Phone()
+    val box = TrailBox(p.folder, p.sealer)
+    val service = TrailRecorder(box) { _, _, _, _ -> 1000.0 }
+    p.begin(0)
+    service.fix(p.at(5), 24.86, 67.0, 8.0, false)
+    p.sealer.broken = true
+    check(runCatching { service.fix(p.at(10), 24.87, 67.0, 8.0, false) }.isFailure) { "the failure was hidden" }
+    same(TrailBox(p.folder, p.sealer).state(), box.state())
+    p.sealer.broken = false
+    p.begin(30) // the app opened again, the service had stopped
+    same(listOf(5.0), p.points())
+    same(listOf(Triple("app_stopped", 5.0, 30.0)), p.gaps())
   }
 
   println("trail recorder: $passed checks passed")

@@ -3,7 +3,7 @@
   "nav.trails": "My work trail",
   "tr.loading": "Loading…",
   "tr.needs_connection": "This needs a connection.",
-  "tr.on": "Work trail on",
+  "tr.recalled": "No connection. This is what held at {at}.",
   "tr.note.on": "Your way is recorded until you check out.",
   "tr.note.quiet": "Nothing is recorded at the moment.",
   "tr.bar.on": "Work trail on",
@@ -72,5 +72,6 @@
   "tr.close.other": "other reason",
   "tr.reason.generic": "The company could not do this. Try again, or ask HR.",
   "tr.reason.not_current": "There is a newer notice. Please read it and answer again.",
-  "tr.reason.withdraw_waiting": "This phone has stopped and deleted what it held. The company is told as soon as there is a connection."
+  "tr.reason.withdraw_waiting": "This phone has stopped and deleted what it held. The company is told as soon as there is a connection.",
+  "tr.reason.withdraw_failed": "This phone has stopped recording, but could not keep your answer, and the company has not heard it. Withdraw again when you have a connection."
 }

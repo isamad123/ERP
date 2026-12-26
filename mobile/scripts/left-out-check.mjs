@@ -15,7 +15,7 @@ export function leftOutProblems(path, text) {
     for (const part of names.split(',').map((n) => n.trim()).filter((n) => n && !n.startsWith('type '))) if (REACT_NATIVE[part.split(/\s+as\s+/)[0]]) problems.push(`${path} uses ${part}, which a release leaves out`);
   }
   for (const [, name] of code.matchAll(/require\(\s*['"]react-native['"]\s*\)\s*\.\s*(\w+)/g)) if (REACT_NATIVE[name]) problems.push(`${path} uses ${name}, which a release leaves out`);
-  if (/import\s*\*\s*as\s+\w+\s+from\s*['"]react-native['"]|export\s*\*\s*from\s*['"]react-native['"]|require\(\s*['"]react-native['"]\s*\)(?!\s*\.)/.test(code)) problems.push(`${path} takes react-native whole: name what it needs (apps/app/left-out.js)`);
+  if (/import\s*\*\s*as\s+\w+\s+from\s*['"]react-native['"]|import\s+(?!type\b)\w+\s*(?:,\s*\{[^}]*\}\s*)?from\s*['"]react-native['"]|import\(\s*['"]react-native['"]\s*\)|export\s*\*\s*from\s*['"]react-native['"]|require\(\s*['"]react-native['"]\s*\)(?!\s*\.)/.test(code)) problems.push(`${path} takes react-native whole: name what it needs (apps/app/left-out.js)`);
   return problems;
 }
 

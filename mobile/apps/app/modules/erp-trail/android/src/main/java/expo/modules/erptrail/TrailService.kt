@@ -28,6 +28,7 @@ import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
+import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.ProviderException
@@ -128,7 +129,8 @@ internal object Trail {
  */
 class TrailService : Service(), LocationListener {
   private val handler = Handler(Looper.getMainLooper())
-  private var listening = false
+  /** The interval and the providers asked for; null while nothing is listened to. */
+  private var listening: Pair<Long, List<String>>? = null
   private var running = false
   private var lastTold: Pair<String?, Int>? = null
   private var lastShown: Pair<TrailWords, Boolean>? = null
@@ -165,8 +167,24 @@ class TrailService : Service(), LocationListener {
     if (Build.VERSION.SDK_INT >= 33) registerReceiver(watcher, filter, RECEIVER_NOT_EXPORTED) else registerReceiver(watcher, filter)
   }
 
+  /**
+   * A full phone or a key store that fails must not close the app under the person's hands (review L3): recording stops, the notification goes, and the next opening of the app says the gap.
+   * What was sealed before stays.
+   */
+  private fun orStop(step: () -> Unit) = try {
+    step()
+  } catch (e: IOException) {
+    stopSelf()
+  } catch (e: GeneralSecurityException) {
+    stopSelf()
+  } catch (e: ProviderException) {
+    stopSelf()
+  }
+
   /** Looks at the phone and the clock, and listens, waits or ends. */
-  fun look() {
+  fun look() = orStop(::looking)
+
+  private fun looking() {
     if (!running) return
     val state = synchronized(Trail) {
       val recorder = Trail.recorder(this)
@@ -200,32 +218,32 @@ class TrailService : Service(), LocationListener {
   }
 
   private fun listen(wanted: Boolean, intervalMs: Long) {
-    if (wanted == listening) return
     val manager = getSystemService(LocationManager::class.java)
-    if (!wanted) {
-      manager.removeUpdates(this)
-      listening = false
-      return
-    }
     // Also a provider that is off now: it answers as soon as the person switches it on.
-    for (provider in Trail.PROVIDERS.filter { it in manager.allProviders && (it != LocationManager.GPS_PROVIDER || Trail.precise(this)) }) {
+    val providers = Trail.PROVIDERS.filter { it in manager.allProviders && (it != LocationManager.GPS_PROVIDER || Trail.precise(this)) }
+    val now = if (wanted) intervalMs to providers else null
+    if (now == listening) return // else the rules or the precise permission changed while it runs: asked for anew (review N3)
+    if (listening != null) manager.removeUpdates(this)
+    listening = null
+    if (now == null) return
+    for (provider in providers) {
       try {
         manager.requestLocationUpdates(provider, intervalMs / 2, 0f, this, Looper.getMainLooper()) // half the interval, so that one that comes a moment early does not cost a whole one
-        listening = true
+        listening = now
       } catch (e: SecurityException) {
         // the permission went away this moment: the next look ends the session
       }
     }
   }
 
-  override fun onLocationChanged(location: Location) {
+  override fun onLocationChanged(location: Location) = orStop {
     val mock = if (Build.VERSION.SDK_INT >= 31) location.isMock else @Suppress("DEPRECATION") location.isFromMockProvider
     val accuracy = if (location.hasAccuracy()) location.accuracy.toDouble() else -1.0
     synchronized(Trail) {
       val now = Trail.now(this)
       Trail.recorder(this).fix(now.plus(location.elapsedRealtimeNanos / 1_000_000 - now.elapsed), location.latitude, location.longitude, accuracy, mock)
     }
-    look()
+    looking()
   }
 
   @Deprecated("Deprecated in Android 10; kept for the older versions the app supports")

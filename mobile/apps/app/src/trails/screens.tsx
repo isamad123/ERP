@@ -49,6 +49,7 @@ export function TrailsScreen({ controller, timeZone }: { controller: TrailsContr
     <View style={shared.gap}>
       <Card title={t('tr.now')}>
         {mood === 'none' || mood === 'ask' ? <Body>{my.why ? word(t, 'tr.why', my.why) : t('tr.ready')}</Body> : <Chip label={t(`tr.bar.${mood}` as MessageKey)} tone={mood === 'on' ? 'info' : 'wait'} />}
+        {controller.recalled ? <Body muted>{t('tr.recalled', { at: at(controller.recalled) })}</Body> : null}
         {session?.thisPhone && status?.open ? <Body>{t('tr.running', { from: at(session.openedAt), to: at(session.mustCloseAt) })}</Body> : null}
         {session && !session.thisPhone ? <Body>{t('tr.other_phone')}</Body> : null}
         {status?.open && status.quiet && !resting && mood !== 'hidden' ? <Body>{word(t, 'tr.gap', status.quiet)}</Body> : null}

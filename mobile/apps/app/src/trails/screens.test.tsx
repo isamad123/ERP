@@ -1,13 +1,14 @@
 // The trail's page and bar in English and Urdu (slice S1.81e; CR-199, R-1949, R-2263, R-2266, R-2271; FR-HRM-ATT-43, -79, FR-HRM-MUX-05, -08): every text comes from the catalogues, the notice stands
 // with who will see the trail, taking the yes back needs two taps, and a day is shown as the server gave it, with no line, map or figure worked out from positions.
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { readMyTrail } from '@erp/mobile-api-client';
-import { formatDay, formatTime, translate } from '@erp/mobile-i18n';
+import { OfflineError, readMyTrail } from '@erp/mobile-api-client';
+import { formatDateTime, formatDay, formatTime, translate } from '@erp/mobile-i18n';
 import type { Language } from '@erp/mobile-i18n';
 import type { TrailStatus } from '../../modules/erp-trail/src';
 import { LookProvider } from '../shell/ui';
 import { TrailBar } from './bar';
 import { TrailsController } from './controller';
+import { actedText } from '../work/says';
 import { TrailsScreen } from './screens';
 
 jest.mock('../files/secure', () => ({ holdSecureWindow: jest.fn(() => jest.fn()) }));
@@ -34,7 +35,7 @@ const DAY = {
 function controllerWith(my: object, status: TrailStatus | null) {
   const native = { status: () => status, addListener: () => ({ remove: () => undefined }), rest: jest.fn(async () => false), begin: jest.fn(), finish: jest.fn(), erase: jest.fn(async () => undefined), first: async () => [], drop: async () => undefined };
   const api = { json: jest.fn(async (_method: string, path: string) => ({ body: path.includes('/my/day') ? DAY : my })) };
-  const c = new TrailsController({ api: () => api as never, outbox: () => null, store: () => null, native: status ? (native as never) : null, language: () => 'en', words: () => ({ channel: '', title: '', on: '', quiet: '' }), offered: () => true, allow: async () => undefined });
+  const c = new TrailsController({ api: () => api as never, outbox: () => null, store: () => null, native: status ? (native as never) : null, language: () => 'en', words: () => ({ channel: '', title: '', on: '', quiet: '' }), offered: () => true, allow: async () => undefined, secure: { get: async () => null, set: async () => undefined }, owner: async () => 'u1' });
   c.my = readMyTrail(my);
   c.status = status;
   return { c, api, native };
@@ -46,6 +47,17 @@ describe('the page and the bar', () => {
   for (const language of ['en', 'ur'] as const) {
     const t = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate(language, key, values);
     const page = (c: TrailsController) => wrap(language, <TrailsScreen controller={c} timeZone={() => 'Asia/Karachi'} />);
+
+    it(`${language}: R-2277: without a connection the page says from when its words are, and still offers the pause and the withdrawal`, async () => {
+      const { c, api } = controllerWith({ ...answer, decision: 'accepted' }, running);
+      api.json.mockRejectedValue(new OfflineError(null));
+      c.recalled = '2026-12-28T04:00:00Z';
+      await page(c);
+      expect(screen.getByText(t('tr.recalled', { at: formatDateTime(language, new Date(c.recalled), 'Asia/Karachi') }))).toBeTruthy();
+      expect(screen.getByLabelText(t('tr.pause'))).toBeTruthy();
+      expect(screen.getByLabelText(t('tr.withdraw'))).toBeTruthy();
+      expect(actedText(((key: never) => translate(language, key)) as never, 'tr', { kind: 'refused', code: 'withdraw_failed' }, 'tr.needs_connection')).toBe(t('tr.reason.withdraw_failed'));
+    });
 
     it(`${language}: while it records: since when and until when at the latest, the pause with what is left of it, the rules, and who sees the trail`, async () => {
       const { c, native } = controllerWith(answer, running);

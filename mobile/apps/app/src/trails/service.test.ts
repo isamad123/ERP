@@ -2,6 +2,7 @@
 // scripts/build-android.mjs, the recorder's rules on the JVM by modules/erp-trail/checks.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { endsTrail } from '../offline/trail';
 
 const module = join(__dirname, '..', '..', 'modules', 'erp-trail');
 const kotlin = join(module, 'android', 'src', 'main', 'java', 'expo', 'modules', 'erptrail');
@@ -39,5 +40,11 @@ describe('the trail service', () => {
     const src = join(__dirname, '..');
     const files = (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !f.includes('.test.') && readFileSync(join(src, f), 'utf8').includes('erp-trail/src'));
     expect(files.map((f) => f.replace(/\\/g, '/')).sort()).toEqual(['offline/trail.ts', 'trails/controller.ts', 'trails/register.ts']);
+  });
+
+  it('R-2276: ends where nobody is signed in and behind a screen that offers no check-out, pause or sign-out; a locked app and a second factor are still a session', () => {
+    expect(['setup', 'sign_in', 'signed_out', 'wiped', 'update', 'approval'].filter((s) => !endsTrail(s))).toEqual([]);
+    expect(['starting', 'mfa', 'biometric', 'locked', 'offline_locked', 'ready'].filter(endsTrail)).toEqual([]);
+    expect(readFileSync(join(__dirname, '..', 'App.tsx'), 'utf8')).toMatch(/const over = endsTrail\(screen\.name\);/);
   });
 });
