@@ -214,6 +214,8 @@ test('FR-KRN-LOC-01 NFR-11 NFR-12 the user console in English and Urdu, light an
       const page = await openPage(context);
       await signIn(page, viewer.username);
       await page.goto('/admin/users');
+      // The list still moves while the views and choices load: a click then lands beside the row (R-2206).
+      await page.waitForLoadState('networkidle');
       await page.getByRole('grid').getByText('Nadia Viewer').first().click();
       await expect(page).toHaveURL(/\/admin\/users\/[0-9a-f-]{36}$/);
       const record = page.url();
