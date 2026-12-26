@@ -108,3 +108,4 @@ test copies, going back days after the backup (the daily check of the change log
 3. `cd mobile && pnpm assurance`, and once with `--client` of the oldest app that may still connect. Then `pnpm contract:record --release 1.1` on the released commit (R-1974), and the tag.
 4. Go through `release-1-findings.csv` line by line, run `scope-ledger.py`, then the checklist, part J first.
 5. **Give a salary through the web pages only** (S1.86): pay components, a structure, an employee's salary, a raise, a one-time payment, then a payroll month with them. In this round `customer.py` entered them through the programming interface, so this round says nothing about the pages.
+6. Close the three low findings of the review's re-check first: R-2500 (`put-in-service.sh`), R-2501 (`install.sh`), R-2502 (two documents).
