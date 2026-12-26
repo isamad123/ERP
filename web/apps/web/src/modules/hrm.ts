@@ -24,6 +24,9 @@ const LocationMapScreen = lazy(() => import('./hrm/location-map'));
 // S1.81a (CR-199 Part A): the stops of an assigned person's day, and who is assigned.
 const FieldJourneysScreen = lazy(() => import('./hrm/location-journeys'));
 const MyLocationsScreen = lazy(() => import('./hrm/my-locations'));
+// S1.81d (CR-199 Part B3): the work trails.
+const TrailsScreen = lazy(() => import('./hrm/trails'));
+const MyTrailsScreen = lazy(() => import('./hrm/my-trails'));
 const LocationPurposesScreen = lazy(() => import('./hrm/location-purposes'));
 const LocationNoticesScreen = lazy(() => import('./hrm/location-notices'));
 // S1.28b: shifts (engine), the roster grid and the optional holidays with the shift of a day, loaded with their routes.
@@ -292,6 +295,8 @@ export const hrmComponents: ScreenComponents = {
   sites: SitesScreen,
   'location-map': LocationMapScreen,
   'field-journeys': FieldJourneysScreen,
+  trails: TrailsScreen,
+  'my-trails': MyTrailsScreen,
   'location-purposes': LocationPurposesScreen,
   'location-notices': LocationNoticesScreen,
   shifts: ShiftsScreen,
