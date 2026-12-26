@@ -508,6 +508,26 @@
    }
   },
   {
+   "code": "hrm.leave.transfer_after_last_day",
+   "source": "hrm.leave.transfer_after_last_day",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "employee_no", "type": "text", "class": "general"},
+    {"name": "last_day", "type": "date", "class": "general"},
+    {"name": "days", "type": "text", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"roles": ["hr_admin"]},
+   "texts": {
+    "en": {"title": "Leave after the last day stays in the old company", "body": "Employee {employee_no} moved to another company of the group; the last day in the old one was {last_day}. The old company still holds leave for days after it: {days}. These did not go along. Check them in the leave ledger and enter in the new company what is right."},
+    "ur": {"title": "آخری دن کے بعد کی چھٹی پرانی کمپنی میں رہ گئی", "body": "ملازم {employee_no} گروپ کی دوسری کمپنی میں منتقل ہو گیا ہے؛ پرانی کمپنی میں آخری دن {last_day} تھا۔ پرانی کمپنی میں اس کے بعد کے دنوں کی چھٹی اب بھی درج ہے: {days}۔ یہ ساتھ منتقل نہیں ہوئی۔ چھٹی کے کھاتے میں اسے دیکھیں اور جو درست ہو نئی کمپنی میں درج کریں۔"}
+   }
+  },
+  {
    "code": "hrm.loan.transfer_waiting",
    "source": "hrm.loan.transfer_waiting",
    "group": "system",

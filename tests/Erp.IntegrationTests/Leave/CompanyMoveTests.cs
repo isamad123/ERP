@@ -16,7 +16,7 @@ namespace Erp.IntegrationTests.Leave;
 /// set aside is released when the service goes along (R-2379). <b>Every policy, formula and number here is FICTIONAL and for tests only</b> (AS-4).
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class CompanyMoveTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class CompanyMoveTests(TenancyFixture fx) : IAsyncLifetime
 {
     private static readonly string[] Permanent = ["permanent"];
     private AccessHarness _h = null!;
@@ -143,8 +143,8 @@ public sealed class CompanyMoveTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     /// <summary>
-    /// R-2379 (D8 of the year simulation): with the service carried over the new company owes everything, so the old one closes what it set aside, once, and tells Finance; without it nothing is released by
-    /// the move, and leave that still waits for HR's mapping keeps its amount until it has moved.
+    /// R-2379 as amended (D8 of the year simulation): the new company owes the gratuity when the service went along and the leave when the leave did, so the old one closes what it set aside for each, once, and
+    /// tells Finance. Without the service the gratuity stays (R-2552); leave that still waits for HR's mapping keeps its amount until it has moved.
     /// </summary>
     [Fact]
     public async Task FR_XM_30_FR_HRM_CMP_07_FR_HRM_LVE_13_S183e_a_move_with_the_service_releases_what_the_old_company_set_aside_once_and_only_when_nothing_is_owed_there()
@@ -191,7 +191,7 @@ public sealed class CompanyMoveTests(TenancyFixture fx) : IAsyncLifetime
         await DispatchAsync();
         Assert.Equal((gratuityClosed, leaveClosed), await AsideAsync(kept));
         Assert.Equal((gratuityClosed, leave), await AsideAsync(mapped)); // 13 days wait for HR: they are still owed here
-        Assert.Equal((gratuity, leave), await AsideAsync(restarted));
+        Assert.Equal((gratuity, leaveClosed), await AsideAsync(restarted)); // the service stays, the leave went along
         Assert.Equal((gratuity, leave), await AsideAsync(stays));
 
         // Finance hears of it like of any accrual, in the period of the last day: the kind and the movement, never a person.
@@ -200,7 +200,7 @@ public sealed class CompanyMoveTests(TenancyFixture fx) : IAsyncLifetime
             select coalesce(string_agg((k->>'kind') || ':' || (k->>'movement')::numeric(19,0) || ':' || (o.payload->>'currencyCode'), ',' order by k->>'kind'), '')
             from hrm.outbox_messages o, jsonb_array_elements(o.payload->'byKind') k where o.event_type = 'hrm.liability.accrued' and o.aggregate_id = $1 and (k->>'movement')::numeric < 0
             """, Ct, own);
-        Assert.Equal($"gratuity:-180000:{currency},gratuity:-180000:{currency},leave_encashment:-20000:{currency}", await ToldAsync());
+        Assert.Equal($"gratuity:-180000:{currency},gratuity:-180000:{currency},leave_encashment:-20000:{currency},leave_encashment:-20000:{currency}", await ToldAsync());
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.liability.accrued' and (payload::text like '%' || $1 || '%' or payload::text like '%' || $2 || '%')", Ct, kept.ToString(), mapped.ToString()));
 
         // HR says which type the waiting days go to: with the last day gone, the rest is released too.
@@ -218,9 +218,9 @@ public sealed class CompanyMoveTests(TenancyFixture fx) : IAsyncLifetime
         await r.AccrueAsync(earlier);
         Assert.Equal((gratuityClosed, leaveClosed), await AsideAsync(kept));
         Assert.Equal((gratuityClosed, leaveClosed), await AsideAsync(mapped));
-        Assert.Equal((gratuity, leave), await AsideAsync(restarted));
+        Assert.Equal((gratuity, leaveClosed), await AsideAsync(restarted)); // the service stays, the leave went along
         Assert.Equal(($"{gratuity},0:180000:{currency}", $"{leave},-10000:10000:{currency}"), await AsideAsync(stays));
-        Assert.Equal(["gratuity:-180000", "gratuity:-180000", "leave_encashment:-10000", "leave_encashment:-20000", "leave_encashment:-20000"], (await ToldAsync()).Split(',').Select(t => t[..t.LastIndexOf(':')]).Order(StringComparer.Ordinal));
+        Assert.Equal(["gratuity:-180000", "gratuity:-180000", "leave_encashment:-10000", "leave_encashment:-20000", "leave_encashment:-20000", "leave_encashment:-20000"], (await ToldAsync()).Split(',').Select(t => t[..t.LastIndexOf(':')]).Order(StringComparer.Ordinal));
     }
 
     /// <summary>
