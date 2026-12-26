@@ -213,6 +213,11 @@ public sealed class PortableExportJob : IJobHandler
                 mayRead = PortableExportRules.IsOpen(table) || (governing is not null && await HoldsAsync(governing, ResourceOf(governing)).ConfigureAwait(false));
             }
 
+            if (mayRead && PortableExportRules.SalaryAlsoOf(table) is { } salaryOf)
+            {
+                mayRead = await ReadsSalaryAsync(salaryOf).ConfigureAwait(false);
+            }
+
             if (!mayRead)
             {
                 omittedTables.Add(new JsonObject { ["table"] = table, ["reason"] = PortableExportRules.NotReadable });

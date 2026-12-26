@@ -62,6 +62,8 @@ public static partial class PortableExportRules
         ["hrm.headcount_plan_lines"] = "hrm.headcount_plans.read", ["iam.sod_rules"] = "iam.sod.read", ["iam.sod_findings"] = "iam.sod.read", ["iam.support_grant_mirrors"] = "iam.support_grants.read",
         ["iam.user_group_members"] = "iam.user_groups.read", ["iam.role_permissions"] = "iam.roles.read", ["iam.role_data_scopes"] = "iam.roles.read",
         ["cfg.status_model_rules"] = "cfg.status_models.read",
+        // S1.82b follow-up (review #436 L10, R-2620): early salary amounts are read with the right of the early-releases list.
+        ["hrm.early_salary_releases"] = "hrm.pay.results.read", ["hrm.early_salary_transactions"] = "hrm.pay.results.read",
     };
 
     /// <summary>Set-up tables with no resource of their own and nothing about a person's life in them: the export permission is enough.</summary>
@@ -74,6 +76,12 @@ public static partial class PortableExportRules
 
     /// <summary>The permission that governs a resource without its own <c>read</c>, or null.</summary>
     public static string? Governing(string table) => GovernedBy.GetValueOrDefault(table);
+
+    /// <summary>
+    /// A table whose screen reads its amounts under the salary rules of another resource (R-2620): beside its own permission and field rules, the requester must read
+    /// that resource's salary class for every row, or the table is left out whole.
+    /// </summary>
+    public static string? SalaryAlsoOf(string table) => table is "hrm.early_salary_releases" or "hrm.early_salary_transactions" ? "hrm.pay_results" : null;
 
     /// <summary>A table with no resource at all that holds restricted pay: the permission needed, and the salary-class resource the requester must also read.</summary>
     public static (string Permission, string SalaryOf)? PayTable(string table) => table == "hrm.pay_traces" ? ("hrm.pay.trace.read", "hrm.pay_results") : null;
