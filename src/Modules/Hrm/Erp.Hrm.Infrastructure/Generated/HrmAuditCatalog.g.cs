@@ -163,6 +163,7 @@ public static class HrmAuditCatalog
         new(typeof(global::Erp.Hrm.Domain.Generated.PayComponent), "hrm.pay_components", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.PayGroup), "hrm.pay_groups", true, null, "id", "company_id", null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["approval_threshold"] = "salary" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.PayInput), "hrm.pay_inputs", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["amount"] = "salary" }),
+        new(typeof(global::Erp.Hrm.Domain.Generated.PayPeriodRate), "hrm.pay_period_rates", true, null, "id", "company_id", null, null, null, true),
         new(typeof(global::Erp.Hrm.Domain.Generated.PayPeriod), "hrm.pay_periods", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.PayResultLine), "hrm.pay_result_lines", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["amount"] = "salary", ["units"] = "salary", ["rate"] = "salary" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.PayResultReversal), "hrm.pay_result_reversals", false, "append-only: the row itself is the record and is never changed (S1.07 Q4)", "id", "company_id", null, null, null),

@@ -24,7 +24,8 @@ public sealed record PayInputRequest(
 /// (S1.39a, additive): a component amount that belongs to an earlier period (a retroactive difference) names that period's first day; the engine pays it as a
 /// line of its own (<c>pay_result_lines.period_start</c>) and statutory calculators see it as arrears (<see cref="StatutoryLine.PeriodStart"/>).
 /// <see cref="Rank"/> (S1.54b, additive, written only when given): the item's place in its provider's due order (1 is due first); the loan provider ranks installments by their
-/// period, so a recovery cap takes the oldest first (<c>PaySnapshot.RecoveryCapPercent</c>).
+/// period, so a recovery cap takes the oldest first (<c>PaySnapshot.RecoveryCapPercent</c>). <see cref="Converted"/> (S1.75b, additive, written only when true): the amount holds
+/// money converted from another currency (a difference of a month that was paid at an exchange rate), so the engine keeps it out of every statutory base as it does converted pay.
 /// </summary>
 public sealed record PayInputItem(
     Guid EmploymentId,
@@ -38,7 +39,8 @@ public sealed record PayInputItem(
     decimal? Amount = null,
     decimal? Units = null,
     DateOnly? PeriodStart = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Rank = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Rank = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? Converted = null);
 
 /// <summary>The inputs of one employee that a saved result used, with the result line each component amount went into.</summary>
 public sealed record PayInputsConsumed(Guid PayRunId, Guid PayPeriodId, Guid EmploymentId, Guid ResultId, IReadOnlyList<ConsumedPayInput> Items);

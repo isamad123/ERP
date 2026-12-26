@@ -86,6 +86,12 @@ public static class PayEngine
     public const string NotEmployed = P + "not_employed";
     public const string NoCompensation = P + "no_compensation";
     public const string CurrencyRateMissing = P + "currency_rate_missing";
+
+    /// <summary>S1.75b (R-2057, R-2066): a converted amount of a component that carries a statutory flag or a tax label: never guessed, the employee is incomplete.</summary>
+    public const string ConvertedStatutory = P + "converted_statutory";
+
+    /// <summary>S1.75b (R-2065): a component read from a table of amounts inside a compensation in another currency (the table is in the company's currency).</summary>
+    public const string ConvertedTable = P + "converted_table";
     public const string ComponentMissing = P + "component_missing";
     public const string ComponentIncomplete = P + "component_incomplete";
     public const string FormulaInvalid = P + "formula_invalid";
@@ -113,7 +119,7 @@ public static class PayEngine
     /// <summary>Every problem key (kept in step with the localization files by a unit test).</summary>
     public static IReadOnlyList<string> ProblemKeys { get; } =
     [
-        EngineVersionDiffers, NotEmployed, NoCompensation, CurrencyRateMissing, ComponentMissing, ComponentIncomplete, FormulaInvalid, UsesStatutory, InputUnknown,
+        EngineVersionDiffers, NotEmployed, NoCompensation, CurrencyRateMissing, ConvertedStatutory, ConvertedTable, ComponentMissing, ComponentIncomplete, FormulaInvalid, UsesStatutory, InputUnknown,
         TableMissing, TableNeedsCalculator, TableRowMissing, PlanMissing, NoCountedDays, InputRateMissing, InputOnStatutory, StatutoryCalculatorMissing,
         StatutoryCalculatorAmbiguous, StatutoryNegative, ProRataNotApplicable, EarlyComponent, EarlyNothing,
     ];
@@ -267,10 +273,12 @@ public static class PayEngine
         var lastWithPay = segments.LastOrDefault(g => g.Compensation is not null);
         var statutoryRows = new List<(SnapshotStructureRow Row, SnapshotComponent Component, SnapshotVersion Version)>();
         var rateOf = new Dictionary<Guid, (decimal? Rate, decimal? Units)>();
+        var converted = new HashSet<Guid>(); // S1.75b: the components that hold an amount converted from another currency
         foreach (var seg in segments.Where(g => g.Compensation is not null))
         {
             var comp = seg.Compensation!;
-            if (comp.CurrencyCode != run.CurrencyCode && !inputsOnly)
+            var fx = FxOf(comp);
+            if (comp.CurrencyCode != run.CurrencyCode && !inputsOnly && fx is null)
             {
                 Add(new PayProblem(CurrencyRateMissing, comp.CurrencyCode));
             }
@@ -308,11 +316,22 @@ public static class PayEngine
                 }
 
                 var line = comp.Lines.FirstOrDefault(l => l.ComponentId == c.ComponentId);
+                if (fx is not null && version.Method == "table_lookup")
+                {
+                    Add(new PayProblem(ConvertedTable, c.Code));
+                    continue;
+                }
+
                 var value = Method(seg, c, version, row, line);
                 if (value is { } v)
                 {
                     seg.Full[c.ComponentId] = v;
                 }
+            }
+
+            if (fx is not null && !inputsOnly)
+            {
+                Convert(seg, fx);
             }
         }
 
@@ -395,6 +414,11 @@ public static class PayEngine
                 return;
             }
 
+            if (item.Converted == true)
+            {
+                converted.Add(id); // R-2185: arrears of a month that was paid at an exchange rate are converted money too
+            }
+
             if (item.PeriodStart is { } earlier)
             {
                 arrears[(id, earlier)] = arrears.GetValueOrDefault((id, earlier)) + amount;
@@ -404,6 +428,14 @@ public static class PayEngine
 
             amounts[id] = amounts.GetValueOrDefault(id) + amount;
             trace.Add(new PayTraceStep(c.Code, "input", Invariant($"{item.Provider}/{item.Source}: {amount}")));
+        }
+
+        // S1.75b (R-2057, R-2066): what a tax or contribution base may hold of converted money is a question for the payroll and tax professional, so a converted amount of a
+        // component that belongs to any such base (a statutory flag or a tax label in any of its versions) stops the employee, with or without a statutory component to work out:
+        // no final result ever carries one into a later year to date.
+        foreach (var id in converted.Where(id => components[id].Versions.Any(v => v.TaxTreatment is { Length: > 0 } || v.Flags.Values.Any(on => on))).OrderBy(id => components[id].Code, StringComparer.Ordinal))
+        {
+            Add(new PayProblem(ConvertedStatutory, components[id].Code));
         }
 
         foreach (var (id, amount) in amounts)
@@ -553,6 +585,33 @@ public static class PayEngine
             }
         }
 
+        // S1.75b (R-2065): the frozen rate of a compensation row in another currency; null for the run's own currency and when no rate was frozen.
+        SnapshotRate? FxOf(SnapshotCompensation comp) =>
+            comp.CurrencyCode == run.CurrencyCode ? null : s.Rates?.FirstOrDefault(r => r.FromCurrency == comp.CurrencyCode);
+
+        // The values of the segment, worked out in the compensation's own currency, become values in the run's currency (four places); pro-rata, inputs and the rounding to
+        // the currency's unit follow as for everybody.
+        void Convert(Segment seg, SnapshotRate fx)
+        {
+            foreach (var (id, value) in seg.Full.OrderBy(f => components[f.Key].Code, StringComparer.Ordinal).ToList())
+            {
+                if (seg.Versions[id].Method is "per_day" or "per_hour" && rateOf.TryGetValue(id, out var shown) && shown.Rate is { } unitRate)
+                {
+                    rateOf[id] = (PayRounding.Internal(unitRate * fx.Rate), shown.Units);
+                }
+
+                if (value == 0m)
+                {
+                    continue;
+                }
+
+                var inRun = PayRounding.Internal(value * fx.Rate);
+                seg.Full[id] = inRun;
+                converted.Add(id);
+                trace.Add(new PayTraceStep(components[id].Code, "conversion", Invariant($"{fx.FromCurrency} {value} x {fx.Rate} ({fx.RateDate:yyyy-MM-dd}, rate {fx.RateId}) = {run.CurrencyCode} {inRun}")));
+            }
+        }
+
         // S1.62b: a pass-through employee (a held_release run) is paid each input as it stands, one line per input: an amount a locked run worked out, never recalculated,
         // never rounded again (a held net is already in the currency's unit), and never given to a statutory calculator.
         void PassOn()
@@ -610,7 +669,21 @@ public static class PayEngine
             var comp = lastWithPay.Compensation!;
             var line = comp.Lines.FirstOrDefault(l => l.ComponentId == id);
             var row = s.StructureRows.FirstOrDefault(r => r.StructureId == comp.StructureId && r.ComponentId == id && InForce(r.ValidFrom, r.ValidTo, lastWithPay.Ref));
-            return line?.Amount ?? row?.DefaultAmount;
+            var own = line?.Amount ?? row?.DefaultAmount;
+            if (own is null || comp.CurrencyCode == run.CurrencyCode)
+            {
+                return own;
+            }
+
+            // S1.75b: the rate per unit is agreed in another currency; without a frozen rate the units are never paid as if it were the run's.
+            if (FxOf(comp) is not { } fx)
+            {
+                Add(new PayProblem(CurrencyRateMissing, comp.CurrencyCode));
+                return null;
+            }
+
+            converted.Add(id);
+            return PayRounding.Internal(own.Value * fx.Rate);
         }
 
         decimal? Method(Segment seg, SnapshotComponent c, SnapshotVersion v, SnapshotStructureRow row, SnapshotCompensationLine? line)

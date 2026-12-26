@@ -39,6 +39,7 @@
     "ck_pay_groups_code_code": "code",
     "ck_pay_groups_frequency": "frequency",
     "ck_pay_groups_name_i18n_object": "nameI18n",
+    "ck_pay_groups_rounding_mode": "roundingMode",
     "fk_pay_groups_company_bank_account_id": "companyBankAccountId",
     "fk_pay_groups_company_id": "companyId",
     "fk_pay_groups_currency_code": "currencyCode",
@@ -180,6 +181,26 @@
       "filter": false,
       "labelKey": "fields.hrm.pay_groups.approval_threshold",
       "fieldClass": "salary"
+    },
+    {
+      "column": "rounding_mode",
+      "field": "roundingMode",
+      "kind": "Enum",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.pay_groups.rounding_mode",
+      "options": [
+        {
+          "value": "half_away_from_zero",
+          "labelKey": "options.hrm.pay_groups.rounding_mode.half_away_from_zero"
+        },
+        {
+          "value": "half_even",
+          "labelKey": "options.hrm.pay_groups.rounding_mode.half_even"
+        }
+      ]
     },
     {
       "column": "early_release_enabled",

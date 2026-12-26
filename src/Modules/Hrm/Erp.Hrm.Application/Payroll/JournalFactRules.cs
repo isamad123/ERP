@@ -44,6 +44,10 @@ public static class JournalFactRules
     public const string LoanReceipt = "receipt";
     public const string LoanInterest = "interest";
 
+    /// <summary>S1.75b (R-2068): the rest of a loan leaving one company of the group and entering another; the customer maps each side.</summary>
+    public const string LoanTransferOut = "transfer_out";
+    public const string LoanTransferIn = "transfer_in";
+
     /// <summary>S1.75d (R-2059): keys of the kind <c>expense</c> next to the expense category codes.</summary>
     public const string CompanyCard = "company_card";
     public const string TravelAdvancePaid = "travel_advance_paid";
@@ -230,6 +234,22 @@ public static class JournalFactRules
         }
 
         return new JournalEventDraft("hrm.loan.receipt", eventId, "LOANRCPT-" + no + (reference is null ? string.Empty : "-" + reference), date.Value, currency, company.Value, facts);
+    }
+
+    /// <summary>One company's side of a loan that moved with a person to another company (S1.75b, FR-XM-30): the balance that left, or the same balance that came in.</summary>
+    public static JournalEventDraft? FromLoanTransferred(JsonElement p, Guid eventId)
+    {
+        var company = Guid(p, "companyId");
+        var date = Date(p, "txnDate");
+        var currency = Text(p, "currencyCode");
+        if (company is null || date is null || currency is null || Text(p, "direction") is not ("out" or "in"))
+        {
+            return null;
+        }
+
+        var no = Text(p, "loanNo") ?? eventId.ToString("N")[..8];
+        var key = Text(p, "direction") == "out" ? LoanTransferOut : LoanTransferIn;
+        return new JournalEventDraft("hrm.loan.transfer", eventId, "LOANMOVE-" + no, date.Value, currency, company.Value, [new JournalFact(KindLoan, key, null, null, Amount(p, "amount"), no)]);
     }
 
     /// <summary>

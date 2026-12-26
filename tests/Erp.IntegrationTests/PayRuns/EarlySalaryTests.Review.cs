@@ -433,6 +433,83 @@ public sealed partial class EarlySalaryTests
         Assert.Equal(6_000m - (cap - 5_000m), await BalanceAsync(early));
     }
 
+    // ------------------------------------------------------------------ with S1.75b: a salary agreed in another currency
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-PAY-37")]
+    public async Task R_2064_R_2065_a_salary_agreed_in_another_currency_is_paid_early_at_the_approved_rate_which_the_early_run_does_not_fix()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx, thisMonth: true);
+        var (rig, month) = (p.Rig, p.Rig.Period);
+        var own = await _h.ScalarAsync<string>("select currency_code::text from hrm.pay_groups where id = $1", Ct, rig.Group);
+        var foreign = await _h.ScalarAsync<string>("select code::text from ref.currencies where code <> $1 order by code limit 1", Ct, own);
+        var from = month.Start.AddDays(-90);
+        var component = await rig.ComponentAsync("earning", 1, new { validFrom = PayRunRig.Iso(from), method = "fixed", proRataRule = "calendar_days", statutoryFlags = new { } }); // in no statutory base (R-2066)
+        var structure = await _h.PostAsync(rig.Manager, "/api/hrm/salary-structures", new { companyId = rig.Company, code = PayRunRig.Code("S"), nameI18n = new { en = "Foreign pay", ur = "غیر ملکی تنخواہ" } }, Ct);
+        var structureId = structure.Json.GetProperty("id").GetGuid();
+        var set = await _h.PutAsync(rig.Manager, $"/api/hrm/salary-structures/{structureId}", new
+        {
+            rowVersion = structure.Json.GetProperty("rowVersion").GetInt64(),
+            components = new { validFrom = PayRunRig.Iso(from), items = new[] { new { componentId = component.Id, evaluationOrder = 1, isMandatory = false, currencyCode = foreign } } },
+        }, Ct);
+        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+        var employee = await rig.HireAsync(from);
+        await rig.PayAsync(employee, structureId, from, (component.Id, 1_000m));
+        await CashAsync(rig, employee, from);
+        var parts = await PartsAsync(rig);
+        await SwitchAsync(rig.Group, on: true);
+
+        // No approved rate: nobody is paid early on a guess.
+        var early = await CreatedAsync(rig, month.Id, rig.Today, parts, employmentIds: [employee], share: 50m);
+        await rig.AskAsync(early);
+        await rig.RunJobsAsync();
+        Assert.Contains("errors.hrm.pay.calc.currency_rate_missing", (await rig.SummaryAsync(early)).GetRawText(), StringComparison.Ordinal);
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_results where pay_run_id = $1", Ct, early));
+
+        // 1,000.00 x 2.5 = 2,500.00, half of it early. A corrected rate asks for a new calculation: 1,000.00 x 2.6 = 2,600.00, half is 1,300.00.
+        await RateAsync(2.5m);
+        await AgainAsync(early);
+        Assert.Equal(1_250m, await p.NetAsync(early, employee));
+        await RateAsync(2.6m);
+        var validated = await _h.PostAsync(rig.Manager, $"{Runs}/{early}/validate", null, Ct);
+        Assert.False(validated.Json.GetProperty("passed").GetBoolean(), validated.Body);
+        Assert.Contains("exchange_rate_changed", await FlagsAsync(rig, early, employee));
+        await AgainAsync(early);
+        Assert.Equal(1_300m, await p.NetAsync(early, employee));
+        await LockAsync(rig, early);
+
+        // The early payment is provisional, so the month's rate may still be corrected: 2,700.00, less the 1,300.00 already paid. The regular run fixes it.
+        await RateAsync(2.7m);
+        AfterMonth(month);
+        var regular = await rig.RunAsync(month.Id);
+        await CalculatedAsync(rig, regular);
+        Assert.Equal((2_700m, 1_300m, 1_400m), await FiguresAsync(regular, employee));
+        await LockAsync(rig, regular);
+        Assert.Equal(0m, await BalanceAsync(early));
+        await RefusedAsync(Logins[0], ["ck_pay_period_rates_rules"], "update hrm.pay_period_rates set superseded_at = now() where pay_period_id = $1 and superseded_at is null", month.Id);
+
+        async Task RateAsync(decimal rate)
+        {
+            string[] rights = ["hrm.pay_period_rates.read", "hrm.pay_period_rates.manage", "hrm.pay_period_rates.approve"];
+            var role = await _h.RoleAsync(Ct, rights, [("*", "all")]);
+            var (maker, checker) = (await _h.UserAsync(Ct), await _h.UserAsync(Ct));
+            foreach (var user in new[] { maker, checker })
+            {
+                await _h.AssignAsync(user, role, null, rig.Today.AddDays(-1), null, Ct);
+            }
+
+            var asked = await _h.PostAsync(maker, $"/api/hrm/pay-periods/{month.Id}/rates", new { fromCurrency = foreign, rate, rateDate = PayRunRig.Iso(rig.Today), source = "TEST rate sheet", reason = "TEST" }, Ct);
+            Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+            await ApproveAsync(checker, asked);
+        }
+
+        async Task AgainAsync(Guid run)
+        {
+            await rig.AskAsync(run, "recalculate", new { acceptOpenItems = true, freshSnapshot = true });
+            await rig.RunJobsAsync();
+        }
+    }
+
     // ------------------------------------------------------------------ question 4: comparisons are made before "already paid"
 
     [Fact]

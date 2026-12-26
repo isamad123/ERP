@@ -433,7 +433,8 @@ public sealed class LocationCaptureTests(TenancyFixture fx) : IAsyncLifetime
             LocationRig.Centre.Lat.ToString(CultureInfo.InvariantCulture), LocationRig.Centre.Lon.ToString(CultureInfo.InvariantCulture),
             at.Lat.ToString("0.####", CultureInfo.InvariantCulture), at.Lon.ToString("0.####", CultureInfo.InvariantCulture),
         ];
-        Assert.DoesNotContain(lines, l => secrets.Any(x => l.Contains(x, StringComparison.Ordinal)));
+        var found = lines.FirstOrDefault(l => secrets.Any(x => l.Contains(x, StringComparison.Ordinal)));
+        Assert.True(found is null, $"a position or a boundary reached the log: {found}");
     }
 
     [Trait("Requirement", "FR-HRM-ATT-65")]

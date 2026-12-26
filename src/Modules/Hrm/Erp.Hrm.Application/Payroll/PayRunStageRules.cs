@@ -55,6 +55,9 @@ public static class PayFlags
     /// <summary>S1.82a (R-2172): an early payment of an earlier month is left out because that month is not final yet; its own run takes it off first.</summary>
     public const string EarlyMonthOpen = "early_month_open";
 
+    /// <summary>S1.75b (R-2064): the period's approved rate is another than the one the employee was calculated with; blocking: recalculate with a fresh snapshot.</summary>
+    public const string ExchangeRateChanged = "exchange_rate_changed";
+
     /// <summary>An employee the run excluded because they left its eligibility after a calculation (S1.35b).</summary>
     public const string NotEligible = "not_eligible";
 
@@ -65,7 +68,7 @@ public static class PayFlags
     public const string AcceptedPrefix = "accepted:";
 
     /// <summary>Blocking flags, in display order: never accepted (BR-10 for a negative net).</summary>
-    public static IReadOnlyList<string> Blocking { get; } = [NegativeNet, Incomplete, MissingBank, Duplicate, DeductionAboveLimitBlocking, BelowMinimumWageBlocking];
+    public static IReadOnlyList<string> Blocking { get; } = [NegativeNet, Incomplete, MissingBank, Duplicate, DeductionAboveLimitBlocking, BelowMinimumWageBlocking, ExchangeRateChanged];
 
     /// <summary>Approvals (S1.54b): they stop validation until approved by a person with the flag's own permission (<see cref="ApprovalPermission"/>).</summary>
     public static IReadOnlyList<string> Approvals { get; } = [AbsentDeduction];

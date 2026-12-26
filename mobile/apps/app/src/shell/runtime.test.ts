@@ -21,7 +21,7 @@ function rig() {
       const path = request.path.split('?')[0];
       if (path === '/api/kernel/me') {
         await s.holdMe;
-        return json(200, { permissions: user === 'ayesha' ? [{ code: 'hrm.team.read' }] : [], timeZone: 'Asia/Karachi' });
+        return json(200, { displayName: user, permissions: user === 'ayesha' ? [{ code: 'hrm.team.read' }] : [], timeZone: 'Asia/Karachi' });
       }
       if (path === '/api/hrm/attendance/location-notice/acknowledge') { s.accepted.add(user); return json(201, {}); }
       if (path === '/api/hrm/attendance/location-notice') return json(200, { companyId: 'c1', locationEnabled: true, notice: { versionNo: 1, language: 'en', title: 'Why', body: 'Because' }, acknowledged: s.accepted.has(user) });
@@ -124,5 +124,22 @@ describe('one running app, two people (R-1802; FR-HRM-MSEC-03, FR-HRM-OFF-12)', 
     await turns();
     await r.runtime.stop();
     expect(r.runtime.state.permissions.has('hrm.team.read')).toBe(true);
+  });
+
+  it('FR-HRM-MOB-33, MUX-09 (R-2231): after a restart without a connection the greeting and the cards of the last visit are there; an erase removes them', async () => {
+    const r = rig();
+    await r.runtime.start(r.runtime.policyView);
+    await turns();
+    await r.runtime.stop();
+    r.s.offline = true;
+    await r.runtime.start(r.runtime.policyView);
+    expect(r.runtime.state.name).toBe('ayesha');
+    expect(r.runtime.state.permissions.has('hrm.team.read')).toBe(true);
+    await r.runtime.stop();
+    await r.keeper.erase();
+    expect(r.runtime.state.name).toBeNull();
+    await r.runtime.start(r.runtime.policyView);
+    expect(r.runtime.state.name).toBeNull();
+    expect(r.runtime.state.permissions.size).toBe(0);
   });
 });
