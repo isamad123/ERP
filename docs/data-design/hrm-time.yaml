@@ -348,7 +348,8 @@
   added_in: {S1.64b: [event_id, event_date, severity, route, distance_m, reason, file_ids, workflow_instance_id, decided_at]}
   optional_added_in: {S1.64b: [attendance_day_id]}
   indexes_added_in: {S1.64b: [[event_id]]}
-  field_class: {reason: personal}
+  # S1.84a (R-2281, R-2284): the distance follows the grid cell of the evidence (R-973, R-1929), whose copy it is.
+  field_class: {reason: personal, distance_m: personal}
   api_actions: [read]
 
 - table: hrm.regularization_requests

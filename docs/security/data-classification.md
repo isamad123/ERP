@@ -6,8 +6,8 @@ says it is personal has no class and no reviewed reason, or when a classed colum
 
 Columns: **stored** says how the value sits in its table (`encrypted`: field-level envelope encryption with the customer's key; `plain`: protected by the
 database's own storage and backup encryption, PRV-07); **change log** says how the audit log keeps it (`per person`: encrypted with the person's key, made
-unreadable by an erasure, spec 03 R-21; `customer key`: salary values encrypted with the customer's key; `changed only`: encrypted columns are recorded as
-changed without a value; `not audited`: the table's reason is in the design); **default** is what a role without a rule for the field sees (salary is
+unreadable by an erasure, spec 03 R-21; `customer key`: salary values encrypted with the customer's key; `changed only`: encrypted columns, and copies on a
+table that names no person (R-2281), are recorded as changed without a value; `not audited`: the table's reason is in the design); **default** is what a role without a rule for the field sees (salary is
 hidden, GHR-06; personal and restricted values follow each role's field rules, see R-534); **access log** says who masks the value and logs showing it:
 `generated` (the generated field catalogue carries the class, so field rules apply and generated reads write `aud.access_log`; `generated, names rule`: a
 column that names the person, design key `names`, R-533: a list that shows only names is logged once per user, table and day) or `service` (the value
@@ -22,6 +22,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.applications.parsed` | personal | plain | per person | role rules | generated |
 | `hrm.assets.recovery_value` | salary | plain | customer key | hidden | generated |
 | `hrm.assets.serial` | unclassed: the manufacturer's serial number of a company asset (S1.72d, R-1561): sealed at rest under the customer's key, read only with hrm.assets.read_value and every read logged; it identifies a thing, not a person | encrypted | changed only | not in API | service |
+| `hrm.attendance_exceptions.distance_m` | personal | plain | per person | role rules | generated |
 | `hrm.attendance_exceptions.reason` | personal | plain | per person | role rules | generated |
 | `hrm.benefit_claims.amount_approved` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_claims.amount_claimed` | salary | plain | customer key | hidden | generated |
@@ -89,6 +90,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.increment_proposals.current_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.increment_proposals.proposed_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.increment_proposals.proposed_percent` | salary | plain | customer key | hidden | generated |
+| `hrm.increment_proposals.rating` | personal | plain | per person | role rules | generated |
 | `hrm.increment_proposals.suggested_percent` | salary | plain | customer key | hidden | generated |
 | `hrm.liability_accruals.balance` | salary | plain | not audited | hidden | generated |
 | `hrm.liability_accruals.basis` | salary | plain | not audited | hidden | generated |
@@ -130,9 +132,10 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.pay_run_employees.snapshot` | salary | plain | customer key | hidden | generated |
 | `hrm.pay_traces.trace` | restricted | plain | not audited | role rules | service |
 | `hrm.payment_batches.total_amount` | salary | plain | customer key | hidden | generated |
-| `hrm.payment_lines.account_number` | unclassed: as hrm.payment_lines.iban | encrypted | changed only | not in API | service |
+| `hrm.payment_lines.account_number` | personal | encrypted | changed only | role rules | service |
+| `hrm.payment_lines.account_title` | personal | plain | changed only | role rules | generated |
 | `hrm.payment_lines.amount` | salary | plain | customer key | hidden | generated |
-| `hrm.payment_lines.iban` | unclassed: a payment record's snapshot of the account paid (S1.40a): never in a generated read, shown in full only through the access-logged reveal endpoint; kept with the payment (FR-XM-05) | encrypted | changed only | not in API | service |
+| `hrm.payment_lines.iban` | personal | encrypted | changed only | role rules | service |
 | `hrm.payslip_passwords.secret` | personal | encrypted | changed only | role rules | service |
 | `hrm.person_addresses.address` | personal | plain | per person | role rules | generated |
 | `hrm.person_contacts.value` | personal | plain | per person | role rules | generated |
@@ -193,9 +196,12 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.travel_requests.estimated_cost` | salary | plain | customer key | hidden | generated |
 | `iam.devices.model` | personal | plain | not audited | role rules | generated |
 | `iam.devices.risk_signals` | personal | plain | not audited | role rules | generated |
+| `iam.maker_checker_requests.payload` | personal | plain | changed only | role rules | generated |
 | `iam.mfa_devices.secret` | unclassed: an authenticator secret, never shown or exported | encrypted | changed only | not in API | service |
 | `ntf.outbound_messages.secret` | unclassed: a one-time secret of an e-mail (sign-in link or code), never shown | encrypted | not audited | not in API | service |
 | `ntf.push_tokens.token` | unclassed: a push provider's token (S1.61b), sealed and read only by the push sender; never answered, logged, audited or exported | encrypted | not audited | not in API | service |
 | `org.company_bank_accounts.account_number` | unclassed: a company's account, not a person's | encrypted | changed only | not in API | service |
 | `org.company_bank_accounts.iban` | unclassed: a company's account, not a person's | encrypted | changed only | not in API | service |
 | `org.company_registrations.value` | unclassed: a company's registration number, not a person's | encrypted | changed only | not in API | service |
+| `wf.workflow_history.details` | personal | plain | not audited | role rules | generated |
+| `wf.workflow_instances.context` | personal | plain | changed only | role rules | generated |

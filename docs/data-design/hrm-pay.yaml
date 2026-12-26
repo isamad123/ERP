@@ -555,7 +555,9 @@
   indexes: [[batch_id], [result_id]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
-  field_class: {amount: salary}
+  # S1.84a (R-2281, R-614): the account is a copy of hrm.employee_bank_accounts and has its classes.
+  field_class: {amount: salary, account_title: personal, account_number: personal, iban: personal}
+  field_class_no_subject: [account_title, account_number, iban]
   never_deleted: true
   added_in: {S1.40: [line_no, payment_reference, payment_mode, status_at, status_by, value_date, split_note]}
   enum_added_in: {S1.40: {status: [issued]}}
@@ -1154,7 +1156,8 @@
   unique: [[cycle_id, employment_id]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
-  field_class: {current_amount: salary, proposed_amount: salary, proposed_percent: salary, compa_ratio: salary, suggested_percent: salary}
+  # S1.84a (R-2281, R-614): the rating is a copy of the review's final rating (hrm.review_participants).
+  field_class: {current_amount: salary, proposed_amount: salary, proposed_percent: salary, compa_ratio: salary, suggested_percent: salary, rating: personal}
   api_actions: [read]
   added_in: {S1.44a: [suggested_percent, hr_reviewed_by, hr_reviewed_at, applied_assignment_id, applied_at]}
   reqs: [CMP-01, CMP-02]

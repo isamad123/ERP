@@ -239,6 +239,59 @@ public sealed partial class PrivacyTests
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
 
+    /// <summary>
+    /// Copies of a person's details on tables that name no person, each with why (S1.84a, R-2281; design key <c>field_class_no_subject</c>). The change log keeps no value of them.
+    /// </summary>
+    private static readonly HashSet<string> CopiesWithoutPerson = new(StringComparer.Ordinal)
+    {
+        "hrm.payment_lines.account_title", "hrm.payment_lines.account_number", "hrm.payment_lines.iban", // the account paid: the original is in hrm.employee_bank_accounts, kept under the person's key
+        "wf.workflow_instances.context", // the values of a request, of any kind and about any number of people; frozen in the row itself
+        "iam.maker_checker_requests.payload", // what a held change would write, of any kind; kept in the row itself
+    };
+
+    /// <summary>
+    /// Json columns that hold what people typed or a record repeats, are served by a generated read and have no class, each with why (S1.84a; R-2001 (5)). The masking profiles say which columns copy people's
+    /// values (strategy <c>json_text</c>), so a new one is decided here or gets a class in the data design.
+    /// </summary>
+    private static readonly Dictionary<string, string> UnclassedJson = new(StringComparer.Ordinal)
+    {
+        ["hrm.persons.custom"] = CustomFields, ["hrm.leave_requests.custom"] = CustomFields, ["hrm.employments.custom"] = CustomFields, ["hrm.positions.custom"] = CustomFields,
+        ["hrm.job_postings.custom"] = CustomFields, ["org.org_units.custom"] = CustomFields,
+        ["hrm.privacy_requests.plan"] = "categories, counts and reasons of an erasure; no value of the person", ["hrm.privacy_requests.outcome"] = "categories, counts and reasons of an erasure; no value of the person",
+        ["hrm.final_settlement_items.title"] = "the label of an open item (a loan, an asset, a task)",
+        ["hrm.service_requests.details"] = "what the person asks HR for; no copy of a classed field",
+        ["hrm.person_qualifications.details"] = "degree, institute and year; qualifications have no class (GHR-02)",
+        ["hrm.learning_records.feedback"] = "the person's opinion of a course", ["hrm.session_enrollments.feedback"] = "the person's opinion of a course",
+        ["hrm.restructure_steps.plan"] = "ids of units, positions and employments", ["hrm.bulk_updates.selection"] = "ids and employee numbers of the people chosen",
+        ["job.runs.parameters"] = "ids, dates and settings of a job",
+    };
+
+    private const string CustomFields = "a customer's own fields: each may have a rule or a class of its own (custom.<key>, FR-ADM-SEC-05)";
+
+    [Fact]
+    public void GHR_02_R2001_every_json_column_that_repeats_what_people_typed_has_a_class_or_a_reviewed_reason()
+    {
+        var classed = TenantTables(Design.Value).SelectMany(t => t.Columns.Where(c => c.FieldClass is not null).Select(c => $"{t.FullName}.{c.Name}")).ToHashSet(StringComparer.Ordinal);
+        var served = Design.Value.DesignTables.Where(t => CodeGen.Emit.CSharpEmitter.HasApi(Design.Value, t)).Select(t => t.FullName).ToHashSet(StringComparer.Ordinal);
+        var copies = new List<string>();
+        foreach (var profile in Directory.GetFiles(RepositoryLayout.Src, "masking-profile.json", SearchOption.AllDirectories).Where(f => !f.Split(Path.DirectorySeparatorChar).Any(p => p is "bin" or "obj")))
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(profile));
+            foreach (var table in document.RootElement.GetProperty("tables").EnumerateObject().Where(t => served.Contains(t.Name) && t.Value.TryGetProperty("columns", out _)))
+            {
+                copies.AddRange(table.Value.GetProperty("columns").EnumerateObject().Where(c => c.Value.GetProperty("strategy").GetString() == "json_text").Select(c => $"{table.Name}.{c.Name}"));
+            }
+        }
+
+        Assert.True(copies.Count >= 15, $"{copies.Count} json columns read from the masking profiles");
+        Assert.Equal(UnclassedJson.Keys.Order(StringComparer.Ordinal), copies.Where(c => !classed.Contains(c)).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void GHR_02_R2281_a_classed_copy_without_a_person_is_on_the_reviewed_list_and_nothing_else_is() =>
+        Assert.Equal(CopiesWithoutPerson.Order(StringComparer.Ordinal),
+            TenantTables(Design.Value).SelectMany(t => t.Columns.Where(c => c.HasNoSubject).Select(c => $"{t.FullName}.{c.Name}")).Order(StringComparer.Ordinal));
+
     [Fact]
     public void GHR_02_R21_every_personal_or_restricted_column_is_encrypted_per_person_in_the_change_log_and_known_to_field_security_and_the_access_log()
     {
@@ -262,7 +315,8 @@ public sealed partial class PrivacyTests
                 }
 
                 // R-21: a personal or restricted value is encrypted with the person's key, so the person must be found from the row.
-                if (a.Audited && c.FieldClass is "personal" or "restricted" && a.PersonColumn is null && a.EmploymentColumn is null)
+                // A reviewed copy on a table that names no person (S1.84a, R-2281) is the exception: AuditValueProtector keeps that it changed, never its value, so nothing is left to erase.
+                if (a.Audited && c.FieldClass is "personal" or "restricted" && a.PersonColumn is null && a.EmploymentColumn is null && !CopiesWithoutPerson.Contains(key))
                 {
                     problems.Add($"{key}: {c.FieldClass} but the table locates no person or employment, so the change log cannot encrypt it per person");
                 }
@@ -372,8 +426,8 @@ public sealed partial class PrivacyTests
         b.Append("says it is personal has no class and no reviewed reason, or when a classed column is not known to the change log or the generated field catalogue.\n\n");
         b.Append("Columns: **stored** says how the value sits in its table (`encrypted`: field-level envelope encryption with the customer's key; `plain`: protected by the\n");
         b.Append("database's own storage and backup encryption, PRV-07); **change log** says how the audit log keeps it (`per person`: encrypted with the person's key, made\n");
-        b.Append("unreadable by an erasure, spec 03 R-21; `customer key`: salary values encrypted with the customer's key; `changed only`: encrypted columns are recorded as\n");
-        b.Append("changed without a value; `not audited`: the table's reason is in the design); **default** is what a role without a rule for the field sees (salary is\n");
+        b.Append("unreadable by an erasure, spec 03 R-21; `customer key`: salary values encrypted with the customer's key; `changed only`: encrypted columns, and copies on a\n");
+        b.Append("table that names no person (R-2281), are recorded as changed without a value; `not audited`: the table's reason is in the design); **default** is what a role without a rule for the field sees (salary is\n");
         b.Append("hidden, GHR-06; personal and restricted values follow each role's field rules, see R-534); **access log** says who masks the value and logs showing it:\n");
         b.Append("`generated` (the generated field catalogue carries the class, so field rules apply and generated reads write `aud.access_log`; `generated, names rule`: a\n");
         b.Append("column that names the person, design key `names`, R-533: a list that shows only names is logged once per user, table and day) or `service` (the value\n");
@@ -386,7 +440,7 @@ public sealed partial class PrivacyTests
             {
                 var stored = c.Kind == ColumnKind.Encrypted ? "encrypted" : "plain";
                 var log = a is null || !a.Audited ? "not audited"
-                    : c.Kind == ColumnKind.Encrypted ? "changed only"
+                    : c.Kind == ColumnKind.Encrypted || c.HasNoSubject ? "changed only"
                     : c.FieldClass is "personal" or "restricted" ? "per person"
                     : c.FieldClass == "salary" ? "customer key" : "plain";
                 var access = c.FieldClass switch

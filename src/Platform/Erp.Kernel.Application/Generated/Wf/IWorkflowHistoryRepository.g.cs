@@ -40,7 +40,7 @@ public static class WorkflowHistoryAccess
         new("event", "Event", null),
         new("actor_id", "ActorId", null),
         new("acting_for_user_id", "ActingForUserId", null),
-        new("details", "Details", null),
+        new("details", "Details", "personal"),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
     ]);

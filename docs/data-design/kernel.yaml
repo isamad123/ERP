@@ -470,6 +470,9 @@
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {user: requested_by}
   api_actions: [read]
+  # S1.84a (R-2281): a held change repeats what it would write (the account title of a bank account); amounts and numbers are sealed by the module that holds it.
+  field_class: {payload: personal}
+  field_class_no_subject: [payload]
   reqs: [KRN-IAM-14, ADM-SET-04, HRM-PAY-13]
 
 - table: iam.api_clients
@@ -1224,6 +1227,9 @@
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   # S1.10b (CR-043, ruling P1): the company locator, so a role limited to companies reads only their requests.
   scope: {user: requester_user_id, company: company_id}
+  # S1.84a (R-2281, R-2283, R-614): the values repeat what the request asks for (an address, a reason in a person's words).
+  field_class: {context: personal}
+  field_class_no_subject: [context]
   reqs: [KRN-WFL-01, KRN-WFL-10]
 
 - table: wf.workflow_tasks
@@ -1270,6 +1276,8 @@
   audit_reason: "append-only: the row itself is the record and is never changed (S1.07 Q4)"
   # S1.10a (CR-041 item 4, Q14): written only by the engine.
   api_actions: [read]
+  # S1.84a (R-2281, R-2283): the entries "started" and "resubmitted" repeat the request's values.
+  field_class: {details: personal}
   reqs: [KRN-WFL-05, KRN-WFL-07]
 
 - table: aud.change_log
