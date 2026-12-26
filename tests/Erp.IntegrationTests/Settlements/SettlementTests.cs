@@ -5,6 +5,7 @@ using Erp.Hrm.Contracts.Leave;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Contracts.Separations;
 using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Policies;
 using Erp.IntegrationTests.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
@@ -113,9 +114,9 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(early.Status == HttpStatusCode.Conflict && early.Body.Contains("errors.hrm.settlement.run_not_calculated", StringComparison.Ordinal), early.Body);
         await r.CalculateRunAsync(run);
 
-        // The net (TEST ONLY): basic for 1 to 20 of the month by calendar days, plus the settlement lines.
+        // The net (TEST ONLY): basic for 1 to 20 of the month by calendar days, plus the settlement lines (the test currency keeps four decimals).
         var days = DateTime.DaysInMonth(r.LastMonth.Year, r.LastMonth.Month);
-        var basic = decimal.Round(60_000m * 20m / days, 2, MidpointRounding.AwayFromZero);
+        var basic = decimal.Round(60_000m * 20m / days, 4, MidpointRounding.AwayFromZero);
         var expected = basic + 180_000m + 20_000m + 10_000m - 22_000m - 30_000m - 5_000m;
         var ready = await r.DetailAsync(id);
         Assert.Equal(expected, ready.GetProperty("result").GetProperty("net").GetDecimal());
@@ -776,6 +777,44 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         var redo = await r.OpenAsync(separation);
         var carried = (await r.DetailAsync(redo)).GetProperty("items").EnumerateArray().Where(i => i.GetProperty("source").GetString() == "assets").ToList();
         Assert.Equal(("open", 1_000m), (Assert.Single(carried).GetProperty("status").GetString(), carried[0].GetProperty("amount").GetDecimal()));
+    }
+
+    [Fact]
+    public async Task S175d_review_N3_FR_XM_29_FR_HRM_EXP_04_money_paid_out_after_a_write_off_was_asked_for_keeps_the_item_open_and_an_advance_given_up_takes_no_payout()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        await r.SettingAsync("hrm.sep.recorded_exit_needs_approval", false);
+        var (leaver, _) = await r.HireAsync(r.Today.AddYears(-2), 150_000m);
+        var currency = await _h.ScalarAsync<string>("select g.currency_code::text from hrm.pay_groups g where g.id = $1", Ct, r.O.PayGroup);
+        var trip = (Guid)(await _h.RowAsync("hrm.travel_requests", r.Company, new Dictionary<string, object?>
+        {
+            ["employment_id"] = leaver, ["currency_code"] = currency, ["status"] = "approved", ["estimated_cost"] = 1_000m, ["advance_requested"] = 1_000m, ["advance_approved"] = 1_000m, ["approved_at"] = null,
+        }, Ct))["id"]!;
+        await _h.RowAsync("hrm.travel_advance_entries", r.Company, new Dictionary<string, object?> { ["request_id"] = trip, ["kind"] = "paid", ["amount"] = 900m, ["claim_id"] = null }, Ct);
+        var exit = await _h.PostAsync(r.Hr, "/api/hrm/separations", new { employmentId = leaver, kind = "termination", lastWorkingDay = Iso(r.Today.AddDays(6)), note = "TEST leaver" }, Ct);
+        Assert.True(exit.Status is HttpStatusCode.Accepted or HttpStatusCode.Created, exit.Body);
+        var id = await r.OpenAsync(exit.Json.GetProperty("id").GetGuid());
+        var item = SettlementRig.Item(await r.CalculateAsync(id), "travel_advances");
+        Task<Answer> PayAsync(decimal amount) => _h.PostAsync(r.Hr, $"/api/hrm/travel-requests/{trip}/advance-entries", new { kind = "paid", amount, date = Iso(r.Today), reference = "BANK-1" }, Ct);
+        Task<string> StateAsync() => _h.ScalarAsync<string>("select status || '|' || coalesce(resolution, '') from hrm.final_settlement_items where id = $1", Ct, item);
+
+        // 900 is to be given up; 60 more are paid out while the approver still thinks. The approval covers the 900 it was asked for, and the 60 block the settlement.
+        Assert.Equal(HttpStatusCode.Accepted, (await r.ResolveAsync(id, item, "written_off", "TEST advance forgiven")).Status);
+        var paid = await PayAsync(60m);
+        Assert.True(paid.Status == HttpStatusCode.OK, paid.Body);
+        var decided = await r.DecideAsync(SettlementEvents.WriteOffDocumentType, item, r.Approver);
+        Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
+        Assert.Equal(900m, await _h.ScalarAsync<decimal>("select amount from hrm.travel_advance_entries where request_id = $1 and kind = 'written_off'", Ct, trip));
+        Assert.Equal("open|", await StateAsync());
+        Assert.Contains("errors.hrm.settlement.items_open", (await r.DetailAsync(id)).GetProperty("problems").EnumerateArray().Select(p => p.GetString()));
+
+        // An advance that was given up takes no more payout, so a decided item never becomes untrue. The rest is decided like the first.
+        Assert.Equal(HttpStatusCode.Conflict, (await PayAsync(10m)).Status);
+        Assert.Equal(HttpStatusCode.Accepted, (await r.ResolveAsync(id, item, "written_off", "TEST the rest too")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync(SettlementEvents.WriteOffDocumentType, item, r.Approver)).Status);
+        Assert.Equal("resolved|written_off", await StateAsync());
+        Assert.Equal(0m, await _h.ScalarAsync<decimal>("select sum(case kind when 'paid' then amount else -amount end) from hrm.travel_advance_entries where request_id = $1", Ct, trip));
     }
 
     [Fact]

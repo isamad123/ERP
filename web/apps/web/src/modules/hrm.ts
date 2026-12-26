@@ -112,6 +112,7 @@ registerApprovalCard('hrm.leave_cancellation', LeaveApprovalCard);
 // S1.34a: the pay groups (made by the engine) and the payroll calendar with its readiness list, loaded with their routes.
 const PayGroupsScreen = lazy(() => import('./payroll/pay-groups'));
 const PayCalendarScreen = lazy(() => import('./payroll/calendar'));
+const PayCompaniesScreen = lazy(() => import('./payroll/pay-companies')); // S1.75b: every company's payroll on one screen
 // S1.38c: the payroll runs list and the run page (stages, flags, variance, review, lock, reopen, close), loaded with their routes.
 const PayRunsScreen = lazy(() => import('./payroll/runs'));
 // S1.45: payroll journals (waiting events, preview, export, account mapping, export history), loaded with their route.
@@ -318,6 +319,7 @@ export const hrmComponents: ScreenComponents = {
   // S1.34a (FR-HRM-PAY-01, FR-HRM-PAY-38): the more specific routes win over the placeholder below, which S1.35 replaces.
   'pay-groups': PayGroupsScreen,
   'pay-calendar': PayCalendarScreen,
+  'pay-companies': PayCompaniesScreen, // S1.75b
   // S1.42 (FR-HRM-EXP-01 to -03, -05): claims, payments and the master data behind them; the more specific routes win over the placeholder below.
   expenses: ExpensesScreen,
   'expense-payments': ExpenseFinanceScreen,

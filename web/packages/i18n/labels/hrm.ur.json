@@ -16,6 +16,9 @@
   "fields.hrm.pay_groups.payment_day": "ادائیگی کے دن",
   "fields.hrm.pay_groups.company_bank_account_id": "کمپنی کا بینک کھاتا",
   "fields.hrm.pay_groups.approval_threshold": "منظوری کی حد",
+  "fields.hrm.pay_groups.rounding_mode": "گول کرنے کا طریقہ",
+  "options.hrm.pay_groups.rounding_mode.half_away_from_zero": "آدھا صفر سے دور",
+  "options.hrm.pay_groups.rounding_mode.half_even": "آدھا جفت عدد کی طرف",
   "fields.hrm.pay_groups.is_active": "فعال",
   "entities.hrm.positions": "عہدے",
   "entities.hrm.positions.one": "عہدہ",
@@ -279,5 +282,8 @@
   "options.hrm.card_statements.paid_by.employee": "ملازم",
   "fields.hrm.expense_claims.travel_request_id": "سفر کی درخواست",
   "fields.hrm.expense_claims.company_paid_total": "کمپنی کارڈ سے ادا شدہ",
-  "fields.hrm.expense_claims.advance_applied_total": "استعمال شدہ سفری پیشگی رقم"
+  "fields.hrm.expense_claims.advance_applied_total": "استعمال شدہ سفری پیشگی رقم",
+  "options.hrm.loans.status.transferred": "دوسری کمپنی میں منتقل",
+  "fields.hrm.loans.transferred_from_loan_id": "پچھلی کمپنی کا قرض",
+  "fields.hrm.loans.transfer_waiting": "منتقلی کے بعد پیچھے رہنے کی وجہ"
 }

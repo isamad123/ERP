@@ -20,7 +20,7 @@ internal sealed class LoanReportService(HrmDbContext db, IPermissionChecker perm
 {
     private DbContextScopeSource Source => new(db);
 
-    public async Task<PeopleResult> OutstandingAsync(Guid? companyId, int limit, int offset, CancellationToken cancellationToken)
+    public async Task<PeopleResult> OutstandingAsync(Guid? companyId, bool stayedBehind, int limit, int offset, CancellationToken cancellationToken)
     {
         if (!await permissions.HasPermissionAsync(LoanPermissions.ReportsRead, cancellationToken).ConfigureAwait(false))
         {
@@ -31,6 +31,11 @@ internal sealed class LoanReportService(HrmDbContext db, IPermissionChecker perm
         if (companyId is { } company)
         {
             query = query.Where(l => l.CompanyId == company);
+        }
+
+        if (stayedBehind)
+        {
+            query = query.Where(l => l.TransferWaiting != null); // S1.75b (R-2181): the loans of people who moved to another company
         }
 
         query = await scope.ApplyAsync(query, LoanAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
@@ -56,7 +61,7 @@ internal sealed class LoanReportService(HrmDbContext db, IPermissionChecker perm
             {
                 ["loanId"] = p.Loan.Id, ["loanNo"] = p.Loan.LoanNo, ["status"] = p.Loan.Status, ["employmentId"] = p.Loan.EmploymentId, ["employeeNo"] = p.EmployeeNo,
                 ["companyId"] = p.Loan.CompanyId, ["typeCode"] = p.TypeCode, ["kind"] = p.Kind, ["currencyCode"] = p.Loan.CurrencyCode, ["installmentsLeft"] = p.Left, ["nextDue"] = p.Next,
-                ["disbursedOn"] = p.Loan.DisbursedOn,
+                ["disbursedOn"] = p.Loan.DisbursedOn, ["transferWaiting"] = p.Loan.TransferWaiting, // S1.75b (R-2181): why the loan of a person who moved is still here
             };
             if (access[i].Of("principal") >= FieldAccessLevel.ReadOnly)
             {
@@ -89,8 +94,8 @@ internal sealed class LoanReportService(HrmDbContext db, IPermissionChecker perm
                              select new
                              {
                                  l.Id, l.LoanNo, l.CompanyId, l.CurrencyCode, l.Status,
-                                 Disbursed = db.Set<LoanTransaction>().Where(t => t.LoanId == l.Id && t.Kind == "disbursement").Sum(t => (decimal?)t.Amount) ?? 0m,
-                                 Recovered = -(db.Set<LoanTransaction>().Where(t => t.LoanId == l.Id && t.Kind != "disbursement" && t.Amount < 0m).Sum(t => (decimal?)t.Amount) ?? 0m),
+                                 Disbursed = db.Set<LoanTransaction>().Where(t => t.LoanId == l.Id && (t.Kind == "disbursement" || t.Kind == "transfer_in")).Sum(t => (decimal?)t.Amount) ?? 0m,
+                                 Recovered = -(db.Set<LoanTransaction>().Where(t => t.LoanId == l.Id && t.Kind != "disbursement" && t.Kind != "transfer_in" && t.Amount < 0m).Sum(t => (decimal?)t.Amount) ?? 0m),
                                  Balance = db.Set<LoanTransaction>().Where(t => t.LoanId == l.Id).Sum(t => (decimal?)t.Amount) ?? 0m,
                                  Open = db.Set<LoanInstallment>().Where(i => i.LoanId == l.Id && (i.Status == "scheduled" || i.Status == "skipped" || i.Status == "held")).Sum(i => (decimal?)i.PrincipalAmount) ?? 0m,
                              }).ToListAsync(cancellationToken).ConfigureAwait(false);

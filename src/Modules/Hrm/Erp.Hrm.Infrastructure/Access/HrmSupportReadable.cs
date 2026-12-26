@@ -15,7 +15,7 @@ public static class HrmSupportReadable
         "hrm.attendance_exceptions.read", "hrm.attendance_penalties.read", "hrm.attendance_periods.read", "hrm.attendance_reports.read", "hrm.attendance_sites.read", "hrm.benefit_plans.read",
         "hrm.certification_reminders.read", "hrm.checklist_items.read", "hrm.checklist_templates.read", "hrm.checklists.read", "hrm.compliance_obligations.read",
         "hrm.compliance_tasks.read", "hrm.contracts.read", "hrm.course_sessions.read", "hrm.duty_requests.read", "hrm.employment_assignments.read", "hrm.field_duty_assignments.read", "hrm.employments.read",
-        "hrm.exchange_rates.read", "hrm.expense_categories.read", "hrm.form_definitions.read", "hrm.form_versions.read", "hrm.goal_updates.read", "hrm.goals.read",
+        "hrm.exchange_rates.read", "hrm.pay_period_rates.read", "hrm.expense_categories.read", "hrm.form_definitions.read", "hrm.form_versions.read", "hrm.goal_updates.read", "hrm.goals.read",
         "hrm.grades.read", "hrm.headcount_budgets.read", "hrm.holidays.read", "hrm.job_postings.read", "hrm.job_versions.read", "hrm.jobs.read", "hrm.restructure_steps.read", "hrm.restructures.read", "hrm.learning_records.read", "hrm.leave_ledger.read",
         "hrm.leave_reports.read", "hrm.leave_request_days.read", "hrm.location_notices.read", "hrm.location_purposes.read", "hrm.leave_requests.read", "hrm.leave_types.read", "hrm.leave_year_end_runs.read", "hrm.loan_types.read",
         "hrm.mandatory_training_rules.read", "hrm.nominations.read", "hrm.optional_holiday_choices.read", "hrm.overtime_entries.read", "hrm.pay_component_versions.read",

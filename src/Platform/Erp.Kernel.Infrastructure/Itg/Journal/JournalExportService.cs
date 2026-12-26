@@ -60,6 +60,38 @@ public sealed class JournalExportService(
         return [.. rows.Select(View)];
     }
 
+    public async Task<IReadOnlyList<JournalSourceState>> StatesAsync(IReadOnlyCollection<Guid> companyIds, string sourceModule, IReadOnlyCollection<Guid> sourceIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(companyIds);
+        ArgumentNullException.ThrowIfNull(sourceIds);
+        if (companyIds.Count == 0 || sourceIds.Count == 0)
+        {
+            return [];
+        }
+
+        await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
+        await using var command = c.CreateCommand();
+        command.CommandText = """
+            select e.company_id, e.source_id, count(*) filter (where x.found is null)::int, count(*) filter (where x.found)::int
+              from itg.accounting_events e
+              left join lateral (select true as found from itg.accounting_event_exports x where x.event_id = e.id limit 1) x on true
+             where e.company_id = any($1) and e.source_module = $2 and e.source_id = any($3) and jsonb_array_length(e.lines -> 'facts') > 0
+               and not exists (select 1 from itg.accounting_events s where s.company_id = e.company_id and s.supersedes_event_id = e.id)
+             group by e.company_id, e.source_id
+            """;
+        command.Parameters.Add(new Npgsql.NpgsqlParameter { Value = companyIds.ToArray() });
+        command.Parameters.Add(new Npgsql.NpgsqlParameter { Value = sourceModule });
+        command.Parameters.Add(new Npgsql.NpgsqlParameter { Value = sourceIds.ToArray() });
+        var states = new List<JournalSourceState>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            states.Add(new JournalSourceState(reader.GetGuid(0), reader.GetGuid(1), reader.GetInt32(2), reader.GetInt32(3)));
+        }
+
+        return states;
+    }
+
     public async Task<JournalPreview> PreviewAsync(Guid companyId, IReadOnlyList<Guid> eventIds, CancellationToken cancellationToken)
     {
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
