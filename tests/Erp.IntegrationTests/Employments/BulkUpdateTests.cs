@@ -263,6 +263,25 @@ public sealed class BulkUpdateTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("ck_bulk_updates_fixed", rewrite.ConstraintName);
     }
 
+    /// <summary>R-2207: people moved in bulk are charged to the new unit from that day.</summary>
+    [Fact]
+    public async Task FR_HRM_EMP_12_FR_HRM_PAY_30_S183d_people_moved_in_bulk_take_their_cost_split_along()
+    {
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var approver = await _h.UserAsync(Ct, null, "hr_admin");
+        var (company, place) = await CompanyAsync();
+        var person = await HireAsync(hr, company, place);
+        var unit = (Guid)(await _h.RowAsync("org.org_units", company, null, Ct))["id"]!;
+        var made = await _h.PostAsync(hr, Bulk, Request(company, [person], "orgUnitId", unit.ToString(), kind: "transfer", reasonCode: "business_need"), Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        var id = made.Json.GetProperty("id").GetGuid();
+        await ApprovedAsync(hr, approver, id);
+        var applied = await _h.PostAsync(hr, $"{Bulk}/{id}/apply", new { }, Ct);
+        Assert.True(applied.Status == HttpStatusCode.OK, applied.Body);
+        Assert.Equal([place.OrgUnit.ToString(), unit.ToString()], await _h.ScalarAsync<string[]>(
+            "select array_agg(cost_allocation -> 0 ->> 'department' order by valid_from) from hrm.employment_assignments where employment_id = $1 and jsonb_array_length(cost_allocation) = 1", Ct, person));
+    }
+
     [Fact]
     public async Task S173a_L1_FR_HRM_EMP_12_simultaneous_applies_of_one_batch_answer_one_success_and_409s_never_a_500()
     {

@@ -34,6 +34,8 @@ public sealed class GenerateBatchJobTests
 
         public Task<TemplateVersionView> UpdateDraftAsync(Guid versionId, TemplateVersionEdit edit, long rowVersion, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<Erp.Kernel.Contracts.Audit.VersionChangeSummary> ChangesAsync(Guid versionId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<TemplateVersionView> ActivateAsync(Guid versionId, long rowVersion, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<TemplateView> RetireAsync(Guid templateId, long rowVersion, CancellationToken cancellationToken) => throw new NotSupportedException();

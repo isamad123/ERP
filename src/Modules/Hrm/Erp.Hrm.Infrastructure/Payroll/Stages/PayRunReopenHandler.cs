@@ -11,6 +11,7 @@ using Erp.Hrm.Infrastructure.Payroll.Engine;
 using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Audit;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Hrm.Infrastructure.Payroll.Stages;
 
@@ -115,6 +116,10 @@ internal sealed class PayRunReopenHandler(IServiceProvider services, IDataScopeF
 
         // S1.39a (slice S1.39 Build item 2): the retroactive adjustments the run paid are let go, now that it is no longer locked; the recalculation reads them again.
         await Retro.RetroLocking.ReleaseAsync(db, run.Id, now, by, ct).ConfigureAwait(false);
+
+        // S1.82a (CR-201): what the run took off for early payments is given back to their balances; the recalculation takes it off again.
+        var today = await ActivatorUtilities.CreateInstance<EmploymentApplier>(services, db).TodayAsync(run.CompanyId, now, ct).ConfigureAwait(false); // the company's day (R-2176)
+        await EarlySalary.EarlySalaryLedger.ReturnAsync(db, run, null, today, now, by, ct).ConfigureAwait(false);
         await audit.RecordAsync("hrm.pay_run.reopened", PayRunEvents.AggregateType, run.Id, new
         {
             kind = "override",

@@ -9,12 +9,16 @@ import { formatDate, formatDateTime, isolate, useLocaleSettings, useText, type M
 import { ApiProblem } from '../../api/client';
 import { changes, nameOf, type ChangeDetail, type ChangeRequest } from '../../api/workflow';
 import { useShell } from '../../shell/context';
+import { VersionChangesPanel } from '../admin/configure-changes';
 
 /** Kinds of held changes with a plain-words title (others: a general one). */
 const KINDS = ['iam.role.set_permissions', 'iam.role.set_data_scopes', 'iam.role.set_field_policies', 'iam.role.assign', 'iam.role.end_assignment',
   'iam.group.assign', 'iam.group.end_role', 'iam.group.add_member', 'iam.group.remove_member', 'iam.setting.set', 'cfg.setting.change',
   'wf.version.activate', 'iam.user.change_email', 'org.bank_account.save', 'org.bank_account.delete', 'hrm.person.merge',
   'hrm.policy.version_activation', 'hrm.policy.assignment_activation', 'iam.sod_rule.change'] as const;
+
+/** Held activations of a draft: the second person sees what it changes, as the first one did (FR-ADM-NAV-07). */
+const PUBLISHES: Partial<Record<string, 'route' | 'policy'>> = { 'wf.version.activate': 'route', 'hrm.policy.version_activation': 'policy' };
 
 const LABELS = ['changes.detail.role', 'changes.detail.company', 'changes.detail.from', 'changes.detail.to', 'changes.detail.endDate', 'changes.detail.member',
   'changes.detail.permissionsAdded', 'changes.detail.permissionsRemoved', 'changes.detail.dataScopes', 'changes.detail.fieldRules', 'changes.detail.settingKey',
@@ -66,6 +70,7 @@ function ChangeCard({ change, decidable }: { change: ChangeRequest; decidable: b
   const lang = locale === 'ur' ? 'ur' : 'en';
   const writable = useShell().writable;
   const [decision, setDecision] = useState<'approve' | 'reject' | null>(null);
+  const publishes = PUBLISHES[change.kind];
   const subject = nameOf(change.subject, locale);
   const heading = t(kindTitle(change.kind), { subject: subject ? isolate(subject) : t('approvals.changes.unnamed') });
   return (
@@ -83,6 +88,7 @@ function ChangeCard({ change, decidable }: { change: ChangeRequest; decidable: b
       <dl className="erp-facts">
         {change.details.map((d, i) => <DetailRow key={`${d.label}-${i}`} detail={d} />)}
       </dl>
+      {publishes && change.versionId && <VersionChangesPanel kind={publishes} versionId={change.versionId} />}
       {!decidable && <StatusChip status="pending" label={t('approvals.changes.waiting')} />}
       {decidable && writable && (
         <div className="erp-row erp-decisions" role="group" aria-label={t('approvals.detail.decide')}>

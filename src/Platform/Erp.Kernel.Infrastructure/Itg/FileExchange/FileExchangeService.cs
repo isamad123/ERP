@@ -109,7 +109,9 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
             throw new FileExchangeException(409, FileExchangeException.NotPaused);
         }
 
-        if (action != "resume" && current.Status != "active")
+        // An exchange that paused itself after three failures lets the files under way finish; a person may still say stop (re-check of S1.74d, N1).
+        var pausedItself = current is { Status: "paused", PausedReason: FileExchangeException.TooManyFailures };
+        if (action != "resume" && current.Status != "active" && !(action == "pause" && pausedItself))
         {
             throw new FileExchangeException(409, FileExchangeException.NotActive);
         }
@@ -120,7 +122,7 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
             update itg.file_exchanges set status = $2, paused_reason = $3, consecutive_failures = case when $4 then 0 else consecutive_failures end, next_run_at = $5, updated_at = $6, updated_by = $7, row_version = row_version + 1
             where id = $1
             """, cancellationToken, id, status, action == "pause" ? FileExchangeException.PausedByPerson : null, action == "resume", next, now, actor.UserId).ConfigureAwait(false);
-        await LogAsync(c, tx, id, current.CompanyId, action == "run" ? "update" : "status", [action == "run" ? ("next_run_at", current.NextRunAt, next) : ("status", current.Status, status)], now, cancellationToken).ConfigureAwait(false);
+        await LogAsync(c, tx, id, current.CompanyId, action == "run" ? "update" : "status", [action == "run" ? ("next_run_at", current.NextRunAt, next) : action == "pause" && pausedItself ? ("paused_reason", current.PausedReason, FileExchangeException.PausedByPerson) : ("status", current.Status, status)], now, cancellationToken).ConfigureAwait(false);
         var view = await FindAsync(c, tx, id, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return view;
@@ -132,10 +134,10 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await FindAsync(c, null, id, cancellationToken).ConfigureAwait(false);
         return await ApiClientService.ReadAsync(c, null, """
-            select r.id, r.exchange_id, r.due_at, r.status, r.file_name, r.size_bytes, r.sha256, coalesce(f.storage_key <> $3, false), r.import_batch_id, r.export_id, r.attempts, r.error_key, r.created_at, r.finished_at
+            select r.id, r.exchange_id, r.due_at, r.status, r.file_name, r.size_bytes, r.sha256, coalesce(f.storage_key <> $3, false), r.import_batch_id, r.export_id, r.attempts, r.error_key, r.created_at, r.finished_at, case when f.storage_key <> $3 then f.id end
             from itg.file_exchange_runs r left join doc.files f on f.id = r.archive_file_id where r.exchange_id = $1 order by r.created_at desc, r.id desc limit $2
             """, r => new FileExchangeRunView(r.GetGuid(0), r.GetGuid(1), r.GetFieldValue<DateTimeOffset>(2), r.GetString(3), Text(r, 4), r.IsDBNull(5) ? null : r.GetInt64(5), Text(r, 6), r.GetBoolean(7), Id(r, 8), Id(r, 9),
-                r.GetInt32(10), Text(r, 11), r.GetFieldValue<DateTimeOffset>(12), Time(r, 13)), cancellationToken, id, Math.Clamp(limit <= 0 ? 50 : limit, 1, 200), Erp.Kernel.Contracts.Documents.FileStatuses.PurgedKey).ConfigureAwait(false);
+                r.GetInt32(10), Text(r, 11), r.GetFieldValue<DateTimeOffset>(12), Time(r, 13), Id(r, 14)), cancellationToken, id, Math.Clamp(limit <= 0 ? 50 : limit, 1, 200), Erp.Kernel.Contracts.Documents.FileStatuses.PurgedKey).ConfigureAwait(false);
     }
 
     public async Task<FileExchangeFile> ArchivedFileAsync(Guid id, Guid runId, CancellationToken cancellationToken)

@@ -8,6 +8,7 @@ using Erp.Hrm.Infrastructure.Documents;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Jobs;
+using Erp.Kernel.Contracts.Numbering;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
@@ -65,10 +66,10 @@ internal static class LoanTransferFollower
     }
 
     /// <summary>
-    /// Whether the database was busy (a lock not given in time, two transactions that waited for each other, a lost connection) and nothing is wrong with the move itself: the whole pass is then
+    /// Whether the database was busy (a lock not given in time, also that of a gap-free loan number (R-2331), two transactions that waited for each other, a lost connection) and nothing is wrong with the move itself: the whole pass is then
     /// tried again by the job's or the dispatcher's own retry, and nobody is told that a move failed.
     /// </summary>
-    private static bool Busy(Exception e) => (e as NpgsqlException ?? e.InnerException as NpgsqlException) is { } n
+    private static bool Busy(Exception e) => e is NumberingException { ErrorKey: LoanTransfers.NumbersBusy } || (e as NpgsqlException ?? e.InnerException as NpgsqlException) is { } n
         && (n is PostgresException { SqlState: PostgresErrorCodes.QueryCanceled or PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure } || n is not PostgresException);
 
     /// <summary>The kind of the error with the database's code and constraint: enough to find the cause, and nothing of the row.</summary>

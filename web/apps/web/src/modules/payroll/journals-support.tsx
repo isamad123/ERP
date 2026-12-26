@@ -34,7 +34,7 @@ export function useJournalCodes() {
   const { t } = useText();
   return {
     source: (code: string) => ((SOURCE_TYPES as readonly string[]).includes(code) ? t(`jrn.source.${code}` as MessageKey) : code),
-    kind: (code: string) => (['pay_component', 'liability', 'payment', 'loan', 'expense', 'expense_reimbursement', 'held_salary_release'].includes(code) ? t(`jrn.kind.${code}` as MessageKey) : code),
+    kind: (code: string) => (['pay_component', 'liability', 'payment', 'loan', 'expense', 'expense_reimbursement', 'held_salary_release', 'early_salary_payment'].includes(code) ? t(`jrn.kind.${code}` as MessageKey) : code),
   };
 }
 

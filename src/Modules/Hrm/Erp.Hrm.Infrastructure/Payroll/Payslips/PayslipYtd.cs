@@ -20,10 +20,16 @@ internal sealed class PayslipYtd(HrmDbContext db)
                           join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
                           where r.EmploymentId == slip.EmploymentId && r.TaxYear == slip.TaxYear && Final.Contains(run.Status) && p.StartDate <= period.StartDate
                                 && !db.Set<PayResultReversal>().Any(v => v.ResultId == r.Id) // S1.39b: a reversed result paid nothing
-                                && run.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.HeldRelease // S1.62b: a held-salary release passes on a result already counted
-                          select new { RunId = run.Id, Result = new YtdResult(p.StartDate, r.Gross, r.Deductions, r.Net, r.EmployerCost, r.TaxableIncomeYtd, r.TaxYtd, null, r.UpdatedAt) }).ToListAsync(ct).ConfigureAwait(false);
+                                && !Erp.Hrm.Contracts.Payroll.PayRunKinds.NotIncome.Contains(run.Kind) // S1.62b: a held-salary release passes on a result already counted; S1.82a: an early payment is counted by the regular run
+                          select new { r.Id, RunId = run.Id, Row = new YtdResult(p.StartDate, r.Gross, r.Deductions, r.Net, r.EmployerCost, r.TaxableIncomeYtd, r.TaxYtd, null, r.UpdatedAt) }).ToListAsync(ct).ConfigureAwait(false);
         var locked = await Stages.RunLocks.AtAsync(db, [.. rows.Select(r => r.RunId)], ct).ConfigureAwait(false);
-        return PayslipRules.Ytd([.. rows.Select(r => r.Result with { LockedAt = locked.GetValueOrDefault(r.RunId) })], period.StartDate);
+
+        // S1.82a (R-2105): what a month took off as "already paid" is pay of the month, received early: not a deduction, and part of the net.
+        var taken = await EarlySalary.EarlySalaryLedger.TakenByResultAsync(db, [.. rows.Select(r => r.Id)], ct).ConfigureAwait(false);
+        return PayslipRules.Ytd([.. rows.Select(r => r.Row with
+        {
+            LockedAt = locked.GetValueOrDefault(r.RunId), Deductions = r.Row.Deductions - taken.GetValueOrDefault(r.Id), Net = r.Row.Net + taken.GetValueOrDefault(r.Id),
+        })], period.StartDate);
     }
 
     public async Task<Dictionary<Guid, decimal>> ByComponentAsync(PayResult slip, PayPeriod period, CancellationToken ct)
@@ -34,7 +40,7 @@ internal sealed class PayslipYtd(HrmDbContext db)
                           join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
                           where r.EmploymentId == slip.EmploymentId && r.TaxYear == slip.TaxYear && Final.Contains(run.Status) && p.StartDate <= period.StartDate
                                 && !db.Set<PayResultReversal>().Any(v => v.ResultId == r.Id) // S1.39b: a reversed result paid nothing
-                                && run.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.HeldRelease // S1.62b: a held-salary release passes on a result already counted
+                                && !Erp.Hrm.Contracts.Payroll.PayRunKinds.NotIncome.Contains(run.Kind) // S1.62b: a held-salary release passes on a result already counted; S1.82a: an early payment is counted by the regular run
                           group l.Amount by l.ComponentId into g
                           select new { Component = g.Key, Total = g.Sum() }).ToListAsync(ct).ConfigureAwait(false);
         return rows.ToDictionary(x => x.Component, x => x.Total);

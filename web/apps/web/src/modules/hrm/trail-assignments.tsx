@@ -7,7 +7,7 @@ import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPane
 import { useText } from '@erp/i18n';
 import type { AssignmentRow, PolicyType } from '../../api/policies';
 import type { RuleCondition } from '../../api/sites';
-import { trailsApi, type TrailAssignment, type TrailPreview, type TrailTarget, type TrailAssignmentWrite } from '../../api/trails';
+import { trailsApi, type TrailAssignment, type TrailPreview, type TrailNumber, type TrailTarget, type TrailAssignmentWrite } from '../../api/trails';
 import { useShell } from '../../shell/context';
 import { RuleEditor } from '../hr/policy-assignments';
 import { useTypes } from '../hr/policies-common';
@@ -88,12 +88,12 @@ export function TrailAssignments() {
           <p>{t('trail.who.end.body')}</p>
         </Dialog>
       )}
-      {editing && data && <AssignmentDialog company={company} earliest={data.earliest} row={editing === 'new' ? null : editing} known={data.people} onClose={() => setEditing(null)} />}
+      {editing && data && <AssignmentDialog company={company} earliest={data.earliest} row={editing === 'new' ? null : editing} named={data.numbers} onClose={() => setEditing(null)} />}
     </div>
   );
 }
 
-function AssignmentDialog({ company, earliest, row, known, onClose }: { company: string; earliest: string; row: TrailAssignment | null; known: { employmentId: string; employeeNo: string }[]; onClose: () => void }) {
+function AssignmentDialog({ company, earliest, row, named, onClose }: { company: string; earliest: string; row: TrailAssignment | null; named: TrailNumber[]; onClose: () => void }) {
   const { t } = useText();
   const f = useTrailFormat();
   const toast = useToast();
@@ -102,7 +102,6 @@ function AssignmentDialog({ company, earliest, row, known, onClose }: { company:
   const names = useOrgNames(company);
   const types = useTypes();
   const [kind, setKind] = useState<TrailTarget>(row?.targetKind ?? 'employees');
-  const [typedText, setNumbers] = useState<string | null>(null);
   const [unit, setUnit] = useState(row?.orgUnitId ?? '');
   const [below, setBelow] = useState(row?.includeSubUnits ?? false);
   const [conditions, setConditions] = useState<DraftCondition[]>(() => (row?.rule ? draftOf([{ policyId: '', precedence: 1, rule: row.rule } as AssignmentRow])[0]?.conditions ?? [] : []));
@@ -111,11 +110,8 @@ function AssignmentDialog({ company, earliest, row, known, onClose }: { company:
   const [reason, setReason] = useState(row?.reason ?? '');
   const [preview, setPreview] = useState<TrailPreview | null>(null);
   const held = row?.employmentIds ?? [];
-  const named = new Map(known.map((p) => [p.employmentId, p.employeeNo] as const));
-  const [shown, setShown] = useState<ReadonlyMap<string, string>>(named);
-  const numbers = typedText ?? held.flatMap((id) => shown.get(id) ?? []).join(', ');
+  const [numbers, setNumbers] = useState(() => named.filter((p) => held.includes(p.employmentId)).map((p) => p.employeeNo).join(', '));
   const lookup = useEmployeeNumbers(company, numbers, held, named);
-  if (lookup.numberById.size !== shown.size) setShown(lookup.numberById);
   const typed = numbersIn(numbers);
   const unknown = lookup.unknown;
   /** People the list may not name to this viewer: they stay, never dropped without a word. */
@@ -145,7 +141,7 @@ function AssignmentDialog({ company, earliest, row, known, onClose }: { company:
         {failed && <Banner tone="danger" title={refusal(failed)}>{null}</Banner>}
         <SelectField label={t('trail.target')} value={kind} onChange={changed((v: string) => setKind(v as TrailTarget))}
           options={(['employees', 'rule', 'unit'] as const).map((k) => ({ id: k, label: t(`trail.target.${k}`) }))} />
-        {kind === 'employees' && <TextField label={t('trail.numbers')} help={t('trail.numbers.help')} value={numbers} onChange={changed(setNumbers)} isRequired={kept.length === 0} isDisabled={lookup.idsPending}
+        {kind === 'employees' && <TextField label={t('trail.numbers')} help={t('trail.numbers.help')} value={numbers} onChange={changed(setNumbers)} isRequired={kept.length === 0}
           error={unknown.length > 0 ? t('trail.numbers.unknown', { list: unknown.join(', ') }) : lookup.error ? refusal(lookup.error) : null} />}
         {kind === 'employees' && kept.length > 0 && <p className="erp-small">{t('trail.kept', { count: kept.length })}</p>}
         {kind === 'unit' && <SelectField label={t('trail.target.unit')} options={[{ id: '', label: t('trail.pick') }, ...names.units]} value={unit} onChange={changed(setUnit)} />}

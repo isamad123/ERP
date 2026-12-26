@@ -119,6 +119,91 @@ public sealed class TrailSetupTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("ck_trail_policies_frozen", (await RefusedAsync("delete from hrm.trail_policies where company_id = $1", r.Org.Company)).ConstraintName);
     }
 
+    [Fact]
+    public async Task S185_R_2215_R_2332_the_rules_and_the_assignments_name_everybody_they_hold_in_one_answer_as_far_as_the_reader_may_see_them()
+    {
+        var r = await TrailRig.BareAsync(_h);
+        var (other, _) = await r.Org.HireAsync();
+        var people = new[] { r.Location.Employment, other };
+        var numbers = new List<string>();
+        foreach (var id in people)
+        {
+            numbers.Add(await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, id));
+        }
+
+        await r.RulesAsync(TrailRig.Rules(r.Org.Company, guarded: people));
+        var held = await _h.PostAsync(r.Org.Hr, Root + "/assignments", r.Named(await r.EarliestAsync(), null, people), Ct);
+        Assert.True((await r.ApproveAsync(r.Second, held.Json.GetProperty("requestId").GetGuid())).Status == HttpStatusCode.OK, held.Body);
+
+        // Somebody who may set the rules and assign, but reads no further than their own team.
+        await _h.AssignAsync(r.Location.ManagerUser, await _h.RoleAsync(Ct, ["hrm.trails.configure", "hrm.trails.assign"], [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
+        async Task<(int Held, string[] Named)> SeesAsync(Guid user, string path, string field, Func<System.Text.Json.JsonElement, int> count)
+        {
+            var answer = await _h.GetAsync(user, $"{Root}/{path}?companyId={r.Org.Company}", Ct);
+            Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+            var named = answer.Json.GetProperty(field).EnumerateArray().ToList();
+            Assert.All(named, p => Assert.Equal(["employeeNo", "employmentId"], p.EnumerateObject().Select(x => x.Name).Order(StringComparer.Ordinal))); // a number, never a name
+            Assert.All(named, p => Assert.Contains(p.GetProperty("employmentId").GetGuid(), people));
+            return (count(answer.Json), [.. named.Select(p => p.GetProperty("employeeNo").GetString()!)]);
+        }
+
+        static int Protected(System.Text.Json.JsonElement a) => a.GetProperty("rules").GetProperty("protectedEmploymentIds").GetArrayLength();
+        static int Assigned(System.Text.Json.JsonElement a) => a.GetProperty("items").EnumerateArray().Sum(i => i.GetProperty("employmentIds").GetArrayLength());
+        foreach (var (path, field, count) in new[] { ("policy", "protectedPeople", (Func<System.Text.Json.JsonElement, int>)Protected), ("assignments", "numbers", Assigned) })
+        {
+            var hr = await SeesAsync(r.Org.Hr, path, field, count);
+            Assert.Equal((2, string.Join(',', numbers.Order(StringComparer.Ordinal))), (hr.Held, string.Join(',', hr.Named.Order(StringComparer.Ordinal))));
+            var manager = await SeesAsync(r.Location.ManagerUser, path, field, count);
+            Assert.Equal((2, numbers[0]), (manager.Held, string.Join(',', manager.Named))); // the other one is held and counted, not named
+        }
+
+        // An assignment that is over cannot be changed: nobody has to be named for it.
+        var row = (await _h.GetAsync(r.Org.Hr, $"{Root}/assignments?companyId={r.Org.Company}", Ct)).Json.GetProperty("items")[0];
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Org.Hr, $"{Root}/assignments/{row.GetProperty("id").GetGuid()}/end", new { rowVersion = row.GetProperty("rowVersion").GetInt64() }, Ct)).Status);
+        var ended = await _h.GetAsync(r.Org.Hr, $"{Root}/assignments?companyId={r.Org.Company}&includeEnded=true", Ct);
+        Assert.Equal((1, 0), (ended.Json.GetProperty("items").GetArrayLength(), ended.Json.GetProperty("numbers").GetArrayLength()));
+    }
+
+    [Trait("Requirement", "FR-XM-32")]
+    [Fact]
+    public async Task S185_R_2216_R_2333_somebody_protected_who_left_blocks_no_new_rules_and_a_refusal_says_whose_number_is_in_the_way()
+    {
+        var r = await TrailRig.BareAsync(_h);
+        var (stays, leaver, joins) = (r.Location.Employment, (await r.Org.HireAsync()).Employment, (await r.Org.HireAsync()).Employment);
+        Task<Answer> Save(int basedOn, int days, params Guid[] guarded) => _h.PostAsync(r.Org.Hr, Root + "/policy", TrailRig.Rules(r.Org.Company, days, basedOn: basedOn, guarded: guarded), Ct);
+        Task LeaveAsync(Guid id) => _h.ExecAsync("update hrm.employments set status = 'separated' where id = $1", Ct, id);
+        async Task Protects(int version, params Guid[] who) => Assert.Equal(who.Order(), (await _h.ScalarAsync<Guid[]>(
+            "select array_agg(m.employment_id) from hrm.trail_protected_members m join hrm.trail_policies p on p.id = m.policy_id where p.company_id = $1 and p.version_no = $2", Ct, r.Org.Company, version)).Order());
+
+        await r.RulesAsync(TrailRig.Rules(r.Org.Company, guarded: [stays, leaver]));
+        await LeaveAsync(leaver);
+
+        // The rules can change with the list as it is, alone and with a second person; who has left stays protected.
+        var alone = await Save(1, 29, stays, leaver);
+        Assert.True(alone.Status == HttpStatusCode.Created, alone.Body);
+        await Protects(2, stays, leaver);
+        var held = await Save(2, 400, stays, leaver, joins);
+        Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
+        await LeaveAsync(joins); // newly protected, gone before the approval: left out, the change is not lost
+        var approved = await r.ApproveAsync(r.Second, held.Json.GetProperty("requestId").GetGuid());
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+        await Protects(3, stays, leaver);
+
+        // Taking them off needs nobody else; putting somebody on who has left is refused, by number.
+        Assert.Equal(HttpStatusCode.Created, (await Save(3, 400, stays)).Status);
+        var number = await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, leaver);
+        var refused = await Save(4, 400, stays, leaver);
+        Says(refused, HttpStatusCode.BadRequest, "errors.hrm.trail.employee_unknown");
+        Assert.Equal([number], refused.Json.GetProperty("employees").EnumerateArray().Select(e => e.GetString()!));
+
+        // Somebody who may not read the person learns that one is in the way, not who.
+        await _h.AssignAsync(r.Location.ManagerUser, await _h.RoleAsync(Ct, ["hrm.trails.configure"], [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
+        var blind = await _h.PostAsync(r.Location.ManagerUser, Root + "/policy", TrailRig.Rules(r.Org.Company, 400, basedOn: 4, guarded: [stays, leaver]), Ct);
+        Says(blind, HttpStatusCode.BadRequest, "errors.hrm.trail.employee_unknown");
+        Assert.Empty(blind.Json.GetProperty("employees").EnumerateArray());
+        Assert.DoesNotContain(number, blind.Body, StringComparison.Ordinal);
+    }
+
     [Trait("Requirement", "FR-XM-32")]
     [Fact]
     public async Task CR_199_R_1913_R_1930_to_R_1933_who_may_be_assigned_by_whom_and_from_when()

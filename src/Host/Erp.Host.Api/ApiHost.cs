@@ -287,6 +287,8 @@ public static partial class ApiHost
         // Labels, option lists and custom fields (S1.15b): the services behind the editors and the check of custom values on every write.
         services.AddScoped<Erp.Kernel.Contracts.Metadata.ILabelAdministration, Erp.Kernel.Infrastructure.Metadata.LabelAdministration>();
         services.AddScoped<Erp.Kernel.Contracts.Metadata.IOptionListAdministration, Erp.Kernel.Infrastructure.Metadata.OptionListAdministration>();
+        services.AddSingleton<Erp.Kernel.Contracts.Metadata.IDependencySource, Erp.Kernel.Infrastructure.Metadata.KernelDependencies>(); // S1.74d2 (FR-ADM-NAV-06)
+        services.AddScoped<Erp.Kernel.Contracts.Metadata.IDependencies, Erp.Kernel.Infrastructure.Metadata.DependencyService>();
         services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomFieldAdministration, Erp.Kernel.Infrastructure.Metadata.CustomFieldAdministration>();
         services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomFieldValidator, Erp.Kernel.Infrastructure.Metadata.CustomFieldValidator>();
         // Per-customer text overrides (S1.19c, CR-127): the service behind the Languages screen's texts tab and the served catalogues.
@@ -309,6 +311,7 @@ public static partial class ApiHost
         services.AddScoped<IFeatureFlags>(sp => sp.GetRequiredService<SettingsService>());
         services.AddScoped<ISettingChanges>(sp => sp.GetRequiredService<SettingsService>()); // S1.64c (R-981)
         services.AddScoped<ISettingsAdministration, SettingsAdministrationService>();
+        services.AddScoped<ISettingsFileService, SettingsFileService>(); // S1.74d2 (FR-ADM-SET-05, FR-ADM-SET-09)
         Erp.Kernel.Infrastructure.Settings.LanguageSettingGuards.AddLanguageSettingGuards(services); // S1.19a
         Erp.Kernel.Infrastructure.Settings.BrandingColourGuards.AddBrandingColourGuards(services); // S1.74a-r1 (R-1254)
         services.AddScoped<Erp.Kernel.Contracts.Settings.IBrandingService, Erp.Kernel.Infrastructure.Settings.BrandingService>(); // S1.15a

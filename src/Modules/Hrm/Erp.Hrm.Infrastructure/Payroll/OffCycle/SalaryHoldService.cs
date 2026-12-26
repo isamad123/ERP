@@ -111,7 +111,8 @@ internal sealed class SalaryHoldService(
 
         // S1.62b (review S1.62 finding 2): an expense payment or held-salary release run pays what was decided elsewhere; to stop a payment there, take the employee out of
         // the run before its review (their claims or holds wait for another run, R-738), never hold it.
-        if (run.Kind is PayRunKinds.ExpensePayment or PayRunKinds.HeldRelease)
+        // S1.82a: nor an early payment: the person is taken out of the run, and the regular run pays the month.
+        if (run.Kind is PayRunKinds.ExpensePayment or PayRunKinds.HeldRelease or PayRunKinds.EarlySalary)
         {
             return PeopleResult.Conflict(NotHoldable, new Dictionary<string, object?> { ["status"] = run.Status, ["kind"] = run.Kind });
         }

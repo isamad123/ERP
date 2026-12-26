@@ -265,10 +265,16 @@ internal sealed class TrailAssignmentService(
         var (people, _) = await _people.ListAsync(await _people.ReadableAsync([.. members.SelectMany(m => m).Distinct()], permissions, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
         var units = (await org.FindAsync(OrgRecordKind.OrgUnit, [.. rows.Where(r => r.OrgUnitId is not null).Select(r => r.OrgUnitId!.Value).Distinct()], ct).ConfigureAwait(false)).ToDictionary(u => u.Id);
         var items = new List<object>();
+        var changeable = new HashSet<Guid>();
         foreach (var r in rows)
         {
             var current = r.WithdrawnAt is null && r.EndedAt is null && newest.GetValueOrDefault(r.SeriesId) == r.VersionNo && r.ValidTo > today;
             var waiting = current && (await held.PendingAsync(TrailNames.AssignKind, r.SeriesId, ct).ConfigureAwait(false)).Count > 0;
+            if (current)
+            {
+                changeable.UnionWith(members[r.Id]);
+            }
+
             items.Add(Body(r, today, current, members[r.Id], units.GetValueOrDefault(r.OrgUnitId ?? Guid.Empty), waiting));
         }
 
@@ -282,6 +288,7 @@ internal sealed class TrailAssignmentService(
             truncated = rows.Count == Listed,
             items,
             people,
+            numbers = await TrailPeople.NumbersAsync(db, scope, changeable, permissions, ct).ConfigureAwait(false), // everybody of the assignments that can be changed: `people` names the first ones only
         });
     }
 

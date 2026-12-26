@@ -888,6 +888,11 @@
       "columns": {
         "reopened_reason": {
           "strategy": "text"
+        },
+        "stage_log": {
+          "strategy": "json_keys",
+          "value": "reason,comment",
+          "reason": "the stages keep their codes, which the product reads; the reasons and comments people wrote are masked (S1.82a, R-2176)"
         }
       }
     },

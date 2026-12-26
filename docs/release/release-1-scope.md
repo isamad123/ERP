@@ -38,7 +38,7 @@ Owner: the coordinator keeps this file current; the product owner reads it. Basi
 | Field journeys (Part A of CR-199) | CR-199, R-1910 to R-1929 | merged |
 | Work-time trails (Part B of CR-199), per-role visibility | CR-199, R-1949 | server in review fixes; web and phone parts to start |
 | Auditor cannot open exact positions (security fix) | S1.81c, R-1927 to R-1929 | merged |
-| Early salary release | CR-201, R-2090 to R-2109 | server building; screens later |
+| Early salary release | CR-201, R-2090 to R-2109, R-2170 to R-2179 | server building; screens later |
 | Year-cycle assurance (simulation suite, monthly tie-out) | CR-202 | queued |
 | Administrator gives standard HR and payroll roles | CR-210 | in CI |
 | Items moved back from "later" releases: expense travel requests, card statements, loan changes and low-interest loan facts, multi-currency payroll and transfers, rate sources, connector screens | S1.74d, S1.75d, R-1650 reversed by R-1990 | building |

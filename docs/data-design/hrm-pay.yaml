@@ -16,7 +16,8 @@
     - [company_bank_account_id, uuid, opt, fk org.company_bank_accounts]
     - [approval_threshold, money, opt, dual approval above this total (PAY-13)]
     - [rounding_mode, "enum(half_away_from_zero,half_even)", opt, "how amounts of the group are rounded; empty = the company's setting hrm.pay.rounding_mode (S1.75b)"]
-  added_in: {S1.75b: [rounding_mode]}
+    - [early_release_enabled, bool, req, "default false; S1.82a (CR-201, R-2093, R-2099): whether early salary runs may be made for the group; every change waits for a second person"]
+  added_in: {S1.75b: [rounding_mode], S1.82a: [early_release_enabled]}
   unique: [[company_id, lower(code)]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
@@ -220,7 +221,7 @@
     - [run_no, text, req]
     - [pay_group_id, uuid, req, fk hrm.pay_groups]
     - [pay_period_id, uuid, req, fk hrm.pay_periods]
-    - [kind, "enum(regular,bonus,correction,final_settlement,advance,expense_payment,held_release)", req]
+    - [kind, "enum(regular,bonus,correction,final_settlement,advance,expense_payment,held_release,early_salary)", req]
     - [currency_code, char(3), req]
     - [snapshot_taken_at, ts, opt]
     - [calc_job_run_id, uuid, opt, fk job.runs]
@@ -235,7 +236,8 @@
   indexes: [[pay_group_id, pay_period_id]]
   # S1.62b (CR-124, CR-138; R-179, R-385): an expense_payment run pays approved claims routed payment_batch, a held_release run pays released held salaries as calculated;
   # both pay only their own inputs, never the period, and lock no attendance. Expand only.
-  enum_added_in: {S1.62b: {kind: [expense_payment, held_release]}}
+  # S1.82a (CR-201): an early_salary run pays part or all of the projected net before the period ends; its result holds the payment only and it locks no attendance. Expand only.
+  enum_added_in: {S1.62b: {kind: [expense_payment, held_release]}, S1.82a: {kind: [early_salary]}}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   # S1.08 numbering key (CR-033, Q1, Q7): the number comes from the kernel numbering service.
@@ -437,6 +439,64 @@
   reqs: [PAY-09]
   notes: A release pays the original result of the held run through a payment batch; the salary is never recalculated. Each result is paid once (hrm.payment_lines unique key).
   indexes: [[employment_id, status, "partial where status='active'"]]
+
+# S1.82a (CR-201, R-2096 to R-2106; FR-HRM-PAY-15, FR-XM-05, FR-XM-27): one person's early salary release in one pay period. Reserved when the early_salary run is made, released when
+# that run locks (the amount is then paid with it), cancelled with the run or the person's exclusion, reversed before payment. The projected figures are provisional and are kept here and
+# in the result's trace only, never as result lines, so nothing that adds up results counts them. At most one live release per employment and period (the unique key) and
+# per day, so another pay group's period of the same days is refused too (the exclusion; R-2171).
+- table: hrm.early_salary_releases
+  purpose: "A person's early salary release in a pay period: the terms, the provisional projection and the amount paid early"
+  traits: [std, co]
+  added_in: S1.82a
+  status: [reserved, released, reversed, cancelled]
+  columns:
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [pay_run_id, uuid, req, fk hrm.pay_runs; the early_salary run]
+    - [pay_period_id, uuid, req, fk hrm.pay_periods; the period paid early]
+    - [period_start, date, req, "the first day of the period paid early (R-2171: one live release a day, whatever the pay group)"]
+    - [period_end, date, req, "the last day of the period paid early"]
+    - [release_date, date, req, "facts up to this day are read, every later day is assumed as the shift plan says"]
+    - [share_percent, pct, opt, "the share of the projected net paid early; exactly one of the share and the cap"]
+    - [cap_amount, money, opt, "the most of the projected net paid early"]
+    - [payment_component_id, uuid, req, fk hrm.pay_components; carries the early payment]
+    - [recovery_component_id, uuid, req, fk hrm.pay_components; the deduction that carries already paid]
+    - [currency_code, char(3), req]
+    - [projected_gross, money, opt, "provisional: the projected month, from the last calculation of the run"]
+    - [projected_deductions, money, opt, provisional]
+    - [projected_net, money, opt, provisional]
+    - [provisional_tax, money, opt, "provisional: month end is final"]
+    - [provisional_contributions, money, opt, "provisional: the employee's contributions; month end is final"]
+    - [paid_amount, money, opt, "the amount paid early; never changes once the run is locked"]
+  unique: [[employment_id, pay_period_id, "where status in ('reserved','released')"], [pay_run_id, employment_id, "where status in ('reserved','released')"]]
+  indexes: [[employment_id, status]]
+  scope: {company: company_id, employment: employment_id}
+  checks: ["exclusion: (employment_id with =, daterange(period_start, period_end, '[]') with &&) where status in ('reserved','released')", "(share_percent is null) <> (cap_amount is null)", "share_percent is null or (share_percent > 0 and share_percent <= 100)", "cap_amount is null or cap_amount > 0", "paid_amount is null or paid_amount > 0"]
+  field_class: {share_percent: salary, cap_amount: salary, projected_gross: salary, projected_deductions: salary, projected_net: salary, provisional_tax: salary, provisional_contributions: salary, paid_amount: salary}
+  never_deleted: true
+  api_actions: [read]
+  reqs: [PAY-15, FR-XM-05, FR-XM-27]
+
+# S1.82a (CR-201): the ledger of early payments; the balance of a release is the sum of its rows, never below zero (rules.yaml hrm.tg_early_salary_transactions_rules). Written only by the
+# lock, the reopen, a result reversal, a settlement's lock and an approved write-off, each in its own transaction.
+- table: hrm.early_salary_transactions
+  purpose: "Early payment ledger (paid, recovered, returned, reversed, settlement recovery, write-off); the balance still to be taken off is the sum"
+  traits: [app, co]
+  added_in: S1.82a
+  columns:
+    - [release_id, uuid, req, fk hrm.early_salary_releases]
+    - [kind, "enum(paid,recovered,returned,reversed,settlement_recovery,write_off)", req]
+    - [amount, money, req, positive increases the balance]
+    - [txn_date, date, req]
+    - [pay_run_id, uuid, opt, fk hrm.pay_runs; the run that paid or recovered it]
+    - [result_id, uuid, opt, fk hrm.pay_results; the result that paid or recovered it]
+    - [source_id, uuid, opt, "the settlement or the written-off item (no foreign key: two kinds of source)"]
+  indexes: [[release_id], [result_id]]
+  scope: {company: company_id}
+  field_class: {amount: salary}
+  audit: false
+  audit_reason: "append-only: the row itself is the record and is never changed (S1.07 Q4)"
+  api_actions: [read]
+  reqs: [PAY-15, FR-XM-05]
 
 - table: hrm.tax_declarations
   traits: [std, co]
@@ -685,7 +745,7 @@
   traits: [std, co]
   columns:
     - [settlement_id, uuid, req, fk hrm.final_settlements]
-    - [kind, "enum(pending_salary,leave_encashment,gratuity,notice_pay,notice_recovery,loan_recovery,advance_recovery,bond_recovery,bonus,tax_adjustment,pf_payout,other,asset_recovery)", req]
+    - [kind, "enum(pending_salary,leave_encashment,gratuity,notice_pay,notice_recovery,loan_recovery,advance_recovery,bond_recovery,bonus,tax_adjustment,pf_payout,other,asset_recovery,early_salary_recovery)", req]
     - [component_id, uuid, opt, fk hrm.pay_components]
     - [amount, money, req]
     - [basis, json, req]
@@ -698,7 +758,7 @@
     - [result_line_id, uuid, opt, "the pay_result_lines row of the final-settlement run that paid the line; cleared when the run's results are replaced (S1.43)"]
     - [steps, json, opt, "the calculator's trace: every step with its numbers (S1.43; salary class)"]
   added_in: {S1.43: [source, line_status, reason_key, note, item_id, source_id, result_line_id, steps]}
-  enum_added_in: {S1.43: {kind: [asset_recovery]}}
+  enum_added_in: {S1.43: {kind: [asset_recovery]}, S1.82a: {kind: [early_salary_recovery]}}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   field_class: {amount: salary, steps: salary}

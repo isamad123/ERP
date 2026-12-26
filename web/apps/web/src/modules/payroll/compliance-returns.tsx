@@ -83,7 +83,7 @@ function MakeReturnDialog({ onOpenChange }: { onOpenChange: (open: boolean) => v
   const options = (templates.data ?? []).filter((x) => x.kind === 'return' && x.isActive && (!activeCompany || x.companyId === activeCompany.id));
   const chosen = options.find((x) => x.id === template);
   // S1.62b (review S1.62 finding 3): a held-salary release run is never offered: its salary is reported by the run that held it.
-  const available = (finals.data ?? []).filter((r) => r.companyId === chosen?.companyId && r.kind !== 'held_release');
+  const available = (finals.data ?? []).filter((r) => r.companyId === chosen?.companyId && r.kind !== 'held_release' && r.kind !== 'early_salary');
   const make = useMutation({
     mutationFn: () => returnsApi.generate({ templateId: template, payRunIds: runs, periodLabel: period.trim(), ...(reason.trim() ? { reason: reason.trim() } : {}) }),
     onSuccess: async () => { toast.success(t('cpl.ret.made')); await queryClient.invalidateQueries({ queryKey: RETURNS_KEY }); onOpenChange(false); },

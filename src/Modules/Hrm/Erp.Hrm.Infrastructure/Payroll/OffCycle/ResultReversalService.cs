@@ -154,6 +154,13 @@ internal sealed class ResultReversalService(
             return AlreadyReversed;
         }
 
+        // S1.82a (CR-201): an early payment that a locked run already took off is part of that run's result; the person was paid the rest there.
+        if (run.Kind == PayRunKinds.EarlySalary && await EarlySalary.EarlySalaryLedger.OfResultAsync(db, result, ct).ConfigureAwait(false) is { } release
+            && await EarlySalary.EarlySalaryLedger.BalanceAsync(db, release.Id, ct).ConfigureAwait(false) != release.PaidAmount)
+        {
+            return EarlySalary.EarlySalaryRuns.Recovered;
+        }
+
         // S1.62b: a held result that a held_release run pays (or reserved) is paid; reversing it would pay the period a second time (the database refuses it too).
         if (await db.Set<SalaryHold>().AsNoTracking().AnyAsync(h => h.HeldFromRunId == result.PayRunId && h.EmploymentId == result.EmploymentId && h.ReleaseRunId != null, ct).ConfigureAwait(false))
         {
@@ -201,7 +208,7 @@ internal sealed class ResultReversalService(
     /// counts and holds the result against a new line), its payslip superseded, the one-time inputs the result used given back (pending, for any run of the period that
     /// pays them: the correction run), the journal's event of the figures booked back, and a security event of kind <c>override</c> for the FR-XM-32 exception report.
     /// </summary>
-    internal static async Task<HeldChangeProblem?> ApplyAsync(HrmDbContext db, ReversalPlan plan, HeldChange change, Guid approver, DateTimeOffset now, bool apply, IAuditEvents audit, DbTransaction transaction,
+    internal static async Task<HeldChangeProblem?> ApplyAsync(HrmDbContext db, ReversalPlan plan, HeldChange change, Guid approver, DateTimeOffset now, DateOnly today, IPayRunStages stages, bool apply, IAuditEvents audit, DbTransaction transaction,
         IReadOnlyList<IStatutoryCalculator> calculators, CancellationToken ct)
     {
         var reason = change.Reason?.Trim();
@@ -229,6 +236,12 @@ internal sealed class ResultReversalService(
         if (await SalaryHoldService.OwnPayAsync(db, result.EmploymentId, approver, ct).ConfigureAwait(false))
         {
             return new HeldChangeProblem(OwnPay, Forbidden: true);
+        }
+
+        // S1.82a (R-2176): the reversal of an early payment and the lock of the run that takes it off follow each other, so one of them always answers in words.
+        if (apply && await db.Set<PayRun>().AsNoTracking().FirstAsync(r => r.Id == result.PayRunId, ct).ConfigureAwait(false) is { Kind: PayRunKinds.EarlySalary } early)
+        {
+            await EarlySalary.EarlySalaryLedger.HoldPeriodAsync(db, early, ct).ConfigureAwait(false);
         }
 
         if (await RefusalAsync(db, result, ct).ConfigureAwait(false) is { } refused)
@@ -271,6 +284,24 @@ internal sealed class ResultReversalService(
 
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
 
+        // S1.82a (CR-201): a reversed early payment no longer counts; what a reversed result of the month took off is given back, and the correction run takes it off again.
+        // Dated by the company's own day (R-2176).
+        if (run.Kind == PayRunKinds.EarlySalary)
+        {
+            try
+            {
+                await EarlySalary.EarlySalaryLedger.ReverseAsync(db, result, today, now, approver, ct).ConfigureAwait(false);
+            }
+            catch (DbUpdateException ex) when (EarlySalary.EarlySalaryLedger.BalanceChanged(ex))
+            {
+                return new HeldChangeProblem(EarlySalary.EarlySalaryRuns.Recovered);
+            }
+        }
+        else
+        {
+            await EarlySalary.EarlySalaryLedger.ReturnAsync(db, run, result.Id, today, now, approver, ct).ConfigureAwait(false);
+        }
+
         // S1.44b (review H1): the provident fund entries of the reversed result are taken back, so the correction run's lock does not credit them a second time.
         try
         {
@@ -306,6 +337,11 @@ internal sealed class ResultReversalService(
             ["requested_by"] = change.RequestedBy,
             ["approved_by"] = approver,
         };
+        if (run.Kind == PayRunKinds.EarlySalary && await EarlySalary.EarlySalaryReads.ReleaseDateAsync(db, run.Id, ct).ConfigureAwait(false) is { } releaseDate)
+        {
+            payload["release_date"] = releaseDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); // the journal booked the payment on this date
+        }
+
         payload.Remove("totals"); // the event carries the figures by component and allocation only (the journal), never the employee's own net
         db.Add(new OutboxMessage
         {
@@ -331,6 +367,14 @@ internal sealed class ResultReversalService(
             approved_by = approver,
             request_id = change.RequestId,
         }, transaction, ct).ConfigureAwait(false);
+
+        // S1.82a (R-2170): when nothing of the early run is left to pay (everybody else is paid already, or nobody is left), no payment will ever complete it: it is paid now, or its month could
+        // never close.
+        if (run.Kind == PayRunKinds.EarlySalary && await Payments.PaymentBatchService.SettledAsync(db, run.Id, ct).ConfigureAwait(false))
+        {
+            await stages.MarkPaidAsync(run.Id, approver, transaction, ct).ConfigureAwait(false);
+        }
+
         return null;
     }
 }
@@ -370,13 +414,14 @@ internal sealed class ResultReversalHandler(IServiceProvider services, IDataScop
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, ct).ConfigureAwait(false);
         var now = clock.UtcNow;
-        var problem = await ResultReversalService.ApplyAsync(db, plan, change, actor.UserId, now, apply, audit, transaction,
+        var today = await ActivatorUtilities.CreateInstance<EmploymentApplier>(services, db).TodayAsync(plan.CompanyId, now, ct).ConfigureAwait(false);
+        var stages = ActivatorUtilities.CreateInstance<Stages.PayRunStages>(services, db); // on the decision's own connection
+        var problem = await ResultReversalService.ApplyAsync(db, plan, change, actor.UserId, now, today, stages, apply, audit, transaction,
             [.. services.GetServices<IStatutoryCalculator>().OrderBy(c => c.Code, StringComparer.Ordinal)], ct).ConfigureAwait(false);
         if (problem is null && apply)
         {
             // The claims the result paid wait again: what the company paid to the card issuer meanwhile comes off them first (review S1.75d M1).
             var person = await db.Set<PayResult>().AsNoTracking().Where(r => r.Id == plan.ResultId).Select(r => r.EmploymentId).FirstAsync(ct).ConfigureAwait(false);
-            var today = await new EmploymentApplier(db, services.GetRequiredService<Erp.Kernel.Contracts.Settings.ISettings>(), Policies.PolicyResolver.For(db, services)).TodayAsync(plan.CompanyId, now, ct).ConfigureAwait(false);
             await Expenses.ExpenseSettlement.RetryLateAsync(db, [person], today, now, actor.UserId, ct).ConfigureAwait(false);
         }
 

@@ -27,7 +27,7 @@ public static partial class PortableExportRules
         card_statement_lines card_statements change_requests check_ins checklist_items checklist_template_items checklist_templates checklists company_contribution_shares
         company_contribution_workers company_contributions compensation_assignments compensation_lines compliance_obligations compliance_tasks
         consumable_entitlements consumable_issues contracts course_sessions courses critical_roles device_user_maps duty_requests
-        employee_bank_accounts employee_documents employee_letters employment_assignments employment_events employment_statutory_registrations
+        early_salary_releases early_salary_transactions employee_bank_accounts employee_documents employee_letters employment_assignments employment_events employment_statutory_registrations
         employments exchange_rates expense_categories expense_claim_lines expense_claims expiry_reminders feedback_entries field_duty_assignments
         field_journey_day_people field_journey_days field_journey_members field_journeys
         final_settlement_items final_settlement_lines final_settlements form_definitions form_responses form_versions geo_fences goal_updates

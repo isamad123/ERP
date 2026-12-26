@@ -24,7 +24,8 @@
         "loan",
         "expense",
         "expense_reimbursement",
-        "held_salary_release"
+        "held_salary_release",
+        "early_salary_payment"
       ]
     },
     "sourceKey": {

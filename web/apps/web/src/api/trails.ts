@@ -29,7 +29,9 @@ export interface TrailRules {
   displayDelayMinutes: number; batteryFloorPercent: number | null; pauseAllowed: boolean; pausesPerDay: number | null; pauseMaxMinutes: number | null; approvalAbove: number | null;
   viewers: TrailViewer[]; protectedEmploymentIds: string[];
 }
-export interface TrailPolicy { companyId: string; enabled: boolean; missing: string | null; changeWaiting: boolean; rules: TrailRules | null }
+/** The number of somebody an answer holds; people the viewer may not read are not named (R-2332). */
+export interface TrailNumber { employmentId: string; employeeNo: string }
+export interface TrailPolicy { companyId: string; enabled: boolean; missing: string | null; changeWaiting: boolean; rules: TrailRules | null; protectedPeople: TrailNumber[] }
 export type TrailRulesWrite = Partial<Omit<TrailRules, 'id' | 'versionNo' | 'viewers'>> & { companyId: string; viewers: TrailViewer[]; reason: string | null; basedOn: number };
 
 export interface TrailNoticeText { language: string; title: string; body: string }
@@ -42,7 +44,7 @@ export interface TrailAssignment {
   id: string; seriesId: string; targetKind: TrailTarget; employmentIds: string[]; rule: { conditions: RuleCondition[] } | null; orgUnitId: string | null; unitName: Record<string, string> | null;
   includeSubUnits: boolean; peopleCount: number; reason: string; validFrom: string; validTo: string; state: 'planned' | 'active' | 'ended' | 'withdrawn'; current: boolean; changeWaiting: boolean; rowVersion: number;
 }
-export interface TrailAssignments { today: string; earliest: string; approvalAbove: number | null; truncated: boolean; items: TrailAssignment[]; people: TrailPerson[] }
+export interface TrailAssignments { today: string; earliest: string; approvalAbove: number | null; truncated: boolean; items: TrailAssignment[]; people: TrailPerson[]; numbers: TrailNumber[] }
 export interface TrailAssignmentWrite {
   companyId: string; targetKind: TrailTarget; employmentIds?: string[]; rule?: { conditions: RuleCondition[] }; orgUnitId?: string; includeSubUnits?: boolean; validFrom: string | null; validTo: string | null; reason: string; rowVersion?: number;
 }

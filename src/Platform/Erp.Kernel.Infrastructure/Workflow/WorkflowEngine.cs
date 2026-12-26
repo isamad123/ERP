@@ -119,7 +119,7 @@ public sealed partial class WorkflowEngine(
 
         await RunActionsAsync(work, new Request(instance, type, route, fields, values), ActionTriggers.Submitted, null, cancellationToken).ConfigureAwait(false);
         await work.FlushAsync(cancellationToken).ConfigureAwait(false);
-        return new WorkflowStarted(instance.Id, "running", opened);
+        return new WorkflowStarted(instance.Id, "running", opened) { CannotAssign = await CannotAssignReasonAsync(work, opened, cancellationToken).ConfigureAwait(false) };
     }
 
     public async Task<WorkflowStarted> ResubmitAsync(string documentType, Guid documentId, IReadOnlyDictionary<string, JsonElement> values, DbTransaction transaction, CancellationToken cancellationToken)
@@ -172,7 +172,7 @@ public sealed partial class WorkflowEngine(
 
         await RunActionsAsync(work, new Request(running, type, route, fields, prepared), ActionTriggers.Submitted, null, cancellationToken).ConfigureAwait(false);
         await work.FlushAsync(cancellationToken).ConfigureAwait(false);
-        return new WorkflowStarted(instance.Id, "running", opened);
+        return new WorkflowStarted(instance.Id, "running", opened) { CannotAssign = await CannotAssignReasonAsync(work, opened, cancellationToken).ConfigureAwait(false) };
     }
 
     // ================================================================== routing
@@ -381,6 +381,10 @@ public sealed partial class WorkflowEngine(
         await work.HistoryAsync(request.Instance.Id, id, "cannot_assign", work.Actor, null, new { step = step.Key, reason }, ct).ConfigureAwait(false);
         return id;
     }
+
+    /// <summary>The reason recorded by <see cref="CannotAssignAsync"/> for the only task opened, or null when the step was given to somebody.</summary>
+    private static async Task<string?> CannotAssignReasonAsync(WorkflowWork work, List<Guid> opened, CancellationToken ct) =>
+        opened.Count != 1 ? null : await work.ScalarAsync<string?>("select max(details ->> 'reason') from wf.workflow_history where task_id = $1 and event = 'cannot_assign'", ct, opened[0]).ConfigureAwait(false);
 
     /// <summary>When a task opened now on the step becomes late (ruling Q9, S1.10b ruling P3).</summary>
     private static async Task<DateTimeOffset> DueAtAsync(WorkflowWork work, Request request, string stepKey, CancellationToken ct, DateTimeOffset? arrived = null)

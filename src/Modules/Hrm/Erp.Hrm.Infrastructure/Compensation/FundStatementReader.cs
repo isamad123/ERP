@@ -38,6 +38,9 @@ internal sealed class FundStatementReader(
     EmploymentApplier applier)
 {
     public const string EntityType = "hrm.provident_fund_accounts";
+
+    /// <summary>The code of the statement's template (one per language).</summary>
+    public const string TemplateCode = "pf_statement";
     public const string RangeInvalid = "errors.hrm.fund.range_invalid";
 
     private static readonly string[] AmountFields = ["amount"];
