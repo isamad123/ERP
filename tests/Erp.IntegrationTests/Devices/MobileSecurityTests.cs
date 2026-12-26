@@ -1,0 +1,424 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Identity;
+using Erp.IntegrationTests.Tenancy;
+using Erp.Kernel.Api.Identity;
+using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
+using Erp.Kernel.Infrastructure.Identity;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.IdentityModel.JsonWebTokens;
+
+namespace Erp.IntegrationTests.Devices;
+
+/// <summary>
+/// The server half of the Release 1.1 mobile security review (slice S1.76b, finding 6; docs/security/release-1.1-mobile-review.md) through the real pipeline and a real
+/// database: a phone's tokens of one customer do nothing on another customer's host, an altered device claim and a copied refresh token are refused, every limit of the phone
+/// rates answers with a retry hint, one address cannot go on guessing sign-ins (R-574), every sign-in, failure, registration, refusal, revoke and wipe is a security event tied to
+/// its request by the correlation id the phone was answered, and no token, password, installation identifier or idempotency key reaches a log line at any level.
+/// </summary>
+[Collection(TenancyGroup.Name)]
+public sealed class MobileSecurityTests(TenancyFixture fx) : IAsyncLifetime
+{
+    private static readonly SemaphoreSlim ProvisionGate = new(1, 1);
+    private static string? provisionedFor;
+
+    /// <summary>The limit of this host: the shipped one (asserted below) would only make the test slower.</summary>
+    private const int Failures = 6;
+
+    private readonly Capture _logs = new();
+    private SignInThrottleOptions _shipped = null!;
+    private IdentityHarness h = null!;
+
+    private string C => "msa" + fx.Suffix;
+
+    private string Other => "msb" + fx.Suffix;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        await ProvisionGate.WaitAsync(Ct);
+        try
+        {
+            if (provisionedFor != fx.Suffix)
+            {
+                foreach (var code in new[] { C, Other })
+                {
+                    await fx.ProvisionAsync(code, Ct);
+                    await fx.SetClaimAsync(code, "addons", new JsonArray("mobile.apps"), Ct);
+                }
+
+                provisionedFor = fx.Suffix;
+            }
+        }
+        finally
+        {
+            ProvisionGate.Release();
+        }
+
+        var clock = new TestClock();
+        var app = await fx.StartAppAsync(null, Ct, services =>
+        {
+            services.RemoveAll<Erp.BuildingBlocks.Domain.Time.IClock>();
+            services.AddSingleton<Erp.BuildingBlocks.Domain.Time.IClock>(clock);
+            services.AddSingleton<IStartupFilter, TestRemoteAddressFilter>();
+            services.AddSingleton<ILoggerProvider>(_logs);
+            _shipped = (SignInThrottleOptions)services.Single(d => d.ServiceType == typeof(SignInThrottleOptions)).ImplementationInstance!;
+            services.RemoveAll<SignInThrottleOptions>();
+            services.AddSingleton(new SignInThrottleOptions { FailuresPerAddressPerMinute = Failures });
+            services.Configure<LoggerFilterOptions>(o =>
+            {
+                o.Rules.Clear();
+                o.MinLevel = LogLevel.Trace; // every line of every level, the framework's too
+            });
+        });
+        h = new IdentityHarness(fx, app, clock);
+    }
+
+    public ValueTask DisposeAsync() => h.App.DisposeAsync();
+
+    private sealed record Phone(Guid User, string Login, string Install, string Access, string Refresh)
+    {
+        public Guid Device { get; } = Guid.Parse((string)new JsonWebTokenHandler().ReadJsonWebToken(Access).GetClaim("did").Value);
+    }
+
+    private sealed record Reply(HttpStatusCode Status, string Body, string? Correlation, string? RetryAfter)
+    {
+        public string? Text(string name) => Body.Length > 0 && JsonDocument.Parse(Body).RootElement is { ValueKind: JsonValueKind.Object } o && o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+    }
+
+    private static object Device(string install) => new { installId = install, platform = "android", appVersion = "1.4.0", osVersion = "14", model = "Pixel Test" };
+
+    private async Task<Reply> SendAsync(string code, HttpMethod method, string path, object? body = null, string? token = null, string? address = null, string? key = null)
+    {
+        using var client = TenancyFixture.Client(h.App, TenancyFixture.HostOf(code), token);
+        using var request = new HttpRequestMessage(method, path) { Content = body is null ? null : new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
+        if (address is not null)
+        {
+            request.Headers.Add("X-Test-Remote-Address", address);
+        }
+
+        if (key is not null)
+        {
+            request.Headers.Add("Idempotency-Key", key);
+        }
+
+        using var response = await client.SendAsync(request, Ct);
+        return new Reply(response.StatusCode, await response.Content.ReadAsStringAsync(Ct),
+            response.Headers.TryGetValues(Erp.Kernel.Api.Audit.AuditCorrelation.Header, out var c) ? c.Single() : null, response.Headers.RetryAfter?.ToString());
+    }
+
+    private Task<Reply> SignInAsync(string code, string login, string install, string password = IdentityHarness.Password, string? address = null) =>
+        SendAsync(code, HttpMethod.Post, "/api/iam/auth/sign-in", new { login, password, device = Device(install) }, address: address);
+
+    private async Task<Phone> PhoneAsync(string code)
+    {
+        var (user, login, _) = await h.ActiveUserAsync(code, Ct);
+        var install = "inst-" + Guid.NewGuid().ToString("N");
+        var signIn = await SignInAsync(code, login, install);
+        Assert.True(signIn.Status == HttpStatusCode.OK, signIn.Body);
+        return new Phone(user, login, install, signIn.Text("accessToken")!, signIn.Text("refreshToken")!);
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-08")]
+    [Trait("Requirement", "FR-HRM-API-05")]
+    [Trait("Requirement", "FR-KRN-TEN-03")]
+    public async Task FR_HRM_MSEC_08_S176b_a_phones_tokens_do_nothing_on_another_customers_host_and_an_altered_device_claim_is_refused()
+    {
+        var phone = await PhoneAsync(C);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(C, HttpMethod.Get, "/api/kernel/mobile/policy", token: phone.Access)).Status);
+
+        // The access token, the refresh token (named with the right installation) and the wipe proof of customer A on customer B's host.
+        foreach (var path in new[] { "/api/kernel/mobile/policy", "/api/iam/me/devices", "/api/sync/entities", "/api/kernel/me" })
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(Other, HttpMethod.Get, path, token: phone.Access)).Status);
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(Other, HttpMethod.Post, "/api/iam/auth/refresh", new { refreshToken = phone.Refresh, device = Device(phone.Install) })).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(Other, HttpMethod.Post, "/api/iam/auth/device-wipe", new { refreshToken = phone.Refresh })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(C, HttpMethod.Get, "/api/kernel/mobile/policy", token: phone.Access)).Status); // nothing of it touched the phone at home
+
+        // The device claim is part of the signed token: taken out (to pass as a browser) or changed to another phone, the token is worth nothing.
+        var parts = phone.Access.Split('.');
+        var claims = JsonNode.Parse(Encoding.UTF8.GetString(Microsoft.IdentityModel.Tokens.Base64UrlEncoder.DecodeBytes(parts[1])))!.AsObject();
+        claims.Remove("did");
+        var asBrowser = Rebuilt(parts, claims);
+        claims["did"] = Guid.NewGuid().ToString();
+        foreach (var forged in new[] { asBrowser, Rebuilt(parts, claims) })
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(C, HttpMethod.Get, "/api/kernel/mobile/policy", token: forged)).Status);
+        }
+
+        // Signed by this customer's key but naming another person's phone (a server defect would be needed to make one): refused by the registry check.
+        var second = await PhoneAsync(C);
+        var session = Guid.Parse((string)new JsonWebTokenHandler().ReadJsonWebToken(phone.Access).GetClaim("sid").Value);
+        var mixed = await SendAsync(C, HttpMethod.Get, "/api/kernel/mobile/policy", token: fx.SessionToken(C, phone.User, session, second.Device));
+        Assert.Equal("errors.iam.session.ended", mixed.Text("title"));
+    }
+
+    private static string Rebuilt(string[] parts, JsonObject claims) => parts[0] + "." + Microsoft.IdentityModel.Tokens.Base64UrlEncoder.Encode(claims.ToJsonString()) + "." + parts[2];
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-08")]
+    [Trait("Requirement", "FR-HRM-API-07")]
+    public async Task FR_HRM_API_07_S176b_the_person_and_customer_limits_answer_429_with_their_name_and_the_seconds_to_wait()
+    {
+        var one = await PhoneAsync(C);
+        var install = "inst-" + Guid.NewGuid().ToString("N");
+        var again = await SignInAsync(C, one.Login, install); // the same person's second phone
+        var two = again.Text("accessToken")!;
+        foreach (var (setting, limit, calls) in new[] { ("itg.mobile.rate_per_minute.user", "user", 10), ("itg.mobile.tenant_rate_per_minute", "tenant", 100) }) // the lowest values the settings take
+        {
+            var restore = await h.SetSettingAsync(C, setting, calls.ToString(System.Globalization.CultureInfo.InvariantCulture), null, Ct);
+            try
+            {
+                h.Clock.Advance(TimeSpan.FromSeconds(60 - h.Clock.UtcNow.Second)); // the start of a minute window
+                for (var i = 0; i < calls; i++)
+                {
+                    Assert.Equal(HttpStatusCode.OK, (await SendAsync(C, HttpMethod.Get, "/api/kernel/mobile/policy", token: i % 2 == 0 ? one.Access : two)).Status);
+                }
+
+                var limited = await SendAsync(C, HttpMethod.Get, "/api/kernel/mobile/policy", token: two);
+                Assert.Equal(HttpStatusCode.TooManyRequests, limited.Status);
+                Assert.Equal("errors.api.rate_limited", limited.Text("title"));
+                Assert.Equal(limit, limited.Text("limit"));
+                Assert.Equal("60", limited.RetryAfter);
+            }
+            finally
+            {
+                await restore();
+            }
+        }
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-08")]
+    [Trait("Requirement", "NFR-05")]
+    public async Task FR_HRM_MSEC_08_R_574_S176b_one_address_is_stopped_after_its_failed_sign_ins_and_nobody_elses_sign_in_is()
+    {
+        const string Attacker = "203.0.113.7";
+        var phone = await PhoneAsync(C);
+        h.Clock.Advance(TimeSpan.FromSeconds(60 - h.Clock.UtcNow.Second));
+
+        Assert.Equal(60, _shipped.FailuresPerAddressPerMinute); // on without any setting
+
+        // Failures in one minute from one address, each against another name, so no account's lockout would ever see them.
+        for (var i = 0; i < Failures; i++)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await SignInAsync(C, "nobody" + i, phone.Install, "Wrong-Pass-1", Attacker)).Status);
+        }
+
+        // Then a wait, also for the right password and for the other customer: the answer says nothing about an account.
+        foreach (var (code, login) in new[] { (C, phone.Login), (Other, phone.Login), (C, "nobody") })
+        {
+            var stopped = await SignInAsync(code, login, phone.Install, address: Attacker);
+            Assert.Equal(HttpStatusCode.TooManyRequests, stopped.Status);
+            Assert.Equal("errors.api.rate_limited", stopped.Text("title"));
+            Assert.Equal("address", stopped.Text("limit"));
+            Assert.Equal("60", stopped.RetryAfter);
+        }
+
+        // An open session goes on from that address (a refresh and its failures never count), and another address signs in.
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(C, HttpMethod.Get, "/api/kernel/mobile/policy", token: phone.Access, address: Attacker)).Status);
+        for (var i = 0; i < Failures + 2; i++)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(C, HttpMethod.Post, "/api/iam/auth/refresh", new { refreshToken = Guid.NewGuid().ToString("N") + ".wrong", device = Device(phone.Install) }, address: Attacker)).Status);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await SignInAsync(C, phone.Login, phone.Install, address: "203.0.113.8")).Status);
+
+        // One line for the operator, without the address; every attempt is in the customer's sign-in log with it. The next minute opens again.
+        var line = Assert.Single(_logs.Lines, l => l.Contains("Erp.SignInThrottle", StringComparison.Ordinal));
+        Assert.DoesNotContain(Attacker, line, StringComparison.Ordinal);
+        Assert.Equal((long)Failures, await h.CountAsync(C, "select count(*) from iam.login_attempts where outcome <> 'success' and ip_address = $1", Ct, IPAddress.Parse(Attacker)));
+        h.Clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(HttpStatusCode.OK, (await SignInAsync(C, phone.Login, phone.Install, address: Attacker)).Status);
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-04")]
+    [Trait("Requirement", "FR-HRM-MOB-26")]
+    [Trait("Requirement", "FR-KRN-TEN-09")]
+    public async Task FR_HRM_MSEC_04_MOB_26_S176b_R_1979_a_read_only_customer_takes_the_step_up_of_a_password_unlock_and_nothing_else_and_a_locked_one_refuses_it()
+    {
+        var code = "msr" + fx.Suffix; // its licence is moved: a customer of its own
+        await fx.ProvisionAsync(code, Ct);
+        await fx.SetClaimAsync(code, "addons", new JsonArray("mobile.apps"), Ct);
+        var phone = await PhoneAsync(code);
+        Task<Reply> StepUpAsync(string password) => SendAsync(code, HttpMethod.Post, "/api/iam/step-up", new { currentPassword = password }, phone.Access);
+
+        await fx.SetDaysAfterEndAsync(code, 20, Ct); // read-only: grace is over, the 30 days before the lock have begun
+        var stepped = await StepUpAsync(IdentityHarness.Password);
+        Assert.True(stepped.Status == HttpStatusCode.OK, stepped.Body);
+        Assert.Equal(1, await h.CountAsync(code, "select count(*) from iam.sessions where device_id = $1 and step_up_at is not null", Ct, phone.Device));
+
+        // A wrong password is still refused and still counts towards the account's lockout: the open door is no place to guess.
+        Assert.Equal(HttpStatusCode.BadRequest, (await StepUpAsync("Wrong-Pass-1")).Status);
+        Assert.Equal(1, await h.CountAsync(code, "select count(*) from iam.user_credentials where user_id = $1 and failed_attempts = 1", Ct, phone.User));
+
+        // The step-up opens no change: another step of the person's own, one beside it in the same class of endpoints, is refused as before.
+        var change = await SendAsync(code, HttpMethod.Post, $"/api/iam/me/devices/{phone.Device}/revoke", new { reason = "lost" }, phone.Access);
+        Assert.Equal((HttpStatusCode.Forbidden, "errors.tenant.read_only"), (change.Status, change.Text("title")));
+
+        await fx.SetDaysAfterEndAsync(code, 60, Ct); // locked: refused, right password or wrong
+        foreach (var password in new[] { IdentityHarness.Password, "Wrong-Pass-1" })
+        {
+            var locked = await StepUpAsync(password);
+            Assert.Equal((HttpStatusCode.Forbidden, "errors.licence.locked"), (locked.Status, locked.Text("title")));
+        }
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-14")]
+    public async Task FR_HRM_MSEC_14_S176b_a_role_has_its_own_lock_and_session_times_and_the_shortest_of_a_persons_roles_applies_to_nobody_else()
+    {
+        var (user, login, _) = await h.ActiveUserAsync(C, Ct);
+        var other = await PhoneAsync(C);
+        await using (var owner = await h.OwnerAsync(C, Ct))
+        {
+            foreach (var (lockAfter, idle, absolute) in new[] { (3, 600, 4000), (2, 700, 3000) }) // two roles: neither is the stricter one in everything
+            {
+                var role = Guid.CreateVersion7();
+                await IdentityHarness.ExecAsync(owner, "insert into iam.roles (id, code, name_i18n, source, created_at, created_by, updated_at, updated_by) values ($1, $2, '{\"en\":\"Phone rules\"}', 'tenant', now(), $3, now(), $3)",
+                    Ct, role, "r" + Guid.NewGuid().ToString("N")[..12], BaselineSeed.SystemUserId);
+                await IdentityHarness.ExecAsync(owner, "insert into iam.user_roles (id, user_id, role_id, company_id, reason, valid_from, created_at, created_by, updated_at, updated_by) values ($1, $2, $3, null, 'test', current_date - 1, now(), $4, now(), $4)",
+                    Ct, Guid.CreateVersion7(), user, role, BaselineSeed.SystemUserId);
+                foreach (var (key, minutes) in new[] { ("iam.mobile.inactivity_lock_minutes", lockAfter), ("iam.mobile.session_inactive_minutes", idle), ("iam.mobile.session_absolute_minutes", absolute) })
+                {
+                    await IdentityHarness.ExecAsync(owner, "insert into cfg.setting_values (id, setting_key, layer, scope_id, value, created_at, created_by, updated_at, updated_by) values ($1, $2, 'role', $3, to_jsonb($4::int), now(), $5, now(), $5)",
+                        Ct, Guid.CreateVersion7(), key, role, minutes, BaselineSeed.SystemUserId);
+                }
+            }
+        }
+
+        async Task<(int Lock, int Idle, int Absolute)> PolicyAsync(string access)
+        {
+            var policy = JsonDocument.Parse((await SendAsync(C, HttpMethod.Get, "/api/kernel/mobile/policy", token: access)).Body).RootElement;
+            return (policy.GetProperty("inactivityLockMinutes").GetInt32(), policy.GetProperty("sessionIdleMinutes").GetInt32(), policy.GetProperty("sessionAbsoluteMinutes").GetInt32());
+        }
+
+        var signIn = await SignInAsync(C, login, "inst-" + Guid.NewGuid().ToString("N"));
+        Assert.Equal((2, 600, 3000), await PolicyAsync(signIn.Text("accessToken")!));
+        Assert.Equal((5, 10080, 43200), await PolicyAsync(other.Access)); // somebody without the roles keeps the customer's values
+
+        // The server applies the times itself, not only the app: the session it made ends after them.
+        Assert.Equal(1, await h.CountAsync(C, "select count(*) from iam.sessions where user_id = $1 and device_id is not null and expires_at - created_at <= interval '3000 minutes'", Ct, user));
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-13")]
+    [Trait("Requirement", "FR-HRM-API-10")]
+    [Trait("Requirement", "FR-HRM-MSEC-04")]
+    public async Task FR_HRM_MSEC_13_API_10_S176b_every_step_of_a_phones_life_is_a_security_event_with_the_correlation_id_the_phone_was_answered()
+    {
+        var (_, login, _) = await h.ActiveUserAsync(C, Ct);
+        var install = "inst-" + Guid.NewGuid().ToString("N");
+
+        async Task RecordedAsync(Reply reply, params string[] events)
+        {
+            Assert.NotNull(reply.Correlation);
+            foreach (var type in events)
+            {
+                Assert.True(await h.CountAsync(C, "select count(*) from aud.security_events where event_type = $1 and details ->> 'correlation_id' = $2", Ct, type, reply.Correlation!) == 1,
+                    $"{type} is not recorded once with the request's correlation id");
+            }
+        }
+
+        var failed = await SignInAsync(C, login, install, "Wrong-Pass-1");
+        Assert.Equal(HttpStatusCode.Unauthorized, failed.Status);
+        await RecordedAsync(failed, "iam.sign_in_failed");
+
+        var signIn = await SignInAsync(C, login, install);
+        await RecordedAsync(signIn, "iam.sign_in_succeeded", "iam.device.registered");
+        var access = signIn.Text("accessToken")!;
+        var refresh = signIn.Text("refreshToken")!;
+        var device = Guid.Parse((string)new JsonWebTokenHandler().ReadJsonWebToken(access).GetClaim("did").Value);
+
+        await RecordedAsync(await SendAsync(C, HttpMethod.Post, "/api/iam/step-up", new { currentPassword = IdentityHarness.Password }, access), "iam.step_up_granted");
+
+        // A copied refresh token on another phone ends the session and leaves its trace.
+        var copied = await SendAsync(C, HttpMethod.Post, "/api/iam/auth/refresh", new { refreshToken = refresh, device = Device("inst-" + Guid.NewGuid().ToString("N")) });
+        Assert.Equal(HttpStatusCode.Unauthorized, copied.Status);
+        await RecordedAsync(copied, "iam.device.binding_mismatch");
+        Assert.Equal("errors.iam.session.ended", (await SendAsync(C, HttpMethod.Get, "/api/kernel/mobile/policy", token: access)).Text("title"));
+
+        signIn = await SignInAsync(C, login, install);
+        refresh = signIn.Text("refreshToken")!;
+        await RecordedAsync(await SendAsync(C, HttpMethod.Post, $"/api/iam/devices/{device}/block", new { reason = "check" }, h.AdminToken(C)), "iam.device.blocked");
+        await RecordedAsync(await SignInAsync(C, login, install), "iam.device.sign_in_refused");
+        await RecordedAsync(await SendAsync(C, HttpMethod.Post, $"/api/iam/devices/{device}/trust", new { reason = "checked" }, h.AdminToken(C)), "iam.device.trusted");
+        signIn = await SignInAsync(C, login, install);
+        refresh = signIn.Text("refreshToken")!;
+        await RecordedAsync(await SendAsync(C, HttpMethod.Post, $"/api/iam/devices/{device}/revoke", new { reason = "lost" }, h.AdminToken(C)), "iam.device.revoked");
+        var wiped = await SendAsync(C, HttpMethod.Post, "/api/iam/auth/device-wipe", new { refreshToken = refresh });
+        Assert.Equal(HttpStatusCode.NoContent, wiped.Status);
+        await RecordedAsync(wiped, "iam.device.wipe_confirmed");
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-API-13")]
+    [Trait("Requirement", "FR-HRM-MSEC-02")]
+    public async Task FR_HRM_API_13_MSEC_02_S176b_no_token_password_installation_or_key_of_a_phone_reaches_a_log_line_at_any_level()
+    {
+        var phone = await PhoneAsync(C);
+        const string Wrong = "Wrong-Pass-S176b";
+        var key = "k-" + Guid.NewGuid().ToString("N");
+        await SignInAsync(C, phone.Login, phone.Install, Wrong);
+        await SendAsync(C, HttpMethod.Post, "/api/iam/step-up", new { currentPassword = Wrong }, phone.Access);
+        var refreshed = await SendAsync(C, HttpMethod.Post, "/api/iam/auth/refresh", new { refreshToken = phone.Refresh, device = Device(phone.Install) });
+        var access = refreshed.Text("accessToken")!;
+        var refresh = refreshed.Text("refreshToken")!;
+        await SendAsync(C, HttpMethod.Get, "/api/kernel/me", token: access);
+        await SendAsync(C, HttpMethod.Get, "/api/sync/receipts?key=" + key, token: access);
+        await SendAsync(C, HttpMethod.Post, "/api/kernel/me", new { }, access, key: key); // a key where none belongs
+        await SendAsync(C, HttpMethod.Post, "/api/hrm/attendance/mobile-punches", new { direction = "in" }, access, key: key); // a command that is refused
+        await SendAsync(C, HttpMethod.Put, "/api/ntf/push-tokens", new { provider = "fcm", token = "push-" + key }, access);
+        await SendAsync(Other, HttpMethod.Get, "/api/kernel/me", token: access);
+        await SendAsync(C, HttpMethod.Post, $"/api/iam/devices/{phone.Device}/revoke", new { reason = "lost" }, h.AdminToken(C));
+        await SendAsync(C, HttpMethod.Get, "/api/kernel/me", token: access);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(C, HttpMethod.Post, "/api/iam/auth/device-wipe", new { refreshToken = refresh })).Status);
+
+        Assert.True(_logs.Lines.Count > 100, "the capture saw no log at all"); // the proof is worth something only when lines were captured
+        foreach (var (name, secret) in new[]
+        {
+            ("password", IdentityHarness.Password), ("wrong password", Wrong), ("installation", phone.Install), ("installation hash", OpaqueTokens.Hash(phone.Install)), ("push token", "push-" + key),
+            ("first access token", phone.Access), ("first refresh token", phone.Refresh), ("access token", access), ("refresh token", refresh),
+        })
+        {
+            Assert.DoesNotContain(_logs.Lines, l => l.Contains(secret, StringComparison.Ordinal) ? throw new Xunit.Sdk.XunitException($"the {name} is in a log line of {l[..Math.Min(80, l.Length)]}") : false);
+        }
+
+        // The key is in a query string once (the receipts question), which the framework writes at Information; the host's own configuration keeps those lines out.
+        Assert.DoesNotContain(_logs.Lines.Where(l => !l.StartsWith("Microsoft.AspNetCore.", StringComparison.Ordinal)), l => l.Contains(key, StringComparison.Ordinal));
+    }
+
+    private sealed class Capture : ILoggerProvider
+    {
+        public ConcurrentQueue<string> Lines { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => new Line(this, categoryName);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Line(Capture owner, string category) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+                owner.Lines.Enqueue($"{category}: {formatter(state, exception)} {exception}");
+        }
+    }
+}

@@ -128,6 +128,7 @@
   "errors.password.empty": "Enter a password.",
   "pc.error.generic": "Something went wrong. Try again.",
   "pc.error.network": "The console cannot be reached. Check the connection and try again.",
+  "errors.api.rate_limited": "Too many attempts. Wait a minute and try again.",
   "pc.users.held": "The change waits for a second platform administrator. See Requests.",
   "pc.users.linkSent": "Saved. The activation link was e-mailed to the person.",
   "pc.users.linkNotSent": "Saved, but the e-mail could not be sent. Use \"Send the link again\" once the mail relay works.",

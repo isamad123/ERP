@@ -43,7 +43,8 @@ public static class DeviceEndpoints
         Self(app.MapPost("/api/iam/me/devices/{id:guid}/revoke", (Guid id, DeviceReasonRequest? body, IDeviceService s, IPermissionChecker p, HttpContext http, CancellationToken ct) =>
             AsSelfAsync(p, http, async (user, _, _) => await s.RevokeMineAsync(user, id, body?.Reason, ct).ConfigureAwait(false) ? Results.NoContent() : NotFound(), ct)), mobile);
         Self(app.MapPost("/api/iam/step-up", (ReauthRequest body, IAccountService s, IPermissionChecker p, HttpContext http, CancellationToken ct) =>
-            AsSelfAsync(p, http, async (user, session, _) => Results.Ok(await s.StepUpAsync(user, session, new Reauthentication(body.CurrentPassword, body.Code), ct).ConfigureAwait(false)), ct)), mobile);
+            AsSelfAsync(p, http, async (user, session, _) => Results.Ok(await s.StepUpAsync(user, session, new Reauthentication(body.CurrentPassword, body.Code), ct).ConfigureAwait(false)), ct)),
+            mobile, new AllowedWhenReadOnlyNotLockedMetadata()); // S1.76b (R-1979 (1)): a read-only customer takes a sign-in, so it takes this too
         Self(app.MapGet("/api/kernel/mobile/policy", (IMobilePolicyService s, IPermissionChecker p, HttpContext http, CancellationToken ct) =>
             AsSelfAsync(p, http, async (user, _, device) => Results.Ok(await s.GetAsync(user, device, ct).ConfigureAwait(false)), ct)), mobile);
 
@@ -72,7 +73,7 @@ public static class DeviceEndpoints
         app.MapPost("/api/iam/auth/device-wipe", async (WipeConfirmRequest body, IAuthenticationService s, CancellationToken ct) =>
                 await s.ConfirmWipeAsync(body.RefreshToken, ct).ConfigureAwait(false) ? Results.NoContent() : Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: IdentityEndpoints.SignInFailed))
             .AllowAnonymous().WithTags("iam.auth")
-            .WithMetadata(new IdentityEndpointMetadata("anonymous", null, AllowedWhenReadOnly: true), new AllowedWhenLockedMetadata());
+            .WithMetadata(new IdentityEndpointMetadata("anonymous", null, AllowedWhenReadOnly: true), new AllowedWhenLockedMetadata(), new UncountedSignInMetadata());
         return app;
     }
 
@@ -117,8 +118,8 @@ public static class DeviceEndpoints
 
     private static IResult NotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: IdentityEndpoints.NotFound);
 
-    private static void Self(RouteHandlerBuilder endpoint, EntitlementMetadata mobile) =>
-        endpoint.WithTags("iam.me").WithMetadata(new IdentityEndpointMetadata("self", IdentityPermissions.SelfManage, AllowedWhenReadOnly: false), mobile);
+    private static void Self(RouteHandlerBuilder endpoint, params object[] metadata) =>
+        endpoint.WithTags("iam.me").WithMetadata([new IdentityEndpointMetadata("self", IdentityPermissions.SelfManage, AllowedWhenReadOnly: false), .. metadata]);
 
     private static void Admin(RouteHandlerBuilder endpoint, string kind, string permission, EntitlementMetadata mobile) =>
         endpoint.WithMetadata(new AccessEndpointMetadata(kind, Resource, permission), mobile);

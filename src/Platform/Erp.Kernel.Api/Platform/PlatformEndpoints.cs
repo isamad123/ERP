@@ -73,7 +73,7 @@ public static partial class PlatformEndpoints
         Anonymous(auth.MapPost("/mfa", async (PlatformMfaRequest body, IPlatformSignIn s, HttpContext http, CancellationToken ct) =>
             Answer(await s.CompleteMfaAsync(body.ChallengeToken, body.Code, Request(http), ct).ConfigureAwait(false), http)));
         Anonymous(auth.MapPost("/refresh", async (PlatformRefreshRequest body, IPlatformSignIn s, HttpContext http, CancellationToken ct) =>
-            Answer(await s.RefreshAsync(IsBrowser(http) ? Cookie(http) : body.RefreshToken, Request(http), ct).ConfigureAwait(false), http)));
+            Answer(await s.RefreshAsync(IsBrowser(http) ? Cookie(http) : body.RefreshToken, Request(http), ct).ConfigureAwait(false), http)).WithMetadata(new UncountedSignInMetadata()));
         Anonymous(auth.MapPost("/activation", async (PlatformActivationRequest body, IPlatformSignIn s, CancellationToken ct) =>
             await s.StartActivationAsync(body.Token, ct).ConfigureAwait(false) is { } enrolment ? Results.Ok(enrolment) : Failed()));
         Anonymous(auth.MapPost("/activation/complete", async (PlatformActivationCompleteRequest body, IPlatformSignIn s, HttpContext http, CancellationToken ct) =>
