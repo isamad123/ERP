@@ -525,6 +525,9 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
         {
             await using var jobs = await JobRig.ForExistingAsync(fx, code, clock, Ct);
             await jobs.RunUntilIdleAsync(jobs.Worker(extra: s => DocumentTestServices.Register(s, files)), Ct);
+            // No worker serves this customer: the health page of a later scenario must go on saying so.
+            await using var owner = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+            await IdentityHarness.ExecAsync(owner, "update job.runs set started_at = started_at - interval '1 day' where started_at is not null", Ct);
             return Results.NoContent();
         });
         // Removes the customer-level value of a setting (back to the inherited or standard value); scenarios call it to restore what they changed.
