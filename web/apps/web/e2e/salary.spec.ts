@@ -182,6 +182,7 @@ test('NFR-11 NFR-12 GHR-06 the salary pages in English and Urdu at three widths;
         await page.goto(screen.path);
         await expect(page.locator('main h1')).toBeVisible();
         if (screen.name === 'tab') await page.getByRole('tab', { name: language === 'ur' ? 'تنخواہ' : 'Salary', exact: true }).click();
+        if (screen.name === 'inputs') await pick(page, page.getByRole('main'), language === 'ur' ? /پے گروپ/ : /Pay group/, seed.group); // other scenarios of the shard have pay groups too
         await expect(page.locator('main table, main ul').first()).toBeVisible(); // a phone's width shows cards
         await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
         expect(await page.evaluate(() => document.documentElement.dir)).toBe(language === 'ur' ? 'rtl' : 'ltr');
