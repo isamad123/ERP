@@ -12,7 +12,8 @@
 # nobody takes it for a drill copy); then, in one transaction in the control database, the customer's row is pointed at it, a maintenance left by a failed
 # upgrade is ended (unless --maintenance yes), the scripts the copy really ran are recorded (so the next upgrade takes this customer), an open failure of a
 # fleet run is marked rolled back, and an audit entry is written. The replaced database is not touched, renamed or deleted: it stays until somebody drops it.
-# Everything the customer entered after the backup is only there. Exit code 0 = switched; any other code = the customer is where it was.
+# Everything the customer entered after the backup is only there. Exit code 0 = switched; 1, 2 or 3 = the customer is
+# where it was; 4 = the connection was lost and nobody could be asked: the message says how to find out.
 set -euo pipefail
 
 CODE="" RESTORED="" PGH="" PGP="5432" PGU="postgres" CLOSED="no" CPH="" CPP="" CPU="" CPD="erp_control_plane"
@@ -65,7 +66,12 @@ VERSIONS="$(server "$RESTORED" -c "select coalesce(json_agg(json_build_object('m
 [[ "$VERSIONS" == \[* ]] || refuse "$RESTORED holds no customer database (no list of scripts)"
 
 # 3. The copy: rights and name in one transaction. Until step 4 nothing points at it.
-IN_SERVICE="erp_rb_${CODE}_$(date -u +%Y%m%d%H%M%S)"
+while :; do
+  IN_SERVICE="erp_rb_${CODE}_$(date -u +%Y%m%d%H%M%S)"
+  taken="$(server postgres -c "select count(*) from pg_database where datname = '$IN_SERVICE'")"
+  [ "$taken" != 0 ] || break
+  sleep 1 # two runs within one second
+done
 server postgres > /dev/null <<SQL
 begin;
 do \$\$
@@ -116,8 +122,18 @@ end \$\$;
 commit;
 SQL
 then
-  server postgres -c "alter database \"$IN_SERVICE\" rename to \"$RESTORED\"" || echo "the copy is now called $IN_SERVICE" >&2
-  refuse "the control database could not be changed"
+  # The connection may have broken after the change was already made (review of #422, R1): the control database says which. `for update` waits for a
+  # change that is still under way there; only a customer that is where it was gets the copy's old name back.
+  present="$(control -c "select database_name from cp.tenant_databases where id = '$DATABASE_ID' for update" || true)"
+  if [ "$present" = "$PRESENT" ]; then
+    server postgres -c "alter database \"$IN_SERVICE\" rename to \"$RESTORED\"" || echo "the copy is now called $IN_SERVICE" >&2
+    refuse "the control database could not be changed"
+  elif [ "$present" != "$IN_SERVICE" ]; then
+    echo "$CODE: the connection to the control database was lost during the switch, so it is not known whether it was made. Leave the hosts stopped. The copy is now called $IN_SERVICE." >&2
+    echo "When the control database answers again, run the same command with --restored $IN_SERVICE: it makes the switch, or says that this is the database in service (then it was made)." >&2
+    exit 4
+  fi
+  echo "$CODE: the connection was lost after the switch was made; the control database confirms it"
 fi
 
 echo "$CODE: $RESTORED is in service as $IN_SERVICE; the database it replaces is kept as $PRESENT"
