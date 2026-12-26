@@ -3,6 +3,8 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Contracts.Metadata;
+using Erp.Kernel.Domain.Entitlements;
+using Erp.Kernel.Infrastructure.Entitlements;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -41,7 +43,10 @@ public sealed class DependencyService(ITenantConnectionProvider tenant, IPermiss
             return null;
         }
 
-        var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
+        // The customer's own day, not the UTC one (re-check of S1.74d2, N1), as in the report of missing rates: the number covers all companies.
+        var now = clock.UtcNow;
+        var zone = await CustomerLicence.TimeZoneAsync(connection, null, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false);
+        var today = LicenceStates.Today(now, LicenceStates.Zone(zone));
         var uses = new List<DependencyUse>();
         if (kind == DependencyKinds.CustomField && o.Table is { } table && await RecordsAsync(connection, table, o.Code, cancellationToken).ConfigureAwait(false) is var records and > 0)
         {
