@@ -104,7 +104,10 @@ public sealed class FieldAccessMap
 /// One role assignment's part in a field-access decision: the rows its data scope covers (null: every row) and the
 /// fields as that role alone sees them.
 /// </summary>
-public sealed record FieldAccessPart<T>(Expression<Func<T, bool>>? Covers, FieldAccessMap Map)
+/// <param name="Covers">The rows the assignment's data scope covers; null: every row.</param>
+/// <param name="Map">The fields as that role alone sees them.</param>
+/// <param name="ThroughParent">Whether the rows are placed by a parent row, so that judging one in memory asks the database (S1.84b).</param>
+public sealed record FieldAccessPart<T>(Expression<Func<T, bool>>? Covers, FieldAccessMap Map, bool ThroughParent = false)
     where T : class
 {
     private Func<T, bool>? _covers;
@@ -165,7 +168,7 @@ public static class FieldAccessPlans
     /// <summary>
     /// The field access of each stored row: one id query per part whose scope is not "every row". A row no part covers
     /// shows no field with a class when the plan is for reading (<see cref="FieldAccessPlan{T}.Uncovered"/>); else all parts judge it together, because the scope check answers for a change. A row that
-    /// is not stored (a probe with the locating columns and no id) is judged in memory.
+    /// is not stored (a new one before it is saved, a probe with the locating columns) is judged in memory by those columns, as the scope check does.
     /// </summary>
     public static async Task<IReadOnlyList<FieldAccessMap>> ResolveAsync<T>(this FieldAccessPlan<T> plan, IReadOnlyList<T> rows, IScopeQuerySource source, CancellationToken cancellationToken)
         where T : class, IEntity
@@ -192,7 +195,7 @@ public static class FieldAccessPlans
         var result = new List<FieldAccessMap>(rows.Count);
         foreach (var row in rows)
         {
-            var hits = Enumerable.Range(0, plan.Parts.Count).Where(i => covered[i] is null || (row.Id == Guid.Empty ? plan.Parts[i].CoversRow(row) : covered[i]!.Contains(row.Id))).ToList();
+            var hits = Enumerable.Range(0, plan.Parts.Count).Where(i => covered[i] is null || covered[i]!.Contains(row.Id) || (NotStored(row, plan.Parts[i]) && plan.Parts[i].CoversRow(row))).ToList();
             if (hits.Count == 0)
             {
                 result.Add(all);
@@ -211,6 +214,10 @@ public static class FieldAccessPlans
 
         return result;
     }
+
+    /// <summary>A row the id query did not find may be new: its own columns place it. One placed by a parent is judged so only when it has no id (then it is a probe), never row by row over a list.</summary>
+    private static bool NotStored<T>(T row, FieldAccessPart<T> part)
+        where T : class, IEntity => !part.ThroughParent || row.Id == Guid.Empty;
 
     /// <summary>
     /// Whether the caller sees a field for one row, stored or a probe with the locating columns: through a role that reads <paramref name="catalog"/>'s resource and whose data scope covers

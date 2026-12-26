@@ -392,7 +392,7 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
                 continue; // this assignment opens no row
             }
 
-            parts.Add(new FieldAccessPart<T>(covers, map));
+            parts.Add(new FieldAccessPart<T>(covers, map, ThroughParent: target.Via is not null));
         }
 
         if (parts.Count == 0)

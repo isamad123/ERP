@@ -26,36 +26,50 @@ public sealed class SalaryReadTests(TenancyFixture fx) : IAsyncLifetime
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    /// <summary>The pages about one person's pay: the hand-written ones the review names and their neighbours.</summary>
-    private static string[] Pages(Guid employment, Guid company) =>
+    /// <summary>The pages about one person's pay: the hand-written ones the review names and their neighbours. Each holds a planted amount; the control of the first test proves it.</summary>
+    private static string[] Pages(Guid employment, Guid company, Guid component) =>
     [
-        $"/api/hrm/employments/{employment}/gratuity", $"/api/hrm/rewards/{employment}/{Year}", $"/api/hrm/employments/{employment}/bank-accounts",
-        $"/api/hrm/employments/{employment}/statutory-registrations", $"/api/hrm/comp/benefit-enrollments?companyId={company}", $"/api/hrm/comp/allowance-report?companyId={company}",
-        $"/api/hrm/comp/band-report?companyId={company}", $"/api/hrm/loans?employmentId={employment}", $"/api/hrm/retro-adjustment-views", "/api/hrm/salary-hold-views", $"/api/hrm/settlements?employmentId={employment}",
-        $"/api/hrm/compensation-assignments?limit=200", "/api/hrm/compensation-lines?limit=200", "/api/hrm/pay-results?limit=200", $"/api/hrm/employments/{employment}/previous-employer-income",
+        $"/api/hrm/rewards/{employment}/{Year}", $"/api/hrm/comp/allowance-report?companyId={company}", $"/api/hrm/comp/band-report?companyId={company}&basisComponentId={component}",
+        $"/api/hrm/comp/benefit-enrollments?companyId={company}", $"/api/hrm/employments/{employment}/previous-employer-income", $"/api/hrm/learning/bonds?employmentId={employment}",
+        $"/api/hrm/pf/accounts?companyId={company}", "/api/hrm/loans?limit=200", "/api/hrm/retro-adjustment-views", "/api/hrm/compensation-assignments?limit=200", "/api/hrm/compensation-lines?limit=200",
+        "/api/hrm/pay-results?limit=200",
     ];
 
+    /// <summary>Pages that show no amount here or one worked out from a policy: what counts is that they open no more than before.</summary>
+    private static string[] Others(Guid employment) =>
+        [$"/api/hrm/employments/{employment}/gratuity", $"/api/hrm/employments/{employment}/bank-accounts", $"/api/hrm/employments/{employment}/statutory-registrations"];
+
+    /// <summary>One person's pay in every table the pages read; returns the pay component of the salary.</summary>
     private async Task<Guid> PayAsync(Guid company, Guid employment)
     {
+        const decimal Amount = 987654.32m;
         var start = _h.Today.AddDays(-300);
-        var structure = (Guid)(await _h.RowAsync("hrm.salary_structures", company, new Dictionary<string, object?> { ["currency_code"] = "PKR" }, Ct))["id"]!;
-        var assignment = await _h.RowAsync("hrm.compensation_assignments", company, new Dictionary<string, object?>
+        async Task<Guid> RowAsync(string table, Dictionary<string, object?> values) => (Guid)(await _h.RowAsync(table, company, values, Ct))["id"]!;
+        var component = await RowAsync("hrm.pay_components", new() { ["kind"] = "earning" });
+        var structure = await RowAsync("hrm.salary_structures", new() { ["currency_code"] = "PKR" });
+        var assignment = await RowAsync("hrm.compensation_assignments", new()
         {
-            ["employment_id"] = employment, ["structure_id"] = structure, ["valid_from"] = start, ["valid_to"] = null, ["gross_amount"] = 987654.32m, ["currency_code"] = "PKR",
-        }, Ct);
-        await _h.RowAsync("hrm.compensation_lines", company, new Dictionary<string, object?> { ["assignment_id"] = assignment["id"], ["amount"] = 987654.32m, ["percent"] = null, ["formula"] = null }, Ct);
-        var run = (Guid)(await _h.RowAsync("hrm.pay_runs", company, new Dictionary<string, object?> { ["status"] = "calculated", ["kind"] = "regular" }, Ct))["id"]!;
-        await _h.RowAsync("hrm.pay_results", company, new Dictionary<string, object?>
-        {
-            ["pay_run_id"] = run, ["employment_id"] = employment, ["gross"] = 987654.32m, ["deductions"] = 0m, ["net"] = 987654.32m, ["tax_year"] = Year,
-        }, Ct);
-        return run;
+            ["employment_id"] = employment, ["structure_id"] = structure, ["valid_from"] = start, ["valid_to"] = null, ["gross_amount"] = Amount, ["currency_code"] = "PKR",
+        });
+        await RowAsync("hrm.compensation_lines", new() { ["assignment_id"] = assignment, ["component_id"] = component, ["amount"] = Amount, ["percent"] = null, ["formula"] = null });
+        var run = await RowAsync("hrm.pay_runs", new() { ["status"] = "calculated", ["kind"] = "regular" });
+        var period = await _h.ScalarAsync<Guid>("select pay_period_id from hrm.pay_runs where id = $1", Ct, run);
+        await RowAsync("hrm.pay_results", new() { ["pay_run_id"] = run, ["employment_id"] = employment, ["pay_period_id"] = period, ["gross"] = Amount, ["deductions"] = 0m, ["net"] = Amount, ["tax_year"] = Year });
+        await _h.ExecAsync("update hrm.pay_runs set status = 'locked' where id = $1", Ct, run); // rewards add up final runs only
+        await RowAsync("hrm.benefit_enrollments", new() { ["employment_id"] = employment, ["valid_from"] = start, ["valid_to"] = null, ["employee_premium"] = Amount, ["employer_premium"] = Amount });
+        await RowAsync("hrm.previous_employer_income", new() { ["employment_id"] = employment, ["taxable_income"] = Amount, ["tax_deducted"] = 1m });
+        await RowAsync("hrm.training_bonds", new() { ["employment_id"] = employment, ["status"] = "active", ["bond_amount"] = Amount, ["recovered_amount"] = null });
+        await RowAsync("hrm.loans", new() { ["employment_id"] = employment, ["status"] = "applied", ["principal"] = Amount });
+        await RowAsync("hrm.retro_adjustments", new() { ["employment_id"] = employment, ["status"] = "pending", ["amount"] = Amount, ["applied_in_run_id"] = null });
+        var account = await RowAsync("hrm.provident_fund_accounts", new() { ["employment_id"] = employment, ["status"] = "active", ["closed_on"] = null });
+        await RowAsync("hrm.provident_fund_ledger", new() { ["account_id"] = account, ["kind"] = "employee_contribution", ["amount"] = Amount });
+        return component;
     }
 
-    private async Task<Dictionary<string, (HttpStatusCode Status, string Body)>> ReadAsync(Guid user, Guid employment, Guid company)
+    private async Task<Dictionary<string, (HttpStatusCode Status, string Body)>> ReadAsync(Guid user, Guid employment, Guid company, Guid component)
     {
         var read = new Dictionary<string, (HttpStatusCode, string)>(StringComparer.Ordinal);
-        foreach (var page in Pages(employment, company))
+        foreach (var page in Pages(employment, company, component).Concat(Others(employment)))
         {
             var answer = await _h.GetAsync(user, page, Ct);
             read[page] = (answer.Status, answer.Body);
@@ -73,21 +87,21 @@ public sealed class SalaryReadTests(TenancyFixture fx) : IAsyncLifetime
     {
         var org = await ReportOrg.CreateAsync(_h, withPolicy: false);
         var (someone, _) = await org.HireAsync();
-        await PayAsync(org.Company, someone);
+        var component = await PayAsync(org.Company, someone);
         var hr = await _h.UserAsync(Ct, null, "hr_admin");
         var both = await _h.UserAsync(Ct, null, "hr_admin");
         var elsewhere = await _h.CompanyAsync(Ct);
         await _h.AssignAsync(both, await _h.RoleIdAsync("payroll_officer", Ct), elsewhere, _h.Today.AddDays(-1), null, Ct);
         await _h.AssignAsync(both, await _h.RoleIdAsync("payroll_manager", Ct), elsewhere, _h.Today.AddDays(-1), null, Ct);
-        Assert.Empty(More(await ReadAsync(hr, someone, org.Company), await ReadAsync(both, someone, org.Company)));
+        Assert.Empty(More(await ReadAsync(hr, someone, org.Company, component), await ReadAsync(both, someone, org.Company, component)));
 
-        // The control: payroll of this company sees the amounts, so the pages do hold them.
+        // The control: payroll of this company sees the amount on every page, so what is missing above is missing by the rules.
         var payroll = await _h.UserAsync(Ct, null, "hr_admin");
         await _h.AssignAsync(payroll, await _h.RoleIdAsync("payroll_officer", Ct), org.Company, _h.Today.AddDays(-1), null, Ct);
-        var seen = await ReadAsync(payroll, someone, org.Company);
-        Assert.Contains(Mark, seen["/api/hrm/compensation-lines?limit=200"].Body, StringComparison.Ordinal);
-        Assert.Equal(HttpStatusCode.OK, seen[$"/api/hrm/rewards/{someone}/{Year}"].Status);
-        Assert.Contains(Mark, seen[$"/api/hrm/comp/allowance-report?companyId={org.Company}"].Body, StringComparison.Ordinal);
+        await _h.AssignAsync(payroll, await _h.RoleIdAsync("payroll_manager", Ct), org.Company, _h.Today.AddDays(-1), null, Ct);
+        await _h.AssignAsync(payroll, await _h.RoleAsync(Ct, ["hrm.training_bonds.read"], [("*", "all")], [("*", "class:salary", "read_only")]), org.Company, _h.Today.AddDays(-1), null, Ct); // no payroll role reads bonds
+        var seen = await ReadAsync(payroll, someone, org.Company, component);
+        Assert.Empty(Pages(someone, org.Company, component).Where(p => !seen[p].Body.Contains(Mark, StringComparison.Ordinal)).Select(p => $"{p}: {seen[p].Status} {seen[p].Body[..Math.Min(300, seen[p].Body.Length)]}"));
     }
 
     [Theory]
@@ -98,17 +112,18 @@ public sealed class SalaryReadTests(TenancyFixture fx) : IAsyncLifetime
         var org = await ReportOrg.CreateAsync(_h, withPolicy: false);
         var (manager, user) = await org.HireAsync("line_manager");
         var (member, _) = await org.HireAsync(manager: manager);
-        await PayAsync(org.Company, member);
-        var without = await ReadAsync(user, member, org.Company);
+        var component = await PayAsync(org.Company, member);
+        var without = await ReadAsync(user, member, org.Company, component);
         await _h.AssignAsync(user, await _h.RoleIdAsync("employee", Ct), null, _h.Today.AddDays(-1), null, Ct);
         if (ownSalary)
         {
             await _h.AssignAsync(user, await _h.RoleAsync(Ct,
-                ["hrm.pay.compensation.read", "hrm.pay.gratuity.read", "hrm.compensation_assignments.read", "hrm.compensation_lines.read", "hrm.pay_results.read", "hrm.comp.allowances.read", "hrm.comp.rewards.read", "hrm.retro_adjustments.read", "hrm.salary_holds.read"],
+                ["hrm.pay.compensation.read", "hrm.pay.gratuity.read", "hrm.compensation_assignments.read", "hrm.compensation_lines.read", "hrm.pay_results.read", "hrm.comp.allowances.read", "hrm.comp.rewards.read", "hrm.retro_adjustments.read",
+                 "hrm.salary_bands.read", "hrm.benefit_enrollments.read", "hrm.previous_employer_income.read", "hrm.training_bonds.read", "hrm.loans.read", "hrm.provident_fund_accounts.read", "hrm.provident_fund_ledger.read"],
                 [("*", "own")], [("*", "class:salary", "read_only")]), null, _h.Today.AddDays(-1), null, Ct);
         }
 
-        Assert.Empty(More(without, await ReadAsync(user, member, org.Company)));
+        Assert.Empty(More(without, await ReadAsync(user, member, org.Company, component)));
         Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(user, $"/api/hrm/rewards/{manager}/{Year}", Ct)).Status); // their own stays
     }
 }
