@@ -120,6 +120,17 @@ internal static class EarlySalaryLedger
         return [.. rows.Where(r => r.Balance > 0m).Select(r => (r.Release, r.Balance))];
     }
 
+    /// <summary>Whether an early payment ties the person to this employment: one not balanced yet, or one reserved in an early run that is not locked (review M5, R-2179c).</summary>
+    public static Task<bool> HoldsAsync(HrmDbContext db, Guid employmentId, CancellationToken ct) =>
+        db.Set<EarlySalaryRelease>().AsNoTracking().AnyAsync(r => r.EmploymentId == employmentId && (r.Status == EarlySalaryCodes.Reserved
+            || (r.Status == EarlySalaryCodes.Released && db.Set<EarlySalaryTransaction>().Where(t => t.ReleaseId == r.Id).Sum(t => t.Amount) > 0m)), ct);
+
+    /// <summary>The people named whose move to another company is recorded, whether its day has come or not (R-2179c); one still waiting for its approval is not, because the approval asks again.</summary>
+    public static async Task<HashSet<Guid>> MovingAsync(HrmDbContext db, IReadOnlyCollection<Guid> employmentIds, CancellationToken ct) =>
+        [.. await db.Set<EmploymentEvent>().AsNoTracking()
+            .Where(e => employmentIds.Contains(e.EmploymentId) && e.Kind == EmploymentApplier.SeparationKind && e.ReasonCode == TransferApplier.SeparationReason && (e.Status == "approved" || e.Status == "effective"))
+            .Select(e => e.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false)];
+
     public static async Task<decimal> BalanceAsync(HrmDbContext db, Guid releaseId, CancellationToken ct) =>
         await db.Set<EarlySalaryTransaction>().AsNoTracking().Where(t => t.ReleaseId == releaseId).SumAsync(t => (decimal?)t.Amount, ct).ConfigureAwait(false) ?? 0m;
 

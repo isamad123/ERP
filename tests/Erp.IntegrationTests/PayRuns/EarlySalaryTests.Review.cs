@@ -644,6 +644,130 @@ public sealed partial class EarlySalaryTests
         Assert.Equal(HttpStatusCode.OK, (await h.PostAsync(second, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct)).Status);
     }
 
+    // ------------------------------------------------------------------ M5: a move to another company
+
+    [Fact]
+    [Trait("Requirement", "FR-XM-30")]
+    public async Task R_2179c_FR_XM_30_nobody_moves_to_another_company_while_an_early_payment_is_open_and_nobody_whose_move_is_recorded_is_paid_early()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx, thisMonth: true);
+        var (rig, month) = (p.Rig, p.Rig.Period);
+        var other = await PayRunRig.CreateAsync(_h, fx);
+        await _h.ExecAsync("update hrm.pay_groups set currency_code = (select currency_code from hrm.pay_groups where id = $1) where id = $2", Ct, rig.Group, other.Group);
+        var paid = await p.EmployeeAsync(60_000m, p.Offline("cash"));
+        var held = await p.EmployeeAsync(60_000m, p.Offline("cash"));
+        var leaving = await p.EmployeeAsync(60_000m, p.Offline("cash"));
+        var parts = await PartsAsync(rig);
+        await SwitchAsync(rig.Group, on: true);
+
+        // Reserved in a run that is not locked: refused with the reason, whatever is chosen for the loans; taken out of the run, the person may go.
+        var early = await CreatedAsync(rig, month.Id, rig.Today, parts, employmentIds: [paid, held], share: 100m);
+        await CalculatedAsync(rig, early);
+        await RefusedMoveAsync(held, rig.Today.AddDays(1), "carry");
+        await ResolveAsync(rig, early, "exclude", held);
+        Assert.Equal(HttpStatusCode.Created, (await MoveOutAsync(held, rig.Today.AddDays(1), "carry")).Status);
+
+        // The reviewer's case: 60,000 paid early on the 15th for the whole month and a move from the 16th. Before the fix the first company took off its half and the rest was lost.
+        await LockAsync(rig, early);
+        await RefusedMoveAsync(paid, rig.Today.AddDays(1), "carry");
+        await RefusedMoveAsync(paid, rig.Today.AddDays(1), "settle");
+        Assert.Equal(60_000m, await BalanceAsync(early));
+
+        // The other way round: a person whose move is recorded for a later day is refused when named, left out when matched by unit; so is one who has gone already.
+        Assert.Equal(HttpStatusCode.Created, (await MoveOutAsync(leaving, month.End.AddDays(1), "carry")).Status);
+        var named = await CreateAsync(rig, month.Id, rig.Today, parts, employmentIds: [leaving], share: 50m);
+        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.pay.early.moving"), (named.Status, named.Json.GetProperty("title").GetString()));
+        Assert.Contains(leaving.ToString(), named.Body, StringComparison.Ordinal);
+        var nobody = await CreateAsync(rig, month.Id, rig.Today, parts, unitIds: [rig.Place.OrgUnit], share: 50m);
+        Assert.Equal((HttpStatusCode.Conflict, 3), (nobody.Status, nobody.Json.GetProperty("leftOut").GetInt32()));
+
+        // A move that waits for its approval does not stop an early payment; the approval asks again and is refused while the payment is open.
+        var waiting = await p.EmployeeAsync(60_000m, p.Offline("cash"));
+        await rig.SettingAsync("hrm.employment_events.approval_kinds", MovesWait);
+        var asked = await MoveOutAsync(waiting, rig.Today.AddDays(1), "carry");
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        await rig.SettingAsync("hrm.employment_events.approval_kinds", Array.Empty<string>());
+        var second = await CreatedAsync(rig, month.Id, rig.Today, parts, employmentIds: [waiting], share: 50m);
+        var task = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' order by created_at limit 1", Ct, asked.Json.GetProperty("instanceId").GetGuid());
+        var checker = await _h.UserAsync(Ct, null, "hr_admin");
+        var approval = await _h.PostAsync(checker, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct);
+        Assert.NotEqual(HttpStatusCode.OK, approval.Status);
+        Assert.Contains("errors.hrm.transfer.open_items", approval.Body, StringComparison.Ordinal);
+        Assert.Contains("hrm.pay.retro.impact.early_payment_open", approval.Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Manager, $"{Runs}/{second}/cancel", new { reason = "the move comes first" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(checker, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct)).Status);
+
+        // The month's payroll takes the payment off; then the person moves.
+        AfterMonth(month);
+        var regular = await rig.RunAsync(month.Id);
+        await CalculatedAsync(rig, regular);
+        await RefusedMoveAsync(paid, month.End.AddDays(1), "carry");
+        await LockAsync(rig, regular);
+        Assert.Equal(0m, await BalanceAsync(early));
+        var moved = await MoveOutAsync(paid, month.End.AddDays(1), "carry");
+        Assert.True(moved.Status == HttpStatusCode.Created, moved.Body);
+
+        async Task RefusedMoveAsync(Guid employment, DateOnly day, string loans)
+        {
+            var refused = await MoveOutAsync(employment, day, loans);
+            Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.transfer.open_items"), (refused.Status, refused.Json.GetProperty("title").GetString()));
+            Assert.Equal("hrm.pay.retro.impact.early_payment_open", Assert.Single(refused.Json.GetProperty("openItems").EnumerateArray()).GetString());
+        }
+
+        async Task<Answer> MoveOutAsync(Guid employment, DateOnly day, string loans) => await MoveToAsync(rig, other, employment, day, loans);
+    }
+
+    [Theory]
+    [Trait("Requirement", "FR-XM-30")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task R_2179c_FR_XM_30_a_move_and_an_early_run_at_the_same_moment_never_both_go_through(bool moveFirst)
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx, thisMonth: true);
+        var other = await PayRunRig.CreateAsync(_h, fx);
+        await _h.ExecAsync("update hrm.pay_groups set currency_code = (select currency_code from hrm.pay_groups where id = $1) where id = $2", Ct, p.Rig.Group, other.Group);
+        var employee = await p.EmployeeAsync(60_000m, p.Offline("cash"));
+        var parts = await PartsAsync(p.Rig);
+        await SwitchAsync(p.Rig.Group, on: true);
+
+        // The test holds the employment, where both have to pass: each has read that nothing stands in its way. Then both go on, and the one that comes second sees the first.
+        Task<Answer>? moving = null;
+        Task<Answer>? creating = null;
+        await using (var gate = await _h.OwnerAsync(null, Ct))
+        {
+            await using var hold = await gate.BeginTransactionAsync(Ct);
+            await AccessHarness.ExecAsync(gate, "select 1 from hrm.employments where id = $1 for update", Ct, employee);
+            foreach (var step in new[] { 1, 2 })
+            {
+                if (moveFirst == (step == 1))
+                {
+                    moving = MoveToAsync(p.Rig, other, employee, p.Rig.Today.AddDays(1), "carry");
+                }
+                else
+                {
+                    creating = CreateAsync(p.Rig, p.Rig.Period.Id, p.Rig.Today, parts, employmentIds: [employee], share: 50m);
+                }
+
+                await WaitersAsync(step);
+            }
+
+            await hold.RollbackAsync(Ct);
+        }
+
+        var (move, run) = (await moving!, await creating!);
+        Assert.True((move.Status, run.Status) is (HttpStatusCode.Created, HttpStatusCode.Conflict) or (HttpStatusCode.Conflict, HttpStatusCode.Created), move.Body + run.Body);
+        var refused = move.Status == HttpStatusCode.Conflict ? move : run;
+        Assert.Equal(refused == move ? "errors.hrm.transfer.open_items" : "errors.hrm.pay.early.moving", refused.Json.GetProperty("title").GetString());
+    }
+
+    /// <summary>HR moves the person to the other company from a day.</summary>
+    private async Task<Answer> MoveToAsync(PayRunRig rig, PayRunRig other, Guid employment, DateOnly day, string loans) =>
+        await _h.PostAsync(rig.Hr, $"/api/hrm/employments/{employment}/transfer", new
+        {
+            toCompanyId = other.Company, effectiveDate = PayRunRig.Iso(day), carryOver = new { loans }, rowVersion = await _h.ScalarAsync<long>("select row_version from hrm.employments where id = $1", Ct, employment),
+            assignment = new { orgUnitId = other.Place.OrgUnit, branchId = other.Place.Branch, title = "Officer", payGroupId = other.Group },
+        }, Ct);
+
     // ------------------------------------------------------------------ helpers
 
     /// <summary>

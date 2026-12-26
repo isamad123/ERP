@@ -345,7 +345,7 @@ public sealed class EarlySalaryUnitTests
         var keys = files.SelectMany(f => File.ReadAllLines(Path.Combine(root, "src/Modules/Hrm", f)))
             .Where(l => l.Contains("public const string", StringComparison.Ordinal) && l.Contains("= P + \"", StringComparison.Ordinal))
             .Select(l => "errors.hrm.pay.early." + l[(l.IndexOf("P + \"", StringComparison.Ordinal) + 5)..l.LastIndexOf('"')]).ToList();
-        Assert.Equal(22, keys.Count);
+        Assert.Equal(23, keys.Count);
         void Both(string folder, string file, params IEnumerable<string>[] groups)
         {
             var (en, ur) = (Read(Path.Combine(contracts, folder, "Localization", file + ".en.json")), Read(Path.Combine(contracts, folder, "Localization", file + ".ur.json")));

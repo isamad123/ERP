@@ -27,6 +27,7 @@ public sealed partial class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Runs = PayRunRig.Runs;
     private static readonly string[] Logins = [TenantLogins.Owner, TenantLogins.ReadWrite];
+    private static readonly string[] MovesWait = ["transfer"];
     private AccessHarness _h = null!;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
